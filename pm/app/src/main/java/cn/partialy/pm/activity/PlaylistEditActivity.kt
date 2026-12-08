@@ -18,8 +18,6 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityPlaylistEditBinding
@@ -27,9 +25,7 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.ui.mine.CreateLocalPlaylistCoverPickerAdapter
 import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
 import cn.partialy.pm.ui.playlistdetail.PlaylistCoverRequestBinder
 import cn.partialy.pm.ui.playlistedit.PlaylistEditError
@@ -144,7 +140,6 @@ class PlaylistEditActivity : BaseActivity() {
     private fun showCoverActions() {
         val actions=mutableListOf(
             ActionMenuItem(R.drawable.ic_image_24, getString(R.string.playlist_edit_gallery)) { imagePicker.launch("image/*") },
-            ActionMenuItem(R.drawable.ic_playlist_24, getString(R.string.playlist_edit_templates)) { showTemplates() },
             ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.playlist_edit_default)) { viewModel.selectCover("") },
         )
         if(viewModel.state.value.uploadStatus.isNotBlank()) actions.add(
@@ -154,23 +149,6 @@ class PlaylistEditActivity : BaseActivity() {
             root.findViewById<TextView>(R.id.songInfoArtistView).text = viewModel.state.value.uploadStatus.ifBlank { viewModel.state.value.name }
             root.findViewById<android.widget.ImageView>(R.id.songInfoCoverView).setImageDrawable(binding.coverView.drawable)
         })
-    }
-
-    private fun showTemplates() {
-        val adapter = CreateLocalPlaylistCoverPickerAdapter()
-        val recycler = RecyclerView(this).apply {
-            layoutManager = LinearLayoutManager(this@PlaylistEditActivity, RecyclerView.HORIZONTAL, false)
-            this.adapter = adapter
-            setPadding(12, 12, 12, 12)
-        }
-        PmSlotDialog.Builder(this)
-            .setHeaderLayout(R.layout.dialog_pm_title_header) { view, _ ->
-                view.findViewById<TextView>(R.id.dialogTitleText).setText(R.string.playlist_edit_templates)
-            }.setContentView(recycler)
-            .setCancelButton(getString(R.string.cancel))
-            .setConfirmButton(getString(R.string.dialog_ok)) {
-                viewModel.selectCover(MinePlaylistCoverResolver.coverStorageValue(adapter.selectedSuffix))
-            }.show()
     }
 
     private fun renderSaving(saving: Boolean) {

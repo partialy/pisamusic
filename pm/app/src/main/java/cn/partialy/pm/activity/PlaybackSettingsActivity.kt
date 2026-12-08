@@ -22,6 +22,7 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.player.SleepTimerManager
+import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
 import cn.partialy.pm.utils.SettingsPrefs
@@ -45,40 +46,40 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     title = getString(R.string.settings_default_playback_quality),
                     value = playbackQualitySummary(SongType.KG),
                     sourceTag = SongType.KG,
+                    iconRes = R.drawable.ic_audio_quality_24,
+                    iconTone = SettingsTone.SKY,
+                    accentValue = true,
                 ),
                 SubSettingsItem.Option(
                     id = ITEM_PLAYBACK_QUALITY_WY,
                     title = getString(R.string.settings_default_playback_quality),
                     value = playbackQualitySummary(SongType.WY),
                     sourceTag = SongType.WY,
+                    iconRes = R.drawable.ic_audio_quality_24,
+                    iconTone = SettingsTone.ROSE,
+                    accentValue = true,
                 ),
                 SubSettingsItem.Option(
                     id = ITEM_AUTO_SWITCH_LIST,
                     title = getString(R.string.settings_playback_switch),
                     value = autoSwitchListModeSummary(SettingsPrefs.getAutoSwitchListMode(this)),
+                    iconRes = R.drawable.ic_shuffle_24,
+                    iconTone = SettingsTone.VIOLET,
+                ),
+                SubSettingsItem.Switch(
+                    id = ITEM_AUTO_NEXT_NO_SOURCE,
+                    title = getString(R.string.settings_auto_next_no_source),
+                    summary = getString(R.string.settings_auto_next_no_source_summary),
+                    checked = SettingsPrefs.isAutoNextNoSourceEnabled(this),
+                    iconRes = R.drawable.ic_next_24,
+                    iconTone = SettingsTone.SKY,
                 ),
                 SubSettingsItem.Option(
                     id = ITEM_AUDIO_COEXISTENCE,
                     title = getString(R.string.settings_audio_coexistence),
                     value = audioCoexistenceModeSummary(SettingsPrefs.getAudioCoexistenceMode(this)),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_DYNAMIC_LYRIC_BACKGROUND,
-                    title = getString(R.string.settings_dynamic_lyric_background),
-                    checked = SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
-                    summary = getString(R.string.settings_dynamic_lyric_background_summary),
-                ),
-                SubSettingsItem.Navigation(
-                    id = ITEM_DYNAMIC_BACKGROUND_SETTINGS,
-                    title = getString(R.string.dynamic_background_settings_title),
-                    value = getString(if (SettingsPrefs.getPlayerFlowBackgroundConfig(this).isDefault)
-                        R.string.dynamic_background_default else R.string.dynamic_background_custom),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_PLAYER_COVER_LINKAGE,
-                    title = getString(R.string.settings_player_cover_linkage),
-                    checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
-                    summary = getString(R.string.settings_player_cover_linkage_summary),
+                    iconRes = R.drawable.ic_listen_together_equalizer,
+                    iconTone = SettingsTone.EMERALD,
                 ),
                 SubSettingsItem.Navigation(
                     id = ITEM_SLEEP_TIMER_CONFIG,
@@ -87,6 +88,8 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                         R.string.settings_sleep_timer_presets_value,
                         sleepTimerManager.presets.value.joinToString(" / "),
                     ),
+                    iconRes = R.drawable.ic_alarm_24,
+                    iconTone = SettingsTone.AMBER,
                 ),
             ).filter { item ->
                 val type = (item as? SubSettingsItem.Option)?.sourceTag
@@ -99,11 +102,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_PLAYBACK_QUALITY_KG -> showDefaultPlaybackQualityPicker(SongType.KG)
             ITEM_PLAYBACK_QUALITY_WY -> showDefaultPlaybackQualityPicker(SongType.WY)
-            ITEM_DYNAMIC_BACKGROUND_SETTINGS -> DynamicBackgroundSettingsSheet.show(
-                activity = this,
-                song = musicController.currentSong.value,
-                onSaved = ::refreshSettings,
-            )
             ITEM_AUTO_SWITCH_LIST -> showAutoSwitchListPicker()
             ITEM_AUDIO_COEXISTENCE -> showAudioCoexistencePicker()
             ITEM_SLEEP_TIMER_CONFIG -> SleepTimerPresetSettingsBottomSheet.show(
@@ -111,6 +109,13 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 sleepTimerManager = sleepTimerManager,
                 onSaved = ::refreshSettings,
             )
+        }
+    }
+
+    override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
+        if (item.id == ITEM_AUTO_NEXT_NO_SOURCE) {
+            SettingsPrefs.setAutoNextNoSourceEnabled(this, checked)
+            refreshSettings()
         }
     }
 
@@ -141,19 +146,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 selected.choice.toPlaybackQualityKey(),
             )
             refreshSettings()
-        }
-    }
-
-    override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
-        when (item.id) {
-            ITEM_DYNAMIC_LYRIC_BACKGROUND -> {
-                SettingsPrefs.setDynamicLyricBackgroundEnabled(this, checked)
-                refreshSettings()
-            }
-            ITEM_PLAYER_COVER_LINKAGE -> {
-                SettingsPrefs.setPlayerCoverLinkageEnabled(this, checked)
-                refreshSettings()
-            }
         }
     }
 
@@ -255,10 +247,8 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         private const val ITEM_PLAYBACK_QUALITY_KG = "playback_quality_kg"
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
         private const val ITEM_AUTO_SWITCH_LIST = "auto_switch_list"
+        private const val ITEM_AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
         private const val ITEM_AUDIO_COEXISTENCE = "audio_coexistence"
-        private const val ITEM_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
-        private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
-        private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
         fun start(context: Context) {

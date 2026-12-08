@@ -8,6 +8,11 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.download.DownloadFileLocks
 import cn.partialy.pm.download.DownloadPlaybackReservations
 import java.io.File
+import java.util.UUID
+import cn.partialy.pm.player.history.QueueOriginMetadata
+import cn.partialy.pm.player.history.QueueRestoreOptions
+import cn.partialy.pm.player.queue.QueueMoveResult
+import cn.partialy.pm.player.queue.moveByKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +48,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
     private val preparationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val preparationGate = PlaylistPreparationGate()
     private val restoreGate = PlaylistPreparationGate()
+    private val playNextGate = PlaylistPreparationGate()
     private val preparationMutex = Mutex()
 
     /** 由 PlayerEngine 初始化后注入 */
@@ -70,6 +76,87 @@ class PlaylistManager(private val factory: MediaItemFactory) {
     val playNextQueue = _playNextQueue.asStateFlow()
     private val preparedPlayNextItems = mutableMapOf<String, MediaItem>()
 
+    internal var onQueueChanged: (() -> Unit)? = null
+    internal var captureArchive: (() -> (() -> Unit)?)? = null
+    var queueSessionId: String = UUID.randomUUID().toString()
+        private set
+    var queueOrigin: QueueOriginMetadata = QueueOriginMetadata()
+        private set
+    var queueCreatedAt: Long = System.currentTimeMillis()
+        private set
+    var queueHistoryEligible: Boolean = true
+        private set
+    internal var roomActive: Boolean = false
+        set(value) {
+            if (field == value) return
+            if (value) captureArchive?.invoke()?.invoke()
+            field = value
+            queueHistoryEligible = false
+            onQueueChanged?.invoke()
+        }
+
+    private fun startQueueSession(origin: QueueOriginMetadata, restore: QueueRestoreOptions? = null) {
+        queueSessionId = restore?.sessionId ?: UUID.randomUUID().toString()
+        queueOrigin = origin
+        queueCreatedAt = restore?.createdAt ?: System.currentTimeMillis()
+        queueHistoryEligible = !roomActive
+    }
+    var queueRevision = 0L
+        private set
+
+    private fun changed() {
+        queueRevision++
+        onQueueChanged?.invoke()
+    }
+
+    internal fun moveQueueItem(key: String, targetIndex: Int, revision: Long): QueueMoveResult {
+        if (revision != queueRevision) return QueueMoveResult.Stale
+        if (preparationMutex.isLocked || isApplyingPlaylistReplacement) return QueueMoveResult.Busy
+        val player = exoPlayer ?: return QueueMoveResult.Invalid
+        val old = _playList.value
+        val moved = moveByKey(old, key, targetIndex, factory::keyOf) ?: return QueueMoveResult.Invalid
+        if (moved === old) return QueueMoveResult.Unchanged
+        val from = old.indexOfFirst { factory.keyOf(it) == key }
+        if (player.mediaItemCount != old.size || player.getMediaItemAt(from).mediaId != key) return QueueMoveResult.Stale
+        restoreGate.invalidate()
+        _sourceId = "list_updated"
+        _playList.value = moved
+        player.moveMediaItem(from, targetIndex)
+        updateCurrentIndex(player.currentMediaItemIndex)
+        changed()
+        return QueueMoveResult.Applied
+    }
+
+    internal fun movePlayNextItem(key: String, targetIndex: Int, revision: Long): QueueMoveResult {
+        if (revision != queueRevision) return QueueMoveResult.Stale
+        if (preparationMutex.isLocked || isApplyingPlaylistReplacement) return QueueMoveResult.Busy
+        val old = _playNextQueue.value
+        val moved = moveByKey(old, key, targetIndex, factory::keyOf) ?: return QueueMoveResult.Invalid
+        if (moved === old) return QueueMoveResult.Unchanged
+        playNextQueueInternal.clear()
+        playNextQueueInternal.addAll(moved)
+        _playNextQueue.value = moved
+        changed()
+        return QueueMoveResult.Applied
+    }
+
+    internal fun removePlayNextItem(key: String): Boolean {
+        if (!playNextQueueInternal.removeAll { factory.keyOf(it) == key }) return false
+        preparedPlayNextItems.remove(key)
+        _playNextQueue.value = playNextQueueInternal.toList()
+        changed()
+        return true
+    }
+
+    internal fun clearPlayNextQueue() {
+        playNextGate.invalidate()
+        if (playNextQueueInternal.isEmpty()) return
+        playNextQueueInternal.clear()
+        preparedPlayNextItems.clear()
+        _playNextQueue.value = emptyList()
+        changed()
+    }
+
     // ==================== 插播队列 ====================
 
     /**
@@ -80,12 +167,14 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         if (!song.availableForPlayback) return
         restoreGate.invalidate()
         val generation = preparationGate.current()
+        val nextGeneration = playNextGate.current()
         preparationScope.launch {
             preparationMutex.withLock {
+                val player = exoPlayer ?: return@withLock
                 val mediaItem = withContext(Dispatchers.IO) {
                     runCatching { factory.createQueueMediaItem(song) }.getOrNull()
                 } ?: return@withLock
-                if (!preparationGate.isCurrent(generation)) return@withLock
+                if (!preparationGate.isCurrent(generation) || !playNextGate.isCurrent(nextGeneration) || player !== exoPlayer) return@withLock
 
                 val updatedQueue = enqueueUniqueBy(
                     items = playNextQueueInternal.toList(),
@@ -97,14 +186,16 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 playNextQueueInternal.addAll(updatedQueue)
                 _playNextQueue.value = updatedQueue
 
+                if (_playList.value.isEmpty()) startQueueSession(QueueOriginMetadata())
                 val songKey = factory.keyOf(song)
                 preparedPlayNextItems[songKey] = mediaItem
-                val player = exoPlayer ?: return@withLock
                 val exists = _playList.value.any { factory.keyOf(it) == factory.keyOf(song) }
                 if (!exists) {
                     _playList.value = _playList.value + song
                     player.addMediaItem(mediaItem)
                 }
+                updateCurrentIndex(player.currentMediaItemIndex)
+                changed()
             }
         }
     }
@@ -114,6 +205,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         if (playNextQueueInternal.isEmpty()) return null
         val song = playNextQueueInternal.removeFirst()
         _playNextQueue.value = playNextQueueInternal.toList()
+        queueRevision++
         return song
     }
 
@@ -130,6 +222,10 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         songs: List<SongInfo>,
         startIndex: Int = 0,
         newSourceId: String? = null,
+        origin: QueueOriginMetadata = QueueOriginMetadata(sourceId = newSourceId),
+        restore: QueueRestoreOptions? = null,
+        canApply: () -> Boolean = { true },
+        forceReplace: Boolean = false,
         onResult: (PlaylistSetResult) -> Unit = {},
     ) {
         restoreGate.invalidate()
@@ -139,7 +235,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
             onResult(PlaylistSetResult.Failed)
             return
         }
-        if (newSourceId != null && newSourceId == _sourceId && playableSongs.size <= _playList.value.size) {
+        if (!forceReplace && restore == null && newSourceId != null && newSourceId == _sourceId && playableSongs.size <= _playList.value.size) {
             onResult(PlaylistSetResult.SameSource)
             return
         }
@@ -152,38 +248,58 @@ class PlaylistManager(private val factory: MediaItemFactory) {
             return
         }
 
-        val idx = startIndex.coerceIn(0, list.size - 1)
+        val requestedKey = playableSongs.getOrNull(startIndex)?.let(factory::keyOf)
+        val idx = list.indexOfFirst { factory.keyOf(it) == requestedKey }.takeIf { it >= 0 }
+            ?: startIndex.coerceIn(0, list.lastIndex)
         preparationScope.launch {
             preparationMutex.withLock {
-                val mediaItems = withContext(Dispatchers.IO) {
-                    prepareAllOrNullSuspending(list, factory::createQueueMediaItem)
+                val prepared = withContext(Dispatchers.IO) {
+                    if (restore != null) prepareRestoredQueueSuspending(list, idx) { song ->
+                        if (song.type == SongType.LOCAL) check(factory.canReadLocalForHistory(song))
+                        factory.createQueueMediaItem(song)
+                    }
+                    else prepareAllOrNullSuspending(list, factory::createQueueMediaItem)?.let {
+                        PreparedRestoredQueue(list, it, idx, idx)
+                    }
                 }
-                if (!preparationGate.isCurrent(generation)) {
+                if (!preparationGate.isCurrent(generation) || !canApply()) {
                     onResult(PlaylistSetResult.Stale)
                     return@withLock
                 }
-                if (mediaItems == null) {
+                val player = exoPlayer
+                if (prepared == null || player == null) {
                     onResult(PlaylistSetResult.Failed)
                     return@withLock
                 }
+                val appliedSongs = prepared.values
+                val appliedIndex = prepared.currentIndex
+                val startPosition = if (restore != null && prepared.selectedOriginalIndex == idx) restore.positionMs.coerceAtLeast(0L) else 0L
+                val archive = if (restore?.sessionId != queueSessionId) captureArchive?.invoke() else null
 
                 isApplyingPlaylistReplacement = true
                 try {
+                    startQueueSession(origin, restore)
                     _sourceId = newSourceId
-                    _playList.value = list
-                    _currentIndex.value = idx
-                    _currentSong.value = list[idx]
+                    _playList.value = appliedSongs
+                    _currentIndex.value = appliedIndex
+                    _currentSong.value = appliedSongs[appliedIndex]
                     playNextQueueInternal.clear()
                     preparedPlayNextItems.clear()
-                    _playNextQueue.value = emptyList()
-
-                    exoPlayer?.apply {
-                        clearMediaItems()
-                        setMediaItems(mediaItems, idx, 0)
-                        if (list[idx].type != SongType.CLOUD) prepare()
+                    if (restore != null) {
+                        val byKey = appliedSongs.associateBy(factory::keyOf)
+                        playNextQueueInternal.addAll(restore.playNextKeys.distinct().mapNotNull(byKey::get))
                     }
+                    _playNextQueue.value = playNextQueueInternal.toList()
+
+                    player.apply {
+                        clearMediaItems()
+                        setMediaItems(prepared.items, appliedIndex, startPosition)
+                        if (appliedSongs[appliedIndex].type != SongType.CLOUD) prepare()
+                    }
+                    archive?.invoke()
                     // 同步通知先于启动播放，不能用可丢失或合并的 Flow 代替此提交边界。
-                    val result = PlaylistSetResult.Applied(list, idx)
+                    val result = PlaylistSetResult.Applied(appliedSongs, appliedIndex)
+                    changed()
                     onPlaylistReplaced?.invoke(result)
                     onResult(result)
                 } finally {
@@ -227,10 +343,12 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                     val indices = pending.indices.filter { currentKeys.add(factory.keyOf(pending[it])) }
                     val added = indices.map(pending::get)
                     val addedKeys = added.mapTo(HashSet()) { factory.keyOf(it) }
+                    if (_playList.value.isEmpty() && added.isNotEmpty()) startQueueSession(QueueOriginMetadata())
                     player.addMediaItems(indices.map(items::get))
                     _playList.value = _playList.value + added
                     // 空队列追加会同步触发媒体切换；发布列表后补齐当前歌曲，不改变播放意图。
                     updateCurrentIndex(player.currentMediaItemIndex)
+                    if (added.isNotEmpty()) changed()
                     result = PlaylistAppendResult(added, valid.filter { factory.keyOf(it) !in addedKeys }, rejected)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -279,11 +397,13 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                     it.type == song.type && it.id == song.id
                 }
                 if (index < 0) {
+                    if (_playList.value.isEmpty()) startQueueSession(QueueOriginMetadata())
                     _sourceId = "list_updated"
                     val newList = _playList.value + song
                     _playList.value = newList
                     index = newList.lastIndex
                     player.addMediaItem(mediaItem)
+                    queueRevision++
                 } else {
                     if (index !in 0 until player.mediaItemCount) return@withContext false
                     player.replaceMediaItem(index, mediaItem)
@@ -313,11 +433,16 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         restoreGate.invalidate()
         preparationGate.invalidate()
         val list = _playList.value.toMutableList()
-        val index = list.indexOf(song)
+        val index = list.indexOfFirst { factory.keyOf(it) == factory.keyOf(song) }
         if (index == -1) return
+        val wasCurrent = index == _currentIndex.value
 
         _sourceId = "list_updated"
         list.removeAt(index)
+        val key = factory.keyOf(song)
+        playNextQueueInternal.removeAll { factory.keyOf(it) == key }
+        preparedPlayNextItems.remove(key)
+        _playNextQueue.value = playNextQueueInternal.toList()
         _playList.value = list
         exoPlayer?.removeMediaItem(index)
 
@@ -327,22 +452,24 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 _currentIndex.value = 0
                 exoPlayer?.stop()
             }
-            index == _currentIndex.value -> {
+            wasCurrent -> {
                 _currentIndex.value = index.coerceAtMost(list.size - 1)
                 _currentSong.value = list.getOrNull(_currentIndex.value)
                 exoPlayer?.seekTo(_currentIndex.value, 0)
             }
-            index < _currentIndex.value -> {
-                _currentIndex.value--
-            }
+            index < _currentIndex.value -> Unit
         }
+        exoPlayer?.let { if (list.isNotEmpty()) updateCurrentIndex(it.currentMediaItemIndex) }
+        changed()
     }
 
     /** 清空列表和插播队列 */
     fun clearPlayList(stateStore: PlayerStateStore) {
         restoreGate.invalidate()
         preparationGate.invalidate()
+        val archive = captureArchive?.invoke()
         _sourceId = null
+        startQueueSession(QueueOriginMetadata())
         _playList.value = emptyList()
         _currentIndex.value = 0
         _currentSong.value = null
@@ -352,6 +479,8 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         exoPlayer?.clearMediaItems()
         exoPlayer?.stop()
         stateStore.clear()
+        archive?.invoke()
+        changed()
     }
 
     /** 把插播歌曲移动或插入指定位置，并保持业务列表与 ExoPlayer 列表一致。 */
@@ -388,6 +517,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 placement.targetIndex,
             )
         }
+        changed()
         return placement.targetIndex
     }
 
@@ -404,11 +534,27 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         generation: Long,
         songs: List<SongInfo>,
         index: Int,
+        playNextKeys: List<String> = emptyList(),
+        sessionId: String? = null,
+        origin: QueueOriginMetadata? = null,
+        createdAt: Long = 0L,
+        historyEligible: Boolean = true,
     ): Boolean {
         if (!restoreGate.isCurrent(generation)) return false
+        queueSessionId = sessionId ?: UUID.randomUUID().toString()
+        queueOrigin = origin ?: QueueOriginMetadata()
+        _sourceId = null
+        queueCreatedAt = createdAt.takeIf { it > 0 } ?: System.currentTimeMillis()
+        queueHistoryEligible = historyEligible && !roomActive
         _playList.value = songs
         _currentIndex.value = index
         _currentSong.value = songs.getOrNull(index)
+        val byKey = songs.associateBy(factory::keyOf)
+        playNextQueueInternal.clear()
+        preparedPlayNextItems.clear()
+        playNextQueueInternal.addAll(playNextKeys.distinct().mapNotNull(byKey::get))
+        _playNextQueue.value = playNextQueueInternal.toList()
+        queueRevision++
         return true
     }
 

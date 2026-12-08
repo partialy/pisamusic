@@ -19,6 +19,7 @@ import androidx.annotation.OptIn
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -155,6 +156,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private var drawerDynamicMenusController: DrawerDynamicMenusController? = null
     private var feedbackUnreadJob: Job? = null
 
+    @javax.inject.Inject lateinit var nfcCoordinator: cn.partialy.pm.nfc.NfcActionCoordinator
+
     private var localModeReason: String? = null
     private var reconnectInProgress = false
     private var currentTopLevelDestination = MainTopLevelDestination.HOME
@@ -205,11 +208,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             feedbackReplyCoordinator = feedbackReplyCoordinator,
             isLocalMode = ::isLocalMode,
             showUnreadAnnouncements = { preloaded -> showUnreadAnnouncementsIfAny(preloaded) },
+            onStartupReady = {
+                nfcCoordinator.markInitialized()
+                if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) nfcCoordinator.consume(this)
+            },
         ).also { coordinator ->
             coordinator.startIfNeeded(
                 savedInstanceState = savedInstanceState,
                 skipStartupNotices = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
-                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false),
+                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) || nfcCoordinator.hasPending(),
+                needsStartupReady = nfcCoordinator.hasPending(),
             )
         }
 
@@ -419,18 +427,22 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     private fun setupBottomNavigationBar() {
         binding.navHomeContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showHomeContent()
             selectHomeTab(0, true)
         }
         binding.navSearchContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showHomeContent()
             selectBottomNavigation(R.id.navSearchContainer)
             SearchActivity.start(this)
         }
         binding.navNoteContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showDiscoverContent()
         }
         binding.navMineContainer.setOnClickListener {
+            if (miniPlayerPage?.prepareNavigation() == false) return@setOnClickListener
             showMineContent()
         }
         when (currentTopLevelDestination) {
@@ -626,6 +638,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     override fun onResume() {
         super.onResume()
         musicController.ensurePlaybackService()
+        if (nfcCoordinator.initialized) nfcCoordinator.consume(this)
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
         updateDrawerReconnectButton()
@@ -636,6 +649,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
             ?.applyAppearanceSettings()
         bottomChromeController.sync(isDiscoverActive = isDiscoverContentActive())
+        ViewCompat.requestApplyInsets(binding.root)
     }
 
     override fun onDestroy() {
@@ -695,6 +709,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         bindFeedbackUnreadDot(inflated)
         inflated.drawerImportPlaylistsRow.setOnClickListener {
             runDrawerAction { ThirdPartyAccountsActivity.start(this) }
+        }
+        inflated.drawerContributionRow.setOnClickListener {
+            runDrawerAction { CredentialContributionLoginActivity.start(this) }
         }
         inflated.drawerLinkImportRow.setOnClickListener {
             runDrawerAction {

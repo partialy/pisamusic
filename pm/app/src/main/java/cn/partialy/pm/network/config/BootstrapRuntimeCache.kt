@@ -6,6 +6,7 @@ import cn.partialy.pm.model.BootstrapBatchDownloadConfig
 import cn.partialy.pm.model.BootstrapConfigData
 import cn.partialy.pm.model.BootstrapEndpoints
 import cn.partialy.pm.model.GatewaySignConfig
+import cn.partialy.pm.model.BootstrapLoggingPolicyDto
 import cn.partialy.pm.model.BootstrapMusicService
 import cn.partialy.pm.model.BootstrapMusicSources
 import cn.partialy.pm.model.BootstrapPlaybackQuality
@@ -108,6 +109,11 @@ class BootstrapRuntimePrefs private constructor(
                         Gson().fromJson(obj.toString(), BootstrapPlaybackSourceFallback::class.java)
                     }.getOrNull()
                 },
+                loggingPolicy = root.optJSONObject("loggingPolicy")?.let { obj ->
+                    runCatching {
+                        Gson().fromJson(obj.toString(), BootstrapLoggingPolicyDto::class.java)
+                    }.getOrNull()
+                },
             )
         }.getOrNull()
     }
@@ -161,6 +167,9 @@ class BootstrapRuntimePrefs private constructor(
             }
             data.playbackSourceFallback?.let { fallback ->
                 put("playbackSourceFallback", JSONObject(Gson().toJson(fallback)))
+            }
+            data.loggingPolicy?.let { policy ->
+                put("loggingPolicy", JSONObject(Gson().toJson(policy)))
             }
             put(
                 "gatewaySign",

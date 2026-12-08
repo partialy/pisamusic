@@ -34,6 +34,9 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
 import cn.partialy.pm.databinding.ActivitySearchBinding
 import cn.partialy.pm.model.CollectedPlaylistType
+import cn.partialy.pm.model.CanonicalPlaylist
+import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.SongMoreMenu
@@ -63,7 +66,7 @@ import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.android.material.chip.Chip
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -351,14 +354,15 @@ class SearchActivity : BaseDownloadActivity() {
             }
         }
         binding.clearHistoryButton.setOnClickListener {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.clear_search_history)
-                .setMessage(R.string.clear_search_history_confirm)
-                .setPositiveButton(R.string.dialog_ok) { _, _ ->
-                    viewModel.clearSearchHistory()
-                }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
+            PmMinimalDialog.show(
+                context = this,
+                title = getString(R.string.clear_search_history),
+                message = getString(R.string.clear_search_history_confirm),
+                confirmText = getString(R.string.dialog_ok),
+                cancelText = getString(R.string.cancel),
+                confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
+                onConfirm = { viewModel.clearSearchHistory() },
+            )
         }
         binding.refreshRecommendButton.setOnClickListener {
             binding.refreshRecommendIcon.animate()
@@ -506,7 +510,14 @@ class SearchActivity : BaseDownloadActivity() {
             loadMore = { viewModel.loadMoreResults() },
         )
 
-        searchPlaylistAdapter = SearchPlaylistAdapter { item ->
+        searchPlaylistAdapter = SearchPlaylistAdapter(onMoreClick = { item ->
+            PlaylistActionBottomSheet.show(
+                activity = this,
+                playlist = CanonicalPlaylist(id = item.id, source = item.source.toCanonicalSource(), name = item.name,
+                    desc = item.description, cover = item.coverUrl, song_count = item.songCount, play_count = item.playCount.toString()),
+                manager = playlistCollectionManager,
+            )
+        }) { item ->
             when (item.source) {
                 SongType.KG -> {
                     PlaylistDetailActivity.start(
@@ -840,8 +851,9 @@ class SearchActivity : BaseDownloadActivity() {
 
     private fun showSearchResults() {
         searchScreenMode = SearchScreenMode.RESULTS
-        resultsPager.setCurrentItem(0, false)
-        selectSearchResultCategory(0)
+        val category = if (intent.getBooleanExtra(EXTRA_PREFER_PLAYLIST, false)) 1 else 0
+        resultsPager.setCurrentItem(category, false)
+        selectSearchResultCategory(category)
     }
 
     private fun renderSearchScreen() {
@@ -985,13 +997,15 @@ class SearchActivity : BaseDownloadActivity() {
     companion object {
         private const val EXTRA_ACTION_KEYWORD = "pm_action_keyword"
         private const val EXTRA_ACTION_SOURCE = "pm_action_source"
+        private const val EXTRA_PREFER_PLAYLIST = "search_prefer_playlist"
         private const val DEFAULT_HEADER_BAR_HEIGHT_DP = 52f
         private const val DEFAULT_RESULTS_TAB_HEIGHT_DP = 46f
 
-        fun start(context: Context, keyword: String? = null, source: String? = null) {
+        fun start(context: Context, keyword: String? = null, source: String? = null, preferPlaylist: Boolean = false) {
             val intent = Intent(context, SearchActivity::class.java).apply {
                 if (keyword != null) putExtra(EXTRA_ACTION_KEYWORD, keyword)
                 if (source != null) putExtra(EXTRA_ACTION_SOURCE, source)
+                if (preferPlaylist) putExtra(EXTRA_PREFER_PLAYLIST, true)
             }
             AppActivityTransitions.startMiniPlayerPage(context, intent, R.anim.slide_down_from_top)
         }

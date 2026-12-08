@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.discover.nativeui
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -443,7 +444,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
 
     override fun onPlayAllNewSongs(songs: List<SongInfo>) {
         if (songs.isEmpty()) return
-        musicController.setPlayListLazy(songs, 0)
+        musicController.setPlayListLazy(songs, 0, origin = QueueOriginMetadata("discover_new_songs", "发现新歌"))
         musicController.play(songs.first(), autoPlay = true)
         PmMessage.success(this, "已将 ${songs.size} 首新歌加入播放队列")
     }
@@ -451,7 +452,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
     override fun onPlayNewSong(song: SongInfo, queue: List<SongInfo>) {
         val idx = queue.indexOfFirst { it.id == song.id && it.type == song.type }.coerceAtLeast(0)
         if (queue.isNotEmpty()) {
-            musicController.setPlayListLazy(queue, idx)
+            musicController.setPlayListLazy(queue, idx, origin = QueueOriginMetadata("discover_new_songs", "发现新歌"))
         }
         musicController.play(song, autoPlay = true)
     }

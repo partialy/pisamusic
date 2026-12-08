@@ -117,6 +117,9 @@ object AnnouncementDetailBottomSheet {
                 }
             }
         }
+        sheet.setOnShowListener {
+            PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f)
+        }
         sheet.setOnDismissListener {
             confirmButton?.removeCallbacks(refreshCountdown)
             if (!confirmed) onCancelled()

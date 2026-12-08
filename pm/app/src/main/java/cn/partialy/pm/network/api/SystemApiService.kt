@@ -1,6 +1,7 @@
 package cn.partialy.pm.network.api
 
 import cn.partialy.pm.appshare.AppShareResponse
+import cn.partialy.pm.network.credentialcontribution.*
 import cn.partialy.pm.download.quota.SongDownloadAcquireRequest
 import cn.partialy.pm.download.quota.SongDownloadAcquireResponse
 import cn.partialy.pm.download.quota.SongDownloadQuotaResponse
@@ -187,12 +188,6 @@ interface SystemApiService {
     @GET("api/config/agreement")
     suspend fun getAgreement(): AgreementResponse
 
-    @GET("api/config/service-agreement")
-    suspend fun getServiceAgreement(): AgreementResponse
-
-    @GET("api/config/privacy-policy")
-    suspend fun getPrivacyPolicy(): AgreementResponse
-
     @GET("api/config/about")
     suspend fun getAbout(): AboutResponse
 
@@ -247,6 +242,13 @@ interface SystemApiService {
         @Header("x-pm-device-id") deviceId: String?,
         @Body body: cn.partialy.pm.player.source.PlaybackSourceTraceUploadRequest,
     ): cn.partialy.pm.player.source.PlaybackSourceTraceUploadResponse
+
+    @POST("api/client-logs/batches")
+    suspend fun submitClientLogBatch(
+        @Header("Authorization") authorization: String,
+        @Header("x-pm-device-id") deviceId: String?,
+        @Body body: cn.partialy.pm.logging.upload.ClientLogBatchUploadRequest,
+    ): cn.partialy.pm.logging.upload.ClientLogBatchUploadResponse
 
     @GET("api/feedback")
     suspend fun getMyFeedbackHistory(
@@ -493,26 +495,19 @@ interface SystemApiService {
         @Path("id") id: String,
     ): Response<MusicCredentialContributeResponse>
 
-    @POST("api/music-credentials/precheck")
-    suspend fun precheckMusicCredential(
-        @Header("Authorization") authorization: String,
-        @Body body: MusicCredentialContributeRequest,
-    ): Response<MusicCredentialContributeResponse>
-
-    @POST("api/music-credentials/contribute")
-    suspend fun contributeMusicCredential(
-        @Header("Authorization") authorization: String,
-        @Body body: MusicCredentialContributeRequest,
-    ): Response<MusicCredentialContributeResponse>
+    @GET("api/music-credentials/login/capabilities")
+    suspend fun getContributionLoginCapabilities(@Header("Authorization") authorization: String): Response<ContributionLoginResponse<ContributionLoginCapabilities>>
+    @POST("api/music-credentials/login/sessions")
+    suspend fun startContributionLogin(@Header("Authorization") authorization: String, @Body input: ContributionLoginStart): Response<ContributionLoginResponse<ContributionLoginSession>>
+    @GET("api/music-credentials/login/sessions/{id}")
+    suspend fun pollContributionLogin(@Header("Authorization") authorization: String, @Path("id") id: String): Response<ContributionLoginResponse<ContributionLoginSession>>
+    @POST("api/music-credentials/login/sessions/{id}/sms/send")
+    suspend fun sendContributionLoginSms(@Header("Authorization") authorization: String, @Path("id") id: String, @Body input: ContributionLoginPhone): Response<ContributionLoginResponse<ContributionLoginSession>>
+    @POST("api/music-credentials/login/sessions/{id}/sms/verify")
+    suspend fun verifyContributionLoginSms(@Header("Authorization") authorization: String, @Path("id") id: String, @Body input: ContributionLoginCode): Response<ContributionLoginResponse<ContributionLoginSession>>
+    @DELETE("api/music-credentials/login/sessions/{id}")
+    suspend fun cancelContributionLogin(@Header("Authorization") authorization: String, @Path("id") id: String): Response<ContributionLoginResponse<com.google.gson.JsonObject>>
 }
-
-data class MusicCredentialContributeRequest(
-    val source: String,
-    val cookie: String,
-    val accountId: String? = null,
-    val idempotencyKey: String? = null,
-    val updateCredentialId: String? = null,
-)
 
 data class MusicCredentialContributeResponse(
     val msg: String = "",

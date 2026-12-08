@@ -1,5 +1,7 @@
 package cn.partialy.pm.network
 
+import cn.partialy.pm.logging.network.NetworkLogEventListenerFactory
+import cn.partialy.pm.logging.network.NetworkLogInterceptor
 import cn.partialy.pm.network.gateway.GatewaySignRuntime
 import cn.partialy.pm.network.gateway.GatewaySigner
 import cn.partialy.pm.network.config.ConfigManager
@@ -37,7 +39,11 @@ import java.util.concurrent.TimeUnit
  */
 object CookieRequest {
 
+    private val timingFactory = NetworkLogEventListenerFactory()
+
     private val client: OkHttpClient = OkHttpClient.Builder()
+        .eventListenerFactory(timingFactory)
+        .addInterceptor(NetworkLogInterceptor(clientName = "cookie_request", timingFactory = timingFactory))
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)

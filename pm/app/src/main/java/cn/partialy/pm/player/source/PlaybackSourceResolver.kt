@@ -341,7 +341,7 @@ class PlaybackSourceResolver internal constructor(
 
         try {
             return withTimeout(TOTAL_TIMEOUT_MS) {
-                for (targetSource in order) {
+                for ((orderIndex, targetSource) in order.withIndex()) {
                     val remainingTotal = deadlineMs - clockMillis()
                     if (remainingTotal <= 0L) break
 
@@ -400,7 +400,12 @@ class PlaybackSourceResolver internal constructor(
                     }
                     collector?.recordCapability(targetSource, allowed = true, reason = null)
 
-                    val sourceBudget = remainingTotal.coerceAtMost(PER_SOURCE_TIMEOUT_MS)
+                    // prefer 模式给最后的原音源保留一次完整取链机会，不能只因前序换源超时就跳过。
+                    val originReserve = if (song.type in order.drop(orderIndex + 1) && isOriginalSourceEnabled(song.type)) {
+                        URL_TIMEOUT_MS + 250L
+                    } else 0L
+                    val sourceBudget = (remainingTotal - originReserve).coerceAtMost(PER_SOURCE_TIMEOUT_MS)
+                    if (sourceBudget <= 0L) continue
                     val resolved = runCatchingWithTerminalPropagate {
                         withTimeout(sourceBudget) {
                             resolveTargetSource(

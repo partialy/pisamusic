@@ -14,6 +14,8 @@ data class WyPlaylistDetailAuthority(
     val coverImgUrl: String? = null,
     val description: String? = null,
     val playCount: Long? = null,
+    val privacy: Int? = null,
+    val cloudTrackCount: Int? = null,
 )
 
 data class WyPlaylistAuthorityTrack(val id: Long? = null)

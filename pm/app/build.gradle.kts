@@ -17,8 +17,8 @@ android {
         applicationId = "cn.partialy.pm"
         minSdk = 29
         targetSdk = 35
-        versionCode = 545
-        versionName = "3.1.0"
+        versionCode = 546
+        versionName = "3.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -139,6 +139,7 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.ui)
     implementation(libs.media3.common)
+    implementation(libs.jtransforms)
 
     // 添加 MediaCompat 支持
     implementation(libs.androidx.media)

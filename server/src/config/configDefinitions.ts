@@ -1,4 +1,12 @@
+import { REQUEST_CACHE_DEFINITIONS } from "./clientRequestCachePolicy";
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
+import {
+  createDefaultClientLoggingPolicy,
+  parseStoredClientLoggingPolicy,
+  parseStoredClientLoggingPolicyHistory,
+  validateStoredClientLoggingPolicy,
+  validateStoredClientLoggingPolicyHistory,
+} from "./clientLoggingPolicy";
 import {
   createDefaultPlaybackSourceFallbackPolicy,
   parseStoredPlaybackSourceFallbackPolicy,
@@ -38,6 +46,7 @@ function parseStringList(val: unknown, def: string[] = []): string[] {
 }
 
 export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
+  ...REQUEST_CACHE_DEFINITIONS,
   {
     key: "sync.lwwEnabled", group: "sync", groupLabel: "账号同步",
     label: "同步时间冲突保护", description: "忽略早于已有状态的设备操作",
@@ -711,6 +720,18 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: (v) => (typeof v === "boolean" ? null : "必须为布尔值"),
   },
   {
+    key: "auth.defaultAvatarFileId",
+    group: "auth",
+    groupLabel: "认证与会话",
+    label: "默认头像文件 ID",
+    type: "string",
+    defaultValue: "",
+    adminVisible: false,
+    owner: "default-account-avatar",
+    adminEditable: true,
+    validate: (v) => typeof v === "string" && (v === "" || /^[a-f0-9-]{36}$/.test(v)) ? null : "头像文件 ID 无效",
+  },
+  {
     key: "businessPages.domain",
     group: "http",
     groupLabel: "HTTP 与请求安全",
@@ -787,6 +808,34 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     adminEditable: true,
     parse: (v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as ConfigJsonValue) : {}),
     validate: (v) => (v && typeof v === "object" && !Array.isArray(v) ? null : "签到配置必须是对象"),
+  },
+  {
+    key: "clientLogging.policy",
+    group: "fault_reports",
+    groupLabel: "客户端日志",
+    label: "客户端诊断日志采集与上报策略",
+    description: "由后台【客户端日志 → 日志配置】维护，随启动 bootstrap 下发",
+    type: "json",
+    defaultValue: createDefaultClientLoggingPolicy(0) as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "client-logs",
+    adminEditable: true,
+    parse: (v) => parseStoredClientLoggingPolicy(v) as unknown as ConfigJsonValue,
+    validate: validateStoredClientLoggingPolicy,
+  },
+  {
+    key: "clientLogging.policyHistory",
+    group: "fault_reports",
+    groupLabel: "客户端日志",
+    label: "客户端诊断日志策略历史版本",
+    description: "保留最近 20 个已发布的客户端日志策略快照供回滚使用",
+    type: "json",
+    defaultValue: [],
+    adminVisible: false,
+    owner: "client-logs",
+    adminEditable: true,
+    parse: (v) => parseStoredClientLoggingPolicyHistory(v) as unknown as ConfigJsonValue,
+    validate: validateStoredClientLoggingPolicyHistory,
   },
 ] as const;
 

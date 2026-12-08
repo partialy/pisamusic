@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -130,7 +131,7 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
         if (!loaded) return
         val songs = adapter.currentSongs
         val index = if (song == null) 0 else songs.indexOfFirst { it.type == song.type && it.id == song.id }
-        if (index in songs.indices) musicController.setPlayListLazy(songs, startIndex = index, sourceId = sourceId)
+        if (index in songs.indices) musicController.setPlayListLazy(songs, startIndex = index, sourceId = sourceId, origin = QueueOriginMetadata(sourceId, playlist.name, playlist.cover))
     }
 
     private fun openBatch(selected: String? = null) {

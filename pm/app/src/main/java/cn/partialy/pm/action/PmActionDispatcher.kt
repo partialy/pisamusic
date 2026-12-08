@@ -15,7 +15,8 @@ import cn.partialy.pm.activity.*
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.activity.setting.SettingAboutActivity
 import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
-import cn.partialy.pm.activity.setting.SettingCheckUpdateActivity
+import cn.partialy.pm.ui.settings.ManualUpdateChecker
+import androidx.appcompat.app.AppCompatActivity
 import cn.partialy.pm.listen.ListenTogetherScanLink
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.share.ShareLink
@@ -41,7 +42,8 @@ object PmActionDispatcher {
         "search" to { SearchActivity.start(it.activity) },
         "local_music" to { LocalMusicActivity.start(it.activity) },
         "playlist_management" to { PlaylistManagementActivity.start(it.activity) },
-        "third_party_accounts" to { ThirdPartyAccountsActivity.start(it.activity) }
+        "third_party_accounts" to { ThirdPartyAccountsActivity.start(it.activity) },
+        "credential_contribution" to { CredentialContributionLoginActivity.start(it.activity) }
     )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
         "open_page" to { ctx, p -> (pages[p.getValue("page")] ?: unsupported())(ctx) },
@@ -74,7 +76,7 @@ object PmActionDispatcher {
         },
         "open_login" to { ctx, _ -> LoginActivity.start(ctx.activity) },
         "share_app" to { ctx, _ -> AppShareBottomSheet.show(ctx.activity as? FragmentActivity ?: unsupported()) },
-        "check_update" to { ctx, _ -> launch(ctx.activity, SettingCheckUpdateActivity::class.java) },
+        "check_update" to { ctx, _ -> ManualUpdateChecker.check(ctx.activity as? AppCompatActivity ?: unsupported()) },
         "scan" to { ctx, _ -> (ctx.openScan ?: unsupported()).invoke() },
         "join_room" to { ctx, p ->
             val id = p.getValue("room_id")
@@ -107,6 +109,7 @@ object PmActionDispatcher {
             "scan" -> context.openScan != null
             "playback_control" -> context.activity is BaseActivity
             "share_app" -> context.activity is FragmentActivity
+            "check_update" -> context.activity is AppCompatActivity
             else -> true
         }
     }
@@ -120,6 +123,7 @@ object PmActionDispatcher {
                 "playback_control" -> context.activity is BaseActivity
                 "scan" -> context.openScan != null
                 "share_app" -> context.activity is FragmentActivity
+                "check_update" -> context.activity is AppCompatActivity
                 else -> true
             }
     }.getOrDefault(false)

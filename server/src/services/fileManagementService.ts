@@ -1,3 +1,4 @@
+import { isProtectedDefaultAvatar } from "./defaultAccountAvatarService";
 import { deletePlaylistCoverFile } from "./playlistCoverCleanup";
 import { deleteFaqImageFile } from "./faqImageService";
 import { readUserById } from "../db/userStore";
@@ -40,6 +41,7 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
   const file = (await readFileRecordById(id));
   if (!file) throw new Error("文件记录不存在");
 
+  if (file.usageType === "player-theme") throw new Error("主题版本资源须通过播放器主题管理，不可直接删除");
   if (file.usageType === "faq-image") return deleteFaqImageFile(id);
   if (file.usageType === "playlist-cover") return deletePlaylistCoverFile(id);
 
@@ -73,6 +75,9 @@ export async function deleteManagedFileRecord(id: string): Promise<FileRecordInf
     } finally {
       deletingDiscoverImages.delete(id);
     }
+  }
+  if (file.usageType === "account-avatar" && file.ownerType === "system" && isProtectedDefaultAvatar(id)) {
+    throw new Error("当前默认头像仍被引用，请先更换头像");
   }
   if (file.usageType === "account-avatar" && file.ownerUserId && (await readUserById(file.ownerUserId))?.avatarKey === file.objectKey) {
     throw new Error("当前账号头像仍被引用，请先更换头像");

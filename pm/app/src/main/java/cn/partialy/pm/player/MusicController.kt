@@ -8,6 +8,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.audioeffect.AudioEffectsManager
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.diagnostic.PlaybackControlSource
@@ -18,6 +20,14 @@ import cn.partialy.pm.player.source.NoAvailableSourceException
 import cn.partialy.pm.player.source.PlaybackSourceResolver
 import cn.partialy.pm.player.source.PlaybackSourceStateStore
 import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.player.history.QueueHistoryRepository
+import cn.partialy.pm.player.history.QueueHistorySummary
+import cn.partialy.pm.player.history.QueueHistorySnapshot
+import cn.partialy.pm.player.history.QueueOriginMetadata
+import cn.partialy.pm.player.history.QueueRestoreOptions
+import cn.partialy.pm.player.history.toHistorySong
+import cn.partialy.pm.player.history.safeQueueCover
+import cn.partialy.pm.player.queue.QueueMoveResult
 import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.fault.PlaybackFaultRecorder
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -67,10 +77,12 @@ class MusicController @Inject constructor(
     playbackFaultRecorder: PlaybackFaultRecorder,
     playbackDiagnosticRecorder: PlaybackDiagnosticRecorder,
     audioEffectsManager: AudioEffectsManager,
+    val audioAnalysisManager: cn.partialy.pm.audioanalysis.AudioAnalysisManager,
     loveManager: LoveManager,
     private val serviceCoordinator: PlaybackServiceCoordinator,
     playbackSourceResolver: PlaybackSourceResolver,
     private val playbackSourceStateStore: PlaybackSourceStateStore,
+    localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     private val factory = MediaItemFactory(
         context = context,
@@ -83,6 +95,10 @@ class MusicController @Inject constructor(
     private val engine: PlayerEngine
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val playRequestGate = LatestRequestGate()
+    private val nfcResolutionGate = LatestRequestGate()
+
+    internal fun beginNfcResolution(): Long = nfcResolutionGate.next()
+    internal fun isNfcResolutionCurrent(token: Long): Boolean = !roomActive && nfcResolutionGate.isLatest(token)
     private val playJobLock = Any()
     private val _playbackEvents = MutableSharedFlow<PlaybackUiEvent>(extraBufferCapacity = 1)
     private val _playerEvents = MutableSharedFlow<ExoPlayer>(extraBufferCapacity = 1)
@@ -90,6 +106,11 @@ class MusicController @Inject constructor(
     private var playJob: Job? = null
     private var replacementGeneration = 0L
     private var replacementPending = false
+    private var roomActive = false
+    private val historyRepository = QueueHistoryRepository(context)
+    private val historyRestoreGate = LatestRequestGate()
+    val queueHistoryRevision get() = historyRepository.revision
+    private val historyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var voiceRestoreBlocked: () -> Boolean = { false }
 
     internal val isVoiceTakeoverActive get() = engine.isVoiceTakeoverActive
@@ -109,18 +130,26 @@ class MusicController @Inject constructor(
             playbackFaultRecorder = playbackFaultRecorder,
             playbackDiagnosticRecorder = playbackDiagnosticRecorder,
             audioEffectsManager = audioEffectsManager,
+            audioAnalysisManager = audioAnalysisManager,
             onNext = { next() },
             onPrevious = { previous() },
             onHardPauseObserved = ::cancelPendingDirectPlay,
             onPlaybackEvent = { event -> _playbackEvents.tryEmit(event) },
             onPlayerChanged = { player -> _playerEvents.tryEmit(player) },
             onPlaybackRequested = { serviceCoordinator.ensureStarted("playback") },
+            onManualControl = { source -> if (source != PlaybackControlSource.NFC) nfcResolutionGate.invalidate() },
             onSongEnded = { songEndedInterceptor?.invoke() == true },
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
             playbackSourceStateStore = playbackSourceStateStore,
+            localMediaCovers = localMediaCovers,
         )
         engine.init()
+        playlistManager.onQueueChanged = {
+            if (playlistManager.playList.value.isEmpty()) engine.getStateStore().clear()
+            else engine.persistState(force = true)
+        }
+        playlistManager.captureArchive = ::captureQueueArchive
         playbackScope.launch {
             loveManager.loveListFlow.collect { engine.onFavoriteListChanged() }
         }
@@ -161,7 +190,20 @@ class MusicController @Inject constructor(
     val playbackSourceLoading get() = playbackSourceStateStore.loading
     val activePlaybackSource: StateFlow<ActivePlaybackSourceState?> get() = playbackSourceStateStore.activeSource
 
+    val playbackTuningState get() = engine.playbackTuning.state
+
+    fun setPlaybackTuningEnabled(enabled: Boolean) = engine.playbackTuning.setEnabled(enabled)
+    fun setPlaybackSpeedStep(step: Int) = engine.playbackTuning.setSpeedStep(step)
+    fun setPlaybackPitchSemitones(semitones: Int) = engine.playbackTuning.setPitchSemitones(semitones)
+
     fun setListenTogetherActive(active: Boolean) {
+        engine.playbackTuning.setRoomActive(active)
+        if (roomActive != active) {
+            historyRestoreGate.invalidate()
+            nfcResolutionGate.invalidate()
+        }
+        playlistManager.roomActive = active
+        roomActive = active
         playbackSourceStateStore.setListenTogetherActive(active)
     }
 
@@ -181,14 +223,20 @@ class MusicController @Inject constructor(
         playlistManager.onPlaylistReplaced = listener
     }
 
-    fun togglePlayPause(source: PlaybackControlSource = PlaybackControlSource.APP_UI) =
+    fun togglePlayPause(source: PlaybackControlSource = PlaybackControlSource.APP_UI) {
+        historyRestoreGate.invalidate()
         engine.togglePlayPause(source)
+    }
 
-    fun playCurrent(source: PlaybackControlSource = PlaybackControlSource.APP_UI) =
+    fun playCurrent(source: PlaybackControlSource = PlaybackControlSource.APP_UI) {
+        historyRestoreGate.invalidate()
         engine.playCurrent(source)
+    }
 
-    fun pauseCurrent(source: PlaybackControlSource = PlaybackControlSource.APP_UI) =
+    fun pauseCurrent(source: PlaybackControlSource = PlaybackControlSource.APP_UI) {
+        historyRestoreGate.invalidate()
         engine.pauseCurrent(source)
+    }
 
     /** 本机一起听操作只发送远端命令时，先保留当前设备的手动播放优先级。 */
     fun onLocalManualPlayRequested() = engine.onManualPlayRequested(PlaybackControlSource.APP_UI)
@@ -198,10 +246,16 @@ class MusicController @Inject constructor(
     }
 
     @Suppress("UNUSED_PARAMETER")
-    fun next(auto: Boolean = true) = engine.next(manual = !auto)
+    fun next(auto: Boolean = true) {
+        historyRestoreGate.invalidate()
+        engine.next(manual = !auto)
+    }
 
     @Suppress("UNUSED_PARAMETER")
-    fun previous(auto: Boolean = true) = engine.previous(manual = !auto)
+    fun previous(auto: Boolean = true) {
+        historyRestoreGate.invalidate()
+        engine.previous(manual = !auto)
+    }
 
     // ==================== 播放模式 ====================
 
@@ -219,7 +273,9 @@ class MusicController @Inject constructor(
         startIndex: Int = 0,
         sourceId: String? = null,
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
+        origin: QueueOriginMetadata = QueueOriginMetadata(sourceId = sourceId),
     ) {
+        historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
         engine.invalidatePendingMediaRefresh()
         val requested = songs.getOrNull(startIndex)
@@ -231,7 +287,7 @@ class MusicController @Inject constructor(
             ?: 0
         val generation = ++replacementGeneration
         replacementPending = true
-        playlistManager.setPlayListLazy(playableSongs, playableStartIndex, sourceId) { result ->
+        playlistManager.setPlayListLazy(playableSongs, playableStartIndex, sourceId, origin = origin) { result ->
             if (generation == replacementGeneration) replacementPending = false
             when (result) {
                 is PlaylistSetResult.Applied -> {
@@ -244,6 +300,33 @@ class MusicController @Inject constructor(
                 PlaylistSetResult.Failed -> engine.handlePlaybackRequestFailure()
                 PlaylistSetResult.Stale -> Unit
             }
+        }
+    }
+
+    /** NFC 必须应用本次完整歌单，不复用旧同源快照；最终提交前再次检查房间及代次。 */
+    internal suspend fun applyNfcPlaylist(
+        songs: List<SongInfo>,
+        origin: QueueOriginMetadata,
+        canApply: () -> Boolean,
+    ): Boolean = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        if (!canApply() || songs.isEmpty()) {
+            continuation.resumeWith(Result.success(false))
+            return@suspendCancellableCoroutine
+        }
+        historyRestoreGate.invalidate()
+        engine.onManualPlayRequested(PlaybackControlSource.NFC)
+        engine.invalidatePendingMediaRefresh()
+        val generation = ++replacementGeneration
+        replacementPending = true
+        playlistManager.setPlayListLazy(songs, 0, origin.sourceId, origin = origin,
+            canApply = { continuation.isActive && canApply() }, forceReplace = true) { result ->
+            if (generation == replacementGeneration) replacementPending = false
+            val applied = result is PlaylistSetResult.Applied
+            if (result is PlaylistSetResult.Applied) {
+                engine.persistState(force = true)
+                engine.ensurePlayableAtIndex(result.startIndex, autoPlay = true)
+            }
+            if (continuation.isActive) continuation.resumeWith(Result.success(applied))
         }
     }
 
@@ -268,6 +351,13 @@ class MusicController @Inject constructor(
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
     ) {
         if (!songInfo.availableForPlayback) return
+        PmLoggerRuntime.getOrNull()?.info(
+            category = LogCategory.PLAYBACK,
+            eventName = "play_requested",
+            fields = mapOf("source" to songInfo.type.name, "auto_play" to autoPlay, "control_source" to source.name.lowercase()),
+            source = songInfo.type.name,
+            accountScope = PmLoggerRuntime.currentAccountScope(context),
+        )
         engine.onManualPlayRequested(source)
         playbackScope.launch {
             try {
@@ -288,8 +378,9 @@ class MusicController @Inject constructor(
         songInfo: SongInfo,
         autoPlay: Boolean = true,
         source: PlaybackControlSource = PlaybackControlSource.APP_UI,
-    ): Boolean = if (songInfo.availableForPlayback) {
-        performLatestPlay(songInfo, autoPlay, source)
+        canApply: () -> Boolean = { true },
+    ): Boolean = if (songInfo.availableForPlayback && canApply()) {
+        performLatestPlay(songInfo, autoPlay, source, canApply)
     } else {
         false
     }
@@ -298,9 +389,11 @@ class MusicController @Inject constructor(
         songInfo: SongInfo,
         autoPlay: Boolean,
         source: PlaybackControlSource,
+        canApply: () -> Boolean = { true },
     ): Boolean {
+        historyRestoreGate.invalidate()
         engine.onManualPlayRequested(source)
-        engine.invalidatePendingMediaRefresh()
+        val mediaToken = engine.invalidatePendingMediaRefresh()
         val currentJob = currentCoroutineContext()[Job]
             ?: error("playLatest requires a coroutine Job")
         val token = synchronized(playJobLock) {
@@ -315,7 +408,7 @@ class MusicController @Inject constructor(
                 song = songInfo,
                 autoPlay = autoPlay,
                 isLatest = {
-                    playRequestGate.isLatest(token) && currentJob.isActive
+                    playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()
                 },
             )
             if (applied) {
@@ -328,7 +421,9 @@ class MusicController @Inject constructor(
         } catch (error: Throwable) {
             error.printStackTrace()
             NoAvailableSourceException.find(error)?.let { noSource ->
-                engine.handleNoAvailableSource(noSource)
+                if (playRequestGate.isLatest(token) && engine.isMediaRefreshCurrent(mediaToken) && currentJob.isActive && canApply()) {
+                    engine.handleNoAvailableSource(noSource, songInfo, autoPlay)
+                }
                 return false
             }
             if (!cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.handle(error) && autoPlay) engine.handlePlaybackRequestFailure()
@@ -353,12 +448,131 @@ class MusicController @Inject constructor(
         }
     }
 
+    private fun captureQueueArchive(): (() -> Unit)? {
+        if (!playlistManager.queueHistoryEligible || roomActive) return null
+        val songs = playlistManager.playList.value
+        if (songs.isEmpty()) return null
+        val player = engine.exoPlayer
+        val current = playlistManager.currentSong.value
+        val origin = playlistManager.queueOrigin
+        val snapshot = QueueHistorySnapshot(
+            QueueHistorySummary(
+                id = playlistManager.queueSessionId,
+                origin = origin.copy(
+                    title = origin.title?.takeIf { it.isNotBlank() } ?: defaultQueueTitle(origin.sourceId),
+                    coverUrl = safeQueueCover(origin.coverUrl) ?: safeQueueCover(songs.first().coverUrl),
+                ),
+                songCount = songs.size,
+                currentSongKey = current?.let(::songIdentityKey),
+                currentSongName = current?.name,
+                positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                playMode = engine.getPlayMode().name,
+                createdAt = playlistManager.queueCreatedAt,
+                updatedAt = System.currentTimeMillis(),
+            ),
+            songs.map { it.toHistorySong() },
+            playlistManager.playNextQueue.value.map(::songIdentityKey),
+        )
+        return {
+            historyScope.launch {
+                runCatching { historyRepository.archive(snapshot) }
+                    .onFailure { android.util.Log.w("QueueHistory", "Archive failed", it) }
+            }
+        }
+    }
+
+    private fun defaultQueueTitle(sourceId: String?): String = when {
+        sourceId == "local_music" -> "本地音乐"
+        sourceId == "download_management" || sourceId == "downloaded_music" -> "已下载歌曲"
+        sourceId == "loved_songs" -> "我的收藏"
+        sourceId == "daily_recommend" -> "每日推荐"
+        sourceId?.startsWith("personal_cloud_") == true -> "音乐云盘"
+        else -> "临时播放队列"
+    }
+
+    suspend fun listQueueHistory(): List<QueueHistorySummary> = historyRepository.list()
+    suspend fun getQueueHistory(id: String): QueueHistorySnapshot? = historyRepository.get(id)
+    suspend fun getQueueHistoryPage(id: String, offset: Int, limit: Int): List<SongInfo> =
+        historyRepository.page(id, offset, limit).map { it.toSongInfo() }
+    suspend fun deleteQueueHistory(id: String) = historyRepository.delete(id)
+    suspend fun clearQueueHistory() = historyRepository.clear()
+
+    fun restoreQueueHistory(id: String, onResult: (Boolean) -> Unit) {
+        if (roomActive) { onResult(false); return }
+        cancelPendingDirectPlay()
+        engine.onManualPlayRequested(PlaybackControlSource.APP_UI)
+        engine.invalidatePendingMediaRefresh()
+        val token = historyRestoreGate.next()
+        val revision = queueRevision
+        playbackScope.launch {
+            val snapshot = runCatching { historyRepository.get(id) }.getOrNull()
+            if (snapshot == null || roomActive || !historyRestoreGate.isLatest(token) || revision != queueRevision) {
+                onResult(false)
+                return@launch
+            }
+            val songs = snapshot.restoreSongs().filter(SongInfo::availableForPlayback)
+            if (songs.isEmpty()) { onResult(false); return@launch }
+            val index = songs.indexOfFirst { songIdentityKey(it) == snapshot.summary.currentSongKey }
+            val restore = QueueRestoreOptions(
+                sessionId = id,
+                createdAt = snapshot.summary.createdAt,
+                positionMs = if (index >= 0) snapshot.summary.positionMs else 0L,
+                playNextKeys = snapshot.playNextKeys,
+            )
+            val generation = ++replacementGeneration
+            replacementPending = true
+            playlistManager.setPlayListLazy(
+                songs = songs,
+                startIndex = index.coerceAtLeast(0),
+                newSourceId = null,
+                origin = snapshot.summary.origin,
+                restore = restore,
+                canApply = { !roomActive && historyRestoreGate.isLatest(token) && revision == queueRevision },
+            ) { result ->
+                if (generation == replacementGeneration) replacementPending = false
+                if (result is PlaylistSetResult.Applied) {
+                    val mode = SettingsPrefs.PlayMode.entries.firstOrNull { it.name == snapshot.summary.playMode }
+                        ?: SettingsPrefs.PlayMode.Order
+                    SettingsPrefs.setPlayMode(context, mode)
+                    engine.applyPlayMode(mode)
+                    engine.persistState(force = true)
+                    engine.ensurePlayableAtIndex(result.startIndex, autoPlay = historyRestoreGate.isLatest(token))
+                    historyScope.launch { runCatching { historyRepository.touch(id, System.currentTimeMillis()) } }
+                    onResult(true)
+                } else onResult(false)
+            }
+        }
+    }
+
+    val queueRevision: Long get() = playlistManager.queueRevision
+
+    fun moveQueueItem(key: String, targetIndex: Int, revision: Long): QueueMoveResult {
+        if (roomActive) return QueueMoveResult.RoomActive
+        if (replacementPending || engine.queueMoveBusy) {
+            return QueueMoveResult.Busy
+        }
+        return playlistManager.moveQueueItem(key, targetIndex, revision)
+    }
+
+    fun movePlayNextItem(key: String, targetIndex: Int, revision: Long): QueueMoveResult {
+        if (roomActive) return QueueMoveResult.RoomActive
+        return playlistManager.movePlayNextItem(key, targetIndex, revision)
+    }
+
+    fun removePlayNextItem(key: String): Boolean = !roomActive && playlistManager.removePlayNextItem(key)
+
+    fun clearPlayNextQueue() {
+        if (!roomActive) playlistManager.clearPlayNextQueue()
+    }
+
     fun removeFromPlayList(songInfo: SongInfo) {
         if (currentSong.value?.let { it.type == songInfo.type && it.id == songInfo.id } == true) engine.cancelCommentVoice()
         playlistManager.removeFromPlayList(songInfo)
     }
 
     fun clearPlayList() {
+        nfcResolutionGate.invalidate()
+        historyRestoreGate.invalidate()
         engine.invalidatePendingMediaRefresh()
         engine.cancelActiveFullCache()
         engine.cancelCommentVoice()
@@ -370,7 +584,10 @@ class MusicController @Inject constructor(
 
     fun currentSmoothPositionMs(): Long = playbackClockSnapshot.value.positionAt()
 
-    fun seekToPositionMs(positionMs: Long) = engine.seekToPositionMs(positionMs)
+    fun seekToPositionMs(positionMs: Long) {
+        historyRestoreGate.invalidate()
+        engine.seekToPositionMs(positionMs)
+    }
 
     fun setPlaying(
         playing: Boolean,
@@ -390,6 +607,7 @@ class MusicController @Inject constructor(
     // ==================== 生命周期 ====================
 
     fun release() {
+        historyRestoreGate.invalidate()
         cancelPendingDirectPlay()
         playbackScope.coroutineContext[Job]?.cancel()
         playlistManager.release()
@@ -397,6 +615,8 @@ class MusicController @Inject constructor(
     }
 
     private fun cancelPendingDirectPlay() {
+        nfcResolutionGate.invalidate()
+        historyRestoreGate.invalidate()
         synchronized(playJobLock) {
             playRequestGate.invalidate()
             playJob?.cancel()

@@ -25,6 +25,7 @@
 - [账号注册限制与验证码防刷](./user/authGuard.md)：设备身份、注册额度、验证码限流及后台关联查询。
 - [常见问题 FAQ](./faq/overview.md)：业务接口分页搜索、后台内容管理及对象存储图片生命周期。
 - [自动换源流程追踪](./playbackSourceTraces/overview.md)：客户端批量上报、后台多维筛选与详情、30 天留存清理（Schema v32）。
+- [客户端诊断日志与策略下发](./clientLogs/overview.md)：登录用户通用批量上报（拒绝访客）、Bootstrap 策略下发、Admin 5 页分区工作区、定时清理与管理审计（Schema v33）。
 
 - [1. 用户与认证模块 (`user`)](#1-用户与认证模块-apiuser)
 - [2. 客户端配置与发布模块 (`config`)](#2-客户端配置与发布模块-apiconfig)
@@ -261,6 +262,7 @@
 | 保存音源配置及能力矩阵 | `PUT` | `/api/admin/music-sources` | [./admin/musicSources.md](./admin/musicSources.md) |
 | 取链日志查询、详情、保留策略与清理 | `GET/PUT/POST` | `/api/admin/music-link-logs` | [./admin/musicLinkLogs.md](./admin/musicLinkLogs.md) |
 | 换源流程日志上报、查询、详情与清理 | `POST/GET/DELETE` | `/api/playback-source-traces`、`/api/admin/playback-source-traces` | [./playbackSourceTraces/overview.md](./playbackSourceTraces/overview.md) |
+| 客户端通用诊断日志上报、查询、策略下发、清理与审计 | `POST/GET/PUT` | `/api/client-logs/batches`、`/api/admin/client-logs/*` | [./clientLogs/overview.md](./clientLogs/overview.md) |
 | 读取取链缓存统计概览 | `GET` | `/api/admin/music-sources/cache-overview` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 读取进程内存取链缓存明细 | `GET` | `/api/admin/music-sources/cache-entries` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
 | 删除指定取链缓存 | `POST` | `/api/admin/music-sources/cache-entries/delete` | [./admin/musicLinkCache.md](./admin/musicLinkCache.md) |
@@ -333,6 +335,8 @@
 ### 13.7 用户管理与权限
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
+| 查询默认头像 | `GET` | `/api/admin/users/default-avatar` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
+| 默认头像 OSS 上传凭证 / 确认 | `POST` | `/api/admin/users/default-avatar/upload-token`、`/api/admin/users/default-avatar/complete` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
 | 分页查询用户列表 | `GET` | `/api/admin/users` | [./admin/listUsers.md](./admin/listUsers.md) |
 | 获取用户详情与统计 | `GET` | `/api/admin/users/:id` | [./admin/getUserDetail.md](./admin/getUserDetail.md) |
 | 分页获取用户歌单/歌曲/听歌历史/墓碑数据 | `GET` | `/api/admin/users/:id/library` | [./admin/getUserLibrary.md](./admin/getUserLibrary.md) |
@@ -508,3 +512,9 @@
 | 查询签到状态与 7 天奖励预览 | `GET` | `/api/checkin/status` | 可选 User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
 | 执行今日签到 | `POST` | `/api/checkin` | User Token + 设备消息凭证 (加密) | [./checkin/overview.md](./checkin/overview.md) |
 | 分页查询个人签到历史 | `GET` | `/api/checkin/history` | User Token (加密) | [./checkin/overview.md](./checkin/overview.md) |
+
+- [音源凭据接口登录](./admin/musicCredentialLogin.md)：KG/WY/QQ 独立登录会话、扫码及短信、授权后安全保存。
+
+- [萤火计划：独立授权投稿](./musicCredentials/login.md)
+
+- [播放器在线主题包 V2](./playerThemes.md)：公开目录、下载、Admin 分类和不可变版本管理。

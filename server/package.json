@@ -13,6 +13,7 @@
     "test:listening": "pnpm build && node --test dist/services/listeningService.spec.js",
     "test:listen-together": "pnpm build && node --test dist/db/listenTogetherHistoryStore.spec.js dist/services/adminListenTogetherService.spec.js",
     "test:direct-messages": "pnpm build && node --test dist/services/directMessageService.spec.js",
+    "test:player-themes": "pnpm build && node --test dist/services/playerThemes/themePackageValidation.case.js",
     "test:runtime-config": "pnpm build && node --test dist/config/runtimeConfigP0.spec.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "dev-all": "concurrently --kill-others --names server,admin,h5 \"pnpm dev\" \"pnpm --dir admin dev --strictPort\" \"pnpm --dir app-h5 dev --strictPort\"",
@@ -54,7 +55,8 @@
     "redis": "^5.12.4",
     "sanitize-html": "^2.18.2",
     "socket.io": "^4.8.3",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^3.0.0",
@@ -64,6 +66,7 @@
     "@types/multer": "^1.4.12",
     "@types/node": "^25.5.2",
     "@types/sanitize-html": "^2.16.2",
+    "@types/yauzl": "^3.4.0",
     "concurrently": "^9.2.5",
     "ts-node-dev": "^2.0.0",
     "typescript": "^6.0.2"

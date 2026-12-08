@@ -75,7 +75,10 @@ object PmBottomSheet {
         BottomSheetBehavior.from(bottomSheet).apply {
             skipCollapsed = true
             if (effectiveMaxHeight != null) {
-                maxHeight = effectiveMaxHeight
+                if (maxHeight != effectiveMaxHeight) {
+                    maxHeight = effectiveMaxHeight
+                    bottomSheet.requestLayout()
+                }
             }
             state = BottomSheetBehavior.STATE_EXPANDED
         }
@@ -184,7 +187,7 @@ object PmBottomSheet {
             buttonContainer.addView(confirmBtn)
         }
 
-        dialog.setOnShowListener { configureExpanded(dialog) }
+        dialog.setOnShowListener { configureExpanded(dialog, maxHeightFraction = 0.85f) }
         dialog.show()
         return dialog
     }

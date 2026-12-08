@@ -1,3 +1,4 @@
+import { previewRewardBatch, grantHistoricalRewards } from "../../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../../db/appDb";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHistory";
@@ -13,6 +14,8 @@ import { CredentialAdminError, createAdminCredential, deleteAdminCredential, get
 
 import { queueCredentialRefresh, TaskAdminError } from "../../services/scheduledTasks/taskService";
 
+
+import { loginCapabilities, getLoginConfig, saveLoginConfig, loginOwner, startLogin, getLogin, requestLoginSms, confirmLoginSms, commitLogin, cancelLogin } from "../../services/musicCredentials/loginSession";
 export const adminMusicCredentialsRouter = Router();
 adminMusicCredentialsRouter.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
 function route(action: (req: Request) => Promise<unknown>) {
@@ -32,6 +35,16 @@ function route(action: (req: Request) => Promise<unknown>) {
     }
   };
 }
+const owner = (req: Request) => loginOwner(getAdminAuth(req).username, req.headers.authorization || "");
+adminMusicCredentialsRouter.get("/login/capabilities", route(() => loginCapabilities()));
+adminMusicCredentialsRouter.get("/login/settings/:source", route(req => getLoginConfig(req.params.source)));
+adminMusicCredentialsRouter.put("/login/settings/:source", route(req => saveLoginConfig(req.params.source, req.body)));
+adminMusicCredentialsRouter.post("/login/sessions", route(req => startLogin(owner(req),req.body)));
+adminMusicCredentialsRouter.get("/login/sessions/:id", route(req => getLogin(owner(req),String(req.params.id))));
+adminMusicCredentialsRouter.post("/login/sessions/:id/sms/send", route(req => requestLoginSms(owner(req),String(req.params.id),req.body)));
+adminMusicCredentialsRouter.post("/login/sessions/:id/sms/verify", route(req => confirmLoginSms(owner(req),String(req.params.id),req.body)));
+adminMusicCredentialsRouter.post("/login/sessions/:id/commit", route(req => commitLogin(owner(req),String(req.params.id),req.body)));
+adminMusicCredentialsRouter.delete("/login/sessions/:id", route(async req => cancelLogin(owner(req),String(req.params.id))));
 adminMusicCredentialsRouter.get("/settings", route(() => getAdminCredentialSettings()));
 adminMusicCredentialsRouter.put("/settings", route(req => saveAdminCredentialSettings(req.body)));
 adminMusicCredentialsRouter.get("/pool-settings", route(() => getContributionPolicy()));
@@ -39,6 +52,8 @@ adminMusicCredentialsRouter.put("/pool-settings", route(req => saveContributionP
 adminMusicCredentialsRouter.get("/submissions", route(req => pageContributionAdmin("submissions", req.query)));
 adminMusicCredentialsRouter.get("/validation-logs", route(req => pageContributionAdmin("validation", req.query)));
 adminMusicCredentialsRouter.get("/validation-logs/:id", route(req => getValidationLogDetail(String(req.params.id))));
+adminMusicCredentialsRouter.post("/reward-logs/preview", route(req => previewRewardBatch(req.body)));
+adminMusicCredentialsRouter.post("/reward-logs/backfill", route(req => grantHistoricalRewards(req.body)));
 adminMusicCredentialsRouter.get("/reward-logs", route(req => pageContributionAdmin("rewards", req.query)));
 adminMusicCredentialsRouter.get("/contributors", route(req => pageContributionAdmin("people", req.query)));
 adminMusicCredentialsRouter.get("/pool-tasks", route(() => getPoolTasks()));

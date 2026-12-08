@@ -55,6 +55,8 @@ import cn.partialy.pm.ui.drawer.NoOpSidebarMenuCache
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import cn.partialy.pm.logging.LogPolicyMapper
+import cn.partialy.pm.logging.LogPolicySnapshot
 import cn.partialy.pm.model.BootstrapMusicSources
 import cn.partialy.pm.player.source.PlaybackSourcePolicySnapshot
 import javax.inject.Inject
@@ -137,6 +139,8 @@ class ConfigManager @Inject constructor(
         val lowestQualityRouteEnabled: Boolean = false,
         val wyRealIp: String = cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
         val playbackSourceFallback: PlaybackSourcePolicySnapshot = PlaybackSourcePolicySnapshot.DISABLED,
+        val loggingPolicy: LogPolicySnapshot = LogPolicySnapshot(),
+        val clientRequestCache: cn.partialy.pm.model.ClientRequestCachePolicy? = null,
     )
 
     internal data class RuntimeUrlTarget(
@@ -588,6 +592,8 @@ class ConfigManager @Inject constructor(
             lowestQualityRouteEnabled = playbackQuality?.lowestQualityRouteEnabled ?: false,
             wyRealIp = playbackQuality?.wyRealIp?.trim() ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP,
             playbackSourceFallback = PlaybackSourcePolicySnapshot.fromDto(playbackSourceFallback),
+            loggingPolicy = LogPolicyMapper.fromDto(loggingPolicy),
+            clientRequestCache = clientRequestCache,
         )
     }
 
@@ -600,18 +606,6 @@ class ConfigManager @Inject constructor(
     suspend fun getAgreementInfo(): AgreementInfo {
         val response = systemCall("用户协议获取失败") { systemApiService.getAgreement() }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "用户协议获取失败" })
-        return response.data
-    }
-
-    suspend fun getServiceAgreementInfo(): AgreementInfo {
-        val response = systemCall("服务协议获取失败") { systemApiService.getServiceAgreement() }
-        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "服务协议获取失败" })
-        return response.data
-    }
-
-    suspend fun getPrivacyPolicyInfo(): AgreementInfo {
-        val response = systemCall("隐私政策获取失败") { systemApiService.getPrivacyPolicy() }
-        if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "隐私政策获取失败" })
         return response.data
     }
 

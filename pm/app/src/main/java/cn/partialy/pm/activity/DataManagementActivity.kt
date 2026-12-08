@@ -1,29 +1,29 @@
 package cn.partialy.pm.activity
 
-import cn.partialy.pm.ui.message.PmMessage
-
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityDataManagementBinding
-import cn.partialy.pm.fault.FaultReportRepository
-import cn.partialy.pm.fault.PlaybackFaultStats
+import cn.partialy.pm.databinding.ActivityDataManagementRefreshedBinding
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.SongInfo
-import cn.partialy.pm.player.diagnostic.PlaybackDiagnosticStore
+import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.sync.SyncOutboxStore
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import cn.partialy.pm.ui.dialog.SettingsOption
-import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import cn.partialy.pm.utils.loveUtil.LoveManager
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.settings.SettingsBandController
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
@@ -42,91 +42,200 @@ import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 /**
- * 导入与导出：备份、恢复或清除收藏歌曲和歌单数据（ZIP 格式），以及导出播放诊断日志（JSON 格式）。
+ * 数据管理：概览、收藏云端同步入口、ZIP 备份恢复与清空本机数据。
  */
 @AndroidEntryPoint
 class DataManagementActivity : BaseActivity() {
 
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
-    @Inject lateinit var playbackDiagnosticStore: PlaybackDiagnosticStore
     @Inject lateinit var syncManager: cn.partialy.pm.sync.SyncManager
-    @Inject lateinit var faultReportRepository: FaultReportRepository
 
-    private lateinit var binding: ActivityDataManagementBinding
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var band: SettingsBandController? = null
+    private var classicBinding: ActivityDataManagementBinding? = null
+    private var refreshedBinding: ActivityDataManagementRefreshedBinding? = null
     private val gson = Gson()
-    private var pendingDiagnosticsLimit: Int? = null
-    private var submittingFaultReport = false
+    private var quickSyncing = false
 
-    /** 导出备份：让用户选择保存位置 */
     private val exportLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
+        ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri -> if (uri != null) performExport(uri) }
 
-    /** 导入恢复：让用户选择 ZIP 文件 */
     private val importLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
+        ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) confirmAndImport(uri) }
 
-    /** 导出播放诊断日志：让用户选择保存位置 */
-    private val exportDiagnosticsLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri -> if (uri != null) performExportDiagnostics(uri, pendingDiagnosticsLimit) }
+    private val exportBtnView: View
+        get() = refreshedBinding?.btnExportBackup ?: checkNotNull(classicBinding).btnExportBackup
+
+    private val importBtnView: View
+        get() = refreshedBinding?.btnImportBackup ?: checkNotNull(classicBinding).btnImportBackup
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityDataManagementBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val rb = ActivityDataManagementRefreshedBinding.inflate(layoutInflater)
+            refreshedBinding = rb
+            setContentView(rb.root)
+        } else {
+            val cb = ActivityDataManagementBinding.inflate(layoutInflater)
+            classicBinding = cb
+            setContentView(cb.root)
+        }
         super.onCreate(savedInstanceState)
 
-        setupSystemBars()
-        setupToolbar()
-        setupButtons()
+        refreshedBinding?.let { rb ->
+            band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
+            rb.toolbar.setTitle(R.string.settings_data_management)
+            rb.toolbar.setNavigationOnClickListener { finish() }
+            rb.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
+            rb.btnExportBackup.setOnClickListener { startExport() }
+            rb.btnImportBackup.setOnClickListener { startImport() }
+            rb.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
+            rb.btnQuickSync.setOnClickListener { performQuickSync() }
+        }
+
+        classicBinding?.let { cb ->
+            setupClassicSystemBars(cb)
+            setSupportActionBar(cb.toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+            cb.toolbar.setNavigationOnClickListener { finish() }
+            cb.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
+            cb.btnExportBackup.setOnClickListener { startExport() }
+            cb.btnImportBackup.setOnClickListener { startImport() }
+            cb.syncEntry.setOnClickListener { FavoritesSyncSettingsActivity.start(this) }
+            cb.cardFaultReport.visibility = View.GONE
+            cb.cardDataDiagnostics.visibility = View.GONE
+            cb.toolbar.setTitle(R.string.settings_data_management)
+            val parent = cb.cardDataBackupRestore.parent as android.view.ViewGroup
+            parent.removeView(cb.cardDataBackupRestore)
+            parent.addView(cb.cardDataBackupRestore, 1)
+        }
+
         loadDataOverview()
+    }
+
+    override fun onDestroy() {
+        band?.release()
+        super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::binding.isInitialized && !submittingFaultReport) loadFaultReportStats()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        band?.refresh()
+        if (intent.hasExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)) {
+            val viewId = intent.getIntExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW, 0)
+            intent.removeExtra(cn.partialy.pm.ui.settings.SettingsSearchIndex.EXTRA_VIEW)
+            band?.locate(viewId)
+        }
+        loadDataOverview()
     }
 
-    // ==================== UI 初始化 ====================
-
-    private fun setupSystemBars() {
+    private fun setupClassicSystemBars(cb: ActivityDataManagementBinding) {
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
+            Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        binding.dataManagementRoot.applySystemBarsInsets { insets ->
-            val lp = binding.statusBarSpacer.layoutParams
+        cb.dataManagementRoot.applySystemBarsInsets { insets ->
+            val lp = cb.statusBarSpacer.layoutParams
             lp.height = insets.top
-            binding.statusBarSpacer.layoutParams = lp
-            binding.scrollView.setPadding(0, 0, 0, insets.bottom)
+            cb.statusBarSpacer.layoutParams = lp
+            cb.scrollView.setPadding(0, 0, 0, insets.bottom)
         }
     }
 
-    private fun setupToolbar() {
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        binding.toolbar.setNavigationOnClickListener { finish() }
-    }
+    // ==================== 数据概览与云同步状态 ====================
 
-    private fun setupButtons() {
-        binding.btnDeleteAll.setOnClickListener { confirmDeleteAll() }
-        binding.btnExportBackup.setOnClickListener { startExport() }
-        binding.btnImportBackup.setOnClickListener { startImport() }
-        binding.btnExportDiagnostics.setOnClickListener { startExportDiagnostics() }
-        binding.reportNowButton.setOnClickListener { confirmFaultReport() }
-    }
-
-    // ==================== 数据概览 ====================
-
-    /** 统计数据文件占用空间并显示在 3 个磁贴中 */
     private fun loadDataOverview() {
         lifecycleScope.launch {
-            val stats = withContext(Dispatchers.IO) { calculateDataStats() }
-            binding.overviewLovedCount.text = getString(R.string.data_count_songs_format, stats.lovedCount)
-            binding.overviewLovedSize.text = getString(R.string.data_shared_db_size, formatSize(stats.lovedSize))
-            binding.overviewPlaylistCount.text = getString(R.string.data_count_playlists_format, stats.playlistCount)
-            binding.overviewPlaylistSize.text = formatSize(stats.playlistSize)
-            binding.overviewTotalSize.text = formatSize(stats.totalSize)
+            val session = AccountSessionStore.read(this@DataManagementActivity)
+            val syncState = syncManager.state()
+            val (stats, pendingOps) = withContext(Dispatchers.IO) {
+                val s = calculateDataStats()
+                val pending = if (session.loggedIn) {
+                    SyncOutboxStore(this@DataManagementActivity).listPending(session.user.id).size
+                } else {
+                    0
+                }
+                s to pending
+            }
+
+            bindOverviewNumbers(stats)
+            refreshedBinding?.let { rb ->
+                bindSyncHero(rb, session.loggedIn, syncState, pendingOps)
+            }
+        }
+    }
+
+    private fun bindOverviewNumbers(stats: DataStats) {
+        val lovedCountTv: TextView = refreshedBinding?.overviewLovedCount ?: checkNotNull(classicBinding).overviewLovedCount
+        val lovedSizeTv: TextView = refreshedBinding?.overviewLovedSize ?: checkNotNull(classicBinding).overviewLovedSize
+        val playlistCountTv: TextView = refreshedBinding?.overviewPlaylistCount ?: checkNotNull(classicBinding).overviewPlaylistCount
+        val playlistSizeTv: TextView = refreshedBinding?.overviewPlaylistSize ?: checkNotNull(classicBinding).overviewPlaylistSize
+        val totalSizeTv: TextView = refreshedBinding?.overviewTotalSize ?: checkNotNull(classicBinding).overviewTotalSize
+
+        lovedCountTv.text = getString(R.string.data_count_songs_format, stats.lovedCount)
+        lovedSizeTv.text = if (refreshedBinding != null) {
+            formatSize(stats.lovedSize)
+        } else {
+            getString(R.string.data_shared_db_size, formatSize(stats.lovedSize))
+        }
+        playlistCountTv.text = getString(R.string.data_count_playlists_format, stats.playlistCount)
+        playlistSizeTv.text = formatSize(stats.playlistSize)
+        totalSizeTv.text = formatSize(stats.totalSize)
+    }
+
+    private fun bindSyncHero(
+        rb: ActivityDataManagementRefreshedBinding,
+        loggedIn: Boolean,
+        syncState: cn.partialy.pm.sync.SyncPrefs.State,
+        pendingOps: Int,
+    ) {
+        if (loggedIn) {
+            rb.syncStatusBadge.text = getString(R.string.settings_data_sync_badge_synced, syncState.lastVersion)
+            rb.syncStatusBadge.setBackgroundResource(R.drawable.bg_settings_pill_emerald_soft)
+            rb.syncStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.settings_tone_emerald_fg))
+            val timeStr = if (syncState.lastSyncAt > 0L) {
+                SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(syncState.lastSyncAt))
+            } else {
+                getString(R.string.settings_not_synced)
+            }
+            rb.syncSummaryText.text = getString(R.string.settings_data_sync_sub_logged_in, timeStr, pendingOps)
+            rb.btnQuickSync.text = getString(if (quickSyncing) R.string.settings_syncing else R.string.sync_now_button)
+            rb.btnQuickSync.isEnabled = !quickSyncing
+            rb.btnQuickSync.alpha = if (quickSyncing) 0.55f else 1f
+        } else {
+            rb.syncStatusBadge.setText(R.string.settings_data_sync_badge_guest)
+            rb.syncStatusBadge.setBackgroundResource(R.drawable.bg_settings_pill_btn_muted)
+            rb.syncStatusBadge.setTextColor(ContextCompat.getColor(this, R.color.search_text_secondary))
+            rb.syncSummaryText.setText(R.string.settings_data_sync_sub_guest)
+            rb.btnQuickSync.setText(R.string.sync_go_login_button)
+            rb.btnQuickSync.isEnabled = true
+            rb.btnQuickSync.alpha = 1f
+        }
+    }
+
+    private fun performQuickSync() {
+        val session = AccountSessionStore.read(this)
+        if (!session.loggedIn) {
+            LoginActivity.start(this)
+            return
+        }
+        if (quickSyncing) return
+        quickSyncing = true
+        loadDataOverview()
+        lifecycleScope.launch {
+            val state = syncManager.syncNow()
+            quickSyncing = false
+            loadDataOverview()
+            if (state.lastError.isBlank()) {
+                PmMessage.success(this@DataManagementActivity, R.string.settings_sync_complete)
+            } else {
+                PmMessage.error(this@DataManagementActivity, state.lastError)
+            }
         }
     }
 
@@ -162,91 +271,8 @@ class DataManagementActivity : BaseActivity() {
         )
     }
 
-    // ==================== 故障上报 ====================
-
-    private fun loadFaultReportStats() {
-        lifecycleScope.launch {
-            runCatching { faultReportRepository.loadStats() }
-                .onSuccess(::renderFaultReportStats)
-                .onFailure {
-                    PmMessage.error(
-                        this@DataManagementActivity,
-                        R.string.fault_report_load_failed)
-                }
-        }
-    }
-
-    private fun renderFaultReportStats(stats: PlaybackFaultStats) {
-        binding.faultTotalCountText.text = stats.totalCount.toString()
-        binding.faultRecentCountText.text = stats.recentSevenDaysCount.toString()
-        binding.faultPendingCountText.text = stats.pendingCount.toString()
-        binding.faultLatestErrorText.text = getString(
-            R.string.fault_report_latest_error,
-            formatFaultReportTime(stats.latestOccurredAt),
-        )
-        val formattedLast = formatFaultReportTime(stats.lastReportedAt)
-        binding.faultLastReportText.text = if (stats.pendingTraceCount > 0) {
-            getString(R.string.fault_report_last_time_with_traces, formattedLast, stats.pendingTraceCount)
-        } else {
-            getString(R.string.fault_report_last_time, formattedLast)
-        }
-        binding.reportNowButton.isEnabled = (stats.pendingCount + stats.pendingTraceCount) > 0 && !submittingFaultReport
-    }
-
-    private fun confirmFaultReport() {
-        if (!binding.reportNowButton.isEnabled || submittingFaultReport) return
-        PmMinimalDialog.show(
-            context = this,
-            title = getString(R.string.fault_report_confirm_title),
-            message = getString(R.string.fault_report_confirm_message),
-            cancelText = getString(R.string.cancel),
-            confirmText = getString(R.string.dialog_ok),
-            onConfirm = { submitFaultReport() },
-        )
-    }
-
-    private fun submitFaultReport() {
-        if (submittingFaultReport) return
-        submittingFaultReport = true
-        binding.reportNowButton.isEnabled = false
-        binding.reportNowButton.text = getString(R.string.fault_report_uploading)
-        lifecycleScope.launch {
-            runCatching { faultReportRepository.submitPending() }
-                .onSuccess { data ->
-                    if (data.uploadedTraceCount > 0) {
-                        PmMessage.success(
-                            this@DataManagementActivity,
-                            getString(
-                                R.string.fault_report_success_with_traces,
-                                data.acceptedCount,
-                                data.uploadedTraceCount,
-                            ),
-                        )
-                    } else {
-                        PmMessage.success(
-                            this@DataManagementActivity,
-                            R.string.fault_report_success,
-                        )
-                    }
-                }
-                .onFailure { error ->
-                    PmMessage.error(
-                        this@DataManagementActivity,
-                        error.message ?: getString(R.string.fault_report_failed))
-                }
-            submittingFaultReport = false
-            binding.reportNowButton.text = getString(R.string.fault_report_now)
-            loadFaultReportStats()
-        }
-    }
-
-    private fun formatFaultReportTime(value: Long?): String {
-        if (value == null || value <= 0L) return getString(R.string.fault_report_never)
-        return SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(value))
-    }
-
     private fun formatSize(bytes: Long): String = when {
-        bytes < 1024 -> "${bytes} B"
+        bytes < 1024 -> "$bytes B"
         bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
         else -> String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0))
     }
@@ -283,8 +309,7 @@ class DataManagementActivity : BaseActivity() {
     }
 
     private fun performExport(uri: Uri) {
-        binding.btnExportBackup.isEnabled = false
-
+        exportBtnView.isEnabled = false
         lifecycleScope.launch {
             try {
                 val filesDir = this@DataManagementActivity.filesDir
@@ -313,12 +338,11 @@ class DataManagementActivity : BaseActivity() {
                 e.printStackTrace()
                 PmMessage.error(this@DataManagementActivity, R.string.data_export_fail)
             } finally {
-                binding.btnExportBackup.isEnabled = true
+                exportBtnView.isEnabled = true
             }
         }
     }
 
-    /** 收集需要打包的文件：loveList + playlists 索引 + 本地歌单曲目 */
     private fun collectExportFiles(filesDir: File): List<Pair<String, () -> java.io.InputStream>> {
         playlistCollectionManager.syncLegacyMirrorNow()
         val result = mutableListOf<Pair<String, () -> java.io.InputStream>>()
@@ -354,13 +378,14 @@ class DataManagementActivity : BaseActivity() {
     }
 
     private fun performImport(uri: Uri) {
-        binding.btnImportBackup.isEnabled = false
-
+        importBtnView.isEnabled = false
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { parseAndMerge(uri) }
                 val successText = getString(
-                    R.string.data_import_success, result.lovedCount, result.playlistCount
+                    R.string.data_import_success,
+                    result.lovedCount,
+                    result.playlistCount,
                 )
                 PmMessage.success(this@DataManagementActivity, successText)
                 loadDataOverview()
@@ -368,14 +393,13 @@ class DataManagementActivity : BaseActivity() {
                 e.printStackTrace()
                 PmMessage.error(this@DataManagementActivity, R.string.data_import_fail)
             } finally {
-                binding.btnImportBackup.isEnabled = true
+                importBtnView.isEnabled = true
             }
         }
     }
 
     private data class ImportResult(val lovedCount: Int, val playlistCount: Int)
 
-    /** 解压 ZIP 并合并数据到本地存储 */
     private fun parseAndMerge(uri: Uri): ImportResult {
         val filesDir = this.filesDir
         var lovedCount = 0
@@ -412,29 +436,32 @@ class DataManagementActivity : BaseActivity() {
         return ImportResult(lovedCount, playlistCount)
     }
 
-    /** 合并收藏歌曲：按 id 去重，追加新歌曲 */
     private fun mergeLoveList(importedBytes: ByteArray): Int {
         val type = object : TypeToken<List<SongInfo>>() {}.type
         val imported: List<SongInfo> = try {
             gson.fromJson(String(importedBytes), type) ?: emptyList()
-        } catch (_: Exception) { emptyList() }
+        } catch (_: Exception) {
+            emptyList()
+        }
         if (imported.isEmpty()) return 0
-
         return loveManager.importSongs(imported)
     }
 
-    /** 合并歌单索引：按 type+id 去重，追加新歌单 */
     private fun mergePlaylistIndex(filesDir: File, importedBytes: ByteArray): Int {
         val type = object : TypeToken<List<CollectedPlaylist>>() {}.type
         val imported: List<CollectedPlaylist> = try {
             gson.fromJson(String(importedBytes), type) ?: emptyList()
-        } catch (_: Exception) { emptyList() }
+        } catch (_: Exception) {
+            emptyList()
+        }
         if (imported.isEmpty()) return 0
 
         val file = File(filesDir, "collected_playlists.json")
         val existing: List<CollectedPlaylist> = try {
             if (file.exists()) gson.fromJson(file.readText(), type) ?: emptyList() else emptyList()
-        } catch (_: Exception) { emptyList() }
+        } catch (_: Exception) {
+            emptyList()
+        }
 
         val existingKeys = existing.map { "${it.type}:${it.id}" }.toHashSet()
         val newPlaylists = imported.filter { "${it.type}:${it.id}" !in existingKeys }
@@ -445,96 +472,18 @@ class DataManagementActivity : BaseActivity() {
         return newPlaylists.size
     }
 
-    /** 备份恢复是显式合并入口；直接按来源+ID 写入 SQLite，不依赖启动镜像迁移。 */
     private fun mergeSongsFile(fileName: String, importedBytes: ByteArray) {
         val type = object : TypeToken<List<SongInfo>>() {}.type
         val imported: List<SongInfo> = try {
             gson.fromJson(String(importedBytes), type) ?: emptyList()
-        } catch (_: Exception) { emptyList() }
+        } catch (_: Exception) {
+            emptyList()
+        }
         if (imported.isEmpty()) return
         val playlistId = fileName.removePrefix("songs_").removeSuffix(".json")
         val result = playlistCollectionManager.addSongsToLocalPlaylistWithResult(playlistId, imported)
         check(result.failed.isEmpty()) { "备份歌单曲目合并失败：$playlistId" }
     }
-
-    // ==================== 导出播放诊断日志 (JSON) ====================
-
-    private fun startExportDiagnostics() {
-        lifecycleScope.launch {
-            val totalEvents = withContext(Dispatchers.IO) { playbackDiagnosticStore.getEventsCount() }
-            if (totalEvents <= 0) {
-                PmMessage.info(this@DataManagementActivity, R.string.data_diagnostics_empty)
-                return@launch
-            }
-
-            val options = listOf(
-                SettingsOption(
-                    id = "10",
-                    label = getString(R.string.data_diagnostics_limit_10_label),
-                ),
-                SettingsOption(
-                    id = "50",
-                    label = getString(R.string.data_diagnostics_limit_50_label),
-                ),
-                SettingsOption(
-                    id = "100",
-                    label = getString(R.string.data_diagnostics_limit_100_label),
-                ),
-                SettingsOption(
-                    id = "all",
-                    label = getString(R.string.data_diagnostics_limit_all_label),
-                ),
-            )
-
-            val picked = showSettingsOptionPicker(
-                context = this@DataManagementActivity,
-                title = getString(R.string.data_diagnostics_picker_title),
-                options = options,
-                selectedIndex = 1,
-            ) ?: return@launch
-
-            val limit = if (picked.id == "all") null else picked.id.toIntOrNull()
-            pendingDiagnosticsLimit = limit
-
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            val filename = "pm_playback_diagnostics_${ts}_recent${picked.id}.json"
-            exportDiagnosticsLauncher.launch(filename)
-        }
-    }
-
-    private fun performExportDiagnostics(uri: Uri, limit: Int?) {
-        binding.btnExportDiagnostics.isEnabled = false
-
-        lifecycleScope.launch {
-            try {
-                val rows = withContext(Dispatchers.IO) {
-                    playbackDiagnosticStore.queryRecentEvents(limit)
-                }
-                if (rows.isEmpty()) {
-                    PmMessage.info(this@DataManagementActivity, R.string.data_diagnostics_empty)
-                    return@launch
-                }
-                val jsonString = withContext(Dispatchers.IO) {
-                    playbackDiagnosticStore.exportToJsonString(rows, limit)
-                }
-                withContext(Dispatchers.IO) {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(jsonString.toByteArray(Charsets.UTF_8))
-                    }
-                }
-                val filename = uri.lastPathSegment ?: "playback_diagnostics.json"
-                val successText = getString(R.string.data_diagnostics_export_success, filename, rows.size)
-                PmMessage.success(this@DataManagementActivity, successText)
-            } catch (e: Exception) {
-                e.printStackTrace()
-                PmMessage.error(this@DataManagementActivity, R.string.data_diagnostics_export_fail)
-            } finally {
-                binding.btnExportDiagnostics.isEnabled = true
-            }
-        }
-    }
-
-    // ==================== 导航 ====================
 
     companion object {
         fun start(context: Context) {

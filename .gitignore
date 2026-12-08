@@ -9,7 +9,7 @@ sites/
 *.bak
 *.jks
 *.keystore
-
+original-design-assets/
 # OS / editor files.
 .DS_Store
 Thumbs.db
@@ -70,6 +70,7 @@ server/feedback.json
 # App/runtime local data.
 /cookie
 data/
+!pm/app/src/**/data/
 pm-electron/data/
 *-example.md
 .trae/

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/pmDatePickerSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -35,36 +35,50 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <LinearLayout
+    <androidx.core.widget.NestedScrollView
+        android:tag="pm_sheet_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="16dp"
-        android:baselineAligned="false"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
 
-        <NumberPicker
-            android:id="@+id/pmDatePickerYear"
-            android:layout_width="0dp"
-            android:layout_height="180dp"
-            android:layout_weight="1.15"
-            android:descendantFocusability="blocksDescendants" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
-        <NumberPicker
-            android:id="@+id/pmDatePickerMonth"
-            android:layout_width="0dp"
-            android:layout_height="180dp"
-            android:layout_weight="0.95"
-            android:descendantFocusability="blocksDescendants" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="16dp"
+                android:baselineAligned="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-        <NumberPicker
-            android:id="@+id/pmDatePickerDay"
-            android:layout_width="0dp"
-            android:layout_height="180dp"
-            android:layout_weight="0.95"
-            android:descendantFocusability="blocksDescendants" />
-    </LinearLayout>
+                <NumberPicker
+                    android:id="@+id/pmDatePickerYear"
+                    android:layout_width="0dp"
+                    android:layout_height="180dp"
+                    android:layout_weight="1.15"
+                    android:descendantFocusability="blocksDescendants" />
+
+                <NumberPicker
+                    android:id="@+id/pmDatePickerMonth"
+                    android:layout_width="0dp"
+                    android:layout_height="180dp"
+                    android:layout_weight="0.95"
+                    android:descendantFocusability="blocksDescendants" />
+
+                <NumberPicker
+                    android:id="@+id/pmDatePickerDay"
+                    android:layout_width="0dp"
+                    android:layout_height="180dp"
+                    android:layout_weight="0.95"
+                    android:descendantFocusability="blocksDescendants" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
     <LinearLayout
         android:id="@+id/pmDatePickerActionRow"
@@ -72,4 +86,4 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal" />
-</LinearLayout>
+</cn.partialy.pm.ui.widget.PmSheetLayout>

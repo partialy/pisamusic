@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="24dp">
+
+    <!-- 顶部实时频响曲线舞台 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_mine_card_sky"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="11dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="10 段均衡实时响应"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/basicPeakBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_settings_badge_pill"
+                android:fontFeatureSettings="tnum"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2.5dp"
+                android:textColor="@color/settings_tone_sky_fg"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                tools:text="峰值 0.0 dB" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.audioeffect.PeqResponseCurveView
+            android:id="@+id/basicCurveView"
+            android:layout_width="match_parent"
+            android:layout_height="132dp"
+            android:layout_marginTop="4dp" />
+    </LinearLayout>
+
+    <!-- 分组 1：10 段垂直推子 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="6dp">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_search_section_bar_sky" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="10 段均衡器"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnResetBasicEq"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:text="全部归零"
+            android:textColor="@color/search_brand"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <cn.partialy.pm.ui.audioeffect.TenBandVerticalEqView
+        android:id="@+id/tenBandEqView"
+        android:layout_width="match_parent"
+        android:layout_height="196dp"
+        android:paddingHorizontal="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:gravity="center"
+        android:text="上下拖动任意频段调节 ±12 dB · 双击推子快速归零"
+        android:textColor="@color/search_text_tertiary"
+        android:textSize="11sp" />
+
+    <!-- 分组 2：基础修饰 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="4dp">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_search_section_bar_violet" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="基础修饰"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnJumpToPeq"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="4dp"
+            android:paddingVertical="2dp"
+            android:text="切到专业 PEQ ›"
+            android:textColor="@color/search_brand"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderBasicBass"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderBasicVocal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderBasicWidth"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</LinearLayout>

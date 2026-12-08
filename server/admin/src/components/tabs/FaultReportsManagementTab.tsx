@@ -34,6 +34,7 @@ const { Text } = Typography;
 type Props = {
   items: AdminFaultReportListItem[];
   filter: AdminFaultReportFilter;
+  lockedScene?: FaultReportScene;
   offset: number;
   limit: number;
   total: number;
@@ -56,31 +57,31 @@ function formatEnvironment(item: AdminFaultReportListItem) {
 }
 
 export default function FaultReportsManagementTab({
-  items, filter, offset, limit, total, loading, error, busy, deletingId,
+  items, filter, lockedScene, offset, limit, total, loading, error, busy, deletingId,
   onFilterChange, onPageChange, onRefresh, onView, onDelete,
 }: Props) {
   const [localStatus, setLocalStatus] = useState<FaultReportStatus | "">(filter.status ?? "");
-  const [localScene, setLocalScene] = useState<FaultReportScene | "">(filter.scene ?? "");
+  const [localScene, setLocalScene] = useState<FaultReportScene | "">(lockedScene ?? filter.scene ?? "");
   const [localKeyword, setLocalKeyword] = useState(filter.keyword ?? "");
   useEffect(() => {
     setLocalStatus(filter.status ?? "");
-    setLocalScene(filter.scene ?? "");
+    setLocalScene(lockedScene ?? filter.scene ?? "");
     setLocalKeyword(filter.keyword ?? "");
-  }, [filter]);
+  }, [filter, lockedScene]);
 
   const handleApplyFilter = () => {
     onFilterChange({
       status: localStatus || undefined,
-      scene: localScene || undefined,
+      scene: (lockedScene ?? localScene) || undefined,
       keyword: localKeyword.trim() || undefined,
     });
   };
 
   const handleReset = () => {
     setLocalStatus("");
-    setLocalScene("");
+    setLocalScene(lockedScene ?? "");
     setLocalKeyword("");
-    onFilterChange({});
+    onFilterChange(lockedScene ? { scene: lockedScene } : {});
   };
 
   const columns: ColumnsType<AdminFaultReportListItem> = [
@@ -231,18 +232,20 @@ export default function FaultReportsManagementTab({
             ]}
           />
 
-          <Select<FaultReportScene | "">
-            aria-label="故障场景"
-            value={localScene}
-            onChange={(val) => setLocalScene(val)}
-            className="w-36"
-            options={[
-              { label: "全部场景", value: "" },
-              { label: "获取播放地址", value: "play_url" },
-              { label: "PC 网络请求", value: "desktop_network" },
-              { label: "应用崩溃", value: "app_crash" },
-            ]}
-          />
+          {!lockedScene && (
+            <Select<FaultReportScene | "">
+              aria-label="故障场景"
+              value={localScene}
+              onChange={(val) => setLocalScene(val)}
+              className="w-36"
+              options={[
+                { label: "全部场景", value: "" },
+                { label: "获取播放地址", value: "play_url" },
+                { label: "PC 网络请求", value: "desktop_network" },
+                { label: "应用崩溃", value: "app_crash" },
+              ]}
+            />
+          )}
 
           <Input
             aria-label="搜索故障"

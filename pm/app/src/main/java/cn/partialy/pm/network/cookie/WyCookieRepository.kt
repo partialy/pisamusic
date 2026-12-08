@@ -7,6 +7,10 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.cache.PublicCacheOperation
+import cn.partialy.pm.network.cookie.model.VerifiedWyPlaylistPage
+import cn.partialy.pm.network.cookie.model.provesPublicPage
 import cn.partialy.pm.network.cookie.model.WyAccountResponse
 import cn.partialy.pm.network.cookie.model.WyPlaylistItem
 import cn.partialy.pm.network.cookie.model.WyPlaylistTrackAllResponse
@@ -35,6 +39,7 @@ import javax.inject.Singleton
 class WyCookieRepository @Inject constructor(
     private val cookieManager: MusicCookieManager,
     private val configManager: ConfigManager,
+    private val requestCache: RequestCacheManager,
 ) {
 
     private val http = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
@@ -224,6 +229,7 @@ class WyCookieRepository @Inject constructor(
             path = "playlist/detail",
             params = mapOf("id" to id, "s" to "0", "timestamp" to System.currentTimeMillis().toString()),
             type = WyPlaylistDetailAuthorityResponse::class.java,
+            extraHeaders = mapOf("x-apicache-bypass" to "1"),
         )
     }
 
@@ -252,19 +258,44 @@ class WyCookieRepository @Inject constructor(
         id: String,
         limit: Int? = null,
         offset: Int = 0,
+        forceRefresh: Boolean = false,
     ): Result<WyPlaylistTrackAllResponse> = withContext(Dispatchers.IO) {
         if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
             return@withContext Result.failure(IllegalStateException("网易歌单已停用"))
         }
-        runCatching {
+        val fetchPage: suspend () -> WyPlaylistTrackAllResponse = {
             val params = buildMap {
                 put("id", id)
                 put("offset", offset.toString())
                 put("timestamp", System.currentTimeMillis().toString())
                 limit?.let { put("limit", it.toString()) }
             }
-            val result = http.getBlocking(configManager.wyApiTarget("playlist/track/all"), params)
+            val result = http.getBlocking(configManager.wyApiTarget("playlist/track/all"), params, extraHeaders = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap())
             result.parseTrackAllOrThrow()
+        }
+        try {
+            val namespace = configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl
+            if (limit == null || limit <= 0 || offset < 0) return@withContext Result.success(fetchPage())
+            val page = requestCache.load<VerifiedWyPlaylistPage>(
+                PublicCacheOperation.PLAYLIST_TRACKS, namespace, listOf(id, limit, offset),
+                { it.verified && it.response.code == 200 && !it.response.songs.isNullOrEmpty() },
+                coalesce = false, forceRefresh = forceRefresh,
+            ) {
+                val response = fetchPage()
+                val verified = if (requestCache.canCache(PublicCacheOperation.PLAYLIST_TRACKS, namespace) &&
+                    response.code == 200 && !response.songs.isNullOrEmpty()) {
+                    val authority = getPlaylistDetailAuthority(id)
+                    val error = authority.exceptionOrNull()
+                    if (error is CancellationException) throw error
+                    authority.getOrNull()?.provesPublicPage(id, limit, offset, response) == true
+                } else false
+                VerifiedWyPlaylistPage(response, verified)
+            }
+            Result.success(page.response)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 
@@ -319,7 +350,7 @@ class WyCookieRepository @Inject constructor(
             mergeResponseSetCookie = false,
             runtimeState = target.state,
         )
-        if (!result.isSuccessful) error("HTTP ${result.code}")
+        if (!result.isSuccessful) throw cn.partialy.pm.network.cache.CacheHttpStatusException(result.code)
         val account = result.parseAccountOrThrow()
         check(account.code == 200) { "网易云登录校验失败（code=${account.code}）" }
         val uid = resolveUid(account)?.takeIf { it > 0 }
@@ -350,10 +381,11 @@ class WyCookieRepository @Inject constructor(
         path: String,
         params: Map<String, String?>,
         type: Type,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            val result = http.getBlocking(configManager.wyApiTarget(path), params)
-            if (!result.isSuccessful) error("HTTP ${result.code}")
+            val result = http.getBlocking(configManager.wyApiTarget(path), params, extraHeaders = extraHeaders)
+            if (!result.isSuccessful) throw cn.partialy.pm.network.cache.CacheHttpStatusException(result.code)
             gson.fromJson<T>(result.body, type) ?: error("empty json")
         }
     }

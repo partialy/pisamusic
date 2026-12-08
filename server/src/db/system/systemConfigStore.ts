@@ -1,8 +1,17 @@
+import { getClientRequestCachePolicy, type ClientRequestCachePolicy } from "../../config/clientRequestCachePolicy";
+import { configManager as requestCacheConfigManager } from "../../config/configManager";
 import type { DbTransaction } from "../core/types";
 import { getCachedAppConfig, invalidateAppConfigCache } from "../../services/appConfigCache";
 import { getAppDb, isInAppDbTransaction } from "../appDb";
 import { normalizePlainTextContent } from "../plainTextContent";
 import { readPlaintextPaths } from "../security/encryptionStore";
+import { readFileRecordByIdWithDb } from "../files/fileRecordStore";
+import {
+  parseAnnouncementContent,
+  toStoredAnnouncementContent,
+  type AnnouncementContent,
+} from "../../services/announcementContent";
+import { publicStorageUrl } from "../../services/storage/objectStorage";
 import { validateMusicServiceConfig, type MusicServiceConfig } from "../../config/musicServiceConfig";
 import {
   applyLegacyMusicChanges, effectiveMusicSources, migrateMusicSources, musicSourceTrustedEndpoints,
@@ -70,6 +79,12 @@ import {
   getPlaybackSourceFallbackPolicy,
   type PlaybackSourceFallbackPolicy,
 } from "../../config/playbackSourcePolicy";
+import {
+  createDefaultClientLoggingPolicy,
+  getPublicClientLoggingPolicy,
+  toPublicClientLoggingPolicy,
+  type ClientLoggingPublicPolicy,
+} from "../../config/clientLoggingPolicy";
 
 export type BootstrapConfig = {
   version: string;
@@ -81,6 +96,8 @@ export type BootstrapConfig = {
   userPermissions?: PublicUserPermissions;
   playbackQuality?: PlaybackQualityPolicy;
   playbackSourceFallback?: PlaybackSourceFallbackPolicy;
+  loggingPolicy?: ClientLoggingPublicPolicy;
+  clientRequestCache?: ClientRequestCachePolicy;
   gatewaySign?: GatewaySignConfig;
   updater?: {
     desktop?: DesktopUpdaterConfig;
@@ -118,6 +135,7 @@ export type AppConfig = {
   agreement: TextContentConfig;
   privacy: TextContentConfig;
   about: AboutConfig;
+  contact: AnnouncementContent;
   discover: DiscoverConfig;
   encryption?: {
     plaintextPaths: string[];
@@ -132,7 +150,15 @@ export type EditableAppConfigSections = {
   agreement?: EditableTextContentConfig;
   privacy?: EditableTextContentConfig;
   about?: AboutConfig;
+  contact?: AnnouncementContent;
   discover?: DiscoverConfig;
+};
+
+export const ABOUT_CONTACT_PAGE_CODE = "contact";
+export const ABOUT_CONTACT_ANNOUNCEMENT_REF_ID = "about_contact";
+export const DEFAULT_CONTACT_CONTENT: AnnouncementContent = {
+  schemaVersion: 2,
+  blocks: [{ type: "text", text: "暂无联系方式" }],
 };
 
 export const RELEASE_PLATFORMS: ReleasePlatform[] = ["android", "desktop"];
@@ -202,6 +228,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     },
     musicService: { enabledSources: [] },
     playbackSourceFallback: createDefaultPlaybackSourceFallbackPolicy(),
+    loggingPolicy: toPublicClientLoggingPolicy(createDefaultClientLoggingPolicy()),
     batchDownload: {
       standardMax: DEFAULT_STANDARD_BATCH_LIMIT,
       vipLevelMax: { "1": DEFAULT_VIP_BATCH_LIMIT },
@@ -269,6 +296,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     team: "Partialy Studio",
     copyright: "© 2026 Partialy. All rights reserved.",
   },
+  contact: DEFAULT_CONTACT_CONTENT,
   discover: {
     url: "https://pm.hs.partialy.cn/music/discover.html",
     updatedAt: 0,
@@ -477,10 +505,61 @@ export async function replaceAppConfigWithDb(db: DbTransaction, config: AppConfi
 
   await replaceContentPage(db, "agreement", config.agreement);
   await replaceContentPage(db, "privacy", config.privacy);
+  await replaceContactPage(db, config.contact);
   await replaceAbout(db, config.about);
   await replaceCurrentUpdate(db, config.update);
   await replaceReleases(db, config.releases);
   await replaceDiscover(db, config.discover);
+}
+
+export async function replaceContactPage(db: DbTransaction, contact: AnnouncementContent): Promise<void> {
+  const serialized = JSON.stringify(toStoredAnnouncementContent(contact));
+  const current = (await db.queryOne("SELECT content, version FROM content_pages WHERE code = ?", [ABOUT_CONTACT_PAGE_CODE])) as
+    | { content: string; version: number }
+    | undefined;
+  const changed = !current || current.content !== serialized;
+  const currentVersion =
+    current && Number.isSafeInteger(current.version) && current.version > 0 ? current.version : 1;
+  const version = changed ? (current ? currentVersion + 1 : 1) : currentVersion;
+  await db.execute(
+    db.dialect === "mysql"
+      ? `INSERT INTO content_pages (code, title, content, version, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           title = VALUES(title),
+           content = VALUES(content),
+           version = VALUES(version),
+           updated_at = VALUES(updated_at)`
+      : `INSERT INTO content_pages (code, title, content, version, updated_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(code) DO UPDATE SET
+           title = excluded.title,
+           content = excluded.content,
+           version = excluded.version,
+           updated_at = excluded.updated_at`,
+    [ABOUT_CONTACT_PAGE_CODE, "联系我们", serialized, version, Date.now()],
+  );
+}
+
+async function readHydratedContactContent(db: DbTransaction, raw?: string): Promise<AnnouncementContent> {
+  let parsed: AnnouncementContent = DEFAULT_CONTACT_CONTENT;
+  if (raw) {
+    try {
+      parsed = parseAnnouncementContent(JSON.parse(raw));
+    } catch {
+      parsed = DEFAULT_CONTACT_CONTENT;
+    }
+  }
+  return {
+    schemaVersion: parsed.schemaVersion,
+    blocks: await Promise.all(parsed.blocks.map(async (block) => {
+      if (block.type !== "image") return block;
+      const file = await readFileRecordByIdWithDb(db, block.fileId);
+      return file?.usageType === "announcement-image" && file.status === "uploaded"
+        ? { ...block, url: publicStorageUrl(file) }
+        : block;
+    })),
+  };
 }
 
 export async function replaceContentPage(db: DbTransaction, code: string, page: TextContentConfig): Promise<void> {
@@ -786,6 +865,8 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       musicSources: effectiveMusicSources(managedSources),
       playbackQuality: getPlaybackQualityPolicy(),
       playbackSourceFallback: getPlaybackSourceFallbackPolicy(),
+      loggingPolicy: getPublicClientLoggingPolicy(),
+      clientRequestCache: getClientRequestCachePolicy(requestCacheConfigManager),
       batchDownload: getBatchDownloadPolicyConfig(),
       gatewaySign: {
         secret: settings?.gateway_secret ?? DEFAULT_APP_CONFIG.bootstrap.gatewaySign?.secret ?? "",
@@ -814,6 +895,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
           copyright: about.copyright,
         }
       : DEFAULT_APP_CONFIG.about,
+    contact: await readHydratedContactContent(db, pageByCode.get(ABOUT_CONTACT_PAGE_CODE)?.content),
     discover: discover
       ? {
           url: discover.url,
@@ -878,6 +960,7 @@ export async function saveAppConfigSectionsWithDb(
       : current.agreement,
     privacy: sections.privacy ? { ...sections.privacy, version: current.privacy.version } : current.privacy,
     about: sections.about ?? current.about,
+    contact: sections.contact ?? current.contact,
     discover: sections.discover ?? current.discover,
   };
   if (sections.bootstrap?.endpoints || sections.bootstrap?.musicService) {

@@ -1,13 +1,10 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older that API 31
-   See https://developer.android.com/about/versions/12/backup-restore
--->
+<?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- 排除独立日志数据库、WAL/SHM/Journal 及应急/导出暂存目录，保留业务数据备份 -->
+    <exclude domain="database" path="pm_logs.db" />
+    <exclude domain="database" path="pm_logs.db-wal" />
+    <exclude domain="database" path="pm_logs.db-shm" />
+    <exclude domain="database" path="pm_logs.db-journal" />
+    <exclude domain="file" path="pm_log_crash_spool" />
+    <exclude domain="file" path="pm_log_exports" />
 </full-backup-content>

@@ -28,7 +28,10 @@ import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
+import cn.partialy.pm.databinding.ActivityFeedbackRefreshedBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
+import cn.partialy.pm.logging.network.NetworkLogInterceptor
+import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PreviewImageItem
@@ -37,7 +40,9 @@ import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.settings.SettingsHeaderController
 import cn.partialy.pm.utils.ServerDevicePrefs
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 import cn.partialy.pm.network.discovery.awaitResult
@@ -61,7 +66,23 @@ import org.json.JSONObject
 @AndroidEntryPoint
 class FeedbackActivity : BaseActivity() {
 
-    private lateinit var binding: ActivityFeedbackBinding
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var header: SettingsHeaderController? = null
+    private lateinit var views: FeedbackViews
+
+    private class FeedbackViews(
+        val typeSelector: View,
+        val typeValueText: android.widget.TextView,
+        val typeHintText: android.widget.TextView,
+        val descInputLayout: com.google.android.material.textfield.TextInputLayout,
+        val descInput: com.google.android.material.textfield.TextInputEditText,
+        val imagesHintText: android.widget.TextView,
+        val imagesContainer: LinearLayout,
+        val remarkInput: com.google.android.material.textfield.TextInputEditText,
+        val attachLogsRow: View,
+        val attachLogsSwitch: cn.partialy.pm.ui.widget.PmSwitch,
+        val submitButton: android.widget.TextView,
+    )
 
     @Inject
     lateinit var serviceDiscoveryManager: ServiceDiscoveryManager
@@ -72,12 +93,22 @@ class FeedbackActivity : BaseActivity() {
     @Inject
     lateinit var formRepository: FeedbackFormRepository
 
+    @Inject
+    lateinit var logUploadRepository: LogUploadRepository
+
     // 反馈提交只复用系统加密头和响应解密，账号凭证由下方显式附加。
     private val httpClient by lazy {
-        OkHttpClient.Builder().addInterceptor(encryptionInterceptor).build()
+        OkHttpClient.Builder()
+            .addInterceptor(NetworkLogInterceptor(context = applicationContext, clientName = "feedback_api"))
+            .addInterceptor(encryptionInterceptor)
+            .build()
     }
     private val storageClient by lazy {
-        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).build()
+        OkHttpClient.Builder()
+            .addInterceptor(NetworkLogInterceptor(context = applicationContext, clientName = "feedback_storage"))
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
     }
 
     private val pickedImages = mutableListOf<Uri>()
@@ -116,22 +147,66 @@ class FeedbackActivity : BaseActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityFeedbackBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        super.onCreate(savedInstanceState)
-
-        val isNight =
-            (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-        enableEdgeToEdgeSystemBars(
-            lightStatusBarIcons = !isNight,
-            lightNavigationBarIcons = !isNight,
-        )
-        binding.feedbackRoot.applySystemBarsInsets(protectIme = true) { bars ->
-            val lp = binding.feedbackStatusBarSpacer.layoutParams
-            lp.height = bars.top
-            binding.feedbackStatusBarSpacer.layoutParams = lp
-            binding.feedbackScrollView.setPadding(0, 0, 0, bars.bottom)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val rb = ActivityFeedbackRefreshedBinding.inflate(layoutInflater)
+            setContentView(rb.root)
+            super.onCreate(savedInstanceState)
+            header = SettingsHeaderController(
+                activity = this,
+                root = rb.root,
+                scroll = rb.feedbackScrollView,
+                protectIme = true,
+                statusSpacer = rb.feedbackStatusBarSpacer,
+            )
+            rb.toolbar.setNavigationOnClickListener { finish() }
+            rb.feedbackHistoryButton.setOnClickListener { openHistory() }
+            views = FeedbackViews(
+                typeSelector = rb.feedbackTypeSelector,
+                typeValueText = rb.feedbackTypeValueText,
+                typeHintText = rb.feedbackTypeHintText,
+                descInputLayout = rb.feedbackDescInputLayout,
+                descInput = rb.feedbackDescInput,
+                imagesHintText = rb.feedbackImagesHintText,
+                imagesContainer = rb.feedbackImagesContainer,
+                remarkInput = rb.feedbackRemarkInput,
+                attachLogsRow = rb.feedbackAttachLogsRow,
+                attachLogsSwitch = rb.feedbackAttachLogsSwitch,
+                submitButton = rb.feedbackSubmitButton,
+            )
+            views.attachLogsRow.setOnClickListener { views.attachLogsSwitch.toggle() }
+        } else {
+            val cb = ActivityFeedbackBinding.inflate(layoutInflater)
+            setContentView(cb.root)
+            super.onCreate(savedInstanceState)
+            val isNight =
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            enableEdgeToEdgeSystemBars(
+                lightStatusBarIcons = !isNight,
+                lightNavigationBarIcons = !isNight,
+            )
+            cb.feedbackRoot.applySystemBarsInsets(protectIme = true) { bars ->
+                val lp = cb.feedbackStatusBarSpacer.layoutParams
+                lp.height = bars.top
+                cb.feedbackStatusBarSpacer.layoutParams = lp
+                cb.feedbackScrollView.setPadding(0, 0, 0, bars.bottom)
+            }
+            cb.feedbackBackButton.setOnClickListener { finish() }
+            cb.feedbackHistoryButton.setOnClickListener { openHistory() }
+            views = FeedbackViews(
+                typeSelector = cb.feedbackTypeSelector,
+                typeValueText = cb.feedbackTypeValueText,
+                typeHintText = cb.feedbackTypeHintText,
+                descInputLayout = cb.feedbackDescInputLayout,
+                descInput = cb.feedbackDescInput,
+                imagesHintText = cb.feedbackImagesHintText,
+                imagesContainer = cb.feedbackImagesContainer,
+                remarkInput = cb.feedbackRemarkInput,
+                attachLogsRow = cb.feedbackAttachLogsRow,
+                attachLogsSwitch = cb.feedbackAttachLogsSwitch,
+                submitButton = cb.feedbackSubmitButton,
+            )
         }
 
         onBackPressedDispatcher.addCallback(
@@ -141,16 +216,14 @@ class FeedbackActivity : BaseActivity() {
             },
         )
 
-        binding.feedbackBackButton.setOnClickListener { finish() }
-        binding.feedbackHistoryButton.setOnClickListener { openHistory() }
-        binding.feedbackTypeSelector.setOnClickListener { openTypePicker() }
+        views.typeSelector.setOnClickListener { openTypePicker() }
 
         config = formRepository.current()
         selectedType = intent.getStringExtra(EXTRA_INITIAL_TYPE).orEmpty()
         applyConfig(config)
         renderImagePreviews()
 
-        binding.feedbackSubmitButton.setOnClickListener { onSubmitClicked() }
+        views.submitButton.setOnClickListener { onSubmitClicked() }
         intent.getStringExtra(EXTRA_INITIAL_MESSAGE)
             ?.takeIf { it.isNotBlank() }
             ?.let { message -> lifecycleScope.launch { lifecycle.withResumed { PmMessage.info(this@FeedbackActivity, message) } } }
@@ -160,6 +233,20 @@ class FeedbackActivity : BaseActivity() {
         } else {
             requestLogin()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        header?.refresh()
+    }
+
+    override fun onDestroy() {
+        header?.release()
+        super.onDestroy()
     }
 
     /** 记录页与提交都要求登录，未登录先跳登录，取消则返回上一页 */
@@ -199,9 +286,9 @@ class FeedbackActivity : BaseActivity() {
         }
         renderTypeSelector()
 
-        binding.feedbackDescInputLayout.counterMaxLength = value.maxDescriptionLength
-        binding.feedbackDescInput.filters = arrayOf(InputFilter.LengthFilter(value.maxDescriptionLength))
-        binding.feedbackImagesHintText.text =
+        views.descInputLayout.counterMaxLength = value.maxDescriptionLength
+        views.descInput.filters = arrayOf(InputFilter.LengthFilter(value.maxDescriptionLength))
+        views.imagesHintText.text =
             getString(R.string.feedback_images_hint_format, value.maxImages)
 
         // 配置上限变小后丢弃超出的已选图片，避免提交时才报错
@@ -212,11 +299,11 @@ class FeedbackActivity : BaseActivity() {
 
     private fun renderTypeSelector() {
         val option = config.types.orEmpty().firstOrNull { it.value == selectedType }
-        binding.feedbackTypeValueText.text = option?.label?.takeIf { it.isNotBlank() }
+        views.typeValueText.text = option?.label?.takeIf { it.isNotBlank() }
             ?: getString(R.string.feedback_type_placeholder)
         val hint = option?.hint?.trim().orEmpty()
-        binding.feedbackTypeHintText.isVisible = hint.isNotEmpty()
-        binding.feedbackTypeHintText.text = hint
+        views.typeHintText.isVisible = hint.isNotEmpty()
+        views.typeHintText.text = hint
     }
 
     private fun openTypePicker() {
@@ -243,7 +330,7 @@ class FeedbackActivity : BaseActivity() {
     }
 
     private fun renderImagePreviews() {
-        val container = binding.feedbackImagesContainer
+        val container = views.imagesContainer
         container.removeAllViews()
         val density = resources.displayMetrics.density
         val size = (76 * density + 0.5f).toInt()
@@ -358,17 +445,17 @@ class FeedbackActivity : BaseActivity() {
             PmMessage.warning(this, getString(R.string.feedback_type_required))
             return
         }
-        val desc = binding.feedbackDescInput.text?.toString()?.trim().orEmpty()
+        val desc = views.descInput.text?.toString()?.trim().orEmpty()
         if (desc.isBlank()) {
             PmMessage.warning(this, getString(R.string.feedback_desc_required))
-            binding.feedbackDescInput.requestFocus()
+            views.descInput.requestFocus()
             return
         }
         if (desc.length > config.maxDescriptionLength) {
             PmMessage.warning(this, getString(R.string.feedback_desc_too_long, config.maxDescriptionLength))
             return
         }
-        val remark = binding.feedbackRemarkInput.text?.toString()?.trim().orEmpty()
+        val remark = views.remarkInput.text?.toString()?.trim().orEmpty()
         if (remark.length > REMARK_MAX_LENGTH) {
             PmMessage.warning(this, getString(R.string.feedback_remark_too_long, REMARK_MAX_LENGTH))
             return
@@ -378,16 +465,26 @@ class FeedbackActivity : BaseActivity() {
 
     private fun submitFeedback(accountId: String, description: String, remark: String) {
         submitting = true
-        binding.feedbackSubmitButton.isEnabled = false
-        binding.feedbackSubmitButton.alpha = 0.7f
+        views.submitButton.isEnabled = false
+        views.submitButton.alpha = 0.7f
 
         val typeForUpload = selectedType
-        val device = buildDeviceMetaJson()
+        val attachLogs = views.attachLogsSwitch.isChecked
         val images = pickedImages.toList()
         val maxImageBytes = config.maxImageBytes.toLong()
 
         lifecycleScope.launch {
             val response = try {
+                val diagnosticBatchId = if (attachLogs) {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            logUploadRepository.uploadBatch(triggerMode = "manual", maxEvents = 50)?.batchId
+                        }.getOrNull()
+                    }
+                } else {
+                    null
+                }
+                val device = buildDeviceMetaJson(diagnosticBatchId)
                 val submit: suspend (List<ImageUploadController.PreparedImage>) -> FeedbackSubmitResponse = { prepared ->
                     uploadFeedback(
                         accountId = accountId,
@@ -423,12 +520,12 @@ class FeedbackActivity : BaseActivity() {
                 return@launch
             } finally {
                 submitting = false
-                binding.feedbackSubmitButton.isEnabled = true
-                binding.feedbackSubmitButton.alpha = 1f
+                views.submitButton.isEnabled = true
+                views.submitButton.alpha = 1f
             }
             if (response.success) {
                 submitting = true
-                binding.feedbackSubmitButton.isEnabled = false
+                views.submitButton.isEnabled = false
                 PmMessageFlow.showSuccessThenFinish(
                     this@FeedbackActivity,
                     response.msg ?: getString(R.string.feedback_submitted),
@@ -527,7 +624,7 @@ class FeedbackActivity : BaseActivity() {
         return if (mb == mb.toLong().toDouble()) "${mb.toLong()}MB" else String.format(java.util.Locale.US, "%.1fMB", mb)
     }
 
-    private fun buildDeviceMetaJson(): String {
+    private fun buildDeviceMetaJson(diagnosticBatchId: String? = null): String {
         return runCatching {
             val pi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 packageManager.getPackageInfo(
@@ -557,6 +654,9 @@ class FeedbackActivity : BaseActivity() {
                 put("versionCode", vc)
                 put("packageName", packageName ?: "")
                 put("serverDeviceId", ServerDevicePrefs.getDeviceId(this@FeedbackActivity))
+                if (!diagnosticBatchId.isNullOrBlank()) {
+                    put("diagnosticBatchId", diagnosticBatchId)
+                }
             }.toString()
         }.getOrDefault("{}")
     }

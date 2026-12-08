@@ -2,10 +2,13 @@
   <div class="home-section-title">
     <h2>{{ title }}</h2>
     <slot name="actions">
+      <div class="section-actions">
+      <n-button v-if="showRefresh" text :disabled="refreshing" :loading="refreshing" @click="emit('refresh')">刷新</n-button>
       <n-button v-if="showMore" text type="primary" class="more-btn" @click="emit('more')">
         <span>查看更多</span>
         <n-icon class="more-icon" :component="ChevronRight" />
       </n-button>
+      </div>
     </slot>
   </div>
 </template>
@@ -19,12 +22,15 @@ defineOptions({ name: "HomeSectionTitle" });
 withDefaults(defineProps<{
   title: string;
   showMore?: boolean;
+  showRefresh?: boolean;
+  refreshing?: boolean;
 }>(), {
   showMore: false,
 });
 
 const emit = defineEmits<{
   more: [];
+  refresh: [];
 }>();
 </script>
 
@@ -47,6 +53,8 @@ const emit = defineEmits<{
     font-weight: 600;
   }
 }
+
+.section-actions { display: flex; align-items: center; gap: 12px; }
 
 .more-btn {
   flex-shrink: 0;

@@ -1,8 +1,10 @@
+import { getUserRewardHistory } from "../services/musicCredentials/contributionRewardOperations";
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
   readUserCredentialSubmission, withdrawUserCredential } from "../services/musicCredentials/contributeService";
 import { CredentialKeyError } from "../services/musicCredentials/secret";
+import { contributionLogin, recoverContributionLogin } from "../services/musicCredentials/contributionLoginService";
 import { fail, ok } from "../types/response";
 
 export const musicCredentialsRouter = Router();
@@ -35,6 +37,12 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
 }
 
 musicCredentialsRouter.use(requireUserJwt);
+musicCredentialsRouter.get("/login/capabilities", route(async (_req,res) => res.json(ok(await contributionLogin.capabilities()))));
+musicCredentialsRouter.post("/login/sessions", route(async (req,res) => res.json(ok(await contributionLogin.start(getUserAuth(req).user,req.body)))));
+musicCredentialsRouter.get("/login/sessions/:id", route(async (req,res) => res.json(ok(await recoverContributionLogin(getUserAuth(req).user,String(req.params.id))))));
+musicCredentialsRouter.post("/login/sessions/:id/sms/send", route(async (req,res) => res.json(ok(await contributionLogin.sms(getUserAuth(req).user,String(req.params.id),req.body?.phone)))));
+musicCredentialsRouter.post("/login/sessions/:id/sms/verify", route(async (req,res) => res.json(ok(await contributionLogin.verify(getUserAuth(req).user,String(req.params.id),req.body?.code)))));
+musicCredentialsRouter.delete("/login/sessions/:id", route(async (req,res) => res.json(ok(contributionLogin.cancel(getUserAuth(req).userId,String(req.params.id))))));
 musicCredentialsRouter.post("/contribute", route(async (req, res) => {
   const data = await contributeUserCredential(getUserAuth(req).user, req.body);
   if (data.decision === "no_vip" || data.decision === "expired") {
@@ -44,6 +52,7 @@ musicCredentialsRouter.post("/contribute", route(async (req, res) => {
 }));
 musicCredentialsRouter.post("/precheck", route(async (req, res) =>
   res.json(ok(await precheckUserCredential(getUserAuth(req).user.id, req.body)))));
+musicCredentialsRouter.get("/rewards/history", route(async (req,res) => res.json(ok(await getUserRewardHistory(getUserAuth(req).userId, req.query.offset, req.query.limit)))));
 musicCredentialsRouter.get("/mine", route(async (req, res) =>
   res.json(ok(await getUserContributions(getUserAuth(req).user.id, req.query.offset, req.query.limit)))));
 musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>

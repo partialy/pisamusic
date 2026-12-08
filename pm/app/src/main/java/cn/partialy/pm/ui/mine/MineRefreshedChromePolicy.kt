@@ -21,6 +21,12 @@ internal object MineRefreshedChromePolicy {
     private const val STICKY_MERGE_TOLERANCE_PX = 2f
     private const val MERGE_MIN_GLASS_ALPHA = 0.94f
 
+    fun ambientGlassProgress(scrolledPx: Float, density: Float): Float {
+        val startPx = AMBIENT_GLASS_START_DP * density
+        val rangePx = (AMBIENT_GLASS_RANGE_DP * density).coerceAtLeast(1f)
+        return ((scrolledPx - startPx) / rangePx).coerceIn(0f, 1f)
+    }
+
     fun resolve(
         verticalOffsetPx: Int,
         totalScrollRangePx: Int,
@@ -49,13 +55,7 @@ internal object MineRefreshedChromePolicy {
             usePhotoWhiteIcons = !chrome.useSurfaceIcons
             showMiniTitle = chrome.showTitle
         } else {
-            val startPx = AMBIENT_GLASS_START_DP * density
-            val rangePx = (AMBIENT_GLASS_RANGE_DP * density).coerceAtLeast(1f)
-            glassProgress = if (scrolledPx <= startPx) {
-                0f
-            } else {
-                ((scrolledPx - startPx) / rangePx).coerceIn(0f, 1f)
-            }
+            glassProgress = ambientGlassProgress(scrolledPx, density)
             usePhotoWhiteIcons = false
             showMiniTitle = scrolledPx >= safeTriggerPx * 0.72f
         }

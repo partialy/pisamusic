@@ -18,6 +18,7 @@ import cn.partialy.pm.network.CookieHttpResult
 import cn.partialy.pm.network.CookieRequest
 import cn.partialy.pm.network.CookieSessionHttp
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.kg.DfidHolder
 import cn.partialy.pm.network.cookie.model.KgDrawerUserInfo
 import cn.partialy.pm.network.cookie.model.KgUserPlaylistInfoItem
 import cn.partialy.pm.network.cookie.model.KgUserPlaylistResponse
@@ -38,9 +39,10 @@ import javax.inject.Singleton
 class KugouCookieRepository @Inject constructor(
     private val cookieManager: MusicCookieManager,
     private val configManager: ConfigManager,
+    private val dfidHolder: DfidHolder,
 ) {
 
-    private val http = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager)
+    private val http = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager, dfidHolder)
     private val gson = Gson()
     private val loginSessionFinalizer = KugouLoginSessionFinalizer()
 
@@ -248,16 +250,18 @@ class KugouCookieRepository @Inject constructor(
         type = KgPlaylistTagsApiResponse::class.java,
     )
 
-    suspend fun getPlaylistDetail(ids: String): Result<KgPlaylistDetailApiResponse> = requestJson(
+    suspend fun getPlaylistDetail(ids: String, forceRefresh: Boolean = false): Result<KgPlaylistDetailApiResponse> = requestJson(
         path = "playlist/detail",
         params = mapOf("ids" to ids),
         type = KgPlaylistDetailApiResponse::class.java,
+        extraHeaders = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap(),
     )
 
     suspend fun getPlaylistTrackAll(
         id: String,
         page: Int = 1,
         pagesize: Int = 30,
+        forceRefresh: Boolean = false,
     ): Result<KgPlaylistTrackAllApiResponse> = requestJson(
         path = "playlist/track/all",
         params = mapOf(
@@ -266,6 +270,7 @@ class KugouCookieRepository @Inject constructor(
             "pagesize" to pagesize.toString(),
         ),
         type = KgPlaylistTrackAllApiResponse::class.java,
+        extraHeaders = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap(),
     )
 
     /** 开发者调试与登录态校验共用 `GET /user/vip/detail`。 */
@@ -287,8 +292,10 @@ class KugouCookieRepository @Inject constructor(
         val target = configManager.kgApiTarget("login/token")
         val result = CookieRequest.getBlocking(
             url = target.url,
-            params = ThirdPartyCookiePolicy.withTimestamp(
-                mapOf("token" to token, "userid" to uid, "x-key" to "partialy", "res-dec" to "1"),
+            params = withKgDfid(
+                ThirdPartyCookiePolicy.withTimestamp(
+                    mapOf("token" to token, "userid" to uid, "x-key" to "partialy", "res-dec" to "1"),
+                ),
             ),
             cookie = loginSessionFinalizer.buildSyntheticCookie(token, uid, cookies["vip_type"] ?: "0", cookies["vip_token"].orEmpty()),
             extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
@@ -350,7 +357,7 @@ class KugouCookieRepository @Inject constructor(
             val tokenTarget = configManager.kgApiTarget("login/token")
             val tokenResp = CookieRequest.getBlocking(
                 tokenTarget.url,
-                ThirdPartyCookiePolicy.withTimestamp(mapOf("token" to token, "userid" to userid)),
+                withKgDfid(ThirdPartyCookiePolicy.withTimestamp(mapOf("token" to token, "userid" to userid))),
                 cookieForTokenRequest,
                 KG_LOGIN_BROWSER_HEADERS + ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
                 mergeResponseSetCookie = false,
@@ -392,7 +399,7 @@ class KugouCookieRepository @Inject constructor(
         val target = configManager.kgApiTarget("user/playlist")
         val result = CookieRequest.getBlocking(
             url = target.url,
-            params = ThirdPartyCookiePolicy.withTimestamp(mapOf("page" to "1", "pagesize" to "30")),
+            params = withKgDfid(ThirdPartyCookiePolicy.withTimestamp(mapOf("page" to "1", "pagesize" to "30"))),
             cookie = cookie,
             extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
             mergeResponseSetCookie = false,
@@ -407,6 +414,12 @@ class KugouCookieRepository @Inject constructor(
             nickname = nickname.takeIf { it.isNotBlank() } ?: "酷狗用户",
             avatarUrl = avatarUrl.takeIf { it.isNotBlank() },
         )
+    }
+
+    private fun withKgDfid(params: Map<String, String?>): Map<String, String?> {
+        val dfid = dfidHolder.dfid?.trim()
+        if (dfid.isNullOrEmpty() || params.containsKey("dfid")) return params
+        return LinkedHashMap(params).apply { put("dfid", dfid) }
     }
 
     private fun CookieHttpResult.parseOrThrow(): KgUserPlaylistResponse {
@@ -444,9 +457,10 @@ class KugouCookieRepository @Inject constructor(
         path: String,
         params: Map<String, String?>,
         type: Type,
+        extraHeaders: Map<String, String> = emptyMap(),
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            requestJsonEnvelope(path, params, type)
+            requestJsonEnvelope(path, params, type, extraHeaders)
         }
     }
 
@@ -457,7 +471,7 @@ class KugouCookieRepository @Inject constructor(
         extraHeaders: Map<String, String> = emptyMap(),
     ): T {
         val result = http.getBlocking(configManager.kgApiTarget(path), params, extraHeaders = extraHeaders)
-        if (!result.isSuccessful) error("HTTP ${result.code}")
+        if (!result.isSuccessful) throw cn.partialy.pm.network.cache.CacheHttpStatusException(result.code)
         return gson.fromJson<T>(result.body, type) ?: error("empty json")
     }
 

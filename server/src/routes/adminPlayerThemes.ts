@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { getAdminAuth } from "../middleware/requireAdminJwt";
+import { adminThemes,adminVersions,categoryList } from "../db/playerThemeStore";
+import { completeThemeUpload,deleteCategory,prepareThemeUpload,publishTheme,saveCategory,updateTheme } from "../services/playerThemes/playerThemeService";
+import { playerThemeResponse as respond } from "./playerThemeResponse";
+export const adminPlayerThemesRouter=Router();
+adminPlayerThemesRouter.get("/",respond(req=>adminThemes(req.query)));
+adminPlayerThemesRouter.get("/categories",respond(()=>categoryList()));
+adminPlayerThemesRouter.put("/categories",respond(req=>saveCategory(req.body)));
+adminPlayerThemesRouter.delete("/categories/:id",respond(req=>deleteCategory(req.params.id)));
+adminPlayerThemesRouter.post("/upload-token",respond(req=>prepareThemeUpload(req.body,"admin:"+getAdminAuth(req).username)));
+adminPlayerThemesRouter.post("/complete",respond(req=>completeThemeUpload(req.body,"admin:"+getAdminAuth(req).username)));
+adminPlayerThemesRouter.get("/:id/versions",respond(req=>adminVersions(String(req.params.id),req.query)));
+adminPlayerThemesRouter.patch("/:id",respond(req=>updateTheme(req.params.id,req.body)));
+adminPlayerThemesRouter.patch("/:id/publish",respond(req=>publishTheme(req.params.id,req.body)));

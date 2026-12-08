@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_search_hint">搜索设置项</string>
+
+    <string name="settings_search_empty">未找到相关设置</string>
+    <string name="settings_account_guest">未登录</string>
+    <string name="settings_account_login">登录 PisaMusic 账号</string>
+    <string name="settings_account_profile">账号资料</string>
+    <string name="settings_account_vip">VIP 会员</string>
+    <string name="settings_group_quality">音质设置</string>
+    <string name="settings_group_playback_behavior">播放行为</string>
+    <string name="settings_group_player">播放器外观</string>
+    <string name="settings_group_timer">定时关闭</string>
+    <string name="settings_group_storage">存储设置</string>
+    <string name="settings_group_files">文件处理</string>
+    <string name="settings_group_appearance">基础外观</string>
+    <string name="settings_group_glass">磨砂与羽化</string>
+    <string name="settings_search_count">找到 %1$d 项相关设置</string>
+    <string name="settings_band_data_overview">查看本机收藏歌曲、歌单及数据占用。清空数据前仍需确认，请先备份需要保留的内容。</string>
+    <string name="settings_band_data_backup">将歌单与收藏导出为 ZIP 备份，或从已有备份文件恢复。</string>
+    <string name="settings_band_data_diagnostics">导出播放诊断日志，用于排查播放异常。</string>
+    <string name="settings_band_data_fault">查看故障上报统计，并使用现有上报入口或日志中心进一步排查。</string>
+
+    <!-- 二级页方案 A 辅助文案与顶部预览 -->
+    <string name="settings_extra_per_source">按音源独立偏好</string>
+    <string name="settings_extra_ask_optional">可设为每次询问</string>
+    <string name="settings_extra_live_effect">实时生效</string>
+    <string name="settings_extra_mini_capsule">底部 52dp 胶囊</string>
+    <string name="settings_playback_timer_footnote">播放页打开「定时关闭」时将按上述 4 档展示快捷胶囊，支持随时微调。</string>
+
+    <string name="settings_appearance_preview_title">焕新视觉引擎已开启</string>
+    <string name="settings_appearance_preview_title_classic">当前为经典布局模式</string>
+    <string name="settings_appearance_preview_desc">下方调整磨砂与羽化参数，向上滑动即可实时预览顶栏变化</string>
+    <string name="settings_appearance_preview_desc_classic">切换为「焕新」布局即可启用淡蓝白氛围、实时磨砂与边缘羽化</string>
+    <string name="settings_appearance_preview_tag_glass_feather">磨砂 · %1$ddp</string>
+    <string name="settings_appearance_preview_tag_solid_feather">纯色 · %1$ddp</string>
+    <string name="settings_appearance_preview_tag_glass_only">纯磨砂 · 无羽化</string>
+    <string name="settings_appearance_preview_tag_solid_only">纯色 · 无羽化</string>
+    <string name="settings_appearance_glass_footnote">提示：Android 12 以下设备自动降级为同高度垂直渐变羽化，视觉过渡保持一致。</string>
+    <string name="settings_unit_dp">dp</string>
+
+
+    <string name="settings_player_mini_preview_label">迷你播放器材质实时预览</string>
+    <string name="settings_player_mini_preview_song">七里香 (Live) · 周杰伦</string>
+    <string name="settings_player_mini_footnote">切换为纯磨砂或经典底板时，气泡水参数项自动收起但保留你已调校的数值。</string>
+
+    <!-- 阶段三：存储环形图、数据管理、日志诊断与收藏同步 -->
+    <string name="settings_storage_clean_all">一键释放</string>
+    <string name="settings_storage_ring_app_title">应用已占空间</string>
+    <string name="settings_storage_ring_percent">占手机 %1$.1f%%</string>
+    <string name="settings_storage_reclaimable">可释放 %1$s</string>
+    <string name="settings_storage_reclaim_empty">缓存已清空</string>
+    <string name="settings_storage_phone_meta">手机 %1$s · 可用 %2$s</string>
+    <string name="settings_storage_leg_song">歌曲</string>
+    <string name="settings_storage_leg_download">下载</string>
+    <string name="settings_storage_leg_request">请求</string>
+    <string name="settings_storage_leg_lyric">歌词</string>
+    <string name="settings_storage_leg_local_media">词图</string>
+    <string name="settings_storage_group_runtime">运行缓存</string>
+    <string name="settings_storage_group_runtime_extra">清理不影响收藏与歌单</string>
+    <string name="settings_storage_group_persistent">本地持久化资源</string>
+    <string name="settings_storage_clean_all_title">一键释放全部运行缓存</string>
+    <string name="settings_storage_clean_all_msg">将清理歌曲缓存、歌词缓存与请求缓存共 %1$s，已下载音乐、本地词图与个人收藏均不受影响。</string>
+    <string name="settings_storage_clean_all_empty">当前没有可释放的运行缓存</string>
+    <string name="settings_storage_clean_all_done">已释放 %1$s 运行缓存</string>
+
+    <string name="settings_data_stat_db_sub">SQLite 共享库</string>
+    <string name="settings_data_sync_title">收藏云端同步</string>
+    <string name="settings_data_sync_badge_synced">已同步 v%1$d</string>
+    <string name="settings_data_sync_badge_guest">未登录</string>
+    <string name="settings_data_sync_sub_logged_in">上次同步：%1$s · 待同步 %2$d 条</string>
+    <string name="settings_data_sync_sub_guest">登录账号后即可跨设备自动同步收藏与自建歌单</string>
+    <string name="settings_data_group_backup">备份与恢复</string>
+    <string name="settings_data_group_backup_extra">ZIP 离线归档</string>
+    <string name="settings_data_export_title">导出数据备份</string>
+    <string name="settings_data_export_sub">将收藏歌曲、自建与收藏歌单打包为 ZIP 文件保存</string>
+    <string name="settings_data_export_action">导出 ZIP</string>
+    <string name="settings_data_import_title">从备份文件恢复</string>
+    <string name="settings_data_import_sub">选择本地 ZIP 备份包并恢复至当前曲库</string>
+    <string name="settings_data_import_action">选择文件</string>
+    <string name="settings_data_backup_footnote">备份仅包含收藏与歌单元数据，不含已下载音频本体，跨设备迁移轻便快捷。</string>
+    <string name="settings_data_group_danger">数据清理</string>
+    <string name="settings_data_clear_title">清空本机收藏与歌单</string>
+    <string name="settings_data_clear_sub">仅清空本机数据，操作不可撤销，请先导出 ZIP 备份</string>
+
+    <string name="settings_diag_stat_total_sub">SQLite 追踪</string>
+    <string name="settings_diag_stat_recent_sub">含跨源回退</string>
+    <string name="settings_diag_stat_pending_wait">等待加密上传</string>
+    <string name="settings_diag_stat_pending_done">已全部同步</string>
+    <string name="settings_diag_card_title">播放故障加密上报</string>
+    <string name="settings_diag_card_sub">自动脱敏账号与路径信息，仅上传异常堆栈</string>
+    <string name="settings_diag_group_tools">日志排查与导出</string>
+    <string name="settings_diag_log_center_title">打开日志中心</string>
+    <string name="settings_diag_export_title">导出播放诊断日志</string>
+    <string name="settings_diag_export_sub">导出近期播放轨迹、回退记录与 DSP 运行态为 JSON 文件</string>
+    <string name="settings_diag_export_action">导出 JSON</string>
+    <string name="settings_diag_footnote">诊断文件均经过本地敏感字段脱敏，仅用于定位播放失败、音源回退或 DSP 异常问题。</string>
+
+    <string name="settings_sync_import_unassociated_sub">将游客状态下收藏的本地歌曲与歌单合并归档至当前账号</string>
+    <string name="settings_sync_import_unassociated_action">去导入</string>
+
+    <!-- 阶段五：关于我们（纯原生）、公告（纯原生）与问题反馈焕新 -->
+    <string name="settings_about_default_desc">纯净、轻盈、专注听歌本身的多源跨端音乐播放器。支持无损音质解析、常驻软件 DSP 音效引擎、逐字歌词与多端收藏云同步。</string>
+    <string name="settings_about_group_official">官方与协议</string>
+    <string name="settings_about_website_title">官方网站</string>
+    <string name="settings_about_website_sub">获取桌面端、更新日志与使用指南</string>
+    <string name="settings_about_contact_sub">交流群、合作咨询与官方支持邮箱</string>
+    <string name="settings_about_service_sub">软件许可、免责说明与用户行为规范</string>
+    <string name="settings_about_privacy_sub">本地存储权限、日志脱敏与账号数据保护</string>
+    <string name="settings_about_version_copied">版本信息 %1$s 已复制</string>
+    <string name="settings_about_easter_egg">PisaMusic %1$s · 感谢一路相伴听歌</string>
+    <string name="settings_about_website_unavailable">官网地址暂未配置</string>
+    <string name="settings_about_default_team">PISAMUSIC STUDIO</string>
+
+    <string name="settings_announcements_mark_all">全部已读</string>
+    <string name="settings_announcements_marked_all">所有公告已标记为已读</string>
+    <string name="settings_announcements_pin_new">最新</string>
+    <string name="settings_announcements_pin_top">置顶</string>
+    <string name="settings_announcements_all_title">全部公告</string>
+    <string name="settings_announcements_unread_count">%1$d 条未读</string>
+    <string name="settings_announcements_all_read">已全部阅读</string>
+    <string name="settings_announcements_view_detail">查看详情 ›</string>
+    <string name="settings_announcements_official_notice">官方系统通知</string>
+    <string name="settings_announcements_has_action">含快捷入口</string>
+
+    <string name="settings_feedback_type_row_label">问题分类</string>
+    <string name="settings_feedback_remark_section">备注与诊断附件</string>
+</resources>

@@ -25,7 +25,7 @@ export class MysqlClient implements DbClient {
       dialect: this.dialect,
       query: async <T>(sql: string, params: SqlParams = []) => { check(); const [rows] = await connection.execute<RowDataPacket[]>(sql, values(params)); return rows as T[]; },
       queryOne: async <T>(sql: string, params: SqlParams = []) => { check(); const [rows] = await connection.execute<RowDataPacket[]>(sql, values(params)); return (rows[0] as T | undefined) ?? null; },
-      execute: async (sql: string, params: SqlParams = []): Promise<QueryResult> => { check(); const [r] = await connection.execute<ResultSetHeader>(sql, values(params)); return { affectedRows: r.affectedRows, insertId: r.insertId }; },
+      execute: async (sql: string, params: SqlParams = []): Promise<QueryResult> => { check(); const [r] = /^(?:SAVEPOINT|ROLLBACK TO SAVEPOINT|RELEASE SAVEPOINT) [a-z_][a-z0-9_]*$/i.test(sql) && params.length === 0 ? await connection.query<ResultSetHeader>(sql) : await connection.execute<ResultSetHeader>(sql, values(params)); return { affectedRows: r.affectedRows, insertId: r.insertId }; },
     };
   }
   private outside(): DbTransaction { if (this.context.getStore()) throw new DatabaseError("DB_TRANSACTION_SCOPE", "事务内必须使用 tx，不能使用外层客户端"); return this.session(this.pool, () => true); }

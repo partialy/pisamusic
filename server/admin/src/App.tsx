@@ -34,20 +34,19 @@ const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
 const SystemBasicsPage = lazy(() => import("./pages/system/SystemBasicsPage"));
 const SystemGatewayToolsPage = lazy(() => import("./pages/system/SystemGatewayToolsPage"));
-const FaultReportsPage = lazy(() => import("./pages/FaultReportsPage"));
 const ShareManagementPage = lazy(() => import("./pages/ShareManagementPage"));
 const MusicSourcesPage = lazy(() => import("./pages/MusicSourcesPage"));
 const ScheduledTasksPage = lazy(() => import("./pages/ScheduledTasksPage"));
 const MusicCredentialsPage = lazy(() => import("./pages/MusicCredentialsPage"));
 const MusicCredentialPoolPage = lazy(() => import("./pages/MusicCredentialPoolPage"));
 const MusicLinkLogsPage = lazy(() => import("./pages/MusicLinkLogsPage"));
-const PlaybackSourceTracesPage = lazy(() => import("./pages/PlaybackSourceTracesPage"));
 const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagementPage"));
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
+const PlayerThemesPage = lazy(() => import("./pages/PlayerThemesPage"));
 const H5ConfigPage = lazy(() => import("./pages/H5ConfigPage"));
 const DiscoverConfigPage = lazy(() => import("./pages/DiscoverConfigPage"));
 const AppShareWorkspacePage = lazy(() => import("./pages/AppShareWorkspacePage"));
@@ -59,6 +58,11 @@ const EncryptionPage = lazy(() => import("./pages/EncryptionPage"));
 const DatabaseMigrationPage = lazy(() => import("./pages/DatabaseMigrationPage"));
 const DevicesPage = lazy(() => import("./pages/DevicesPage"));
 const ListenTogetherManagementPage = lazy(() => import("./pages/ListenTogetherManagementPage"));
+const ClientLogOverviewPage = lazy(() => import("./pages/clientLogs/ClientLogOverviewPage"));
+const ClientDiagnosticLogsPage = lazy(() => import("./pages/clientLogs/ClientDiagnosticLogsPage"));
+const ClientFaultDiagnosticsPage = lazy(() => import("./pages/clientLogs/ClientFaultDiagnosticsPage"));
+const ClientLogBatchesPage = lazy(() => import("./pages/clientLogs/ClientLogBatchesPage"));
+const ClientLogConfigPage = lazy(() => import("./pages/clientLogs/ClientLogConfigPage"));
 
 function LegacyAdminPageRedirect({ legacy }: { legacy: typeof LEGACY_ADMIN_PAGE_TABS[number] }) {
   const { search } = useLocation();
@@ -149,7 +153,6 @@ export default function App() {
               <Route path="/music-credential-pool" element={<MusicCredentialPoolPage />} />
               <Route path="/music-cache" element={<MusicCacheManagementPage />} />
               <Route path="/music-link-logs" element={<MusicLinkLogsPage />} />
-              <Route path="/playback-source-traces" element={<PlaybackSourceTracesPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
               <Route path="/files" element={<FileManagementPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />
@@ -160,6 +163,7 @@ export default function App() {
               <Route path="/faqs" element={<FaqManagementPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />
+              <Route path="/player-themes" element={<PlayerThemesPage />} />
               <Route path="/business-pages" element={<H5ConfigPage />} />
               <Route path="/discover-config" element={<DiscoverConfigPage />} />
               <Route path="/system/discover" element={<Navigate to="/discover-config" replace />} />
@@ -169,7 +173,11 @@ export default function App() {
               <Route path="/website-records" element={<WebsiteRecordsRoute />} />
               <Route path="/app-share-records" element={<AppShareWorkspacePage />} />
               <Route path="/feedback" element={<FeedbackPage />} />
-              <Route path="/fault-reports" element={<FaultReportsPage />} />
+              <Route path="/client-logs/overview" element={<ClientLogOverviewPage />} />
+              <Route path="/client-logs/diagnostics" element={<ClientDiagnosticLogsPage />} />
+              <Route path="/client-logs/faults" element={<ClientFaultDiagnosticsPage />} />
+              <Route path="/client-logs/batches" element={<ClientLogBatchesPage />} />
+              <Route path="/client-logs/config" element={<ClientLogConfigPage />} />
 
               <Route path="/system/basic" element={<SystemBasicsPage />} />
               {LEGACY_ADMIN_PAGE_TABS.map(legacy => <Route key={legacy.path} path={legacy.path} element={<LegacyAdminPageRedirect legacy={legacy} />} />)}

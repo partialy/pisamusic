@@ -86,7 +86,7 @@ export async function precheckUserCredential(userId: string, raw: unknown) {
   return { status: result.status, reason: result.reason, checkedAt: Date.now() };
 }
 
-export async function contributeUserCredential(user: PublicUser, raw: unknown) {
+export async function contributeUserCredential(user: PublicUser, raw: unknown, authorization?: { consentVersion: string; channel: "server_login" }) {
   const input = payload(raw);
   const { source, cookie } = input;
   const db = getAppDb();
@@ -141,7 +141,7 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown) {
         if (state?.manual_disabled) row.reason = "资料已校验，账号仍由管理员停用";
       }
       await insertContributionSubmission(tx, row);
-      await addContributionValidationLog(tx, { userId: user.id, credentialId: row.credential_id, source, trigger: "submit", result: check.status, reason: check.reason, detail: check.detail ?? null, now });
+      await addContributionValidationLog(tx, { userId: user.id, credentialId: row.credential_id, source, trigger: "submit", result: check.status, reason: check.reason, detail: authorization ? { ...(check.detail ?? {}), authorization } : check.detail ?? null, now });
       return currentSubmissionView(tx, row);
     });
   } catch (error) {

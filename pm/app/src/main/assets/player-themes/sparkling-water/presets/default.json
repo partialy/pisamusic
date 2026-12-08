@@ -1,0 +1,9 @@
+{
+  "id": "default",
+  "name": "蔚蓝苏打",
+  "tag": "默认",
+  "parameters": {
+    "density": 36,
+    "speed": 1.0
+  }
+}

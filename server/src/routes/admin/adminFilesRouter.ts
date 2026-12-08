@@ -22,6 +22,7 @@ const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "feedback-image",
   "account-avatar",
   "faq-image",
+  "player-theme",
 ];
 
 function normalizeUsageType(value: string): FileRecordUsageType | "all" {

@@ -23,6 +23,7 @@ object SettingsPrefs {
     private const val KEY_AUDIO_CACHE_MAX_MB = "audio_cache_max_mb"
     private const val KEY_AUDIO_CACHE_MODE = "audio_cache_mode"
     private const val KEY_AUTO_SWITCH_LIST_MODE = "auto_switch_list_mode"
+    private const val KEY_AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
     private const val KEY_AUDIO_COEXISTENCE_MODE = "audio_coexistence_mode"
     private const val KEY_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
     private const val KEY_PLAYER_COVER_LINKAGE = "player_cover_linkage"
@@ -185,6 +186,24 @@ object SettingsPrefs {
         ThemeMode.Dark -> AppCompatDelegate.MODE_NIGHT_YES
     }
 
+    fun getPlaybackTuningConfig(context: Context): cn.partialy.pm.player.tuning.PlaybackTuningConfig {
+        val values = prefs(context).all
+        return cn.partialy.pm.player.tuning.PlaybackTuningConfig(
+            enabled = values["playback_tuning_enabled"] as? Boolean ?: false,
+            speedStep = values["playback_tuning_speed_step"] as? Int ?: 10,
+            pitchSemitones = values["playback_tuning_pitch_semitones"] as? Int ?: 0,
+        ).normalized()
+    }
+
+    fun setPlaybackTuningConfig(context: Context, config: cn.partialy.pm.player.tuning.PlaybackTuningConfig) {
+        val value = config.normalized()
+        prefs(context).edit()
+            .putBoolean("playback_tuning_enabled", value.enabled)
+            .putInt("playback_tuning_speed_step", value.speedStep)
+            .putInt("playback_tuning_pitch_semitones", value.pitchSemitones)
+            .apply()
+    }
+
     fun getPlayMode(context: Context): PlayMode {
         val v = prefs(context).getInt(KEY_PLAY_MODE, PlayMode.Order.prefValue)
         return PlayMode.values().firstOrNull { it.prefValue == v } ?: PlayMode.Order
@@ -271,6 +290,13 @@ object SettingsPrefs {
         prefs(context).edit().putInt(KEY_AUTO_SWITCH_LIST_MODE, mode.prefValue).apply()
     }
 
+    fun isAutoNextNoSourceEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_NEXT_NO_SOURCE, true)
+
+    fun setAutoNextNoSourceEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_NEXT_NO_SOURCE, enabled).apply()
+    }
+
     fun getAudioCoexistenceMode(context: Context): AudioCoexistenceMode {
         val value = prefs(context).getInt(KEY_AUDIO_COEXISTENCE_MODE, AudioCoexistenceMode.Off.prefValue)
         return AudioCoexistenceMode.fromPrefValue(value)
@@ -282,6 +308,12 @@ object SettingsPrefs {
 
     fun isDynamicLyricBackgroundEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, true)
+
+    /**
+     * 供播放器主题引擎首次迁移读取旧「动态歌词背景」开关值，不删除旧 key、不改动流光参数。
+     */
+    fun getLegacyDynamicLyricBackgroundForThemeMigration(context: Context): Boolean =
+        isDynamicLyricBackgroundEnabled(context)
 
     fun setDynamicLyricBackgroundEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, enabled).apply()

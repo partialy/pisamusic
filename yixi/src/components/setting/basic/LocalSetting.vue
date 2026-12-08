@@ -74,6 +74,27 @@
     </div>
 
     </SettingSection>
+    <SettingSection title="请求缓存" description="减少搜索、歌单和推荐的重复网络请求">
+      <div class="setting-item">
+        <div class="setting-info">
+          <div class="setting-title">启用请求缓存</div>
+          <div class="setting-desc">{{ requestStatus ? (requestStatus.enabled ? '已启用' : '已停用') : '读取中' }}</div>
+        </div>
+        <n-switch :disabled="!requestStatus || requestBusy" :value="requestStatus?.localEnabled ?? false" @update:value="updateRequestCache" />
+      </div>
+      <div class="setting-item">
+        <div class="setting-info">
+          <div class="setting-title">请求缓存空间</div>
+          <div class="setting-desc">{{ requestStatus ? formatBytes(requestStatus.bytes) + ' / ' + requestStatus.entries + ' 条，累计命中 ' + requestStatus.hits + ' 次，过期兜底 ' + requestStatus.staleHits + ' 次' : '--' }}</div>
+        </div>
+        <n-select class="naming-select" v-model:value="requestClearScope" :options="requestClearOptions" :disabled="requestBusy" />
+        <n-popconfirm positive-text="清空" negative-text="取消" @positive-click="clearRequestCache">
+          <template #trigger><n-button secondary type="warning" :loading="requestBusy">清空缓存</n-button></template>
+          不会删除下载、收藏或音频缓存。
+        </n-popconfirm>
+      </div>
+    </SettingSection>
+
     <SettingSection title="歌曲下载" description="设置下载位置、文件命名和歌词资产。">
     <div class="setting-item single-column">
       <div class="setting-info">
@@ -169,6 +190,27 @@ const maxScanDirectories = 10;
 const scanDirectories = computed(() => settingStore.local.scanDirectories);
 const cacheStatus = ref<MediaCacheStatus | null>(null);
 const clearingCache = ref(false);
+const requestStatus = ref<Awaited<ReturnType<ElectronIpc["getRequestCacheStatus"]>> | null>(null);
+const requestBusy = ref(false);
+const requestClearScope = ref("all");
+const requestClearOptions = [
+  ["all", "全部"], ["songSearch", "歌曲搜索"], ["playlistSearch", "歌单搜索"],
+  ["categories", "歌单分类"], ["categoryList", "分类歌单"], ["recommended", "推荐歌单"],
+  ["daily", "每日推荐"], ["hotSearch", "热搜"], ["newSongs", "热门新歌"], ["suggest", "搜索联想"],
+  ["lyrics", "网络歌词"], ["comments", "歌曲评论"], ["commentReplies", "评论楼中楼"], ["metadata", "元数据"], ["playlistDetail", "歌单详情"], ["playlistTracks", "歌单曲目"],
+].map(([value, label]) => ({ value, label }));
+async function updateRequestCache(enabled: boolean) {
+  requestBusy.value = true;
+  try { requestStatus.value = await electronAPI.setRequestCacheEnabled(enabled); }
+  catch (error) { message.error(getUserErrorMessage(error)); }
+  finally { requestBusy.value = false; }
+}
+async function clearRequestCache() {
+  requestBusy.value = true;
+  try { requestStatus.value = await electronAPI.clearRequestCache(requestClearScope.value === "all" ? undefined : requestClearScope.value); }
+  catch (error) { message.error(getUserErrorMessage(error)); }
+  finally { requestBusy.value = false; }
+}
 let cacheStatusTimer: ReturnType<typeof setInterval> | null = null;
 const effectiveCacheDirectory = computed(() =>
   cacheStatus.value?.directory || settingStore.local.cacheDirectory
@@ -236,6 +278,7 @@ const handleClearCache = async () => {
 
 const refreshCacheStatus = async () => {
   cacheStatus.value = await electronAPI.getMediaCacheStatus().catch(() => cacheStatus.value);
+  requestStatus.value = await electronAPI.getRequestCacheStatus().catch(() => requestStatus.value);
 };
 
 const handleSongNamingChange = (value: SongNamingMode) => {

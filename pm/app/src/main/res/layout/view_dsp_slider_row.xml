@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="horizontal"
+            android:gravity="bottom">
+
+            <TextView
+                android:id="@+id/dspSliderTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/search_text_primary"
+                android:textSize="14sp"
+                tools:text="低音增强" />
+
+            <TextView
+                android:id="@+id/dspSliderSubtitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/search_text_tertiary"
+                android:textSize="11.5sp"
+                android:visibility="gone"
+                tools:text="下潜与氛围厚度"
+                tools:visibility="visible" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/dspSliderValue"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:fontFeatureSettings="tnum"
+            android:textColor="@color/search_brand"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="16%" />
+    </LinearLayout>
+
+    <SeekBar
+        android:id="@+id/dspSliderSeekBar"
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:layout_marginTop="2dp"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
+        android:splitTrack="false"
+        android:thumb="@drawable/bg_lyric_settings_seekbar_thumb"
+        android:thumbOffset="6dp" />
+</merge>

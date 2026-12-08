@@ -1,0 +1,895 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/dspAdvancedTabsRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface"
+    android:fitsSystemWindows="false">
+
+    <!-- 范式二：顶层淡蓝白氛围底 + 固定透明顶栏与 4-Tab + 下方独立顶部羽化滚动 -->
+    <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+        android:layout_width="match_parent"
+        android:layout_height="284dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/advStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:background="@android:color/transparent" />
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_header_bar_height"
+            android:background="@android:color/transparent"
+            app:navigationIcon="@drawable/ic_back_24"
+            tools:title="环境混响">
+
+            <TextView
+                android:id="@+id/btnResetCurrentTab"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="12dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingHorizontal="10dp"
+                android:text="重置本页"
+                android:textColor="@color/search_brand"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </com.google.android.material.appbar.MaterialToolbar>
+
+        <!-- 4-Tab 胶囊切换栏（透明固定不磨砂） -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="10dp">
+
+            <TextView
+                android:id="@+id/tabReverb"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_dsp_chip_inactive"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="环境混响"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/tabSpatial"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_dsp_chip_inactive"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="空间音效"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/tabTone"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_dsp_chip_inactive"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="音色增强"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/tabOutput"
+                android:layout_width="0dp"
+                android:layout_height="34dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_dsp_chip_inactive"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="输出保护"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <!-- 下方独立滚动区（范式二：滚离顶端 10-40dp 顶部羽化） -->
+        <cn.partialy.pm.ui.widget.PmTopFadingNestedScrollView
+            android:id="@+id/advScrollView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingTop="4dp"
+            android:paddingBottom="34dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <!-- TAB 1：环境混响 -->
+                <LinearLayout
+                    android:id="@+id/paneReverb"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="8dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_search_section_bar_violet" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="选择建筑声学房型"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/reverbCurrentTag"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/search_text_tertiary"
+                            android:textSize="11.5sp"
+                            tools:text="当前：关闭" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/roomGridContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="4dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_playlist_cat_bar_amber" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="混响参数精调"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderReverbWet"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderReverbPreDelay"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderReverbDamping"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <!-- TAB 2：空间音效 -->
+                <LinearLayout
+                    android:id="@+id/paneSpatial"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginBottom="16dp"
+                        android:background="@drawable/bg_mine_card_sky"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="12dp"
+                        android:paddingTop="10dp"
+                        android:paddingBottom="8dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="4dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="声场舞台实时拓扑"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="11.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/spatialStageBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_settings_badge_pill"
+                                android:fontFeatureSettings="tnum"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="2.5dp"
+                                android:textColor="@color/settings_tone_sky_fg"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                tools:text="标准声场 · 100%" />
+                        </LinearLayout>
+
+                        <cn.partialy.pm.ui.audioeffect.SpatialStageView
+                            android:id="@+id/spatialStageView"
+                            android:layout_width="match_parent"
+                            android:layout_height="134dp"
+                            android:layout_marginTop="4dp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="4dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_search_section_bar_sky" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="立体声与景深"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderSpatialCenter"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderSpatialDelay"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <!-- 低频单声道保护 4 档胶囊 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="18dp"
+                            android:paddingBottom="8dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="低频单声道保护"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="防止低频相位抵消"
+                                android:textColor="@color/search_text_tertiary"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/spatialProtectValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:textColor="@color/search_brand"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                tools:text="关闭" />
+                        </LinearLayout>
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:overScrollMode="never"
+                            android:paddingHorizontal="18dp"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/spatialProtectChips"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderSpatialCrossfeed"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderSpatialDepth"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderSpatialRotation"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <!-- TAB 3：音色增强 -->
+                <LinearLayout
+                    android:id="@+id/paneTone"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="4dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_search_section_bar_rose" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="低频焦点"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="18dp"
+                            android:paddingBottom="8dp">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="低音中心频率"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="下潜与鼓点落点"
+                                android:textColor="@color/search_text_tertiary"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/toneBassFreqValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFeatureSettings="tnum"
+                                android:textColor="@color/search_brand"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                tools:text="60 Hz" />
+                        </LinearLayout>
+
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:overScrollMode="never"
+                            android:paddingHorizontal="18dp"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/toneBassFreqChips"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderToneBassPunch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="4dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_playlist_cat_bar_amber" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="细节与模拟质感"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderToneTransient"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderToneDeEsser"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderToneAir"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderToneWarmth"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <!-- TAB 4：输出与保护 -->
+                <LinearLayout
+                    android:id="@+id/paneOutput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/headroomCard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginBottom="16dp"
+                        android:background="@drawable/bg_mine_card_emerald"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/headroomTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="输出余量安全"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/headroomBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_settings_badge_pill"
+                                android:paddingHorizontal="8dp"
+                                android:paddingVertical="3dp"
+                                android:text="防削波守护中"
+                                android:textColor="@color/settings_tone_emerald_fg"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/headroomSubtitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp"
+                            tools:text="总输出余量负载约 40% · 软限幅实时护航" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="7dp"
+                            android:layout_marginTop="10dp"
+                            android:background="@drawable/bg_settings_path_chip"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/headroomMeterFill"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="40"
+                                android:background="@drawable/bg_dsp_headroom_fill" />
+
+                            <View
+                                android:id="@+id/headroomMeterRemain"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_weight="60" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="4dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_section_bar_emerald" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="电平与声道平衡"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderOutputPreamp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderOutputLoudness"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+                        android:id="@+id/sliderOutputBalance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:accessibilityHeading="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingBottom="4dp">
+
+                        <View
+                            android:layout_width="3dp"
+                            android:layout_height="13dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/bg_search_section_bar_sky" />
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="动态保护开关"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/rowOutputEqLoud"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="56dp"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="静态等响度补偿"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="遵循人耳等响曲线，小音量聆听时补足高低频感知"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <cn.partialy.pm.ui.widget.PmSwitch
+                            android:id="@+id/switchOutputEqLoud"
+                            style="@style/Widget.Pm.SettingsSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/rowOutputNorm"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="56dp"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="包络归一化"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="平滑不同曲目与音源之间的响度落差"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <cn.partialy.pm.ui.widget.PmSwitch
+                            android:id="@+id/switchOutputNorm"
+                            style="@style/Widget.Pm.SettingsSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginHorizontal="18dp"
+                        android:background="@color/settings_card_inset_divider" />
+
+                    <LinearLayout
+                        android:id="@+id/rowOutputAntiClip"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:minHeight="56dp"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="18dp"
+                        android:paddingVertical="10dp">
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="12dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="输出防削波（软限幅）"
+                                android:textColor="@color/search_text_primary"
+                                android:textSize="15sp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="强烈建议开启，避免高增益叠加导致破音与刺耳失真"
+                                android:textColor="@color/search_text_secondary"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <cn.partialy.pm.ui.widget.PmSwitch
+                            android:id="@+id/switchOutputAntiClip"
+                            style="@style/Widget.Pm.SettingsSwitch"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
+        </cn.partialy.pm.ui.widget.PmTopFadingNestedScrollView>
+    </LinearLayout>
+</FrameLayout>

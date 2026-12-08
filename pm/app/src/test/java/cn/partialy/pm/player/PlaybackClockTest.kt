@@ -84,6 +84,17 @@ class PlaybackClockTest {
     }
 
     @Test
+    fun tuningExtremesUseOriginalMediaTimeAndReanchor() {
+        val clock = PlaybackClock()
+        clock.sample(10_000L, at = 1_000L, speed = .5f)
+        assertEquals(10_100L, clock.snapshot.value.positionAt(1_200L))
+        clock.sample(10_100L, at = 1_200L, speed = 1.5f)
+        assertEquals(10_400L, clock.snapshot.value.positionAt(1_400L))
+        clock.sample(10_400L, at = 1_400L, speed = 1f)
+        assertEquals(10_600L, clock.snapshot.value.positionAt(1_600L))
+    }
+
+    @Test
     fun durationAndSeekabilityAreUpdatedEvenAtAnUnchangedPosition() {
         val clock = PlaybackClock()
         clock.sample(900L, at = 1_000L, duration = Long.MIN_VALUE, seekable = false)

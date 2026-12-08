@@ -7,14 +7,15 @@ const initials: Record<AdminRouteKey, string> = {
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
   musicLinkLogs: "qlrz", playbackSourceTraces: "hyrz 换源日志 换源流程 自动换源", cloudMusic: "wpyy", files: "wjgl", shares: "fxgl",
   listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", faqs: "cjwt",
-  content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", businessPages: "ywym H5配置 H5配置管理 业务页面",
+  content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", playerThemes: "bfqzt 播放器皮肤 主题包 上传 可视化搭配 星球星轨", businessPages: "ywym H5配置 H5配置管理 业务页面",
   redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",
   appShareRecords: "fxjl", songDownloads: "gqxz", feedback: "fkgl",
-  faultReports: "gzgl", systemBasics: "jcpz 应用基础", systemAvailability: "yykyx", systemEmail: "yjfw",
+  faultReports: "gzgl", clientLogOverview: "rzgl 客户端日志 概览", clientDiagnosticLogs: "zdrz 诊断日志 播放 下载 搜索 网络 系统 webview",
+  clientFaultDiagnostics: "gzzd 故障诊断 崩溃 换源", clientLogBatches: "sbjl 上报记录 批次", clientLogConfig: "rzpz 日志配置 策略 清理", systemBasics: "jcpz 应用基础", systemAvailability: "yykyx", systemEmail: "yjfw",
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
   systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
   decryptTool: "jmjmgj", scheduledTasks: "dsrw cron", dynamicConfig: "dtpz",
-  runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemStorage: "dxcc OSS", databaseMigration: "sjqy",
+  runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemRequestCache: "qqhc cache", systemStorage: "dxcc OSS", databaseMigration: "sjqy",
 };
 
 const configTargets = [
@@ -57,6 +58,7 @@ const configTargets = [
   { route: "content", section: "agreement", title: "服务协议", aliases: "fwxy 用户协议 条款 agreement" },
   { route: "content", section: "privacy", title: "隐私政策", aliases: "yszc 隐私条款 推广隐私 privacy" },
   { route: "content", section: "about", title: "关于我们", aliases: "gywm 版权 官网 应用简介 about" },
+  { route: "content", section: "contact", title: "联系我们", aliases: "lxwm 联系方式 交流群 邮箱 contact" },
   { route: "sidebarMenus", section: "list", title: "侧栏横栏区块", aliases: "clhl 横栏入口 横栏排序 侧栏红点" },
   { route: "sidebarMenus", section: "grid", title: "侧栏宫格入口", aliases: "clgg 三宫格 四宫格 宫格布局" },
   { route: "sidebarMenus", section: "builtin", title: "侧栏内置入口", aliases: "clnz 导入歌单 链接导入 定时关闭 主题外观" },

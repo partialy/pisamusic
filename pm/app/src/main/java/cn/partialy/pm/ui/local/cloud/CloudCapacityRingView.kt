@@ -8,6 +8,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import androidx.annotation.ColorInt
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import kotlin.math.abs
@@ -49,6 +50,13 @@ class CloudCapacityRingView @JvmOverloads constructor(
     private var targetRatio = 0f
     private var labelText = "—%"
     private var animator: ValueAnimator? = null
+
+    fun setProgressColor(@ColorInt color: Int) {
+        if (progressPaint.color != color) {
+            progressPaint.color = color
+            invalidate()
+        }
+    }
 
     fun setProgress(ratio: Float, label: String, animate: Boolean = true) {
         val clamped = ratio.coerceIn(0f, 1f)

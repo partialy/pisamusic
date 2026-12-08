@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "thumbnailAsset": "assets/preview.webp",
+  "id": "planet",
+  "name": "暗夜星球",
+  "description": "星云深空 + 偶发流星 + 土星环星轨进度条",
+  "categoryId": "cosmic",
+  "badgeText": "内置",
+  "metaNote": "6 套预设",
+  "source": "builtin",
+  "version": 1,
+  "minEngineVersion": 1,
+  "minAppVersionCode": 1,
+  "defaultPresetId": "saturn-stardust",
+  "surfaceTone": "dark",
+  "config": {
+    "background": {
+      "rendererId": "cosmic",
+      "colors": ["#070B1A", "#111633", "#060812"],
+      "scrimAlpha": 0.18
+    },
+    "particles": {
+      "preset": "stardust",
+      "density": 36,
+      "speed": 1.0,
+      "wind": 0.0
+    },
+    "coverStage": {
+      "type": "classic-disc",
+      "vinylFrame": "gold-ring",
+      "frameAsset": "assets/frames/gold-ring.svg"
+    },
+    "progress": {
+      "rendererId": "planet",
+      "planetShape": "planet-saturn",
+      "bodyTint": "realistic",
+      "particleColor": "#F6D38B",
+      "particleSubColor": "#7C9CF5",
+      "orbColor": "#FFD98A",
+      "sizeDp": 11.5,
+      "glow": 1.05,
+      "shockwave": 0.7
+    },
+    "buttons": {
+      "shell": "none",
+      "scope": "lower",
+      "iconPack": "pm",
+      "iconTint": "#FFFFFF",
+      "shellTint": "#FFFFFF"
+    },
+    "surfaceTone": "dark"
+  },
+  "parameterSchema": {
+    "parameters": [
+      {
+        "key": "planetShape",
+        "label": "星体形态",
+        "type": "enum",
+        "defaultValue": "planet-saturn",
+        "options": [
+          "moon-full",
+          "moon-crescent",
+          "star-chubby",
+          "sun",
+          "planet-mercury",
+          "planet-venus",
+          "planet-earth",
+          "planet-mars",
+          "planet-jupiter",
+          "planet-saturn",
+          "planet-uranus",
+          "planet-neptune"
+        ]
+      },
+      {
+        "key": "bodyTint",
+        "label": "星球着色",
+        "type": "enum",
+        "defaultValue": "realistic",
+        "options": ["realistic", "custom"]
+      },
+      {
+        "key": "particleColor",
+        "label": "粒子主色",
+        "type": "color",
+        "defaultValue": "#F6D38B"
+      },
+      {
+        "key": "particleSubColor",
+        "label": "粒子辅色",
+        "type": "color",
+        "defaultValue": "#7C9CF5"
+      },
+      {
+        "key": "orbColor",
+        "label": "光晕颜色",
+        "type": "color",
+        "defaultValue": "#FFD98A"
+      },
+      {
+        "key": "density",
+        "label": "粒子密度",
+        "type": "int",
+        "defaultValue": 36,
+        "min": 0,
+        "max": 75,
+        "step": 1
+      },
+      {
+        "key": "speed",
+        "label": "流动速度",
+        "type": "float",
+        "defaultValue": 1.0,
+        "min": 0.4,
+        "max": 2.0,
+        "step": 0.05
+      },
+      {
+        "key": "sizeDp",
+        "label": "星球大小",
+        "type": "float",
+        "defaultValue": 11.5,
+        "min": 8.0,
+        "max": 15.5,
+        "step": 0.1
+      },
+      {
+        "key": "glow",
+        "label": "光晕强度",
+        "type": "float",
+        "defaultValue": 1.05,
+        "min": 0.4,
+        "max": 1.7,
+        "step": 0.05
+      },
+      {
+        "key": "shockwave",
+        "label": "U型冲击波",
+        "type": "float",
+        "defaultValue": 0.7,
+        "min": 0.0,
+        "max": 1.5,
+        "step": 0.05
+      }
+    ]
+  }
+}

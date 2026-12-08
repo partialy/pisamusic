@@ -172,6 +172,10 @@ const settingsIpc = {
 };
 
 const mediaCacheIpc = {
+  onRequestCacheStale: (callback: () => void) => on("request-cache:stale", callback),
+  getRequestCacheStatus: () => ipcRenderer.invoke("request-cache:status"),
+  clearRequestCache: (operation?: string) => ipcRenderer.invoke("request-cache:clear", operation),
+  setRequestCacheEnabled: (enabled: boolean) => ipcRenderer.invoke("request-cache:enabled", enabled),
   getMediaCacheStatus: () => ipcRenderer.invoke("media-cache:status"),
   refreshMediaCachePolicy: () => ipcRenderer.invoke("media-cache:refresh-policy"),
   clearMediaCache: () => ipcRenderer.invoke("media-cache:clear"),
@@ -285,8 +289,6 @@ const systemIpc = {
   markAnnouncementRead: (id: string) => ipcRenderer.invoke("system:mark-announcement-read", id),
   getAboutInfo: () => ipcRenderer.invoke("system:get-about-info"),
   getAppShare: () => ipcRenderer.invoke("system:get-app-share"),
-  getServiceAgreement: () => ipcRenderer.invoke("system:get-service-agreement"),
-  getPrivacyPolicy: () => ipcRenderer.invoke("system:get-privacy-policy"),
   submitFeedback: (payload: {
     feedback_type: string;
     description: string;
@@ -399,13 +401,14 @@ const musicApiIpc = {
     ipcRenderer.invoke("music:wy-personalized-new-songs", cloneIpcPayload(payload ?? {})),
   getKgDailyRecommend: (platform?: string) =>
     ipcRenderer.invoke("music:kg-daily-recommend", platform),
-  getHomeRecommendations: () =>
-    ipcRenderer.invoke("music:home-recommendations"),
-  getPlaylistDetail: (payload: { source: "kg" | "wy"; id: string }) =>
+  getHomeRecommendations: (forceRefresh?: boolean) =>
+    ipcRenderer.invoke("music:home-recommendations", forceRefresh),
+  getPlaylistDetail: (payload: { source: "kg" | "wy"; id: string; forceRefresh?: boolean }) =>
     ipcRenderer.invoke("music:playlist-detail", cloneIpcPayload(payload)),
   getPlaylistTracks: (payload: {
     source: "kg" | "wy" | import("../src/musicQuality/musicSourceRuntime").MusicServiceSource;
     id: string;
+  forceRefresh?: boolean;
     offset?: number;
     page?: number;
     pageSize?: number;

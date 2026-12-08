@@ -20,6 +20,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
+import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.ui.settings.SettingsHeaderController
 import com.google.android.material.color.MaterialColors
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLyricColorPresetsBinding
@@ -47,6 +49,8 @@ import kotlin.math.roundToInt
  */
 class LyricColorPresetsActivity : BaseActivity() {
 
+    private var header: SettingsHeaderController? = null
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private lateinit var binding: ActivityLyricColorPresetsBinding
     private var styleId: LyricEffectStyleId = LyricEffectStyleId.DEFAULT
     private var focusSlotKey: String? = null
@@ -63,21 +67,40 @@ class LyricColorPresetsActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityLyricColorPresetsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val root = layoutInflater.inflate(R.layout.activity_lyric_color_presets_refreshed, null)
+            binding = ActivityLyricColorPresetsBinding.bind(root.findViewById(R.id.colorManagerRoot))
+            setContentView(root)
+        } else {
+            binding = ActivityLyricColorPresetsBinding.inflate(layoutInflater)
+            setContentView(binding.root)
+        }
         super.onCreate(savedInstanceState)
 
         styleId = LyricEffectStyleId.fromId(intent.getStringExtra(EXTRA_STYLE_ID))
         focusSlotKey = intent.getStringExtra(EXTRA_FOCUS_SLOT_KEY)?.takeIf { it.isNotBlank() }
 
         onBackPressedDispatcher.addCallback(this, editBackCallback)
-        setupSystemBars()
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            header = SettingsHeaderController(this, binding.root, binding.colorManagerScroll)
+        } else setupSystemBars()
         setupHeader()
         renderGroups()
         focusSlotIfNeeded()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        header?.refresh()
+    }
+
     override fun onDestroy() {
+        header?.release()
         moreMenu?.dismissImmediate()
         moreMenu = null
         focusAnimator?.cancel()

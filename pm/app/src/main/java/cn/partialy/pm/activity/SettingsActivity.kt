@@ -6,49 +6,74 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import android.widget.EditText
+import android.widget.LinearLayout
+import androidx.core.widget.NestedScrollView
+import androidx.core.widget.doAfterTextChanged
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import cn.partialy.pm.ui.widget.PmStateMessageView
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.settings.SettingsHeaderController
+import cn.partialy.pm.ui.settings.SettingsSearchIndex
+import cn.partialy.pm.network.auth.AccountSessionStore
+import coil.load
+import coil.transform.CircleCropTransformation
 import androidx.annotation.DrawableRes
-import androidx.appcompat.app.AppCompatDelegate
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.activity.setting.SettingAboutActivity
 import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
-import cn.partialy.pm.activity.setting.SettingCheckUpdateActivity
-import cn.partialy.pm.databinding.ActivitySettingsBinding
-import cn.partialy.pm.ui.dialog.SettingsOption
+import cn.partialy.pm.ui.settings.ManualUpdateChecker
+import cn.partialy.pm.databinding.IncludePmInlineSearchBinding
+import cn.partialy.pm.ui.settings.SettingsHomeViews
+import cn.partialy.pm.ui.settings.SettingsRegistry
 import cn.partialy.pm.ui.dialog.AppShareBottomSheet
-import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class SettingsActivity : BaseActivity() {
-    private lateinit var binding: ActivitySettingsBinding
-    private val uiScope = MainScope()
+    private lateinit var binding: SettingsHomeViews
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var header: SettingsHeaderController? = null
+    private var searchInput: EditText? = null
+    private var pendingSearch: String = ""
+    private var pendingScroll: Int = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 先创建绑定
-        binding = ActivitySettingsBinding.inflate(layoutInflater)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        val layout = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed)
+            R.layout.activity_settings_refreshed else R.layout.activity_settings
+        binding = SettingsHomeViews(layoutInflater.inflate(layout, null) as ViewGroup)
         // 在调用 super.onCreate 之前设置 contentView，这样父类就能找到根视图
         setContentView(binding.root)
         // 调用父类的 onCreate，它会添加悬浮按钮
         super.onCreate(savedInstanceState)
 
-        setSupportActionBar(binding.toolbar)
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        supportActionBar?.setDisplayShowTitleEnabled(true)
+        if (layoutMode == SettingsPrefs.LayoutMode.Classic) {
+            setSupportActionBar(binding.toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+            supportActionBar?.setDisplayShowTitleEnabled(true)
+        } else {
+            binding.toolbar.setTitle(R.string.settings)
+        }
 
         binding.toolbar.setNavigationOnClickListener {
             finish()
         }
 
         bindSettingsItems()
+        pendingSearch = savedInstanceState?.getString("settings_query").orEmpty()
+        pendingScroll = savedInstanceState?.getInt("settings_scroll") ?: 0
+        bindRefreshed()
     }
 
     private fun bindNavRow(
@@ -69,190 +94,204 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
+    private fun openPage(page: Class<*>) {
+        startActivity(Intent(this, page))
+        AppActivityTransitions.applyForward(this)
+    }
+
+    private fun buildHomeRows() {
+        val container = findViewById<LinearLayout>(R.id.settingsDynamicGroups)
+        container.removeAllViews()
+        val classic = layoutMode == SettingsPrefs.LayoutMode.Classic
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        SettingsRegistry.visibleHome().groupBy { it.group }.forEach { (group, entries) ->
+            container.addView(TextView(this).apply {
+                text = getString(group)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(this@SettingsActivity, R.color.colorOnBgSecond))
+                setPadding(dp(18), dp(8), dp(18), dp(6))
+            }, LinearLayout.LayoutParams(-1, -2))
+            val rows = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (classic) {
+                val card = com.google.android.material.card.MaterialCardView(this).apply {
+                    radius = dp(12).toFloat()
+                    cardElevation = 0f
+                    setCardBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.home_mini_player_bg))
+                    strokeColor = ContextCompat.getColor(this@SettingsActivity, R.color.settings_card_inset_divider)
+                    strokeWidth = dp(1)
+                }
+                card.addView(rows, ViewGroup.LayoutParams(-1, -2))
+                container.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            } else container.addView(rows, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            entries.forEachIndexed { i, entry ->
+                if (i > 0) rows.addView(View(this).apply {
+                    setBackgroundColor(ContextCompat.getColor(this@SettingsActivity, R.color.settings_card_inset_divider))
+                }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(54); marginEnd = dp(18) })
+                val row = layoutInflater.inflate(if (classic) R.layout.item_settings_row else R.layout.item_settings_flat_row, rows, false)
+                row.id = entry.row
+                rows.addView(row)
+            }
+        }
+    }
+
     private fun bindSettingsItems() {
-        binding.downloadSettings.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_download_settings,
-                getString(R.string.settings_download_title),
-                null,
-            )
-            root.setOnClickListener {
-                DownloadSettingsActivity.start(this@SettingsActivity)
+        buildHomeRows()
+        SettingsRegistry.visibleHome().forEach { entry ->
+            val row = findViewById<View>(entry.row)
+            bindNavRow(row, if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) entry.icon else entry.classicIcon,
+                getString(entry.title), null)
+            if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+                row.findViewById<ImageView>(R.id.iconImageView).setColorFilter(ContextCompat.getColor(this, entry.tint))
             }
-        }
-
-        binding.lyricSettings.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_lyric_settings,
-                getString(R.string.settings_lyrics_title),
-                null,
-            )
-            root.setOnClickListener {
-                LyricSettingsActivity.start(this@SettingsActivity)
-            }
-        }
-
-        binding.playbackSettings.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_playback,
-                getString(R.string.settings_playback_title),
-                null,
-            )
-            root.setOnClickListener {
-                PlaybackSettingsActivity.start(this@SettingsActivity)
-            }
-        }
-
-        binding.moreSettings.apply {
-            bindNavRow(root, R.drawable.settings_ic_more_settings, getString(R.string.settings_more), null)
-            root.setOnClickListener { PmMessage.info(this@SettingsActivity, R.string.common_not_available_yet) }
-        }
-
-        binding.themeMode.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_theme,
-                getString(R.string.settings_appearance_theme),
-                themeModeSummary(SettingsPrefs.getThemeMode(this@SettingsActivity)),
-            )
-            root.setOnClickListener {
-                uiScope.launch {
-                    val current = SettingsPrefs.getThemeMode(this@SettingsActivity)
-                    val picked = showSettingsOptionPicker(
-                        context = this@SettingsActivity,
-                        title = getString(R.string.settings_appearance_theme),
-                        options = listOf(
-                            SettingsOption("dark", getString(R.string.settings_theme_dark)),
-                            SettingsOption("light", getString(R.string.settings_theme_light)),
-                            SettingsOption("system", getString(R.string.settings_theme_system)),
-                        ),
-                        selectedIndex = when (current) {
-                            SettingsPrefs.ThemeMode.Dark -> 0
-                            SettingsPrefs.ThemeMode.Light -> 1
-                            SettingsPrefs.ThemeMode.System -> 2
-                        },
-                    )
-                    val mode = when (picked?.id) {
-                        "dark" -> SettingsPrefs.ThemeMode.Dark
-                        "light" -> SettingsPrefs.ThemeMode.Light
-                        "system" -> SettingsPrefs.ThemeMode.System
-                        else -> return@launch
-                    }
-                    SettingsPrefs.setThemeMode(this@SettingsActivity, mode)
-                    root.findViewById<TextView>(R.id.valueTextView).text = themeModeSummary(mode)
-                    AppCompatDelegate.setDefaultNightMode(SettingsPrefs.toNightMode(mode))
-                    recreate()
+            row.setOnClickListener {
+                when (entry.row) {
+                R.id.playbackSettings -> PlaybackSettingsActivity.start(this)
+                R.id.audioEffectsSettings -> AudioEffectsActivity.start(this)
+                R.id.lyricSettings -> StatusBarLyricSettingsActivity.start(this)
+                R.id.downloadSettings -> DownloadSettingsActivity.start(this)
+                R.id.appearanceSettings -> AppearanceSettingsActivity.start(this)
+                R.id.playerSettings -> PlayerSettingsActivity.start(this)
+                R.id.dataManagement -> DataManagementActivity.start(this)
+                R.id.storageSettings -> CacheManagementActivity.start(this)
+                R.id.diagnosticsSettings -> DiagnosticsSettingsActivity.start(this)
+                R.id.moreSettings -> openPage(LabsSettingsActivity::class.java)
+                R.id.feedbackEntry -> FeedbackActivity.start(this)
+                R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
+                R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)
+                R.id.appShareEntry -> AppShareBottomSheet.show(this)
+                R.id.aboutEntry -> openPage(SettingAboutActivity::class.java)
+                    R.id.devDebugEntry -> openPage(DevDebugActivity::class.java)
                 }
             }
         }
-
-        binding.appearanceSettings.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_theme,
-                getString(R.string.settings_appearance_title),
-                null,
-            )
-            root.setOnClickListener {
-                AppearanceSettingsActivity.start(this@SettingsActivity)
-            }
-        }
-
-        binding.dataManagement.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_data,
-                getString(R.string.settings_data_management),
-                null,
-            )
-            root.setOnClickListener {
-                DataSettingsActivity.start(this@SettingsActivity)
-            }
-        }
-
-        if (BuildConfig.DEBUG) {
-            binding.devDebugEntry.apply {
-                bindNavRow(
-                    root,
-                    R.drawable.settings_ic_developer,
-                    getString(R.string.settings_dev_debug_title),
-                    getString(R.string.settings_dev_debug_summary),
-                )
-                root.setOnClickListener {
-                    startActivity(Intent(this@SettingsActivity, DevDebugActivity::class.java))
-                    AppActivityTransitions.applyForward(this@SettingsActivity)
-                }
-            }
-        } else {
-            binding.devDebugDivider.visibility = View.GONE
-            binding.devDebugEntry.root.visibility = View.GONE
-        }
-
-        binding.feedbackEntry.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_feedback,
-                getString(R.string.feedback_title),
-                null,
-            )
-            root.setOnClickListener {
-                FeedbackActivity.start(this@SettingsActivity)
-            }
-        }
-
-        binding.announcementEntry.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_announcement,
-                getString(R.string.settings_announcements),
-                null,
-            )
-            root.setOnClickListener {
-                startActivity(Intent(this@SettingsActivity, SettingAnnouncementsActivity::class.java))
-                AppActivityTransitions.applyForward(this@SettingsActivity)
-            }
-        }
-
-        binding.checkUpdateEntry.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_update,
-                getString(R.string.check_update),
-                null,
-            )
-            root.setOnClickListener {
-                startActivity(Intent(this@SettingsActivity, SettingCheckUpdateActivity::class.java))
-                AppActivityTransitions.applyForward(this@SettingsActivity)
-            }
-        }
-
-        binding.aboutEntry.apply {
-            bindNavRow(
-                root,
-                R.drawable.settings_ic_about,
-                getString(R.string.about),
-                null,
-            )
-            root.setOnClickListener {
-                startActivity(Intent(this@SettingsActivity, SettingAboutActivity::class.java))
-                AppActivityTransitions.applyForward(this@SettingsActivity)
-            }
-        }
-
-        binding.appShareEntry.apply {
-            bindNavRow(root, R.drawable.settings_ic_app_share, getString(R.string.app_share_title), null)
-            root.setOnClickListener { AppShareBottomSheet.show(this@SettingsActivity) }
-        }
-
+        findViewById<View>(R.id.devDebugEntry)?.isVisible = BuildConfig.DEBUG
         bindDeviceIdLabel()
     }
 
     override fun onResume() {
         super.onResume()
+        if (layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
         bindDeviceIdLabel()
+        header?.refresh()
+        bindAccount()
+        renderSearch(searchInput?.text?.toString().orEmpty())
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("settings_query", searchInput?.text?.toString().orEmpty())
+        outState.putInt("settings_scroll", findViewById<NestedScrollView>(R.id.settingsScroll)?.scrollY ?: 0)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        header?.release()
+        super.onDestroy()
+    }
+
+    private fun bindRefreshed() {
+        val scroll = findViewById<NestedScrollView>(R.id.settingsScroll)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            header = SettingsHeaderController(this, binding.root, scroll, protectIme = true)
+        }
+        val inlineSearch = IncludePmInlineSearchBinding.bind(findViewById(R.id.inlineSearch))
+        searchInput = inlineSearch.searchInput.apply {
+            setHint(R.string.settings_search_hint)
+            doAfterTextChanged { renderSearch(it?.toString().orEmpty()) }
+            setText(pendingSearch)
+            setOnEditorActionListener { v, _, _ ->
+                (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .hideSoftInputFromWindow(v.windowToken, 0)
+                v.clearFocus()
+                true
+            }
+        }
+        inlineSearch.clearSearchButton.setOnClickListener { searchInput?.text?.clear() }
+        scroll.post { scroll.scrollTo(0, pendingScroll) }
+        bindAccount()
+        renderSearch(pendingSearch)
+    }
+
+    private fun bindAccount() {
+        val session = AccountSessionStore.read(this)
+        findViewById<TextView>(R.id.settingsAccountName).text = if (session.loggedIn)
+            session.user.displayName.ifBlank { getString(R.string.account_default_user) }
+        else getString(R.string.settings_account_guest)
+        findViewById<TextView>(R.id.settingsAccountSummary).text = if (!session.loggedIn)
+            getString(R.string.settings_account_login)
+        else if (session.vipActive) getString(R.string.settings_account_vip)
+        else getString(R.string.settings_account_profile)
+        val avatar = if (session.loggedIn) runtimeConfigManager.resolveSystemUrl(
+            session.user.avatarUrl.ifBlank { session.user.avatar }.trim()
+        ) else null
+        findViewById<ImageView>(R.id.settingsAccountAvatar).load(avatar ?: R.drawable.ic_pm_icon) {
+            transformations(CircleCropTransformation())
+            placeholder(R.drawable.ic_pm_icon)
+            error(R.drawable.ic_pm_icon)
+        }
+        findViewById<View>(R.id.settingsAccountRow).setOnClickListener {
+            if (AccountSessionStore.read(this).loggedIn) AccountProfileActivity.start(this)
+            else LoginActivity.start(this)
+        }
+    }
+
+    private fun renderSearch(query: String) {
+        val input = searchInput ?: return
+        val results = findViewById<LinearLayout>(R.id.settingsSearchResults)
+        val groups = findViewById<View>(R.id.settingsHomeGroups)
+        val active = query.isNotBlank()
+        findViewById<View>(R.id.clearSearchButton).isVisible = query.isNotEmpty()
+        groups.isVisible = !active
+        results.isVisible = active
+        results.removeAllViews()
+        if (!active) return
+        val matches = SettingsSearchIndex.search(this, query)
+        if (matches.isEmpty()) {
+            results.addView(PmStateMessageView(this).apply {
+                stateKind = PmStateKind.SEARCH_EMPTY
+                text = getString(R.string.settings_search_empty)
+                val pad = (24 * resources.displayMetrics.density).toInt()
+                setPadding(pad, pad, pad, pad)
+            })
+            return
+        }
+        results.addView(TextView(this).apply {
+            text = getString(R.string.settings_search_count, matches.size)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.colorOnBgSecond))
+            val density = resources.displayMetrics.density
+            setPadding((18 * density).toInt(), (8 * density).toInt(), (18 * density).toInt(), (8 * density).toInt())
+        })
+        matches.forEachIndexed { index, entry ->
+            if (index > 0) results.addView(View(this).apply {
+                setBackgroundColor(ContextCompat.getColor(context, R.color.settings_card_inset_divider))
+                layoutParams = LinearLayout.LayoutParams(-1, 1).apply {
+                    marginStart = (18 * resources.displayMetrics.density).toInt()
+                    marginEnd = marginStart
+                }
+            })
+            val row = layoutInflater.inflate(R.layout.item_sub_settings_option, results, false)
+            row.findViewById<TextView>(R.id.titleTextView).text = android.text.SpannableString(entry.title).apply {
+                val term = query.trim()
+                val start = entry.title.indexOf(term, ignoreCase = true)
+                if (start >= 0) setSpan(android.text.style.ForegroundColorSpan(
+                    ContextCompat.getColor(this@SettingsActivity, R.color.search_brand)),
+                    start, start + term.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            row.findViewById<TextView>(R.id.summaryTextView).apply {
+                text = entry.path
+                isVisible = entry.path.isNotEmpty()
+            }
+            results.addView(row)
+            row.setOnClickListener {
+                (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                    .hideSoftInputFromWindow(input.windowToken, 0)
+                input.clearFocus()
+                cn.partialy.pm.ui.settings.SettingsNavigator.open(this, entry)
+            }
+        }
     }
 
     private fun bindDeviceIdLabel() {
@@ -278,11 +317,6 @@ class SettingsActivity : BaseActivity() {
         }
     }
 
-    private fun themeModeSummary(mode: SettingsPrefs.ThemeMode): String = when (mode) {
-        SettingsPrefs.ThemeMode.Dark -> getString(R.string.settings_theme_dark)
-        SettingsPrefs.ThemeMode.Light -> getString(R.string.settings_theme_light)
-        SettingsPrefs.ThemeMode.System -> getString(R.string.settings_theme_system_default)
-    }
 
     companion object {
         fun start(context: Context) {

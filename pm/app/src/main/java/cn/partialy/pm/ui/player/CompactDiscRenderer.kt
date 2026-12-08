@@ -107,12 +107,12 @@ internal class CompactDiscRenderer(private val density: Float) {
         canvas.drawCircle(centerX, centerY, radius * LABEL_RADIUS, paint)
 
         paint.style = Paint.Style.FILL
-        paint.color = 0x78000000
-        canvas.drawCircle(centerX, centerY, radius * .205f, paint)
+        paint.color = CENTER_RING_COLOR
+        canvas.drawCircle(centerX, centerY, radius * CENTER_RING_RADIUS, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = density * .7f
         paint.color = 0x38FFFFFF
-        canvas.drawCircle(centerX, centerY, radius * .205f, paint)
+        canvas.drawCircle(centerX, centerY, radius * CENTER_RING_RADIUS, paint)
         paint.color = 0x55FFFFFF
         canvas.drawCircle(centerX, centerY, radius * .071f, paint)
         paint.style = Paint.Style.FILL
@@ -129,6 +129,8 @@ internal class CompactDiscRenderer(private val density: Float) {
 
     companion object {
         const val CENTER_HOLE_RADIUS = .065f
+        const val CENTER_RING_RADIUS = .205f
+        const val CENTER_RING_COLOR = 0x78000000
         private const val LABEL_RADIUS = .68f
         private val SILVER = Color.rgb(208, 210, 216)
     }

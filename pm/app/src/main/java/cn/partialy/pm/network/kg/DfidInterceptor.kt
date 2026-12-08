@@ -4,7 +4,7 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * 在查询参数中附加 `dfid`（若已存在则不再重复添加）。
+ * 在 KG 请求查询参数中附加 `dfid`（若已存在、未就绪或请求 `/register/dev` 则跳过）。
  */
 class DfidInterceptor(
     private val holder: DfidHolder,
@@ -12,12 +12,12 @@ class DfidInterceptor(
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
-        val dfid = holder.dfid
-        if (dfid.isNullOrBlank()) {
+        val url = original.url
+        if (url.encodedPath.endsWith("/register/dev") || url.queryParameter("dfid") != null) {
             return chain.proceed(original)
         }
-        val url = original.url
-        if (url.queryParameter("dfid") != null) {
+        val dfid = holder.dfid?.trim()
+        if (dfid.isNullOrEmpty()) {
             return chain.proceed(original)
         }
         val newUrl = url.newBuilder().addQueryParameter("dfid", dfid).build()

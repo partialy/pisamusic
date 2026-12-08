@@ -4,9 +4,11 @@
 
 | Method | 路径（/api/admin/scheduled-tasks） | 参数 |
 |---|---|---|
-| GET | / | offset、limit |
+| GET | / | offset、limit、status（可选）、type（可选） |
 | POST | / | 见下方任务参数 |
 | GET | /:id | 无，返回 task、session |
+| PATCH | /:id | revision、name、scheduleType、intervalMs 或 minIntervalMs/maxIntervalMs |
+| DELETE | /:id | revision |
 | GET | /:id/runs | offset、limit |
 | POST | /:id/control | revision、action（run/pause/resume/stop） |
 
@@ -25,3 +27,9 @@ Server 每秒扫描，默认每实例最多 3 个执行任务；任务租约 30 
 媒体探测使用受信任域名、连接阶段 DNS 校验、GET Range 和媒体 Content-Type。明确 HTTP 不可用（401/403/404/410）结束会话；暂时异常每 10 秒复检，连续 3 次异常结束。不可用不等于精确过期。报告记录取链/首次检测、最后成功、当前失败区间、结束时间、计数和探测空窗。手动 URL 的真实签发时间未知，仅能报告观察到的有效时间下限。普通任务执行日志不返回原始 URL、Cookie 或网关密钥；刷新原始响应作为加密历史存储，仅通过音源凭据专用接口主动查看。
 
 部署须配置 MUSIC_CREDENTIALS_KEY。当前实库 MySQL 5.7 升级和真实 KG/WY 平台响应仍需联调验收。
+
+## 编辑与删除
+
+支持状态、任务类型组合筛选，筛选后独立统计 total。PATCH 仅修改普通周期任务名称和周期，等待中按新周期重新计算下次执行；暂停任务保持暂停。保留原账号、链接配置和执行历史；单次、终态、持有租约及系统巡检任务不可编辑。启停通过原 control 接口。
+
+DELETE 按 revision 和租约原子校验，等待、暂停和终态的非系统巡检任务可删除，运行中不可删除；同时清除执行记录（包括关联 Cookie 刷新历史）和链接探测报告，释放任务资源键；不会删除账号或投稿奖励/下载配额。废弃的独立结算历史任务可删除。当前号池每日巡检任务不可删除，运行策略在号池配置中调整。删除后不可恢复。

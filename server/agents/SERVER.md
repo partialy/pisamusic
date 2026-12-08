@@ -114,6 +114,8 @@
 - `syncPayloadPolicy.ts` 负责sortOrder/coverResource/coverPreset受限合并与LOCAL白名单，`syncChangePlanner.ts` 在用户锁事务权威快照上累计有效操作、处理父墓碑及派生子墓碑；syncService协调LWW/no-op/版本及Store落库，不更改protocol=2或Schema。
 - 扩展缺省保留、null显式清除；delete不merge。父删子墓碑与items/log/clocks/applied_ops同事务，派生项占版本不占输入accepted。LOCAL仅允许UUID作用域的安全歌单曲目占位；完整字段限制见[推送契约](../apidoc/sync/pushSyncChanges.md#歌单扩展与-local-占位p1)。资源形状由策略校验，归属/ready/对象uploaded及权威URL由playlistCoverSync在同步事务内校验；无可用资源400整批回滚。
 
+- Admin 用户管理 `GET /api/admin/users/default-avatar`、`POST /default-avatar/upload-token`、`POST /default-avatar/complete` 支持默认头像预览与替换，复用 Admin JWT 和小文件公开 OSS 上传协议（七牛/R2），JPEG ≤256 KiB、长边 ≤1024px；核验后登记系统所有的 account-avatar 文件并将文件 ID 保存至私有运行配置 `auth.defaultAvatarFileId`。`avatar_key=default` 保持共享标识，不逐用户改写、不影响自定义头像；旧静态路径附版本号并 302 跳转 OSS，未配置时回退包内 JPG；当前默认头像禁止删除。
+
 ## 用户歌单封面资源
 
 - 用户JWT接口`/api/playlist-covers/upload-token`、`/complete`、`/:resourceId`，Service/Route/Store独立；按小文件策略直传，旧客户端保留七牛 POST。受控 key 绑定账号/歌单/uploadId/editGeneration，核验 JPG/PNG/WebP 的实际文件大小、格式与尺寸（最多 5MiB）（单边8192、3200万像素），不访问客户端URL。complete仅建立资源，不改权威歌单。DTO见[接口说明](../apidoc/playlistCovers/overview.md)。
@@ -203,3 +205,22 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - `diagnosticUpstream.ts` 支持 KG/WY/QQ 会员校验与到期日解析（含 QQ `huge_vip_end` 与 12-05 `data.expired`、KG `parseBeijingDateTime` 冲突校验、WY `v1` 兜底），脱敏结果写入 `detail_json`；`fingerprint.ts` 对 QQ 按 `login_type` 规范化选 ID。
 - 仅在 `musicLinks/service.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务（`CREDENTIAL_VIP_CHECK` / `CREDENTIAL_REWARD_SETTLEMENT`）结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
 - 用户接口见 [投稿接口](../apidoc/musicCredentials/contribute.md)，管理端新增 `/pool-settings`、`submissions`、`validation-logs/:id`、`reward-logs`、`contributors`、`pool-tasks/:kind/run` 与凭据 `origin` 筛选及 `adminUserStore` 投稿人汇总，见 [凭据管理](../apidoc/admin/musicCredentials.md)。
+
+音源凭据接口登录使用 musicCredentials/loginUpstream.ts 与 loginSession.ts，Admin 登录弹窗按音源持久化独立私有端点及短信开关，临时内存会话固定创建时的端点、JWT 绑定与 Cookie 隔离；禁止代理原始响应。部署使用单实例或粘性会话，短信默认关闭。
+
+## 客户端诊断日志与策略下发（Schema v33，2026-12-07）
+
+- Schema v33 新增 `client_log_events`、`client_log_upload_batches`、`client_log_audit_logs` 三张表（`db/schema/clientLogsSchema.ts`，SQLite / MySQL 5.7 同构，已纳入 `MYSQL_TABLES` 与 `operations/migrationEngine.ts` 恢复校验）。
+- 客户端通用批量上报接口 `POST /api/client-logs/batches`（`routes/clientLogs.ts` → `db/clientLogStore.ts`）强制 `requireUserJwt` 拒绝未登录访客，按 60 秒 30 次 IP 限流、单批 <= 100 条 / <= 512 KiB、`(installation_scope, event_id)` 幂等去重、二次递归脱敏，并实时校验 `config/clientLoggingPolicy.ts` 的全局与模块策略（不合规项计入 `rejectedIds`）。
+- 日志策略（`clientLogging.policy` 及历史版本）经 `systemConfigStore.ts` 注入 `/api/config/bootstrap` 与冷启动 `loggingPolicy` 字段（剔除服务端私有的 `serverRetentionDays`）；管理接口挂载 `/api/admin/client-logs/*`（`routes/admin/adminClientLogsRouter.ts`），统一 `offset`/`limit` 分页、发布/回滚即时失效 `appConfigCache` 并记录审计；`services/clientLogCleanup.ts` 每 6 小时按模块 `serverRetentionDays` 自动清理。接口见 [客户端日志接口](../apidoc/clientLogs/overview.md)。
+
+- 萤火计划 V2 用户授权使用独立 ContributionLoginSessions（KG/WY/QQ、User JWT、授权版本、按源开放开关、限流与 TTL）；复用登录 transport、网关签名、原投稿校验/审核/加密入库与每日权益结算。新客户端不传 Cookie；现有旧投稿 API 为发布版本兼容保留。接口见 apidoc/musicCredentials/login.md。
+
+
+- 号池奖励支持事务回滚式今日/昨日测试、历史未发放奖励预览与确认（每批 100 条），正式发放与额外配额流水原子落库；用户奖励历史仅返回自身已发放记录。MySQL 保存点走文本协议，定时任务保留脱敏错误码。见音源凭据接口文档。
+
+- 定时任务 CRUD：状态/类型服务端筛选，普通周期任务按 revision 编辑，非运行且无租约任务可事务删除及清理关联记录；当前号池巡检任务禁止删除。详见 apidoc/admin/scheduledTasks.md。
+
+## 播放器在线主题包 V2
+- Schema v34 新增主题分类、主题、版本；采用对象存储直传临时对象、Server 校验并复制至正式私有对象、file_records 引用保护。公开目录要求 catalogProtocol=2，统一响应，下载检查当前发布状态与版本兼容性后签发 60 秒链接；详见 apidoc/playerThemes.md。
+- 备份恢复兼容 v33 及更早版本缺少主题表，v34 及以上要求完整主题表；跨库复制沿用统一 Schema 表清单。专项测试 pnpm --dir server test:player-themes。

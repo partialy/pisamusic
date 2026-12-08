@@ -1,0 +1,376 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/logCenterRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface"
+    android:fitsSystemWindows="false">
+
+    <FrameLayout
+        android:id="@+id/settingsBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pm_glass_fallback_surface">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="284dp" />
+
+        <LinearLayout
+            android:id="@+id/logCenterContent"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="10dp"
+                android:background="@drawable/bg_mine_card_sky"
+                android:orientation="vertical"
+                android:paddingHorizontal="15dp"
+                android:paddingVertical="13dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <FrameLayout
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_mine_icon_sky">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_list_check_24"
+                            app:tint="@android:color/white" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/storageText"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFeatureSettings="tnum"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold"
+                        tools:text="12.8 MB / 50.0 MB" />
+
+                    <TextView
+                        android:id="@+id/storagePctText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_settings_badge_pill"
+                        android:fontFeatureSettings="tnum"
+                        android:includeFontPadding="false"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:textColor="@color/settings_tone_sky_fg"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        tools:text="26%" />
+                </LinearLayout>
+
+                <com.google.android.material.progressindicator.LinearProgressIndicator
+                    android:id="@+id/storageProgress"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:max="100"
+                    app:indicatorColor="@color/search_brand"
+                    app:trackColor="@color/settings_storage_ring_track"
+                    app:trackCornerRadius="4dp"
+                    app:trackThickness="6dp" />
+
+                <TextView
+                    android:id="@+id/statsText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="9dp"
+                    android:fontFeatureSettings="tnum"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="11.5sp"
+                    tools:text="1284 条 · 待上报 14 · 丢弃 0" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:overScrollMode="never"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="10dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/categoryChipContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView android:id="@+id/chipAll" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_active" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_all" android:textColor="@color/settings_pill_brand_text" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipPlayback" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_playback" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipDownload" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_download" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipSearch" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_search" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipNetwork" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_network" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipSourceMatch" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_source_match" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipSystem" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_system" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipWebview" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_webview" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/chipCrash" android:layout_width="wrap_content" android:layout_height="30dp" android:background="@drawable/bg_dsp_chip_inactive" android:clickable="true" android:focusable="true" android:gravity="center" android:paddingHorizontal="12dp" android:text="@string/log_center_category_crash" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:textStyle="bold" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="10dp">
+
+                <LinearLayout
+                    android:id="@+id/levelFilterButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_pm_search_inline"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="11dp">
+
+                    <TextView
+                        android:id="@+id/levelFilterText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/log_center_filter_level_all"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="14dp"
+                        android:layout_height="14dp"
+                        android:layout_marginStart="4dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_arrow_down_24"
+                        app:tint="@color/search_text_secondary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pm_search_inline"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="11dp"
+                    android:paddingEnd="6dp">
+
+                    <ImageView
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_search_24"
+                        app:tint="@color/search_text_secondary" />
+
+                    <EditText
+                        android:id="@+id/traceSearchInput"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="@string/log_center_trace_hint"
+                        android:imeOptions="actionSearch"
+                        android:importantForAutofill="no"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
+                        android:singleLine="true"
+                        android:textColor="@color/search_text_primary"
+                        android:textColorHint="@color/search_text_tertiary"
+                        android:textSize="13sp" />
+
+                    <ImageButton
+                        android:id="@+id/clearTraceButton"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/lyric_match_clear"
+                        android:padding="5dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_close_24dp"
+                        android:visibility="gone"
+                        app:tint="@color/search_text_secondary" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="18dp"
+                android:paddingBottom="6dp">
+
+                <View
+                    android:layout_width="3dp"
+                    android:layout_height="13dp"
+                    android:layout_marginEnd="7dp"
+                    android:background="@drawable/bg_search_section_bar_violet" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="本地诊断记录"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/listCountText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/search_text_tertiary"
+                    android:textSize="11.5sp"
+                    tools:text="点击查看详情" />
+            </LinearLayout>
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/logRecyclerView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never"
+                    android:paddingBottom="10dp" />
+
+                <cn.partialy.pm.ui.widget.PmStateMessageView
+                    android:id="@+id/emptyStateView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="24dp"
+                    android:visibility="gone"
+                    app:pmStateKind="listEmpty" />
+
+                <cn.partialy.pm.ui.widget.PmPageErrorView
+                    android:id="@+id/errorStateView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:id="@+id/bottomActionsBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/pm_glass_fallback_surface"
+                android:orientation="vertical">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/settings_card_inset_divider" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="12dp">
+
+                    <TextView
+                        android:id="@+id/btnClearLogs"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_settings_pill_btn_danger_soft"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/log_center_action_clear"
+                        android:textColor="@color/settings_tone_rose_fg"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                    <TextView
+                        android:id="@+id/btnExportLogs"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_settings_pill_btn_muted"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/log_center_action_export"
+                        android:textColor="@color/search_text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Space android:layout_width="8dp" android:layout_height="1dp" />
+
+                    <TextView
+                        android:id="@+id/btnUploadLogs"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_settings_pill_btn_brand"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:text="@string/log_center_action_upload"
+                        android:textColor="@color/settings_pill_brand_text"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/settingsGlass"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <LinearLayout
+        android:id="@+id/appBarLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/settingsStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:background="@android:color/transparent" />
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_header_bar_height"
+            android:background="@android:color/transparent"
+            app:navigationIcon="@drawable/ic_back_24"
+            app:title="@string/log_center_title" />
+    </LinearLayout>
+</FrameLayout>

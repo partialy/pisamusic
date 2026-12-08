@@ -255,11 +255,12 @@ export default function FileManagementTab({
       align: "right",
       render: (_, record) => {
         const faqReferenced = record.usageType === "faq-image" && record.referencedBy.length > 0;
-        const deleteDisabled = record.status === "deleted" || deletingId === record.id || faqReferenced;
+        const themeProtected = record.usageType === "player-theme";
+        const deleteDisabled = record.status === "deleted" || deletingId === record.id || faqReferenced || themeProtected;
         const deleteTooltip =
           record.status === "deleted"
             ? "文件已删除"
-            : faqReferenced
+            : themeProtected ? "主题历史版本资源不可直接删除" : faqReferenced
               ? "已引用的常见问题图片不可删除"
               : "删除对象存储文件与记录";
         const deleteDesc =
@@ -379,6 +380,7 @@ export default function FileManagementTab({
                   { label: "用户反馈图片", value: "feedback-image" },
                   { label: "用户头像", value: "account-avatar" },
                   { label: "常见问题图片", value: "faq-image" },
+                  { label: "播放器主题", value: "player-theme" },
                 ]}
               />
 

@@ -89,7 +89,7 @@ export type DesktopUpdateAssetInfo = {
 
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "feedback-image" | "account-avatar";
+  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "feedback-image" | "account-avatar" | "player-theme";
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
@@ -201,6 +201,7 @@ export type AppConfigJson = {
     team: string;
     copyright: string;
   };
+  contact: AnnouncementContent;
   discover: {
     url: string;
     updatedAt: number;
@@ -211,7 +212,7 @@ export type AppConfigJson = {
 };
 
 export type AppConfigSectionsPayload = Partial<
-  Pick<AppConfigJson, "availability" | "email" | "releases" | "agreement" | "privacy" | "about" | "discover">
+  Pick<AppConfigJson, "availability" | "email" | "releases" | "agreement" | "privacy" | "about" | "contact" | "discover">
 > & { bootstrap?: Partial<AppConfigJson["bootstrap"]> };
 
 export const DEFAULT_PLAINTEXT_PATHS: readonly string[] = [

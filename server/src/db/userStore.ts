@@ -1,3 +1,4 @@
+import { defaultAccountAvatarUrl } from "../services/defaultAccountAvatarService";
 import { randomUUID } from "node:crypto";
 import { type DbClient as DatabaseSync, type DbTransaction } from "./core/types";
 import { getAppDb } from "./appDb";
@@ -112,7 +113,7 @@ export function isAccountAvatarKey(value: string): value is AccountAvatarKey {
 }
 
 function avatarUrlForKey(key: string): string {
-  if (key === "default") return "/static/account-avatars/default.jpg";
+  if (key === "default") return defaultAccountAvatarUrl();
   return "";
 }
 

@@ -3,6 +3,7 @@ import { SIDEBAR_MENU_SQL } from "../sidebarMenuSchema";
 import { DISCOVER_NATIVE_SQL } from "../discoverNativeSchema";
 import { CONTRIBUTION_SQL } from "../contributionSchema";
 import { PLAYBACK_SOURCE_TRACES_SQL } from "../playbackSourceTracesSchema";
+import { CLIENT_LOGS_SQL } from "../clientLogsSchema";
 import { SONG_DOWNLOAD_SQL } from "../songDownloadSchema";
 import { USER_PERMISSION_SQL } from "../userPermissionSchema";
 import { CHECKIN_SQL } from "../checkinSchema";
@@ -12,6 +13,7 @@ import { SONG_PLAYBACK_SQL } from "../songPlaybackSchema";
 import { MUSIC_LINK_LOGS_SQL } from '../musicLinkLogsSchema';
 import { AUTH_GUARD_SQL } from '../authGuardSchema';
 import { FAQ_SQL } from "../faqSchema";
+import { PLAYER_THEME_SQL } from "../playerThemeSchema";
 import { SCHEDULED_TASK_SQL } from "../scheduledTaskSchema";
 /** 新空库基线；现有SQLite升级仍由appDb维护，不破坏历史数据。 */
 export const SQLITE_BASELINE_SQL = `
@@ -788,4 +790,4 @@ CREATE TABLE IF NOT EXISTS app_share_daily_stats (
  PRIMARY KEY(day,scope,share_record_key,platform_bucket)
 );
 CREATE INDEX IF NOT EXISTS idx_app_share_daily_record ON app_share_daily_stats(share_record_key,day);
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + PLAYER_THEME_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;

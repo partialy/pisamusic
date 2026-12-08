@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/transparent"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minHeight="46dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="10dp">
+
+    <FrameLayout
+        android:id="@+id/checkboxBox"
+        android:layout_width="21dp"
+        android:layout_height="21dp"
+        android:background="@drawable/bg_pm_batch_checkbox_unchecked"
+        android:importantForAccessibility="noHideDescendants">
+
+        <ImageView
+            android:id="@+id/checkboxTick"
+            android:layout_width="13dp"
+            android:layout_height="13dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_batch_check_14"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/checkboxTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/search_text_primary"
+            android:textSize="14.5sp"
+            android:textStyle="bold"
+            tools:text="歌词" />
+
+        <TextView
+            android:id="@+id/checkboxSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="12sp"
+            android:visibility="gone"
+            tools:text="自动匹配时间轴歌词"
+            tools:visibility="visible" />
+    </LinearLayout>
+</LinearLayout>

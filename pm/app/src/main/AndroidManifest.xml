@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- 可选：网络权限 -->
+    <uses-permission android:name="android.permission.NFC" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -52,6 +54,20 @@
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="31"
         android:requestLegacyExternalStorage="true">
+
+        <activity android:name=".nfc.NfcEntryActivity"
+            android:exported="true" android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="pm" android:host="action" android:pathPrefix="/nfc/" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".nfc.ui.NfcWriteActivity" android:exported="false" />
+        <activity android:name=".nfc.ui.NfcCenterActivity" android:exported="false" />
+        <activity android:name=".activity.LabsSettingsActivity" android:exported="false" />
+        <activity android:name=".activity.AudioAnalysisActivity" android:exported="false" />
+        <activity android:name=".activity.LocalMediaMatchActivity" android:exported="false" />
 
         <!-- 配置 SplashActivity 作为启动页面 -->
         <activity
@@ -97,6 +113,7 @@
 
         <activity
             android:name=".activity.SettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:label="@string/settings"
             android:theme="@style/Theme.Pm" />
 
@@ -105,6 +122,13 @@
             android:exported="false"
             android:label="播放设置"
             android:theme="@style/Theme.Pm" />
+
+        <activity
+            android:name=".activity.PlayerThemeActivity"
+            android:exported="false"
+            android:label="@string/player_theme_center_title"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.AudioEffectsActivity"
@@ -123,12 +147,6 @@
             android:name=".activity.DownloadSettingsActivity"
             android:exported="false"
             android:label="下载设置"
-            android:theme="@style/Theme.Pm" />
-
-        <activity
-            android:name=".activity.LyricSettingsActivity"
-            android:exported="false"
-            android:label="歌词设置"
             android:theme="@style/Theme.Pm" />
 
         <activity
@@ -210,31 +228,7 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".activity.setting.SettingCheckUpdateActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
             android:name=".activity.setting.SettingAboutActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.setting.SettingServiceAgreementActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.setting.SettingPrivacyPolicyActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Pm"
-            android:windowSoftInputMode="adjustResize" />
-
-        <activity
-            android:name=".activity.setting.SettingContactUsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"
             android:windowSoftInputMode="adjustResize" />
@@ -359,6 +353,17 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".activity.CredentialContributionLoginActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".activity.CredentialContributionHistoryActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm" />
+
+        <activity
             android:name=".activity.ThirdPartyAccountsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"
@@ -421,6 +426,12 @@
             android:theme="@style/Theme.Pm" />
 
         <activity
+            android:name=".activity.LogCenterActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.home.HomePlaylistExploreActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm" />
@@ -447,6 +458,10 @@
                 <action android:name="android.media.browse.MediaBrowserService"/>
             </intent-filter>
         </service>
+        <activity android:name=".activity.PlayerSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.DiagnosticsSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.AudioEffectAdvancedActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.AudioEffectModuleActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

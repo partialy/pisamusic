@@ -155,6 +155,11 @@ object SongMoreMenu {
                 deps.onShareClick?.invoke(song) ?: ShareBottomSheet.showSong(activity, song)
             })
         }
+        cn.partialy.pm.nfc.ui.NfcUiLauncher.songAction(song)?.let { action ->
+            add(ActionMenuItem(R.drawable.ic_nfc_24, "写入 NFC") {
+                cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, song.name, song.artist)
+            })
+        }
         addAll(deps.extraItems)
     }
 

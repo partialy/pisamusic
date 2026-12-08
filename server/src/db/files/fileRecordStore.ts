@@ -50,7 +50,7 @@ export type ReleaseFileInfo = {
   desktopUpdateAsset?: DesktopUpdateAssetInfo;
 };
 
-export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image";
+export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme";
 export type FileRecordStatus = ReleaseFileStatus | "pending";
 export type FileRecordOwnerType = "system" | "user";
 
@@ -122,7 +122,7 @@ type FileRecordReferenceBase = {
 
 export type FileRecordReference =
   | (FileRecordReferenceBase & { type: "cloud-music"; id: string })
-  | (FileRecordReferenceBase & { type: "announcement-image" | "app-share-icon" | "discover-image" | "playlist-cover" | "faq-image" | "feedback"; id: string })
+  | (FileRecordReferenceBase & { type: "announcement-image" | "app-share-icon" | "discover-image" | "playlist-cover" | "faq-image" | "feedback" | "player-theme"; id: string })
   | (FileRecordReferenceBase & { type: "history" | "current-release" | "active-desktop-update" });
 
 export type FileRecordReferenceType = FileRecordReference["type"];
@@ -146,6 +146,7 @@ export function parseFileReferences(raw: string): FileRecordReference[] {
           item.type === "current-release" ||
           item.type === "active-desktop-update" ||
           item.type === "cloud-music" ||
+          item.type === "player-theme" ||
           item.type === "faq-image" ||
           item.type === "feedback" ||
           item.type === "announcement-image" ||
@@ -156,7 +157,7 @@ export function parseFileReferences(raw: string): FileRecordReference[] {
             ? item.type
             : "history";
         const id = typeof item.id === "string" ? item.id : undefined;
-        if (type === "cloud-music" || type === "announcement-image" || type === "app-share-icon" || type === "discover-image" || type === "playlist-cover" || type === "faq-image" || type === "feedback") {
+        if (type === "cloud-music" || type === "announcement-image" || type === "app-share-icon" || type === "discover-image" || type === "playlist-cover" || type === "faq-image" || type === "feedback" || type === "player-theme") {
           return id ? [{ type, id }] : [];
         }
         return [
@@ -201,6 +202,7 @@ export function fileReferenceLabel(ref: FileRecordReference): string {
   if (ref.type === "playlist-cover") return `歌单封面 ${ref.id}`;
   if (ref.type === "app-share-icon") return "当前 App 分享图标";
   if (ref.type === "feedback") return "反馈 " + ref.id;
+  if (ref.type === "player-theme") return "播放器主题 " + ref.id;
   if (ref.type === "faq-image") return "常见问题图片 " + ref.id;
   if (ref.type === "announcement-image") return ref.id ? `公告图片 ${ref.id}` : "公告图片";
   if (ref.type === "discover-image") return ref.id ? `发现页图片 ${ref.id}` : "发现页图片";
@@ -258,6 +260,7 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
     usageType:
       row.usage_type === "desktop-update" ||
       row.usage_type === "cloud-music" ||
+      row.usage_type === "player-theme" ||
       row.usage_type === "faq-image" ||
       row.usage_type === "announcement-image" ||
       row.usage_type === "app-share-icon" ||
@@ -554,7 +557,7 @@ export async function findFileRecordDeleteBlockers(id: string): Promise<string[]
   return Array.from(
     new Set(
       refs
-        .filter((ref) => ref.type === "current-release" || ref.type === "active-desktop-update")
+        .filter((ref) => ref.type === "current-release" || ref.type === "active-desktop-update" || ref.type === "player-theme")
         .map(fileReferenceLabel),
     ),
   );

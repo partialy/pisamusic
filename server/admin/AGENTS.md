@@ -75,6 +75,8 @@
 
 - 「侧栏菜单」的横栏与宫格入口均支持 item 级「定时红点规则」（2026-11-30）：`SidebarMenuItemModal.tsx` 配置 `badgeRule` 的 `mode`（`off` / `always` / `scheduled`）、`period`（`hourly` / `daily` / `weekly` / `monthly`）与周期内起止分钟，`types/sidebarMenu.ts` 提供默认值与中文摘要，列表展示规则标签；`SidebarMenuPreview.tsx` 按 UTC+8 当前时间对两类入口分别判定并每 60 秒刷新预览。`scheduled` 表示周期起点显示、本周期点击该入口后隐藏、下个周期自动重现，点击消除只与红点自身有关；`always` 常显不消除，`mode=off` 兼容旧 `badgeType`。预览按当前周期显隐，不模拟客户端点击消除状态。字段说明见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。
 
+- 用户管理顶部「批量 VIP 操作」左侧显示默认头像圆形预览与「更换默认头像」按钮；选 JPG/PNG/WebP 后直接裁切压缩，复用小文件上传凭证直传七牛/R2 公开图片空间，完成核验后自动生效，无需二次弹窗，成功立即刷新预览和用户列表。仅影响使用默认头像的账户及后续注册用户，保留自定义头像。
+
 ## 契约维护与验证
 
 - 「运营与增长 → 客户端展示 → 发现页配置」（`/discover-config`，页面 `DiscoverConfigPage.tsx` + `useDiscoverWorkspace.ts`）为独立工作区，不再保留旧版 WebView 兜底配置；原生编排支持 9 模块显隐排序、公告管理导入（0–2 条）、运营轮播（胶囊/渐变或七牛/R2 `discover-image` 直传背景/可选小图/自动轮播）、4 个服务入口（含 `badgeRule`）、FAQ 纯文本摘要导入（1–3 条）及统一 `ActionBinding`，右侧 `DiscoverNativePreview.tsx` 提供手机端/桌面端与签到三态实时预览。
@@ -113,7 +115,7 @@
 
 - 常见问题页支持手动批量添加（≤5）与单 Markdown 文件导入（UTF-8、≤5MiB、≤99个候选块），严格分隔线/编号标题/html 围栏解析并显示异常行号；共用 FaqBatchEditModal 文字编辑与安全预览。按实际 JSON 字节与数量串行切批，成功项只读，失败项可重试，待确认项使用原 UUID 仅核对；同标签页同安装实例草稿可恢复。原单条图文流程不变。
 
-- 常见问题列表保留工作标签内的筛选与分页，单条修改通过工作区保存草稿。「内容与协议」使用独立设置页编辑服务协议、隐私政策及关于我们，配置搜索可定位到三个分组，保存只提交这三个配置段。「App 分享」以当前草稿预览分享卡片、二维码和复制文案，已有图标上传流程在发布后才切换对外配置。
+- 常见问题列表保留工作标签内的筛选与分页，单条修改通过工作区保存草稿。「内容与协议」使用独立设置页编辑服务协议、隐私政策、关于我们及联系我们（`contact` 复用公告 `AnnouncementEditor` v2 块格式与图片对账 `about_contact`，不再使用动态配置），配置搜索可定位到四个分组，保存提交这四个配置段。「App 分享」以当前草稿预览分享卡片、二维码和复制文案，已有图标上传流程在发布后才切换对外配置。
 
 - 侧栏菜单使用工作区设置草稿，切换标签保留编辑内容，刷新或关闭前确认未保存修改。全局搜索可定位横栏区块、宫格和内置入口。桌面并排展示配置和客户端预览，窄屏通过视图切换。保存发布沿用 `/api/admin/sidebar-menu`。
 
@@ -154,3 +156,20 @@
 
 - 新增「号池配置」页（`/music-credential-pool`，`MusicCredentialPoolPage.tsx`），包含运行策略（自动审核/复检/奖励/预查限流）、投稿审核、校验日志（含 `ValidationDetailDrawer` 脱敏快照详情）、发放记录（失败重试）、投稿人及任务记录（`PoolTasksPanel` 手动触发复检与结算）。
 - `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。
+
+音源凭据「接口登录」由 CredentialLoginPanel 管理，与「平台调度与客户端参数」并排等宽展示，窄屏上下排列；支持独立切换 KG/WY/QQ，直接获取二维码、短信登录、保存凭据及各源登录配置，无需打开 Modal。仅接收二维码图片、状态和脱敏账号，绝不读取登录原始凭据；原手填模式保留；配置保存在服务端数据库，保存或切换音源后结束当前旧会话，未保存配置需先保存或撤销。
+
+## 客户端日志分区工作区（2026-12-07）
+
+- 新增一级分组「客户端日志」，通过 `AdminTabbedPage` + `router/adminPageTabs.ts` 收敛为 5 个页面：日志概览（`/client-logs/overview`）、诊断日志（`/client-logs/diagnostics`，聚合播放/下载/搜索/网络/系统/WebView 6 个子 Tab 及跨 Tab Trace 链路抽屉 `ClientLogTraceDrawer`）、故障诊断（`/client-logs/faults`，复用旧故障/崩溃/换源组件，旧 `/fault-reports` 与 `/playback-source-traces` 自动归并兼容）、上报记录（`/client-logs/batches`）与日志配置（`/client-logs/config`，聚合基础配置/模块策略/清理策略与历史回滚、审计记录）。
+- 全部列表接口统一使用 `offset` / `limit` 分页并复用 `PaginatedListData<T>`，鉴权沿用 `requireAdminJwt` 单管理员模型（不引入 RBAC），发布/回滚策略、清理与导出均写入操作审计；API 见 [客户端日志接口](../apidoc/clientLogs/overview.md)。
+
+- 音源接口登录服务配置增加各源独立的「开放客户端萤火计划投稿」，默认关闭。仅在确认平台允许且真实授权/日志安全测试完成后启用；不改变管理员登录权限。
+
+
+- 「号池配置 → 发放记录」支持测试发放（今日/昨日）和历史未发放奖励（先预览再确认）；测试不落账，真实补发成功后刷新列表。
+
+- 定时任务支持状态/类型组合筛选并保留工作区状态；普通周期任务编辑名称与周期，删除需确认并明确关联执行历史将一并清除。系统巡检不可删除。
+
+## 播放器主题管理
+- 运营与增长 → 客户端展示 → 播放器主题；支持分类、排序、ZIP 直传、可视化搭配生成同一 ZIP、版本发布/下架/回滚。上传不自动上架；复用存储上传与统一响应。

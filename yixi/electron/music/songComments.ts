@@ -1,3 +1,6 @@
+import { publicRequestCache } from "../requestCache/cacheManager";
+import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
+import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getRuntimeEndpointsCached, requestSignedGateway } from "../system/systemClient";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
 import { getUserCookie } from "../cookie/cookieService";
@@ -56,6 +59,19 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
 
   const { source, songId, parent, page, cursor, sort } = input;
   const { kgServer, wyServer } = await getRuntimeEndpointsCached();
+  const loader = () => readLiveComments(input, kgServer, wyServer);
+  const localMode = Boolean(getStartupServiceState().localMode);
+  if (!canMusicSource(source, "play", getCachedBootstrapSync(), localMode) ||
+      (source === "wy" && !parent && sort === "recommend")) return loader();
+  const namespace = (localMode ? "local" : "online") + "|" + source + "|" + (source === "kg" ? kgServer : wyServer);
+  return publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
+    [songId, sort, page, cursor, parent?.id, parent?.specialId],
+    result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length && !item.avatar.includes("?")),
+    loader);
+}
+
+async function readLiveComments(input: CommentRequest, kgServer: string, wyServer: string): Promise<CommentPage> {
+  const { source, songId, parent, page, cursor, sort } = input;
   if (source === "kg") {
     const result = await request(kgServer, parent ? "comment/floor" : "comment/music", {
       mixsongid: songId, page, pagesize: pageSize, special_id: parent?.specialId, tid: parent?.id,

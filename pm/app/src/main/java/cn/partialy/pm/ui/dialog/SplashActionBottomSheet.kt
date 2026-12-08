@@ -211,6 +211,7 @@ object SplashActionBottomSheet {
         )
         handleRef = handle
 
+        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.85f) }
         dialog.setOnDismissListener { onDismiss() }
         dialog.show()
         PmMessage.register(dialog)

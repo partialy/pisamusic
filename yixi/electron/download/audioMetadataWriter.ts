@@ -22,6 +22,7 @@ export type AudioMetadataWriteOptions = {
   embedCover: boolean;
   embedLyrics: boolean;
   customFields?: "preserve" | "missing";
+  targetId3Major?: 3 | 4;
 };
 
 export type AudioMetadataWriteResult = {
@@ -31,6 +32,16 @@ export type AudioMetadataWriteResult = {
 
 const PM_INFO_FIELD = "pm-info";
 const MP4_PM_INFO_MEAN = "cn.partialy.pm";
+const FLAC_MAX_BLOCK_LENGTH = 0xffffff;
+
+export function sanitizeMetadataText(value: string): string {
+  return value
+    .replace(/\uFEFF/g, "")
+    .replace(/\uFFFE/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .trim();
+}
 
 export function formatPmInfo(source: string, songId: string) {
   const normalizedSource = source.trim().toLowerCase();
@@ -43,22 +54,33 @@ export function formatPmInfo(source: string, songId: string) {
 export async function fillMissingAudioMetadata(filePath: string, metadata: AudioMetadata, options: AudioMetadataWriteOptions) {
   const before = await parseFile(filePath, { duration: false });
   const common = before.common;
-  const originalMp3Lyrics = path.extname(filePath).toLowerCase() === ".mp3"
-    ? parseId3Tag(await readFile(filePath)).frames.filter(frame => frame.id === "USLT") : [];
+  const isMp3 = path.extname(filePath).toLowerCase() === ".mp3";
+  const beforeMp3 = isMp3 ? parseId3Tag(await readFile(filePath)) : null;
+  const originalMp3Lyrics = beforeMp3 ? beforeMp3.frames.filter(frame => frame.id === "USLT") : [];
+  const targetId3Major: 3 | 4 = beforeMp3?.major === 4 ? 4 : 3;
+  const cleanTitle = sanitizeMetadataText(metadata.title);
+  const cleanArtist = sanitizeMetadataText(metadata.artist);
+  const cleanAlbum = sanitizeMetadataText(metadata.album);
   const tags: Parameters<typeof writeTags>[1] = {};
-  if (!common.title && metadata.title) tags.title = metadata.title;
-  if (!common.artist && !common.artists?.length && metadata.artist) tags.artists = [metadata.artist];
-  if (!common.album && metadata.album) tags.album = metadata.album;
-  if (options.embedTags && Object.keys(tags).length) await writeTags(filePath, tags);
+  if (!common.title && cleanTitle) tags.title = cleanTitle;
+  if (!common.artist && !common.artists?.length && cleanArtist) tags.artists = [cleanArtist];
+  if (!common.album && cleanAlbum) tags.album = cleanAlbum;
+  if (options.embedTags && Object.keys(tags).length) {
+    if (path.extname(filePath).toLowerCase() === ".flac") {
+      await ensureFlacVorbisCommentBlock(filePath);
+    }
+    await writeTags(filePath, tags);
+  }
   const pmInfo = formatPmInfo(metadata.source, metadata.songId);
   const result = await writeAudioMetadata(filePath, metadata,
     { embedTags: false, embedCover: options.embedCover && !common.picture?.length,
     customFields: pmInfo ? "missing" : "preserve",
-    embedLyrics: options.embedLyrics && !common.lyrics?.length && originalMp3Lyrics.length === 0 });
+    embedLyrics: options.embedLyrics && !common.lyrics?.length && originalMp3Lyrics.length === 0,
+    targetId3Major });
   if (!result.ok) throw new Error(result.warnings.join("；"));
   if (originalMp3Lyrics.length) {
     const parsed = parseId3Tag(await readFile(filePath));
-    await writeFile(filePath, Buffer.concat([buildId3v23Tag([...parsed.frames.filter(frame => frame.id !== "USLT"), ...originalMp3Lyrics]), parsed.audio]));
+    await writeFile(filePath, Buffer.concat([buildId3Tag([...parsed.frames.filter(frame => frame.id !== "USLT"), ...originalMp3Lyrics], targetId3Major), parsed.audio]));
   }
   const parsedAfter = await parseFile(filePath, { duration: false });
   const after = parsedAfter.common;
@@ -88,37 +110,57 @@ export async function writeAudioMetadata(
 ): Promise<AudioMetadataWriteResult> {
   const warnings: string[] = [];
   const extension = path.extname(filePath).toLowerCase();
-  const protectM4aContainer = extension === ".m4a" || extension === ".mp4" || extension === ".aac";
-  const backup = protectM4aContainer ? await readFile(filePath) : null;
+  const protectContainer = [".mp3", ".flac", ".m4a", ".mp4", ".aac"].includes(extension);
+  const backup = protectContainer ? await readFile(filePath) : null;
+  const sanitized: AudioMetadata = {
+    ...metadata,
+    title: sanitizeMetadataText(metadata.title),
+    artist: sanitizeMetadataText(metadata.artist),
+    album: sanitizeMetadataText(metadata.album),
+    lyrics: sanitizeMetadataText(metadata.lyrics),
+  };
+  const targetId3Major: 3 | 4 = options.targetId3Major ?? 3;
 
   try {
     // 原生普通标签写入会重序列化 USLT（连语言字段也会改变），关闭歌词时恢复原帧。
     const preserveMp3Lyrics = extension === ".mp3"
-      && (!options.embedLyrics || !metadata.lyrics);
+      && (!options.embedLyrics || !sanitized.lyrics);
     const originalLyrics = preserveMp3Lyrics
-      ? parseId3Tag(await readFile(filePath)).frames.filter(frame => frame.id === "USLT") : null;
-    await writeBaseTags(filePath, metadata, options);
-    if (originalLyrics) {
+      ? parseId3Tag(backup ?? await readFile(filePath)).frames.filter(frame => frame.id === "USLT") : null;
+    await writeBaseTags(filePath, sanitized, options);
+    if (originalLyrics && originalLyrics.length > 0) {
       const parsed = parseId3Tag(await readFile(filePath));
       await writeFile(filePath, Buffer.concat([
-        buildId3v23Tag([...parsed.frames.filter(frame => frame.id !== "USLT"), ...originalLyrics]), parsed.audio,
+        buildId3Tag([...parsed.frames.filter(frame => frame.id !== "USLT"), ...originalLyrics], targetId3Major), parsed.audio,
       ]));
     }
 
-    const pmInfo = formatPmInfo(metadata.source, metadata.songId);
-    if ((options.embedLyrics && metadata.lyrics) || (options.customFields !== "preserve" && Boolean(pmInfo))) {
-      const customResult = await writeFormatSpecificMetadata(filePath, metadata, options);
+    const pmInfo = formatPmInfo(sanitized.source, sanitized.songId);
+    const needCustom = (options.embedLyrics && Boolean(sanitized.lyrics))
+      || (options.customFields !== "preserve" && Boolean(pmInfo));
+    if (needCustom) {
+      const customResult = await writeFormatSpecificMetadata(filePath, sanitized, options, targetId3Major);
       warnings.push(...customResult.warnings);
+    } else if (extension === ".mp3" && !(originalLyrics && originalLyrics.length > 0)) {
+      // tagpilot-lib 默认写出 ID3v2.4(UTF-8)；必要时转为规范 ID3v2.3 保证跨播放器封面/文本兼容。
+      const parsed = parseId3Tag(await readFile(filePath));
+      if (parsed.major > 0 && parsed.major !== targetId3Major && parsed.frames.length > 0) {
+        await writeFile(filePath, Buffer.concat([buildId3Tag(parsed.frames, targetId3Major), parsed.audio]));
+      }
     }
 
-    if (protectM4aContainer && backup) {
-      const parsedAfter = await parseFile(filePath, { skipCovers: true, duration: true });
+    if (protectContainer && backup) {
+      const expectCover = Boolean(options.embedCover && sanitized.cover);
+      const parsedAfter = await parseFile(filePath, { skipCovers: !expectCover, duration: true });
       if (
         !parsedAfter.format.container
         || !parsedAfter.format.codec
         || !(parsedAfter.format.duration && parsedAfter.format.duration > 0)
       ) {
-        throw new Error("MP4/M4A 元数据写入后音频校验失败");
+        throw new Error(`${extension.toUpperCase().slice(1)} 元数据写入后音频校验失败`);
+      }
+      if (expectCover && !parsedAfter.common.picture?.length) {
+        throw new Error(`${extension.toUpperCase().slice(1)} 封面写入后校验失败`);
       }
     }
   } catch (error) {
@@ -143,6 +185,12 @@ async function writeBaseTags(
   metadata: AudioMetadata,
   options: AudioMetadataWriteOptions
 ) {
+  if (
+    path.extname(filePath).toLowerCase() === ".flac"
+    && (options.embedTags || (options.embedCover && metadata.cover))
+  ) {
+    await ensureFlacVorbisCommentBlock(filePath);
+  }
   if (options.embedTags) {
     await writeTags(filePath, {
       title: metadata.title,
@@ -158,12 +206,13 @@ async function writeBaseTags(
 async function writeFormatSpecificMetadata(
   filePath: string,
   metadata: AudioMetadata,
-  options: AudioMetadataWriteOptions
+  options: AudioMetadataWriteOptions,
+  targetId3Major: 3 | 4
 ): Promise<AudioMetadataWriteResult> {
   const extension = path.extname(filePath).toLowerCase();
   try {
     if (extension === ".mp3") {
-      await writeMp3CustomMetadata(filePath, metadata, options);
+      await writeMp3CustomMetadata(filePath, metadata, options, targetId3Major);
       return { ok: true, warnings: [] };
     }
     if (extension === ".flac") {
@@ -189,7 +238,8 @@ async function writeFormatSpecificMetadata(
 async function writeMp3CustomMetadata(
   filePath: string,
   metadata: AudioMetadata,
-  options: AudioMetadataWriteOptions
+  options: AudioMetadataWriteOptions,
+  targetId3Major: 3 | 4
 ) {
   const buffer = await readFile(filePath);
   const parsed = parseId3Tag(buffer);
@@ -212,25 +262,56 @@ async function writeMp3CustomMetadata(
   if (replaceLyrics) {
     frames.push(createUsltFrame(metadata.lyrics));
   }
-  const tag = buildId3v23Tag(frames);
+  const tag = buildId3Tag(frames, targetId3Major);
   await writeFile(filePath, Buffer.concat([tag, parsed.audio]));
 }
 
 type Id3Frame = {
   id: string;
   data: Buffer;
+  flags?: number;
 };
 
-function parseId3Tag(buffer: Buffer) {
-  if (buffer.subarray(0, 3).toString("latin1") !== "ID3") {
-    return { frames: [] as Id3Frame[], audio: buffer };
+function deunsyncId3(buffer: Buffer): Buffer {
+  const out: number[] = [];
+  for (let i = 0; i < buffer.length; i += 1) {
+    out.push(buffer[i]);
+    if (buffer[i] === 0xff && i + 1 < buffer.length && buffer[i + 1] === 0x00) {
+      i += 1;
+    }
+  }
+  return Buffer.from(out);
+}
+
+export function parseId3Tag(buffer: Buffer) {
+  if (buffer.length < 10 || buffer.subarray(0, 3).toString("latin1") !== "ID3") {
+    return { major: 0, frames: [] as Id3Frame[], audio: buffer };
   }
   const major = buffer[3];
+  const headerFlags = buffer[5];
   const tagSize = decodeSynchsafe(buffer.subarray(6, 10));
-  const tagEnd = 10 + tagSize;
-  const frameBuffer = buffer.subarray(10, Math.min(tagEnd, buffer.length));
-  const frames: Id3Frame[] = [];
+  const hasFooter = major === 4 && (headerFlags & 0x10) !== 0;
+  const tagBodyEnd = Math.min(10 + tagSize, buffer.length);
+  const audioStart = Math.min(10 + tagSize + (hasFooter ? 10 : 0), buffer.length);
+  if (major !== 3 && major !== 4) {
+    return { major, frames: [] as Id3Frame[], audio: buffer.subarray(audioStart) };
+  }
+  let frameBuffer = buffer.subarray(10, tagBodyEnd);
+  const tagUnsync = (headerFlags & 0x80) !== 0;
+  if (major === 3 && tagUnsync) {
+    frameBuffer = deunsyncId3(frameBuffer);
+  }
   let offset = 0;
+  if ((headerFlags & 0x40) !== 0 && frameBuffer.length >= 4) {
+    if (major === 3) {
+      const extSize = frameBuffer.readUInt32BE(0);
+      offset = Math.min(4 + extSize, frameBuffer.length);
+    } else {
+      const extSize = decodeSynchsafe(frameBuffer.subarray(0, 4));
+      offset = Math.min(Math.max(extSize, 4), frameBuffer.length);
+    }
+  }
+  const frames: Id3Frame[] = [];
   while (offset + 10 <= frameBuffer.length) {
     const id = frameBuffer.subarray(offset, offset + 4).toString("latin1");
     if (!/^[A-Z0-9]{4}$/.test(id)) break;
@@ -238,19 +319,48 @@ function parseId3Tag(buffer: Buffer) {
       ? decodeSynchsafe(frameBuffer.subarray(offset + 4, offset + 8))
       : frameBuffer.readUInt32BE(offset + 4);
     if (size <= 0 || offset + 10 + size > frameBuffer.length) break;
+    const flag1 = frameBuffer[offset + 8];
+    let flag2 = frameBuffer[offset + 9];
+    let data = frameBuffer.subarray(offset + 10, offset + 10 + size);
+    if (major === 4) {
+      const frameUnsync = (flag2 & 0x02) !== 0;
+      const hasDli = (flag2 & 0x01) !== 0;
+      if (frameUnsync || tagUnsync) {
+        data = deunsyncId3(data);
+      }
+      if (hasDli && data.length >= 4) {
+        data = data.subarray(4);
+      }
+      flag2 &= ~0x03;
+    }
     frames.push({
       id,
-      data: frameBuffer.subarray(offset + 10, offset + 10 + size),
+      data,
+      flags: (flag1 << 8) | flag2,
     });
     offset += 10 + size;
   }
-  return { frames, audio: buffer.subarray(tagEnd) };
+  return { major, frames, audio: buffer.subarray(audioStart) };
 }
 
-function readId3TxxxDescription(frameData: Buffer) {
-  if (frameData.length < 2) return "";
-  const encoding = frameData[0];
-  const payload = frameData.subarray(1);
+function decodeEncodedString(encoding: number, raw: Buffer): string {
+  if (encoding === 3) return raw.toString("utf8");
+  if (encoding === 0) return raw.toString("latin1");
+  if (encoding === 2 || (raw.length >= 2 && raw[0] === 0xfe && raw[1] === 0xff)) {
+    const sliced = raw.length >= 2 && raw[0] === 0xfe && raw[1] === 0xff ? raw.subarray(2) : raw;
+    const swapped = Buffer.from(sliced);
+    for (let i = 0; i + 1 < swapped.length; i += 2) {
+      const tmp = swapped[i];
+      swapped[i] = swapped[i + 1];
+      swapped[i + 1] = tmp;
+    }
+    return swapped.toString("utf16le");
+  }
+  const sliced = raw.length >= 2 && raw[0] === 0xff && raw[1] === 0xfe ? raw.subarray(2) : raw;
+  return sliced.toString("utf16le");
+}
+
+function splitTerminatedEncodedString(encoding: number, payload: Buffer): { text: string; rest: Buffer } {
   if (encoding === 1 || encoding === 2) {
     let end = 0;
     while (end + 1 < payload.length) {
@@ -258,33 +368,133 @@ function readId3TxxxDescription(frameData: Buffer) {
       end += 2;
     }
     const raw = payload.subarray(0, end);
-    if (encoding === 2 || (raw[0] === 0xfe && raw[1] === 0xff)) {
-      const sliced = raw[0] === 0xfe && raw[1] === 0xff ? raw.subarray(2) : raw;
-      const swapped = Buffer.from(sliced);
-      for (let i = 0; i + 1 < swapped.length; i += 2) {
-        const tmp = swapped[i];
-        swapped[i] = swapped[i + 1];
-        swapped[i + 1] = tmp;
-      }
-      return swapped.toString("utf16le").trim();
-    }
-    const sliced = raw[0] === 0xff && raw[1] === 0xfe ? raw.subarray(2) : raw;
-    return sliced.toString("utf16le").trim();
+    const nextStart = end + 1 < payload.length && payload[end] === 0 && payload[end + 1] === 0 ? end + 2 : payload.length;
+    return { text: decodeEncodedString(encoding, raw), rest: payload.subarray(nextStart) };
   }
   const nullIndex = payload.indexOf(0);
-  const raw = nullIndex >= 0 ? payload.subarray(0, nullIndex) : payload;
-  return raw.toString(encoding === 3 ? "utf8" : "latin1").trim();
+  if (nullIndex < 0) return { text: decodeEncodedString(encoding, payload), rest: Buffer.alloc(0) };
+  return {
+    text: decodeEncodedString(encoding, payload.subarray(0, nullIndex)),
+    rest: payload.subarray(nullIndex + 1),
+  };
+}
+
+function isPureLatin1Ascii(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
+
+function encodeUtf16LeWithBom(value: string): Buffer {
+  return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(value, "utf16le")]);
+}
+
+function normalizeFrameForId3v23(frame: Id3Frame): Id3Frame {
+  const { id, data } = frame;
+  if (data.length === 0) return { id, data, flags: 0 };
+  const encoding = data[0];
+  if (encoding !== 2 && encoding !== 3) {
+    return { id, data, flags: 0 };
+  }
+
+  if (id === "APIC") {
+    const mimeEnd = data.indexOf(0, 1);
+    if (mimeEnd < 0 || mimeEnd + 2 > data.length) return { id, data, flags: 0 };
+    const mimeBytes = data.subarray(1, mimeEnd);
+    const picType = data[mimeEnd + 1];
+    const { text: desc, rest: imageData } = splitTerminatedEncodedString(encoding, data.subarray(mimeEnd + 2));
+    if (isPureLatin1Ascii(desc)) {
+      return {
+        id,
+        flags: 0,
+        data: Buffer.concat([
+          Buffer.from([0]),
+          mimeBytes,
+          Buffer.from([0, picType]),
+          Buffer.from(desc, "latin1"),
+          Buffer.from([0]),
+          imageData,
+        ]),
+      };
+    }
+    return {
+      id,
+      flags: 0,
+      data: Buffer.concat([
+        Buffer.from([1]),
+        mimeBytes,
+        Buffer.from([0, picType]),
+        encodeUtf16LeWithBom(desc),
+        Buffer.from([0, 0]),
+        imageData,
+      ]),
+    };
+  }
+
+  if (id === "TXXX") {
+    const { text: desc, rest } = splitTerminatedEncodedString(encoding, data.subarray(1));
+    const val = decodeEncodedString(encoding, rest).replace(/\0+$/, "");
+    return createTxxxFrame(desc, val);
+  }
+
+  if (id === "USLT" || id === "COMM") {
+    if (data.length < 5) return { id, data, flags: 0 };
+    const lang = data.subarray(1, 4);
+    const { text: desc, rest } = splitTerminatedEncodedString(encoding, data.subarray(4));
+    const body = decodeEncodedString(encoding, rest).replace(/\0+$/, "");
+    return {
+      id,
+      flags: 0,
+      data: Buffer.concat([
+        Buffer.from([1]),
+        lang,
+        encodeUtf16LeWithBom(desc),
+        Buffer.from([0, 0]),
+        encodeUtf16LeWithBom(body),
+      ]),
+    };
+  }
+
+  if (id === "WXXX") {
+    const { text: desc, rest: urlBytes } = splitTerminatedEncodedString(encoding, data.subarray(1));
+    return {
+      id,
+      flags: 0,
+      data: Buffer.concat([
+        Buffer.from([1]),
+        encodeUtf16LeWithBom(desc),
+        Buffer.from([0, 0]),
+        urlBytes,
+      ]),
+    };
+  }
+
+  if (/^T[A-Z0-9]{3}$/.test(id)) {
+    const text = decodeEncodedString(encoding, data.subarray(1)).replace(/\0+$/, "");
+    if (isPureLatin1Ascii(text)) {
+      return { id, flags: 0, data: Buffer.concat([Buffer.from([0]), Buffer.from(text, "latin1")]) };
+    }
+    return { id, flags: 0, data: Buffer.concat([Buffer.from([1]), encodeUtf16LeWithBom(text)]) };
+  }
+
+  return { id, data, flags: 0 };
+}
+
+function readId3TxxxDescription(frameData: Buffer) {
+  if (frameData.length < 2) return "";
+  return splitTerminatedEncodedString(frameData[0], frameData.subarray(1)).text.trim();
 }
 
 function createTxxxFrame(description: string, value: string): Id3Frame {
   return {
     id: "TXXX",
+    flags: 0,
     data: Buffer.concat([
-      Buffer.from([1, 0xff, 0xfe]),
-      Buffer.from(description, "utf16le"),
+      Buffer.from([1]),
+      encodeUtf16LeWithBom(description),
       Buffer.from([0, 0]),
-      Buffer.from([0xff, 0xfe]),
-      Buffer.from(value, "utf16le"),
+      encodeUtf16LeWithBom(value),
     ]),
   };
 }
@@ -292,26 +502,32 @@ function createTxxxFrame(description: string, value: string): Id3Frame {
 function createUsltFrame(lyrics: string): Id3Frame {
   return {
     id: "USLT",
+    flags: 0,
     data: Buffer.concat([
       Buffer.from([1]),
       Buffer.from("chi", "latin1"),
-      Buffer.from([0xff, 0xfe, 0, 0, 0xff, 0xfe]),
-      Buffer.from(lyrics, "utf16le"),
+      Buffer.from([0xff, 0xfe, 0, 0]),
+      encodeUtf16LeWithBom(lyrics),
     ]),
   };
 }
 
-function buildId3v23Tag(frames: Id3Frame[]) {
-  const body = Buffer.concat(frames.map((frame) => {
+export function buildId3Tag(frames: Id3Frame[], major: 3 | 4 = 3) {
+  const normalized = major === 3 ? frames.map(normalizeFrameForId3v23) : frames;
+  const body = Buffer.concat(normalized.map((frame) => {
     const header = Buffer.alloc(10);
     header.write(frame.id, 0, 4, "latin1");
-    header.writeUInt32BE(frame.data.length, 4);
-    header.writeUInt16BE(0, 8);
+    if (major === 4) {
+      encodeSynchsafe(frame.data.length).copy(header, 4);
+    } else {
+      header.writeUInt32BE(frame.data.length, 4);
+    }
+    header.writeUInt16BE(major === 3 ? 0 : (frame.flags ?? 0), 8);
     return Buffer.concat([header, frame.data]);
   }));
   const header = Buffer.alloc(10);
   header.write("ID3", 0, 3, "latin1");
-  header[3] = 3;
+  header[3] = major;
   header[4] = 0;
   header[5] = 0;
   encodeSynchsafe(body.length).copy(header, 6);
@@ -331,22 +547,65 @@ function encodeSynchsafe(value: number) {
   ]);
 }
 
+/** tagpilot-lib 在 FLAC 缺少 VORBIS_COMMENT(type=4) 块时会静默跳过标签与封面写入；写入前先补空块。 */
+async function ensureFlacVorbisCommentBlock(filePath: string) {
+  const buffer = await readFile(filePath);
+  const flacStart = findFlacStreamStart(buffer);
+  if (flacStart < 0) return;
+  const prefix = buffer.subarray(0, flacStart);
+  const flacBuffer = buffer.subarray(flacStart);
+  const { blocks, audioOffset } = parseFlacBlocks(flacBuffer);
+  if (blocks.some((block) => block.type === 4)) return;
+  const emptyComment: FlacBlock = {
+    type: 4,
+    data: buildVorbisComment("PisaMusic", []),
+  };
+  const [first, ...rest] = blocks;
+  const nextBlocks = first ? [first, emptyComment, ...rest] : [emptyComment];
+  await writeFile(filePath, Buffer.concat([
+    prefix,
+    Buffer.from("fLaC", "latin1"),
+    ...serializeFlacBlocks(nextBlocks),
+    flacBuffer.subarray(audioOffset),
+  ]));
+}
+
 async function writeFlacCustomMetadata(
   filePath: string,
   metadata: AudioMetadata,
   options: AudioMetadataWriteOptions
 ) {
   const buffer = await readFile(filePath);
-  if (buffer.subarray(0, 4).toString("latin1") !== "fLaC") {
+  const flacStart = findFlacStreamStart(buffer);
+  if (flacStart < 0) {
     throw new Error("FLAC 文件头无效，跳过自定义元数据写入");
   }
-  const { blocks, audioOffset } = parseFlacBlocks(buffer);
+  const prefix = buffer.subarray(0, flacStart);
+  const flacBuffer = buffer.subarray(flacStart);
+  const { blocks, audioOffset } = parseFlacBlocks(flacBuffer);
   const nextBlocks = upsertVorbisCommentBlock(blocks, metadata, options);
   await writeFile(filePath, Buffer.concat([
+    prefix,
     Buffer.from("fLaC", "latin1"),
     ...serializeFlacBlocks(nextBlocks),
-    buffer.subarray(audioOffset),
+    flacBuffer.subarray(audioOffset),
   ]));
+}
+
+function findFlacStreamStart(buffer: Buffer): number {
+  if (buffer.length >= 4 && buffer.subarray(0, 4).toString("latin1") === "fLaC") {
+    return 0;
+  }
+  // 兼容带前导 ID3v2 头的 FLAC 文件。
+  if (buffer.length >= 14 && buffer.subarray(0, 3).toString("latin1") === "ID3") {
+    const id3Size = decodeSynchsafe(buffer.subarray(6, 10));
+    const hasFooter = buffer[3] === 4 && (buffer[5] & 0x10) !== 0;
+    const offset = 10 + id3Size + (hasFooter ? 10 : 0);
+    if (offset + 4 <= buffer.length && buffer.subarray(offset, offset + 4).toString("latin1") === "fLaC") {
+      return offset;
+    }
+  }
+  return -1;
 }
 
 type FlacBlock = {
@@ -360,6 +619,9 @@ function parseFlacBlocks(buffer: Buffer) {
   while (offset + 4 <= buffer.length) {
     const header = buffer[offset];
     const length = buffer.readUIntBE(offset + 1, 3);
+    if (offset + 4 + length > buffer.length) {
+      throw new Error("FLAC 元数据块长度越界");
+    }
     blocks.push({
       type: header & 0x7f,
       data: buffer.subarray(offset + 4, offset + 4 + length),
@@ -446,6 +708,9 @@ function buildVorbisComment(vendor: string, commentEntries: { key: string; value
 
 function serializeFlacBlocks(blocks: FlacBlock[]) {
   return blocks.map((block, index) => {
+    if (block.data.length > FLAC_MAX_BLOCK_LENGTH) {
+      throw new Error(`FLAC 元数据块（type=${block.type}）超过 16MB 协议上限`);
+    }
     const header = Buffer.alloc(4);
     header[0] = block.type | (index === blocks.length - 1 ? 0x80 : 0);
     header.writeUIntBE(block.data.length, 1, 3);

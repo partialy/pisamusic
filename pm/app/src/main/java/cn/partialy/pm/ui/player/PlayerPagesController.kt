@@ -13,15 +13,22 @@ import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.databinding.PlayerPageCoverBinding
 import cn.partialy.pm.databinding.PlayerPageLyricsBinding
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.ui.player.theme.cover.PlayerCoverStageController
+import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 
 /** 仅管理页面视图，不订阅播放器，也不持有歌词下载或音频职责。 */
-internal class PlayerPagesController(private val host: ActivityPlayerBinding, restoredPage: Int?) {
+internal class PlayerPagesController(
+    private val host: ActivityPlayerBinding,
+    restoredPage: Int?,
+    private val onOpenThemeQuickSheet: () -> Unit,
+) {
     private val context = host.root.context
     val cover = PlayerPageCoverBinding.inflate(LayoutInflater.from(context))
     val lyrics = PlayerPageLyricsBinding.inflate(LayoutInflater.from(context))
     val accompanistLyrics = AccompanistLyricsHost(lyrics.accompanistLyrics)
-    private val coverRequest = SongCoverRequestBinder(cover.coverImage, cover.compactDisc::setArtwork)
+    private val coverStageController = PlayerCoverStageController(cover, onOpenThemeQuickSheet)
+    private val coverRequest = SongCoverRequestBinder(cover.coverImage, coverStageController::onArtworkChanged)
     private var started = false
     private var songKey: String? = null
     private var onSourceSwitchClick: (() -> Unit)? = null
@@ -38,13 +45,16 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
         host.playerPager.setCurrentItem((restoredPage ?: 0).coerceIn(0, 1), false)
         host.pageIndicator.page = host.playerPager.currentItem
         host.playerPager.registerOnPageChangeCallback(pageCallback)
-        cover.coverStage.setOnClickListener { host.playerPager.setCurrentItem(1, true) }
         cover.compactLyrics.setOnClickListener { host.playerPager.setCurrentItem(1, true) }
         cover.coverImage.setImageResource(R.drawable.default_music_cover)
-        cover.compactDisc.setArtwork(cover.coverImage.drawable)
+        coverStageController.onArtworkChanged(cover.coverImage.drawable)
     }
 
     val currentPage: Int get() = host.playerPager.currentItem
+
+    fun applyThemePlan(plan: ResolvedThemePlan) {
+        coverStageController.applyPlan(plan)
+    }
 
     fun bindSong(song: SongInfo?) {
         val key = song?.let { "${it.type}:${it.id}" }
@@ -64,8 +74,7 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
             bindSourceSwitch(false)
         }
         coverRequest.bind(song, crossfade = changed)
-        if (switchingSong) cover.coverStage.animateSongChange()
-        else if (key == null) cover.coverStage.resetTransition()
+        coverStageController.onSongBound(key, switchingSong)
     }
 
     fun setOnSourceSwitchClickListener(listener: (() -> Unit)?) {
@@ -122,23 +131,29 @@ internal class PlayerPagesController(private val host: ActivityPlayerBinding, re
     }
 
     fun setPlayback(playing: Boolean) {
-        cover.compactDisc.setPlayback(playing)
+        coverStageController.setPlayback(playing)
         accompanistLyrics.setPlaying(playing)
     }
-    fun setStarted(started: Boolean) { this.started = started; updateDiscVisibility() }
+
+    fun setStarted(started: Boolean) {
+        this.started = started
+        updateDiscVisibility()
+    }
+
     private fun updateDiscVisibility() {
-        cover.coverStage.setActive(started && currentPage == 0)
-        cover.compactDisc.setActive(started && currentPage == 0)
-        cover.compactLyrics.setRenderingActive(started && currentPage == 0)
+        val coverActive = started && currentPage == 0
+        coverStageController.setActive(coverActive)
+        cover.compactLyrics.setRenderingActive(coverActive)
         val lyricsActive = started && currentPage == 1
         lyrics.karaokeLyricsView.setRenderingActive(lyricsActive)
         accompanistLyrics.setRenderingActive(lyricsActive)
     }
+
     fun release() {
         setStarted(false)
         accompanistLyrics.release()
         coverRequest.dispose()
-        cover.compactDisc.setArtwork(null)
+        coverStageController.release()
         host.playerPager.unregisterOnPageChangeCallback(pageCallback)
         host.playerPager.adapter = null
     }

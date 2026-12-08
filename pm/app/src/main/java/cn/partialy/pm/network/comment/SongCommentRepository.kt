@@ -3,6 +3,10 @@ package cn.partialy.pm.network.comment
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.CookieSessionHttp
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.cache.PublicCacheOperation
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
@@ -55,6 +59,7 @@ class SongCommentRepository @Inject constructor(
     private val wy: WyApiService,
     private val configManager: ConfigManager,
     cookieManager: MusicCookieManager,
+    private val requestCache: RequestCacheManager,
 ) {
     private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
     suspend fun resolveId(song: CommentSong): String {
@@ -79,6 +84,25 @@ class SongCommentRepository @Inject constructor(
         page: Int,
         cursor: String?,
         parent: SongComment? = null,
+    ): CommentPage {
+        // Personalized WY main recommendations retain their original live request path.
+        if (source !in setOf(SongType.KG, SongType.WY) ||
+            !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
+            (source == SongType.WY && parent == null && sort == CommentSort.RECOMMEND)) {
+            return readLive(source, id, sort, page, cursor, parent)
+        }
+        val endpoints = configManager.getRuntimeBootstrapState().endpoints
+        val namespace = configManager.isLocalMode().toString() + "|" +
+            (if (source == SongType.KG) "kg|" + endpoints.kgBaseUrl else "wy|" + endpoints.wyBaseUrl)
+        return requestCache.load<CommentPage>(
+            if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
+            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId),
+            { result -> result.items.isNotEmpty() && result.items.all { it.audioUrl.isNullOrBlank() && it.images.isNullOrEmpty() && !it.avatar.contains('?') } },
+        ) { readLive(source, id, sort, page, cursor, parent) }
+    }
+
+    private suspend fun readLive(
+        source: SongType, id: String, sort: CommentSort, page: Int, cursor: String?, parent: SongComment?,
     ): CommentPage {
         if (source == SongType.KG) {
             val response = if (parent == null) kg.songComments(id, page, PAGE_SIZE)

@@ -38,14 +38,7 @@ object FeedbackDetailBottomSheet {
         sheet.setContentView(binding.root)
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
 
-        val maxScrollHeight = (activity.resources.displayMetrics.heightPixels * 0.6f).toInt()
-        binding.detailScrollView.post {
-            if (binding.detailScrollView.height > maxScrollHeight) {
-                binding.detailScrollView.layoutParams = binding.detailScrollView.layoutParams.apply {
-                    height = maxScrollHeight
-                }
-            }
-        }
+
 
         val status = item.status
         val statusLabel = FeedbackFormatters.statusLabel(activity, status)
@@ -121,6 +114,7 @@ object FeedbackDetailBottomSheet {
             if (sheet.isShowing) sheet.dismiss()
         }
 
+        sheet.setOnShowListener { PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f) }
         sheet.show()
         PmMessage.register(sheet)
         return sheet

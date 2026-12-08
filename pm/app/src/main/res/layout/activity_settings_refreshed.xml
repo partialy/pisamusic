@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface" android:fitsSystemWindows="false">
+    <FrameLayout android:id="@+id/settingsBackdrop" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/pm_glass_fallback_surface">
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView android:layout_width="match_parent" android:layout_height="284dp"/>
+        <androidx.core.widget.NestedScrollView android:id="@+id/settingsScroll" android:layout_width="match_parent"
+            android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:focusableInTouchMode="true" android:paddingTop="4dp" android:paddingBottom="24dp">
+            <include
+                android:id="@+id/inlineSearch"
+                layout="@layout/include_pm_inline_search"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginBottom="12dp" />
+            <LinearLayout android:id="@+id/settingsSearchResults" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"/>
+            <LinearLayout android:id="@+id/settingsHomeGroups" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:id="@+id/settingsAccountRow" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:minHeight="78dp" android:gravity="center_vertical"
+                    android:paddingHorizontal="18dp" android:paddingVertical="15dp" android:orientation="horizontal"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:clickable="true" android:focusable="true" android:layout_marginBottom="8dp">
+                    <ImageView android:id="@+id/settingsAccountAvatar" android:layout_width="48dp" android:layout_height="48dp"
+                        android:scaleType="centerCrop" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:layout_marginStart="13dp">
+                        <TextView android:id="@+id/settingsAccountName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textSize="17sp" android:textStyle="bold" android:textColor="@color/comment_text_primary"/>
+                        <TextView android:id="@+id/settingsAccountSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textSize="12sp" android:textColor="@color/colorOnBgSecond" android:layout_marginTop="4dp"/>
+                    </LinearLayout>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/colorOnBgSecond" android:contentDescription="@null"/>
+                </LinearLayout>
+<LinearLayout android:id="@+id/settingsDynamicGroups" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            <TextView
+                android:id="@+id/deviceIdLabelTextView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:clickable="true"
+                android:ellipsize="middle"
+                android:focusable="true"
+                android:gravity="center"
+                android:maxLines="1"
+                android:paddingHorizontal="12dp"
+                android:textColor="@color/home_mini_player_subtitle"
+                android:textSize="11sp" />
+
+            </LinearLayout>
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+    </FrameLayout>
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView android:id="@+id/settingsGlass"
+        android:layout_width="match_parent" android:layout_height="0dp"/>
+    <LinearLayout
+        android:id="@+id/appBarLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@android:color/transparent">
+        <View
+            android:id="@+id/settingsStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_header_bar_height"
+            android:background="@android:color/transparent"
+            app:navigationIcon="@drawable/ic_back_24"
+            app:title="@string/settings" />
+    </LinearLayout>
+</FrameLayout>

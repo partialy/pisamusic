@@ -23,6 +23,7 @@ object PlaylistActionBottomSheet {
         manager: PlaylistCollectionManager? = null,
         onDeleted: () -> Unit = {},
         onConvertToLocal: (() -> Unit)? = null,
+        onRefresh: (() -> Unit)? = null,
     ) {
         val items = buildList {
             add(ActionMenuItem(R.drawable.ic_info_24, activity.getString(R.string.song_more_detail)) {
@@ -34,6 +35,12 @@ object PlaylistActionBottomSheet {
                     PlaylistEditActivity.start(activity, playlist.id)
                 })
             }
+            cn.partialy.pm.nfc.ui.NfcUiLauncher.playlistAction(playlist)?.let { action ->
+                add(ActionMenuItem(R.drawable.ic_nfc_24, "写入 NFC") {
+                    cn.partialy.pm.nfc.ui.NfcUiLauncher.write(activity, action, playlist.name)
+                })
+            }
+            if (onRefresh != null) add(ActionMenuItem(R.drawable.ic_refresh_24, activity.getString(R.string.request_cache_refresh)) { onRefresh() })
             val favoriteTarget = manager?.let { findCollectedPlaylist(it, playlist) }
             val source = cn.partialy.pm.network.musicservice.MusicServiceSource.entries.firstOrNull { it.platform == playlist.source }
             val canCollect = source == null || cn.partialy.pm.network.config.MusicSourceRuntime.can(source.songType, cn.partialy.pm.network.config.MusicCapability.PLAYLIST_TRACKS)

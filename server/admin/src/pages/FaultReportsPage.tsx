@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, message } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type { AdminFaultReportDetail, AdminFaultReportFilter, AdminFaultReportListItem, FaultReportStatus } from "../types/config";
@@ -19,10 +19,15 @@ type Workspace = {
   operation?: { id: string; type: "status" | "delete" };
 };
 
-export default function FaultReportsPage() {
+export default function FaultReportsPage({ fixedScene }: { fixedScene?: "play_url" | "app_crash" } = {}) {
   const { registerPageActions, refreshCurrentPage } = useAdminLayout();
-  const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>("faultReports", { offset: 0, filter: {}, listRevision: 0 });
+  const storeKey = fixedScene ? "clientFaultDiagnostics" : "faultReports";
+  const { snapshot, read, update } = useAdminWorkspaceStore<Workspace>(storeKey, { offset: 0, filter: fixedScene ? { scene: fixedScene } : {}, listRevision: 0 });
   const { filter, offset, listRevision, operation } = snapshot;
+  const effectiveFilter = useMemo(
+    () => (fixedScene ? { ...filter, scene: fixedScene } : filter),
+    [filter, fixedScene],
+  );
   const [messageApi, messageHolder] = message.useMessage();
   const [items, setItems] = useState<AdminFaultReportListItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -44,7 +49,7 @@ export default function FaultReportsPage() {
     setListLoading(true);
     setListError(undefined);
     setItems([]);
-    void fetchAdminFaultReports({ ...filter, offset, limit: PAGE_SIZE }).then((data) => {
+    void fetchAdminFaultReports({ ...effectiveFilter, offset, limit: PAGE_SIZE }).then((data) => {
       if (!active) return;
       const lastOffset = Math.max(0, Math.ceil(data.total / PAGE_SIZE) - 1) * PAGE_SIZE;
       if (offset > lastOffset) {
@@ -57,7 +62,7 @@ export default function FaultReportsPage() {
       if (active) setListError(error instanceof Error ? error.message : "故障上报读取失败");
     }).finally(() => { if (active) setListLoading(false); });
     return () => { active = false; };
-  }, [filter, offset, listRevision, update]);
+  }, [effectiveFilter, offset, listRevision, update]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -147,7 +152,8 @@ export default function FaultReportsPage() {
       </header>
       <FaultReportsManagementTab
         items={items}
-        filter={filter}
+        filter={effectiveFilter}
+        lockedScene={fixedScene}
         offset={offset}
         limit={PAGE_SIZE}
         total={total}

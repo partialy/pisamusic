@@ -13,6 +13,9 @@ export const RUNTIME_CONFIG_SCOPES = {
     description: "管理下载限流、网页音乐限流与爬虫拦截。",
     groups: ["download_rate_limit", "web_music_rate_limit", "bot_blocking"],
   },
+  systemRequestCache: {
+    title: "\u8bf7\u6c42\u7f13\u5b58", description: "PM / Yixi \u516c\u5171\u8d44\u6e90\u7f13\u5b58\u7b56\u7565", groups: ["client_request_cache"],
+  },
   systemSync: {
     title: "数据同步",
     description: "管理账号数据同步、冲突保护及同步日志保留策略。",

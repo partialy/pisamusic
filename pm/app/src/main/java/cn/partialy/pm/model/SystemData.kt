@@ -26,6 +26,61 @@ data class BootstrapConfigData(
     val userPermissions: BootstrapUserPermissions? = null,
     val playbackQuality: BootstrapPlaybackQuality? = null,
     val playbackSourceFallback: BootstrapPlaybackSourceFallback? = null,
+    val loggingPolicy: BootstrapLoggingPolicyDto? = null,
+    val clientRequestCache: ClientRequestCachePolicy? = null,
+)
+
+data class ClientRequestCachePolicy(
+    val enabled: Boolean = true,
+    val pmEnabled: Boolean = true,
+    val dailyEnabled: Boolean = true,
+    val staleOnError: Boolean = true,
+    val epoch: Int = 1,
+    val pmDiskMb: Int = 50,
+    val ttlSec: Map<String, Long>? = null,
+    val sourceTtlSec: Map<String, Long>? = null,
+)
+
+data class BootstrapLoggingPolicyDto(
+    val schemaVersion: Int? = null,
+    val revision: Long? = null,
+    val issuedAt: Long? = null,
+    val expiresAt: Long? = null,
+    val enabled: Boolean? = null,
+    val manualUploadEnabled: Boolean? = null,
+    val autoUploadEnabled: Boolean? = null,
+    val localStorage: BootstrapLoggingLocalStorageDto? = null,
+    val upload: BootstrapLoggingUploadDto? = null,
+    val modules: Map<String, BootstrapLoggingModuleDto>? = null,
+)
+
+data class BootstrapLoggingLocalStorageDto(
+    val softLimitMiB: Int? = null,
+    val errorRetentionDays: Int? = null,
+)
+
+data class BootstrapLoggingUploadDto(
+    val mode: String? = null,
+    val intervalMinutes: Int? = null,
+    val network: String? = null,
+    val requireBatteryNotLow: Boolean? = null,
+    val batchMaxEvents: Int? = null,
+    val batchMaxBytes: Int? = null,
+    val dailyMaxEvents: Int? = null,
+    val dailyMaxBytes: Int? = null,
+)
+
+data class BootstrapLoggingModuleDto(
+    val enabled: Boolean? = null,
+    val captureMinLevel: String? = null,
+    val manualUploadEnabled: Boolean? = null,
+    val autoUploadEnabled: Boolean? = null,
+    val autoUploadMinLevel: String? = null,
+    val trigger: String? = null,
+    val localRetentionDays: Int? = null,
+    val sampleRate: Double? = null,
+    val includeRelatedContext: Boolean? = null,
+    val detail: String? = null,
 )
 
 data class BootstrapPlaybackSourceFallback(
@@ -177,6 +232,9 @@ data class AboutInfo(
     val description: String,
     val team: String,
     val copyright: String,
+    val contact: cn.partialy.pm.announcement.AnnouncementContent? = null,
+    val agreement: AgreementInfo? = null,
+    val privacy: AgreementInfo? = null,
 )
 
 data class AnnouncementResponse(

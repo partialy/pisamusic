@@ -59,6 +59,7 @@ class MainStartupCoordinator(
     private val feedbackReplyCoordinator: FeedbackReplyCoordinator,
     private val isLocalMode: () -> Boolean,
     private val showUnreadAnnouncements: suspend (List<AnnouncementItem>?) -> Unit,
+    private val onStartupReady: () -> Unit = {},
 ) {
     private var startupTriggered = false
     private var startupJob: Job? = null
@@ -85,8 +86,8 @@ class MainStartupCoordinator(
         },
     )
 
-    fun startIfNeeded(savedInstanceState: Bundle?, skipStartupNotices: Boolean) {
-        if (savedInstanceState != null || startupTriggered) return
+    fun startIfNeeded(savedInstanceState: Bundle?, skipStartupNotices: Boolean, needsStartupReady: Boolean = false) {
+        if ((savedInstanceState != null && !needsStartupReady) || startupTriggered) return
         startupTriggered = true
 
         val snapshot = if (!isLocalMode()) startupSnapshotStore.consume() else null.also {
@@ -100,7 +101,7 @@ class MainStartupCoordinator(
         startupJob = activity.lifecycleScope.launch {
             if (snapshot != null) {
                 applyAccountPayload(snapshot.account)
-                presentStartupSnapshot(snapshot, skipStartupNotices)
+                presentStartupSnapshot(snapshot, skipStartupNotices, onReady = onStartupReady)
                 return@launch
             }
             if (!isLocalMode() && !configManager.hasFreshBootstrapInProcess()) {
@@ -132,7 +133,7 @@ class MainStartupCoordinator(
                         restoredSnapshot.device.messageToken,
                     )
                     applyAccountPayload(restoredSnapshot.account)
-                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices)
+                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices, onReady = onStartupReady)
                     return@launch
                 }
             }
@@ -140,10 +141,14 @@ class MainStartupCoordinator(
                 refreshAccountSessionIfNeeded()
             }
             if (!checkAgreementOnStartup()) return@launch
-            if (isLocalMode()) return@launch
+            if (isLocalMode()) {
+                onStartupReady()
+                return@launch
+            }
 
             if (!reportDeviceAndCheckIntercept()) return@launch
             if (!checkAndShowUpdateIfNeeded()) return@launch
+            if (!activity.isFinishing && !activity.isDestroyed) onStartupReady()
 
             if (!skipStartupNotices && !activity.isFinishing && !activity.isDestroyed) {
                 directMessageCoordinator.checkAndShow(activity, DirectMessageCheckSource.STARTUP)
@@ -201,6 +206,7 @@ class MainStartupCoordinator(
     private suspend fun presentStartupSnapshot(
         snapshot: AndroidStartupData,
         skipStartupNotices: Boolean,
+        onReady: () -> Unit = {},
         canShowDirectMessages: () -> Boolean = { true },
     ) {
         // 未读回复只按当前登录账号下发，未登录时同步清空红点；
@@ -225,6 +231,7 @@ class MainStartupCoordinator(
 
         if (!checkSnapshotAgreement(snapshot)) return
         if (!presentUpdateIfNewer(snapshot.update)) return
+        if (!activity.isFinishing && !activity.isDestroyed) onReady()
         if (!skipStartupNotices && !activity.isFinishing && !activity.isDestroyed) {
             // 弹窗顺序：专属消息 > 反馈回复 > 公告
             if (canShowDirectMessages()) {

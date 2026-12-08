@@ -37,7 +37,11 @@ import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.LyricSettingsSheet
+import cn.partialy.pm.ui.player.PlaybackTuningSheet
 import cn.partialy.pm.ui.player.PlayerActionGrid
+import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
+import cn.partialy.pm.ui.player.theme.widget.PlayerButtonThemeBinder
+import cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import cn.partialy.pm.utils.SettingsPrefs
@@ -66,16 +70,25 @@ internal class PlayerControlsController(
     private val hasLocalManualMatch: (SongInfo) -> Boolean,
     private val onOpenLocalLyricMatch: (SongInfo) -> Unit,
     private val onRemoveLocalLyricMatch: (SongInfo) -> Unit,
+    private val onButtonTap: (slot: String, centerX: Float, centerY: Float) -> Unit = { _, _, _ -> },
 ) {
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
+    private lateinit var buttonThemeBinder: PlayerButtonThemeBinder
     private val progressController = PlayerProgressController(
         binding, musicController.playbackClockSnapshot, listenTogetherManager::requestSeek,
     )
     private var playerActionsDialog: BottomSheetDialog? = null
+    private var playbackTuningDialog: BottomSheetDialog? = null
 
     @OptIn(UnstableApi::class)
     fun setup() {
         playbackButtonStateRenderer = PlaybackButtonStateRenderer(binding.playPauseButton)
+        buttonThemeBinder = PlayerButtonThemeBinder(
+            context = activity,
+            binding = binding,
+            playbackButtonStateRenderer = playbackButtonStateRenderer,
+            onButtonTap = onButtonTap,
+        )
 
         binding.collapseButton.setOnClickListener { onClosePlayer() }
 
@@ -91,6 +104,10 @@ internal class PlayerControlsController(
 
         binding.playPauseButton.setOnClickListener {
             listenTogetherManager.requestTogglePlayPause()
+        }
+        binding.playPauseButton.setOnLongClickListener {
+            openPlaybackTuning()
+            true
         }
 
         binding.previousButton.setOnClickListener {
@@ -136,6 +153,25 @@ internal class PlayerControlsController(
         updatePlayModeIcon()
 
         activity.lifecycleScope.launch {
+            musicController.playbackTuningState.collect { state ->
+                val adjustment = state.activeAdjustment()
+                val label = adjustment?.let { (speed, pitch) ->
+                    val speedText = if (speed == 10) null else activity.getString(R.string.playback_tuning_label_speed, speed / 10, speed % 10)
+                    val pitchText = when {
+                        pitch > 0 -> activity.getString(R.string.playback_tuning_label_raise, pitch)
+                        pitch < 0 -> activity.getString(R.string.playback_tuning_label_lower, -pitch)
+                        else -> null
+                    }
+                    when {
+                        speedText != null && pitchText != null -> activity.getString(R.string.playback_tuning_label_combined, speedText, pitchText)
+                        else -> speedText ?: pitchText
+                    }
+                }
+                binding.playbackTuningLabel.text = label.orEmpty()
+                binding.playbackTuningLabel.visibility = if (label == null) View.INVISIBLE else View.VISIBLE
+            }
+        }
+        activity.lifecycleScope.launch {
             audioEffectsManager.state.collect { state ->
                 updateAudioEffectsButtonColor(state.enabled)
             }
@@ -145,7 +181,23 @@ internal class PlayerControlsController(
                 musicController.currentSong.value?.let { syncLoveButton(it) }
             }
         }
+        activity.lifecycleScope.launch {
+            listenTogetherManager.state.collect { state ->
+                if (::buttonThemeBinder.isInitialized) {
+                    buttonThemeBinder.updateListenTogetherState(state.room != null)
+                }
+            }
+        }
     }
+
+    fun applyThemePlan(plan: ResolvedThemePlan) {
+        if (::buttonThemeBinder.isInitialized) {
+            buttonThemeBinder.applyPlan(plan)
+        }
+    }
+
+    fun frozenButtons(): List<ThemePlayerButton> =
+        if (::buttonThemeBinder.isInitialized) buttonThemeBinder.frozenButtons() else emptyList()
 
     fun renderPlaybackState(playbackState: Int, isPlaying: Boolean) {
         if (::playbackButtonStateRenderer.isInitialized) {
@@ -155,7 +207,17 @@ internal class PlayerControlsController(
 
     fun setProgressActive(active: Boolean) = progressController.setActive(active)
 
-    fun renderProgress() = progressController.render()
+    fun setProgressExternalFrameDriving(enabled: Boolean) =
+        progressController.setExternalFrameDriving(enabled)
+
+    fun setProgressVisualObserver(observer: ProgressVisualObserver?) {
+        progressController.visualObserver = observer
+    }
+
+    fun currentProgressVisualState(): ProgressVisualState = progressController.latestVisualState
+
+    fun renderProgress(allowInternalSchedule: Boolean = true) =
+        progressController.render(allowInternalSchedule = allowInternalSchedule)
 
     fun onSongChanged(song: SongInfo?) {
         binding.loveButton.visibility =
@@ -174,45 +236,73 @@ internal class PlayerControlsController(
     fun dismissDialogs() {
         playerActionsDialog?.dismiss()
         playerActionsDialog = null
+        playbackTuningDialog?.dismiss()
+        playbackTuningDialog = null
+    }
+
+    private fun openPlaybackTuning() {
+        if (activity.isFinishing || activity.isDestroyed || playbackTuningDialog?.isShowing == true) return
+        playbackTuningDialog = PlaybackTuningSheet.show(activity, musicController) {
+            playbackTuningDialog = null
+        }
     }
 
     fun release() {
         progressController.release()
         dismissDialogs()
+        if (::buttonThemeBinder.isInitialized) {
+            buttonThemeBinder.release()
+        }
         if (::playbackButtonStateRenderer.isInitialized) {
             playbackButtonStateRenderer.release()
         }
     }
 
     private fun updateAudioEffectsButtonColor(enabled: Boolean) {
-        binding.audioEffectsButton.imageTintList = ColorStateList.valueOf(
-            if (enabled) LyricDisplayPrefs.readStyle(activity).currentColorArgb else Color.WHITE,
-        )
+        if (::buttonThemeBinder.isInitialized) {
+            buttonThemeBinder.updateAudioEffectsState(enabled)
+        } else {
+            binding.audioEffectsButton.imageTintList = ColorStateList.valueOf(
+                if (enabled) LyricDisplayPrefs.readStyle(activity).currentColorArgb else Color.WHITE,
+            )
+        }
     }
 
     private fun updatePlayModeIcon() {
         val mode = musicController.getPlayMode()
-        val icon = when (mode) {
-            SettingsPrefs.PlayMode.Order -> R.drawable.ic_repeat_24
-            SettingsPrefs.PlayMode.Shuffle -> R.drawable.ic_shuffle_24
-            SettingsPrefs.PlayMode.Single -> R.drawable.ic_repeat_one_24
+        if (::buttonThemeBinder.isInitialized) {
+            buttonThemeBinder.updatePlayMode(mode)
+        } else {
+            val icon = when (mode) {
+                SettingsPrefs.PlayMode.Order -> R.drawable.ic_repeat_24
+                SettingsPrefs.PlayMode.Shuffle -> R.drawable.ic_shuffle_24
+                SettingsPrefs.PlayMode.Single -> R.drawable.ic_repeat_one_24
+            }
+            binding.repeatButton.setImageResource(icon)
         }
-        binding.repeatButton.setImageResource(icon)
         binding.repeatButton.alpha = 1.0f
     }
 
     private fun syncLoveButton(song: SongInfo) {
         val liked = loveManager.isSongInLoveList(song)
-        binding.loveButton.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
-        binding.loveButton.setColorFilter(
-            ContextCompat.getColor(activity, if (liked) R.color.red else android.R.color.white),
-        )
+        if (::buttonThemeBinder.isInitialized) {
+            buttonThemeBinder.updateLoveState(liked)
+        } else {
+            binding.loveButton.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
+            binding.loveButton.setColorFilter(
+                ContextCompat.getColor(activity, if (liked) R.color.red else android.R.color.white),
+            )
+        }
     }
 
     private fun openLyricSettings() {
         LyricSettingsSheet.show(activity) {
             onLyricSettingsChanged()
-            updateAudioEffectsButtonColor(audioEffectsManager.state.value.enabled)
+            if (::buttonThemeBinder.isInitialized) {
+                buttonThemeBinder.refreshSemanticTints()
+            } else {
+                updateAudioEffectsButtonColor(audioEffectsManager.state.value.enabled)
+            }
         }
     }
 
@@ -328,7 +418,7 @@ internal class PlayerControlsController(
                 R.drawable.ic_play_speed_24,
                 R.string.player_pitch_placeholder,
             ) {
-                PmMessage.info(activity, R.string.player_pitch_unavailable)
+                openPlaybackTuning()
             },
             PlayerActionGrid.Item(
                 R.drawable.ic_equalizer_24,

@@ -236,7 +236,7 @@ export default function MusicQualityCatalogTable({ defaults, overrides, qqPreset
                     className="flex items-center justify-between rounded-md px-3 py-2"
                     style={{
                       border: "1px solid var(--pisa-page-line)",
-                      background: "var(--pisa-page-bg, #fff)",
+                      background: "var(--pisa-page-surface)",
                     }}
                   >
                     <Space size={6} wrap>

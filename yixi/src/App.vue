@@ -341,7 +341,10 @@ function setupShareInviteListener() {
   }) ?? null;
 }
 
+let stopRequestCacheNotice: (() => void) | undefined;
 function setUpWindow() {
+  stopRequestCacheNotice?.();
+  stopRequestCacheNotice = electronAPI.onRequestCacheStale?.(() => message.warning("网络暂时不可用，已显示历史缓存"));
   window.$message = message;
   window.$notification = notification;
   window.$modal = modal;
@@ -439,6 +442,7 @@ void bootstrapApp();
 
 // 离开页面保存数据
 onBeforeUnmount(() => {
+  stopRequestCacheNotice?.();
   disposeStartupWindowRevealWatch();
   disposeDesktopLyricBridge?.();
   disposeLyricPlaybackBridge?.();

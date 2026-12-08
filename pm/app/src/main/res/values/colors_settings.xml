@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="settings_home_icon_playback">#2196F3</color>
+    <color name="settings_home_icon_lyrics">#8B5CF6</color>
+    <color name="settings_home_icon_download">#14A68B</color>
+    <color name="settings_home_icon_theme">#E69A24</color>
+    <color name="settings_home_icon_appearance">#D9579A</color>
+    <color name="settings_home_icon_data">#5275D9</color>
+    <color name="settings_home_icon_more">#84909E</color>
+    <color name="settings_home_icon_debug">#8261CE</color>
+    <color name="settings_home_icon_feedback">#0B9EAC</color>
+    <color name="settings_home_icon_announcement">#E47C35</color>
+    <color name="settings_home_icon_update">#3DA65A</color>
+    <color name="settings_home_icon_about">#6487AB</color>
+    <color name="settings_home_icon_share">#448CE0</color>
+    <color name="settings_home_icon_audio">#9565D9</color>
+    <color name="settings_home_icon_player">#6879DA</color>
+    <color name="settings_home_icon_storage">#D1A043</color>
+    <color name="settings_home_icon_diagnostics">#DE7D68</color>
+
+    <!-- 二级设置焕新版（方案 A 无框直铺 · 五大语义柔雾图标与控件 Token · 浅色） -->
+    <color name="settings_tone_sky_bg">#1A0EA5E9</color>
+    <color name="settings_tone_sky_fg">#0369A1</color>
+    <color name="settings_tone_rose_bg">#17E11D48</color>
+    <color name="settings_tone_rose_fg">#E11D48</color>
+    <color name="settings_tone_violet_bg">#1A8B5CF6</color>
+    <color name="settings_tone_violet_fg">#6D28D9</color>
+    <color name="settings_tone_emerald_bg">#1A10B981</color>
+    <color name="settings_tone_emerald_fg">#047857</color>
+    <color name="settings_tone_amber_bg">#1CF59E0B</color>
+    <color name="settings_tone_amber_fg">#B45309</color>
+    <color name="settings_tone_neutral_bg">#F2F4F8</color>
+    <color name="settings_tone_neutral_fg">#646C7A</color>
+
+    <color name="settings_refreshed_stepper_track_bg">#F2F4F8</color>
+    <color name="settings_refreshed_stepper_track_stroke">#0F0F172A</color>
+    <color name="settings_refreshed_stepper_btn_bg">#FFFFFF</color>
+    <color name="settings_refreshed_path_chip_bg">#F2F4F8</color>
+    <color name="settings_refreshed_badge_surface">#F2FFFFFF</color>
+    <color name="settings_refreshed_swatch_stroke">#FFFFFFFF</color>
+    <color name="settings_refreshed_lyric_stage_start">#162238</color>
+    <color name="settings_refreshed_lyric_stage_center">#1D263B</color>
+    <color name="settings_refreshed_lyric_stage_end">#241E3A</color>
+    <color name="settings_refreshed_lyric_stage_stroke">#1AFFFFFF</color>
+    <color name="settings_refreshed_live_dot">#10B981</color>
+
+    <!-- 颜色预览代表色 -->
+    <color name="settings_splash_swatch_sky">#0077FF</color>
+    <color name="settings_splash_swatch_violet">#7C3AED</color>
+    <color name="settings_splash_swatch_emerald">#059669</color>
+    <color name="settings_splash_swatch_rose">#F43F5E</color>
+
+    <!-- 存储与缓存环形容量图四/五色与轻量胶囊按钮 Token（浅色） -->
+    <color name="settings_storage_ring_track">#140F172A</color>
+    <color name="settings_storage_seg_song">#0077FF</color>
+    <color name="settings_storage_seg_download">#10B981</color>
+    <color name="settings_storage_seg_request">#F59E0B</color>
+    <color name="settings_storage_seg_lyric">#8B5CF6</color>
+    <color name="settings_storage_seg_local_media">#F43F5E</color>
+    <color name="settings_pill_brand_text">#FFFFFF</color>
+
+    <!-- DSP V2 频响曲线 / 10 段推子 / 空间舞台 Token（浅色） -->
+    <color name="settings_dsp_grid">#110F172A</color>
+    <color name="settings_dsp_zero_line">#290F172A</color>
+    <color name="settings_dsp_label">#D1646C7A</color>
+    <color name="settings_dsp_curve_main">#0077FF</color>
+    <color name="settings_dsp_curve_bypass">#80646C7A</color>
+    <color name="settings_dsp_curve_area_top">#3D0077FF</color>
+    <color name="settings_dsp_curve_area_mid">#0A0077FF</color>
+    <color name="settings_dsp_curve_area_bottom">#298B5CF6</color>
+    <color name="settings_dsp_curve_single">#B87C3AED</color>
+    <color name="settings_dsp_node_fill">#FFFFFF</color>
+    <color name="settings_dsp_node_disabled_fill">#D5DCE8</color>
+    <color name="settings_dsp_node_disabled_stroke">#380F172A</color>
+    <color name="settings_dsp_node_halo">#290077FF</color>
+    <color name="settings_dsp_node_text_selected">#FFFFFF</color>
+    <color name="settings_dsp_fader_rail">#E4E8F0</color>
+    <color name="settings_dsp_fader_grad_start">#38BDF8</color>
+    <color name="settings_dsp_fader_grad_end">#0077FF</color>
+    <color name="settings_dsp_fader_thumb_fill">#FFFFFF</color>
+    <color name="settings_dsp_spatial_fill_inner">#380077FF</color>
+    <color name="settings_dsp_spatial_fill_outer">#088B5CF6</color>
+    <color name="settings_dsp_spatial_stroke">#6B0077FF</color>
+    <color name="settings_dsp_spatial_crossfeed">#7C3AED</color>
+    <color name="settings_dsp_spatial_anchor">#7C3AED</color>
+    <color name="settings_dsp_spatial_listener">#14171F</color>
+</resources>

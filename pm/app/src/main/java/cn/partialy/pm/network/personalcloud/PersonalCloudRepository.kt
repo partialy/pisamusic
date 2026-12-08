@@ -9,6 +9,7 @@ import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.MusicSessionSnapshot
 import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
+import cn.partialy.pm.network.kg.DfidHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,8 +37,9 @@ class PersonalCloudRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cookieManager: MusicCookieManager,
     private val configManager: ConfigManager,
+    dfidHolder: DfidHolder,
 ) {
-    private val kgHttp = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager)
+    private val kgHttp = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager, dfidHolder)
     private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
 
     fun isLoggedIn(platform: PersonalCloudPlatform): Boolean {

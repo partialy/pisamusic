@@ -70,6 +70,7 @@ export function getSongCoverUrl(song: SongCoverInput, size = 240, fallback = "")
   if (song.source === "kg") return getKgImageUrl(cover, size, fallback);
   if (song.source === "wy") return getWyCoverSizeUrl(getWyCoverUrl({ ...song, cover }).cover, size, fallback);
   if (song.source === "kw") return getKwCoverSizeUrl(cover, size, fallback);
+  if (song.source === "qq") return getQqCoverSizeUrl(cover, size, fallback);
   return cover || fallback;
 }
 
@@ -77,13 +78,27 @@ export function getKwCoverSizeUrl(url?: string, size = 240, fallback = "") {
   if (!url) return fallback;
   const normalized = url.startsWith("//") ? `https:${url}` : url;
   const pixels = normalizeCoverSize(size);
-  return normalized.replace(/(\/wmvpic\/)\d+(\/)/i, `$1${pixels}$2`);
+  return normalized.replace(/(\/(?:wmvpic|star\/albumcover)\/)\d+(\/)/i, `$1${pixels}$2`);
 }
+
+export function getQqCoverSizeUrl(url?: string, size = 240, fallback = "") {
+  if (!url) return fallback;
+  const normalized = url.startsWith("//") ? `https:${url}` : url;
+  const pixels = size <= 150 ? 150 : size <= 300 ? 300 : size <= 500 ? 500 : 800;
+  return normalized.replace(
+    /(\/music\/photo_new\/T002R)\d+x\d+(M000[A-Za-z0-9]+\.(?:jpg|png|webp))/i,
+    `$1${pixels}x${pixels}$2`,
+  );
+}
+
 export function getSongCoverCandidates(song: SongCoverInput, size = 1024): string[] {
-  const candidates = COVER_SIZES.filter(value => value <= normalizeCoverSize(size))
-    .map(value => getSongCoverUrl(song, value));
+  const sizes = song.source === "qq"
+    ? ([800, 500, 300] as const).filter(value => value <= Math.max(size, 300))
+    : COVER_SIZES.filter(value => value <= normalizeCoverSize(size));
+  const candidates = sizes.map(value => getSongCoverUrl(song, value));
   const original = song.source === "wy" ? getWyCoverUrl(song).cover : song.cover;
-  if (original && !original.includes("{size}")) candidates.push(original);
+  const normalizedOriginal = original?.startsWith("//") ? `https:${original}` : original;
+  if (normalizedOriginal && !normalizedOriginal.includes("{size}")) candidates.push(normalizedOriginal);
   return [...new Set(candidates.filter(Boolean))];
 }
 

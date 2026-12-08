@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -73,6 +74,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
     private lateinit var storageType: CollectedPlaylistType
     /** 后台全量加载协程 */
     private var allTracksLoadJob: Job? = null
+    private var initialLoadJob: Job? = null
 
     private lateinit var headerController: PlaylistDetailHeaderController
     private lateinit var contentAdapter: PlaylistDetailContentAdapter
@@ -127,7 +129,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             )
         }
 
-        lifecycleScope.launch { loadPlaylistInitial(pagingPlaylistId) }
+        initialLoadJob = lifecycleScope.launch { loadPlaylistInitial(pagingPlaylistId) }
     }
 
     /** 解析 Intent 参数，无效时关闭页面并返回 false */
@@ -171,6 +173,13 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 deleteTarget = deleteTarget,
                 manager = playlistCollectionManager,
                 onDeleted = { finish() },
+                onRefresh = {
+                    if (initialLoadJob?.isActive != true) {
+                        allTracksLoadJob?.cancel()
+                        contentAdapter.setLoadingRemaining(false)
+                        initialLoadJob = lifecycleScope.launch { loadPlaylistInitial(pagingPlaylistId, true) }
+                    }
+                },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildWyCollectedPlaylistForStorage().toCanonicalPlaylist(),
                         contentAdapter.currentSongs)
@@ -206,7 +215,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         val playAll: () -> Unit = {
             val list = contentAdapter.currentSongs
             if (list.isNotEmpty()) {
-                musicController.setPlayListLazy(list, startIndex = 0, sourceId = pagingPlaylistId)
+                musicController.setPlayListLazy(list, startIndex = 0, sourceId = pagingPlaylistId, origin = QueueOriginMetadata(pagingPlaylistId, headerController.state.title, (headerController.state.artwork as? PlaylistHeaderArtwork.Remote)?.url))
                 enrichCurrentPlaylistQueueIfActive()
             }
         }
@@ -324,7 +333,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         val songs = contentAdapter.currentSongs
         val idx = songs.indexOfFirst { it.id == song.id && it.type == song.type }
         if (idx < 0) return
-        musicController.setPlayListLazy(songs, startIndex = idx, sourceId = pagingPlaylistId)
+        musicController.setPlayListLazy(songs, startIndex = idx, sourceId = pagingPlaylistId, origin = QueueOriginMetadata(pagingPlaylistId, headerController.state.title, (headerController.state.artwork as? PlaylistHeaderArtwork.Remote)?.url))
         enrichCurrentPlaylistQueueIfActive()
     }
 
@@ -338,12 +347,13 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         if (missing.isNotEmpty()) musicController.appendSongsLazy(missing)
     }
 
-    private suspend fun loadPlaylistInitial(playlistId: String) {
+    private suspend fun loadPlaylistInitial(playlistId: String, forceRefresh: Boolean = false) {
         val firstResult = withContext(Dispatchers.IO) {
             wyCookieRepository.getPlaylistTrackAll(
                 id = playlistId,
                 limit = FIRST_PAGE_SIZE,
                 offset = 0,
+                forceRefresh = forceRefresh,
             )
         }
         val first = firstResult.getOrNull()
@@ -374,7 +384,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 apiPageSize = FIRST_PAGE_SIZE,
             )
             if (raw.size >= FIRST_PAGE_SIZE) {
-                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id })
+                loadAllRemainingTracks(playlistId, raw.size, apiTotal, raw.map { it.id }, forceRefresh)
             } else {
                 contentAdapter.finishPagination()
                 playlistTrackTotalHint = mapped.size
@@ -384,7 +394,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     /** 分批流式加载歌单全部剩余歌曲（offset-based） */
-    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<Long?>) {
+    private fun loadAllRemainingTracks(playlistId: String, loadedCount: Int, totalCount: Int, firstIds: List<Long?>, forceRefresh: Boolean = false) {
         allTracksLoadJob?.cancel()
         contentAdapter.setLoadingRemaining(true)
         allTracksLoadJob = lifecycleScope.launch {
@@ -396,7 +406,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 val seen = hashSetOf<List<Long?>>(firstIds)
                 while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        wyCookieRepository.getPlaylistTrackAll(id = playlistId, limit = pageSize, offset = offset).getOrNull()
+                        wyCookieRepository.getPlaylistTrackAll(id = playlistId, limit = pageSize, offset = offset, forceRefresh = forceRefresh).getOrNull()
                     }
                     if (data == null || (data.code != null && data.code != 200)) { failed = true; break }
                     val raw = data.songs

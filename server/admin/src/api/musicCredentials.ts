@@ -116,3 +116,24 @@ export const retryPoolReward = (id: string, day: string) =>
   request<unknown>("/reward-logs/"+encodeURIComponent(id)+"/"+encodeURIComponent(day)+"/retry",{method:"POST"});
 export const recheckPoolCredential = (id: string, resume = false) =>
   request<{status:string;reason?:string}>("/"+encodeURIComponent(id)+"/validate",{method:"POST",body:JSON.stringify({resume})});
+
+export type LoginSource = "kg" | "wy" | "qq";
+export type SourceLogin = { sessionId:string; source:LoginSource; method:"qr"|"sms"; state:string; expiresAt:number; qrImage?:string; accountHint?:string; savedId?:string };
+export const getSourceLoginCapabilities = () => request<Array<{source:LoginSource;qr:boolean;sms:boolean}>>("/login/capabilities");
+const loginPath=(id:string)=>"/login/sessions/"+encodeURIComponent(id);
+export const startSourceLogin=(source:LoginSource,method:"qr"|"sms")=>request<SourceLogin>("/login/sessions",{method:"POST",body:JSON.stringify({source,method})});
+export const pollSourceLogin=(id:string,signal?:AbortSignal)=>request<SourceLogin>(loginPath(id),{signal,cache:"no-store"});
+export const sendSourceLoginSms=(id:string,phone:string)=>request<SourceLogin>(loginPath(id)+"/sms/send",{method:"POST",body:JSON.stringify({phone})});
+export const verifySourceLoginSms=(id:string,code:string)=>request<SourceLogin>(loginPath(id)+"/sms/verify",{method:"POST",body:JSON.stringify({code})});
+export const commitSourceLogin=(id:string,name:string,priority:number)=>request<{id:string}>(loginPath(id)+"/commit",{method:"POST",body:JSON.stringify({name,priority})});
+export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPath(id),{method:"DELETE"});
+
+export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
+export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
+export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
+
+export type RewardBatchMode = "today" | "yesterday" | "history";
+export type RewardBatchRow = PoolRecord & { alreadySettled: boolean };
+export type RewardBatch = { list: RewardBatchRow[]; hasMore: boolean; token: string; date: string | null; totalAmount: number; rewardsEnabled: boolean };
+export const previewPoolRewards = (mode: RewardBatchMode) => request<RewardBatch>("/reward-logs/preview", {method:"POST",body:JSON.stringify({mode})});
+export const grantHistoricalPoolRewards = (token: string) => request<RewardBatch>("/reward-logs/backfill", {method:"POST",body:JSON.stringify({mode:"history",token})});

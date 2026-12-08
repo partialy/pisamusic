@@ -5,7 +5,6 @@
     <string name="playlist_edit_description">歌单描述</string>
     <string name="playlist_edit_cover">更换封面</string>
     <string name="playlist_edit_gallery">从相册选择</string>
-    <string name="playlist_edit_templates">选择内置封面</string>
     <string name="playlist_edit_default">恢复默认封面</string>
     <string name="playlist_edit_save">保存</string>
     <string name="playlist_edit_saving">保存中</string>

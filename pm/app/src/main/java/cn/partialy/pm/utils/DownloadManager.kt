@@ -57,7 +57,7 @@ class DownloadManager private constructor(private val context: Context) {
         resumeInfo: JDownloadManager.ResumeInfo? = null,
     ) {
         if (resumeInfo != null) JDownloadManager.setResumeInfo(taskId, resumeInfo)
-        val embedMetadata = songInfo.type != SongType.KW
+        val embedMetadata = songInfo.type != SongType.LOCAL
         val coverCandidates = if (embedMetadata && SettingsPrefs.isWriteCoverEnabled(context)) {
             DownloadCoverFetcher.candidates(songInfo)
         } else {

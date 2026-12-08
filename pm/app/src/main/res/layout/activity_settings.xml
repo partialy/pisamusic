@@ -24,6 +24,7 @@
     </com.google.android.material.appbar.AppBarLayout>
 
     <androidx.core.widget.NestedScrollView
+        android:id="@+id/settingsScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:background="@color/settings_page_background"
@@ -35,187 +36,38 @@
             android:layout_marginHorizontal="@dimen/pm_page_content_start"
             android:orientation="vertical"
             android:paddingTop="8dp"
+            android:focusableInTouchMode="true"
             android:paddingBottom="24dp">
 
-            <!-- 播放与歌词 -->
-            <com.google.android.material.card.MaterialCardView
+            <include
+                android:id="@+id/inlineSearch"
+                layout="@layout/include_pm_inline_search"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardBackgroundColor="@color/home_mini_player_bg"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/settings_card_inset_divider"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <include
-                        android:id="@+id/playbackSettings"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/lyricSettings"
-                        layout="@layout/item_settings_row" />
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginBottom="12dp" />
+            <LinearLayout android:id="@+id/settingsSearchResults" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone"/>
+            <LinearLayout android:id="@+id/settingsHomeGroups" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:id="@+id/settingsAccountRow" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:minHeight="78dp" android:gravity="center_vertical"
+                    android:paddingHorizontal="18dp" android:paddingVertical="15dp" android:orientation="horizontal"
+                    android:foreground="?attr/selectableItemBackground"
+                    android:clickable="true" android:focusable="true" android:layout_marginBottom="8dp">
+                    <ImageView android:id="@+id/settingsAccountAvatar" android:layout_width="48dp" android:layout_height="48dp"
+                        android:scaleType="centerCrop" android:contentDescription="@null"/>
+                    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                        android:orientation="vertical" android:layout_marginStart="13dp">
+                        <TextView android:id="@+id/settingsAccountName" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textSize="17sp" android:textStyle="bold" android:textColor="@color/comment_text_primary"/>
+                        <TextView android:id="@+id/settingsAccountSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:textSize="12sp" android:textColor="@color/colorOnBgSecond" android:layout_marginTop="4dp"/>
+                    </LinearLayout>
+                    <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_chevron_right_24"
+                        app:tint="@color/colorOnBgSecond" android:contentDescription="@null"/>
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 下载与外观 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardBackgroundColor="@color/home_mini_player_bg"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/settings_card_inset_divider"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <include
-                        android:id="@+id/downloadSettings"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/themeMode"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/appearanceSettings"
-                        layout="@layout/item_settings_row" />
-
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 数据与更多 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                app:cardBackgroundColor="@color/home_mini_player_bg"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/settings_card_inset_divider"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <include
-                        android:id="@+id/dataManagement"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/moreSettings"
-                        layout="@layout/item_settings_row" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- 调试、反馈与关于 -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                app:cardBackgroundColor="@color/home_mini_player_bg"
-                app:cardCornerRadius="12dp"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/settings_card_inset_divider"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <include
-                        android:id="@+id/devDebugEntry"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:id="@+id/devDebugDivider"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/feedbackEntry"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/announcementEntry"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/checkUpdateEntry"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/aboutEntry"
-                        layout="@layout/item_settings_row" />
-
-                    <View
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginStart="50dp"
-                        android:background="@color/settings_card_inset_divider" />
-
-                    <include
-                        android:id="@+id/appShareEntry"
-                        layout="@layout/item_settings_row" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
+<LinearLayout android:id="@+id/settingsDynamicGroups" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             <TextView
                 android:id="@+id/deviceIdLabelTextView"
                 android:layout_width="match_parent"
@@ -229,6 +81,7 @@
                 android:paddingHorizontal="12dp"
                 android:textColor="@color/home_mini_player_subtitle"
                 android:textSize="11sp" />
+        </LinearLayout>
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>

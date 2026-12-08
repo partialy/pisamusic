@@ -79,15 +79,16 @@ export async function getKgDailyRecommend<T = any>(platform?: string): Promise<T
   );
 }
 
-export async function getHomeRecommendations<T = any>(): Promise<T> {
-  return invokeMusicApi("getHomeRecommendations", {}, () =>
-    window.electronAPI.getHomeRecommendations<T>()
+export async function getHomeRecommendations<T = any>(forceRefresh = false): Promise<T> {
+  return invokeMusicApi("getHomeRecommendations", { forceRefresh }, () =>
+    window.electronAPI.getHomeRecommendations<T>(forceRefresh)
   );
 }
 
 export async function getPlaylistDetail<T = any>(payload: {
   source: "kg" | "wy";
   id: string;
+  forceRefresh?: boolean;
 }): Promise<T> {
   return invokeMusicApi("getPlaylistDetail", payload, () => window.electronAPI.getPlaylistDetail<T>(payload));
 }
@@ -95,6 +96,7 @@ export async function getPlaylistDetail<T = any>(payload: {
 export async function getPlaylistTracks<T = any>(payload: {
   source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
+  forceRefresh?: boolean;
   offset?: number;
   page?: number;
   pageSize?: number;

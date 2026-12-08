@@ -20,6 +20,7 @@ import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
+import cn.partialy.pm.ui.local.LocalCoverViewBinding
 
 /** 歌曲行中可按页面需要隐藏或禁用的操作。 */
 data class SongListItemOptions(
@@ -102,11 +103,16 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             PmLocalBadgeBinder.bindGrade(localGradeTag, options.localBadges?.grade)
             PmLocalBadgeBinder.bindLyric(localLyricTag, options.localBadges?.hasLyrics == true)
         }
-        coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
-            crossfade(true)
-            placeholder(R.drawable.default_music_cover)
-            error(R.drawable.default_music_cover)
-            fallback(R.drawable.default_music_cover)
+        LocalCoverViewBinding.clear(coverImageView)
+        if (song.type == SongType.LOCAL && !options.localPresentation) {
+            LocalCoverViewBinding.bind(coverImageView, song.id)
+        } else {
+            coverImageView.load(SongCoverUrl.getSongCoverData(song, SongCoverUrl.SIZE_SMALL)) {
+                crossfade(true)
+                placeholder(R.drawable.default_music_cover)
+                error(R.drawable.default_music_cover)
+                fallback(R.drawable.default_music_cover)
+            }
         }
 
         currentSongCoverMask.visibility = if (isCurrent) View.VISIBLE else View.GONE

@@ -27,6 +27,7 @@ export type AdminRouteKey =
   | "content"
   | "appShare"
   | "sidebarMenus"
+  | "playerThemes"
   | "businessPages"
   | "redemptionCodes"
   | "checkin"
@@ -51,14 +52,21 @@ export type AdminRouteKey =
   | "authConfig"
   | "websiteRateLimit"
   | "systemSync"
+  | "systemRequestCache"
   | "systemStorage"
-  | "databaseMigration";
+  | "databaseMigration"
+  | "clientLogOverview"
+  | "clientDiagnosticLogs"
+  | "clientFaultDiagnostics"
+  | "clientLogBatches"
+  | "clientLogConfig";
 
 export type AdminRouteGroupKey =
   | "account_group"
   | "content_group"
   | "operation_group"
   | "analytics_group"
+  | "client_logs_group"
   | "system_group";
 
 export type AdminSubGroupKey =
@@ -72,6 +80,7 @@ export type AdminSubGroupKey =
   | "analytics_traffic"
   | "analytics_download"
   | "analytics_feedback"
+  | "client_logs_manage"
   | "system_app"
   | "system_gateway";
 
@@ -91,6 +100,7 @@ export const GROUP_TITLE_MAP: Record<AdminRouteGroupKey, string> = {
   content_group: "内容与资源",
   operation_group: "运营与增长",
   analytics_group: "数据与监测",
+  client_logs_group: "客户端日志",
   system_group: "系统与安全",
 };
 
@@ -105,6 +115,7 @@ export const SUBGROUP_TITLE_MAP: Record<AdminSubGroupKey, string> = {
   analytics_traffic: "访问与推广",
   analytics_download: "下载与使用",
   analytics_feedback: "反馈与故障",
+  client_logs_manage: "日志与诊断",
   system_app: "应用基础",
   system_gateway: "安全配置",
 };
@@ -114,6 +125,7 @@ export const ADMIN_GROUP_KEYS: AdminRouteGroupKey[] = [
   "content_group",
   "operation_group",
   "analytics_group",
+  "client_logs_group",
   "system_group",
 ];
 
@@ -128,6 +140,7 @@ export const ADMIN_SUBGROUP_KEYS: AdminSubGroupKey[] = [
   "analytics_traffic",
   "analytics_download",
   "analytics_feedback",
+  "client_logs_manage",
   "system_app",
   "system_gateway",
 ];
@@ -334,6 +347,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupTitle: SUBGROUP_TITLE_MAP.operation_display,
     hideGlobalActions: true,
   },
+  { key: "playerThemes", path: "/player-themes", title: "播放器主题", groupKey: "operation_group", subGroupKey: "operation_display", groupTitle: GROUP_TITLE_MAP.operation_group, subGroupTitle: SUBGROUP_TITLE_MAP.operation_display, hideGlobalActions: true },
   {
     key: "businessPages",
     path: "/business-pages",
@@ -413,6 +427,57 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     subGroupKey: "analytics_feedback",
     groupTitle: GROUP_TITLE_MAP.analytics_group,
     subGroupTitle: SUBGROUP_TITLE_MAP.analytics_feedback,
+    hideGlobalActions: true,
+  },
+
+  {
+    key: "clientLogOverview",
+    path: "/client-logs/overview",
+    title: "日志概览",
+    groupKey: "client_logs_group",
+    subGroupKey: "client_logs_manage",
+    groupTitle: GROUP_TITLE_MAP.client_logs_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.client_logs_manage,
+    hideGlobalActions: true,
+  },
+  {
+    key: "clientDiagnosticLogs",
+    path: "/client-logs/diagnostics",
+    title: "诊断日志",
+    groupKey: "client_logs_group",
+    subGroupKey: "client_logs_manage",
+    groupTitle: GROUP_TITLE_MAP.client_logs_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.client_logs_manage,
+    hideGlobalActions: true,
+  },
+  {
+    key: "clientFaultDiagnostics",
+    path: "/client-logs/faults",
+    title: "故障诊断",
+    groupKey: "client_logs_group",
+    subGroupKey: "client_logs_manage",
+    groupTitle: GROUP_TITLE_MAP.client_logs_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.client_logs_manage,
+    hideGlobalActions: true,
+  },
+  {
+    key: "clientLogBatches",
+    path: "/client-logs/batches",
+    title: "上报记录",
+    groupKey: "client_logs_group",
+    subGroupKey: "client_logs_manage",
+    groupTitle: GROUP_TITLE_MAP.client_logs_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.client_logs_manage,
+    hideGlobalActions: true,
+  },
+  {
+    key: "clientLogConfig",
+    path: "/client-logs/config",
+    title: "日志配置",
+    groupKey: "client_logs_group",
+    subGroupKey: "client_logs_manage",
+    groupTitle: GROUP_TITLE_MAP.client_logs_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.client_logs_manage,
     hideGlobalActions: true,
   },
 

@@ -132,7 +132,7 @@ internal class LocalMusicTreeScanner(private val context: Context) {
                     artist = audio.artist.orEmpty(), duration = audio.durationMs,
                     size = child.size, mimeType = child.mime, displayName = child.name,
                     isExisting = false, album = audio.album, folder = parent, physicalKey = inode,
-                    filteredOut = filtered, audioGrade = gradeName, hasLyrics = hasLyrics,
+                    filteredOut = filtered, audioGrade = gradeName, hasLyrics = hasLyrics, sourceTag = audio.sourceTag,
                 ))
                 if (filtered) {
                     filteredShort++

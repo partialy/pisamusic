@@ -12,7 +12,9 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
@@ -50,6 +52,8 @@ import javax.inject.Inject
 class LocalMusicEditActivity : BaseActivity() {
 
     @Inject lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var mediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
+    @Inject lateinit var mediaMatchTasks: cn.partialy.pm.localmedia.LocalMediaMatchTaskStore
     @Inject lateinit var downloadTasks: cn.partialy.pm.download.task.DownloadTaskRepository
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var manualLyricMatches: LocalLyricMatchRepository
@@ -149,6 +153,15 @@ class LocalMusicEditActivity : BaseActivity() {
 
         renderListAndActions()
         loadRows()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                manualLyricMatches.versions.collect {
+                    val keys = manualLyricMatches.matchedKeys()
+                    matchedLyricKeys = keys
+                    if (hasLoadedRows) renderListAndActions()
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -166,20 +179,41 @@ class LocalMusicEditActivity : BaseActivity() {
     private fun showOperationsMenu() {
         if (busy || selectedIds.isEmpty()) return
         batchController.showOperationsMenu(
-            listOf(
-                PmAnchoredMenuItem(
+            buildList {
+                add(PmAnchoredMenuItem(
                     title = getString(R.string.pm_batch_action_add_playlist),
                     iconRes = R.drawable.ic_add_to_playlist_24,
                     onClick = { addSelectedToPlaylist() },
-                ),
-                PmAnchoredMenuItem(
+                ))
+                if (ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) add(PmAnchoredMenuItem(
+                    title = "批量词图",
+                    iconRes = R.drawable.ic_lyric_setting,
+                    onClick = { openSelectedMediaMatch() },
+                ))
+                add(PmAnchoredMenuItem(
                     title = getString(R.string.delete),
                     iconRes = R.drawable.ic_delete_24,
                     danger = true,
                     onClick = { confirmDelete() },
-                ),
-            ),
+                ))
+            },
         )
+    }
+
+    private fun openSelectedMediaMatch() {
+        if (!ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH || busy || selectedIds.isEmpty()) return
+        val ids = selectedIds.toSet()
+        lifecycleScope.launch {
+            try {
+                val tracks = withContext(Dispatchers.IO) { localSongStore.queryTracksByIds(ids).values.toList() }
+                cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet.open(
+                    this@LocalMusicEditActivity, mediaMatchScheduler, mediaMatchTasks, "selection", "已选歌曲", tracks)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PmMessage.warning(this@LocalMusicEditActivity, R.string.local_music_library_failed)
+            }
+        }
     }
 
     private fun addSelectedToPlaylist() {

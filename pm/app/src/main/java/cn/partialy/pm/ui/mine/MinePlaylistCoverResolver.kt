@@ -30,40 +30,13 @@ object MinePlaylistCoverResolver {
         return File(dir, playlistId)
     }
 
-    data class LocalCoverTemplate(
-        /** 存储到 [cn.partialy.pm.model.CollectedPlaylist.cover] 时为 `local_$suffix`。 */
-        val suffix: String,
-        val drawableRes: Int,
-    )
-
-    /** 新建歌单可选的固定封面，顺序与 UI 一排展示一致。 */
-    val localCoverTemplates: List<LocalCoverTemplate> = listOf(
-        LocalCoverTemplate("chill", R.drawable.playlist_cover_chill),
-        LocalCoverTemplate("focus", R.drawable.playlist_cover_focus),
-        LocalCoverTemplate("gaming", R.drawable.playlist_cover_gaming),
-        LocalCoverTemplate("jazz", R.drawable.playlist_cover_jazz),
-        LocalCoverTemplate("pop", R.drawable.playlist_cover_pop),
-        LocalCoverTemplate("workout", R.drawable.playlist_cover_workout),
-    )
-
     val fallbackCoverRes: Int = R.drawable.default_music_cover
 
-    private val localPrefix = "local_"
-
-    fun coverStorageValue(suffix: String): String = "$localPrefix${suffix.lowercase()}"
-
+    /** 历史内置封面标识仅保留读取兼容，统一显示默认封面。 */
     fun localTemplateRes(cover: String): Int? {
-        val raw = cover.trim()
-        if (isLocalFileCover(raw)) return null
-        val key = raw.lowercase().removePrefix("preset:")
-        if (!key.startsWith(localPrefix)) return null
-        return when (key.removePrefix(localPrefix)) {
-            "chill" -> R.drawable.playlist_cover_chill
-            "focus" -> R.drawable.playlist_cover_focus
-            "gaming" -> R.drawable.playlist_cover_gaming
-            "jazz" -> R.drawable.playlist_cover_jazz
-            "pop" -> R.drawable.playlist_cover_pop
-            "workout" -> R.drawable.playlist_cover_workout
+        val key = cover.trim().lowercase().removePrefix("preset:")
+        return when (key) {
+            "local_chill", "local_focus", "local_gaming", "local_jazz", "local_pop", "local_workout" -> defaultLocalCoverRes()
             else -> null
         }
     }

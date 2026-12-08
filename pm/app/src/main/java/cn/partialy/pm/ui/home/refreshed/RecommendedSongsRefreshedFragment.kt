@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.home.refreshed
 
+import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.animation.ValueAnimator
 import android.content.res.Configuration
 import android.graphics.Outline
@@ -129,6 +130,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
 
     override fun onResume() {
         super.onResume()
+        viewModel.startDayWatcher()
         bindDailyRecommendThemeIfNeeded(force = false)
         syncDateGlassAppearance()
         resumeDailyLottieIfAllowed()
@@ -139,6 +141,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
     }
 
     override fun onPause() {
+        viewModel.stopDayWatcher()
         pauseDailyLottie()
         super.onPause()
     }
@@ -506,7 +509,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
             PmMessage.warning(this@RecommendedSongsRefreshedFragment, R.string.playlist_empty_hint)
             return
         }
-        musicController.setPlayListLazy(songs)
+        musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("daily_recommend", "每日推荐"))
     }
 
     private fun createDailySongAdapter(): HomeDailySongGridAdapter {

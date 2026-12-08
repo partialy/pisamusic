@@ -1,20 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:paddingHorizontal="20dp"
     android:paddingTop="0dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="6dp">
 
     <!-- 标题占据顶部固定区域；一起听时仅隐藏内容，保留高度避免封面跳动。 -->
     <LinearLayout
         android:id="@+id/coverSongInfo"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
         <TextView
             android:id="@+id/songTitleTextView"
@@ -73,35 +77,63 @@
         </androidx.constraintlayout.widget.ConstraintLayout>
     </LinearLayout>
 
-    <cn.partialy.pm.ui.player.PlayerCoverStageLayout
-        android:id="@+id/coverStage"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clickable="true"
-        android:focusable="true"
-        android:contentDescription="@string/player_show_full_lyrics">
+    <FrameLayout
+        android:id="@+id/coverStageHost"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        app:layout_constrainedHeight="true"
+        app:layout_constraintBottom_toTopOf="@id/compactLyrics"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/coverSongInfo"
+        app:layout_constraintVertical_bias="0.38"
+        app:layout_constraintVertical_chainStyle="packed">
 
-        <cn.partialy.pm.ui.player.CompactDiscView
-            android:id="@+id/compactDisc"
+        <cn.partialy.pm.ui.player.PlayerCoverStageLayout
+            android:id="@+id/coverStage"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:importantForAccessibility="no" />
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:contentDescription="@string/player_theme_quick_title"
+            android:focusable="true">
 
-        <com.google.android.material.imageview.ShapeableImageView
-            android:id="@+id/coverImage"
+            <cn.partialy.pm.ui.player.CompactDiscView
+                android:id="@+id/compactDisc"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no" />
+
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/coverImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.PlayerCover" />
+        </cn.partialy.pm.ui.player.PlayerCoverStageLayout>
+
+        <cn.partialy.pm.ui.player.theme.cover.VinylRecordStageView
+            android:id="@+id/vinylCoverStage"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:scaleType="centerCrop"
-            android:contentDescription="@null"
-            app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.PlayerCover" />
-    </cn.partialy.pm.ui.player.PlayerCoverStageLayout>
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:contentDescription="@string/player_theme_quick_title"
+            android:focusable="true"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <cn.partialy.pm.ui.player.CompactLyricsView
         android:id="@+id/compactLyrics"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
         android:clickable="true"
+        android:contentDescription="@string/player_show_full_lyrics"
         android:focusable="true"
-        android:contentDescription="@string/player_show_full_lyrics" />
-</LinearLayout>
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/coverStageHost" />
+</androidx.constraintlayout.widget.ConstraintLayout>

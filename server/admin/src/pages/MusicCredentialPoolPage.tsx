@@ -14,6 +14,7 @@ import {
 } from "../api/musicCredentials";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import ValidationDetailDrawer from "../components/musicCredentials/ValidationDetailDrawer";
+import PoolRewardActions from "../components/musicCredentials/PoolRewardActions";
 import PoolTasksPanel from "../components/musicCredentials/PoolTasksPanel";
 
 const labels: Record<string, string> = {
@@ -281,6 +282,7 @@ export default function MusicCredentialPoolPage() {
                   <Input.Search placeholder="结算日期 YYYY-MM-DD" allowClear onSearch={(v) => { setDay(v); setPage(1); }} style={{ width: 190 }} />
                 )}
                 <Button onClick={reload}>刷新</Button>
+                {tab === "reward-logs" && <PoolRewardActions onGranted={reload} />}
               </Space>
               <Table
                 rowKey={(r) => r.id ?? (r.credential_id ? `${r.credential_id}-${r.day_key}` : r.user_id)}

@@ -1,3 +1,4 @@
+import { publicRequestCache } from "../requestCache/cacheManager";
 import {
   getCachedBootstrapSync,
   getStartupServiceState,
@@ -110,44 +111,47 @@ export async function searchMusicService(
     throw new Error("当前音源搜索未启用");
   }
 
-  if (source === "qq") {
-    const url = buildServiceUrl(baseUrl, "qq/search/search_by_type", {
-      keyword: trimmedKeyword, search_type: 0, page, num: limit, highlight: "false",
+  return publicRequestCache.load("songSearch", "music-service|" + source + "|" + baseUrl,
+    [trimmedKeyword, page, limit], (rows: CanonicalMusicServiceTrack[]) => rows.length > 0, async () => {
+    if (source === "qq") {
+      const url = buildServiceUrl(baseUrl, "qq/search/search_by_type", {
+        keyword: trimmedKeyword, search_type: 0, page, num: limit, highlight: "false",
+      });
+      const response = await requestSignedGateway<unknown>(url);
+      const rows = unwrapQqSearchData(response, "song");
+      const tracks = rows.flatMap(item => {
+        const track = mapQqSearchTrack(item);
+        return track ? [track] : [];
+      });
+      if (rows.length && !tracks.length) throw new Error("QQ 歌曲搜索数据格式无效");
+      return tracks;
+    }
+    const searchUrl = buildServiceUrl(baseUrl, "api/v1/lib/song/search", {
+      platform: source,
+      keyword: trimmedKeyword,
+      page,
+      limit,
     });
-    const response = await requestSignedGateway<unknown>(url);
-    const rows = unwrapQqSearchData(response, "song");
-    const tracks = rows.flatMap(item => {
-      const track = mapQqSearchTrack(item);
-      return track ? [track] : [];
-    });
-    if (rows.length && !tracks.length) throw new Error("QQ 歌曲搜索数据格式无效");
-    return tracks;
-  }
-  const searchUrl = buildServiceUrl(baseUrl, "api/v1/lib/song/search", {
-    platform: source,
-    keyword: trimmedKeyword,
-    page,
-    limit,
+    const response = await requestSignedGateway<MusicServiceResponse<MusicServiceSong[]>>(searchUrl);
+    const songs = unwrapMusicServiceData(response) ?? [];
+    const mapped: Array<{
+      track: CanonicalMusicServiceTrack;
+      fivesingFields?: Record<string, string>;
+    }> = [];
+
+    for (const item of songs) {
+      const row = toCanonicalTrack(source, item);
+      if (row) mapped.push(row);
+    }
+    if (songs.length > 0 && mapped.length === 0) {
+      throw new Error("music-service 歌曲数据格式无效");
+    }
+
+    if (source === "fivesing") {
+      await resolveFivesingCovers(baseUrl, mapped);
+    }
+    return mapped.map((entry) => entry.track);
   });
-  const response = await requestSignedGateway<MusicServiceResponse<MusicServiceSong[]>>(searchUrl);
-  const songs = unwrapMusicServiceData(response) ?? [];
-  const mapped: Array<{
-    track: CanonicalMusicServiceTrack;
-    fivesingFields?: Record<string, string>;
-  }> = [];
-
-  for (const item of songs) {
-    const row = toCanonicalTrack(source, item);
-    if (row) mapped.push(row);
-  }
-  if (songs.length > 0 && mapped.length === 0) {
-    throw new Error("music-service 歌曲数据格式无效");
-  }
-
-  if (source === "fivesing") {
-    await resolveFivesingCovers(baseUrl, mapped);
-  }
-  return mapped.map((entry) => entry.track);
 }
 
 export async function getMusicServiceUrl(
@@ -461,21 +465,26 @@ function mapPlaylistTracks(source: MusicServiceSource, rows: MusicServiceSong[])
 }
 
 export async function searchMusicServicePlaylists(source: MusicServiceSource, keyword: string, limit = 20) {
-  if (source === "qq") {
-    const baseUrl = resolveMusicServiceBaseUrl(source, "playlistSearch");
-    if (!baseUrl) throw new Error("在线歌单能力未启用");
-    const response = await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/search/search_by_type", {
-      keyword: keyword.trim(), search_type: 3, page: 1, num: limit, highlight: "false",
-    }));
-    const rows = unwrapQqSearchData(response, "songlist");
-    const playlists = rows.flatMap(item => {
-      const playlist = mapQqSearchPlaylist(item);
-      return playlist ? [playlist] : [];
-    });
-    if (rows.length && !playlists.length) throw new Error("QQ 歌单搜索数据格式无效");
-    return playlists;
-  }
-  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistSearch", "search", { keyword: keyword.trim(), page: 1, limit }));
+  const baseUrl = resolveMusicServiceBaseUrl(source, "playlistSearch");
+  if (!baseUrl) throw new Error("Playlist search unavailable");
+  return publicRequestCache.load("playlistSearch", "ms|" + source + "|" + baseUrl, [keyword.trim(), limit],
+    (rows: MusicServicePlaylist[]) => rows.length > 0, async () => {
+    if (source === "qq") {
+      if (!baseUrl) throw new Error("在线歌单能力未启用");
+      const response = await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/search/search_by_type", {
+        keyword: keyword.trim(), search_type: 3, page: 1, num: limit, highlight: "false",
+      }));
+      const rows = unwrapQqSearchData(response, "songlist");
+      const playlists = rows.flatMap(item => {
+        const playlist = mapQqSearchPlaylist(item);
+        return playlist ? [playlist] : [];
+      });
+      if (rows.length && !playlists.length) throw new Error("QQ 歌单搜索数据格式无效");
+      return playlists;
+    }
+    return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistSearch", "search", { keyword: keyword.trim(), page: 1, limit }));
+  }, rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
+
 }
 export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {
   return mapPlaylistTracks(source, await requestOnlinePlaylist<MusicServiceSong[]>(source, "playlistTracks", "tracks", { id }));
@@ -487,11 +496,23 @@ export async function parseMusicServicePlaylist(source: MusicServiceSource, link
   return { playlist, songs: mapPlaylistTracks(source, result.songs) };
 }
 export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSource) {
-  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended"));
+  const baseUrl = resolveMusicServiceBaseUrl(source, "playlistRecommended");
+  if (!baseUrl) throw new Error("Playlist capability unavailable");
+  return publicRequestCache.load("recommended", "ms|" + source + "|" + baseUrl, [],
+    (rows: MusicServicePlaylist[]) => rows.length > 0,
+    async () => validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended")), rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
 }
 export async function getMusicServicePlaylistCategories(source: MusicServiceSource) {
-  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylistCategory[]>(source, "playlistCategories", "categories"));
+  const baseUrl = resolveMusicServiceBaseUrl(source, "playlistCategories");
+  if (!baseUrl) throw new Error("Playlist capability unavailable");
+  return publicRequestCache.load("categories", "ms|" + source + "|" + baseUrl, [],
+    (rows: MusicServicePlaylistCategory[]) => rows.length > 0,
+    async () => validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylistCategory[]>(source, "playlistCategories", "categories")), rows => rows.map(({ extra: _extra, ...row }) => row));
 }
 export async function getMusicServiceCategoryPlaylists(source: MusicServiceSource, categoryId: string, limit = 20, page = 1) {
-  return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistCategory", "category/playlists", { categoryId, page, limit }));
+  const baseUrl = resolveMusicServiceBaseUrl(source, "playlistCategory");
+  if (!baseUrl) throw new Error("Playlist capability unavailable");
+  return publicRequestCache.load("categoryList", "ms|" + source + "|" + baseUrl, [categoryId, limit, page],
+    (rows: MusicServicePlaylist[]) => rows.length > 0,
+    async () => validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistCategory", "category/playlists", { categoryId, page, limit })), rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
 }

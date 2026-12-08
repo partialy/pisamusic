@@ -11,7 +11,8 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchPlaylistResponse
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.network.cache.Cache
+import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
@@ -24,9 +25,9 @@ import javax.inject.Singleton
 class WyRepository @Inject constructor(
     private val api: WyApiService,
     private val configManager: ConfigManager,
+    private val requestCache: RequestCacheManager,
     private val cookieRepository: WyCookieRepository,
 ) {
-    private val cache = Cache(timeout = 2 * 60 * 1000)
 
     suspend fun cloudSearch(
         keywords: String,
@@ -34,17 +35,22 @@ class WyRepository @Inject constructor(
         offset: Int? = null,
     ): Result<List<WySongDto>> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_cloud_${keywords}_${limit}_$offset"
-            cache.get<List<WySongDto>>(cacheKey)?.let { return Result.success(it) }
-            val body = cookieFirst(
-                operationName = "wy cloudSearch",
-                cookieCall = { cookieRepository.cloudSearch(keywords, limit, offset, type = null) },
-                isValid = { it.code == null || it.code == 200 },
-                anonymousCall = { api.cloudSearch(keywords, limit, offset, type = null) },
-            )
-            val songs = body.result?.songs.orEmpty()
-            cache.set(cacheKey, songs)
-            Result.success(songs)
+            check(MusicSourceRuntime.can(SongType.WY, MusicCapability.SEARCH))
+            val body = requestCache.load<WyCloudSearchResponse>(
+                PublicCacheOperation.SONG_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                listOf(keywords, limit, offset), { it.code == 200 && it.result?.songs?.isNotEmpty() == true },
+                negative = { it.isConfirmedEmptySongSearch() }
+            ) {
+                val body = cookieFirst(
+                    operationName = "wy cloudSearch",
+                    cookieCall = { cookieRepository.cloudSearch(keywords, limit, offset, type = null) },
+                    isValid = { it.code == null || it.code == 200 },
+                    anonymousCall = { api.cloudSearch(keywords, limit, offset, type = null) },
+                )
+                check(body.code == 200 || body.code == null)
+                body
+            }
+            Result.success(body.result?.songs.orEmpty())
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -59,35 +65,40 @@ class WyRepository @Inject constructor(
             return Result.failure(IllegalStateException("网易歌单已停用"))
         }
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_cloud_playlist_${keywords}_${limit}_$offset"
-            cache.get<SearchPlaylistResponse>(cacheKey)?.let { return Result.success(it) }
-            val body = cookieFirst(
-                operationName = "wy cloudSearch playlist",
-                cookieCall = { cookieRepository.cloudSearch(keywords, limit, offset, type = 1000) },
-                isValid = { it.code == null || it.code == 200 },
-                anonymousCall = { api.cloudSearch(keywords, limit, offset, type = 1000) },
-            )
-            val result = body.result
-            val playlists = result?.playlists.orEmpty().mapNotNull { dto ->
-                val id = dto.id.toString()
-                if (id.isBlank() || dto.name.isBlank()) return@mapNotNull null
-                SearchPlaylistInfo(
-                    id = id,
-                    name = dto.name,
-                    coverUrl = dto.coverImgUrl,
-                    songCount = dto.trackCount,
-                    includeSongName = dto.creator?.nickname.orEmpty(),
-                    playCount = dto.playCount,
-                    source = SongType.WY,
+            val body = requestCache.load<WyCloudSearchResponse>(
+                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                listOf(keywords, limit, offset), { it.code == 200 && it.result?.playlists?.isNotEmpty() == true },
+                negative = { it.isConfirmedEmptyPlaylistSearch() }
+            ) {
+                val body = cookieFirst(
+                    operationName = "wy cloudSearch playlist",
+                    cookieCall = { cookieRepository.cloudSearch(keywords, limit, offset, type = 1000) },
+                    isValid = { it.code == null || it.code == 200 },
+                    anonymousCall = { api.cloudSearch(keywords, limit, offset, type = 1000) },
                 )
+                check(body.code == null || body.code == 200)
+                body
             }
-            val mapped = SearchPlaylistResponse(
-                lists = playlists,
-                page = ((offset ?: 0) / (limit ?: 30)) + 1,
-                pagesize = limit ?: 30,
-                total = result?.playlistCount ?: playlists.size,
-            )
-            cache.set(cacheKey, mapped)
+                val result = body.result
+                val playlists = result?.playlists.orEmpty().mapNotNull { dto ->
+                    val id = dto.id.toString()
+                    if (id.isBlank() || dto.name.isBlank()) return@mapNotNull null
+                    SearchPlaylistInfo(
+                        id = id,
+                        name = dto.name,
+                        coverUrl = dto.coverImgUrl,
+                        songCount = dto.trackCount,
+                        includeSongName = dto.creator?.nickname.orEmpty(),
+                        playCount = dto.playCount,
+                        source = SongType.WY,
+                    )
+                }
+                val mapped = SearchPlaylistResponse(
+                    lists = playlists,
+                    page = ((offset ?: 0) / (limit ?: 30)) + 1,
+                    pagesize = limit ?: 30,
+                    total = result?.playlistCount ?: playlists.size,
+                )
             Result.success(mapped)
         } catch (e: Exception) {
             Result.failure(e)
@@ -96,26 +107,34 @@ class WyRepository @Inject constructor(
 
     suspend fun getPlaylistCategories(): List<WyPlaylistCategoryDto> {
         check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORIES))
-        val response = api.playlistCategories()
-        check(response.code == 200) { "歌单分类加载失败" }
-        return response.sub.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.name }
+        return requestCache.load<List<WyPlaylistCategoryDto>>(
+            PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+            emptyList(), { it.isNotEmpty() }
+        ) {
+            val response = api.playlistCategories()
+            check(response.code == 200)
+            response.sub.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.name }
+        }
     }
 
     suspend fun getCategoryPlaylists(category: String, page: Int, limit: Int): Pair<List<HomeRecommendPlaylist>, Boolean> {
         check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORY))
         require(category.isNotBlank() && page in 1..10000 && limit in 1..100)
-        val response = api.categoryPlaylists(category, limit, (page - 1) * limit)
-        check(response.code == 200 && response.playlists != null) { "歌单分类加载失败" }
-        val rows = response.playlists.filter { it.id > 0 && it.name.isNotBlank() }.map {
-            HomeRecommendPlaylist(it.id.toString(), it.name, it.coverImgUrl, "", it.trackCount, CollectedPlaylistType.WY)
+        return requestCache.load<Pair<List<HomeRecommendPlaylist>, Boolean>>(
+            PublicCacheOperation.CATEGORY_LIST, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+            listOf(category, page, limit), { it.first.isNotEmpty() }
+        ) {
+            val response = api.categoryPlaylists(category, limit, (page - 1) * limit)
+            check(response.code == 200 && response.playlists != null) { "歌单分类加载失败" }
+            val rows = response.playlists.filter { it.id > 0 && it.name.isNotBlank() }.map {
+                HomeRecommendPlaylist(it.id.toString(), it.name, it.coverImgUrl, "", it.trackCount, CollectedPlaylistType.WY)
+            }
+            rows to (response.more && response.playlists.size >= limit)
         }
-        return rows to (response.more && response.playlists.size >= limit)
     }
 
     suspend fun getRecommendPlaylists(limit: Int = 30): Result<List<HomeRecommendPlaylist>> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_personalized_playlists_$limit"
-            cache.get<List<HomeRecommendPlaylist>>(cacheKey)?.let { return Result.success(it) }
             val body = cookieFirst(
                 operationName = "wy personalized",
                 cookieCall = { cookieRepository.personalizedPlaylists(limit = limit) },
@@ -126,28 +145,40 @@ class WyRepository @Inject constructor(
                 return Result.failure(IllegalStateException("wy personalized failed: code=${body.code}"))
             }
             val playlists = body.result.mapNotNull { it.toHomeRecommendPlaylistOrNull() }
-            cache.set(cacheKey, playlists)
             Result.success(playlists)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    suspend fun getRecommendNewSongs(limit: Int = 30): Result<List<RecommendSongInfo>> {
+    suspend fun getRecommendNewSongs(limit: Int = 30, daily: Boolean = false): Result<List<RecommendSongInfo>> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_personalized_newsongs_$limit"
-            cache.get<List<RecommendSongInfo>>(cacheKey)?.let { return Result.success(it) }
-            val body = cookieFirst(
-                operationName = "wy personalized/newsong",
-                cookieCall = { cookieRepository.personalizedNewSongs(limit = limit) },
-                isValid = { it.code == 200 },
-                anonymousCall = { api.personalizedNewSongs(limit = limit) },
-            )
-            if (body.code != 200) {
-                return Result.failure(IllegalStateException("wy personalized/newsong failed: code=${body.code}"))
+            val loader: suspend () -> List<RecommendSongInfo> = {
+                val body = cookieFirst(
+                    operationName = "wy personalized/newsong",
+                    cookieCall = { cookieRepository.personalizedNewSongs(limit = limit) },
+                    isValid = { it.code == 200 },
+                    anonymousCall = { api.personalizedNewSongs(limit = limit) },
+                )
+                if (body.code != 200) {
+                    throw IllegalStateException("wy personalized/newsong failed")
+                }
+                body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
             }
-            val songs = body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
-            cache.set(cacheKey, songs)
+            val songs = if (daily) {
+                val publicRows = try {
+                    requestCache.load<List<RecommendSongInfo>>(
+                        PublicCacheOperation.DAILY, "wy|public-home-daily|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                        listOf(limit), { it.isNotEmpty() }
+                    ) {
+                        val body = api.personalizedNewSongs(limit = limit)
+                        check(body.code == 200)
+                        body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { emptyList() }
+                publicRows.ifEmpty { loader() }
+            } else loader()
             Result.success(songs)
         } catch (e: Exception) {
             Result.failure(e)
@@ -164,46 +195,51 @@ class WyRepository @Inject constructor(
 
     suspend fun getLyricVariants(id: Long): Result<LyricVariants> {
         return try {
-            val cacheKey = "${configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl}|wy_lyric_variants_v2_$id"
-            cache.get<LyricVariants>(cacheKey)?.let { return Result.success(it) }
-            val body = cookieFirst(
-                operationName = "wy lyric",
-                cookieCall = { cookieRepository.lyric(id) },
-                isValid = { it.code == null || it.code == 200 },
-                anonymousCall = { api.lyric(id) },
-            )
-            val transLrc = body.tlyric?.lyric.orEmpty().trim().takeIf { it.isNotBlank() }
-            val romaLrc = body.romalrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() }
-            val wordTransLrc = body.ytlrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() } ?: transLrc
-            val wordRomaLrc = body.yromalrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() } ?: romaLrc
+            check(MusicSourceRuntime.can(SongType.WY, MusicCapability.LYRICS))
+            val result = requestCache.load<LyricVariants>(
+                PublicCacheOperation.LYRICS, "wy|lyric|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                listOf(id), { it.word != null || it.line != null }
+            ) {
+                val body = cookieFirst(
+                    operationName = "wy lyric",
+                    cookieCall = { cookieRepository.lyric(id) },
+                    isValid = { it.code == null || it.code == 200 },
+                    anonymousCall = { api.lyric(id) },
+                )
+                check(body.code == null || body.code == 200)
+                val transLrc = body.tlyric?.lyric.orEmpty().trim().takeIf { it.isNotBlank() }
+                val romaLrc = body.romalrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() }
+                val wordTransLrc = body.ytlrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() } ?: transLrc
+                val wordRomaLrc = body.yromalrc?.lyric.orEmpty().trim().takeIf { it.isNotBlank() } ?: romaLrc
 
-            val yrc = body.yrc?.lyric.orEmpty().trim()
-                .takeIf { it.isNotBlank() }
-                ?.let {
-                    RawLyric(
-                        text = it,
-                        format = LyricFormat.YRC,
-                        source = "network_wy_yrc",
-                        translatedText = wordTransLrc,
-                        romanText = wordRomaLrc,
-                    )
-                }
-            val lrc = body.lrc?.lyric.orEmpty().trim()
-                .takeIf { it.isNotBlank() }
-                ?.let {
-                    RawLyric(
-                        text = it,
-                        format = LyricFormat.LRC,
-                        source = "network_wy_lrc",
-                        translatedText = transLrc ?: wordTransLrc,
-                        romanText = romaLrc ?: wordRomaLrc,
-                    )
-                }
-            val result = LyricVariants(
-                word = yrc?.takeIf { LyricParser.parseContent(it).hasWordTiming },
-                line = lrc?.takeIf { LyricParser.parseContent(it).hasLyrics },
-            )
-            if (result.word != null || result.line != null) cache.set(cacheKey, result)
+                val yrc = body.yrc?.lyric.orEmpty().trim()
+                    .takeIf { it.isNotBlank() }
+                    ?.let {
+                        RawLyric(
+                            text = it,
+                            format = LyricFormat.YRC,
+                            source = "network_wy_yrc",
+                            translatedText = wordTransLrc,
+                            romanText = wordRomaLrc,
+                        )
+                    }
+                val lrc = body.lrc?.lyric.orEmpty().trim()
+                    .takeIf { it.isNotBlank() }
+                    ?.let {
+                        RawLyric(
+                            text = it,
+                            format = LyricFormat.LRC,
+                            source = "network_wy_lrc",
+                            translatedText = transLrc ?: wordTransLrc,
+                            romanText = romaLrc ?: wordRomaLrc,
+                        )
+                    }
+                val result = LyricVariants(
+                    word = yrc?.takeIf { LyricParser.parseContent(it).hasWordTiming },
+                    line = lrc?.takeIf { LyricParser.parseContent(it).hasLyrics },
+                )
+                result
+            }
             Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)

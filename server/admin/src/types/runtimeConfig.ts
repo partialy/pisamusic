@@ -18,7 +18,8 @@ export type RuntimeConfigGroup =
   | "listen_together"
   | "storage"
   | "announcement"
-  | "song_download";
+  | "song_download"
+  | "client_request_cache";
 
 export interface RuntimeConfigItem {
   key: string;

@@ -38,6 +38,7 @@
 | 歌单链接导入弹窗 | 从侧栏粘贴分享文案并打开在线歌单 | `ui/dialog/PlaylistLinkImportDialog.kt`、`res/layout/dialog_playlist_link_import.xml` | `PmSlotDialog`、M3 `TextInputLayout` 自定义尾部图标、`ic_paste_24` | 默认不弹键盘、不读剪贴板；手动粘贴替换文本，查询期间显示加载并防重复操作，失败保留输入；支持酷狗 gcid 与网易公开歌单，按主链接识别分享副本并校验详情，成功打开对应平台既有详情页。 |
 | 一起听二维码弹窗 | 展示房间二维码、房间号及复制操作 | `pm/app/src/main/java/cn/partialy/pm/ui/dialog/ListenTogetherQrDialog.kt` | `dialog_listen_together_qr.xml`、`PmSlotDialog` | 二维码统一编码官网 `/scan` 加入链接。 |
 | 普通 BottomSheet 容器 | 统一 24dp 大圆角底部面板、顶栏手柄与通用封装 | `pm/app/src/main/java/cn/partialy/pm/ui/dialog/PmBottomSheet.kt`、`pm/app/src/main/res/layout/include_pm_bottom_sheet_handle.xml` | `bg_bottom_sheet.xml`、`ThemeOverlay.Pm.BottomSheetDialog`、`Widget.Pm.BottomSheet.Modal`、`Widget.Pm.SheetButton.Primary/Secondary` | 全站 BottomSheet 统一使用 24dp 顶部大圆角 + 1dp 顶描边（浅 `#FFFFFF` / 深 `#1A1D24`）；可关闭面板顶部居中显示 `36dp × 4dp` 手柄、无右上角 `×`；不可关闭面板隐藏手柄；底部主/次按钮统一 44dp 全圆角胶囊（主按钮固定 315° 晴空蓝渐变，次按钮浅 `#F2F4F8` / 深 `#1E222B`）。 |
+| 固定操作栏 Sheet 高度分配 | 长内容与小屏适配 | `ui/widget/PmSheetLayout.kt` | 直接滚动子项 `android:tag="pm_sheet_body"`；自然测量固定项后限制滚动区 | 短内容不撑高，底栏 44dp 按钮优先保留，禁止 post 手动反推底栏高度。 |
 | 通用操作菜单 | 顶部信息头、图标和文案操作行 | `pm/app/src/main/java/cn/partialy/pm/ui/dialog/ActionMenuBottomSheet.kt` | `layout_action_menu_bottom_sheet.xml`、`item_action_menu_row.xml` | 动作在 Sheet 关闭后执行；支持普通色和危险色操作。 |
 | 底部圆角选项选择器 | 设置、播放音质、默认下载音质、头像选择等即时单选列表 | `pm/app/src/main/res/layout/layout_bottom_radius_options_sheet.xml` | `SettingsOptionPickerBottomSheet.kt`、`QualityPickerBottomSheet.kt`、`OptionPickerRows.kt`、`item_settings_option_sheet_row.xml`、`ic_batch_check_14.xml` | 顶部手柄与左对齐标题、无底部确认按钮、自适应高度（最大 78% 屏高）；`13dp` 圆角选中淡蓝底、紧跟主标题右侧的全圆角胶囊 `badge`（正常态品牌浅底蓝字、禁用态灰底灰字）、右侧 18dp `ic_batch_check_14` 圆角对勾。点击已选中项直接关闭（返回 `null`），点击未选中项立即应用并关闭；音质禁用项复用 `enabled=false` 置灰与回调。 |
 | 下载音质选择弹窗 | 下载歌曲前选择音质 | `pm/app/src/main/res/layout/layout_download_quality_bottom_sheet.xml` | `QualityPickerBottomSheet.kt`、`include_song_info_header.xml`、`OptionPickerRows.kt` | 底部 Sheet 形态：顶部手柄 + 固定歌曲信息头 + 可滚动新版圆角音质选项 + 固定底部 44dp 取消/渐变确认按钮；点击选项切换选中态，点确认后提交，默认选中项不可用时回退首个可用项。 |
@@ -57,7 +58,7 @@
 | --- | --- | --- | --- | --- |
 | 设置普通行 | 设置页入口、右侧摘要、箭头 | `pm/app/src/main/res/layout/item_settings_row.xml` | `SettingsActivity` | 新增设置入口优先复用。 |
 | 设置开关行 | 设置页开关项 | `pm/app/src/main/res/layout/item_settings_switch.xml` | `PmSwitch`、`Widget.Pm.SettingsSwitch` | 不要为设置开关另写一套样式。 |
-| 无图标二级设置页 | 播放、下载、歌词、数据等分组设置页 | `pm/app/src/main/res/layout/activity_sub_settings.xml`、`item_sub_settings_*.xml` | `SubSettingsActivity`、`SubSettingsAdapter`、`SubSettingsItem`、`SongSourceTagBinder`、`PlaybackSettingsActivity`、`DownloadSettingsActivity`、`LyricSettingsActivity`、`DataSettingsActivity` | 子页只声明标题、分组和 Option / Navigation / Info / Switch；`Info` 是只读信息行，不显示箭头、不响应点击；`Option` 支持可选 `sourceTag` 在标题右侧复用 `SongSourceTagBinder` 展示 `K` / `Y` 标签；`summary` 可选，有说明时使用较小、较淡的第二行，无说明时保持原单行布局。 |
+| 无图标二级设置页 | 播放、下载、数据等分组设置页 | `pm/app/src/main/res/layout/activity_sub_settings.xml`、`item_sub_settings_*.xml` | `SubSettingsActivity`、`SubSettingsAdapter`、`SubSettingsItem`、`SongSourceTagBinder`、`PlaybackSettingsActivity`、`DownloadSettingsActivity`、`DataSettingsActivity` | 子页只声明标题、分组和 Option / Navigation / Info / Switch；`Info` 是只读信息行，不显示箭头、不响应点击；`Option` 支持可选 `sourceTag` 在标题右侧复用 `SongSourceTagBinder` 展示 `K` / `Y` 标签；`summary` 可选，有说明时使用较小、较淡的第二行，无说明时保持原单行布局。 |
 | 缓存分类卡片 | 设置/工具页统计卡片 | `pm/app/src/main/res/layout/include_cache_category_card.xml` | `CacheManagementActivity` | 有标题、说明、大小、操作按钮。 |
 | 登录表单 | 账号/第三方导入登录表单 | `pm/app/src/main/res/layout/activity_login.xml`、`pm/app/src/main/res/layout/include_playlist_import_kg_login.xml` | `LoginActivity`、`WyPlaylistLoginActivity` | 输入框、验证码按钮、扫码占位可参考。 |
 | 本地歌单创建表单 | 新建歌单，仅输入名称并与初始歌曲事务保存 | `pm/app/src/main/res/layout/dialog_create_local_playlist.xml` | `LocalPlaylistCreateDialog`、`PmSlotDialog`、`dialog_account_profile_edit_username.xml` | “我的”、单曲和批量添加共用，使用昵称弹窗同款 M3 单行输入；创建时不提供封面选择，支持失败重试与提交防重；封面编辑仍由 `PlaylistEditActivity` 承载。 |
@@ -350,3 +351,84 @@
   - **顶部大框（`999dp` 药丸，`40dp` 高）**：公共背景 `bg_search_pill.xml`（滚动融合态 `bg_search_pill_scrolled.xml`），左侧必带 `17dp` `ic_search_24`（`@color/search_text_secondary`），`14sp` 输入文本，右侧 `28dp` 无底透明波纹清除 `×`（`@color/search_text_secondary`），框外右侧放置「搜索」/「取消」；覆盖 `activity_search.xml`、`activity_favorite_playlists_search.xml`、`activity_loved_songs_search.xml`（含复用布局的云音乐搜索页）。
 - **工具栏搜索图标高亮规则**：全站触发页内搜索的工具栏搜索按钮（我的焕新歌单栏、全部歌单分类、本地主列表/分组详情、云盘页、下载管理-已下载、歌单详情、播放队列弹窗）统一**不带圆形或胶囊背景底板**，仅通过图标着色切换高亮（`@color/search_text_secondary` → `@color/search_brand`，歌单详情页未展开时沿用顶栏动态图标色）。
 - **我的音乐-云盘页固定状态头与去磨砂**：`item_local_cloud_page.xml`、`LocalCloudPageController.kt`、`LocalCloudSongAdapter.kt` 将已登录态改为垂直 `LinearLayout`，顶部固定 `cloudCapacityHeader`（`item_local_cloud_capacity_header.xml`）与 `cloudToolbarHost`（工具条 + 页内小框折叠搜索），下方 `cloudSwipeRefresh` 仅包裹 `cloudRecyclerView` 独立滚动与下拉刷新；移除 `cloudStickyGlass`、适配器 `CapacityHeader`/`ToolbarSpacer` 项及全部吸顶位移与磨砂驱动逻辑。
+
+### 播放队列 V2
+全屏与迷你播放器共用 ui/player/queue/QueuePanelController，QueueDragController 负责拖拽预览和版本校验，QueueHistoryAdapter 与 QueueHistoryDetailSheet 提供历史列表和分页详情。
+
+- CredentialContributionLoginActivity / CredentialContributionViewModel：原生授权登录、PmLoadingAnimationView、PmMinimalDialog、MediaStore QR 保存；独立历史页复用本人投稿与撤回接口。
+
+## 设置中心焕新布局（2026-12-07）
+
+- activity_settings_refreshed.xml + item_settings_flat_row.xml：全宽平铺分组、真实账号信息行、复用从「我的歌单」提取的 include_pm_inline_search.xml（38dp 常驻搜索框，搜索图标、输入和清空共用），条目透明并使用与「我的资料」一致的页面画布，搜索空态用 PmStateMessageView。
+- activity_sub_settings_refreshed.xml + SubSettingsAdapter：复用 Option / Navigation / Info / Switch / Stepper 原生绑定及回调，16dp 圆角分组，较长下载路径下置显示。SettingsSectionGrouping 不丢弃未知设置项。
+- activity_cache_management_refreshed.xml + include_cache_category_band.xml、activity_favorites_sync_settings_refreshed.xml、activity_data_management_refreshed.xml：通栏控件及灰底说明，复用原按钮、数据统计和确认弹窗。
+- ui/settings/SettingsHeaderController.kt、SettingsBandController.kt、SettingsTargetPulse.kt：统一磨砂顶栏、通栏页面磨砂与搜索定位高亮。
+
+- 手动检查更新统一使用 ManualUpdateChecker（设置、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
+
+## 音效 V2 基础参数面板
+
+- AudioEffectsActivity / DspAdvancedControls：复用既有音效卡片、歌词设置滑轨/滑块、PmSwitch、MaterialButton；高级参数按独立子页面展示，显示 DSP 运行状态及临时 A/B 原声，PEQ 支持频段、类型、频率、Q、增益、高低通和 A/B/C 槽位；环境混响支持六种房型和干湿比、预延迟、阻尼，预设栏增加四套 PM 自有调校。所有变更走 AudioEffectsManager，离页取消 A/B 并刷新持久化。此处为功能初版，视觉精调不在本次范围。
+
+
+## PM 设置中心 V2（2026-12-08）
+
+- 一级入口顺序：个人账号、播放设置、音效设置、状态栏歌词、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。普通歌词设置仅保留播放器快捷 Sheet 与 LyricSettingsContentBinder。
+- 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
+- 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
+
+## NFC 音乐贴纸
+- NFC 中心：nfc/ui/NfcCenterActivity.kt，复用 SubSettingsActivity 的经典/焕新布局和设置磨砂顶栏。
+- 单曲/歌单选择与读写：现有 SearchActivity、activity_nfc_write.xml、ic_nfc_24.xml；复用 PmLoadingDialog、PmMinimalDialog、PmMessage 及 SheetButton 样式。MVP 原生简易界面，后续可统一精调。
+
+## 本地音乐批量词图
+
+| 组件 | 文件 | 复用与交互 |
+| --- | --- | --- |
+| 批量词图配置/候选/历史 Sheet | `ui/localmedia/LocalMediaMatchOptionsSheet.kt`、`LocalMediaMatchConfirmSheet.kt`、`bottom_sheet_local_media_match_{options,confirm,history}.xml`、`include_pm_checkbox_row.xml` | 彻底移除 `LocalMediaSheet` 动态拼装壳、`layout_local_media_match_sheet.xml` 与裸 `MaterialCheckBox`/`MaterialRadioButton`；统一复用 `PmSheetLayout`、`bg_listen_together_create_card`、`OptionPickerRows`、`PmBatchSelectionController.bindCheckboxVisual`（`PmCheckboxRowState`）、页内 38dp 搜索框与 `ImagePreviewDialog`（移除嵌套封面预览子 Sheet）。 |
+| 词图任务中心 | `activity/LocalMediaMatchActivity.kt`、`ui/localmedia/LocalMediaMatchTaskAdapter.kt`、`activity_local_media_match.xml`、`item_local_media_match_task.xml` | 顶部收紧为 52dp `CloudCapacityRingView` 环形进度 + 两行摘要 + 右侧 32dp 无涟漪操作胶囊；统计与筛选合行为横向无涟漪胶囊条；列表升级 `PmTopFadingRecyclerView`（`onResume` 热同步羽化）；全页去系统涟漪并统一接入 `AnchoredPressHelper` 轻量弹簧缩放反馈。 |
+| 批量词图入口 | `LocalMusicActivity`、`LocalMusicEditActivity` | 复用 `PmAnchoredMenu` 及多选控制器；本地页/分组详情/已选歌曲可发起，搜索结果基于完整 DB 范围，云盘不显示。已有活动任务直接打开任务中心。 |
+
+- 本地封面：`LocalMediaCoverRepository` 为统一只读入口，`LocalCoverLoader` 供本地列表/分组/批量页，`LocalCoverViewBinding` 供通用 `SongListItemBinder` 的 LOCAL 歌曲行，绑定以对应引用版本为准，复用取消与生命周期；默认图及现有尺寸规则保持，禁止使用远程图代替本地匹配结果。播放器沿既有 `SongCoverRequestBinder` / 背景控制器更新展示副本，同曲刷新不播切歌动画。
+
+- 存储与缓存新增“本地词图”分类，经典布局复用 `include_cache_category_card`，新版复用 `include_cache_category_band`，范围选择复用 `showSettingsOptionPicker`，二次确认使用 `PmMinimalDialog`，结果使用 `PmMessage`。独立显示自动/手动词图、孤儿文件与任务记录，任务按钮直达 `LocalMediaMatchActivity`。
+
+### 播放器变速变调 Sheet
+- `PlaybackTuningSheet` / `bottom_sheet_playback_tuning.xml`：复用 PmBottomSheet、通用手柄、PmSwitch；首行 `PmSpeedScaleView` 自绘 11 档刻度，支持触摸、键盘、无障碍；第二行原生 SeekBar 使用全宽主题色轨道及端点和圆形滑块。两行拖动仅预览、松手提交，正常档独立重置；一起听显示正常值并禁用，房间离开恢复原配置。页面生命周期释放 Sheet 和状态订阅。
+- 全屏播放器播放键下方 `playbackTuningLabel` 使用 10sp 次要文字，按实际生效档位显示倍率/升降调，非默认双参数以 ` | ` 分隔；正常、关闭、房间旁路时隐藏，复用底部留白并适配导航栏 Insets。
+
+
+## 设置中心二级页方案 A 复用组件（2026-12-08）
+
+| 组件 | 职责 | Kotlin 入口 | 布局 / 资源 | 使用约束 |
+| --- | --- | --- | --- | --- |
+| 设置语义色枚举 | 统一五大秩序语义色的分组竖标、32dp 柔雾图标底块与前景色 | `ui/settings/SettingsTone.kt` | `colors_settings.xml`（含 night）、`bg_settings_icon_pill_{sky,rose,violet,emerald,amber,neutral}.xml`、复用 `bg_search_section_bar_*` / `bg_section_bar_emerald` / `bg_playlist_cat_bar_amber` | 经典模式不使用柔雾图标；焕新二级页直接复用本枚举，不散落硬编码色值。 |
+| 方案 A 无框直铺二级页骨架 | 极净画布无外框直铺分组、可选顶部预览插槽（`ConcatAdapter`）、柔雾语义图标、缩进细分隔线、胶囊步进器、等宽路径徽标与色点预览 | `activity/SubSettingsActivity.kt`、`ui/settings/SubSettingsModels.kt`、`SubSettingsAdapter.kt`、`SettingsSectionGrouping.kt` | `activity_sub_settings_refreshed.xml`、`item_sub_settings_{section,option,switch,stepper}_refreshed.xml`、`bg_settings_stepper_*.xml`、`bg_settings_path_chip.xml`、`bg_settings_badge_pill.xml` | 经典布局（`refreshed = false`）与焕新布局（`refreshed = true`）严格隔离；子页通过 `createRefreshedHeaderView` / `bindRefreshedHeaderView` 挂载单层预览 Header，深链搜索自动计入 `headerOffset`。 |
+| 常规二级页单层预览 Header | 外观视觉引擎实时状态卡、52dp 悬浮迷你播放器材质实时预览 | `AppearanceSettingsActivity`、`PlayerSettingsActivity`、`ui/settings/MiniPlayerSettingsPreviewController.kt` | `include_settings_appearance_preview_header.xml`、`include_settings_player_mini_preview_header.xml` | 严格单层无套娃；`MiniPlayerSettingsPreviewController` 复用 `home_mini_player.xml` 与 `MiniPlayerSparklingWaterView`，须在宿主 `onStart` / `onStop` / `onRefreshedHeaderDetached` 正确启停与释放。 |
+| 状态栏歌词原生设置 | 开关、位置与宽度、五档字号、2×5 预设双色圆点、自定义颜色、重置及权限提示 | StatusBarLyricSettingsActivity、ui/settings/StatusBarLyricControls.kt | activity_status_bar_lyric_settings.xml、activity_status_bar_lyric_settings_refreshed.xml、layout_status_bar_lyric_controls.xml | 复用 PmSwitch、歌词滑块样式、ColorPickerBottomSheet、CheckerboardDrawable 和 SettingsHeaderController；经典卡片与焕新无框布局共享业务，StatusBarLyricPrefs 不迁移，真实悬浮预览随页面生命周期启停。 |
+| 多色分段存储环形容量图 | 98dp 无框直铺多色圆帽分段环形图 + 中心总容量/手机占比 + 最小弧长归一化 | `ui/settings/StorageRingChartView.kt`、`ui/settings/StorageRingMath.kt` | `colors_settings.xml`（`settings_storage_*`）、`activity_cache_management_refreshed.xml`、`include_cache_category_flat.xml`、`bg_settings_pill_btn_*.xml` | 对齐 `CloudCapacityRingView` 动画与昼夜规范；支持 5 类存储占比（歌曲/下载/请求/歌词/本地词图），点击右侧图例复用 `SettingsBandController.locate()` 平滑定位并 1.6s 脉冲高亮。 |
+| 数据 / 诊断 / 收藏同步焕新页 | 3 列/2×2 单层语义统计卡（无水印）、晴空蓝焦点操作卡与无框直铺行 | `DataManagementActivity`、`DiagnosticsSettingsActivity`、`FavoritesSyncSettingsActivity` | `activity_data_management_refreshed.xml`、`activity_diagnostics_settings_refreshed.xml`、`activity_favorites_sync_settings_refreshed.xml` | 彻底淘汰旧 0dp 白条带与诊断页复用数据管理布局 hack；保留全部搜索深链 View ID 与经典布局零回归。 |
+| DSP V2 频响曲线与数学引擎 | 20Hz–20kHz 对数频响曲线渲染（紧凑预览 / 基础展示 / PEQ 10 节点拖拽）、选中频段紫虚线独立响应与峰值回报 | `ui/audioeffect/PeqCurveMath.kt`、`ui/audioeffect/PeqResponseCurveView.kt` | `colors_settings.xml`（`settings_dsp_*`，含 night） | 复用 `DspCoefficientFactory` 与 `FrequencyResponse` 保持听感同源；拖动节点自动调用 `requestDisallowInterceptTouchEvent(true)` 防滚动冲突，绘制零对象分配。 |
+| 10 段垂直均衡器推子阵列 | 一屏 10 段垂直推子（31Hz–16kHz，±12dB，0.5dB 步进、0dB 参考线、双向渐变轨、双击归零） | `ui/audioeffect/TenBandVerticalEqView.kt` | `colors_settings.xml`（`settings_dsp_fader_*`，含 night） | 拖动期间向父滚动容器请求拦截触摸并通过 `onActiveBandChanged` 联动顶部 `PeqResponseCurveView` 高亮对应节点；松手触发 `onDragFinished` 供持久化刷盘。 |
+| 空间声场拓扑舞台 | 134dp 声场舞台 Canvas（3 重景深虚弧、宽度+纵深扇形渐变、耳机交叉馈送弧、L/R 声源与中心人声锚点） | `ui/audioeffect/SpatialStageView.kt`（含纯数学对象 `SpatialStageMath`） | `colors_settings.xml`（`settings_dsp_spatial_*`，含 night） | 零空闲刷新，仅在 `SpatialConfig` 变化时重绘；浅/深双主题自适应。 |
+| DSP 滑块参数行与格式化器 | 标题、副说明、右侧等宽品牌色读数 + 细滑轨复合 View；统一房型元数据、A/B 胶囊与滤波胶囊构造 | `ui/audioeffect/DspSliderRowView.kt`、`DspUiFormatters.kt` | `view_dsp_slider_row.xml`、`bg_dsp_chip_{active,inactive}.xml`、`bg_dsp_ab_pill*.xml`、`bg_dsp_card_muted.xml`、`bg_dsp_headroom_fill.xml` | 复用 `bg_lyric_settings_seekbar_progress` / `thumb`；编程赋值不触发回调，松手触发 `onTrackingStopped` 刷盘。 |
+| DSP V2 音效全家桶焕新页 | 音效首页（主开关+频响预览+预设条+6 模块直铺）、基础调音、PEQ 与范式二 4-Tab 高级调音宿主 | `AudioEffectsActivity`、`AudioEffectModuleActivity`、`AudioEffectAdvancedActivity`、`ui/audioeffect/DspBasicTuningBinder.kt`、`DspPeqTuningBinder.kt`、`DspAdvancedTabsHost.kt` | `activity_audio_effects_refreshed.xml`、`activity_audio_effect_module_refreshed.xml`、`layout_dsp_module_basic_refreshed.xml`、`layout_dsp_module_peq_refreshed.xml`、`activity_audio_effect_advanced_tabs_refreshed.xml` | 经典模式保留原 `activity_audio_effects.xml` 与 `DspAdvancedControls` 零回归；高级调音 4-Tab 走范式二（固定透明顶栏 + `PmTopFadingNestedScrollView`，`onResume` 同步外观羽化）；全链路共享 `AudioEffectsManager` 不重建音频链。 |
+| 关于我们与公告（纯原生去 WebView） | 移除 `BaseSettingWebActivity` + `WebView` 链路，改为原生方案 A 无框直铺（关于品牌头+版本号复制+4 项官方协议；公告置顶焦点卡+直铺列表+原生 `AnnouncementDetailBottomSheet`+全部已读） | `activity/setting/SettingAboutActivity.kt`、`SettingAnnouncementsActivity.kt`、`ui/settings/AnnouncementsNativeAdapter.kt` | `activity_setting_about_native.xml`、`activity_setting_announcements_native.xml`、`item_announcement_{pinned,section_header,flat_row}.xml` | 统一走 `SettingsHeaderController`；公告等待态复用 `PmLoadingAnimationView`，空态/错误态复用 `PmStateMessageView` / `PmPageErrorView`；关于页离线保留本地版本与协议入口。 |
+| 问题反馈页焕新 | 接入淡蓝白顶底、`SettingsHeaderController(protectIme = true)`、方案 A 语义分组与柔雾多行输入面 | `activity/FeedbackActivity.kt` | `activity_feedback_refreshed.xml`（经典保留 `activity_feedback.xml`） | 按 `SettingsPrefs.getLayoutMode` 双轨路由并在 `onResume` 热切；保留全部图片上传、脱敏日志附带与反馈历史逻辑。 |
+| 关于我们 / 公告纯原生页（去 WebView） | 移除 `BaseSettingWebActivity` WebView 链路，秒开无白屏，全量对齐淡蓝白顶底与线性磨砂羽化顶栏 | `activity/setting/SettingAboutActivity.kt`、`SettingAnnouncementsActivity.kt`、`ui/settings/AnnouncementsNativeAdapter.kt` | `activity_setting_about_native.xml`、`activity_setting_announcements_native.xml`、`item_announcement_{pinned,section_header,flat_row}.xml` | 关于页先渲染本地图标与版本号再异步刷新 `ConfigManager.getAboutInfo()`；公告页顶部首条置顶焦点卡 + 其余直铺列表，点击复用原生 `AnnouncementDetailBottomSheet` 与 `PmLoadingAnimationView` / `PmStateMessageView` / `PmPageErrorView`。 |
+| 问题反馈焕新页 | 接入淡蓝白顶底、线性磨砂羽化顶栏（`protectIme=true`）、语义图标行与单层柔雾多行输入面 | `activity/FeedbackActivity.kt` | `activity_feedback_refreshed.xml`（经典保留 `activity_feedback.xml`） | 经典与焕新双布局路由隔离，保留类型 BottomSheet、最多 3 张截图与脱敏诊断日志附带逻辑。 |
+
+| 实验室 NFC / 开发者调试焕新 | NFC 状态和操作复用方案 A 分组与语义图标；调试页复用 SettingsHeaderController 与原有输入、按钮 | `NfcCenterActivity`、`DevDebugActivity` | `activity_dev_debug_refreshed.xml` | 保留经典调试布局、所有调试动作和 Debug 专属入口；焕新支持键盘避让及布局热切换。 |
+
+### 播放器皮肤快捷面板与缩略图
+
+- PlayerThemeQuickSheet / sheet_player_theme_quick.xml：复用 PmBottomSheet、PmSheetLayout、通用拖手、日夜语义色和导航栏 Insets；横向 QuickThemeAdapter / item_player_theme_quick.xml，强调色选中描边，点击即保存，更多关闭后跳转，离开时清理订阅及列表。
+- ThemeThumbnailResolver / ThemeThumbnailBinder：真实截图优先，缺失或失败回退 ThemePosterDrawable / ClassicThumbDrawable；保持图片比例、回收取消请求、不运行粒子动画。主题馆、经典、自定义、底部使用条、快捷面板共用。
+
+### 播放器主题中心与工坊 V1.2
+
+- ThemeCenterTabController：一级主题页保留 PmAnimatedTextTabs + ViewPager2。CustomThemeEditorView：V2 七个上图下字入口随实测可用宽高切换；紧凑窗口位于 9:16 预览两侧，宽高充足时预览顶对齐、同一批入口移至底部按 5+2 两行排列，底部固定 44dp 应用按钮。ThemeEditorOptionsSheet 复用 PmBottomSheet、PmSheetLayout、ColorPickerBottomSheet、PmSwitch、DspSliderRowView 和歌词设置分段选择组件，分类样式及参数实时更新草稿；关闭不应用。ThemePreviewButtonLayer 复用 ThemePlayerButton 及 PlayerButtonStylePolicy 绘制 13 个语义按钮。
+- ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。
+- 黑胶封面盘心：VinylRecordStageView / VinylCenterHoleRenderer，共用 CompactDiscRenderer 的孔径与透明黑色内圈参数；ThemeLivePreviewCanvasView 和 ThemePosterDrawable 同步使用，不影响经典方封与迷你播放器。

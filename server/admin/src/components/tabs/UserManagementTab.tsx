@@ -1,3 +1,4 @@
+import DefaultAvatarAction from "../user/DefaultAvatarAction";
 import { useEffect, useMemo, useState, type Key } from "react";
 import {
   Avatar,
@@ -339,6 +340,7 @@ export default function UserManagementTab({
         </div>
 
         <div className="pisa-page-actions">
+          <DefaultAvatarAction onChanged={onRefresh} />
           <Button type="primary" icon={<CrownOutlined />} onClick={onBatchVip}>
             {selectedUsers.length > 0
               ? `批量 VIP 操作 (${selectedUsers.length})`

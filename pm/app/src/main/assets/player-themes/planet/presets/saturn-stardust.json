@@ -1,0 +1,17 @@
+{
+  "id": "saturn-stardust",
+  "name": "暗夜土星环",
+  "tag": "土星",
+  "parameters": {
+    "planetShape": "planet-saturn",
+    "bodyTint": "realistic",
+    "particleColor": "#F6D38B",
+    "particleSubColor": "#7C9CF5",
+    "orbColor": "#FFD98A",
+    "density": 36,
+    "speed": 1.0,
+    "sizeDp": 11.5,
+    "glow": 1.05,
+    "shockwave": 0.7
+  }
+}

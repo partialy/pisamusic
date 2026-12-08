@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_player_title">播放器设置</string>
+    <string name="settings_full_player">全屏播放器</string>
+    <string name="settings_storage_title">存储与缓存</string>
+    <string name="settings_diagnostics_title">日志与诊断</string>
+    <string name="settings_labs_title">实验室</string>
+    <string name="settings_basic_tuning">基础调音</string>
+    <string name="settings_advanced_tuning">高级调音</string>
+    <string name="settings_group_music">音乐体验</string>
+    <string name="settings_group_personal">个性化</string>
+    <string name="settings_group_data_v2">数据与存储</string>
+    <string name="settings_group_support">支持与关于</string>
+</resources>
