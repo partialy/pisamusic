@@ -34,6 +34,7 @@ export type AdminRouteKey =
   | "websiteRecords"
   | "appShareRecords"
   | "songDownloads"
+  | "extraQuotaLedger"
   | "feedback"
   | "faultReports"
   | "systemBasics"

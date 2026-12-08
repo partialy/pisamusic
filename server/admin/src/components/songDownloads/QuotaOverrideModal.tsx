@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Checkbox, Divider, InputNumber, Modal, Space, Switch, Tag, message } from "antd";
 import { SlidersOutlined } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
@@ -58,6 +58,7 @@ export default function QuotaOverrideModal({ open, target, batchTargets = [], on
   const active = Boolean(target) || batchTargets.length > 0;
 
   const [saving, setSaving] = useState(false);
+  const pendingOperation = useRef<{body:string;id:string}>();
   const [overrideEnabled, setOverrideEnabled] = useState(false);
   const [dailyLimit, setDailyLimit] = useState<number | null>(null);
   const [weeklyLimit, setWeeklyLimit] = useState<number | null>(null);
@@ -72,6 +73,7 @@ export default function QuotaOverrideModal({ open, target, batchTargets = [], on
 
   useEffect(() => {
     if (!open) return;
+    pendingOperation.current = undefined;
     if (isBatch) {
       setOverrideEnabled(true);
       setDailyLimit(null);
@@ -115,14 +117,18 @@ export default function QuotaOverrideModal({ open, target, batchTargets = [], on
         resetMonthUsed,
         resetTotalUsed,
       };
+      const signature = JSON.stringify(payload);
+      if (pendingOperation.current?.body !== signature) pendingOperation.current = {body:signature,id:crypto.randomUUID()};
+      const operationId = pendingOperation.current.id;
       if (isBatch) {
         const res = await saveBatchSubjectQuotaOverride({
+          operationId,
           targets: batchTargets.map((t) => ({ subjectType: t.subjectType, subjectKey: t.subjectKey })),
           ...payload,
         });
         message.success(`已批量更新 ${res.updatedCount} 个主体的配额设置`);
       } else if (target) {
-        await saveSubjectQuotaOverride(target.subjectType, target.subjectKey, payload);
+        await saveSubjectQuotaOverride(target.subjectType, target.subjectKey, { ...payload, operationId });
         message.success("配额设置已更新");
       }
       onSaved();
