@@ -25,9 +25,7 @@
       "wind": 0.0
     },
     "coverStage": {
-      "type": "vinyl-player",
-      "vinylFrame": "water-ring",
-      "frameAsset": "assets/frames/water-ring.svg"
+      "type": "classic-disc"
     },
     "progress": {
       "rendererId": "water",

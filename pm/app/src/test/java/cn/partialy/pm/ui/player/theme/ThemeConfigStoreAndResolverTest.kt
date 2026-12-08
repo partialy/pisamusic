@@ -70,6 +70,14 @@ class ThemeConfigStoreAndResolverTest {
             themes.map { it.id },
         )
 
+        val water = themes.first { it.id == ThemeIds.THEME_SPARKLING_WATER }
+        val waterFallback = BuiltinThemeCatalog.fallbackBuiltins().first { it.id == ThemeIds.THEME_SPARKLING_WATER }
+        for (theme in listOf(water, waterFallback)) {
+            assertEquals(CoverStageType.CLASSIC_DISC, theme.config.coverStage.stageType)
+            assertEquals(VinylFrameId.NONE, theme.config.coverStage.vinylFrameId)
+            assertNull(theme.config.coverStage.frameAsset)
+        }
+
         val planet = themes.first { it.id == ThemeIds.THEME_PLANET }
         assertEquals(6, planet.presets.size)
         assertEquals(
@@ -270,9 +278,9 @@ class ThemeConfigStoreAndResolverTest {
         assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
-        // 3. 焕新气泡水（默认 vinyl-player）：即使用户开启封面联动，也必须强禁
+        // 3. 焕新气泡水（原版 classic-disc）：跟随用户开关
         store.selectRefreshedTheme(ThemeIds.THEME_SPARKLING_WATER)
-        assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
+        assertTrue(store.isCoverLinkageAllowed(userCoverLinkageEnabled = true))
         assertFalse(store.isCoverLinkageAllowed(userCoverLinkageEnabled = false))
 
         // 4. 自定义方封：跟随用户开关；自定义黑胶：强制关闭
