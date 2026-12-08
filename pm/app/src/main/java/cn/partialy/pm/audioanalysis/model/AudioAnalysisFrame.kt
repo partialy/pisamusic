@@ -20,11 +20,15 @@ class AudioAnalysisFrame internal constructor(
     val beatConfidence: Float = 0f,
     val beatSequence: Long = 0L,
     val isValid: Boolean = true,
+    val songKey: String? = null,
+    val maxFrequencyHz: Int = sampleRate / 2,
+    private val capabilityMask: Int = 0,
 ) {
+    fun hasCapability(capability: AudioAnalysisCapability): Boolean =
+        isValid && capabilityMask and (1 shl capability.ordinal) != 0
     val schemaVersion: Int get() = 1
     val waveformSize: Int get() = wave.size
     val spectrumSize: Int get() = bands.size
-    val maxFrequencyHz: Int get() = sampleRate / 2
     fun waveformAt(index: Int): Float = wave[index]
     fun spectrumAt(index: Int): Float = bands[index]
     val subBass: Float get() = energies.getOrElse(0) { 0f }

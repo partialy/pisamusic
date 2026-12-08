@@ -18,6 +18,8 @@ internal class PcmRingBuffer(private val capacity: Int = 64, blockBytes: Int = 8
     private val write = AtomicLong()
     private val read = AtomicLong()
     private val dropped = AtomicLong()
+    private val captured = AtomicLong()
+    val capturedFrames: Long get() = captured.get()
     private var sequence = 0L
     val droppedFrames: Long get() = dropped.get()
     val usage: Int get() = (write.get() - read.get()).coerceIn(0L, capacity.toLong()).toInt()
@@ -44,6 +46,7 @@ internal class PcmRingBuffer(private val capacity: Int = 64, blockBytes: Int = 8
             slot.generation = generation
             slot.sequence = sequence++
             frames += count / frameBytes
+            captured.addAndGet((count / frameBytes).toLong())
             write.lazySet(w + 1)
         }
     }

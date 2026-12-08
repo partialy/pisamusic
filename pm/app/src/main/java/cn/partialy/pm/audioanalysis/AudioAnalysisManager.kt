@@ -49,6 +49,7 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
     @Volatile internal var playing = false
         private set
     @Volatile private var speed = 1f
+    @Volatile private var songKey: String? = null
     @Volatile private var fallback = false
     @Volatile private var worker: Thread? = null
 
@@ -171,6 +172,12 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
         speed = value.takeIf { it.isFinite() && it > 0f } ?: 1f
         wake()
     }
+    internal fun updateMediaIdentity(value: String?, discontinuity: Boolean = false) {
+        if (songKey != value || discontinuity) {
+            songKey = value
+            invalidate()
+        }
+    }
     internal fun invalidate() {
         active.get()?.invalidateCapture()
         published.set(Published())
@@ -193,6 +200,9 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
         var seenPauseRevision = -1L
         var overloadedSince = 0L
         var lastDropped = 0L
+        var displayedCount = 0
+        var lastDisplayed: AudioAnalysisFrame? = null
+        var displayWindowNs = System.nanoTime()
         while (true) {
             val req = requests.get()
             val source = active.get()
@@ -213,6 +223,9 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
                 lastStatusNs = 0
                 wasPlaying = false
                 seenPauseRevision = -1L
+                lastDisplayed = null
+                displayedCount = 0
+                displayWindowNs = now
             }
             if (req.count == 0 || source == null || failed || !source.format.supported) {
                 val state = when {
@@ -224,7 +237,10 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
                 }
                 _status.value = AudioAnalysisStatus(state, req.quality, effective, req.count,
                     source?.format?.sampleRate ?: 0, source?.format?.channelCount ?: 0,
-                    source?.ring?.droppedFrames ?: 0, syncOffsetMs = req.offsetMs, error = failure)
+                    source?.ring?.droppedFrames ?: 0, syncOffsetMs = req.offsetMs, error = failure,
+                    sourceEncoding = source?.format?.encoding ?: 0,
+                    capturedPcmFrames = source?.ring?.capturedFrames ?: 0,
+                    captureP95Us = source?.captureP95Us() ?: 0)
                 LockSupport.park()
                 continue
             }
@@ -237,7 +253,7 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
                         if (pipeline?.matches(block) != true) {
                             timeline.clear()
                             pipeline = AudioAnalysisEngine(block.format, effective, req.capabilities,
-                                streamIds.incrementAndGet(), block.ptsUs, timeline::offer, timeline::offer)
+                                streamIds.incrementAndGet(), block.ptsUs, timeline::offer, timeline::offer, songKey)
                         }
                         pipeline!!.process(block)
                     }) break
@@ -269,6 +285,10 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
                 val target = position - (req.offsetMs * 1000L * speed).toLong()
                 val result = timeline.at(target, suppressEvents = resumed)
                 published.set(Published(source, epoch, revision, currentPauseRevision, result.frame, result.events))
+                if (result.frame.isValid && result.frame !== lastDisplayed) {
+                    lastDisplayed = result.frame
+                    displayedCount++
+                }
             } else published.set(Published())
             wasPlaying = isPlaying
             seenPauseRevision = currentPauseRevision
@@ -289,12 +309,24 @@ class AudioAnalysisManager private constructor(private val prefs: AudioAnalysisP
                 }
                 lastDropped = dropped
                 lastStatusNs = now
+                val hz = if (isPlaying && now > displayWindowNs + 100_000_000L)
+                    displayedCount * 1e9f / (now - displayWindowNs) else 0f
+                displayedCount = 0
+                displayWindowNs = now
                 _status.value = AudioAnalysisStatus(
-                    if (!isPlaying) AudioAnalysisState.PAUSED else if (currentFrame().isValid) AudioAnalysisState.RUNNING else AudioAnalysisState.WARMING,
+                    if (!isPlaying) AudioAnalysisState.PAUSED else if (currentFrame().isValid) AudioAnalysisState.RUNNING
+                    else if (pipeline?.failure != null) AudioAnalysisState.ERROR else AudioAnalysisState.WARMING,
                     req.quality, effective, req.count, source.format.sampleRate, source.format.channelCount,
                     dropped, pipeline?.analysisFrames ?: 0, pipeline?.publishedFrames ?: 0,
                     source.ring.usage, timeline.size, pipeline?.p95Us() ?: 0,
                     req.offsetMs, effective != req.quality,
+                    error = pipeline?.failure,
+                    sourceEncoding = source.format.encoding,
+                    capturedPcmFrames = source.ring.capturedFrames,
+                    captureP95Us = source.captureP95Us(),
+                    fftP50Us = pipeline?.fftP50Us() ?: 0L,
+                    fftP95Us = pipeline?.fftP95Us() ?: 0L,
+                    displayHz = hz,
                 )
             }
             if (source.ring.usage > 0) continue

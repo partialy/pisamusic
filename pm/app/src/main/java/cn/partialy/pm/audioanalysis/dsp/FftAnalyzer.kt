@@ -14,8 +14,9 @@ internal class FftAnalyzer(
     private val bandCount: Int,
     private val waveformPoints: Int,
     private val mono: Boolean,
+    maxFrequencyHz: Int = sampleRate / 2,
 ) {
-    private val fft = FloatFFT_1D(size.toLong())
+    private val fft by lazy(LazyThreadSafetyMode.NONE) { FloatFFT_1D(size.toLong()) }
     private val hann = FloatArray(size) { (0.5 - 0.5 * cos(2 * PI * it / (size - 1))).toFloat() }
     private val windowSum = hann.sum()
     private val left = FloatArray(size)
@@ -26,13 +27,13 @@ internal class FftAnalyzer(
     private val six = FloatArray(6)
     private val edges = doubleArrayOf(20.0, 60.0, 250.0, 500.0, 2000.0, 4000.0, Double.POSITIVE_INFINITY)
     private val minFrequency = 20.0
-    private val maxFrequency = sampleRate / 2.0
+    private val maxFrequency = minOf(sampleRate / 2.0, maxFrequencyHz.toDouble())
 
     init { require(size >= 2 && size % 2 == 0 && bandCount > 0 && waveformPoints in 1..size) }
 
     internal data class Features(
         val rms: Float, val peak: Float, val spectrum: FloatArray,
-        val energy: FloatArray, val waveform: FloatArray, val flux: Double,
+        val energy: FloatArray, val waveform: FloatArray, val flux: Double, val fftTimeUs: Long,
     )
 
     fun analyze(l: FloatArray, r: FloatArray, spectrum: Boolean = true, waveform: Boolean = true): Features {
@@ -52,9 +53,12 @@ internal class FftAnalyzer(
             }
         }
         var flux = 0.0
+        var fftTimeUs = 0L
         if (spectrum) {
+            val fftStart = System.nanoTime()
             fft.realForward(left)
             if (!mono) fft.realForward(right)
+            fftTimeUs = (System.nanoTime() - fftStart) / 1000L
             bands.fill(0f)
             six.fill(0f)
             for (k in 0..size / 2) {
@@ -97,7 +101,7 @@ internal class FftAnalyzer(
             best.coerceIn(-1f, 1f)
         }
         return Features(sqrt(squares / size).toFloat().coerceIn(0f, 1f), peak.coerceIn(0f, 1f),
-            visibleSpectrum, visibleEnergy, wave, flux)
+            visibleSpectrum, visibleEnergy, wave, flux, fftTimeUs)
     }
 
     private fun binPower(data: FloatArray, k: Int): Float = when (k) {

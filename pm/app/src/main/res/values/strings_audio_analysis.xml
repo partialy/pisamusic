@@ -50,4 +50,8 @@
     <string name="audio_analysis_confidence">置信度</string>
     <string name="audio_analysis_phase">节拍相位</string>
     <string name="audio_analysis_onset">瞬态强度</string>
+    <string name="audio_analysis_fft_cost">FFT P50 / P95</string>
+    <string name="audio_analysis_capture_cost">采样耗时 P95</string>
+    <string name="audio_analysis_fps">实际显示帧率</string>
+    <string name="audio_analysis_captured">已采样 PCM 帧</string>
 </resources>

@@ -686,7 +686,6 @@ class PlayerEngine(
             }
             val newMedia = events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) && !replacingLocalArtwork
             val discontinuity = events.contains(Player.EVENT_POSITION_DISCONTINUITY)
-            if (newMedia || discontinuity) audioAnalysisManager.invalidate()
             if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
                 audioAnalysisManager.setSpeed(player.playbackParameters.speed)
             }
@@ -1683,6 +1682,8 @@ class PlayerEngine(
         resetPosition: Boolean = false,
         newMedia: Boolean = false,
     ) {
+        audioAnalysisManager.updateMediaIdentity(player.currentMediaItem?.mediaId?.takeIf { it.isNotBlank() },
+            newMedia || resetPosition)
         val positionMs = player.currentPosition
         val nowMs = SystemClock.elapsedRealtime()
         val durationMs = player.duration

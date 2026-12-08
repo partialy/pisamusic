@@ -13,6 +13,7 @@ internal class PcmResampler(private val inputRate: Int, requestedRate: Int) {
     val outputRate = minOf(inputRate, requestedRate)
     init { require(inputRate > 0 && outputRate > 0) }
     private val ratio = inputRate.toDouble() / outputRate
+    val maxFrequencyHz: Int = if (ratio == 1.0) outputRate / 2 else (outputRate * 0.45).toInt()
     private val half = if (ratio == 1.0) 0 else ceil(16 * ratio).toInt().coerceIn(31, 255)
     private val taps = 2 * half + 1
     private val left = FloatArray(taps + 4)

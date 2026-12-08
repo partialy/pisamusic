@@ -48,6 +48,50 @@ class PcmAudioTapTest {
         assertTrue(tap.ring.poll { assertEquals(41L, it.ptsUs) })
     }
 
+    @Test fun partialFrameAcrossRetriesIsNotLost() {
+        val tap = PcmAudioTap { true }
+        tap.configure(format)
+        val buffer = ByteBuffer.wrap(ByteArray(16) { it.toByte() })
+        tap.before(buffer, 1000)
+        buffer.position(3)
+        tap.after(buffer, false)
+        assertFalse(tap.ring.poll {})
+        tap.before(buffer, 1000)
+        buffer.position(7)
+        tap.after(buffer, false)
+        tap.before(buffer, 1000)
+        buffer.position(16)
+        tap.after(buffer, true)
+        val bytes = mutableListOf<Byte>()
+        val pts = mutableListOf<Long>()
+        while(tap.ring.poll { block ->
+            bytes += block.bytes.take(block.length)
+            pts += block.ptsUs
+        }) {}
+        assertEquals((0 until 16).map { it.toByte() }, bytes)
+        assertEquals(listOf(1000L,1020L),pts)
+        assertEquals(4L,tap.ring.capturedFrames)
+    }
+
+    @Test fun enablingMidFrameDoesNotCaptureOldFragment() {
+        var enabled = false
+        val tap = PcmAudioTap { enabled }
+        tap.configure(format)
+        val buffer = ByteBuffer.wrap(ByteArray(12) { it.toByte() })
+        tap.before(buffer, 0)
+        buffer.position(3)
+        tap.after(buffer, false)
+        enabled = true
+        tap.before(buffer, 0)
+        buffer.position(12)
+        tap.after(buffer, true)
+        assertTrue(tap.ring.poll { block ->
+            assertEquals((4 until 12).map { it.toByte() },block.bytes.take(block.length))
+            assertEquals(20L,block.ptsUs)
+        })
+        assertFalse(tap.ring.poll {})
+    }
+
     @Test fun overflowIsBoundedAndCreatesSequenceGap() {
         val ring = PcmRingBuffer(2, 32)
         ring.offer(ByteBuffer.allocate(96), format, 0L, 1L)

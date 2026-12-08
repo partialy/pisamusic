@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AudioAnalysisActivity
@@ -135,6 +136,10 @@ internal class AudioAnalysisContentBinder(
         row(diagnostics,"rate",R.string.audio_analysis_rate)
         row(diagnostics,"frames",R.string.audio_analysis_frames)
         row(diagnostics,"cost",R.string.audio_analysis_cost)
+        row(diagnostics,"fft_cost",R.string.audio_analysis_fft_cost)
+        row(diagnostics,"capture_cost",R.string.audio_analysis_capture_cost)
+        row(diagnostics,"fps",R.string.audio_analysis_fps)
+        row(diagnostics,"captured",R.string.audio_analysis_captured)
         row(diagnostics,"drops",R.string.audio_analysis_drops)
         row(diagnostics,"queue",R.string.audio_analysis_queue)
         row(diagnostics,"consumers",R.string.audio_analysis_consumers)
@@ -278,8 +283,8 @@ internal class AudioAnalysisContentBinder(
             wave.render(frame);spectrum.render(frame);energy.render(frame);beat.render(frame,pulse)
             if(now-lastMetricsMs>=200L) {
                 lastMetricsMs=now
-                value("frequency","${frame.maxFrequencyHz} Hz")
-                value("energy","${percent(frame.low)} / ${percent(frame.middle)} / ${percent(frame.high)}")
+                value("frequency",if(frame.hasCapability(AudioAnalysisCapability.SPECTRUM)) "${frame.maxFrequencyHz} Hz" else unavailable)
+                value("energy",if(frame.hasCapability(AudioAnalysisCapability.ENERGY)) "${percent(frame.low)} / ${percent(frame.middle)} / ${percent(frame.high)}" else unavailable)
                 value("rms",String.format(Locale.ROOT,"%.1f dBFS / %d%%",frame.rmsDb,(frame.peak*100).roundToInt()))
                 value("bpm",frame.bpm?.let { String.format(Locale.ROOT,"%.1f",it) } ?: unavailable)
                 value("confidence",if(frame.bpm==null) unavailable else percent(frame.beatConfidence))
@@ -299,12 +304,24 @@ internal class AudioAnalysisContentBinder(
                 AudioAnalysisState.ERROR -> R.string.audio_analysis_error
             })
             value("status",status.error?.let { "$label ($it)" } ?: label)
-            value("input",if(status.sourceRate>0) "${status.sourceRate} Hz · ${status.channels} ch" else unavailable)
+            val encoding = when(status.sourceEncoding) {
+                C.ENCODING_PCM_8BIT -> "PCM8"
+                C.ENCODING_PCM_16BIT -> "PCM16"
+                C.ENCODING_PCM_24BIT -> "PCM24"
+                C.ENCODING_PCM_32BIT -> "PCM32"
+                C.ENCODING_PCM_FLOAT -> "Float32"
+                else -> "PCM"
+            }
+            value("input",if(status.sourceRate>0) "$encoding / ${status.sourceRate} Hz / ${status.channels} ch" else unavailable)
             value("effective",qualityLabel(status.effectiveQuality)+if(status.degraded)
                 " · "+activity.getString(R.string.audio_analysis_degraded) else "")
             value("rate",if(status.sourceRate>0) "${minOf(status.sourceRate,status.effectiveQuality.sampleRate)} Hz / ${status.effectiveQuality.fftSize}" else unavailable)
             value("frames","${status.analysisFrames} / ${status.publishedFrames}")
             value("cost",if(status.analysisP95Us>0) String.format(Locale.ROOT,"%.2f ms",status.analysisP95Us/1000.0) else unavailable)
+            value("fft_cost",if(status.fftP95Us>0) String.format(Locale.ROOT,"%.2f / %.2f ms",status.fftP50Us/1000.0,status.fftP95Us/1000.0) else unavailable)
+            value("capture_cost",if(status.captureP95Us>0) String.format(Locale.ROOT,"%.3f ms",status.captureP95Us/1000.0) else unavailable)
+            value("fps",if(status.displayHz>0) String.format(Locale.ROOT,"%.1f Hz",status.displayHz) else unavailable)
+            value("captured",status.capturedPcmFrames.toString())
             value("drops",status.droppedPcmFrames.toString())
             value("queue","${status.bufferUsage} / ${status.timelineSize}")
             value("consumers",status.activeConsumers.toString())

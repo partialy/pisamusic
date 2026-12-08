@@ -19,4 +19,10 @@ data class AudioAnalysisStatus(
     val syncOffsetMs: Int = 0,
     val degraded: Boolean = false,
     val error: String? = null,
+    val sourceEncoding: Int = 0,
+    val capturedPcmFrames: Long = 0,
+    val captureP95Us: Long = 0,
+    val fftP50Us: Long = 0,
+    val fftP95Us: Long = 0,
+    val displayHz: Float = 0f,
 )

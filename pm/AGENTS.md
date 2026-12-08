@@ -657,13 +657,13 @@
 - player/tuning/PlaybackTuningController 由 PlayerEngine 持有，SettingsPrefs 全局原子保存 enabled、speedStep、pitchSemitones；关开关、一起听均用正常参数旁路，保留原始配置；房间退出恢复，外部 MediaSession 不授予变速命令。Media3 PlaybackParameters 原生软件 Sonic 在 DSP 后工作，不新增处理器/依赖、主动 seek/prepare 或重建；播放器重建时重应用。PlaybackClock 使用实际速度校准，歌词与进度保持媒体时间。设备音质、房间与 DSP 组合及 UI 需真机验收。
 
 
-## 音频分析 V1（开发中）
+## 音频分析 V1
 
-- 音频分析位于 `audioanalysis/`，与 `audioeffect/` 平级；通过 DSP V2 的 `DspAudioSink` 旁路获取 DSP 前 PCM，不改变原始音频字节、ByteBuffer 的消费语义或播放流程。采样仅允许在有效消费者存在时启动，分析线程不可阻塞播放器。
-- `PcmAudioTap` 按底层实际消费范围采样，保留 PTS、格式和流代次；`PcmRingBuffer` 为固定容量 SPSC，溢出必须丢弃并报告序号断点；旧 Sink 与新 Sink 隔离。原生渲染器回退禁用分析。
-- 频谱使用 JTransforms 3.2（含 JLargeArrays 1.7），BSD 版权声明位于 `app/src/main/assets/licenses/audio-analysis-BSD.txt`。分析用重采样不改变播放音质；双声道功率聚合不因反相而消失，当前转换器仅支持单/双声道 PCM16/Float。后续引擎必须对不支持格式安全降级。
-- 三档配置及只读 `AudioAnalysisFrame` 为基础契约。当前阶段仅完成采样和算法基础，尚未接入分析线程、订阅 UI、BeatSense 节奏分析及主题绑定；不得将其视为已上线功能。
-- 调试页后续复用 `SubSettingsActivity`、`SettingsHeaderController`、既有设置行/选项 Sheet 和经典/焕新规范，保留实验室现有 NFC 入口。所有页面不可见时解除消费订阅，严禁后台 FFT 空转。主题现有效果本期不改动。
+- 音频分析位于 `audioanalysis/`，与 `audioeffect/` 平级；通过 DSP V2 的 `DspAudioSink` 旁路获取 DSP 前 PCM，不改变原始音频字节、ByteBuffer 的消费语义或播放流程。仅在有效消费者存在时采样，分析线程不可阻塞播放器。
+- `PcmAudioTap` 按底层实际消费范围采样，支持跨帧重试，保留 PTS、格式和流代次；`PcmRingBuffer` 为固定容量 SPSC，溢出报告序号断点；旧 Sink 与新 Sink 隔离。原生渲染器回退禁用分析。
+- 频谱使用 JTransforms 3.2（含 JLargeArrays 1.7），BeatSense 节奏核心按 MIT 许可适配；版权声明位于 `app/src/main/assets/licenses/`。分析用重采样不改变播放音质；双声道功率聚合不因反相消失；支持单/双声道 PCM8/16/24/32 和 Float32，不支持格式安全降级。
+- 三档配置、只读 `AudioAnalysisFrame`、`AudioAnalysisManager` 订阅和媒体时钟对齐为统一契约。切歌、Seek、暂停、时钟过期使旧帧失效；FFT 与节奏功能分别安全降级。诊断页入口为设置/实验室/音频分析，保留 NFC，复用经典/焕新设置规范；页面不可见或锁屏释放订阅，严禁无消费者时后台 FFT。
+- `audioanalysis/reactive/` 提供 V1 主题联动数据源、白名单绑定和生命周期订阅协议；本期不修改现有主题渲染器或执行主题任意代码。详细契约、测试命令及验证边界见 `pm/docs/player/audio-analysis-v1.md`。
 
 ## 播放器主题 V1.1
 

@@ -11,6 +11,14 @@ internal object PcmConverter {
         val bytes = block.bytes
         var pos = 0
         fun value(index: Int): Float = when (format.encoding) {
+            C.ENCODING_PCM_8BIT -> ((bytes[index].toInt() and 255) - 128) / 128f
+            C.ENCODING_PCM_24BIT -> ((bytes[index].toInt() and 255) or
+                ((bytes[index + 1].toInt() and 255) shl 8) or
+                (bytes[index + 2].toInt() shl 16)) / 8388608f
+            C.ENCODING_PCM_32BIT -> ((bytes[index].toInt() and 255) or
+                ((bytes[index + 1].toInt() and 255) shl 8) or
+                ((bytes[index + 2].toInt() and 255) shl 16) or
+                (bytes[index + 3].toInt() shl 24)) / 2147483648f
             C.ENCODING_PCM_16BIT -> (((bytes[index].toInt() and 255) or
                 (bytes[index + 1].toInt() shl 8)).toShort().toFloat() / 32768f)
             C.ENCODING_PCM_FLOAT -> Float.fromBits(
