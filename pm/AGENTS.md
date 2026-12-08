@@ -610,3 +610,9 @@
 - 焕新设置所有层使用 pm_glass_fallback_surface，与氛围渐变终点一致；首次布局前预留顶栏空间，RecyclerView 短列表保持透明顶栏，实际滚动以首条装饰边界为准。
 
 - 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
+
+## NFC 音乐贴纸 V1（2026-12-08）
+- 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，仅 KG/WY/QQ/KW 在线音源及本机收藏；KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID，不切 WN、不按名称替代。标签不写入凭据、播放地址或本地文件引用。
+- NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
+- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。
+- NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
