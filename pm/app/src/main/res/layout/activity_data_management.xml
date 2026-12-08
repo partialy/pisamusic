@@ -47,6 +47,7 @@
             android:paddingBottom="32dp">
 
             <!-- Card 1: 本地数据 -->
+            <com.google.android.material.button.MaterialButton android:id="@+id/syncEntry" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="8dp" android:layout_marginHorizontal="12dp" android:text="@string/settings_sync_title" app:cornerRadius="24dp" />
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardDataOverview"
                 android:layout_width="match_parent"

@@ -112,8 +112,7 @@ abstract class SubSettingsActivity : BaseActivity() {
             return
         }
         val sections = createSettingsSections()
-        val shown = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed)
-            SettingsSectionGrouping.group(this, sections) else sections
+        val shown = SettingsSectionGrouping.group(this, sections)
         settingsAdapter.submitList(shown) {
             val target = pendingItem ?: return@submitList
             val index = shown.indexOfFirst { section -> section.items.any { it.id == target } }

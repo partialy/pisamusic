@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="playbackSettings" />
+    <item type="id" name="audioEffectsSettings" />
+    <item type="id" name="lyricSettings" />
+    <item type="id" name="downloadSettings" />
+    <item type="id" name="appearanceSettings" />
+    <item type="id" name="playerSettings" />
+    <item type="id" name="dataManagement" />
+    <item type="id" name="storageSettings" />
+    <item type="id" name="diagnosticsSettings" />
+    <item type="id" name="moreSettings" />
+    <item type="id" name="feedbackEntry" />
+    <item type="id" name="announcementEntry" />
+    <item type="id" name="checkUpdateEntry" />
+    <item type="id" name="appShareEntry" />
+    <item type="id" name="aboutEntry" />
+    <item type="id" name="devDebugEntry" />
+</resources>

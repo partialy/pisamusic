@@ -16,6 +16,7 @@ class LyricSettingsActivity : SubSettingsActivity() {
         SubSettingsSection(
             id = "lyric",
             items = listOf(
+                SubSettingsItem.Navigation("lyric_style", getString(R.string.lyric_settings_title)),
                 SubSettingsItem.Navigation(
                     id = ITEM_STATUS_BAR_LYRIC,
                     title = getString(R.string.settings_status_bar_lyric_title),
@@ -33,6 +34,7 @@ class LyricSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
+            "lyric_style" -> LyricStyleSettingsActivity.start(this)
             ITEM_STATUS_BAR_LYRIC -> StatusBarLyricSettingsActivity.start(this)
             ITEM_COLOR_PRESETS -> LyricColorPresetsActivity.start(this)
         }

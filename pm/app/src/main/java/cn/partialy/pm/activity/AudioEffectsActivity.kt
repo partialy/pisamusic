@@ -29,6 +29,7 @@ class AudioEffectsActivity : BaseActivity() {
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
 
     private lateinit var binding: ActivityAudioEffectsBinding
+    private lateinit var advancedControls: DspAdvancedControls
     private val eqRows = mutableListOf<EqControlRow>()
     private var rendering = false
     private var advancedSpatialExpanded = false
@@ -46,6 +47,20 @@ class AudioEffectsActivity : BaseActivity() {
 
         setupEqRows()
         setupListeners()
+        // 首页保留开关、预设及保存，调音控件迁入独立页面。
+        val content = binding.effectsContent
+        for (index in 2 until content.childCount) content.getChildAt(index).visibility = View.GONE
+        val parent = binding.savePresetButton.parent as LinearLayout
+        fun addPage(title: Int, open: () -> Unit) {
+            val row = layoutInflater.inflate(R.layout.item_settings_row, parent, false)
+            row.findViewById<TextView>(R.id.titleTextView).setText(title)
+            row.findViewById<android.widget.ImageView>(R.id.iconImageView).setImageResource(R.drawable.ic_equalizer_24)
+            row.setOnClickListener { open() }
+            parent.addView(row, parent.indexOfChild(binding.savePresetButton))
+        }
+        addPage(R.string.settings_basic_tuning) { AudioEffectModuleActivity.start(this, DspControlPage.BASIC) }
+        addPage(R.string.settings_advanced_tuning) { AudioEffectAdvancedActivity.start(this) }
+        advancedControls = DspAdvancedControls(this, audioEffectsManager, parent)
         observeState()
     }
 
@@ -134,7 +149,20 @@ class AudioEffectsActivity : BaseActivity() {
         return EqControlRow(root, seekBar, value)
     }
 
+    override fun onStop() {
+        audioEffectsManager.setAbBypass(false)
+        audioEffectsManager.flushPendingSave()
+        super.onStop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::advancedControls.isInitialized) advancedControls.renderCompare()
+    }
+
     private fun observeState() {
+        lifecycleScope.launch { audioEffectsManager.stateV2.collect { advancedControls.render(it) } }
+        lifecycleScope.launch { audioEffectsManager.runtimeStatus.collect { advancedControls.renderStatus(it) } }
         lifecycleScope.launch {
             audioEffectsManager.state.collect { renderState(it) }
         }
@@ -224,16 +252,7 @@ class AudioEffectsActivity : BaseActivity() {
                     PmMessage.warning(this@AudioEffectsActivity, getString(R.string.audio_effects_save_preset_name_duplicate))
                     return@setConfirmButton
                 }
-                audioEffectsManager.addCustomPreset(
-                    name = name,
-                    eqGains = currentState.eqGains,
-                    bass = currentState.bass,
-                    vocal = currentState.vocal,
-                    stereoWidth = currentState.stereoWidth,
-                    centerRetention = currentState.centerRetention,
-                    spatialDelayUs = currentState.spatialDelayUs,
-                    bassMonoProtectHz = currentState.bassMonoProtectHz,
-                )
+                audioEffectsManager.saveCustomPreset(name)
                 dialog.dismiss()
             }
             .show()

@@ -143,7 +143,6 @@ class PlayerEngine(
     private var lastManualPreviousAtMs = 0L
     private var lastSeekDiscontinuityAtMs = 0L
     private var progressUpdateJob: Job? = null
-    private var audioRendererStateJob: Job? = null
     private var released = false
     private val playbackClock = PlaybackClock()
     val playbackClockSnapshot = playbackClock.snapshot
@@ -273,7 +272,6 @@ class PlayerEngine(
     fun init() {
         playlistManager.performPreparedSeek = ::performPreparedSeek
         initPlayer()
-        observeAudioRendererPolicy()
         observeMediaButtonState()
         engineScope.launch {
             localMediaCovers.versions.collect { refreshLocalNotificationArtwork() }
@@ -347,10 +345,14 @@ class PlayerEngine(
             // 规避 Media3 1.11.1 默认开启动态调度导致的 currentPosition 休眠冻结回归（androidx/media#3286），升级至 1.12.0+ 后可移除。
             .experimentalSetDynamicSchedulingEnabled(false)
         if (useAudioEffectsRenderer) {
+            builder.setTrackSelector(androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context).apply {
+                setParameters(buildUponParameters().setTunnelingEnabled(false)
+                    .setAudioOffloadPreferences(androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences.DEFAULT))
+            })
             builder.setRenderersFactory(
                 AudioEffectsRenderersFactory(
                     context,
-                    audioEffectsManager.stereoWidenerAudioProcessor,
+                    audioEffectsManager,
                 ),
             )
         }
@@ -366,7 +368,6 @@ class PlayerEngine(
             .apply {
                 applyPlayModeToPlayer(this, SettingsPrefs.getPlayMode(context))
                 addListener(playerListener)
-                audioEffectsManager.bindAudioSession(audioSessionId)
             }
     }
 
@@ -383,6 +384,7 @@ class PlayerEngine(
         oldPlayer?.pause()
         audioEffectsManager.release()
 
+        if (!useAudioEffectsRenderer) audioEffectsManager.beginSink(nativeFallback = true)
         val player = buildPlayer(useAudioEffectsRenderer)
         usingAudioEffectsRenderer = useAudioEffectsRenderer
         if (mediaItems.isNotEmpty()) {
@@ -425,7 +427,6 @@ class PlayerEngine(
         } else {
             oldSession.setPlayer(sessionPlayer)
             oldPlayer?.release()
-            audioEffectsManager.bindAudioSession(player.audioSessionId)
             recordDiagnostic(PlaybackDiagnosticEventType.SESSION_PLAYER_REPLACED)
         }
         lastMediaButtonState = null
@@ -438,40 +439,6 @@ class PlayerEngine(
     private fun shouldUseAudioEffectsRenderer(): Boolean =
         !audioEffectsRendererDisabledForSession &&
             AudioRendererPolicy.shouldUseAudioEffectsRenderer(audioEffectsManager.state.value)
-
-    private fun observeAudioRendererPolicy() {
-        if (audioRendererStateJob?.isActive == true) return
-        audioRendererStateJob = CoroutineScope(Dispatchers.Main).launch {
-            audioEffectsManager.state.collect { state ->
-                val stateRequiresRenderer = AudioRendererPolicy.shouldUseAudioEffectsRenderer(state)
-                if (!stateRequiresRenderer) {
-                    audioEffectsRendererDisabledForSession = false
-                }
-                val target = !audioEffectsRendererDisabledForSession && stateRequiresRenderer
-                if (exoPlayer != null && target != usingAudioEffectsRenderer) {
-                    rebuildPlayerForRendererPolicy(target)
-                }
-            }
-        }
-    }
-
-    private fun rebuildPlayerForRendererPolicy(useAudioEffectsRenderer: Boolean) {
-        val player = exoPlayer ?: return
-        val mediaItems = (0 until player.mediaItemCount).map { index -> player.getMediaItemAt(index) }
-        val startIndex = if (mediaItems.isEmpty()) 0 else player.currentMediaItemIndex.coerceIn(0, mediaItems.lastIndex)
-        val startPositionMs = player.currentPosition.coerceAtLeast(0L)
-        val shouldPlay = player.playWhenReady
-        val replacement = replacePlayer(
-            useAudioEffectsRenderer = useAudioEffectsRenderer,
-            mediaItems = mediaItems,
-            startIndex = startIndex,
-            startPositionMs = startPositionMs,
-        )
-        if (mediaItems.isNotEmpty()) {
-            replacement.prepare()
-            if (shouldPlay) replacement.play() else replacement.pause()
-        }
-    }
 
     private fun retryWithNativeRendererIfNeeded(error: PlaybackException): Boolean {
         if (!usingAudioEffectsRenderer || !AudioRendererPolicy.isAudioRendererError(error)) return false
@@ -642,9 +609,6 @@ class PlayerEngine(
             }
         }
 
-        override fun onAudioSessionIdChanged(audioSessionId: Int) {
-            audioEffectsManager.bindAudioSession(audioSessionId)
-        }
 
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
             if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) cancelCommentVoice()
@@ -2704,8 +2668,6 @@ class PlayerEngine(
         }
         lyricPrefListener = null
         lastMediaButtonState = null
-        audioRendererStateJob?.cancel()
-        audioRendererStateJob = null
         cacheSyncJob.cancel()
         mediaRefreshGate.invalidate()
         mediaRefreshJob?.cancel()

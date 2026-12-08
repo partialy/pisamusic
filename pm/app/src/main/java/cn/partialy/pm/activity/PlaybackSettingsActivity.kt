@@ -62,24 +62,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     title = getString(R.string.settings_audio_coexistence),
                     value = audioCoexistenceModeSummary(SettingsPrefs.getAudioCoexistenceMode(this)),
                 ),
-                SubSettingsItem.Switch(
-                    id = ITEM_DYNAMIC_LYRIC_BACKGROUND,
-                    title = getString(R.string.settings_dynamic_lyric_background),
-                    checked = SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
-                    summary = getString(R.string.settings_dynamic_lyric_background_summary),
-                ),
-                SubSettingsItem.Navigation(
-                    id = ITEM_DYNAMIC_BACKGROUND_SETTINGS,
-                    title = getString(R.string.dynamic_background_settings_title),
-                    value = getString(if (SettingsPrefs.getPlayerFlowBackgroundConfig(this).isDefault)
-                        R.string.dynamic_background_default else R.string.dynamic_background_custom),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_PLAYER_COVER_LINKAGE,
-                    title = getString(R.string.settings_player_cover_linkage),
-                    checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
-                    summary = getString(R.string.settings_player_cover_linkage_summary),
-                ),
                 SubSettingsItem.Navigation(
                     id = ITEM_SLEEP_TIMER_CONFIG,
                     title = getString(R.string.settings_sleep_timer_config),
@@ -99,11 +81,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_PLAYBACK_QUALITY_KG -> showDefaultPlaybackQualityPicker(SongType.KG)
             ITEM_PLAYBACK_QUALITY_WY -> showDefaultPlaybackQualityPicker(SongType.WY)
-            ITEM_DYNAMIC_BACKGROUND_SETTINGS -> DynamicBackgroundSettingsSheet.show(
-                activity = this,
-                song = musicController.currentSong.value,
-                onSaved = ::refreshSettings,
-            )
             ITEM_AUTO_SWITCH_LIST -> showAutoSwitchListPicker()
             ITEM_AUDIO_COEXISTENCE -> showAudioCoexistencePicker()
             ITEM_SLEEP_TIMER_CONFIG -> SleepTimerPresetSettingsBottomSheet.show(
@@ -141,19 +118,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                 selected.choice.toPlaybackQualityKey(),
             )
             refreshSettings()
-        }
-    }
-
-    override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
-        when (item.id) {
-            ITEM_DYNAMIC_LYRIC_BACKGROUND -> {
-                SettingsPrefs.setDynamicLyricBackgroundEnabled(this, checked)
-                refreshSettings()
-            }
-            ITEM_PLAYER_COVER_LINKAGE -> {
-                SettingsPrefs.setPlayerCoverLinkageEnabled(this, checked)
-                refreshSettings()
-            }
         }
     }
 
@@ -256,9 +220,6 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
         private const val ITEM_AUTO_SWITCH_LIST = "auto_switch_list"
         private const val ITEM_AUDIO_COEXISTENCE = "audio_coexistence"
-        private const val ITEM_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
-        private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
-        private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
         fun start(context: Context) {
