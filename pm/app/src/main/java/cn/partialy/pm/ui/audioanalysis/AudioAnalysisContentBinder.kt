@@ -21,7 +21,6 @@ import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.ui.audioeffect.DspSliderRowView
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
-import cn.partialy.pm.ui.player.SongCoverRequestBinder
 import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.utils.SettingsPrefs
 import java.util.Locale
@@ -45,7 +44,7 @@ internal class AudioAnalysisContentBinder(
     private val energy = AudioAnalysisPlotView(activity, AudioAnalysisPlotView.Kind.ENERGY)
     private val beat = AudioAnalysisPlotView(activity, AudioAnalysisPlotView.Kind.BEAT)
     private val cover = ImageView(activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-    private val coverBinder = SongCoverRequestBinder(cover) {}
+    private val coverBinder = AudioAnalysisCoverBinder(cover)
     private val songTitle = TextView(activity).apply {
         setTextColor(ContextCompat.getColor(activity,R.color.search_text_primary))
         textSize = 15f
@@ -247,7 +246,7 @@ internal class AudioAnalysisContentBinder(
     fun bindSong(song: SongInfo?) {
         songTitle.text=song?.name ?: activity.getString(R.string.audio_analysis_no_song)
         songArtist.text=song?.artist.orEmpty()
-        coverBinder.bind(song,false)
+        coverBinder.bind(song)
     }
     fun bindPlaying(playing: Boolean) {
         playButton.setImageResource(if(playing) R.drawable.ic_pause_24 else R.drawable.ic_play_24)
