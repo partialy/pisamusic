@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import cn.partialy.pm.ui.player.theme.cover.VinylCenterHoleRenderer
 import cn.partialy.pm.ui.player.theme.model.ButtonShellStyle
 import cn.partialy.pm.ui.player.theme.model.ClassicBackgroundStyle
 import cn.partialy.pm.ui.player.theme.model.CoverStageType
@@ -41,6 +42,7 @@ class ThemePosterDrawable(
 
     private val palette: PosterPalette = resolvePalette(config)
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val centerHoleRenderer = VinylCenterHoleRenderer()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -181,6 +183,8 @@ class ThemePosterDrawable(
     private fun drawVinylStage(canvas: Canvas, sx: Float, sy: Float, sc: Float) {
         val cx = 60f * sx
         val cy = 78f * sy
+        val layerR = 35f * sc
+        val discLayer = canvas.saveLayer(cx - layerR, cy - layerR, cx + layerR, cy + layerR, null)
 
         fillPaint.color = 0xFF10141F.toInt()
         canvas.drawCircle(cx, cy, 33f * sc, fillPaint)
@@ -200,8 +204,8 @@ class ThemePosterDrawable(
         strokePaint.color = palette.accent
         canvas.drawCircle(cx, cy, 17f * sc, strokePaint)
 
-        fillPaint.color = 0xFFE2E8F0.toInt()
-        canvas.drawCircle(cx, cy, 3.2f * sc, fillPaint)
+        centerHoleRenderer.draw(canvas, cx, cy, 33f * sc)
+        canvas.restoreToCount(discLayer)
 
         if (config.coverStage.vinylFrameId != VinylFrameId.NONE) {
             strokePaint.strokeWidth = 1.2f * sc

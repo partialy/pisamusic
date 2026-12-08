@@ -110,12 +110,8 @@ class VinylRecordStageView @JvmOverloads constructor(
         color = Color.argb(42, 255, 255, 255)
         strokeWidth = 1f * density
     }
-    private val spindlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val spindleRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = 0xD90A0E16.toInt()
-        strokeWidth = 2.6f * density
-    }
+    private val centerHoleRenderer = VinylCenterHoleRenderer()
+    private val tonearmPivotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val tonearmBasePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val tonearmShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -303,7 +299,9 @@ class VinylRecordStageView @JvmOverloads constructor(
         if (width <= 0 || height <= 0 || platterRadius <= 0f) return
         ensureShaders()
 
-        // 1. 碟盘投影
+        // 1. 碟盘与投影使用独立有界图层，中心孔可透出真实播放背景。
+        val layerR = platterRadius * 1.12f + 8f * density
+        val discLayer = canvas.saveLayer(centerX - layerR, centerY - layerR, centerX + layerR, centerY + layerR, null)
         canvas.drawCircle(centerX, centerY + 6f * density, platterRadius * 1.04f, shadowPaint)
 
         // 2. 旋转黑胶碟盘 + 中心圆封 + 轴心孔
@@ -325,11 +323,10 @@ class VinylRecordStageView @JvmOverloads constructor(
         canvas.drawCircle(centerX, centerY, coverRadius + 2f * density, coverCollarPaint)
         canvas.drawCircle(centerX, centerY, coverRadius + 4.2f * density, coverCollarRimPaint)
 
-        // 中心金属轴心孔
-        val spindleR = 8f * density
-        canvas.drawCircle(centerX, centerY, spindleR, spindlePaint)
-        canvas.drawCircle(centerX, centerY, spindleR + 1.2f * density, spindleRingPaint)
+        // CD 风格透明中心孔与半透明黑色内圈。
+        centerHoleRenderer.draw(canvas, centerX, centerY, platterRadius)
         canvas.restore()
+        canvas.restoreToCount(discLayer)
 
         // 3. 可选透明 coverFrame 装饰框（固定端正不随碟盘旋转）
         frameDrawable?.let { frame ->
@@ -369,7 +366,7 @@ class VinylRecordStageView @JvmOverloads constructor(
         // 固定底座
         canvas.drawCircle(pivotX, pivotY + 2f * density, baseR + 2f * density, shadowPaint)
         canvas.drawCircle(pivotX, pivotY, baseR, tonearmBasePaint)
-        canvas.drawCircle(pivotX, pivotY, baseR * 0.42f, spindlePaint)
+        canvas.drawCircle(pivotX, pivotY, baseR * 0.42f, tonearmPivotPaint)
 
         val armLen = stageSizePx * 0.44f
         val elbowX = pivotX - armLen * 0.14f
@@ -451,7 +448,7 @@ class VinylRecordStageView @JvmOverloads constructor(
         )
 
         val spindleR = 8f * density
-        spindlePaint.shader = RadialGradient(
+        tonearmPivotPaint.shader = RadialGradient(
             centerX - spindleR * 0.25f,
             centerY - spindleR * 0.25f,
             spindleR * 1.2f,
