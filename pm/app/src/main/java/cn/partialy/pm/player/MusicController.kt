@@ -188,7 +188,14 @@ class MusicController @Inject constructor(
     val playbackSourceLoading get() = playbackSourceStateStore.loading
     val activePlaybackSource: StateFlow<ActivePlaybackSourceState?> get() = playbackSourceStateStore.activeSource
 
+    val playbackTuningState get() = engine.playbackTuning.state
+
+    fun setPlaybackTuningEnabled(enabled: Boolean) = engine.playbackTuning.setEnabled(enabled)
+    fun setPlaybackSpeedStep(step: Int) = engine.playbackTuning.setSpeedStep(step)
+    fun setPlaybackPitchSemitones(semitones: Int) = engine.playbackTuning.setPitchSemitones(semitones)
+
     fun setListenTogetherActive(active: Boolean) {
+        engine.playbackTuning.setRoomActive(active)
         if (roomActive != active) {
             historyRestoreGate.invalidate()
             nfcResolutionGate.invalidate()

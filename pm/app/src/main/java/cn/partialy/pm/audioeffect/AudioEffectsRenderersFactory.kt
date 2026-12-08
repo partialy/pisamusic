@@ -17,7 +17,7 @@ class AudioEffectsRenderersFactory(context: Context, private val manager: AudioE
         return DspAudioSink(DefaultAudioSink.Builder(context)
             .setAudioProcessors(arrayOf<AudioProcessor>(processor))
             .setEnableFloatOutput(false)
-            .setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+            .setEnableAudioOutputPlaybackParameters(false)
             .build())
     }
 }

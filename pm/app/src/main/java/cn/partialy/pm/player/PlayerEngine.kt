@@ -12,6 +12,11 @@ import androidx.media3.common.C
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import cn.partialy.pm.player.tuning.PlaybackTuningController
+import cn.partialy.pm.player.tuning.TuningApplyResult
+import cn.partialy.pm.player.tuning.TuningBlockReason
+import cn.partialy.pm.player.tuning.TuningParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
@@ -144,6 +149,30 @@ class PlayerEngine(
     private var lastSeekDiscontinuityAtMs = 0L
     private var progressUpdateJob: Job? = null
     private var released = false
+    internal val playbackTuning = PlaybackTuningController(
+        SettingsPrefs.getPlaybackTuningConfig(context),
+        { SettingsPrefs.setPlaybackTuningConfig(context, it) },
+        ::applyPlaybackTuning,
+    )
+
+    private fun applyPlaybackTuning(target: TuningParameters): TuningApplyResult {
+        val player = exoPlayer ?: return TuningApplyResult(null, TuningBlockReason.PLAYER_UNAVAILABLE)
+        fun actual() = player.playbackParameters.let { TuningParameters(it.speed, it.pitch) }
+        if (!player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+            return TuningApplyResult(actual(), TuningBlockReason.UNSUPPORTED)
+        }
+        return try {
+            val params = PlaybackParameters(target.speed, target.pitch)
+            if (player.playbackParameters != params) player.playbackParameters = params
+            val applied = actual()
+            TuningApplyResult(applied, if (applied == target) TuningBlockReason.NONE else TuningBlockReason.UNSUPPORTED)
+        } catch (error: RuntimeException) {
+            Log.w("PlayerEngine", "Playback tuning failed", error)
+            runCatching { player.playbackParameters = PlaybackParameters.DEFAULT }
+            TuningApplyResult(actual(), TuningBlockReason.APPLY_FAILED)
+        }
+    }
+
     private val playbackClock = PlaybackClock()
     val playbackClockSnapshot = playbackClock.snapshot
     private var usingAudioEffectsRenderer = false
@@ -356,6 +385,12 @@ class PlayerEngine(
                 ),
             )
         }
+        if (!useAudioEffectsRenderer) {
+            builder.setRenderersFactory(
+                androidx.media3.exoplayer.DefaultRenderersFactory(context)
+                    .setEnableAudioOutputPlaybackParameters(false),
+            )
+        }
         return builder
             .setMediaSourceFactory(playbackMediaCache.mediaSourceFactory())
             .setAudioAttributes(
@@ -395,6 +430,7 @@ class PlayerEngine(
             )
         }
         exoPlayer = player
+        playbackTuning.reapply()
         _playWhenReadyFlow.value = player.playWhenReady
         playlistManager.exoPlayer = player
         transitionGuard.reset()
@@ -632,6 +668,13 @@ class PlayerEngine(
 
         override fun onEvents(player: Player, events: Player.Events) {
             if (player !== exoPlayer || released) return
+            if (events.contains(Player.EVENT_AVAILABLE_COMMANDS_CHANGED) &&
+                playbackTuning.state.value.reason == TuningBlockReason.UNSUPPORTED &&
+                player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)
+            ) playbackTuning.reapply()
+            if (events.contains(Player.EVENT_PLAYBACK_PARAMETERS_CHANGED)) {
+                player.playbackParameters.let { playbackTuning.observeActual(TuningParameters(it.speed, it.pitch)) }
+            }
             if (events.containsAny(Player.EVENT_TIMELINE_CHANGED,Player.EVENT_MEDIA_ITEM_TRANSITION)) {
                 refreshLocalNotificationArtwork()
             }
@@ -1035,6 +1078,7 @@ class PlayerEngine(
                     Player.COMMAND_SEEK_TO_MEDIA_ITEM, Player.COMMAND_SEEK_BACK, Player.COMMAND_SEEK_FORWARD,
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_STOP)) cancelCommentVoice()
             return when (playerCommand) {
+                Player.COMMAND_SET_SPEED_AND_PITCH -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
                 Player.COMMAND_SEEK_TO_NEXT -> {
                     next(manual = true)
                     recordDiagnostic(
@@ -1084,6 +1128,7 @@ class PlayerEngine(
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .add(Player.COMMAND_PLAY_PAUSE)
                 .remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                .remove(Player.COMMAND_SET_SPEED_AND_PITCH)
                 .build()
             // SET_MEDIA_ITEM 仍用于 Media3 最近播放恢复，onSetMediaItems 拒绝任意外部 URI。
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
@@ -2677,6 +2722,7 @@ class PlayerEngine(
         playbackClock.clear()
         val player = exoPlayer
         exoPlayer = null
+        playbackTuning.detach()
         _playWhenReadyFlow.value = false
         externalControlPlayer = null
         playlistManager.exoPlayer = null

@@ -185,6 +185,24 @@ object SettingsPrefs {
         ThemeMode.Dark -> AppCompatDelegate.MODE_NIGHT_YES
     }
 
+    fun getPlaybackTuningConfig(context: Context): cn.partialy.pm.player.tuning.PlaybackTuningConfig {
+        val values = prefs(context).all
+        return cn.partialy.pm.player.tuning.PlaybackTuningConfig(
+            enabled = values["playback_tuning_enabled"] as? Boolean ?: false,
+            speedStep = values["playback_tuning_speed_step"] as? Int ?: 10,
+            pitchSemitones = values["playback_tuning_pitch_semitones"] as? Int ?: 0,
+        ).normalized()
+    }
+
+    fun setPlaybackTuningConfig(context: Context, config: cn.partialy.pm.player.tuning.PlaybackTuningConfig) {
+        val value = config.normalized()
+        prefs(context).edit()
+            .putBoolean("playback_tuning_enabled", value.enabled)
+            .putInt("playback_tuning_speed_step", value.speedStep)
+            .putInt("playback_tuning_pitch_semitones", value.pitchSemitones)
+            .apply()
+    }
+
     fun getPlayMode(context: Context): PlayMode {
         val v = prefs(context).getInt(KEY_PLAY_MODE, PlayMode.Order.prefValue)
         return PlayMode.values().firstOrNull { it.prefValue == v } ?: PlayMode.Order
