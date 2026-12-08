@@ -52,7 +52,7 @@ class LocalMediaMatchScheduler @Inject constructor(
     suspend fun start(scopeType: String, scopeLabel: String, options: LocalMediaMatchOptions,
         recordIds: Set<String>? = null): LocalMediaMatchJob = withContext(Dispatchers.IO) {
         val tracks = if (recordIds == null) songs.queryTrackList()
-            else songs.queryTrackList().filter { it.recordId in recordIds }
+            else songs.queryTracksByIds(recordIds).values.toList()
         store.create(scopeType,scopeLabel,options,tracks).also(::enqueue)
     }
 
@@ -80,8 +80,9 @@ class LocalMediaMatchScheduler @Inject constructor(
     suspend fun retry(id: String,recordId: String? = null): Boolean = withContext(Dispatchers.IO) {
         store.retry(id,recordId)?.also(::enqueue) != null
     }
-    suspend fun confirm(id: String,recordId: String,sourceType: String,sourceId: String): Boolean = withContext(Dispatchers.IO) {
-        store.confirm(id,recordId,sourceType,sourceId)?.also(::enqueue) != null
+    suspend fun confirm(id: String,recordId: String,sourceType: String,sourceId: String,
+        lyrics: Boolean = true,covers: Boolean = true): Boolean = withContext(Dispatchers.IO) {
+        store.confirm(id,recordId,sourceType,sourceId,lyrics,covers)?.also(::enqueue) != null
     }
     suspend fun skipConfirmation(id: String, recordId: String): Boolean = withContext(Dispatchers.IO) {
         store.skipConfirmation(id,recordId)

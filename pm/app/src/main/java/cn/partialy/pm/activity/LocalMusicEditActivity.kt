@@ -50,6 +50,8 @@ import javax.inject.Inject
 class LocalMusicEditActivity : BaseActivity() {
 
     @Inject lateinit var localSongStore: LocalSongStore
+    @Inject lateinit var mediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
+    @Inject lateinit var mediaMatchTasks: cn.partialy.pm.localmedia.LocalMediaMatchTaskStore
     @Inject lateinit var downloadTasks: cn.partialy.pm.download.task.DownloadTaskRepository
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
     @Inject lateinit var manualLyricMatches: LocalLyricMatchRepository
@@ -173,6 +175,11 @@ class LocalMusicEditActivity : BaseActivity() {
                     onClick = { addSelectedToPlaylist() },
                 ),
                 PmAnchoredMenuItem(
+                    title = "批量词图",
+                    iconRes = R.drawable.ic_lyric_setting,
+                    onClick = { openSelectedMediaMatch() },
+                ),
+                PmAnchoredMenuItem(
                     title = getString(R.string.delete),
                     iconRes = R.drawable.ic_delete_24,
                     danger = true,
@@ -180,6 +187,22 @@ class LocalMusicEditActivity : BaseActivity() {
                 ),
             ),
         )
+    }
+
+    private fun openSelectedMediaMatch() {
+        if (busy || selectedIds.isEmpty()) return
+        val ids = selectedIds.toSet()
+        lifecycleScope.launch {
+            try {
+                val tracks = withContext(Dispatchers.IO) { localSongStore.queryTracksByIds(ids).values.toList() }
+                cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet.open(
+                    this@LocalMusicEditActivity, mediaMatchScheduler, mediaMatchTasks, "selection", "已选歌曲", tracks)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PmMessage.warning(this@LocalMusicEditActivity, R.string.local_music_library_failed)
+            }
+        }
     }
 
     private fun addSelectedToPlaylist() {

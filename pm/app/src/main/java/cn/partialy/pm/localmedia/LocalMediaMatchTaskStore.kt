@@ -172,6 +172,35 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
                 add(LocalMediaCandidate(song,c.getDouble(c.getColumnIndexOrThrow("score")),false,null))
             } } }
 
+    fun replacePendingCandidates(jobId: String, recordId: String, candidates: List<LocalMediaCandidate>): Boolean = tx { d ->
+        if (getItem(jobId, recordId)?.state != LocalMediaItemState.WAITING_CONFIRMATION) return@tx false
+        if (candidates.isEmpty()) return@tx false
+        d.delete(CANDIDATES,"job_id=? AND local_record_id=?",arrayOf(jobId,recordId))
+        candidates.distinctBy { it.song.type to it.song.id }.take(5).forEachIndexed { rank,candidate ->
+            d.insertOrThrow(CANDIDATES,null,values("job_id" to jobId,"local_record_id" to recordId,
+                "source_type" to candidate.song.type.name,"source_song_id" to candidate.song.id,
+                "metadata_json" to gson.toJson(candidate.song.copy(embeddedCoverArt=null,lyric=null)),
+                "score" to candidate.score,"rank" to rank,"created_at" to System.currentTimeMillis()).apply { remove("updated_at") })
+        }
+        true
+    }.also { if(it) changed() }
+
+    fun matchLabel(recordId: String, signature: String?): String? {
+        if(signature == null) return null
+        return db.query(MATCHES,arrayOf("source_type","match_method","match_score"),
+            "local_record_id=? AND file_signature=?",arrayOf(recordId,signature),null,null,null,"1").use {
+            if(!it.moveToFirst()) null else {
+                val method = when(it.getString(1)) {
+                    "TAG" -> "标签"
+                    "SEARCH" -> "搜索"
+                    "MANUAL" -> "人工"
+                    else -> "匹配"
+                }
+                listOfNotNull(it.getString(0),method,if(it.isNull(2)) null else "${it.getDouble(2).toInt()}分").joinToString(" · ")
+            }
+        }
+    }
+
     fun chosenCandidate(item: LocalMediaMatchItem): SongInfo? = db.query(CANDIDATES,null,
         "job_id=? AND local_record_id=? AND rank=-1",arrayOf(item.jobId,item.recordId),null,null,null,"1")
         .use { if(it.moveToFirst()) gson.fromJson(it.str("metadata_json"),SongInfo::class.java) else null }
@@ -241,10 +270,12 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
 
     fun retry(id: String, recordId: String? = null): LocalMediaMatchJob? =
         requeue(id,recordId,null)
-    fun confirm(id: String, recordId: String, sourceType: String, sourceId: String): LocalMediaMatchJob? =
-        requeue(id,recordId,sourceType to sourceId)
+    fun confirm(id: String, recordId: String, sourceType: String, sourceId: String,
+        lyrics: Boolean = true, covers: Boolean = true): LocalMediaMatchJob? =
+        requeue(id,recordId,sourceType to sourceId,lyrics,covers)
 
-    private fun requeue(id: String,recordId: String?,selected: Pair<String,String>?): LocalMediaMatchJob? = tx { d ->
+    private fun requeue(id: String,recordId: String?,selected: Pair<String,String>?,
+        lyrics: Boolean = true,covers: Boolean = true): LocalMediaMatchJob? = tx { d ->
         val job=getJob(id) ?: return@tx null
         val active=activeJob()
         if(active!=null) return@tx null
@@ -255,9 +286,14 @@ class LocalMediaMatchTaskStore @Inject constructor(private val index: LocalMedia
         if(selected!=null) {
             val item=getItem(id,requireNotNull(recordId)) ?: return@tx null
             if(item.state!=LocalMediaItemState.WAITING_CONFIRMATION) return@tx null
+            if ((!lyrics || item.lyric.done) && (!covers || item.cover.done)) return@tx null
             val chosen = d.update(CANDIDATES,ContentValues().apply { put("rank",-1) },"job_id=? AND local_record_id=? AND source_type=? AND source_song_id=?",
                 arrayOf(id,recordId,selected.first,selected.second))
             if(chosen!=1) return@tx null
+            if(!lyrics && !item.lyric.done) d.update(ITEMS,values("lyric_status" to "SKIPPED"),
+                "job_id=? AND local_record_id=?",arrayOf(id,recordId))
+            if(!covers && !item.cover.done) d.update(ITEMS,values("cover_status" to "SKIPPED"),
+                "job_id=? AND local_record_id=?",arrayOf(id,recordId))
         }
         val count=d.update(ITEMS,values("state" to "PENDING","attempt_count" to 0,"next_retry_at" to null,
             "last_error_code" to null,"lease_until" to null),where,args.toTypedArray())
