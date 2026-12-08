@@ -1,0 +1,441 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingBottom="24dp">
+
+    <!-- 交互拖拽频响曲线舞台 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="12dp"
+        android:background="@drawable/bg_mine_card_sky"
+        android:orientation="vertical"
+        android:paddingHorizontal="12dp"
+        android:paddingTop="11dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="4dp">
+
+            <TextView
+                android:id="@+id/peqBandLiveLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="11.5sp"
+                android:textStyle="bold"
+                tools:text="频段 6 · 峰值 · 1000 Hz · +0.6 dB" />
+
+            <TextView
+                android:id="@+id/peqPeakBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_settings_badge_pill"
+                android:fontFeatureSettings="tnum"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2.5dp"
+                android:textColor="@color/settings_tone_sky_fg"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                tools:text="峰值 +2.8 dB" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.audioeffect.PeqResponseCurveView
+            android:id="@+id/peqCurveView"
+            android:layout_width="match_parent"
+            android:layout_height="166dp"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center"
+            android:text="可直接在曲线上点选或拖动频段圆点（紫虚线为当前单段响应）"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="10.5sp" />
+    </LinearLayout>
+
+    <!-- 10 频段快捷切换胶囊栏 -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="14dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/peqBandStripContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- 分组 1：当前频段精调 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="6dp">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_search_section_bar_violet" />
+
+        <TextView
+            android:id="@+id/peqBandSectionTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            tools:text="频段 6 / 10 精调" />
+
+        <TextView
+            android:id="@+id/btnResetSingleBand"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="2dp"
+            android:text="复位本段"
+            android:textColor="@color/search_brand"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/rowPeqBandEnable"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="54dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="启用当前频段"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="关闭后仅旁路该频段，保留参数便于随时对比"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.widget.PmSwitch
+            android:id="@+id/switchPeqBandEnable"
+            style="@style/Widget.Pm.SettingsSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <!-- 5 选 1 滤波类型胶囊 -->
+    <LinearLayout
+        android:id="@+id/rowPeqFilterType"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="18dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="滤波类型"
+                android:textColor="@color/search_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/peqFilterTypeValue"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:textColor="@color/search_brand"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                tools:text="峰值" />
+        </LinearLayout>
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingHorizontal="18dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/peqFilterTypeChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderPeqFreq"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderPeqGain"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderPeqQ"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+
+    <!-- 分组 2：高低通滤波 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:accessibilityHeading="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="6dp">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_search_section_bar_sky" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="高低通滤波"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="2 阶 Butterworth"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/rowPeqHpf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="54dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="高通滤波（HPF）"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="裁切极低频轰鸣与底噪，减少振膜过载"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.widget.PmSwitch
+            android:id="@+id/switchPeqHpf"
+            style="@style/Widget.Pm.SettingsSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderPeqHpfHz"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="18dp"
+        android:background="@color/settings_card_inset_divider" />
+
+    <LinearLayout
+        android:id="@+id/rowPeqLpf"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/selectableItemBackground"
+        android:clickable="true"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:minHeight="54dp"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="低通滤波（LPF）"
+                android:textColor="@color/search_text_primary"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="柔化超高频毛刺，适合长时间柔和听感"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.widget.PmSwitch
+            android:id="@+id/switchPeqLpf"
+            style="@style/Widget.Pm.SettingsSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+
+    <cn.partialy.pm.ui.audioeffect.DspSliderRowView
+        android:id="@+id/sliderPeqLpfHz"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:visibility="gone" />
+
+    <!-- 分组 3：方案槽位 A / B / C -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:accessibilityHeading="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="8dp">
+
+        <View
+            android:layout_width="3dp"
+            android:layout_height="13dp"
+            android:layout_marginEnd="7dp"
+            android:background="@drawable/bg_section_bar_emerald" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="快速对比槽位"
+            android:textColor="@color/search_text_secondary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="独立保存 PEQ 曲线"
+            android:textColor="@color/search_text_tertiary"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/peqSlotsContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp" />
+</LinearLayout>

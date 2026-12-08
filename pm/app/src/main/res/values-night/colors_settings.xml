@@ -17,4 +17,71 @@
     <color name="settings_home_icon_player">#A0ACF2</color>
     <color name="settings_home_icon_storage">#E7BD66</color>
     <color name="settings_home_icon_diagnostics">#F3A091</color>
+
+    <!-- 二级设置焕新版（方案 A 无框直铺 · 五大语义柔雾图标与控件 Token · 深色） -->
+    <color name="settings_tone_sky_bg">#2638BDF8</color>
+    <color name="settings_tone_sky_fg">#BAE6FD</color>
+    <color name="settings_tone_rose_bg">#26F43F5E</color>
+    <color name="settings_tone_rose_fg">#FDA4AF</color>
+    <color name="settings_tone_violet_bg">#298B5CF6</color>
+    <color name="settings_tone_violet_fg">#DDD6FE</color>
+    <color name="settings_tone_emerald_bg">#2610B981</color>
+    <color name="settings_tone_emerald_fg">#A7F3D0</color>
+    <color name="settings_tone_amber_bg">#29F59E0B</color>
+    <color name="settings_tone_amber_fg">#FDE68A</color>
+    <color name="settings_tone_neutral_bg">#1E222B</color>
+    <color name="settings_tone_neutral_fg">#9AA3B2</color>
+
+    <color name="settings_refreshed_stepper_track_bg">#1E222B</color>
+    <color name="settings_refreshed_stepper_track_stroke">#12FFFFFF</color>
+    <color name="settings_refreshed_stepper_btn_bg">#262B36</color>
+    <color name="settings_refreshed_path_chip_bg">#1E222B</color>
+    <color name="settings_refreshed_badge_surface">#CC1A1D24</color>
+    <color name="settings_refreshed_swatch_stroke">#FF1A1D24</color>
+    <color name="settings_refreshed_lyric_stage_start">#141F34</color>
+    <color name="settings_refreshed_lyric_stage_center">#192235</color>
+    <color name="settings_refreshed_lyric_stage_end">#211B36</color>
+    <color name="settings_refreshed_lyric_stage_stroke">#1FFFFFFF</color>
+    <color name="settings_refreshed_live_dot">#34D399</color>
+
+    <!-- 颜色预览代表色 -->
+    <color name="settings_splash_swatch_sky">#38BDF8</color>
+    <color name="settings_splash_swatch_violet">#A78BFA</color>
+    <color name="settings_splash_swatch_emerald">#34D399</color>
+    <color name="settings_splash_swatch_rose">#FB7185</color>
+
+    <!-- 存储与缓存环形容量图四/五色与轻量胶囊按钮 Token（深色） -->
+    <color name="settings_storage_ring_track">#1CFFFFFF</color>
+    <color name="settings_storage_seg_song">#38BDF8</color>
+    <color name="settings_storage_seg_download">#34D399</color>
+    <color name="settings_storage_seg_request">#FBBF24</color>
+    <color name="settings_storage_seg_lyric">#A78BFA</color>
+    <color name="settings_storage_seg_local_media">#FB7185</color>
+    <color name="settings_pill_brand_text">#0B1220</color>
+
+    <!-- DSP V2 频响曲线 / 10 段推子 / 空间舞台 Token（深色） -->
+    <color name="settings_dsp_grid">#12FFFFFF</color>
+    <color name="settings_dsp_zero_line">#2EFFFFFF</color>
+    <color name="settings_dsp_label">#D19AA3B2</color>
+    <color name="settings_dsp_curve_main">#38BDF8</color>
+    <color name="settings_dsp_curve_bypass">#8C9AA3B2</color>
+    <color name="settings_dsp_curve_area_top">#5738BDF8</color>
+    <color name="settings_dsp_curve_area_mid">#0F38BDF8</color>
+    <color name="settings_dsp_curve_area_bottom">#388B5CF6</color>
+    <color name="settings_dsp_curve_single">#D9A78BFA</color>
+    <color name="settings_dsp_node_fill">#141925</color>
+    <color name="settings_dsp_node_disabled_fill">#2A3040</color>
+    <color name="settings_dsp_node_disabled_stroke">#38FFFFFF</color>
+    <color name="settings_dsp_node_halo">#3838BDF8</color>
+    <color name="settings_dsp_node_text_selected">#0B1220</color>
+    <color name="settings_dsp_fader_rail">#242A36</color>
+    <color name="settings_dsp_fader_grad_start">#7DD3FC</color>
+    <color name="settings_dsp_fader_grad_end">#38BDF8</color>
+    <color name="settings_dsp_fader_thumb_fill">#181C26</color>
+    <color name="settings_dsp_spatial_fill_inner">#5738BDF8</color>
+    <color name="settings_dsp_spatial_fill_outer">#0A8B5CF6</color>
+    <color name="settings_dsp_spatial_stroke">#8C38BDF8</color>
+    <color name="settings_dsp_spatial_crossfeed">#A78BFA</color>
+    <color name="settings_dsp_spatial_anchor">#A78BFA</color>
+    <color name="settings_dsp_spatial_listener">#F4F6FB</color>
 </resources>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="status_lyric_enable">使用 Pisa Music 状态栏歌词</string>
+    <string name="status_lyric_x">左右调节</string>
+    <string name="status_lyric_y">上下调节</string>
+    <string name="status_lyric_width">显示宽度</string>
+    <string name="status_lyric_font">字体大小</string>
+    <string name="status_lyric_preset">预设配色</string>
+    <string name="status_lyric_custom">自调颜色</string>
+    <string name="status_lyric_sung">歌词已唱</string>
+    <string name="status_lyric_unsung">歌词未唱</string>
+    <string name="status_lyric_reset">重置参数</string>
+    <string name="status_lyric_entry">设置入口：PisaMusic App－设置－状态栏歌词</string>
+    <string name="status_lyric_tips">使用提示</string>
+    <string name="status_lyric_tip_permission">1. 若状态栏歌词不出现，可重新打开悬浮窗权限（若显示为开，可关闭后再开）；</string>
+    <string name="status_lyric_permission_action">点此前往开启 ＞</string>
+    <string name="status_lyric_tip_playing">2. 状态栏歌词仅在音乐播放时会展示；</string>
+    <string name="status_lyric_tip_screen">3. 针对水滴屏等异形屏幕，可调整歌词位置及宽度，防止歌词被遮挡。</string>
+    <string name="status_lyric_font_small">小号</string>
+    <string name="status_lyric_font_medium">中号</string>
+    <string name="status_lyric_font_large">大号</string>
+    <string name="status_lyric_font_xlarge">超大</string>
+    <string name="status_lyric_font_huge">巨大</string>
+    <string name="status_lyric_preset_desc">预设配色 %1$d</string>
+    <string name="status_lyric_color_desc">%1$s，%2$s</string>
+    <string name="status_lyric_position_value">%1$s：%2$d</string>
+    <string name="status_lyric_width_value">显示宽度：%1$d%%</string>
+</resources>

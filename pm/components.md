@@ -58,7 +58,7 @@
 | --- | --- | --- | --- | --- |
 | 设置普通行 | 设置页入口、右侧摘要、箭头 | `pm/app/src/main/res/layout/item_settings_row.xml` | `SettingsActivity` | 新增设置入口优先复用。 |
 | 设置开关行 | 设置页开关项 | `pm/app/src/main/res/layout/item_settings_switch.xml` | `PmSwitch`、`Widget.Pm.SettingsSwitch` | 不要为设置开关另写一套样式。 |
-| 无图标二级设置页 | 播放、下载、歌词、数据等分组设置页 | `pm/app/src/main/res/layout/activity_sub_settings.xml`、`item_sub_settings_*.xml` | `SubSettingsActivity`、`SubSettingsAdapter`、`SubSettingsItem`、`SongSourceTagBinder`、`PlaybackSettingsActivity`、`DownloadSettingsActivity`、`LyricSettingsActivity`、`DataSettingsActivity` | 子页只声明标题、分组和 Option / Navigation / Info / Switch；`Info` 是只读信息行，不显示箭头、不响应点击；`Option` 支持可选 `sourceTag` 在标题右侧复用 `SongSourceTagBinder` 展示 `K` / `Y` 标签；`summary` 可选，有说明时使用较小、较淡的第二行，无说明时保持原单行布局。 |
+| 无图标二级设置页 | 播放、下载、数据等分组设置页 | `pm/app/src/main/res/layout/activity_sub_settings.xml`、`item_sub_settings_*.xml` | `SubSettingsActivity`、`SubSettingsAdapter`、`SubSettingsItem`、`SongSourceTagBinder`、`PlaybackSettingsActivity`、`DownloadSettingsActivity`、`DataSettingsActivity` | 子页只声明标题、分组和 Option / Navigation / Info / Switch；`Info` 是只读信息行，不显示箭头、不响应点击；`Option` 支持可选 `sourceTag` 在标题右侧复用 `SongSourceTagBinder` 展示 `K` / `Y` 标签；`summary` 可选，有说明时使用较小、较淡的第二行，无说明时保持原单行布局。 |
 | 缓存分类卡片 | 设置/工具页统计卡片 | `pm/app/src/main/res/layout/include_cache_category_card.xml` | `CacheManagementActivity` | 有标题、说明、大小、操作按钮。 |
 | 登录表单 | 账号/第三方导入登录表单 | `pm/app/src/main/res/layout/activity_login.xml`、`pm/app/src/main/res/layout/include_playlist_import_kg_login.xml` | `LoginActivity`、`WyPlaylistLoginActivity` | 输入框、验证码按钮、扫码占位可参考。 |
 | 本地歌单创建表单 | 新建歌单，仅输入名称并与初始歌曲事务保存 | `pm/app/src/main/res/layout/dialog_create_local_playlist.xml` | `LocalPlaylistCreateDialog`、`PmSlotDialog`、`dialog_account_profile_edit_username.xml` | “我的”、单曲和批量添加共用，使用昵称弹窗同款 M3 单行输入；创建时不提供封面选择，支持失败重试与提交防重；封面编辑仍由 `PlaylistEditActivity` 承载。 |
@@ -373,9 +373,9 @@
 
 ## PM 设置中心 V2（2026-12-08）
 
-- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 一级入口顺序：个人账号、播放设置、音效设置、状态栏歌词、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、实验室（NFC 音乐贴纸）、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
 - 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
-- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。普通歌词设置仅保留播放器快捷 Sheet 与 LyricSettingsContentBinder。
 - 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
 
@@ -399,6 +399,28 @@
 - `PlaybackTuningSheet` / `bottom_sheet_playback_tuning.xml`：复用 PmBottomSheet、通用手柄、PmSwitch；首行 `PmSpeedScaleView` 自绘 11 档刻度，支持触摸、键盘、无障碍；第二行原生 SeekBar 使用全宽主题色轨道及端点和圆形滑块。两行拖动仅预览、松手提交，正常档独立重置；一起听显示正常值并禁用，房间离开恢复原配置。页面生命周期释放 Sheet 和状态订阅。
 - 全屏播放器播放键下方 `playbackTuningLabel` 使用 10sp 次要文字，按实际生效档位显示倍率/升降调，非默认双参数以 ` | ` 分隔；正常、关闭、房间旁路时隐藏，复用底部留白并适配导航栏 Insets。
 
+
+## 设置中心二级页方案 A 复用组件（2026-12-08）
+
+| 组件 | 职责 | Kotlin 入口 | 布局 / 资源 | 使用约束 |
+| --- | --- | --- | --- | --- |
+| 设置语义色枚举 | 统一五大秩序语义色的分组竖标、32dp 柔雾图标底块与前景色 | `ui/settings/SettingsTone.kt` | `colors_settings.xml`（含 night）、`bg_settings_icon_pill_{sky,rose,violet,emerald,amber,neutral}.xml`、复用 `bg_search_section_bar_*` / `bg_section_bar_emerald` / `bg_playlist_cat_bar_amber` | 经典模式不使用柔雾图标；焕新二级页直接复用本枚举，不散落硬编码色值。 |
+| 方案 A 无框直铺二级页骨架 | 极净画布无外框直铺分组、可选顶部预览插槽（`ConcatAdapter`）、柔雾语义图标、缩进细分隔线、胶囊步进器、等宽路径徽标与色点预览 | `activity/SubSettingsActivity.kt`、`ui/settings/SubSettingsModels.kt`、`SubSettingsAdapter.kt`、`SettingsSectionGrouping.kt` | `activity_sub_settings_refreshed.xml`、`item_sub_settings_{section,option,switch,stepper}_refreshed.xml`、`bg_settings_stepper_*.xml`、`bg_settings_path_chip.xml`、`bg_settings_badge_pill.xml` | 经典布局（`refreshed = false`）与焕新布局（`refreshed = true`）严格隔离；子页通过 `createRefreshedHeaderView` / `bindRefreshedHeaderView` 挂载单层预览 Header，深链搜索自动计入 `headerOffset`。 |
+| 常规二级页单层预览 Header | 外观视觉引擎实时状态卡、52dp 悬浮迷你播放器材质实时预览 | `AppearanceSettingsActivity`、`PlayerSettingsActivity`、`ui/settings/MiniPlayerSettingsPreviewController.kt` | `include_settings_appearance_preview_header.xml`、`include_settings_player_mini_preview_header.xml` | 严格单层无套娃；`MiniPlayerSettingsPreviewController` 复用 `home_mini_player.xml` 与 `MiniPlayerSparklingWaterView`，须在宿主 `onStart` / `onStop` / `onRefreshedHeaderDetached` 正确启停与释放。 |
+| 状态栏歌词原生设置 | 开关、位置与宽度、五档字号、2×5 预设双色圆点、自定义颜色、重置及权限提示 | StatusBarLyricSettingsActivity、ui/settings/StatusBarLyricControls.kt | activity_status_bar_lyric_settings.xml、activity_status_bar_lyric_settings_refreshed.xml、layout_status_bar_lyric_controls.xml | 复用 PmSwitch、歌词滑块样式、ColorPickerBottomSheet、CheckerboardDrawable 和 SettingsHeaderController；经典卡片与焕新无框布局共享业务，StatusBarLyricPrefs 不迁移，真实悬浮预览随页面生命周期启停。 |
+| 多色分段存储环形容量图 | 98dp 无框直铺多色圆帽分段环形图 + 中心总容量/手机占比 + 最小弧长归一化 | `ui/settings/StorageRingChartView.kt`、`ui/settings/StorageRingMath.kt` | `colors_settings.xml`（`settings_storage_*`）、`activity_cache_management_refreshed.xml`、`include_cache_category_flat.xml`、`bg_settings_pill_btn_*.xml` | 对齐 `CloudCapacityRingView` 动画与昼夜规范；支持 5 类存储占比（歌曲/下载/请求/歌词/本地词图），点击右侧图例复用 `SettingsBandController.locate()` 平滑定位并 1.6s 脉冲高亮。 |
+| 数据 / 诊断 / 收藏同步焕新页 | 3 列/2×2 单层语义统计卡（无水印）、晴空蓝焦点操作卡与无框直铺行 | `DataManagementActivity`、`DiagnosticsSettingsActivity`、`FavoritesSyncSettingsActivity` | `activity_data_management_refreshed.xml`、`activity_diagnostics_settings_refreshed.xml`、`activity_favorites_sync_settings_refreshed.xml` | 彻底淘汰旧 0dp 白条带与诊断页复用数据管理布局 hack；保留全部搜索深链 View ID 与经典布局零回归。 |
+| DSP V2 频响曲线与数学引擎 | 20Hz–20kHz 对数频响曲线渲染（紧凑预览 / 基础展示 / PEQ 10 节点拖拽）、选中频段紫虚线独立响应与峰值回报 | `ui/audioeffect/PeqCurveMath.kt`、`ui/audioeffect/PeqResponseCurveView.kt` | `colors_settings.xml`（`settings_dsp_*`，含 night） | 复用 `DspCoefficientFactory` 与 `FrequencyResponse` 保持听感同源；拖动节点自动调用 `requestDisallowInterceptTouchEvent(true)` 防滚动冲突，绘制零对象分配。 |
+| 10 段垂直均衡器推子阵列 | 一屏 10 段垂直推子（31Hz–16kHz，±12dB，0.5dB 步进、0dB 参考线、双向渐变轨、双击归零） | `ui/audioeffect/TenBandVerticalEqView.kt` | `colors_settings.xml`（`settings_dsp_fader_*`，含 night） | 拖动期间向父滚动容器请求拦截触摸并通过 `onActiveBandChanged` 联动顶部 `PeqResponseCurveView` 高亮对应节点；松手触发 `onDragFinished` 供持久化刷盘。 |
+| 空间声场拓扑舞台 | 134dp 声场舞台 Canvas（3 重景深虚弧、宽度+纵深扇形渐变、耳机交叉馈送弧、L/R 声源与中心人声锚点） | `ui/audioeffect/SpatialStageView.kt`（含纯数学对象 `SpatialStageMath`） | `colors_settings.xml`（`settings_dsp_spatial_*`，含 night） | 零空闲刷新，仅在 `SpatialConfig` 变化时重绘；浅/深双主题自适应。 |
+| DSP 滑块参数行与格式化器 | 标题、副说明、右侧等宽品牌色读数 + 细滑轨复合 View；统一房型元数据、A/B 胶囊与滤波胶囊构造 | `ui/audioeffect/DspSliderRowView.kt`、`DspUiFormatters.kt` | `view_dsp_slider_row.xml`、`bg_dsp_chip_{active,inactive}.xml`、`bg_dsp_ab_pill*.xml`、`bg_dsp_card_muted.xml`、`bg_dsp_headroom_fill.xml` | 复用 `bg_lyric_settings_seekbar_progress` / `thumb`；编程赋值不触发回调，松手触发 `onTrackingStopped` 刷盘。 |
+| DSP V2 音效全家桶焕新页 | 音效首页（主开关+频响预览+预设条+6 模块直铺）、基础调音、PEQ 与范式二 4-Tab 高级调音宿主 | `AudioEffectsActivity`、`AudioEffectModuleActivity`、`AudioEffectAdvancedActivity`、`ui/audioeffect/DspBasicTuningBinder.kt`、`DspPeqTuningBinder.kt`、`DspAdvancedTabsHost.kt` | `activity_audio_effects_refreshed.xml`、`activity_audio_effect_module_refreshed.xml`、`layout_dsp_module_basic_refreshed.xml`、`layout_dsp_module_peq_refreshed.xml`、`activity_audio_effect_advanced_tabs_refreshed.xml` | 经典模式保留原 `activity_audio_effects.xml` 与 `DspAdvancedControls` 零回归；高级调音 4-Tab 走范式二（固定透明顶栏 + `PmTopFadingNestedScrollView`，`onResume` 同步外观羽化）；全链路共享 `AudioEffectsManager` 不重建音频链。 |
+| 关于我们与公告（纯原生去 WebView） | 移除 `BaseSettingWebActivity` + `WebView` 链路，改为原生方案 A 无框直铺（关于品牌头+版本号复制+4 项官方协议；公告置顶焦点卡+直铺列表+原生 `AnnouncementDetailBottomSheet`+全部已读） | `activity/setting/SettingAboutActivity.kt`、`SettingAnnouncementsActivity.kt`、`ui/settings/AnnouncementsNativeAdapter.kt` | `activity_setting_about_native.xml`、`activity_setting_announcements_native.xml`、`item_announcement_{pinned,section_header,flat_row}.xml` | 统一走 `SettingsHeaderController`；公告等待态复用 `PmLoadingAnimationView`，空态/错误态复用 `PmStateMessageView` / `PmPageErrorView`；关于页离线保留本地版本与协议入口。 |
+| 问题反馈页焕新 | 接入淡蓝白顶底、`SettingsHeaderController(protectIme = true)`、方案 A 语义分组与柔雾多行输入面 | `activity/FeedbackActivity.kt` | `activity_feedback_refreshed.xml`（经典保留 `activity_feedback.xml`） | 按 `SettingsPrefs.getLayoutMode` 双轨路由并在 `onResume` 热切；保留全部图片上传、脱敏日志附带与反馈历史逻辑。 |
+| 关于我们 / 公告纯原生页（去 WebView） | 移除 `BaseSettingWebActivity` WebView 链路，秒开无白屏，全量对齐淡蓝白顶底与线性磨砂羽化顶栏 | `activity/setting/SettingAboutActivity.kt`、`SettingAnnouncementsActivity.kt`、`ui/settings/AnnouncementsNativeAdapter.kt` | `activity_setting_about_native.xml`、`activity_setting_announcements_native.xml`、`item_announcement_{pinned,section_header,flat_row}.xml` | 关于页先渲染本地图标与版本号再异步刷新 `ConfigManager.getAboutInfo()`；公告页顶部首条置顶焦点卡 + 其余直铺列表，点击复用原生 `AnnouncementDetailBottomSheet` 与 `PmLoadingAnimationView` / `PmStateMessageView` / `PmPageErrorView`。 |
+| 问题反馈焕新页 | 接入淡蓝白顶底、线性磨砂羽化顶栏（`protectIme=true`）、语义图标行与单层柔雾多行输入面 | `activity/FeedbackActivity.kt` | `activity_feedback_refreshed.xml`（经典保留 `activity_feedback.xml`） | 经典与焕新双布局路由隔离，保留类型 BottomSheet、最多 3 张截图与脱敏诊断日志附带逻辑。 |
+
+| 实验室 NFC / 开发者调试焕新 | NFC 状态和操作复用方案 A 分组与语义图标；调试页复用 SettingsHeaderController 与原有输入、按钮 | `NfcCenterActivity`、`DevDebugActivity` | `activity_dev_debug_refreshed.xml` | 保留经典调试布局、所有调试动作和 Debug 专属入口；焕新支持键盘避让及布局热切换。 |
 
 ### 播放器皮肤快捷面板与缩略图
 

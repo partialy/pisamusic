@@ -237,7 +237,6 @@
     <string name="lyric_settings_decrease">减小</string>
     <string name="lyric_settings_increase">增大</string>
     <string name="settings_status_bar_lyric_title">状态栏歌词</string>
-    <string name="settings_status_bar_lyric_summary">悬浮显示当前歌词</string>
     <string name="lyric_color_picker_title_normal">常规行颜色</string>
     <string name="lyric_color_picker_title_current">当前行颜色</string>
     <string name="lyric_color_picker_red">红</string>
@@ -809,7 +808,6 @@
     <string name="settings_dev_debug_summary">加载提示预览、Cookie 与接口调试</string>
     <string name="settings_lyric_color_presets_title">歌词颜色预设</string>
     <string name="lyric_color_presets_style_title">%1$s · 歌词颜色预设</string>
-    <string name="settings_lyric_color_presets_summary">常规 %1$d，当前 %2$d</string>
     <string name="dev_debug_title">开发者调试</string>
     <string name="dev_debug_hint">查看 SQLite 中保存的第三方音乐平台 Cookie 与账号摘要，并调试带 Cookie 的接口请求。</string>
     <string name="dev_debug_memory_cookie_section">SQLite 中的 Cookie 请求头</string>
@@ -1127,8 +1125,6 @@
     <string name="settings_naming_artist_title_default">歌手 - 歌名（默认）</string>
     <string name="settings_grant_permission">授予权限</string>
     <string name="settings_open_settings">设置</string>
-    <string name="settings_lyrics_title">歌词设置</string>
-    <string name="settings_lyrics_color_summary">设置常规歌词和当前歌词的颜色预设</string>
     <string name="settings_playback_title">播放设置</string>
     <string name="settings_default_playback_quality">默认播放音质</string>
     <string name="settings_playback_quality_picker_title">默认播放音质（%1$s）</string>
@@ -1323,8 +1319,6 @@
     <string name="lyric_color_update_failed">更新失败</string>
     <string name="lyric_color_slot_invalid">无效的配色项</string>
     <string name="status_lyric_overlay_permission_required">请先开启悬浮窗权限</string>
-    <string name="status_lyric_sung_color_invalid">已唱颜色格式无效</string>
-    <string name="status_lyric_unsung_color_invalid">未唱颜色格式无效</string>
     <string name="status_lyric_open_settings_failed">无法打开系统设置</string>
     <string name="placeholder_percent_zero">0%</string>
     <string name="placeholder_music_note">♪</string>
