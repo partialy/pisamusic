@@ -187,7 +187,7 @@ object PmBottomSheet {
             buttonContainer.addView(confirmBtn)
         }
 
-        dialog.setOnShowListener { configureExpanded(dialog) }
+        dialog.setOnShowListener { configureExpanded(dialog, maxHeightFraction = 0.85f) }
         dialog.show()
         return dialog
     }

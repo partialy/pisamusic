@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/nfcWriteRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pm_glass_fallback_surface"
+    android:fitsSystemWindows="false">
+
+    <FrameLayout
+        android:id="@+id/settingsBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/pm_glass_fallback_surface">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="284dp" />
+
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/nfcWriteScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:overScrollMode="never">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="24dp">
+
+                <!-- 中央 NFC 动态感应舞台（复用已有 ic_nfc_24） -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="20dp"
+                    android:paddingTop="18dp"
+                    android:paddingBottom="16dp">
+
+                    <FrameLayout
+                        android:layout_width="156dp"
+                        android:layout_height="156dp">
+
+                        <View
+                            android:id="@+id/nfcPulseOuter"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:alpha="0.25"
+                            android:background="@drawable/bg_nfc_pulse_ring" />
+
+                        <View
+                            android:id="@+id/nfcPulseInner"
+                            android:layout_width="124dp"
+                            android:layout_height="124dp"
+                            android:layout_gravity="center"
+                            android:alpha="0.50"
+                            android:background="@drawable/bg_nfc_pulse_ring" />
+
+                        <FrameLayout
+                            android:id="@+id/nfcEmblemBg"
+                            android:layout_width="82dp"
+                            android:layout_height="82dp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/bg_mine_icon_sky">
+
+                            <ImageView
+                                android:layout_width="38dp"
+                                android:layout_height="38dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@string/audio_analysis_nfc_title"
+                                android:src="@drawable/ic_nfc_24"
+                                app:tint="@android:color/white" />
+                        </FrameLayout>
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:id="@+id/nfcStatusPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_settings_pill_btn_brand_soft"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="6dp">
+
+                        <TextView
+                            android:id="@+id/nfcStatus"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:textColor="@color/search_brand"
+                            android:textSize="13sp"
+                            android:textStyle="bold"
+                            tools:text="准备好 NFC 贴纸" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/nfcStageHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:lineSpacingExtra="2dp"
+                        android:paddingHorizontal="16dp"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="12sp"
+                        tools:text="点击开始写入后，将贴纸靠近手机背部 NFC 感应区域。" />
+                </LinearLayout>
+
+                <!-- 单层柔雾目标预览卡（零套娃） -->
+                <LinearLayout
+                    android:id="@+id/nfcTargetCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginTop="4dp"
+                    android:layout_marginBottom="16dp"
+                    android:background="@drawable/bg_mine_card_sky"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="15dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/nfcTargetKind"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textColor="@color/search_text_secondary"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold"
+                            tools:text="待写入动作 · 播放单曲" />
+
+                        <TextView
+                            android:id="@+id/nfcVerifyBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_settings_icon_pill_amber"
+                            android:includeFontPadding="false"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="2.5dp"
+                            android:textColor="@color/settings_tone_amber_fg"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            android:visibility="gone"
+                            tools:text="未校验"
+                            tools:visibility="visible" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/nfcPreview"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:lineSpacingExtra="4dp"
+                        android:textColor="@color/search_text_primary"
+                        android:textIsSelectable="true"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        tools:text="晴天\n周杰伦 · KG" />
+                </LinearLayout>
+
+                <!-- 极轻操作说明 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="18dp"
+                    android:paddingBottom="8dp">
+
+                    <View
+                        android:layout_width="3dp"
+                        android:layout_height="13dp"
+                        android:layout_marginEnd="7dp"
+                        android:background="@drawable/bg_search_section_bar_sky" />
+
+                    <TextView
+                        android:id="@+id/nfcTipsHeading"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="写入说明"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/nfcTipsBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="5dp"
+                    android:paddingHorizontal="18dp"
+                    android:text="1. 点击「开始写入」进入读卡等待，将 NFC 贴纸贴近手机背部感应区。\n2. 若标签已有其他内容会先弹出确认；写入后自动执行回读校验。\n3. 读写页打开期间保持前台读卡，避免贴纸未移开时重复触发播放。"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
+    </FrameLayout>
+
+    <!-- 范式一顶栏：线性磨砂羽化 -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/settingsGlass"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
+    <LinearLayout
+        android:id="@+id/appBarLayout"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/transparent"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/settingsStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:background="@android:color/transparent" />
+
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/toolbar"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/home_header_bar_height"
+            android:background="@android:color/transparent"
+            app:navigationIcon="@drawable/ic_back_24" />
+    </LinearLayout>
+
+    <!-- 底部固定操作坞（44dp 胶囊按钮） -->
+    <LinearLayout
+        android:id="@+id/nfcBottomDock"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@color/pm_glass_fallback_surface"
+        android:orientation="vertical"
+        android:paddingHorizontal="16dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="16dp">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginHorizontal="-16dp"
+            android:layout_marginTop="-12dp"
+            android:layout_marginBottom="12dp"
+            android:background="@color/settings_card_inset_divider" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nfcVerify"
+                style="@style/Widget.Pm.SheetButton.Secondary"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="校验歌曲"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <Space
+                android:id="@+id/nfcVerifySpacer"
+                android:layout_width="10dp"
+                android:layout_height="1dp"
+                android:visibility="gone"
+                tools:visibility="visible" />
+
+            <androidx.appcompat.widget.AppCompatTextView
+                android:id="@+id/nfcStart"
+                style="@style/Widget.Pm.SheetButton.Primary"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:text="开始写入" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/nfcCancel"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:text="取消 / 完成" />
+    </LinearLayout>
+</FrameLayout>

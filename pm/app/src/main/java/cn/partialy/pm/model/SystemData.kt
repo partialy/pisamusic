@@ -232,6 +232,9 @@ data class AboutInfo(
     val description: String,
     val team: String,
     val copyright: String,
+    val contact: cn.partialy.pm.announcement.AnnouncementContent? = null,
+    val agreement: AgreementInfo? = null,
+    val privacy: AgreementInfo? = null,
 )
 
 data class AnnouncementResponse(

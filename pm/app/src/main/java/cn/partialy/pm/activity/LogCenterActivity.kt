@@ -4,10 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.EditText
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -16,6 +22,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityLogCenterBinding
+import cn.partialy.pm.databinding.ActivityLogCenterRefreshedBinding
 import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.LogLevel
 import cn.partialy.pm.logging.ui.LogCenterViewModel
@@ -27,7 +34,12 @@ import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.settings.SettingsHeaderController
+import cn.partialy.pm.ui.widget.PmPageErrorView
 import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.PmStateMessageView
+import cn.partialy.pm.utils.SettingsPrefs
+import com.google.android.material.progressindicator.LinearProgressIndicator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -37,9 +49,35 @@ import java.util.Locale
 @AndroidEntryPoint
 class LogCenterActivity : BaseActivity() {
 
-    private lateinit var binding: ActivityLogCenterBinding
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var classicBinding: ActivityLogCenterBinding? = null
+    private var refreshedBinding: ActivityLogCenterRefreshedBinding? = null
+    private var header: SettingsHeaderController? = null
+    private var refreshedChips: List<Pair<TextView, LogCategory?>> = emptyList()
+
     private val viewModel: LogCenterViewModel by viewModels()
     private lateinit var adapter: LogListAdapter
+
+    private val recyclerView: RecyclerView
+        get() = refreshedBinding?.logRecyclerView ?: checkNotNull(classicBinding).logRecyclerView
+    private val emptyStateView: PmStateMessageView
+        get() = refreshedBinding?.emptyStateView ?: checkNotNull(classicBinding).emptyStateView
+    private val errorStateView: PmPageErrorView
+        get() = refreshedBinding?.errorStateView ?: checkNotNull(classicBinding).errorStateView
+    private val storageText: TextView
+        get() = refreshedBinding?.storageText ?: checkNotNull(classicBinding).storageText
+    private val storageProgress: LinearProgressIndicator
+        get() = refreshedBinding?.storageProgress ?: checkNotNull(classicBinding).storageProgress
+    private val statsText: TextView
+        get() = refreshedBinding?.statsText ?: checkNotNull(classicBinding).statsText
+    private val traceSearchInput: EditText
+        get() = refreshedBinding?.traceSearchInput ?: checkNotNull(classicBinding).traceSearchInput
+    private val btnClearLogs: View
+        get() = refreshedBinding?.btnClearLogs ?: checkNotNull(classicBinding).btnClearLogs
+    private val btnExportLogs: View
+        get() = refreshedBinding?.btnExportLogs ?: checkNotNull(classicBinding).btnExportLogs
+    private val btnUploadLogs: View
+        get() = refreshedBinding?.btnUploadLogs ?: checkNotNull(classicBinding).btnUploadLogs
 
     private val exportZipLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -62,80 +100,121 @@ class LogCenterActivity : BaseActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        binding = ActivityLogCenterBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
+            val rb = ActivityLogCenterRefreshedBinding.inflate(layoutInflater)
+            refreshedBinding = rb
+            setContentView(rb.root)
+        } else {
+            val cb = ActivityLogCenterBinding.inflate(layoutInflater)
+            classicBinding = cb
+            setContentView(cb.root)
+        }
         super.onCreate(savedInstanceState)
 
-        setupSystemBars()
-        setupToolbar()
+        setupChrome()
         setupFilters()
         setupRecyclerView()
         setupActions()
         observeState()
     }
 
-    private fun setupSystemBars() {
+    override fun onResume() {
+        super.onResume()
+        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        header?.refresh()
+    }
+
+    override fun onDestroy() {
+        header?.release()
+        super.onDestroy()
+    }
+
+    private fun setupChrome() {
+        refreshedBinding?.let { rb ->
+            rb.toolbar.setNavigationOnClickListener { finish() }
+            val baseBottom = rb.bottomActionsBar.paddingBottom
+            header = SettingsHeaderController(
+                activity = this,
+                root = rb.root,
+                scroll = rb.logRecyclerView,
+                protectIme = true,
+                applyContentInsets = { topPx, bottomPx ->
+                    rb.logCenterContent.updatePadding(top = topPx)
+                    rb.bottomActionsBar.updatePadding(bottom = baseBottom + bottomPx)
+                },
+            )
+            return
+        }
+
+        val cb = checkNotNull(classicBinding)
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        binding.logCenterRoot.applySystemBarsInsets { insets ->
-            val lp = binding.statusBarSpacer.layoutParams
+        cb.logCenterRoot.applySystemBarsInsets { insets ->
+            val lp = cb.statusBarSpacer.layoutParams
             lp.height = insets.top
-            binding.statusBarSpacer.layoutParams = lp
-            binding.bottomActionsBar.setPadding(
-                binding.bottomActionsBar.paddingLeft,
-                binding.bottomActionsBar.paddingTop,
-                binding.bottomActionsBar.paddingRight,
+            cb.statusBarSpacer.layoutParams = lp
+            cb.bottomActionsBar.setPadding(
+                cb.bottomActionsBar.paddingLeft,
+                cb.bottomActionsBar.paddingTop,
+                cb.bottomActionsBar.paddingRight,
                 resources.getDimensionPixelSize(R.dimen.pm_page_content_start) / 2 + insets.bottom,
             )
         }
-    }
-
-    private fun setupToolbar() {
-        setSupportActionBar(binding.toolbar)
+        setSupportActionBar(cb.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        binding.toolbar.setNavigationOnClickListener { finish() }
+        cb.toolbar.setNavigationOnClickListener { finish() }
     }
 
     private fun setupFilters() {
-        binding.categoryChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            val category = when (checkedIds.firstOrNull()) {
-                R.id.chipPlayback -> LogCategory.PLAYBACK
-                R.id.chipDownload -> LogCategory.DOWNLOAD
-                R.id.chipSearch -> LogCategory.SEARCH
-                R.id.chipNetwork -> LogCategory.NETWORK
-                R.id.chipSourceMatch -> LogCategory.SOURCE_MATCH
-                R.id.chipSystem -> LogCategory.SYSTEM
-                R.id.chipWebview -> LogCategory.WEBVIEW
-                R.id.chipCrash -> LogCategory.CRASH
-                else -> null
-            }
-            viewModel.selectCategory(category)
-        }
-
-        binding.levelFilterButton.setOnClickListener {
-            val options = listOf(
-                SettingsOption("ALL", getString(R.string.log_center_filter_level_all)),
-                SettingsOption("INFO", "INFO"),
-                SettingsOption("WARN", "WARN"),
-                SettingsOption("ERROR", "ERROR"),
-                SettingsOption("FATAL", "FATAL"),
+        refreshedBinding?.let { rb ->
+            refreshedChips = listOf(
+                rb.chipAll to null,
+                rb.chipPlayback to LogCategory.PLAYBACK,
+                rb.chipDownload to LogCategory.DOWNLOAD,
+                rb.chipSearch to LogCategory.SEARCH,
+                rb.chipNetwork to LogCategory.NETWORK,
+                rb.chipSourceMatch to LogCategory.SOURCE_MATCH,
+                rb.chipSystem to LogCategory.SYSTEM,
+                rb.chipWebview to LogCategory.WEBVIEW,
+                rb.chipCrash to LogCategory.CRASH,
             )
-            val currentId = viewModel.uiState.value.minLevel?.wireName ?: "ALL"
-            val selectedIndex = options.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
-            lifecycleScope.launch {
-                val selected = showSettingsOptionPicker(
-                    context = this@LogCenterActivity,
-                    title = getString(R.string.log_center_filter_level_all),
-                    options = options,
-                    selectedIndex = selectedIndex,
-                ) ?: return@launch
-                val level = if (selected.id == "ALL") null else LogLevel.fromName(selected.id)
-                viewModel.selectMinLevel(level)
+            refreshedChips.forEach { (chip, category) ->
+                chip.setOnClickListener { viewModel.selectCategory(category) }
+            }
+            rb.levelFilterButton.setOnClickListener { openLevelPicker() }
+            rb.clearTraceButton.setOnClickListener {
+                rb.traceSearchInput.text?.clear()
+                viewModel.applyTraceFilter("")
+            }
+            rb.traceSearchInput.doAfterTextChanged { text ->
+                rb.clearTraceButton.isVisible = !text.isNullOrEmpty()
             }
         }
 
-        binding.traceSearchInput.setOnEditorActionListener { v, actionId, _ ->
+        classicBinding?.let { cb ->
+            cb.categoryChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+                val category = when (checkedIds.firstOrNull()) {
+                    R.id.chipPlayback -> LogCategory.PLAYBACK
+                    R.id.chipDownload -> LogCategory.DOWNLOAD
+                    R.id.chipSearch -> LogCategory.SEARCH
+                    R.id.chipNetwork -> LogCategory.NETWORK
+                    R.id.chipSourceMatch -> LogCategory.SOURCE_MATCH
+                    R.id.chipSystem -> LogCategory.SYSTEM
+                    R.id.chipWebview -> LogCategory.WEBVIEW
+                    R.id.chipCrash -> LogCategory.CRASH
+                    else -> null
+                }
+                viewModel.selectCategory(category)
+            }
+            cb.levelFilterButton.setOnClickListener { openLevelPicker() }
+        }
+
+        traceSearchInput.setOnEditorActionListener { v, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
                 viewModel.applyTraceFilter(v.text?.toString().orEmpty())
                 true
@@ -145,8 +224,40 @@ class LogCenterActivity : BaseActivity() {
         }
     }
 
+    private fun openLevelPicker() {
+        val options = listOf(
+            SettingsOption("ALL", getString(R.string.log_center_filter_level_all)),
+            SettingsOption("INFO", "INFO"),
+            SettingsOption("WARN", "WARN"),
+            SettingsOption("ERROR", "ERROR"),
+            SettingsOption("FATAL", "FATAL"),
+        )
+        val currentId = viewModel.uiState.value.minLevel?.wireName ?: "ALL"
+        val selectedIndex = options.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+        lifecycleScope.launch {
+            val selected = showSettingsOptionPicker(
+                context = this@LogCenterActivity,
+                title = getString(R.string.log_center_filter_level_all),
+                options = options,
+                selectedIndex = selectedIndex,
+            ) ?: return@launch
+            val level = if (selected.id == "ALL") null else LogLevel.fromName(selected.id)
+            viewModel.selectMinLevel(level)
+        }
+    }
+
+    private fun syncRefreshedCategoryChips(selected: LogCategory?) {
+        val activeText = ContextCompat.getColor(this, R.color.settings_pill_brand_text)
+        val inactiveText = ContextCompat.getColor(this, R.color.search_text_secondary)
+        refreshedChips.forEach { (chip, category) ->
+            val active = category == selected
+            chip.setBackgroundResource(if (active) R.drawable.bg_dsp_chip_active else R.drawable.bg_dsp_chip_inactive)
+            chip.setTextColor(if (active) activeText else inactiveText)
+        }
+    }
+
     private fun setupRecyclerView() {
-        adapter = LogListAdapter { item ->
+        adapter = LogListAdapter(refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed) { item ->
             lifecycleScope.launch {
                 val timeline = item.traceId?.let { viewModel.loadTraceTimeline(it) }.orEmpty()
                 LogDetailBottomSheet.show(
@@ -176,9 +287,9 @@ class LogCenterActivity : BaseActivity() {
             }
         }
         val lm = LinearLayoutManager(this)
-        binding.logRecyclerView.layoutManager = lm
-        binding.logRecyclerView.adapter = adapter
-        binding.logRecyclerView.addOnScrollListener(
+        recyclerView.layoutManager = lm
+        recyclerView.adapter = adapter
+        recyclerView.addOnScrollListener(
             object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (dy <= 0) return
@@ -190,11 +301,11 @@ class LogCenterActivity : BaseActivity() {
                 }
             },
         )
-        binding.errorStateView.setActions(onRetry = { viewModel.refresh() })
+        errorStateView.setActions(onRetry = { viewModel.refresh() })
     }
 
     private fun setupActions() {
-        binding.btnClearLogs.setOnClickListener {
+        btnClearLogs.setOnClickListener {
             PmMinimalDialog.show(
                 context = this,
                 title = getString(R.string.log_center_clear_confirm_title),
@@ -209,12 +320,12 @@ class LogCenterActivity : BaseActivity() {
             )
         }
 
-        binding.btnExportLogs.setOnClickListener {
+        btnExportLogs.setOnClickListener {
             val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
             exportZipLauncher.launch("pm_logs_$ts.zip")
         }
 
-        binding.btnUploadLogs.setOnClickListener {
+        btnUploadLogs.setOnClickListener {
             if (!viewModel.uiState.value.isLoggedIn) {
                 PmMessage.warning(this, R.string.log_center_guest_upload_disabled)
                 return@setOnClickListener
@@ -238,42 +349,61 @@ class LogCenterActivity : BaseActivity() {
                 viewModel.uiState.collect { state ->
                     val usedText = formatMiB(state.summary.totalStorageBytes)
                     val limitText = formatMiB(state.summary.softLimitBytes)
-                    binding.storageText.text = getString(R.string.log_center_storage_format, usedText, limitText)
+                    storageText.text = getString(R.string.log_center_storage_format, usedText, limitText)
                     val pct = if (state.summary.softLimitBytes > 0L) {
                         ((state.summary.totalStorageBytes * 100L) / state.summary.softLimitBytes).toInt().coerceIn(0, 100)
                     } else 0
-                    binding.storageProgress.setProgress(pct, true)
-                    binding.statsText.text = getString(
+                    storageProgress.setProgress(pct, true)
+                    refreshedBinding?.storagePctText?.text = "$pct%"
+                    statsText.text = getString(
                         R.string.log_center_stats_format,
                         state.summary.totalCount,
                         state.summary.pendingUploadCount,
                         state.summary.droppedCount,
                     )
-                    binding.levelFilterButton.text = state.minLevel?.let {
+
+                    val levelLabel = state.minLevel?.let {
                         getString(R.string.log_center_filter_level, it.wireName)
                     } ?: getString(R.string.log_center_filter_level_all)
+                    refreshedBinding?.let { rb ->
+                        rb.levelFilterText.text = levelLabel
+                        rb.levelFilterText.setTextColor(
+                            ContextCompat.getColor(
+                                this@LogCenterActivity,
+                                if (state.minLevel != null) R.color.search_brand else R.color.search_text_primary,
+                            ),
+                        )
+                        syncRefreshedCategoryChips(state.selectedCategory)
+                        rb.listCountText.text = if (state.items.isNotEmpty()) {
+                            "当前 ${state.items.size} 条 · 点击查看详情"
+                        } else {
+                            "暂无记录"
+                        }
+                    }
+                    classicBinding?.levelFilterButton?.text = levelLabel
 
-                    binding.btnUploadLogs.isEnabled = !state.uploading
+                    btnUploadLogs.isEnabled = !state.uploading
+                    btnUploadLogs.alpha = if (state.uploading) 0.5f else 1f
                     adapter.submitList(state.items)
 
                     if (state.errorMessage != null && state.items.isEmpty()) {
-                        binding.logRecyclerView.isVisible = false
-                        binding.emptyStateView.isVisible = false
-                        binding.errorStateView.showFailure(PmStateKind.ERROR, state.errorMessage)
+                        recyclerView.isVisible = false
+                        emptyStateView.isVisible = false
+                        errorStateView.showFailure(PmStateKind.ERROR, state.errorMessage)
                     } else if (!state.loading && state.items.isEmpty()) {
-                        binding.logRecyclerView.isVisible = false
-                        binding.errorStateView.isVisible = false
-                        binding.emptyStateView.isVisible = true
-                        binding.emptyStateView.stateKind = if (state.selectedCategory != null || state.minLevel != null || state.traceFilter.isNotBlank()) {
+                        recyclerView.isVisible = false
+                        errorStateView.isVisible = false
+                        emptyStateView.isVisible = true
+                        emptyStateView.stateKind = if (state.selectedCategory != null || state.minLevel != null || state.traceFilter.isNotBlank()) {
                             PmStateKind.SEARCH_EMPTY
                         } else {
                             PmStateKind.LIST_EMPTY
                         }
-                        binding.emptyStateView.setText(R.string.log_center_empty)
+                        emptyStateView.setText(R.string.log_center_empty)
                     } else {
-                        binding.logRecyclerView.isVisible = true
-                        binding.emptyStateView.isVisible = false
-                        binding.errorStateView.isVisible = false
+                        recyclerView.isVisible = true
+                        emptyStateView.isVisible = false
+                        errorStateView.isVisible = false
                     }
                 }
             }

@@ -313,7 +313,7 @@
 
 - `SplashActivity` 启动检查遇到没网、服务不可用或服务端 `appAvailable=false` 时进入本地模式，由 `MainActivity` 以非阻塞提示告知用户；设备封禁仍必须阻止进入。
 - 已接受协议的 Splash 启动 server bootstrap 总等待预算为 10 秒；页面停留超过 3 秒时显示原生“本地模式进入”按钮，点击后立即以本地模式进入，并继续保留冷启动扫码链接传递。
-- 设置-关于中的“联系我们”通过 `/api/config/get?id=pm-contact-us` 获取 HTML 片段并用 WebView 渲染；服务协议和隐私政策通过 `ConfigManager` 获取纯文本，在原生滚动页中按接口标题和正文原样显示，不使用 WebView。Splash 的协议同意与软件不可用提示使用 `PmMinimalDialog`；更新提示仍保留现有 HTML sheet。
+- 设置-关于页（`SettingAboutActivity`）通过 `GET /api/config/about` 一次性合并拉取应用信息、联系方式、服务协议与隐私政策，点击三项入口均复用 `PmBottomSheet` + `PmSheetLayout`（固定底栏、仅内容区滚动、85% 高度上限）弹出展示：联系我们复用 `AnnouncementContentRenderer`（支持加粗、颜色、换行、点击复制与图片，不再依赖动态配置 `pm-contact-us` 与 WebView），服务协议与隐私政策以纯文本带换行展示。Splash 的协议同意与软件不可用提示使用 `PmMinimalDialog`；更新提示仍保留现有 HTML sheet。
 
 ## 播放故障上报
 
@@ -593,7 +593,7 @@
 - 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，业务主库旧表本版本保留只读（下个独立版本再删表）。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。
 - 隐私与访客边界：`LogSanitizer` / `LogFieldPolicy` 强制脱敏凭据、签名、搜索原词、本地路径与非法 JSON，不保存正文；未登录访客仅本地采集查看、导出与清理，严禁自动或手动上报；已登录事件按本地不透明 `account_scope` 隔离，切号/登出立即取消未发批次并清空自动上报未来窗口。
 - 全链路埋点覆盖搜索（`SearchActivity`/`SearchViewModel`/`SongSearchRepository`/`KgRepository`/`KugouCookieRepository`，不记原词）、全量 OkHttp 客户端（`NetworkLogInterceptor` 含 `FeedbackActivity` 独立 client，自动跳过 `/api/client-logs`、`/api/fault-reports`、`/api/playback-source-traces` 防递归）、下载与播放链路。
-- 入口整合在「设置 → 数据管理 → 导入与导出」与独立 `LogCenterActivity`（Keyset 分页、分类/等级/Trace 筛选、Trace 链路详情、单链路上报、SAF ZIP 导出与分类清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
+- 入口整合在「设置 → 日志与诊断」与独立 `LogCenterActivity`（按 `SettingsPrefs.LayoutMode` 双轨路由经典与方案 A 无框直铺焕新布局 `activity_log_center_refreshed.xml` / `item_log_entry_refreshed.xml`，Keyset 分页、分类/等级/Trace 筛选、基于 `PmSheetLayout` 固定底栏的 `LogDetailBottomSheet` 链路详情、单链路上报、SAF ZIP 导出与分类清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
 - `BootstrapConfigData.loggingPolicy` 随启动配置持久化至 `BootstrapRuntimePrefs` 并映射到 `ConfigManager.RuntimeBootstrapState`，由 `App.kt` 订阅并原子更新 `LogPolicyStore`（强制钳制编译期硬上限、正式包禁止持久 DEBUG），同步驱动 `LogUploadScheduler`（WorkManager 周期 + 15s 防抖错误触发，严格校验过期时间、未来事件窗口与 UTC 每日条数/流量预算）。事件字典见 `../docs/2026-12-07/PM日志事件字典V1.md`。
 
 ### 播放队列历史与排序
@@ -631,7 +631,7 @@
 ## NFC 音乐贴纸 V1（2026-12-08）
 - 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，仅 KG/WY/QQ/KW 在线音源及本机收藏；KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID，不切 WN、不按名称替代。标签不写入凭据、播放地址或本地文件引用。
 - NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
-- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。
+- nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterActivity` 焕新模式挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 按 `SettingsPrefs.LayoutMode` 双轨路由（经典布局与 `activity_nfc_write_refreshed.xml` 焕新布局，支持 `onResume` 热切换）。
 - NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
 
 ### 本地词图（V1）

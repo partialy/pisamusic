@@ -114,6 +114,7 @@ object FeedbackDetailBottomSheet {
             if (sheet.isShowing) sheet.dismiss()
         }
 
+        sheet.setOnShowListener { PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f) }
         sheet.show()
         PmMessage.register(sheet)
         return sheet

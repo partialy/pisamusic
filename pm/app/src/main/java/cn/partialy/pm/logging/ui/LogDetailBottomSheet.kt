@@ -48,14 +48,16 @@ object LogDetailBottomSheet {
 
         binding.detailJsonBody.text = item.detailJson
 
-        val sheet = PmBottomSheet.createDialog(activity).apply {
-            setContentView(binding.root)
-            PmBottomSheet.configureExpanded(this, maxHeightFraction = 0.85f)
-            show()
+        val sheet = PmBottomSheet.createDialog(activity)
+        sheet.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        sheet.setOnShowListener {
+            PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f)
         }
 
         val traceId = item.traceId?.takeIf { it.isNotBlank() }
         binding.copyTraceButton.isVisible = traceId != null
+        binding.copyButtonsSpacer.isVisible = traceId != null
         binding.copyTraceButton.setOnClickListener {
             val id = traceId ?: return@setOnClickListener
             copyToClipboard(activity, "trace_id", id)
@@ -73,6 +75,9 @@ object LogDetailBottomSheet {
             sheet.dismiss()
             onUploadTrace?.invoke(id)
         }
+
+        sheet.show()
+        PmMessage.register(sheet)
     }
 
     private fun copyToClipboard(context: Context, label: String, text: String) {
