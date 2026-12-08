@@ -15,9 +15,47 @@
     <string name="settings_group_files">文件处理</string>
     <string name="settings_group_appearance">基础外观</string>
     <string name="settings_group_glass">磨砂与羽化</string>
+    <string name="settings_group_lyrics_display">歌词展示与交互</string>
     <string name="settings_search_count">找到 %1$d 项相关设置</string>
     <string name="settings_band_data_overview">查看本机收藏歌曲、歌单及数据占用。清空数据前仍需确认，请先备份需要保留的内容。</string>
     <string name="settings_band_data_backup">将歌单与收藏导出为 ZIP 备份，或从已有备份文件恢复。</string>
     <string name="settings_band_data_diagnostics">导出播放诊断日志，用于排查播放异常。</string>
     <string name="settings_band_data_fault">查看故障上报统计，并使用现有上报入口或日志中心进一步排查。</string>
+
+    <!-- 二级页方案 A 辅助文案与顶部预览 -->
+    <string name="settings_extra_per_source">按音源独立偏好</string>
+    <string name="settings_extra_ask_optional">可设为每次询问</string>
+    <string name="settings_extra_live_effect">实时生效</string>
+    <string name="settings_extra_mini_capsule">底部 52dp 胶囊</string>
+    <string name="settings_playback_timer_footnote">播放页打开「定时关闭」时将按上述 4 档展示快捷胶囊，支持随时微调。</string>
+
+    <string name="settings_appearance_preview_title">焕新视觉引擎已开启</string>
+    <string name="settings_appearance_preview_title_classic">当前为经典布局模式</string>
+    <string name="settings_appearance_preview_desc">下方调整磨砂与羽化参数，向上滑动即可实时预览顶栏变化</string>
+    <string name="settings_appearance_preview_desc_classic">切换为「焕新」布局即可启用淡蓝白氛围、实时磨砂与边缘羽化</string>
+    <string name="settings_appearance_preview_tag_glass_feather">磨砂 · %1$ddp</string>
+    <string name="settings_appearance_preview_tag_solid_feather">纯色 · %1$ddp</string>
+    <string name="settings_appearance_preview_tag_glass_only">纯磨砂 · 无羽化</string>
+    <string name="settings_appearance_preview_tag_solid_only">纯色 · 无羽化</string>
+    <string name="settings_appearance_glass_footnote">提示：Android 12 以下设备自动降级为同高度垂直渐变羽化，视觉过渡保持一致。</string>
+    <string name="settings_unit_dp">dp</string>
+
+    <string name="settings_lyrics_style_summary">逐字歌词、副歌词翻译、字号、对齐与收尾特效</string>
+    <string name="settings_lyrics_status_on">已开启</string>
+    <string name="settings_lyrics_status_off">已关闭</string>
+    <string name="settings_lyrics_preview_meta_word">逐字歌词 · %1$s · %2$s</string>
+    <string name="settings_lyrics_preview_meta_line">逐行歌词 · %1$s · %2$s</string>
+    <string name="settings_lyrics_preview_prev">风穿过夏夜微凉的街角</string>
+    <string name="settings_lyrics_preview_active">把未完的旋律轻轻哼给你听</string>
+    <string name="settings_lyrics_preview_trans">Humming the unfinished melody softly to you</string>
+    <string name="settings_lyrics_preview_next">星光落进耳机里的每一次呼吸</string>
+    <string name="settings_lyrics_footnote">歌词样式页与播放页快捷歌词面板共享同一套歌词渲染配置，任一入口修改即时同步。</string>
+    <string name="settings_lyrics_align_left">左对齐</string>
+    <string name="settings_lyrics_align_center">居中对齐</string>
+    <string name="settings_lyrics_align_right">右对齐</string>
+    <string name="settings_lyrics_style_accompanist">Accompanist</string>
+
+    <string name="settings_player_mini_preview_label">迷你播放器材质实时预览</string>
+    <string name="settings_player_mini_preview_song">七里香 (Live) · 周杰伦</string>
+    <string name="settings_player_mini_footnote">切换为纯磨砂或经典底板时，气泡水参数项自动收起但保留你已调校的数值。</string>
 </resources>

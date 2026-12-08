@@ -17,4 +17,36 @@
     <color name="settings_home_icon_player">#6879DA</color>
     <color name="settings_home_icon_storage">#D1A043</color>
     <color name="settings_home_icon_diagnostics">#DE7D68</color>
+
+    <!-- 二级设置焕新版（方案 A 无框直铺 · 五大语义柔雾图标与控件 Token · 浅色） -->
+    <color name="settings_tone_sky_bg">#1A0EA5E9</color>
+    <color name="settings_tone_sky_fg">#0369A1</color>
+    <color name="settings_tone_rose_bg">#17E11D48</color>
+    <color name="settings_tone_rose_fg">#E11D48</color>
+    <color name="settings_tone_violet_bg">#1A8B5CF6</color>
+    <color name="settings_tone_violet_fg">#6D28D9</color>
+    <color name="settings_tone_emerald_bg">#1A10B981</color>
+    <color name="settings_tone_emerald_fg">#047857</color>
+    <color name="settings_tone_amber_bg">#1CF59E0B</color>
+    <color name="settings_tone_amber_fg">#B45309</color>
+    <color name="settings_tone_neutral_bg">#F2F4F8</color>
+    <color name="settings_tone_neutral_fg">#646C7A</color>
+
+    <color name="settings_refreshed_stepper_track_bg">#F2F4F8</color>
+    <color name="settings_refreshed_stepper_track_stroke">#0F0F172A</color>
+    <color name="settings_refreshed_stepper_btn_bg">#FFFFFF</color>
+    <color name="settings_refreshed_path_chip_bg">#F2F4F8</color>
+    <color name="settings_refreshed_badge_surface">#F2FFFFFF</color>
+    <color name="settings_refreshed_swatch_stroke">#FFFFFFFF</color>
+    <color name="settings_refreshed_lyric_stage_start">#162238</color>
+    <color name="settings_refreshed_lyric_stage_center">#1D263B</color>
+    <color name="settings_refreshed_lyric_stage_end">#241E3A</color>
+    <color name="settings_refreshed_lyric_stage_stroke">#1AFFFFFF</color>
+    <color name="settings_refreshed_live_dot">#10B981</color>
+
+    <!-- 颜色预览代表色 -->
+    <color name="settings_splash_swatch_sky">#0077FF</color>
+    <color name="settings_splash_swatch_violet">#7C3AED</color>
+    <color name="settings_splash_swatch_emerald">#059669</color>
+    <color name="settings_splash_swatch_rose">#F43F5E</color>
 </resources>
