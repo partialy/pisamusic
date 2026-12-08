@@ -14,7 +14,7 @@ object SettingsSectionGrouping {
                 "playback" -> listOf(
                     R.string.settings_group_quality to setOf("playback_quality_kg", "playback_quality_wy"),
                     R.string.settings_group_playback_behavior to setOf("auto_switch_list", "audio_coexistence"),
-                    R.string.settings_group_player to setOf("dynamic_lyric_background", "dynamic_background_settings", "player_cover_linkage"),
+                    R.string.settings_group_player to setOf("player_appearance", "player_cover_linkage"),
                     R.string.settings_group_timer to setOf("sleep_timer_config"))
                 "download" -> listOf(
                     R.string.settings_group_storage to setOf("folder_access", "storage_mode", "download_location", "probe_directory"),

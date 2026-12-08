@@ -504,4 +504,23 @@
     <color name="discover_banner_scrim_start">#C70B1222</color>
     <color name="discover_banner_scrim_mid">#8F0F172A</color>
     <color name="discover_banner_scrim_end">#470F172A</color>
+
+    <!-- 播放器外观主题中心（浅色） -->
+    <color name="player_theme_page_bg">#F2F5FB</color>
+    <color name="player_theme_editor_stage_bg">#EAF1FD</color>
+    <color name="player_theme_card_bg">#FFFFFF</color>
+    <color name="player_theme_card_subtle">#F2F5FA</color>
+    <color name="player_theme_card_stroke">#E4EAF3</color>
+    <color name="player_theme_text_primary">#141820</color>
+    <color name="player_theme_text_secondary">#646E7D</color>
+    <color name="player_theme_text_hint">#96A0AE</color>
+    <color name="player_theme_accent">#2563EB</color>
+    <color name="player_theme_accent_soft">#1C3B82F6</color>
+    <color name="player_theme_accent_stroke">#573B82F6</color>
+    <color name="player_theme_ok">#10B981</color>
+    <color name="player_theme_ok_soft">#1F10B981</color>
+    <color name="player_theme_warn">#D97706</color>
+    <color name="player_theme_warn_soft">#1FF59E0B</color>
+    <color name="player_theme_danger">#EF4444</color>
+    <color name="player_theme_bottom_bar_bg">#F0FFFFFF</color>
 </resources>

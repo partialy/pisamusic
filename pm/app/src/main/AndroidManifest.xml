@@ -108,6 +108,13 @@
             android:theme="@style/Theme.Pm" />
 
         <activity
+            android:name=".activity.PlayerThemeActivity"
+            android:exported="false"
+            android:label="@string/player_theme_center_title"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.AudioEffectsActivity"
             android:exported="false"
             android:label="@string/audio_effects_title"
