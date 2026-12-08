@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/statusBarLyricContent" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="16dp" android:paddingTop="8dp" android:paddingBottom="28dp">
+    <cn.partialy.pm.ui.widget.PmSwitch android:id="@+id/statusLyricEnabled" style="@style/Widget.Pm.SettingsSwitch" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="56dp" android:paddingHorizontal="12dp" android:text="@string/status_lyric_enable" android:textColor="@color/search_text_primary" android:textSize="16sp" android:textStyle="bold" />
+    <LinearLayout android:id="@+id/statusLyricGeometry" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingVertical="8dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="76dp" android:layout_height="wrap_content" android:text="@string/status_lyric_x" android:textColor="@color/search_text_secondary" android:textSize="14sp" />
+            <SeekBar android:id="@+id/statusLyricX" style="@style/Widget.Pm.LyricSettings.SeekBar" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:max="100" android:contentDescription="@string/status_lyric_x" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="76dp" android:layout_height="wrap_content" android:text="@string/status_lyric_y" android:textColor="@color/search_text_secondary" android:textSize="14sp" />
+            <SeekBar android:id="@+id/statusLyricY" style="@style/Widget.Pm.LyricSettings.SeekBar" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:max="160" android:contentDescription="@string/status_lyric_y" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="76dp" android:layout_height="wrap_content" android:text="@string/status_lyric_width" android:textColor="@color/search_text_secondary" android:textSize="14sp" />
+            <SeekBar android:id="@+id/statusLyricWidth" style="@style/Widget.Pm.LyricSettings.SeekBar" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:max="70" android:contentDescription="@string/status_lyric_width" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="76dp" android:layout_height="wrap_content" android:text="@string/status_lyric_font" android:textColor="@color/search_text_secondary" android:textSize="14sp" />
+            <FrameLayout android:layout_width="0dp" android:layout_height="64dp" android:layout_weight="1">
+                <View android:layout_width="match_parent" android:layout_height="2dp" android:layout_gravity="bottom" android:layout_marginHorizontal="20dp" android:layout_marginBottom="18dp" android:background="@color/settings_card_inset_divider" android:importantForAccessibility="no" />
+                <LinearLayout android:id="@+id/statusLyricFontLevels" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/statusLyricColors" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingVertical="12dp">
+        <LinearLayout android:id="@+id/statusLyricTabs" android:layout_width="wrap_content" android:layout_gravity="center_horizontal" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center" android:layout_marginBottom="8dp">
+            <com.google.android.material.button.MaterialButton android:id="@+id/statusLyricPresetTab" style="@style/Widget.Pm.LyricSettings.Segment" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="104dp" android:text="@string/status_lyric_preset" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/statusLyricCustomTab" style="@style/Widget.Pm.LyricSettings.Segment" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="104dp" android:text="@string/status_lyric_custom" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/statusLyricPresets" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
+        <LinearLayout android:id="@+id/statusLyricCustom" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="60dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/status_lyric_sung" android:textColor="@color/search_text_primary" android:textSize="14sp" />
+                <FrameLayout android:id="@+id/statusLyricSung" android:layout_width="48dp" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:contentDescription="@string/status_lyric_sung" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="60dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/status_lyric_unsung" android:textColor="@color/search_text_primary" android:textSize="14sp" />
+                <FrameLayout android:id="@+id/statusLyricUnsung" android:layout_width="48dp" android:layout_height="48dp" android:clickable="true" android:focusable="true" android:contentDescription="@string/status_lyric_unsung" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <com.google.android.material.button.MaterialButton android:id="@+id/statusLyricReset" style="@style/Widget.Material3.Button.OutlinedButton" android:layout_width="180dp" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:layout_marginTop="24dp" android:text="@string/status_lyric_reset" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/status_lyric_entry" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:lineSpacingMultiplier="1.3" android:gravity="center" android:layout_marginTop="8dp" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/status_lyric_tips" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:lineSpacingMultiplier="1.3" android:layout_marginTop="24dp" android:textStyle="bold" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/status_lyric_tip_permission" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:lineSpacingMultiplier="1.3" android:layout_marginTop="6dp" />
+    <TextView android:id="@+id/statusLyricPermission" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="44dp" android:gravity="center_vertical" android:text="@string/status_lyric_permission_action" android:textColor="@color/search_brand" android:textSize="13sp" android:clickable="true" android:focusable="true" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/status_lyric_tip_playing" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:lineSpacingMultiplier="1.3" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/status_lyric_tip_screen" android:textColor="@color/search_text_secondary" android:textSize="12sp" android:lineSpacingMultiplier="1.3" android:layout_marginTop="6dp" />
+</LinearLayout>

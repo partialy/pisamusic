@@ -35,15 +35,16 @@ internal object SettingsRegistry {
     fun visibleHome() = regularHome + if (BuildConfig.DEBUG) listOf(debug) else emptyList()
     fun searchableEntries(context: Context): List<Entry> {
         val items = mutableListOf<Entry>()
-        fun home(row: Int, title: Int) { items += Entry(context.getString(title), context.getString(R.string.settings), homeRow = row) }
+        fun home(row: Int, title: Int, aliases: String = "") { items += Entry(context.getString(title), context.getString(R.string.settings), homeRow = row, keywords = aliases) }
         fun item(page: Class<*>, category: Int, id: String, title: Int, source: String = "", summary: Int = 0, aliases: String = "") {
             val name = context.getString(title) + if (source.isNotEmpty()) " · $source" else ""
             items += Entry(name, context.getString(category), destination = page, itemId = id,
                 keywords = aliases + (if (source == "KG") " 酷狗" else if (source == "WY") " 网易云" else "") +
                     (if (summary != 0) " " + context.getString(summary) else ""))
         }
-        SettingsRegistry.visibleHome().filterNot { it.row == R.id.lyricSettings }.forEach { home(it.row, it.title) }
-        items += Entry(context.getString(R.string.settings_status_bar_lyric_title), context.getString(R.string.settings), homeRow = R.id.lyricSettings, keywords = "悬浮歌词 桌面歌词 状态栏歌词")
+        SettingsRegistry.visibleHome().forEach {
+            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词" else "")
+        }
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
