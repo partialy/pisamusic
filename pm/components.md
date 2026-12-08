@@ -364,8 +364,17 @@
 - activity_cache_management_refreshed.xml + include_cache_category_band.xml、activity_favorites_sync_settings_refreshed.xml、activity_data_management_refreshed.xml：通栏控件及灰底说明，复用原按钮、数据统计和确认弹窗。
 - ui/settings/SettingsHeaderController.kt、SettingsBandController.kt、SettingsTargetPulse.kt：统一磨砂顶栏、通栏页面磨砂与搜索定位高亮。
 
-- 手动检查更新统一使用 ManualUpdateChecker（设置、关于、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
+- 手动检查更新统一使用 ManualUpdateChecker（设置、pm:// check_update），复用全屏 PmLoadingDialog、SplashActionBottomSheet.showUpdate 与 AppUpdateInstaller；进程内单飞、120s 冷却使用单调时钟，冷却期不请求直接 Message「已是最新版本」。删除独立检查更新 Activity 与 HTML，启动自动检查不受影响。
 
 ## 音效 V2 基础参数面板
 
-- AudioEffectsActivity / DspAdvancedControls：复用既有音效卡片、歌词设置滑轨/滑块、PmSwitch、MaterialButton；高级参数默认折叠，显示 DSP 运行状态及临时 A/B 原声，PEQ 支持频段、类型、频率、Q、增益、高低通和 A/B/C 槽位；环境混响支持六种房型和干湿比、预延迟、阻尼，预设栏增加四套 PM 自有调校。所有变更走 AudioEffectsManager，离页取消 A/B 并刷新持久化。此处为功能初版，视觉精调不在本次范围。
+- AudioEffectsActivity / DspAdvancedControls：复用既有音效卡片、歌词设置滑轨/滑块、PmSwitch、MaterialButton；高级参数按独立子页面展示，显示 DSP 运行状态及临时 A/B 原声，PEQ 支持频段、类型、频率、Q、增益、高低通和 A/B/C 槽位；环境混响支持六种房型和干湿比、预延迟、阻尼，预设栏增加四套 PM 自有调校。所有变更走 AudioEffectsManager，离页取消 A/B 并刷新持久化。此处为功能初版，视觉精调不在本次范围。
+
+
+## PM 设置中心 V2（2026-12-08）
+
+- 一级入口顺序：个人账号、播放设置、音效设置、歌词设置、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
+- 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
+- 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
+- 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
