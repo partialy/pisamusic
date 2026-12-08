@@ -70,6 +70,23 @@ class ThemePackageManagerTest {
     )
 
     @Test
+    fun optionalThumbnailMayBeMissingButCannotEscapeThemeRoot() {
+        val tempDir = Files.createTempDirectory("pm_theme_thumbnail").toFile()
+        try {
+            val def = sampleThemeDef(iconAssets = emptyMap())
+            val theme = File(tempDir, "theme.json")
+            theme.writeText(json.encodeToString(def.copy(thumbnailAsset = "assets/preview.webp")))
+            assertTrue(ThemePackageValidator.validateExtractedDirectory(tempDir) is ThemePackageValidator.ValidationResult.Valid)
+            for (path in listOf("../preview.webp", "/preview.webp", "file:///preview.webp", "assets/../preview.webp", "assets/preview.svg")) {
+                theme.writeText(json.encodeToString(def.copy(thumbnailAsset = path)))
+                assertTrue("Unsafe thumbnail: $path", ThemePackageValidator.validateExtractedDirectory(tempDir) is ThemePackageValidator.ValidationResult.Invalid)
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun validatorAcceptsValidPackageAndRejectsTamperedOrUnsafeZips() {
         val tempDir = Files.createTempDirectory("pm_theme_pkg_val").toFile()
         try {

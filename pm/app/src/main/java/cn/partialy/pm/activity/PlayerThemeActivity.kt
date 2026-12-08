@@ -14,6 +14,7 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.updateLayoutParams
+import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
@@ -44,6 +45,7 @@ import cn.partialy.pm.ui.player.theme.settings.StoreThemeItem
 import cn.partialy.pm.ui.player.theme.settings.ThemeCenterTabController
 import cn.partialy.pm.ui.player.theme.settings.ThemePackageManagerSheet
 import cn.partialy.pm.ui.player.theme.settings.ThemeSettingsUiKit
+import cn.partialy.pm.ui.player.theme.settings.ThemePreviewSheet
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import dagger.hilt.android.AndroidEntryPoint
@@ -74,6 +76,7 @@ class PlayerThemeActivity : BaseActivity() {
     private lateinit var storePane: RefreshedStorePaneController
     private lateinit var classicPane: ClassicModePaneController
     private lateinit var customPane: CustomGalleryPaneController
+    private var previewSheet: ThemePreviewSheet? = null
 
     private var currentProfile: PlayerThemeProfile = PlayerThemeProfile.DEFAULT
     private var currentCatalogState: ThemeCatalogState = ThemeCatalogState()
@@ -110,19 +113,21 @@ class PlayerThemeActivity : BaseActivity() {
     override fun onResume() {
         super.onResume()
         binding.customEditorView.setHostResumed(true)
-        binding.fullPreviewOverlay.setHostResumed(true)
+        previewSheet?.setHostResumed(true)
         refreshUi(ThemeConfigRepository.read(this))
     }
 
     override fun onPause() {
         binding.customEditorView.setHostResumed(false)
-        binding.fullPreviewOverlay.setHostResumed(false)
+        previewSheet?.setHostResumed(false)
         super.onPause()
     }
 
     override fun onDestroy() {
+        tabController.dispose()
         binding.customEditorView.release()
-        binding.fullPreviewOverlay.release()
+        previewSheet?.dismiss()
+        previewSheet = null
         super.onDestroy()
     }
 
@@ -136,7 +141,6 @@ class PlayerThemeActivity : BaseActivity() {
                 bottom = insets.bottom + (12f * density).roundToInt(),
             )
             binding.customEditorView.applySystemInsets(insets.top, insets.bottom)
-            binding.fullPreviewOverlay.applySystemInsets(insets.top, insets.bottom)
         }
     }
 
@@ -150,7 +154,6 @@ class PlayerThemeActivity : BaseActivity() {
         tabController = ThemeCenterTabController(
             context = this,
             binding = binding,
-            onTabSelected = { refreshUi(currentProfile) },
             onBottomBarCtaClick = ::handleBottomBarCta,
         )
 
@@ -175,6 +178,7 @@ class PlayerThemeActivity : BaseActivity() {
             countTextView = binding.customCountText,
             recyclerView = binding.customRecyclerView,
             onCreateNew = { openCustomEditor(editingId = null, seedConfig = null, initialName = null) },
+            onPreviewCustom = ::openCustomPreview,
             onEditCustom = { entry ->
                 openCustomEditor(
                     editingId = entry.id,
@@ -182,10 +186,7 @@ class PlayerThemeActivity : BaseActivity() {
                     initialName = entry.name,
                 )
             },
-            onUseCustom = { entry ->
-                ThemeConfigRepository.selectRefreshedTheme(this, entry.id)
-                PmMessage.success(this, getString(R.string.player_theme_applied_msg, entry.name))
-            },
+            onUseCustom = ::handleApplyCustomTheme,
             onRenameCustom = { entry ->
                 showRenameDialog(entry.name) { newName ->
                     ThemeConfigRepository.renameCustomTheme(this, entry.id, newName)
@@ -230,19 +231,8 @@ class PlayerThemeActivity : BaseActivity() {
             PmMessage.success(this, getString(R.string.player_theme_editor_saved_applied, savedName))
         }
         binding.customEditorView.onClosed = {
+            tabController.setEditorOpen(false)
             cleanupUnusedUserBackgroundsAsync()
-        }
-
-        // 配置沉浸式全屏预览回调
-        binding.fullPreviewOverlay.onCustomizeFromTheme = { item ->
-            openCustomEditor(
-                editingId = null,
-                seedConfig = item.config,
-                initialName = "${item.name} 自定义",
-            )
-        }
-        binding.fullPreviewOverlay.onApplyTheme = { item ->
-            handleApplyStoreTheme(item)
         }
 
         // 根据当前生效模式定位初始 Tab
@@ -252,14 +242,13 @@ class PlayerThemeActivity : BaseActivity() {
             ThemeIds.isCustomThemeId(initialProfile.refreshed.selectedThemeId) -> ThemeCenterTabController.Tab.CUSTOM
             else -> ThemeCenterTabController.Tab.REFRESHED
         }
-        tabController.selectTab(initialTab)
+        tabController.selectTab(initialTab, smooth = false)
     }
 
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this) {
             when {
-                binding.fullPreviewOverlay.isOverlayOpen -> binding.fullPreviewOverlay.close()
-                binding.customEditorView.isEditorOpen -> binding.customEditorView.close()
+                binding.customEditorView.isVisible -> binding.customEditorView.close()
                 else -> finish()
             }
         }
@@ -314,9 +303,12 @@ class PlayerThemeActivity : BaseActivity() {
         tabController.setHasPackageUpdate(
             storeItems.any { it.status == StoreThemeInstallStatus.UPDATE_AVAILABLE },
         )
-        if (binding.fullPreviewOverlay.isOverlayOpen) {
-            storeItems.forEach { item ->
-                binding.fullPreviewOverlay.refreshItemState(item, profile)
+        previewSheet?.let { sheet ->
+            if (sheet.isStore) {
+                storeItems.firstOrNull { it.id == sheet.itemId }?.let { sheet.refreshStore(it, profile) }
+            } else {
+                profile.customThemes.firstOrNull { it.id == sheet.itemId }?.let { sheet.refreshCustom(it, profile) }
+                    ?: sheet.dismiss()
             }
         }
     }
@@ -362,7 +354,50 @@ class PlayerThemeActivity : BaseActivity() {
     }
 
     private fun openFullPreview(item: StoreThemeItem) {
-        binding.fullPreviewOverlay.open(item, currentProfile)
+        previewSheet?.dismiss()
+        lateinit var sheet: ThemePreviewSheet
+        sheet = ThemePreviewSheet(
+            activity = this,
+            storeItem = item,
+            customEntry = null,
+            profile = currentProfile,
+            onEdit = {
+                val latest = currentStoreItems.firstOrNull { it.id == item.id } ?: item
+                openCustomEditor(null, latest.config, latest.name + " 自定义")
+            },
+            onApplyStore = ::handleApplyStoreTheme,
+            onApplyCustom = ::handleApplyCustomTheme,
+            onClosed = { if (previewSheet === sheet) previewSheet = null },
+        )
+        previewSheet = sheet
+        sheet.show()
+    }
+
+    private fun openCustomPreview(entry: CustomThemeEntry) {
+        previewSheet?.dismiss()
+        lateinit var sheet: ThemePreviewSheet
+        sheet = ThemePreviewSheet(
+            activity = this,
+            storeItem = null,
+            customEntry = entry,
+            profile = currentProfile,
+            onEdit = {
+                currentProfile.customThemes.firstOrNull { it.id == entry.id }?.let {
+                    openCustomEditor(it.id, it.config, it.name)
+                }
+            },
+            onApplyStore = ::handleApplyStoreTheme,
+            onApplyCustom = ::handleApplyCustomTheme,
+            onClosed = { if (previewSheet === sheet) previewSheet = null },
+        )
+        previewSheet = sheet
+        sheet.show()
+    }
+
+    private fun handleApplyCustomTheme(entry: CustomThemeEntry) {
+        ThemeConfigRepository.selectRefreshedTheme(this, entry.id)
+        previewSheet?.takeIf { it.itemId == entry.id }?.dismiss()
+        PmMessage.success(this, getString(R.string.player_theme_applied_msg, entry.name))
     }
 
     private fun handleApplyStoreTheme(item: StoreThemeItem) {
@@ -385,7 +420,7 @@ class PlayerThemeActivity : BaseActivity() {
                 result.onSuccess { installedDef ->
                     ThemeConfigRepository.selectRefreshedTheme(this@PlayerThemeActivity, installedDef.id)
                     refreshUi(ThemeConfigRepository.read(this@PlayerThemeActivity))
-                    binding.fullPreviewOverlay.close()
+                    previewSheet?.takeIf { it.itemId == item.id }?.dismiss()
                     PmMessage.success(
                         this@PlayerThemeActivity,
                         getString(R.string.player_theme_applied_msg, installedDef.name),
@@ -400,8 +435,7 @@ class PlayerThemeActivity : BaseActivity() {
             return
         }
         ThemeConfigRepository.selectRefreshedTheme(this, item.id)
-        binding.fullPreviewOverlay.refreshItemState(item, ThemeConfigRepository.read(this))
-        binding.fullPreviewOverlay.close()
+        previewSheet?.takeIf { it.itemId == item.id }?.dismiss()
         PmMessage.success(this, getString(R.string.player_theme_applied_msg, item.name))
     }
 
@@ -415,6 +449,7 @@ class PlayerThemeActivity : BaseActivity() {
             ?: PlayerThemeConfigSpec()
         val resolvedName = initialName?.trim()?.takeIf { it.isNotEmpty() }
             ?: "自定义搭配 ${currentProfile.customThemes.size + 1}"
+        tabController.setEditorOpen(true)
         binding.customEditorView.open(
             editingId = editingId,
             initialName = resolvedName,
@@ -425,7 +460,7 @@ class PlayerThemeActivity : BaseActivity() {
 
     private fun openPackageManagerSheet() {
         // 打开二级 Sheet 时暂停外层预览，关闭后恢复
-        binding.fullPreviewOverlay.setHostResumed(false)
+        previewSheet?.setHostResumed(false)
         binding.customEditorView.setHostResumed(false)
         val dialog = ThemePackageManagerSheet.show(
             activity = this,
@@ -443,7 +478,7 @@ class PlayerThemeActivity : BaseActivity() {
             },
         )
         dialog.setOnDismissListener {
-            binding.fullPreviewOverlay.setHostResumed(true)
+            previewSheet?.setHostResumed(true)
             binding.customEditorView.setHostResumed(true)
         }
     }

@@ -18,14 +18,16 @@ import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 
 /** 仅管理页面视图，不订阅播放器，也不持有歌词下载或音频职责。 */
-internal class PlayerPagesController(private val host: ActivityPlayerBinding, restoredPage: Int?) {
+internal class PlayerPagesController(
+    private val host: ActivityPlayerBinding,
+    restoredPage: Int?,
+    private val onOpenThemeQuickSheet: () -> Unit,
+) {
     private val context = host.root.context
     val cover = PlayerPageCoverBinding.inflate(LayoutInflater.from(context))
     val lyrics = PlayerPageLyricsBinding.inflate(LayoutInflater.from(context))
     val accompanistLyrics = AccompanistLyricsHost(lyrics.accompanistLyrics)
-    private val coverStageController = PlayerCoverStageController(cover) {
-        host.playerPager.setCurrentItem(1, true)
-    }
+    private val coverStageController = PlayerCoverStageController(cover, onOpenThemeQuickSheet)
     private val coverRequest = SongCoverRequestBinder(cover.coverImage, coverStageController::onArtworkChanged)
     private var started = false
     private var songKey: String? = null

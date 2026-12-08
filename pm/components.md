@@ -387,8 +387,8 @@
 
 | 组件 | 文件 | 复用与交互 |
 | --- | --- | --- |
-| 批量词图配置/候选/历史 Sheet | `ui/localmedia/LocalMediaMatchOptionsSheet.kt`、`LocalMediaMatchConfirmSheet.kt`、`layout_local_media_match_sheet.xml` | 共用 `PmSheetLayout`、`PmBottomSheet` 44dp 按钮、`PmMessage`、`PmMinimalDialog`；固定底栏、滚动正文、安全区；全库/当前范围/多选快照，词图独立选择、逐字词升级及自动资源重配。候选行复用 `item_pm_batch_song.xml`、`PmBatchSelectionController.bindCheckboxVisual`、`SongSourceTagBinder`，按需预览词图，人工重搜 KG 不自动提交。 |
-| 词图任务中心 | `activity/LocalMediaMatchActivity.kt`、`ui/localmedia/LocalMediaMatchTaskAdapter.kt`、`activity_local_media_match.xml`、`item_local_media_match_task.xml` | 复用本地音乐页面背景、`PmTopAmbientBackdropView`、`PmAnchoredSelect`、`PmStateMessageView`、`PmLoadingAnimationView`、`LocalCoverLoader` 与统一歌曲行样式；真实 SQLite 进度，列表增量分页、筛选、历史、暂停/取消/继续/重试、待确认；取消保留已完成资源。 |
+| 批量词图配置/候选/历史 Sheet | `ui/localmedia/LocalMediaMatchOptionsSheet.kt`、`LocalMediaMatchConfirmSheet.kt`、`bottom_sheet_local_media_match_{options,confirm,history}.xml`、`include_pm_checkbox_row.xml` | 彻底移除 `LocalMediaSheet` 动态拼装壳、`layout_local_media_match_sheet.xml` 与裸 `MaterialCheckBox`/`MaterialRadioButton`；统一复用 `PmSheetLayout`、`bg_listen_together_create_card`、`OptionPickerRows`、`PmBatchSelectionController.bindCheckboxVisual`（`PmCheckboxRowState`）、页内 38dp 搜索框与 `ImagePreviewDialog`（移除嵌套封面预览子 Sheet）。 |
+| 词图任务中心 | `activity/LocalMediaMatchActivity.kt`、`ui/localmedia/LocalMediaMatchTaskAdapter.kt`、`activity_local_media_match.xml`、`item_local_media_match_task.xml` | 顶部收紧为 52dp `CloudCapacityRingView` 环形进度 + 两行摘要 + 右侧 32dp 无涟漪操作胶囊；统计与筛选合行为横向无涟漪胶囊条；列表升级 `PmTopFadingRecyclerView`（`onResume` 热同步羽化）；全页去系统涟漪并统一接入 `AnchoredPressHelper` 轻量弹簧缩放反馈。 |
 | 批量词图入口 | `LocalMusicActivity`、`LocalMusicEditActivity` | 复用 `PmAnchoredMenu` 及多选控制器；本地页/分组详情/已选歌曲可发起，搜索结果基于完整 DB 范围，云盘不显示。已有活动任务直接打开任务中心。 |
 
 - 本地封面：`LocalMediaCoverRepository` 为统一只读入口，`LocalCoverLoader` 供本地列表/分组/批量页，`LocalCoverViewBinding` 供通用 `SongListItemBinder` 的 LOCAL 歌曲行，绑定以对应引用版本为准，复用取消与生命周期；默认图及现有尺寸规则保持，禁止使用远程图代替本地匹配结果。播放器沿既有 `SongCoverRequestBinder` / 背景控制器更新展示副本，同曲刷新不播切歌动画。
@@ -407,3 +407,12 @@
 | 设置语义色枚举 | 统一五大秩序语义色的分组竖标、32dp 柔雾图标底块与前景色 | `ui/settings/SettingsTone.kt` | `colors_settings.xml`（含 night）、`bg_settings_icon_pill_{sky,rose,violet,emerald,amber,neutral}.xml`、复用 `bg_search_section_bar_*` / `bg_section_bar_emerald` / `bg_playlist_cat_bar_amber` | 经典模式不使用柔雾图标；焕新二级页直接复用本枚举，不散落硬编码色值。 |
 | 方案 A 无框直铺二级页骨架 | 极净画布无外框直铺分组、可选顶部预览插槽（`ConcatAdapter`）、柔雾语义图标、缩进细分隔线、胶囊步进器、等宽路径徽标与色点预览 | `activity/SubSettingsActivity.kt`、`ui/settings/SubSettingsModels.kt`、`SubSettingsAdapter.kt`、`SettingsSectionGrouping.kt` | `activity_sub_settings_refreshed.xml`、`item_sub_settings_{section,option,switch,stepper}_refreshed.xml`、`bg_settings_stepper_*.xml`、`bg_settings_path_chip.xml`、`bg_settings_badge_pill.xml` | 经典布局（`refreshed = false`）与焕新布局（`refreshed = true`）严格隔离；子页通过 `createRefreshedHeaderView` / `bindRefreshedHeaderView` 挂载单层预览 Header，深链搜索自动计入 `headerOffset`。 |
 | 常规二级页单层预览 Header | 外观视觉引擎实时状态卡、深空微光歌词实时预览窗、52dp 悬浮迷你播放器材质实时预览 | `AppearanceSettingsActivity`、`LyricSettingsActivity`、`PlayerSettingsActivity`、`ui/settings/MiniPlayerSettingsPreviewController.kt` | `include_settings_appearance_preview_header.xml`、`include_settings_lyric_preview_header.xml`、`include_settings_player_mini_preview_header.xml`、`bg_settings_lyric_preview_stage.xml` | 严格单层无套娃；`MiniPlayerSettingsPreviewController` 复用 `home_mini_player.xml` 与 `MiniPlayerSparklingWaterView`，须在宿主 `onStart` / `onStop` / `onRefreshedHeaderDetached` 正确启停与释放。 |
+### 播放器皮肤快捷面板与缩略图
+
+- PlayerThemeQuickSheet / sheet_player_theme_quick.xml：复用 PmBottomSheet、PmSheetLayout、通用拖手、日夜语义色和导航栏 Insets；横向 QuickThemeAdapter / item_player_theme_quick.xml，强调色选中描边，点击即保存，更多关闭后跳转，离开时清理订阅及列表。
+- ThemeThumbnailResolver / ThemeThumbnailBinder：真实截图优先，缺失或失败回退 ThemePosterDrawable / ClassicThumbDrawable；保持图片比例、回收取消请求、不运行粒子动画。主题馆、经典、自定义、底部使用条、快捷面板共用。
+
+### 播放器主题中心与工坊 V1.2
+
+- ThemeCenterTabController / CustomThemeEditorView：复用 PmAnimatedTextTabs 跟手缩放、变色和滑动指示条，固定少量页面复用 PmRetainedViewPagerAdapter。工坊保留即时模拟预览、108dp 横向卡片及固定 44dp 主按钮；分类文本一屏显示，横向选项边缘与参数 SeekBar 做 Pager 手势协调。
+- ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。

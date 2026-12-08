@@ -134,7 +134,7 @@ data class ThemePerformanceConfig(
 @Serializable
 data class PlayerThemeProfile(
     val schemaVersion: Int = ThemeIds.PROFILE_SCHEMA_VERSION,
-    val mode: String = PlayerThemeMode.CLASSIC.id,
+    val mode: String = PlayerThemeMode.REFRESHED.id,
     val classic: ClassicThemeConfig = ClassicThemeConfig(),
     val refreshed: RefreshedThemeConfig = RefreshedThemeConfig(),
     val customThemes: List<CustomThemeEntry> = emptyList(),
@@ -175,7 +175,7 @@ data class PlayerThemeProfile(
         fun fromLegacyDynamicBackground(dynamicEnabled: Boolean): PlayerThemeProfile =
             PlayerThemeProfile(
                 schemaVersion = ThemeIds.PROFILE_SCHEMA_VERSION,
-                mode = PlayerThemeMode.CLASSIC.id,
+                mode = PlayerThemeMode.REFRESHED.id,
                 classic = ClassicThemeConfig(
                     background = if (dynamicEnabled) {
                         ClassicBackgroundStyle.COVER_FLOW.id
@@ -189,10 +189,11 @@ data class PlayerThemeProfile(
          * 逐字段容错反序列化：任意单项损坏仅回退该字段，整段损坏安全回退经典 cover-flow。
          */
         fun fromJson(raw: String?): PlayerThemeProfile {
-            if (raw.isNullOrBlank()) return DEFAULT
+            if (raw == null) return DEFAULT
+            if (raw.isBlank()) return PlayerThemeProfile(mode = PlayerThemeMode.CLASSIC.id)
             val root = runCatching {
                 serializerJson.parseToJsonElement(raw) as? JsonObject
-            }.getOrNull() ?: return DEFAULT
+            }.getOrNull() ?: return PlayerThemeProfile(mode = PlayerThemeMode.CLASSIC.id)
 
             val mode = root.optString("mode") ?: PlayerThemeMode.CLASSIC.id
             val classicObj = root["classic"] as? JsonObject

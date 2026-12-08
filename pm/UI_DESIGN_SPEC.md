@@ -323,3 +323,8 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 - 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。歌词独立页 LyricStyleSettingsActivity 与播放器快捷 Sheet 复用 LyricSettingsContentBinder。
 - 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
+
+
+## 播放器皮肤快捷面板 V1.1（2026-12-08）
+
+封面舞台单击弹出统一 24dp 圆角 BottomSheet，标题“播放器样式”18sp 加粗，右侧“更多 ›”14sp、最小触控高度 44dp，左右 16dp 留白。横向卡片预览约 96×192dp（实机截图 1:2），圆角 8dp，选中 2dp 品牌描边与同色名称。矮屏缩小整张预览以保留名称和入口。点击实时生效且不关闭，不设置确认/取消。实机图不拉伸；缺图使用静态 Canvas。
