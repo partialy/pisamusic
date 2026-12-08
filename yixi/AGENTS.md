@@ -587,7 +587,7 @@
 
 - 账号认证受保护接口由 Electron main 的 systemClient 补齐现有 Device Token，缺失时先上报，设备身份失效时单次刷新。验证码发送的限流结果通过 IPC 返回实际下次发送时间，登录/安全弹窗使用该时间倒计时；不向 renderer 暴露 Device Token。契约见 [账号防刷](../server/apidoc/user/authGuard.md)。
 
-- QQ 在线歌词独立请求 Music Service /api/v1/lib/song/lyric/qq；QQLyricParser 统一转为现有 MusicLyricResult（YRC 放 krc，音译和翻译分别放 romalrc/tlyric），复用副歌词设置，明确 404/501 才回退旧接口。下载继续使用 YRC/LRC，旧合并数据不作为副轨显示。
+- QQ 在线歌词优先走原生 /qq/song/{mid}/lyric（qrc=true，再逐行歌词），数字 ID 通过 query_song 精确解析，Main 使用 xml2js 安全提取 LyricContent，拒绝 DTD/ENTITY；QQLyricParser 转为 MusicLyricResult（YRC 放 krc，音译与翻译独立），无有效原生歌词时兼容旧接口。下载继续使用 YRC/LRC，旧合并数据不作为副轨显示。
 
 ## 多音源歌曲分享与一起听（2026-12-01）
 
@@ -597,6 +597,6 @@
 ## 投稿人身份与三方账号投稿（2026-12-06）
 
 - `AccountUser.isContributor` 仅作纯身份展示（不修改 VIP 权限或下载配额），`ProfileView.vue` 展示「投稿人」徽章与身份说明。
-- `cookieService.ts` 在 Electron main 进程完成 KG/WY 预查、UUID 幂等投稿、查询及撤回（Cookie 不进入 renderer）；renderer 通过 `useCookieContribution` 与 `CookieContributionModal.vue` 在「我的 → 账号」（`MineAccountCards.vue`）和「设置 → 三方账号」（`AllAccount.vue`）统一提供投稿、撤回及近期奖励记录查看（不开放 QQ 投稿）。
+- 2026-12-08：萤火计划独立页面 `/credential-contribution`，`electron/credentialContribution/client.ts` / `credentialContributionIpc.ts` 仅使用服务端授权会话及已发放奖励分页；`useCookieContribution` 旧入口只跳转，不再读取个人 Cookie。KG/WY/QQ 按 capabilities 动态开放，扫码/短信会话仅内存，退出停止轮询，敏感接口禁止请求日志。旧投稿记录和撤回兼容原路径。共享 `credential_contribution` 动作支持 desktop。
 
-- QQ 歌曲及歌单搜索由 main 的 `musicServiceClient.ts` / `qqSearchAdapter.ts` 使用 Python `/qq/search/search_by_type`；保留 songmid、song_id、media_mid、song_type、album_mid 白名单元数据。其他音源以及 QQ 歌词、歌单详情仍沿用现有路由。
+- QQ 歌曲及歌单搜索由 main 的 `musicServiceClient.ts` / `qqSearchAdapter.ts` 使用 Python `/qq/search/search_by_type`；保留 songmid、song_id、media_mid、song_type、album_mid 白名单元数据。QQ 歌单详情使用原生 /qq/songlist/{id}/detail 固定 100 首分页，重复页、总数变化及不完整数据拒绝转存；推荐走 /qq/recommend/get_recommend_songlist。17 档音质只按 Admin 配置生效，不默认全部开启。
