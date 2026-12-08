@@ -1,0 +1,17 @@
+{
+  "id": "blue-earth",
+  "name": "蔚蓝家园",
+  "tag": "地球",
+  "parameters": {
+    "planetShape": "planet-earth",
+    "bodyTint": "realistic",
+    "particleColor": "#38BDF8",
+    "particleSubColor": "#34D399",
+    "orbColor": "#67E8F9",
+    "density": 34,
+    "speed": 1.0,
+    "sizeDp": 11.8,
+    "glow": 1.0,
+    "shockwave": 0.7
+  }
+}

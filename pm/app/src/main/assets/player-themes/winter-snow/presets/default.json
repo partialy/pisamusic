@@ -1,0 +1,9 @@
+{
+  "id": "default",
+  "name": "寒夜初雪",
+  "tag": "默认",
+  "parameters": {
+    "density": 54,
+    "speed": 0.95
+  }
+}

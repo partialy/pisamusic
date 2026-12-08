@@ -1,0 +1,17 @@
+{
+  "id": "lunar-crescent",
+  "name": "星月夜语",
+  "tag": "残月",
+  "parameters": {
+    "planetShape": "moon-crescent",
+    "bodyTint": "realistic",
+    "particleColor": "#BAE6FD",
+    "particleSubColor": "#818CF8",
+    "orbColor": "#E0F2FE",
+    "density": 34,
+    "speed": 0.9,
+    "sizeDp": 11.5,
+    "glow": 1.15,
+    "shockwave": 0.7
+  }
+}

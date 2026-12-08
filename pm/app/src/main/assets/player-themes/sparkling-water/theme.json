@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "sparkling-water",
+  "name": "气泡水 · 配套",
+  "description": "迷你播放器同款动态水下光斑、气泡与点击水波",
+  "categoryId": "interactive",
+  "badgeText": "互动",
+  "metaNote": "迷你同款",
+  "source": "builtin",
+  "version": 1,
+  "minEngineVersion": 1,
+  "minAppVersionCode": 1,
+  "defaultPresetId": "default",
+  "surfaceTone": "dark",
+  "config": {
+    "background": {
+      "rendererId": "underwater",
+      "colors": ["#072A4F", "#0A4775", "#082948", "#041426"],
+      "scrimAlpha": 0.2
+    },
+    "particles": {
+      "preset": "bubbles",
+      "density": 36,
+      "speed": 1.0,
+      "wind": 0.0
+    },
+    "coverStage": {
+      "type": "vinyl-player",
+      "vinylFrame": "water-ring",
+      "frameAsset": "assets/frames/water-ring.svg"
+    },
+    "progress": {
+      "rendererId": "water",
+      "particleColor": "#7DD3FC",
+      "particleSubColor": "#E0F7FF",
+      "orbColor": "#E6F9FF"
+    },
+    "buttons": {
+      "shell": "liquid",
+      "scope": "lower",
+      "iconPack": "bubble",
+      "iconTint": "#E6F9FF",
+      "shellTint": "#7DE0FF",
+      "iconAssets": {
+        "collapse": "assets/icons/collapse.svg",
+        "share": "assets/icons/share.svg",
+        "love": "assets/icons/love.svg",
+        "loveActive": "assets/icons/love_active.svg",
+        "eq": "assets/icons/eq.svg",
+        "quality": "assets/icons/quality.svg",
+        "comment": "assets/icons/comment.svg",
+        "listenTogether": "assets/icons/listen_together.svg",
+        "more": "assets/icons/more.svg",
+        "repeat": "assets/icons/repeat.svg",
+        "prev": "assets/icons/prev.svg",
+        "play": "assets/icons/play.svg",
+        "pause": "assets/icons/pause.svg",
+        "next": "assets/icons/next.svg",
+        "queue": "assets/icons/queue.svg"
+      }
+    },
+    "surfaceTone": "dark"
+  },
+  "parameterSchema": {
+    "parameters": [
+      {
+        "key": "density",
+        "label": "粒子密度",
+        "type": "int",
+        "defaultValue": 36,
+        "min": 0,
+        "max": 75,
+        "step": 1
+      },
+      {
+        "key": "speed",
+        "label": "动效速率",
+        "type": "float",
+        "defaultValue": 1.0,
+        "min": 0.4,
+        "max": 2.0,
+        "step": 0.05
+      }
+    ]
+  }
+}

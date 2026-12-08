@@ -301,6 +301,12 @@ object SettingsPrefs {
     fun isDynamicLyricBackgroundEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, true)
 
+    /**
+     * 供播放器主题引擎首次迁移读取旧「动态歌词背景」开关值，不删除旧 key、不改动流光参数。
+     */
+    fun getLegacyDynamicLyricBackgroundForThemeMigration(context: Context): Boolean =
+        isDynamicLyricBackgroundEnabled(context)
+
     fun setDynamicLyricBackgroundEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_DYNAMIC_LYRIC_BACKGROUND, enabled).apply()
     }

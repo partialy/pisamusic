@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageView
 import androidx.activity.addCallback
@@ -13,6 +14,7 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseDownloadActivity
@@ -34,13 +36,13 @@ import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.PlayerCoverTransitionController
 import cn.partialy.pm.ui.player.PlayerCoverTransitionSpec
 import cn.partialy.pm.ui.player.PlayerPagesController
-import cn.partialy.pm.ui.player.background.PlayerBackgroundController
 import cn.partialy.pm.ui.player.controller.PlayerControlsController
 import cn.partialy.pm.ui.player.controller.PlayerListenTogetherController
 import cn.partialy.pm.ui.player.controller.PlayerLyricsController
 import cn.partialy.pm.ui.player.controller.PlayerQueueSheetController
+import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
+import cn.partialy.pm.ui.player.theme.engine.PlayerThemeController
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
-import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.journeyapps.barcodescanner.ScanContract
@@ -70,7 +72,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
     private lateinit var binding: ActivityPlayerBinding
     private lateinit var pages: PlayerPagesController
-    private lateinit var playerBackgroundController: PlayerBackgroundController
+    private lateinit var themeController: PlayerThemeController
     private lateinit var queueController: PlayerQueueSheetController
     private lateinit var lyricsController: PlayerLyricsController
     private lateinit var listenTogetherController: PlayerListenTogetherController
@@ -101,17 +103,6 @@ class PlayerActivity : BaseDownloadActivity() {
             pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
             pages.accompanistLyrics.onSeek = listenTogetherManager::requestSeek
             pages.setOnSourceSwitchClickListener { showSourceSwitchSheet() }
-
-            playerBackgroundController = PlayerBackgroundController(
-                legacyBackground = binding.blurredBgImageView,
-                flowingBackground = binding.flowingCoverBackgroundView,
-                scope = lifecycleScope,
-                scrim = binding.bgScrim,
-            )
-            playerBackgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(this))
-            playerBackgroundController.setDynamicEnabled(
-                SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
-            )
 
             enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = false)
             applyInsets()
@@ -163,7 +154,38 @@ class PlayerActivity : BaseDownloadActivity() {
                 hasLocalManualMatch = { song -> lyricsController.hasManualLocalMatch(song) },
                 onOpenLocalLyricMatch = { song -> lyricsController.openLocalLyricMatch(song) },
                 onRemoveLocalLyricMatch = { song -> lyricsController.removeLocalLyricMatch(song) },
+                onButtonTap = { slot, centerX, centerY ->
+                    if (::themeController.isInitialized) {
+                        themeController.dispatchButtonTap(slot, centerX, centerY)
+                    }
+                },
             ).apply { setup() }
+
+            themeController = PlayerThemeController(
+                activity = this,
+                binding = binding,
+                scope = lifecycleScope,
+                onProgressTick = { controlsController.renderProgress(allowInternalSchedule = false) },
+                readProgressVisualState = { controlsController.currentProgressVisualState() },
+                setProgressExternalDriving = { enabled ->
+                    controlsController.setProgressExternalFrameDriving(enabled)
+                },
+                onPlanApplied = { plan ->
+                    pages.applyThemePlan(plan)
+                    controlsController.applyThemePlan(plan)
+                },
+                frozenButtonsProvider = { controlsController.frozenButtons() },
+                classicCoverViewProvider = {
+                    if (pages.currentPage == 0 && pages.cover.coverStage.visibility == View.VISIBLE) {
+                        pages.cover.coverImage.takeIf { it.isShown }
+                    } else {
+                        null
+                    }
+                },
+            ).apply {
+                controlsController.setProgressVisualObserver(this)
+                setup()
+            }
 
             observePlaybackState()
             listenTogetherController.consumePendingJoin(intent, EXTRA_LISTEN_TOGETHER_ROOM_ID)
@@ -171,7 +193,7 @@ class PlayerActivity : BaseDownloadActivity() {
             coverTransitionController = PlayerCoverTransitionController(
                 binding = binding,
                 pages = pages,
-                spec = if (SettingsPrefs.isPlayerCoverLinkageEnabled(this)) {
+                spec = if (ThemeConfigRepository.isCoverLinkageAllowed(this)) {
                     PlayerCoverTransitionSpec.fromIntent(intent)
                 } else {
                     null
@@ -197,13 +219,17 @@ class PlayerActivity : BaseDownloadActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (::themeController.isInitialized) {
+            themeController.onRootTouchEvent(ev)
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onResume() {
         super.onResume()
-        if (::playerBackgroundController.isInitialized) {
-            playerBackgroundController.setConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(this))
-            playerBackgroundController.setDynamicEnabled(
-                SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
-            )
+        if (::themeController.isInitialized) {
+            themeController.onResume()
         }
         if (::lyricsController.isInitialized) lyricsController.onLyricSettingsChanged()
         if (::listenTogetherController.isInitialized) {
@@ -211,15 +237,23 @@ class PlayerActivity : BaseDownloadActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (::themeController.isInitialized) {
+            themeController.onWindowFocusChanged(hasFocus)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
-        if (::playerBackgroundController.isInitialized) playerBackgroundController.onStart()
+        if (::themeController.isInitialized) themeController.onStart()
         if (::pages.isInitialized) pages.setStarted(true)
         if (::lyricsController.isInitialized) lyricsController.onStart()
         if (::controlsController.isInitialized) controlsController.setProgressActive(true)
     }
 
     override fun onPause() {
+        if (::themeController.isInitialized) themeController.onPause()
         if (isFinishing) pauseActiveRendering()
         super.onPause()
     }
@@ -230,7 +264,7 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     private fun pauseActiveRendering() {
-        if (::playerBackgroundController.isInitialized) playerBackgroundController.onStop()
+        if (::themeController.isInitialized) themeController.onStop()
         if (::pages.isInitialized) pages.setStarted(false)
         if (::controlsController.isInitialized) controlsController.setProgressActive(false)
     }
@@ -244,6 +278,10 @@ class PlayerActivity : BaseDownloadActivity() {
                 .collect { (playbackState, isPlaying) ->
                     controlsController.renderPlaybackState(playbackState, isPlaying)
                     pages.setPlayback(isPlaying)
+                    themeController.onPlaybackStateChanged(
+                        isPlaying = isPlaying,
+                        isBuffering = playbackState == Player.STATE_BUFFERING,
+                    )
                     lyricsController.updateTime(currentPlaybackPositionMs())
                 }
         }
@@ -259,7 +297,7 @@ class PlayerActivity : BaseDownloadActivity() {
                     if (song == null) {
                         queueController.setCurrentPlayingSong(null)
                         pages.bindSong(null)
-                        playerBackgroundController.bind(songKey = "empty", model = null)
+                        themeController.bindSong(songKey = "empty", coverModel = null, durationMs = 0L)
                         return@collectLatest
                     }
 
@@ -272,11 +310,13 @@ class PlayerActivity : BaseDownloadActivity() {
                         song
                     }
                     if (musicController.currentSong.value?.let(::songIdentityKey) != songKey ||
-                        (song.type == SongType.LOCAL && localMediaCovers.version(song.id) != coverVersion)) return@collectLatest
+                        (song.type == SongType.LOCAL && localMediaCovers.version(song.id) != coverVersion)
+                    ) return@collectLatest
                     pages.bindSong(displaySong)
-                    playerBackgroundController.bind(
+                    themeController.bindSong(
                         songKey = if (song.type == SongType.LOCAL) "$songKey:cover:$coverVersion" else songKey,
-                        model = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                        coverModel = SongCoverUrl.getSongCoverData(displaySong, SongCoverUrl.SIZE_XLARGE),
+                        durationMs = (displaySong.duration ?: 0).coerceAtLeast(0).toLong() * 1000L,
                     )
                 }
         }
@@ -349,7 +389,7 @@ class PlayerActivity : BaseDownloadActivity() {
         if (::queueController.isInitialized) queueController.release()
         coverTransitionController?.cancel()
         coverTransitionController = null
-        if (::playerBackgroundController.isInitialized) playerBackgroundController.release()
+        if (::themeController.isInitialized) themeController.release()
         if (::pages.isInitialized) pages.release()
         super.onDestroy()
     }
@@ -367,19 +407,22 @@ class PlayerActivity : BaseDownloadActivity() {
         binding.playerRoot.applySystemBarsInsets { insets ->
             binding.headerBar.updatePadding(top = insets.top)
             val density = resources.displayMetrics.density
-            val bottomGap = (density * 16).toInt()
+            val labelBottomGap = (density * 24).toInt()
+            val labelMinSpace = (density * 16).toInt()
             // 复用播放控制栏下方的留白，放大字体时仍不与播放键重叠。
-            val labelSpace = maxOf(bottomGap, binding.playbackTuningLabel.lineHeight + (density * 3).toInt())
+            val labelSpace = maxOf(labelMinSpace, binding.playbackTuningLabel.lineHeight + (density * 3).toInt())
             binding.controlsLayout.updatePadding(bottom = insets.bottom + labelSpace)
             binding.playbackTuningLabel.layoutParams = (binding.playbackTuningLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).apply {
-                bottomMargin = insets.bottom + bottomGap
+                bottomMargin = insets.bottom + labelBottomGap
             }
             binding.standardBottomSheet.updatePadding(bottom = insets.bottom)
         }
     }
 
     override fun finish() {
-        if (!finishedViaCoverTransition) {
+        if (!finishedViaCoverTransition &&
+            (!::themeController.isInitialized || themeController.isCoverLinkageAllowed())
+        ) {
             val handled = coverTransitionController?.playExitIfEligible(
                 onBeforeStart = {
                     pauseActiveRendering()
@@ -428,7 +471,7 @@ class PlayerActivity : BaseDownloadActivity() {
             miniCardView: View? = null,
             decorViews: List<View> = emptyList(),
         ) {
-            if (!SettingsPrefs.isPlayerCoverLinkageEnabled(context)) {
+            if (!ThemeConfigRepository.isCoverLinkageAllowed(context)) {
                 start(context)
                 return
             }

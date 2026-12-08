@@ -1,0 +1,561 @@
+package cn.partialy.pm.activity
+
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputFilter
+import android.util.TypedValue
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.lifecycle.lifecycleScope
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.databinding.ActivityPlayerThemeBinding
+import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.PmSlotDialog
+import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
+import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
+import cn.partialy.pm.ui.player.theme.model.ClassicBackgroundStyle
+import cn.partialy.pm.ui.player.theme.model.CustomThemeEntry
+import cn.partialy.pm.ui.player.theme.model.PlayerThemeConfigSpec
+import cn.partialy.pm.ui.player.theme.model.PlayerThemeMode
+import cn.partialy.pm.ui.player.theme.model.PlayerThemeProfile
+import cn.partialy.pm.ui.player.theme.model.ThemeIds
+import cn.partialy.pm.ui.player.theme.pkg.ThemeCatalogMerger
+import cn.partialy.pm.ui.player.theme.pkg.ThemeCatalogState
+import cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository
+import cn.partialy.pm.ui.player.theme.settings.ClassicModePaneController
+import cn.partialy.pm.ui.player.theme.settings.CustomGalleryPaneController
+import cn.partialy.pm.ui.player.theme.settings.RefreshedStorePaneController
+import cn.partialy.pm.ui.player.theme.settings.StoreThemeInstallStatus
+import cn.partialy.pm.ui.player.theme.settings.StoreThemeItem
+import cn.partialy.pm.ui.player.theme.settings.ThemeCenterTabController
+import cn.partialy.pm.ui.player.theme.settings.ThemePackageManagerSheet
+import cn.partialy.pm.ui.player.theme.settings.ThemeSettingsUiKit
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+/**
+ * 播放器外观设置中心宿主 Activity：
+ * - 只做宿主路由、系统栏 Insets、相册选图与各子模块接线，全部业务视图拆分在 ui/player/theme/settings/
+ * - 同时支持浅色与深色模式，外层 3 列网格 0 帧耗电，仅全屏预览或内置工坊打开时运行独立预览 Canvas
+ */
+@AndroidEntryPoint
+class PlayerThemeActivity : BaseActivity() {
+
+    @Inject
+    lateinit var serviceDiscoveryManager: ServiceDiscoveryManager
+
+    private val packageRepository: ThemePackageRepository by lazy {
+        ThemePackageRepository.shared(applicationContext)
+    }
+
+    private lateinit var binding: ActivityPlayerThemeBinding
+    private lateinit var tabController: ThemeCenterTabController
+    private lateinit var storePane: RefreshedStorePaneController
+    private lateinit var classicPane: ClassicModePaneController
+    private lateinit var customPane: CustomGalleryPaneController
+
+    private var currentProfile: PlayerThemeProfile = PlayerThemeProfile.DEFAULT
+    private var currentCatalogState: ThemeCatalogState = ThemeCatalogState()
+    private var currentStoreItems: List<StoreThemeItem> = emptyList()
+
+    private val pickBackgroundImageLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            importSelectedBackground(uri)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityPlayerThemeBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdgeSystemBars(
+            lightStatusBarIcons = !isNight,
+            lightNavigationBarIcons = !isNight,
+        )
+
+        setupInsets()
+        setupControllers()
+        setupBackNavigation()
+        observeProfile()
+        observeCatalogState()
+        refreshRemoteCatalogAsync()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        binding.customEditorView.setHostResumed(true)
+        binding.fullPreviewOverlay.setHostResumed(true)
+        refreshUi(ThemeConfigRepository.read(this))
+    }
+
+    override fun onPause() {
+        binding.customEditorView.setHostResumed(false)
+        binding.fullPreviewOverlay.setHostResumed(false)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        binding.customEditorView.release()
+        binding.fullPreviewOverlay.release()
+        super.onDestroy()
+    }
+
+    private fun setupInsets() {
+        val density = resources.displayMetrics.density
+        binding.themeCenterRoot.applySystemBarsInsets(protectIme = true) { insets ->
+            binding.statusBarSpacer.updateLayoutParams<ViewGroup.LayoutParams> {
+                height = insets.top
+            }
+            binding.bottomActiveBar.updatePadding(
+                bottom = insets.bottom + (12f * density).roundToInt(),
+            )
+            binding.customEditorView.applySystemInsets(insets.top, insets.bottom)
+            binding.fullPreviewOverlay.applySystemInsets(insets.top, insets.bottom)
+        }
+    }
+
+    private fun setupControllers() {
+        binding.backButton.setOnClickListener { finish() }
+        binding.pkgManagerButton.setOnClickListener { openPackageManagerSheet() }
+        binding.offlineRetryButton.setOnClickListener {
+            refreshRemoteCatalogAsync()
+        }
+
+        tabController = ThemeCenterTabController(
+            context = this,
+            binding = binding,
+            onTabSelected = { refreshUi(currentProfile) },
+            onBottomBarCtaClick = ::handleBottomBarCta,
+        )
+
+        storePane = RefreshedStorePaneController(
+            context = this,
+            categoryStrip = binding.categoryStrip,
+            recyclerView = binding.storeRecyclerView,
+            onThemeClick = ::openFullPreview,
+        )
+
+        classicPane = ClassicModePaneController(
+            context = this,
+            introCard = binding.classicIntroCard,
+            cardsContainer = binding.classicCardsContainer,
+            flowSettingsCard = binding.classicFlowSettingsCard,
+            onSelectClassicBackground = ::handleSelectClassicBackground,
+            onOpenFlowAdvanced = ::openClassicFlowAdvanced,
+        )
+
+        customPane = CustomGalleryPaneController(
+            activity = this,
+            countTextView = binding.customCountText,
+            recyclerView = binding.customRecyclerView,
+            onCreateNew = { openCustomEditor(editingId = null, seedConfig = null, initialName = null) },
+            onEditCustom = { entry ->
+                openCustomEditor(
+                    editingId = entry.id,
+                    seedConfig = entry.config,
+                    initialName = entry.name,
+                )
+            },
+            onUseCustom = { entry ->
+                ThemeConfigRepository.selectRefreshedTheme(this, entry.id)
+                PmMessage.success(this, getString(R.string.player_theme_applied_msg, entry.name))
+            },
+            onRenameCustom = { entry ->
+                showRenameDialog(entry.name) { newName ->
+                    ThemeConfigRepository.renameCustomTheme(this, entry.id, newName)
+                    PmMessage.success(this, R.string.player_theme_renamed_msg)
+                }
+            },
+            onDuplicateCustom = { entry ->
+                ThemeConfigRepository.duplicateCustomTheme(this, entry.id)
+                PmMessage.success(this, R.string.player_theme_duplicated_msg)
+            },
+            onDeleteCustom = ::confirmDeleteCustomTheme,
+        )
+
+        // 配置内置自定义编辑器子页回调
+        binding.customEditorView.onRequestPickPhoto = {
+            pickBackgroundImageLauncher.launch("image/*")
+        }
+        binding.customEditorView.onRequestRename = { currentName, onRenamed ->
+            showRenameDialog(currentName, onRenamed)
+        }
+        binding.customEditorView.onSaveAndApply = { editingId, name, config, performance ->
+            ThemeConfigRepository.updatePerformance(this, performance)
+            val savedName = if (editingId == null) {
+                ThemeConfigRepository.createCustomTheme(
+                    context = this,
+                    name = name,
+                    config = config,
+                    selectImmediately = true,
+                ).name
+            } else {
+                ThemeConfigRepository.updateCustomTheme(
+                    context = this,
+                    id = editingId,
+                    name = name,
+                    config = config,
+                    selectImmediately = true,
+                )?.name ?: name
+            }
+            cleanupUnusedUserBackgroundsAsync()
+            binding.customEditorView.close()
+            tabController.selectTab(ThemeCenterTabController.Tab.CUSTOM)
+            PmMessage.success(this, getString(R.string.player_theme_editor_saved_applied, savedName))
+        }
+        binding.customEditorView.onClosed = {
+            cleanupUnusedUserBackgroundsAsync()
+        }
+
+        // 配置沉浸式全屏预览回调
+        binding.fullPreviewOverlay.onCustomizeFromTheme = { item ->
+            openCustomEditor(
+                editingId = null,
+                seedConfig = item.config,
+                initialName = "${item.name} 自定义",
+            )
+        }
+        binding.fullPreviewOverlay.onApplyTheme = { item ->
+            handleApplyStoreTheme(item)
+        }
+
+        // 根据当前生效模式定位初始 Tab
+        val initialProfile = ThemeConfigRepository.read(this)
+        val initialTab = when {
+            initialProfile.themeMode == PlayerThemeMode.CLASSIC -> ThemeCenterTabController.Tab.CLASSIC
+            ThemeIds.isCustomThemeId(initialProfile.refreshed.selectedThemeId) -> ThemeCenterTabController.Tab.CUSTOM
+            else -> ThemeCenterTabController.Tab.REFRESHED
+        }
+        tabController.selectTab(initialTab)
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(this) {
+            when {
+                binding.fullPreviewOverlay.isOverlayOpen -> binding.fullPreviewOverlay.close()
+                binding.customEditorView.isEditorOpen -> binding.customEditorView.close()
+                else -> finish()
+            }
+        }
+    }
+
+    private fun observeProfile() {
+        lifecycleScope.launch {
+            ThemeConfigRepository.profileFlow(this@PlayerThemeActivity).collectLatest { profile ->
+                refreshUi(profile)
+            }
+        }
+    }
+
+    private fun observeCatalogState() {
+        lifecycleScope.launch {
+            packageRepository.state.collectLatest { catalogState ->
+                currentCatalogState = catalogState
+                refreshUi(currentProfile)
+            }
+        }
+    }
+
+    private fun refreshRemoteCatalogAsync() {
+        if (runtimeConfigManager.isLocalMode()) {
+            tabController.setOfflineVisible(false)
+            return
+        }
+        val endpointUrl = runCatching {
+            serviceDiscoveryManager.resolveApiUrl(ThemePackageRepository.CATALOG_API_PATH)
+        }.getOrNull().orEmpty()
+        if (endpointUrl.isBlank()) return
+        lifecycleScope.launch {
+            packageRepository.refreshCatalog(endpointUrl)
+        }
+    }
+
+    private fun refreshUi(profile: PlayerThemeProfile) {
+        currentProfile = profile
+        val registry = ThemeConfigRepository.registry(this)
+        val storeItems = packageRepository.buildMergedStoreItems(registry.builtinThemes())
+        val categories = ThemeCatalogMerger.resolveCategories(
+            defaultCategories = RefreshedStorePaneController.defaultCategories(this),
+            remoteCategories = currentCatalogState.categories,
+        )
+        currentStoreItems = storeItems
+
+        storePane.submitData(profile, storeItems, categories)
+        classicPane.render(profile)
+        customPane.render(profile)
+        tabController.renderBottomActiveBar(profile, registry)
+        tabController.setOfflineVisible(currentCatalogState.isOffline)
+        tabController.setHasPackageUpdate(
+            storeItems.any { it.status == StoreThemeInstallStatus.UPDATE_AVAILABLE },
+        )
+        if (binding.fullPreviewOverlay.isOverlayOpen) {
+            storeItems.forEach { item ->
+                binding.fullPreviewOverlay.refreshItemState(item, profile)
+            }
+        }
+    }
+
+    private fun handleSelectClassicBackground(style: ClassicBackgroundStyle) {
+        ThemeConfigRepository.setClassicBackground(this, style)
+        val name = when (style) {
+            ClassicBackgroundStyle.COVER_FLOW -> getString(R.string.player_theme_classic_flow_title)
+            ClassicBackgroundStyle.COVER_BLUR -> getString(R.string.player_theme_classic_blur_title)
+            ClassicBackgroundStyle.BLACK -> getString(R.string.player_theme_classic_black_title)
+        }
+        PmMessage.success(this, getString(R.string.player_theme_applied_msg, "经典 · $name"))
+    }
+
+    private fun openClassicFlowAdvanced() {
+        DynamicBackgroundSettingsSheet.show(
+            activity = this,
+            song = musicController.currentSong.value,
+            onSaved = { refreshUi(ThemeConfigRepository.read(this)) },
+        )
+    }
+
+    private fun handleBottomBarCta(profile: PlayerThemeProfile) {
+        if (profile.themeMode == PlayerThemeMode.CLASSIC) {
+            tabController.selectTab(ThemeCenterTabController.Tab.REFRESHED)
+            return
+        }
+        val selectedId = profile.refreshed.selectedThemeId
+        if (ThemeIds.isCustomThemeId(selectedId)) {
+            val entry = profile.customThemes.firstOrNull { it.id == selectedId }
+            if (entry != null) {
+                openCustomEditor(entry.id, entry.config, entry.name)
+            } else {
+                tabController.selectTab(ThemeCenterTabController.Tab.CUSTOM)
+            }
+        } else {
+            val item = currentStoreItems.firstOrNull { it.id == selectedId }
+                ?: currentStoreItems.firstOrNull()
+            if (item != null) {
+                openFullPreview(item)
+            }
+        }
+    }
+
+    private fun openFullPreview(item: StoreThemeItem) {
+        binding.fullPreviewOverlay.open(item, currentProfile)
+    }
+
+    private fun handleApplyStoreTheme(item: StoreThemeItem) {
+        if (item.status == StoreThemeInstallStatus.INCOMPATIBLE) {
+            PmMessage.warning(this, R.string.player_theme_preview_need_upgrade)
+            return
+        }
+        if (item.status == StoreThemeInstallStatus.AVAILABLE ||
+            item.status == StoreThemeInstallStatus.UPDATE_AVAILABLE
+        ) {
+            val remoteItem = packageRepository.findRemoteCatalogItem(item.id)
+            if (remoteItem == null) {
+                PmMessage.warning(this, getString(R.string.player_theme_offline_tip))
+                refreshRemoteCatalogAsync()
+                return
+            }
+            lifecycleScope.launch {
+                val result = packageRepository.downloadAndInstall(remoteItem)
+                if (isFinishing || isDestroyed) return@launch
+                result.onSuccess { installedDef ->
+                    ThemeConfigRepository.selectRefreshedTheme(this@PlayerThemeActivity, installedDef.id)
+                    refreshUi(ThemeConfigRepository.read(this@PlayerThemeActivity))
+                    binding.fullPreviewOverlay.close()
+                    PmMessage.success(
+                        this@PlayerThemeActivity,
+                        getString(R.string.player_theme_applied_msg, installedDef.name),
+                    )
+                }.onFailure { err ->
+                    PmMessage.error(
+                        this@PlayerThemeActivity,
+                        err.message ?: getString(R.string.player_theme_offline_tip),
+                    )
+                }
+            }
+            return
+        }
+        ThemeConfigRepository.selectRefreshedTheme(this, item.id)
+        binding.fullPreviewOverlay.refreshItemState(item, ThemeConfigRepository.read(this))
+        binding.fullPreviewOverlay.close()
+        PmMessage.success(this, getString(R.string.player_theme_applied_msg, item.name))
+    }
+
+    private fun openCustomEditor(
+        editingId: String?,
+        seedConfig: PlayerThemeConfigSpec?,
+        initialName: String?,
+    ) {
+        val defaultSeed = seedConfig
+            ?: ThemeConfigRepository.registry(this).defaultDefinition()?.config
+            ?: PlayerThemeConfigSpec()
+        val resolvedName = initialName?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "自定义搭配 ${currentProfile.customThemes.size + 1}"
+        binding.customEditorView.open(
+            editingId = editingId,
+            initialName = resolvedName,
+            seedConfig = defaultSeed,
+            performance = currentProfile.performance,
+        )
+    }
+
+    private fun openPackageManagerSheet() {
+        // 打开二级 Sheet 时暂停外层预览，关闭后恢复
+        binding.fullPreviewOverlay.setHostResumed(false)
+        binding.customEditorView.setHostResumed(false)
+        val dialog = ThemePackageManagerSheet.show(
+            activity = this,
+            items = currentStoreItems,
+            onDeletePackage = { item ->
+                lifecycleScope.launch {
+                    packageRepository.uninstallPackage(item.id)
+                    if (isFinishing || isDestroyed) return@launch
+                    refreshUi(ThemeConfigRepository.read(this@PlayerThemeActivity))
+                    PmMessage.success(
+                        this@PlayerThemeActivity,
+                        getString(R.string.player_theme_pkg_deleted, item.name),
+                    )
+                }
+            },
+        )
+        dialog.setOnDismissListener {
+            binding.fullPreviewOverlay.setHostResumed(true)
+            binding.customEditorView.setHostResumed(true)
+        }
+    }
+
+    private fun confirmDeleteCustomTheme(entry: CustomThemeEntry) {
+        PmMinimalDialog.show(
+            context = this,
+            title = getString(R.string.player_theme_delete_confirm_title),
+            message = getString(R.string.player_theme_delete_confirm_msg, entry.name),
+            cancelText = getString(R.string.cancel),
+            confirmText = getString(R.string.delete),
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
+            onConfirm = {
+                ThemeConfigRepository.deleteCustomTheme(this, entry.id)
+                cleanupUnusedUserBackgroundsAsync()
+                PmMessage.success(this, getString(R.string.player_theme_deleted_msg, entry.name))
+            },
+        )
+    }
+
+    private fun showRenameDialog(currentName: String, onRenamed: (String) -> Unit) {
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                (18f * density).roundToInt(),
+                (16f * density).roundToInt(),
+                (18f * density).roundToInt(),
+                (8f * density).roundToInt(),
+            )
+        }
+        container.addView(
+            TextView(this).apply {
+                text = getString(R.string.player_theme_editor_rename_title)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(ContextCompat.getColor(this@PlayerThemeActivity, R.color.pm_dialog_title))
+                paint.isFakeBoldText = true
+                setPadding(0, 0, 0, (12f * density).roundToInt())
+            },
+        )
+        val inputLayout = TextInputLayout(
+            this,
+            null,
+            com.google.android.material.R.attr.textInputOutlinedStyle,
+        ).apply {
+            hint = getString(R.string.player_theme_editor_rename_hint)
+            val corner = resources.getDimension(R.dimen.pm_text_input_corner_radius)
+            setBoxCornerRadii(corner, corner, corner, corner)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val editText = TextInputEditText(inputLayout.context).apply {
+            setText(currentName)
+            setSelection(currentName.length)
+            isSingleLine = true
+            filters = arrayOf(InputFilter.LengthFilter(CustomThemeEntry.MAX_NAME_LENGTH))
+        }
+        inputLayout.addView(editText)
+        container.addView(inputLayout)
+
+        PmSlotDialog.Builder(this)
+            .setContentView(container)
+            .setCancelButton(getString(R.string.cancel))
+            .setConfirmButton(getString(R.string.dynamic_background_save), dismissOnConfirm = false) { dialog ->
+                val trimmed = editText.text?.toString()?.trim().orEmpty()
+                if (trimmed.isEmpty()) {
+                    inputLayout.error = getString(R.string.player_theme_editor_rename_empty)
+                    return@setConfirmButton
+                }
+                inputLayout.error = null
+                dialog.dismiss()
+                onRenamed(trimmed)
+            }
+            .show()
+    }
+
+    private fun importSelectedBackground(uri: Uri) {
+        val handle = PmMessage.loading(this, getString(R.string.loading))
+        lifecycleScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                ThemeSettingsUiKit.importUserBackgroundImage(this@PlayerThemeActivity, uri)
+            }
+            handle.dismiss()
+            if (isFinishing || isDestroyed) return@launch
+            if (savedPath != null) {
+                binding.customEditorView.applySelectedPhotoRelativePath(savedPath)
+                PmMessage.success(this@PlayerThemeActivity, R.string.player_theme_editor_photo_saved)
+            } else {
+                PmMessage.error(this@PlayerThemeActivity, R.string.player_theme_editor_photo_failed)
+            }
+        }
+    }
+
+    private fun cleanupUnusedUserBackgroundsAsync() {
+        val snapshot = ThemeConfigRepository.read(this)
+        val keepDraft = binding.customEditorView.currentDraftPhotoPath()
+        val filesDirCopy = filesDir
+        lifecycleScope.launch(Dispatchers.IO) {
+            ThemeSettingsUiKit.cleanupUnreferencedBackgroundImages(
+                filesDir = filesDirCopy,
+                profile = snapshot,
+                extraKeepRelativePath = keepDraft,
+            )
+        }
+    }
+
+    companion object {
+        fun start(context: Context) {
+            context.startActivity(Intent(context, PlayerThemeActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
+    }
+}

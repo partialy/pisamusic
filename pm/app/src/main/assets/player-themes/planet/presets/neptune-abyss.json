@@ -1,0 +1,17 @@
+{
+  "id": "neptune-abyss",
+  "name": "海王星渊",
+  "tag": "海王星",
+  "parameters": {
+    "planetShape": "planet-neptune",
+    "bodyTint": "realistic",
+    "particleColor": "#60A5FA",
+    "particleSubColor": "#A78BFA",
+    "orbColor": "#38BDF8",
+    "density": 38,
+    "speed": 0.95,
+    "sizeDp": 11.5,
+    "glow": 1.15,
+    "shockwave": 0.7
+  }
+}

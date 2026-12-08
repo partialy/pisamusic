@@ -101,11 +101,24 @@ class PlayerCoverStageLayout @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = MeasureSpec.getSize(heightMeasureSpec)
-        setMeasuredDimension(w, h)
-        val availableHeight = (h - paddingTop - paddingBottom - dp(12)).coerceAtLeast(0)
+        val hMode = MeasureSpec.getMode(heightMeasureSpec)
+        val hSize = MeasureSpec.getSize(heightMeasureSpec)
+        val verticalPad = paddingTop + paddingBottom + dp(12)
         val availableWidth = (w - paddingLeft - paddingRight - dp(8)).coerceAtLeast(0)
-        val cover = min((availableWidth / 1.45f).toInt(), availableHeight)
+        val maxCoverByWidth = (availableWidth / 1.45f).toInt()
+        val cover = if (hMode == MeasureSpec.UNSPECIFIED) {
+            maxCoverByWidth
+        } else {
+            val availableHeight = (hSize - verticalPad).coerceAtLeast(0)
+            min(maxCoverByWidth, availableHeight)
+        }
+        val desiredH = cover + verticalPad
+        val measuredH = when (hMode) {
+            MeasureSpec.EXACTLY -> hSize
+            MeasureSpec.AT_MOST -> min(desiredH, hSize)
+            else -> desiredH
+        }.coerceAtLeast(0)
+        setMeasuredDimension(w, measuredH)
         for (i in 0 until childCount) {
             val size = if (i == 0) (cover * .90f).toInt() else cover
             getChildAt(i).measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY))

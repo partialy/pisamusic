@@ -41,8 +41,12 @@ internal class PlayerBackgroundController(
     private var currentSongKey: String? = null
     private var currentDrawable: Drawable? = null
     private var dynamicEnabled = true
+    private var blackMode = false
+    private var deactivated = false
     private var started = false
     private val paletteCache = LruCache<String, CoverFlowPalette>(16)
+
+    var onPaletteResolved: ((songKey: String, palette: CoverFlowPalette) -> Unit)? = null
 
     private var extractionSongKey: String? = null
     private var extractionDrawable: Drawable? = null
@@ -54,7 +58,7 @@ internal class PlayerBackgroundController(
     }
 
     fun bind(songKey: String, model: Any?) {
-        if (released) return
+        if (released || deactivated || blackMode) return
 
         requestVersion++
         currentSongKey = songKey
@@ -70,7 +74,7 @@ internal class PlayerBackgroundController(
 
     /** 空歌曲预览直接使用默认色板，不从缺图封面生成预览色板。 */
     fun bindFallback(songKey: String = "background-preview-fallback") {
-        if (released) return
+        if (released || deactivated || blackMode) return
         requestVersion++
         currentSongKey = songKey
         requestDisposable?.dispose()
@@ -87,6 +91,8 @@ internal class PlayerBackgroundController(
     fun setDynamicEnabled(enabled: Boolean) {
         if (released) return
 
+        deactivated = false
+        blackMode = false
         dynamicEnabled = enabled
         if (enabled) blurJob?.cancel()
         if (enabled) {
@@ -97,6 +103,40 @@ internal class PlayerBackgroundController(
             cancelPaletteExtraction()
             applyLegacyMode()
         }
+    }
+
+    /** 经典纯黑模式：零背景解码与动效开销，推进代次取消在途异步任务。 */
+    fun setBlackMode() {
+        if (released) return
+        deactivated = false
+        blackMode = true
+        dynamicEnabled = false
+        requestVersion++
+        requestDisposable?.dispose()
+        requestDisposable = null
+        cancelPaletteExtraction()
+        blurJob?.cancel()
+        flowingBackground.stopMotion()
+        flowingBackground.visibility = View.GONE
+        legacyBackground.visibility = View.GONE
+        scrim?.setBackgroundColor(android.graphics.Color.BLACK)
+    }
+
+    /**
+     * 停用经典背景适配器（切换至焕新 Canvas 背景时调用）：停帧、隐藏流光/模糊并推进代次拒收迟到回调。
+     */
+    fun deactivate() {
+        if (released) return
+        deactivated = true
+        blackMode = false
+        requestVersion++
+        requestDisposable?.dispose()
+        requestDisposable = null
+        cancelPaletteExtraction()
+        blurJob?.cancel()
+        flowingBackground.stopMotion()
+        flowingBackground.visibility = View.GONE
+        legacyBackground.visibility = View.GONE
     }
 
     fun setConfig(config: PlayerFlowBackgroundConfig) {
@@ -157,12 +197,12 @@ internal class PlayerBackgroundController(
                 .target(GuardedImageViewTarget(capturedSongKey))
                 .listener(object : ImageRequest.Listener {
                     override fun onSuccess(request: ImageRequest, result: SuccessResult) {
-                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return
+                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return
                         onDrawableResolved(capturedSongKey, result.drawable, renderLegacyBlur = false)
                     }
 
                     override fun onError(request: ImageRequest, result: ErrorResult) {
-                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return
+                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return
                         result.drawable?.let { drawable ->
                             onDrawableResolved(capturedSongKey, drawable, renderLegacyBlur = false)
                         }
@@ -173,15 +213,15 @@ internal class PlayerBackgroundController(
             requestBuilder
                 .target(
                     onStart = { placeholder ->
-                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return@target
+                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return@target
                         if (legacyBackground.drawable == null) applyLegacyBlurBackground(placeholder)
                     },
                     onSuccess = { drawable ->
-                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return@target
+                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return@target
                         onDrawableResolved(capturedSongKey, drawable, renderLegacyBlur = true)
                     },
                     onError = { drawable ->
-                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return@target
+                        if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return@target
                         drawable?.let {
                             onDrawableResolved(capturedSongKey, it, renderLegacyBlur = true)
                         }
@@ -198,7 +238,7 @@ internal class PlayerBackgroundController(
         drawable: Drawable,
         renderLegacyBlur: Boolean,
     ) {
-        if (capturedSongKey != currentSongKey || released) return
+        if (capturedSongKey != currentSongKey || released || deactivated || blackMode) return
 
         currentDrawable = drawable
         if (renderLegacyBlur) {
@@ -209,11 +249,11 @@ internal class PlayerBackgroundController(
     }
 
     private fun ensureDynamicPaletteForCurrentDrawable() {
-        if (!dynamicEnabled || released) return
+        if (!dynamicEnabled || released || deactivated || blackMode) return
 
         val capturedSongKey = currentSongKey ?: return
         paletteCache.get(capturedSongKey)?.let { palette ->
-            if (capturedSongKey != currentSongKey || released) return
+            if (capturedSongKey != currentSongKey || released || deactivated || blackMode) return
             submitPalette(capturedSongKey, palette)
             return
         }
@@ -240,16 +280,16 @@ internal class PlayerBackgroundController(
             } catch (_: Throwable) {
                 FALLBACK_PALETTE
             }
-            if (capturedSongKey != currentSongKey || !dynamicEnabled || released) return@launch
+            if (capturedSongKey != currentSongKey || !dynamicEnabled || released || deactivated || blackMode) return@launch
             paletteCache.put(capturedSongKey, palette)
-            if (capturedSongKey != currentSongKey || !dynamicEnabled || released) return@launch
+            if (capturedSongKey != currentSongKey || !dynamicEnabled || released || deactivated || blackMode) return@launch
             submitPalette(capturedSongKey, palette)
         }
     }
 
     private fun submitFallbackPaletteIfNeeded(capturedSongKey: String) {
         if (hasVisiblePalette) return
-        if (capturedSongKey != currentSongKey || released) return
+        if (capturedSongKey != currentSongKey || released || deactivated || blackMode) return
 
         flowingBackground.submitPalette(
             palette = FALLBACK_PALETTE,
@@ -263,7 +303,7 @@ internal class PlayerBackgroundController(
     }
 
     private fun submitPalette(capturedSongKey: String, palette: CoverFlowPalette) {
-        if (capturedSongKey != currentSongKey || !dynamicEnabled || released) return
+        if (capturedSongKey != currentSongKey || !dynamicEnabled || released || deactivated || blackMode) return
 
         flowingBackground.submitPalette(
             palette = palette,
@@ -271,6 +311,7 @@ internal class PlayerBackgroundController(
             animateTransition = hasVisiblePalette,
         )
         hasVisiblePalette = true
+        onPaletteResolved?.invoke(capturedSongKey, palette)
         startDynamicMotionIfEligible()
     }
 
@@ -294,7 +335,7 @@ internal class PlayerBackgroundController(
     }
 
     private fun startDynamicMotionIfEligible() {
-        if (started && dynamicEnabled && !released) flowingBackground.startMotion()
+        if (started && dynamicEnabled && !released && !deactivated && !blackMode) flowingBackground.startMotion()
         else flowingBackground.stopMotion()
     }
 
@@ -307,7 +348,7 @@ internal class PlayerBackgroundController(
 
     private fun applyLegacyBlurBackground(drawable: Drawable?) {
         drawable ?: return
-        if (dynamicEnabled || released) return
+        if (dynamicEnabled || released || deactivated || blackMode) return
         blurJob?.cancel()
         val capturedVersion = requestVersion
         blurJob = scope.launch {
@@ -319,14 +360,14 @@ internal class PlayerBackgroundController(
                     try { prepared = blurBitmapWithRenderScript(bitmap, 25f) }
                     finally { if (bitmap !== (drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap) bitmap.recycle() }
                 }
-                if (capturedVersion == requestVersion && !released && !dynamicEnabled) {
+                if (capturedVersion == requestVersion && !released && !deactivated && !blackMode && !dynamicEnabled) {
                     legacyBackground.setImageBitmap(prepared)
                     adopted = true
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                if (capturedVersion == requestVersion && !released && !dynamicEnabled) legacyBackground.setImageDrawable(drawable)
+                if (capturedVersion == requestVersion && !released && !deactivated && !blackMode && !dynamicEnabled) legacyBackground.setImageDrawable(drawable)
             } finally {
                 if (!adopted) prepared?.recycle()
             }
@@ -367,17 +408,17 @@ internal class PlayerBackgroundController(
     ) : ImageViewTarget(legacyBackground) {
         private val capturedVersion = requestVersion
         override fun onStart(placeholder: Drawable?) {
-            if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return
+            if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return
             if (legacyBackground.drawable == null) super.onStart(placeholder)
         }
 
         override fun onSuccess(result: Drawable) {
-            if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return
+            if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return
             super.onSuccess(result)
         }
 
         override fun onError(error: Drawable?) {
-            if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released) return
+            if (capturedSongKey != currentSongKey || capturedVersion != requestVersion || released || deactivated || blackMode) return
             super.onError(error)
         }
     }

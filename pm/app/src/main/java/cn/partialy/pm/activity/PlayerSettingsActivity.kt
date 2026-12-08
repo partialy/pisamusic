@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
+import cn.partialy.pm.ui.player.theme.data.ThemeConfigRepository
 import cn.partialy.pm.ui.dialog.ColorPickerBottomSheet
 import cn.partialy.pm.ui.dialog.MiniPlayerWaterSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.SettingsOption
@@ -38,6 +39,12 @@ class PlayerSettingsActivity : SubSettingsActivity() {
     }
 
     override fun createSettingsSections(): List<SubSettingsSection> {
+        val resolvedTheme = ThemeConfigRepository.resolvePlan(this)
+        val linkageSummary = if (resolvedTheme.supportsCoverLinkage) {
+            getString(R.string.settings_player_cover_linkage_summary)
+        } else {
+            getString(R.string.settings_player_cover_linkage_vinyl_paused)
+        }
         val miniConfig = SettingsPrefs.getMiniPlayerAppearanceConfig(this)
         val isWaterMode = miniConfig.backdropMode.isWaterEnabled
         val fpsLabel = if (miniConfig.targetFps <= 0) {
@@ -51,25 +58,18 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                 id = "full_player",
                 title = getString(R.string.settings_full_player),
                 items = listOf(
-                SubSettingsItem.Switch(
-                    id = ITEM_DYNAMIC_LYRIC_BACKGROUND,
-                    title = getString(R.string.settings_dynamic_lyric_background),
-                    checked = SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
-                    summary = getString(R.string.settings_dynamic_lyric_background_summary),
-                ),
-                SubSettingsItem.Navigation(
-                    id = ITEM_DYNAMIC_BACKGROUND_SETTINGS,
-                    title = getString(R.string.dynamic_background_settings_title),
-                    value = getString(if (SettingsPrefs.getPlayerFlowBackgroundConfig(this).isDefault)
-                        R.string.dynamic_background_default else R.string.dynamic_background_custom),
-                    enabled = SettingsPrefs.isDynamicLyricBackgroundEnabled(this),
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_PLAYER_COVER_LINKAGE,
-                    title = getString(R.string.settings_player_cover_linkage),
-                    checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
-                    summary = getString(R.string.settings_player_cover_linkage_summary),
-                ),
+                    SubSettingsItem.Navigation(
+                        id = ITEM_PLAYER_APPEARANCE,
+                        title = getString(R.string.settings_player_appearance_title),
+                        value = resolvedTheme.displayName,
+                        summary = getString(R.string.settings_player_appearance_summary),
+                    ),
+                    SubSettingsItem.Switch(
+                        id = ITEM_PLAYER_COVER_LINKAGE,
+                        title = getString(R.string.settings_player_cover_linkage),
+                        checked = SettingsPrefs.isPlayerCoverLinkageEnabled(this),
+                        summary = linkageSummary,
+                    ),
                 ),
             ),
             SubSettingsSection(
@@ -115,6 +115,7 @@ class PlayerSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         when (item.id) {
+            ITEM_PLAYER_APPEARANCE -> PlayerThemeActivity.start(this)
             ITEM_DYNAMIC_BACKGROUND_SETTINGS -> DynamicBackgroundSettingsSheet.show(
                 activity = this,
                 song = musicController.currentSong.value,
@@ -134,10 +135,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
         when (item.id) {
-            ITEM_DYNAMIC_LYRIC_BACKGROUND -> {
-                SettingsPrefs.setDynamicLyricBackgroundEnabled(this, checked)
-                refreshSettings()
-            }
             ITEM_PLAYER_COVER_LINKAGE -> {
                 SettingsPrefs.setPlayerCoverLinkageEnabled(this, checked)
                 refreshSettings()
@@ -294,7 +291,7 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         private const val ITEM_MINI_PLAYER_WATER_TINT = "mini_player_water_tint"
         private const val ITEM_MINI_PLAYER_WATER_ADVANCED = "mini_player_water_advanced"
 
-        private const val ITEM_DYNAMIC_LYRIC_BACKGROUND = "dynamic_lyric_background"
+        private const val ITEM_PLAYER_APPEARANCE = "player_appearance"
         private const val ITEM_DYNAMIC_BACKGROUND_SETTINGS = "dynamic_background_settings"
         private const val ITEM_PLAYER_COVER_LINKAGE = "player_cover_linkage"
         fun start(context: Context) {
