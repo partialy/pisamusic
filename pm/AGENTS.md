@@ -677,3 +677,6 @@
 - 焕新/经典/自定义一级面板继续复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter；自定义工坊 V2 改为预览两侧七入口（左背景/封面/粒子/图标，右按钮/进度条/性能），底部仅立即使用。分类设置统一 ThemeEditorOptionsSheet（PmBottomSheet + PmSheetLayout），关闭保留草稿，立即使用一次性保存主题及全局性能。星球 12 形态复用真实渲染，图标/底壳着色独立；旧主题光晕默认 1.0，星空配色未声明则兼容旧值。
 - 进入创建/编辑工坊时底部当前使用条只按实际高度 translationY 下滑，退回上滑，无 alpha 动画；隐藏态阻断点击与无障碍焦点，配置流更新不得恢复显隐。焕新主题馆与自定义海报点击统一 ThemePreviewSheet，复用 PmBottomSheet、PmSheetLayout、ThemeLivePreviewCanvasView，模拟预览与真实播放隔离，按钮固定底部，退出及宿主后台暂停/释放对应渲染。自定义更多仍提供直接编辑、使用、重命名、复制、删除。主题存储、渲染器、快捷面板和远程包契约不变。
 - 黑胶舞台盘心由 VinylCenterHoleRenderer 复用经典 CD 的 6.5% 孔径半径、20.5% 内圈半径与 #78000000 色值；独立碟盘图层挖孔（包含投影），不清除背景或唱臂。实时预览及 Canvas 海报共用，经典方封和静态截图不变。
+
+## 播放器在线主题包 V2
+- ThemeCatalogCodec 支持统一响应和旧裸目录，非法目录不覆盖缓存；查询 catalogProtocol=2，同时校验 App/引擎版本、ZIP 长度、SHA-256 与声明版本。已安装主题不因下架或回滚强制卸载/降级。自定义更多菜单导出 ZIP，使用 SAF 保存、手动指定 ID 和版本，打包引用资源与静态预览，不输出本机路径。

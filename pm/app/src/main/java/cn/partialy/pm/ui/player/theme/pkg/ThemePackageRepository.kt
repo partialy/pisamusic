@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -80,10 +79,14 @@ object ThemeCatalogMerger {
             if (!ThemePackageValidator.isSafeThemeId(remote.id)) return@forEach
             val installedRec = catalogState.installedRecords[remote.id]
             val installedDef = installedById[remote.id]
+            val retainInstalled = installedDef != null &&
+                (installedDef.version > remote.version || !remote.isCompatible(BuildConfig.VERSION_CODE))
             val existingBuiltin = resultById[remote.id]?.takeIf { it.source == ThemeSource.BUILTIN }
 
             val status = when {
-                !remote.isEngineCompatible -> StoreThemeInstallStatus.INCOMPATIBLE
+                !remote.isCompatible(BuildConfig.VERSION_CODE) && installedDef != null -> StoreThemeInstallStatus.INSTALLED
+                !remote.isCompatible(BuildConfig.VERSION_CODE) && existingBuiltin != null -> StoreThemeInstallStatus.BUILTIN
+                !remote.isCompatible(BuildConfig.VERSION_CODE) -> StoreThemeInstallStatus.INCOMPATIBLE
                 installedRec != null && remote.version > installedRec.version -> StoreThemeInstallStatus.UPDATE_AVAILABLE
                 installedRec != null -> StoreThemeInstallStatus.INSTALLED
                 existingBuiltin != null && remote.version > existingBuiltin.version -> StoreThemeInstallStatus.UPDATE_AVAILABLE
@@ -97,26 +100,28 @@ object ThemeCatalogMerger {
             }
             resultById[remote.id] = StoreThemeItem(
                 id = remote.id,
-                name = remote.name.ifBlank { installedDef?.name ?: existingBuiltin?.name ?: remote.id },
-                description = remote.description.ifBlank { installedDef?.description ?: existingBuiltin?.description.orEmpty() },
+                name = if (retainInstalled) installedDef!!.name else remote.name.ifBlank { installedDef?.name ?: existingBuiltin?.name ?: remote.id },
+                description = if (retainInstalled) installedDef!!.description else remote.description.ifBlank { installedDef?.description ?: existingBuiltin?.description.orEmpty() },
                 categoryId = remote.categoryId.ifBlank { installedDef?.categoryId ?: "all" },
                 badgeText = remote.badgeText.ifBlank { if (effectiveSource == ThemeSource.BUILTIN) "内置" else "在线" },
                 metaNote = remote.metaNote.ifBlank { installedDef?.metaNote.orEmpty() },
                 source = effectiveSource,
                 status = status,
-                version = remote.version,
+                version = maxOf(remote.version, installedRec?.version ?: 0, existingBuiltin?.version ?: 0),
                 installedVersion = installedRec?.version ?: existingBuiltin?.version,
                 sizeBytes = installedRec?.sizeBytes ?: remote.sizeBytes.coerceAtLeast(0L),
                 config = installedDef?.config ?: remote.previewConfig.normalized(),
                 definition = installedDef ?: existingBuiltin?.definition,
-                thumbnailUrl = remote.thumbnailUrl,
+                thumbnailUrl = if (retainInstalled) null else remote.thumbnailUrl,
                 downloadProgressPercent = catalogState.downloadProgress[remote.id],
             )
         }
 
         // 3. 保留离线或远端已下架但本地已安装的在线主题包
         installedDefinitions.forEach { def ->
-            if (def.id in resultById) return@forEach
+            val existing = resultById[def.id]
+            if (existing != null && (existing.source != ThemeSource.BUILTIN ||
+                    catalogState.remoteItems.any { it.id == def.id } || existing.version >= def.version)) return@forEach
             val rec = catalogState.installedRecords[def.id]
             resultById[def.id] = StoreThemeItem(
                 id = def.id,
@@ -145,7 +150,7 @@ object ThemeCatalogMerger {
     ): List<StoreCategoryOption> {
         if (remoteCategories.isEmpty()) return defaultCategories
         val byId = linkedMapOf<String, StoreCategoryOption>()
-        defaultCategories.firstOrNull()?.let { byId[it.id] = it }
+        defaultCategories.forEach { byId[it.id] = it }
         remoteCategories.forEach { dto ->
             val id = dto.id.trim()
             val label = dto.label.trim()
@@ -174,12 +179,6 @@ class ThemePackageRepository private constructor(
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
         .build()
-
-    private val json = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-        coerceInputValues = true
-    }
 
     private val inFlightDownloads = ConcurrentHashMap<String, Boolean>()
     private val _state = MutableStateFlow(loadInitialState())
@@ -223,7 +222,7 @@ class ThemePackageRepository private constructor(
         _state.update { it.copy(isRefreshing = true) }
 
         val separator = if (catalogEndpointUrl.contains('?')) '&' else '?'
-        val fullUrl = "${catalogEndpointUrl}${separator}engineVersion=${ThemeIds.ENGINE_VERSION}&appVersionCode=${BuildConfig.VERSION_CODE}"
+        val fullUrl = "${catalogEndpointUrl}${separator}engineVersion=${ThemeIds.ENGINE_VERSION}&appVersionCode=${BuildConfig.VERSION_CODE}&catalogProtocol=2"
         val request = Request.Builder()
             .url(fullUrl)
             .get()
@@ -235,7 +234,7 @@ class ThemePackageRepository private constructor(
                     in 200..299 -> {
                         val body = response.body?.string().orEmpty()
                         val parsed = runCatching {
-                            json.decodeFromString<RemoteThemeCatalogResponse>(body)
+                            ThemeCatalogCodec.decode(body, fullUrl)
                         }.getOrNull()
                         if (parsed != null) {
                             store.writeCatalogCache(parsed)
@@ -249,7 +248,7 @@ class ThemePackageRepository private constructor(
                                 )
                             }
                         } else {
-                            _state.update { it.copy(isRefreshing = false) }
+                            _state.update { it.copy(isRefreshing = false, isOffline = true) }
                         }
                     }
                     404, 204 -> {
@@ -282,7 +281,7 @@ class ThemePackageRepository private constructor(
                 )
             }
         } catch (_: Throwable) {
-            _state.update { it.copy(isRefreshing = false) }
+            _state.update { it.copy(isRefreshing = false, isOffline = true) }
         }
     }
 
@@ -291,8 +290,13 @@ class ThemePackageRepository private constructor(
      */
     suspend fun downloadAndInstall(item: RemoteThemeCatalogItem): Result<PlayerThemeDefinition> =
         withContext(Dispatchers.IO) {
-            if (!item.isEngineCompatible) {
+            if (!item.isCompatible(BuildConfig.VERSION_CODE)) {
                 return@withContext Result.failure(IllegalStateException("当前客户端版本不支持该主题"))
+            }
+            if (!ThemePackageValidator.isSafeThemeId(item.id) || item.version < 1 ||
+                !item.sha256.matches(Regex("[a-fA-F0-9]{64}")) ||
+                item.sizeBytes !in 1..ThemePackageValidator.MAX_ZIP_BYTES) {
+                return@withContext Result.failure(IllegalArgumentException("主题包目录校验信息不完整"))
             }
             if (item.packageUrl.isBlank()) {
                 return@withContext Result.failure(IllegalArgumentException("主题包下载地址为空"))
@@ -340,6 +344,9 @@ class ThemePackageRepository private constructor(
                     }
                 }
 
+                if (zipFile.length() != item.sizeBytes) {
+                    return@withContext Result.failure(IOException("主题包大小校验失败"))
+                }
                 updateProgress(item.id, 90)
                 val installResult = store.installFromZip(
                     zipFile = zipFile,

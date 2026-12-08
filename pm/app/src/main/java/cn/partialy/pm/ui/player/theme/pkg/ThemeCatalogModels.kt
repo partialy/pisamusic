@@ -38,7 +38,10 @@ data class RemoteThemeCatalogItem(
     val thumbnailUrl: String? = null,
 ) {
     val isEngineCompatible: Boolean
-        get() = minEngineVersion <= ThemeIds.ENGINE_VERSION
+        get() = minEngineVersion in 1..ThemeIds.ENGINE_VERSION
+
+    fun isCompatible(appVersionCode: Int): Boolean =
+        isEngineCompatible && minAppVersionCode in 1..appVersionCode
 }
 
 /**

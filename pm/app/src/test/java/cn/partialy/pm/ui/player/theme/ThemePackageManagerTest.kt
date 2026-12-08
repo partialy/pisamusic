@@ -261,6 +261,9 @@ class ThemePackageManagerTest {
             )
             assertTrue(installV2.isSuccess)
             assertEquals(2, store.findInstalledRecord("sakura-rain")?.version)
+            assertTrue(store.installFromZip(v1Zip, "sakura-rain", 1, ThemePackageValidator.sha256Hex(v1Zip)).isFailure)
+            assertTrue(store.installFromZip(v2Zip, "sakura-rain", 3, ThemePackageValidator.sha256Hex(v2Zip)).isFailure)
+            assertEquals(2, store.findInstalledRecord("sakura-rain")?.version)
             assertFalse(File(tempDir, "player-themes/packages/sakura-rain/v1").exists())
             assertTrue(File(tempDir, "player-themes/packages/sakura-rain/v2").isDirectory)
 
@@ -317,4 +320,19 @@ class ThemePackageManagerTest {
         )
         assertEquals(listOf("all", "season"), resolvedCats.map { it.id })
     }
+    @Test
+    fun downlinedBuiltinUpdateAndRolledBackCatalogRetainInstalledVersion() {
+        val builtin = BuiltinThemeCatalog.fallbackBuiltins().first()
+        val installed = builtin.copy(version = builtin.version + 2, name = "已安装新版", source = "remote")
+        val records = mapOf(installed.id to InstalledThemeRecord(installed.id, installed.version, 1L, 100L, "abc", "v2"))
+        val downlined = ThemeCatalogMerger.mergeStoreItems(listOf(builtin), listOf(installed), ThemeCatalogState(installedRecords = records)).single()
+        assertEquals(StoreThemeInstallStatus.INSTALLED, downlined.status)
+        assertEquals(installed.version, downlined.version)
+        val rollback = RemoteThemeCatalogItem(id = installed.id, name = "旧版", version = builtin.version)
+        val rolledBack = ThemeCatalogMerger.mergeStoreItems(listOf(builtin), listOf(installed), ThemeCatalogState(remoteItems = listOf(rollback), installedRecords = records)).single()
+        assertEquals(StoreThemeInstallStatus.INSTALLED, rolledBack.status)
+        assertEquals(installed.name, rolledBack.name)
+        assertEquals(installed.version, rolledBack.version)
+    }
+
 }
