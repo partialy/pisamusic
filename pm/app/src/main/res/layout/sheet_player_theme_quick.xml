@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_bottom_sheet"
+    android:paddingBottom="16dp">
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="16dp">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/player_theme_quick_title"
+            android:textColor="@color/player_theme_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/quickThemeMore"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="44dp"
+            android:gravity="center"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingStart="12dp"
+            android:text="@string/player_theme_quick_more"
+            android:textColor="@color/player_theme_text_secondary"
+            android:textSize="14sp" />
+    </LinearLayout>
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/quickThemeList"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:tag="pm_sheet_body"
+        android:clipToPadding="false"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp"
+        android:overScrollMode="never" />
+</cn.partialy.pm.ui.widget.PmSheetLayout>
