@@ -621,3 +621,5 @@
 - `localmedia/LocalSourceTag.kt`、`LocalSourceTagResolver.kt` 与 `utils/LocalAudioMetadataReader.kt` 只读识别 `pm-info`；主库 v26 持久化来源、读取状态和文件签名，旧记录惰性补读，不改变 LOCAL 播放 ID 或原音频。文件签名不可靠时不得复用缓存标签。
 - `pm_media_index.db` v4 由 `localmedia/LocalMediaMatchSchema.kt` 维护迁移，历史歌词匹配保留为 MANUAL；自动歌词写入事务内禁止覆盖手动记录，读取时校验文件签名。本地原有逐字词优先于自动逐字词，自动逐字词优先于普通词。词图任务表仅完成基础 schema，后续接入实际调度及 UI。
 - 待实现：来源精确查询/KG 兜底、封面持久化、任务调度、人工确认、统一展示与清理；不得将基础表迁移当作批量功能已上线。
+
+- 精确歌曲详情统一通过 `network/metadata/ExactSongMetadataRepository.kt`（KG/WY/QQ/KW；KW 复用前20条 RID 过滤）；NFC 保留原 PLAY 能力与快照校验，词图使用 SEARCH 能力，不取链。`localmedia/LocalMediaSourceResolver.kt` 优先标签精确元数据、失败兜底 KG，网络/429 交由任务层退避；`LocalMediaMatcher.kt` 复用 `PlaybackSourceNormalizer`、`PlaybackSourceMatcher` 相似度，词图独立权重、版本与时长约束、同 mix ID 去重及低置信度待确认。当前匹配引擎已实现，资源获取/任务 UI 尚未接通。

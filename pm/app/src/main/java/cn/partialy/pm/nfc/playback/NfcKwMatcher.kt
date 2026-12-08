@@ -4,5 +4,5 @@ import cn.partialy.pm.network.kw.KwSearchItem
 
 internal object NfcKwMatcher {
     fun find(rows: List<KwSearchItem>, id: String): KwSearchItem? =
-        rows.take(20).firstOrNull { it.id.toString() == id }
+        cn.partialy.pm.network.metadata.ExactKwSongMatcher.find(rows, id)
 }
