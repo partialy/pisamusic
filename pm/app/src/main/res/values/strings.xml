@@ -1776,12 +1776,11 @@
     <string name="player_theme_editor_cat_params">性能</string>
     <string name="player_theme_editor_cat_icons">图标</string>
     <string name="player_theme_editor_apply_new">立即使用</string>
-    <string name="player_theme_editor_apply_save">立即使用</string>
     <string name="player_theme_editor_density">粒子密度</string>
     <string name="player_theme_editor_speed">动效速率</string>
-    <string name="player_theme_editor_fps_eco">省电 15/30</string>
-    <string name="player_theme_editor_fps_balanced">均衡 30/60</string>
-    <string name="player_theme_editor_fps_smooth">高刷 60/120</string>
+    <string name="player_theme_editor_fps_eco">省电</string>
+    <string name="player_theme_editor_fps_balanced">均衡</string>
+    <string name="player_theme_editor_fps_smooth">流畅</string>
     <string name="player_theme_editor_reduce_motion">减弱动效</string>
     <string name="player_theme_editor_photo_saved">已导入自定义背景图</string>
     <string name="player_theme_editor_photo_failed">图片解码失败，请重新选择</string>

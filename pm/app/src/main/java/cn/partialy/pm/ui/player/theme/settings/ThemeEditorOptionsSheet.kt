@@ -42,6 +42,7 @@ internal class ThemeEditorOptionsSheet(
             gravity = Gravity.CENTER_VERTICAL
             addView(TextView(context).apply {
                 text = title
+                gravity = Gravity.CENTER_VERTICAL
                 textSize = 17f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(ContextCompat.getColor(context, R.color.player_theme_text_primary))

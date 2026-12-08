@@ -13,6 +13,7 @@ export type CloseAppAction = "ask" | "tray" | "quit";
 
 export type BasicSetting = {
   closeAppAction: CloseAppAction;
+  autoSkipNoSource: boolean;
 };
 
 export type LocalSetting = {
@@ -32,6 +33,7 @@ const BASIC_SETTING_KEY = "basic-setting";
 const LEGACY_CLOSE_TYPE_KEY = "closeType";
 const DEFAULT_BASIC_SETTING: BasicSetting = {
   closeAppAction: "ask",
+  autoSkipNoSource: true,
 };
 
 const LOCAL_SETTING_KEY = "local-setting";
@@ -75,6 +77,7 @@ export const useSettingStore = defineStore("setting", {
       const legacy = typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_CLOSE_TYPE_KEY) : null;
       this.basic = {
         closeAppAction: normalizeCloseAppAction(legacy),
+        autoSkipNoSource: true,
       };
       this.basicLoaded = true;
       await this.persistBasicSetting();
@@ -86,6 +89,10 @@ export const useSettingStore = defineStore("setting", {
       await this.persistBasicSetting();
     },
 
+    async updateAutoSkipNoSource(enabled: boolean) {
+      this.basic.autoSkipNoSource = enabled;
+      await this.persistBasicSetting();
+    },
     async persistBasicSetting() {
       const normalized = normalizeBasicSetting(toRaw(this.basic));
       this.basic = normalized;
@@ -271,6 +278,7 @@ function normalizeDownloadConcurrency(value: unknown) {
 function normalizeBasicSetting(input?: Partial<BasicSetting> | null): BasicSetting {
   return {
     closeAppAction: normalizeCloseAppAction(input?.closeAppAction),
+    autoSkipNoSource: input?.autoSkipNoSource !== false,
   };
 }
 

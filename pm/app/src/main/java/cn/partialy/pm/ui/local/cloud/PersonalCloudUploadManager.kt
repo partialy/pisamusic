@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.personalcloud.PersonalCloudFormatters
 import cn.partialy.pm.network.personalcloud.PersonalCloudPlatform
@@ -107,7 +108,7 @@ class PersonalCloudUploadManager @Inject constructor(
         platform: PersonalCloudPlatform,
         tracks: List<LocalLibraryTrack>,
     ): Int {
-        if (tracks.isEmpty()) return 0
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD || tracks.isEmpty()) return 0
         val session = repository.sessionSnapshot(platform)
         val created = tracks.mapNotNull { track ->
             val ref = track.reference.trim()
@@ -148,7 +149,7 @@ class PersonalCloudUploadManager @Inject constructor(
         platform: PersonalCloudPlatform,
         uris: List<Uri>,
     ): Int = withContext(Dispatchers.IO) {
-        if (uris.isEmpty()) return@withContext 0
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD || uris.isEmpty()) return@withContext 0
         val session = repository.sessionSnapshot(platform)
         val created = uris.mapNotNull { uri ->
             runCatching {
@@ -308,6 +309,7 @@ class PersonalCloudUploadManager @Inject constructor(
     }
 
     private fun ensureWorkerRunning() {
+        if (!ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) return
         synchronized(lock) {
             if (workerJob != null) return
             workerJob = scope.launch { processQueue() }

@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import {batchMatchLocalMedia,localMediaMatchEnabled} from "../localLibrary/batchMediaMatch";
 import {
   getLocalLibraryScanStatus,
   getLocalSongCover,
@@ -12,6 +13,8 @@ let registered = false;
 export function setupLocalLibraryIpc() {
   if (registered) return;
   registered = true;
+  ipcMain.handle('library:local:match-enabled',()=>localMediaMatchEnabled());
+  ipcMain.handle('library:local:batch-match',(_event,ids)=>batchMatchLocalMedia(ids));
 
   ipcMain.handle("library:local:songs:list", () => {
     return listLocalSongs();

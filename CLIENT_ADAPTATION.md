@@ -174,7 +174,9 @@
 - [x] 官网：webMusicService 共用直连 service。
 - 新接口：[酷我搜索](server/apidoc/music/kuwoSearch.md)，旧 proxy-service 不再被新版酷我搜索及取链调用。代码适配完成，部署及实机验收待执行。
 
-## 2026-12-08 号池奖励发放历史（待接入）
-- [ ] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。
+## 2026-12-08 号池奖励发放历史（代码已接入，待实机验收）
+- [x] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。
+
+## 2026-12-08 永久下载次数流水（待接入）
 
 - [ ] PM / Yixi：新增 GET /api/song-downloads/extra-logs（用户登录与设备身份必需，offset/limit，仅本人永久次数获得/支出明细），预留个人永久次数流水入口；现有配额接口不变，客户端本期不改。详见 server/apidoc/songDownloads/extraLedger.md。

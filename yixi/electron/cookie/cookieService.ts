@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { copyFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { BrowserWindow, app, dialog, type Cookie, type Session } from "electron";
@@ -531,6 +531,7 @@ export async function getWyCloudSongs(payload: {
     {
       store: getStore("wy"),
       bypassCache: true,
+      privateRequest:true,
     }
   ).then((response) => response.data);
 }
@@ -756,12 +757,12 @@ async function saveWyCookiesFromSession(loginSession: Session) {
   }
 }
 
-function hasValidWyMusicU(cookie: string): boolean {
+export function hasValidWyMusicU(cookie: string): boolean {
   const musicU = parseCookieHeader(cookie).get("MUSIC_U")?.trim() ?? "";
   return Boolean(musicU) && !/^null$/i.test(musicU) && !/^undefined$/i.test(musicU);
 }
 
-function hasValidKgCredentials(cookie: string): boolean {
+export function hasValidKgCredentials(cookie: string): boolean {
   const pairs = parseCookieHeader(cookie);
   const token = pairs.get("token")?.trim() ?? "";
   const userid = pairs.get("userid")?.trim() ?? "";
@@ -940,32 +941,6 @@ type WyAccountResponse = {
 app.on("before-quit", () => {
   kgQrSessions.clear();
 });
-
-type ContributionDecision = { status?: string; decision?: string; reason?: string; enabled?: boolean; credentialId?: string; submissionId?: string };
-const contributionKeys = new Map<string,{digest:string;key:string}>();
-export async function contributeCookieAccount(source: CookieSource) {
-  if (source !== "kg" && source !== "wy") throw new Error("不支持该音源投稿");
-  const session = getAccountSession();
-  if (!session.loggedIn || !session.token) throw new Error("请先登录 Pisa Music");
-  const cookie = getUserCookie(source);
-  if (!cookie) throw new Error("请先登录三方账号");
-  const scope = session.user.id + ":" + source;
-  const previous = contributionKeys.get(scope);
-  const digest = createHash("sha256").update(cookie).digest("hex");
-  const key = previous?.digest === digest ? previous.key : randomUUID();
-  contributionKeys.set(scope, {digest,key});
-  const body = {source,cookie,idempotencyKey:key};
-  const precheck = await requestSystem<ContributionDecision>("/api/music-credentials/precheck", {method:"POST",token:session.token,body,recordFailure:false}).catch(()=>null);
-  if(precheck?.data?.status==="no_vip") throw new Error("检查到该账号未开通VIP，请更换，如有问题请反馈或联系作者。");
-  if(precheck?.data?.status==="expired") throw new Error("当前账号登录已失效，请重新登录后再投稿");
-  if(getAccountSession().user.id!==session.user.id || getAccountSession().token!==session.token || getUserCookie(source)!==cookie) throw new Error("当前账号已变更，请重新投稿");
-  const result = await requestSystem<ContributionDecision>("/api/music-credentials/contribute",{method:"POST",token:session.token,body,recordFailure:false});
-  if(!result.success) throw new Error(result.msg || "投稿失败，请稍后重试");
-  contributionKeys.delete(scope);
-  await refreshAccountSession().catch(()=>null);
-  return {decision:result.data?.decision, credentialId:result.data?.credentialId, submissionId:result.data?.submissionId,
-    message:result.data?.decision==="approved" ? result.data.enabled ? "校验通过，投稿人身份已生效。" : result.data.reason || "校验通过，账号仍处于停用状态。" : "投稿成功，等待审核。"};
-}
 
 type ContributionAccount = {id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number};
 type ContributionSubmission = {submissionId:string;source:string;decision:string;reason?:string};

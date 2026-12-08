@@ -216,6 +216,11 @@ const libraryIpc = {
     ipcRenderer.invoke("library:play-history:add", cloneIpcPayload(track)),
   listPlayHistory: (limit?: number) =>
     ipcRenderer.invoke("library:play-history:list", limit),
+  listPersonalCloud:(source:"kg"|"wy",page:number)=>ipcRenderer.invoke("personal-cloud:list",source,page),
+  personalCloudUploadEnabled:()=>ipcRenderer.invoke("personal-cloud:upload-enabled"),
+  uploadPersonalCloud:(source:"kg"|"wy")=>ipcRenderer.invoke("personal-cloud:upload",source),
+  listQueueHistory:()=>ipcRenderer.invoke("library:queue-history:list"),
+  clearQueueHistory:()=>ipcRenderer.invoke("library:queue-history:clear"),
   getQueueSnapshot: () => ipcRenderer.invoke("library:queue-snapshot:get"),
   saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) =>
     ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot)),
@@ -258,6 +263,8 @@ const libraryIpc = {
     ipcRenderer.invoke("library:cloud:songs:list", cloneIpcPayload(payload ?? {})),
   replaceUserCloudSongs: (payload: { cloudSource: string; songs: any[] }) =>
     ipcRenderer.invoke("library:cloud:songs:replace", cloneIpcPayload(payload)),
+  localMediaMatchEnabled:()=>ipcRenderer.invoke("library:local:match-enabled"),
+  batchMatchLocalMedia:(ids:string[])=>ipcRenderer.invoke("library:local:batch-match",cloneIpcPayload(ids)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),
@@ -440,7 +447,13 @@ const cookieApiIpc = {
   qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
-  contributeCookieAccount: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:contribute", source),
+  contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
+  contributionStart: (input: import("../src/types/credentialContribution").ContributionStart) => ipcRenderer.invoke("contribution:start", cloneIpcPayload(input)),
+  contributionStatus: (id: string) => ipcRenderer.invoke("contribution:status", id),
+  contributionSendSms: (id: string, phone: string) => ipcRenderer.invoke("contribution:sms-send", id, phone),
+  contributionVerifySms: (id: string, code: string) => ipcRenderer.invoke("contribution:sms-verify", id, code),
+  contributionCancel: (id: string) => ipcRenderer.invoke("contribution:cancel", id),
+  contributionRewards: (offset: number) => ipcRenderer.invoke("contribution:rewards", offset),
   listMyCookieContributions: (offset:number) => ipcRenderer.invoke("cookie:contributions", offset),
   withdrawCookieContribution: (id:string,userId:string) => ipcRenderer.invoke("cookie:withdraw-contribution", id,userId),
   getUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:get-cookie", source),
@@ -573,6 +586,11 @@ const debugIpc = {
 
 const faultReportIpc = {
   getFaultReportStats: () => ipcRenderer.invoke("fault-report:stats"),
+  getClientLogStats: () => ipcRenderer.invoke("client-logs:stats"),
+  listClientLogs: (query?: import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:list",cloneIpcPayload(query??{})),
+  uploadClientLogs: () => ipcRenderer.invoke("client-logs:upload"),
+  clearClientLogs: () => ipcRenderer.invoke("client-logs:clear"),
+  exportClientLogs: () => ipcRenderer.invoke("client-logs:export"),
   submitPendingFaultReport: () => ipcRenderer.invoke("fault-report:submit-pending"),
 };
 

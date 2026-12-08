@@ -635,6 +635,8 @@
 - NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。
 
 ### 本地词图（V1）
+
+- 发布暂缓：根包 ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH 默认关闭，本地列表/详情/多选及缓存管理任务入口隐藏，启动恢复与旧 Worker 执行暂停，保留任务数据和已匹配资源；单曲手动匹配与正常本地管理不受影响。ReleaseFeatures.PERSONAL_CLOUD_UPLOAD 默认关闭 KG/WY 私人云盘上传及队列入口与入队，保留云盘浏览、播放、删除、服务端云盘投稿。验收后单独恢复相应开关。
 - `localmedia/LocalSourceTag.kt`、`LocalSourceTagResolver.kt` 与 `utils/LocalAudioMetadataReader.kt` 只读识别 `pm-info`；主库 v26 持久化来源、读取状态和文件签名，旧记录惰性补读，不改变 LOCAL 播放 ID 或原音频。文件签名不可靠时不得复用缓存标签。
 - `pm_media_index.db` v4 由 `localmedia/LocalMediaMatchSchema.kt` 维护迁移，历史歌词匹配保留为 MANUAL；自动歌词写入事务内禁止覆盖手动记录，读取时校验文件签名。本地原有逐字词优先于自动逐字词，自动逐字词优先于普通词。词图任务表由任务调度及任务中心共同使用。
 
@@ -674,9 +676,13 @@
 
 ## 播放器主题中心 V1.2
 
-- 焕新/经典/自定义一级面板继续复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter；自定义工坊 V2 改为预览两侧七入口（左背景/封面/粒子/图标，右按钮/进度条/性能），底部仅立即使用。分类设置统一 ThemeEditorOptionsSheet（PmBottomSheet + PmSheetLayout），关闭保留草稿，立即使用一次性保存主题及全局性能。星球 12 形态复用真实渲染，图标/底壳着色独立；旧主题光晕默认 1.0，星空配色未声明则兼容旧值。
+- 焕新/经典/自定义一级面板继续复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter；自定义工坊 V2 按实测可用宽高（含系统 Insets、联动条、底栏）自适应：紧凑窗口使用预览两侧七入口（左背景/封面/粒子/图标，右按钮/进度条/性能），高度足够时预览顶对齐且保留相近尺寸，同一批入口移至预览与立即使用之间按 5+2 两行展示；底部始终仅立即使用。分类设置统一 ThemeEditorOptionsSheet（PmBottomSheet + PmSheetLayout），关闭保留草稿，立即使用一次性保存主题及全局性能。星球 12 形态复用真实渲染，图标/底壳着色独立；旧主题光晕默认 1.0，星空配色未声明则兼容旧值。
 - 进入创建/编辑工坊时底部当前使用条只按实际高度 translationY 下滑，退回上滑，无 alpha 动画；隐藏态阻断点击与无障碍焦点，配置流更新不得恢复显隐。焕新主题馆与自定义海报点击统一 ThemePreviewSheet，复用 PmBottomSheet、PmSheetLayout、ThemeLivePreviewCanvasView，模拟预览与真实播放隔离，按钮固定底部，退出及宿主后台暂停/释放对应渲染。自定义更多仍提供直接编辑、使用、重命名、复制、删除。主题存储、渲染器、快捷面板和远程包契约不变。
 - 黑胶舞台盘心由 VinylCenterHoleRenderer 复用经典 CD 的 6.5% 孔径半径、20.5% 内圈半径与 #78000000 色值；独立碟盘图层挖孔（包含投影），不清除背景或唱臂。实时预览及 Canvas 海报共用，经典方封和静态截图不变。
 
 ## 播放器在线主题包 V2
 - ThemeCatalogCodec 支持统一响应和旧裸目录，非法目录不覆盖缓存；查询 catalogProtocol=2，同时校验 App/引擎版本、ZIP 长度、SHA-256 与声明版本。已安装主题不因下架或回滚强制卸载/降级。自定义更多菜单导出 ZIP，使用 SAF 保存、手动指定 ID 和版本，打包引用资源与静态预览，不输出本机路径。
+
+
+## 萤火计划奖励记录（2026-12-08）
+- CredentialContributionHistoryActivity 独立切换已发放奖励视图；MusicCredentialContributionRepository.rewards 调用 /api/music-credentials/rewards/history，offset/limit=20，校验账号世代，不将旧 /mine 的奖励草稿当作已发放记录。

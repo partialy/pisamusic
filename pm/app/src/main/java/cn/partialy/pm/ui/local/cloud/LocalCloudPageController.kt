@@ -12,6 +12,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemLocalCloudPageBinding
 import cn.partialy.pm.network.personalcloud.PersonalCloudCapacity
@@ -108,8 +109,9 @@ internal class LocalCloudPageController(
         AnchoredPressHelper.attach(cloudCapacityHeader.cloudUploadButton, pressedScale = 0.94f, pressedAlpha = 0.86f) {
             if (cloudCapacityHeader.cloudUploadButton.isEnabled) 1f else 0.48f
         }
+        cloudCapacityHeader.cloudUploadButton.visibility = if (ReleaseFeatures.PERSONAL_CLOUD_UPLOAD) View.VISIBLE else View.GONE
         cloudCapacityHeader.cloudUploadButton.setOnClickListener {
-            if (!currentState.initialLoading) showUploadMenu(it)
+            if (ReleaseFeatures.PERSONAL_CLOUD_UPLOAD && !currentState.initialLoading) showUploadMenu(it)
         }
 
         AnchoredPressHelper.attach(cloudPlayAllArea, pressedScale = 0.96f, pressedAlpha = 0.82f) {
@@ -245,8 +247,8 @@ internal class LocalCloudPageController(
                 cloudQuotaText.text = PersonalCloudFormatters.formatQuotaText(capacity.usedBytes, capacity.maxBytes)
             }
             lastRenderedCapacity = capacity
-            cloudUploadButton.isEnabled = uploadEnabled
-            cloudUploadButton.alpha = if (uploadEnabled) 1f else 0.48f
+            cloudUploadButton.isEnabled = ReleaseFeatures.PERSONAL_CLOUD_UPLOAD && uploadEnabled
+            cloudUploadButton.alpha = if (cloudUploadButton.isEnabled) 1f else 0.48f
         }
 
     fun applyBottomPadding(bottomPx: Int) {

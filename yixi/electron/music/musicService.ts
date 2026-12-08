@@ -1,3 +1,4 @@
+import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
@@ -493,6 +494,7 @@ export async function getDynamicCover(params: DynamicCoverParams) {
 }
 
 export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?: (key: string) => void) {
+  if (String(track.id||'').startsWith('pc:') || String(track.urlParam||'').startsWith('pc:')) throw new Error('私人云盘必须使用专用播放入口');
   return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: true, onQuality });
 }
 
@@ -503,6 +505,7 @@ export async function resolveSingleSourcePlayableUrl(
     onQuality?: (key: string) => void;
   } = {},
 ) {
+  if (/^pc:(kg|wy):/.test(String(track.id||track.urlParam||''))) throw new Error('私人云盘必须使用专用播放入口');
   const onQuality = options.onQuality;
   const allowSameSourceFallback = options.allowSameSourceFallback !== false;
   if (track.source === "local") {
@@ -588,6 +591,7 @@ import { parseQQStructured, parseQQLegacy } from "../../src/utils/common/QQLyric
 const WY_PLAYBACK_REAL_IP = "116.25.146.177";
 
 export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricResult> {
+  if (/^pc:(kg|wy):/.test(String(params.id||params.hash||''))) return emptyLyrics();
   if (params.source === "local") {
     return fetchLocalLyrics(params.id || params.hash || "");
   }
@@ -657,7 +661,7 @@ async function fetchLocalLyrics(id: string): Promise<MusicLyricResult> {
         // 不存在或不可读时继续尝试下一个扩展名
       }
     }
-    return emptyLyrics();
+    return readMatchedMedia(filePath).lyrics ?? emptyLyrics();
   } catch {
     return emptyLyrics();
   }

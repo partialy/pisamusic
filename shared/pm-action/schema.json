@@ -49,7 +49,7 @@
           ],
           "third_party_accounts": [
             "android"
-          ], "credential_contribution": ["android"],
+          ], "credential_contribution": ["android", "desktop"],
           "library": [
             "desktop"
           ]

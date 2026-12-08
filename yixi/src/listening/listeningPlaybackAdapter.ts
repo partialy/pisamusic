@@ -6,7 +6,7 @@ import type {
 } from "@/types/listening";
 
 function toTrackSnapshot(song: Song | null, durationMs?: number): ListeningTrackSnapshot | null {
-  if (!song || typeof song !== "object") return null;
+  if (!song || typeof song !== "object" || /^pc:(kg|wy):/.test(song.id)) return null;
 
   let durMs: number | null = null;
   if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0) {
