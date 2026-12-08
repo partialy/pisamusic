@@ -142,7 +142,7 @@ export class MediaCacheRepository {
     totalBytes?: number;
     mimeType?: string;
   }) {
-    if (input.startByte < 0 || input.endByte < input.startByte || input.sizeBytes <= 0) {
+    if (!Number.isSafeInteger(input.startByte) || !Number.isSafeInteger(input.endByte) || input.startByte < 0 || input.endByte < input.startByte || input.sizeBytes !== input.endByte-input.startByte+1 || (input.totalBytes && input.endByte >= input.totalBytes)) {
       throw new Error("缓存分片区间无效");
     }
     const now = new Date().toISOString();

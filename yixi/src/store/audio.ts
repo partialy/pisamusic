@@ -9,6 +9,8 @@ import { getDynamicCover, getPlayableUrlByMusicApi, resolvePlayableTrackByMusicA
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
 import { useLibraryStore } from "./library";
+import { useSettingStore } from "./settingStore";
+import { NoSourceSkipGuard } from "@/utils/noSourceSkipGuard";
 import { useUserStore } from "./user";
 import { useSleepTimerStore } from "./sleepTimer";
 import { useLowPowerStore } from "./lowPower";
@@ -90,6 +92,10 @@ type PlaybackBridge = {
 
 export const useAudioStore = defineStore("audio", () => {
   const libraryStore = useLibraryStore();
+  const settingStore = useSettingStore();
+  const noSourceGuard = new NoSourceSkipGuard();
+  let noSourceSkipRevision = 0;
+  const resetNoSourceGuard = () => { noSourceSkipRevision++; noSourceGuard.reset(); };
   const userStore = useUserStore();
   const lowPowerStore = useLowPowerStore();
   const equalizerStore = useEqualizerStore();
@@ -143,6 +149,7 @@ export const useAudioStore = defineStore("audio", () => {
   let commentRevision = 0;
   let pendingPlaybackIntents = 0;
   const beginPlaybackIntent = () => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     pendingPlaybackIntents++;
     let ended = false;
@@ -249,6 +256,7 @@ export const useAudioStore = defineStore("audio", () => {
         if (commentTakeover) { instance.pause(); return; }
         pendingStart = false;
         failureSkipCount = 0;
+        resetNoSourceGuard();
         handlingPlaybackFailure = false;
         isPlaying.value = true;
         attachAudioAnalyserIfNeeded();
@@ -366,7 +374,8 @@ export const useAudioStore = defineStore("audio", () => {
    * 播放歌曲
    * @param song 要播放的歌曲(可选)
    */
-  const play = async (song?: Song | null): Promise<void> => {
+  const play = async (song?: Song | null, automaticNoSource = false): Promise<void> => {
+    if (!automaticNoSource) resetNoSourceGuard();
     cancelCommentVoice();
     const requestGeneration = ++playRequestGeneration;
     let shouldSignalPlay = false;
@@ -418,7 +427,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (resolvedTrack.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源");
+          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源", song, resolvedTrack.originExhausted);
           return;
         }
         const effectiveKey = resolvedTrack.qualityKey;
@@ -502,6 +511,7 @@ export const useAudioStore = defineStore("audio", () => {
 
   // 暂停播放
   const pause = (): void => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     playRequestGeneration++;
     pendingStart = false;
@@ -562,6 +572,7 @@ export const useAudioStore = defineStore("audio", () => {
    * @param autoPlay default = true
    */
   const switchPlayList = async (list: Song[], autoPlay: Boolean = true) => {
+    resetNoSourceGuard();
     list = (await resolvePlayableSongs(list)).filter(isSongPlayable);
     playlist.value = list;
     interCount.value = 0;
@@ -623,6 +634,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 销毁播放器实例
    */
   const reset = (): void => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     playRequestGeneration++;
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "stop");
@@ -1111,7 +1123,7 @@ export const useAudioStore = defineStore("audio", () => {
     showLimitedWarning("播放地址获取失败，已暂停播放");
   };
 
-  const stopAfterNoAvailableSource = (message = "该歌曲无可用源"): void => {
+  const stopAfterNoAvailableSource = (message = "该歌曲无可用源", failedSong?: Song, originExhausted = false): void => {
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
     failureSkipCount = 0;
     handlingPlaybackFailure = false;
@@ -1120,6 +1132,23 @@ export const useAudioStore = defineStore("audio", () => {
     destroyPlayer();
     electronAPI.isPlaying(false);
     showLimitedWarning(message);
+    if (!originExhausted || !failedSong || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) {
+      resetNoSourceGuard();
+      return;
+    }
+    const queue = playlist.value;
+    const keys = queue.map(getSongQueueKey);
+    const key = getSongQueueKey(failedSong);
+    const index = noSourceGuard.nextIndex(keys,key,interCount.value > 0 && repeatMode.value === "random" ? "all" : repeatMode.value);
+    if (index < 0) { showLimitedWarning("没有其他可用歌曲，已停止自动切歌"); return; }
+    const generation = playRequestGeneration;
+    const skipRevision = noSourceSkipRevision;
+    setTimeout(() => {
+      if (skipRevision !== noSourceSkipRevision || generation !== playRequestGeneration || pendingPlaybackIntents > 0 || queue !== playlist.value || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) return;
+      if (keys.length !== playlist.value.length || keys.some((key,i) => key !== getSongQueueKey(playlist.value[i]))) return;
+      if (interCount.value > 0) interCount.value = Math.max(0,interCount.value-1);
+      void play(queue[index],true);
+    },300);
   };
 
   const tryFallbackContinuation = (): boolean => {
@@ -1181,7 +1210,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (resolved.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源");
+          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源", song, resolved.originExhausted);
           return;
         }
         if (!resolved.url) {

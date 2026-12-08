@@ -979,7 +979,7 @@ type ElectronIpcApi = {
         isSwitched?: boolean;
         fromCache?: boolean;
       }
-    | { noAvailableSource: true; message: string }
+    | { noAvailableSource: true; originExhausted?: boolean; message: string }
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
   >;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;

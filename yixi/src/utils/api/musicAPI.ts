@@ -117,6 +117,7 @@ export type PlayableUrlResolution = {
   isSwitched?: boolean;
   fromCache?: boolean;
   noAvailableSource?: boolean;
+  originExhausted?: boolean;
   message?: string;
   errorMessage?: string;
 };
@@ -163,6 +164,7 @@ export async function resolvePlayableTrackByMusicApi(
       return {
         url: "",
         noAvailableSource: true,
+        originExhausted: result.originExhausted === true,
         message: result.message || "该歌曲无可用源",
       };
     }

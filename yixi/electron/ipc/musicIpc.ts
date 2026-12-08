@@ -92,7 +92,9 @@ export function setupMusicApiIpc() {
       const quota = getGuestPlaybackQuota(error);
       if (quota) return quota;
       if (NoAvailableSourceError.isNoAvailableSourceError(error)) {
-        return { noAvailableSource: true, message: error.message || "该歌曲无可用源" };
+        const id = String(track.urlParam || track.id || "");
+        const originExhausted = (error.attempts ?? []).some(attempt => attempt.source === track.source && attempt.candidateId === id && attempt.stage === "resolve_url" && ["error","invalid_url","timeout"].includes(attempt.outcome));
+        return { noAvailableSource: true, originExhausted, message: error.message || "该歌曲无可用源" };
       }
       throw error;
     }
