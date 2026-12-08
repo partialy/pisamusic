@@ -97,6 +97,8 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class LocalMusicActivity : BaseDownloadActivity() {
     @Inject lateinit var songStore: LocalSongStore
+    @Inject lateinit var mediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
+    @Inject lateinit var mediaMatchTasks: cn.partialy.pm.localmedia.LocalMediaMatchTaskStore
     @Inject lateinit var playlists: PlaylistCollectionManager
     @Inject lateinit var cloudUploadManager: PersonalCloudUploadManager
 
@@ -477,6 +479,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
         // 详情子页事件
         detailBackButton.setOnClickListener { goBack() }
+        detailMoreButton.setOnClickListener { showMediaMatchMenu(it) }
         detailPlayAllArea.setOnClickListener { playSong(null) }
         detailSort.setOnClickListener { showSort(it) }
         detailBatch.setOnClickListener { openEditLocalMusic() }
@@ -1025,8 +1028,53 @@ class LocalMusicActivity : BaseDownloadActivity() {
             PmAnchoredMenuItem(getString(R.string.local_music_folder_import), iconRes = R.drawable.ic_local_music_folder) { chooseFolder() },
             PmAnchoredMenuItem(getString(R.string.local_music_scan_songs), iconRes = R.drawable.ic_scan_qrcode_24) { launchScan() },
             edit,
+            PmAnchoredMenuItem("批量词图", iconRes = R.drawable.ic_lyric_setting) { openMediaMatch() },
+            PmAnchoredMenuItem("词图任务", iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(this) },
         )
         popup = PmAnchoredMenu.show(binding.localMoreButton, items)
+    }
+
+    private fun showMediaMatchMenu(anchor: View) {
+        if (model.cloud) return
+        popup = PmAnchoredMenu.show(anchor, listOf(
+            PmAnchoredMenuItem("批量词图", iconRes = R.drawable.ic_lyric_setting) { openMediaMatch() },
+            PmAnchoredMenuItem("词图任务", iconRes = R.drawable.ic_history_recent_24) { LocalMediaMatchActivity.open(this) },
+        ))
+    }
+
+    private fun openMediaMatch() {
+        if (model.cloud || isFinishing || isDestroyed) return
+        val group = currentGroup()
+        val query = model.search.trim()
+        val isSearch = query.isNotEmpty() && (group != null || model.localTab == LocalMusicTab.ALL)
+        val label = when {
+            group != null -> groupTitle(group) + if (isSearch) " · 搜索结果" else ""
+            isSearch -> "当前搜索结果"
+            else -> "全部本地歌曲"
+        }
+        val type = when {
+            group != null -> "group"
+            isSearch -> "search"
+            else -> "all"
+        }
+        val groupIds = group?.tracks?.mapTo(hashSetOf()) { it.recordId }
+        lifecycleScope.launch {
+            try {
+                val (full, current) = withContext(Dispatchers.IO) {
+                    val tracks = songStore.queryTrackList()
+                    tracks to tracks.filter {
+                        (groupIds == null || it.recordId in groupIds) &&
+                            (!isSearch || it.song.name.contains(query,true) || it.song.artist.contains(query,true))
+                    }
+                }
+                cn.partialy.pm.ui.localmedia.LocalMediaMatchOptionsSheet.open(
+                    this@LocalMusicActivity, mediaMatchScheduler, mediaMatchTasks, type, label, current, full)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                PmMessage.warning(this@LocalMusicActivity, R.string.local_music_library_failed)
+            }
+        }
     }
 
     private fun showSort(anchor: View) {

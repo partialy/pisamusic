@@ -40,7 +40,6 @@ import cn.partialy.pm.ui.widget.MiniPlayerWaterPalette
 import cn.partialy.pm.ui.widget.MiniPlayerWaterTintMode
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
-import cn.partialy.pm.utils.AudioEmbeddedArtReader
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.dispose
@@ -49,6 +48,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -78,6 +78,7 @@ class HomeMiniPlayerBinder internal constructor(
     private val density = activity.resources.displayMetrics.density
     private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc, mini.miniPlayerVinylHole)
 
+    private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
     private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
     private val playbackButtonStateRenderer = PlaybackButtonStateRenderer(
         imageView = mini.miniPlayerPlayButton,
@@ -210,7 +211,9 @@ class HomeMiniPlayerBinder internal constructor(
         observeJob = owner.lifecycleScope.launch {
             owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    musicController.currentSong.collect { song ->
+                    combine(musicController.currentSong,localMediaCovers.versions) { song, versions ->
+                        song to (song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
+                    }.distinctUntilChanged().collect { (song, _) ->
                         handleSongChanged(song)
                     }
                 }
@@ -339,18 +342,18 @@ class HomeMiniPlayerBinder internal constructor(
             coverPaletteGeneration++
         }
 
-        if (song.type == SongType.LOCAL && song.embeddedCoverArt?.isNotEmpty() != true) {
-            if (isNewTrack) {
-                mini.miniPlayerCover.dispose()
-            }
+        if (song.type == SongType.LOCAL) {
+            coverReadJob?.cancel()
+            coverPaletteJob?.cancel()
+            coverPaletteGeneration++
+            currentCoverPalette = null
+            if (isNewTrack) mini.miniPlayerCover.dispose()
             val generation = coverPaletteGeneration
             coverReadJob = activity.lifecycleScope.launch {
-                val artwork = withContext(Dispatchers.IO) {
-                    AudioEmbeddedArtReader.readEmbeddedCoverBytes(activity, song.id)
-                }
-                if (musicController.currentSong.value?.let(::songIdentityKey) == nextKey) {
-                    val resolved = song.embeddedCoverArt?.takeIf { it.isNotEmpty() } ?: artwork
-                    loadCover(resolved, keepPrevious = true, songKey = nextKey, generation = generation)
+                val artwork = localMediaCovers.read(song)
+                if (generation == coverPaletteGeneration &&
+                    musicController.currentSong.value?.let(::songIdentityKey) == nextKey) {
+                    loadCover(artwork, keepPrevious = !isNewTrack, songKey = nextKey, generation = generation)
                 }
             }
         } else {
