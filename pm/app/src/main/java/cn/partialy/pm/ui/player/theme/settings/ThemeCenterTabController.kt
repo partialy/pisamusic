@@ -1,11 +1,17 @@
 package cn.partialy.pm.ui.player.theme.settings
 
 import android.content.Context
-import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import android.animation.ValueAnimator
+import android.graphics.drawable.GradientDrawable
+import android.view.ViewGroup
+import androidx.viewpager2.widget.ViewPager2
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
+import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
+import cn.partialy.pm.ui.widget.PmRetainedViewPagerAdapter
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ActivityPlayerThemeBinding
 import cn.partialy.pm.ui.player.theme.data.PlayerThemeRegistry
@@ -20,7 +26,6 @@ import cn.partialy.pm.ui.player.theme.model.PlayerThemeProfile
 internal class ThemeCenterTabController(
     private val context: Context,
     private val binding: ActivityPlayerThemeBinding,
-    private val onTabSelected: (Tab) -> Unit,
     private val onBottomBarCtaClick: (PlayerThemeProfile) -> Unit,
 ) {
     enum class Tab {
@@ -30,8 +35,17 @@ internal class ThemeCenterTabController(
     }
 
     private val density = context.resources.displayMetrics.density
-    var activeTab: Tab = Tab.REFRESHED
-        private set
+
+
+    private lateinit var animatedTabs: PmAnimatedTextTabs
+    private val pager = ViewPager2(context)
+    private var activeBarHidden = false
+    private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) {
+            animatedTabs.setProgress(position + positionOffset)
+        }
+
+    }
 
     private var lastProfile: PlayerThemeProfile = PlayerThemeProfile.DEFAULT
 
@@ -48,14 +62,65 @@ internal class ThemeCenterTabController(
         binding.tabClassic.setOnClickListener { selectTab(Tab.CLASSIC) }
         binding.tabCustom.setOnClickListener { selectTab(Tab.CUSTOM) }
         binding.activeBarCta.setOnClickListener { onBottomBarCtaClick(lastProfile) }
-        applyTabVisuals()
+        val pages = listOf(binding.paneRefreshed, binding.paneClassic, binding.paneCustom)
+        val host = pages.first().parent as ViewGroup
+        pages.forEach { host.removeView(it); it.visibility = View.VISIBLE }
+        host.addView(pager, ViewGroup.LayoutParams(-1, -1))
+        pager.adapter = PmRetainedViewPagerAdapter(pages)
+        pager.offscreenPageLimit = 2
+        val items = listOf(binding.tabRefreshed, binding.tabClassic, binding.tabCustom)
+        val labels = listOf(binding.tabRefreshedText, binding.tabClassicText, binding.tabCustomText)
+        val indicators = listOf(binding.tabRefreshedIndicator, binding.tabClassicIndicator, binding.tabCustomIndicator)
+        indicators.forEach { it.visibility = View.INVISIBLE }
+        labels.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f) }
+        animatedTabs = PmAnimatedTextTabs(
+            strip = binding.primaryTabsContainer, items = items, labels = labels,
+            selectedColor = ContextCompat.getColor(context, R.color.player_theme_text_primary),
+            normalColor = ContextCompat.getColor(context, R.color.player_theme_text_secondary),
+            normalScale = 16f / 17.5f,
+            indicatorWidth = (20 * density).toInt(), indicatorHeight = (3 * density).toInt(),
+            indicatorBottom = 0,
+            indicator = GradientDrawable().apply { setColor(accent); cornerRadius = 2 * density },
+            indicatorAnchor = indicators.first(), updateWeight = true,
+        )
+        pager.registerOnPageChangeCallback(pageCallback)
+        animatedTabs.setProgress(0f)
     }
 
-    fun selectTab(tab: Tab) {
-        if (activeTab == tab) return
-        activeTab = tab
-        applyTabVisuals()
-        onTabSelected(tab)
+    fun selectTab(tab: Tab, smooth: Boolean = true) {
+        pager.setCurrentItem(tab.ordinal, smooth && ValueAnimator.areAnimatorsEnabled())
+        if (!smooth) animatedTabs.setProgress(tab.ordinal.toFloat())
+    }
+
+    fun setEditorOpen(open: Boolean) {
+        if (activeBarHidden == open) return
+        activeBarHidden = open
+        val bar = binding.bottomActiveBar
+        bar.animate().cancel()
+        bar.alpha = 1f
+        binding.activeBarCta.isEnabled = !open
+        bar.importantForAccessibility = if (open) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (!open) bar.visibility = View.VISIBLE
+        val height = bar.height.toFloat()
+        if (height <= 0f || !ValueAnimator.areAnimatorsEnabled()) {
+            bar.translationY = 0f
+            bar.visibility = if (open) View.INVISIBLE else View.VISIBLE
+            return
+        }
+        if (!open && bar.translationY == 0f) bar.translationY = height
+        bar.animate().translationY(if (open) height else 0f)
+            .setDuration(if (open) 220L else 260L)
+            .setInterpolator(FastOutSlowInInterpolator())
+            .withEndAction {
+                if (activeBarHidden == open && open) bar.visibility = View.INVISIBLE
+            }.start()
+    }
+
+    fun dispose() {
+        binding.bottomActiveBar.animate().cancel()
+        pager.unregisterOnPageChangeCallback(pageCallback)
+        animatedTabs.dispose()
+        pager.adapter = null
     }
 
     fun setHasPackageUpdate(hasUpdate: Boolean) {
@@ -104,23 +169,4 @@ internal class ThemeCenterTabController(
         }
     }
 
-    private fun applyTabVisuals() {
-        val primary = ContextCompat.getColor(context, R.color.player_theme_text_primary)
-        val secondary = ContextCompat.getColor(context, R.color.player_theme_text_secondary)
-
-        fun styleTab(text: android.widget.TextView, indicator: View, selected: Boolean) {
-            text.setTextColor(if (selected) primary else secondary)
-            text.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (selected) 17.5f else 16f)
-            text.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            indicator.visibility = if (selected) View.VISIBLE else View.INVISIBLE
-        }
-
-        styleTab(binding.tabRefreshedText, binding.tabRefreshedIndicator, activeTab == Tab.REFRESHED)
-        styleTab(binding.tabClassicText, binding.tabClassicIndicator, activeTab == Tab.CLASSIC)
-        styleTab(binding.tabCustomText, binding.tabCustomIndicator, activeTab == Tab.CUSTOM)
-
-        binding.paneRefreshed.isVisible = activeTab == Tab.REFRESHED
-        binding.paneClassic.isVisible = activeTab == Tab.CLASSIC
-        binding.paneCustom.isVisible = activeTab == Tab.CUSTOM
-    }
 }

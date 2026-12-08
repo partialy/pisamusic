@@ -1746,7 +1746,7 @@
     <string name="player_theme_classic_flow_advanced_action">去调节</string>
 
     <string name="player_theme_custom_count">我的自定义搭配（%1$d 套）</string>
-    <string name="player_theme_custom_tip">点卡片编辑或使用</string>
+    <string name="player_theme_custom_tip">点卡片预览或使用</string>
     <string name="player_theme_custom_create_label">新建搭配</string>
     <string name="player_theme_custom_create_sub">自由组合</string>
     <string name="player_theme_custom_create_title">创建自定义</string>
