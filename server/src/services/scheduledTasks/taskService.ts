@@ -87,3 +87,34 @@ export async function queueCredentialRefresh(id: string) {
     return { success: true, reason: "已提交刷新任务", taskId: created.id, taskRevision: created.revision };
   } catch { throw new TaskAdminError("已有刷新任务，请稍后重试", 409); }
 }
+
+export async function updateScheduledTask(id: string, input: unknown) {
+  const data = obj(input), store = new ScheduledTaskStore(getAppDb());
+  const row = await store.read(id);
+  if (!row) throw new TaskAdminError("任务不存在",404);
+  if (!Number.isSafeInteger(data.revision) || Number(row.revision) !== data.revision) throw new TaskAdminError("任务状态已变化，请重新加载",409);
+  if (!["COOKIE_REFRESH","LINK_HEALTH_CHECK"].includes(row.type) || row.schedule_type === "once") throw new TaskAdminError("该任务不支持修改周期");
+  const name = String(data.name ?? "").trim();
+  if (!name || name.length > 128) throw new TaskAdminError("任务名称无效");
+  const scheduleType = data.scheduleType;
+  let intervalMs: number | null = null, minIntervalMs: number | null = null, maxIntervalMs: number | null = null;
+  if (scheduleType === "random" && row.type === "COOKIE_REFRESH") {
+    minIntervalMs = integer(data.minIntervalMs,3600000,30*86400000);
+    maxIntervalMs = integer(data.maxIntervalMs,minIntervalMs,30*86400000);
+  } else if (scheduleType === "fixed") {
+    intervalMs = integer(data.intervalMs,row.type === "COOKIE_REFRESH" ? 3600000 : 5000,row.type === "COOKIE_REFRESH" ? 30*86400000 : 86400000);
+  } else throw new TaskAdminError("任务周期类型无效");
+  if (!await store.updateSchedule(id, Number(data.revision), {name,scheduleType,intervalMs,minIntervalMs,maxIntervalMs})) throw new TaskAdminError("仅可编辑未执行中的等待或暂停任务，请刷新",409);
+  const updated = await store.read(id);
+  if (!updated) throw new TaskAdminError("任务已删除",409);
+  return publicTask(updated);
+}
+export async function deleteScheduledTask(id: string, input: unknown) {
+  const data = obj(input);
+  if (!Number.isSafeInteger(data.revision)) throw new TaskAdminError("任务版本无效");
+  const store = new ScheduledTaskStore(getAppDb()), row = await store.read(id);
+  if (!row) throw new TaskAdminError("任务不存在",404);
+  if (row.type === "CREDENTIAL_VIP_CHECK" || id === "credential-contribution-check") throw new TaskAdminError("系统巡检任务不可删除，请前往号池配置关闭");
+  if (!await store.delete(id,Number(data.revision))) throw new TaskAdminError("任务正在执行或状态已变化，请暂停或停止后刷新重试",409);
+  return {deleted:true,id};
+}

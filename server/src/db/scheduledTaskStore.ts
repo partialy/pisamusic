@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient } from "./core/types";
 import { publicTaskRunDetail } from "../services/musicCredentials/refreshHistory";
-import { nextDelay, type TaskRow, type TaskSpec, type TaskResult } from "../services/scheduledTasks/types";
+import { nextDelay, type TaskRow, type TaskSpec, type TaskResult, type TaskStatus, type TaskType, type ScheduleType } from "../services/scheduledTasks/types";
 
 export const TASK_LEASE_MS = 30_000;
 export class ScheduledTaskStore {
@@ -20,10 +20,33 @@ export class ScheduledTaskStore {
   readResource(key: string): Promise<TaskRow | null> {
     return this.db.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE resource_key=?", [key]);
   }
-  async page(offset: number, limit: number) {
-    const rows = await this.db.query<TaskRow>("SELECT * FROM scheduled_tasks ORDER BY created_at DESC,id LIMIT ? OFFSET ?", [limit, offset]);
-    const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_tasks");
+  async page(offset: number, limit: number, filters: { status?: TaskStatus; type?: TaskType } = {}) {
+    const clauses: string[] = [], params: string[] = [];
+    if (filters.status) { clauses.push("status=?"); params.push(filters.status); }
+    if (filters.type) { clauses.push("type=?"); params.push(filters.type); }
+    const where = clauses.length ? " WHERE " + clauses.join(" AND ") : "";
+    const rows = await this.db.query<TaskRow>("SELECT * FROM scheduled_tasks" + where + " ORDER BY created_at DESC,id LIMIT ? OFFSET ?", [...params, limit, offset]);
+    const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_tasks" + where, params);
     return { rows, total: Number(total?.total ?? 0) };
+  }
+  async updateSchedule(id: string, revision: number, input: { name: string; scheduleType: ScheduleType; intervalMs: number | null; minIntervalMs: number | null; maxIntervalMs: number | null }) {
+    const now = Date.now();
+    const delay = input.scheduleType === "random" ? input.minIntervalMs! + Math.floor(Math.random() * (input.maxIntervalMs! - input.minIntervalMs! + 1)) : input.intervalMs!;
+    const result = await this.db.execute(
+      "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,next_run_at=CASE WHEN status='waiting' AND enabled=1 THEN ? ELSE NULL END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type IN ('COOKIE_REFRESH','LINK_HEALTH_CHECK') AND schedule_type<>'once' AND status IN ('waiting','paused') AND lease_owner IS NULL",
+      [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,now+delay,now,id,revision]);
+    return result.affectedRows === 1;
+  }
+  async delete(id: string, revision: number) {
+    return this.db.transaction(async tx => {
+      const result = await tx.execute(
+        "DELETE FROM scheduled_tasks WHERE id=? AND revision=? AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL AND type<>'CREDENTIAL_VIP_CHECK' AND id<>'credential-contribution-check'",
+        [id,revision]);
+      if (result.affectedRows !== 1) return false;
+      await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [id]);
+      await tx.execute("DELETE FROM link_probe_sessions WHERE task_id=?", [id]);
+      return true;
+    });
   }
   async runs(id: string, offset: number, limit: number) {
     const rows = await this.db.query<{ detail_json: string | null } & Record<string, unknown>>("SELECT id,task_id,started_at,finished_at,outcome,detail_json FROM scheduled_task_runs WHERE task_id=? ORDER BY started_at DESC,id LIMIT ? OFFSET ?", [id, limit, offset]);
