@@ -8,7 +8,11 @@ import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composable
 import { getDynamicCover, getPlayableUrlByMusicApi, resolvePlayableTrackByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
+import {onLibraryIdentityChanged} from "@/utils/libraryIdentity";
 import { useLibraryStore } from "./library";
+import { useSettingStore } from "./settingStore";
+import { NoSourceSkipGuard } from "@/utils/noSourceSkipGuard";
+import {reorderQueueItems} from "@/utils/queueReorder";
 import { useUserStore } from "./user";
 import { useSleepTimerStore } from "./sleepTimer";
 import { useLowPowerStore } from "./lowPower";
@@ -90,6 +94,10 @@ type PlaybackBridge = {
 
 export const useAudioStore = defineStore("audio", () => {
   const libraryStore = useLibraryStore();
+  const settingStore = useSettingStore();
+  const noSourceGuard = new NoSourceSkipGuard();
+  let noSourceSkipRevision = 0;
+  const resetNoSourceGuard = () => { noSourceSkipRevision++; noSourceGuard.reset(); };
   const userStore = useUserStore();
   const lowPowerStore = useLowPowerStore();
   const equalizerStore = useEqualizerStore();
@@ -143,6 +151,7 @@ export const useAudioStore = defineStore("audio", () => {
   let commentRevision = 0;
   let pendingPlaybackIntents = 0;
   const beginPlaybackIntent = () => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     pendingPlaybackIntents++;
     let ended = false;
@@ -249,6 +258,7 @@ export const useAudioStore = defineStore("audio", () => {
         if (commentTakeover) { instance.pause(); return; }
         pendingStart = false;
         failureSkipCount = 0;
+        resetNoSourceGuard();
         handlingPlaybackFailure = false;
         isPlaying.value = true;
         attachAudioAnalyserIfNeeded();
@@ -366,7 +376,8 @@ export const useAudioStore = defineStore("audio", () => {
    * 播放歌曲
    * @param song 要播放的歌曲(可选)
    */
-  const play = async (song?: Song | null): Promise<void> => {
+  const play = async (song?: Song | null, automaticNoSource = false): Promise<void> => {
+    if (!automaticNoSource) resetNoSourceGuard();
     cancelCommentVoice();
     const requestGeneration = ++playRequestGeneration;
     let shouldSignalPlay = false;
@@ -418,7 +429,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (resolvedTrack.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源");
+          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源", song, resolvedTrack.originExhausted);
           return;
         }
         const effectiveKey = resolvedTrack.qualityKey;
@@ -502,6 +513,7 @@ export const useAudioStore = defineStore("audio", () => {
 
   // 暂停播放
   const pause = (): void => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     playRequestGeneration++;
     pendingStart = false;
@@ -562,6 +574,7 @@ export const useAudioStore = defineStore("audio", () => {
    * @param autoPlay default = true
    */
   const switchPlayList = async (list: Song[], autoPlay: Boolean = true) => {
+    resetNoSourceGuard();
     list = (await resolvePlayableSongs(list)).filter(isSongPlayable);
     playlist.value = list;
     interCount.value = 0;
@@ -574,6 +587,10 @@ export const useAudioStore = defineStore("audio", () => {
    * 移除歌曲
    * @param song
    */
+  const reorderQueue = (from: number, to: number): boolean => {
+    if (playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    const list=reorderQueueItems(playlist.value,from,to);if(!list)return false;playlist.value=list;interCount.value=0;resetNoSourceGuard();return true;
+  };
   const removeFromPlaylist = (song: Song): void => {
     const songKey = getSongQueueKey(song);
     const currentIndex = getCurrentIndex();
@@ -623,6 +640,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 销毁播放器实例
    */
   const reset = (): void => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     playRequestGeneration++;
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "stop");
@@ -738,7 +756,7 @@ export const useAudioStore = defineStore("audio", () => {
   const switchCurrentQuality = async (option: MusicQualityOption) => {
     cancelCommentVoice();
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || option.source !== song.source || !runtimeConfig.can(song.source, "quality")) {
+    if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || option.source !== song.source || !runtimeConfig.can(song.source, "quality")) {
       window.$message.warning("当前歌曲不支持切换音质");
       return false;
     }
@@ -837,13 +855,13 @@ export const useAudioStore = defineStore("audio", () => {
   const isCurrentPlaybackQualityAllowed = () => {
     if (isCurrentSongSwitchedActive()) return true;
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
+    if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
     return isQualityKeyAllowed(song.source, currentEffectiveQualityKey.value, currentAccessLevel(), runtimeConfig.bootstrapSnapshot);
   };
 
   const recoverCurrentQuality = async (autoPlay: boolean) => {
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || song.source === "cloud" || policyRecoveryInFlight) return;
+    if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || song.source === "cloud" || policyRecoveryInFlight) return;
     const position = currentTime.value;
     const generation = ++playRequestGeneration;
     policyRecoveryInFlight = true;
@@ -984,7 +1002,7 @@ export const useAudioStore = defineStore("audio", () => {
   const fetchWYCover = async () => {
     if (lowPowerStore.active) return;
     const song = currentSong.value;
-    if (!song || song.source != "wy") return;
+    if (!song || song.source != "wy" || /^pc:(kg|wy):/.test(song.id)) return;
 
     try {
       const res: any = await getDynamicCover(song.id);
@@ -1024,7 +1042,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 将状态保存到localStorage
    */
   const saveState = (): void => {
-    if (restoringState) return;
+    if (restoringState || playlist.value.some(s=>/^pc:(kg|wy):/.test(s.id)) || /^pc:(kg|wy):/.test(currentSong.value?.id||'')) return;
     const state = {
       volume: volume.value,
       repeatMode: repeatMode.value,
@@ -1111,7 +1129,7 @@ export const useAudioStore = defineStore("audio", () => {
     showLimitedWarning("播放地址获取失败，已暂停播放");
   };
 
-  const stopAfterNoAvailableSource = (message = "该歌曲无可用源"): void => {
+  const stopAfterNoAvailableSource = (message = "该歌曲无可用源", failedSong?: Song, originExhausted = false): void => {
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
     failureSkipCount = 0;
     handlingPlaybackFailure = false;
@@ -1120,11 +1138,28 @@ export const useAudioStore = defineStore("audio", () => {
     destroyPlayer();
     electronAPI.isPlaying(false);
     showLimitedWarning(message);
+    if (!originExhausted || !failedSong || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) {
+      resetNoSourceGuard();
+      return;
+    }
+    const queue = playlist.value;
+    const keys = queue.map(getSongQueueKey);
+    const key = getSongQueueKey(failedSong);
+    const index = noSourceGuard.nextIndex(keys,key,interCount.value > 0 && repeatMode.value === "random" ? "all" : repeatMode.value);
+    if (index < 0) { showLimitedWarning("没有其他可用歌曲，已停止自动切歌"); return; }
+    const generation = playRequestGeneration;
+    const skipRevision = noSourceSkipRevision;
+    setTimeout(() => {
+      if (skipRevision !== noSourceSkipRevision || generation !== playRequestGeneration || pendingPlaybackIntents > 0 || queue !== playlist.value || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) return;
+      if (keys.length !== playlist.value.length || keys.some((key,i) => key !== getSongQueueKey(playlist.value[i]))) return;
+      if (interCount.value > 0) interCount.value = Math.max(0,interCount.value-1);
+      void play(queue[index],true);
+    },300);
   };
 
   const tryFallbackContinuation = (): boolean => {
     const song = currentSong.value;
-    if (!song || song.source === "local" || song.source === "cloud") return false;
+    if (!song || /^pc:(kg|wy):/.test(song.id) || song.source === "local" || song.source === "cloud") return false;
     if (!isPlaybackSourceFallbackEnabledFor(song.source) && !isCurrentSongSwitchedActive()) {
       return false;
     }
@@ -1181,7 +1216,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (resolved.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源");
+          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源", song, resolved.originExhausted);
           return;
         }
         if (!resolved.url) {
@@ -1351,7 +1386,7 @@ export const useAudioStore = defineStore("audio", () => {
   const toPersistedSong = (song: Song): Song => normalizeSong(song);
 
   const recordPlayHistory = (song: Song): void => {
-    void libraryStore.addPlayHistory(toPersistedSong(song));
+    if (!/^pc:(kg|wy):/.test(song.id)) void libraryStore.addPlayHistory(toPersistedSong(song));
   };
 
   const loadQualityPreference = async () => {
@@ -1412,6 +1447,7 @@ export const useAudioStore = defineStore("audio", () => {
     destroyPlayer();
     presentGuestPlaybackQuota(failure);
   });
+  onLibraryIdentityChanged(()=>{if(/^pc:(kg|wy):/.test(currentSong.value?.id||'')||playlist.value.some(s=>/^pc:(kg|wy):/.test(s.id)))reset();});
   // 初始化 - 加载保存的状态
   void loadState();
 
@@ -1450,6 +1486,7 @@ export const useAudioStore = defineStore("audio", () => {
     setPlaylist,
     appendUniqueToPlaylist,
     switchPlayList,
+    reorderQueue,
     switchCurrentQuality,
     getPreferredQualityKey,
     getDisplayQualityKey,

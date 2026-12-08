@@ -1,3 +1,4 @@
+import { candidateBudget } from "./budget";
 import type { QualityAccessLevel } from "../../../src/musicQuality/musicQualityPolicy";
 import { entryToMatchCandidate, PlaybackSourceMatchCache } from "./matchCache";
 import { PlaybackSourceMatcher, type RankedMatchDiagnostics } from "./matcher";
@@ -367,7 +368,7 @@ export class PlaybackSourceResolver {
     let enteredFallback = false;
 
     try {
-      for (const targetSource of order) {
+      for (const [orderIndex, targetSource] of order.entries()) {
         const remainingTotal = deadlineMs - this.clockMillis();
         if (remainingTotal <= 0) {
           throw new TimeoutBudgetError("换源总预算超时");
@@ -444,7 +445,12 @@ export class PlaybackSourceResolver {
           metadata: null,
           aliasEnrichedOnce: false,
         };
-        const sourceBudget = Math.min(remainingTotal, PER_SOURCE_TIMEOUT_MS);
+        const sourceBudget = candidateBudget(remainingTotal, PER_SOURCE_TIMEOUT_MS, order.slice(orderIndex + 1).some(source => source === originKey) && this.isOriginalSourceEnabled(song.source), URL_TIMEOUT_MS);
+        if (sourceBudget <= 0) {
+          attempts.push({source:candSource,stage:"total_budget",outcome:"skipped_origin_reserve",durationMs:0});
+          continue;
+        }
+        const sourceDeadline = Math.min(deadlineMs, this.clockMillis() + sourceBudget);
         const resolved = await this.runWithTerminalPropagate(() =>
           withTimeoutBudget(
             this.resolveTargetSource(
@@ -455,7 +461,7 @@ export class PlaybackSourceResolver {
               accessLevel,
               excludedCandidates,
               metadataState,
-              deadlineMs,
+              sourceDeadline,
               attempts,
               collector,
             ),

@@ -97,6 +97,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function normalizeTrackSnapshot(input: TrackSnapshot | Record<string, unknown>): TrackSnapshot {
   const id = toStringValue(input.id);
+  if (/^pc:(kg|wy):/.test(id)) throw new Error('私人云盘歌曲不支持持久化或同步');
   const source = toStringValue(input.source);
   if (!id || !source) {
     throw new Error("歌曲收藏需要 source 和 id");

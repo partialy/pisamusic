@@ -72,6 +72,19 @@ export const CLOUD_CATALOG: MusicQualityOption[] = [
 
 const MS_VALUE_META: Record<string, { label: string; shortLabel: string }> = {
   master: { label: "32 bit 母带", shortLabel: "MASTER" },
+  dts_x: { label: "DTS:X", shortLabel: "DTS:X" },
+  atmos: { label: "臻品音质 2.0", shortLabel: "2.0" },
+  atmos_51: { label: "臻品全景声 5.1", shortLabel: "5.1" },
+  atmos_71: { label: "臻品全景声 7.1", shortLabel: "7.1" },
+  dolby: { label: "杜比全景声", shortLabel: "DOLBY" },
+  nac: { label: "AI Codec", shortLabel: "NAC" },
+  ultra: { label: "OGG 640K", shortLabel: "640K" },
+  ogg_320: { label: "OGG 320K", shortLabel: "320K" },
+  ogg_192: { label: "OGG 192K", shortLabel: "192K" },
+  ogg_96: { label: "OGG 96K", shortLabel: "96K" },
+  aac_192: { label: "AAC 192K", shortLabel: "192K" },
+  aac_96: { label: "AAC 96K", shortLabel: "96K" },
+  aac_48: { label: "AAC 48K", shortLabel: "48K" },
   spatial: { label: "空间音频", shortLabel: "SPATIAL" },
   hires: { label: "Hi-Res 无损", shortLabel: "RES" },
   lossless: { label: "无损音质", shortLabel: "FLAC" },
@@ -169,7 +182,7 @@ export function parseDynamicQualityOption(
 
   const existing = CATALOG_OPTION_MAP.get(key);
   const label = override?.label?.trim() || existing?.label || rawValue;
-  const shortLabel = existing?.shortLabel || rawValue.toUpperCase().slice(0, 6);
+  const shortLabel = existing?.shortLabel || (prefix === "qq" ? MS_VALUE_META[rawValue]?.shortLabel : undefined) || rawValue.toUpperCase().slice(0, 6);
   const rank = typeof override?.rank === "number" ? override.rank : existing?.rank ?? -1;
 
   if (prefix === "kg") {

@@ -58,7 +58,7 @@ export function usePlaybackCommands() {
     }
     if (listenTogether.playSongInRoom(song)) return;
     const playableSongs = (await resolvePlayableSongs(songs)).filter(isSongPlayable);
-    void audio.switchPlayList(playableSongs.length > 0 ? playableSongs : [song], false);
+    await audio.switchPlayList(playableSongs.length > 0 ? playableSongs : [song], false);
     void audio.play(song);
     } finally { finishIntent(); }
   };
@@ -227,6 +227,7 @@ export function usePlaybackCommands() {
     prev,
     seekSeconds,
     clearPlaylist,
+    reorderQueue:(from:number,to:number)=>!listenTogether.enabled&&audio.reorderQueue(from,to),
   };
 }
 

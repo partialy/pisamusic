@@ -26,6 +26,16 @@ class MusicCredentialContributionRepository @Inject constructor(
         response.data ?: error("查询投稿记录失败")
     }
 
+    suspend fun rewards(offset: Int = 0): cn.partialy.pm.network.api.MusicContributionRewardPage = withContext(Dispatchers.IO) {
+        val session = AccountSessionStore.read(context)
+        val generation = AccountSessionStore.libraryGeneration
+        check(session.loggedIn) { "请先登录 Pisa Music" }
+        val response = systemApiService.getMyContributionRewards("Bearer ${session.token}", offset, 20)
+        check(AccountSessionStore.libraryGeneration == generation && AccountSessionStore.read(context).user.id == session.user.id) { "当前账号已变更" }
+        if (!response.success) error(response.msg.ifBlank { "查询奖励记录失败" })
+        response.data ?: error("查询奖励记录失败")
+    }
+
     suspend fun withdraw(id: String, expectedUserId: String) = withContext(Dispatchers.IO) {
         val generation = AccountSessionStore.libraryGeneration
         val session = AccountSessionStore.read(context)

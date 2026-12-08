@@ -587,7 +587,7 @@
 
 - 账号认证受保护接口由 Electron main 的 systemClient 补齐现有 Device Token，缺失时先上报，设备身份失效时单次刷新。验证码发送的限流结果通过 IPC 返回实际下次发送时间，登录/安全弹窗使用该时间倒计时；不向 renderer 暴露 Device Token。契约见 [账号防刷](../server/apidoc/user/authGuard.md)。
 
-- QQ 在线歌词独立请求 Music Service /api/v1/lib/song/lyric/qq；QQLyricParser 统一转为现有 MusicLyricResult（YRC 放 krc，音译和翻译分别放 romalrc/tlyric），复用副歌词设置，明确 404/501 才回退旧接口。下载继续使用 YRC/LRC，旧合并数据不作为副轨显示。
+- QQ 在线歌词优先走原生 /qq/song/{mid}/lyric（qrc=true，再逐行歌词），数字 ID 通过 query_song 精确解析，Main 使用 xml2js 安全提取 LyricContent，拒绝 DTD/ENTITY；QQLyricParser 转为 MusicLyricResult（YRC 放 krc，音译与翻译独立），无有效原生歌词时兼容旧接口。下载继续使用 YRC/LRC，旧合并数据不作为副轨显示。
 
 ## 多音源歌曲分享与一起听（2026-12-01）
 
@@ -597,6 +597,14 @@
 ## 投稿人身份与三方账号投稿（2026-12-06）
 
 - `AccountUser.isContributor` 仅作纯身份展示（不修改 VIP 权限或下载配额），`ProfileView.vue` 展示「投稿人」徽章与身份说明。
-- `cookieService.ts` 在 Electron main 进程完成 KG/WY 预查、UUID 幂等投稿、查询及撤回（Cookie 不进入 renderer）；renderer 通过 `useCookieContribution` 与 `CookieContributionModal.vue` 在「我的 → 账号」（`MineAccountCards.vue`）和「设置 → 三方账号」（`AllAccount.vue`）统一提供投稿、撤回及近期奖励记录查看（不开放 QQ 投稿）。
+- 2026-12-08：萤火计划独立页面 `/credential-contribution`，`electron/credentialContribution/client.ts` / `credentialContributionIpc.ts` 仅使用服务端授权会话及已发放奖励分页；`useCookieContribution` 旧入口只跳转，不再读取个人 Cookie。KG/WY/QQ 按 capabilities 动态开放，扫码/短信会话仅内存，退出停止轮询，敏感接口禁止请求日志。旧投稿记录和撤回兼容原路径。共享 `credential_contribution` 动作支持 desktop。
 
-- QQ 歌曲及歌单搜索由 main 的 `musicServiceClient.ts` / `qqSearchAdapter.ts` 使用 Python `/qq/search/search_by_type`；保留 songmid、song_id、media_mid、song_type、album_mid 白名单元数据。其他音源以及 QQ 歌词、歌单详情仍沿用现有路由。
+- QQ 歌曲及歌单搜索由 main 的 `musicServiceClient.ts` / `qqSearchAdapter.ts` 使用 Python `/qq/search/search_by_type`；保留 songmid、song_id、media_mid、song_type、album_mid 白名单元数据。QQ 歌单详情使用原生 /qq/songlist/{id}/detail 固定 100 首分页，重复页、总数变化及不完整数据拒绝转存；推荐走 /qq/recommend/get_recommend_songlist。17 档音质只按 Admin 配置生效，不默认全部开启。
+
+- 2026-12-08：优先换源模式为未尝试原源保留取链预算；明确无源且原源已穷尽时按默认开启的无源自动下一曲设置执行，同轮歌曲键去重，用户操作、一起听、本地模式及账号/配额异常阻止自动跳过。媒体缓存只持久化具有可信完整长度的响应，按分片实长验证，拒绝不同总长混用。
+
+- 2026-12-08：通用诊断日志使用独立 client-diagnostics.db，main 固定事件白名单采集、按账号隔离、访客仅本地；策略随 bootstrap 下发并每 15 分钟更新，自动上报受周期、网络、电源及日预算限制。桌面无法可靠识别 Wi-Fi 与剩余电量，wifi_only 或电池供电且要求非低电量时保守不自动上报。设置可查看/导出/清空/手动上报；反馈显式勾选后上报最多 30 条，批次 ID 随设备信息关联，不替代原故障上报。
+
+- 2026-12-08：我的音乐新增 KG/WY 个人云盘分页、容量及账号绑定的专用取链。云盘曲目使用临时 pc: 标识，只在内存保存，禁止公共缓存、收藏同步、下载和一起听。旧 WY 云盘本地快照不再读取，不删除历史数据。
+- 2026-12-08：个人云盘上传和本地批量词图匹配跟随 PM 发布前收口策略，开发环境可测试，正式包默认关闭；上传单任务顺序处理、单文件限 100 MiB，词图单批最多 100 首，QQ/KW 精确标题、歌手、时长和专辑消歧，匹配资源按本机文件指纹另存，不改写音频或已有词图。真实账号上传及匹配待联调。
+- 2026-12-08：历史队列按当前账号与设备隔离保留最近 30 个队列（单队列最多 2000 条），排除私人云盘。普通队列拖拽经过统一播放命令层，不重建播放器；一起听中禁止重排和恢复历史。专项测试 test:music-library 覆盖云盘解析、匹配策略、队列重排与私人曲目房间隔离。

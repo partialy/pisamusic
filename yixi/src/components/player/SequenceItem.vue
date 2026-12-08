@@ -12,7 +12,7 @@
         </div>
         <div class="duration">
             <span class="duration-text">{{ formatDuration(item.duration) }}</span>
-            <n-button text circle class="collect-btn" @click="collector.collectSong(props.item)"
+            <n-button v-if="!item.id.startsWith('pc:')" text circle class="collect-btn" @click="collector.collectSong(props.item)"
                 :aria-pressed="collector.containsSong(item)" :title="collector.containsSong(item) ? '取消收藏' : '收藏'">
                 <n-icon size="22" :color="collector.containsSong(item) ? '#ff5d6c' : undefined" :component="CollectIcon"></n-icon>
             </n-button>

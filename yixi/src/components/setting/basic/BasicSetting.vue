@@ -217,6 +217,15 @@
       </div>
     </SettingSection>
 
+    <SettingSection title="播放设置" description="管理播放失败后的自动处理。">
+      <div class="setting-item">
+        <div class="setting-info">
+          <div class="setting-title">无源自动下一曲</div>
+          <div class="setting-desc">全部可用音源取链失败时，自动尝试下一首；一起听和账号配额异常不跳过。</div>
+        </div>
+        <n-switch :value="settingStore.basic.autoSkipNoSource" @update:value="settingStore.updateAutoSkipNoSource" />
+      </div>
+    </SettingSection>
     <SettingSection title="窗口与退出" description="设置点击关闭按钮时的默认行为。">
       <div class="setting-item">
         <div class="setting-info">

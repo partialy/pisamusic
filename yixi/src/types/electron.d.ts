@@ -900,7 +900,7 @@ type ElectronIpcApi = {
   markAnnouncementRead: (id: string) => Promise<AnnouncementReadResult>;
   getAboutInfo: () => Promise<AboutInfo>;
   getAppShare: () => Promise<AppShareResult>;
-  submitFeedback: (payload: FeedbackPayload) => Promise<{ id: string; createdAt: string }>;
+  submitFeedback: (payload: FeedbackPayload & {includeDiagnosticLogs?:boolean}) => Promise<{ id: string; createdAt: string;diagnosticStatus?:"not_requested"|"uploaded"|"empty"|"failed" }>;
   listFeedback: (payload?: { offset?: number; limit?: number }) => Promise<ClientFeedbackListResult>;
   getFeedbackDetail: (id: string) => Promise<ClientFeedbackItem>;
   getFeedbackFormConfig: () => Promise<FeedbackFormConfig>;
@@ -979,7 +979,7 @@ type ElectronIpcApi = {
         isSwitched?: boolean;
         fromCache?: boolean;
       }
-    | { noAvailableSource: true; message: string }
+    | { noAvailableSource: true; originExhausted?: boolean; message: string }
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
   >;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
@@ -993,7 +993,13 @@ type ElectronIpcApi = {
   kgStartQrLogin: () => Promise<KgQrLoginSnapshot>;
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
-  contributeCookieAccount: (source: CookieSource) => Promise<{decision?:string;credentialId?:string;submissionId?:string;message:string}>;
+  contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;
+  contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionSendSms: (id: string, phone: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionVerifySms: (id: string, code: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionCancel: (id: string) => Promise<import("./credentialContribution").ContributionSession | { canceled: boolean }>;
+  contributionRewards: (offset: number) => Promise<import("./credentialContribution").RewardPage>;
   listMyCookieContributions: (offset:number) => Promise<{userId:string;list:{id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number}[];submissions:{submissionId:string;source:string;decision:string;reason?:string}[];rewards:{credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string}[];hasMore:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number}}>;
   withdrawCookieContribution: (id:string,userId:string) => Promise<{withdrawn:boolean}>;
   getCookieAccountProfile: (payload: { source: CookieSource }) => Promise<CookieAccountProfile>;
@@ -1069,6 +1075,11 @@ type ElectronIpcApi = {
   deleteSearchHistory: (id: number) => Promise<boolean>;
   addPlayHistory: (track: any) => Promise<PlayHistoryItem | null>;
   listPlayHistory: (limit?: number) => Promise<PlayHistoryItem[]>;
+  listPersonalCloud:(source:import('./personalCloud').PersonalCloudSource,page:number)=>Promise<import('./personalCloud').PersonalCloudPage>;
+  personalCloudUploadEnabled:()=>Promise<boolean>;
+  uploadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadResult>;
+  listQueueHistory:()=>Promise<(QueueSnapshot & {id:string})[]>;
+  clearQueueHistory:()=>Promise<boolean>;
   getQueueSnapshot: () => Promise<QueueSnapshot>;
   saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) => Promise<QueueSnapshot>;
   listFavoriteSongs: () => Promise<FavoriteSongItem[]>;
@@ -1119,6 +1130,8 @@ type ElectronIpcApi = {
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
+  localMediaMatchEnabled:()=>Promise<boolean>;
+  batchMatchLocalMedia:(ids:string[])=>Promise<{matched:number;skipped:number;failed:number;cancelled:boolean}>;
   getLocalSongCover: (filePath: string) => Promise<string>;
   removeLocalSongFromList: (payload: {
     filePath?: string;
@@ -1156,6 +1169,11 @@ type ElectronIpcApi = {
   getNetworkErrorDetail: (id: number) => Promise<NetworkErrorRecordDetail | null>;
   exportNetworkErrors: (limit: 10 | 100) => Promise<NetworkErrorExportResult>;
   getFaultReportStats: () => Promise<DesktopFaultReportStats>;
+  getClientLogStats: () => Promise<import("./clientLogs").ClientLogStats>;
+  listClientLogs: (query?:import("./clientLogs").ClientLogQuery) => Promise<import("./clientLogs").ClientLogPage>;
+  uploadClientLogs: () => Promise<import("./clientLogs").ClientLogUploadResult>;
+  clearClientLogs: () => Promise<import("./clientLogs").ClientLogStats>;
+  exportClientLogs: () => Promise<boolean>;
   submitPendingFaultReport: () => Promise<DesktopFaultReportSubmitResult>;
 
   getCloudMusicSummary: () => Promise<import("./cloudMusic").CloudMusicSummary>;

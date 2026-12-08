@@ -11,6 +11,9 @@ import { closeAppDatabase } from "./database";
 import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
 import { setupLogIpc } from "./ipc/logIpc";
+import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
+import { startClientLogs,stopClientLogs } from "./clientLogs/service";
+import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
@@ -35,6 +38,7 @@ import { setupDialogIpc } from "./ipc/dialogIpc";
 import { setupDebugIpc } from "./ipc/debugIpc";
 import { setupLocalLibraryIpc } from "./ipc/localLibraryIpc";
 import { setupCookieIpc } from "./ipc/cookieIpc";
+import { setupCredentialContributionIpc } from "./ipc/credentialContributionIpc";
 import { setupDownloadIpc } from "./ipc/downloadIpc";
 import { setupShortcutIpc } from "./ipc/shortcutIpc";
 import { setupShareIpc } from "./ipc/shareIpc";
@@ -240,6 +244,8 @@ function setupAppIpc() {
   setupDiscoverIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
   setupLogIpc();
+  startClientLogs();
+  setupClientLogsIpc();
   setupSystemIpc();
   setupDirectMessageIpc();
   setupMusicApiIpc();
@@ -249,6 +255,7 @@ function setupAppIpc() {
   setupDebugIpc();
   setupLocalLibraryIpc();
   setupCookieIpc();
+  setupCredentialContributionIpc();
   setupDownloadIpc();
   setupShortcutIpc(() => mainWindow);
   setupShareIpc();
@@ -275,6 +282,7 @@ function setupPlayerStateBridge() {
   ipcMain.handle("player:commit-local-file", (_event, song) => commitLocalPlayback(song));
 
   ipcMain.on("player:set-playing", (_event, isPlaying: boolean) => {
+    recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
     playerTray.setPlaying(isPlaying);
     desktopLyric.updatePlaying(isPlaying);
   });
@@ -620,6 +628,7 @@ if (!hasSingleInstanceLock) {
     startupWindow?.destroy();
     desktopLyric?.destroy();
     playerTray?.destroy();
+    stopClientLogs();
     closeAppDatabase();
   });
 
@@ -633,6 +642,7 @@ if (!hasSingleInstanceLock) {
 }
 
 process.on("uncaughtException", (error) => {
+  recordDiagnostic("main_error","failed");
   logger.error("main uncaught exception", {
     message: error.message,
     stack: error.stack,
@@ -640,6 +650,7 @@ process.on("uncaughtException", (error) => {
 });
 
 process.on("unhandledRejection", (reason) => {
+  recordDiagnostic("main_error","failed");
   logger.error("main unhandled rejection", {
     reason,
   });

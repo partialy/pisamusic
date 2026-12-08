@@ -38,6 +38,8 @@ import { onAccountLogout } from "../sync/syncService";
 import { getListeningManager } from "../listening";
 import { getDirectMessageManager } from "../directMessage/directMessageService";
 import type { FeedbackPayload, FeedbackRepliesMarkReadPayload } from "../system/types";
+import { uploadClientLogs } from "../clientLogs/service";
+import { currentAuthAttempt } from "../account/accountIdentity";
 
 let registered = false;
 
@@ -102,8 +104,17 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:get-app-share", () => getAppShare());
 
-  ipcMain.handle("system:submit-feedback", (_event, payload: FeedbackPayload) => {
-    return submitFeedback(payload);
+  ipcMain.handle("system:submit-feedback", async (_event, payload: FeedbackPayload) => {
+    const attempt=currentAuthAttempt();
+    let diagnosticStatus:"not_requested"|"uploaded"|"empty"|"failed"="not_requested";
+    let diagnosticBatchId:string|undefined;
+    if(payload.includeDiagnosticLogs===true){
+      try{const result=await uploadClientLogs("manual",true);diagnosticStatus=result.acceptedCount+result.duplicateCount>0?"uploaded":result.rejectedCount>0?"failed":"empty";if(diagnosticStatus==="uploaded")diagnosticBatchId=result.batchId??undefined;}
+      catch{diagnosticStatus="failed";}
+    }
+    if(attempt!==currentAuthAttempt())throw new Error("账号状态已变化，请重新提交反馈");
+    const result=await submitFeedback({...payload,device:{...payload.device,diagnosticBatchId,diagnosticStatus}});
+    return {...result,diagnosticStatus};
   });
 
   ipcMain.handle(

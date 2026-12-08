@@ -682,3 +682,7 @@
 
 ## 播放器在线主题包 V2
 - ThemeCatalogCodec 支持统一响应和旧裸目录，非法目录不覆盖缓存；查询 catalogProtocol=2，同时校验 App/引擎版本、ZIP 长度、SHA-256 与声明版本。已安装主题不因下架或回滚强制卸载/降级。自定义更多菜单导出 ZIP，使用 SAF 保存、手动指定 ID 和版本，打包引用资源与静态预览，不输出本机路径。
+
+
+## 萤火计划奖励记录（2026-12-08）
+- CredentialContributionHistoryActivity 独立切换已发放奖励视图；MusicCredentialContributionRepository.rewards 调用 /api/music-credentials/rewards/history，offset/limit=20，校验账号世代，不将旧 /mine 的奖励草稿当作已发放记录。

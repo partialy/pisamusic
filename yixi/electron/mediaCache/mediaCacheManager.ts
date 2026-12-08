@@ -12,6 +12,7 @@ import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
 import { isListenTogetherSocketConnected } from "../listenTogether/listenTogetherSocketClient";
 import { resolvePlayableUrl } from "../music/musicService";
+import { isExplicitNoSourceError, NoAvailableSourceError } from "../music/sourceFallback/types";
 import {
   getPlaybackSourceResolver,
   registerPlaybackSourcePhysicalCacheLookup,
@@ -28,7 +29,8 @@ import {
   removeManagedFiles,
   resolveManagedCacheRoot,
 } from "./cacheStorage";
-import { formatByteRange, parseByteRange, parseContentRange } from "./range";
+import { formatByteRange, parseByteRange } from "./range";
+import { assertSegmentIntegrity, cacheableRemoteRange, validRemoteBodyLength, type CacheableRemoteRange } from "./integrity";
 import type {
   ByteRange,
   MediaCacheDescriptor,
@@ -41,12 +43,6 @@ import type {
 type LocalCacheSetting = {
   cacheDirectory?: string;
   cacheLimitGb?: number;
-};
-
-type RemoteRange = {
-  start: number;
-  end: number | null;
-  total: number;
 };
 
 const BYTES_PER_GB = 1024 ** 3;
@@ -196,7 +192,10 @@ export class MediaCacheManager {
     // Auto keys are never persisted: the returned quality identifies the actual request.
     if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track) || !await this.tryServeLocal(cacheKey, null, true)) {
       let effectiveKey = "";
-      originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; });
+      const unavailable = () => new NoAvailableSourceError("该歌曲无可用源", [{source:track.source,candidateId:track.urlParam || track.id,stage:"resolve_url",outcome:"invalid_url",durationMs:0}]);
+      try { originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; }); }
+      catch (error) { if (isExplicitNoSourceError(error)) throw unavailable(); throw error; }
+      if (!originUrl && effectiveKey) throw unavailable();
       if (!originUrl || !effectiveKey) throw new Error("播放地址或实际音质为空");
       if (revision !== identityRevision()) throw new Error("账号状态已变化");
       const requestedKey = track.qualityKey;
@@ -351,7 +350,7 @@ export class MediaCacheManager {
       return false;
     }
     try {
-      await Promise.all(segments.map((segment) => stat(segment.filePath)));
+      await Promise.all(segments.map(assertSegmentIntegrity));
       return true;
     } catch {
       return false;
@@ -372,7 +371,7 @@ export class MediaCacheManager {
     }
 
     try {
-      await Promise.all(segments.map((segment) => stat(segment.filePath)));
+      await Promise.all(segments.map(assertSegmentIntegrity));
       if (descriptor) this.requireAllowed(descriptor);
       this.repository.touchHit(cacheKey);
       const headers = createMediaHeaders(
@@ -429,9 +428,9 @@ export class MediaCacheManager {
     const policy = await this.getPolicy();
     this.requireAllowed(descriptor);
     const guarded = this.guardStream(response.body, descriptor);
-    if (!policy.enabled) return new Response(guarded, { status: response.status, statusText: response.statusText, headers: response.headers });
+    const remoteRange = cacheableRemoteRange(response,requestedRange);
+    if (!policy.enabled || !remoteRange) return new Response(guarded, { status: response.status, statusText: response.statusText, headers: response.headers });
     const [playerBody, cacheBody] = guarded.tee();
-    const remoteRange = resolveRemoteRange(response, requestedRange);
     const epoch = this.cacheEpoch;
     const persistTask = this.persistRemoteBody(
       descriptor,
@@ -503,7 +502,7 @@ export class MediaCacheManager {
   private async persistRemoteBody(
     descriptor: MediaCacheDescriptor,
     body: ReadableStream<Uint8Array>,
-    remoteRange: RemoteRange,
+    remoteRange: CacheableRemoteRange,
     mimeType: string,
     root: string,
     epoch: number,
@@ -516,12 +515,19 @@ export class MediaCacheManager {
         createWriteStream(tempPath, { flags: "wx" }),
       );
       const fileStat = await stat(tempPath);
-      if (!fileStat.size) return;
+      if (!validRemoteBodyLength(remoteRange,fileStat.size)) throw new Error("上游音频长度与响应声明不一致");
       if (epoch !== this.cacheEpoch) return;
       this.requireAllowed(descriptor);
 
       const endByte = remoteRange.start + fileStat.size - 1;
-      const totalBytes = remoteRange.total || (remoteRange.start === 0 ? fileStat.size : 0);
+      const totalBytes = remoteRange.total;
+      const previous = this.repository.getEntry(descriptor.cacheKey);
+      if (previous && previous.totalBytes > 0 && previous.totalBytes !== totalBytes) {
+        // Refuse to mix segments from representations with different lengths.
+        this.cacheEpoch++;
+        await removeManagedFiles(this.repository.deleteEntry(descriptor.cacheKey));
+        return;
+      }
       finalPath = await finalizeSegmentFile(
         tempPath,
         root,
@@ -607,21 +613,6 @@ function parseCacheKey(value: string) {
   }
 }
 
-function resolveRemoteRange(response: Response, requestedRange: ByteRange | null): RemoteRange {
-  const contentRange = parseContentRange(response.headers.get("content-range"));
-  if (contentRange) {
-    return { start: contentRange.start, end: contentRange.end, total: contentRange.total ?? 0 };
-  }
-  const contentLength = Number(response.headers.get("content-length"));
-  const size = Number.isSafeInteger(contentLength) && contentLength > 0 ? contentLength : 0;
-  const start = response.status === 200 ? 0 : requestedRange?.start ?? 0;
-  return {
-    start,
-    end: size ? start + size - 1 : requestedRange?.end ?? null,
-    total: response.status === 200 ? size : 0,
-  };
-}
-
 function createMediaHeaders(
   mimeType: string,
   contentLength: number,
@@ -654,9 +645,12 @@ async function* readSegmentRange(
     if (sliceStart > sliceEnd) continue;
     const fileStart = sliceStart - segment.startByte;
     const fileEnd = sliceEnd - segment.startByte;
+    let actual = 0;
     for await (const chunk of createReadStream(segment.filePath, { start: fileStart, end: fileEnd })) {
+      actual += chunk.length;
       yield chunk;
     }
+    if (actual !== fileEnd - fileStart + 1) throw new Error("缓存分片读取不完整");
     nextByte = sliceEnd + 1;
     if (nextByte > endByte) break;
   }

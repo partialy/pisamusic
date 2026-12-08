@@ -1,4 +1,6 @@
 import { BrowserWindow, ipcMain } from "electron";
+import {listQueueHistory,recordQueueHistory,clearQueueHistory} from "../database/queueHistory";
+import {listPersonalCloud,uploadPersonalCloud,personalCloudUploadEnabled} from "../personalCloud/service";
 import { getAppDatabase } from "../database";
 import type { QueueSnapshot, TrackSnapshot } from "../database/appDatabase";
 import { captureAccountLibrary, isCurrentLibrary } from "../account/accountLibraryContext";
@@ -21,6 +23,11 @@ export function setupPersistenceIpc() {
   registered = true;
   setupAccountLibraryIpc();
   setupPlaylistCoverIpc();
+  ipcMain.handle('library:queue-history:list',()=>listQueueHistory());
+  ipcMain.handle('library:queue-history:clear',()=>clearQueueHistory());
+  ipcMain.handle('personal-cloud:list',(_event,source,page)=>listPersonalCloud(source,page));
+  ipcMain.handle('personal-cloud:upload-enabled',()=>personalCloudUploadEnabled());
+  ipcMain.handle('personal-cloud:upload',(_event,source)=>uploadPersonalCloud(source));
 
   ipcMain.handle("settings:get", (_event, key: string) => {
     assertPublicSetting(key);
@@ -72,7 +79,8 @@ export function setupPersistenceIpc() {
   });
 
   ipcMain.handle("library:queue-snapshot:save", (_event, snapshot: QueueSnapshotInput) => {
-    return getAppDatabase().saveQueueSnapshot(snapshot);
+    if(snapshot.queue.some(s=>/^pc:(kg|wy):/.test(s.id)))return getAppDatabase().getQueueSnapshot();
+    const result=getAppDatabase().saveQueueSnapshot(snapshot);recordQueueHistory(snapshot);return result;
   });
 
   const scoped = (channel: string, write: boolean, work: (context: ReturnType<typeof captureAccountLibrary>, payload: any) => unknown) => {

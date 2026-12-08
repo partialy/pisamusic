@@ -93,6 +93,7 @@ export type ClientRequestCachePolicy = {
 };
 
 export type BootstrapConfig = {
+  loggingPolicy?: unknown;
   clientRequestCache?: ClientRequestCachePolicy;
   playbackQuality?: BootstrapPlaybackQuality;
   playbackSourceFallback?: BootstrapPlaybackSourceFallback;
@@ -166,6 +167,7 @@ export type FeedbackFormConfig = {
 };
 
 export type FeedbackPayload = {
+  includeDiagnosticLogs?: boolean;
   feedback_type: FeedbackType;
   description: string;
   remark?: string;

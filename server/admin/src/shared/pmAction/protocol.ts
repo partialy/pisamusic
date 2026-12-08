@@ -53,7 +53,8 @@ export const schema = {
             "android"
           ],
           "credential_contribution": [
-            "android"
+            "android",
+            "desktop"
           ],
           "library": [
             "desktop"

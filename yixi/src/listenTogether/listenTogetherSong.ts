@@ -24,7 +24,7 @@ function assertProtocolSongSource(source: string): ListenTogetherSongSource {
 
 /** 是否允许进入一起听房间：必须有 id，且为一起听协议支持且未停用的非本地歌曲 */
 export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | null | undefined): boolean {
-  if (!song || !song.id) return false;
+  if (!song || !song.id || /^pc:(kg|wy):/.test(song.id)) return false;
   return (
     song.source !== "local"
     && (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(song.source)
@@ -37,6 +37,7 @@ export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | nu
  * url 固定发空字符串（避免传播短期/账号相关播放地址），不携带 filePath。
  */
 export function toListenTogetherSong(song: Song): ListenTogetherSong {
+  if (/^pc:(kg|wy):/.test(song.id)) throw new Error('私人云盘不支持一起听');
   const source = assertProtocolSongSource(song.source);
   return {
     id: song.id,

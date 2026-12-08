@@ -18,6 +18,9 @@ export type SignedCookieGatewayOptions = {
   cookie?: string;
   store?: UserCookieStore;
   bypassCache?: boolean;
+  privateRequest?: boolean;
+  rawBody?: Buffer;
+  contentType?: string;
 };
 
 export async function requestSignedGatewayWithCookie<T>(
@@ -25,16 +28,17 @@ export async function requestSignedGatewayWithCookie<T>(
   options: SignedCookieGatewayOptions = {}
 ): Promise<CookieRequestResult<T>> {
   const method = options.method ?? "GET";
-  const body = options.body === undefined ? "" : JSON.stringify(options.body);
+  const body = options.rawBody ?? (options.body === undefined ? "" : JSON.stringify(options.body));
   const currentCookie = options.cookie ?? options.store?.getHeader() ?? "";
   const signed = signGatewayUrl(method, rawUrl, body, await getGatewaySignConfigCached());
   const requestHeaders = {
     ...signed.headers,
-    ...(body ? { "content-type": "application/json" } : {}),
+    ...(body ? { "content-type": options.contentType || "application/json" } : {}),
+    ...(options.privateRequest ? {"cache-control":"no-store"} : {}),
     ...(currentCookie ? { Cookie: currentCookie } : {}),
     ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
   };
-  logDebugRequest({
+  if (!options.privateRequest) logDebugRequest({
     scope: "gateway:cookie",
     method,
     url: rawUrl,
@@ -44,13 +48,14 @@ export async function requestSignedGatewayWithCookie<T>(
   const response = await fetch(signed.url, {
     method,
     headers: requestHeaders,
-    body: body || undefined,
+    body: typeof body === 'string' ? body || undefined : new Uint8Array(body),
+    ...(options.privateRequest ? {redirect:'error' as const,signal:AbortSignal.timeout(options.rawBody?180000:30000)} : {}),
   });
   const raw = await response.text();
   const mergedCookie = mergeCookieHeaders(currentCookie, getSetCookieLines(response));
   if (!response.ok) {
     throw Object.assign(
-      new Error(`${response.status} ${response.statusText || "gateway request failed"}${raw ? `: ${raw}` : ""}`),
+      new Error(`${response.status} ${response.statusText || "gateway request failed"}${raw && !options.privateRequest ? `: ${raw}` : ""}`),
       { status: response.status },
     );
   }
