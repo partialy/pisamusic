@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.player.theme.engine
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.RectF
 import cn.partialy.pm.ui.player.theme.model.PlayerThemeMode
 import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
 import cn.partialy.pm.ui.player.theme.render.BackgroundRenderer
@@ -14,6 +15,10 @@ import cn.partialy.pm.ui.player.theme.render.RendererAttachContext
 import cn.partialy.pm.ui.player.theme.render.RendererRegistry
 import cn.partialy.pm.ui.player.theme.render.SeekBarTrackGeometry
 import cn.partialy.pm.ui.player.theme.render.ThemeRenderer
+import cn.partialy.pm.ui.player.theme.render.particle.IceShatterOverlayRenderer
+import cn.partialy.pm.ui.player.theme.render.particle.ParticleFieldRenderer
+import cn.partialy.pm.ui.player.theme.render.particle.SnowButtonTarget
+import cn.partialy.pm.ui.player.theme.themes.water.UnderwaterBackgroundRenderer
 
 /**
  * 单宿主独立渲染会话：
@@ -51,6 +56,8 @@ class ThemeRenderSession(
     private var effectSize: Pair<Int, Int> = 0 to 0
     private var progressSize: Pair<Int, Int> = 0 to 0
     private var foregroundSize: Pair<Int, Int> = 0 to 0
+    private var snowButtonTargetsProvider: (() -> List<SnowButtonTarget>)? = null
+    private var classicCoverBoundsProvider: (() -> RectF?)? = null
     private var released = false
 
     val hasActiveBackgroundCanvas: Boolean
@@ -97,10 +104,45 @@ class ThemeRenderSession(
         progressRenderer = attachSafely("progress", rendererRegistry.createProgress(plan), attachContext, progressSize)
         foregroundRenderer = attachSafely("foreground", rendererRegistry.createForeground(plan), attachContext, foregroundSize)
 
+        wireRendererCollaborators()
+
         motionIntegrator.snapFlow(
             isPlaying = latestState.isPlaying,
             reduceMotion = plan.performance.reduceMotion || latestState.reduceMotion,
         )
+    }
+
+    /**
+     * 绑定雪花落到冰冻按钮与默认方形封面顶部积雪脊的坐标供应器（仅宿主层按需注入）。
+     */
+    fun bindSnowInteractions(
+        buttonTargetsProvider: (() -> List<SnowButtonTarget>)?,
+        coverBoundsProvider: (() -> RectF?)?,
+    ) {
+        snowButtonTargetsProvider = buttonTargetsProvider
+        classicCoverBoundsProvider = coverBoundsProvider
+        wireRendererCollaborators()
+    }
+
+    /**
+     * 落雪命中冻结按钮时在前景层发射 2 颗微闪冰粒。
+     */
+    fun spawnSnowSpark(x: Float, y: Float) {
+        if (released) return
+        val fg = foregroundRenderer as? IceShatterOverlayRenderer ?: return
+        guardSlot("foreground", fg) { it.spawnShatter(x, y, count = 2, spreadRadius = 3f * density) }
+    }
+
+    private fun wireRendererCollaborators() {
+        val effect = effectRenderer as? ParticleFieldRenderer
+        val underwater = backgroundRenderer as? UnderwaterBackgroundRenderer
+        effect?.ripplePhysicsProvider = if (underwater != null) {
+            { underwater.ripplePhysics }
+        } else {
+            null
+        }
+        effect?.snowButtonTargetsProvider = snowButtonTargetsProvider
+        (foregroundRenderer as? IceShatterOverlayRenderer)?.classicCoverBoundsProvider = classicCoverBoundsProvider
     }
 
     fun onBackgroundResize(width: Int, height: Int) {
@@ -228,6 +270,8 @@ class ThemeRenderSession(
     fun release() {
         if (released) return
         released = true
+        snowButtonTargetsProvider = null
+        classicCoverBoundsProvider = null
         releaseRenderersOnly()
         resourceCache.clear()
         currentPlan = null

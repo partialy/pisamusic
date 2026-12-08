@@ -4,6 +4,12 @@ import cn.partialy.pm.ui.player.theme.model.ButtonShellStyle
 import cn.partialy.pm.ui.player.theme.model.ParticlePresetId
 import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
 import cn.partialy.pm.ui.player.theme.model.ThemeIds
+import cn.partialy.pm.ui.player.theme.render.particle.IceShatterOverlayRenderer
+import cn.partialy.pm.ui.player.theme.render.particle.ParticleFieldRenderer
+import cn.partialy.pm.ui.player.theme.render.progress.ParticleTrailProgressRenderer
+import cn.partialy.pm.ui.player.theme.themes.planet.CosmicBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.water.UnderwaterBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.winter.WinterBackgroundRenderer
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -74,8 +80,33 @@ class RendererRegistry {
         const val KEY_ICE_SHATTER = "ice-shatter"
 
         /**
-         * 进程级默认注册表（阶段 D 将在此挂载内置背景、粒子、进度条与前景渲染器）。
+         * 构建挂载全部 V1 内置受信任渲染器的注册表实例。
          */
-        val default: RendererRegistry = RendererRegistry()
+        fun createDefault(): RendererRegistry = RendererRegistry().apply {
+            // 背景渲染器
+            registerBackground(ThemeIds.BG_GRADIENT) { GradientBackgroundRenderer(it.background.colors) }
+            registerBackground(ThemeIds.BG_IMAGE) { ImageBackgroundRenderer() }
+            registerBackground(ThemeIds.BG_CUSTOM_PHOTO) { ImageBackgroundRenderer() }
+            registerBackground(ThemeIds.BG_UNDERWATER) { UnderwaterBackgroundRenderer() }
+            registerBackground(ThemeIds.BG_COSMIC) { CosmicBackgroundRenderer() }
+            registerBackground(ThemeIds.BG_WINTER) { WinterBackgroundRenderer() }
+
+            // 通用粒子渲染器（气泡 / 雪花 / 落叶 / 细雨 / 星尘）
+            registerEffect(KEY_PARTICLE_FIELD) { ParticleFieldRenderer(it.particles.presetId) }
+
+            // 风格化进度条渲染器（气泡水 / 星球 / 冬日）
+            registerProgress(ThemeIds.PROGRESS_WATER) { ParticleTrailProgressRenderer(ThemeIds.PROGRESS_WATER) }
+            registerProgress(ThemeIds.PROGRESS_PLANET) { ParticleTrailProgressRenderer(ThemeIds.PROGRESS_PLANET) }
+            registerProgress(ThemeIds.PROGRESS_WINTER) { ParticleTrailProgressRenderer(ThemeIds.PROGRESS_WINTER) }
+            registerProgress(ThemeIds.PROGRESS_STYLIZED) { ParticleTrailProgressRenderer(it.progress.rendererId) }
+
+            // 前景轻特效渲染器（碎冰粒子 + 默认方封积雪脊）
+            registerForeground(KEY_ICE_SHATTER) { IceShatterOverlayRenderer() }
+        }
+
+        /**
+         * 进程级默认注册表（内置全部 V1 受信任背景、粒子、进度条与前景渲染器）。
+         */
+        val default: RendererRegistry = createDefault()
     }
 }

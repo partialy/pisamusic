@@ -173,6 +173,14 @@ class PlayerActivity : BaseDownloadActivity() {
                     pages.applyThemePlan(plan)
                     controlsController.applyThemePlan(plan)
                 },
+                frozenButtonsProvider = { controlsController.frozenButtons() },
+                classicCoverViewProvider = {
+                    if (pages.currentPage == 0 && pages.cover.coverStage.visibility == View.VISIBLE) {
+                        pages.cover.coverImage.takeIf { it.isShown }
+                    } else {
+                        null
+                    }
+                },
             ).apply {
                 controlsController.setProgressVisualObserver(this)
                 setup()

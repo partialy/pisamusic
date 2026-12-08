@@ -2,6 +2,7 @@ package cn.partialy.pm.ui.player.theme.engine
 
 import android.animation.ValueAnimator
 import android.graphics.Color
+import android.graphics.RectF
 import android.os.Build
 import android.view.MotionEvent
 import android.view.View
@@ -20,6 +21,8 @@ import cn.partialy.pm.ui.player.theme.model.PlayerThemeProfile
 import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
 import cn.partialy.pm.ui.player.theme.model.ThemeIds
 import cn.partialy.pm.ui.player.theme.render.RendererRegistry
+import cn.partialy.pm.ui.player.theme.render.particle.SnowButtonTarget
+import cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
 import cn.partialy.pm.utils.SettingsPrefs
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -41,6 +44,8 @@ internal class PlayerThemeController(
     private val readProgressVisualState: () -> ProgressVisualState,
     private val setProgressExternalDriving: (Boolean) -> Unit,
     private val onPlanApplied: ((ResolvedThemePlan) -> Unit)? = null,
+    private val frozenButtonsProvider: () -> List<ThemePlayerButton> = { emptyList() },
+    private val classicCoverViewProvider: () -> View? = { null },
     private val rendererRegistry: RendererRegistry = RendererRegistry.default,
 ) : ProgressVisualObserver {
 
@@ -84,9 +89,16 @@ internal class PlayerThemeController(
 
     private val progressBarLocation = IntArray(2)
     private val overlayLocation = IntArray(2)
+    private val effectRootLocation = IntArray(2)
+    private val targetViewLocation = IntArray(2)
+    private val coverRectScratch = RectF()
 
     fun setup() {
         if (released) return
+        session.bindSnowInteractions(
+            buttonTargetsProvider = ::collectFrozenButtonTargets,
+            coverBoundsProvider = ::resolveClassicCoverBounds,
+        )
         classicBackgroundAdapter.setFlowConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(activity))
         applyProfile(ThemeConfigRepository.read(activity))
 
@@ -98,6 +110,50 @@ internal class PlayerThemeController(
                 }
             }
         }
+    }
+
+    private fun collectFrozenButtonTargets(): List<SnowButtonTarget> {
+        val frozen = frozenButtonsProvider()
+        if (frozen.isEmpty()) return emptyList()
+        val host = binding.themeEffectView
+        if (!host.isAttachedToWindow || host.width <= 0 || host.height <= 0) return emptyList()
+        host.getLocationInWindow(effectRootLocation)
+        val targets = ArrayList<SnowButtonTarget>(frozen.size)
+        for (btn in frozen) {
+            if (!btn.isAttachedToWindow || !btn.isShown || btn.width <= 0 || btn.height <= 0) continue
+            btn.getLocationInWindow(targetViewLocation)
+            val cx = (targetViewLocation[0] - effectRootLocation[0]) + btn.width * 0.5f
+            val cy = (targetViewLocation[1] - effectRootLocation[1]) + btn.height * 0.5f
+            val r = btn.visualShellRadiusPx()
+            if (r > 4f) {
+                targets += SnowButtonTarget(
+                    centerX = cx,
+                    centerY = cy,
+                    radius = r,
+                    onSnowHit = { hitX, hitY, delta ->
+                        btn.accumulateSnow(delta)
+                        session.spawnSnowSpark(hitX, hitY)
+                    },
+                )
+            }
+        }
+        return targets
+    }
+
+    private fun resolveClassicCoverBounds(): RectF? {
+        val coverView = classicCoverViewProvider() ?: return null
+        val fgView = binding.themeForegroundEffectView
+        if (!coverView.isAttachedToWindow || !fgView.isAttachedToWindow ||
+            coverView.width <= 0 || coverView.height <= 0
+        ) {
+            return null
+        }
+        fgView.getLocationInWindow(effectRootLocation)
+        coverView.getLocationInWindow(targetViewLocation)
+        val left = (targetViewLocation[0] - effectRootLocation[0]).toFloat()
+        val top = (targetViewLocation[1] - effectRootLocation[1]).toFloat()
+        coverRectScratch.set(left, top, left + coverView.width, top + coverView.height)
+        return coverRectScratch
     }
 
     fun currentPlan(): ResolvedThemePlan = currentPlan
