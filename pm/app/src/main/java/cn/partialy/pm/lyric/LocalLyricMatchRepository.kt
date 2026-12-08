@@ -28,7 +28,10 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
     private val _versions = MutableStateFlow<Map<String, Long>>(emptyMap())
     val versions = _versions.asStateFlow()
     fun version(song: SongInfo?): Long = song?.takeIf { it.type == SongType.LOCAL }?.let { _versions.value[key(it)] } ?: 0L
-    suspend fun get(song: SongInfo): LocalLyricMatchRecord? = withContext(Dispatchers.IO) { db.getLocalLyricMatch(song) }
+    suspend fun get(song: SongInfo): LocalLyricMatchRecord? = withContext(Dispatchers.IO) {
+        db.getLocalLyricMatch(song)?.takeIf { db.isCurrentLocalLyricMatch(song,it) }
+    }
+    internal suspend fun getStored(song: SongInfo): LocalLyricMatchRecord? = withContext(Dispatchers.IO) { db.getLocalLyricMatch(song) }
     suspend fun matchedKeys(keys: List<String>? = null): Set<String> = withContext(Dispatchers.IO) {
         if (keys == null) db.getAllLocalLyricMatchKeys()
         else keys.chunked(400).flatMapTo(hashSetOf()) { db.getAllLocalLyricMatchKeys(it) }

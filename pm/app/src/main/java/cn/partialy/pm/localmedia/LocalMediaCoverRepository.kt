@@ -13,6 +13,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.hilt.android.EntryPointAccessors
+import android.util.LruCache
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -23,6 +30,30 @@ class LocalMediaCoverRepository @Inject constructor(
 ) {
     private val _versions = MutableStateFlow<Map<String, Long>>(emptyMap())
     val versions = _versions.asStateFlow()
+    private data class CacheKey(val reference: String, val signature: String, val version: Long)
+    private val cache = object : LruCache<CacheKey, ByteArray>(6 * 1024 * 1024) {
+        override fun sizeOf(key: CacheKey, value: ByteArray) = value.size.coerceAtLeast(32)
+    }
+    private val io = Dispatchers.IO.limitedParallelism(2)
+    fun version(reference: String): Long = versions.value[reference] ?: 0L
+    private val readEpoch = MutableStateFlow(0L)
+    fun observeVersion(reference: String) = combine(versions,readEpoch) { versions,epoch ->
+        (versions[reference] ?: 0L) to epoch
+    }.distinctUntilChanged()
+    suspend fun readReference(reference: String): ByteArray? = read(SongInfo(reference,SongType.LOCAL,"","",""))
+    internal fun clearReadCache() { cache.evictAll(); readEpoch.update { it + 1 } }
+    /** MediaSession artworkData must remain bounded for Binder transactions. */
+    suspend fun notificationArt(song: SongInfo): ByteArray? = withContext(io) {
+        val bytes = readCachedBlocking(song) ?: return@withContext null
+        if (bytes.size <= 200 * 1024) bytes else store.encode(bytes)
+    }
+
+    @EntryPoint @InstallIn(SingletonComponent::class)
+    interface Dependencies { fun localMediaCoverRepository(): LocalMediaCoverRepository }
+    companion object {
+        fun from(context: Context): LocalMediaCoverRepository =
+            EntryPointAccessors.fromApplication(context.applicationContext, Dependencies::class.java).localMediaCoverRepository()
+    }
 
     /** 持久图必须与当前实际文件身份一致，不让旧映射串到替换后的音频。 */
     internal fun matched(target: SongInfo): LocalMediaIndexDbStore.CoverIndex? {
@@ -40,7 +71,21 @@ class LocalMediaCoverRepository @Inject constructor(
         index == null || store.read(index.value) == null || refreshAuto
     }
 
-    suspend fun read(target: SongInfo): ByteArray? = withContext(Dispatchers.IO) { readBlocking(target) }
+    suspend fun read(target: SongInfo): ByteArray? = withContext(io) { readCachedBlocking(target) }
+
+    internal fun readCachedBlocking(target: SongInfo): ByteArray? {
+        if (target.type != SongType.LOCAL) return null
+        val signature = LocalFileSignature.reference(context,target.id)
+        val version = version(target.id)
+        val key = signature?.let { CacheKey(target.id,it,version) }
+        key?.let { cache.get(it) }?.let { return it.takeIf(ByteArray::isNotEmpty) }
+        val bytes = readBlocking(target)
+        if (signature != LocalFileSignature.reference(context,target.id)) return null
+        if (key != null && version == version(target.id)) {
+            cache.put(key,bytes ?: ByteArray(0))
+        }
+        return bytes
+    }
 
     /** 统一读取顺序：手动图、内嵌图、自动图。仅 IO 调用。 */
     internal fun readBlocking(target: SongInfo): ByteArray? {
@@ -61,7 +106,10 @@ class LocalMediaCoverRepository @Inject constructor(
         val saved = db.upsertLocalCoverMatch(target, source, path, method, signature, canCommit = {
             canCommit() && LocalFileSignature.reference(context, target.id) == signature
         }, onSaved = onSaved)
-        if (saved) _versions.update { it + (target.id to ((it[target.id] ?: 0) + 1)) }
+        if (saved) {
+            cache.snapshot().keys.filter { it.reference == target.id }.forEach(cache::remove)
+            _versions.update { it + (target.id to ((it[target.id] ?: 0) + 1)) }
+        }
         return saved
     }
 }

@@ -73,6 +73,7 @@ data class LocalLibraryTrack(
 @Singleton
 class LocalSongStore @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     private val helper = LocalMusicDbOpenHelper.shared(context)
     private val folders = LocalFolderStore(context)
@@ -890,7 +891,7 @@ class LocalSongStore @Inject constructor(
 
     private fun LocalMusicMediaRow.toSongInfo(loadCover: Boolean = true): SongInfo {
         val playId = resolvePlaybackId(contentUri, filePath, recordId)
-        val coverBytes = if (loadCover) readCoverBytes(this) else null
+        val coverBytes = if (loadCover) localMediaCovers.readCachedBlocking(SongInfo(playId,SongType.LOCAL,title,artist,"")) else null
         return SongInfo(
             id = playId,
             type = SongType.LOCAL,
@@ -902,16 +903,6 @@ class LocalSongStore @Inject constructor(
             duration = duration?.div(1000)?.toInt(),
             durationMs = duration,
         )
-    }
-
-    private fun readCoverBytes(row: LocalMusicMediaRow): ByteArray? {
-        if (row.contentUri.isNotBlank()) {
-            AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, Uri.parse(row.contentUri))?.let { return it }
-        }
-        if (row.filePath.isNotBlank()) {
-            AudioEmbeddedArtReader.readEmbeddedCoverBytes(context, File(row.filePath))?.let { return it }
-        }
-        return null
     }
 
     private fun Cursor.toLocalRow(): LocalMusicMediaRow {

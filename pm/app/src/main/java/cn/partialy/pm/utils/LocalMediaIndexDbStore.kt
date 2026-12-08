@@ -12,6 +12,7 @@ import cn.partialy.pm.localmedia.LocalMediaMatchSchema
 import cn.partialy.pm.localmedia.LocalMediaMatchMethod
 
 class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
+    private val appContext = context.applicationContext
     private val helper = Helper(context.applicationContext, databaseName)
     internal val matchDatabase: SQLiteDatabase get() = helper.writableDatabase
     internal fun close() = helper.close()
@@ -238,11 +239,15 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
         helper.writableDatabase.delete("local_lyric_match", "song_key = ?", arrayOf(song.mediaKey()))
     }
 
+    internal fun isCurrentLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord): Boolean =
+        record.fileSignature?.let { it == cn.partialy.pm.localmedia.LocalFileSignature.reference(appContext,song.id) }
+            ?: (record.method == LocalMediaMatchMethod.MANUAL)
+
     fun getAllLocalLyricMatchKeys(keys: List<String>? = null): Set<String> {
         if (keys != null && keys.isEmpty()) return emptySet()
         return helper.readableDatabase.query(
             "local_lyric_match",
-            arrayOf("song_key"),
+            arrayOf("song_key", "file_signature"),
             keys?.joinToString(",", "song_key IN (", ")") { "?" },
             keys?.toTypedArray(),
             null,
@@ -252,7 +257,10 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
             buildSet {
                 while (cursor.moveToNext()) {
                     val key = cursor.getString(0).orEmpty()
-                    if (key.isNotBlank()) add(key)
+                    val signature = cursor.getString(1)
+                    if (key.isNotBlank() && (signature == null ||
+                        (key.startsWith("LOCAL:") && signature ==
+                            cn.partialy.pm.localmedia.LocalFileSignature.reference(appContext,key.removePrefix("LOCAL:"))))) add(key)
                 }
             }
         }

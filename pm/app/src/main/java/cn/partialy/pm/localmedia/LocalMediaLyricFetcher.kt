@@ -23,7 +23,7 @@ class LocalMediaLyricFetcher @Inject constructor(
         refreshAuto: Boolean): LocalMediaLyricNeed {
         require(target.type == SongType.LOCAL)
         if (!enabled) return LocalMediaLyricNeed.NONE
-        val record = matches.get(target)
+        val record = matches.getStored(target)
         val current = lyrics.loadLyrics(target)
         return LocalMediaResourcePolicy.lyricNeed(current,
             manual = record?.method == LocalMediaMatchMethod.MANUAL,

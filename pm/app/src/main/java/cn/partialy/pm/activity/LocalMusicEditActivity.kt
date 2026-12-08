@@ -12,6 +12,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
@@ -151,6 +152,15 @@ class LocalMusicEditActivity : BaseActivity() {
 
         renderListAndActions()
         loadRows()
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                manualLyricMatches.versions.collect {
+                    val keys = manualLyricMatches.matchedKeys()
+                    matchedLyricKeys = keys
+                    if (hasLoadedRows) renderListAndActions()
+                }
+            }
+        }
     }
 
     override fun onResume() {

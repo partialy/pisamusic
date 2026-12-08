@@ -81,6 +81,7 @@ class MusicController @Inject constructor(
     private val serviceCoordinator: PlaybackServiceCoordinator,
     playbackSourceResolver: PlaybackSourceResolver,
     private val playbackSourceStateStore: PlaybackSourceStateStore,
+    localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository,
 ) {
     private val factory = MediaItemFactory(
         context = context,
@@ -139,6 +140,7 @@ class MusicController @Inject constructor(
             isSongFavorite = { song -> loveManager.isSongInLoveList(song) },
             toggleSongFavorite = { song -> loveManager.toggleLikeStatus(song) },
             playbackSourceStateStore = playbackSourceStateStore,
+            localMediaCovers = localMediaCovers,
         )
         engine.init()
         playlistManager.onQueueChanged = {
