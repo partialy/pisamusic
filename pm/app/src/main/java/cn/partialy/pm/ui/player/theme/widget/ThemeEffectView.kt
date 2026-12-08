@@ -16,6 +16,7 @@ class ThemeEffectView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private var session: ThemeRenderSession? = null
+    var onHostVisibilityChanged: (() -> Unit)? = null
 
     init {
         isClickable = false
@@ -29,6 +30,21 @@ class ThemeEffectView @JvmOverloads constructor(
             session.onEffectResize(width, height)
         }
         invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onHostVisibilityChanged?.invoke()
+    }
+
+    override fun onDetachedFromWindow() {
+        onHostVisibilityChanged?.invoke()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        onHostVisibilityChanged?.invoke()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

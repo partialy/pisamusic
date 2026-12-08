@@ -42,7 +42,9 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/contentLayout"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <!-- Header Bar -->
         <LinearLayout
@@ -93,7 +95,7 @@
             android:layout_width="0dp"
             android:layout_height="0dp"
             android:layout_marginTop="4dp"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="4dp"
             app:layout_constraintBottom_toTopOf="@id/actionRow"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
@@ -226,7 +228,7 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingVertical="4dp"
-            app:layout_constraintBottom_toTopOf="@id/progressBar"
+            app:layout_constraintBottom_toTopOf="@id/progressContainer"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent">
 
@@ -317,54 +319,73 @@
 
         </LinearLayout>
 
-        <!-- Progress Bar -->
-        <cn.partialy.pm.ui.player.theme.widget.ThemeSeekBar
-            android:id="@+id/progressBar"
+        <!-- Progress Bar & Time Container (58dp 完整包容光晕，时间嵌于底缘不抢触摸) -->
+        <FrameLayout
+            android:id="@+id/progressContainer"
             android:layout_width="0dp"
-            android:layout_height="30dp"
-            android:layout_marginHorizontal="24dp"
-            android:contentDescription="@string/player_seek_progress"
-            android:max="1"
-            android:progress="0"
-            android:progressTint="@android:color/white"
-            android:thumbTint="@android:color/white"
-            app:layout_constraintBottom_toTopOf="@id/timeLayout"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent" />
-
-        <!-- Time Labels -->
-        <LinearLayout
-            android:id="@+id/timeLayout"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="24dp"
-            android:layout_marginBottom="8dp"
-            android:orientation="horizontal"
+            android:layout_height="58dp"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginBottom="4dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             app:layout_constraintBottom_toTopOf="@id/controlsLayout"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent">
 
-            <TextView
-                android:id="@+id/currentTimeTextView"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/placeholder_time_zero"
-                android:textColor="#B0B0B0"
-                android:textSize="12sp" />
+            <cn.partialy.pm.ui.player.theme.widget.ThemeSeekBar
+                android:id="@+id/progressBar"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/player_seek_progress"
+                android:max="1"
+                android:paddingStart="24dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="24dp"
+                android:paddingBottom="10dp"
+                android:progress="0"
+                android:progressTint="@android:color/white"
+                android:thumbTint="@android:color/white" />
 
-            <Space
-                android:layout_width="0dp"
+            <!-- Time Labels -->
+            <LinearLayout
+                android:id="@+id/timeLayout"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1" />
+                android:layout_gravity="bottom"
+                android:layout_marginHorizontal="8dp"
+                android:layout_marginBottom="1dp"
+                android:clickable="false"
+                android:focusable="false"
+                android:orientation="horizontal">
 
-            <TextView
-                android:id="@+id/totalTimeTextView"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/placeholder_time_zero"
-                android:textColor="#B0B0B0"
-                android:textSize="12sp" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/currentTimeTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:includeFontPadding="false"
+                    android:text="@string/placeholder_time_zero"
+                    android:textColor="#B0B0B0"
+                    android:textSize="12sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1" />
+
+                <TextView
+                    android:id="@+id/totalTimeTextView"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:includeFontPadding="false"
+                    android:text="@string/placeholder_time_zero"
+                    android:textColor="#B0B0B0"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </FrameLayout>
 
         <!-- 5 Control Buttons -->
         <LinearLayout
@@ -372,7 +393,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="16dp"
-            android:layout_marginBottom="16dp"
+            android:layout_marginBottom="26dp"
             android:clipChildren="false"
             android:clipToPadding="false"
             android:gravity="center_vertical"
@@ -440,7 +461,7 @@
             android:id="@+id/playbackTuningLabel"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
+            android:layout_marginBottom="24dp"
             android:includeFontPadding="false"
             android:gravity="center"
             android:maxLines="1"

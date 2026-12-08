@@ -100,18 +100,20 @@ class ParticleFieldRenderer(
 
         val dt = state.deltaSeconds
         if (dt <= 0f) return
-        elapsed += dt
+        val motionScale = 0.22f + 0.78f * state.flowFactor
+        val scaledDt = dt * motionScale
+        elapsed += scaledDt
 
         val w = width.toFloat()
         val h = height.toFloat()
-        val effectiveSpeed = speedMultiplier * state.flowFactor
+        val effectiveSpeed = speedMultiplier * motionScale
         val drag = exp((-dt * 2.6f).toDouble()).toFloat()
         val ripples = if (preset == ParticlePresetId.BUBBLES) ripplePhysicsProvider?.invoke() else null
         val snowTargets = if (preset == ParticlePresetId.SNOW) snowButtonTargetsProvider?.invoke().orEmpty() else emptyList()
 
         pool.forEachActive { _, p ->
             if (!p.active) initParticle(p, randomY = true)
-            p.age += dt
+            p.age += scaledDt
 
             when (preset) {
                 ParticlePresetId.BUBBLES -> {

@@ -272,10 +272,25 @@ class VinylRecordStageView @JvmOverloads constructor(
         reconcileMotion()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val hMode = MeasureSpec.getMode(heightMeasureSpec)
+        val hSize = MeasureSpec.getSize(heightMeasureSpec)
+        val maxStageByWidth = min(w.toFloat() * 0.94f, 286f * density)
+        val desiredH = (maxStageByWidth + 12f * density).roundToInt()
+        val measuredH = when (hMode) {
+            MeasureSpec.EXACTLY -> hSize
+            MeasureSpec.AT_MOST -> min(desiredH, hSize)
+            else -> desiredH
+        }.coerceAtLeast(0)
+        setMeasuredDimension(w, measuredH)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        stageSizePx = min(min(w, h).toFloat() * 0.94f, 286f * density)
+        val maxByHeight = (h.toFloat() - 12f * density).coerceAtLeast(0f)
+        stageSizePx = min(min(w.toFloat() * 0.94f, maxByHeight), 286f * density)
         centerX = w * 0.5f
         centerY = h * 0.5f
         platterRadius = stageSizePx * 0.422f

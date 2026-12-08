@@ -78,6 +78,19 @@ internal class PlayerThemeController(
     private var started = false
     private var resumed = false
     private var released = false
+    private var planApplied = false
+
+    private val hostAttachListener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            if (released) return
+            syncSchedulerState()
+            v.post { if (!released) syncSchedulerState() }
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            frameScheduler.stop()
+        }
+    }
 
     private var currentPlan: ResolvedThemePlan = ResolvedThemePlan.classic(ClassicBackgroundStyle.COVER_FLOW)
     private var currentSongKey: String = "empty"
@@ -95,6 +108,10 @@ internal class PlayerThemeController(
 
     fun setup() {
         if (released) return
+        binding.playerRoot.addOnAttachStateChangeListener(hostAttachListener)
+        binding.themeBackgroundView.onHostVisibilityChanged = ::onHostVisibilityChanged
+        binding.themeEffectView.onHostVisibilityChanged = ::onHostVisibilityChanged
+        binding.themeForegroundEffectView.onHostVisibilityChanged = ::onHostVisibilityChanged
         session.bindSnowInteractions(
             buttonTargetsProvider = ::collectFrozenButtonTargets,
             coverBoundsProvider = ::resolveClassicCoverBounds,
@@ -175,6 +192,19 @@ internal class PlayerThemeController(
         resumed = true
         classicBackgroundAdapter.setFlowConfig(SettingsPrefs.getPlayerFlowBackgroundConfig(activity))
         applyProfile(ThemeConfigRepository.read(activity))
+        syncSchedulerState()
+        binding.playerRoot.post { if (!released) syncSchedulerState() }
+    }
+
+    fun onWindowFocusChanged(hasFocus: Boolean) {
+        if (released) return
+        if (hasFocus) {
+            syncSchedulerState()
+        }
+    }
+
+    private fun onHostVisibilityChanged() {
+        if (released) return
         syncSchedulerState()
     }
 
@@ -300,6 +330,10 @@ internal class PlayerThemeController(
         resumed = false
         profileJob?.cancel()
         profileJob = null
+        binding.playerRoot.removeOnAttachStateChangeListener(hostAttachListener)
+        binding.themeBackgroundView.onHostVisibilityChanged = null
+        binding.themeEffectView.onHostVisibilityChanged = null
+        binding.themeForegroundEffectView.onHostVisibilityChanged = null
         frameScheduler.release()
         setProgressExternalDriving(false)
         binding.themeBackgroundView.bindSession(null)
@@ -315,11 +349,17 @@ internal class PlayerThemeController(
         val userLinkage = SettingsPrefs.isPlayerCoverLinkageEnabled(activity)
         val plan = ThemeConfigRepository.resolvePlan(activity)
             .withUserCoverLinkageSetting(userLinkage)
+        if (planApplied && plan == currentPlan) {
+            syncSessionStateAndInvalidate()
+            syncSchedulerState()
+            return
+        }
         applyResolvedPlan(plan)
     }
 
     private fun applyResolvedPlan(plan: ResolvedThemePlan) {
         currentPlan = plan
+        planApplied = true
         session.applyPlan(plan)
 
         val useClassicBg = plan.mode == PlayerThemeMode.CLASSIC ||
@@ -476,8 +516,9 @@ internal class PlayerThemeController(
         val geometry = bar.computeTrackGeometry(fraction)
         bar.getLocationInWindow(progressBarLocation)
         overlay.getLocationInWindow(overlayLocation)
+        val density = activity.resources.displayMetrics.density
         val centerX = (progressBarLocation[0] - overlayLocation[0]) + geometry.thumbX
-        val topY = (progressBarLocation[1] - overlayLocation[1]).toFloat()
+        val topY = (progressBarLocation[1] - overlayLocation[1]) + (geometry.trackCenterY - 22f * density)
         overlay.showOrUpdate(formatPlayerTime(positionMs), centerX, topY)
     }
 

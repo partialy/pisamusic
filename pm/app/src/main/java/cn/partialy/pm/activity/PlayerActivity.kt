@@ -237,6 +237,13 @@ class PlayerActivity : BaseDownloadActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (::themeController.isInitialized) {
+            themeController.onWindowFocusChanged(hasFocus)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         if (::themeController.isInitialized) themeController.onStart()
@@ -400,12 +407,13 @@ class PlayerActivity : BaseDownloadActivity() {
         binding.playerRoot.applySystemBarsInsets { insets ->
             binding.headerBar.updatePadding(top = insets.top)
             val density = resources.displayMetrics.density
-            val bottomGap = (density * 16).toInt()
+            val labelBottomGap = (density * 24).toInt()
+            val labelMinSpace = (density * 16).toInt()
             // 复用播放控制栏下方的留白，放大字体时仍不与播放键重叠。
-            val labelSpace = maxOf(bottomGap, binding.playbackTuningLabel.lineHeight + (density * 3).toInt())
+            val labelSpace = maxOf(labelMinSpace, binding.playbackTuningLabel.lineHeight + (density * 3).toInt())
             binding.controlsLayout.updatePadding(bottom = insets.bottom + labelSpace)
             binding.playbackTuningLabel.layoutParams = (binding.playbackTuningLabel.layoutParams as android.view.ViewGroup.MarginLayoutParams).apply {
-                bottomMargin = insets.bottom + bottomGap
+                bottomMargin = insets.bottom + labelBottomGap
             }
             binding.standardBottomSheet.updatePadding(bottom = insets.bottom)
         }
