@@ -1,0 +1,17 @@
+{
+  "id": "chubby-star",
+  "name": "奶糖小胖星",
+  "tag": "五角星",
+  "parameters": {
+    "planetShape": "star-chubby",
+    "bodyTint": "realistic",
+    "particleColor": "#FDE68A",
+    "particleSubColor": "#F9A8D4",
+    "orbColor": "#FEF08A",
+    "density": 42,
+    "speed": 1.15,
+    "sizeDp": 12.2,
+    "glow": 1.2,
+    "shockwave": 0.7
+  }
+}

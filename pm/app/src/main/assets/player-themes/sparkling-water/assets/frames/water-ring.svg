@@ -1,0 +1,18 @@
+<svg viewBox="0 0 274 274" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="wfGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#E0F8FF" stop-opacity="0.86"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#BAE6FD" stop-opacity="0.82"/>
+    </linearGradient>
+  </defs>
+  <circle cx="137" cy="137" r="123" stroke="url(#wfGrad)" stroke-width="2.6"/>
+  <circle cx="137" cy="137" r="129" stroke="#BAE6FD" stroke-opacity="0.28" stroke-width="1.2" stroke-dasharray="18 10 4 10"/>
+  <circle cx="44" cy="64" r="8.5" fill="#E0F8FF" fill-opacity="0.22" stroke="#FFFFFF" stroke-opacity="0.72" stroke-width="1.3"/>
+  <circle cx="41.5" cy="61.5" r="2.2" fill="#FFFFFF"/>
+  <circle cx="29" cy="84" r="4.2" fill="#E0F8FF" fill-opacity="0.25" stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="1"/>
+  <circle cx="232" cy="210" r="9.5" fill="#7DD3FC" fill-opacity="0.20" stroke="#FFFFFF" stroke-opacity="0.70" stroke-width="1.3"/>
+  <circle cx="229" cy="207" r="2.5" fill="#FFFFFF"/>
+  <circle cx="212" cy="231" r="4.8" fill="#E0F8FF" fill-opacity="0.25" stroke="#FFFFFF" stroke-opacity="0.60" stroke-width="1"/>
+  <path d="M52 208 A116 116 0 0 0 118 251" stroke="#FFFFFF" stroke-opacity="0.52" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

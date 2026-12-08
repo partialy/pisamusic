@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "id": "winter-snow",
+  "name": "冬日初雪",
+  "description": "精细雪花 · 轨道结冰 · 按钮结霜与积雪帽",
+  "categoryId": "season",
+  "badgeText": "内置",
+  "metaNote": "V1 首发",
+  "source": "builtin",
+  "version": 1,
+  "minEngineVersion": 1,
+  "minAppVersionCode": 1,
+  "defaultPresetId": "default",
+  "surfaceTone": "dark",
+  "config": {
+    "background": {
+      "rendererId": "winter",
+      "colors": ["#0B182E", "#193559", "#1D3C60", "#0C1A2E"],
+      "scrimAlpha": 0.22
+    },
+    "particles": {
+      "preset": "snow",
+      "density": 54,
+      "speed": 0.95,
+      "wind": 0.15
+    },
+    "coverStage": {
+      "type": "classic-disc",
+      "vinylFrame": "ice-crystal",
+      "frameAsset": "assets/frames/ice-crystal.svg"
+    },
+    "progress": {
+      "rendererId": "winter",
+      "particleColor": "#E0F2FE",
+      "particleSubColor": "#93C5FD",
+      "orbColor": "#FFFFFF"
+    },
+    "buttons": {
+      "shell": "frozen",
+      "scope": "lower",
+      "iconPack": "frost",
+      "iconTint": "#D8F3FF",
+      "shellTint": "#BCE8FF",
+      "iconAssets": {
+        "collapse": "assets/icons/collapse.svg",
+        "share": "assets/icons/share.svg",
+        "love": "assets/icons/love.svg",
+        "loveActive": "assets/icons/love_active.svg",
+        "eq": "assets/icons/eq.svg",
+        "quality": "assets/icons/quality.svg",
+        "comment": "assets/icons/comment.svg",
+        "listenTogether": "assets/icons/listen_together.svg",
+        "more": "assets/icons/more.svg",
+        "repeat": "assets/icons/repeat.svg",
+        "prev": "assets/icons/prev.svg",
+        "play": "assets/icons/play.svg",
+        "pause": "assets/icons/pause.svg",
+        "next": "assets/icons/next.svg",
+        "queue": "assets/icons/queue.svg"
+      }
+    },
+    "surfaceTone": "dark"
+  },
+  "parameterSchema": {
+    "parameters": [
+      {
+        "key": "density",
+        "label": "粒子密度",
+        "type": "int",
+        "defaultValue": 54,
+        "min": 0,
+        "max": 75,
+        "step": 1
+      },
+      {
+        "key": "speed",
+        "label": "动效速率",
+        "type": "float",
+        "defaultValue": 0.95,
+        "min": 0.4,
+        "max": 2.0,
+        "step": 0.05
+      }
+    ]
+  }
+}

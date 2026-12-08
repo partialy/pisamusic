@@ -1,0 +1,26 @@
+<svg viewBox="0 0 274 274" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="ifGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#F0F9FF" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#93C5FD" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#E0F2FE" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+  <circle cx="137" cy="137" r="122" stroke="url(#ifGrad)" stroke-width="3"/>
+  <circle cx="137" cy="137" r="129" stroke="#E0F2FE" stroke-opacity="0.34" stroke-width="1.2"/>
+  <g stroke="#E0F2FE" stroke-width="1.6" stroke-linecap="round" opacity="0.92">
+    <g transform="translate(46 58)">
+      <path d="M-11 0 H11 M0 -11 V11 M-7.8 -7.8 L7.8 7.8 M-7.8 7.8 L7.8 -7.8"/>
+    </g>
+    <g transform="translate(230 212) scale(0.95)">
+      <path d="M-11 0 H11 M0 -11 V11 M-7.8 -7.8 L7.8 7.8 M-7.8 7.8 L7.8 -7.8"/>
+    </g>
+    <g transform="translate(52 218) scale(0.62)">
+      <path d="M-11 0 H11 M0 -11 V11 M-7.8 -7.8 L7.8 7.8 M-7.8 7.8 L7.8 -7.8"/>
+    </g>
+  </g>
+  <path d="M137 11 L142 19 L137 25 L132 19 Z" fill="#E0F2FE" opacity="0.88"/>
+  <path d="M137 249 L142 255 L137 263 L132 255 Z" fill="#E0F2FE" opacity="0.88"/>
+  <path d="M11 137 L19 132 L25 137 L19 142 Z" fill="#E0F2FE" opacity="0.82"/>
+  <path d="M249 137 L255 132 L263 137 L255 142 Z" fill="#E0F2FE" opacity="0.82"/>
+</svg>
