@@ -83,6 +83,9 @@ abstract class SubSettingsActivity : BaseActivity() {
             },
         )
 
+        // XML inflate(parent, false) 仍需通过 RecyclerView 的 LayoutManager 生成 LayoutParams。
+        binding.settingsList.layoutManager = LinearLayoutManager(this)
+
         val rootAdapter: RecyclerView.Adapter<*> = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             val preview = createRefreshedHeaderView(binding.settingsList)
             if (preview != null) {
@@ -101,7 +104,6 @@ abstract class SubSettingsActivity : BaseActivity() {
         }
 
         binding.settingsList.apply {
-            layoutManager = LinearLayoutManager(this@SubSettingsActivity)
             adapter = rootAdapter
             itemAnimator = null
         }
