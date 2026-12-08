@@ -655,3 +655,11 @@
 ## 播放器变速变调 V1（2026-12-08）
 - 全屏播放/暂停长按和九宫格「变速变调」统一打开 PlaybackTuningSheet（PmBottomSheet、PmSwitch、PmSpeedScaleView、SeekBar），拖动仅预览，松手提交，取消手势不保存；中间刻度独立复位。速度 0.5–1.5x/0.1，音高 -5–+5 半音/1。
 - player/tuning/PlaybackTuningController 由 PlayerEngine 持有，SettingsPrefs 全局原子保存 enabled、speedStep、pitchSemitones；关开关、一起听均用正常参数旁路，保留原始配置；房间退出恢复，外部 MediaSession 不授予变速命令。Media3 PlaybackParameters 原生软件 Sonic 在 DSP 后工作，不新增处理器/依赖、主动 seek/prepare 或重建；播放器重建时重应用。PlaybackClock 使用实际速度校准，歌词与进度保持媒体时间。设备音质、房间与 DSP 组合及 UI 需真机验收。
+
+
+## 播放器主题 V1.1
+
+- 新初始化的 player.theme.profile 默认 REFRESHED / winter-snow；旧动态歌词背景仍保留在 classic.background，已有 Profile 不覆盖，损坏配置安全回退经典。播放器主题独立于全局布局模式。
+- 经典、黑胶封面点击共用 PlayerThemeQuickSheet；简略歌词及左右滑动继续进入歌词页。快捷面板展示内置、三个经典背景、已安装兼容主题、自定义主题，点击即保存并保持面板；更多关闭后进入 PlayerThemeActivity。
+- 主题预览由 ThemeThumbnailResolver / ThemeThumbnailBinder 统一加载静态截图，支持 thumbnailAsset、约定 assets/preview.webp 及可选 thumbnailUrl，缺失或失败回退 Canvas。气泡水暂用冬雪截图，默认 classic-disc，水环资源仍可供自定义黑胶使用。
+- SongCoverRequestBinder 使用独立 Coil 请求和显式尺寸（256–1024px），不依赖隐藏经典舞台的测量；保留候选回退、generation、禁止硬件位图、显示层 crossfade。舞台共享最终 Drawable，不重复请求封面。
