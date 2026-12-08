@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import cn.partialy.pm.ui.player.theme.cover.VinylCenterHoleRenderer
+import cn.partialy.pm.ui.player.theme.themes.winter.SnowflakeDrawer
 import cn.partialy.pm.ui.player.theme.model.ButtonShellStyle
 import cn.partialy.pm.ui.player.theme.model.ClassicBackgroundStyle
 import cn.partialy.pm.ui.player.theme.model.CoverStageType
@@ -30,7 +31,10 @@ import kotlin.math.min
  */
 class ThemePosterDrawable(
     private val config: PlayerThemeConfigSpec,
+    private val detail: Detail? = null,
 ) : Drawable() {
+
+    enum class Detail { COVER, PARTICLES }
 
     private data class PosterPalette(
         val g1: Int,
@@ -86,6 +90,23 @@ class ThemePosterDrawable(
 
         // 1. 背景渐变
         canvas.drawRect(0f, 0f, w, h, bgPaint)
+
+        if (detail != null) {
+            val scale = min(w / 120f, h / 94f)
+            canvas.translate(w * 0.5f, h * 0.5f)
+            canvas.scale(scale, scale)
+            canvas.translate(-60f, -78f)
+            when (detail) {
+                Detail.COVER -> if (config.coverStage.stageType == CoverStageType.VINYL_PLAYER) {
+                    drawVinylStage(canvas, 1f, 1f, 1f, showFrameDetail = true)
+                } else {
+                    drawClassicDiscStage(canvas, 1f, 1f, 1f)
+                }
+                Detail.PARTICLES -> drawParticleDetail(canvas)
+            }
+            canvas.restore()
+            return
+        }
 
         // 2. 粒子装饰意象
         drawParticleMotif(canvas, sx, sy, sc)
@@ -172,6 +193,55 @@ class ThemePosterDrawable(
         }
     }
 
+    /** 静态粒子示意，不启动独立动画或粒子引擎。 */
+    private fun drawParticleDetail(canvas: Canvas) {
+        val points = listOf(30f to 60f, 75f to 51f, 98f to 77f, 46f to 96f, 80f to 108f)
+        strokePaint.pathEffect = null
+        points.forEachIndexed { index, (x, y) ->
+            val r = if (index % 2 == 0) 8f else 5f
+            when (config.particles.presetId) {
+                ParticlePresetId.SNOW -> {
+                    canvas.save()
+                    canvas.translate(x, y)
+                    SnowflakeDrawer.drawSnowflake(canvas, r, 1.1f, 0xFFD9F2FF.toInt(), true)
+                    canvas.restore()
+                }
+                ParticlePresetId.BUBBLES -> {
+                    strokePaint.color = 0xFF99E8FF.toInt()
+                    strokePaint.strokeWidth = 1.4f
+                    canvas.drawCircle(x, y, r, strokePaint)
+                    fillPaint.color = 0xB3FFFFFF.toInt()
+                    canvas.drawCircle(x - r * .35f, y - r * .4f, 1.5f, fillPaint)
+                }
+                ParticlePresetId.LEAVES -> {
+                    fillPaint.color = if (index % 2 == 0) 0xFFF5BA72.toInt() else 0xFFDA795B.toInt()
+                    drawTinyOval(canvas, x, y, r, r * .45f, if (index % 2 == 0) 35f else -35f)
+                }
+                ParticlePresetId.RAIN -> {
+                    strokePaint.color = 0xFF9ACDFB.toInt()
+                    strokePaint.strokeWidth = 1.8f
+                    canvas.drawLine(x, y - r, x - 5f, y + r, strokePaint)
+                }
+                ParticlePresetId.STARDUST -> {
+                    fillPaint.color = 0xFFFFE6A8.toInt()
+                    canvas.drawCircle(x, y, r * .3f, fillPaint)
+                    strokePaint.color = fillPaint.color
+                    strokePaint.strokeWidth = 1f
+                    canvas.drawLine(x - r, y, x + r, y, strokePaint)
+                    canvas.drawLine(x, y - r, x, y + r, strokePaint)
+                }
+                ParticlePresetId.NONE -> Unit
+            }
+        }
+        if (config.particles.presetId == ParticlePresetId.NONE) {
+            strokePaint.color = 0xFFB9C8D9.toInt()
+            strokePaint.strokeWidth = 2f
+            canvas.drawCircle(60f, 78f, 18f, strokePaint)
+            canvas.drawLine(47f, 65f, 73f, 91f, strokePaint)
+        }
+    }
+
+
     private fun drawTinyOval(canvas: Canvas, cx: Float, cy: Float, rx: Float, ry: Float, deg: Float) {
         canvas.save()
         canvas.rotate(deg, cx, cy)
@@ -180,7 +250,7 @@ class ThemePosterDrawable(
         canvas.restore()
     }
 
-    private fun drawVinylStage(canvas: Canvas, sx: Float, sy: Float, sc: Float) {
+    private fun drawVinylStage(canvas: Canvas, sx: Float, sy: Float, sc: Float, showFrameDetail: Boolean = false) {
         val cx = 60f * sx
         val cy = 78f * sy
         val layerR = 35f * sc
@@ -209,10 +279,30 @@ class ThemePosterDrawable(
 
         if (config.coverStage.vinylFrameId != VinylFrameId.NONE) {
             strokePaint.strokeWidth = 1.2f * sc
-            strokePaint.color = withAlpha(palette.accent, 200)
-            strokePaint.pathEffect = DashPathEffect(floatArrayOf(10f * sc, 5f * sc), 0f)
+            val frame = config.coverStage.vinylFrameId
+            strokePaint.color = if (showFrameDetail) when (frame) {
+                VinylFrameId.ICE_CRYSTAL -> 0xFFD5F1FF.toInt()
+                VinylFrameId.WATER_RING -> 0xFF79DBF5.toInt()
+                VinylFrameId.GOLD_RING -> 0xFFFFD58A.toInt()
+                else -> palette.accent
+            } else withAlpha(palette.accent, 200)
+            strokePaint.pathEffect = if (!showFrameDetail || frame == VinylFrameId.ICE_CRYSTAL)
+                DashPathEffect(floatArrayOf(10f * sc, 5f * sc), 0f) else null
             canvas.drawCircle(cx, cy, 37f * sc, strokePaint)
             strokePaint.pathEffect = null
+            if (showFrameDetail) {
+                strokePaint.strokeWidth = 0.8f * sc
+                canvas.drawCircle(cx, cy, 40f * sc, strokePaint)
+                if (frame == VinylFrameId.ICE_CRYSTAL) {
+                    for (i in 0 until 6) {
+                        canvas.save()
+                        canvas.rotate(i * 60f, cx, cy)
+                        canvas.translate(cx, cy - 37f * sc)
+                        SnowflakeDrawer.drawSnowflake(canvas, 5f * sc, 0.8f * sc, strokePaint.color, false)
+                        canvas.restore()
+                    }
+                }
+            }
         }
     }
 

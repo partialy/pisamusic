@@ -8,11 +8,15 @@ import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
+import android.view.LayoutInflater
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
+import android.view.MotionEvent
+import com.google.android.material.button.MaterialButton
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -25,7 +29,7 @@ import android.content.ContextWrapper
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.widget.PmSwitch
 import cn.partialy.pm.ui.player.theme.themes.planet.PlanetThumbRenderer
-import android.view.MotionEvent
+import cn.partialy.pm.ui.audioeffect.DspSliderRowView
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.player.theme.model.ButtonIconPackId
 import cn.partialy.pm.ui.player.theme.model.ButtonShellStyle
@@ -65,7 +69,8 @@ class CustomThemeEditorView @JvmOverloads constructor(
     private data class TileOption(
         val id: String,
         val label: String,
-        val icon: String = "",
+        val icon: Int = 0,
+        val preview: ThemePosterDrawable? = null,
         val badge: String? = null,
         val dashed: Boolean = false,
         val swatchColor: Int = 0,
@@ -95,7 +100,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
     private var initialConfig: PlayerThemeConfigSpec = PlayerThemeConfigSpec()
     private var initialPerformance: ThemePerformanceConfig = ThemePerformanceConfig()
     private var hostResumed: Boolean = true
-    private var bottomInsetPx: Int = 0
+
 
     var isEditorOpen: Boolean = false
         private set
@@ -113,8 +118,6 @@ class CustomThemeEditorView @JvmOverloads constructor(
 
         val primaryText = ContextCompat.getColor(context, R.color.player_theme_text_primary)
         val secondaryText = ContextCompat.getColor(context, R.color.player_theme_text_secondary)
-        val accent = ContextCompat.getColor(context, R.color.player_theme_accent)
-
         // 1. 顶部极简栏
         topBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -148,10 +151,12 @@ class CustomThemeEditorView @JvmOverloads constructor(
             setTypeface(typeface, Typeface.BOLD)
             maxLines = 1
         }
-        val editHint = TextView(context).apply {
-            text = " ✎"
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(secondaryText)
+        val editHint = ImageView(context).apply {
+            setImageResource(R.drawable.ic_edit_24)
+            imageTintList = android.content.res.ColorStateList.valueOf(secondaryText)
+            layoutParams = LayoutParams((16f * density).roundToInt(), (16f * density).roundToInt()).apply {
+                marginStart = (4f * density).roundToInt()
+            }
         }
         titleWrap.addView(titleText)
         titleWrap.addView(editHint)
@@ -236,7 +241,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         )
         val workbench = LinearLayout(context).apply {
             orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.BOTTOM
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         }
         workbench.addView(buildSideColumn(listOf(EditorCategory.BACKGROUND, EditorCategory.COVER, EditorCategory.PARTICLES, EditorCategory.ICONS)))
@@ -257,7 +262,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
             setTextColor(Color.WHITE)
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            background = ThemeSettingsUiKit.roundedDrawable(accent, 999f, density)
+            setBackgroundResource(R.drawable.bg_pm_sheet_primary_button)
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).roundToInt()).apply {
                 marginStart = (16f * density).roundToInt()
                 marginEnd = (16f * density).roundToInt()
@@ -279,7 +284,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
 
     fun applySystemInsets(topPx: Int, bottomPx: Int) {
         topBar.updatePadding(top = topPx)
-        bottomInsetPx = bottomPx
+
         dockContainer.updatePadding(bottom = bottomPx + (14f * density).roundToInt())
     }
 
@@ -300,9 +305,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         initialPerformance = draftPerformance
 
         titleText.text = if (editingId != null) draftName else context.getString(R.string.player_theme_editor_default_title)
-        applyButton.text = context.getString(
-            if (editingId != null) R.string.player_theme_editor_apply_save else R.string.player_theme_editor_apply_new,
-        )
+        applyButton.text = context.getString(R.string.player_theme_editor_apply_new)
 
         isEditorOpen = true
         isVisible = true
@@ -386,6 +389,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         optionsSheet?.dismiss()
         optionsSheet = null
         previewCanvas.release()
+        planetThumbnailRenderer.release()
     }
 
     private fun syncAll() {
@@ -419,26 +423,34 @@ class CustomThemeEditorView @JvmOverloads constructor(
         }
     }
 
-    private fun buildSideColumn(categories: List<EditorCategory>): View = LinearLayout(context).apply {
-        orientation = VERTICAL
-        gravity = Gravity.CENTER
-        layoutParams = LayoutParams((52f * density).roundToInt(), LayoutParams.MATCH_PARENT)
-        val icons = mapOf(EditorCategory.BACKGROUND to "▧", EditorCategory.COVER to "◉",
-            EditorCategory.PARTICLES to "✧", EditorCategory.ICONS to "◇", EditorCategory.BUTTONS to "⊙",
-            EditorCategory.PROGRESS to "━", EditorCategory.PERFORMANCE to "◴")
+    private fun buildSideColumn(categories: List<EditorCategory>): View {
+        val column = LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+        }
+        val icons = mapOf(
+            EditorCategory.BACKGROUND to R.drawable.ic_image_24,
+            EditorCategory.COVER to R.drawable.ic_library_24,
+            EditorCategory.PARTICLES to R.drawable.ic_lighting_24,
+            EditorCategory.ICONS to R.drawable.ic_sider_theme_24,
+            EditorCategory.BUTTONS to R.drawable.ic_play_24,
+            EditorCategory.PROGRESS to R.drawable.ic_equalizer_24,
+            EditorCategory.PERFORMANCE to R.drawable.ic_settings_24,
+        )
         categories.forEach { category ->
-            addView(LinearLayout(context).apply {
+            column.addView(LinearLayout(context).apply {
                 orientation = VERTICAL
                 gravity = Gravity.CENTER
-                minimumHeight = (52f * density).roundToInt()
                 contentDescription = context.getString(category.titleRes)
-                addView(TextView(context).apply {
-                    text = icons[category]
-                    gravity = Gravity.CENTER
-                    textSize = 23f
-                    setTextColor(ContextCompat.getColor(context, R.color.player_theme_text_primary))
-                    background = ThemeSettingsUiKit.roundedDrawable(ContextCompat.getColor(context, R.color.player_theme_card_subtle), 12f, density)
-                }, LayoutParams((40f * density).roundToInt(), (40f * density).roundToInt()))
+                addView(ImageView(context).apply {
+                    setImageResource(icons.getValue(category))
+                    imageTintList = android.content.res.ColorStateList.valueOf(
+                        ContextCompat.getColor(context, R.color.player_theme_text_primary))
+                    background = ThemeSettingsUiKit.roundedDrawable(
+                        ContextCompat.getColor(context, R.color.player_theme_card_subtle), 12f, density)
+                    val pad = (9f * density).roundToInt()
+                    setPadding(pad, pad, pad, pad)
+                }, LayoutParams((38f * density).roundToInt(), (38f * density).roundToInt()))
                 addView(TextView(context).apply {
                     text = context.getString(category.titleRes)
                     gravity = Gravity.CENTER
@@ -447,7 +459,16 @@ class CustomThemeEditorView @JvmOverloads constructor(
                     setTextColor(ContextCompat.getColor(context, R.color.player_theme_text_secondary))
                 }, LayoutParams(LayoutParams.MATCH_PARENT, (22f * density).roundToInt()))
                 setOnClickListener { openOptions(category) }
-            }, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = (4f * density).roundToInt() })
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (4f * density).roundToInt()
+            })
+        }
+        return ScrollView(context).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LayoutParams((52f * density).roundToInt(), LayoutParams.MATCH_PARENT)
+            addView(column, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
     }
 
@@ -481,10 +502,21 @@ class CustomThemeEditorView @JvmOverloads constructor(
         if (options.isNotEmpty()) {
             addView(sectionTitle("样式"))
             options.chunked(4).forEach { group ->
-                val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-                group.forEach { opt -> row.addView(buildOptionTile(opt), LayoutParams(0, (88f * density).roundToInt(), 1f).apply { marginEnd = (4f * density).roundToInt(); bottomMargin = (6f * density).roundToInt() }) }
-                repeat(4 - group.size) { row.addView(View(context), LayoutParams(0, 1, 1f)) }
-                addView(row)
+                val gap = (6f * density).roundToInt()
+                val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.TOP }
+                group.forEachIndexed { index, opt ->
+                    row.addView(buildOptionTile(opt), LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = if (index < 3) gap else 0
+                    })
+                }
+                repeat(4 - group.size) { index ->
+                    row.addView(View(context), LayoutParams(0, 1, 1f).apply {
+                        marginEnd = if (group.size + index < 3) gap else 0
+                    })
+                }
+                addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = gap
+                })
             }
         }
         addParameters(this, category)
@@ -495,69 +527,73 @@ class CustomThemeEditorView @JvmOverloads constructor(
         val cardStroke = ContextCompat.getColor(context, R.color.player_theme_card_stroke)
         val accent = ContextCompat.getColor(context, R.color.player_theme_accent)
         val accentSoft = ContextCompat.getColor(context, R.color.player_theme_accent_soft)
-        val accentStroke = ContextCompat.getColor(context, R.color.player_theme_accent_stroke)
         val primaryText = ContextCompat.getColor(context, R.color.player_theme_text_primary)
+        val ink = if (opt.onDark) Color.WHITE else if (opt.selected) accent else primaryText
+        val pad = (5f * density).roundToInt()
+        return LinearLayout(context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(pad, pad, pad, pad)
+            isSelected = opt.selected
+            tag = opt.id
+            contentDescription = opt.label + (opt.badge?.let { "，$it" } ?: "")
+            background = if (opt.dashed) ThemeSettingsUiKit.dashedRoundedDrawable(
+                if (opt.selected) accentSoft else cardSubtle, 12f, density,
+                if (opt.selected) accent else cardStroke)
+            else ThemeSettingsUiKit.roundedDrawable(
+                if (opt.selected) accentSoft else cardSubtle, 12f, density,
+                if (opt.selected) accent else cardStroke, if (opt.selected) 2f else 1f)
 
-        val tile = FrameLayout(context).apply {
-                background = when {
-                    opt.dashed -> ThemeSettingsUiKit.dashedRoundedDrawable(
-                        fillColor = if (opt.selected) accentSoft else cardSubtle, radiusDp = 14f, density = density,
-                        strokeColor = if (opt.selected) accent else accentStroke, strokeWidthDp = 1.6f)
-                    opt.swatchColor != 0 -> ThemeSettingsUiKit.roundedDrawable(
-                        fillColor = opt.swatchColor, radiusDp = 14f, density = density,
-                        strokeColor = if (opt.selected) accent else Color.argb(46, 255, 255, 255),
-                        strokeWidthDp = if (opt.selected) 2.2f else 1f)
-                    else -> ThemeSettingsUiKit.roundedDrawable(
-                        fillColor = if (opt.selected) accentSoft else cardSubtle, radiusDp = 14f, density = density,
-                        strokeColor = if (opt.selected) accent else cardStroke, strokeWidthDp = if (opt.selected) 1.8f else 1f)
+            val preview = FrameLayout(context).apply {
+                background = ThemeSettingsUiKit.roundedDrawable(
+                    if (opt.swatchColor != 0) opt.swatchColor else ContextCompat.getColor(context, R.color.player_theme_card_bg),
+                    8f, density)
+                clipToOutline = true
+                if (opt.preview != null) {
+                    addView(ImageView(context).apply {
+                        setImageDrawable(opt.preview)
+                        scaleType = ImageView.ScaleType.FIT_XY
+                    }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+                } else if (opt.icon != 0) {
+                    addView(ImageView(context).apply {
+                        setImageResource(opt.icon)
+                        imageTintList = android.content.res.ColorStateList.valueOf(ink)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }, FrameLayout.LayoutParams((26f * density).roundToInt(), (26f * density).roundToInt(), Gravity.CENTER))
                 }
-                setOnClickListener { opt.onSelect(); optionsSheet?.refresh() }
+                if (opt.selected) {
+                    addView(ImageView(context).apply {
+                        setImageResource(R.drawable.ic_check_24)
+                        imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+                        background = ThemeSettingsUiKit.circleDrawable(accent)
+                        val inset = (2f * density).roundToInt()
+                        setPadding(inset, inset, inset, inset)
+                    }, FrameLayout.LayoutParams((16f * density).roundToInt(), (16f * density).roundToInt(), Gravity.TOP or Gravity.END).apply {
+                        topMargin = (3f * density).roundToInt()
+                        marginEnd = topMargin
+                    })
+                }
             }
-
-            if (!opt.badge.isNullOrBlank()) {
-                tile.addView(
-                    TextView(context).apply {
-                        text = opt.badge
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
-                        setTextColor(Color.WHITE)
-                        setTypeface(typeface, Typeface.BOLD)
-                        setPadding((5f * density).roundToInt(), (1.5f * density).roundToInt(), (5f * density).roundToInt(), (1.5f * density).roundToInt())
-                        background = ThemeSettingsUiKit.roundedDrawable(Color.argb(180, 14, 165, 233), 5f, density)
-                        layoutParams = FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                            gravity = Gravity.TOP or Gravity.END
-                            topMargin = (5f * density).roundToInt()
-                            marginEnd = (5f * density).roundToInt()
-                        }
-                    },
-                )
-            }
-
-            val inner = LinearLayout(context).apply {
-                orientation = VERTICAL
+            addView(preview, LayoutParams(LayoutParams.MATCH_PARENT, (52f * density).roundToInt()))
+            addView(TextView(context).apply {
+                text = opt.label
+                textSize = 11.5f
                 gravity = Gravity.CENTER
-                layoutParams = FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-            }
-            if (opt.icon.isNotEmpty()) {
-                inner.addView(
-                    TextView(context).apply {
-                        text = opt.icon
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                        gravity = Gravity.CENTER
-                    },
-                )
-            }
-            inner.addView(
-                TextView(context).apply {
-                    text = opt.label
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                    setTextColor(if (opt.onDark) Color.WHITE else if (opt.selected) accent else primaryText)
-                    setTypeface(null, if (opt.selected) Typeface.BOLD else Typeface.NORMAL)
-                    gravity = Gravity.CENTER
-                    setPadding((4f * density).roundToInt(), (4f * density).roundToInt(), (4f * density).roundToInt(), 0)
-                },
-            )
-            tile.addView(inner)
-        return tile
+                maxLines = 2
+                setTextColor(if (opt.selected) accent else primaryText)
+                setTypeface(typeface, if (opt.selected) Typeface.BOLD else Typeface.NORMAL)
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (4f * density).roundToInt()
+            })
+            addView(TextView(context).apply {
+                text = opt.badge.orEmpty()
+                textSize = 9f
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(context, R.color.player_theme_text_secondary))
+                visibility = if (opt.badge.isNullOrBlank()) View.INVISIBLE else View.VISIBLE
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            setOnClickListener { opt.onSelect(); optionsSheet?.refresh() }
+        }
     }
 
     private fun buildOptionsFor(category: EditorCategory): List<TileOption> = when (category) {
@@ -565,7 +601,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
             TileOption(
                 id = ThemeIds.BG_CUSTOM_PHOTO,
                 label = "相册选图",
-                icon = "🖼",
+                icon = R.drawable.ic_image_24,
                 badge = "相册",
                 dashed = true,
                 selected = draftConfig.background.rendererId == ThemeIds.BG_CUSTOM_PHOTO,
@@ -582,40 +618,40 @@ class CustomThemeEditorView @JvmOverloads constructor(
         )
 
         EditorCategory.COVER -> listOf(
-            coverTile(CoverStageType.CLASSIC_DISC, VinylFrameId.NONE, "默认方封", "💿", badge = "联动"),
-            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.NONE, "黑胶无框", "⚫"),
-            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.ICE_CRYSTAL, "冰晶黑胶", "❄"),
-            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.WATER_RING, "水滴黑胶", "🫧"),
-            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.GOLD_RING, "星轨黑胶", "🪐"),
+            coverTile(CoverStageType.CLASSIC_DISC, VinylFrameId.NONE, "默认方封", badge = "联动"),
+            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.NONE, "黑胶无框"),
+            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.ICE_CRYSTAL, "冰晶黑胶"),
+            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.WATER_RING, "水滴黑胶"),
+            coverTile(CoverStageType.VINYL_PLAYER, VinylFrameId.GOLD_RING, "星轨黑胶"),
         )
 
         EditorCategory.PARTICLES -> listOf(
-            particleTile(ParticlePresetId.SNOW, "精细雪花", "❄"),
-            particleTile(ParticlePresetId.BUBBLES, "气泡上浮", "🫧"),
-            particleTile(ParticlePresetId.LEAVES, "落叶飘散", "🍂"),
-            particleTile(ParticlePresetId.RAIN, "细雨斜落", "🌧"),
-            particleTile(ParticlePresetId.STARDUST, "微光星尘", "✨"),
-            particleTile(ParticlePresetId.NONE, "关闭粒子", "⊘"),
+            particleTile(ParticlePresetId.SNOW, "精细雪花"),
+            particleTile(ParticlePresetId.BUBBLES, "气泡上浮"),
+            particleTile(ParticlePresetId.LEAVES, "落叶飘散"),
+            particleTile(ParticlePresetId.RAIN, "细雨斜落"),
+            particleTile(ParticlePresetId.STARDUST, "微光星尘"),
+            particleTile(ParticlePresetId.NONE, "关闭粒子"),
         )
 
         EditorCategory.BUTTONS -> listOf(
-            shellTile(ButtonShellStyle.FROZEN, "冰冻结霜", "🧊", badge = "积雪"),
-            shellTile(ButtonShellStyle.LIQUID, "液态玻璃", "💧"),
-            shellTile(ButtonShellStyle.FROSTED, "磨砂玻璃", "🌫"),
-            shellTile(ButtonShellStyle.NONE, "经典无底", "○"),
+            shellTile(ButtonShellStyle.FROZEN, "冰冻结霜", R.drawable.ic_lighting_24, badge = "积雪"),
+            shellTile(ButtonShellStyle.LIQUID, "液态玻璃", R.drawable.ic_scan_radio_24),
+            shellTile(ButtonShellStyle.FROSTED, "磨砂玻璃", R.drawable.ic_sider_theme_auto_24),
+            shellTile(ButtonShellStyle.NONE, "经典无底", R.drawable.ic_pisa_round_24),
         )
 
         EditorCategory.ICONS -> listOf(
-            iconPackTile(ButtonIconPackId.PM, "原生线框", "▷"),
-            iconPackTile(ButtonIconPackId.BUBBLE, "圆润气泡", "●"),
-            iconPackTile(ButtonIconPackId.FROST, "冬日棱角", "◆"),
+            iconPackTile(ButtonIconPackId.PM, "原生线框", R.drawable.ic_play_24),
+            iconPackTile(ButtonIconPackId.BUBBLE, "圆润气泡", R.drawable.ic_play_pause_play),
+            iconPackTile(ButtonIconPackId.FROST, "冬日棱角", R.drawable.ic_play_anim_24),
         )
 
         EditorCategory.PROGRESS -> listOf(
-            progressTile(ThemeIds.PROGRESS_WINTER, "冬日结冰", "❄"),
-            progressTile(ThemeIds.PROGRESS_WATER, "气泡水轨", "🫧"),
-            progressTile(ThemeIds.PROGRESS_PLANET, "星球星轨", "🪐"),
-            progressTile(ThemeIds.PROGRESS_CLASSIC, "经典原生", "━"),
+            progressTile(ThemeIds.PROGRESS_WINTER, "冬日结冰", R.drawable.ic_lighting_24),
+            progressTile(ThemeIds.PROGRESS_WATER, "气泡水轨", R.drawable.ic_scan_radio_24),
+            progressTile(ThemeIds.PROGRESS_PLANET, "星球星轨", R.drawable.ic_home_radar_24),
+            progressTile(ThemeIds.PROGRESS_CLASSIC, "经典原生", R.drawable.ic_equalizer_24),
         )
 
         EditorCategory.PERFORMANCE -> emptyList()
@@ -643,12 +679,14 @@ class CustomThemeEditorView @JvmOverloads constructor(
         type: CoverStageType,
         frame: VinylFrameId,
         label: String,
-        icon: String,
         badge: String? = null,
     ) = TileOption(
         id = "${type.id}:${frame.id}",
         label = label,
-        icon = icon,
+        preview = ThemePosterDrawable(
+            PlayerThemeConfigSpec().let { it.copy(coverStage = it.coverStage.copy(type = type.id, vinylFrame = frame.id)) },
+            ThemePosterDrawable.Detail.COVER,
+        ),
         badge = badge,
         selected = draftConfig.coverStage.stageType == type &&
             (type == CoverStageType.CLASSIC_DISC || draftConfig.coverStage.vinylFrameId == frame),
@@ -660,10 +698,13 @@ class CustomThemeEditorView @JvmOverloads constructor(
         },
     )
 
-    private fun particleTile(preset: ParticlePresetId, label: String, icon: String) = TileOption(
+    private fun particleTile(preset: ParticlePresetId, label: String) = TileOption(
         id = preset.id,
         label = label,
-        icon = icon,
+        preview = ThemePosterDrawable(
+            PlayerThemeConfigSpec().let { it.copy(particles = it.particles.copy(preset = preset.id)) },
+            ThemePosterDrawable.Detail.PARTICLES,
+        ),
         selected = draftConfig.particles.presetId == preset,
         onSelect = {
             val nextDensity = if (preset != ParticlePresetId.NONE && draftConfig.particles.density == 0) {
@@ -681,7 +722,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
     private fun shellTile(
         shell: ButtonShellStyle,
         label: String,
-        icon: String,
+        icon: Int,
         badge: String? = null,
     ) = TileOption(
         id = "shell:${shell.id}",
@@ -697,7 +738,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         },
     )
 
-    private fun iconPackTile(pack: ButtonIconPackId, label: String, icon: String) = TileOption(
+    private fun iconPackTile(pack: ButtonIconPackId, label: String, icon: Int) = TileOption(
         id = "pack:${pack.id}",
         label = label,
         icon = icon,
@@ -710,7 +751,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         },
     )
 
-    private fun progressTile(rendererId: String, label: String, icon: String) = TileOption(
+    private fun progressTile(rendererId: String, label: String, icon: Int) = TileOption(
         id = rendererId,
         label = label,
         icon = icon,
@@ -732,36 +773,49 @@ class CustomThemeEditorView @JvmOverloads constructor(
     }
 
     private fun slider(parent: LinearLayout, label: String, value: Float, low: Float, high: Float, step: Float, suffix: String = "", change: (Float) -> Unit) {
-        val valueText = TextView(context).apply {
-            text = String.format(Locale.US, "%.2f%s", value, suffix)
-            setTextColor(ContextCompat.getColor(context, R.color.player_theme_text_primary))
+        val max = ((high - low) / step).roundToInt()
+        val initial = ((value - low) / step).roundToInt().coerceIn(0, max)
+        fun format(v: Float) = String.format(Locale.US, "%.2f%s", v, suffix)
+        val row = DspSliderRowView(context).apply {
+            setPadding(0, (4f * density).roundToInt(), 0, (4f * density).roundToInt())
+            configure(title = label, min = 0, max = max)
+            setValue(initial, format(value))
+            findViewById<SeekBar>(R.id.dspSliderSeekBar).setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> view.parent?.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
         }
-        parent.addView(buildCompactSliderBox(label, valueText, ((high-low)/step).roundToInt(),
-            ((value-low)/step).roundToInt(), ContextCompat.getColor(context, R.color.player_theme_text_secondary)) { p ->
+        row.onValueChanged = { p ->
             val next = (low + p * step).coerceIn(low, high)
-            valueText.text = String.format(Locale.US, "%.2f%s", next, suffix)
+            row.setValue(p, format(next))
             change(next)
             syncAll()
-        })
+        }
+        parent.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     private fun choices(parent: LinearLayout, label: String, values: List<Pair<String,String>>, selected: String, change: (String) -> Unit) {
         parent.addView(sectionTitle(label))
-        val accent = ContextCompat.getColor(context, R.color.player_theme_accent)
-        val soft = ContextCompat.getColor(context, R.color.player_theme_accent_soft)
-        val subtle = ContextCompat.getColor(context, R.color.player_theme_card_subtle)
-        val secondary = ContextCompat.getColor(context, R.color.player_theme_text_secondary)
-        values.chunked(3).forEach { group ->
-            parent.addView(LinearLayout(context).apply {
-                orientation = HORIZONTAL
-                group.forEach { (id, title) ->
-                    addView(buildParamPill(title, id == selected, accent, soft, subtle, secondary) {
-                        change(id); syncAll(); optionsSheet?.refresh()
-                    }.apply { gravity = Gravity.CENTER }, LayoutParams(0, (38f * density).roundToInt(), 1f).apply { marginEnd = (6f * density).roundToInt(); bottomMargin = (6f * density).roundToInt() })
-                }
-                repeat(3-group.size) { addView(View(context), LayoutParams(0, 1, 1f)) }
-            })
+        val group = com.google.android.material.button.MaterialButtonToggleGroup(context).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
         }
+        val valuesById = values.associate { (value, title) ->
+            val button = (LayoutInflater.from(context).inflate(R.layout.item_lyric_settings_segment, group, false) as MaterialButton).apply {
+                id = View.generateViewId()
+                text = title
+            }
+            group.addView(button)
+            if (value == selected) group.check(button.id)
+            button.id to value
+        }
+        group.addOnButtonCheckedListener { _, id, checked ->
+            if (checked) valuesById[id]?.let { change(it); syncAll(); optionsSheet?.refresh() }
+        }
+        parent.addView(group, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     private fun color(parent: LinearLayout, label: String, value: String, change: (String) -> Unit) {
@@ -786,27 +840,51 @@ class CustomThemeEditorView @JvmOverloads constructor(
         val primary = ContextCompat.getColor(context, R.color.player_theme_text_primary)
         val subtle = ContextCompat.getColor(context, R.color.player_theme_card_subtle)
         val border = ContextCompat.getColor(context, R.color.player_theme_card_stroke)
+        val stageBg = 0xFF151E30.toInt()
+        val pad = (4f * density).roundToInt()
+        val gap = (6f * density).roundToInt()
         values.chunked(4).forEach { group ->
             parent.addView(LinearLayout(context).apply {
                 orientation = HORIZONTAL
-                group.forEach { (id, title) ->
+                gravity = Gravity.TOP
+                group.forEachIndexed { idx, (id, title) ->
+                    val isSelected = id == selected
                     addView(LinearLayout(context).apply {
                         orientation = VERTICAL
-                        gravity = Gravity.CENTER
-                        background = ThemeSettingsUiKit.roundedDrawable(subtle, 12f, density, if (id == selected) accent else border, if (id == selected) 2f else 1f)
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(pad, pad, pad, (5f * density).roundToInt())
+                        background = ThemeSettingsUiKit.roundedDrawable(subtle, 12f, density, if (isSelected) accent else border, if (isSelected) 2f else 1f)
                         addView(object : View(context) {
                             override fun onDraw(canvas: android.graphics.Canvas) {
                                 super.onDraw(canvas)
-                                planetThumbnailRenderer.draw(canvas, width*.5f, height*.5f, minOf(width,height)*.22f, 1f, 0f, id, "realistic", 0xFFFFD98A.toInt(), .65f, isScrubbing = false, density = density)
+                                planetThumbnailRenderer.draw(
+                                    canvas = canvas, cx = width * 0.5f, cy = height * 0.5f,
+                                    baseRadiusPx = minOf(width, height) * 0.31f, thumbScale = 1f, phase = 0f,
+                                    shapeId = id, bodyTintMode = "realistic", orbColor = 0xFFFFD98A.toInt(),
+                                    glow = 0f, haloScale = 0f, isScrubbing = false, density = density,
+                                )
                             }
-                        }, LayoutParams(LayoutParams.MATCH_PARENT, (45*density).roundToInt()))
+                        }.apply {
+                            background = ThemeSettingsUiKit.roundedDrawable(stageBg, 9f, density)
+                        }, LayoutParams(LayoutParams.MATCH_PARENT, (54f * density).roundToInt()))
                         addView(TextView(context).apply {
-                            text = title; textSize = 11f; gravity = Gravity.CENTER; setTextColor(if (id == selected) accent else primary)
+                            text = title; textSize = 11f; gravity = Gravity.CENTER
+                            setTypeface(typeface, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
+                            setTextColor(if (isSelected) accent else primary)
+                        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                            topMargin = (4f * density).roundToInt()
                         })
                         setOnClickListener { change(id); syncAll(); optionsSheet?.refresh() }
-                    }, LayoutParams(0, (72*density).roundToInt(), 1f).apply { marginEnd = (5*density).roundToInt(); bottomMargin = (6*density).roundToInt() })
+                    }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = if (idx < 3) gap else 0
+                    })
                 }
-            })
+                repeat(4 - group.size) { index ->
+                    addView(View(context), LayoutParams(0, 1, 1f).apply {
+                        marginEnd = if (group.size + index < 3) gap else 0
+                    })
+                }
+            }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = gap })
         }
     }
 
@@ -837,8 +915,8 @@ class CustomThemeEditorView @JvmOverloads constructor(
             EditorCategory.COVER -> Unit
             EditorCategory.PARTICLES -> if (cfg.particles.presetId != ParticlePresetId.NONE) {
                 panel.addView(sectionTitle("参数"))
-                slider(panel, "粒子密度", cfg.particles.density.toFloat(), 0f, 75f, 1f) { draftConfig = draftConfig.copy(particles = draftConfig.particles.copy(density = it.roundToInt())).normalized() }
-                slider(panel, "动效速率", cfg.particles.speed, .4f, 2f, .05f, "×") { draftConfig = draftConfig.copy(particles = draftConfig.particles.copy(speed = it)).normalized() }
+                slider(panel, context.getString(R.string.player_theme_editor_density), cfg.particles.density.toFloat(), 0f, 75f, 1f) { draftConfig = draftConfig.copy(particles = draftConfig.particles.copy(density = it.roundToInt())).normalized() }
+                slider(panel, context.getString(R.string.player_theme_editor_speed), cfg.particles.speed, .4f, 2f, .05f, "×") { draftConfig = draftConfig.copy(particles = draftConfig.particles.copy(speed = it)).normalized() }
                 slider(panel, "风力", cfg.particles.wind, -2f, 2f, .1f) { draftConfig = draftConfig.copy(particles = draftConfig.particles.copy(wind = it)).normalized() }
             }
             EditorCategory.ICONS -> {
@@ -870,11 +948,15 @@ class CustomThemeEditorView @JvmOverloads constructor(
                 color(panel, "拖尾辅色", cfg.progress.particleSubColor) { v -> progress { it.copy(particleSubColor = v) } }
             }
             EditorCategory.PERFORMANCE -> {
-                choices(panel, "性能档位", listOf("eco" to "省电", "balanced" to "均衡", "smooth" to "流畅"), draftPerformance.fpsTier) { draftPerformance = ThemePerformanceConfig.fromTier(FpsTier.fromId(it), draftPerformance.reduceMotion) }
+                choices(panel, "性能档位", listOf(
+                    "eco" to context.getString(R.string.player_theme_editor_fps_eco),
+                    "balanced" to context.getString(R.string.player_theme_editor_fps_balanced),
+                    "smooth" to context.getString(R.string.player_theme_editor_fps_smooth),
+                ), draftPerformance.fpsTier) { draftPerformance = ThemePerformanceConfig.fromTier(FpsTier.fromId(it), draftPerformance.reduceMotion) }
                 choices(panel, "背景帧率", listOf("15" to "15 FPS", "30" to "30 FPS", "60" to "60 FPS"), draftPerformance.backgroundFps.toString()) { draftPerformance = draftPerformance.copy(backgroundFps = it.toInt()) }
                 choices(panel, "进度条帧率", listOf("30" to "30 FPS", "60" to "60 FPS", "120" to "120 FPS"), draftPerformance.progressFps.toString()) { draftPerformance = draftPerformance.copy(progressFps = it.toInt()) }
                 panel.addView(PmSwitch(context).apply {
-                    text = "减弱动效"
+                    text = context.getString(R.string.player_theme_editor_reduce_motion)
                     isChecked = draftPerformance.reduceMotion
                     setOnCheckedChangeListener { _, value ->
                         draftPerformance = draftPerformance.copy(reduceMotion = value)
@@ -885,81 +967,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         }
     }
 
-    private fun buildCompactSliderBox(
-        label: String,
-        valueView: TextView,
-        max: Int,
-        progress: Int,
-        secondaryColor: Int,
-        onChanged: (Int) -> Unit,
-    ): LinearLayout = LinearLayout(context).apply {
-        orientation = VERTICAL
-        val header = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        header.addView(
-            TextView(context).apply {
-                text = label
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-                setTextColor(secondaryColor)
-                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-            },
-        )
-        header.addView(valueView)
-        addView(header)
 
-        addView(
-            SeekBar(context).apply {
-                setOnTouchListener { view, event ->
-                    when (event.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> view.parent?.requestDisallowInterceptTouchEvent(true)
-                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.parent?.requestDisallowInterceptTouchEvent(false)
-                    }
-                    false
-                }
-                this.max = max
-                this.progress = progress.coerceIn(0, max)
-                setPadding(0, (4f * density).roundToInt(), 0, 0)
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(seekBar: SeekBar?, p: Int, fromUser: Boolean) {
-                        if (fromUser) onChanged(p)
-                    }
-                    override fun onStartTrackingTouch(seekBar: SeekBar?) { seekBar?.parent?.requestDisallowInterceptTouchEvent(true) }
-                    override fun onStopTrackingTouch(seekBar: SeekBar?) { seekBar?.parent?.requestDisallowInterceptTouchEvent(false) }
-                })
-            },
-        )
-    }
-
-    private fun buildParamPill(
-        label: String,
-        selected: Boolean,
-        accent: Int,
-        accentSoft: Int,
-        cardSubtle: Int,
-        secondary: Int,
-        onClick: () -> Unit,
-    ): TextView = TextView(context).apply {
-        text = label
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        setTextColor(if (selected) accent else secondary)
-        setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-        setPadding(
-            (9f * density).roundToInt(),
-            (5f * density).roundToInt(),
-            (9f * density).roundToInt(),
-            (5f * density).roundToInt(),
-        )
-        background = ThemeSettingsUiKit.roundedDrawable(
-            fillColor = if (selected) accentSoft else cardSubtle,
-            radiusDp = 999f,
-            density = density,
-            strokeColor = if (selected) accent else 0,
-            strokeWidthDp = if (selected) 1f else 0f,
-        )
-        setOnClickListener { onClick() }
-    }
 
     private fun updatePlayToggleIcon(playing: Boolean) {
         playToggleBtn.setImageResource(if (playing) R.drawable.ic_pause_24 else R.drawable.ic_play_24)

@@ -52,6 +52,18 @@ class PlayerThemeEditorTabsTest {
                             assertEquals(0, layout.getEllipsisCount(0))
                             assertTrue(label.width > 0)
                         }
+                        val columns = labels.map { res ->
+                            val label = views.filterIsInstance<TextView>().single { it.text.toString() == context.getString(res) }
+                            (label.parent as View).parent as ViewGroup
+                        }.distinct()
+                        assertEquals(2, columns.size)
+                        columns.forEach { column ->
+                            val last = column.getChildAt(column.childCount - 1)
+                            assertEquals(column.height, last.bottom)
+                            for (index in 1 until column.childCount) {
+                                assertEquals(context.dp(4), column.getChildAt(index).top - column.getChildAt(index - 1).bottom)
+                            }
+                        }
                     }
                 } finally {
                     editor.release()
