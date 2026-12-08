@@ -37,6 +37,9 @@ import cn.partialy.pm.ui.player.theme.model.ThemeIds
 import cn.partialy.pm.ui.player.theme.pkg.ThemeCatalogMerger
 import cn.partialy.pm.ui.player.theme.pkg.ThemeCatalogState
 import cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository
+import cn.partialy.pm.ui.player.theme.pkg.ThemePackageExporter
+import cn.partialy.pm.ui.player.theme.pkg.ThemePackageValidator
+import java.io.File
 import cn.partialy.pm.ui.player.theme.settings.ClassicModePaneController
 import cn.partialy.pm.ui.player.theme.settings.CustomGalleryPaneController
 import cn.partialy.pm.ui.player.theme.settings.RefreshedStorePaneController
@@ -82,6 +85,27 @@ class PlayerThemeActivity : BaseActivity() {
     private var currentCatalogState: ThemeCatalogState = ThemeCatalogState()
     private var currentStoreItems: List<StoreThemeItem> = emptyList()
 
+    private var pendingExport: File? = null
+    private var exportBusy = false
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        val file = pendingExport
+        pendingExport = null
+        exportBusy = false
+        if (file != null) {
+            if (uri == null) file.delete()
+            else lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val output = contentResolver.openOutputStream(uri) ?: error("无法打开保存位置")
+                        output.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    }.also { file.delete() }
+                }
+                result.onSuccess { PmMessage.success(this@PlayerThemeActivity, "主题包已导出") }
+                    .onFailure { PmMessage.error(this@PlayerThemeActivity, it.message ?: "导出失败") }
+            }
+        }
+    }
+
     private val pickBackgroundImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
@@ -92,6 +116,10 @@ class PlayerThemeActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingExport = savedInstanceState?.getString("pendingThemeExport")?.let { name ->
+            if (name.matches(Regex("theme-[a-zA-Z0-9-]+\\.zip"))) File(File(cacheDir, "theme-exports"), name).takeIf { it.isFile } else null
+        }
+        exportBusy = pendingExport != null
         binding = ActivityPlayerThemeBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -108,6 +136,11 @@ class PlayerThemeActivity : BaseActivity() {
         observeProfile()
         observeCatalogState()
         refreshRemoteCatalogAsync()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("pendingThemeExport", pendingExport?.name)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onResume() {
@@ -197,6 +230,7 @@ class PlayerThemeActivity : BaseActivity() {
                 ThemeConfigRepository.duplicateCustomTheme(this, entry.id)
                 PmMessage.success(this, R.string.player_theme_duplicated_msg)
             },
+            onExportCustom = ::showExportDialog,
             onDeleteCustom = ::confirmDeleteCustomTheme,
         )
 
@@ -482,6 +516,68 @@ class PlayerThemeActivity : BaseActivity() {
             previewSheet?.setHostResumed(true)
             binding.customEditorView.setHostResumed(true)
         }
+    }
+
+    private fun showExportDialog(entry: CustomThemeEntry) {
+        if (exportBusy) return
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (18 * resources.displayMetrics.density).roundToInt()
+            setPadding(pad, pad, pad, pad)
+        }
+        fun field(label: String, value: String, numeric: Boolean): TextInputEditText {
+            val layout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputOutlinedStyle)
+            layout.hint = label
+            val edit = TextInputEditText(layout.context).apply {
+                isSingleLine = true
+                if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(value)
+            }
+            layout.addView(edit)
+            container.addView(layout)
+            return edit
+        }
+        container.addView(TextView(this).apply {
+            text = "导出主题包（包含当前搭配使用的本地背景图片，请确认可公开分享）"
+        })
+        val idInput = field("主题 ID", ThemePackageExporter.suggestedId(entry), false)
+        val versionInput = field("版本号", "1", true)
+        PmSlotDialog.Builder(this)
+            .setContentView(container)
+            .setCancelButton(getString(R.string.cancel))
+            .setConfirmButton("导出", dismissOnConfirm = false) { dialog ->
+                val id = idInput.text.toString().trim()
+                val version = versionInput.text.toString().toIntOrNull()
+                if (!ThemePackageValidator.isSafeThemeId(id)) {
+                    idInput.error = "请输入合法主题 ID"
+                    return@setConfirmButton
+                }
+                if (version == null || version < 1) {
+                    versionInput.error = "版本号必须为正整数"
+                    return@setConfirmButton
+                }
+                dialog.dismiss()
+                exportBusy = true
+                val handle = PmMessage.loading(this, "正在打包主题")
+                lifecycleScope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { ThemePackageExporter.create(applicationContext, entry, id, version) }
+                    }
+                    handle.dismiss()
+                    result.onSuccess { file ->
+                        pendingExport = file
+                        runCatching { exportLauncher.launch("$id-v$version.zip") }.onFailure {
+                            pendingExport = null
+                            exportBusy = false
+                            file.delete()
+                            PmMessage.error(this@PlayerThemeActivity, "无法打开文件保存器")
+                        }
+                    }.onFailure {
+                        exportBusy = false
+                        PmMessage.error(this@PlayerThemeActivity, it.message ?: "主题打包失败")
+                    }
+                }
+            }.show()
     }
 
     private fun confirmDeleteCustomTheme(entry: CustomThemeEntry) {

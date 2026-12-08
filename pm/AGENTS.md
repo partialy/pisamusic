@@ -169,7 +169,7 @@
 - 本地歌单歌曲批量管理页（`LocalPlaylistSongManagementActivity`）与我的收藏批量管理页（`LovedSongsManagementActivity`）均复用 `activity_local_playlist_song_management.xml` 及其列表项与规则（Edge-to-Edge、状态栏占位、搜索防抖过滤、40 条窗口滑动分页、全选、反选与危险色确认弹窗），分别以 `PlaylistCollectionManager.playlistsFlow`（删除本地歌单歌曲）与 `LoveManager.loveListFlow`（批量取消收藏）为权威数据源。
 - 本地歌单和“我的收藏”不可重复收藏，Header 显示禁用的“已收藏”。“我的收藏”右上角搜索入口进入 `LovedSongsSearchActivity` 独立页面；独立搜索页按歌名或歌手实时过滤展示，但单击结果与“播放全部”都必须使用按添加时间排序的完整收藏列表作为播放队列。
 - 播放页 3D 音效入口进入 `AudioEffectsActivity`；音效配置集中在 `audioeffect/` 模块，本地通过 SharedPreferences + kotlinx.serialization 保存，不同步到服务端。`AudioEffectsManager` 绑定 ExoPlayer `audioSessionId` 后使用系统 `DynamicsProcessing` / `Equalizer`、`BassBoost` 生效；宽声场由 Media3 `StereoWidenerAudioProcessor` 在 `DefaultAudioSink` 前做双声道 PCM Mid/Side 处理，处理器旁路时不能直接把同一个 `ByteBuffer` 作为源和目标复制。新增音效能力优先扩展该模块，不要把 AudioEffect 生命周期放进 Activity。
-- 在线歌曲播放失败不再自动跳到当前队列下一曲；失败后按设置里的“自动切换列表”处理，关闭时暂停并提示，开启时切换到本地 / 已缓存 / 已下载歌曲列表。
+- 普通在线歌曲播放失败继续沿用“播放失败处理”（暂停或切换本地 / 已缓存 / 已下载列表）；播放行为分组新增默认开启的“无源自动下一曲”。仅在换源解析终态 NoAvailableSourceException 且原音源实际取链失败时保留原 Message 并自动下一曲；插播优先，遵循顺序/随机队列，单曲循环也跳过无源项，一轮失败曲目不重复尝试。用户手动操作或实际播放后重置；关闭开关、一起听、暂停恢复、过期请求、账号及配额终态错误不自动跳转。prefer 模式在原有 15 秒总预算内预留原源取链时间。
 - 在线播放缓存只通过 `player/cache/PlaybackMediaCache` 门面访问：队列项先在 IO 登记 descriptor / catalog，再一次性交付 `pmcache://media/<cacheKey>` 逻辑 URI；Main 不得按歌曲写物理缓存目录或 prepare 占位 URI。缓存身份固定为规范化 `source + songId + qualityKey`，每个在线 `MediaItem` 绑定构造时冻结的实际音质，目录同步从当前 player item 校验，不得用之后变化的全局音质偏好推断。
 - Cloud 音质固定为唯一的“默认”档（`cloud:default`），不参与 KG / WY / KW VIP 音质策略；是否可播放只看歌曲 `playable` 与 server 实时响应。Cloud 必须旁路 `PlaybackMediaCache`，每次播放、切歌和下载临近使用时重新取 URL，避免持久缓存或旧签名绕过后台禁用状态。
 - 真实播放 URL 只存在进程内 TTL 注册表，不写入目录或持久化；LOCAL 的 `content://` / file URI 必须旁路播放缓存。仅已知总长、从字节 0 开始连续完整覆盖的 `READY` 项可进入已缓存回退，未知总长、缺口或部分字节一律排除。
@@ -676,3 +676,7 @@
 
 - 焕新/经典/自定义一级面板继续复用 PmAnimatedTextTabs + ViewPager2 + PmRetainedViewPagerAdapter；自定义工坊 V2 改为预览两侧七入口（左背景/封面/粒子/图标，右按钮/进度条/性能），底部仅立即使用。分类设置统一 ThemeEditorOptionsSheet（PmBottomSheet + PmSheetLayout），关闭保留草稿，立即使用一次性保存主题及全局性能。星球 12 形态复用真实渲染，图标/底壳着色独立；旧主题光晕默认 1.0，星空配色未声明则兼容旧值。
 - 进入创建/编辑工坊时底部当前使用条只按实际高度 translationY 下滑，退回上滑，无 alpha 动画；隐藏态阻断点击与无障碍焦点，配置流更新不得恢复显隐。焕新主题馆与自定义海报点击统一 ThemePreviewSheet，复用 PmBottomSheet、PmSheetLayout、ThemeLivePreviewCanvasView，模拟预览与真实播放隔离，按钮固定底部，退出及宿主后台暂停/释放对应渲染。自定义更多仍提供直接编辑、使用、重命名、复制、删除。主题存储、渲染器、快捷面板和远程包契约不变。
+- 黑胶舞台盘心由 VinylCenterHoleRenderer 复用经典 CD 的 6.5% 孔径半径、20.5% 内圈半径与 #78000000 色值；独立碟盘图层挖孔（包含投影），不清除背景或唱臂。实时预览及 Canvas 海报共用，经典方封和静态截图不变。
+
+## 播放器在线主题包 V2
+- ThemeCatalogCodec 支持统一响应和旧裸目录，非法目录不覆盖缓存；查询 catalogProtocol=2，同时校验 App/引擎版本、ZIP 长度、SHA-256 与声明版本。已安装主题不因下架或回滚强制卸载/降级。自定义更多菜单导出 ZIP，使用 SAF 保存、手动指定 ID 和版本，打包引用资源与静态预览，不输出本机路径。

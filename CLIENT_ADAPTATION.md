@@ -173,3 +173,6 @@
 - [x] PC：electron/music/musicService.ts、KWConvertor、search.vue 已切换。
 - [x] 官网：webMusicService 共用直连 service。
 - 新接口：[酷我搜索](server/apidoc/music/kuwoSearch.md)，旧 proxy-service 不再被新版酷我搜索及取链调用。代码适配完成，部署及实机验收待执行。
+
+## 2026-12-08 号池奖励发放历史（待接入）
+- [ ] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。

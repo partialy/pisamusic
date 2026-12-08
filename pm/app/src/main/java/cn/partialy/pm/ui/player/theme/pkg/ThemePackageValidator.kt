@@ -1,5 +1,6 @@
 package cn.partialy.pm.ui.player.theme.pkg
 
+import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.ui.player.theme.model.PlayerThemeDefinition
 import cn.partialy.pm.ui.player.theme.model.PlayerThemePreset
 import cn.partialy.pm.ui.player.theme.model.ThemeIds
@@ -99,6 +100,7 @@ object ThemePackageValidator {
 
         var entryCount = 0
         var totalExtractedBytes = 0L
+        val seenPaths = mutableSetOf<String>()
         val buffer = ByteArray(16 * 1024)
 
         try {
@@ -115,6 +117,9 @@ object ThemePackageValidator {
                         return ValidationResult.Invalid("检测到非法路径条目: $rawName")
                     }
 
+                    if (!seenPaths.add(rawName.trimEnd('/').lowercase(Locale.US))) {
+                        return ValidationResult.Invalid("主题包存在重复路径")
+                    }
                     val targetFile = File(canonicalRoot, rawName)
                     val canonicalTarget = targetFile.canonicalFile
                     if (!canonicalTarget.path.startsWith(canonicalRootPrefix)) {
@@ -171,6 +176,11 @@ object ThemePackageValidator {
         val rawDef = runCatching { json.decodeFromString<PlayerThemeDefinition>(rawJson) }.getOrNull()
             ?: return ValidationResult.Invalid("theme.json 格式非法")
 
+        if (rawDef.schemaVersion != 1 || rawDef.version < 1 || rawDef.minEngineVersion < 1 ||
+            rawDef.minAppVersionCode !in 1..BuildConfig.VERSION_CODE ||
+            !rawDef.config.background.imageUri.isNullOrBlank() || !rawDef.assetRootPath.isNullOrBlank()) {
+            return ValidationResult.Invalid("主题包协议、客户端版本或本地资源路径非法")
+        }
         val cleanId = rawDef.id.trim()
         if (!isSafeThemeId(cleanId)) {
             return ValidationResult.Invalid("theme.json 包含非法 id: $cleanId")
@@ -210,8 +220,8 @@ object ThemePackageValidator {
             ?: return ValidationResult.Invalid("无法解析主题包目录")
         val rootPrefix = canonicalRoot.path + File.separator
         for (relPath in referencedAssets) {
-            val cleanRel = relPath.trim().trimStart('/')
-            if (cleanRel.isEmpty() || cleanRel.contains("..") || cleanRel.contains(":")) {
+            val cleanRel = relPath.trim()
+            if (cleanRel.isEmpty() || cleanRel.startsWith("/") || cleanRel.contains("\\") || cleanRel.contains("..") || cleanRel.contains(":")) {
                 return ValidationResult.Invalid("资产路径非法: $relPath")
             }
             val assetFile = File(canonicalRoot, cleanRel).canonicalFile

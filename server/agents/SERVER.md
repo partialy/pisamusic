@@ -215,3 +215,12 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 日志策略（`clientLogging.policy` 及历史版本）经 `systemConfigStore.ts` 注入 `/api/config/bootstrap` 与冷启动 `loggingPolicy` 字段（剔除服务端私有的 `serverRetentionDays`）；管理接口挂载 `/api/admin/client-logs/*`（`routes/admin/adminClientLogsRouter.ts`），统一 `offset`/`limit` 分页、发布/回滚即时失效 `appConfigCache` 并记录审计；`services/clientLogCleanup.ts` 每 6 小时按模块 `serverRetentionDays` 自动清理。接口见 [客户端日志接口](../apidoc/clientLogs/overview.md)。
 
 - 萤火计划 V2 用户授权使用独立 ContributionLoginSessions（KG/WY/QQ、User JWT、授权版本、按源开放开关、限流与 TTL）；复用登录 transport、网关签名、原投稿校验/审核/加密入库与每日权益结算。新客户端不传 Cookie；现有旧投稿 API 为发布版本兼容保留。接口见 apidoc/musicCredentials/login.md。
+
+
+- 号池奖励支持事务回滚式今日/昨日测试、历史未发放奖励预览与确认（每批 100 条），正式发放与额外配额流水原子落库；用户奖励历史仅返回自身已发放记录。MySQL 保存点走文本协议，定时任务保留脱敏错误码。见音源凭据接口文档。
+
+- 定时任务 CRUD：状态/类型服务端筛选，普通周期任务按 revision 编辑，非运行且无租约任务可事务删除及清理关联记录；当前号池巡检任务禁止删除。详见 apidoc/admin/scheduledTasks.md。
+
+## 播放器在线主题包 V2
+- Schema v34 新增主题分类、主题、版本；采用对象存储直传临时对象、Server 校验并复制至正式私有对象、file_records 引用保护。公开目录要求 catalogProtocol=2，统一响应，下载检查当前发布状态与版本兼容性后签发 60 秒链接；详见 apidoc/playerThemes.md。
+- 备份恢复兼容 v33 及更早版本缺少主题表，v34 及以上要求完整主题表；跨库复制沿用统一 Schema 表清单。专项测试 pnpm --dir server test:player-themes。

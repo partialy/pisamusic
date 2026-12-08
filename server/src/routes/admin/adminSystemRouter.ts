@@ -42,6 +42,8 @@ export const adminSystemRouter = Router();
 const PATH_REGEX = /^\/[A-Za-z0-9._\-/*]*$/;
 const EMAIL_PROVIDER_CODE_REGEX = /^[a-z][a-z0-9_-]*$/;
 const MANDATORY_PLAINTEXT_PATHS = [
+  "/api/client/player-themes/catalog",
+  "/api/client/player-themes/*/versions/*/download",
   "/api/health",
   "/api/setup/*",
   "/api/app-share/public/*",

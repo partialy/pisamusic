@@ -175,6 +175,8 @@ app.use((req,res,next)=> (req.method==="GET" ? contributionLoginReadLimit : cont
 app.use(logInterceptor);
 app.use(createIpRateLimitMiddleware({ group: "setup", getPolicy: () => ({ paths: ["/api/setup/complete"], windowSeconds: 60, maxRequests: 10 }) }));
 
+import { clientPlayerThemesRouter } from "./routes/clientPlayerThemes";
+
 const DEFAULT_PLAINTEXT_PATHS = [
   "/api/health",
   "/api/config/bootstrap",
@@ -213,6 +215,8 @@ const DEFAULT_PLAINTEXT_PATHS = [
 ];
 
 const MANDATORY_PLAINTEXT_PATHS = [
+  "/api/client/player-themes/catalog",
+  "/api/client/player-themes/*/versions/*/download",
   "/api/health",
   "/api/feedback/uploads",
   "/api/feedback/v3",
@@ -265,6 +269,7 @@ app.use("/api/announcements", announcementsRouter);
 app.use("/api/analytics", analyticsRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/admin", adminRouter);
+app.use("/api/client/player-themes", clientPlayerThemesRouter);
 app.use("/api/feedback", feedbackRouter);
 app.use("/api/storage/uploads", requireUserJwt, createStorageUploadsRouter(req => "user:" + getUserAuth(req).userId));
 app.use("/api/fault-reports", faultReportsRouter);

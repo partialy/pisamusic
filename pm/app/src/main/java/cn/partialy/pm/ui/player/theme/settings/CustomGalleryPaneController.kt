@@ -35,6 +35,7 @@ internal class CustomGalleryPaneController(
     private val onUseCustom: (CustomThemeEntry) -> Unit,
     private val onRenameCustom: (CustomThemeEntry) -> Unit,
     private val onDuplicateCustom: (CustomThemeEntry) -> Unit,
+    private val onExportCustom: (CustomThemeEntry) -> Unit,
     private val onDeleteCustom: (CustomThemeEntry) -> Unit,
 ) {
     private val density = activity.resources.displayMetrics.density
@@ -81,6 +82,11 @@ internal class CustomGalleryPaneController(
                     iconRes = R.drawable.ic_copy_24,
                     text = activity.getString(R.string.player_theme_action_duplicate),
                     onClick = { onDuplicateCustom(entry) },
+                ),
+                ActionMenuItem(
+                    iconRes = R.drawable.ic_download_24,
+                    text = "导出主题包",
+                    onClick = { onExportCustom(entry) },
                 ),
                 ActionMenuItem(
                     iconRes = R.drawable.ic_delete_24,

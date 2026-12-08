@@ -16,6 +16,7 @@ import cn.partialy.pm.ui.player.theme.engine.ThemeFrameScheduler
 import cn.partialy.pm.ui.player.theme.engine.ThemePlaybackEvent
 import cn.partialy.pm.ui.player.theme.engine.ThemeRenderSession
 import cn.partialy.pm.ui.player.theme.engine.ThemeRenderState
+import cn.partialy.pm.ui.player.theme.cover.VinylCenterHoleRenderer
 import cn.partialy.pm.ui.player.theme.model.ButtonShellStyle
 import cn.partialy.pm.ui.player.theme.model.ClassicBackgroundStyle
 import cn.partialy.pm.ui.player.theme.model.CoverStageType
@@ -67,6 +68,7 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
 
     private val fallbackBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val centerHoleRenderer = VinylCenterHoleRenderer()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -347,6 +349,8 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
     }
 
     private fun drawMockVinyl(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val layerR = r + 2f * density
+        val discLayer = canvas.saveLayer(cx - layerR, cy - layerR, cx + layerR, cy + layerR, null)
         canvas.save()
         canvas.rotate(discAngleDeg, cx, cy)
         fillPaint.color = 0xFF10141F.toInt()
@@ -359,9 +363,9 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, r * 0.78f, strokePaint)
         fillPaint.color = 0xFF1D406B.toInt()
         canvas.drawCircle(cx, cy, r * 0.54f, fillPaint)
-        fillPaint.color = 0xFFE2E8F0.toInt()
-        canvas.drawCircle(cx, cy, r * 0.10f, fillPaint)
+        centerHoleRenderer.draw(canvas, cx, cy, r)
         canvas.restore()
+        canvas.restoreToCount(discLayer)
 
         if (currentConfig.coverStage.vinylFrameId != VinylFrameId.NONE) {
             strokePaint.strokeWidth = 1.6f * density

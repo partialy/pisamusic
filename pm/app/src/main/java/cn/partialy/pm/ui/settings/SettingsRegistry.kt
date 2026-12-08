@@ -52,6 +52,7 @@ internal object SettingsRegistry {
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "auto_switch_list", R.string.settings_playback_switch, aliases = "自动切歌 播放列表 歌曲切换 播放切换")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "auto_next_no_source", R.string.settings_auto_next_no_source, summary = R.string.settings_auto_next_no_source_summary, aliases = "无源 换源 自动下一曲")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "audio_coexistence", R.string.settings_audio_coexistence, aliases = "音频焦点 混音")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_appearance", R.string.settings_player_appearance_title, summary = R.string.settings_player_appearance_summary, aliases = "播放器主题 播放页皮肤 动态流光 黑胶 气泡水 星球 冬日")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_cover_linkage", R.string.settings_player_cover_linkage, summary = R.string.settings_player_cover_linkage_summary)
@@ -175,7 +176,7 @@ internal object SettingsRegistry {
     fun groupsFor(sectionId: String): List<Pair<Int, Set<String>>> = when (sectionId) {
         "playback" -> listOf(
             R.string.settings_group_quality to setOf("playback_quality_kg", "playback_quality_wy"),
-            R.string.settings_group_playback_behavior to setOf("auto_switch_list", "audio_coexistence"),
+            R.string.settings_group_playback_behavior to setOf("auto_switch_list", "auto_next_no_source", "audio_coexistence"),
             R.string.settings_group_timer to setOf("sleep_timer_config"))
         "download" -> listOf(
             R.string.settings_group_quality to setOf("download_quality_kg", "download_quality_wy"),

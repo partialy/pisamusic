@@ -98,10 +98,18 @@ class ThemePackageStore(
                 }
                 is ThemePackageValidator.ValidationResult.Valid -> {
                     val actualSha = ThemePackageValidator.sha256Hex(zipFile)
-                    val version = maxOf(expectedVersion, validation.definition.version).coerceAtLeast(1)
+                    require(expectedVersion > 0 && expectedVersion == validation.definition.version) { "主题包版本与目录不一致" }
+                    val version = expectedVersion
                     val dirName = "v$version"
 
                     val installedDef = synchronized(lock) {
+                        val previous = findInstalledRecord(expectedThemeId)
+                        require(previous == null || previous.version <= version) { "不允许自动降级主题包" }
+                        if (previous?.version == version) {
+                            require(previous.sha256.equals(actualSha, ignoreCase = true)) { "同版本主题包内容不可变" }
+                            return@synchronized loadInstalledDefinitions().firstOrNull { it.id == expectedThemeId }
+                                ?: error("已安装主题包损坏，请卸载后重新安装")
+                        }
                         val themeDir = File(packagesDir, expectedThemeId).apply { mkdirs() }
                         val targetVersionDir = File(themeDir, dirName)
                         if (targetVersionDir.exists()) {
