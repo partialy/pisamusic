@@ -1777,7 +1777,8 @@
     <string name="player_theme_editor_cat_particles">粒子</string>
     <string name="player_theme_editor_cat_buttons">按钮</string>
     <string name="player_theme_editor_cat_progress">进度条</string>
-    <string name="player_theme_editor_cat_params">参数</string>
+    <string name="player_theme_editor_cat_params">性能</string>
+    <string name="player_theme_editor_cat_icons">图标</string>
     <string name="player_theme_editor_apply_new">立即使用</string>
     <string name="player_theme_editor_apply_save">立即使用</string>
     <string name="player_theme_editor_density">粒子密度</string>

@@ -208,13 +208,13 @@ class PlayerThemeActivity : BaseActivity() {
             showRenameDialog(currentName, onRenamed)
         }
         binding.customEditorView.onSaveAndApply = { editingId, name, config, performance ->
-            ThemeConfigRepository.updatePerformance(this, performance)
             val savedName = if (editingId == null) {
                 ThemeConfigRepository.createCustomTheme(
                     context = this,
                     name = name,
                     config = config,
                     selectImmediately = true,
+                    performance = performance,
                 ).name
             } else {
                 ThemeConfigRepository.updateCustomTheme(
@@ -223,6 +223,7 @@ class PlayerThemeActivity : BaseActivity() {
                     name = name,
                     config = config,
                     selectImmediately = true,
+                    performance = performance,
                 )?.name ?: name
             }
             cleanupUnusedUserBackgroundsAsync()
@@ -248,7 +249,7 @@ class PlayerThemeActivity : BaseActivity() {
     private fun setupBackNavigation() {
         onBackPressedDispatcher.addCallback(this) {
             when {
-                binding.customEditorView.isVisible -> binding.customEditorView.close()
+                binding.customEditorView.isVisible -> binding.customEditorView.requestClose()
                 else -> finish()
             }
         }
