@@ -482,6 +482,11 @@ interface SystemApiService {
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
+    @GET("api/music-credentials/leaderboard")
+    suspend fun getContributionLeaderboard(
+        @Header("Authorization") authorization: String,
+    ): Response<ContributionLoginResponse<MusicContributionLeaderboard>>
+
     @GET("api/music-credentials/mine")
     suspend fun getMyMusicContributions(
         @Header("Authorization") authorization: String,
@@ -530,6 +535,23 @@ data class MusicCredentialDecision(
     val credentialId: String? = null,
     val submissionId: String? = null,
     val enabled: Boolean = false,
+)
+
+data class MusicContributionLeaderboard(
+    val list: List<MusicContributionRank> = emptyList(),
+    val limit: Int = 10,
+    val updatedAt: Long = 0,
+)
+
+data class MusicContributionRank(
+    val rank: Int = 0,
+    val displayName: String = "***",
+    val avatarUrl: String? = null,
+    val isContributor: Boolean = false,
+    val level: Int? = null,
+    val levelName: String? = null,
+    val totalDownloadsEarned: Long = 0,
+    val isSelf: Boolean = false,
 )
 
 data class MusicContributionListResponse(

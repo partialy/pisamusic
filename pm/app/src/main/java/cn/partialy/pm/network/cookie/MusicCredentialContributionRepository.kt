@@ -17,12 +17,26 @@ class MusicCredentialContributionRepository @Inject constructor(
     private val systemApiService: SystemApiService,
     private val configManager: cn.partialy.pm.network.config.ConfigManager,
 ) {
+    // Null explicitly means the old server has not exposed the leaderboard yet.
+    suspend fun leaderboard(): cn.partialy.pm.network.api.MusicContributionLeaderboard? = withContext(Dispatchers.IO) {
+        val session = AccountSessionStore.read(context)
+        val generation = AccountSessionStore.libraryGeneration
+        check(session.loggedIn) { "请先登录 Pisa Music" }
+        val response = systemApiService.getContributionLeaderboard("Bearer ${session.token}")
+        check(AccountSessionStore.libraryGeneration == generation && AccountSessionStore.read(context).user.id == session.user.id) { "当前账号已变更" }
+        if (response.code() == 404) return@withContext null
+        val body = response.body()
+        if (!response.isSuccessful || body?.success != true) error("查询贡献榜失败")
+        body.data ?: error("查询贡献榜失败")
+    }
+
     suspend fun mine(offset: Int = 0): cn.partialy.pm.network.api.MusicContributionList = withContext(Dispatchers.IO) {
         val session = AccountSessionStore.read(context)
+        val generation = AccountSessionStore.libraryGeneration
         check(session.loggedIn) { "请先登录 Pisa Music" }
         val response = systemApiService.getMyMusicContributions("Bearer ${session.token}", offset, 100)
         if (!response.success) error(response.msg.ifBlank { "查询投稿记录失败" })
-        check(AccountSessionStore.read(context).user.id == session.user.id) { "当前账号已变更" }
+        check(AccountSessionStore.libraryGeneration == generation && AccountSessionStore.read(context).user.id == session.user.id) { "当前账号已变更" }
         response.data ?: error("查询投稿记录失败")
     }
 
