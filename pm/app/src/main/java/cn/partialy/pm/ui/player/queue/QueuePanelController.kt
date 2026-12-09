@@ -143,7 +143,7 @@ internal class QueuePanelController(
         binding.queuePager.offscreenPageLimit = 1
         binding.queuePager.setCurrentItem(tab, false)
         binding.queuePager.registerOnPageChangeCallback(pageCallback)
-        binding.queueTabs.setStyle(PmSegmentStyle.Standard)
+        binding.queueTabs.setStyle(PmSegmentStyle.Standard.copy(equalWidth = false, labelPaddingDp = 11f))
         binding.queueTabs.onItemSelected = { binding.queuePager.setCurrentItem(it.id.toInt(), true) }
         renderSegments()
         queuePage.queueLocateCurrent.setOnClickListener { locateCurrent() }
