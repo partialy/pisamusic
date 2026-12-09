@@ -1,4 +1,4 @@
-import { beginDiagnostic,withDiagnosticTrace } from "../clientLogs/capture";
+import { beginDiagnostic,withDiagnosticTrace,withDiagnostic } from "../clientLogs/capture";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
@@ -340,11 +340,11 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
       if (normalizeQualityKey(source, task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");
       if (run.controller.signal.aborted) throw run.controller.signal.reason;
       task.extension = resolved.extension || task.extension;
-      await transferDownload(task, resolved.url, run.controller.signal, () => checkpoint(task));
+      await withDiagnostic("download_transfer",{source:task.source},()=>transferDownload(task,resolved.url,run.controller.signal,()=>checkpoint(task)));
     }
     if (run.controller.signal.aborted) throw run.controller.signal.reason;
     task.status="processing"; task.pauseReason=""; task.speedBytesPerSecond=0; checkpoint(task);
-    await finalize(task);
+    await withDiagnostic("download_assets",{source:task.source},()=>finalize(task));
   } catch (error) {
     const latest=repo().task(task.taskId);
     if (!latest || latest.generation !== task.generation) return;

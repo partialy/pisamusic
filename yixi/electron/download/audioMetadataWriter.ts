@@ -122,9 +122,11 @@ export async function writeAudioMetadata(
       const after = await parseFile(staged, { duration: true });
       if (await sniffAudioFile(staged) !== "ogg" || !before.format.duration
         || !after.format.duration || before.format.codec !== after.format.codec
+        || before.format.sampleRate!==after.format.sampleRate || before.format.numberOfChannels!==after.format.numberOfChannels
         || Math.abs(before.format.duration - after.format.duration) > 0.01) {
         throw new Error("OGG 写入后音频校验失败");
       }
+      if(options.embedTags){for(const [wanted,actual] of [[metadata.title,after.common.title],[metadata.artist,after.common.artist],[metadata.album,after.common.album]]){if(sanitizeMetadataText(wanted??"")&&sanitizeMetadataText(wanted??"")!==sanitizeMetadataText(actual??""))throw new Error("OGG 标签回读不一致");}}
       await rename(staged, filePath);
       return result;
     } catch (error) {

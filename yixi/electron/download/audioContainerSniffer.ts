@@ -4,7 +4,7 @@ export type AudioContainer = "mp3" | "flac" | "m4a" | "aac" | "ogg" | "wav";
 
 export function isNonAudioContentType(value: string) {
   const mime = value.split(";")[0].trim().toLowerCase();
-  return /^(text|image|font|multipart)\//.test(mime)
+  return /^(text|image|video|font|multipart)\//.test(mime)
     || /(?:json|xml|javascript|pdf|zip|gzip)/.test(mime);
 }
 
