@@ -55,45 +55,10 @@
                 tools:text="(10 首)" />
         </LinearLayout>
 
-        <LinearLayout
+        <cn.partialy.pm.ui.widget.PmSegmentedControl
             android:id="@+id/sortPillsTrack"
             android:layout_width="wrap_content"
-            android:layout_height="28dp"
-            android:background="@drawable/bg_artist_sort_track"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="2dp">
-
-            <TextView
-                android:id="@+id/sortHotPill"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:background="@drawable/bg_artist_sort_pill_active"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:paddingHorizontal="11dp"
-                android:text="热门"
-                android:textColor="@color/search_text_primary"
-                android:textSize="11.5sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/sortLatestPill"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:layout_marginStart="2dp"
-                android:background="@android:color/transparent"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:includeFontPadding="false"
-                android:paddingHorizontal="11dp"
-                android:text="最新"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="11.5sp" />
-        </LinearLayout>
+            android:layout_height="28dp" />
     </LinearLayout>
 
     <HorizontalScrollView
