@@ -12,6 +12,7 @@ import {
   beijingDay, DAY_MS, dayAt, nextDailyRunAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
 } from "../../db/system/credentialContributionPolicyStore";
 import type { TaskHandler } from "../scheduledTasks/types";
+import { ensureGrowthTask, syncGrowthTaskSchedule } from "./contributorGrowthJobs";
 import { CredentialContributeError } from "./contributeService";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
 import { encryptCredential } from "./secret";
@@ -51,6 +52,7 @@ async function findEarliestRetryAt(tx: DbTransaction): Promise<number | null> {
 }
 
 export async function ensureContributionTasks(db: DbClient) {
+  await ensureGrowthTask(db);
   const now = Date.now();
   const policy = await readContributionPolicy(db);
   const nextAt = nextDailyRunAt(now, policy.recheckHour);
@@ -78,6 +80,7 @@ export async function ensureContributionTasks(db: DbClient) {
 }
 
 export async function syncContributionTaskSchedule(tx: DbTransaction, policy: ContributionPolicy, now = Date.now()) {
+  await syncGrowthTaskSchedule(tx,policy,now);
   const task = await tx.queryOne<{ status: string }>("SELECT status FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK]);
   if (task && task.status !== "running") {
     if (policy.recheckEnabled) {
@@ -332,10 +335,7 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
       nextDelayMs,
       commit: async tx => {
         await tx.execute("DELETE FROM music_credential_validation_logs WHERE created_at<?", [finishNow - 90 * DAY_MS]);
-        await tx.execute(
-          "DELETE FROM music_credential_usage_events WHERE occurred_at<? AND EXISTS (SELECT 1 FROM music_credential_reward_logs r WHERE r.credential_id=music_credential_usage_events.credential_id AND r.day_key>=? AND r.day_key<? AND r.status IN ('granted','zero','skipped')) AND NOT EXISTS (SELECT 1 FROM music_credential_daily_stats d LEFT JOIN music_credential_reward_logs r ON r.credential_id=d.credential_id AND r.day_key=d.day_key WHERE d.credential_id=music_credential_usage_events.credential_id AND d.day_key<? AND (r.status IS NULL OR r.status='failed'))",
-          [dayAt(beijingDay(finishNow - 7 * DAY_MS), 0), "0000-00-00", beijingDay(finishNow - 7 * DAY_MS), beijingDay(finishNow - 7 * DAY_MS)],
-        );
+        // Usage event cleanup belongs to the independent growth task.
         if (!policy.recheckEnabled && nextMode === "patrol") {
           await tx.execute(
             "UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,config_json=?,updated_at=? WHERE id=?",

@@ -114,7 +114,7 @@ export async function deleteScheduledTask(id: string, input: unknown) {
   if (!Number.isSafeInteger(data.revision)) throw new TaskAdminError("任务版本无效");
   const store = new ScheduledTaskStore(getAppDb()), row = await store.read(id);
   if (!row) throw new TaskAdminError("任务不存在",404);
-  if (row.type === "CREDENTIAL_VIP_CHECK" || id === "credential-contribution-check") throw new TaskAdminError("系统巡检任务不可删除，请前往号池配置关闭");
+  if (["CREDENTIAL_VIP_CHECK","CREDENTIAL_GROWTH_SETTLEMENT"].includes(row.type) || ["credential-contribution-check","credential-contribution-growth-settle"].includes(id)) throw new TaskAdminError("系统巡检任务不可删除，请前往号池配置关闭");
   if (!await store.delete(id,Number(data.revision))) throw new TaskAdminError("任务正在执行或状态已变化，请暂停或停止后刷新重试",409);
   return {deleted:true,id};
 }
