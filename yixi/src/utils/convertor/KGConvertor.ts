@@ -11,6 +11,23 @@ import type { CommonPlaylist, Song } from "@/types/song";
 import type { KGPlaylistDetailData } from "../webapi";
 import { kgUtils } from "../common";
 import { normalizePlaylist } from "../playlist";
+import { artistKey, createArtistRef, type ArtistRef } from "@/types/artist";
+
+function extractKgArtists(rows: unknown): ArtistRef[] | undefined {
+  if (!Array.isArray(rows)) return undefined;
+  const seen = new Set<string>();
+  const result: ArtistRef[] = [];
+  for (const raw of rows) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const ref = createArtistRef("kg", row.id ?? row.author_id, row.name ?? row.author_name, row.avatar);
+    if (ref && !seen.has(artistKey(ref.source, ref.id))) {
+      seen.add(artistKey(ref.source, ref.id));
+      result.push(ref);
+    }
+  }
+  return result.length ? result : undefined;
+}
 
 const convertKGSearchSong = (item: KGSearchSong): Song => {
   return {
@@ -25,6 +42,7 @@ const convertKGSearchSong = (item: KGSearchSong): Song => {
     url: "",
     source: "kg",
     vip: item.PayType == 1,
+    artists: extractKgArtists(item.Singers),
   };
 };
 
@@ -55,6 +73,7 @@ const convertKGRecommendSong = (item: KGEveryDayRecommendSong): Song => {
     url: "",
     source: "kg",
     vip: item.pay_type == 1,
+    artists: extractKgArtists(item.singerinfo),
   };
 };
 
@@ -74,6 +93,7 @@ const convertKGPlaylistSong = (item: KGPlaylistSongs): Song => {
     url: "",
     source: "kg",
     vip: item.feetype != 1,
+    artists: extractKgArtists(item.singerinfo),
   };
 };
 
