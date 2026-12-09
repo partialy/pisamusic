@@ -1,12 +1,23 @@
 import { currentAuthAttempt } from "../account/accountIdentity";
-import { getAccountSession, requestSystem } from "../system/systemClient";
-import type { ContributionCapabilities, ContributionSession, ContributionStart, RewardPage } from "../../src/types/credentialContribution";
+import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
+import { getAccountSession, requestSystem, requestSystemWithStatus } from "../system/systemClient";
+import { fetchContributionLeaderboard, type RawLeaderboardPayload } from "./leaderboardHelper";
+import type {
+  ContributionCapabilities,
+  ContributionLeaderboard,
+  ContributionSession,
+  ContributionStart,
+  RewardPage,
+} from "../../src/types/credentialContribution";
 
 const ROOT = "/api/music-credentials";
+const ALLOWED_REWARD_SOURCES = new Set(["kg", "wy", "qq"]);
+
 function safeId(id: string) {
   if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new Error("授权编号无效");
   return encodeURIComponent(id);
 }
+
 async function request<T>(path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: unknown): Promise<T> {
   const session = getAccountSession();
   if (!session.loggedIn || !session.token) throw new Error("请先登录 Pisa Music");
@@ -21,6 +32,19 @@ async function request<T>(path: string, method: "GET" | "POST" | "DELETE" = "GET
 
 export const contributionClient = {
   capabilities: () => request<ContributionCapabilities>("/login/capabilities"),
+  leaderboard(): Promise<ContributionLeaderboard | null> {
+    return fetchContributionLeaderboard({
+      getSession: () => getAccountSession(),
+      getAuthAttempt: () => currentAuthAttempt(),
+      getApiBaseUrl: () => getServiceDiscoverySnapshot().apiBaseUrl,
+      requestWithStatus: (path, token) =>
+        requestSystemWithStatus<RawLeaderboardPayload>(path, {
+          method: "GET",
+          token,
+          recordFailure: false,
+        }),
+    });
+  },
   start(input: ContributionStart) {
     if (!input || !["kg", "wy", "qq"].includes(input.source) || !["qr", "sms"].includes(input.method)
       || input.consentAccepted !== true || typeof input.consentVersion !== "string") throw new Error("请阅读并同意授权说明");
@@ -38,8 +62,12 @@ export const contributionClient = {
     return request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/verify", "POST", { code: code.trim() });
   },
   cancel: (id: string) => request<ContributionSession | { canceled: boolean }>("/login/sessions/" + safeId(id), "DELETE"),
-  rewards(offset: number) {
+  rewards(offset: number, source?: string) {
     const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
-    return request<RewardPage>("/rewards/history?offset=" + start + "&limit=20");
+    const normalizedSource = typeof source === "string" ? source.trim().toLowerCase() : "";
+    const sourceQuery = ALLOWED_REWARD_SOURCES.has(normalizedSource)
+      ? `&source=${encodeURIComponent(normalizedSource)}`
+      : "";
+    return request<RewardPage>(`/rewards/history?offset=${start}&limit=20${sourceQuery}`);
   },
 };
