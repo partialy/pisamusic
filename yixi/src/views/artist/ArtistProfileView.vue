@@ -1,50 +1,7 @@
 <template>
   <div class="artist-profile-page">
-    <!-- 顶栏：切源下拉、同名切换与刷新 -->
-    <div class="artist-topbar">
-      <div class="topbar-left">
-        <n-button text class="back-btn" @click="router.back()">
-          <template #icon><n-icon :component="ArrowLeft" :size="18" /></template>
-          返回
-        </n-button>
-      </div>
-      <div class="topbar-right">
-        <n-select
-          class="source-select"
-          size="small"
-          :value="currentSource"
-          :loading="switchingSource"
-          :disabled="switchingSource"
-          :options="sourceSelectOptions"
-          :render-label="renderSourceOption"
-          @update:value="handleSwitchSource"
-        />
-        <n-button
-          v-if="homonymCandidates.length > 1"
-          size="small"
-          round
-          secondary
-          :disabled="switchingSource"
-          @click="openHomonymSelector"
-        >
-          <template #icon><n-icon :component="Users" :size="15" /></template>
-          切换同名歌手
-        </n-button>
-        <n-button
-          size="small"
-          circle
-          quaternary
-          title="刷新"
-          :loading="detailLoading"
-          @click="refreshCurrentTab"
-        >
-          <template #icon><n-icon :component="RefreshCw" :size="16" /></template>
-        </n-button>
-      </div>
-    </div>
-
-    <!-- Hero 头部区：极简结构（头像 + 歌手名 + K/Y/Q 标 + 1行精简数据 + 播放热门/收藏） -->
-    <div class="artist-hero">
+    <!-- Hero 头部区：无背景卡片直接平铺（对齐歌单详情），向下滚动时头像缩小与名字同行 -->
+    <div class="artist-hero" :class="{ collapsed: isHeaderCollapsed }">
       <img
         class="hero-avatar"
         :src="heroAvatarUrl || defaultArtistImg"
@@ -64,43 +21,53 @@
           >
             {{ getSourceTagLabel(currentSource) }}
           </span>
+          <div class="hero-inline-actions">
+            <n-button
+              type="primary"
+              size="small"
+              round
+              :disabled="!canPlayHot"
+              :loading="playingHot"
+              @click="handlePlayHot"
+            >
+              <template #icon><n-icon :component="Play" :size="14" /></template>
+              播放热门
+            </n-button>
+            <n-button
+              size="small"
+              round
+              secondary
+              :disabled="!currentRef"
+              @click="handleToggleFavorite"
+            >
+              <template #icon>
+                <n-icon
+                  :component="Heart"
+                  :size="14"
+                  :style="{
+                    color: isFavorited ? '#ff5d6c' : 'var(--text-secondary)',
+                    fill: isFavorited ? '#ff5d6c' : 'none',
+                  }"
+                />
+              </template>
+              {{ isFavorited ? "已收藏" : "收藏" }}
+            </n-button>
+          </div>
         </div>
-        <div v-if="statsLine" class="hero-stats">{{ statsLine }}</div>
-        <div class="hero-actions">
-          <n-button
-            type="primary"
-            round
-            :disabled="!canPlayHot"
-            :loading="playingHot"
-            @click="handlePlayHot"
-          >
-            <template #icon><n-icon :component="Play" :size="15" /></template>
-            播放热门
-          </n-button>
-          <n-button
-            round
-            secondary
-            :disabled="!currentRef"
-            @click="handleToggleFavorite"
-          >
-            <template #icon>
-              <n-icon
-                :component="Heart"
-                :size="15"
-                :style="{
-                  color: isFavorited ? '#ff5d6c' : 'var(--text-secondary)',
-                  fill: isFavorited ? '#ff5d6c' : 'none',
-                }"
-              />
-            </template>
-            {{ isFavorited ? "已收藏" : "收藏" }}
-          </n-button>
-        </div>
+        <div v-show="!isHeaderCollapsed && statsLine" class="hero-stats">{{ statsLine }}</div>
+      </div>
+      <div class="hero-tools">
+        <BatchSegmentedActions
+          aria-label="歌手页操作"
+          :actions="heroToolbarActions"
+          @action="handleHeroToolbarAction"
+          @dropdown-select="handleHeroDropdownSelect"
+        />
       </div>
     </div>
 
     <!-- 3 栏固定导航 + 页内筛选 -->
-    <div class="artist-tabs-bar">
+    <div class="artist-tabs-bar" :class="{ collapsed: isHeaderCollapsed }">
       <div class="tabs-left">
         <button
           type="button"
@@ -138,9 +105,10 @@
     </div>
 
     <!-- 内容区 -->
-    <div class="artist-body">
-      <!-- 歌曲 Tab -->
-      <div v-show="activeTab === 'songs'" class="songs-panel">
+    <div class="artist-body" @wheel.passive="handleScrollableContentWheel">
+      <Transition :name="tabTransitionName" mode="out-in">
+        <!-- 歌曲 Tab -->
+        <div v-if="activeTab === 'songs'" key="songs" class="songs-panel">
         <div class="songs-toolbar batch-operation-toolbar">
           <div class="songs-toolbar-left">
             <BatchSegmentedActions
@@ -203,6 +171,8 @@
             show-header
             show-footer
             @batch-mode-change="isBatchMode = $event"
+            @scroll="handleScrollableContentScroll"
+            @scroll-to-top="handleScrollableContentTop"
             @scroll-to-bottom="loadMoreSongs"
           />
           <div v-else-if="songsSection.error" class="state-box">
@@ -217,12 +187,13 @@
       </div>
 
       <!-- 专辑 Tab -->
-      <div
-        v-show="activeTab === 'albums'"
-        ref="albumsScrollRef"
-        class="albums-panel"
-        @scroll.passive="handleAlbumsScroll"
-      >
+        <div
+          v-else-if="activeTab === 'albums'"
+          key="albums"
+          ref="albumsScrollRef"
+          class="albums-panel"
+          @scroll.passive="handleAlbumsPanelScroll"
+        >
         <div v-if="albumsSection.loading && !albumsSection.items.length" class="album-grid">
           <div v-for="i in 8" :key="i" class="album-skeleton-card">
             <n-skeleton height="168px" style="border-radius: var(--radius-control)" />
@@ -283,7 +254,7 @@
       </div>
 
       <!-- 百科 Tab -->
-      <div v-show="activeTab === 'biography'" class="bio-panel">
+      <div v-show="activeTab === 'biography'" class="bio-panel" @scroll.passive="handleScrollableContentScroll">
         <div v-if="bioLoading && !biography" class="bio-skeleton">
           <n-skeleton text :repeat="5" />
         </div>
@@ -370,16 +341,17 @@
           </div>
         </div>
         <n-empty v-else class="state-box" description="暂无百科信息" />
-      </div>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, h, reactive, ref, watch } from "vue";
+import { computed, defineComponent, h, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { NButton, NEmpty, NIcon, NSelect, NSkeleton, type SelectOption } from "naive-ui";
-import { ArrowLeft, Award, Heart, Play, RefreshCw, SquarePen, Users } from "lucide-vue-next";
+import { NButton, NEmpty, NIcon, NSkeleton, NTag, type DropdownOption } from "naive-ui";
+import { Award, Heart, Play, RefreshCw, SquarePen, Users } from "lucide-vue-next";
 import defaultArtistImg from "@/assets/images/artist.jpg";
 import defaultAlbumImg from "@/assets/images/album.jpg";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
@@ -389,6 +361,7 @@ import BatchSegmentedActions, {
   type SegmentedActionItem,
 } from "@/components/batch/BatchSegmentedActions.vue";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
+import { useCollapsiblePageHeader } from "@/composables/useCollapsiblePageHeader";
 import {
   formatArtistCount,
   formatArtistStats,
@@ -427,6 +400,8 @@ import {
   getSourceTagLabel,
 } from "@/musicQuality/musicSourceRuntime";
 import { useFavoriteArtistsStore, useRuntimeConfigStore } from "@/store";
+import { useThemeStore } from "@/store/theme";
+import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 
@@ -460,6 +435,10 @@ const route = useRoute();
 const router = useRouter();
 const runtimeConfig = useRuntimeConfigStore();
 const favoriteArtistsStore = useFavoriteArtistsStore();
+const themeStore = useThemeStore();
+const tabTransitionName = computed(
+  () => getPageTransitionMeta(themeStore.pageTransition).transitionName || undefined,
+);
 const playbackCommands = usePlaybackCommands();
 
 const currentSource = ref<ArtistSource>("kg");
@@ -490,43 +469,119 @@ const batchToolbarTarget = ref<HTMLElement | null>(null);
 const isBatchMode = ref(false);
 const batchMorph = useBatchToolbarMorph(isBatchMode, batchToolbarTarget);
 
+const {
+  isHeaderCollapsed,
+  expandHeader,
+  handleScrollableContentScroll,
+  handleScrollableContentTop,
+  handleScrollableContentWheel,
+} = useCollapsiblePageHeader();
+
 let pageGeneration = 0;
 let songsRequestSeq = 0;
 let albumsRequestSeq = 0;
 let bioRequestSeq = 0;
 let switchRequestSeq = 0;
 
-const SOURCE_LABELS: Record<ArtistSource, string> = {
-  kg: "酷狗",
-  wy: "网易云",
-  qq: "QQ 音乐",
-};
-
-const sourceSelectOptions = computed<SelectOption[]>(() =>
-  ARTIST_SOURCES.map((source) => ({
-    label: SOURCE_LABELS[source],
-    value: source,
-    disabled: !runtimeConfig.can(source, "search"),
-  })),
-);
-
-function renderSourceOption(option: SelectOption) {
-  const source = option.value as ArtistSource;
-  const color = getSourceTagColor(source);
-  return h(
-    "div",
-    { style: "display:flex;align-items:center;gap:8px;" },
-    [
-      h(
+const CurrentSourceBadgeIcon = defineComponent({
+  name: "CurrentSourceBadgeIcon",
+  setup() {
+    return () => {
+      const source = currentSource.value;
+      const color = getSourceTagColor(source);
+      return h(
         "span",
         {
-          style: `display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:18px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:700;color:${color};border:1px solid ${color};line-height:1;`,
+          style: `display:inline-flex;align-items:center;justify-content:center;width:auto;min-width:20px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:4px;font-size:11px;font-weight:700;color:${color};border:1px solid ${color};line-height:1;`,
         },
         getSourceTagLabel(source),
-      ),
-      h("span", SOURCE_LABELS[source]),
-    ],
-  );
+      );
+    };
+  },
+});
+
+const sourceDropdownOptions = computed<DropdownOption[]>(() =>
+  ARTIST_SOURCES.map((source) => {
+    const color = getSourceTagColor(source);
+    const trialLabel = runtimeConfig.trialLabel(source);
+    return {
+      key: source,
+      disabled: !runtimeConfig.can(source, "search"),
+      label: () =>
+        h(
+          "div",
+          {
+            style:
+              "display:flex;align-items:center;justify-content:space-between;gap:10px;height:var(--n-option-height, 34px);min-width:52px;line-height:1;",
+          },
+          [
+            h(
+              "span",
+              {
+                style: `display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:4px;font-size:11px;font-weight:700;color:${color};border:1px solid ${color};line-height:1;`,
+              },
+              getSourceTagLabel(source),
+            ),
+            trialLabel
+              ? h(
+                  NTag,
+                  { size: "tiny", bordered: false, type: "warning", style: "flex-shrink:0;" },
+                  { default: () => trialLabel },
+                )
+              : source === currentSource.value
+                ? h(
+                    "span",
+                    {
+                      style:
+                        "display:inline-flex;align-items:center;font-size:12px;color:var(--text-accent);font-weight:700;line-height:1;",
+                    },
+                    "✓",
+                  )
+                : null,
+          ],
+        ),
+    };
+  }),
+);
+
+const heroToolbarActions = computed<SegmentedActionItem[]>(() => {
+  const items: SegmentedActionItem[] = [
+    {
+      key: "source",
+      label: "音源",
+      icon: CurrentSourceBadgeIcon,
+      loading: switchingSource.value,
+      disabled: switchingSource.value,
+      dropdownOptions: sourceDropdownOptions.value,
+    },
+  ];
+  if (homonymCandidates.value.length > 1) {
+    items.push({
+      key: "homonym",
+      label: "同名",
+      icon: Users,
+      disabled: switchingSource.value,
+    });
+  }
+  items.push({
+    key: "refresh",
+    label: "刷新",
+    icon: RefreshCw,
+    loading: detailLoading.value,
+    disabled: detailLoading.value,
+  });
+  return items;
+});
+
+function handleHeroToolbarAction(key: string) {
+  if (key === "homonym") openHomonymSelector();
+  else if (key === "refresh") refreshCurrentTab();
+}
+
+function handleHeroDropdownSelect(actionKey: string, optionKey: string) {
+  if (actionKey === "source" && isArtistSource(optionKey)) {
+    void handleSwitchSource(optionKey);
+  }
 }
 
 const displayName = computed(
@@ -649,6 +704,7 @@ function resetArtistState(source: ArtistSource, id: string) {
   batchMorph.reset();
   isBatchMode.value = false;
   songListRef.value?.exitBatch();
+  expandHeader();
   resetSection(songsSection);
   resetSection(albumsSection);
 }
@@ -822,6 +878,11 @@ function loadMoreAlbums() {
   void loadAlbums(false);
 }
 
+function handleAlbumsPanelScroll(event: Event) {
+  handleScrollableContentScroll(event);
+  handleAlbumsScroll();
+}
+
 function handleAlbumsScroll() {
   const el = albumsScrollRef.value;
   if (!el || filterKeyword.value.trim()) return;
@@ -856,6 +917,7 @@ function selectTab(tab: ArtistTab) {
   if (activeTab.value === tab) return;
   activeTab.value = tab;
   filterKeyword.value = "";
+  expandHeader();
   if (tab !== "songs" && isBatchMode.value) {
     batchMorph.reset();
     songListRef.value?.exitBatch();
@@ -964,7 +1026,7 @@ async function handleSwitchSource(target: ArtistSource) {
       window.$message?.warning?.(
         result.reason === "source_disabled"
           ? "目标音源已停用"
-          : `在 ${SOURCE_LABELS[target]} 未找到同名歌手「${name}」`,
+          : `${getSourceTagLabel(target)} 未找到同名歌手「${name}」`,
       );
       return;
     }
@@ -1040,6 +1102,10 @@ watch(
   },
   { immediate: true },
 );
+
+watch(filterKeyword, () => {
+  expandHeader();
+});
 </script>
 
 <style scoped lang="scss">
@@ -1052,50 +1118,50 @@ watch(
   min-height: 0;
 }
 
-.artist-topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 4px 12px;
-  flex-shrink: 0;
-}
-
-.topbar-left,
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.back-btn {
-  color: var(--text-secondary);
-  font-weight: 500;
-}
-
-.source-select {
-  width: 132px;
-}
-
 .artist-hero {
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 16px 20px;
-  border-radius: var(--radius-control);
-  background: var(--surface-card);
-  border: 1px solid var(--border-subtle);
+  gap: 20px;
+  padding: 8px 0 14px;
+  background: transparent;
+  flex-shrink: 0;
+  transition:
+    padding 0.28s ease,
+    gap 0.28s ease;
+
+  &.collapsed {
+    padding: 2px 0 10px;
+    gap: 12px;
+
+    .hero-avatar {
+      width: 34px;
+      height: 34px;
+    }
+
+    .hero-name {
+      font-size: 20px;
+    }
+  }
+}
+
+.hero-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .hero-avatar {
-  width: 112px;
-  height: 112px;
+  width: 96px;
+  height: 96px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
   background: var(--surface-skeleton);
   box-shadow: var(--shadow-card);
+  transition:
+    width 0.28s ease,
+    height 0.28s ease;
 }
 
 .hero-main {
@@ -1103,7 +1169,7 @@ watch(
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .hero-title-row {
@@ -1122,6 +1188,8 @@ watch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex-shrink: 1;
+  transition: font-size 0.28s ease;
 }
 
 .source-badge {
@@ -1139,16 +1207,16 @@ watch(
   flex-shrink: 0;
 }
 
+.hero-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .hero-stats {
   font-size: 13px;
   color: var(--text-secondary);
-}
-
-.hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .artist-tabs-bar {
@@ -1156,10 +1224,15 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 16px;
+  margin-top: 6px;
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
+  transition: margin-top 0.28s ease;
+
+  &.collapsed {
+    margin-top: 0;
+  }
 }
 
 .tabs-left {
