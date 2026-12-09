@@ -151,6 +151,7 @@ export function usePlaybackCommands() {
   /** 删除队列项：一起听按 queueItemId 删除，普通模式沿用本地列表删除 */
   const removeQueueItem = (queueItemId: string | null, song: Song): void => {
     if (queueItemId && listenTogether.removeQueueItemInRoom(queueItemId)) return;
+    if (listenTogether.enabled) return;
     audio.removeFromPlaylist(song);
   };
 
@@ -228,6 +229,16 @@ export function usePlaybackCommands() {
     seekSeconds,
     clearPlaylist,
     reorderQueue:(from:number,to:number)=>!listenTogether.enabled&&audio.reorderQueue(from,to),
+    reorderPlayNext:(from:number,to:number)=>!listenTogether.enabled&&audio.reorderPlayNext(from,to),
+    removePlayNext:(song:Song)=>!listenTogether.enabled&&audio.removePlayNextItem(song),
+    clearPlayNext:()=>!listenTogether.enabled&&audio.clearPlayNext(),
+    restoreQueueHistory:(songs:Song[],current:Song,position:number,pending:Song[],canApply:()=>boolean)=>!listenTogether.enabled&&audio.restoreQueueHistory(songs,current,position,pending,()=>!listenTogether.enabled&&canApply()),
+    playNextItem:async(song:Song)=>{
+      if(listenTogether.enabled)return;
+      const [resolved]=await resolvePlayableSongs([song]);
+      if(listenTogether.enabled||!isSongPlayable(resolved))return;
+      if(audio.removePlayNextItem(song))await audio.play(resolved);
+    },
   };
 }
 

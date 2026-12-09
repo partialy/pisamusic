@@ -223,11 +223,13 @@ const libraryIpc = {
   deletePersonalCloud:(source:"kg"|"wy",id:string)=>ipcRenderer.invoke("personal-cloud:delete",source,id),
   personalCloudUploadEnabled:()=>ipcRenderer.invoke("personal-cloud:upload-enabled"),
   uploadPersonalCloud:(source:"kg"|"wy")=>ipcRenderer.invoke("personal-cloud:upload",source),
-  listQueueHistory:()=>ipcRenderer.invoke("library:queue-history:list"),
-  clearQueueHistory:()=>ipcRenderer.invoke("library:queue-history:clear"),
+  listQueueHistory:(revision:number)=>ipcRenderer.invoke("library:queue-history:list",revision),
+  clearQueueHistory:(revision:number)=>ipcRenderer.invoke("library:queue-history:clear",revision),
+  deleteQueueHistory:(id:string,revision:number)=>ipcRenderer.invoke("library:queue-history:delete",id,revision),
+  updateQueueHistoryPosition:(song:{source:string;id:string},position:number,revision:number)=>ipcRenderer.invoke("library:queue-history:position",cloneIpcPayload(song),position,revision),
   getQueueSnapshot: () => ipcRenderer.invoke("library:queue-snapshot:get"),
-  saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) =>
-    ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot)),
+  saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[]; currentSong?:{source:string;id:string};positionSeconds?:number;playNextQueue?:any[] },revision?:number) =>
+    ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot),revision),
   listFavoriteSongs: () => invokeLibrary("library:favorites:songs:list"),
   addFavoriteSong: (track: any) =>
     invokeLibrary("library:favorites:songs:add", cloneIpcPayload(track)),

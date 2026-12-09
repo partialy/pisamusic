@@ -41,6 +41,7 @@ const props = defineProps<{
     index: number,
     active: boolean,
     queueItemId?: string | null
+    playNext?: boolean
 }>()
 
 const cover = computed(() => {
@@ -55,11 +56,13 @@ const name = computed(() => {
 })
 
 const playSong = () => {
-    playbackCommands.playQueueItem(props.queueItemId ?? null, props.item)
+    if(props.playNext)void playbackCommands.playNextItem(props.item);
+    else void playbackCommands.playQueueItem(props.queueItemId ?? null, props.item)
 }
 
 const deleteSong = () => {
-    playbackCommands.removeQueueItem(props.queueItemId ?? null, props.item)
+    if(props.playNext)playbackCommands.removePlayNext(props.item);
+    else playbackCommands.removeQueueItem(props.queueItemId ?? null, props.item)
 }
 
 </script>
