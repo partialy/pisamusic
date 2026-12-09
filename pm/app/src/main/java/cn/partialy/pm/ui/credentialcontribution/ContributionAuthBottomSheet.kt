@@ -44,7 +44,7 @@ internal class ContributionAuthBottomSheet(
     private var lastSource: String? = null
     private var closed = false
     private var completed = false
-    private var displayedConsentVersion: String? = null
+    private var renderedConsentVersion: String? = null
     private val accountGeneration = AccountSessionStore.libraryGeneration
     private val accountListener: () -> Unit = { activity.runOnUiThread { if (AccountSessionStore.libraryGeneration != accountGeneration) dismiss() } }
 
@@ -133,7 +133,7 @@ internal class ContributionAuthBottomSheet(
         val state = model.state.value
         val caps = state.capabilities ?: return
         if (!state.consentAccepted) {
-            if (!allowConsent || !binding.consentText.isVisible || displayedConsentVersion != caps.consentVersion) return
+            if (!allowConsent || renderedConsentVersion != caps.consentVersion) return
             model.acceptConsent(caps.consentVersion)
         }
         model.start()
@@ -199,17 +199,13 @@ internal class ContributionAuthBottomSheet(
         binding.statusText.isVisible = binding.statusText.text.isNotBlank()
         binding.hintText.text=s.error ?: session?.result?.reason ?: if (qrData != null) getString(R.string.contribution_scan_hint) else ""
         binding.hintText.isVisible = binding.hintText.text.isNotBlank()
-        val needsConsent = !s.consentAccepted && !s.loginRequired && s.capabilities != null && methodAvailable && qrData == null && !binding.smsFields.isVisible
-        binding.consentText.text = if (needsConsent) s.capabilities?.consentText.orEmpty() else ""
-        binding.consentText.isVisible = needsConsent
-        displayedConsentVersion = if (needsConsent) s.capabilities?.consentVersion else null
+        val canStartAuthorization = !s.consentAccepted && !s.loginRequired && s.capabilities != null && methodAvailable && qrData == null && !binding.smsFields.isVisible
+        renderedConsentVersion = if (canStartAuthorization) s.capabilities?.consentVersion else null
         binding.primaryButton.isVisible=!binding.smsFields.isVisible
         binding.primaryButton.text=when {
             s.loginRequired->"去登录"
             s.capabilities==null->"重新加载"
             qrData!=null->getString(R.string.contribution_save_qr)
-            needsConsent && s.method=="sms"->getString(R.string.contribution_consent_sms)
-            needsConsent->getString(R.string.contribution_consent_qr)
             state=="COMPLETED"->"继续参与"
             s.method=="sms"->"开始手机号登录"
             else->getString(R.string.contribution_get_qr)
