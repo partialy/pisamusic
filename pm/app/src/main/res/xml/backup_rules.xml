@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
+    <exclude domain="sharedpref" path="pm_device_identity.xml" />
     <!-- 排除独立日志数据库、WAL/SHM/Journal 及应急/导出暂存目录，保留业务数据备份 -->
     <exclude domain="database" path="pm_logs.db" />
     <exclude domain="database" path="pm_logs.db-wal" />

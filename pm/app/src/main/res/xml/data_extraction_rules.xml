@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="pm_device_identity.xml" />
         <exclude domain="database" path="pm_logs.db" />
         <exclude domain="database" path="pm_logs.db-wal" />
         <exclude domain="database" path="pm_logs.db-shm" />
@@ -9,6 +10,7 @@
         <exclude domain="file" path="pm_log_exports" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="pm_device_identity.xml" />
         <exclude domain="database" path="pm_logs.db" />
         <exclude domain="database" path="pm_logs.db-wal" />
         <exclude domain="database" path="pm_logs.db-shm" />

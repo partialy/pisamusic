@@ -704,3 +704,9 @@
 - 普通下载单日硬上限遵循[跨端配额契约](../agents/CROSS_MODULE.md#歌曲下载统计与配额)，`SongDownloadQuotaDialog` 复用原弹窗；取链 409 独立原因命中后暂停当前及尚未开始的队列任务，已取得链接的传输不受影响。
 
 - 萤火计划 V2 贡献榜优先 `/api/music-credentials/v2/leaderboard`（仅 404 回退 V1），数量、显示开关、脱敏字段及差距由 Server 控制；不在客户端推算其他人隐藏次数或恢复匿名头像。规则和授权说明分离，提交授权前重读版本并要求重新确认变化的正文。
+
+- 设备凭证存入不可备份的 pm_device_identity，安装实例以 noBackupFilesDir 标记校验；不迁移 splash_prefs 中旧凭证，不影响协议同意状态。上报安装实例 UUID、首次安装与最近更新时间，不作为硬件唯一身份。
+
+- 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
+
+- 设备实例 V2：DeviceIdentityKey 用 Android Keystore P-256；DeviceInfoCollector 上报公钥及安装 UUID，ConfigManager 对挑战签名并二次请求，401 复用单飞凭证刷新。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。

@@ -1,3 +1,4 @@
+import { deviceRegularRemaining,lockDeviceDownload,rememberDeviceDownloadIdentity } from "../../db/deviceDownloadQuotaStore";
 import { createHash, randomUUID } from "node:crypto";
 import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
@@ -8,11 +9,11 @@ import { readAppConfigWithDb } from "../../db/system/systemConfigStore";
 import type { DbTransaction } from "../../db/core/types";
 import { insertMusicDownloadPlan, issueMusicDownloadTask, readMusicDownloadPlan } from "../../db/musicDownloadPlanStore";
 import {
-  acquireDownloadQuotaInTx, exceedsDailyDownloadLimit, getBatchDownloadPolicyConfig, getDailyDownloadHardLimitSnapshot, getDownloadQuotaSnapshot, lockQuotaUser,
+  acquireDownloadQuotaInTx, exceedsDailyDownloadLimit, getBatchDownloadPolicyConfig, lockQuotaUser,
   type SongDownloadAcquireItemInput, type SongDownloadQuotaSnapshot,
 } from "../../db/songDownloadStore";
 import { resolveUserPermissions } from "../../db/userPermissionStore";
-import { parseSongDownloadRequest, resolveSubject, type SongDownloadCaller } from "../songDownloadService";
+import { parseSongDownloadRequest, resolveSubject, queryCurrentSongDownloadQuota, type SongDownloadCaller } from "../songDownloadService";
 import { getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
 import { objectValue, parseLinkRequest } from "./adapter";
 import type { MusicLinkTrace } from "./trace";
@@ -39,7 +40,7 @@ function readId(value: unknown): string {
 
 function planKey(caller: SongDownloadCaller, batchId: string) {
   const device = caller.deviceIdentity;
-  return createHash("sha256").update(JSON.stringify([device.kind, device.deviceId, caller.user?.id ?? "", batchId])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([device.kind, device.deviceId, ...(device.instanceId?[device.instanceId]:[]), caller.user?.id ?? "", batchId])).digest("hex");
 }
 
 function supports(source: string): source is LinkSource {
@@ -103,10 +104,10 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
   const serialized = JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b))));
   let existing = await readMusicDownloadPlan(key);
   if (existing && existing.manifest_json !== serialized) throw new MusicLinkError(409, "批次任务已变化，请重新创建");
-  const quota = await getDownloadQuotaSnapshot(input.subjectType, input.subjectKey);
-  const remaining = Math.min(...[quota.daily, quota.weekly, quota.monthly, quota.total].map(part => part.remaining ?? Infinity));
+  const quota = await queryCurrentSongDownloadQuota(caller);
+  const remaining = Math.min(deviceRegularRemaining(quota.deviceQuota),...[quota.daily, quota.weekly, quota.monthly, quota.total].map(part => part.remaining ?? Infinity));
   const hardExceeded = exceedsDailyDownloadLimit(quota, input.items.length);
-  const allowed = !hardExceeded && (Boolean(existing) || remaining + quota.extraRemaining >= input.items.length);
+  const allowed = !hardExceeded && (remaining + quota.extraRemaining >= input.items.length);
   if (allowed && !existing) {
     await insertMusicDownloadPlan(key, serialized);
     existing = await readMusicDownloadPlan(key);
@@ -156,13 +157,10 @@ export async function getPreparedDownloadLink(
   const task = Object.prototype.hasOwnProperty.call(manifest, taskId) ? manifest[taskId] : undefined;
   if (!task || task.item.source !== source) throw new MusicLinkError(404, "下载任务不存在或音源不匹配");
   trace?.song(task.item.songId,task.candidates[0]?.key??null);
-  if (caller.user) {
-    const daily = await getDailyDownloadHardLimitSnapshot(caller.user.id);
-    if (daily.remaining === 0) {
-      const quota = await getDownloadQuotaSnapshot("user", caller.user.id);
-      if (exceedsDailyDownloadLimit(quota, 1)) throw new MusicDownloadQuotaError(quota, "DAILY_DOWNLOAD_LIMIT_EXCEEDED");
-    }
-  }
+  const quota=await queryCurrentSongDownloadQuota(caller);
+  if(exceedsDailyDownloadLimit(quota,1)) throw new MusicDownloadQuotaError(quota,"DAILY_DOWNLOAD_LIMIT_EXCEEDED");
+  const regularRemaining=Math.min(deviceRegularRemaining(quota.deviceQuota),...[quota.daily,quota.weekly,quota.monthly,quota.total].map(d=>d.remaining??Infinity));
+  if(regularRemaining+quota.extraRemaining<1) throw new MusicDownloadQuotaError(quota);
   const savedIssued = JSON.parse(saved.issued_json) as Record<string, string>;
   const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;
   const candidates = previous ? task.candidates.filter(candidate => candidate.key === previous.split("/")[0]) : task.candidates;
@@ -191,8 +189,11 @@ export async function getPreparedDownloadLink(
       if (previous && previous !== chosen) continue;
       trace?.setStage("quota");
       await getAppDb().transaction(async tx => {
+        // 设备配额锁先于用户配额锁；最终事务重新读取当前有效 VIP/独立配置与累计用量。
+        await lockDeviceDownload(tx,caller.deviceIdentity);
         // 先锁用户行，再进行一致性读，防止 MySQL RR 下读取到排队前的旧流水。
         if (caller.user) await lockQuotaUser(tx, "user", caller.user.id);
+        await rememberDeviceDownloadIdentity(tx,caller.deviceIdentity);
         if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
         const live = await readMusicDownloadPlan(key, tx);
         if (!live) throw new MusicLinkError(404, "下载批次已失效");
@@ -214,6 +215,10 @@ export async function getPreparedDownloadLink(
           userId: caller.user?.id ?? null,
           deviceKind: caller.deviceIdentity.kind,
           deviceId: caller.deviceIdentity.deviceId,
+          deviceFingerprint: caller.deviceIdentity.fingerprint,
+          deviceInstallationId:caller.deviceIdentity.installationId,
+          deviceInstanceId:caller.deviceIdentity.instanceId,
+          deviceInstanceVersion:caller.deviceIdentity.instanceVersion,
           platform: caller.deviceIdentity.kind,
           clientIp: caller.clientIp.slice(0, 128),
           items: [{ ...task.item, qualityKey: quality }],

@@ -10,6 +10,8 @@ export type DownloadQuotaSnapshot = {
   isGuest: boolean;
   overrideEnabled: boolean;
   extraRemaining: number;
+  dailyHardLimit?: QuotaDimension;
+  deviceQuota?: Record<QuotaPeriodKey | "dailyHardLimit",QuotaDimension>;
   daily: QuotaDimension;
   weekly: QuotaDimension;
   monthly: QuotaDimension;

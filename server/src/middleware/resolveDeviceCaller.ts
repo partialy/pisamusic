@@ -7,7 +7,7 @@ import { tokenFromRequest, verifyUserToken } from "./requireUserJwt";
 export async function resolveDeviceCaller(req: Request, res: Response, onVerifiedDevice?: (deviceId: string, kind: string) => void) {
   const deviceIdentity = await deviceMessageIdentityFromRequest(req);
   if (!deviceIdentity) {
-    res.status(401).json(fail("缺少有效的设备身份", 401));
+    res.status(401).json({...fail("缺少有效的设备身份", 401),errorKey:"DEVICE_IDENTITY_INVALID"});
     return null;
   }
   const table = deviceIdentity.kind === "android" ? "device_info" : "desktop_device_info";

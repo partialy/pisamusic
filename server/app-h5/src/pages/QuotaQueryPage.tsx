@@ -110,7 +110,7 @@ function MobileQuotaQueryPage() {
                   const remainingPercent = limit > 0 ? Math.min(100, (remaining / limit) * 100) : 0;
 
                   return (
-                    <div key={row.key} className="space-y-2 py-3.5">
+                    <div key={row.id??row.key} className="space-y-2 py-3.5">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-[14px] font-semibold text-foreground">{row.title}</span>
                         <span className={`text-[13px] font-semibold ${getRemainingTextClass(remaining, limit)}`}>

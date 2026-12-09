@@ -17,6 +17,7 @@ import {
 
 export type PeriodRowConfig = {
   key: QuotaPeriodKey;
+  id?: string;
   title: string;
   dim: QuotaDimension;
 };
@@ -136,6 +137,13 @@ export function useQuotaQuery() {
       { key: "monthly", title: "本月下载", dim: activeQuota.monthly },
       { key: "total", title: "累计下载", dim: activeQuota.total },
     ];
+    if(activeQuota.deviceQuota){
+      const device=activeQuota.deviceQuota;
+      candidates.forEach(row=>{row.title="账号 · "+row.title});
+      for(const [key,title] of [["daily","今日下载"],["weekly","本周下载"],["monthly","本月下载"],["total","累计下载"]] as const) candidates.push({key,id:"device-"+key,title:"设备 · "+title,dim:device[key]});
+      candidates.push({key:"daily",id:"device-hard",title:"设备 · 单日最大下载量",dim:device.dailyHardLimit});
+    }
+    if(activeQuota.dailyHardLimit) candidates.push({key:"daily",id:"account-hard",title:"账号 · 单日最大下载量",dim:activeQuota.dailyHardLimit});
     return candidates.filter((item) => item.dim.limit !== null);
   }, [activeQuota]);
 

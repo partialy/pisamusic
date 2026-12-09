@@ -27,6 +27,7 @@ export type SongDownloadQuotaSnapshot = {
   overrideEnabled: boolean;
   extraRemaining?: number;
   dailyHardLimit?: SongDownloadQuotaDimension;
+  deviceQuota?: Record<"daily"|"weekly"|"monthly"|"total"|"dailyHardLimit", SongDownloadQuotaDimension>;
   daily: SongDownloadQuotaDimension;
   weekly: SongDownloadQuotaDimension;
   monthly: SongDownloadQuotaDimension;

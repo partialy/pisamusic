@@ -9,6 +9,8 @@ import android.os.Build
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import cn.partialy.pm.model.DeviceReportRequest
+import cn.partialy.pm.utils.ServerDevicePrefs
+import cn.partialy.pm.utils.DeviceIdentityKey
 import java.util.Locale
 import java.util.TimeZone
 
@@ -59,6 +61,7 @@ object DeviceInfoCollector {
             cert?.let { put("certModel", it) }
         }
 
+        val installation = ServerDevicePrefs.installationId(app)
         return DeviceReportRequest(
             deviceName = Build.MODEL ?: "",
             brand = Build.BRAND ?: "",
@@ -73,6 +76,10 @@ object DeviceInfoCollector {
             timezone = TimeZone.getDefault().id,
             locale = Locale.getDefault().toString(),
             extras = extras,
+            installationId = installation,
+            identityPublicKey = runCatching { DeviceIdentityKey.publicKey(installation) }.getOrNull(),
+            firstInstallTime = pi.firstInstallTime,
+            lastUpdateTime = pi.lastUpdateTime,
         )
     }
 

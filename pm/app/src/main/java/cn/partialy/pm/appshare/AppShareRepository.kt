@@ -52,7 +52,7 @@ class AppShareRepository @Inject constructor(
                 onChanged()
             }
         }
-        val stores = listOf("pm_account_session", "splash_prefs").map {
+        val stores = listOf("pm_account_session", ServerDevicePrefs.PREFS_NAME).map {
             context.getSharedPreferences(it, Context.MODE_PRIVATE)
         }
         stores.forEach { it.registerOnSharedPreferenceChangeListener(listener) }

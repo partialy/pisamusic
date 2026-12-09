@@ -213,7 +213,7 @@ interface SystemApiService {
     ): AnnouncementReadResponse
 
     @POST("api/device/report")
-    suspend fun reportDevice(@Body body: DeviceReportRequest): DeviceReportResponse
+    suspend fun reportDevice(@Body body: DeviceReportRequest, @Header("Authorization") authorization: String? = null): DeviceReportResponse
 
     @GET("api/messages/unread")
     suspend fun getUnreadDirectMessages(

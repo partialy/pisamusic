@@ -1,3 +1,4 @@
+import UserDeviceAuditPanel from "../user/UserDeviceAuditPanel";
 import { useState } from "react";
 import UserDeviceRelationsPanel from "../user/UserDeviceRelationsPanel";
 import {
@@ -102,7 +103,7 @@ export default function UserDetailModal({
   onDeleteMessage,
   onClose,
 }: Props) {
-  const [deviceTab,setDeviceTab]=useState<"devices"|"related-users"|null>(null);
+  const [deviceTab,setDeviceTab]=useState<"devices"|"related-users"|"auth-logs"|null>(null);
   const isVip = Boolean(
     user.vip ||
       (user.vipEnabled && user.vipExpiresAt && user.vipExpiresAt > Date.now())
@@ -292,6 +293,7 @@ export default function UserDetailModal({
     },
     { key:"devices",label:"关联设备" },
     { key:"related-users",label:"同设备账户" },
+    { key:"auth-logs",label:"认证日志" },
   ];
 
   return (
@@ -368,7 +370,7 @@ export default function UserDetailModal({
         <div className="rounded-xl border border-slate-200/80 bg-white p-4">
           <Tabs
             activeKey={deviceTab??activeKind}
-            onChange={(key) => { if(key==="devices"||key==="related-users") setDeviceTab(key); else {setDeviceTab(null);onKindChange(key as AdminUserDetailTab);} }}
+            onChange={(key) => { if(key==="devices"||key==="related-users"||key==="auth-logs") setDeviceTab(key); else {setDeviceTab(null);onKindChange(key as AdminUserDetailTab);} }}
             items={tabItems}
           />
           {!deviceTab && isSyncEntityTab && (
@@ -389,7 +391,9 @@ export default function UserDetailModal({
               ) : null}
             </div>
           )}
-          {deviceTab ? (
+          {deviceTab === "auth-logs" ? (
+            <UserDeviceAuditPanel key={user.id} path={"/api/admin/users/"+encodeURIComponent(user.id)+"/auth-logs"}/>
+          ) : deviceTab ? (
             <UserDeviceRelationsPanel key={user.id+":"+deviceTab} path={"/api/admin/users/"+encodeURIComponent(user.id)+"/"+deviceTab} mode={deviceTab==="devices"?"devices":"related"}/>
           ) : activeKind === "messages" ? (
             <UserDirectMessagesPanel

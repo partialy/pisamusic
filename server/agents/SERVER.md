@@ -241,3 +241,9 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 单账号单日下载硬上限使用 `songDownload.dailyHardLimit`（默认 100），复用下载流水索引计数；预检、取链前与扣次事务检查。MySQL 最终事务在任何一致性读取前锁定用户行，SQLite 使用原有写事务，不更改 Schema。详见[歌曲下载统计与配额](../apidoc/songDownloads/overview.md)。
 
 - 萤火活动配置 V2：独立 `runtime_configs.musicCredentials.firefly`，`fireflyActivitySettingsStore` 校验与渲染白名单变量，Admin 保存按 revision 冲突保护；`/api/music-credentials/v2/leaderboard` 服务端脱敏，V1 次数脱敏时返回空榜。`login/capabilities` 独立下发活动规则、授权正文及版本；授权会话记录实际同意版本。详见 apidoc/musicCredentials/fireflyActivity.md。
+
+- Schema v38 新增 user_device_audit_logs，认证成功与注册拒绝记录真实设备凭证身份、安装实例、IP、时间；同指纹设备上报串行，记录首次观测及实例/属性/IP 变化，不记录凭证或原始 Android ID。90 天清理，注册历史和关系不受影响；安装实例不用于直接释放注册名额或封禁。
+
+- 设备与账号下载周期配额同时约束常规下载，设备上限默认动态跟随当前有效账号/游客档位（含 VIP 与独立覆盖），Admin 可切换固定设备模式，设备累计使用量不随身份变化而重置；常规扣次取两主体可用额度的最小值；余额不足可用账号永久额外次数补足，额外不计入任一普通周期，仍受全局单日最大下载量（账号和设备各自累计）限制。历史设备 ID 按指纹归并，成功取链只记录一次，失败不扣次。关联账号数量仅用于审计。
+
+- 设备实例 V2：deviceInstanceStore / deviceLegacyBatchStore 及 v38 userDeviceAuditSchema 实施签名挑战、设备归属组与历史批次人工归属，deviceDownloadQuotaStore 按归属聚合；登录注册与旧设备 ID 契约保持。详情见 [设备实例 V2](../apidoc/device/deviceInstanceV2.md)。

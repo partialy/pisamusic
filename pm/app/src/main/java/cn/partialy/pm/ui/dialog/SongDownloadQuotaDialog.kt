@@ -12,7 +12,7 @@ import cn.partialy.pm.download.quota.DAILY_DOWNLOAD_LIMIT_EXCEEDED
 object SongDownloadQuotaDialog {
     fun formatMessage(quota: SongDownloadQuotaSnapshot): String {
         val isGuest = quota.isGuest || quota.subjectType == "device"
-        val hard = quota.dailyHardLimit
+        val hard = listOfNotNull(quota.dailyHardLimit, quota.deviceQuota?.dailyHardLimit).minByOrNull { it.remaining ?: Long.MAX_VALUE }
         if (quota.reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED && hard != null) {
             return "本次下载超过单日上限。\n今日已下载：${hard.used} / ${hard.limit} 首\n今日剩余：${hard.remaining ?: 0} 首（北京时间0点刷新）\n剩余下载次数不受影响。"
         }
@@ -29,6 +29,11 @@ object SongDownloadQuotaDialog {
         }
         quota.total.limit?.let { limit ->
             lines += "${quota.total.remaining ?: 0} / $limit（总数）"
+        }
+        quota.deviceQuota?.let { device ->
+            listOf("天" to device.daily, "周" to device.weekly, "月" to device.monthly, "总计" to device.total).forEach { (period, dim) ->
+                dim.limit?.let { lines += "设备常规剩余：${dim.remaining ?: 0} / $it（$period）" }
+            }
         }
         if (quota.extraRemaining > 0L) {
             lines += "额外可用次数：${quota.extraRemaining} 次（常规配额不足时优先自动抵扣）"

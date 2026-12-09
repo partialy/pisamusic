@@ -1,3 +1,4 @@
+import {validInstanceIdentity} from "../db/deviceInstanceStore";
 import type { Request } from "express";
 import jwt from "jsonwebtoken";
 import { getDeviceDb } from "../db/deviceInfoDb";
@@ -8,6 +9,9 @@ export type DeviceMessageIdentity = {
   kind: DeviceMessageKind;
   deviceId: string;
   fingerprint: string;
+  installationId?: string;
+  instanceId?: string;
+  instanceVersion?: number;
 };
 
 type DeviceMessageJwtPayload = jwt.JwtPayload & {
@@ -15,6 +19,9 @@ type DeviceMessageJwtPayload = jwt.JwtPayload & {
   kind: DeviceMessageKind;
   deviceId: string;
   fingerprint: string;
+  installationId?: string;
+  instanceId?: string;
+  instanceVersion?: number;
 };
 
 export function getDeviceMessageJwtSecret(): string {
@@ -38,6 +45,9 @@ export function issueDeviceMessageToken(identity: DeviceMessageIdentity): string
       kind: identity.kind,
       deviceId: identity.deviceId,
       fingerprint: identity.fingerprint,
+      installationId: identity.installationId,
+      instanceId: identity.instanceId,
+      instanceVersion: identity.instanceVersion,
     },
     getDeviceMessageJwtSecret(),
     { expiresIn: "30d" },
@@ -70,8 +80,13 @@ export async function verifyDeviceMessageToken(rawToken: string): Promise<Device
       kind: payload.kind,
       deviceId: payload.deviceId,
       fingerprint: payload.fingerprint,
+      installationId: typeof payload.installationId === "string" && payload.installationId.length <= 64 ? payload.installationId : undefined,
     };
-    return (await isCurrentDeviceIdentity(identity)) ? identity : null;
+    if(payload.instanceId!==undefined){
+      if(typeof payload.instanceId!=="string"||!/^[a-f0-9]{64}$/.test(payload.instanceId)||!Number.isSafeInteger(payload.instanceVersion))return null;
+      identity.instanceId=payload.instanceId;identity.instanceVersion=payload.instanceVersion;
+    }
+    return (await isCurrentDeviceIdentity(identity)) && (await validInstanceIdentity(identity)) ? identity : null;
   } catch {
     return null;
   }

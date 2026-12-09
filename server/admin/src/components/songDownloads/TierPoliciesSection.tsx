@@ -173,10 +173,18 @@ export default function TierPoliciesSection({
                     if (typeof v === "number") onChange({ ...policies, dailyHardLimit: Math.max(1, Math.min(1000000, Math.trunc(v))) });
                   }} />
               </Space>
-              <div className="text-xs pisa-text-secondary">单账号跨设备、跨客户端累计，包含常规和永久额外次数；所有 VIP 均受限制，每日北京时间 0 点刷新，不影响播放及游客策略。</div>
+              <div className="text-xs pisa-text-secondary">单账号跨设备与单设备跨账号分别累计，包含常规和永久额外次数；所有 VIP 和游客均受设备硬上限限制，每日北京时间 0 点刷新，不影响播放。</div>
             </div>
             <Divider className="!my-2" />
 
+            <div className="space-y-2.5">
+              <Space wrap><Tag color="orange">设备周期配额（跨账号共享）</Tag>
+                <Switch checked={policies.device!=null} checkedChildren="独立配置" unCheckedChildren="跟随账号档位" onChange={enabled=>onChange({...policies,device:enabled?{...policies.standard}:null})}/>
+                <span className="text-xs pisa-text-secondary">常规次数与账号配额同时扣减；永久额外次数不占设备周期配额，但仍受单日最大下载量限制。</span>
+              </Space>
+              {policies.device!=null ? <QuotaLimitsRow limits={policies.device} onChange={device=>onChange({...policies,device})}/> : <div className="text-xs pisa-text-secondary">跟随当前游客、普通、有效 VIP 或账号独立配额档位；切换账号只变上限，不清空设备累计使用量。</div>}
+            </div>
+            <Divider className="!my-2" />
             {/* 1. 游客档 */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between flex-wrap gap-2">

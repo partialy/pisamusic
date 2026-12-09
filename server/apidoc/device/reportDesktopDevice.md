@@ -72,3 +72,5 @@ PC 桌面端（Windows / Electron）客户端启动或活跃时上报设备硬�
 | `lockEndTime` | `number \| null` | 封禁到期时间戳毫秒数 |
 | `lastActiveAt` | `number` | 最近一次活跃上报时间戳 |
 | `firstSeenAt` | `number` | 首次上报入库时间戳 |
+
+- 设备实例验签、串号人工拆分与历史批次归属：[设备实例 V2](../device/deviceInstanceV2.md)。

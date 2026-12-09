@@ -1,3 +1,4 @@
+import { appendUserDeviceAudit } from "../db/userDeviceAuditStore";
 import { Router } from "express";
 import { getAppDb } from "../db/appDb";
 import { readContributorGrowth } from "../db/musicContributorGrowthStore";
@@ -133,10 +134,13 @@ async function issueToken(user: UserRecord | OwnAccountUser): Promise<AuthTokenR
   return issueUserAuthToken(user);
 }
 
-async function loginResult(user: UserRecord, identity: DeviceMessageIdentity, ip: string): Promise<AuthTokenResponse> {
+async function loginResult(user: UserRecord, identity: DeviceMessageIdentity, ip: string, method="password"): Promise<AuthTokenResponse> {
   assertAccountActive(user);
-  await upsertUserDeviceRelation({userId:user.id,identity,ip,login:true});
-  (await touchUserLogin(user.id));
+  await getAppDb().transaction(async tx=>{
+    await upsertUserDeviceRelation({userId:user.id,identity,ip,login:true},tx);
+    await touchUserLogin(user.id);
+    await appendUserDeviceAudit({userId:user.id,identity,ip,event:"login",method},tx);
+  });
   const updated = await readUserById(user.id);
   if (!updated) throw new Error("用户不存在");
   return issueToken(updated);
@@ -189,7 +193,7 @@ authRouter.post("/email-code", async (req, res) => {
 
     const identity = await requireAuthDevice(req);
     const creating = !matchedUser && (purpose === "register" || purpose === "login");
-    if (creating) await assertCanRegister(identity);
+    if (creating) await assertCanRegister(identity,undefined,{ip:getClientIp(req),method:purpose});
     const meta = extractSendMeta(req, identity, matchedUser?.id, creating);
     return res.json(ok(await sendEmailCode(email, purpose as EmailCodePurpose, meta), "验证码已发送"));
   } catch (error) {
@@ -212,7 +216,7 @@ authRouter.post("/phone-code", async (req, res) => {
     }
     const identity = await requireAuthDevice(req);
     const creating = !matchedUser && (purpose === "register" || purpose === "login");
-    if (creating) await assertCanRegister(identity);
+    if (creating) await assertCanRegister(identity,undefined,{ip:getClientIp(req),method:purpose});
     const meta = extractSendMeta(req, identity, matchedUser?.id, creating);
     return res.json(ok(await sendContactCode("phone", phone, purpose, meta), "验证码已发送"));
   } catch (error) {
@@ -243,7 +247,7 @@ authRouter.post("/register", async (req, res) => {
     const identity = await requireAuthDevice(req);
     const user = await registerUserWithDevice(identity,getClientIp(req),{
       email:storageEmail(contact),phone:contact.phone,username,passwordHash:bcrypt.hashSync(password,10),
-    },()=>verifyContactCode(contact.channel,contact.value,"register",code,deviceKey(identity)));
+    },()=>verifyContactCode(contact.channel,contact.value,"register",code,deviceKey(identity)),contact.channel);
     if (!user) return res.status(400).json(fail("验证码错误或已过期",400));
     return res.json(ok(await issueToken(user), "注册成功"));
   } catch (error) {
@@ -289,11 +293,11 @@ authRouter.post("/login/code", async (req, res) => {
         return true;
       });
       if (!verified) return res.status(400).json(fail("验证码错误或已过期",400));
-      return res.json(ok(await loginResult(user,identity,getClientIp(req)),"登录成功"));
+      return res.json(ok(await loginResult(user,identity,getClientIp(req),contact.channel),"登录成功"));
     }
     const created=await registerUserWithDevice(identity,getClientIp(req),{
       email:storageEmail(contact),phone:contact.phone,username:await autoUsername(contact),passwordHash:bcrypt.hashSync(randomUUID(),10),
-    },consume);
+    },consume,contact.channel);
     if (!created) return res.status(400).json(fail("验证码错误或已过期",400));
     return res.json(ok(await issueToken(created),"注册并登录成功"));
   } catch (error) {

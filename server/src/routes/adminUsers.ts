@@ -1,3 +1,4 @@
+import { listUserDeviceAudit } from "../db/userDeviceAuditStore";
 import { listUserDevices, listRelatedUsers } from '../db/adminUserDeviceStore';
 import { completeDefaultAvatar, createDefaultAvatarToken, defaultAccountAvatarUrl } from "../services/defaultAccountAvatarService";
 import { getAdminAuth } from "../middleware/requireAdminJwt";
@@ -245,6 +246,12 @@ adminUsersRouter.get("/:id", async (req, res) => {
     const message = e instanceof Error ? e.message : "读取用户详情失败";
     return res.status(500).json(fail(message, 500));
   }
+});
+
+adminUsersRouter.get("/:id/auth-logs", async (req,res)=>{
+  const id=normalizeUserId(req.params.id);
+  if (!id.ok) return res.status(400).json(fail(id.msg,400));
+  return res.json(ok(await listUserDeviceAudit({userId:id.value},req.query.offset,req.query.limit)));
 });
 
 adminUsersRouter.get("/:id/devices", async (req,res) => {
