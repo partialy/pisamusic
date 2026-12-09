@@ -18,6 +18,7 @@
         </div>
       </div>
 
+      <ContributorGrowthSummary v-if="userInfo.contributorGrowth" :growth="userInfo.contributorGrowth" :active="userInfo.isContributor === true" />
       <div class="profile-grid">
         <div class="info-item">
           <span>昵称</span>
@@ -81,6 +82,7 @@ import { NAvatar, NButton, NTag } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
+import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
 import { useUserStore } from "@/store";
 import { accountGenderOptions, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";

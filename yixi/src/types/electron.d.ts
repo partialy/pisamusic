@@ -2,6 +2,7 @@ import type { LibraryIdentity, UnassociatedPreview, LibraryImportResult } from "
 import type { AppShareResult } from "./appShare";
 import type {
   AccountUser,
+  ContributorGrowth,
   LoginPageNotice,
   PublicAccountSession as AccountSession,
 } from "./account";
@@ -1000,7 +1001,7 @@ type ElectronIpcApi = {
   contributionVerifySms: (id: string, code: string) => Promise<import("./credentialContribution").ContributionSession>;
   contributionCancel: (id: string) => Promise<import("./credentialContribution").ContributionSession | { canceled: boolean }>;
   contributionRewards: (offset: number) => Promise<import("./credentialContribution").RewardPage>;
-  listMyCookieContributions: (offset:number) => Promise<{userId:string;list:{id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number}[];submissions:{submissionId:string;source:string;decision:string;reason?:string}[];rewards:{credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string}[];hasMore:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number}}>;
+  listMyCookieContributions: (offset:number) => Promise<{userId:string;list:{id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number}[];submissions:{submissionId:string;source:string;decision:string;reason?:string}[];rewards:{credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string}[];hasMore:boolean;submissionsHasMore?:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number;contributorGrowth?:ContributorGrowth|null;todayContributionCount?:number;recheckHour?:number}}>;
   withdrawCookieContribution: (id:string,userId:string) => Promise<{withdrawn:boolean}>;
   getCookieAccountProfile: (payload: { source: CookieSource }) => Promise<CookieAccountProfile>;
   refreshCookieAccount: (payload: { source: CookieSource }) => Promise<CookieRefreshResult>;
