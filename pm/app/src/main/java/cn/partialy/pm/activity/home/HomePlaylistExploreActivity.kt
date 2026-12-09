@@ -35,7 +35,6 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityHomePlaylistExploreBinding
-import cn.partialy.pm.databinding.ItemPlaylistCategoryAnchorBinding
 import cn.partialy.pm.ui.home.PlaylistCategoryExplorePolicy
 import cn.partialy.pm.ui.home.PlaylistCategoryTone
 import cn.partialy.pm.ui.home.viewModels.HomePlaylistExploreViewModel
@@ -43,6 +42,7 @@ import cn.partialy.pm.ui.home.viewModels.PlaylistChildTagUi
 import cn.partialy.pm.ui.home.viewModels.PlaylistParentTagUi
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.widget.PmCapsuleItem
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -60,7 +60,6 @@ class HomePlaylistExploreActivity : BaseActivity() {
     private var searchOpen: Boolean = false
     private var searchExpandController: PmSearchExpandController? = null
 
-    private val anchorBindings = linkedMapOf<Int, ItemPlaylistCategoryAnchorBinding>()
     private val sectionViews = linkedMapOf<Int, View>()
     private var activeAnchorId: Int? = null
     private var lockedAnchorId: Int? = null
@@ -76,6 +75,9 @@ class HomePlaylistExploreActivity : BaseActivity() {
             Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
 
+        binding.anchorScrollView.onItemClick = { item ->
+            item.id.toIntOrNull()?.let(::scrollToSection)
+        }
         setupInsets()
         setupHeaderAndSearch()
         setupScrollSync()
@@ -226,69 +228,41 @@ class HomePlaylistExploreActivity : BaseActivity() {
     }
 
     private fun renderAnchors() {
-        binding.anchorContainer.removeAllViews()
-        anchorBindings.clear()
         val hasAnchors = allSections.isNotEmpty() && currentQuery.isBlank()
         binding.anchorScrollView.isVisible = hasAnchors
         if (allSections.isEmpty()) {
             activeAnchorId = null
+            binding.anchorScrollView.submitItems(emptyList(), selectedId = null)
             return
         }
 
         val currentValid = activeAnchorId?.takeIf { id -> allSections.any { it.id == id } }
         val resolvedActive = currentValid ?: allSections.first().id
 
-        allSections.forEachIndexed { index, parent ->
+        val items = allSections.mapIndexed { index, parent ->
             val tone = PlaylistCategoryExplorePolicy.resolveTone(parent.name, index)
-            val itemBinding = ItemPlaylistCategoryAnchorBinding.inflate(
-                layoutInflater,
-                binding.anchorContainer,
-                false,
+            PmCapsuleItem(
+                id = parent.id.toString(),
+                label = parent.name,
+                dotColor = ContextCompat.getColor(this, tone.dotColorRes()),
             )
-            itemBinding.anchorLabelTextView.text = parent.name
-            itemBinding.anchorDotView.backgroundTintList = ColorStateList.valueOf(
-                ContextCompat.getColor(this, tone.dotColorRes()),
-            )
-            itemBinding.root.setOnClickListener {
-                scrollToSection(parent.id)
-            }
-            anchorBindings[parent.id] = itemBinding
-            binding.anchorContainer.addView(itemBinding.root)
         }
-
-        activeAnchorId = null
-        setActiveAnchor(resolvedActive, scrollStrip = false)
+        activeAnchorId = resolvedActive
+        binding.anchorScrollView.submitItems(
+            items = items,
+            selectedId = resolvedActive.toString(),
+            scrollToSelected = false,
+        )
     }
 
     private fun setActiveAnchor(sectionId: Int, scrollStrip: Boolean) {
         if (activeAnchorId == sectionId) return
         activeAnchorId = sectionId
-
-        val activeTextColor = ContextCompat.getColor(this, R.color.playlist_cat_anchor_active_text)
-        val inactiveTextColor = ContextCompat.getColor(this, R.color.playlist_cat_anchor_inactive_text)
-
-        anchorBindings.forEach { (id, itemBinding) ->
-            val active = id == sectionId
-            val padStart = itemBinding.root.paddingStart
-            val padTop = itemBinding.root.paddingTop
-            val padEnd = itemBinding.root.paddingEnd
-            val padBottom = itemBinding.root.paddingBottom
-            itemBinding.root.setBackgroundResource(
-                if (active) R.drawable.bg_playlist_cat_anchor_active
-                else R.drawable.bg_playlist_cat_anchor_inactive,
-            )
-            itemBinding.root.setPaddingRelative(padStart, padTop, padEnd, padBottom)
-            itemBinding.anchorLabelTextView.setTextColor(if (active) activeTextColor else inactiveTextColor)
-        }
-
-        if (scrollStrip) {
-            val targetView = anchorBindings[sectionId]?.root ?: return
-            binding.anchorScrollView.post {
-                val targetX = (targetView.left + targetView.width / 2 - binding.anchorScrollView.width / 2)
-                    .coerceAtLeast(0)
-                binding.anchorScrollView.smoothScrollTo(targetX, 0)
-            }
-        }
+        binding.anchorScrollView.setSelectedId(
+            id = sectionId.toString(),
+            scrollToSelected = scrollStrip,
+            animateScroll = true,
+        )
     }
 
     private fun scrollToSection(sectionId: Int) {

@@ -125,6 +125,17 @@ object SongSourceTagBinder {
     fun dotColor(context: android.content.Context, type: SongType): Int =
         colors(context, type, Surface.LIST).third
 
+    /** 返回音源短标（如 K / Y / W / WN / Q / S / M 等），供音源胶囊等复用。 */
+    fun shortLabel(
+        context: android.content.Context,
+        type: SongType,
+        showKuwoMusicServiceLabel: Boolean = false,
+    ): String = if (type == SongType.KW && showKuwoMusicServiceLabel) {
+        context.getString(R.string.source_tag_kw_music_service)
+    } else {
+        label(context, type)
+    }
+
     private fun label(context: android.content.Context, type: SongType): String = context.getString(
         when (type) {
             SongType.KG -> R.string.source_tag_kg

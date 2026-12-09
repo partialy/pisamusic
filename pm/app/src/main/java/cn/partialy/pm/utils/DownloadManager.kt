@@ -2,23 +2,24 @@ package cn.partialy.pm.utils
 
 import android.annotation.SuppressLint
 import android.content.Context
-import cn.partialy.pm.network.musicservice.musicServiceMediaHeaders
 import android.os.Handler
 import android.os.Looper
+import cn.partialy.pm.download.DownloadCoverFetcher
+import cn.partialy.pm.download.DownloadFileLocks
+import cn.partialy.pm.download.DownloadResumeInfo
+import cn.partialy.pm.download.DownloadTransferKernel
+import cn.partialy.pm.download.LyricSidecarStatus
 import cn.partialy.pm.download.LyricSidecarWriteResult
 import cn.partialy.pm.download.LyricSidecarWriter
-import cn.partialy.pm.download.ResolvedDownloadLyrics
 import cn.partialy.pm.download.MetadataWriteResult
 import cn.partialy.pm.download.MetadataWriteStatus
-import cn.partialy.pm.download.LyricSidecarStatus
-import cn.partialy.pm.download.DownloadCoverFetcher
+import cn.partialy.pm.download.ResolvedDownloadLyrics
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.utils.JavaUtils.JDownloadManager
-import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.network.musicservice.musicServiceMediaHeaders
 import java.io.File
-import java.util.concurrent.Executors
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import kotlin.math.abs
 
 class DownloadManager private constructor(private val context: Context) {
@@ -30,6 +31,8 @@ class DownloadManager private constructor(private val context: Context) {
         fun onProgress(progress: Int, downloadedSize: Long, totalSize: Long)
         fun onProcessing(file: File) = Unit
         fun beginProcessing(file: File): Boolean { onProcessing(file); return true }
+        fun beginProcessing(originalFile: File, effectiveFile: File): Boolean = beginProcessing(effectiveFile)
+        fun onExtensionCorrected(expectedExt: String, sniffedExt: String, fileBytes: Long) = Unit
         fun onPaused(downloadedBytes: Long) = Unit
         fun onCheckpoint(etag: String?, modified: String?, total: Long, fileModified: Long) = Unit
         fun onProducedFiles(file: File, sidecarPaths: List<String>) = Unit
@@ -44,7 +47,6 @@ class DownloadManager private constructor(private val context: Context) {
      * @param fileName 保存的文件名
      * @param songInfo 歌曲信息
      * @param callback 下载回调
-     * @return 下载任务的唯一标识
      */
     fun startDownload(
         taskId: String,
@@ -54,9 +56,9 @@ class DownloadManager private constructor(private val context: Context) {
         resolvedLyrics: ResolvedDownloadLyrics = ResolvedDownloadLyrics.NONE,
         targetDirectory: String = DownloadPathManager.getDownloadPath(context),
         callback: DownloadCallback,
-        resumeInfo: JDownloadManager.ResumeInfo? = null,
+        resumeInfo: DownloadResumeInfo? = null,
     ) {
-        if (resumeInfo != null) JDownloadManager.setResumeInfo(taskId, resumeInfo)
+        if (resumeInfo != null) DownloadTransferKernel.setResumeInfo(taskId, resumeInfo)
         val embedMetadata = songInfo.type != SongType.LOCAL
         val coverCandidates = if (embedMetadata && SettingsPrefs.isWriteCoverEnabled(context)) {
             DownloadCoverFetcher.candidates(songInfo)
@@ -73,8 +75,7 @@ class DownloadManager private constructor(private val context: Context) {
             ""
         }
 
-        // 创建 Java 回调适配器
-        val javaCallback = object : JDownloadManager.DownloadCallback {
+        val kernelCallback = object : DownloadTransferKernel.Callback {
             private var lastUpdateTime = 0L
             private var lastProgress = -1
 
@@ -84,44 +85,51 @@ class DownloadManager private constructor(private val context: Context) {
                 if (currentTime - lastUpdateTime > 200 || abs(progress - lastProgress) > 1) {
                     lastProgress = progress
                     lastUpdateTime = currentTime
-                    Handler(Looper.getMainLooper()).post {
+                    mainHandler.post {
                         callback.onProgress(
                             progress = progress,
                             downloadedSize = downloadedBytes,
-                            totalSize = totalBytes
+                            totalSize = totalBytes,
                         )
                     }
                 }
             }
 
             override fun onPaused(bytes: Long) = callback.onPaused(bytes)
-            override fun onCheckpoint(etag: String?, modified: String?, total: Long, fileModified: Long) = callback.onCheckpoint(etag, modified, total, fileModified)
-            override fun onProcessing(): Boolean = synchronized(processingTaskIds) {
-                val accepted = callback.beginProcessing(File(targetDirectory, fileName))
-                if (accepted) processingTaskIds.add(taskId)
+
+            override fun onCheckpoint(etag: String?, modified: String?, total: Long, fileModified: Long) =
+                callback.onCheckpoint(etag, modified, total, fileModified)
+
+            override fun onProcessing(originalFile: File, effectiveFile: File): Boolean = synchronized(stateLock) {
+                val accepted = callback.beginProcessing(originalFile, effectiveFile)
+                if (accepted) postTransferTaskIds.add(taskId)
                 accepted
+            }
+
+            override fun onExtensionCorrected(expectedExt: String, sniffedExt: String, fileBytes: Long) {
+                callback.onExtensionCorrected(expectedExt, sniffedExt, fileBytes)
             }
 
             override fun onSuccess(filePath: String, metadataStatus: String?, metadataWarning: String?) {
                 val file = File(filePath)
-                if (cancelledTaskIds.contains(taskId)) {
+                if (taskId in cancelledTaskIds) {
                     finishCancelled(taskId, callback)
                     return
                 }
 
                 sidecarExecutor.execute {
-                    if (cancelledTaskIds.contains(taskId)) {
+                    if (taskId in cancelledTaskIds) {
                         finishCancelled(taskId, callback)
                         return@execute
                     }
-                    val lyricResult = cn.partialy.pm.download.DownloadFileLocks.withFile(file) { LyricSidecarWriter.write(file, resolvedLyrics) }
+                    val lyricResult = DownloadFileLocks.withFile(file) { LyricSidecarWriter.write(file, resolvedLyrics) }
                     mainHandler.post {
                         callback.onProducedFiles(file, lyricResult.savedPaths)
                         if (cancelledTaskIds.remove(taskId)) {
+                            postTransferTaskIds.remove(taskId)
                             callback.onCancelled()
                             return@post
                         }
-                        // 确保最终进度为100%
                         callback.onProgress(100, file.length(), file.length())
                         val initial = MetadataWriteResult.fromRaw(metadataStatus, metadataWarning)
                         val outcome = if (lyricResult.status == LyricSidecarStatus.FAILED) {
@@ -130,17 +138,17 @@ class DownloadManager private constructor(private val context: Context) {
                                 listOfNotNull(initial.warning, "独立歌词文件保存失败").joinToString("；"),
                             )
                         } else initial
-                        processingTaskIds.remove(taskId)
+                        postTransferTaskIds.remove(taskId)
                         callback.onSuccess(file, lyricResult, outcome)
                     }
                 }
             }
 
-            override fun onError(error: String) {
-                Handler(Looper.getMainLooper()).post {
+            override fun onError(error: Exception) {
+                mainHandler.post {
                     cancelledTaskIds.remove(taskId)
-                    processingTaskIds.remove(taskId)
-                    callback.onFailure(Exception(error))
+                    postTransferTaskIds.remove(taskId)
+                    callback.onFailure(error)
                 }
             }
 
@@ -149,43 +157,45 @@ class DownloadManager private constructor(private val context: Context) {
             }
         }
 
-        JDownloadManager.download(
-            taskId,
-            context,
-            url,
-            fileName,
-            targetDirectory,
-            coverCandidates,
-            embedMetadata || sourceInfo != null,
-            title,
-            artist,
-            album,
-            lyric,
-            sourceInfo,
-            musicServiceMediaHeaders(songInfo.type, url),
-            javaCallback,
+        DownloadTransferKernel.download(
+            taskId = taskId,
+            context = context,
+            url = url,
+            fileName = fileName,
+            targetDirectory = targetDirectory,
+            coverCandidates = coverCandidates,
+            embedMetadata = embedMetadata || sourceInfo != null,
+            title = title,
+            artist = artist,
+            album = album,
+            lyric = lyric,
+            sourceInfo = sourceInfo,
+            requestHeaders = musicServiceMediaHeaders(songInfo.type, url),
+            callback = kernelCallback,
         )
     }
 
-    fun pause(taskId: String) = JDownloadManager.pause(taskId)
+    fun pause(taskId: String) = DownloadTransferKernel.pause(taskId)
 
     fun cancel(taskId: String) {
-        synchronized(processingTaskIds) {
-            if (taskId in processingTaskIds) return
+        synchronized(stateLock) {
+            if (taskId in postTransferTaskIds || DownloadTransferKernel.isProcessing(taskId)) return
             cancelledTaskIds += taskId
-            JDownloadManager.cancel(taskId)
+            DownloadTransferKernel.cancel(taskId)
         }
     }
 
     private fun finishCancelled(taskId: String, callback: DownloadCallback) {
         cancelledTaskIds.remove(taskId)
+        postTransferTaskIds.remove(taskId)
         mainHandler.post { callback.onCancelled() }
     }
 
     companion object {
         private val mainHandler = Handler(Looper.getMainLooper())
         private val sidecarExecutor = Executors.newSingleThreadExecutor()
-        private val processingTaskIds = ConcurrentHashMap.newKeySet<String>()
+        private val stateLock = Any()
+        private val postTransferTaskIds = ConcurrentHashMap.newKeySet<String>()
         private val cancelledTaskIds = ConcurrentHashMap.newKeySet<String>()
 
         @SuppressLint("StaticFieldLeak")

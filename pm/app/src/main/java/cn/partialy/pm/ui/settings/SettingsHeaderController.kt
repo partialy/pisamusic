@@ -26,6 +26,7 @@ internal class SettingsHeaderController(
     private val scroll: View,
     protectIme: Boolean = false,
     private val statusSpacer: View = root.findViewById(R.id.settingsStatusBarSpacer),
+    private val enableScrollGlass: Boolean = true,
     private val applyContentInsets: ((topPx: Int, bottomPx: Int) -> Unit)? = null,
 ) {
     private val glass = root.findViewById<PmFeatheredGlassView>(R.id.settingsGlass)
@@ -52,7 +53,14 @@ internal class SettingsHeaderController(
     init {
         val night = (root.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         activity.enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
-        glass.bindBackdropSource(backdrop)
+        if (enableScrollGlass) {
+            glass.visibility = View.VISIBLE
+            glass.bindBackdropSource(backdrop)
+        } else {
+            glass.visibility = View.GONE
+            glass.glassProgress = 0f
+            glass.bindBackdropSource(null)
+        }
         // Header rows have a fixed height. Reserve their space before the first list layout,
         // rather than measuring a list at y=0 then changing its start edge after layout.
         applyGeometry()
@@ -65,27 +73,36 @@ internal class SettingsHeaderController(
             refresh()
         }
         chrome.addOnLayoutChangeListener(chromeLayoutListener)
-        when (scroll) {
-            is RecyclerView -> scroll.addOnScrollListener(recyclerListener)
-            is NestedScrollView -> scroll.setOnScrollChangeListener(
-                NestedScrollView.OnScrollChangeListener { _, _, _, _, _ -> syncScroll() },
-            )
-            else -> scroll.setOnScrollChangeListener { _, _, _, _, _ -> syncScroll() }
-        }
-        chrome.doOnLayout { refresh() }
-        // Re-evaluate after adapter/layout/inset changes, including short non-scrollable lists.
-        // Do not treat an intermediate RecyclerView scrollbar estimate as a real scroll.
-        scroll.doOnLayout {
-            if (!released) {
-                observedTree = scroll.viewTreeObserver.also { it.addOnPreDrawListener(preDrawListener) }
-                syncScroll()
+        if (enableScrollGlass) {
+            when (scroll) {
+                is RecyclerView -> scroll.addOnScrollListener(recyclerListener)
+                is NestedScrollView -> scroll.setOnScrollChangeListener(
+                    NestedScrollView.OnScrollChangeListener { _, _, _, _, _ -> syncScroll() },
+                )
+                else -> scroll.setOnScrollChangeListener { _, _, _, _, _ -> syncScroll() }
             }
+            chrome.doOnLayout { refresh() }
+            // Re-evaluate after adapter/layout/inset changes, including short non-scrollable lists.
+            // Do not treat an intermediate RecyclerView scrollbar estimate as a real scroll.
+            scroll.doOnLayout {
+                if (!released) {
+                    observedTree = scroll.viewTreeObserver.also { it.addOnPreDrawListener(preDrawListener) }
+                    syncScroll()
+                }
+            }
+        } else {
+            chrome.doOnLayout { refresh() }
         }
     }
 
     fun refresh() {
         if (released) return
-        glass.applyAppearanceFromPrefs()
+        if (enableScrollGlass) {
+            glass.applyAppearanceFromPrefs()
+        } else {
+            glass.visibility = View.GONE
+            glass.glassProgress = 0f
+        }
         lastOffset = -1
         applyGeometry()
         syncScroll()
@@ -117,10 +134,12 @@ internal class SettingsHeaderController(
                 }
             }
         }
-        glass.activeSolidHeightPx = solid.toFloat()
-        val height = solid + ceil(glass.effectiveFeatherHeightPx).toInt()
-        if (glass.layoutParams.height != height) {
-            glass.updateLayoutParams<ViewGroup.LayoutParams> { this.height = height }
+        if (enableScrollGlass) {
+            glass.activeSolidHeightPx = solid.toFloat()
+            val height = solid + ceil(glass.effectiveFeatherHeightPx).toInt()
+            if (glass.layoutParams.height != height) {
+                glass.updateLayoutParams<ViewGroup.LayoutParams> { this.height = height }
+            }
         }
     }
 
@@ -155,7 +174,7 @@ internal class SettingsHeaderController(
     }
 
     private fun syncScroll() {
-        if (released) return
+        if (released || !enableScrollGlass) return
         val offset = when (scroll) {
             is RecyclerView -> recyclerOffset(scroll) ?: return
             else -> if (scroll.canScrollVertically(-1)) scroll.scrollY.coerceAtLeast(0) else 0

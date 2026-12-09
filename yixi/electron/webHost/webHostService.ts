@@ -24,6 +24,8 @@ import type { DiscoveryDocumentV1 } from "../system/serviceDiscovery/types";
 import type { WebHostPrepareResult, WebHostThemeState } from "../../src/types/sidebarMenu";
 import type { PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
 import type { Announcement } from "../../src/types/announcement";
+import type { DiscoverNativeLayout } from "../../src/types/discoverNative";
+import { normalizeLegacyBusinessPageUrl } from "./businessPageUrl";
 
 export const WEB_HOST_PARTITION = "pisa-webhost";
 
@@ -159,6 +161,24 @@ export function registerTrustedH5OriginsFromAnnouncements(list?: Announcement[] 
   }
 }
 
+/** 仅处理由服务端配置接口返回的原生发现页动作，不从 renderer 自报 URL 扩展可信源。 */
+export function registerTrustedH5OriginsFromDiscoverLayout(layout: DiscoverNativeLayout) {
+  const bindings = [
+    ...layout.serviceEntries.map(item => item.action),
+    ...layout.banner.items.map(item => item.action),
+    ...layout.notices.map(item => item.action),
+    layout.faqMoreAction,
+  ];
+  for (const binding of bindings) {
+    try {
+      const action = parseAction(selectAction(parseBinding(binding), "desktop"));
+      if (action.operation === "open_url" && action.params.mode !== "browser") {
+        registerTrustedH5OriginFromUrl(action.params.url);
+      }
+    } catch { /* 忽略无效或旧版动作。 */ }
+  }
+}
+
 export function resolveTrustedH5PageUrl(routePath: string): string {
   const cleanRoute = routePath.trim().startsWith("/") ? routePath.trim() : `/${routePath.trim()}`;
   let baseOrigin = preferredServerH5Origin;
@@ -246,9 +266,10 @@ export async function prepareWebHostUrl(host: WebContents, rawUrl: string): Prom
   if (!parsed) {
     throw new Error("仅支持打开 http/https 链接");
   }
+  const trustedHost = isTrustedPisaH5Url(parsed);
+  if (trustedHost) normalizeLegacyBusinessPageUrl(parsed);
   parsed.searchParams.set("platform", "pc");
   const finalUrl = parsed.toString();
-  const trustedHost = isTrustedPisaH5Url(parsed);
   preparingActions.get(host)?.abort();
   approvedSources.delete(host);
   const preparation=new AbortController();
