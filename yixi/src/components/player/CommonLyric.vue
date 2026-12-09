@@ -130,7 +130,7 @@ import { FrameRateLimiter } from "@/utils/frameRateLimiter";
 const playerStore = useAudioStore();
 const lyricStore = useLyricStore();
 const playbackCommands = usePlaybackCommands();
-const { currentTime, isPlaying } = storeToRefs(playerStore);
+const { currentTime, isPlaying, effectivePlaybackRate } = storeToRefs(playerStore);
 
 const cursorIn = ref(false);
 const userScroll = ref(false);
@@ -292,7 +292,7 @@ const renderFrame = (now: number) => {
   if (document.hidden || reducedMotion.value || disposed) return;
 
   if (isPlaying.value && frameLimiter.shouldDraw(now)) {
-    currentTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs);
+    currentTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs)*effectivePlaybackRate.value;
   }
   if (scrollCascade.isActive) {
     scrollCascade.step(now - (lastFrameAtMs ?? now));
@@ -407,6 +407,7 @@ const handleMotionChange = () => {
 };
 
 watch([currentIndex, activeInterlude], () => realignCurrentLine(), { flush: "post" });
+watch(effectivePlaybackRate,()=>{syncTimeAnchor();scheduleFrame();});
 
 watch(
   currentTime,

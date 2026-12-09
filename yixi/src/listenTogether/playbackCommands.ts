@@ -7,6 +7,8 @@ import { isSongPlayable, resolvePlayableSongs } from "@/utils/songAvailability";
 import type { Song } from "@/types/song";
 import { useAudioStore, type QueueAppendResult } from "@/store/audio";
 import { useListenTogetherStore } from "@/store/listenTogether";
+import {watch} from "vue";
+import type {PlaybackTuningConfig} from "@/player/playbackTuning";
 
 function toastInfo(message: string): void {
   window.$message?.info?.(message);
@@ -213,6 +215,7 @@ export function usePlaybackCommands() {
   };
 
   return {
+    updatePlaybackTuning:(patch:Partial<PlaybackTuningConfig>)=>!listenTogether.enabled&&audio.updatePlaybackTuning(patch),
     playSingle,
     playSongAppend,
     playSongFromList,
@@ -253,6 +256,7 @@ export function setupPlaybackBridge(): void {
   const audio = useAudioStore();
   const listenTogether = useListenTogetherStore();
   listenTogether.ensureListeners();
+  watch(()=>listenTogether.enabled,active=>audio.setTuningRoomActive(active),{immediate:true,flush:"sync"});
   audio.setPlaybackBridge({
     onTrackEnded: () => listenTogether.onTrackEndedInRoom(),
     // 一起听中播放失败不允许本地自动跳到下一曲，避免成员与房间脱节

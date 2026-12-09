@@ -11,7 +11,7 @@
         ref="lyricPlayerRef"
         :lyricLines="amLyricsData"
         :currentTime="
-          Math.round(currentTime * 1000)
+          Math.round(lyricTime * 1000)
         "
         :playing="isPlaying"
         :enableSpring="style.spring"
@@ -39,7 +39,7 @@
 <script setup lang="ts">
 import { LyricPlayer } from "@applemusic-like-lyrics/vue";
 import type { LyricLine as AMLyricLine } from "@applemusic-like-lyrics/core";
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
 import { useLyricStore, useAudioStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
@@ -47,7 +47,18 @@ import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 const lyricStore = useLyricStore();
 const playerStore = useAudioStore();
 const playbackCommands = usePlaybackCommands();
-const { isPlaying, currentTime } = storeToRefs(playerStore);
+const { isPlaying, currentTime, effectivePlaybackRate } = storeToRefs(playerStore);
+const lyricTime=ref(currentTime.value);
+let frameId:number|null=null;
+function stopClock(){if(frameId!==null)cancelAnimationFrame(frameId);frameId=null;}
+function syncClock(){
+  const seek=playerStore.player?.seek();
+  lyricTime.value=typeof seek==="number"?seek:currentTime.value;
+  if(isPlaying.value&&effectivePlaybackRate.value!==1)frameId=requestAnimationFrame(syncClock);else frameId=null;
+}
+watch([isPlaying,effectivePlaybackRate],()=>{stopClock();syncClock();},{immediate:true});
+watch(currentTime,time=>{if(frameId===null)lyricTime.value=time;});
+onBeforeUnmount(stopClock);
 const style = computed(() => lyricStore.setting.styles.amlyric);
 const lyricPlayerRef = ref<InstanceType<typeof LyricPlayer> | null>(null);
 
@@ -63,7 +74,7 @@ watch(
     await nextTick();
     const player = lyricPlayerRef.value?.lyricPlayer;
     if (!player) return;
-    const ms = Math.max(0, Math.round(currentTime.value * 1000));
+    const ms = Math.max(0, Math.round(lyricTime.value * 1000));
     player.setCurrentTime(ms, true);
     player.calcLayout(true);
   },

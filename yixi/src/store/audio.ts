@@ -44,6 +44,8 @@ import {
   normalizeQualityKeyForAccess,
 } from "@/musicQuality/musicQualityPolicy";
 import { audioAnalyser } from "@/utils/audioAnalyser";
+import {equalizerService} from "@/utils/equalizerService";
+import {resolvePlaybackTuning,type PlaybackTuningConfig} from "@/player/playbackTuning";
 
 
 // 定义重复播放模式的类型
@@ -111,6 +113,12 @@ export const useAudioStore = defineStore("audio", () => {
   const playNextQueue = ref<Song[]>([]);
   const isPlaying = ref(false); // 是否正在播放
   const currentTime = ref(0); // 当前播放时间(秒)
+  const tuningRoomActive=ref(false);
+  const effectivePlaybackRate=ref(1);
+  const effectivePitchSemitones=ref(0);
+  const tuningError=ref(false);
+  let tuningRevision=0;
+  const tuningTarget=computed(()=>resolvePlaybackTuning(settingStore.playbackTuning,tuningRoomActive.value));
   const duration = ref(0); // 歌曲总时长(秒)
   const volume = ref(0.8); // 音量(0-1)
   const repeatMode = ref<RepeatMode>("all"); // 重复模式
@@ -224,7 +232,7 @@ export const useAudioStore = defineStore("audio", () => {
   // Actions (操作方法)
 
   const shouldAttachAudioAnalyser = (): boolean => {
-    return !lowPowerStore.active || equalizerStore.enabled;
+    return !lowPowerStore.active || equalizerStore.enabled || tuningTarget.value.pitchSemitones !== 0;
   };
 
   const attachAudioAnalyserIfNeeded = (): void => {
@@ -235,6 +243,52 @@ export const useAudioStore = defineStore("audio", () => {
     }
     void audioAnalyser.resume();
   };
+
+  const applyPlaybackTuning=async()=>{
+    const revision=++tuningRevision;
+    const target=tuningTarget.value;
+    const instance=player.value?toRaw(player.value):null;
+    tuningError.value=false;
+    if(!instance||instance.state()!=="loaded"){
+      effectivePlaybackRate.value=1;
+      effectivePitchSemitones.value=0;
+      await equalizerService.setPitchRatio(1);
+      return;
+    }
+    try{
+      const element=(instance as any)?._sounds?.[0]?._node as HTMLAudioElement|undefined;
+      if(element)element.preservesPitch=true;
+      if(instance.rate()!==target.speed)instance.rate(target.speed);
+      effectivePlaybackRate.value=instance.rate();
+      currentTime.value=Number(instance.seek())||0;
+      if(target.pitchSemitones!==0)attachAudioAnalyserIfNeeded();
+      const attached=Boolean(element&&(element as any).__pisa_equalizer_connected);
+      const applied=await equalizerService.setPitchRatio(attached?target.pitchRatio:1);
+      if(target.pitchSemitones!==0&&!attached){
+        if(revision===tuningRevision){effectivePitchSemitones.value=0;tuningError.value=true;}
+        return;
+      }
+      if(revision!==tuningRevision||toRaw(player.value)!==instance)return;
+      effectivePitchSemitones.value=applied?target.pitchSemitones:0;
+      tuningError.value=!applied;
+    }catch(error){
+      if(revision!==tuningRevision)return;
+      tuningError.value=true;
+      effectivePitchSemitones.value=0;
+      console.warn("变速变调应用失败",error);
+      await equalizerService.setPitchRatio(1);
+    }
+  };
+  const setTuningRoomActive=(active:boolean)=>{
+    if(tuningRoomActive.value===active)return;
+    tuningRoomActive.value=active;
+  };
+  const updatePlaybackTuning=async(patch:Partial<PlaybackTuningConfig>)=>{
+    if(tuningRoomActive.value||playbackBridge?.onPlaybackFailureAutoSkip())return false;
+    await settingStore.updatePlaybackTuning(patch);
+    return true;
+  };
+  watch(tuningTarget,()=>{void applyPlaybackTuning();},{flush:"sync"});
 
   /**
    * 初始化音频播放器
@@ -263,6 +317,7 @@ export const useAudioStore = defineStore("audio", () => {
         handlingPlaybackFailure = false;
         isPlaying.value = true;
         attachAudioAnalyserIfNeeded();
+        void applyPlaybackTuning();
         startProgressUpdate(); // 开始更新播放进度
         if (currentSong.value) {
           listeningPlaybackAdapter.active(currentSong.value, duration.value * 1000);
@@ -294,6 +349,7 @@ export const useAudioStore = defineStore("audio", () => {
               audioAnalyser.attach(audioElement);
             }
           }
+          void applyPlaybackTuning();
           duration.value = player.value.duration(); // 获取歌曲总时长
           initMediaSession();
           if (seekTo > 0) {
@@ -994,6 +1050,10 @@ export const useAudioStore = defineStore("audio", () => {
     cancelCommentVoice();
     pendingStart = false;
     stopProgressUpdate();
+    tuningRevision++;
+    effectivePlaybackRate.value=1;
+    effectivePitchSemitones.value=0;
+    void equalizerService.setPitchRatio(1);
     currentEffectiveQualityKey.value = undefined;
     if (player.value) {
       player.value.off(); // 移除所有事件监听
@@ -1386,6 +1446,7 @@ export const useAudioStore = defineStore("audio", () => {
         electronAPI.getSetting<Pick<AudioStateSnapshot, "volume" | "repeatMode" | "currentSongId">>("audioState"),
         loadQualityPreference(),
         libraryStore.loadQueueSnapshot(),
+        settingStore.initPlaybackTuning(),
       ]);
       if (setting?.value) {
         volume.value = setting.value.volume ?? volume.value;
@@ -1507,6 +1568,12 @@ export const useAudioStore = defineStore("audio", () => {
     qualityPreference,
     currentEffectiveQualityKey,
     activeSourceSwitch,
+    tuningRoomActive,
+    effectivePlaybackRate,
+    effectivePitchSemitones,
+    tuningError,
+    setTuningRoomActive,
+    updatePlaybackTuning,
 
     // Getters
     progress,

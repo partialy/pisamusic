@@ -85,6 +85,7 @@ export class DesktopLyricManager {
       this.syncClock({
         positionMs: this.currentClock.positionMs,
         isPlaying: Boolean(isPlaying),
+        playbackRate:this.currentClock.playbackRate,
         discontinuity: false,
       });
     });
@@ -98,6 +99,7 @@ export class DesktopLyricManager {
       this.syncClock({
         positionMs,
         isPlaying: this.currentClock.isPlaying,
+        playbackRate:this.currentClock.playbackRate,
         discontinuity: false,
       });
     });
@@ -446,6 +448,7 @@ export class DesktopLyricManager {
     this.syncClock({
       positionMs: this.currentClock.positionMs,
       isPlaying: Boolean(isPlaying),
+      playbackRate:this.currentClock.playbackRate,
       discontinuity: false,
     });
   }
@@ -459,6 +462,7 @@ export class DesktopLyricManager {
     this.syncClock({
       positionMs,
       isPlaying: this.currentClock.isPlaying,
+      playbackRate:this.currentClock.playbackRate,
       discontinuity: false,
     });
   }

@@ -113,7 +113,7 @@
         <!-- 控制面板 -->
         <Transition name="ctlp" mode="default">
             <ControlPanel ref="controlPanel" class="control-panel" :controls-active="isMouseActive"
-                :comments-open="Boolean(commentSong)" v-show="isMouseActive" @toggle-comments="toggleComments" />
+                :comments-open="Boolean(commentSong)" :tuning-active="tuningActive" v-show="isMouseActive" @toggle-comments="toggleComments" @toggle-tuning="showPlaybackTuningModal=true" />
         </Transition>
 
         <!-- 右侧垂直居中：副歌词切换与歌词设置按钮 -->
@@ -175,6 +175,7 @@
 
         <!-- 歌词设置弹窗 -->
         <LyricSettingModal v-model:show="showLyricSettingModal" />
+        <PlaybackTuningModal v-model:show="showPlaybackTuningModal" />
 
         <!-- 换源播放说明与回源弹窗 -->
         <AppModal
@@ -215,6 +216,8 @@ import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
+import PlaybackTuningModal from './PlaybackTuningModal.vue';
+import {useSettingStore} from '@/store/settingStore';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
 import type { Song } from '@/types/song';
 import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
@@ -269,6 +272,9 @@ const showLyric = ref(true);
 const isFullscreen = ref(false);
 let fullscreenHint: MessageHandle | undefined;
 const showLyricSettingModal = ref(false);
+const showPlaybackTuningModal=ref(false);
+const tuningSettings=useSettingStore();
+const tuningActive=computed(()=>tuningSettings.playbackTuning.enabled&&!playerStore.tuningRoomActive);
 const commentSong = ref<Song | null>(null);
 const commentInstance = ref(0);
 const controlPanel = ref<InstanceType<typeof ControlPanel>>();
@@ -395,7 +401,7 @@ const handleCoverError = (event: Event) => {
 const isMouseActive = ref(true);
 
 const updateMouseActive = (active: boolean) => {
-    if (showLyricSettingModal.value || commentSong.value) {
+    if (showLyricSettingModal.value || showPlaybackTuningModal.value || commentSong.value) {
         isMouseActive.value = true;
         return;
     }
@@ -403,7 +409,8 @@ const updateMouseActive = (active: boolean) => {
     isMouseActive.value = active;
 };
 
-watch(showLyricSettingModal, (open) => {
+watch([showLyricSettingModal,showPlaybackTuningModal], ([lyricOpen,tuningOpen]) => {
+    const open=lyricOpen||tuningOpen;
     if (open) {
         isMouseActive.value = true;
     }

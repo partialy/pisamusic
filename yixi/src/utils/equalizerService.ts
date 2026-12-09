@@ -1,6 +1,8 @@
 // equalizerService.ts
 // Web Audio API 10段图示均衡器核心服务：管理音频节点拓扑、滤波器级联与平滑增益调节
 
+import pitchShiftWorkletUrl from "@/player/pitchShift.worklet.js?url&no-inline";
+
 export const EQUALIZER_FREQUENCIES = [
   31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
 ] as const;
@@ -12,6 +14,14 @@ class EqualizerService {
   private static instance: EqualizerService;
   private audioContext: AudioContext | null = null;
   private preampNode: GainNode | null = null;
+  private inputNode: GainNode | null = null;
+  private dryNode: GainNode | null = null;
+  private wetNode: GainNode | null = null;
+  private pitchNode: AudioWorkletNode | null = null;
+  private pitchInit: Promise<AudioWorkletNode | null> | null = null;
+  private pitchRevision = 0;
+  private pitchConnected=false;
+  private pitchReadyAt=0;
   private filterNodes: BiquadFilterNode[] = [];
   private analyserNode: AnalyserNode | null = null;
   private frequencyBuffer: Uint8Array<ArrayBuffer> | null = null;
@@ -49,6 +59,14 @@ class EqualizerService {
       // 1. 前级增益节点 (Preamp)
       this.preampNode = this.audioContext.createGain();
       this.preampNode.gain.value = 1.0; // 0 dB
+      this.inputNode = this.audioContext.createGain();
+      this.dryNode = this.audioContext.createGain();
+      this.wetNode = this.audioContext.createGain();
+      this.dryNode.gain.value=1;
+      this.wetNode.gain.value=0;
+      this.inputNode.connect(this.dryNode);
+      this.dryNode.connect(this.preampNode);
+      this.wetNode.connect(this.preampNode);
 
       // 2. 10 个频段滤波器 (BiquadFilterNode 级联)
       this.filterNodes = EQUALIZER_FREQUENCIES.map((freq, index) => {
@@ -100,7 +118,7 @@ class EqualizerService {
     }
 
     if (!this.initContext()) return;
-    if (!this.audioContext || !this.preampNode) return;
+    if (!this.audioContext || !this.inputNode) return;
 
     try {
       // 允许跨域音频分析 (Electron 特权协议或 CORS 响应)
@@ -109,7 +127,7 @@ class EqualizerService {
       }
 
       const sourceNode = this.audioContext.createMediaElementSource(mediaElement);
-      sourceNode.connect(this.preampNode);
+      sourceNode.connect(this.inputNode);
 
       (mediaElement as any).__pisa_equalizer_connected = true;
       (mediaElement as any).__pisa_analyser_connected = true;
@@ -119,6 +137,67 @@ class EqualizerService {
     } catch (err) {
       console.warn("[EqualizerService] 挂载 AudioElement 失败:", err);
     }
+  }
+
+  private ensurePitchNode():Promise<AudioWorkletNode|null>{
+    if(this.pitchNode)return Promise.resolve(this.pitchNode);
+    if(this.pitchInit)return this.pitchInit;
+    const context=this.audioContext;
+    if(!context?.audioWorklet||!this.inputNode||!this.wetNode)return Promise.resolve(null);
+    this.pitchInit=context.audioWorklet.addModule(pitchShiftWorkletUrl).then(()=>{
+      const node=new AudioWorkletNode(context,"pisa-pitch-shift",{
+        numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:"explicit",
+      });
+      this.pitchNode=node;
+      return node;
+    }).catch(error=>{console.warn("[EqualizerService] 变调处理器不可用",error);return null;})
+      .finally(()=>{this.pitchInit=null;});
+    return this.pitchInit;
+  }
+
+  private crossfadePitch(active:boolean){
+    const now=this.audioContext?.currentTime;
+    if(now===undefined||!this.dryNode||!this.wetNode)return;
+    for(const [gain,target] of [[this.dryNode.gain,active?0:1],[this.wetNode.gain,active?1:0]] as const){
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(target,now,.015);
+    }
+  }
+
+  /** 单一输入路径，按需创建处理器；旁路立即淡回干声，防止爆音。 */
+  public async setPitchRatio(ratio:number):Promise<boolean>{
+    const revision=++this.pitchRevision;
+    if(ratio===1){
+      this.crossfadePitch(false);
+      // 淡出完成再断开 worklet，低能耗旁路不持续运行 DSP。
+      setTimeout(()=>{
+        if(revision!==this.pitchRevision||!this.pitchConnected||!this.pitchNode)return;
+        this.inputNode?.disconnect(this.pitchNode);
+        this.pitchNode.disconnect();
+        this.pitchConnected=false;
+      },120);
+      return true;
+    }
+    if(!this.initContext())return false;
+    const node=await this.ensurePitchNode();
+    if(revision!==this.pitchRevision)return false;
+    if(!node||!this.audioContext||!this.inputNode){this.crossfadePitch(false);return false;}
+    const parameter=node.parameters.get("ratio");
+    if(!parameter){this.crossfadePitch(false);return false;}
+    parameter.setTargetAtTime(ratio,this.audioContext.currentTime,.02);
+    if(!this.pitchConnected){
+      node.port.postMessage("reset");
+      this.inputNode.connect(node);
+      node.connect(this.wetNode!);
+      this.pitchConnected=true;
+      // 先填充延迟线再切换，避免首次启用时短暂无声。
+      this.pitchReadyAt=Date.now()+100;
+    }
+    const wait=Math.max(0,this.pitchReadyAt-Date.now());
+    if(wait>0)await new Promise<void>(resolve=>setTimeout(resolve,wait));
+    if(revision!==this.pitchRevision)return false;
+    this.crossfadePitch(true);
+    return true;
   }
 
   /**

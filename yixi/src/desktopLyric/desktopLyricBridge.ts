@@ -150,6 +150,7 @@ export function setupDesktopLyricBridge(): () => void {
       window.electronAPI?.syncDesktopLyricClock?.({
         positionMs: posMs,
         isPlaying: audioStore.isPlaying,
+        playbackRate:audioStore.effectivePlaybackRate,
         discontinuity: false,
       });
     },
@@ -163,18 +164,26 @@ export function setupDesktopLyricBridge(): () => void {
       window.electronAPI?.syncDesktopLyricClock?.({
         positionMs: posMs,
         isPlaying,
+        playbackRate:audioStore.effectivePlaybackRate,
         discontinuity: false,
       });
     },
   );
+
+  const unwatchRate=watch(()=>audioStore.effectivePlaybackRate,rate=>{
+    const positionMs=secondsToMilliseconds(audioStore.currentTime);
+    lastTimeMs=positionMs;
+    window.electronAPI?.syncDesktopLyricClock?.({positionMs,isPlaying:audioStore.isPlaying,playbackRate:rate,discontinuity:true});
+  });
 
   const unwatchSong = watch(
     () => audioStore.currentSong,
     () => {
       lastTimeMs = 0;
       window.electronAPI?.syncDesktopLyricClock?.({
-        positionMs: 0,
+        positionMs: secondsToMilliseconds(audioStore.currentTime),
         isPlaying: audioStore.isPlaying,
+        playbackRate:audioStore.effectivePlaybackRate,
         discontinuity: true,
       });
     },
@@ -184,6 +193,7 @@ export function setupDesktopLyricBridge(): () => void {
     unwatchLyric();
     unwatchTime();
     unwatchPlaying();
+    unwatchRate();
     unwatchSong();
     desktopLyricStore.dispose();
   };
