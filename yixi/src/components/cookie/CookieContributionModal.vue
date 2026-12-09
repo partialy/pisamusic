@@ -8,7 +8,10 @@
           </n-tag>
           <span class="tw-text-xs">有效账号：{{ page.summary.activeAccountCount }} 个</span>
           <span class="tw-text-xs">累计奖励：{{ page.summary.totalDownloadsEarned }} 次下载</span>
+          <span v-if="page.summary.todayContributionCount != null" class="tw-text-xs">今日贡献：{{ page.summary.todayContributionCount }} 次</span>
         </div>
+
+        <ContributorGrowthSummary v-if="page.summary.contributorGrowth" :growth="page.summary.contributorGrowth" :active="page.summary.isContributor" />
 
         <div>
           <div class="tw-mb-2 tw-text-xs tw-font-semibold tw-opacity-70">投稿账号与待审核申请</div>
@@ -46,6 +49,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
 import { NButton, NModal, NSpin, NTag } from "naive-ui";
 
 type PageData = Awaited<ReturnType<typeof window.electronAPI.listMyCookieContributions>>;

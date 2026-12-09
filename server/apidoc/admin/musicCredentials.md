@@ -84,3 +84,17 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 - POST /api/admin/music-credentials/reward-logs/preview，body: mode = today | yesterday | history。北京时间；结算、额度账本写入在同一事务实际执行后整体回滚。返回 list（含 alreadySettled）、date、totalAmount、hasMore、token、rewardsEnabled。每批最多 100 条。
 - POST /api/admin/music-credentials/reward-logs/backfill，body: mode = history，token 为刚获得的历史预览标识。只处理今日之前有历史调用统计或失败记录的未结算项；按现有结算逻辑与历史策略快照发放，历史保底没有快照时采用当前策略。奖励关闭时拒绝。确认时重新核算，标识变化整体回滚。正式额度流水与奖励记录原子提交，已结算不重复发放。
 - 无历史统计或失败记录的零调用日期不推断补发资格；今天仅支持测试，绝不真实提前结算。
+
+## 萤火成长值管理（V37）
+
+沿用本页 Admin 鉴权及响应信封。
+
+| Method | 路径 | 说明 |
+| --- | --- | --- |
+| GET | /growth-settings | 读取 levels、currentRatioBps、pendingRatioBps、pendingEffectiveDay、nextEffectiveDay、recheckHour |
+| PUT | /growth-settings | 保存 {ratioBps, levels}，levels 为 [{level,name,requiredGrowth}]；等级连续且一级门槛为零，其余严格递增；比例以万分之一计，10000 = 1:1，从北京时间次日生效 |
+| GET | /growth-overview | 投稿人数、累计请求数、已结算及待结算成长值 |
+| GET | /growth-logs | offset/limit，支持 userId、day、source、status（pending/settled） |
+| GET | /growth-audit | offset/limit，返回配置修改人、前后快照及时间 |
+
+配置、未来比例和审计同事务提交。历史日比例及历史已结算成长值不因配置修改而重算；等级根据当前门槛动态计算。GET /contributors 支持 sort=level/growth/requests/rewards 与 order=asc/desc，新增 level、growthValue、total_request_count 等字段。

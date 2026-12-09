@@ -1,5 +1,5 @@
 import type { DbTransaction } from "../../db/core/types";
-export type TaskType = "COOKIE_REFRESH" | "LINK_HEALTH_CHECK" | "CREDENTIAL_VIP_CHECK" | "CREDENTIAL_REWARD_SETTLEMENT";
+export type TaskType = "COOKIE_REFRESH" | "LINK_HEALTH_CHECK" | "CREDENTIAL_VIP_CHECK" | "CREDENTIAL_REWARD_SETTLEMENT" | "CREDENTIAL_GROWTH_SETTLEMENT";
 export type TaskStatus = "waiting" | "running" | "paused" | "completed" | "failed" | "stopped";
 export type ScheduleType = "fixed" | "random" | "once";
 export interface TaskRow {

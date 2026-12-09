@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { currentAuthAttempt } from "../account/accountIdentity";
+import type { ContributorGrowth } from "../../src/types/account";
 import { copyFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { BrowserWindow, app, dialog, type Cookie, type Session } from "electron";
@@ -945,21 +947,23 @@ app.on("before-quit", () => {
 type ContributionAccount = {id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number};
 type ContributionSubmission = {submissionId:string;source:string;decision:string;reason?:string};
 type ContributionReward = {credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string};
-type ContributionPage = {list:ContributionAccount[];submissions:ContributionSubmission[];rewards:ContributionReward[];hasMore:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number}};
+type ContributionPage = {list:ContributionAccount[];submissions:ContributionSubmission[];rewards:ContributionReward[];hasMore:boolean;submissionsHasMore?:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number;contributorGrowth?:ContributorGrowth|null;todayContributionCount?:number;recheckHour?:number}};
 export async function listMyCookieContributions(offset=0) {
-  const session=getAccountSession();
+  const session=getAccountSession(), attempt=currentAuthAttempt();
   if(!session.loggedIn || !session.token) throw new Error("请先登录 Pisa Music");
   const result=await requestSystem<ContributionPage>("/api/music-credentials/mine?offset="+Math.max(0,Math.floor(offset))+"&limit=100",{token:session.token,recordFailure:false});
   if(!result.success || !result.data)throw new Error(result.msg||"查询投稿记录失败");
-  if(getAccountSession().user.id!==session.user.id)throw new Error("当前账号已变更");
-  return {...result.data,userId:session.user.id};
+  if(currentAuthAttempt()!==attempt || getAccountSession().user.id!==session.user.id)throw new Error("当前账号已变更");
+  return {...result.data,hasMore:result.data.hasMore||result.data.submissionsHasMore===true,userId:session.user.id};
 }
 export async function withdrawCookieContribution(id:string,userId:string) {
-  const session=getAccountSession();
+  const session=getAccountSession(), attempt=currentAuthAttempt();
   if(!session.loggedIn || !session.token || session.user.id!==userId)throw new Error("当前账号已变更");
   if(typeof id!=="string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(id))throw new Error("投稿编号无效");
   const result=await requestSystem<{withdrawn:boolean}>("/api/music-credentials/"+encodeURIComponent(id)+"/withdraw",{method:"POST",token:session.token,recordFailure:false});
   if(!result.success || !result.data?.withdrawn)throw new Error(result.msg||"撤回投稿失败");
+  if(currentAuthAttempt()!==attempt || getAccountSession().user.id!==userId)throw new Error("当前账号已变更");
   await refreshAccountSession().catch(()=>null);
+  if(currentAuthAttempt()!==attempt || getAccountSession().user.id!==userId)throw new Error("当前账号已变更");
   return {withdrawn:true};
 }

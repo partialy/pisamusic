@@ -40,7 +40,7 @@ export class ScheduledTaskStore {
   async delete(id: string, revision: number) {
     return this.db.transaction(async tx => {
       const result = await tx.execute(
-        "DELETE FROM scheduled_tasks WHERE id=? AND revision=? AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL AND type<>'CREDENTIAL_VIP_CHECK' AND id<>'credential-contribution-check'",
+        "DELETE FROM scheduled_tasks WHERE id=? AND revision=? AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL AND type NOT IN ('CREDENTIAL_VIP_CHECK','CREDENTIAL_GROWTH_SETTLEMENT') AND id NOT IN ('credential-contribution-check','credential-contribution-growth-settle')",
         [id,revision]);
       if (result.affectedRows !== 1) return false;
       await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [id]);
@@ -95,6 +95,10 @@ export class ScheduledTaskStore {
   }
   async control(id: string, revision: number, action: "pause" | "resume" | "stop" | "run"): Promise<boolean> {
     const now = Date.now();
+    if (action === "pause" || action === "stop") {
+      const task = await this.read(id);
+      if (task?.type === "CREDENTIAL_GROWTH_SETTLEMENT") return false;
+    }
     const status = action === "pause" ? "paused" : action === "stop" ? "stopped" : "waiting";
     return this.db.transaction(async tx => {
       const result = await tx.execute("UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')",
@@ -106,6 +110,6 @@ export class ScheduledTaskStore {
   }
   async cleanRuns(now = Date.now()): Promise<void> {
     // 探测明细保留，普通日志保留 30 天；不清理进行中的记录。
-    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type IN ('COOKIE_REFRESH','CREDENTIAL_VIP_CHECK','CREDENTIAL_REWARD_SETTLEMENT'))", [now - 30 * 86400000]);
+    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type IN ('COOKIE_REFRESH','CREDENTIAL_VIP_CHECK','CREDENTIAL_REWARD_SETTLEMENT','CREDENTIAL_GROWTH_SETTLEMENT'))", [now - 30 * 86400000]);
   }
 }

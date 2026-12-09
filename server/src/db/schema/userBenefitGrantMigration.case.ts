@@ -24,8 +24,8 @@ test("SQLite v35 原账本保留并增量建立 v36 权益表",async()=>{
  raw.close();
  const db=await initializeDatabase();
  try{
- assert.equal(SCHEMA_VERSION,36);
- assert.equal((await db.queryOne<{version:number}>("SELECT MAX(version) version FROM schema_migrations"))?.version,36);
+ assert.equal(SCHEMA_VERSION,37);
+ assert.equal((await db.queryOne<{version:number}>("SELECT MAX(version) version FROM schema_migrations"))?.version,SCHEMA_VERSION);
  assert.equal((await db.queryOne<{delta:number}>("SELECT delta FROM song_download_extra_logs WHERE id='legacy'"))?.delta,10);
  for(const table of userBenefitGrantTables){assert.ok(await db.queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name=?",[table.name]));assert.equal((await db.queryOne<{n:number}>("SELECT COUNT(*) n FROM "+table.name))?.n,0);}
  }finally{await db.close();fs.rmSync(root,{recursive:true,force:true});}

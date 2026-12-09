@@ -26,6 +26,7 @@ import cn.partialy.pm.databinding.ItemPlaylistDetailStatusBinding
 import cn.partialy.pm.databinding.ItemSearchArtistBinding
 import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.*
+import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.SongListItemActions
 import cn.partialy.pm.ui.widget.SongListItemBinder
 import cn.partialy.pm.ui.widget.SongListItemOptions
@@ -184,17 +185,12 @@ internal class ArtistSongsHeaderAdapter(
         playAllArea.alpha = if (state.playEnabled) 1f else 0.45f
         playAllArea.setOnClickListener { if (state.playEnabled) onPlayAll() }
 
-        val isHot = state.sort == ArtistSongSort.HOT
-        val primaryColor = ContextCompat.getColor(ctx, R.color.search_text_primary)
         val secondaryColor = ContextCompat.getColor(ctx, R.color.search_text_secondary)
-        sortHotPill.setBackgroundResource(if (isHot) R.drawable.bg_artist_sort_pill_active else android.R.color.transparent)
-        sortHotPill.setTextColor(if (isHot) primaryColor else secondaryColor)
-        sortHotPill.setTypeface(Typeface.DEFAULT, if (isHot) Typeface.BOLD else Typeface.NORMAL)
-        sortLatestPill.setBackgroundResource(if (!isHot) R.drawable.bg_artist_sort_pill_active else android.R.color.transparent)
-        sortLatestPill.setTextColor(if (!isHot) primaryColor else secondaryColor)
-        sortLatestPill.setTypeface(Typeface.DEFAULT, if (!isHot) Typeface.BOLD else Typeface.NORMAL)
-        sortHotPill.setOnClickListener { onSortSelected(ArtistSongSort.HOT) }
-        sortLatestPill.setOnClickListener { onSortSelected(ArtistSongSort.LATEST) }
+        sortPillsTrack.submitItems(
+            listOf(PmSegmentItem(ArtistSongSort.HOT.name, "热门"), PmSegmentItem(ArtistSongSort.LATEST.name, "最新")),
+            selectedId = state.sort.name,
+        )
+        sortPillsTrack.onItemSelected = { item -> onSortSelected(ArtistSongSort.valueOf(item.id)) }
 
         val showRoles = state.roles.size > 1
         rolesScroll.isVisible = showRoles

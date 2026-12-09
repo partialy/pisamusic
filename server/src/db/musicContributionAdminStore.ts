@@ -1,4 +1,6 @@
 import type { DbTransaction, SqlValue } from "./core/types";
+import { readGrowthLevels } from "./system/credentialGrowthPolicyStore";
+import { growthInt, resolveContributorLevel } from "../services/musicCredentials/contributorLevel";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 
 const views = {
@@ -11,6 +13,11 @@ export type ContributionAdminView = keyof typeof views;
 
 export async function readContributionAdminPage(tx: DbTransaction, key: ContributionAdminView, query: Record<string, unknown>) {
   const [table, columns, sort] = views[key];
+  const growthJoin = key === "people" ? " LEFT JOIN music_contributor_growth g ON g.user_id=t.user_id" : "";
+  const growthColumns = key === "people" ? ",g.total_request_count,g.growth_value_units" : "";
+  const sortKeys: Record<string,string> = {level:"g.growth_value_units",growth:"g.growth_value_units",requests:"g.total_request_count",rewards:"t.total_downloads_earned"};
+  const sortField = key === "people" && typeof query.sort === "string" && Object.hasOwn(sortKeys,query.sort) ? sortKeys[query.sort] : null;
+  const order = sortField ? sortField + (query.order === "asc" ? " ASC" : " DESC") + ",t.user_id" : sort;
   const { limit, offset } = normalizePagination(query.offset, query.limit);
   const filters: string[] = [];
   const params: SqlValue[] = [];
@@ -32,10 +39,12 @@ export async function readContributionAdminPage(tx: DbTransaction, key: Contribu
   }
   const where = filters.length ? " WHERE " + filters.join(" AND ") : "";
   const [rows, count] = await Promise.all([
-    tx.query(`SELECT ${columns},u.username,u.display_name FROM ${table} t LEFT JOIN users u ON u.id=t.user_id${where} ORDER BY ${sort} LIMIT ? OFFSET ?`, [...params, limit, offset]),
+    tx.query<Record<string,unknown>>(`SELECT ${columns}${growthColumns},u.username,u.display_name FROM ${table} t LEFT JOIN users u ON u.id=t.user_id${growthJoin}${where} ORDER BY ${order} LIMIT ? OFFSET ?`, [...params, limit, offset]),
     tx.queryOne<{ total: number }>(`SELECT COUNT(*) total FROM ${table} t${where}`, params),
   ]);
-  return buildPaginatedList(rows, Number(count?.total ?? 0), offset, limit);
+  const levels=key==="people"?await readGrowthLevels(tx):null;
+  const list=levels?rows.map(row=>{const units=row.growth_value_units==null?null:growthInt(row.growth_value_units);return {...row,growthValue:units==null?null:units/10000,level:units==null?null:resolveContributorLevel(units,levels).level};}):rows;
+  return buildPaginatedList(list, Number(count?.total ?? 0), offset, limit);
 }
 
 export async function readContributionValidationLogById(tx: DbTransaction, id: string) {

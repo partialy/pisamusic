@@ -1,4 +1,5 @@
 import type { DbTransaction } from "./core/types";
+import { ensureGrowthLedger } from "./musicContributorGrowthStore";
 
 export const ACTIVE_CONTRIBUTION = "c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL AND m.enabled=1 AND m.status<>'invalid'";
 const CREDENTIAL_JOIN = "music_credential_contributions c JOIN music_source_credentials m ON m.id=c.credential_id";
@@ -23,6 +24,7 @@ export async function syncContributorCounts(tx: DbTransaction, userId: string, n
       ? "INSERT INTO music_contributors (user_id,became_at,account_count,active_account_count,total_downloads_earned,updated_at) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE account_count=VALUES(account_count),active_account_count=VALUES(active_account_count),updated_at=VALUES(updated_at)"
       : "INSERT INTO music_contributors (user_id,became_at,account_count,active_account_count,total_downloads_earned,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET account_count=excluded.account_count,active_account_count=excluded.active_account_count,updated_at=excluded.updated_at";
     await tx.execute(sql, [userId, now, total, active, 0, now]);
+    await ensureGrowthLedger(tx,userId,now);
   } else {
     await tx.execute("UPDATE music_contributors SET account_count=?,active_account_count=?,updated_at=? WHERE user_id=?", [total, active, now, userId]);
   }

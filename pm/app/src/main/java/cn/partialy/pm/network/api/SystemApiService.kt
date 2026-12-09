@@ -482,6 +482,11 @@ interface SystemApiService {
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
+    @GET("api/music-credentials/leaderboard")
+    suspend fun getContributionLeaderboard(
+        @Header("Authorization") authorization: String,
+    ): Response<ContributionLoginResponse<MusicContributionLeaderboard>>
+
     @GET("api/music-credentials/mine")
     suspend fun getMyMusicContributions(
         @Header("Authorization") authorization: String,
@@ -494,6 +499,7 @@ interface SystemApiService {
         @Header("Authorization") authorization: String,
         @Query("offset") offset: Int,
         @Query("limit") limit: Int,
+        @Query("source") source: String? = null,
     ): ContributionLoginResponse<MusicContributionRewardPage>
 
     @POST("api/music-credentials/{id}/withdraw")
@@ -532,6 +538,23 @@ data class MusicCredentialDecision(
     val enabled: Boolean = false,
 )
 
+data class MusicContributionLeaderboard(
+    val list: List<MusicContributionRank> = emptyList(),
+    val limit: Int = 10,
+    val updatedAt: Long = 0,
+)
+
+data class MusicContributionRank(
+    val rank: Int = 0,
+    val displayName: String = "***",
+    val avatarUrl: String? = null,
+    val isContributor: Boolean = false,
+    val level: Int? = null,
+    val levelName: String? = null,
+    val totalDownloadsEarned: Long = 0,
+    val isSelf: Boolean = false,
+)
+
 data class MusicContributionListResponse(
     val success: Boolean = false,
     val msg: String = "",
@@ -543,11 +566,15 @@ data class MusicContributionList(
     val rewards: List<MusicContributionReward> = emptyList(),
     val summary: MusicContributionSummary? = null,
     val hasMore: Boolean = false,
+    val submissionsHasMore: Boolean? = null,
 )
 data class MusicContributionSummary(
     val isContributor: Boolean = false,
     val activeAccountCount: Int = 0,
     val totalDownloadsEarned: Long = 0,
+    val todayContributionCount: Long? = null,
+    val contributorGrowth: cn.partialy.pm.model.ContributorGrowth? = null,
+    val recheckHour: Int? = null,
 )
 data class MusicContributionAccount(
     val id: String,
@@ -572,6 +599,7 @@ data class MusicContributionRewardPage(
     val offset: Int = 0,
     val limit: Int = 20,
     val hasMore: Boolean = false,
+    val sourceFilter: String? = null,
 )
 data class MusicContributionReward(
     @com.google.gson.annotations.SerializedName("credential_id") val credentialId: String = "",

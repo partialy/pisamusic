@@ -24,6 +24,7 @@
 | 主按钮 / 次按钮 | 提交、创建、加入、保存等动作 | `pm/app/src/main/res/layout/layout_listen_together_bottom_sheet.xml`、`pm/app/src/main/res/layout/include_playlist_import_kg_login.xml` | Material Button、现有 drawable 背景 | 优先沿用已有圆角、填充、描边和禁用态做法。 |
 | 图标按钮 | 播放页工具、加减、更多、关闭等图标操作 | `pm/app/src/main/res/layout/activity_player.xml`、`pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `ImageButton` + 项目 drawable 图标 | 工具类操作优先图标化，补充 contentDescription。 |
 | 分段按钮 | 三选一/少量互斥选项 | `pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `MaterialButtonToggleGroup`、`lyric_settings_segment_*` color selector | 对齐方式示例，选中态使用 primary，不走默认粉紫色。 |
+| 动画分段胶囊 | 少量互斥选项：排序、帧率、授权方式 | `ui/widget/PmSegmentedControl.kt`、`item_artist_songs_header.xml` | `PmSegmentItem`、`PmSegmentStyle` | 共享选中背景 240ms 滑移 + 文字颜色过渡；支持多项、禁用、等宽（容器 match_parent）、自然宽度、可配置昼夜资源。submitItems/setSelectedId 只渲染，onItemSelected 仅由用户点击触发；离屏/系统关闭动效直接定位。首个接入为歌手热门/最新，气泡水与萤火授权暂未迁移。 |
 
 ## 弹窗与底部面板
 
@@ -51,6 +52,13 @@
 | 公告底部弹窗 | 首页结构化公告原生内容展示 | `pm/app/src/main/res/layout/layout_announcement_bottom_sheet.xml` | `AnnouncementDetailBottomSheet`、`AnnouncementContentRenderer`、`PmBottomSheet` | 复用统一 24dp 大圆角底板（手动打开显示手柄，启动自动强制展示隐藏手柄）；正文由 `AnnouncementContentRenderer` 原生渲染；“我知道了”使用 44dp 次按钮，“前往”使用 44dp 渐变主按钮。 |
 | 启动页多操作面板 | 启动断网重试、版本更新下载与跳转 | `pm/app/src/main/java/cn/partialy/pm/ui/dialog/SplashActionBottomSheet.kt` | `layout_splash_action_bottom_sheet.xml`、`bg_splash_content_card.xml`、`PmBottomSheet` | 禁止点击遮罩或下拉关闭时隐藏顶栏手柄；按钮数量为 2 时水平 1:1 排列，>=3 时垂直全宽排列；统一使用 44dp 渐变主按钮与灰底次按钮，下载时动态显示进度与防重禁用。 |
 | 微动画锚点菜单 / 下拉 Select | 页面右上角三点菜单、底部多选「操作」向上弹层、歌曲行锚点菜单、筛选/音源/排序下拉 Select | `ui/widget/anchoredmenu/PmAnchoredMenus.kt`、`PmAnchoredPopup.kt`、`AnchoredPopupShadowLayout.kt`、`AnchoredMenuMotion.kt` | `PmAnchoredMenu`、`PmAnchoredSelect`、`PmAnchoredPopupHandle`、`PmAnchoredVerticalPlacement`、`AnchoredPressHelper`、`pm_anchored_menu_*` | 三态状态机（expanded/mounted/closing）、Choreographer 二阶弹簧、PM 原生浅 `#FFFFFF` / 深 `#2A2D34` 卡片、按内容自然宽度自适应（带最小/最大约束）与独立双层阴影画布（不吃本体 alpha）、行按压缩放反馈；支持 `ABOVE`/`BELOW`/`AUTO` 纵向定位（向上弹出自动翻转位移方向与缩放锚点）、`aboveGapDp`、`onDismiss` 回调与 `dimmed`（置灰但可点，如未登录批量下载引导）；三点菜单收起卸载后执行回调一次，下拉 Select 换项轻触感并立即刷新后再播收起动画（支持触发器箭头 0°↔180° 同步旋转）。 |
+
+## 萤火贡献中心
+
+- 页面：`activity/CredentialContributionLoginActivity.kt`、`res/layout/activity_credential_contribution_login.xml`；旧历史 Activity 转发至「我的投稿」。
+- `ui/credentialcontribution/FireflyLeaderboardPage.kt`、`FireflyMyContributionsPage.kt`、`FireflyRewardsPage.kt` 共用 `FireflyUi.kt` 与现有 retained pager、动画 Tab、顶部羽化列表、音源标签、品牌加载和空状态组件。
+- `ContributionAuthBottomSheet.kt` + `bottom_sheet_contribution_auth.xml` 复用 `PmBottomSheet`、`PmSheetLayout`、`PmMinimalDialog` 与 `CredentialContributionViewModel`；关闭时取消未完成授权。暖金色限定在萤火页面及面板，二维码白底不随主题反色。
+- 成长值进度卡兼容服务端可空字段；旧服务端不支持榜单时显示友好占位，不生成假数据。
 
 ## 设置与表单
 
@@ -432,6 +440,11 @@
 - ThemeCenterTabController：一级主题页保留 PmAnimatedTextTabs + ViewPager2。CustomThemeEditorView：V2 七个上图下字入口随实测可用宽高切换；紧凑窗口位于 9:16 预览两侧，宽高充足时预览顶对齐、同一批入口移至底部按 5+2 两行排列，底部固定 44dp 应用按钮。ThemeEditorOptionsSheet 复用 PmBottomSheet、PmSheetLayout、ColorPickerBottomSheet、PmSwitch、DspSliderRowView 和歌词设置分段选择组件，分类样式及参数实时更新草稿；关闭不应用。ThemePreviewButtonLayer 复用 ThemePlayerButton 及 PlayerButtonStylePolicy 绘制 13 个语义按钮。
 - ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。
 - 黑胶封面盘心：VinylRecordStageView / VinylCenterHoleRenderer，共用 CompactDiscRenderer 的孔径与透明黑色内圈参数；ThemeLivePreviewCanvasView 和 ThemePosterDrawable 同步使用，不影响经典方封与迷你播放器。
+
+### 萤火成长值复用组件
+
+- ui/credentialcontribution/FireflyGrowthCard.kt：贡献榜顶部与经典/焕新收藏同步账号详情共用的成长值卡、等级徽标、满级及未激活状态；按 Server 返回等级与进度渲染，旧版缺字段时不伪造数据。
+- FireflyCenterViewModel 与 MusicCredentialContributionRepository：真实排行榜、投稿摘要和按音源奖励分页；用账号代际及分页请求序号丢弃过期响应。
 
 ### 歌手主页、专辑详情与收藏歌手
 - **歌手主页**：`ArtistProfileActivity`（`activity_artist_profile.xml`、`layout_artist_pager_page.xml`、`item_artist_songs_header.xml`），采用范式一清透磨砂吸顶融合（`PmTopAmbientBackdropView` + `CollapsingToolbarLayout` + 单一 `PmFeatheredGlassView` + 透明 `stickyTabsShell`），三栏（歌曲 / 专辑 / 百科）使用 `ViewPager2` + `PmRetainedViewPagerAdapter` + `PmAnimatedTextTabs` 跟手动画；顶栏极简音源切换胶囊复用 `SongSourceTagBinder` + `PmAnchoredSelect`（仅单字母 `K`/`Y`/`Q` 标签，无中文平台名）；歌曲页内提供播放全部、热门/最新双段切换与 QQ 创作角色条，批量管理复用全站多选骨架 `ArtistSongBatchActivity`（`layout_pm_batch_selection.xml` + `PmBatchSelectionController` + `PmBatchSongAdapter` + `PlaylistBatchActionCoordinator`）。

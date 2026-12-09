@@ -66,10 +66,13 @@ export async function runRewardBatch(db: DbClient, input: unknown, execute = fal
 export const previewRewardBatch = (input: unknown) => runRewardBatch(getAppDb(), input);
 export const grantHistoricalRewards = (input: unknown) => runRewardBatch(getAppDb(), input, true);
 
-export async function readUserRewardHistory(db: DbClient, userId: string, rawOffset: unknown, rawLimit: unknown) {
+export async function readUserRewardHistory(db: DbClient, userId: string, rawOffset: unknown, rawLimit: unknown, rawSource?: unknown) {
   const { offset, limit } = normalizePagination(rawOffset, rawLimit);
-  const total = await db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM music_credential_reward_logs WHERE user_id=? AND status='granted'", [userId]);
-  const list = await db.query<RewardRow>("SELECT credential_id,day_key,source,eligible_count,ratio_bps,amount,status,created_at,updated_at FROM music_credential_reward_logs WHERE user_id=? AND status='granted' ORDER BY day_key DESC,credential_id LIMIT ? OFFSET ?", [userId,limit,offset]);
-  return buildPaginatedList(list,total?.total,offset,limit);
+  const source = typeof rawSource==="string" && ["kg","wy","qq","migu","fivesing","qianqian"].includes(rawSource) ? rawSource : null;
+  const where=" WHERE user_id=? AND status='granted'"+(source?" AND source=?":"");
+  const params=source?[userId,source]:[userId];
+  const total = await db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM music_credential_reward_logs"+where, params);
+  const list = await db.query<RewardRow>("SELECT credential_id,day_key,source,eligible_count,ratio_bps,amount,status,created_at,updated_at FROM music_credential_reward_logs"+where+" ORDER BY day_key DESC,credential_id LIMIT ? OFFSET ?", [...params,limit,offset]);
+  return {...buildPaginatedList(list,total?.total,offset,limit),sourceFilter:source};
 }
-export const getUserRewardHistory = (userId: string, offset: unknown, limit: unknown) => readUserRewardHistory(getAppDb(), userId, offset, limit);
+export const getUserRewardHistory = (userId: string, offset: unknown, limit: unknown, source?:unknown) => readUserRewardHistory(getAppDb(), userId, offset, limit,source);

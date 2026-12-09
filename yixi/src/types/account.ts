@@ -19,6 +19,23 @@ export type AccountProfileUpdatePayload = {
   bio?: string | null;
 };
 
+export type ContributorGrowth = {
+  level: number;
+  levelName: string;
+  maxLevel: number;
+  currentLevelGrowth: number;
+  nextLevelGrowth: number | null;
+  nextLevel: number | null;
+  remainingGrowth: number;
+  progress: number;
+  isMaxLevel: boolean;
+  growthValue: number;
+  totalRequestCount: number;
+  totalDownloadsEarned: number;
+  lastSettledAt: number | null;
+  recheckHour?: number;
+};
+
 export type AccountUser = {
   id: string;
   username: string;
@@ -32,6 +49,7 @@ export type AccountUser = {
   vipExpiresAt: number | null;
   vipLevel?: number;
   isContributor?: boolean;
+  contributorGrowth?: ContributorGrowth | null;
   gender?: AccountGender | null;
   birthday?: string | null;
   bio?: string | null;

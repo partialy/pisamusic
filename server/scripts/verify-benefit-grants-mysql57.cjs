@@ -38,13 +38,13 @@ async function main(){
   await raw.execute("INSERT INTO song_download_quota_states(subject_type,subject_key,override_enabled,extra_balance,day_key,day_used,week_key,week_used,month_key,month_used,total_used,updated_at) VALUES('user','u1',0,10,'',0,'',0,'',0,0,1)");
   await prepareDatabaseSchema(raw);
   assert.equal(Number((await raw.queryOne("SELECT MAX(version) v FROM schema_migrations")).v),SCHEMA_VERSION);
-  for(const v of [35,36])assert.equal((await raw.queryOne("SELECT status FROM schema_migrations WHERE version=?",[v])).status,"applied");
+  for(const v of [35,36,37])assert.equal((await raw.queryOne("SELECT status FROM schema_migrations WHERE version=?",[v])).status,"applied");
   assert.equal(Number((await raw.queryOne("SELECT delta FROM song_download_extra_logs WHERE id='legacy'")).delta),10);
   await raw.close();raw=null;
-  console.log("PASS v34 -> v35 -> v36; historical row preserved");
+  console.log("PASS v34 -> v35 -> v36 -> v37; historical row preserved");
   fresh=new MysqlClient({...config,database:names[1]});await prepareDatabaseSchema(fresh);
-  assert.equal(Number((await fresh.queryOne("SELECT MAX(version) v FROM schema_migrations")).v),36);await fresh.close();fresh=null;
-  console.log("PASS fresh v36 schema and recovery validation");
+  assert.equal(Number((await fresh.queryOne("SELECT MAX(version) v FROM schema_migrations")).v),SCHEMA_VERSION);await fresh.close();fresh=null;
+  console.log("PASS fresh current schema and recovery validation");
   const url=new URL(process.env.PISA_MYSQL_TEST_URL);url.pathname="/"+names[0];process.env.DB_TYPE="MYSQL";process.env.MYSQL_URL=url.toString();
   db=await initializeDatabase();
   const input={userIds:["u1","u2"],benefits:[{type:"vip",vipLevel:1,mode:"duration_days",durationDays:7},{type:"extra_downloads",amount:100}],remark:"isolated test"};
