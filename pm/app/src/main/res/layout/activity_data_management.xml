@@ -126,14 +126,6 @@
                                 android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
                                 android:textColor="?android:attr/textColorSecondary" />
 
-                            <TextView
-                                android:id="@+id/overviewLovedSize"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
-                                android:textColor="?attr/colorPrimary"
-                                tools:text="0 B" />
                         </LinearLayout>
 
                         <Space
@@ -168,14 +160,6 @@
                                 android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
                                 android:textColor="?android:attr/textColorSecondary" />
 
-                            <TextView
-                                android:id="@+id/overviewPlaylistSize"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:textAppearance="@style/TextAppearance.Material3.LabelSmall"
-                                android:textColor="?attr/colorPrimary"
-                                tools:text="0 B" />
                         </LinearLayout>
 
                         <Space

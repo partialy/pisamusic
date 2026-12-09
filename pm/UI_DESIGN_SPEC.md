@@ -291,6 +291,8 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 | 播放页 & 调参页 | `播放页/planet-progress-canvas.html`、`planet-progress-settings.html` | Canvas 星球粒子进度条、向右淡 U 型冲击波、相位累加器帧率控制 |
 | 定时关闭 BottomSheet | `播放页/sleep-timer-sheet.html` | 4 档触感胶囊 + 原位切换 4 档快捷配置、双步进器、三态实时倒计时卡 |
 | 我的资料 & 三列日期滚轮 Sheet | `我的资料/account-profile-redesign.html` | 3 列 64dp 语义渐变统计卡（无水印）、`3.5×14dp` 多彩分组竖线、以及复用 `PmBottomSheet` 24dp 顶圆角容器的 `PmDatePickerBottomSheet`（年/月/日三列 `NumberPicker` 联动，默认定位 `2000-01-01`，越界平滑夹紧、支持清除） |
+| 歌手主页 & App 配套入口 | `歌手主页/artist-profile-redesign.html` | 范式一中途吸顶标杆：仅限 KG / WY / QQ 三大平台、极简去噪、3 栏 `歌曲 / 专辑 / 百科` 按真实能力显隐、顶栏 `PmAnchoredSelect` 切源、本地收藏歌手、多歌手与同名消歧 `PmBottomSheet` 及 `SongMoreMenu` 配套串联 |
+| 萤火计划（领奖台与弹出认证） | `萤火计划/firefly-plan-redesign.html` | 范式二标杆：淡蓝白基调配 Amber 暖金萤火微光、3 栏 `贡献榜 / 我的投稿 / 奖励明细`、单层成长值进度卡 + TOP3 领奖台 + 4–10 脱敏名单（`isSelf` 金色「我」标签）、底部常驻暖金 CTA 弹出 `PmBottomSheet` 扫码/短信认证 |
 
 ---
 
@@ -321,7 +323,7 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 
 - 一级入口顺序：个人账号、播放设置、音效设置、状态栏歌词、下载设置、外观设置、播放器设置、数据管理、存储与缓存、日志与诊断、问题反馈、公告、检查更新、分享应用、关于我们；开发者调试仅 Debug，设备 ID 固定底部。经典与焕新首页共同消费 SettingsRegistry，搜索由 SettingsSearchIndex 与 SettingsNavigator 负责，保留稳定 item ID 及 View ID。
 - 个人资料与账号安全同页分组；播放失败处理保留原业务逻辑；主题归入外观设置，动态背景、封面联动及迷你播放器归入 PlayerSettingsActivity。非气泡水模式不展示色调和高级参数，不清空保存值。
-- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。普通歌词设置仅保留播放器快捷 Sheet 与 LyricSettingsContentBinder。状态栏歌词按原 H5 控件顺序原生实现：总开关、三条滑块、五档字号、预设/自调颜色切换、双色圆点、重置和使用提示；焕新复用无框分组与三层磨砂顶栏，经典保留卡片。
+- 音效首页保留总开关、预设、运行状态、A/B；基础调音和 PEQ、音色增强、空间音效、环境混响、输出与保护分别由 AudioEffectModuleActivity 展示，共享 AudioEffectsManager，不重建音频链。普通歌词设置仅保留播放器快捷 Sheet 与 LyricSettingsContentBinder。状态栏歌词原生设置保留总开关、三条滑块、五档字号、重置和使用提示，增加样式、样式参数、换行动画与渲染帧率；默认样式显示原预设/自调双色区，其余样式隐藏双色区并使用共享参数 Sheet；焕新复用无框分组与三层磨砂顶栏，经典保留卡片。
 - 数据管理保留收藏同步入口、备份与概览；CacheManagementActivity 提升一级；DiagnosticsSettingsActivity 独立承载日志中心、故障上报与诊断导出。关于我们不再重复提供检查更新。
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
 

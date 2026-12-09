@@ -25,6 +25,9 @@ internal class InkFlowLyricRenderer : LyricEffectRenderer {
         density: Float,
     ): Float = (config.ink.liftOffsetDp * density * 2f)
 
+    override fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float) =
+        LyricVisualInsets(config.ink.liftOffsetDp * density, 0f)
+
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val runs = frame.layout.runs
         if (runs.isEmpty()) return

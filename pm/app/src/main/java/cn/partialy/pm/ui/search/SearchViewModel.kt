@@ -94,8 +94,14 @@ class SearchViewModel @Inject constructor(
     private val _searchHistory = MutableLiveData<List<String>>()
     val searchHistory: LiveData<List<String>> = _searchHistory
 
-    private val _searchSource = MutableLiveData(SearchSource.KG)
-    internal val searchSource: LiveData<SearchSource> = _searchSource
+    private val _searchSource = MutableLiveData<SearchSource?>()
+    internal val searchSource: LiveData<SearchSource?> = _searchSource
+
+    private val _availableSources = MutableLiveData<List<SearchSource>>(emptyList())
+    internal val availableSources: LiveData<List<SearchSource>> = _availableSources
+
+    private var userChangedSourceInSession = false
+    private var transientOverrideInSession = false
 
     private val maxHistorySize = 20
 
@@ -126,6 +132,12 @@ class SearchViewModel @Inject constructor(
     )
 
     init {
+        val initialSources = availableSearchSources()
+        _availableSources.value = initialSources
+        _searchSource.value = SearchSourcePolicy.resolveInitial(
+            persistedSourceName = readPersistedSourceName(),
+            availableSources = initialSources,
+        )
         viewModelScope.launch {
             var previous: SearchRuntimeKey? = null
             configManager.runtimeChanges
@@ -157,12 +169,21 @@ class SearchViewModel @Inject constructor(
     internal fun availableSearchSources(): List<SearchSource> = songSearch.availableSources()
 
     fun refreshSearchSources() {
-        val current = _searchSource.value
         val available = availableSearchSources()
-        if (current in available) return
-        val replacement = available.firstOrNull()
-        if (replacement != null) {
-            setSearchSource(replacement)
+        if (_availableSources.value != available) {
+            _availableSources.value = available
+        }
+        val current = _searchSource.value
+        val target = SearchSourcePolicy.resolveOnRefresh(
+            current = current,
+            persistedSourceName = readPersistedSourceName(),
+            availableSources = available,
+            userChangedInSession = userChangedSourceInSession,
+            transientOverrideInSession = transientOverrideInSession,
+        )
+        if (target == current) return
+        if (target != null) {
+            applySearchSource(target)
         } else {
             ++searchGeneration
             searchJob?.cancel()
@@ -179,17 +200,48 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    internal fun setSearchSource(source: SearchSource) {
-        if (source !in availableSearchSources() || _searchSource.value == source) return
+    internal fun setSearchSource(
+        source: SearchSource,
+        persist: Boolean = true,
+        reSearchIfKeywordPresent: Boolean = true,
+    ) {
+        if (source !in availableSearchSources()) return
+        if (persist) {
+            userChangedSourceInSession = true
+            transientOverrideInSession = false
+            savePersistedSource(source)
+        } else {
+            transientOverrideInSession = true
+        }
+        if (_searchSource.value == source) return
+        applySearchSource(source, reSearchIfKeywordPresent = reSearchIfKeywordPresent)
+    }
+
+    private fun applySearchSource(
+        source: SearchSource,
+        reSearchIfKeywordPresent: Boolean = true,
+    ) {
         suggestionJob?.cancel()
         suggestionJob = null
         _searchSource.value = source
         _suggestions.value = emptyList()
-        if (currentKeyword.isNotEmpty()) {
+        if (reSearchIfKeywordPresent && currentKeyword.isNotEmpty()) {
             search(currentKeyword, isNewSearch = true, recordHistory = false)
         } else {
             _searchResults.value = emptyList()
         }
+    }
+
+    private fun searchSourcePrefs(): SharedPreferences =
+        getApplication<Application>().getSharedPreferences(SEARCH_SOURCE_PREFS, Context.MODE_PRIVATE)
+
+    private fun readPersistedSourceName(): String? =
+        searchSourcePrefs().getString(KEY_SELECTED_SEARCH_SOURCE, null)
+
+    private fun savePersistedSource(source: SearchSource) {
+        searchSourcePrefs().edit()
+            .putString(KEY_SELECTED_SEARCH_SOURCE, source.name)
+            .apply()
     }
 
     fun loadHotSearchKeywords() {
@@ -722,6 +774,8 @@ class SearchViewModel @Inject constructor(
     companion object {
         private const val HISTORY_KEY_LEGACY = "history"
         private const val HISTORY_KEY_ORDERED = "history_ordered"
+        private const val SEARCH_SOURCE_PREFS = "search_source_prefs"
+        private const val KEY_SELECTED_SEARCH_SOURCE = "selected_search_source"
         private const val SEARCH_PAGE_SIZE = 20
     }
 }

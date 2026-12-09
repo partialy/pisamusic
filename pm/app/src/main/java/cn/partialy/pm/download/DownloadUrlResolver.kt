@@ -1,13 +1,16 @@
 package cn.partialy.pm.download
 
 import cn.partialy.pm.model.*
+import cn.partialy.pm.download.quota.DAILY_DOWNLOAD_LIMIT_EXCEEDED
 import cn.partialy.pm.network.api.MusicLinkDownloadRequest
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.network.config.ConfigManager
 import com.google.gson.JsonElement
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import retrofit2.HttpException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,8 +36,11 @@ class DownloadUrlResolver @Inject constructor(
             if (!result.isSuccessful) {
                 if (result.code() == 409) {
                     val raw = result.errorBody()?.string().orEmpty()
-                    val message = runCatching { org.json.JSONObject(raw).optString("msg") }.getOrNull().orEmpty()
-                    throw ConfigManager.ApiException(409, message.ifBlank { "下载配额不足或任务授权已变化" })
+                    val payload = runCatching { org.json.JSONObject(raw) }.getOrNull()
+                    val message = payload?.optString("msg").orEmpty()
+                    val reason = payload?.optJSONObject("data")?.optString("reason").orEmpty()
+                    throw ConfigManager.ApiException(409, message.ifBlank { "下载配额不足或任务授权已变化" },
+                        errorKey = if (reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED) reason else "")
                 }
                 throw HttpException(result)
             }
@@ -60,10 +66,7 @@ class DownloadUrlResolver @Inject constructor(
             throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
         }
         val reported = wy?.get("type").firstUrl() ?: body.get("extName").firstUrl() ?: body.get("format").firstUrl()
-        val extension = safeAudioExtension(reported)
-            ?: if (actual is DownloadQualityChoice.MusicService) musicServiceExtension(url, actual)
-            else safeAudioExtension(url.pathSegments.lastOrNull()?.substringAfterLast('.', ""))
-                ?: if (downloadQualityRank(actual) >= 2) "flac" else "mp3"
+        val extension = resolveAudioExtension(reported, url, actual)
         return ResolvedDownloadUrl(url.toString(), actual, extension)
     }
 
@@ -73,36 +76,72 @@ class DownloadUrlResolver @Inject constructor(
         isJsonArray -> asJsonArray.firstNotNullOfOrNull { it.takeIf { value -> value.isJsonPrimitive }?.firstUrl() }
         else -> null
     }
+}
 
-    private fun musicServiceExtension(url: okhttp3.HttpUrl, choice: DownloadQualityChoice.MusicService): String {
-        // B 站的 m4s 为可独立播放的 MPEG-4 音轨。
-        if (choice.type == SongType.BILIBILI) return "m4a"
-        if (choice.type == SongType.QQ) {
-            return when (choice.quality) {
-                "master", "atmos", "atmos_51", "lossless" -> "flac"
-                "atmos_71", "ultra", "ogg_320", "ogg_192", "ogg_96" -> "ogg"
-                "dolby", "dts_x", "aac_192", "aac_96", "aac_48" -> "m4a"
-                "nac" -> "nac"
-                "high", "standard" -> "mp3"
-                else -> "mp3"
-            }
-        }
-        val pathFormat = url.pathSegments.lastOrNull().orEmpty().substringAfterLast('.', "")
-        for (hint in listOf(url.queryParameter("format"), pathFormat)) {
-            val format = hint?.lowercase()
-            if (format == "mp4") return "m4a"
-            safeAudioExtension(format)?.let { return it }
-        }
-        if (choice.type == SongType.JAMENDO && choice.quality == "standard") return "ogg"
-        if (choice.type == SongType.JOOX && choice.quality == "standard") return "m4a"
+internal fun normalizeAudioExtension(raw: String?): String? {
+    val cleaned = raw?.trim()?.lowercase(Locale.ROOT)?.removePrefix(".")?.takeIf { it.isNotEmpty() } ?: return null
+    val mapped = when (cleaned) {
+        "mp4", "m4s" -> "m4a"
+        "aif" -> "aiff"
+        else -> cleaned
+    }
+    return mapped.takeIf { it in AudioContainerSniffer.SUPPORTED_AUDIO_EXTENSIONS }
+}
+
+internal fun resolveAudioExtension(
+    reported: String?,
+    url: HttpUrl,
+    actual: DownloadQualityChoice,
+): String {
+    normalizeAudioExtension(reported)?.let { return it }
+    if (actual is DownloadQualityChoice.MusicService) {
+        return musicServiceExtension(url, actual)
+    }
+    val urlExt = url.pathSegments.lastOrNull()?.takeIf { '.' in it }?.substringAfterLast('.', "")
+    normalizeAudioExtension(urlExt)?.let { return it }
+    return fallbackAudioExtension(actual)
+}
+
+internal fun fallbackAudioExtension(choice: DownloadQualityChoice): String = when (choice) {
+    is DownloadQualityChoice.NeteaseLevel -> when (choice.level.lowercase(Locale.ROOT)) {
+        "dolby" -> "m4a"
+        "standard", "higher", "exhigh" -> "mp3"
+        else -> if (downloadQualityRank(choice) >= 3) "flac" else "mp3"
+    }
+    is DownloadQualityChoice.NeteaseBr -> if (choice.br > 320_000) "flac" else "mp3"
+    is DownloadQualityChoice.Kugou -> if (downloadQualityRank(choice) >= 2) "flac" else "mp3"
+    is DownloadQualityChoice.Kuwo -> if (downloadQualityRank(choice) >= 2) "flac" else "mp3"
+    is DownloadQualityChoice.MusicService -> when (choice.quality) {
+        "master", "hires", "lossless" -> "flac"
+        "spatial", "dolby", "dts_x" -> "m4a"
+        else -> "mp3"
+    }
+    DownloadQualityChoice.CloudDefault -> "mp3"
+}
+
+private fun musicServiceExtension(url: HttpUrl, choice: DownloadQualityChoice.MusicService): String {
+    // B 站的 m4s 为可独立播放的 MPEG-4 音轨。
+    if (choice.type == SongType.BILIBILI) return "m4a"
+    if (choice.type == SongType.QQ) {
         return when (choice.quality) {
-            "master", "hires", "lossless" -> "flac"
-            "spatial" -> "m4a"
-            "low" -> if (choice.type == SongType.QIANQIAN) "aac" else "mp3"
-            else -> if (choice.type == SongType.SODA) "m4a" else "mp3"
+            "master", "atmos", "atmos_51", "lossless" -> "flac"
+            "atmos_71", "ultra", "ogg_320", "ogg_192", "ogg_96" -> "ogg"
+            "dolby", "dts_x", "aac_192", "aac_96", "aac_48" -> "m4a"
+            "nac" -> "nac"
+            "high", "standard" -> "mp3"
+            else -> "mp3"
         }
     }
-
-    private fun safeAudioExtension(raw: String?): String? =
-        raw?.lowercase()?.removePrefix(".")?.takeIf { it in setOf("mp3", "flac", "wav", "m4a", "aac", "ogg", "opus", "ape", "wma", "aiff", "nac") }
+    val pathFormat = url.pathSegments.lastOrNull().orEmpty().takeIf { '.' in it }?.substringAfterLast('.', "")
+    for (hint in listOf(url.queryParameter("format"), pathFormat)) {
+        normalizeAudioExtension(hint)?.let { return it }
+    }
+    if (choice.type == SongType.JAMENDO && choice.quality == "standard") return "ogg"
+    if (choice.type == SongType.JOOX && choice.quality == "standard") return "m4a"
+    return when (choice.quality) {
+        "master", "hires", "lossless" -> "flac"
+        "spatial" -> "m4a"
+        "low" -> if (choice.type == SongType.QIANQIAN) "aac" else "mp3"
+        else -> if (choice.type == SongType.SODA) "m4a" else "mp3"
+    }
 }

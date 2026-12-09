@@ -2,6 +2,10 @@ import type { AdminRouteKey } from "./adminRoutes";
 
 type InnerTab = { key: AdminRouteKey; value: string; label: string; sections: readonly string[] };
 export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>> = {
+  users: [
+    {key:"users",value:"users",label:"用户列表",sections:[]},
+    {key:"benefitGrants",value:"benefitGrants",label:"权益发放记录",sections:["benefit-grants"]},
+  ],
   appShareRecords: [
     { key: "appShareRecords", value: "records", label: "分享记录", sections: [] },
     { key: "appShare", value: "config", label: "App分享", sections: ["app-share-config"] },

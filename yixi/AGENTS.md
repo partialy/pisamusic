@@ -163,6 +163,7 @@
   - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开宫格，按 `gridSection.columns` 排列，新版服务端统一下发四列，旧服务端仍可下发三列；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
 - **定时红点规则（2026-11-30）**：`src/utils/sidebarBadgeRule.ts` 是 item 级 `badgeRule` 的唯一判定入口，显隐只依据 `mode`（`off` / `always` / `scheduled`）+ `period`（`hourly` / `daily` / `weekly` / `monthly`）+ 周期内分钟窗口 + UTC+8 当前周期 + 本周期是否已点击，与入口承载的业务无关；横栏与宫格共用 `useSidebarMenuStore.shouldShowRedDot()` / `gridRedDotCount`。`scheduled` 从周期起点（整点 / 0 点 / 周一 0 点 / 1 号 0 点）显示，点击后按 `${id}:${badgeVersion}:${period}:${周期起点时间戳}` 写入消除键、本周期隐藏，跨周期键失效自动重现；写入时清理同一 item 旧键，复用 SQLite settings `sidebar-menu-dismissed-badges`，不新增持久化。`always` 恒显不受点击影响，`off` 回退旧 `${id}:${badgeVersion}` 的 `dot_once` 消除逻辑。store 内 `nowMs` 由 60 秒时钟及 `focus` / `visibilitychange` / `online` 事件刷新，`App.vue` 负责启停；不新增 IPC。字段说明见[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)。
 - 内嵌网页容器 /web（WebPage.vue，partition=pisa-webhost）使用沙箱 preload（PisaDesktopHost）与 Main IPC，动态代理按当前 HTTPS 主 Frame、Origin、页面与账号上下文授权；策略缓存和凭证模式与 PM 一致。原生操作、脱敏账号、主题、安全区、返回与关闭仍独立校验，不能因 API 规则而获得额外权限。详见 ../server/apidoc/config/h5ApiProxy.md。
+- 受信任业务 H5 的 header/no_header 动作均进入主窗口 /web；显式 browser 仍走系统浏览器，其他独立动作窗口不暴露业务数据桥接。原生发现页服务端配置的内嵌 H5 动作沿用侧栏可信业务源登记规则，旧直达业务路径在可信校验后转换为 HashRouter 路由（faq → docs）。回归命令：`pnpm --dir yixi test:webhost`。
 - `WebPage.vue` 与 `<webview>` 保持透明背景以透出 `yixi` 渐变/壁纸；`systemClient.ts` 在 `desktop-startup`、`getSidebarMenu`、`getAnnouncements` 拉取后自动将服务端配置的 `/h5/` origin 注册为可信源；公告与 `window:open-url` 命中受信任 `/h5/` 链接时分流主窗口 `/web` 打开；`Header.vue` 后退按钮通过 `src/composables/useWebHostNavigation.ts` 优先回退 H5 内部路由与 webview 历史；`DownloadQuotaExceededModal.vue` 通过 `webhost:resolve-h5-url` 为游客提供「查看说明」（`/quota-rules`）、为登录用户提供「提升配额」（`/boost`）入口（本地模式隐藏）。
 
 ## 请求与配置规则补充
@@ -608,3 +609,11 @@
 - 2026-12-08：我的音乐新增 KG/WY 个人云盘分页、容量及账号绑定的专用取链。云盘曲目使用临时 pc: 标识，只在内存保存，禁止公共缓存、收藏同步、下载和一起听。旧 WY 云盘本地快照不再读取，不删除历史数据。
 - 2026-12-08：个人云盘上传和本地批量词图匹配跟随 PM 发布前收口策略，开发环境可测试，正式包默认关闭；上传单任务顺序处理、单文件限 100 MiB，词图单批最多 100 首，QQ/KW 精确标题、歌手、时长和专辑消歧，匹配资源按本机文件指纹另存，不改写音频或已有词图。真实账号上传及匹配待联调。
 - 2026-12-08：历史队列按当前账号与设备隔离保留最近 30 个队列（单队列最多 2000 条），排除私人云盘。普通队列拖拽经过统一播放命令层，不重建播放器；一起听中禁止重排和恢复历史。专项测试 test:music-library 覆盖云盘解析、匹配策略、队列重排与私人曲目房间隔离。
+
+
+## KG/WY 客户端原生协议 V1
+- 批量词图及个人云盘（列表、容量、取链、上传、下载、删除）仅直连官方音源，使用用户自己的会话；普通歌曲搜索直连优先，可按既有逻辑远程兜底。其他播放、下载取链及权益流程保持原样。
+- 不将 Cookie、授权签名、临时 URL 等写入公开日志或测试夹具；账号切换后中止旧会话操作，写请求不自动重试。协议参考 kg-wy-service/upstream，保留上游 MIT 许可。
+- 原生层位于 `electron/music/native`，仅主进程调用；个人云盘保存/删除通过受控 IPC。
+
+- 普通下载单日硬上限遵循[跨端配额契约](../agents/CROSS_MODULE.md#歌曲下载统计与配额)，`DownloadQuotaExceededModal` 复用原弹窗；取链 409 独立原因命中后暂停当前及尚未开始的队列任务，不进行自动网络重试。

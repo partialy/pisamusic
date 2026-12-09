@@ -229,3 +229,11 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 永久次数余额与业务流水必须在主库同一事务内提交；统一 appendExtraQuotaLog 写入 song_download_extra_logs 与 song_download_extra_log_meta（新流水主体内严格递增序号、稳定业务幂等键、变动前余额及管理员/批次）；旧流水只读兼容，未发生余额变动不记录。删除用户/设备先将剩余次数记为 subject_closed，再删除配额状态。
 - 取链授权在 getPreparedDownloadLink 中显式传入 tx 到配额扣减、权限/配置及网盘资产复核；失败回滚。不得将每次成功取链独立计次改成每任务仅计一次。
 - v35 同构增量建表，保留 v34 指纹，备份复制完整表；历史流水缺口只报告，不伪造补写。Admin 分页、汇总、详情、导出及余额对账详见 [永久次数流水](../apidoc/songDownloads/extraLedger.md)。普通诊断日志分库不在本期。
+
+## 用户权益发放 V1
+
+- Schema v36 主库两张业务审计表，保留 v34/v35 描述符。`services/benefitGrants/` 统一注册权益处理器；只支持 VIP、永久次数，通知禁用预留。`routes/adminUserBenefits.ts` 挂载在管理员用户路由，严格显式选择最多 500 人、必填原因、签名预览、requestId 幂等。
+- `BenefitGrantWorker` 独立持久化租约，逐用户事务内复用 VIP/永久次数业务函数、写成功记录与批次计数，失败回滚后记录错误，重试只处理失败；与现有定时任务清理隔离。数据库维护接入停止与恢复钩子；记录不随用户注销删除。`benefit_grant` 流水以 record ID 防重、batch ID 追溯。
+- 实库验收入口 `pnpm --dir server verify:benefits:mysql57`，仅显式本机测试连接，随机隔离库；v34→v35→v36 真实验证通过前不得认为可安全升级。接口见 [权益发放](../apidoc/admin/userBenefitGrants.md)。
+
+- 单账号单日下载硬上限使用 `songDownload.dailyHardLimit`（默认 100），复用下载流水索引计数；预检、取链前与扣次事务检查。MySQL 最终事务在任何一致性读取前锁定用户行，SQLite 使用原有写事务，不更改 Schema。详见[歌曲下载统计与配额](../apidoc/songDownloads/overview.md)。

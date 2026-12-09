@@ -37,9 +37,7 @@
             android:textAppearance="@style/TextAppearance.Material3.BodySmall"
             android:textColor="?attr/colorOnSurfaceVariant"
             android:textSize="12sp"
-            android:visibility="gone"
-            tools:text="范围 10-40 dp"
-            tools:visibility="visible" />
+            android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
@@ -56,7 +54,7 @@
             android:background="@drawable/bg_listen_together_stepper_circle"
             android:contentDescription="@string/lyric_settings_decrease"
             android:padding="6dp"
-            android:src="@drawable/ic_stepper_minus_24"
+            android:src="@drawable/ic_settings_stepper_minus_round_24"
             app:tint="?attr/colorPrimary" />
 
         <EditText
@@ -82,19 +80,7 @@
             android:background="@drawable/bg_listen_together_stepper_circle"
             android:contentDescription="@string/lyric_settings_increase"
             android:padding="6dp"
-            android:src="@drawable/ic_stepper_plus_24"
+            android:src="@drawable/ic_add_24"
             app:tint="?attr/colorPrimary" />
-
-        <TextView
-            android:id="@+id/unitTextView"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:textAppearance="@style/TextAppearance.Material3.BodySmall"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="12sp"
-            android:visibility="gone"
-            tools:text="dp"
-            tools:visibility="visible" />
     </LinearLayout>
 </LinearLayout>

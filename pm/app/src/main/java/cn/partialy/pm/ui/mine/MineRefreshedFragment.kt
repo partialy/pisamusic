@@ -38,7 +38,8 @@ import cn.partialy.pm.activity.PlaylistManagementActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.activity.ThirdPartyPlaylistImportActivity
 import cn.partialy.pm.databinding.FragmentMineRefreshedBinding
-import cn.partialy.pm.databinding.ItemMineRefreshedSourcePillBinding
+import cn.partialy.pm.ui.widget.PmCapsuleItem
+import cn.partialy.pm.ui.widget.PmCapsuleStyle
 import cn.partialy.pm.download.task.DownloadTaskRepository
 import cn.partialy.pm.download.task.DownloadTaskStatus
 import cn.partialy.pm.listening.ListeningManager
@@ -153,6 +154,13 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         binding.headerGlassView.applyAppearanceFromPrefs()
         binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+        binding.sourceFilterScroll.setStyle(PmCapsuleStyle.MINE_NORMAL)
+        binding.sourceFilterScroll.onItemClick = { item ->
+            if (_collectedSourceFlow.value != item.id) {
+                _collectedSourceFlow.value = item.id
+                binding.sourceFilterScroll.setSelectedId(item.id, scrollToSelected = true)
+            }
+        }
 
         setupInsets(view)
         setupHeaderActions()
@@ -724,59 +732,30 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
 
     private fun rebuildSourceFilterPills() {
         val b = _binding ?: return
-        val row = b.sourceFilterRow
-        row.removeAllViews()
-        if (dynamicSources.isEmpty()) return
-
-        val inflater = LayoutInflater.from(requireContext())
-        val keys = listOf(MineRefreshedPlaylistRules.SOURCE_ALL) + dynamicSources
-        keys.forEach { key ->
-            val pillBinding = ItemMineRefreshedSourcePillBinding.inflate(inflater, row, false)
-            pillBinding.root.tag = key
-            pillBinding.pillLabel.text = sourceFilterLabel(key)
-            val dotColor = sourceDotColor(key)
-            if (dotColor != null) {
-                pillBinding.pillDot.isVisible = true
-                pillBinding.pillDot.background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(dotColor)
-                }
-            } else {
-                pillBinding.pillDot.isVisible = false
-            }
-            pillBinding.root.setOnClickListener {
-                if (_collectedSourceFlow.value != key) {
-                    _collectedSourceFlow.value = key
-                    updateSourcePillStyles()
-                }
-            }
-            row.addView(pillBinding.root)
+        if (dynamicSources.isEmpty()) {
+            b.sourceFilterScroll.submitItems(emptyList(), selectedId = null)
+            return
         }
-        updateSourcePillStyles()
+        val keys = listOf(MineRefreshedPlaylistRules.SOURCE_ALL) + dynamicSources
+        val items = keys.map { key ->
+            PmCapsuleItem(
+                id = key,
+                label = sourceFilterLabel(key),
+                dotColor = sourceDotColor(key),
+            )
+        }
+        b.sourceFilterScroll.setStyle(if (stickyMerged) PmCapsuleStyle.MINE_STUCK else PmCapsuleStyle.MINE_NORMAL)
+        b.sourceFilterScroll.submitItems(
+            items = items,
+            selectedId = _collectedSourceFlow.value,
+            scrollToSelected = false,
+        )
     }
 
     private fun updateSourcePillStyles() {
         val b = _binding ?: return
-        val row = b.sourceFilterRow
-        val ctx = requireContext()
-        val selectedKey = _collectedSourceFlow.value
-        val activeText = ContextCompat.getColor(ctx, R.color.mine_refreshed_canvas_bg)
-        val inactiveText = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary)
-        val inactiveBg = if (stickyMerged) {
-            R.drawable.bg_mine_refreshed_source_pill_stuck
-        } else {
-            R.drawable.bg_mine_refreshed_source_pill_inactive
-        }
-        for (i in 0 until row.childCount) {
-            val child = row.getChildAt(i)
-            val key = child.tag as? String ?: continue
-            val active = key == selectedKey
-            child.setBackgroundResource(
-                if (active) R.drawable.bg_mine_refreshed_source_pill_active else inactiveBg,
-            )
-            child.findViewById<TextView>(R.id.pillLabel)
-                ?.setTextColor(if (active) activeText else inactiveText)
-        }
+        b.sourceFilterScroll.setStyle(if (stickyMerged) PmCapsuleStyle.MINE_STUCK else PmCapsuleStyle.MINE_NORMAL)
+        b.sourceFilterScroll.setSelectedId(_collectedSourceFlow.value, scrollToSelected = false)
     }
 
     private fun sourceFilterLabel(key: String): String = getString(

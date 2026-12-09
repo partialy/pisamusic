@@ -54,6 +54,7 @@ import { webMusicRouter } from "./routes/webMusic";
 import { fail } from "./types/response";
 import { closeStaleActiveRoomRecords } from "./db/listenTogetherHistoryStore";
 import { ScheduledTaskStore } from "./db/scheduledTaskStore";
+import { BenefitGrantWorker } from "./services/benefitGrants/worker";
 import { ScheduledTaskScheduler } from "./services/scheduledTasks/scheduler";
 import { startFaqImageCleanup, stopFaqImageCleanup } from "./services/faqImageService";
 import { startFileMigrationWorker, stopFileMigrationWorker } from "./services/storage/fileMigrationWorker";
@@ -388,6 +389,9 @@ async function bootstrap(): Promise<void> {
   await validateDatabaseSwitch(db);
   await initializeInstallation();
   await bindOperationDatabase(db);
+  const benefitWorker = new BenefitGrantWorker(db);
+  registerQuiesceHook(() => benefitWorker.stop());
+  httpServer.once("close", () => { void benefitWorker.stop(); });
   const scheduler = new ScheduledTaskScheduler(new ScheduledTaskStore(db), taskHandlers(db));
   registerQuiesceHook(() => scheduler.stop());
   registerQuiesceHook(stopFaqImageCleanup);
@@ -404,6 +408,7 @@ async function bootstrap(): Promise<void> {
     setPlaintextPaths(await loadPlaintextPaths());
     await ensureContributionTasks(db);
     scheduler.start();
+    benefitWorker.start();
     startFaqImageCleanup();
     startFileMigrationWorker();
     void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));

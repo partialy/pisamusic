@@ -48,7 +48,7 @@
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_mine_card_rose"
-                        android:minHeight="84dp"
+                        android:minHeight="70dp"
                         android:orientation="vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="11dp">
@@ -94,18 +94,6 @@
                             android:textStyle="bold"
                             tools:text="328 首" />
 
-                        <TextView
-                            android:id="@+id/overviewLovedSize"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:ellipsize="end"
-                            android:fontFeatureSettings="tnum"
-                            android:maxLines="1"
-                            android:textColor="@color/settings_tone_rose_fg"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold"
-                            tools:text="1.42 MB" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -114,7 +102,7 @@
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1"
                         android:background="@drawable/bg_mine_card_amber"
-                        android:minHeight="84dp"
+                        android:minHeight="70dp"
                         android:orientation="vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="11dp">
@@ -160,18 +148,6 @@
                             android:textStyle="bold"
                             tools:text="14 个" />
 
-                        <TextView
-                            android:id="@+id/overviewPlaylistSize"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:ellipsize="end"
-                            android:fontFeatureSettings="tnum"
-                            android:maxLines="1"
-                            android:textColor="@color/settings_tone_amber_fg"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold"
-                            tools:text="380 KB" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -179,7 +155,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:background="@drawable/bg_mine_card_sky"
-                        android:minHeight="84dp"
+                        android:minHeight="70dp"
                         android:orientation="vertical"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="11dp">
@@ -224,17 +200,6 @@
                             android:textSize="16sp"
                             android:textStyle="bold"
                             tools:text="1.80 MB" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="2dp"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="@string/settings_data_stat_db_sub"
-                            android:textColor="@color/settings_tone_sky_fg"
-                            android:textSize="10.5sp"
-                            android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -356,13 +321,6 @@
                         android:textColor="@color/search_text_secondary"
                         android:textSize="13sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/settings_data_group_backup_extra"
-                        android:textColor="@color/search_text_tertiary"
-                        android:textSize="11.5sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -405,14 +363,6 @@
                             android:text="@string/settings_data_export_title"
                             android:textColor="@color/search_text_primary"
                             android:textSize="15sp" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:text="@string/settings_data_export_sub"
-                            android:textColor="@color/search_text_secondary"
-                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <TextView
@@ -480,14 +430,6 @@
                             android:text="@string/settings_data_import_title"
                             android:textColor="@color/search_text_primary"
                             android:textSize="15sp" />
-
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="3dp"
-                            android:text="@string/settings_data_import_sub"
-                            android:textColor="@color/search_text_secondary"
-                            android:textSize="12sp" />
                     </LinearLayout>
 
                     <TextView

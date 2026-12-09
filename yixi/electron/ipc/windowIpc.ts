@@ -108,7 +108,8 @@ export function setupWindowIpc(getMainWindow: () => BrowserWindow | null) {
         await shell.openExternal(url);
         return true;
       }
-      if (mode === "header" && isTrustedPisaH5UrlString(url)) {
+      // 业务 H5 必须使用带数据桥接的主窗口容器，独立动作窗口仅提供动作桥接。
+      if (isTrustedPisaH5UrlString(url)) {
         host.webContents.send("webhost:open-in-app", { url, title: title?.trim() || "PisaMusic" });
         return true;
       }

@@ -242,6 +242,15 @@ class DownloadTaskRepository @Inject constructor(
         }
     }
 
+    /** 限额只暂停尚未取链的任务，已开始传输或本地保存不受影响。 */
+    fun pauseQueuedForDailyLimit(reason: String) = synchronized(stateLock) {
+        _tasks.value.filter { it.status == DownloadTaskStatus.QUEUED }.forEach { task ->
+            update(task.id, task.attemptGeneration) {
+                it.copy(status = DownloadTaskStatus.PAUSED, pauseReason = reason)
+            }
+        }
+    }
+
     fun requestPause(taskId: String): Boolean = synchronized(stateLock) {
         val task = find(taskId) ?: return@synchronized false
         if (!task.status.canPause) return@synchronized false
@@ -299,26 +308,61 @@ class DownloadTaskRepository @Inject constructor(
         }
     }
 
-    fun markProcessing(taskId: String, targetPath: String) {
+    fun markProcessing(taskId: String, targetPath: String, correctedTargetPath: String? = null) {
+        val effectiveTarget = correctedTargetPath?.takeIf { it.isNotBlank() } ?: targetPath
         synchronized(stateLock) {
             val task = find(taskId) ?: return
             if (task.usesStaging) {
                 if (taskId in removingIds || taskId in removedIds ||
                     task.status != DownloadTaskStatus.DOWNLOADING || task.stagingPath != targetPath) return
-                // Record the completed-transfer boundary before the kernel promotes its audio.
-                commitDurableLocked(task, task.copy(status = DownloadTaskStatus.PROCESSING,
-                    progress = 100, metadataStatus = MetadataWriteStatus.PENDING))
+                val nextTarget = resolveValidatedExtensionCorrection(taskId, targetPath, effectiveTarget, usesStaging = true)
+                    ?: return
+                // Record the completed-transfer boundary (and any verified extension correction) atomically.
+                commitDurableLocked(task, task.copy(
+                    status = DownloadTaskStatus.PROCESSING,
+                    stagingPath = nextTarget.absolutePath,
+                    fileName = nextTarget.name,
+                    progress = 100,
+                    metadataStatus = MetadataWriteStatus.PENDING,
+                ))
                 return
             }
         }
+        val legacyNext = resolveValidatedExtensionCorrection(taskId, targetPath, effectiveTarget, usesStaging = false)
+            ?: File(targetPath)
         update(taskId) {
             it.copy(
                 status = DownloadTaskStatus.PROCESSING,
-                targetPath = if (it.usesStaging) it.targetPath else targetPath,
-                stagingPath = if (it.usesStaging) targetPath else it.stagingPath,
+                targetPath = if (it.usesStaging) it.targetPath else legacyNext.absolutePath,
+                stagingPath = if (it.usesStaging) legacyNext.absolutePath else it.stagingPath,
+                fileName = if (it.usesStaging) it.fileName else legacyNext.name,
                 progress = 100,
             )
         }
+    }
+
+    private fun resolveValidatedExtensionCorrection(
+        taskId: String,
+        originalPath: String,
+        effectivePath: String,
+        usesStaging: Boolean,
+    ): File? {
+        val original = File(originalPath)
+        val effective = File(effectivePath)
+        if (effective.absolutePath == original.absolutePath) return original
+        return runCatching {
+            val parent = requireNotNull(original.parentFile)
+            val validated = if (usesStaging) {
+                val ownedDir = DownloadStaging.requireOwnedDirectory(context, taskId, parent)
+                DownloadStorageNames.directChild(ownedDir, effective.name)
+            } else {
+                DownloadStorageNames.directChild(parent, effective.name)
+            }
+            require(validated.absolutePath == effective.absolutePath)
+            require(validated.nameWithoutExtension == original.nameWithoutExtension)
+            require(validated.extension.lowercase() in cn.partialy.pm.download.AudioContainerSniffer.CORRECTABLE_AUDIO_EXTENSIONS)
+            validated
+        }.getOrNull()
     }
 
     fun markCompleted(taskId: String, targetPath: String, sidecarPaths: List<String>) {

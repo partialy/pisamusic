@@ -97,7 +97,6 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                         id = ITEM_PLAYER_APPEARANCE,
                         title = getString(R.string.settings_player_appearance_title),
                         value = resolvedTheme.displayName,
-                        summary = getString(R.string.settings_player_appearance_summary),
                         iconRes = R.drawable.ic_sider_theme_24,
                         iconTone = SettingsTone.VIOLET,
                         accentValue = true,
@@ -116,14 +115,11 @@ class PlayerSettingsActivity : SubSettingsActivity() {
                 id = "mini_player",
                 title = getString(R.string.settings_appearance_section_mini_player),
                 tone = SettingsTone.SKY,
-                extraLabel = getString(R.string.settings_extra_mini_capsule),
-                footnote = getString(R.string.settings_player_mini_footnote),
                 items = listOf(
                     SubSettingsItem.Option(
                         id = ITEM_MINI_PLAYER_BACKDROP,
                         title = getString(R.string.settings_appearance_mini_player_backdrop_title),
                         value = backdropModeLabel(miniConfig.backdropMode),
-                        summary = backdropModeSummary(miniConfig.backdropMode),
                         iconRes = R.drawable.ic_settings_player_v2,
                         iconTone = SettingsTone.SKY,
                         accentValue = true,
@@ -215,13 +211,8 @@ class PlayerSettingsActivity : SubSettingsActivity() {
         MiniPlayerWaterTintMode.CUSTOM -> getString(R.string.settings_appearance_mini_player_tint_custom)
     }
 
-    private fun waterTintSummary(tint: MiniPlayerWaterTintMode): String = when (tint) {
-        MiniPlayerWaterTintMode.ICE_BLUE -> getString(R.string.settings_appearance_mini_player_tint_ice_blue_summary)
-        MiniPlayerWaterTintMode.MINT_SODA -> getString(R.string.settings_appearance_mini_player_tint_mint_soda_summary)
-        MiniPlayerWaterTintMode.PEACH_FIZZ -> getString(R.string.settings_appearance_mini_player_tint_peach_fizz_summary)
-        MiniPlayerWaterTintMode.FOLLOW_COVER -> getString(R.string.settings_appearance_mini_player_tint_follow_cover_summary)
-        MiniPlayerWaterTintMode.CUSTOM -> getString(R.string.settings_appearance_mini_player_tint_custom_summary)
-    }
+    private fun waterTintSummary(tint: MiniPlayerWaterTintMode): String? =
+        if (tint == MiniPlayerWaterTintMode.CUSTOM) getString(R.string.settings_appearance_mini_player_tint_custom_summary) else null
 
     private fun showMiniPlayerBackdropPicker() {
         lifecycleScope.launch {

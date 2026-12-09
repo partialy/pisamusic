@@ -14,6 +14,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.LayoutStatusBarLyricControlsBinding
 import cn.partialy.pm.statusbarlyric.StatusBarLyricOverlayController
+import cn.partialy.pm.statusbarlyric.StatusBarLyricEffectConfigRepository
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
@@ -77,6 +78,7 @@ class StatusBarLyricSettingsActivity : BaseActivity() {
     }
 
     override fun onPause() {
+        StatusBarLyricEffectConfigRepository.flush(this)
         statusBarLyricOverlayController.hideSettingsPreview()
         super.onPause()
     }

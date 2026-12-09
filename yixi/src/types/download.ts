@@ -26,6 +26,7 @@ export type SongDownloadQuotaSnapshot = {
   isGuest?: boolean;
   overrideEnabled: boolean;
   extraRemaining?: number;
+  dailyHardLimit?: SongDownloadQuotaDimension;
   daily: SongDownloadQuotaDimension;
   weekly: SongDownloadQuotaDimension;
   monthly: SongDownloadQuotaDimension;
@@ -37,6 +38,7 @@ export type SongDownloadQuotaAcquireResult = {
   batchId: string | null;
   chargedCount: number;
   requiredCount: number;
+  reason?: "DAILY_DOWNLOAD_LIMIT_EXCEEDED";
   quota: SongDownloadQuotaSnapshot;
 };
 export type DownloadEnqueueOptions = { identityRevision?: number };

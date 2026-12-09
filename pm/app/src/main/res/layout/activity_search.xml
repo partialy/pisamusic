@@ -37,6 +37,18 @@
                 android:paddingTop="4dp"
                 android:paddingBottom="24dp">
 
+                <!-- 音源快速选择胶囊（无标题单行直铺，提前选源并自动持久化） -->
+                <cn.partialy.pm.ui.widget.PmCapsuleStripView
+                    android:id="@+id/searchSourceCapsuleStrip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="4dp"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
                 <!-- 搜索历史 -->
                 <LinearLayout
                     android:id="@+id/recentSearchLayout"

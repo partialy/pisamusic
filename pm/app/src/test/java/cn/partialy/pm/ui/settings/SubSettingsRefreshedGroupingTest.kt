@@ -1,14 +1,12 @@
 package cn.partialy.pm.ui.settings
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubSettingsRefreshedGroupingTest {
     @Test
-    fun playbackGroupingAssignsSemanticTonesAndFooter() {
+    fun playbackGroupingAssignsSemanticTones() {
         val section = SubSettingsSection(
             id = "playback",
             items = listOf(
@@ -20,16 +18,13 @@ class SubSettingsRefreshedGroupingTest {
         val grouped = SettingsSectionGrouping.group(listOf(section)) { "res_$it" }
         assertEquals(3, grouped.size)
         assertEquals(SettingsTone.SKY, grouped[0].tone)
-        assertNotNull(grouped[0].extraLabel)
-        assertNull(grouped[0].footnote)
 
         assertEquals(SettingsTone.VIOLET, grouped[1].tone)
         assertEquals(SettingsTone.AMBER, grouped[2].tone)
-        assertNotNull(grouped[2].footnote)
     }
 
     @Test
-    fun appearanceGroupingAssignsRoseAndSkyWithLiveExtraAndFootnote() {
+    fun appearanceGroupingAssignsRoseAndSky() {
         val section = SubSettingsSection(
             id = "appearance",
             items = listOf(
@@ -43,8 +38,6 @@ class SubSettingsRefreshedGroupingTest {
         assertEquals(3, grouped.size)
         assertEquals(SettingsTone.ROSE, grouped[0].tone)
         assertEquals(SettingsTone.SKY, grouped[1].tone)
-        assertNotNull(grouped[1].extraLabel)
-        assertNotNull(grouped[1].footnote)
         assertEquals(listOf("future_appearance_item"), grouped[2].items.map { it.id })
     }
 

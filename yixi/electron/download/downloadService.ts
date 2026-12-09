@@ -11,7 +11,7 @@ import { getAppDatabase } from "../database";
 import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import type { DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
-import { isDownloadPermissionEnabled } from "../system/systemClient";
+import { isDownloadPermissionEnabled, SystemPayloadError } from "../system/systemClient";
 import { acquireSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import { normalizeSong, normalizeSource, normalizeQualityKey, normalizeDirectory, buildBaseName, createUniqueBaseName, getDownloadMetadataOptions, processDownloadAssets } from "./downloadAssets";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
@@ -294,6 +294,7 @@ async function pump() {
   } finally { scheduling=false; }
 }
 async function execute(task: PersistedDownloadTask, run: Active) {
+  const executionRevision=identityRevision();
   const finishDiagnostic=beginDiagnostic("download_task",{source:task.source});
   // 超时只终止网络阶段，PROCESSING 始终等待其安全结束。
   const timeout=setTimeout(() => { if (task.status !== "processing") run.controller.abort(new DownloadFailure("下载网络超时",true)); }, 15*60*1000);
@@ -320,7 +321,12 @@ async function execute(task: PersistedDownloadTask, run: Active) {
           durationMs: typeof task.payload.durationMs === "number" ? task.payload.durationMs : typeof task.payload.duration === "number" ? Math.round(task.payload.duration * 1000) : undefined,
           qualityKey: task.qualityKey, extra: task.payload.musicServiceExtra,
         }], batchId);
-        if (!prepared.allowed) throw new DownloadFailure("下载配额不足");
+        if (!prepared.allowed) {
+          if (prepared.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED") {
+            throw new SystemPayloadError(409, "今日下载次数已达上限，请明日再试", { reason: prepared.reason });
+          }
+          throw new DownloadFailure("下载配额不足");
+        }
         if (run.controller.signal.aborted) throw run.controller.signal.reason;
         if (revision !== identityRevision()) throw new DownloadFailure("账号已变化，请重新确认下载");
         task.serverDownloadBatchId = batchId;
@@ -353,7 +359,17 @@ async function execute(task: PersistedDownloadTask, run: Active) {
       const reason=run.controller.signal.aborted ? run.controller.signal.reason : error;
       const retry=isRecoverable(reason) && task.retryCount < 2 && accepting && task.status !== "processing";
       task.error=message;
-      if (retry) { task.retryCount++; task.retryAt=Date.now()+1000*2**task.retryCount; task.status="queued"; }
+      const hardLimited = reason instanceof SystemPayloadError && reason.status === 409 &&
+        (reason.data as { reason?: string } | undefined)?.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED";
+      if (hardLimited) {
+        task.status="paused"; task.pauseReason=message; task.retryAt=0;
+        // 不打断已经拿到链接的传输，仅暂停未启动的网络任务。
+        for (const pending of executionRevision === identityRevision() ? repo().tasks() : []) {
+          if (pending.status !== "queued" || active.has(pending.taskId)) continue;
+          pending.status="paused"; pending.pauseReason=message; pending.retryAt=0; pending.speedBytesPerSecond=0;
+          advanceGeneration(pending);
+        }
+      } else if (retry) { task.retryCount++; task.retryAt=Date.now()+1000*2**task.retryCount; task.status="queued"; }
       else task.status="failed";
     }
     task.speedBytesPerSecond=0; task.receivedBytes=await readPartSize(task.taskId); checkpoint(task);
