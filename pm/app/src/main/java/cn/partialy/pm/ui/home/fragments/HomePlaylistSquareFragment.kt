@@ -1,12 +1,10 @@
 package cn.partialy.pm.ui.home.fragments
 
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import cn.partialy.pm.activity.WyPlaylistDetailActivity
@@ -23,12 +21,12 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlaylistDetailActivity
 import cn.partialy.pm.databinding.FragmentHomePlaylistSquareBinding
-import cn.partialy.pm.databinding.ItemPlaylistCategoryAnchorBinding
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedAppearanceObserver
 import cn.partialy.pm.ui.home.refreshed.HomeRefreshedTabHost
 import cn.partialy.pm.ui.home.viewModels.HomePlaylistSquareViewModel
+import cn.partialy.pm.ui.widget.PmCapsuleItem
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
@@ -51,7 +49,6 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
     private lateinit var adapter: HomePlaylistGridAdapter
     private var sourcePopup: PmAnchoredPopupHandle? = null
     private var categoryPopup: PmAnchoredPopupHandle? = null
-    private val refreshedSourcePills = linkedMapOf<SongType, ItemPlaylistCategoryAnchorBinding>()
 
     private val isRefreshedHost: Boolean
         get() = parentFragment is HomeRefreshedTabHost
@@ -193,6 +190,9 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         }
 
         if (isRefreshedHost) {
+            binding.refreshedSourceStrip.onItemClick = { item ->
+                viewModel.supportedSources().firstOrNull { it.name == item.id }?.let(viewModel::selectSource)
+            }
             renderRefreshedSourcePills()
         }
 
@@ -264,51 +264,19 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         val ctx = requireContext()
         val sources = viewModel.supportedSources()
         val activeSource = viewModel.source.value
-
-        if (refreshedSourcePills.keys.toList() != sources) {
-            b.refreshedSourceContainer.removeAllViews()
-            refreshedSourcePills.clear()
-            sources.forEach { source ->
-                val itemBinding = ItemPlaylistCategoryAnchorBinding.inflate(
-                    layoutInflater,
-                    b.refreshedSourceContainer,
-                    false,
-                )
-                itemBinding.anchorLabelTextView.text = source.name
-                itemBinding.anchorDotView.backgroundTintList = ColorStateList.valueOf(
-                    SongSourceTagBinder.dotColor(ctx, source),
-                )
-                itemBinding.root.setOnClickListener {
-                    viewModel.selectSource(source)
-                }
-                refreshedSourcePills[source] = itemBinding
-                b.refreshedSourceContainer.addView(itemBinding.root)
-            }
-        }
-
-        val activeTextColor = ContextCompat.getColor(ctx, R.color.playlist_cat_anchor_active_text)
-        val inactiveTextColor = ContextCompat.getColor(ctx, R.color.playlist_cat_anchor_inactive_text)
-        refreshedSourcePills.forEach { (source, itemBinding) ->
-            val active = source == activeSource
-            val padStart = itemBinding.root.paddingStart
-            val padTop = itemBinding.root.paddingTop
-            val padEnd = itemBinding.root.paddingEnd
-            val padBottom = itemBinding.root.paddingBottom
-            itemBinding.root.setBackgroundResource(
-                if (active) R.drawable.bg_playlist_cat_anchor_active
-                else R.drawable.bg_playlist_cat_anchor_inactive,
+        val items = sources.map { source ->
+            PmCapsuleItem(
+                id = source.name,
+                label = source.name,
+                dotColor = SongSourceTagBinder.dotColor(ctx, source),
             )
-            itemBinding.root.setPaddingRelative(padStart, padTop, padEnd, padBottom)
-            itemBinding.anchorLabelTextView.setTextColor(if (active) activeTextColor else inactiveTextColor)
         }
-
-        refreshedSourcePills[activeSource]?.root?.let { target ->
-            b.refreshedSourceScrollView.post {
-                val sv = _binding?.refreshedSourceScrollView ?: return@post
-                val targetX = (target.left + target.width / 2 - sv.width / 2).coerceAtLeast(0)
-                sv.smoothScrollTo(targetX, 0)
-            }
-        }
+        b.refreshedSourceStrip.submitItems(
+            items = items,
+            selectedId = activeSource.name,
+            scrollToSelected = true,
+            animateScroll = true,
+        )
     }
 
     private fun observeViewModel() {
@@ -353,7 +321,6 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
         sourcePopup = null
         categoryPopup?.dismissImmediate()
         categoryPopup = null
-        refreshedSourcePills.clear()
         super.onDestroyView()
         _binding = null
     }
