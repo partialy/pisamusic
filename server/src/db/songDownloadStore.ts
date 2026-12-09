@@ -62,6 +62,7 @@ export type SongDownloadQuotaSnapshot = {
   overrideEnabled: boolean;
   tierSource: SongDownloadTierSource;
   extraRemaining: number;
+  dailyHardLimit?: QuotaDimensionSnapshot;
   daily: QuotaDimensionSnapshot;
   weekly: QuotaDimensionSnapshot;
   monthly: QuotaDimensionSnapshot;
@@ -99,6 +100,7 @@ export type SongDownloadAcquireResult = {
   regularChargedCount: number;
   extraChargedCount: number;
   requiredCount: number;
+  reason?: "DAILY_DOWNLOAD_LIMIT_EXCEEDED";
   quota: SongDownloadQuotaSnapshot;
 };
 
@@ -157,6 +159,36 @@ export function getStandardQuotaLimits(): QuotaLimits {
     monthly: toNullableLimit(configManager.get("songDownload.standardMonthlyLimit", 1000)),
     total: toNullableLimit(configManager.get("songDownload.standardTotalLimit", -1)),
   };
+}
+
+export function getDailyDownloadHardLimit(): number {
+  const value = configManager.get("songDownload.dailyHardLimit", 100);
+  return Number.isInteger(value) && value >= 1 && value <= 1000000 ? value : 100;
+}
+
+/** 普通查询只扫描现有联合索引；扣次事务必须先锁用户行，再创建一致性读快照。 */
+async function readDailyHardLimit(db: DbTransaction, userId: string, day: string): Promise<QuotaDimensionSnapshot> {
+  const row = await db.queryOne<{ n: number }>(
+    "SELECT COUNT(*) AS n FROM song_download_records WHERE subject_type=? AND subject_key=? AND download_day=?",
+    ["user", userId, day],
+  );
+  return buildDimension(getDailyDownloadHardLimit(), Number(row?.n ?? 0));
+}
+
+export function getDailyDownloadHardLimitSnapshot(userId: string, nowMs = Date.now()): Promise<QuotaDimensionSnapshot> {
+  return readDailyHardLimit(getAppDb(), userId, getBeijingPeriodKeys(nowMs).dayKey);
+}
+
+async function withDailyHardLimit(
+  db: DbTransaction, snapshot: SongDownloadQuotaSnapshot, day: string,
+): Promise<SongDownloadQuotaSnapshot> {
+  if (snapshot.subjectType !== "user") return snapshot;
+  return { ...snapshot, dailyHardLimit: await readDailyHardLimit(db, snapshot.subjectKey, day) };
+}
+
+export function exceedsDailyDownloadLimit(quota: SongDownloadQuotaSnapshot, required: number): boolean {
+  const remaining = quota.dailyHardLimit?.remaining;
+  return remaining != null && required > remaining;
 }
 
 export function getRegisterGiftExtraCount(): number {
@@ -420,7 +452,8 @@ export async function getDownloadQuotaSnapshot(
     listVipTiers(db),
   ]);
   const tiersMap = new Map(tiers.map((t) => [t.level, t]));
-  return computeQuotaSnapshot(subjectType, subjectKey, row ?? undefined, getBeijingPeriodKeys(nowMs), userContext, tiersMap);
+  const periods = getBeijingPeriodKeys(nowMs);
+  return withDailyHardLimit(db, computeQuotaSnapshot(subjectType, subjectKey, row ?? undefined, periods, userContext, tiersMap), periods.dayKey);
 }
 
 /** 用户注销与永久次数写入遵循相同的用户行 -> 配额行锁顺序。 */
@@ -523,6 +556,7 @@ export async function acquireDownloadQuotaTx(
   return getAppDb().transaction(tx => acquireDownloadQuotaInTx(tx, input, nowMs));
 }
 
+/** MySQL 调用方须在事务首个一致性读之前锁定用户（本函数自身也会获取该锁）。 */
 export async function acquireDownloadQuotaInTx(
   tx: DbTransaction, input: SongDownloadAcquireInput, nowMs = Date.now(),
 ): Promise<SongDownloadAcquireResult> {
@@ -556,7 +590,7 @@ export async function acquireDownloadQuotaInTx(
         regularChargedCount: Number(existingBatch.regular_charged_count) || 0,
         extraChargedCount: Number(existingBatch.extra_charged_count) || 0,
         requiredCount,
-        quota: computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap),
+        quota: await withDailyHardLimit(tx, computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap), periods.dayKey),
       };
     }
 
@@ -598,14 +632,22 @@ export async function acquireDownloadQuotaInTx(
       [input.subjectType, input.subjectKey],
     );
 
-    const beforeSnapshot = computeQuotaSnapshot(
+    const beforeSnapshot = await withDailyHardLimit(tx, computeQuotaSnapshot(
       input.subjectType,
       input.subjectKey,
       row ?? undefined,
       periods,
       userContext,
       tiersMap,
-    );
+    ), periods.dayKey);
+
+    if (exceedsDailyDownloadLimit(beforeSnapshot, requiredCount)) {
+      return {
+        allowed: false, deduplicated: false, batchId: null, chargedCount: 0,
+        regularChargedCount: 0, extraChargedCount: 0, requiredCount,
+        reason: "DAILY_DOWNLOAD_LIMIT_EXCEEDED", quota: beforeSnapshot,
+      };
+    }
 
     // 3. 混合拼额度：常规优先，常规不够用额外补足；额外不计入天/周/月/总
     const regularAvailable = computeRegularRemaining(beforeSnapshot);
@@ -747,6 +789,9 @@ export async function acquireDownloadQuotaInTx(
     const afterSnapshot: SongDownloadQuotaSnapshot = {
       ...beforeSnapshot,
       extraRemaining: nextExtraBalance,
+      ...(beforeSnapshot.dailyHardLimit ? {
+        dailyHardLimit: buildDimension(beforeSnapshot.dailyHardLimit.limit, beforeSnapshot.dailyHardLimit.used + requiredCount),
+      } : {}),
       daily: buildDimension(beforeSnapshot.daily.limit, nextDayUsed),
       weekly: buildDimension(beforeSnapshot.weekly.limit, nextWeekUsed),
       monthly: buildDimension(beforeSnapshot.monthly.limit, nextMonthUsed),
