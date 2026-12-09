@@ -1,4 +1,5 @@
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
+import { searchDirect } from "./native/operations";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
@@ -78,7 +79,6 @@ const MS_AUTO_ORDER: Record<TrialMusicSource, readonly (string | null)[]> = {
 };
 
 export async function searchMusic(params: MusicSearchParams) {
-  const endpoints = await getRuntimeEndpointsCached();
   const bootstrap = getCachedBootstrapSync();
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(params.source, "search", bootstrap, localMode)) {
@@ -87,6 +87,14 @@ export async function searchMusic(params: MusicSearchParams) {
 
   const page = Math.max(1, params.page ?? 1);
   const pageSize = params.pageSize ?? 20;
+  if (params.source === "kg" || params.source === "wy") {
+    try { return await searchDirect(params.source, params.keywords, page, pageSize); }
+    catch (e) {
+      if ([401,403,429].includes(Number((e as {status?:number})?.status))) throw e;
+      /* Only ordinary interactive search may use the existing remote fallback. */
+    }
+  }
+  const endpoints = await getRuntimeEndpointsCached();
 
   switch (params.source) {
     case "kg":

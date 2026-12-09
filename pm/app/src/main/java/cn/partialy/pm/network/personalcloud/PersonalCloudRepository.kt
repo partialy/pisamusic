@@ -4,22 +4,17 @@ import android.content.Context
 import android.net.Uri
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
-import cn.partialy.pm.network.CookieSessionHttp
-import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.NativeSourceException
+import cn.partialy.pm.network.nativeapi.NativeCloudUploader
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.MusicSessionSnapshot
 import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
-import cn.partialy.pm.network.kg.DfidHolder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
-import okhttp3.MediaType
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
-import okio.BufferedSink
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -36,11 +31,9 @@ import javax.inject.Singleton
 class PersonalCloudRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val cookieManager: MusicCookieManager,
-    private val configManager: ConfigManager,
-    dfidHolder: DfidHolder,
+    private val native: NativeMusicClient,
+    private val uploader: NativeCloudUploader,
 ) {
-    private val kgHttp = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager, dfidHolder)
-    private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
 
     fun isLoggedIn(platform: PersonalCloudPlatform): Boolean {
         val raw = cookieManager.getCookie(platform.sourceKey).cookie
@@ -108,29 +101,21 @@ class PersonalCloudRepository @Inject constructor(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val activeSession = requireValidSession(platform, session)
-            when (platform) {
-                PersonalCloudPlatform.KG -> uploadKgFile(
-                    uriString = uriString,
-                    fileName = fileName,
-                    ext = ext,
-                    title = title,
-                    artist = artist,
-                    durationSec = durationSec,
-                    sizeBytes = sizeBytes,
-                    listVer = listVer,
-                    session = activeSession,
-                    onProgress = onProgress,
-                    onCancelHook = onCancelHook,
-                )
-                PersonalCloudPlatform.WY -> uploadWyFile(
-                    uriString = uriString,
-                    fileName = fileName,
-                    ext = ext,
-                    sizeBytes = sizeBytes,
-                    session = activeSession,
-                    onProgress = onProgress,
-                    onCancelHook = onCancelHook,
-                )
+            val cancelled = AtomicBoolean(false)
+            val activeCall = AtomicReference<Call?>()
+            onCancelHook?.invoke { cancelled.set(true); activeCall.get()?.cancel() }
+            val guard = {
+                if (cancelled.get()) throw CancellationException("上传已取消")
+                requireValidSession(platform, activeSession)
+                Unit
+            }
+            try {
+                uploader.upload(platform.sourceKey, activeSession.cookie, fileName, ext, title, artist, durationSec, sizeBytes, listVer,
+                    { openAudio(uriString) }, guard, onProgress) { call -> activeCall.set(call); if (cancelled.get()) call.cancel() }
+                guard()
+            } catch (e: Exception) {
+                if (cancelled.get()) throw CancellationException("上传已取消")
+                throw e
             }
         }
     }
@@ -144,6 +129,7 @@ class PersonalCloudRepository @Inject constructor(
             val name = if (platform == PersonalCloudPlatform.KG) "酷狗" else "网易云"
             throw PersonalCloudAuthExpiredException("${name}账号未登录或凭证无效")
         }
+        check(cookieManager.snapshot(platform.sourceKey) == snap) { "云盘账号已切换，请重新操作" }
         return snap
     }
 
@@ -152,24 +138,7 @@ class PersonalCloudRepository @Inject constructor(
         pageSize: Int,
         session: MusicSessionSnapshot,
     ): PersonalCloudPageResult {
-        val result = kgHttp.getBlocking(
-            target = configManager.kgApiTarget("user/cloud"),
-            params = ThirdPartyCookiePolicy.withTimestamp(
-                mapOf(
-                    "page" to page.toString(),
-                    "pagesize" to pageSize.toString(),
-                ),
-            ),
-            session = session,
-            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-        )
-        if (!result.isSuccessful) {
-            if (result.code == 401 || result.code == 403) {
-                throw PersonalCloudAuthExpiredException("酷狗登录状态已失效，请重新登录")
-            }
-            error("酷狗云盘请求失败 (${result.code})")
-        }
-        val root = JSONObject(result.body)
+        val root = directCloud("kg", "user/cloud", mapOf("page" to page.toString(), "pagesize" to pageSize.toString()), session)
         val status = root.optInt("status", 0)
         val errorCode = root.optInt("error_code", -1)
         if (status != 1 || errorCode != 0) {
@@ -279,24 +248,7 @@ class PersonalCloudRepository @Inject constructor(
         session: MusicSessionSnapshot,
     ): PersonalCloudPageResult {
         val offset = ((page - 1).coerceAtLeast(0)) * pageSize
-        val result = wyHttp.getBlocking(
-            target = configManager.wyApiTarget("user/cloud"),
-            params = ThirdPartyCookiePolicy.withTimestamp(
-                mapOf(
-                    "limit" to pageSize.toString(),
-                    "offset" to offset.toString(),
-                ),
-            ),
-            session = session,
-            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-        )
-        if (result.code == 301 || result.code == 401 || result.code == 403) {
-            throw PersonalCloudAuthExpiredException("网易云登录状态已失效，请重新登录")
-        }
-        if (!result.isSuccessful) {
-            error("网易云盘请求失败 (${result.code})")
-        }
-        val root = JSONObject(result.body)
+        val root = directCloud("wy", "user/cloud", mapOf("limit" to pageSize.toString(), "offset" to offset.toString()), session)
         val code = root.optInt("code", -1)
         if (code == 301 || code == 401) {
             throw PersonalCloudAuthExpiredException("网易云登录状态已失效，请重新登录")
@@ -429,14 +381,7 @@ class PersonalCloudRepository @Inject constructor(
                 put("album_audio_id", extra[PersonalCloudMetadata.KEY_KG_ALBUM_AUDIO_ID]?.ifBlank { "0" } ?: "0")
             },
         )
-        val result = kgHttp.getBlocking(
-            target = configManager.kgApiTarget("user/cloud/url"),
-            params = params,
-            session = session,
-            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-        )
-        check(result.isSuccessful) { "酷狗云盘取链失败 (${result.code})" }
-        val root = JSONObject(result.body)
+        val root = directCloud("kg", "user/cloud/url", params.mapValues { it.value.toString() }, session)
         if (root.optInt("status", 0) != 1 || root.optInt("error_code", -1) != 0) {
             error("酷狗云盘取链失败 (error_code=${root.optInt("error_code", -1)})")
         }
@@ -462,19 +407,10 @@ class PersonalCloudRepository @Inject constructor(
 
         var lastError: String? = null
         for (br in bitrates) {
-            val result = wyHttp.getBlocking(
-                target = configManager.wyApiTarget("song/url"),
-                params = ThirdPartyCookiePolicy.withTimestamp(
-                    mapOf("id" to songId, "br" to br.toString()),
-                ),
-                session = session,
-                extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-            )
-            if (!result.isSuccessful) {
-                lastError = "HTTP ${result.code}"
-                continue
+            val root = try { directCloud("wy", "song/url", mapOf("id" to songId, "br" to br.toString()), session) } catch (e: NativeSourceException) {
+                if (e.status == 429 || (e.status ?: 0) in 500..599) throw e
+                lastError = e.message; continue
             }
-            val root = runCatching { JSONObject(result.body) }.getOrNull() ?: continue
             if (root.optInt("code", -1) != 200) {
                 lastError = "code=${root.optInt("code", -1)}"
                 continue
@@ -503,19 +439,7 @@ class PersonalCloudRepository @Inject constructor(
         if (valid.isEmpty()) error("所选歌曲缺少云盘文件 ID")
         val fileIds = valid.joinToString(",") { it.kgKvId.orEmpty() }
         val albumAudioIds = valid.joinToString(",") { it.kgAlbumAudioId?.ifBlank { "0" } ?: "0" }
-        val result = kgHttp.postBlocking(
-            target = configManager.kgApiTarget("user/cloud/del"),
-            params = ThirdPartyCookiePolicy.withTimestamp(
-                mapOf(
-                    "fileid" to fileIds,
-                    "album_audio_id" to albumAudioIds,
-                ),
-            ),
-            session = session,
-            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-        )
-        check(result.isSuccessful) { "酷狗云盘删除失败 (${result.code})" }
-        val root = JSONObject(result.body)
+        val root = directCloud("kg", "user/cloud/del", mapOf("fileid" to fileIds, "album_audio_id" to albumAudioIds), session)
         if (root.optInt("status", 0) != 1 || root.optInt("error_code", -1) != 0) {
             error("酷狗云盘删除失败 (error_code=${root.optInt("error_code", -1)})")
         }
@@ -538,14 +462,7 @@ class PersonalCloudRepository @Inject constructor(
                 continue
             }
             val ok = runCatching {
-                val result = wyHttp.postBlocking(
-                    target = configManager.wyApiTarget("user/cloud/del"),
-                    params = ThirdPartyCookiePolicy.withTimestamp(mapOf("id" to id)),
-                    session = session,
-                    extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-                )
-                if (!result.isSuccessful) return@runCatching false
-                val root = JSONObject(result.body)
+                val root = directCloud("wy", "user/cloud/del", mapOf("id" to id), session)
                 if (root.optInt("code", -1) != 200) return@runCatching false
                 val failIds = root.optJSONArray("failIds")
                 val hasFail = failIds != null && (0 until failIds.length()).any {
@@ -561,131 +478,49 @@ class PersonalCloudRepository @Inject constructor(
         return PersonalCloudDeleteResult(succeededKeys = succeeded, failedCount = failed)
     }
 
-    private fun uploadKgFile(
-        uriString: String,
-        fileName: String,
-        ext: String,
-        title: String,
-        artist: String,
-        durationSec: Int,
-        sizeBytes: Long,
-        listVer: Long?,
-        session: MusicSessionSnapshot,
-        onProgress: (Int) -> Unit,
-        onCancelHook: ((() -> Unit) -> Unit)?,
-    ) {
-        if (sizeBytes <= 0L) error("无法读取文件大小")
-        if (sizeBytes > KG_MAX_UPLOAD_BYTES) error("酷狗云盘单文件不能超过 100MB")
-
-        val activeBody = AtomicReference<StreamingUriRequestBody?>()
-        val activeCall = AtomicReference<Call?>()
-        val cancelled = AtomicBoolean(false)
-        onCancelHook?.invoke {
-            cancelled.set(true)
-            activeBody.get()?.cancel()
-            activeCall.get()?.cancel()
-        }
-
-        val params = ThirdPartyCookiePolicy.withTimestamp(
-            buildMap {
-                put("extendname", ext.ifBlank { "mp3" })
-                put("name", fileName)
-                put("track_name", title.ifBlank { PersonalCloudFormatters.cleanKgDisplayTitle(fileName, artist) })
-                put("author_name", artist.ifBlank { "未知歌手" })
-                put("auto_match", "true")
-                put("bitrate", "4")
-                put("timelen", durationSec.coerceAtLeast(0).toString())
-                if (listVer != null && listVer > 0L) put("list_ver", listVer.toString())
-            },
-        )
-        val result = kgHttp.postBodyBlocking(
-            target = configManager.kgApiTarget("user/cloud/upload"),
-            params = params,
-            bodyFactory = { emitProgress ->
-                StreamingUriRequestBody(
-                    context = context,
-                    uriString = uriString,
-                    size = sizeBytes,
-                    mediaType = "application/octet-stream".toMediaTypeOrNull(),
-                    isCanceled = { cancelled.get() || activeCall.get()?.isCanceled() == true },
-                    onProgress = { pct -> if (emitProgress) onProgress(pct) },
-                ).also { if (emitProgress) activeBody.set(it) }
-            },
-            session = session,
-            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-            onCallCreated = { call ->
-                activeCall.set(call)
-                if (cancelled.get()) call.cancel()
-            },
-        )
-        if (cancelled.get()) throw CancellationException("上传已取消")
-        check(result.isSuccessful) { "酷狗云盘上传失败 (${result.code})" }
-        val root = JSONObject(result.body)
-        if (root.optInt("status", 0) != 1 || root.optInt("error_code", -1) != 0) {
-            error(root.optString("error").ifBlank { "酷狗云盘上传失败 (error_code=${root.optInt("error_code", -1)})" })
+    /** Save only an authenticated personal-cloud file, without passing through the ordinary download gateway. */
+    suspend fun downloadTo(song: SongInfo, session: MusicSessionSnapshot, target: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val platform = requireNotNull(song.personalCloudPlatform)
+            requireValidSession(platform, session)
+            val url = when (platform) {
+                PersonalCloudPlatform.KG -> resolveKgPlayUrl(song, session)
+                PersonalCloudPlatform.WY -> resolveWyPlayUrl(song, session)
+            }
+            val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            val temporary = File.createTempFile("personal-cloud-", ".part", context.cacheDir)
+            try {
+                val guard = {
+                    if (job?.isActive == false) throw CancellationException("下载已取消")
+                    requireValidSession(platform, session)
+                    Unit
+                }
+                native.downloadMedia(platform.sourceKey, url.url, url.size, temporary, guard)
+                guard()
+                context.contentResolver.openOutputStream(target, "wt")?.use { output ->
+                    temporary.inputStream().use { input -> input.copyTo(output) }
+                } ?: error("无法写入下载文件")
+                Unit
+            } finally { temporary.delete() }
         }
     }
 
-    private fun uploadWyFile(
-        uriString: String,
-        fileName: String,
-        ext: String,
-        sizeBytes: Long,
-        session: MusicSessionSnapshot,
-        onProgress: (Int) -> Unit,
-        onCancelHook: ((() -> Unit) -> Unit)?,
-    ) {
-        if (sizeBytes <= 0L) error("无法读取文件大小")
-
-        val activeBody = AtomicReference<StreamingUriRequestBody?>()
-        val activeCall = AtomicReference<Call?>()
-        val cancelled = AtomicBoolean(false)
-        onCancelHook?.invoke {
-            cancelled.set(true)
-            activeBody.get()?.cancel()
-            activeCall.get()?.cancel()
+    private fun directCloud(source: String, path: String, params: Map<String, String>, session: MusicSessionSnapshot): JSONObject {
+        val platform = if (source == "kg") PersonalCloudPlatform.KG else PersonalCloudPlatform.WY
+        requireValidSession(platform, session)
+        val result = try { native.cloud(source, path, params, session.cookie) } catch (e: NativeSourceException) {
+            if (e.status in setOf(20017, 20018, 20010, 20001, 30002, 301, 401)) throw PersonalCloudAuthExpiredException("云盘登录状态已失效，请重新登录")
+            throw e
         }
+        requireValidSession(platform, session)
+        return result
+    }
 
-        val mime = when (ext.lowercase(Locale.ROOT)) {
-            "flac" -> "audio/flac"
-            "wav" -> "audio/wav"
-            "m4a" -> "audio/mp4"
-            "ogg" -> "audio/ogg"
-            else -> "audio/mpeg"
-        }.toMediaTypeOrNull()
-
-        val result = wyHttp.postBodyBlocking(
-            target = configManager.wyApiTarget("cloud"),
-            params = ThirdPartyCookiePolicy.withTimestamp(),
-            bodyFactory = { emitProgress ->
-                val partBody = StreamingUriRequestBody(
-                    context = context,
-                    uriString = uriString,
-                    size = sizeBytes,
-                    mediaType = mime,
-                    isCanceled = { cancelled.get() || activeCall.get()?.isCanceled() == true },
-                    onProgress = { pct -> if (emitProgress) onProgress(pct) },
-                ).also { if (emitProgress) activeBody.set(it) }
-
-                MultipartBody.Builder(WY_MULTIPART_BOUNDARY)
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart("songFile", fileName, partBody)
-                    .build()
-            },
-            session = session,
-            extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
-            onCallCreated = { call ->
-                activeCall.set(call)
-                if (cancelled.get()) call.cancel()
-            },
-        )
-        if (cancelled.get()) throw CancellationException("上传已取消")
-        check(result.isSuccessful) { "网易云盘上传失败 (${result.code})" }
-        val root = JSONObject(result.body)
-        val code = root.optInt("code", -1)
-        if (code != 200) {
-            error(root.optString("msg").ifBlank { "网易云盘上传失败 (code=$code)" })
-        }
+    private fun openAudio(value: String): InputStream {
+        val uri = Uri.parse(value)
+        return if (value.startsWith("/")) FileInputStream(File(value))
+        else if (uri.scheme.equals("file", true)) FileInputStream(File(requireNotNull(uri.path)))
+        else context.contentResolver.openInputStream(uri) ?: throw IOException("无法打开音频文件")
     }
 
     private fun extractFirstHttpUrl(raw: Any?): String? {
@@ -699,87 +534,7 @@ class PersonalCloudRepository @Inject constructor(
         }
     }
 
-    private class StreamingUriRequestBody(
-        private val context: Context,
-        private val uriString: String,
-        private val size: Long,
-        private val mediaType: MediaType?,
-        private val isCanceled: () -> Boolean,
-        private val onProgress: (Int) -> Unit,
-    ) : RequestBody() {
-        private val cancelFlag = AtomicBoolean(false)
-        private val activeStream = AtomicReference<InputStream?>()
-
-        override fun contentType(): MediaType? = mediaType
-        override fun contentLength(): Long = size
-
-        override fun writeTo(sink: BufferedSink) {
-            ensureActive()
-            onProgress(0)
-            val stream = openStream()
-            if (!activeStream.compareAndSet(null, stream)) {
-                stream.close()
-                throw IOException("文件正在上传")
-            }
-            try {
-                val buffer = ByteArray(32 * 1024)
-                var written = 0L
-                var lastProgress = 0
-                while (written < size) {
-                    ensureActive()
-                    val toRead = minOf(buffer.size.toLong(), size - written).toInt()
-                    val read = stream.read(buffer, 0, toRead)
-                    if (read < 0) break
-                    if (read == 0) continue
-                    ensureActive()
-                    sink.write(buffer, 0, read)
-                    written += read
-                    val pct = ((written.toDouble() / size.toDouble()) * 100.0).toInt().coerceIn(0, 100)
-                    if (pct != lastProgress) {
-                        lastProgress = pct
-                        onProgress(pct)
-                    }
-                }
-                ensureActive()
-                if (written != size) {
-                    throw IOException("文件大小已变化，请重试")
-                }
-                if (lastProgress < 100) onProgress(100)
-            } finally {
-                activeStream.compareAndSet(stream, null)
-                stream.close()
-            }
-        }
-
-        private fun openStream(): InputStream {
-            val trimmed = uriString.trim()
-            if (trimmed.startsWith("/")) {
-                return FileInputStream(File(trimmed))
-            }
-            val uri = Uri.parse(trimmed)
-            if ("file".equals(uri.scheme, ignoreCase = true)) {
-                val path = uri.path ?: throw IOException("无效文件路径")
-                return FileInputStream(File(path))
-            }
-            return context.contentResolver.openInputStream(uri)
-                ?: throw IOException("无法打开所选音频文件")
-        }
-
-        fun cancel() {
-            cancelFlag.set(true)
-            runCatching { activeStream.getAndSet(null)?.close() }
-        }
-
-        private fun ensureActive() {
-            if (cancelFlag.get() || isCanceled()) {
-                throw IOException("上传已取消")
-            }
-        }
-    }
-
     companion object {
         const val DEFAULT_PAGE_SIZE = 30
-        private const val KG_MAX_UPLOAD_BYTES = 100L * 1024L * 1024L
-        private const val WY_MULTIPART_BOUNDARY = "----PmPersonalCloudUploadBoundary7e9c2a4b"
     }
 }

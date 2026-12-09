@@ -14,6 +14,8 @@ import cn.partialy.pm.model.DownloadQualityResolution
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.personalcloud.isPersonalCloud
+import cn.partialy.pm.network.personalcloud.personalCloudPlatform
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.repository.KgRepository
@@ -46,6 +48,18 @@ abstract class BaseDownloadActivity : BaseActivity() {
     @Inject lateinit var cloudMusicRepository: CloudMusicRepository
     @Inject lateinit var downloadQueueCoordinator: DownloadQueueCoordinator
     @Inject lateinit var downloadConfigManager: ConfigManager
+    @Inject lateinit var personalCloudRepository: cn.partialy.pm.network.personalcloud.PersonalCloudRepository
+    private data class CloudSave(val song: SongInfo, val session: cn.partialy.pm.network.cookie.MusicSessionSnapshot)
+    private var pendingCloudSave: CloudSave? = null
+    private val cloudSaveLauncher = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val task = pendingCloudSave
+        pendingCloudSave = null
+        if (uri != null && task != null) lifecycleScope.launch {
+            val result = personalCloudRepository.downloadTo(task.song, task.session, uri)
+            if (result.isSuccess) PmMessage.success(this@BaseDownloadActivity, "云盘文件下载完成")
+            else PmMessage.error(this@BaseDownloadActivity, "云盘文件下载失败，请检查登录或网络状态")
+        }
+    }
     private var downloadFlowActive = false
     private var groupedDownloadJob: Job? = null
 
@@ -61,6 +75,10 @@ abstract class BaseDownloadActivity : BaseActivity() {
         onHandled: (Set<String>) -> Unit = {},
         onFinished: () -> Unit = {},
     ) {
+        if (songs.any { it.isPersonalCloud }) {
+            PmMessage.warning(this, "个人云盘请逐首保存")
+            onFinished(); return
+        }
         if (downloadFlowActive) { onFinished(); return }
         downloadFlowActive = true
         groupedDownloadJob = lifecycleScope.launch {
@@ -190,6 +208,35 @@ abstract class BaseDownloadActivity : BaseActivity() {
         onResult: (DownloadEnqueueSummary) -> Unit = {},
         onFinished: () -> Unit = {},
     ) {
+        if (songs.any { it.isPersonalCloud }) {
+            if (songs.size != 1 || !songs.first().isPersonalCloud) {
+                PmMessage.warning(this, "个人云盘请逐首保存")
+                onFinished(); return
+            }
+            val song = songs.first()
+            val platform = song.personalCloudPlatform
+            if (platform == null || !MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD) || !personalCloudRepository.isLoggedIn(platform)) {
+                PmMessage.warning(this, "请先登录对应音乐账号")
+                onFinished(); return
+            }
+            if (pendingCloudSave != null) { onFinished(); return }
+            val session = personalCloudRepository.sessionSnapshot(platform)
+            pendingCloudSave = CloudSave(song, session)
+            lifecycleScope.launch {
+                val link = personalCloudRepository.resolvePlayUrl(song).getOrNull()
+                if (link == null || personalCloudRepository.sessionSnapshot(platform) != session) {
+                    pendingCloudSave = null
+                    PmMessage.error(this@BaseDownloadActivity, "云盘取链失败")
+                } else {
+                    val ext = link.ext?.takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "mp3"
+                    val name = (song.artist + " - " + song.name).replace(Regex("[\\\\/:*?\"<>|]"), "_").take(160)
+                    pendingCloudSave = CloudSave(song, session)
+                    cloudSaveLauncher.launch(name + "." + ext)
+                }
+                onFinished()
+            }
+            return
+        }
         if (downloadFlowActive) { onFinished(); return }
         downloadFlowActive = true
         lifecycleScope.launch {
