@@ -4,6 +4,7 @@ import { app } from "electron";
 import { getAppDatabase } from "../database";
 import {
   getDesktopDeviceClientId,
+  getAccountSession,
   submitDesktopFaultReport,
   submitPlaybackSourceTraces,
   type PlaybackSourceTraceUploadRequest,
@@ -35,6 +36,7 @@ export function getDesktopFaultReportStats(): DesktopFaultReportStats {
 }
 
 export async function submitPendingDesktopFaultReport(): Promise<DesktopFaultReportSubmitResult> {
+  if(!getAccountSession().loggedIn)throw new Error("请登录后上报故障日志");
   const database = getAppDatabase();
   const records = database.listPendingNetworkErrors(MAX_BATCH_SIZE);
   const traces = (() => {

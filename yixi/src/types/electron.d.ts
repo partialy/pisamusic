@@ -1180,8 +1180,11 @@ type ElectronIpcApi = {
   getClientLogStats: () => Promise<import("./clientLogs").ClientLogStats>;
   listClientLogs: (query?:import("./clientLogs").ClientLogQuery) => Promise<import("./clientLogs").ClientLogPage>;
   uploadClientLogs: () => Promise<import("./clientLogs").ClientLogUploadResult>;
-  clearClientLogs: () => Promise<import("./clientLogs").ClientLogStats>;
-  exportClientLogs: () => Promise<boolean>;
+  clearClientLogs: (category?:import("./clientLogs").ClientLogCategory) => Promise<import("./clientLogs").ClientLogStats>;
+  getClientLogDetail:(id:string)=>Promise<import("./clientLogs").ClientLogRow|null>;
+  getClientLogTrace:(id:string)=>Promise<import("./clientLogs").ClientLogPage>;
+  uploadClientLogTrace:(id:string)=>Promise<import("./clientLogs").ClientLogUploadResult>;
+  exportClientLogs: (format?:"json"|"zip",query?:import("./clientLogs").ClientLogQuery) => Promise<boolean>;
   submitPendingFaultReport: () => Promise<DesktopFaultReportSubmitResult>;
 
   getCloudMusicSummary: () => Promise<import("./cloudMusic").CloudMusicSummary>;

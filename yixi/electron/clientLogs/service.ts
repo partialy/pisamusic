@@ -1,9 +1,10 @@
 import { app, powerMonitor, net } from "electron";
 import { createHash, randomUUID } from "node:crypto";
-import { getDatabasePath } from "../core/appPaths";
+import { getDatabasePath, getAppDataPath } from "../core/appPaths";
+import { CrashSpool } from "./crashSpool";
 import { getAccountSession, getCachedBootstrapSync, getDesktopDeviceClientId, getStartupServiceState, refreshBootstrap, requestSystem, unwrapResponse } from "../system/systemClient";
 import { currentAuthAttempt } from "../account/accountIdentity";
-import { CLIENT_LOG_CATEGORIES, type ClientLogEvent,type ClientLogQuery,type ClientLogStats,type ClientLogUploadResult } from "../../src/types/clientLogs";
+import { CLIENT_LOG_CATEGORIES, type ClientLogCategory,type ClientLogEvent,type ClientLogQuery,type ClientLogStats,type ClientLogUploadResult } from "../../src/types/clientLogs";
 import { ClientLogRepository } from "./repository";
 import { normalizeDiagnosticPolicy,canCapture } from "./policy";
 import { setDiagnosticSink,recordDiagnostic } from "./capture";
@@ -20,6 +21,7 @@ function policy(force=false){
  return policyCache.value;
 }
 function accountScope(){const s=getAccountSession();return s.loggedIn&&s.user?.id?"account:"+createHash("sha256").update(String(s.user.id)).digest("hex"):"guest";}
+export function recordCrashSpool(kind:"main_error"|"renderer_error"){try{let scope="guest";try{scope=accountScope();}catch{}return new CrashSpool(getAppDataPath("crash-spool")).write(kind,scope);}catch{return false;}}
 function requireRepo(){if(!repo)throw new Error("诊断日志库暂不可用");return repo;}
 function flush(){
  if(drainTimer){clearTimeout(drainTimer);drainTimer=undefined;}
@@ -32,6 +34,7 @@ export function startClientLogs(){
  if(!stopped)return;stopped=false;
  try{
   repo=new ClientLogRepository(getDatabasePath("client-diagnostics.db"));
+  try{new CrashSpool(getAppDataPath("crash-spool")).importPending((scope,events)=>repo!.insert(scope,events));}catch{}
   repo.prune(policy());
   setDiagnosticSink({scope:accountScope,write(scope,event){if(stopped||!canCapture(policy(),event.category,event.level))return;if(pending.length>=1000)pending.shift();pending.push({scope,event});if(!drainTimer)drainTimer=setTimeout(flush,100);const p=policy();if(event.level==="ERROR"&&p.autoUploadEnabled&&p.upload.mode!=="periodic"&&p.modules[event.category].trigger==="error_and_periodic"&&!errorTimer){errorTimer=setTimeout(()=>{errorTimer=undefined;void tick(true).catch(()=>{});},30000);}}});
   recordDiagnostic("main_start","ok");
@@ -47,9 +50,14 @@ export function getClientLogStats():ClientLogStats{
 }
 export function listClientLogs(query:ClientLogQuery={}){
  flush();const category=CLIENT_LOG_CATEGORIES.includes(query.category!)?query.category:undefined;const bounded=(n:unknown,def:number,lo:number,hi:number)=>typeof n==="number"&&Number.isFinite(n)?Math.max(lo,Math.min(hi,Math.floor(n))):def;
- return requireRepo().list(accountScope(),category,bounded(query.offset,0,0,100000),bounded(query.limit,50,1,100));
+ const traceId=typeof query.traceId==="string"?query.traceId.trim().slice(0,128):undefined,keyword=typeof query.keyword==="string"?query.keyword.trim().slice(0,128):undefined;
+ return requireRepo().list(accountScope(),category,bounded(query.offset,0,0,100000),bounded(query.limit,50,1,100),{level:query.level,traceId,keyword});
 }
-export function clearClientLogs(){flush();requireRepo().clear(accountScope());return getClientLogStats();}
+export function collectClientLogExport(query:ClientLogQuery={}){const s=scopeSnapshot();const rows=[];for(let offset=0;offset<10000;offset+=100){const page=listClientLogs({...query,offset,limit:100});rows.push(...page.list);if(!page.hasMore)break;}return {rows,isCurrent:()=>sameScope(s)};}
+export function getClientLogDetail(eventId:string){flush();if(typeof eventId!=="string"||eventId.length>128)throw new Error("无效事件标识");return requireRepo().detail(accountScope(),eventId);}
+export function clearClientLogs(category?:ClientLogCategory){flush();if(category!==undefined&&!CLIENT_LOG_CATEGORIES.includes(category))throw new Error("无效日志分类");requireRepo().clear(accountScope(),category);return getClientLogStats();}
+export function getClientLogTrace(traceId:string){flush();if(typeof traceId!=="string"||!traceId.trim()||traceId.length>128)throw new Error("无效链路标识");return requireRepo().list(accountScope(),undefined,0,3000,{traceId});}
+export function uploadClientLogTrace(traceId:string){if(typeof traceId!=="string"||!traceId.trim()||traceId.length>128)throw new Error("无效链路标识");return uploadClientLogs("manual",false,false,traceId);}
 function autoConditions(p:ReturnType<typeof policy>){
  if(getStartupServiceState().localMode||!getStartupServiceState().deviceId||!net.isOnline())return false;
  // Electron 不提供可信 Wi-Fi/剩余电量检测，未知网络或电池状态时保守阻止受限自动上报。
@@ -67,11 +75,11 @@ async function tick(errorTriggered=false){
  if(!p.autoUploadEnabled||!autoConditions(p)||Date.now()-lastAuto<p.upload.intervalMinutes*60000)return;
  lastAuto=Date.now();await uploadClientLogs("auto",false,errorTriggered);
 }
-export function uploadClientLogs(mode:"manual"|"auto"="manual",feedback=false,errorTriggered=false):Promise<ClientLogUploadResult>{
+export function uploadClientLogs(mode:"manual"|"auto"="manual",feedback=false,errorTriggered=false,traceId?:string):Promise<ClientLogUploadResult>{
  if(inFlight){if(mode==="auto")return inFlight;return Promise.reject(new Error("日志正在上报，请稍后重试"));}
- const job=doUpload(mode,feedback,errorTriggered).finally(()=>{if(inFlight===job)inFlight=undefined;});inFlight=job;return job;
+ const job=doUpload(mode,feedback,errorTriggered,traceId).finally(()=>{if(inFlight===job)inFlight=undefined;});inFlight=job;return job;
 }
-async function doUpload(mode:"manual"|"auto",feedback:boolean,errorTriggered:boolean):Promise<ClientLogUploadResult>{
+async function doUpload(mode:"manual"|"auto",feedback:boolean,errorTriggered:boolean,traceId?:string):Promise<ClientLogUploadResult>{
  const s=scopeSnapshot(),empty={batchId:null,acceptedCount:0,duplicateCount:0,rejectedCount:0,remainingCount:0};
  if(!s.account.loggedIn||!s.account.token)throw new Error("请登录后上报诊断日志");
  if(getStartupServiceState().localMode||!net.isOnline())throw new Error("当前离线，无法上报");
@@ -82,8 +90,8 @@ async function doUpload(mode:"manual"|"auto",feedback:boolean,errorTriggered:boo
  if(mode==="auto"&&!autoConditions(p))return empty;
  const day=new Date().toISOString().slice(0,10),usage=r.usage(s.scope,day)||{events:0,bytes:0};
  const maxEvents=Math.min(p.upload.batchMaxEvents,p.upload.dailyMaxEvents-usage.events),maxBytes=Math.min(p.upload.batchMaxBytes,p.upload.dailyMaxBytes-usage.bytes);
- const eligible=r.eligible(s.scope,p,mode).filter(event=>!errorTriggered||(p.modules[event.category].trigger==="error_and_periodic"&&event.level==="ERROR"));
- if(!eligible.length)return {...empty,remainingCount:r.stats(s.scope).pending};
+ const eligible=r.eligible(s.scope,p,mode,Date.now(),false,traceId).filter(event=>!errorTriggered||(p.modules[event.category].trigger==="error_and_periodic"&&event.level==="ERROR"));
+ if(!eligible.length)return {...empty,remainingCount:r.stats(s.scope,traceId).pending};
  if(maxEvents<1||maxBytes<1024)throw new Error("已达到当日日志上报限额");
  const base={batchId:randomUUID(),platform:"desktop" as const,deviceId:getDesktopDeviceClientId(),appVersion:app.getVersion(),triggerMode:mode,policyRevision:p.revision,events:[] as ClientLogEvent[]};
  const batch=chooseLogBatch(base,eligible,Math.min(maxEvents,feedback?30:100),maxBytes);
@@ -94,5 +102,5 @@ async function doUpload(mode:"manual"|"auto",feedback:boolean,errorTriggered:boo
  const data=unwrapResponse(await requestSystem<{batchId:string;acceptedIds:string[];duplicateIds:string[];rejectedIds:string[]}>("/api/client-logs/batches",{method:"POST",token:s.account.token,headers:{"x-pm-device-id":base.deviceId},body:batch,recordFailure:false,signal:AbortSignal.timeout(30000)}));
  if(!sameScope(s))throw new Error("账号状态已变化");
  const ids=acknowledgedIds(batch.events,data);r.markUploaded(s.scope,[...ids.accepted,...ids.duplicate]);r.markRejected(s.scope,ids.rejected,p.revision);
- return {batchId:data.batchId||batch.batchId,acceptedCount:ids.accepted.length,duplicateCount:ids.duplicate.length,rejectedCount:ids.rejected.length,remainingCount:r.stats(s.scope).pending};
+ return {batchId:data.batchId||batch.batchId,acceptedCount:ids.accepted.length,duplicateCount:ids.duplicate.length,rejectedCount:ids.rejected.length,remainingCount:r.stats(s.scope,traceId).pending};
 }

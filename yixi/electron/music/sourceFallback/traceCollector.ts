@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { currentDiagnosticTraceId } from "../../clientLogs/capture";
 import type { PlaybackSourceTraceRecord } from "../../database/playbackSourceTraceRepository";
 import {
   buildRuleOrder,
@@ -96,7 +97,7 @@ function round4(value: number): number {
 }
 
 export class PlaybackSourceTraceCollector {
-  private readonly traceId = randomUUID();
+  private readonly traceId = currentDiagnosticTraceId() ?? randomUUID();
   private readonly plannedOrder: FallbackSource[];
   private enteredFallback = false;
   private skipReason: string | null = null;

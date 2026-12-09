@@ -40,7 +40,7 @@ import type {
 import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
 import { NoAvailableSourceError } from "../music/sourceFallback/types";
 import { prepareMediaPlaybackUrl } from "../mediaCache";
-import { beginDiagnostic,withDiagnostic } from "../clientLogs/capture";
+import { beginDiagnostic,withDiagnostic,withDiagnosticTrace } from "../clientLogs/capture";
 
 let registered = false;
 
@@ -87,7 +87,7 @@ export function setupMusicApiIpc() {
     getDynamicCover(params)
   );
   ipcMain.handle("music:resolve-url", (_event, params: MusicUrlParams) => resolveMusicUrl(params));
-  ipcMain.handle("music:resolve-playable-url", async (_event, track: PlayableTrackPayload) => {
+  ipcMain.handle("music:resolve-playable-url", (_event, track: PlayableTrackPayload) => withDiagnosticTrace(async () => {
     const finish=beginDiagnostic("playback_resolve",{source:track.source});
     const match=beginDiagnostic("source_match",{source:track.source});
     try { const result=await prepareMediaPlaybackUrl(track);finish(result.url?"ok":"unavailable");if("isSwitched" in result&&result.isSwitched)match("ok",{switched:true});return result; }
@@ -103,6 +103,6 @@ export function setupMusicApiIpc() {
       }
       throw error;
     }
-  });
+  }));
   ipcMain.handle("music:fetch-lyrics", (_event, params: MusicLyricParams) => fetchLyrics(params));
 }

@@ -59,12 +59,14 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { NButton, NIcon, NPopconfirm } from "naive-ui";
 import { CloudUpload, LockKeyhole } from "lucide-vue-next";
 
 defineOptions({ name: "FaultReportSection" });
 
+const loggedIn=ref(false);
+let accountCleanup:(()=>void)|undefined;
 const loading = ref(false);
 const submitting = ref(false);
 const loadError = ref("");
@@ -80,7 +82,7 @@ const statItems = computed(() => [
 
 const canSubmit = computed(
   () =>
-    !loading.value &&
+    loggedIn.value && !loading.value &&
     !submitting.value &&
     ((stats.value?.pendingCount ?? 0) + (stats.value?.pendingTraceCount ?? 0)) > 0,
 );
@@ -96,13 +98,14 @@ const submitText = computed(() => {
   return "暂无待上报信息";
 });
 
-onMounted(loadStats);
+onMounted(()=>{void loadStats();accountCleanup=window.electronAPI.onAccountIdentityChanged?.(()=>{loggedIn.value=false;void loadStats();});});
+onUnmounted(()=>accountCleanup?.());
 
 async function loadStats() {
   loading.value = true;
   loadError.value = "";
   try {
-    stats.value = await window.electronAPI.getFaultReportStats();
+    const [report,diagnostic]=await Promise.all([window.electronAPI.getFaultReportStats(),window.electronAPI.getClientLogStats()]);stats.value=report;loggedIn.value=diagnostic.loggedIn;
   } catch (error) {
     loadError.value = getUserErrorMessage(error);
   } finally {

@@ -12,7 +12,7 @@ import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
 import { setupLogIpc } from "./ipc/logIpc";
 import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
-import { startClientLogs,stopClientLogs } from "./clientLogs/service";
+import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
 import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
@@ -643,8 +643,12 @@ if (!hasSingleInstanceLock) {
   });
 }
 
+app.on("render-process-gone", (_event, _contents, details) => {
+  if (details.reason !== "clean-exit" && details.reason !== "killed") recordCrashSpool("renderer_error");
+});
+
 process.on("uncaughtException", (error) => {
-  recordDiagnostic("main_error","failed");
+  recordCrashSpool("main_error");
   logger.error("main uncaught exception", {
     message: error.message,
     stack: error.stack,
