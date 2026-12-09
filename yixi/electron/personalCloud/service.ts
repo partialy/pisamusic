@@ -9,7 +9,7 @@ import { getUserCookie, hasValidKgCredentials, hasValidWyMusicU } from "../cooki
 import { getCachedBootstrapSync,getStartupServiceState } from "../system/systemClient";
 import { captureAccountLibrary,isCurrentLibrary } from "../account/accountLibraryContext";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
-import type { PersonalCloudSource,PersonalCloudPage,PersonalCloudUploadResult } from "../../src/types/personalCloud";
+import type { PersonalCloudSource,PersonalCloudPage,PersonalCloudDeleteResult,PersonalCloudUploadQueue,PersonalCloudUploadAction,PersonalCloudUploadItem } from "../../src/types/personalCloud";
 import { parsePersonalCloudPage,firstHttpUrl,type CloudDescriptor } from "./adapter";
 const descriptors=new Map<string,{scope:string;source:PersonalCloudSource;row:CloudDescriptor}>();
 const ids=new Map<string,string>();
@@ -71,20 +71,38 @@ function selectedCloudRow(source:PersonalCloudSource,id:string){
  if(!d||d.source!==source||d.scope!==ctx.scope)throw new Error("云盘曲目已过期，请刷新列表");
  return {ctx,d};
 }
-export async function deletePersonalCloud(source:PersonalCloudSource,id:string):Promise<boolean>{
- const {ctx,d}=selectedCloudRow(source,id);
- const confirm=await dialog.showMessageBox({type:"warning",title:"删除云盘歌曲",message:"确认删除 "+d.row.song.name+"？",buttons:["取消","删除"],defaultId:0,cancelId:0});
- if(confirm.response!==1)return false;
- check(ctx);
- if(source==="kg"){
-  const kv=d.row.params.kv_id;
-  if(!kv||!/^\d+$/.test(kv))throw new Error("缺少云盘文件ID");
+async function deleteCloudRow(ctx:Context,id:string,d:{scope:string;source:PersonalCloudSource;row:CloudDescriptor}){
+ check(ctx);if(d.scope!==ctx.scope||d.source!==ctx.source||descriptors.get(id)!==d)throw new Error("云盘曲目已变化，请刷新");
+ if(ctx.source==="kg"){
+  const kv=d.row.params.kv_id;if(!kv||!/^\d+$/.test(kv))throw new Error("缺少云盘文件ID");
   await request(ctx,"/user/cloud/del",{fileid:kv,album_audio_id:d.row.params.album_audio_id||"0"});
  }else{
   const result=await request(ctx,"/user/cloud/del",{id:d.row.params.id});
   if(result.failIds?.some((v:unknown)=>String(v)===d.row.params.id))throw new Error("删除失败");
  }
- check(ctx);descriptors.delete(id);ids.delete(ctx.scope+":"+d.row.key);return true;
+ check(ctx);descriptors.delete(id);ids.delete(ctx.scope+":"+d.row.key);
+}
+let deleting=false;
+export async function deletePersonalCloudMany(source:PersonalCloudSource,trackIds:string[]):Promise<PersonalCloudDeleteResult>{
+ if(deleting)throw new Error("已有删除操作");
+ if(!Array.isArray(trackIds)||!trackIds.length||trackIds.length>100||trackIds.some(id=>typeof id!=="string"))throw new Error("请选择本页云盘歌曲");
+ const ctx=context(source),unique=[...new Set(trackIds)];
+ const targets=unique.map(id=>{const d=descriptors.get(id);if(!d||d.source!==source||d.scope!==ctx.scope)throw new Error("云盘曲目已过期，请刷新");return {id,d};});
+ deleting=true;
+ try{
+  const confirm=await dialog.showMessageBox({type:"warning",title:"删除云盘歌曲",message:targets.length===1?"确认删除 "+targets[0].d.row.song.name+"？":"确认删除 "+targets.length+" 首个人云盘歌曲？",detail:"此操作会删除对应平台的个人云盘文件，不会删除本机文件。",buttons:["取消","删除"],defaultId:0,cancelId:0});
+  if(confirm.response!==1)return {cancelled:true,deleted:0,failed:0,notExecuted:targets.length};
+  check(ctx);let deleted=0,failed=0;
+  for(const {id,d} of targets){
+   try{check(ctx);}catch{break;}
+   try{await deleteCloudRow(ctx,id,d);deleted++;}
+   catch{failed++;try{check(ctx);}catch{break;}}
+  }
+  return {cancelled:false,deleted,failed,notExecuted:targets.length-deleted-failed};
+ }finally{deleting=false;}
+}
+export async function deletePersonalCloud(source:PersonalCloudSource,id:string):Promise<boolean>{
+ const result=await deletePersonalCloudMany(source,[id]);if(result.failed)throw new Error("云盘删除失败");return result.deleted===1;
 }
 export async function downloadPersonalCloud(source:PersonalCloudSource,id:string):Promise<boolean>{
  const {ctx,d}=selectedCloudRow(source,id);
@@ -113,31 +131,82 @@ export async function downloadPersonalCloud(source:PersonalCloudSource,id:string
  }catch{throw new Error("云盘文件下载失败，请检查网络、账号或保存位置");}
  finally{if(created)await unlink(temporary).catch(()=>{});}
 }
-let uploading=false;
-export async function uploadPersonalCloud(source:PersonalCloudSource):Promise<PersonalCloudUploadResult>{
- if(!personalCloudUploadEnabled())throw new Error("云盘上传暂未开放");
- if(uploading)throw new Error("已有上传任务");
- uploading=true;
+type UploadEntry=PersonalCloudUploadItem&{file:string;mtimeMs:number};
+type UploadJob={id:string;ctx:Context;state:PersonalCloudUploadQueue["state"];items:UploadEntry[];active:Promise<void>|null};
+const uploadJobs=new Map<PersonalCloudSource,UploadJob>();
+let selecting=false,activeUpload:UploadJob|null=null;
+function uploadSnapshot(job:UploadJob):PersonalCloudUploadQueue{
+ return {id:job.id,source:job.ctx.source,state:job.state,draining:Boolean(job.active&&job.state!=="running"),items:job.items.map(({id,name,size,state,message})=>({id,name,size,state,message}))};
+}
+function assertUploadEnabled(){if(!personalCloudUploadEnabled())throw new Error("云盘上传暂未开放");}
+function readUploadJob(source:PersonalCloudSource){
+ const ctx=context(source),job=uploadJobs.get(source);return job?.ctx.scope===ctx.scope?job:null;
+}
+export function getPersonalCloudUploadQueue(source:PersonalCloudSource):PersonalCloudUploadQueue|null{
+ if(!personalCloudUploadEnabled())return null;
+ try{const job=readUploadJob(source);return job?uploadSnapshot(job):null;}catch{return null;}
+}
+function startUploadWorker(job:UploadJob){
+ if(activeUpload)throw new Error("已有上传任务");
+ job.state="running";activeUpload=job;
+ const work=Promise.resolve().then(async()=>{
+  for(const item of job.items){
+   if(job.state!=="running")break;
+   try{check(job.ctx);}catch{job.state="cancelled";break;}
+   if(item.state!=="pending")continue;
+   item.state="uploading";item.message=undefined;
+   try{
+    const info=await stat(item.file);check(job.ctx);
+    if(!info.isFile()||info.size<=0||info.size>100*1024*1024||info.size!==item.size||info.mtimeMs!==item.mtimeMs)throw new Error("文件已变化或大小无效");
+    prepareNativeDevice();
+    const meta=await parseFile(item.file,{duration:true}).catch(()=>null);check(job.ctx);
+    await nativeCloudUpload(job.ctx.source,item.file,job.ctx.cookie,{title:meta?.common.title||item.name,artist:meta?.common.artist||"未知歌手",album:meta?.common.album||"未知专辑",durationSec:Math.floor(meta?.format.duration||0),listVer:listVersions.get(job.ctx.scope)},()=>check(job.ctx));
+    check(job.ctx);item.state="uploaded";
+   }catch{
+    item.state="failed";item.message="上传失败，可能为文件变化、网络或登录状态异常";
+    try{check(job.ctx);}catch{job.state="cancelled";break;}
+   }
+  }
+  if(job.state==="running")job.state="completed";
+  if(job.state==="cancelled")for(const item of job.items)if(item.state==="pending")item.state="cancelled";
+ }).finally(()=>{job.active=null;if(activeUpload===job)activeUpload=null;});
+ job.active=work;
+}
+export async function uploadPersonalCloud(source:PersonalCloudSource):Promise<PersonalCloudUploadQueue|null>{
+ assertUploadEnabled();if(selecting||activeUpload)throw new Error("已有上传任务");
+ const ctx=context(source),previous=readUploadJob(source);
+ if(previous?.state==="paused")throw new Error("请先继续或取消已暂停的上传");
+ selecting=true;
  try{
- const ctx=context(source);
- const selected=await dialog.showOpenDialog({title:"选择要上传到个人云盘的音频文件",properties:["openFile","multiSelections"],filters:[{name:"音频",extensions:["mp3","flac","wav","m4a","ogg","aac"]}]});
- if(selected.canceled)return {cancelled:true,uploaded:0,failed:0};
- check(ctx);
- const confirm=await dialog.showMessageBox({type:'question',title:'确认上传',message:'将 '+selected.filePaths.length+' 个文件上传到 '+(source==='kg'?'酷狗':'网易云')+' 个人云盘？',buttons:['取消','上传'],defaultId:0,cancelId:0});
- if(confirm.response!==1)return {cancelled:true,uploaded:0,failed:0};
- let uploaded=0,failed=0;
- for(const file of selected.filePaths){
+  const selected=await dialog.showOpenDialog({title:"选择要上传到个人云盘的音频文件",properties:["openFile","multiSelections"],filters:[{name:"音频",extensions:["mp3","flac","wav","m4a","ogg","aac"]}]});
+  if(selected.canceled)return null;
   check(ctx);
-  try{
-   const info=await stat(file);if(!info.isFile()||info.size<=0||info.size>100*1024*1024)throw new Error("文件大小无效");
-   prepareNativeDevice();
-   const name=basename(file);
-   const meta=await parseFile(file,{duration:true}).catch(()=>null);
-   await nativeCloudUpload(source,file,ctx.cookie,{title:meta?.common.title||name,artist:meta?.common.artist||"未知歌手",album:meta?.common.album||"未知专辑",durationSec:Math.floor(meta?.format.duration||0),listVer:listVersions.get(ctx.scope)},()=>check(ctx));
-   check(ctx);
-   uploaded++;
-  }catch{check(ctx);failed++;}
- }
- return {cancelled:false,uploaded,failed};
- }finally{uploading=false;}
+  if(selected.filePaths.length>500)throw new Error("单次最多选择500个文件");
+  const items:UploadEntry[]=[];
+  for(const file of [...new Set(selected.filePaths)]){
+   try{const info=await stat(file);if(!info.isFile()||info.size<=0||info.size>100*1024*1024)continue;items.push({id:randomUUID(),file,name:basename(file),size:info.size,mtimeMs:info.mtimeMs,state:"pending"});}catch{}
+  }
+  if(!items.length)throw new Error("没有有效的音频文件");
+  const omitted=selected.filePaths.length-items.length;
+  const confirm=await dialog.showMessageBox({type:"question",title:"确认上传",message:"将 "+items.length+" 个文件上传到 "+(source==="kg"?"酷狗":"网易云")+" 个人云盘？",detail:omitted?"已跳过 "+omitted+" 个无效或超过100MiB的文件。":"文件仅上传到当前选定的个人云盘。",buttons:["取消","上传"],defaultId:0,cancelId:0});
+  if(confirm.response!==1)return null;check(ctx);
+  const job:UploadJob={id:randomUUID(),ctx,state:"running",items,active:null};
+  uploadJobs.set(source,job);startUploadWorker(job);return uploadSnapshot(job);
+ }finally{selecting=false;}
+}
+export function controlPersonalCloudUpload(source:PersonalCloudSource,id:string,action:PersonalCloudUploadAction):PersonalCloudUploadQueue{
+ assertUploadEnabled();const job=readUploadJob(source);if(!job||job.id!==id)throw new Error("上传任务已变化");
+ if(action==="pause"){if(job.state!=="running")throw new Error("上传未运行");job.state="paused";}
+ else if(action==="cancel"){
+  if(job.state!=="running"&&job.state!=="paused")throw new Error("任务已结束");
+  job.state="cancelled";for(const item of job.items)if(item.state==="pending")item.state="cancelled";
+ }else if(action==="resume"){
+  if(job.state!=="paused"||job.active||activeUpload||selecting)throw new Error("请等待当前上传结束");
+  startUploadWorker(job);
+ }else if(action==="retry"){
+  if(job.active||activeUpload||selecting||job.state==="running"||job.state==="paused"||!job.items.some(item=>item.state==="failed"))throw new Error("当前不可重试");
+  for(const item of job.items)if(item.state==="failed"){item.state="pending";item.message=undefined;}
+  startUploadWorker(job);
+ }else throw new Error("无效操作");
+ return uploadSnapshot(job);
 }

@@ -90,6 +90,7 @@
         ref="contextMenuRef"
         :removable="removable"
         :lyric-match-enabled="lyricMatchEnabled"
+        :private-cloud-actions="privateCloudActions"
         :is-lyric-matched="isLyricMatched"
         @match-lyric="emit('matchLyric', $event)"
         @unmatch-lyric="emit('unmatchLyric', $event)"
@@ -118,6 +119,7 @@ import DownloadSongDialog from "@/components/player/DownloadSongDialog.vue";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
 import { VirtList } from "vue-virt-list";
 import type { Song } from "@/types/song";
+import { isPersonalCloudSongId } from "@/types/personalCloud";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
@@ -146,6 +148,7 @@ const props = withDefaults(
     hasMore?: boolean;
     removable?: boolean;
     lyricMatchEnabled?: boolean;
+    privateCloudActions?: boolean;
     isLyricMatched?: (song: Song) => boolean;
     playMode?: "replace" | "append";
     selectable?: boolean;
@@ -172,6 +175,7 @@ const emit = defineEmits<{
   scrollToBottom: [e: Event];
   scrollToTop: [e: Event];
   removeSong: [song: Song];
+  personalCloudDownload: [song: Song];
   matchLyric: [song: Song];
   unmatchLyric: [song: Song];
   toggleSelect: [song: Song, event?: MouseEvent];
@@ -344,10 +348,12 @@ const handleNextPlay = (song: Song) => {
 };
 
 const handleDownloadSong = (song: Song) => {
+  if(isPersonalCloudSongId(song.id)){if(props.privateCloudActions)emit("personalCloudDownload",song);return;}
   songDownload.openDownloadDialog(song);
 };
 
 const handleAddToPlaylist = (song: Song) => {
+  if(isPersonalCloudSongId(song.id))return;
   addToPlaylistDialogRef.value?.open(song);
 };
 

@@ -18,6 +18,7 @@ import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { nextTick, ref } from "vue";
 import { useRouter } from "vue-router";
 import { NDropdown, type DropdownOption } from "naive-ui";
+import { isPersonalCloudSongId } from "@/types/personalCloud";
 import type { CommonPlaylist, Song } from "@/types/song";
 import {
   AddToPlaylist,
@@ -30,7 +31,7 @@ import {
   SingerIcon,
 } from "@/icons";
 import { Download, Info, Share2, SquarePen, Trash2, Search, Unlink } from "lucide-vue-next";
-import { useCollectStore, useRuntimeConfigStore, useUserStore } from "@/store";
+import { useCollectStore, useRuntimeConfigStore, useUserStore, useListenTogetherStore } from "@/store";
 import { getQualityOptionsForSong } from "@/utils/musicQuality";
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import { renderIcon } from "@/utils/common";
@@ -45,6 +46,7 @@ const y = ref(0);
 const show = ref(false);
 const options = ref<DropdownOption[]>([]);
 const collector = useCollectStore();
+const listenTogether = useListenTogetherStore();
 const userStore = useUserStore();
 const runtimeConfig = useRuntimeConfigStore();
 const playbackCommands = usePlaybackCommands();
@@ -53,6 +55,7 @@ const shareDialogRef = ref<InstanceType<typeof ShareDialog> | null>(null);
 const props = withDefaults(defineProps<{
   removable?: boolean;
   lyricMatchEnabled?: boolean;
+  privateCloudActions?: boolean;
   isLyricMatched?: (song: Song) => boolean;
   showDownload?: boolean;
   playlistEditable?: boolean;
@@ -91,6 +94,20 @@ const openContextMenu = (
 };
 
 const createSongOptions = (song: Song) => {
+  if (isPersonalCloudSongId(song.id)) {
+    const canPlay = !listenTogether.enabled && song.playable !== false && runtimeConfig.can(song.source, "play");
+    const privateOptions: DropdownOption[] = [
+      {label:song.name,key:"music",disabled:true,icon:renderIcon(MusicIcon,{}, {size:24})},
+      {label:song.singer,key:"singer",disabled:true,icon:renderIcon(SingerIcon,{}, {size:24})},
+      {type:"divider",key:"divider"},
+      {label:"播放",key:"play",disabled:!canPlay,icon:renderIcon(PlayStatic,{}, {size:24}),props:{onClick:()=>playbackCommands.playSingle(song)}},
+      {label:"下一首播放",key:"nextplay",disabled:!canPlay,icon:renderIcon(NextPlayIcon,{}, {size:24}),props:{onClick:()=>playbackCommands.playNext(song)}},
+      {label:"添加到播放队列",key:"add",disabled:!canPlay,icon:renderIcon(AddToPlaylist,{}, {size:24}),props:{onClick:()=>void playbackCommands.appendToPlaylist([song])}},
+    ];
+    if(props.privateCloudActions&&props.showDownload&&runtimeConfig.can(song.source,"download"))privateOptions.push({label:"下载云盘文件",key:"private-download",icon:renderIcon(Download,{}, {size:22}),props:{onClick:()=>emit("downloadSong",song)}});
+    if(props.privateCloudActions&&props.removable)privateOptions.push({label:"删除云盘文件",key:"private-remove",icon:renderIcon(Trash2,{}, {size:22}),props:{onClick:()=>emit("removeSong",song)}});
+    return privateOptions;
+  }
   const canPlay = song.playable !== false && (song.source === "local" || runtimeConfig.can(song.source, "play"));
   const canFavorite = song.source === "local" || runtimeConfig.can(song.source, "favorite");
   const canPlaylist = song.source === "local" || runtimeConfig.can(song.source, "playlist");
