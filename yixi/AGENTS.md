@@ -638,6 +638,18 @@
 - **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 持久化默认搜索源至 SQLite `basic-setting.defaultSearchOrigin`，清理未实现的 `album / lyric` 选项；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
 
 
+## 媒体缓存与诊断日志中心（2026-12-09）
+- 媒体缓存仅对可缓存在线源启用；复用主进程取链、音质权限和媒体请求头，私有/共享云盘及本地文件不落入此缓存。后台补齐可信总长的缺失区间，单飞、限额检查、身份/音质/切歌/退出取消；分片先写临时文件，长度校验后入库。提前 EOF 按已交付字节续拉，坏分片单独失效，保留预期总长。
+- 下载使用真实容器头及 music-metadata 双重校验选择后缀，OGG 元数据在同目录副本写入、回读后替换，失败保留原文件及既有侧车降级路径。
+- 诊断日志独立库按账号范围查询，异步操作共用 TraceId，旧网络错误 ID 只作关联；CrashSpool 原子应急落盘、下次启动幂等导入，仅固定事件字段。旧 fault-report 协议和调试 IPC 门禁保留，历史无账号归属记录仅以脱敏摘要迁入设备历史范围（不参与新协议自动/手动上报），同 TraceId 已有归属的换源阶段补入对应范围；访客禁止上报。
+- 日志中心支持分类/级别/TraceId/关键词、结构化详情和时间线、单链路按策略及预算上报、分类清理、脱敏 JSON/ZIP 导出（最多10000条）；占用体积为当前账号逻辑记录估算，不是 SQLite/WAL 实际文件大小。
+- 验证：test:media-cache、test:download-metadata、test:client-logs、test:theme、build:t。真实音源弱网、正式包上报及桌面交互仍需实机验收。
+
+- 媒体缓存强化：前台只分流最多 256 KiB 前缀，后台按 4 MiB 缺口分段拉取；账号/歌曲切换取消旧会话及源站读取，拒绝陈旧 descriptor；校验总长、区间及坏片，有限次续读，完整覆盖才 ready，容量不足时后台停止。
+- 诊断强化：播放取链、缓存及播放状态复用 TraceId；下载传输与资产后处理纳入原任务 Trace；换源阶段仅保留白名单信息。设备历史摘要一次性幂等迁移，旧故障上报仍走兼容入口并同步历史确认状态；历史原表不因清理诊断摘要而删除。单链路按日预算和批限额逐批上报，账号变化中止后续批次。容量显示区分当前范围估算和全设备 SQLite/WAL/SHM 文件体积。
+- 下载侧车优先以同目录完整副本、排他硬链接发布，文件系统不支持时排他复制；不覆盖既有用户文件。OGG 增加声道、采样率及请求标签回读验证，不支持的自定义字段仍采用侧车降级。
+- 验证包含模拟源站、真实临时 SQLite/分片文件的集成测试；未等同于正式 Electron 安装包、线上服务或真实弱网验收。
+
 ## 本地词图、个人/共享云盘和三方账号（2026-12-09）
 
 - `pisamusic.db` Schema v13 的 `local_lyric_match` 是独立本机手动记录，按可信本地歌曲 ID/规范路径识别，不进 `sync_outbox`，不改音频和侧车。播放读取优先级：手动匹配 > 原侧车 > 自动匹配；保存/解除触发当前同曲歌词重新读取，保留翻译/音译。匹配菜单只在本地列表启用。

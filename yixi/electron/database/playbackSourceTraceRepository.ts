@@ -226,6 +226,8 @@ export class PlaybackSourceTraceRepository {
     return Number(row?.cnt) || 0;
   }
 
+  listLegacyTraceSummaries(){return (this.db.prepare("SELECT * FROM playback_source_traces ORDER BY occurred_at ASC LIMIT 500").all() as TraceRow[]).map(mapTraceRow);}
+
   listPendingTraces(limit = 100): PlaybackSourceTraceRecord[] {
     const safeLimit = Math.min(500, Math.max(1, Math.floor(Number(limit) || 100)));
     const rows = this.db

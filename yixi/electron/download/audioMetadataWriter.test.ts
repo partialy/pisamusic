@@ -173,6 +173,15 @@ describe("audioMetadataWriter", () => {
     expect(reparsed.frames[0].data.subarray(reparsed.frames[0].data.length - jpeg.length).equals(jpeg)).toBe(true);
   });
 
+  it("rolls back OGG if unsupported custom metadata is requested", async()=>{
+    const dir=await makeTempDir(),file=path.join(dir,"original.ogg");
+    // 100ms synthetic silent Opus, generated with FFmpeg, no copyrighted audio.
+    const original=Buffer.from("T2dnUwACAAAAAAAAAAADxWfkAAAAACn6n5ABE09wdXNIZWFkAQE4AYC7AAAAAABPZ2dTAAAAAAAAAAAAAAPFZ+QBAAAAIY+uzAE+T3B1c1RhZ3MNAAAATGF2ZjYyLjE1LjEwMAEAAAAdAAAAZW5jb2Rlcj1MYXZjNjIuMzAuMTAwIGxpYm9wdXNPZ2dTAAT4EwAAAAAAAAPFZ+QCAAAAct3etAYHBgYGBgYIC+S5oLyECAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7GCAfGsw7G","base64");
+    await writeFile(file,original);expect((await parseFile(file,{duration:true})).format.duration).toBeGreaterThan(0);
+    const result=await writeAudioMetadata(file,{title:"sample",artist:"test",album:"",source:"kg",songId:"test",qualityKey:"kg:standard",lyrics:"[00:00]sample",cover:null},{embedTags:true,embedCover:false,embedLyrics:true});
+    expect(result.ok).toBe(false);expect(await readFile(file)).toEqual(original);expect((await parseFile(file,{duration:true})).format.duration).toBeGreaterThan(0);
+  });
+
   it("handles bare FLAC without VORBIS_COMMENT block and writes JPEG cover, sanitized lyrics and pm-info", async () => {
     const dir = await makeTempDir();
     const flacPath = path.join(dir, "bare.flac");

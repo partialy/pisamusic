@@ -6,6 +6,8 @@ export type CacheableRemoteRange = { start: number; end: number; total: number }
 export function cacheableRemoteRange(response: Pick<Response,"status"|"headers">, requested: ByteRange | null): CacheableRemoteRange | null {
   const rawLength = response.headers.get("content-length"), length = rawLength == null ? null : Number(rawLength);
   if (length !== null && (!Number.isSafeInteger(length) || length <= 0)) return null;
+  const mime=(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase();
+  if(/^(text|image|video|font|multipart)\//.test(mime)||/(json|xml|javascript|pdf|zip|gzip)/.test(mime))return null;
   const encoding = response.headers.get("content-encoding");
   if (encoding && encoding.toLowerCase() !== "identity") return null;
   if (response.status === 206) {

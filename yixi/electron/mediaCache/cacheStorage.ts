@@ -42,8 +42,7 @@ export async function finalizeSegmentFile(
   startByte: number,
   endByte: number,
 ) {
-  const finalPath = path.join(segmentDirectory(root, cacheKey), `${startByte}-${endByte}.bin`);
-  await rm(finalPath, { force: true });
+  const finalPath = path.join(segmentDirectory(root, cacheKey), `${startByte}-${endByte}-${randomUUID()}.bin`);
   await rename(tempPath, finalPath);
   return finalPath;
 }

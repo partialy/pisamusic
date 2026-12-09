@@ -1,4 +1,4 @@
-import { beginDiagnostic } from "../clientLogs/capture";
+import { beginDiagnostic,withDiagnosticTrace,withDiagnostic } from "../clientLogs/capture";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
@@ -293,7 +293,8 @@ async function pump() {
     if (next && active.size < concurrency()) schedule(Math.max(1,next.retryAt-Date.now()));
   } finally { scheduling=false; }
 }
-async function execute(task: PersistedDownloadTask, run: Active) {
+function execute(task: PersistedDownloadTask, run: Active) {return withDiagnosticTrace(()=>executeTraced(task,run));}
+async function executeTraced(task: PersistedDownloadTask, run: Active) {
   const executionRevision=identityRevision();
   const finishDiagnostic=beginDiagnostic("download_task",{source:task.source});
   // 超时只终止网络阶段，PROCESSING 始终等待其安全结束。
@@ -339,11 +340,11 @@ async function execute(task: PersistedDownloadTask, run: Active) {
       if (normalizeQualityKey(source, task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");
       if (run.controller.signal.aborted) throw run.controller.signal.reason;
       task.extension = resolved.extension || task.extension;
-      await transferDownload(task, resolved.url, run.controller.signal, () => checkpoint(task));
+      await withDiagnostic("download_transfer",{source:task.source},()=>transferDownload(task,resolved.url,run.controller.signal,()=>checkpoint(task)));
     }
     if (run.controller.signal.aborted) throw run.controller.signal.reason;
     task.status="processing"; task.pauseReason=""; task.speedBytesPerSecond=0; checkpoint(task);
-    await finalize(task);
+    await withDiagnostic("download_assets",{source:task.source},()=>finalize(task));
   } catch (error) {
     const latest=repo().task(task.taskId);
     if (!latest || latest.generation !== task.generation) return;
@@ -399,7 +400,7 @@ async function finalizeOwned(task: PersistedDownloadTask) {
           if (!task.assets.some(known => known.path === assetPath && known.identity === asset.identity)) unownedSidecar=true;
         } catch (error: any) { if (error?.code !== "ENOENT") unownedSidecar=true; }
       }
-      if (identity.identity === task.candidateIdentity && !unownedSidecar) { await validateAudio(task.filePath,0); lease=await acquireFileLock(task.filePath,`processing:${task.taskId}`); }
+      if (identity.identity === task.candidateIdentity && !unownedSidecar && path.extname(task.filePath).toLowerCase()==="."+audio.extension && (await validateAudio(task.filePath,0)).extension===audio.extension) { lease=await acquireFileLock(task.filePath,`processing:${task.taskId}`); }
     } catch { /* 旧候选缺失/损坏则保留，重新从完整 .part 排它提交 */ }
   }
   while (!lease) {
@@ -421,6 +422,7 @@ async function finalizeOwned(task: PersistedDownloadTask) {
       record: asset => { task.assets.push(asset); checkpoint(task); },
     });
     const final=await validateAudio(task.filePath,0);
+    task.candidateIdentity=(await identifyFile(task.filePath)).identity;
     task.candidateSize=final.size; checkpoint(task);
     const file: DownloadFileSnapshot={
       fileId: randomUUID(),taskId: task.taskId,filePath: task.filePath,source: task.source,songId: task.songId,qualityKey: task.qualityKey,

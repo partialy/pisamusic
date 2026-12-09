@@ -14,6 +14,7 @@ export function beginAuthAttempt() { return ++authAttempt; }
 export function currentAuthAttempt() { return authAttempt; }
 export function onAccountIdentityChanged(listener: (event: AccountIdentityChangeEvent) => void) {
   listeners.add(listener);
+  return ()=>{listeners.delete(listener);};
 }
 export function publishAccountIdentity(kind: AccountIdentityChangeKind = "identity") {
   revision++;

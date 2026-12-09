@@ -1,4 +1,7 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { copyFile, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { constants } from "node:fs";
+import { sniffAudioFile } from "./audioContainerSniffer";
 import path from "node:path";
 import { parseFile } from "music-metadata";
 import { writeCoverImageToFile, writeTags } from "@yortyrh/tagpilot-lib";
@@ -108,9 +111,39 @@ export async function writeAudioMetadata(
   metadata: AudioMetadata,
   options: AudioMetadataWriteOptions
 ): Promise<AudioMetadataWriteResult> {
+  if (path.extname(filePath).toLowerCase() === ".ogg") {
+    // 原文件作为备份保留，只有副本通过回读校验才原子替换。
+    const staged = path.join(path.dirname(filePath), `.pm-${randomUUID()}.ogg`);
+    try {
+      await copyFile(filePath, staged, constants.COPYFILE_EXCL);
+      const before = await parseFile(filePath, { duration: true });
+      const result = await writeAudioMetadataInPlace(staged, metadata, options);
+      if (!result.ok) return result;
+      const after = await parseFile(staged, { duration: true });
+      if (await sniffAudioFile(staged) !== "ogg" || !before.format.duration
+        || !after.format.duration || before.format.codec !== after.format.codec
+        || before.format.sampleRate!==after.format.sampleRate || before.format.numberOfChannels!==after.format.numberOfChannels
+        || Math.abs(before.format.duration - after.format.duration) > 0.01) {
+        throw new Error("OGG 写入后音频校验失败");
+      }
+      if(options.embedTags){for(const [wanted,actual] of [[metadata.title,after.common.title],[metadata.artist,after.common.artist],[metadata.album,after.common.album]]){if(sanitizeMetadataText(wanted??"")&&sanitizeMetadataText(wanted??"")!==sanitizeMetadataText(actual??""))throw new Error("OGG 标签回读不一致");}}
+      await rename(staged, filePath);
+      return result;
+    } catch (error) {
+      return { ok: false, warnings: [error instanceof Error ? error.message : String(error)] };
+    } finally { await rm(staged, { force: true }).catch(() => undefined); }
+  }
+  return writeAudioMetadataInPlace(filePath, metadata, options);
+}
+
+async function writeAudioMetadataInPlace(
+  filePath: string,
+  metadata: AudioMetadata,
+  options: AudioMetadataWriteOptions
+): Promise<AudioMetadataWriteResult> {
   const warnings: string[] = [];
   const extension = path.extname(filePath).toLowerCase();
-  const protectContainer = [".mp3", ".flac", ".m4a", ".mp4", ".aac"].includes(extension);
+  const protectContainer = [".mp3", ".flac", ".m4a", ".mp4", ".aac", ".ogg"].includes(extension);
   const backup = protectContainer ? await readFile(filePath) : null;
   const sanitized: AudioMetadata = {
     ...metadata,
