@@ -11,6 +11,8 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -65,16 +67,22 @@ class StatusBarLyricOverlayController @Inject constructor(
     private var screenReceiverRegistered = false
     private var configCallbackRegistered = false
     private val frameProvider: () -> StatusBarLyricPlaybackState? = { frameState() }
+    private val main = Handler(Looper.getMainLooper())
+    private val renderConfig = Runnable { render() }
+    private fun scheduleConfigRender() {
+        main.removeCallbacks(renderConfig)
+        main.post(renderConfig)
+    }
 
     private data class WindowSpec(val width: Int, val height: Int, val x: Int, val y: Int)
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         config = StatusBarLyricPrefs.read(context)
-        render()
+        scheduleConfigRender()
     }
     private val effectListener: (LyricEffectConfig) -> Unit = {
         effects = it
-        render()
+        scheduleConfigRender()
     }
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -141,6 +149,7 @@ class StatusBarLyricOverlayController @Inject constructor(
         if (serviceActive || settingsPreviewActive) return false
         StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(prefListener)
         StatusBarLyricEffectConfigRepository.removeListener(effectListener)
+        main.removeCallbacks(renderConfig)
         if (screenReceiverRegistered) {
             runCatching { context.unregisterReceiver(screenReceiver) }
             screenReceiverRegistered = false

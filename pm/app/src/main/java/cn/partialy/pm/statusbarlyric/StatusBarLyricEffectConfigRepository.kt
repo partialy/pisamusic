@@ -27,6 +27,7 @@ internal object StatusBarLyricEffectConfigRepository {
     }
 
     private val lock = Any()
+    private val persistenceLock = Any()
     private val listeners = CopyOnWriteArraySet<(LyricEffectConfig) -> Unit>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val worker by lazy { Executors.newSingleThreadScheduledExecutor() }
@@ -63,12 +64,13 @@ internal object StatusBarLyricEffectConfigRepository {
         pending?.cancel(false)
         val ticket = ++version
         pending = worker.schedule({
-            synchronized(lock) {
-                if (ticket != version || !dirty) return@synchronized
-                val value = snapshot ?: return@synchronized
+            synchronized(persistenceLock) {
+                val payload = synchronized(lock) {
+                    if (ticket == version && dirty) snapshot?.let { storeLocked(context) to it } else null
+                } ?: return@synchronized
                 try {
-                    storeLocked(context).write(value)
-                    dirty = false
+                    payload.first.write(payload.second)
+                    synchronized(lock) { if (ticket == version) dirty = false }
                 } catch (error: Exception) {
                     Log.e("StatusBarLyricConfig", "状态栏歌词配置保存失败", error)
                 }
@@ -80,7 +82,7 @@ internal object StatusBarLyricEffectConfigRepository {
         if (dirty) scheduleLocked(context.applicationContext, 0)
     }
 
-    fun resetAll(context: Context): LyricEffectConfig = update(context) { DEFAULT }
+    fun resetAll(context: Context): LyricEffectConfig = update(context) { DEFAULT }.also { flush(context) }
     fun resetStyle(context: Context, style: LyricEffectStyleId): LyricEffectConfig =
         update(context) { it.resetStyle(style) }
 
@@ -88,13 +90,16 @@ internal object StatusBarLyricEffectConfigRepository {
     fun removeListener(listener: (LyricEffectConfig) -> Unit) { listeners.remove(listener) }
 
     fun invalidateCache(context: Context) {
-        val value = synchronized(lock) {
-            ++version
-            pending?.cancel(false)
-            dirty = false
-            snapshot = null
-            store?.invalidateCache()
-            read(context)
+        val value = synchronized(persistenceLock) {
+            synchronized(lock) {
+                ++version
+                pending?.cancel(false)
+                dirty = false
+                snapshot = null
+                AppConfigStore.shared(context).clearCache()
+                store?.invalidateCache()
+                read(context)
+            }
         }
         notifyChanged(value)
     }

@@ -38,6 +38,8 @@ class StatusBarLyricView @JvmOverloads constructor(
     private var densityDpi = 0
     private var fontScale = 0f
     private var lastDrawnState: StatusBarLyricPlaybackState? = null
+    private var colors: StatusBarStyleColors? = null
+    private var displayStyle: LyricDisplayStyle? = null
     private var systemAnimations = true
     private var screenActive = true
     private var provider: (() -> StatusBarLyricPlaybackState?)? = null
@@ -77,6 +79,11 @@ class StatusBarLyricView @JvmOverloads constructor(
         prefs = config
         effects = effectConfig
         systemAnimations = animate
+        val resolved = StatusBarStyleColors.resolve(prefs, effects)
+        colors = resolved
+        displayStyle = LyricDisplayStyle.DEFAULT.copy(textSizeSp = StatusBarLyricPrefs.fontSizeSp(prefs.fontSizeLevel),
+            normalColorArgb = resolved.unsung, currentColorArgb = resolved.sung,
+            currentLineEnlarged = false, wordScaleEnabled = false, alignment = LyricAlignment.START)
         paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
             StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel), resources.displayMetrics)
         val density = resources.displayMetrics.density
@@ -101,7 +108,11 @@ class StatusBarLyricView @JvmOverloads constructor(
             previous == null || previous.epoch != state.epoch || previous.advancing != state.advancing -> true
             previous is StatusBarLyricPlaybackState.Line && state is StatusBarLyricPlaybackState.Line ->
                 previous.current.index != state.current.index || previous.current.line !== state.current.line ||
-                    previous.wordMode != state.wordMode || previous.current.elapsedMs != state.current.elapsedMs
+                    previous.wordMode != state.wordMode || (previous.positionMs != state.positionMs &&
+                    (current?.let { layer ->
+                        val end = motionEnd(layer, (width - paddingLeft - paddingRight).coerceAtLeast(0))
+                        previous.positionMs < end || state.positionMs < end
+                    } ?: true))
             previous is StatusBarLyricPlaybackState.Interlude && state is StatusBarLyricPlaybackState.Interlude ->
                 previous.positionMs != state.positionMs || previous.interlude != state.interlude
             else -> true
@@ -226,8 +237,10 @@ class StatusBarLyricView @JvmOverloads constructor(
             } else {
                 previous?.release()
             }
-            current = LineLayer(state, layout, StatusBarLineTransition.cameraTarget(
-                layout.totalLogicalWidth, viewport.toFloat(), 0f), LyricEffectRendererRegistry(engine))
+            current = LineLayer(state, layout, 0f, LyricEffectRendererRegistry(engine)).also { next ->
+                next.cameraX = StatusBarLineTransition.cameraTarget(layout.totalLogicalWidth, viewport.toFloat(),
+                    if (natural) 0f else focusX(next))
+            }
         } else {
             previous.state = state
         }
@@ -247,13 +260,25 @@ class StatusBarLyricView @JvmOverloads constructor(
             drawLayer(canvas, layer, metrics, viewport, null)
         }
         lastDrawAt = now
-        val progressMoving = state.advancing && state.current.elapsedMs < state.current.durationMs
+        val progressMoving = state.advancing && state.positionMs >= state.current.line.startTime &&
+            state.positionMs < motionEnd(layer, viewport)
         val cameraMoving = layer.cameraX != target
         val continuous = progressMoving || cameraMoving || outgoing != null
-        val nextDelay = if (state.advancing && !continuous) state.nextStartMs?.let {
+        val nextBoundary = if (state.positionMs < state.current.line.startTime) state.current.line.startTime else state.nextStartMs
+        val nextDelay = if (state.advancing && !continuous) nextBoundary?.let {
             ((it - state.positionMs).coerceAtLeast(1L) / state.speed.coerceAtLeast(0.01f)).toLong()
         } else null
         scheduler.afterDraw(continuous, nextDelay)
+    }
+
+    private fun motionEnd(layer: LineLayer, viewport: Int): Long {
+        val state = layer.state
+        val start = state.current.line.startTime
+        val end = start + state.current.durationMs
+        val last = layer.layout.glyphs.lastOrNull()
+        return StatusBarFrameDemand.endMs(effects, start, end, state.wordMode,
+            layer.layout.glyphs.size, last?.startTimeMs ?: start, last?.endTimeMs ?: end,
+            layer.layout.totalLogicalWidth > viewport, systemAnimations)
     }
 
     private fun focusX(layer: LineLayer): Float {
@@ -284,15 +309,14 @@ class StatusBarLyricView @JvmOverloads constructor(
         paint.shader = null
         paint.clearShadowLayer()
         val state = layer.state
-        val colors = StatusBarStyleColors.resolve(prefs, effects)
+        val colors = colors ?: StatusBarStyleColors.resolve(prefs, effects)
         if (effects.styleId == LyricEffectStyleId.DEFAULT || !systemAnimations) {
             layer.defaultRenderer.draw(canvas, layer.layout, paint, state.positionMs,
                 state.current.progress, state.wordMode, colors.sung, colors.unsung, density,
-                systemAnimations, typewriter = effects.styleId == LyricEffectStyleId.TYPEWRITER)
+                systemAnimations, typewriter = effects.styleId == LyricEffectStyleId.TYPEWRITER,
+                staticPalette = colors.staticPalette)
         } else {
-            val displayStyle = LyricDisplayStyle.DEFAULT.copy(textSizeSp = StatusBarLyricPrefs.fontSizeSp(prefs.fontSizeLevel),
-                normalColorArgb = colors.unsung, currentColorArgb = colors.sung,
-                currentLineEnlarged = false, wordScaleEnabled = false, alignment = LyricAlignment.START)
+            val displayStyle = displayStyle ?: LyricDisplayStyle.DEFAULT
             val logicalWidth = ceil(maxOf(viewport.toFloat(), layer.layout.totalLogicalWidth) + 12f * density).toInt()
             layer.renderers.get(effects.styleId).drawCurrentLine(canvas, LyricEffectRenderFrame(
                 line = state.current.line, layout = layer.layout, paint = paint,
@@ -313,7 +337,7 @@ class StatusBarLyricView @JvmOverloads constructor(
         val visibility = state.interlude.visibility(state.positionMs, animate = systemAnimations)
         if (visibility <= 0.01f) return
         val radius = (paint.textSize * 0.24f).coerceIn(2.8f * density, 5.5f * density)
-        val colors = StatusBarStyleColors.resolve(prefs, effects)
+        val colors = colors ?: StatusBarStyleColors.resolve(prefs, effects)
         dots.draw(canvas, state.interlude, state.positionMs, visibility,
             animate = systemAnimations, alignment = LyricAlignment.CENTER,
             anchorX = paddingLeft + viewport / 2f, centerY = (metrics.textTop + metrics.textBottom) / 2f,

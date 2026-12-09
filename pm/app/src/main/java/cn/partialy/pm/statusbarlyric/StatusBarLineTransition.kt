@@ -31,10 +31,12 @@ internal object StatusBarLineTransition {
     fun isNaturalAdvance(oldIndex: Int, nextIndex: Int, previousPosition: Long, position: Long,
         wallDeltaMs: Long, speed: Float, nextStartMs: Long, sameEpoch: Boolean,
         previewWrap: Boolean = false): Boolean {
-        if (!sameEpoch || wallDeltaMs !in 0L..500L) return false
-        if (previewWrap) return true
+        if (!sameEpoch || wallDeltaMs < 0L) return false
+        if (previewWrap) return wallDeltaMs <= 500L
         if (nextIndex != oldIndex + 1 || position < nextStartMs || previousPosition >= nextStartMs) return false
         val delta = position - previousPosition
-        return delta >= 0 && abs(delta - wallDeltaMs * speed.coerceAtLeast(0.01f)) <= 180f
+        val safeSpeed = speed.coerceAtLeast(0.01f)
+        return delta >= 0 && position - nextStartMs <= 180f + 200f * safeSpeed &&
+            abs(delta - wallDeltaMs * safeSpeed) <= 180f
     }
 }
