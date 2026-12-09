@@ -279,7 +279,7 @@ class MineFragment : Fragment(), MinePageHost {
             b.vipExpiryTextView.contentDescription = null
             b.vipExpiryTextView.isVisible = false
         }
-        b.contributorBadge.isVisible = session.loggedIn && session.user.isContributor
+        cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(b.contributorBadge, session.user, session.loggedIn, onPhoto = true)
         applyListeningSummary()
     }
 

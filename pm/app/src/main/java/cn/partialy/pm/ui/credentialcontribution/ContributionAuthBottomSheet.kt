@@ -11,6 +11,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.LoginActivity
+import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.databinding.BottomSheetContributionAuthBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -45,6 +46,8 @@ internal class ContributionAuthBottomSheet(
     private var lastSource: String? = null
     private var closed = false
     private var completed = false
+    private val accountGeneration = AccountSessionStore.libraryGeneration
+    private val accountListener: () -> Unit = { activity.runOnUiThread { if (AccountSessionStore.libraryGeneration != accountGeneration) dismiss() } }
 
     private fun getString(id: Int) = activity.getString(id)
 
@@ -58,6 +61,7 @@ internal class ContributionAuthBottomSheet(
         dialog.setOnDismissListener {
             if (!closed) {
                 closed = true
+                AccountSessionStore.removeLibraryAccountChangedListener(accountListener)
                 scope.cancel()
                 binding.qrImage.setImageDrawable(null)
                 qrBitmap?.recycle()
@@ -94,6 +98,7 @@ internal class ContributionAuthBottomSheet(
             if (!code.matches(Regex("\\d{4,8}"))) PmMessage.warning(activity,"请输入有效验证码")
             else { model.verify(code); binding.codeInput.text?.clear() }
         }
+        AccountSessionStore.onLibraryAccountChanged(accountListener)
         model.load()
         scope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {

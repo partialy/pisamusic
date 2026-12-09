@@ -45,7 +45,8 @@ internal class FireflyMyContributionsPage(
 
     private fun stats(s: FireflyCenterState): View = with(ui) {
         val active = s.summary?.activeAccountCount?.let { number(it) + " 个" } ?: "—"
-        val today = if (s.summary == null || s.mineHasMore) "—" else number(s.accounts.sumOf { it.todayCount }) + " 次"
+        val today = s.summary?.todayContributionCount?.let { number(it) + " 次" }
+            ?: if (s.summary == null || s.mineHasMore) "—" else number(s.accounts.sumOf { it.todayCount }) + " 次"
         val earned = s.summary?.totalDownloadsEarned?.let { number(it) + " 次" } ?: "—"
         row().apply {
             val values = listOf(
@@ -53,7 +54,7 @@ internal class FireflyMyContributionsPage(
                 Triple(today, "今日贡献", R.drawable.bg_mine_card_sky),
                 Triple(earned, "累计奖励", R.drawable.bg_mine_card_emerald),
             )
-            val icons = listOf(R.drawable.ic_firefly_star, R.drawable.ic_firefly_star, R.drawable.ic_download_24)
+            val icons = listOf(R.drawable.ic_firefly_star, R.drawable.ic_firefly_bolt, R.drawable.ic_download_24)
             val fills = listOf(R.drawable.bg_mine_icon_amber, R.drawable.bg_mine_icon_sky, R.drawable.bg_mine_icon_emerald)
             values.forEachIndexed { index, (value, label, bg) ->
                 addView(row().apply {

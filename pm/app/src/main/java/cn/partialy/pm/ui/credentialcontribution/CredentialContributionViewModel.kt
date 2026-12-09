@@ -63,7 +63,8 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
         mutable.value = mutable.value.copy(source=source,method=method,session=null,error=null)
     }
     fun prepareUpdate(source: String, credentialId: String?) {
-        choose(source)
+        val cap = mutable.value.capabilities?.sources?.firstOrNull { it.source == source } ?: return
+        choose(source, if (cap.qr) "qr" else "sms")
         updateCredentialId = credentialId?.takeIf { mutable.value.source == source }
     }
     fun acceptConsent() { mutable.value = mutable.value.copy(consentAccepted=true) }

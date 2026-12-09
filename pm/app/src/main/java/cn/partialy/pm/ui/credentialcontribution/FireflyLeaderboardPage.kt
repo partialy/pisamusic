@@ -52,7 +52,7 @@ internal class FireflyLeaderboardPage(
                 add(FireflyRow("rank:" + rank.rank, rank) { rankRow(rank) })
             }
             val last = s.ranks.lastOrNull()
-            val earned = s.user.contributorGrowth?.totalDownloadsEarned ?: s.summary?.totalDownloadsEarned
+            val earned = s.summary?.totalDownloadsEarned ?: s.user.contributorGrowth?.totalDownloadsEarned
             if (last?.rank == 10 && earned != null && s.ranks.none { it.isSelf } && earned <= last.totalDownloadsEarned) {
                 val gap = (last.totalDownloadsEarned - earned).coerceAtLeast(0)
                 add(FireflyRow("self", earned to gap) {
@@ -66,62 +66,7 @@ internal class FireflyLeaderboardPage(
         })
     }
 
-    private fun growth(s: FireflyCenterState): View = with(ui) {
-        val user = requireNotNull(s.user)
-        val g = user.contributorGrowth
-        column().apply {
-            setBackgroundResource(R.drawable.bg_firefly_growth_card)
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            addView(row().apply {
-                val emblem = ImageView(context).apply {
-                    setImageResource(R.drawable.ic_firefly_star)
-                    setBackgroundResource(R.drawable.bg_mine_icon_amber)
-                    setPadding(dp(7), dp(7), dp(7), dp(7))
-                }
-                addView(emblem, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
-                addWeighted(column().apply {
-                    addView(row().apply {
-                        addView(text(if (g == null) "让每一份热爱发光" else "我的萤火进度", 16f, true))
-                        if (user.isContributor && g != null) {
-                            addView(pill("${g.levelName.ifBlank { "萤火" }} Lv.${g.level}"),
-                                LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
-                        }
-                    })
-                    addView(text(when {
-                        g == null && user.isContributor -> "已参与萤火计划，成长值功能暂未开放"
-                        g == null -> "授权音乐会员账号，参与贡献并获得奖励"
-                        !user.isContributor -> "投稿暂未生效 · 成长值已保留"
-                        else -> "贡献音乐账号，让每一份热爱发光"
-                    }, 12f, color = secondary))
-                })
-            })
-            if (g != null) {
-                val fraction = (g.progress.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0).toFloat()
-                addView(row().apply {
-                    background = round(color(R.color.firefly_stroke), 8)
-                    if (fraction > 0f) addView(View(context).apply {
-                        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                            intArrayOf(0xFFFBBF24.toInt(), 0xFFD97706.toInt())).apply { cornerRadius = dp(8).toFloat() }
-                    }, LinearLayout.LayoutParams(0, -1, fraction))
-                    if (fraction < 1f) addView(View(context), LinearLayout.LayoutParams(0, -1, 1f - fraction))
-                    contentDescription = "成长进度 ${(fraction * 100).toInt()}%"
-                }, LinearLayout.LayoutParams(-1, dp(9)).apply { topMargin = dp(14) })
-                addView(row().apply {
-                    addWeighted(text(if (g.isMaxLevel) "成长值 ${number(g.growthValue)} · 已达满级"
-                        else "成长值 ${number(g.growthValue)}" + (g.nextLevelGrowth?.let { " / " + number(it) } ?: ""), 11f, true, accent))
-                    addView(text(if (g.isMaxLevel) "继续累计" else "还差 ${number(g.remainingGrowth)}", 11f, color = accent))
-                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-            }
-            addView(row().apply {
-                val active = s.summary?.activeAccountCount
-                if (active != null) addWeighted(text("有效账号 ${number(active)}", 11f, color = secondary))
-                if (g != null) addWeighted(text("有效请求 ${number(g.totalRequestCount)}", 11f, color = secondary))
-                val total = g?.totalDownloadsEarned ?: s.summary?.totalDownloadsEarned
-                if (total != null) addView(text("累计奖励 ${number(total)} 次", 11f, true, accent))
-                else if (g == null) addView(text("首次审核通过即可参与 · 随时可撤回", 11f, color = accent))
-            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        }
-    }
+    private fun growth(s: FireflyCenterState): View = buildFireflyGrowthCard(context, requireNotNull(s.user), s.summary)
 
     private fun podium(items: List<MusicContributionRank>): View = with(ui) {
         row().apply {

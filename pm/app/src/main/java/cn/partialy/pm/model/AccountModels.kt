@@ -135,6 +135,7 @@ data class ContributorGrowth(
     val maxLevel: Int = 1,
     val isMaxLevel: Boolean = false,
     val lastSettledAt: Long? = null,
+    val recheckHour: Int? = null,
 )
 
 data class AccountUser(

@@ -52,6 +52,8 @@ internal class FireflyCenterViewModel @Inject constructor(
     private var userId = ""
     private var mineOffset = 0
     private var rewardOffset = 0
+    private var rewardEpoch = 0L
+    private var rewardJob: Job? = null
     private var jobs = mutableListOf<Job>()
     private var withdrawJob: Job? = null
     private val accountListener: () -> Unit = { viewModelScope.launch { refresh() } }
@@ -70,6 +72,8 @@ internal class FireflyCenterViewModel @Inject constructor(
         if (!sameAccount) withdrawJob?.cancel()
         mineOffset = 0
         rewardOffset = 0
+        rewardEpoch++
+        rewardJob?.cancel()
         val filter = if (sameAccount) mutable.value.rewardFilter else ""
         mutable.value = FireflyCenterState(
             user = session.user.takeIf { session.loggedIn },
@@ -123,7 +127,12 @@ internal class FireflyCenterViewModel @Inject constructor(
     }
 
     fun selectRewardSource(source: String) {
-        if (source in setOf("", "kg", "wy", "qq")) mutable.update { it.copy(rewardFilter = source) }
+        if (source !in setOf("", "kg", "wy", "qq") || source == mutable.value.rewardFilter) return
+        rewardJob?.cancel()
+        rewardEpoch++
+        rewardOffset = 0
+        mutable.update { it.copy(rewardFilter = source, rewards = emptyList(), rewardsLoading = it.user != null, rewardsError = false, rewardsHasMore = false) }
+        if (mutable.value.user != null) loadRewards(epoch, 0)
     }
 
     fun withdraw(id: String) {
@@ -157,7 +166,7 @@ internal class FireflyCenterViewModel @Inject constructor(
                     it.copy(accounts = (it.accounts + data.list).distinctBy { item -> item.id },
                         submissions = (it.submissions + data.submissions).distinctBy { item -> item.submissionId },
                         summary = data.summary ?: it.summary,
-                        mineLoading = false, mineHasMore = data.hasMore || data.submissions.size >= 100)
+                        mineLoading = false, mineHasMore = data.hasMore || (data.submissionsHasMore ?: (data.submissions.size >= 100)))
                 }
             }
         } catch (c: CancellationException) { throw c }
@@ -166,19 +175,23 @@ internal class FireflyCenterViewModel @Inject constructor(
         }
     }
 
-    private fun loadRewards(requestEpoch: Long, offset: Int) = track {
-        try {
-            val data = repository.rewards(offset)
-            if (current(requestEpoch)) {
-                rewardOffset = data.offset + data.limit.coerceAtLeast(1)
-                mutable.update {
-                    it.copy(rewards = (it.rewards + data.list).distinctBy { item -> item.credentialId to item.dayKey },
-                        rewardsLoading = false, rewardsHasMore = data.hasMore)
+    private fun loadRewards(requestEpoch: Long, offset: Int) {
+        val filterEpoch = rewardEpoch
+        val filter = mutable.value.rewardFilter
+        rewardJob = viewModelScope.launch {
+            try {
+                val data = repository.rewards(offset, filter.takeIf { it.isNotBlank() })
+                if (current(requestEpoch) && filterEpoch == rewardEpoch) {
+                    rewardOffset = data.offset + data.limit.coerceAtLeast(1)
+                    mutable.update {
+                        it.copy(rewards = (it.rewards + data.list).distinctBy { item -> item.credentialId to item.dayKey },
+                            rewardsLoading = false, rewardsHasMore = data.hasMore)
+                    }
                 }
+            } catch (c: CancellationException) { throw c }
+            catch (_: Exception) {
+                if (current(requestEpoch) && filterEpoch == rewardEpoch) mutable.update { it.copy(rewardsLoading = false, rewardsError = true) }
             }
-        } catch (c: CancellationException) { throw c }
-        catch (_: Exception) {
-            if (current(requestEpoch)) mutable.update { it.copy(rewardsLoading = false, rewardsError = true) }
         }
     }
 
