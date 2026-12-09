@@ -2,6 +2,7 @@ package cn.partialy.pm.network.cloudmusic
 
 import android.content.ContentResolver
 import android.content.Context
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import android.net.Uri
 import android.provider.OpenableColumns
 import cn.partialy.pm.network.api.SystemApiService
@@ -94,6 +95,17 @@ class CloudMusicSubmissionRepository @Inject constructor(
         )
     }
 
+    private suspend fun prepareCover(file: CloudMusicSubmissionFile): CloudMusicSubmissionFile {
+        if (file.size > ImageUploadController.MAX_SOURCE_BYTES) {
+            throw CloudMusicSubmissionException.InvalidFile("封面原图不能超过 32MiB")
+        }
+        val image = ImageUploadController.prepare(context, "cover", ImageUploadController.Policy.SUBMISSION_COVER) {
+            ImageUploadController.sourceFromUri(context, file.uri)
+        }
+        return file.copy(displayName = image.fileName, size = image.bytes.size.toLong(),
+            mimeType = image.mimeType, preparedBytes = image.bytes)
+    }
+
     suspend fun createAndUploadSubmission(
         audio: CloudMusicSubmissionFile,
         cover: CloudMusicSubmissionFile? = null,
@@ -104,12 +116,15 @@ class CloudMusicSubmissionRepository @Inject constructor(
         cover?.let { requireFileKind(it, CloudMusicSubmissionFileKind.COVER) }
         lyrics?.let { requireFileKind(it, CloudMusicSubmissionFileKind.LYRICS) }
 
+        val generation = AccountSessionStore.libraryGeneration
+        val preparedCover = cover?.let { prepareCover(it) }
+        check(generation == AccountSessionStore.libraryGeneration) { "账号操作已过期" }
         val session = requestData("创建投稿上传会话失败") {
             systemApiService.createCloudMusicUploadSession(
                 authorization(),
                 CloudMusicUploadSessionRequest(
                     audio = audio.toSelectedFileDto(),
-                    cover = cover?.toSelectedFileDto(),
+                    cover = preparedCover?.toSelectedFileDto(),
                     lyrics = lyrics?.toSelectedFileDto(),
                 ),
             )
@@ -124,7 +139,7 @@ class CloudMusicSubmissionRepository @Inject constructor(
             file = audio,
         ) { onProgress(CloudMusicUploadPhase.AUDIO, it) }
 
-        cover?.let { file ->
+        preparedCover?.let { file ->
             uploadTicket(
                 ticket = session.requireTicket(COVER_KIND, "缺少封面上传凭证"),
                 file = file,
@@ -150,7 +165,10 @@ class CloudMusicSubmissionRepository @Inject constructor(
         onProgress: (Int) -> Unit = {},
     ): CloudMusicTrackDto {
         requireFileKind(file, CloudMusicSubmissionFileKind.COVER)
-        return replaceAsset(requireUuid(uuid), COVER_KIND, file, onProgress)
+        val generation = AccountSessionStore.libraryGeneration
+        val prepared = prepareCover(file)
+        check(generation == AccountSessionStore.libraryGeneration) { "账号操作已过期" }
+        return replaceAsset(requireUuid(uuid), COVER_KIND, prepared, onProgress)
     }
 
     suspend fun replaceLyrics(
@@ -262,6 +280,7 @@ class CloudMusicSubmissionRepository @Inject constructor(
         file: CloudMusicSubmissionFile,
         onProgress: (Int) -> Unit,
     ) {
+        check(file.kind != CloudMusicSubmissionFileKind.COVER || file.preparedBytes != null) { "封面尚未完成压缩" }
         if (ticket.method == "MULTIPART") {
             val id = checkNotNull(ticket.sessionId) { "缺少上传会话" }
             val partSize = checkNotNull(ticket.partSize).also { check(it > 0) }
@@ -296,6 +315,7 @@ class CloudMusicSubmissionRepository @Inject constructor(
         requestBody = CloudMusicUploadRequestBody(
             contentResolver = contentResolver,
             uri = file.uri,
+            preparedBytes = file.preparedBytes,
             size = size,
             mediaType = if (ticket.method == "PUT") ticket.headers?.get("Content-Type")?.toMediaTypeOrNull() else file.mimeType.toMediaTypeOrNull(),
             offset = offset,

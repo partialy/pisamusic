@@ -20,6 +20,7 @@ class CloudMusicUploadRequestBody(
     private val onProgress: (Int) -> Unit = {},
     private val offset: Long = 0,
     private val checkEndOfFile: Boolean = true,
+    private val preparedBytes: ByteArray? = null,
 ) : RequestBody() {
     private val cancellationRequested = AtomicBoolean(false)
     private val activeInput = AtomicReference<InputStream?>()
@@ -32,7 +33,7 @@ class CloudMusicUploadRequestBody(
         ensureActive()
         onProgress(0)
 
-        val input = contentResolver.openInputStream(uri)
+        val input = preparedBytes?.inputStream() ?: contentResolver.openInputStream(uri)
             ?: throw IOException("无法打开所选文件")
         if (!activeInput.compareAndSet(null, input)) {
             input.close()

@@ -1,8 +1,7 @@
 package cn.partialy.pm.ui.playlistedit
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.ImageDecoder
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import android.net.Uri
 import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
 import java.io.File
@@ -14,39 +13,17 @@ internal class PlaylistEditCoverFiles(private val context: Context) {
     private val persistentDirectory = File(context.filesDir, "playlist_covers")
 
     fun normalize(uri: Uri): String {
-        val bytes=context.contentResolver.openInputStream(uri)?.use { input ->
-            val output=java.io.ByteArrayOutputStream()
-            val buffer=ByteArray(8192)
-            while(true) {
-                val count=input.read(buffer)
-                if(count<0) break
-                require(output.size()+count <= 5 * 1024 * 1024) { "封面不能超过 5MiB" }
-                output.write(buffer,0,count)
-            }
-            output.toByteArray().also { require(it.isNotEmpty()) }
-        } ?: error("无法读取图片")
         pendingDirectory.mkdirs()
         val output = File(pendingDirectory, "${UUID.randomUUID()}.jpg")
-        // ImageDecoder 会应用 EXIF 方向，解码前限制尺寸，避免大图占满内存。
-        val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-            require(info.mimeType in setOf("image/jpeg","image/png","image/webp")) { "仅支持 JPG/PNG/WebP" }
-            require(info.size.width.toLong() * info.size.height <= 32_000_000) { "图片尺寸过大" }
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val largest = maxOf(info.size.width, info.size.height)
-            if (largest > 1024) {
-                val ratio = 1024.0 / largest
-                decoder.setTargetSize(maxOf(1, (info.size.width * ratio).toInt()),
-                    maxOf(1, (info.size.height * ratio).toInt()))
-            }
-        }
         try {
-            output.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+            val encoded = ImageUploadController.encode(
+                ImageUploadController.sourceFromUri(context, uri), ImageUploadController.Policy.PLAYLIST_COVER,
+            )
+            output.writeBytes(encoded)
             return MinePlaylistCoverResolver.storageValueForAbsolutePath(output.absolutePath)
         } catch (error: Exception) {
             output.delete()
             throw error
-        } finally {
-            bitmap.recycle()
         }
     }
 

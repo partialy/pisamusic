@@ -40,6 +40,8 @@
 
 ## 构建与运行
 
+- 图片压缩专项：`app/src/androidTest/java/cn/partialy/pm/ui/imageupload/ImageUploadControllerTest.kt`，覆盖实际编码尺寸/格式/目标体积、失败拒绝和投稿 RequestBody 压缩字节一致性；通过 `assembleDebugAndroidTest` 编译，设备上可运行对应 instrumentation class。
+
 - Android 版本发布简述维护在 `RELEASE_NOTES.md`；版本号与构建号以 `app/build.gradle.kts` 的 `versionName` / `versionCode` 为准。
 - Debug 构建：`.\gradlew.bat assembleDebug`
 - Release 构建：`.\gradlew.bat assembleRelease`
@@ -218,7 +220,7 @@
 - 状态栏歌词支持默认及六款自研特效（不接入 Accompanist/Compose），使用独立 `StatusBarLyricEffectConfigRepository`（`status_bar_lyric.effect_config`）、30 FPS 默认帧率与共享色板；参数 Sheet 使用状态栏模式，弹跳/海浪高度固定 4dp、水墨位移限制 0–4dp，重置保留总开关。`StatusBarLyricView` 按单行排版、240ms 双层换行过渡、独立渲染缓存和 `StatusBarLyricMetrics` 基线锚定绘制；自然相邻换句才过渡，Seek/换歌/间奏直接更新，顶部不足优先裁切不移动基线。系统关闭动画时保留歌词进度与静态样式配色；`StatusBarLyricFrameScheduler` 按实际帧需求、可见性及时间边界调度。设置页优先展示真实播放歌词，未播放时使用独立动态样本，退出预览恢复服务生命周期。
 - “我的”页按「设置 → 外观设置 → 布局模式」（`SettingsPrefs.LayoutMode`，默认焕新）通过 `MinePageHost` 在 `MainActivity` 中双套路由并支持 `onResume()` 免重启热切换：经典版原样保留 `MineFragment`（`CoordinatorLayout + AppBarLayout + 全高 ViewPager2`）；焕新版为独立 `MineRefreshedFragment`，保留 `CoordinatorLayout + AppBarLayout + CollapsingToolbarLayout` 推拉门开合与居中大头像，有头图时采用 22dp 顶部圆角上压衔接、支持无图「恢复默认淡蓝白」模式（取消圆角上压并铺设 `PmTopAmbientBackdropView`），接入 `PmFeatheredGlassView` 与吸顶歌单栏无缝融合磨砂，呈现 1+3 单层语义渐变资产矩阵（「我的收藏」支持第 1 首一键播放）与可左右滑动的「本地歌单 / 收藏歌单」双 Tab（含动画下拉搜索与按已有音源动态生成的筛选胶囊）。两个 Tab 各自使用页面级 RecyclerView 表达不同内容长度和独立滚动位置；ViewPager 视口保持等高，不得恢复 `wrap_content`、`UNSPECIFIED` 全量测量、外层 `NestedScrollView` 或按 Adapter 项目数动态修改页面高度。MainActivity 保存的当前顶层目的地是首页、发现页和我的页容器可见性及系统栏样式归属的唯一依据，隐藏 Fragment 不得写窗口级系统栏状态。
 - 首页同样按 `SettingsPrefs.LayoutMode` 在 `MainActivity` 中双轨路由并支持 `onResume()` 免重启热切换：经典版保留原 `headerBar + ViewPager2`（`RecommendedSongsFragment`、`CloudMusicFragment`、`HomePlaylistSquareFragment`），按需挂载避免默认焕新启动时重复加载；焕新版为独立 `HomeRefreshedFragment`（`PmTopAmbientBackdropView` + 悬浮 `PmFeatheredGlassView` + `PmAnimatedTextTabs`「推荐 / 云盘 / 歌单」+ `ViewPager2`），推荐与云盘 Tab 走范式一（滚动 4–20dp 清透磨砂 + 底部羽化），歌单 Tab 走范式二（顶栏透明无磨砂 + `PmTopFadingRecyclerView` 顶部羽化）。焕新推荐页 `RecommendedSongsRefreshedFragment` 采用 1+2 焦点入口阵列（800:250 宽幅「每日推荐」14 套日夜双主题星期联动 Lottie 卡片配 `PmFeatheredGlassView` 无边框磨砂方形日期与动态渐变药丸按钮 + 「音乐空间」Sky 卡 + 「雷达歌单」Violet 卡），下方沿用 2 行横滑「今日推荐歌单」（查看更多切换至「歌单」Tab）与 6 行横滑「今日歌曲推荐」及 TopCard 分区（行内操作精简为收藏 + 更多，下载保留在更多菜单）。
-- 「我的」页点击顶部背景可选择相册图片或使用网易云背景（焕新版额外支持「恢复默认淡蓝白」无图模式）。网易云选项以当前本机 WY 登录态为准，未登录或已知过期时隐藏。选用时用现有资料 `backgroundUrl`，图片加载成功后复核账号再替换。相册图片经 `ImageUploadController.prepare()` 等比缩至最长边 1920 像素以内，以质量 90 编码为 WebP，确认新副本可解码后原子写入应用私有数据目录。旧 PNG 可继续读取，成功替换后清理。自定义图片优先，其次是可用网易云背景和内置头图（焕新版选择默认淡蓝白时隐藏头图）。选图返回和选用网易云背景共用 `PmLoadingDialog`，失败时保留旧背景。
+- 「我的」页点击顶部背景可选择相册图片或使用网易云背景（焕新版额外支持「恢复默认淡蓝白」无图模式）。网易云选项以当前本机 WY 登录态为准，未登录或已知过期时隐藏。选用时用现有资料 `backgroundUrl`，图片加载成功后复核账号再替换。相册图片经 `ImageUploadController.Policy.MINE_BACKGROUND` 等比缩至最长边 1920 像素以内，编码为不超过 1MiB 的 WebP，确认新副本可解码后原子写入应用私有数据目录。旧 PNG 可继续读取，成功替换后清理。自定义图片优先，其次是可用网易云背景和内置头图（焕新版选择默认淡蓝白时隐藏头图）。选图返回和选用网易云背景共用 `PmLoadingDialog`，失败时保留旧背景。
 
 ## 网络与服务端契约
 
@@ -226,7 +228,7 @@
 - WY：`WyApiService`、`WyRepository`
 - KW：`KwSearchApiService`、`KwUrlProxyApiService`、`KwRepository`
 - Cloud：`SystemApiService` + `network/cloudmusic/CloudMusicRepository` / `CloudMusicSubmissionRepository`，只访问外层 server 的 `/api/cloud-music/*`。首页第二个 Tab 为“云盘”，空关键词展示全部可搜索曲目，搜索和滚动分页固定 `limit=20`；`active` 可播放，`disabled` 可搜索但不可取播放地址。封面使用稳定 `/tracks/:uuid/cover`，歌词先获取临时 URL 再由仅允许 HTTPS 的资源 client 拉取。云盘投稿已复用 server `/api/cloud-music/submit/*` 接口，支持 URI 流式上传、投稿历史和 `rejected/pending_review` 重新提审；临时上传凭证与签名 URL 仅在内存中使用，不落库。
-- 云盘投稿的歌词选择器使用 `*/*`，兼容系统文件提供方的 MIME 差异。封面和歌词选择后读取文件元数据供直传，附件格式由服务端处理。播放优先使用取链接口内联的 KRC 文本，其余歌词通过 HTTPS 签名地址读取。
+- 云盘投稿的歌词选择器使用 `*/*`，兼容系统文件提供方的 MIME 差异。封面选择后保留原 URI 供预览，首次投稿/补充/更换/重审在 `CloudMusicSubmissionRepository` 先用 `Policy.SUBMISSION_COVER` 压缩成 WebP，再按产物声明凭证；音频和歌词继续使用原始 URI 流式传输。播放优先使用取链接口内联的 KRC 文本，其余歌词通过 HTTPS 签名地址读取。
 - `ConfigManager` 从外层系统服务端获取启动配置，并动态提供 KG / WY / KW / proxy 端点、歌曲 URL 端点和网关签名配置；`BootstrapRuntimeCache`（`BootstrapRuntimePrefs`）持久化最近一次在线成功下发的 `BootstrapConfigData` 及主动本地模式标记。
 - App 启动访问系统服务前先由 `network/discovery/ServiceDiscoveryManager` 读取远程发现文档、缓存或 BuildConfig embedded origin；生产 discovery fetch/health 必须使用 OkHttp `enqueue` 接入协程取消并在取消时 `Call.cancel()`，不得恢复阻塞 `execute()`。`SystemApiService` 与一起听明文配置 Retrofit 固定使用 `system.runtime.invalid` 占位地址，并由 `SystemServiceEndpointInterceptor` 在请求发出前改写为当前 discovery API origin。bootstrap 必须使用发现快照中的相对 `bootstrapPath`，只有快照仍为 current 且响应有效时才发布音乐端点和网关签名；下发前音乐端点保持 `music-runtime.invalid` 不可路由。
 - Splash 是正常冷启动 bootstrap 的入口（进入在线启动前调用 `ConfigManager.beginOnlineStartup()` 清除主动本地模式并等待最新配置）；任何自动降级或用户主动进入本地模式的路径必须调用 `ConfigManager.enterLocalMode()`，立即把音乐端点重置为 `music-runtime.invalid`、落盘主动本地模式标记并通过 generation 拒绝晚到的旧 bootstrap 响应。若 App 在后台被系统回收进程后跳过 `SplashActivity` 直接重建页面或 `MusicService`，在非主动本地模式下由 `App.onCreate`、`ConfigManager.restoreCachedRuntimeIfNeeded()` 与 `RuntimeEndpointInterceptor` 同步 0ms 恢复上次缓存的服务发现节点与 Bootstrap 端点（无缓存时加锁按需拉取），同时由 `BaseActivity.onResume` 后台静默调用 `revalidateRestoredRuntimeIfNeeded()` 校验最新配置及设备封禁/`-233` 停服状态。
@@ -309,8 +311,8 @@
 - 自有账号入口位于「我的」页大头像、折叠顶栏左侧和主界面侧拉栏账号头，读取 `AccountSessionStore`，未登录进入 `LoginActivity`，已登录进入 `AccountProfileActivity`。「我的」沿用标题显隐阈值，在折叠顶栏左侧显示头像与用户名，未登录显示 App Logo 与「Pisa Music」。侧拉栏未登录显示「立即登录」和右箭头。
 - “我的”页头像、昵称和邮箱优先读取 `AccountSessionStore` 中服务端账号字段；账号头像使用服务端 `avatarKey/avatarUrl`，相对路径按 `SYSTEM_SERVICE_BASE_URL` 拼接，自定义头像的 `avatarUrl` 为七牛公开图片空间直链。仅 `session.vipActive=true` 且存在未来 `vipExpiresAt` 时，在邮箱下显示金色标签，画面只渲染设备本地时区的 `yyyy-M-d HH:mm:ss` 到期时间，不添加 VIP、等级或到期前缀。
 - `LoginActivity`、`AccountAssistActivity` 和 `AccountProfileActivity` 使用原生 XML + ViewBinding 的 edge-to-edge 界面，账号登录、注册、找回密码输入框统一使用 Material `TextInputLayout`。资料修改使用 `/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile`。
-- 用户图片上传复用 `ui/imageupload/ImageUploadController`。在后台解码、按业务配置等比缩小最长边，再以质量 90 编码为 WebP。共用品牌加载层从「正在处理图片」切换为「正在上传」。转换失败抛出带统一提示的 `ProcessingException`，调用方用 `PmMessage` 告知用户，上传回调仅收到转换成功的 `.webp`。
-- `AccountProfileActivity` 的相册、酷狗和网易云头像共用图片上传控制器，最长边限制为 1024 像素。转换后按 WebP 的文件名、MIME 和实际大小获取上传凭证，随后对象存储直传并保存资料。任务防重复触发，更新最长等待 90 秒，确认当前账号会话后保存返回结果。恢复默认头像沿用立即保存与结果提示。
+- **强制图片上传规则**：遵守根规范「客户端用户图片上传」，所有用户图片上传及新增入口复用 `ui/imageupload/ImageUploadController` 的 `Policy`、`prepare`、`sourceFromUri` 或 `encode`，不得原图直传。按 90/82/74/65/55 质量阶梯及 0.75 尺寸阶梯压缩到目标，反馈再受下发上限约束；头像、反馈、投稿和背景为 WebP，歌单为 JPEG。`sourceFromUri` 有界读取，`ImageDecoder` 解码前校验像素、修正方向并转换 sRGB；本地导入在 IO 线程调用 `encode`。共用品牌加载层从「正在处理图片」切换为「正在上传」，失败抛出 `ProcessingException` 或明确错误，不申请凭证。
+- `AccountProfileActivity` 的相册、酷狗和网易云头像共用图片上传控制器，最长边限制为 1024 像素、目标 300KiB。转换后按 WebP 的文件名、MIME 和实际大小获取上传凭证，随后对象存储直传并保存资料。任务防重复触发，更新最长等待 90 秒，确认当前账号会话后保存返回结果。恢复默认头像沿用立即保存与结果提示。
 
 ## 启动本地模式补充
 
@@ -493,7 +495,7 @@
 ## P3 账号歌单封面上传（2026-11-15）
 
 - `pm_local_music.db` V16 仅新增 `playlist_cover_edits`，以账号/歌单复合键外联 V15 父表，保存私有编辑代次、预期封面、fallback、上传会话与资源标识、状态、尝试次数和真实文档时钟；不持久化七牛 token。未登录编辑保留本地图，不把旧账号任务转给新账号。
-- `playlistcover/PlaylistCoverUploadManager` 通过已有系统加密请求层与用户 JWT 调用 `playlist-covers/upload-token`、`complete`、资源查询，再用无账号鉴权头的资源 client 按 Server 受控凭证直传七牛或 R2；严格复核账号、歌单、编辑代次与 uploadId。选择图片仅接受真实解码的 JPG/PNG/WebP、输入不超过 5MiB/3200 万像素，最长边 1024 缩放后重新编码 JPEG 去除 EXIF；先保存本机，再异步上传。
+- `playlistcover/PlaylistCoverUploadManager` 通过已有系统加密请求层与用户 JWT 调用 `playlist-covers/upload-token`、`complete`、资源查询，再用无账号鉴权头的资源 client 按 Server 受控凭证直传七牛或 R2；严格复核账号、歌单、编辑代次与 uploadId。选择图片仅接受真实解码的 JPG/PNG/WebP、输入不超过 32MiB/3200 万像素，复用 `Policy.PLAYLIST_COVER`，最长边 1024、输出不超过 500KiB JPEG 去除 EXIF；先保存本机，再异步上传。
 - `PlaylistCoverWork` 使用联网约束和指数退避，启动/账号切换恢复当前账号任务；未关联资料导入的统一入口在事务提交后主动唤醒队列，保证晚于启动任务排空的手动导入也会上传。每条任务最多五次自动尝试。token/上传/complete 都在 DB 事务外；READY 可在重启后继续建立引用。最终同事务复核代次和当前封面、写入资源/URL/outbox，再刷新 manager；删除、恢复默认、切模板、歌曲自动封面或真正远端改封面使迟到结果失效。
 - 封面引用补写、重传与 seed 沿用最近真实整项编辑时钟，不用上传完成时间制造新编辑；同代次后续改名/简介更新该时钟，引用时重新读取最新元信息。编辑页只改名称/简介时沿用后台已完成的新封面，不能将打开页面时的旧本地图重新排队。同设备空 cover 快照回声保留当前代次本机 fallback；其他设备实际清空仍生效。
 - 同步 400 后仅对资源查询明确确认失效的引用撤销：保留原 outbox opId/时间、清失效资源字段，避免阻塞整批；保留本机 fallback 与失败提示，封面原操作菜单提供手动重传、选图和恢复默认。远端图加载失败时详情公共 binder 可回退当前账号私有图片；自动换图、本机/远端删除及清空前保存原封面与 fallback 引用，提交后按全引用差集清理私有图，检查全部账号/未关联歌单和其他 fallback 共享引用，不能只按 HTTPS 公共 cover 清理。客户端不物理删除云对象，统一由 Server 七天延迟回收。
@@ -507,7 +509,7 @@
 
 - 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
 - 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
-- `FeedbackActivity` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，以质量 90 编码为 WebP。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
+- `FeedbackActivity` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，WebP 输出不超过 1MiB 与服务端配置的较小值。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
 - 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；进入记录页即调用 `POST /api/feedback/replies/mark-read { all: true }` 并清空红点。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
 - 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；弹窗一弹出即异步调用已读接口，后续冷启动不再弹窗，当前会话保留红点直到进入记录页再清空），点「查看」清红点并跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
 
