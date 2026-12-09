@@ -153,18 +153,17 @@ internal class ArtistProfileViewModel @Inject constructor(
         if (!page.initialized) loadSongs(reset = true)
     }
 
-    fun next() {
-        when (mutable.value.tab) {
+    fun next(tab: ArtistTab = mutable.value.tab) {
+        when (tab) {
             ArtistTab.SONGS -> loadSongs(reset = false)
             ArtistTab.ALBUMS -> loadAlbums(reset = false)
             ArtistTab.BIOGRAPHY -> Unit
         }
     }
 
-    fun refresh() {
-        val current = mutable.value
+    fun refresh(tab: ArtistTab = mutable.value.tab) {
         loadDetail(fresh = true)
-        when (current.tab) {
+        when (tab) {
             ArtistTab.SONGS -> loadSongs(reset = true, fresh = true)
             ArtistTab.ALBUMS -> loadAlbums(reset = true, fresh = true)
             ArtistTab.BIOGRAPHY -> loadBiography(fresh = true)

@@ -2,63 +2,486 @@ package cn.partialy.pm.activity
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import androidx.activity.viewModels
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseDownloadActivity
+import cn.partialy.pm.databinding.ActivityArtistAlbumDetailBinding
 import cn.partialy.pm.model.*
 import cn.partialy.pm.network.artist.ArtistRepository
-import cn.partialy.pm.ui.artist.ArtistAlbumDetailViewModel
+import cn.partialy.pm.network.config.MusicCapability
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.ui.artist.*
+import cn.partialy.pm.ui.dialog.ArtistPickerBottomSheet
+import cn.partialy.pm.ui.dialog.SongMoreMenu
+import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
+import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.mine.playlistSongKey
+import cn.partialy.pm.ui.widget.PmSearchExpandController
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
+import cn.partialy.pm.ui.widget.observeSongListPlaybackState
+import cn.partialy.pm.ui.widget.pmPageFailureKind
+import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
+import coil.load
+import com.google.android.material.appbar.AppBarLayout
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.ceil
 
 @AndroidEntryPoint
-internal class ArtistAlbumDetailActivity : ArtistListHostActivity() {
+internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
+
     @Inject lateinit var repository: ArtistRepository
+    @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
+
     private val viewModel: ArtistAlbumDetailViewModel by viewModels()
+    private lateinit var binding: ActivityArtistAlbumDetailBinding
+    private lateinit var queue: ArtistQueueCoordinator
+    private lateinit var songsAdapter: ArtistSongAdapter
+    private lateinit var footerAdapter: ArtistListFooterAdapter
+    private lateinit var searchExpand: PmSearchExpandController
+    private var miniPlayerBinder: HomeMiniPlayerBinder? = null
+
+    private var statusBarTopPx = 0
+    private var topChromeHeightPx = 0
+    private var stickyBarHeightPx = 0
+    private var listBottomPaddingPx = 0
+    private var currentVerticalOffset = 0
+    private var miniHeaderShown = false
+    private var stickyMerged = false
+    private var searchOpen = false
+    private var query = ""
+    private var lastLoadedCover: String? = null
+    private var reportedError: Throwable? = null
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        binding = ActivityArtistAlbumDetailBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
+
         val album = runCatching {
-            ArtistAlbum(ArtistAlbumKey(SongType.valueOf(intent.getStringExtra("source").orEmpty()), intent.getStringExtra("albumId").orEmpty()),
-                intent.getStringExtra("title").orEmpty(), intent.getStringExtra("cover"), intent.getStringExtra("release"),
-                intent.getLongExtra("count", -1).takeIf { it >= 0 })
+            ArtistAlbum(
+                key = ArtistAlbumKey(
+                    SongType.valueOf(intent.getStringExtra(EXTRA_SOURCE).orEmpty()),
+                    intent.getStringExtra(EXTRA_ALBUM_ID).orEmpty(),
+                ),
+                title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+                coverUrl = intent.getStringExtra(EXTRA_COVER),
+                releaseDate = intent.getStringExtra(EXTRA_RELEASE),
+                trackCount = intent.getLongExtra(EXTRA_COUNT, -1).takeIf { it >= 0 },
+            )
         }.getOrNull() ?: run { finish(); return }
-        binding.artistTabs.isVisible = false
-        binding.artistRolesScroll.isVisible = false
-        binding.artistSort.isVisible = false
-        binding.heroFavorite.isVisible = false
-        binding.artistMore.isVisible = false
-        binding.heroPlay.text = "播放专辑"
-        binding.artistSource.isClickable = false
+
+        queue = ArtistQueueCoordinator(
+            scope = lifecycleScope,
+            music = musicController,
+            roomActive = { baseListenTogetherManager.state.value.enabled },
+            onMessage = { PmMessage.info(this, it) },
+        )
+
+        setupGlassAndInsets()
+        setupListAndInteractions()
+
+        miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
+            setupClicks()
+            startObserving(this@ArtistAlbumDetailActivity)
+        }
+
         viewModel.start(album)
-        lifecycleScope.launch {
-            viewModel.state.collect { s ->
-                val a = s.album ?: return@collect
-                bindHeader(a.title, a.key.source, a.coverUrl,
-                    listOfNotNull(a.artists.takeIf { it.isNotEmpty() }?.joinToString(" / ") { it.name },
-                        a.releaseDate, a.trackCount?.let { "$it 首歌曲" }).joinToString(" · "), false)
-                renderSongs(s.songs)
+        lifecycleScope.launch { viewModel.state.collect(::render) }
+        lifecycleScope.launch { loveManager.loveListFlow.collect { songsAdapter.notifyDataSetChanged() } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::binding.isInitialized) {
+            binding.headerGlassView.applyAppearanceFromPrefs()
+            updateGlassBounds()
+            syncHeaderChrome(notifyBackdrop = true)
+        }
+    }
+
+    override fun onDestroy() {
+        queue.cancel()
+        if (::searchExpand.isInitialized) searchExpand.dispose()
+        if (::binding.isInitialized) binding.headerGlassView.bindBackdropSource(null)
+        miniPlayerBinder?.onDestroy()
+        miniPlayerBinder = null
+        super.onDestroy()
+    }
+
+    private fun setupGlassAndInsets() {
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+
+        binding.albumAppBar.addOnOffsetChangedListener(AppBarLayout.OnOffsetChangedListener { _, verticalOffset ->
+            currentVerticalOffset = verticalOffset
+            syncHeaderChrome(notifyBackdrop = true)
+        })
+        binding.albumAppBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncHeaderChrome(notifyBackdrop = true)
+        }
+        binding.stickyToolbarShell.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val h = (bottom - top).coerceAtLeast(0)
+            if (h != stickyBarHeightPx) {
+                stickyBarHeightPx = h
+                val wasAtTop = !binding.albumRecycler.canScrollVertically(-1)
+                binding.albumRecycler.updatePadding(top = h)
+                binding.albumLoading.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = h + dp(48) }
+                binding.albumState.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = h + dp(48) }
+                binding.albumRefresh.setProgressViewOffset(false, h, h + dp(56))
+                if (wasAtTop) binding.albumRecycler.scrollToPosition(0)
+                updateGlassBounds()
+                syncHeaderChrome(notifyBackdrop = true)
+            }
+        }
+
+        val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
+        val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
+        binding.albumDetailRoot.applySystemBarsInsets { insets ->
+            statusBarTopPx = insets.top
+            topChromeHeightPx = statusBarTopPx + dp(52)
+            binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+            binding.albumCollapsingHeader.minimumHeight = topChromeHeightPx
+            binding.albumHero.updatePadding(top = topChromeHeightPx + dp(8))
+            binding.homeMiniPlayer.root.updateLayoutParams<FrameLayout.LayoutParams> {
+                bottomMargin = insets.bottom + miniBottomBase
+            }
+            listBottomPaddingPx = insets.bottom + miniHeightPx + miniBottomBase + dp(20)
+            binding.albumRecycler.updatePadding(bottom = listBottomPaddingPx)
+            updateGlassBounds()
+            syncHeaderChrome(notifyBackdrop = true)
+        }
+    }
+
+    private fun setupListAndInteractions() {
+        songsAdapter = ArtistSongAdapter(
+            onSongClick = { play(it) },
+            isSongLiked = { loveManager.isSongInLoveList(it) },
+            onLoveClick = { song ->
+                loveManager.toggleLikeStatus(song)
+                songsAdapter.notifySongChanged(song)
+            },
+            onDownloadClick = ::onDownloadClick,
+            onMoreClick = { song ->
+                SongMoreMenu.show(
+                    this,
+                    song,
+                    SongMoreMenuDependencies(musicController, loveManager, playlistCollectionManager, ::onDownloadClick),
+                )
+            },
+            onSongLongClick = { openBatch(it) },
+        )
+        observeSongListPlaybackState(musicController, songsAdapter)
+        footerAdapter = ArtistListFooterAdapter { viewModel.next() }
+
+        binding.albumRecycler.apply {
+            layoutManager = LinearLayoutManager(this@ArtistAlbumDetailActivity)
+            adapter = ConcatAdapter(songsAdapter, footerAdapter)
+            itemAnimator = null
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (binding.headerGlassView.glassProgress > 0.001f) {
+                        binding.headerGlassView.notifyBackdropChanged()
+                    }
+                    if (dy > 0 && query.isEmpty() && !recyclerView.canScrollVertically(1) && viewModel.state.value.songs.error == null) {
+                        viewModel.next()
+                    }
+                }
+            })
+        }
+
+        binding.albumRefresh.setOnRefreshListener { viewModel.refresh() }
+        binding.albumRefresh.setOnChildScrollUpCallback { _, _ ->
+            currentVerticalOffset < 0 || binding.albumRecycler.canScrollVertically(-1)
+        }
+
+        binding.backButton.setOnClickListener { if (!closeSearch()) finish() }
+        binding.navMiniAlbum.setOnClickListener {
+            binding.albumAppBar.setExpanded(true, true)
+            binding.albumRecycler.smoothScrollToPosition(0)
+        }
+        AnchoredPressHelper.attach(binding.heroPlayAlbum, pressedScale = 0.97f, pressedAlpha = 0.9f)
+        binding.heroPlayAlbum.setOnClickListener { play(null) }
+        AnchoredPressHelper.attach(binding.playAllArea, pressedScale = 0.97f, pressedAlpha = 0.88f)
+        binding.playAllArea.setOnClickListener { play(null) }
+        binding.btnBatchManage.setOnClickListener { openBatch(null) }
+        binding.albumDescription.setOnClickListener {
+            binding.albumDescription.maxLines = if (binding.albumDescription.maxLines == 2) Int.MAX_VALUE else 2
+        }
+
+        searchExpand = PmSearchExpandController(binding.inlineSearchWrap)
+        binding.btnInlineSearch.setOnClickListener { if (searchOpen) closeSearch() else openSearch() }
+        binding.inlineSearchCollapse.setOnClickListener { closeSearch() }
+        binding.inlineSearchClear.setOnClickListener { binding.inlineSearchInput.text.clear() }
+        binding.inlineSearchInput.doAfterTextChanged { editable ->
+            val next = editable?.toString()?.trim().orEmpty()
+            binding.inlineSearchClear.isVisible = !editable.isNullOrEmpty()
+            if (query != next) {
+                query = next
+                render(viewModel.state.value)
+            }
+        }
+        binding.inlineSearchInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
+                hideKeyboard()
+                true
+            } else {
+                false
             }
         }
     }
-    override fun currentSongs() = viewModel.state.value.songs.items
-    override fun play(selected: SongInfo?) {
-        val s = viewModel.state.value
-        val a = s.album ?: return
-        val loaded = s.songs.items
-        queue.play(a.key.source, "album:${a.key.source}:${a.key.albumId}", a.title, loaded,
-            s.songs.nextKey, s.songs.initialized, selected) { repository.albumTracks(a.key, it) }
+
+    private fun render(state: ArtistAlbumState) {
+        val album = state.album ?: return
+        binding.albumTitle.text = album.title
+        binding.navMiniTitle.text = album.title
+        SongSourceTagBinder.bind(binding.albumSourceTag, album.key.source)
+        SongSourceTagBinder.bind(binding.navSourceTag, album.key.source)
+
+        val artists = album.artists
+        binding.albumArtists.isVisible = artists.isNotEmpty()
+        if (artists.isNotEmpty()) {
+            binding.albumArtists.text = artists.joinToString(" / ") { it.name } + " ›"
+            binding.albumArtists.setOnClickListener {
+                if (artists.size == 1) ArtistProfileActivity.start(this, artists.first())
+                else ArtistPickerBottomSheet.show(this, "选择歌手", artists) { ArtistProfileActivity.start(this, it) }
+            }
+        }
+
+        val trackTotal = album.trackCount ?: state.songs.total
+        val meta = listOfNotNull(
+            album.releaseDate?.takeIf(String::isNotBlank),
+            trackTotal?.takeIf { it > 0 }?.let { "$it 首" },
+        ).joinToString(" · ")
+        binding.albumMeta.text = meta
+        binding.albumMeta.isVisible = meta.isNotBlank()
+
+        val desc = state.detail?.description?.trim().orEmpty()
+        binding.albumDescription.text = desc
+        binding.albumDescription.isVisible = desc.isNotBlank()
+
+        val coverUrl = album.coverUrl?.replace("{size}", "480")
+        if (lastLoadedCover != coverUrl) {
+            lastLoadedCover = coverUrl
+            binding.albumCover.load(coverUrl) {
+                placeholder(R.drawable.default_music_cover)
+                error(R.drawable.default_music_cover)
+            }
+            binding.navMiniCover.load(coverUrl) {
+                placeholder(R.drawable.default_music_cover)
+                error(R.drawable.default_music_cover)
+            }
+        }
+
+        val canPlay = MusicSourceRuntime.can(album.key.source, MusicCapability.PLAY)
+        val visible = filterSongs(state.songs.items)
+        val hasSongs = state.songs.items.isNotEmpty()
+        binding.heroPlayAlbum.isEnabled = canPlay && hasSongs
+        binding.heroPlayAlbum.alpha = if (canPlay && hasSongs) 1f else 0.45f
+        binding.playAllArea.isEnabled = canPlay && hasSongs
+        binding.playAllArea.alpha = if (canPlay && hasSongs) 1f else 0.45f
+        binding.btnBatchManage.isEnabled = visible.isNotEmpty()
+        binding.btnBatchManage.alpha = if (visible.isNotEmpty()) 1f else 0.4f
+
+        val countLabel = when {
+            query.isNotEmpty() -> "(${visible.size} 首)"
+            trackTotal != null && trackTotal > 0 -> "($trackTotal 首)"
+            visible.isNotEmpty() -> "(${visible.size} 首)"
+            else -> ""
+        }
+        binding.songsCountText.text = countLabel
+        binding.songsCountText.isVisible = countLabel.isNotBlank()
+
+        songsAdapter.submitList(visible)
+        footerAdapter.submit(
+            when {
+                visible.isEmpty() || query.isNotEmpty() -> ArtistFooterState.HIDDEN
+                state.songs.loading -> ArtistFooterState.LOADING
+                state.songs.error != null -> ArtistFooterState.RETRY
+                state.songs.initialized && state.songs.nextKey == null -> ArtistFooterState.END
+                else -> ArtistFooterState.HIDDEN
+            },
+        )
+
+        val empty = visible.isEmpty()
+        val error = state.songs.error
+        val loading = state.songs.loading
+        binding.albumLoading.isVisible = loading && empty
+        binding.albumState.isVisible = empty && !loading
+        val failureKind = error?.let { pmPageFailureKind(this, it) }
+        binding.albumState.stateKind = when {
+            failureKind != null -> failureKind
+            query.isNotEmpty() -> PmStateKind.SEARCH_EMPTY
+            else -> PmStateKind.LIST_EMPTY
+        }
+        binding.albumState.text = when {
+            failureKind == PmStateKind.NETWORK -> "网络连接失败，点击重试"
+            error != null -> "加载失败，点击重试"
+            query.isNotEmpty() -> "没有匹配结果"
+            else -> "暂无歌曲"
+        }
+        binding.albumState.setOnClickListener(if (error != null) View.OnClickListener { viewModel.refresh() } else null)
+        if (!empty && error != null && reportedError !== error) {
+            reportedError = error
+            PmMessage.info(this, if (failureKind == PmStateKind.NETWORK) "网络连接失败" else "加载失败")
+        } else if (error == null) {
+            reportedError = null
+        }
+        if (!loading) binding.albumRefresh.isRefreshing = false
     }
-    override fun onQueryChanged() = renderSongs(viewModel.state.value.songs)
-    override fun refresh() = viewModel.refresh()
-    override fun next() = viewModel.next()
+
+    private fun play(selected: SongInfo?) {
+        val state = viewModel.state.value
+        val album = state.album ?: return
+        queue.play(
+            source = album.key.source,
+            queueId = "album:${album.key.source}:${album.key.albumId}",
+            title = album.title,
+            loaded = state.songs.items,
+            nextKey = state.songs.nextKey,
+            initialized = state.songs.initialized,
+            selected = selected,
+        ) { cursor -> repository.albumTracks(album.key, cursor) }
+    }
+
+    private fun openBatch(selected: SongInfo?) {
+        val album = viewModel.state.value.album ?: return
+        val songs = filterSongs(viewModel.state.value.songs.items)
+        if (songs.isEmpty()) return
+        ArtistSongBatchActivity.start(
+            context = this,
+            title = album.title,
+            songs = songs,
+            initialSelectedKey = selected?.let(::playlistSongKey),
+        )
+    }
+
+    private fun filterSongs(items: List<SongInfo>): List<SongInfo> =
+        if (query.isBlank()) items
+        else items.filter {
+            it.name.contains(query, ignoreCase = true) ||
+                it.artist.contains(query, ignoreCase = true)
+        }
+
+    private fun openSearch() {
+        searchOpen = true
+        binding.btnInlineSearch.setColorFilter(getColor(R.color.search_brand))
+        searchExpand.show(true, true)
+        binding.inlineSearchInput.requestFocus()
+        binding.inlineSearchInput.post {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+            imm.showSoftInput(binding.inlineSearchInput, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun closeSearch(): Boolean {
+        if (!searchOpen) return false
+        searchOpen = false
+        binding.btnInlineSearch.setColorFilter(getColor(R.color.search_text_secondary))
+        binding.inlineSearchInput.text.clear()
+        binding.inlineSearchInput.clearFocus()
+        hideKeyboard()
+        searchExpand.show(false, true)
+        return true
+    }
+
+    private fun hideKeyboard() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.hideSoftInputFromWindow(binding.inlineSearchInput.windowToken, 0)
+    }
+
+    private fun updateGlassBounds() {
+        val maxH = topChromeHeightPx + stickyBarHeightPx + ceil(binding.headerGlassView.effectiveFeatherHeightPx).toInt()
+        if (binding.headerGlassView.layoutParams.height != maxH) {
+            binding.headerGlassView.updateLayoutParams { height = maxH }
+        }
+    }
+
+    private fun syncHeaderChrome(notifyBackdrop: Boolean) {
+        val scrolledPx = (-currentVerticalOffset).coerceAtLeast(0).toFloat()
+        val glassProgress = ((scrolledPx - dp(4)) / dp(28).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val appBarBottom = binding.albumAppBar.height + currentVerticalOffset
+        val clampedStickyY = appBarBottom.toFloat().coerceAtLeast(topChromeHeightPx.toFloat())
+        val totalScrollRange = binding.albumAppBar.totalScrollRange
+        val merged = totalScrollRange > 0 && (clampedStickyY - topChromeHeightPx) <= 2f && glassProgress >= 0.94f
+
+        binding.stickyToolbarShell.translationY = clampedStickyY
+        binding.headerGlassView.activeSolidHeightPx =
+            if (merged) (topChromeHeightPx + stickyBarHeightPx).toFloat() else topChromeHeightPx.toFloat()
+        binding.headerGlassView.glassProgress = glassProgress
+
+        if (stickyMerged != merged) {
+            stickyMerged = merged
+            binding.inlineSearchBox.setBackgroundResource(
+                if (merged) R.drawable.bg_pm_search_inline_stuck else R.drawable.bg_pm_search_inline,
+            )
+        }
+
+        val heroTrigger = (binding.albumHero.height - topChromeHeightPx).coerceAtLeast(dp(72))
+        val showMini = scrolledPx >= heroTrigger * 0.62f
+        if (miniHeaderShown != showMini) {
+            miniHeaderShown = showMini
+            binding.navMiniAlbum.isClickable = showMini
+            binding.navMiniAlbum.isFocusable = showMini
+            binding.navMiniAlbum.animate().cancel()
+            binding.navMiniAlbum.animate()
+                .alpha(if (showMini) 1f else 0f)
+                .translationY(if (showMini) 0f else dp(6).toFloat())
+                .setDuration(180L)
+                .start()
+        }
+
+        if (notifyBackdrop && glassProgress > 0.001f) {
+            binding.headerGlassView.notifyBackdropChanged()
+        }
+    }
+
     companion object {
+        private const val EXTRA_SOURCE = "source"
+        private const val EXTRA_ALBUM_ID = "albumId"
+        private const val EXTRA_TITLE = "title"
+        private const val EXTRA_COVER = "cover"
+        private const val EXTRA_RELEASE = "release"
+        private const val EXTRA_COUNT = "count"
+
         fun start(context: Context, album: ArtistAlbum) {
-            AppActivityTransitions.startMiniPlayerPage(context, Intent(context, ArtistAlbumDetailActivity::class.java).apply {
-                putExtra("source", album.key.source.name); putExtra("albumId", album.key.albumId); putExtra("title", album.title)
-                putExtra("cover", album.coverUrl); putExtra("release", album.releaseDate); putExtra("count", album.trackCount ?: -1L)
-            })
+            AppActivityTransitions.startMiniPlayerPage(
+                context,
+                Intent(context, ArtistAlbumDetailActivity::class.java).apply {
+                    putExtra(EXTRA_SOURCE, album.key.source.name)
+                    putExtra(EXTRA_ALBUM_ID, album.key.albumId)
+                    putExtra(EXTRA_TITLE, album.title)
+                    putExtra(EXTRA_COVER, album.coverUrl)
+                    putExtra(EXTRA_RELEASE, album.releaseDate)
+                    putExtra(EXTRA_COUNT, album.trackCount ?: -1L)
+                },
+            )
         }
     }
 }
