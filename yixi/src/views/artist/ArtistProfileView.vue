@@ -107,7 +107,6 @@
     <!-- 内容区 -->
     <div class="artist-body" @wheel.passive="handleScrollableContentWheel">
       <Transition :name="tabTransitionName" mode="out-in">
-        <!-- 歌曲 Tab -->
         <div v-if="activeTab === 'songs'" key="songs" class="songs-panel">
         <div class="songs-toolbar batch-operation-toolbar">
           <div class="songs-toolbar-left">
@@ -186,14 +185,13 @@
         </div>
       </div>
 
-      <!-- 专辑 Tab -->
-        <div
-          v-else-if="activeTab === 'albums'"
-          key="albums"
-          ref="albumsScrollRef"
-          class="albums-panel"
-          @scroll.passive="handleAlbumsPanelScroll"
-        >
+      <div
+        v-else-if="activeTab === 'albums'"
+        key="albums"
+        ref="albumsScrollRef"
+        class="albums-panel"
+        @scroll.passive="handleAlbumsPanelScroll"
+      >
         <div v-if="albumsSection.loading && !albumsSection.items.length" class="album-grid">
           <div v-for="i in 8" :key="i" class="album-skeleton-card">
             <n-skeleton height="168px" style="border-radius: var(--radius-control)" />
@@ -253,8 +251,12 @@
         />
       </div>
 
-      <!-- 百科 Tab -->
-      <div v-show="activeTab === 'biography'" class="bio-panel" @scroll.passive="handleScrollableContentScroll">
+      <div
+        v-else
+        key="biography"
+        class="bio-panel"
+        @scroll.passive="handleScrollableContentScroll"
+      >
         <div v-if="bioLoading && !biography" class="bio-skeleton">
           <n-skeleton text :repeat="5" />
         </div>
