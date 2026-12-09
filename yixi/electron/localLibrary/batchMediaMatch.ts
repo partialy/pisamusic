@@ -1,13 +1,15 @@
-import {app,dialog} from "electron";
+import {dialog} from "electron";
 import {parseFile} from "music-metadata";
 import {getAppDatabase} from "../database";
 import {captureAccountLibrary,isCurrentLibrary} from "../account/accountLibraryContext";
-import {searchMusicService} from "../music/musicServiceClient";
+import {matchSearchDirect,matchLyricsDirect,matchCoverDirect} from "../music/native/operations";
 import {fetchLyrics} from "../music/musicService";
 import {selectExactMediaMatch} from "./matchPolicy";
 import {mediaFingerprint,readMatchedMedia,saveMatchedMedia} from "./matchedMediaStore";
 import {firstHttpUrl} from "../personalCloud/adapter";
-export const localMediaMatchEnabled=()=>!app.isPackaged;
+import {canMusicSource} from "../../src/musicQuality/musicSourceRuntime";
+import {getCachedBootstrapSync,getStartupServiceState} from "../system/systemClient";
+export const localMediaMatchEnabled=()=>true;
 let busy=false;
 export async function batchMatchLocalMedia(ids:unknown){
  if(!localMediaMatchEnabled())throw new Error("批量词图匹配暂未开放");
@@ -18,7 +20,7 @@ export async function batchMatchLocalMedia(ids:unknown){
  if(!songs.length)return {matched:0,skipped:0,failed:0,cancelled:false};
  busy=true;const ctx=captureAccountLibrary();
  try{
- const confirm=await dialog.showMessageBox({type:"question",title:"批量匹配词图",message:"匹配 "+songs.length+" 首本地歌曲？",detail:"将向已启用的 QQ 音乐和酷我接口发送歌曲名称及歌手用于搜索；仅匹配高置信度结果，不修改原音频、不覆盖已有词图。",buttons:["取消","开始匹配"],defaultId:0,cancelId:0});
+ const confirm=await dialog.showMessageBox({type:"question",title:"批量匹配词图",message:"匹配 "+songs.length+" 首本地歌曲？",detail:"将向已启用的 酷狗音乐和网易云接口发送歌曲名称及歌手用于搜索；仅匹配高置信度结果，不修改原音频、不覆盖已有词图。",buttons:["取消","开始匹配"],defaultId:0,cancelId:0});
  if(confirm.response!==1)return {matched:0,skipped:0,failed:0,cancelled:true};
  let matched=0,skipped=0,failed=0;
  for(const song of songs){
@@ -31,13 +33,14 @@ export async function batchMatchLocalMedia(ids:unknown){
  if(!needLyrics&&!needCover){skipped++;continue;}
  const local={name:song.title,singer:song.artist,album:song.album,durationMs:song.duration*1000};
  let next={...saved};
- for(const source of ["qq","kw"] as const){
+ for(const source of ["kg","wy"] as const){
+ if(!canMusicSource(source,"search",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))continue;
  if(!isCurrentLibrary(ctx))throw new Error("账号已变化");
- const candidates=await searchMusicService(source,local.name+" "+local.singer,1,10).catch(()=>[]);
+ const candidates=await matchSearchDirect(source,local.name+" "+local.singer,1,10).catch(()=>[]);
  const candidate=selectExactMediaMatch(local,candidates);
  if(!candidate)continue;
- if(needLyrics&&!next.lyrics){const lyrics=await fetchLyrics({source,id:candidate.id,hash:candidate.urlParam,musicServiceExtra:candidate.musicServiceExtra}).catch(()=>null);if(lyrics&&(lyrics.krc?.trim()||lyrics.lrc?.trim())&&JSON.stringify(lyrics).length<=256*1024)next.lyrics=lyrics;}
- if(needCover&&!next.cover){const cover=firstHttpUrl(candidate.cover);if(cover.startsWith("https://"))next.cover=cover;}
+ if(needLyrics&&!next.lyrics){const lyrics=await matchLyricsDirect(source,candidate.id).catch(()=>null);if(lyrics&&(lyrics.krc?.trim()||lyrics.lrc?.trim())&&JSON.stringify(lyrics).length<=256*1024)next.lyrics=lyrics;}
+ if(needCover&&!next.cover){const cover=firstHttpUrl(candidate.cover.replace(/^http:/,"https:")||(source==="wy"?await matchCoverDirect(candidate.id).catch(()=>""):""));if(cover.startsWith("https://"))next.cover=cover;}
  if((!needLyrics||next.lyrics)&&(!needCover||next.cover))break;
  }
  if(!isCurrentLibrary(ctx))throw new Error("账号已变化");

@@ -217,6 +217,8 @@ const libraryIpc = {
   listPlayHistory: (limit?: number) =>
     ipcRenderer.invoke("library:play-history:list", limit),
   listPersonalCloud:(source:"kg"|"wy",page:number)=>ipcRenderer.invoke("personal-cloud:list",source,page),
+  downloadPersonalCloud:(source:"kg"|"wy",id:string)=>ipcRenderer.invoke("personal-cloud:download",source,id),
+  deletePersonalCloud:(source:"kg"|"wy",id:string)=>ipcRenderer.invoke("personal-cloud:delete",source,id),
   personalCloudUploadEnabled:()=>ipcRenderer.invoke("personal-cloud:upload-enabled"),
   uploadPersonalCloud:(source:"kg"|"wy")=>ipcRenderer.invoke("personal-cloud:upload",source),
   listQueueHistory:()=>ipcRenderer.invoke("library:queue-history:list"),
