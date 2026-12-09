@@ -69,7 +69,7 @@
       <n-button class="op-btn" text v-if="isHover" :disabled="isDisabled" @click.stop="nextPlay">
         <n-icon :component="NextPlayIcon" class="icon"></n-icon>
       </n-button>
-      <n-button class="op-btn" text :disabled="isDisabled" @click.stop="add">
+      <n-button class="op-btn" text :disabled="isDisabled || privateCloud" @click.stop="add">
         <n-icon :component="AddToPlaylist" class="icon"></n-icon>
       </n-button>
     </div>
@@ -77,15 +77,17 @@
 </template>
 
 <script lang="ts" setup>
+import { localMediaRevision } from "@/lyricMatch/localMediaRevision";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch } from "vue";
 import type { Song } from "@/types/song";
+import { isPersonalCloudSongId } from "@/types/personalCloud";
 import { defaultSongCover, formatDuration, getSongCover } from "@/utils/common";
 import { NImage, NButton, NIcon, NTag, NCheckbox } from "naive-ui";
 import { Playing } from "../playList";
 import { AddToPlaylist, CollectIcon, NextPlayIcon, PlayStatic } from "@/icons";
 import { getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
-import { useCollectStore, useRuntimeConfigStore } from "@/store";
+import { useCollectStore, useRuntimeConfigStore, useListenTogetherStore } from "@/store";
 
 const props = defineProps<{
   active: boolean;
@@ -99,13 +101,16 @@ const isHover = ref(false);
 const metadataCover = ref("");
 const collect = useCollectStore();
 const runtimeConfig = useRuntimeConfigStore();
+const listenTogether = useListenTogetherStore();
+const privateCloud = computed(()=>isPersonalCloudSongId(props.song.id));
 
 const isDisabled = computed(() =>
   props.song.playable === false
+  || (privateCloud.value && listenTogether.enabled)
   || (props.song.source !== "local" && !runtimeConfig.can(props.song.source, "play")),
 );
 const canFavorite = computed(() =>
-  props.song.source === "local" || runtimeConfig.can(props.song.source, "favorite"),
+  !privateCloud.value && (props.song.source === "local" || runtimeConfig.can(props.song.source, "favorite")),
 );
 const sourceDisplayLabel = computed(() =>
   getSourceTagLabel(props.song.source, props.song.showKuwoMusicServiceLabel),
@@ -163,12 +168,12 @@ const add = () => {
 };
 
 watch(
-  () => props.song.filePath || props.song.urlParam,
-  async (filePath) => {
+  () => [props.song.filePath || props.song.urlParam,localMediaRevision.value] as const,
+  async ([filePath,revision]) => {
     metadataCover.value = "";
     if (props.song.source !== "local" || !filePath) return;
-    const cover = await window.electronAPI.getLocalSongCover(String(filePath));
-    if ((props.song.filePath || props.song.urlParam) === filePath) {
+    const cover = await window.electronAPI.getLocalSongCover(String(filePath)).catch(()=>"");
+    if (localMediaRevision.value===revision && (props.song.filePath || props.song.urlParam) === filePath) {
       metadataCover.value = cover;
     }
   },

@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { getQqWebLoginStatus, refreshQqWebLogin } from "./qqWebLogin";
+import { qqAccountBaseUrl } from "./qqAccountClient";
 import { currentAuthAttempt } from "../account/accountIdentity";
 import type { ContributorGrowth } from "../../src/types/account";
 import { copyFile, stat } from "node:fs/promises";
@@ -336,7 +338,7 @@ export function getCookieRefreshState(): CookieAutoRefreshState {
     lastAttemptAt: typeof saved?.lastAttemptAt === "number" && Number.isFinite(saved.lastAttemptAt) ? saved.lastAttemptAt : 0,
     lastSucceeded: typeof saved?.lastSucceeded === "boolean" ? saved.lastSucceeded : null,
     lastFailedSources: Array.isArray(saved?.lastFailedSources)
-      ? saved.lastFailedSources.filter((s): s is CookieSource => s === "kg" || s === "wy")
+      ? saved.lastFailedSources.filter((s): s is CookieSource | "qq" => s === "kg" || s === "wy" || s === "qq")
       : [],
   };
 }
@@ -396,7 +398,8 @@ export async function refreshAllCookieAccounts(
     }
   }
 
-  const activeSources: CookieSource[] = [];
+  const activeSources: (CookieSource | "qq")[] = [];
+  if (qqAccountBaseUrl() && getQqWebLoginStatus().hasCookie) activeSources.push("qq");
   if (hasValidKgCredentials(getStore("kg").getHeader())) activeSources.push("kg");
   if (hasValidWyMusicU(getStore("wy").getHeader())) {
     activeSources.push("wy");
@@ -413,7 +416,7 @@ export async function refreshAllCookieAccounts(
 
   const task = (async (): Promise<CookieBatchRefreshResult> => {
     const settled = await Promise.all(
-      activeSources.map((source) => refreshCookieAccount({ source })),
+      activeSources.map((source) => source === "qq" ? refreshQqWebLogin() : refreshCookieAccount({ source })),
     );
     const failedSources = settled.filter((r) => !r.success).map((r) => r.source);
     const succeeded = failedSources.length === 0;

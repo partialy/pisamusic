@@ -19,6 +19,7 @@ export type SignedCookieGatewayOptions = {
   store?: UserCookieStore;
   bypassCache?: boolean;
   privateRequest?: boolean;
+  credentialHeader?: "X-Music-Credential";
   rawBody?: Buffer;
   contentType?: string;
 };
@@ -30,12 +31,13 @@ export async function requestSignedGatewayWithCookie<T>(
   const method = options.method ?? "GET";
   const body = options.rawBody ?? (options.body === undefined ? "" : JSON.stringify(options.body));
   const currentCookie = options.cookie ?? options.store?.getHeader() ?? "";
+  if(options.credentialHeader && !options.privateRequest) throw new Error("凭据请求必须使用私有网关通道");
   const signed = signGatewayUrl(method, rawUrl, body, await getGatewaySignConfigCached());
   const requestHeaders = {
     ...signed.headers,
     ...(body ? { "content-type": options.contentType || "application/json" } : {}),
     ...(options.privateRequest ? {"cache-control":"no-store"} : {}),
-    ...(currentCookie ? { Cookie: currentCookie } : {}),
+    ...(currentCookie ? { [options.credentialHeader || "Cookie"]: currentCookie } : {}),
     ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}),
   };
   if (!options.privateRequest) logDebugRequest({

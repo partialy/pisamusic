@@ -12,6 +12,7 @@ export type MusicSearchPayload = {
   page?: number;
   pageSize?: number;
   searchRoute?: "legacy" | "music-service";
+  preview?: boolean;
 };
 
 export type PlaylistSearchPayload = {

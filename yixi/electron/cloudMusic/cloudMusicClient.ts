@@ -1,3 +1,4 @@
+import { parseCloudMusicPage } from "./cloudMusicPage";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { storageHttpsAddress, uploadStorageObject } from "../system/uploadStorageObject";
 import { getCachedBootstrapSync, requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
@@ -36,14 +37,11 @@ export async function searchCloudMusic(input: {
   params.set("limit", String(limit));
 
   const query = params.toString();
-  const path = query ? `/api/cloud-music/search?${query}` : "/api/cloud-music/search";
+  const path = query ? `/api/cloud-music/v2/search?${query}` : "/api/cloud-music/v2/search";
   const response = await requestSystem<CloudMusicSearchResult>(path);
   const result = unwrapResponse(response);
 
-  return {
-    ...result,
-    items: (result.items || []).map(normalizeCloudTrackCover),
-  };
+  return parseCloudMusicPage(result, normalizeCloudTrackCover);
 }
 
 export async function getCloudMusicTrackDetail(uuid: string): Promise<CloudMusicTrackDto> {
@@ -201,17 +199,14 @@ export async function getMyCloudMusicSubmissions(
   params.set("limit", String(Math.min(100, Math.max(1, limit))));
 
   const response = await requestSystem<import("../../src/types/cloudMusic").CloudMusicSubmissionHistoryResult>(
-    `/api/cloud-music/submit/my-history?${params.toString()}`,
+    `/api/cloud-music/v2/submit/my-history?${params.toString()}`,
     {
       method: "GET",
       token,
     },
   );
   const result = unwrapResponse(response);
-  return {
-    ...result,
-    items: (result.items || []).map(normalizeCloudTrackCover),
-  };
+  return parseCloudMusicPage(result, normalizeCloudTrackCover);
 }
 
 export async function resubmitCloudMusicTrack(

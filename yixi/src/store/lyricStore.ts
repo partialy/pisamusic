@@ -1,3 +1,4 @@
+import { normalizeLocalPath } from "@/lyricMatch/lyricMatchPolicy";
 import { getDefaultBackgroundConfig, type PlayerBackgroundPatch } from "@/playerBackground/backgroundConfig";
 import type { LyricLine as AMLyricLine } from "@applemusic-like-lyrics/core";
 import { defineStore } from "pinia";
@@ -67,6 +68,7 @@ export const useLyricStore = defineStore("lyric", {
     currentTime: 0,
     lyricLoading: false,
     lyricLoaded: false,
+    lyricRequestRevision: 0,
     currentSong: null as Song | null,
     setting: getDefaultLyricSetting(),
   }),
@@ -165,8 +167,9 @@ export const useLyricStore = defineStore("lyric", {
       this.currentLyricKey = lyricKey;
       this.lyricLoading = true;
 
+      const revision = ++this.lyricRequestRevision;
       const lyric = await fetchSongLyric(song);
-      if (!this.currentSong || buildLyricKey(this.currentSong) !== lyricKey) {
+      if (revision !== this.lyricRequestRevision || !this.currentSong || buildLyricKey(this.currentSong) !== lyricKey) {
         return;
       }
 
@@ -174,12 +177,25 @@ export const useLyricStore = defineStore("lyric", {
       this.lyricLoading = false;
     },
 
+    async reloadLocalSongLyric(target: { id: string; filePath?: string }) {
+      const song = this.currentSong;
+      const norm = (p?: string) => p ? normalizeLocalPath(p) : "";
+      if (!song || song.source !== "local" || (song.id !== target.id && !(target.filePath && norm(song.filePath) === norm(target.filePath)))) return;
+      const revision = ++this.lyricRequestRevision;
+      const key = buildLyricKey(song);
+      const lyric = await fetchSongLyric(song);
+      if (revision !== this.lyricRequestRevision || !this.currentSong || buildLyricKey(this.currentSong) !== key) return;
+      this.currentId = song.id;
+      this.currentLyricKey = key;
+      this.applyLyricPayload(song, lyric);
+      this.lyricLoading = false;
+    },
     applyLyricPayload(song: Song, lyric: LyricPayload) {
       const wordFormat = getWordLyricFormat(song.source, lyric.krc);
       let wordLyrics = parseWordLyrics(lyric.krc, wordFormat);
       let lineLyrics = lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [];
 
-      if (song.source === "wy" || song.source === "qq") {
+      if (lyric.tlyric || lyric.romalrc || lyric.ytlrc || lyric.yromalrc) {
         const yrcTrans = lyric.ytlrc || lyric.tlyric || "";
         const yrcRoma = lyric.yromalrc || lyric.romalrc || "";
         const lrcTrans = lyric.tlyric || lyric.ytlrc || "";
@@ -242,6 +258,7 @@ export const useLyricStore = defineStore("lyric", {
       }
     },
     resetLyricData() {
+      this.lyricRequestRevision++;
       this.rawWordLyric = "";
       this.rawLineLyric = "";
       this.wordLyricFormat = null;

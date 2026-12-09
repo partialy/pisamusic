@@ -106,6 +106,7 @@ export async function searchMusicService(
   keywords: string,
   page = 1,
   limit = 20,
+  preview = false,
 ): Promise<CanonicalMusicServiceTrack[]> {
   const trimmedKeyword = keywords.trim();
   if (!trimmedKeyword) return [];
@@ -115,7 +116,7 @@ export async function searchMusicService(
   }
 
   return publicRequestCache.load("songSearch", "music-service|" + source + "|" + baseUrl,
-    [trimmedKeyword, page, limit], (rows: CanonicalMusicServiceTrack[]) => rows.length > 0, async () => {
+    [trimmedKeyword, page, limit, preview], (rows: CanonicalMusicServiceTrack[]) => rows.length > 0, async () => {
     if (source === "qq") {
       const url = buildServiceUrl(baseUrl, "qq/search/search_by_type", {
         keyword: trimmedKeyword, search_type: 0, page, num: limit, highlight: "false",
@@ -150,7 +151,7 @@ export async function searchMusicService(
       throw new Error("music-service 歌曲数据格式无效");
     }
 
-    if (source === "fivesing") {
+    if (source === "fivesing" && !preview) {
       await resolveFivesingCovers(baseUrl, mapped);
     }
     return mapped.map((entry) => entry.track);

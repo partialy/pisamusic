@@ -39,14 +39,14 @@ export type CookieAutoRefreshState = {
   refreshing: boolean;
   lastAttemptAt: number;
   lastSucceeded: boolean | null;
-  lastFailedSources: CookieSource[];
+  lastFailedSources: (CookieSource | "qq")[];
 };
 
 export type CookieBatchRefreshResult = {
   skipped: boolean;
   succeeded: boolean;
-  failedSources: CookieSource[];
-  results: CookieRefreshResult[];
+  failedSources: (CookieSource | "qq")[];
+  results: (CookieRefreshResult | import("../../src/types/webMusicAccount").QqRefreshResult)[];
   state: CookieAutoRefreshState;
 };
 
