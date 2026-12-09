@@ -6,7 +6,7 @@ import { maskContributorNickname, readContributionLeaderboard } from "./musicCon
 test("contributor leaderboard returns ten masked rows, retains historical contributors and uses stable ties", async () => {
   const db = openSqliteClient(":memory:");
   try {
-    await db.execute("CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT)");
+    await db.execute("CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT,avatar TEXT,avatar_key TEXT,updated_at INTEGER)");
     await db.execute("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,value_json TEXT)");
     await db.execute("CREATE TABLE music_contributor_growth(user_id TEXT PRIMARY KEY,growth_value_units INTEGER)");
     await db.execute("INSERT INTO music_contributor_growth VALUES('u00',1500000),('u01',5000000)");
@@ -15,7 +15,13 @@ test("contributor leaderboard returns ten masked rows, retains historical contri
     await db.execute("CREATE TABLE music_source_credentials(id TEXT,enabled INTEGER,status TEXT)");
     for (let i=0;i<12;i++) {
       const id = "u" + String(i).padStart(2,"0");
-      await db.execute("INSERT INTO users VALUES(?,?)", [id, i === 0 ? "春日萤火" : "用户" + i]);
+      const managedPath = "/uploads/account-avatars/managed/12345678-1234-1234-1234-123456789abc";
+      await db.execute("INSERT INTO users VALUES(?,?,?,?,?)", [
+        id, i === 0 ? "春日萤火" : "用户" + i,
+        i === 0 ? managedPath : "https://untrusted.invalid/avatar.jpg",
+        i === 0 ? "pisamusic/account-avatars/u00/avatar.jpg" : i === 1 ? "pisamusic/account-avatars/other/avatar.jpg" : "default",
+        123,
+      ]);
       await db.execute("INSERT INTO music_contributors VALUES(?,?,?)", [id, i === 11 ? 0 : 100 - Math.floor(i / 2), i]);
     }
     await db.execute("INSERT INTO music_contributors VALUES('deleted',1000,0)");
@@ -24,8 +30,10 @@ test("contributor leaderboard returns ten masked rows, retains historical contri
     const result = await readContributionLeaderboard(db,"u01",123);
     assert.equal(result.list.length,10);
     assert.equal(result.updatedAt,123);
-    assert.deepEqual(result.list[0], {rank:1,displayName:"春***火",avatarUrl:null,isContributor:true,level:2,levelName:"萤火",totalDownloadsEarned:100,isSelf:false});
+    assert.deepEqual(result.list[0], {rank:1,displayName:"春***火",avatarUrl:"/uploads/account-avatars/managed/12345678-1234-1234-1234-123456789abc",isContributor:true,level:2,levelName:"萤火",totalDownloadsEarned:100,isSelf:false});
     assert.equal(result.list[1].isSelf,true);
+    assert.equal(result.list[1].avatarUrl, "/static/account-avatars/default.jpg");
+    assert.equal(result.list[2].avatarUrl, "/static/account-avatars/default.jpg");
     assert.equal(result.list[1].isContributor,false);
     assert.equal(result.list.filter(row => row.isSelf).length,1);
     assert.equal(result.list[9].rank,10);

@@ -107,4 +107,4 @@
 
 ## 萤火成长值 V37
 
-成长值与下载奖励是独立账本，共用有效回源事件去重。API 成长值以数字表示，数据库以万分之一整数存储；客户端必须以 Server 等级/进度为准，并以 isContributor 控制等级标签。本人账户 contributorGrowth 可空，贡献榜不泄露真实身份。配置比例次日生效；历史比例保持不变。新客户端须兼容旧 Server 字段缺失；投稿、奖励请求绑定当前登录身份。契约见 server/apidoc/musicCredentials/contribute.md、server/apidoc/admin/musicCredentials.md。
+成长值与下载奖励是独立账本，共用有效回源事件去重。API 成长值以数字表示，数据库以万分之一整数存储；客户端必须以 Server 等级/进度为准，并以 isContributor 控制等级标签。本人账户 contributorGrowth 可空，贡献榜昵称脱敏，允许展示账号公开头像 URL，不返回独立用户 ID、联系方式、凭据等账号私有字段。配置比例次日生效；历史比例保持不变。新客户端须兼容旧 Server 字段缺失；投稿、奖励请求绑定当前登录身份。契约见 server/apidoc/musicCredentials/contribute.md、server/apidoc/admin/musicCredentials.md。

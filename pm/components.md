@@ -24,7 +24,7 @@
 | 主按钮 / 次按钮 | 提交、创建、加入、保存等动作 | `pm/app/src/main/res/layout/layout_listen_together_bottom_sheet.xml`、`pm/app/src/main/res/layout/include_playlist_import_kg_login.xml` | Material Button、现有 drawable 背景 | 优先沿用已有圆角、填充、描边和禁用态做法。 |
 | 图标按钮 | 播放页工具、加减、更多、关闭等图标操作 | `pm/app/src/main/res/layout/activity_player.xml`、`pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `ImageButton` + 项目 drawable 图标 | 工具类操作优先图标化，补充 contentDescription。 |
 | 分段按钮 | 三选一/少量互斥选项 | `pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `MaterialButtonToggleGroup`、`lyric_settings_segment_*` color selector | 对齐方式示例，选中态使用 primary，不走默认粉紫色。 |
-| 动画分段胶囊 | 少量互斥选项：排序、帧率、授权方式 | `ui/widget/PmSegmentedControl.kt`、`item_artist_songs_header.xml` | `PmSegmentItem`、`PmSegmentStyle` | 共享选中背景 240ms 滑移 + 文字颜色过渡；支持多项、禁用、等宽（容器 match_parent）、自然宽度、可配置昼夜资源。submitItems/setSelectedId 只渲染，onItemSelected 仅由用户点击触发；离屏/系统关闭动效直接定位。首个接入为歌手热门/最新，气泡水与萤火授权暂未迁移。 |
+| 动画分段胶囊 | 少量互斥选项：排序、帧率、授权方式 | `ui/widget/PmSegmentedControl.kt`、`item_artist_songs_header.xml` | `PmSegmentItem`、`PmSegmentStyle`、`PmSegmentTagStyle` | 共享选中背景 240ms 滑移 + 文字颜色过渡；支持多项、禁用、等宽（容器 match_parent）、自然宽度、可配置昼夜资源。submitItems/setSelectedId 只渲染，onItemSelected 仅由用户点击触发；离屏/系统关闭动效直接定位。歌手排序 28dp；萤火授权 44dp、明细筛选 32dp，支持独立语义色标签。气泡水暂未迁移。 |
 
 ## 弹窗与底部面板
 
@@ -55,10 +55,10 @@
 
 ## 萤火贡献中心
 
-- 页面：`activity/CredentialContributionLoginActivity.kt`、`res/layout/activity_credential_contribution_login.xml`；旧历史 Activity 转发至「我的投稿」。
+- 页面：`activity/CredentialContributionLoginActivity.kt`、`res/layout/activity_credential_contribution_login.xml`；三栏「贡献榜 / 我的 / 明细」，旧独立历史 Activity 与布局已移除。
 - `ui/credentialcontribution/FireflyLeaderboardPage.kt`、`FireflyMyContributionsPage.kt`、`FireflyRewardsPage.kt` 共用 `FireflyUi.kt` 与现有 retained pager、动画 Tab、顶部羽化列表、音源标签、品牌加载和空状态组件。
-- `ContributionAuthBottomSheet.kt` + `bottom_sheet_contribution_auth.xml` 复用 `PmBottomSheet`、`PmSheetLayout`、`PmMinimalDialog` 与 `CredentialContributionViewModel`；关闭时取消未完成授权。暖金色限定在萤火页面及面板，二维码白底不随主题反色。
-- 成长值进度卡兼容服务端可空字段；旧服务端不支持榜单时显示友好占位，不生成假数据。
+- `ContributionAuthBottomSheet.kt` + `bottom_sheet_contribution_auth.xml` 复用 `PmBottomSheet`、`PmSheetLayout`、`PmMinimalDialog` 与 `CredentialContributionViewModel`；关闭时取消未完成授权。音源及登录方式均使用 44dp 等宽 `PmSegmentedControl`，KG/WY/QQ 标签使用现有音源昼夜语义色；明细筛选复用 32dp 分段控件，更新选中状态不重建。二维码白底不随主题反色。
+- 成长值进度卡兼容服务端可空字段；本人进度、前三名和榜单行均展示账号头像，旧服务端或加载失败时使用默认头像；昵称保持脱敏。旧服务端不支持榜单时显示友好占位，不生成假数据。
 
 ## 设置与表单
 

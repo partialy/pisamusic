@@ -59,7 +59,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
         binding.rulesButton.setOnClickListener { showRules() }
         binding.participateButton.setOnClickListener { openAuth() }
 
-        leaderboard = FireflyLeaderboardPage(this, ::login, { binding.pager.setCurrentItem(TAB_MINE, true) }, model::refresh)
+        leaderboard = FireflyLeaderboardPage(this, ::login, { binding.pager.setCurrentItem(TAB_MINE, true) }, model::refresh, runtimeConfigManager::resolveSystemUrl)
         mine = FireflyMyContributionsPage(this, ::login, model::refresh, model::loadMoreMine, ::confirmWithdraw) { source, id ->
             openAuth(source, id)
         }
@@ -87,7 +87,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
                     leaderboard.render(state)
                     mine.render(state)
                     rewards.render(state)
-                    binding.tabMine.text = if (state.summary != null) "我的投稿 ${state.summary.activeAccountCount}" else "我的投稿"
+                    binding.tabMine.text = "我的"
                     binding.tabLeaderboard.text = "贡献榜 TOP10"
                     state.actionMessage?.let {
                         if (state.actionFailed) PmMessage.error(this@CredentialContributionLoginActivity, it)

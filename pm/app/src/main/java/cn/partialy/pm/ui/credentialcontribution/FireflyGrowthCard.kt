@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.isVisible
@@ -26,19 +25,20 @@ internal fun bindContributorBadge(view: TextView, user: AccountUser, loggedIn: B
 }
 
 /** Shared by the Firefly center and both account-detail variants. */
-internal fun buildFireflyGrowthCard(context: Context, user: AccountUser, summary: MusicContributionSummary? = null): View = with(FireflyUi(context)) {
+internal fun buildFireflyGrowthCard(
+    context: Context,
+    user: AccountUser,
+    summary: MusicContributionSummary? = null,
+    resolveAvatarUrl: (String) -> String?,
+): View = with(FireflyUi(context)) {
     val g = summary?.contributorGrowth ?: user.contributorGrowth
     val activeContributor = summary?.isContributor ?: user.isContributor
     column().apply {
         setBackgroundResource(R.drawable.bg_firefly_growth_card)
         setPadding(dp(14), dp(14), dp(14), dp(14))
         addView(row().apply {
-            addView(ImageView(context).apply {
-                setImageResource(R.drawable.ic_firefly_star)
-                setBackgroundResource(R.drawable.bg_mine_icon_amber)
-                setPadding(dp(7), dp(7), dp(7), dp(7))
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+            addView(avatar(40, resolveAvatarUrl(user.avatarUrl.ifBlank { user.avatar })),
+                LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
             addWeighted(column().apply {
                 addView(text(if (g == null) "让每一份热爱发光" else "我的萤火进度", 16f, true))
                 if (activeContributor && g != null) addView(pill("${g.levelName.ifBlank { "萤火" }} Lv.${g.level}").apply {

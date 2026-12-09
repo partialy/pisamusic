@@ -47,8 +47,12 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
             try {
                 val cap = repo.capabilities(next)
                 if (g == generation && repo.current(next)) {
-                    val source = cap.sources.firstOrNull { it.qr || it.sms }?.source ?: "kg"
-                    mutable.value = ContributionLoginUiState(capabilities=cap, source=source)
+                    val available = cap.sources.firstOrNull { it.qr || it.sms }
+                    mutable.value = ContributionLoginUiState(
+                        capabilities = cap,
+                        source = available?.source ?: "kg",
+                        method = if (available?.qr == false && available.sms) "sms" else "qr",
+                    )
                 }
             } catch (c: CancellationException) { throw c }
             catch (e: Exception) { if (g == generation) mutable.value = mutable.value.copy(busy=false,error=e.message ?: "加载失败") }
