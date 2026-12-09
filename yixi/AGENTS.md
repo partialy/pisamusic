@@ -606,8 +606,8 @@
 
 - 2026-12-08：通用诊断日志使用独立 client-diagnostics.db，main 固定事件白名单采集、按账号隔离、访客仅本地；策略随 bootstrap 下发并每 15 分钟更新，自动上报受周期、网络、电源及日预算限制。桌面无法可靠识别 Wi-Fi 与剩余电量，wifi_only 或电池供电且要求非低电量时保守不自动上报。设置可查看/导出/清空/手动上报；反馈显式勾选后上报最多 30 条，批次 ID 随设备信息关联，不替代原故障上报。
 
-- 2026-12-08：我的音乐新增 KG/WY 个人云盘分页、容量及账号绑定的专用取链。云盘曲目使用临时 pc: 标识，只在内存保存，禁止公共缓存、收藏同步、下载和一起听。旧 WY 云盘本地快照不再读取，不删除历史数据。
-- 2026-12-08：个人云盘上传和本地批量词图匹配跟随 PM 发布前收口策略，开发环境可测试，正式包默认关闭；上传单任务顺序处理、单文件限 100 MiB，词图单批最多 100 首，QQ/KW 精确标题、歌手、时长和专辑消歧，匹配资源按本机文件指纹另存，不改写音频或已有词图。真实账号上传及匹配待联调。
+- 2026-12-08：我的音乐新增 KG/WY 个人云盘分页、容量及账号绑定的专用取链。云盘曲目使用临时 pc: 标识，只在内存保存，禁止公共缓存、收藏同步、公共下载队列和一起听（允许独立个人云盘保存入口）。旧 WY 云盘本地快照不再读取，不删除历史数据。
+- 2026-12-08：个人云盘上传和本地批量词图匹配跟随 PM 发布前收口策略，开发环境可测试，正式包默认关闭；上传单任务顺序处理、单文件限 100 MiB，词图单批最多 20000 首、并发 1–3，KG/WY 原生直连按标题、歌手、时长和专辑消歧，匹配资源按本机文件指纹另存，不改写音频或已有词图。真实账号上传及匹配待联调。
 - 2026-12-09：播放队列 V2：历史队列按当前账号与设备隔离保留最近 100 个队列（单队列最多 2000 条），排除私人云盘；记录当前曲目身份、媒体进度与插播顺序，支持详情、删除、清空及恢复。主队列与插播 FIFO 独立排序，插播优先消耗，清空插播不删除主队列；经统一播放命令层操作，不重建播放器；一起听中禁止本地重排、插播与历史恢复。专项测试 test:music-library 与 test:listen-together。
 - 2026-12-09：播放器变速变调 V1：playback-tuning-setting 持久化整数档位（5–15 对应 0.5–1.5x，音高 ±5 半音）；Howler HTML5 保持原音高变速，AudioWorklet 双窗延迟线独立变调并接入既有 EQ/频谱路径；干湿平滑切换，关闭时旁路并断开 DSP。一起听自动旁路，不覆盖保存设置；根级歌词桥及桌面歌词时钟使用实际媒体倍率，低能耗保持既有按需策略。test:playback-tuning、test:desktop-lyric；真实设备听感及房间联调需手动验收。
 
@@ -636,3 +636,12 @@
 - **网络层与 IPC**：领域模型集中在 `src/types/artist.ts`，网络适配位于 `electron/music/artist/`（`artistMappers.ts` / `artistResolver.ts` / `artistRepository.ts`），IPC 独立注册于 `electron/ipc/artistIpc.ts` 并在 `preload.ts` / `src/types/electron.d.ts` 暴露最小 typed API；`Song` 末尾向后兼容新增可选 `artists?: ArtistRef[]`，在 KG/WY/QQ 搜索与歌单转换源头及归一化链保留同源歌手 ID。跨源切源仅精确同名匹配并按同源热度排序，无精确同名时保留原页并提示，命中多位同名提供切换入口。
 - **本地收藏歌手（SQLite Schema v12）**：`electron/database/favoriteArtistsSchema.ts` 幂等建表 `favorite_artists`（主键 `(account_id, source, artist_id)`），`FavoriteArtistRepository` 经 `captureAccountLibrary()` 实现游客与登录账号隔离，纯本机持久化，严禁写入 `sync_outbox` 或触发云同步。
 - **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 持久化默认搜索源至 SQLite `basic-setting.defaultSearchOrigin`，清理未实现的 `album / lyric` 选项；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
+
+
+## 本地词图、个人/共享云盘和三方账号（2026-12-09）
+
+- `pisamusic.db` Schema v13 的 `local_lyric_match` 是独立本机手动记录，按可信本地歌曲 ID/规范路径识别，不进 `sync_outbox`，不改音频和侧车。播放读取优先级：手动匹配 > 原侧车 > 自动匹配；保存/解除触发当前同曲歌词重新读取，保留翻译/音译。匹配菜单只在本地列表启用。
+- 本地批量词图按账号/设备保留任务和单曲检查点，KG/WY 原生直连、1–3 并发，429 共享退避，暂停/取消在在途请求检查点生效，重启恢复暂停任务。人工确认保留 MANUAL、原音频及已有侧车；清理仅删除 AUTO。个人云盘上传、批量词图统一由 `electron/core/releaseFeatures.ts` 控制，打包版默认关闭，主进程 IPC 同时校验。匹配封面以本机压缩资源保存，不覆盖内嵌封面。
+- `MineCloudPanel.vue` 复用 SongList/ContextMenu，当前页搜索、排序、多选删除，上传队列按源/账号隔离、内存维护，暂停与取消不强行中断已发出的单文件上传；私有 `pc:` 禁止公共缓存/同步/公共下载队列/一起听。共享云盘搜索和投稿历史使用 v2 `list,total,offset,limit,hasMore`。
+- QQ 校验与刷新经 QQ Python 私有网关请求（X-Music-Credential、no-store、不记录凭据），刷新后校验账号一致及有效性再原子替换；过期/断网保留原凭据。QQ 加入 24 小时自动刷新，咪咕/5sing/千千仅显式启用 accountLogin 才开放网页登录，按设备/账号/音源加密隔离；未取得校验结果不得显示有效。QQ 与其他网页凭据不进入通用 KG/WY Cookie 导出接口。
+- 验收命令：`pnpm --dir yixi test:music-library`、`pnpm --dir yixi test:kg-wy-native`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。真实账号登录、云盘读写及桌面交互须独立验收。
