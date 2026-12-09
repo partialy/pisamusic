@@ -6,24 +6,18 @@
     android:paddingHorizontal="16dp" android:paddingBottom="12dp">
     <include layout="@layout/include_pm_bottom_sheet_handle"/>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:text="授权账号参与贡献" android:textStyle="bold" android:textSize="18sp"
-        android:gravity="center" android:textColor="?attr/colorOnSurface" android:paddingVertical="8dp"/>
+        android:text="参与计划" android:textStyle="bold" android:textSize="18sp"
+        android:gravity="start|center_vertical" android:textColor="?attr/colorOnSurface" android:paddingVertical="8dp"/>
     <androidx.core.widget.NestedScrollView android:id="@+id/contentScroll" android:tag="pm_sheet_body"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:clipToPadding="false" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical">
-            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/sourceGroup" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:singleSelection="true" app:selectionRequired="true">
-                <com.google.android.material.button.MaterialButton android:id="@+id/sourceKg" style="@style/Widget.MaterialComponents.Button.OutlinedButton" app:backgroundTint="@color/firefly_segment_bg" app:strokeColor="@color/firefly_segment_stroke" android:textColor="@color/firefly_segment_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="56dp" android:text="@string/contribution_kg" android:textAllCaps="false" android:paddingHorizontal="4dp"/>
-                <com.google.android.material.button.MaterialButton android:id="@+id/sourceWy" style="@style/Widget.MaterialComponents.Button.OutlinedButton" app:backgroundTint="@color/firefly_segment_bg" app:strokeColor="@color/firefly_segment_stroke" android:textColor="@color/firefly_segment_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="56dp" android:text="@string/contribution_wy" android:textAllCaps="false" android:paddingHorizontal="4dp"/>
-                <com.google.android.material.button.MaterialButton android:id="@+id/sourceQq" style="@style/Widget.MaterialComponents.Button.OutlinedButton" app:backgroundTint="@color/firefly_segment_bg" app:strokeColor="@color/firefly_segment_stroke" android:textColor="@color/firefly_segment_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="56dp" android:text="@string/contribution_qq" android:textAllCaps="false" android:paddingHorizontal="4dp"/>
-            </com.google.android.material.button.MaterialButtonToggleGroup>
-            <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/methodGroup" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" app:singleSelection="true" app:selectionRequired="true" android:visibility="gone">
-                <com.google.android.material.button.MaterialButton android:id="@+id/methodQr" style="@style/Widget.MaterialComponents.Button.OutlinedButton" app:backgroundTint="@color/firefly_segment_bg" app:strokeColor="@color/firefly_segment_stroke" android:textColor="@color/firefly_segment_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/contribution_qr"/>
-                <com.google.android.material.button.MaterialButton android:id="@+id/methodSms" style="@style/Widget.MaterialComponents.Button.OutlinedButton" app:backgroundTint="@color/firefly_segment_bg" app:strokeColor="@color/firefly_segment_stroke" android:textColor="@color/firefly_segment_text" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/contribution_sms"/>
-            </com.google.android.material.button.MaterialButtonToggleGroup>
+            <cn.partialy.pm.ui.widget.PmSegmentedControl android:id="@+id/sourceGroup"
+                android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="8dp"/>
+            <cn.partialy.pm.ui.widget.PmSegmentedControl android:id="@+id/methodGroup"
+                android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="8dp" android:visibility="gone"/>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_horizontal" android:padding="8dp">
-                    <ImageView android:id="@+id/brandIcon" android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/third_party_kg" android:contentDescription="@null"/>
                     <TextView android:id="@+id/statusText" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:layout_marginTop="12dp" android:textColor="?attr/colorOnSurface" android:textSize="17sp" android:textStyle="bold" android:text="@string/contribution_get_qr"/>
                     <cn.partialy.pm.ui.widget.PmLoadingAnimationView android:id="@+id/loadingView" android:layout_width="72dp" android:layout_height="72dp" android:layout_marginTop="12dp" android:visibility="gone"/>
                     <FrameLayout android:id="@+id/qrFrame" android:layout_width="196dp" android:layout_height="196dp" android:layout_marginTop="18dp" android:padding="12dp" android:background="@drawable/bg_contribution_qr" android:visibility="gone">

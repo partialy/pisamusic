@@ -17,6 +17,7 @@ import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.PmSegmentItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +40,6 @@ internal class ContributionAuthBottomSheet(
     private val binding = BottomSheetContributionAuthBinding.inflate(dialog.layoutInflater)
     private val scope = CoroutineScope(SupervisorJob(activity.lifecycleScope.coroutineContext[Job]) + Dispatchers.Main.immediate)
     private var pendingSource = source
-    private var rendering = false
     private var qrData: String? = null
     private var qrBitmap: Bitmap? = null
     private var saving = false
@@ -71,12 +71,13 @@ internal class ContributionAuthBottomSheet(
                 onClosed(completed)
             }
         }
-        binding.sourceGroup.addOnButtonCheckedListener { _, id, checked ->
-            if (checked && !rendering) model.choose(when(id){ R.id.sourceWy -> "wy"; R.id.sourceQq -> "qq"; else -> "kg" })
+        binding.sourceGroup.setStyle(FireflySourceSegments.sheetStyle)
+        binding.methodGroup.setStyle(FireflySourceSegments.sheetStyle)
+        binding.sourceGroup.onItemSelected = { item ->
+            val cap = model.state.value.capabilities?.sources?.firstOrNull { it.source == item.id }
+            if (cap != null && (cap.qr || cap.sms)) model.choose(item.id, if (cap.qr) "qr" else "sms")
         }
-        binding.methodGroup.addOnButtonCheckedListener { _,id,checked ->
-            if (checked && !rendering) model.choose(model.state.value.source, if(id==R.id.methodSms) "sms" else "qr")
-        }
+        binding.methodGroup.onItemSelected = { item -> model.choose(model.state.value.source, item.id) }
         binding.consentLink.setOnClickListener { consent(false) }
         binding.primaryButton.setOnClickListener {
             val state = model.state.value
@@ -140,18 +141,17 @@ internal class ContributionAuthBottomSheet(
             onConfirm={ model.acceptConsent(); if(startAfter) model.start() })
     }
     private fun render(s: ContributionLoginUiState) {
-        rendering = true
         val cap = s.capabilities?.sources.orEmpty().associateBy { it.source }
         val selected = cap[s.source]
-        binding.sourceGroup.check(when(s.source){"wy"->R.id.sourceWy;"qq"->R.id.sourceQq;else->R.id.sourceKg})
-        binding.methodGroup.check(if(s.method=="sms") R.id.methodSms else R.id.methodQr)
-        binding.sourceKg.isEnabled = !s.busy && cap["kg"]?.qr == true
-        binding.sourceWy.isEnabled = !s.busy && cap["wy"]?.qr == true
-        binding.sourceQq.isEnabled = !s.busy && cap["qq"]?.qr == true
+        val methodAvailable = if (s.method == "sms") selected?.sms == true else selected?.qr == true
+        binding.sourceGroup.submitItems(FireflySourceSegments.items { id ->
+            !s.busy && cap[id]?.let { it.qr || it.sms } == true
+        }, s.source)
         binding.methodGroup.isVisible = selected?.sms == true
-        binding.methodQr.isEnabled = !s.busy
-        binding.methodSms.isEnabled = !s.busy
-        binding.brandIcon.setImageResource(when(s.source){"wy"->R.drawable.third_party_wy;"qq"->R.drawable.ic_qq_24;else->R.drawable.third_party_kg})
+        binding.methodGroup.submitItems(listOf(
+            PmSegmentItem("qr", getString(R.string.contribution_qr), !s.busy && selected?.qr == true),
+            PmSegmentItem("sms", getString(R.string.contribution_sms), !s.busy && selected?.sms == true),
+        ), s.method)
         if(lastSource != s.source) {
             binding.phoneInput.text?.clear(); binding.codeInput.text?.clear(); lastSource=s.source
         }
@@ -177,7 +177,8 @@ internal class ContributionAuthBottomSheet(
             s.loginRequired -> "请先登录 Pisa Music"
             s.capabilities==null && s.busy -> "正在加载"
             s.capabilities==null -> "加载投稿配置失败"
-            selected?.qr!=true -> "该音源投稿暂未开放"
+            selected?.let { it.qr || it.sms } != true -> "该音源投稿暂未开放"
+            !methodAvailable -> "该授权方式暂未开放"
             expired -> "授权会话已过期"
             state=="WAIT_SCAN" -> "等待扫码"
             state=="WAIT_CONFIRM" -> "已扫码，请在音乐 App 中确认"
@@ -198,8 +199,8 @@ internal class ContributionAuthBottomSheet(
             else -> if(s.method=="qr") "选择音源后获取二维码" else "手机号验证码登录"
         }
         binding.hintText.text=s.error ?: session?.result?.reason ?: when {
-            state=="COMPLETED" && session?.result?.decision=="approved" -> "权益按现有规则结算，可前往我的投稿查看。"
-            state=="COMPLETED" && session?.result?.decision=="pending" -> "审核通过后生效，可前往我的投稿查看。"
+            state=="COMPLETED" && session?.result?.decision=="approved" -> "权益按现有规则结算，可前往「我的」查看。"
+            state=="COMPLETED" && session?.result?.decision=="pending" -> "审核通过后生效，可前往「我的」查看。"
             s.method=="qr" -> getString(R.string.contribution_scan_hint)
             else -> "使用本人手机号接收验证码并完成授权。"
         }
@@ -212,11 +213,10 @@ internal class ContributionAuthBottomSheet(
             s.method=="sms"->"开始手机号登录"
             else->getString(R.string.contribution_get_qr)
         }
-        binding.primaryButton.isEnabled=!s.busy&&!saving&&(s.loginRequired||s.capabilities==null||selected?.qr==true)&&state!="VALIDATING"&&state!="AUTHORIZED"
+        binding.primaryButton.isEnabled=!s.busy&&!saving&&(s.loginRequired||s.capabilities==null||methodAvailable)&&state!="VALIDATING"&&state!="AUTHORIZED"
         binding.refreshButton.isVisible=qrData!=null
         binding.refreshButton.isEnabled=!s.busy&&!saving
         binding.consentLink.isEnabled=s.capabilities!=null&&!s.busy
-        rendering=false
         renderTimer()
     }
     private fun renderTimer() {

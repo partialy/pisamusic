@@ -2,7 +2,6 @@ package cn.partialy.pm.ui.credentialcontribution
 
 import android.content.Context
 import android.graphics.Color
-import android.view.Gravity
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -25,11 +24,11 @@ internal class FireflyMyContributionsPage(
     fun render(s: FireflyCenterState) {
         adapter.submit(buildList {
             if (s.user == null) {
-                add(FireflyRow("guest", Unit) { ui.state("登录后管理已投稿音乐账号", actionText = "去登录", action = login) })
+                add(FireflyRow("guest", Unit) { ui.state("登录后管理已参与音乐账号", actionText = "去登录", action = login) })
                 return@buildList
             }
             add(FireflyRow("stats", Triple(s.summary, s.accounts, s.mineHasMore)) { stats(s) })
-            add(FireflyRow("accounts", Unit) { ui.section("已投稿账号", "凭据加密存储 · 随时可撤回") })
+            add(FireflyRow("accounts", Unit) { ui.section("已参与账号") })
             s.accounts.forEach { a -> add(FireflyRow("account:" + a.id, a) { account(a) }) }
             if (s.accounts.isEmpty() && !s.mineLoading) add(FireflyRow("accountsEmpty", Unit) { ui.hint("暂无已授权的音乐账号，点击底部参与萤火贡献") })
             add(FireflyRow("submissions", Unit) { ui.section("审核与提交记录", barColor = 0xFF38BDF8.toInt()) })
@@ -99,7 +98,6 @@ internal class FireflyMyContributionsPage(
             minimumHeight = dp(72); setPadding(dp(2), dp(9), dp(2), dp(9))
             addView(sourceTag(source))
             addView(column().apply {
-                addView(text(sourceName(source), 15f, true))
                 addView(text(status, 11f, true, if (active) 0xFF059669.toInt() else secondary))
                 addView(text(subtitle, 12f, color = secondary))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })

@@ -23,7 +23,26 @@ import cn.partialy.pm.R
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
-data class PmSegmentItem(val id: String, val label: String, val enabled: Boolean = true)
+/** 可选彩色短标签，复用调用方的语义色资源而不覆盖共享滑块。 */
+data class PmSegmentTagStyle(
+    @param:ColorRes val textColorRes: Int,
+    @param:ColorRes val fillColorRes: Int,
+    @param:ColorRes val borderColorRes: Int,
+) {
+    fun background(context: Context) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = 4f * context.resources.displayMetrics.density
+        setColor(ContextCompat.getColor(context, fillColorRes))
+        setStroke((context.resources.displayMetrics.density * 0.5f).roundToInt().coerceAtLeast(1),
+            ContextCompat.getColor(context, borderColorRes))
+    }
+}
+
+data class PmSegmentItem(
+    val id: String,
+    val label: String,
+    val enabled: Boolean = true,
+    val tagStyle: PmSegmentTagStyle? = null,
+)
 
 /** 互斥分段控件样式；尺寸、颜色及描边均可按页面语义配置。 */
 data class PmSegmentStyle(
@@ -82,8 +101,11 @@ class PmSegmentedControl @JvmOverloads constructor(
 
     fun submitItems(value: List<PmSegmentItem>, selectedId: String?, animate: Boolean = true) {
         require(value.map { it.id }.distinct().size == value.size) { "Segment IDs must be unique" }
-        if (items == value) {
+        if (items.map { it.copy(enabled = true) } == value.map { it.copy(enabled = true) }) {
+            items = value.toList()
+            updateEnabledStates()
             setSelectedId(selectedId, animate)
+            render(weights)
             return
         }
         stopMotion()
@@ -151,15 +173,15 @@ class PmSegmentedControl @JvmOverloads constructor(
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, style.textSizeSp)
                 val pad = dp(style.labelPaddingDp)
                 setPaddingRelative(pad, 0, pad, 0)
-                isEnabled = item.enabled
-                if (item.enabled) setOnClickListener {
-                    if (isEnabled && this@PmSegmentedControl.isEnabled && selectedId != item.id) {
+                tagBackground = item.tagStyle?.background(context)
+                tagTextColor = item.tagStyle?.let { ContextCompat.getColor(context, it.textColorRes) }
+                setOnClickListener {
+                    val current = items.getOrNull(i) ?: return@setOnClickListener
+                    if (current.enabled && isEnabled && this@PmSegmentedControl.isEnabled && selectedId != current.id) {
                         // 业务接受后由 setSelectedId 驱动动画，不抢占业务状态。
-                        onItemSelected?.invoke(item)
+                        onItemSelected?.invoke(current)
                     }
                 }
-                isClickable = item.enabled
-                isFocusable = item.enabled
             }
             labels.add(label)
             addView(label, LayoutParams(
@@ -168,21 +190,32 @@ class PmSegmentedControl @JvmOverloads constructor(
                 if (style.equalWidth) 1f else 0f,
             ).apply { if (i > 0) marginStart = dp(style.spacingDp) })
         }
+        updateEnabledStates()
         updateSelectionSemantics()
         render(targetWeights())
+    }
+
+    private fun updateEnabledStates() {
+        labels.forEachIndexed { i, label ->
+            val enabled = items[i].enabled
+            label.isEnabled = enabled
+            label.isClickable = enabled
+            label.isFocusable = enabled
+        }
     }
 
     private fun updateSelectionSemantics() {
         labels.forEachIndexed { i, label ->
             label.isSelected = items[i].id == selectedId
-            label.setTypeface(Typeface.DEFAULT, if (label.isSelected) Typeface.BOLD else Typeface.NORMAL)
+            label.setTypeface(Typeface.DEFAULT, if (label.isSelected || items[i].tagStyle != null) Typeface.BOLD else Typeface.NORMAL)
         }
     }
 
     private fun render(value: FloatArray) {
         weights = value
         labels.forEachIndexed { i, label ->
-            label.setTextColor(ColorUtils.blendARGB(normalColor, selectedColor, value[i].coerceIn(0f, 1f)))
+            label.setTextColor(label.tagTextColor
+                ?: ColorUtils.blendARGB(normalColor, selectedColor, value[i].coerceIn(0f, 1f)))
             label.alpha = if (items[i].enabled) 1f else 0.45f
         }
         invalidate()
@@ -234,6 +267,27 @@ class PmSegmentedControl @JvmOverloads constructor(
 
     /** 两种字重都预留空间，切换时胶囊宽度及相邻布局不跳动。 */
     private class SegmentLabel(context: Context) : TextView(context) {
+        var tagBackground: Drawable? = null
+        var tagTextColor: Int? = null
+
+        override fun onDraw(canvas: Canvas) {
+            tagBackground?.let { tag ->
+                val density = resources.displayMetrics.density
+                val halfWidth = paint.measureText(text.toString()) / 2f + 5f * density
+                val halfHeight = (paint.fontMetrics.descent - paint.fontMetrics.ascent) / 2f + 2f * density
+                val cx = width / 2f
+                val cy = height / 2f
+                tag.setBounds(
+                    (cx - halfWidth).roundToInt().coerceAtLeast(0),
+                    (cy - halfHeight).roundToInt().coerceAtLeast(0),
+                    (cx + halfWidth).roundToInt().coerceAtMost(width),
+                    (cy + halfHeight).roundToInt().coerceAtMost(height),
+                )
+                tag.draw(canvas)
+            }
+            super.onDraw(canvas)
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY) {
                 val measurePaint = TextPaint(paint).apply { typeface = Typeface.DEFAULT_BOLD }

@@ -17,6 +17,7 @@ internal class FireflyLeaderboardPage(
     private val login: () -> Unit,
     private val showMine: () -> Unit,
     private val retry: () -> Unit,
+    private val resolveAvatarUrl: (String) -> String?,
 ) {
     private val ui = FireflyUi(context)
     private val header = FireflyRowsAdapter()
@@ -26,19 +27,24 @@ internal class FireflyLeaderboardPage(
     fun render(s: FireflyCenterState) {
         if (s.user == null) {
             header.submit(listOf(FireflyRow("guest", Unit) {
-                ui.state("登录后查看萤火贡献榜、个人成长值与奖励明细", actionText = "去登录", action = login)
+                ui.state("登录后查看萤火贡献榜、个人成长值与明细", actionText = "去登录", action = login)
             }))
             list.submit(emptyList())
             return
         }
-        val top = s.ranks.filter { it.rank <= 3 }
+        val ranks = s.ranks.map { item ->
+            val raw = item.avatarUrl?.takeIf { it.isNotBlank() }
+                ?: if (item.isSelf) s.user.avatarUrl.ifBlank { s.user.avatar } else "/static/account-avatars/default.jpg"
+            item.copy(avatarUrl = resolveAvatarUrl(raw))
+        }
+        val top = ranks.filter { it.rank <= 3 }
         header.submit(buildList {
             add(FireflyRow("growth", Triple(s.user, s.summary, s.mineLoading)) { growth(s) })
             add(FireflyRow("title", Unit) { ui.section("萤火贡献榜", "按累计奖励排名 · 每日结算") })
             when {
                 s.leaderboardLoading -> add(FireflyRow("loading", Unit) { ui.loading() })
                 s.leaderboardUnavailable -> add(FireflyRow("old", Unit) {
-                    ui.state("当前服务端暂未开放贡献榜", actionText = "查看我的投稿", action = showMine)
+                    ui.state("当前服务端暂未开放贡献榜", actionText = "查看我的", action = showMine)
                 })
                 s.leaderboardError -> add(FireflyRow("error", Unit) {
                     ui.state("贡献榜加载失败", true, "重试", retry)
@@ -48,7 +54,7 @@ internal class FireflyLeaderboardPage(
             }
         })
         list.submit(buildList {
-            s.ranks.filter { it.rank >= 4 }.forEach { rank ->
+            ranks.filter { it.rank >= 4 }.forEach { rank ->
                 add(FireflyRow("rank:" + rank.rank, rank) { rankRow(rank) })
             }
             val last = s.ranks.lastOrNull()
@@ -61,12 +67,12 @@ internal class FireflyLeaderboardPage(
                 })
             }
             if (!s.leaderboardUnavailable && !s.leaderboardLoading && !s.leaderboardError) {
-                add(FireflyRow("privacy", Unit) { ui.hint("仅展示累计奖励 TOP 10 · 昵称已脱敏并使用匿名头像\n历史投稿人保留排名，账号失效期间隐藏等级标签") })
+                add(FireflyRow("privacy", Unit) { ui.hint("仅展示累计奖励 TOP 10 · 昵称已脱敏 · 展示账号头像\n历史投稿人保留排名，账号失效期间隐藏等级标签") })
             }
         })
     }
 
-    private fun growth(s: FireflyCenterState): View = buildFireflyGrowthCard(context, requireNotNull(s.user), s.summary)
+    private fun growth(s: FireflyCenterState): View = buildFireflyGrowthCard(context, requireNotNull(s.user), s.summary, resolveAvatarUrl)
 
     private fun podium(items: List<MusicContributionRank>): View = with(ui) {
         row().apply {
@@ -83,7 +89,8 @@ internal class FireflyLeaderboardPage(
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     }, LinearLayout.LayoutParams(dp(25), dp(18)))
                     if (item != null) {
-                        addView(avatar(if (first) 60 else 50).apply {
+                        addView(avatar(if (first) 60 else 50, item.avatarUrl).apply {
+                            setPadding(dp(2), dp(2), dp(2), dp(2))
                             background = round(ColorUtils.setAlphaComponent(c, 32), 50, ColorUtils.setAlphaComponent(c, 120))
                         })
                         addView(pill(rank.toString(), ColorUtils.setAlphaComponent(c, 40), accent))
@@ -121,7 +128,7 @@ internal class FireflyLeaderboardPage(
             if (item.isSelf) setBackgroundResource(R.drawable.bg_firefly_self_row)
             addView(text(item.rank.toString().padStart(2, '0'), 13f, true, secondary),
                 LinearLayout.LayoutParams(dp(28), -2))
-            addView(avatar(38))
+            addView(avatar(38, item.avatarUrl))
             addView(column().apply {
                 addView(row().apply {
                     addView(text(item.displayName, 14f, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END },

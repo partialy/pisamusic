@@ -5,11 +5,9 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.ConcatAdapter
-import cn.partialy.pm.R
 import cn.partialy.pm.network.api.MusicContributionReward
-import cn.partialy.pm.ui.widget.PmCapsuleItem
-import cn.partialy.pm.ui.widget.PmCapsuleStripView
-import cn.partialy.pm.ui.widget.PmCapsuleStyle
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentedControl
 
 internal class FireflyRewardsPage(
     private val context: Context,
@@ -31,15 +29,13 @@ internal class FireflyRewardsPage(
         }
         header.submit(listOf(
             FireflyRow("title", Unit) { ui.section("额外下载次数发放流水", barColor = 0xFF10B981.toInt()) },
-            FireflyRow("filter", s.rewardFilter) {
-                PmCapsuleStripView(context).apply {
-                    setStyle(PmCapsuleStyle.DEFAULT.copy(
-                        activeBackgroundRes = R.drawable.bg_firefly_self_pill,
-                        activeTextColorRes = R.color.firefly_accent,
-                    ))
-                    submitItems(listOf(PmCapsuleItem("", "全部音源"), PmCapsuleItem("kg", "酷狗音乐"),
-                        PmCapsuleItem("wy", "网易云"), PmCapsuleItem("qq", "QQ 音乐")), s.rewardFilter)
-                    onItemClick = { selectSource(it.id) }
+            FireflyRow("filter", s.rewardFilter, bind = { view ->
+                (view as PmSegmentedControl).setSelectedId(s.rewardFilter)
+            }) {
+                PmSegmentedControl(context).apply {
+                    setStyle(FireflySourceSegments.filterStyle)
+                    submitItems(listOf(PmSegmentItem("", "全部")) + FireflySourceSegments.items(), s.rewardFilter)
+                    onItemSelected = { selectSource(it.id) }
                 }
             }
         ))
@@ -48,7 +44,7 @@ internal class FireflyRewardsPage(
             filtered.forEach { item -> add(FireflyRow("reward:" + item.credentialId + ":" + item.dayKey, item) { reward(item) }) }
             when {
                 s.rewardsLoading -> add(FireflyRow("loading", Unit) { ui.loading() })
-                s.rewardsError -> add(FireflyRow("error", Unit) { ui.state("奖励明细加载失败", true, "重试", retry) })
+                s.rewardsError -> add(FireflyRow("error", Unit) { ui.state("明细加载失败", true, "重试", retry) })
                 s.rewardsHasMore -> add(FireflyRow("more", filtered.isEmpty()) {
                     ui.column().apply {
                         if (filtered.isEmpty()) addView(ui.hint("当前已加载记录中没有该音源奖励"))
@@ -66,7 +62,7 @@ internal class FireflyRewardsPage(
             minimumHeight = dp(72); setPadding(dp(2), dp(9), dp(2), dp(9))
             addView(sourceTag(item.source))
             addView(column().apply {
-                addView(text(sourceName(item.source) + " · " + item.dayKey, 14f, true))
+                addView(text(item.dayKey, 14f, true))
                 addView(text("有效请求 ${number(item.eligibleCount)} 次", 12f, color = secondary))
                 date(item.updatedAt.takeIf { it > 0 } ?: item.createdAt).takeIf { it.isNotBlank() }?.let {
                     addView(text("发放于 $it", 11f, color = secondary))

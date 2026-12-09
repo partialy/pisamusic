@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.credentialcontribution
 
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -13,17 +12,16 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.model.SongType
+import coil.load
+import coil.transform.CircleCropTransformation
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.PmStateMessageView
 import cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
-import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import com.google.android.material.color.MaterialColors
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -32,21 +30,34 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
-internal data class FireflyRow(val key: String, val data: Any?, val create: () -> View)
+internal data class FireflyRow(val key: String, val data: Any?, val bind: ((View) -> Unit)? = null, val create: () -> View)
 
 /** Single purpose screen adapter; common controls are supplied by the PM widget library. */
 internal class FireflyRowsAdapter : RecyclerView.Adapter<FireflyRowsAdapter.Holder>() {
     private var rows = emptyList<FireflyRow>()
-    class Holder(val root: FrameLayout) : RecyclerView.ViewHolder(root)
+    class Holder(val root: FrameLayout) : RecyclerView.ViewHolder(root) {
+        var rowKey: String? = null
+    }
     override fun getItemCount() = rows.size
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
         FrameLayout(parent.context).apply { layoutParams = RecyclerView.LayoutParams(-1, -2) }
     )
     override fun onBindViewHolder(holder: Holder, position: Int) {
-        holder.root.removeAllViews()
-        holder.root.addView(rows[position].create(), FrameLayout.LayoutParams(-1, -2))
+        val row = rows[position]
+        val current = holder.root.getChildAt(0)
+        if (holder.rowKey == row.key && current != null && row.bind != null) {
+            row.bind.invoke(current)
+        } else {
+            holder.root.removeAllViews()
+            holder.root.addView(row.create(), FrameLayout.LayoutParams(-1, -2))
+        }
+        holder.rowKey = row.key
     }
-    override fun onViewRecycled(holder: Holder) { holder.root.removeAllViews(); super.onViewRecycled(holder) }
+    override fun onViewRecycled(holder: Holder) {
+        holder.rowKey = null
+        holder.root.removeAllViews()
+        super.onViewRecycled(holder)
+    }
     fun submit(next: List<FireflyRow>) {
         val previous = rows
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
@@ -125,22 +136,18 @@ internal class FireflyUi(private val context: Context) {
         gravity = Gravity.CENTER; setPadding(0, dp(20), 0, dp(20))
         addView(PmLoadingAnimationView(context), LinearLayout.LayoutParams(dp(52), dp(52)))
     }
-    fun avatar(size: Int) = ImageView(context).apply {
-        setImageResource(R.drawable.ic_firefly_anon)
-        background = round(ColorUtils.setAlphaComponent(secondary, 24), size)
-        val pad = dp(size / 4); setPadding(pad, pad, pad, pad)
+    fun avatar(size: Int, url: String? = null) = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        load(url ?: R.drawable.ic_pm_icon) {
+            placeholder(R.drawable.ic_pm_icon)
+            error(R.drawable.ic_pm_icon)
+            transformations(CircleCropTransformation())
+        }
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    fun sourceTag(source: String): View = FrameLayout(context).apply {
-        val type = when (source) { "kg" -> SongType.KG; "wy" -> SongType.WY; "qq" -> SongType.QQ; else -> null }
-        val tag = text(source.take(1).uppercase(Locale.ROOT), 14f, true)
-        addView(tag, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        if (type != null) {
-            SongSourceTagBinder.bind(tag, type)
-            background = round(ColorUtils.setAlphaComponent(SongSourceTagBinder.dotColor(context, type), 24), 12)
-        }
-        layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) }
+    fun sourceTag(source: String): View = FireflySourceSegments.tag(context, source).apply {
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(10) }
     }
     fun number(value: Number): String = NumberFormat.getNumberInstance(Locale.CHINA).apply {
         maximumFractionDigits = 4
@@ -148,7 +155,6 @@ internal class FireflyUi(private val context: Context) {
     fun date(value: Long?): String = value?.takeIf { it > 0 }?.let {
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.CHINA).apply { timeZone = TimeZone.getTimeZone("Asia/Shanghai") }.format(Date(it))
     }.orEmpty()
-    fun sourceName(source: String) = when (source) { "kg" -> "酷狗音乐"; "wy" -> "网易云音乐"; "qq" -> "QQ 音乐"; else -> "其他音源" }
     fun decision(value: String) = when (value) {
         "approved" -> "审核通过"; "pending" -> "待审核"; "rejected" -> "未通过"; "expired" -> "已过期"
         "no_vip" -> "未开通会员"; "withdrawn" -> "已撤回"; "granted" -> "已发放"

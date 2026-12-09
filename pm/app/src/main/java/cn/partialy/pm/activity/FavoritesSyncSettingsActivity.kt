@@ -227,7 +227,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
         views.growthCard.removeAllViews()
         views.growthCard.visibility = View.GONE
         if (session.loggedIn && session.user.contributorGrowth != null) {
-            views.growthCard.addView(cn.partialy.pm.ui.credentialcontribution.buildFireflyGrowthCard(this, session.user))
+            views.growthCard.addView(cn.partialy.pm.ui.credentialcontribution.buildFireflyGrowthCard(this, session.user, resolveAvatarUrl = configManager::resolveSystemUrl))
             views.growthCard.visibility = View.VISIBLE
         }
 
