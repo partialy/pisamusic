@@ -120,7 +120,7 @@
 
 ### 字段说明
 
-- `builtinItems`：固定顺序 `import_playlists`（导入歌单）、`link_import`（链接导入）、`sleep_timer`（定时关闭）、`theme`（主题外观）；`name` 为空时客户端使用默认名称，`iconType` 支持 `default` | `none` | `image` | `svg` | `preset`。
+- `builtinItems`：固定顺序 `import_playlists`（导入歌单）、`firefly`（萤火计划）、`link_import`（链接导入）、`sleep_timer`（定时关闭）、`theme`（主题外观）；`name` 为空时客户端使用默认名称，`iconType` 支持 `default` | `none` | `image` | `svg` | `preset`。
 - `listSections`：有序横栏区块列表；区块 `title` 非空时客户端显示分组小字标题，为空时显示顶部分割线。
 - `iconType`：`none`（仅横栏）| `image`（HTTPS 图片 URL）| `svg`（`<svg>` 源码）| `preset`（预置图标 key）。
 - `badgeType`：`none` | `text`（仅横栏）| `dot_once`（点击后本地消除）| `dot_always`（常驻红点）。
@@ -133,3 +133,5 @@
 - `action`：ActionBinding，`default` 必填；`overrides.android` 和 `overrides.desktop` 可选，优先使用当前平台覆盖，否则默认动作。动作 URI 使用 `pm://action/...`，无旧动作字段。
 - `gridSection.position` 控制手机侧栏位置。`top` 为内置列表上方，`bottom` 为列表最下方。桌面端从顶栏打开。
 - `gridSection.columns` 固定下发 `4`，表示每行最多四个入口。新版 Android 读取旧服务端配置时也按四列显示。
+
+- 内置项、横栏及宫格新增可选 `iconColor`（`#RRGGBB`，空字符串或缺省为自动配色）；PM 使用设置首页昼夜色系，动态入口按 ID 稳定分配，SVG 显式颜色及图片原色保留。旧客户端可忽略新增字段，schemaVersion 仍为 3。
