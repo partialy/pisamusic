@@ -541,8 +541,12 @@ const artistApiIpc = {
 };
 
 const cookieApiIpc = {
+  extraOpenWebLogin: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-login",source),
+  extraWebLoginStatus: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-status",source),
+  extraClearWebLogin: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-clear",source),
   qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
+  qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),

@@ -377,7 +377,12 @@ function startPostRevealServices() {
   void startUpdaterOnStartup(() => mainWindow);
   startLocalLibrarySmartScan();
   if (!getStartupServiceState().localMode) {
-    void refreshAllCookieAccounts({ onlyIfDue: true });
+    void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    const cookieRefreshTimer = setInterval(() => {
+      if (!getStartupServiceState().localMode) void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    }, 15 * 60 * 1000);
+    cookieRefreshTimer.unref();
+    app.once("before-quit", () => clearInterval(cookieRefreshTimer));
     startSyncOnStartup();
   }
 }

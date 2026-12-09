@@ -292,6 +292,10 @@ export function canMusicSource(
   if (localMode && capability !== "favorite" && capability !== "playlist") {
     return false;
   }
+  if (capability === "accountLogin" && (source === "migu" || source === "fivesing" || source === "qianqian")) {
+    const cfg = bootstrap?.musicSources?.sources?.[source];
+    return cfg?.enabled === true && Array.isArray(cfg.capabilities) && cfg.capabilities.includes("accountLogin");
+  }
   if (!BUILT_IN_SOURCE_CAPABILITIES[source].has(capability)) {
     return false;
   }

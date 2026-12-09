@@ -713,14 +713,14 @@ type CookieAutoRefreshState = {
   refreshing: boolean;
   lastAttemptAt: number;
   lastSucceeded: boolean | null;
-  lastFailedSources: CookieSource[];
+  lastFailedSources: (CookieSource | "qq")[];
 };
 
 type CookieBatchRefreshResult = {
   skipped: boolean;
   succeeded: boolean;
-  failedSources: CookieSource[];
-  results: CookieRefreshResult[];
+  failedSources: (CookieSource | "qq")[];
+  results: (CookieRefreshResult | import("./webMusicAccount").QqRefreshResult)[];
   state: CookieAutoRefreshState;
 };
 
@@ -986,9 +986,13 @@ type ElectronIpcApi = {
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
   >;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
-  qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
-  qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;
-  qqClearWebLogin: () => Promise<{ hasCookie: boolean; userId: string }>;
+  extraOpenWebLogin: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<{saved:boolean} & import("./webMusicAccount").WebMusicAccountStatus>;
+  extraWebLoginStatus: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<import("./webMusicAccount").WebMusicAccountStatus>;
+  extraClearWebLogin: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<import("./webMusicAccount").WebMusicAccountStatus>;
+  qqOpenWebLogin: () => Promise<{ saved: boolean } & import("./webMusicAccount").QqWebStatus>;
+  qqWebLoginStatus: () => Promise<import("./webMusicAccount").QqWebStatus>;
+  qqRefreshWebLogin: () => Promise<import("./webMusicAccount").QqRefreshResult>;
+  qqClearWebLogin: () => Promise<import("./webMusicAccount").QqWebStatus>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
