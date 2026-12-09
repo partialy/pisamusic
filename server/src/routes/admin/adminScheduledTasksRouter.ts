@@ -24,7 +24,7 @@ adminScheduledTasksRouter.get("/", route(async req => {
   const { offset, limit } = paging(req);
   const { status, type } = req.query;
   if (status !== undefined && (typeof status !== "string" || !["waiting","running","paused","completed","failed","stopped"].includes(status))) throw new TaskAdminError("任务状态无效");
-  if (type !== undefined && (typeof type !== "string" || !["COOKIE_REFRESH","LINK_HEALTH_CHECK","CREDENTIAL_VIP_CHECK","CREDENTIAL_REWARD_SETTLEMENT"].includes(type))) throw new TaskAdminError("任务类型无效");
+  if (type !== undefined && (typeof type !== "string" || !["COOKIE_REFRESH","LINK_HEALTH_CHECK","CREDENTIAL_VIP_CHECK","CREDENTIAL_REWARD_SETTLEMENT","CREDENTIAL_GROWTH_SETTLEMENT"].includes(type))) throw new TaskAdminError("任务类型无效");
   const result = await new ScheduledTaskStore(getAppDb()).page(offset, limit, { status: status as TaskStatus | undefined, type: type as TaskType | undefined });
   return buildPaginatedList(result.rows.map(publicTask),result.total,offset,limit);
 }));

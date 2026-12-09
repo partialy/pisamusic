@@ -14,7 +14,6 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.discover.nativeui.DiscoverBlockItem
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
 import cn.partialy.pm.ui.home.adapters.HorizontalSongGridAdapter
-import cn.partialy.pm.ui.widget.SongListItemOptions
 import cn.partialy.pm.ui.widget.SongListPlaybackState
 
 internal class NewSongsHolder(
@@ -23,7 +22,6 @@ internal class NewSongsHolder(
     private val onSourceFilterClick: (String) -> Unit,
     private val onPlayAllClick: (List<SongInfo>) -> Unit,
     private val onSongClick: (SongInfo, List<SongInfo>) -> Unit,
-    private val onDownloadClick: (SongInfo) -> Unit,
     private val onLoveClick: (SongInfo) -> Unit,
     private val onMoreClick: (SongInfo) -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
@@ -34,10 +32,8 @@ internal class NewSongsHolder(
     private val songGridAdapter = HorizontalSongGridAdapter.forSongs(
         isLiked = isLiked,
         onItemClick = { song, _ -> onSongClick(song, currentQueue) },
-        onDownloadClick = { song, _ -> onDownloadClick(song) },
         onLoveClick = { song, _ -> onLoveClick(song) },
         onMoreClick = { song, _ -> onMoreClick(song) },
-        itemOptions = SongListItemOptions(showDownload = false),
         skeletonCount = GRID_ROW_COUNT * 2,
     )
 

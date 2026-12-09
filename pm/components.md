@@ -24,6 +24,7 @@
 | 主按钮 / 次按钮 | 提交、创建、加入、保存等动作 | `pm/app/src/main/res/layout/layout_listen_together_bottom_sheet.xml`、`pm/app/src/main/res/layout/include_playlist_import_kg_login.xml` | Material Button、现有 drawable 背景 | 优先沿用已有圆角、填充、描边和禁用态做法。 |
 | 图标按钮 | 播放页工具、加减、更多、关闭等图标操作 | `pm/app/src/main/res/layout/activity_player.xml`、`pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `ImageButton` + 项目 drawable 图标 | 工具类操作优先图标化，补充 contentDescription。 |
 | 分段按钮 | 三选一/少量互斥选项 | `pm/app/src/main/res/layout/bottom_sheet_lyric_settings.xml` | `MaterialButtonToggleGroup`、`lyric_settings_segment_*` color selector | 对齐方式示例，选中态使用 primary，不走默认粉紫色。 |
+| 动画分段胶囊 | 少量互斥选项：排序、帧率、授权方式 | `ui/widget/PmSegmentedControl.kt`、`item_artist_songs_header.xml` | `PmSegmentItem`、`PmSegmentStyle` | 共享选中背景 240ms 滑移 + 文字颜色过渡；支持多项、禁用、等宽（容器 match_parent）、自然宽度、可配置昼夜资源。submitItems/setSelectedId 只渲染，onItemSelected 仅由用户点击触发；离屏/系统关闭动效直接定位。首个接入为歌手热门/最新，气泡水与萤火授权暂未迁移。 |
 
 ## 弹窗与底部面板
 
@@ -52,6 +53,13 @@
 | 启动页多操作面板 | 启动断网重试、版本更新下载与跳转 | `pm/app/src/main/java/cn/partialy/pm/ui/dialog/SplashActionBottomSheet.kt` | `layout_splash_action_bottom_sheet.xml`、`bg_splash_content_card.xml`、`PmBottomSheet` | 禁止点击遮罩或下拉关闭时隐藏顶栏手柄；按钮数量为 2 时水平 1:1 排列，>=3 时垂直全宽排列；统一使用 44dp 渐变主按钮与灰底次按钮，下载时动态显示进度与防重禁用。 |
 | 微动画锚点菜单 / 下拉 Select | 页面右上角三点菜单、底部多选「操作」向上弹层、歌曲行锚点菜单、筛选/音源/排序下拉 Select | `ui/widget/anchoredmenu/PmAnchoredMenus.kt`、`PmAnchoredPopup.kt`、`AnchoredPopupShadowLayout.kt`、`AnchoredMenuMotion.kt` | `PmAnchoredMenu`、`PmAnchoredSelect`、`PmAnchoredPopupHandle`、`PmAnchoredVerticalPlacement`、`AnchoredPressHelper`、`pm_anchored_menu_*` | 三态状态机（expanded/mounted/closing）、Choreographer 二阶弹簧、PM 原生浅 `#FFFFFF` / 深 `#2A2D34` 卡片、按内容自然宽度自适应（带最小/最大约束）与独立双层阴影画布（不吃本体 alpha）、行按压缩放反馈；支持 `ABOVE`/`BELOW`/`AUTO` 纵向定位（向上弹出自动翻转位移方向与缩放锚点）、`aboveGapDp`、`onDismiss` 回调与 `dimmed`（置灰但可点，如未登录批量下载引导）；三点菜单收起卸载后执行回调一次，下拉 Select 换项轻触感并立即刷新后再播收起动画（支持触发器箭头 0°↔180° 同步旋转）。 |
 
+## 萤火贡献中心
+
+- 页面：`activity/CredentialContributionLoginActivity.kt`、`res/layout/activity_credential_contribution_login.xml`；旧历史 Activity 转发至「我的投稿」。
+- `ui/credentialcontribution/FireflyLeaderboardPage.kt`、`FireflyMyContributionsPage.kt`、`FireflyRewardsPage.kt` 共用 `FireflyUi.kt` 与现有 retained pager、动画 Tab、顶部羽化列表、音源标签、品牌加载和空状态组件。
+- `ContributionAuthBottomSheet.kt` + `bottom_sheet_contribution_auth.xml` 复用 `PmBottomSheet`、`PmSheetLayout`、`PmMinimalDialog` 与 `CredentialContributionViewModel`；关闭时取消未完成授权。暖金色限定在萤火页面及面板，二维码白底不随主题反色。
+- 成长值进度卡兼容服务端可空字段；旧服务端不支持榜单时显示友好占位，不生成假数据。
+
 ## 设置与表单
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
@@ -71,12 +79,12 @@
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
-| 通用歌曲列表行 | 搜索、歌单详情、收藏、本地/已下载、云盘、首页每日推荐 | `item_song_list.xml` | `SongListItemBinder`、`SongListPlaybackStateObserver`、`PlayingSpectrumView` | 按页面配置收藏/下载/更多按钮；当前歌曲歌名/歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止。首页保留横向网格尺寸与骨架态，但内部仍复用本组件。 |
+| 通用歌曲列表行 | 搜索、歌单详情、收藏、本地/已下载、云盘、首页每日推荐、发现新歌、歌手主页、专辑详情 | `item_song_list.xml` | `SongListItemBinder`、`SongListPlaybackStateObserver`、`PlayingSpectrumView` | 全站标准：行尾不外露下载按钮，下载统一收口至 `SongMoreMenu`；仅按页面策略配置红心收藏（`showLove`）与更多（`showMore`）；当前歌曲歌名/歌手使用 primary，封面显示三线频谱，播放时跳动、暂停时静止。首页/发现横向网格与骨架态均复用本组件。 |
 | 特殊歌曲列表行 | 播放器队列 | `item_playlist_song.xml` | 对应 Adapter | 播放器队列保留队列专用结构；本地扫描结果列表已统一迁移至 `item_pm_batch_song.xml` + `PmBatchSongAdapter`。 |
 | 歌单列表行 | 我的歌单、选择歌单、搜索歌单 | `item_mine_playlist_row.xml`、`item_pick_local_playlist_row.xml`、`item_search_playlist.xml` | `MinePlaylistsAdapter`、`SearchPlaylistAdapter` | 封面、标题、副标题、更多按钮参考。 |
 | 首页推荐歌单卡片 | 首页横向/网格歌单卡片 | `item_home_recommend_playlist.xml` | `HomeRecommendPlaylistAdapter`、`HomePlaylistGridAdapter` | 首页歌单卡片优先复用。 |
 | 首页功能卡片 | 云盘、每日推荐、雷达歌单入口 | `item_home_feature_card.xml` | `HomeFeatureCardsAdapter` | 第一张固定进入云盘共享音乐空间，三张卡片使用无内嵌文字的简约底图并由布局统一叠字；卡片固定 `128dp × 170dp`，横向间距 `10dp`，约露出半张第三卡；外部阴影保持 `1dp`，底部使用 `80dp` 的透明到深色渐变羽化层承载标题/描述；“今日推荐”左上显示动态 `M-d 周X` 日期标签，不得恢复为静态日期。 |
-| 首页每日歌曲 / 发现跨源新歌网格 | 首页横向 6 行与发现页横向 4 行歌曲网格 | `item_song_list.xml`、`item_discover_new_songs.xml` | `HorizontalSongGridAdapter`、`HomeDailySongGridAdapter`、`HomeHorizontalStripRecyclerView` | 统一复用通用歌曲行；Adapter 固定 90% 屏宽、72dp 行高与骨架/播放态/红心联动；首页「今日歌曲推荐」按 6 行 420dp 展示，发现页「跨源新歌速递」按 4 行 288dp（`@dimen/discover_new_songs_rv_height`）展示并对齐焕新首页隐藏行尾下载按钮。 |
+| 首页每日歌曲 / 发现跨源新歌网格 | 首页横向 6 行与发现页横向 4 行歌曲网格 | `item_song_list.xml`、`item_discover_new_songs.xml` | `HorizontalSongGridAdapter`、`HomeDailySongGridAdapter`、`HomeHorizontalStripRecyclerView` | 统一复用通用歌曲行；Adapter 固定 90% 屏宽、72dp 行高与骨架/播放态/红心联动；首页「今日歌曲推荐」按 6 行 420dp 展示，发现页「跨源新歌速递」按 4 行 288dp（`@dimen/discover_new_songs_rv_height`）展示（遵循通用歌曲行标准，不外露行尾下载按钮）。 |
 | 云盘数据概览与功能专区 | 首页云盘 Hero 指标卡片、三入口卡片与最近更新预览 | `fragment_cloud_music.xml`、`bg_cloud_music_entry_card.xml`、`bg_cloud_music_summary.xml`、`bg_cloud_music_icon_history.xml` | `CloudMusicFragment` | 包含共享音乐空间 Hero 卡片（3指标：歌曲总数、我的贡献、最近更新）、功能专区（搜索云盘、我要投稿双列卡片 + 投稿记录全宽卡片）、最近更新预览（前 3 首）。 |
 | 云盘独立搜索页 | 云盘全局检索与全量分页浏览 | `CloudMusicSearchActivity`、`activity_loved_songs_search.xml` | `CloudMusicSearchActivity`、`CloudMusicListAdapter` | 复用收藏搜索同款布局，默认展示全部云盘歌曲支持滑动分页加载，输入关键词实时防抖检索。 |
 | 搜索发现态 / 联想建议 | 搜索页历史、猜你喜欢、大家都在搜与实时联想 | `activity_search.xml`、`item_search_recommend.xml`、`item_search_hot_rank.xml`、`item_search_suggestion_direct.xml`、`item_search_suggestion.xml` | `SearchDiscoverySampler`、`SearchHeaderScrollPolicy`、`SearchRecommendAdapter`、`SearchHotRankAdapter`、`SuggestionsAdapter`、`PmFeatheredGlassView`、`bg_search_guess_*.xml`、`ic_left_top_24.xml` | 发现/联想态走范式一（淡蓝白顶底 + 4–20dp 清透磨砂羽化 + 滚动期搜索框通透切换），搜索框内置 `clearInputButton` 一键清空；发现态取消快捷入口卡，由 `SearchDiscoverySampler` 从 `search/hot` 展平去重后随机抽「猜你喜欢」6 条（2 列 4 色 + 2 灰左浅右极浅单层 16dp 渐变卡，点「换一批」带旋转动效且仅重抽本区）与「大家都在搜」15 条（无框排行，前三序位色高亮，仅 `reason` 非空时显示描述，无热度与热/新角标）；联想态首行展示「搜索 “xxx”」直搜入口、关键词不区分大小写高亮及右侧 `ic_left_top_24` 回填按钮，新输入取消旧 `suggestionJob` 并清空旧提示。 |
@@ -432,3 +440,12 @@
 - ThemeCenterTabController：一级主题页保留 PmAnimatedTextTabs + ViewPager2。CustomThemeEditorView：V2 七个上图下字入口随实测可用宽高切换；紧凑窗口位于 9:16 预览两侧，宽高充足时预览顶对齐、同一批入口移至底部按 5+2 两行排列，底部固定 44dp 应用按钮。ThemeEditorOptionsSheet 复用 PmBottomSheet、PmSheetLayout、ColorPickerBottomSheet、PmSwitch、DspSliderRowView 和歌词设置分段选择组件，分类样式及参数实时更新草稿；关闭不应用。ThemePreviewButtonLayer 复用 ThemePlayerButton 及 PlayerButtonStylePolicy 绘制 13 个语义按钮。
 - ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。
 - 黑胶封面盘心：VinylRecordStageView / VinylCenterHoleRenderer，共用 CompactDiscRenderer 的孔径与透明黑色内圈参数；ThemeLivePreviewCanvasView 和 ThemePosterDrawable 同步使用，不影响经典方封与迷你播放器。
+
+### 萤火成长值复用组件
+
+- ui/credentialcontribution/FireflyGrowthCard.kt：贡献榜顶部与经典/焕新收藏同步账号详情共用的成长值卡、等级徽标、满级及未激活状态；按 Server 返回等级与进度渲染，旧版缺字段时不伪造数据。
+- FireflyCenterViewModel 与 MusicCredentialContributionRepository：真实排行榜、投稿摘要和按音源奖励分页；用账号代际及分页请求序号丢弃过期响应。
+
+### 歌手主页、专辑详情与收藏歌手
+- **歌手主页**：`ArtistProfileActivity`（`activity_artist_profile.xml`、`layout_artist_pager_page.xml`、`item_artist_songs_header.xml`），采用范式一清透磨砂吸顶融合（`PmTopAmbientBackdropView` + `CollapsingToolbarLayout` + 单一 `PmFeatheredGlassView` + 透明 `stickyTabsShell`），三栏（歌曲 / 专辑 / 百科）使用 `ViewPager2` + `PmRetainedViewPagerAdapter` + `PmAnimatedTextTabs` 跟手动画；顶栏极简音源切换胶囊复用 `SongSourceTagBinder` + `PmAnchoredSelect`（仅单字母 `K`/`Y`/`Q` 标签，无中文平台名）；歌曲页内提供播放全部、热门/最新双段切换与 QQ 创作角色条，批量管理复用全站多选骨架 `ArtistSongBatchActivity`（`layout_pm_batch_selection.xml` + `PmBatchSelectionController` + `PmBatchSongAdapter` + `PlaylistBatchActionCoordinator`）。
+- **专辑详情 / 收藏歌手 / 弹窗**：`ArtistAlbumDetailActivity`（`activity_artist_album_detail.xml`，范式一独立布局）与 `FavoriteArtistsActivity`（`activity_favorite_artists.xml`，范式二 + `PmTopFadingRecyclerView`）；`ui/artist/ArtistAdapters.kt` 提供通用歌曲行封装 `ArtistSongAdapter`（复用 `SongListItemBinder`）、`ArtistSongsHeaderAdapter`、1:1 双列专辑卡 `ArtistAlbumAdapter`（`item_artist_album.xml`）、结构化百科 `ArtistBiographyAdapter` 与 `ArtistRowAdapter`（`item_search_artist.xml`）；`ArtistPickerBottomSheet` 复用 `PmBottomSheet` + `bg_bottom_sheet` + `item_artist_picker_row.xml`（支持多歌手选择与同名消歧统计/当前标记）。

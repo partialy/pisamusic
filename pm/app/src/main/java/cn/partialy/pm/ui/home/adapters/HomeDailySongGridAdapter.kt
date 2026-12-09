@@ -8,7 +8,6 @@ import cn.partialy.pm.ui.widget.SongListItemOptions
 class HomeDailySongGridAdapter(
     isLiked: (SongInfo) -> Boolean,
     onItemClick: (RecommendSongInfo, Int) -> Unit,
-    onDownloadClick: (RecommendSongInfo, Int) -> Unit,
     onLoveClick: (RecommendSongInfo, Int) -> Unit,
     onMoreClick: (RecommendSongInfo, Int) -> Unit,
     itemOptions: SongListItemOptions = SongListItemOptions(),
@@ -19,7 +18,6 @@ class HomeDailySongGridAdapter(
     displayArtist = { it.author_name },
     isLiked = isLiked,
     onItemClick = onItemClick,
-    onDownloadClick = onDownloadClick,
     onLoveClick = onLoveClick,
     onMoreClick = onMoreClick,
     itemOptions = itemOptions,

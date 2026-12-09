@@ -11,6 +11,8 @@
 
 本文件用于指导 Codex / Claude Code 在 `pm/` 手机端 App 项目内协作。外层总规则见 `../AGENTS.md`。
 
+- 少量互斥选项需要滑动选中胶囊时优先复用 `PmSegmentedControl`；与横向独立筛选胶囊 `PmCapsuleStripView` 区分，尺寸及主题资源使用 `PmSegmentStyle` 配置，状态由业务单向驱动。
+
 ## BottomSheet 高度与确认交互（强制）
 - 带固定确认、保存、取消等操作栏且内容可能超高的 Sheet 统一使用 `PmSheetLayout`，直接滚动子项标记 `android:tag="pm_sheet_body"`，其余直接子项先测量并保留自然高度；底部胶囊按钮保持 44dp。短内容仍 wrap_content，长内容只收缩滚动区。不得在 post/GlobalLayout 中读取已被裁切的底栏高度反推列表高度。
 - Sheet 上限由 `PmBottomSheet.configureExpanded` 或现有窗口控制器处理，导航栏 Insets 不得重复设置监听或累计 padding。小屏、横屏、键盘、大字体和动态长内容需检查底栏可达性。强制启动弹窗不得因按钮裁切失去操作路径；动态多按钮底栏在物理高度不足时独立可滚动。
@@ -688,6 +690,9 @@
 ## 萤火计划奖励记录（2026-12-08）
 - CredentialContributionHistoryActivity 独立切换已发放奖励视图；MusicCredentialContributionRepository.rewards 调用 /api/music-credentials/rewards/history，offset/limit=20，校验账号世代，不将旧 /mine 的奖励草稿当作已发放记录。
 
+## 歌手模块约束（2026-12-09）
+- `network/artist` 仅经已有 KG/WY/QQ 普通全量转发读取公开数据；不使用托管凭据、不修改 music-service 白名单。歌手身份为 source + 真实 ID/MID，旧快照按详情/精确名称解析。公开请求复用 RequestCacheManager。
+- `favorite_artists` 隶属 pm_local_music.db V27，以 account_id/source/artist_id 隔离，纯本地、不进入同步 outbox。歌手/专辑分开建模，播放队列按会话和版本分页补全，页内搜索只筛选已加载数据、不触发回源。
 
 ## KG/WY 客户端原生协议 V1
 - 批量词图及个人云盘（列表、容量、取链、上传、下载、删除）仅直连官方音源，使用用户自己的会话；普通歌曲搜索直连优先，可按既有逻辑远程兜底。其他播放、下载取链及权益流程保持原样。

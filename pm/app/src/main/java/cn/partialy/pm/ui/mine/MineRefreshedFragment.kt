@@ -90,6 +90,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     @Inject lateinit var wyCookieRepository: WyCookieRepository
     @Inject lateinit var loveManager: LoveManager
     @Inject lateinit var playlistCollectionManager: PlaylistCollectionManager
+    @Inject lateinit var favoriteArtistManager: cn.partialy.pm.utils.artist.FavoriteArtistManager
     @Inject lateinit var localSongStore: LocalSongStore
     @Inject lateinit var downloadTaskRepository: DownloadTaskRepository
     @Inject lateinit var musicController: MusicController
@@ -269,7 +270,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             b.vipExpiryTextView.contentDescription = null
             b.vipExpiryTextView.isVisible = false
         }
-        b.contributorBadge.isVisible = session.loggedIn && session.user.isContributor
+        cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(b.contributorBadge, session.user, session.loggedIn, onPhoto = true)
         applyListeningSummary()
     }
 
@@ -347,6 +348,14 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         }
         binding.cardFavoritePlaylists.setOnClickListener {
             FavoritePlaylistsActivity.start(requireActivity())
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            favoriteArtistManager.favorites.collect { artists ->
+                _binding?.favoriteArtistsCount?.text = artists.size.toString() + " 位"
+            }
+        }
+        binding.cardFavoriteArtists.setOnClickListener {
+            cn.partialy.pm.activity.FavoriteArtistsActivity.start(requireActivity())
         }
         binding.cardLocalMusic.setOnClickListener {
             LocalMusicActivity.start(requireActivity())

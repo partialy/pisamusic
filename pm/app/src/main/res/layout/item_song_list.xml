@@ -121,15 +121,6 @@
         android:src="@drawable/ic_love_24"
         app:tint="@color/home_tab_unselected" />
 
-    <ImageButton
-        android:id="@+id/btn_download"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/download"
-        android:padding="6dp"
-        android:src="@drawable/ic_download_24"
-        app:tint="@color/home_tab_unselected" />
 
     <ImageButton
         android:id="@+id/btn_more"

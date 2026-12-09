@@ -132,7 +132,8 @@ export default function ScheduledTasksPage() {
     { title: "操作", key: "actions", width: 205, fixed: "right", render: (_, row) => {
       const terminal = ["completed", "failed", "stopped"].includes(row.status);
       const paused = row.status === "paused";
-      const system = row.type === "CREDENTIAL_VIP_CHECK" || row.id === "credential-contribution-check";
+      const growth = row.type === "CREDENTIAL_GROWTH_SETTLEMENT";
+      const system = growth || row.type === "CREDENTIAL_VIP_CHECK" || row.id === "credential-contribution-check";
       const busy = row.status === "running" || row.lease_until != null;
       const editable = !system && ["COOKIE_REFRESH","LINK_HEALTH_CHECK"].includes(row.type) && row.schedule_type !== "once" && ["waiting","paused"].includes(row.status) && !busy;
       const pauseCommand = paused ? "resume" : "pause";
@@ -143,8 +144,8 @@ export default function ScheduledTasksPage() {
         {editable && <Tooltip title="编辑任务"><Button type="link" size="small" aria-label="编辑任务" icon={<EditOutlined/>} disabled={disabled || !!editor || !!edit} onClick={()=>setEdit({row,draft:scheduleDraft(row),dirty:false})}/></Tooltip>}
         {!terminal && <>
           <Tooltip title="立即执行"><Button type="link" size="small" aria-label="立即执行" icon={<ThunderboltOutlined />} disabled={disabled || row.status === "running" || paused} loading={pending("run")} onClick={() => void action(row, "run")} /></Tooltip>
-          <Tooltip title={paused ? "恢复" : "暂停"}><Button type="link" size="small" aria-label={paused ? "恢复任务" : "暂停任务"} icon={paused ? <PlayCircleOutlined /> : <PauseCircleOutlined />} disabled={disabled} loading={pending(pauseCommand)} onClick={() => void action(row, pauseCommand)} /></Tooltip>
-          <Tooltip title="停止任务"><Button type="link" danger size="small" aria-label="停止任务" icon={<StopOutlined />} disabled={disabled} loading={pending("stop")} onClick={() => modal.confirm({ title: "停止任务？", content: "停止后无法恢复该任务。", okText: "停止任务", cancelText: "取消", okButtonProps: { danger: true }, autoFocusButton: "cancel", onOk: () => action(row, "stop") })} /></Tooltip>
+          {!growth && <Tooltip title={paused ? "恢复" : "暂停"}><Button type="link" size="small" aria-label={paused ? "恢复任务" : "暂停任务"} icon={paused ? <PlayCircleOutlined /> : <PauseCircleOutlined />} disabled={disabled} loading={pending(pauseCommand)} onClick={() => void action(row, pauseCommand)} /></Tooltip>}
+          {!growth && <Tooltip title="停止任务"><Button type="link" danger size="small" aria-label="停止任务" icon={<StopOutlined />} disabled={disabled} loading={pending("stop")} onClick={() => modal.confirm({ title: "停止任务？", content: "停止后无法恢复该任务。", okText: "停止任务", cancelText: "取消", okButtonProps: { danger: true }, autoFocusButton: "cancel", onOk: () => action(row, "stop") })} /></Tooltip>}
         </>}
         {!system && <Tooltip title={busy?"任务执行中，请先停止或暂停并等待结束":"删除任务"}><Button type="link" size="small" danger aria-label="删除任务" icon={<DeleteOutlined/>} disabled={disabled || busy} loading={pending("delete")} onClick={()=>modal.confirm({title:"永久删除定时任务？",content:"将同时删除该任务的执行记录及探测报告（含关联 Cookie 刷新历史），不会删除账号、奖励或配额数据。删除后不可恢复。",okText:"确认删除",cancelText:"取消",okButtonProps:{danger:true},autoFocusButton:"cancel",onOk:()=>action(row,"delete")})}/></Tooltip>}
       </Space>;
@@ -164,7 +165,7 @@ export default function ScheduledTasksPage() {
       <div className="pisa-panel-body space-y-3">
         <div className="pisa-toolbar-filters"><Space wrap>
           <Select allowClear placeholder="全部状态" value={status} style={{width:150}} onChange={v=>update({status:v,page:1})} options={[{value:"waiting",label:"等待中"},{value:"running",label:"执行中"},{value:"paused",label:"已暂停"},{value:"completed",label:"已结束"},{value:"failed",label:"异常结束"},{value:"stopped",label:"已停止"}]}/>
-          <Select allowClear placeholder="全部类型" value={type} style={{width:210}} onChange={v=>update({type:v,page:1})} options={["COOKIE_REFRESH","LINK_HEALTH_CHECK","CREDENTIAL_VIP_CHECK","CREDENTIAL_REWARD_SETTLEMENT"].map(v=>({value:v,label:taskTypeName(v)}))}/>
+          <Select allowClear placeholder="全部类型" value={type} style={{width:210}} onChange={v=>update({type:v,page:1})} options={["COOKIE_REFRESH","LINK_HEALTH_CHECK","CREDENTIAL_VIP_CHECK","CREDENTIAL_REWARD_SETTLEMENT","CREDENTIAL_GROWTH_SETTLEMENT"].map(v=>({value:v,label:taskTypeName(v)}))}/>
           <Tag>共 {total} 个任务</Tag>
         </Space></div>
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={reloadList}>重试</Button>} />}

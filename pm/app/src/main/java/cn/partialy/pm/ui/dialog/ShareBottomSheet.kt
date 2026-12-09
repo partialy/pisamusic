@@ -159,7 +159,7 @@ object ShareBottomSheet {
 
     private fun CanonicalSong.shareSafe(): CanonicalSong {
         val safeCover = if (source == "local") "" else SongCoverUrl.getRawRemoteCover(cover)
-        return copy(cover = safeCover, coverSize = coverSize.takeIf { safeCover.isNotBlank() })
+        return copy(cover = safeCover, coverSize = coverSize.takeIf { safeCover.isNotBlank() }, artists = null)
     }
 
     private fun CanonicalPlaylist.shareSafe(): CanonicalPlaylist {

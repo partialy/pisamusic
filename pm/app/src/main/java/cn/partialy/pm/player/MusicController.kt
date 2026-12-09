@@ -330,6 +330,56 @@ class MusicController @Inject constructor(
         }
     }
 
+    /** 歌手与专辑队列：首批提交成功后，返回可用于后续元数据补全的队列版本。 */
+    internal suspend fun replaceArtistQueue(
+        songs: List<SongInfo>, startIndex: Int, origin: QueueOriginMetadata,
+        canApply: () -> Boolean,
+    ): Long? = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        if (roomActive || !canApply() || songs.isEmpty()) {
+            continuation.resumeWith(Result.success(null))
+            return@suspendCancellableCoroutine
+        }
+        historyRestoreGate.invalidate()
+        engine.onManualPlayRequested(PlaybackControlSource.APP_UI)
+        engine.invalidatePendingMediaRefresh()
+        val generation = ++replacementGeneration
+        replacementPending = true
+        playlistManager.setPlayListLazy(songs, startIndex, origin.sourceId, origin = origin,
+            canApply = { continuation.isActive && generation == replacementGeneration && !roomActive && canApply() },
+            forceReplace = true) { result ->
+            if (generation == replacementGeneration) replacementPending = false
+            if (result is PlaylistSetResult.Applied) {
+                engine.persistState(force = true)
+                engine.ensurePlayableAtIndex(result.startIndex, autoPlay = true)
+            }
+            if (continuation.isActive) continuation.resumeWith(Result.success(
+                if (result is PlaylistSetResult.Applied) queueRevision else null))
+        }
+    }
+
+    /** 补充前、准备后均检查队列版本和会话；用户修改队列时旧分页不得落入新队列。 */
+    internal suspend fun appendArtistQueue(
+        songs: List<SongInfo>, sourceId: String, expectedRevision: Long,
+        canApply: () -> Boolean,
+    ): Long? = kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+        val valid = {
+            continuation.isActive && !roomActive && !replacementPending &&
+                isPlayListSource(sourceId) && queueRevision == expectedRevision && canApply()
+        }
+        if (!valid()) {
+            continuation.resumeWith(Result.success(null))
+            return@suspendCancellableCoroutine
+        }
+        playlistManager.appendSongsLazy(songs, onResult = { result ->
+            if (result.added.isNotEmpty()) engine.persistState(force = true)
+            if (continuation.isActive) {
+                val expected = expectedRevision + if (result.added.isNotEmpty()) 1 else 0
+                val successful = result.failed.isEmpty() && isPlayListSource(sourceId) && !roomActive && queueRevision == expected && canApply()
+                continuation.resumeWith(Result.success(if (successful) queueRevision else null))
+            }
+        }, canApply = valid)
+    }
+
     /** 追加歌曲到列表尾部 */
     fun appendSongsLazy(songs: List<SongInfo>) {
         playlistManager.appendSongsLazy(songs.filter(SongInfo::availableForPlayback), onApplied = { applied ->

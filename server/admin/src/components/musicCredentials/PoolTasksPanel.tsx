@@ -28,6 +28,7 @@ const formatTime = (value: number | null) => value ? new Date(value).toLocaleStr
 
 const detailKeyLabels: Record<string, string> = {
   mode: "执行模式",
+  settled:"结算明细数",requests:"结算请求数",units:"成长值单位（×10000）",hasMore:"剩余积压",
   checked: "检验总数",
   passed: "有效通过",
   pendingRetry: "待复试",
@@ -82,7 +83,7 @@ export default function PoolTasksPanel() {
     void load();
   }, [load]);
 
-  async function trigger(kind: "check" | "settlement") {
+  async function trigger(kind: "check" | "growth") {
     setRunningKind(kind);
     try {
       const res = await runPoolTask(kind);
@@ -102,7 +103,7 @@ export default function PoolTasksPanel() {
       </div>
       {error && <Alert type="error" showIcon message={error} />}
       {tasks.map((task) => {
-        const kind = task.type === "CREDENTIAL_VIP_CHECK" ? "check" : "settlement";
+        const kind = task.type === "CREDENTIAL_VIP_CHECK" ? "check" : "growth";
         return (
           <Card
             key={task.id}

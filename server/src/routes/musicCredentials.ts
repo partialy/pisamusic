@@ -1,4 +1,6 @@
 import { getUserRewardHistory } from "../services/musicCredentials/contributionRewardOperations";
+import { getAppDb } from "../db/appDb";
+import { readContributionLeaderboard } from "../db/musicContributionLeaderboardStore";
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
@@ -28,7 +30,7 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
     const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
     const known = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
     console.warn("[music-credentials] 用户投稿失败", { code: known });
-    if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies)\b/.test(error.message))) {
+    if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies|music_contributor_growth|music_credential_growth_daily_stats|music_contributor_growth_policies)\b/.test(error.message))) {
       return res.status(503).json(fail("音源凭据服务暂未就绪，请稍后再试", 503));
     }
     return res.status(500).json(fail("投稿操作失败，请稍后重试", 500));
@@ -37,6 +39,8 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
 }
 
 musicCredentialsRouter.use(requireUserJwt);
+musicCredentialsRouter.get("/leaderboard", route(async (req, res) =>
+  res.json(ok(await readContributionLeaderboard(getAppDb(), getUserAuth(req).userId)))));
 musicCredentialsRouter.get("/login/capabilities", route(async (_req,res) => res.json(ok(await contributionLogin.capabilities()))));
 musicCredentialsRouter.post("/login/sessions", route(async (req,res) => res.json(ok(await contributionLogin.start(getUserAuth(req).user,req.body)))));
 musicCredentialsRouter.get("/login/sessions/:id", route(async (req,res) => res.json(ok(await recoverContributionLogin(getUserAuth(req).user,String(req.params.id))))));
@@ -52,7 +56,7 @@ musicCredentialsRouter.post("/contribute", route(async (req, res) => {
 }));
 musicCredentialsRouter.post("/precheck", route(async (req, res) =>
   res.json(ok(await precheckUserCredential(getUserAuth(req).user.id, req.body)))));
-musicCredentialsRouter.get("/rewards/history", route(async (req,res) => res.json(ok(await getUserRewardHistory(getUserAuth(req).userId, req.query.offset, req.query.limit)))));
+musicCredentialsRouter.get("/rewards/history", route(async (req,res) => res.json(ok(await getUserRewardHistory(getUserAuth(req).userId, req.query.offset, req.query.limit, req.query.source)))));
 musicCredentialsRouter.get("/mine", route(async (req, res) =>
   res.json(ok(await getUserContributions(getUserAuth(req).user.id, req.query.offset, req.query.limit)))));
 musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>

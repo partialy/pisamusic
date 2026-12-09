@@ -32,6 +32,8 @@ internal class PlayerPagesController(
     private var started = false
     private var songKey: String? = null
     private var onSourceSwitchClick: (() -> Unit)? = null
+    private var onArtistClick: ((SongInfo) -> Unit)? = null
+    fun setOnArtistClickListener(listener: (SongInfo) -> Unit) { onArtistClick = listener }
     private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageSelected(position: Int) {
             host.pageIndicator.page = position
@@ -67,6 +69,9 @@ internal class PlayerPagesController(
         )) {
             title.text = song?.name ?: context.getString(R.string.song_name)
             artist.text = song?.artist ?: context.getString(R.string.singer)
+            val canOpenArtist = song != null && cn.partialy.pm.ui.artist.ArtistNavigator.canOpen(song)
+            artist.setOnClickListener(if (canOpenArtist) View.OnClickListener { song?.let { onArtistClick?.invoke(it) } } else null)
+            artist.isClickable = canOpenArtist
             if (song == null) SongSourceTagBinder.hide(tag)
             else SongSourceTagBinder.bind(tag, song.type, SongSourceTagBinder.Surface.ON_DARK)
         }

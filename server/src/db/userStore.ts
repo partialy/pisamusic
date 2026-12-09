@@ -13,6 +13,7 @@ import {
   type AccountRestriction,
 } from "../services/userAccountPolicy";
 import { getBeijingPeriodKeys } from "../utils/beijingTime";
+import type { ContributorGrowth } from "./musicContributorGrowthStore";
 import { readContributorIdentity } from "./musicContributorStore";
 
 export type UserRecord = AccountProfile & AccountRestriction & {
@@ -55,6 +56,7 @@ export type PublicUser = {
 };
 
 export type OwnAccountUser = PublicUser & AccountProfile & {
+  contributorGrowth?: ContributorGrowth | null;
   usernameChangesRemainingToday: number;
 };
 

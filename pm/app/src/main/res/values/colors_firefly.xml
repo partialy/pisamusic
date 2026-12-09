@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="firefly_accent">#B45309</color>
+    <color name="firefly_bright">#D97706</color>
+    <color name="firefly_button">#B45309</color>
+    <color name="firefly_soft">#1FF59E0B</color>
+    <color name="firefly_stroke">#3DF59E0B</color>
+    <color name="firefly_card_start">#FFFBF0</color>
+    <color name="firefly_card_end">#FFE8BA</color>
+    <color name="firefly_canvas">#FFFBFBFD</color>
+    <color name="firefly_canvas_clear">#00FBFBFD</color>
+</resources>

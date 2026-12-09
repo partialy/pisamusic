@@ -247,7 +247,6 @@ class CloudMusicFragment : Fragment() {
                     loveManager.toggleLikeStatus(it)
                     bindRecentSongsContainer(currentRecentSongs)
                 },
-                onDownloadClick = if (playable) ::downloadSong else null,
                 onMoreClick = ::showMoreMenu,
             ),
         )

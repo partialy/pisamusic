@@ -1,3 +1,4 @@
+import { GROWTH_SETTLE_TASK } from "./contributorGrowthJobs";
 import { getAppDb } from "../../db/appDb";
 import { readContributionAdminPage, readContributionValidationLogById, type ContributionAdminView } from "../../db/musicContributionAdminStore";
 import { settleContributionInTx } from "../../db/musicContributionRewardStore";
@@ -40,7 +41,7 @@ export async function getPoolTasks() {
   const db = getAppDb();
   await ensureContributionTasks(db);
   const store = new ScheduledTaskStore(db);
-  const items = await Promise.all([CONTRIBUTION_CHECK_TASK].map(async id => {
+  const items = await Promise.all([CONTRIBUTION_CHECK_TASK,GROWTH_SETTLE_TASK].map(async id => {
     const [task, runsPage] = await Promise.all([store.read(id), store.runs(id, 0, 15)]);
     if (!task) return null;
     return {
@@ -59,8 +60,8 @@ export async function getPoolTasks() {
 }
 
 export async function runPoolTask(kind: string) {
-  if (kind !== "check") throw new CredentialContributeError("任务类型无效");
-  const id = CONTRIBUTION_CHECK_TASK;
+  if (!["check","growth"].includes(kind)) throw new CredentialContributeError("任务类型无效");
+  const id = kind==="growth"?GROWTH_SETTLE_TASK:CONTRIBUTION_CHECK_TASK;
   const db = getAppDb();
   await ensureContributionTasks(db);
   const store = new ScheduledTaskStore(db);
@@ -69,7 +70,7 @@ export async function runPoolTask(kind: string) {
   if (task.status === "running" || task.lease_owner) {
     return { queued: false, message: "任务正在执行中", taskId: task.id };
   }
-  await db.execute("UPDATE scheduled_tasks SET config_json=?,updated_at=? WHERE id=? AND revision=?",
+  if(kind==="check") await db.execute("UPDATE scheduled_tasks SET config_json=?,updated_at=? WHERE id=? AND revision=?",
     [JSON.stringify({ mode: "patrol", trigger: "manual" }), Date.now(), task.id, task.revision]);
   if (!await store.control(task.id, task.revision, "run")) {
     throw new CredentialContributeError("任务状态已变更，请刷新后重试", 409);

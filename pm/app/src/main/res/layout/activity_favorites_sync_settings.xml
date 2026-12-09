@@ -217,6 +217,8 @@
                 </FrameLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <FrameLayout android:id="@+id/contributorGrowthCard" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:visibility="gone" />
+
             <!-- Card 2: 同步数据概览卡片 -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/cardSyncOverview"

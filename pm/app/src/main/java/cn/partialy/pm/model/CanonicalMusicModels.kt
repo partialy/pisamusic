@@ -29,6 +29,7 @@ data class CanonicalSong(
     /** 咪咕重取链接使用的曲目字段。 */
     val musicServiceExtra: Map<String, String>? = null,
     val kgMixSongId: String? = null,
+    val artists: List<ArtistRef>? = null,
 )
 
 data class CanonicalCoverSize(
@@ -136,6 +137,7 @@ fun SongInfo.toCanonicalSong(): CanonicalSong =
             else -> null
         },
         kgMixSongId = kgMixSongId?.takeIf { type == SongType.KG },
+        artists = artists?.filter { it.key.source == type }?.distinctBy { it.key },
     )
 
 fun CanonicalSong.toSongInfo(): SongInfo =
@@ -157,6 +159,7 @@ fun CanonicalSong.toSongInfo(): SongInfo =
             else -> null
         },
         kgMixSongId = kgMixSongId?.takeIf { source == "kg" },
+        artists = artists?.filter { it.key.source == SongType.fromCanonicalSource(source) }?.distinctBy { it.key },
     )
 
 internal val miguPlaybackFieldNames = setOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")

@@ -7,6 +7,13 @@ import retrofit2.http.Query
 import retrofit2.http.Tag
 
 interface QqApiService {
+    @GET
+    suspend fun artistRead(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @retrofit2.http.Url relativePath: String,
+        @retrofit2.http.QueryMap params: Map<String, String>,
+    ): com.google.gson.JsonObject
+
     @GET("qq/search/search_by_type")
     suspend fun searchSongs(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,
