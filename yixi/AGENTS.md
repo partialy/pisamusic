@@ -486,7 +486,7 @@
 
 - 通用弹窗统一复用 `common/AppModal.vue`：图标标题、12px 外壳、标准内距、底部药丸按钮与焦点/遮罩动画；业务通过默认内容、`header`、`footer` 插槽实现自定义 UI，不复制 Teleport/遮罩/关闭按钮。共享 `appModalProps.internalAppear=true`，确保 JS 动态创建且初始 show=true 的确认框同样播放首次居中缩放与遮罩淡入动画，不能只依赖后续 show 切换。可独立设置关闭按钮、遮罩与 ESC，忙碌流程用 `closeDisabled` 禁止交互关闭。
 - 通用提示/确认使用 `common/AppDialog.vue`（`options` + 内容/底部插槽）；命令式 `window.$dialog` 由 `utils/appDialog.ts` 和 App 常驻 `AppDialogHost` 统一承载，支持异步操作、返回 false 保留弹窗、destroy 与 onAfterLeave。收藏/图片库旧 `AppConfirmDialog.open()` Promise API 仅作兼容适配；`DialogWrapper` 也只包装共享壳层。分享与退出确认复用同一 AppModal，后续不得新增独立确认框样式。
-- 均衡器使用共享 AppModal 标题与关闭按钮，宽度 660px；内容按效果开关、频响、预设、频段分组，组间 20px、组内 12px，重置与关闭置于标准底部操作区。窄窗口频段区域水平滚动，保持推子可操作，不另外定义弹窗边框/阴影/标题外壳。
+- 音效 DSP V2 使用共享 AppModal（660px），顶部总开关、A/B 原声比较、预设和实际接入状态；内容按基础 PEQ / 高低通与音色 / 空间声场 / 环境混响 / 输出保护分组，窄窗口频段区域横向滚动、模块纵向滚动，重置与关闭置于标准底部操作区。不得复制弹窗边框、阴影、标题或主题分支。
 - 新建歌单也接入 `AppModal`，添加歌单内继续新建时由 Naive 管理嵌套焦点栈；歌单 Select 菜单挂载 body，避免内部滚动区裁切。
 - 离散 message/dialog/modal API 的 ConfigProvider 使用 `theme/discreteTheme.ts` 共享响应式配置，由 App setup 的 watchEffect 同步主题/overrides；不得在模块初始化时调用 Pinia Store。Tabs 保留 3px 专用圆角；所有复选框统一圆形（主题适配器 Checkbox borderRadius 为 50%，自定义复选框同样遵循），保留勾选、半选与禁用语义，不继承 common 12px。
 
@@ -637,6 +637,12 @@
 - **本地收藏歌手（SQLite Schema v12）**：`electron/database/favoriteArtistsSchema.ts` 幂等建表 `favorite_artists`（主键 `(account_id, source, artist_id)`），`FavoriteArtistRepository` 经 `captureAccountLibrary()` 实现游客与登录账号隔离，纯本机持久化，严禁写入 `sync_outbox` 或触发云同步。
 - **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 持久化默认搜索源至 SQLite `basic-setting.defaultSearchOrigin`，清理未实现的 `album / lyric` 选项；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
 
+## Web Audio 软件 DSP V2（2026-12-09）
+- 配置唯一数据源为 `src/utils/dspConfig.ts` 的深度不可变 V2 状态/快照，`equalizerStore` 串行发布；保留旧 `pisa_equalizer_settings` localStorage 原文，首次迁移使用独立 `pisa_dsp_settings_v2`，不新增 SQLite 表。旧 10 段增益、前级、开关、内置 ID 及首尾 shelf 语义保留；未知 schema 或坏原文只读回退，禁止覆盖。350ms 防抖保存，关闭面板/pagehide flush；A/B 仅运行态，关闭面板恢复音效，不写盘。
+- PEQ 固定 10 段，支持独立频率、增益、Q、类型、开关和 A/B/C 槽位（PEQ、HPF/LPF、前级）；切槽保存当前槽，复制不更改其他模块或总开关。自定义预设全配置保存/删除，选预设保留总开关；重置不删除其他槽位和自定义预设。原 shelf 保留 Web Audio 固定斜率，Q 只用于支持 Q 的滤波器。
+- 图谱由 `equalizerService.ts` + `dspGraph.ts` 唯一负责：Source → 条件 PitchShift → Preamp/响度 → HPF/LPF → PEQ → 音色 → M/S 声场与 Balance → 算法卷积混响 → Compressor/sample-peak 保护 → Analyser → Destination。总开关/A-B 以 25ms 线性淡变切换 Pitch 后的独立干声直通，不改变变速变调设置、不重建 Howl。连续调参只自动化 AudioParam；结构/IR 变更合并最新快照并最多两条湿路径淡化。低能耗继续按需跳过未挂载元素，已创建 MediaElementSource 的 Howler 池复用元素必须确保路由接通；释放的 source 改接原声 Destination，避免影响评论语音。
+- `seeking` 与音乐播放器销毁/切流时断开旧湿路径、取消迟到房型更新并清理卷积/延迟历史，保持干声可用。DSP 创建失败回退干声。运行状态只表示当前图谱接入情况，不等价于实测音质或正在播放；采样峰值保护非 True Peak、RMS 动态响度非 LUFS、A/B 稳态直通非端到端 Bit Perfect。不同平台的 Web Audio 和 PM DSP 实现不要求逐样本等价。
+- 验证：`test:dsp`（14 项，包括迁移、钳制、槽位、临时 A/B、IR 及边界）、`test:playback-tuning`、`test:desktop-lyric`、`test:listen-together`、`test:theme`、`build:t`。隔离 Electron 48kHz 离线信号检查及 560px 窄窗模块/滚动检查已通过；真实歌曲、设备输出听感、长期性能与一起听真机联调仍需人工验收。
 
 ## 媒体缓存与诊断日志中心（2026-12-09）
 - 媒体缓存仅对可缓存在线源启用；复用主进程取链、音质权限和媒体请求头，私有/共享云盘及本地文件不落入此缓存。后台补齐可信总长的缺失区间，单飞、限额检查、身份/音质/切歌/退出取消；分片先写临时文件，长度校验后入库。提前 EOF 按已交付字节续拉，坏分片单独失效，保留预期总长。

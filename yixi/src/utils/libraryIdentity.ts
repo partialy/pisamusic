@@ -1,13 +1,14 @@
 const listeners = new Set<() => void>();
 let revision = -1;
-window.electronAPI.onAccountIdentityChanged(next => {
+const api = typeof window !== "undefined" && window.electronAPI;
+if (api) api.onAccountIdentityChanged(next => {
   if (next <= revision) return;
   revision = next;
   listeners.forEach(listener => listener());
 });
-const ready = window.electronAPI.getLibraryIdentity().then(identity => {
+const ready = api ? api.getLibraryIdentity().then(identity => {
   if (identity.identityRevision > revision) revision = identity.identityRevision;
-});
+}) : Promise.resolve();
 export async function captureLibraryRevision() { await ready; return revision; }
 export function isCurrentLibraryRevision(value: number) { return revision === value; }
 export function onLibraryIdentityChanged(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }

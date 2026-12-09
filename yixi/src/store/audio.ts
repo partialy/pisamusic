@@ -232,7 +232,8 @@ export const useAudioStore = defineStore("audio", () => {
   // Actions (操作方法)
 
   const shouldAttachAudioAnalyser = (): boolean => {
-    return !lowPowerStore.active || equalizerStore.enabled || tuningTarget.value.pitchSemitones !== 0;
+    const media = (player.value as any)?._sounds?.[0]?._node as HTMLAudioElement | undefined;
+    return equalizerService.hasMediaSource(media) || !lowPowerStore.active || (equalizerStore.enabled && !equalizerStore.abBypass) || tuningTarget.value.pitchSemitones !== 0;
   };
 
   const attachAudioAnalyserIfNeeded = (): void => {
@@ -1054,6 +1055,7 @@ export const useAudioStore = defineStore("audio", () => {
     effectivePlaybackRate.value=1;
     effectivePitchSemitones.value=0;
     void equalizerService.setPitchRatio(1);
+    equalizerService.releaseMedia();
     currentEffectiveQualityKey.value = undefined;
     if (player.value) {
       player.value.off(); // 移除所有事件监听
@@ -1111,6 +1113,9 @@ export const useAudioStore = defineStore("audio", () => {
   };
 
   watch(() => currentSong.value?.id, fetchWYCover);
+  watch(() => equalizerStore.enabled && !equalizerStore.abBypass, active => {
+    if (active && player.value) attachAudioAnalyserIfNeeded();
+  });
 
   watch(
     () => lowPowerStore.active,
