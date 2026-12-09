@@ -21,38 +21,11 @@
         android:textStyle="bold" />
 
     <!-- 手机登录 | 扫码登录（对应 App.tsx Method Switcher） -->
-    <LinearLayout
+    <cn.partialy.pm.ui.widget.PmSegmentedControl
+        android:id="@+id/kg_method_segments"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="40dp"
-        android:background="@drawable/kg_login_method_bar_bg"
-        android:orientation="horizontal"
-        android:padding="4dp">
-
-        <TextView
-            android:id="@+id/kg_tab_phone"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:background="@drawable/kg_login_tab_selected_bg"
-            android:gravity="center"
-            android:paddingVertical="10dp"
-            android:text="@string/playlist_import_kg_tab_phone"
-            android:textColor="?attr/colorOnSurface"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/kg_tab_qr"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:paddingVertical="10dp"
-            android:text="@string/playlist_import_kg_tab_qr"
-            android:textColor="?attr/colorOnSurfaceVariant"
-            android:textSize="14sp" />
-    </LinearLayout>
+        android:layout_height="44dp"
+        android:layout_marginTop="40dp" />
 
     <!-- 手机号 + 验证码（对应 App.tsx method === 'phone'） -->
     <LinearLayout

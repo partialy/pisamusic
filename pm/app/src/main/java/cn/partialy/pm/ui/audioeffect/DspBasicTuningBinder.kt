@@ -1,10 +1,11 @@
 package cn.partialy.pm.ui.audioeffect
 
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.app.Activity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.AudioEffectModuleActivity
 import cn.partialy.pm.activity.DspControlPage
@@ -24,9 +25,7 @@ internal class DspBasicTuningBinder(
     private val activity: Activity,
     private val manager: AudioEffectsManager,
     parent: ViewGroup,
-    private val abButton: View,
-    private val abDot: View,
-    private val abText: TextView,
+    private val abButton: PmSegmentedControl,
 ) {
     private val binding = LayoutDspModuleBasicRefreshedBinding.inflate(
         LayoutInflater.from(activity),
@@ -37,13 +36,14 @@ internal class DspBasicTuningBinder(
 
     init {
         abButton.visibility = View.VISIBLE
-        abButton.setOnClickListener {
+        abButton.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f))
+        abButton.onItemSelected = selection@{ item ->
             val enabled = manager.stateV2.value.config.enabled
             if (!enabled) {
                 PmMessage.info(activity, "请先开启软件 DSP 音效总开关")
-                return@setOnClickListener
+                return@selection
             }
-            val next = !manager.configSource.snapshot().abBypass
+            val next = item.id == "original"
             manager.setAbBypass(next)
             render(manager.stateV2.value)
         }
@@ -103,7 +103,7 @@ internal class DspBasicTuningBinder(
     fun render(state: AudioEffectsStateV2) {
         val cfg = state.config
         val abBypass = manager.configSource.snapshot().abBypass
-        DspUiFormatters.bindAbPill(abButton, abDot, abText, cfg.enabled, abBypass)
+        DspUiFormatters.bindAbSegments(abButton, cfg.enabled, abBypass)
 
         renderCurveOnly(state)
         binding.tenBandEqView.setGains(cfg.peq.bands.map { it.gainDb })

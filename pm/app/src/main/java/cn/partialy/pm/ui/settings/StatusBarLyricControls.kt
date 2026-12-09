@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.settings
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import android.graphics.Color
@@ -56,10 +58,12 @@ internal class StatusBarLyricControls(
         }
         buildFontLevels()
         buildPresets()
-        binding.statusLyricPresetTab.isCheckable = true
-        binding.statusLyricCustomTab.isCheckable = true
-        binding.statusLyricPresetTab.setOnClickListener { restoreTab(true) }
-        binding.statusLyricCustomTab.setOnClickListener { restoreTab(false) }
+        binding.statusLyricTabs.setStyle(PmSegmentStyle.Standard)
+        binding.statusLyricTabs.submitItems(listOf(
+            PmSegmentItem("preset", activity.getString(R.string.status_lyric_preset)),
+            PmSegmentItem("custom", activity.getString(R.string.status_lyric_custom)),
+        ), if (isPresetTab) "preset" else "custom", animate = false)
+        binding.statusLyricTabs.onItemSelected = { restoreTab(it.id == "preset") }
         binding.statusLyricEnabled.setOnCheckedChangeListener { _, enabled ->
             if (!rendering) {
                 if (enabled && !Settings.canDrawOverlays(activity)) {
@@ -146,8 +150,7 @@ internal class StatusBarLyricControls(
 
     fun restoreTab(preset: Boolean) {
         isPresetTab = preset
-        binding.statusLyricPresetTab.isChecked = preset
-        binding.statusLyricCustomTab.isChecked = !preset
+        binding.statusLyricTabs.setSelectedId(if (preset) "preset" else "custom")
         binding.statusLyricPresets.isVisible = preset
         binding.statusLyricCustom.isVisible = !preset
     }

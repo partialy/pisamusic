@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="queue_history_tab">历史记录</string>
+    <string name="queue_panel_count">队列（%1$d首）</string>
+    <string name="queue_history_tab">历史</string>
     <string name="queue_sort">调整顺序</string>
     <string name="queue_sort_done">完成排序</string>
     <string name="queue_drag_handle">拖动调整顺序</string>

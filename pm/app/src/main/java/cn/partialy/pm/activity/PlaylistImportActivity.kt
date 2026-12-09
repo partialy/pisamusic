@@ -1,12 +1,13 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
-import android.graphics.Typeface
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
@@ -30,7 +31,6 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import com.google.android.material.color.MaterialColors
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -138,23 +138,27 @@ class PlaylistImportActivity : BaseActivity() {
     private fun bindKugouLoginPanel() {
         val b = binding.kgLogin
 
+        b.kgMethodSegments.setStyle(PmSegmentStyle.Large)
+        b.kgMethodSegments.submitItems(listOf(
+            PmSegmentItem("phone", getString(R.string.playlist_import_kg_tab_phone)),
+            PmSegmentItem("qr", getString(R.string.playlist_import_kg_tab_qr)),
+        ), "phone", animate = false)
         applyKugouMethodTabStyle(phoneSelected = true)
         b.kgPhonePanel.visibility = View.VISIBLE
         b.kgQrPanel.visibility = View.GONE
 
-        b.kgTabPhone.setOnClickListener {
-            kgQrPollJob?.cancel()
-            applyKugouMethodTabStyle(phoneSelected = true)
-            b.kgPhonePanel.visibility = View.VISIBLE
-            b.kgQrPanel.visibility = View.GONE
-        }
-
-        // 扫码：GET /login/qr/key 取图，轮询 GET /login/qr/check（data.status：0 过期、1 等待、2 待确认、4 成功）
-        b.kgTabQr.setOnClickListener {
-            applyKugouMethodTabStyle(phoneSelected = false)
-            b.kgPhonePanel.visibility = View.GONE
-            b.kgQrPanel.visibility = View.VISIBLE
-            startKugouQrLoginFlow()
+        b.kgMethodSegments.onItemSelected = { item ->
+            if (item.id == "phone") {
+                kgQrPollJob?.cancel()
+                applyKugouMethodTabStyle(phoneSelected = true)
+                b.kgPhonePanel.visibility = View.VISIBLE
+                b.kgQrPanel.visibility = View.GONE
+            } else {
+                applyKugouMethodTabStyle(phoneSelected = false)
+                b.kgPhonePanel.visibility = View.GONE
+                b.kgQrPanel.visibility = View.VISIBLE
+                startKugouQrLoginFlow()
+            }
         }
 
         // GET /captcha/sent?mobile=
@@ -500,26 +504,7 @@ class PlaylistImportActivity : BaseActivity() {
 
     /** Tab 选中态与 App.tsx 分段控件一致：选中块底 + 主色文案强调（未选为次要色）。 */
     private fun applyKugouMethodTabStyle(phoneSelected: Boolean) {
-        val ctx = this
-        val onSurface = MaterialColors.getColor(
-            ctx,
-            com.google.android.material.R.attr.colorOnSurface,
-            android.graphics.Color.BLACK,
-        )
-        val onSurfaceVariant = MaterialColors.getColor(
-            ctx,
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            ContextCompat.getColor(ctx, R.color.text_secondary),
-        )
-        fun styleTab(tv: android.widget.TextView, selected: Boolean) {
-            tv.setBackgroundResource(
-                if (selected) R.drawable.kg_login_tab_selected_bg else android.R.color.transparent,
-            )
-            tv.setTextColor(if (selected) onSurface else onSurfaceVariant)
-            tv.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-        }
-        styleTab(binding.kgLogin.kgTabPhone, phoneSelected)
-        styleTab(binding.kgLogin.kgTabQr, !phoneSelected)
+        binding.kgLogin.kgMethodSegments.setSelectedId(if (phoneSelected) "phone" else "qr")
     }
 
     private fun markKugouLoginSuccess() {

@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.player
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
@@ -233,9 +235,9 @@ internal object LyricSettingsContentBinder {
                 LyricStyleParamsMeta.fpsShortLabel(activity, effectConfig.fps)
 
             when (style.alignment) {
-                LyricAlignment.START -> binding.lyricSettingsAlignGroup.check(R.id.lyricSettingsAlignStart)
-                LyricAlignment.CENTER -> binding.lyricSettingsAlignGroup.check(R.id.lyricSettingsAlignCenter)
-                LyricAlignment.END -> binding.lyricSettingsAlignGroup.check(R.id.lyricSettingsAlignEnd)
+                LyricAlignment.START -> binding.lyricSettingsAlignGroup.setSelectedId("lyricSettingsAlignStart")
+                LyricAlignment.CENTER -> binding.lyricSettingsAlignGroup.setSelectedId("lyricSettingsAlignCenter")
+                LyricAlignment.END -> binding.lyricSettingsAlignGroup.setSelectedId("lyricSettingsAlignEnd")
             }
 
             rebuildNormalChips(nr)
@@ -420,11 +422,20 @@ internal object LyricSettingsContentBinder {
             },
         )
 
-        binding.lyricSettingsAlignGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (syncing || !isChecked) return@addOnButtonCheckedListener
+        binding.lyricSettingsAlignGroup.setStyle(PmSegmentStyle.Large)
+        binding.lyricSettingsAlignGroup.submitItems(listOf(
+            PmSegmentItem("lyricSettingsAlignStart", binding.root.context.getString(R.string.lyric_settings_align_start)),
+            PmSegmentItem("lyricSettingsAlignCenter", binding.root.context.getString(R.string.lyric_settings_align_center)),
+            PmSegmentItem("lyricSettingsAlignEnd", binding.root.context.getString(R.string.lyric_settings_align_end)),
+        ), null, animate = false)
+        binding.lyricSettingsAlignGroup.onItemSelected = selection@{ item ->
+            if (syncing) return@selection
+            val checkedId = item.id
+            binding.lyricSettingsAlignGroup.setSelectedId(checkedId)
+            if (syncing) return@selection
             val align = when (checkedId) {
-                R.id.lyricSettingsAlignStart -> LyricAlignment.START
-                R.id.lyricSettingsAlignEnd -> LyricAlignment.END
+                "lyricSettingsAlignStart" -> LyricAlignment.START
+                "lyricSettingsAlignEnd" -> LyricAlignment.END
                 else -> LyricAlignment.CENTER
             }
             val s = LyricDisplayPrefs.readStyle(activity).copy(alignment = align)

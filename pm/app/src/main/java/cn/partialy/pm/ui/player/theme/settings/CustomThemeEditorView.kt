@@ -1,5 +1,8 @@
 package cn.partialy.pm.ui.player.theme.settings
 
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
@@ -16,7 +19,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.view.MotionEvent
-import com.google.android.material.button.MaterialButton
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -886,23 +888,17 @@ class CustomThemeEditorView @JvmOverloads constructor(
 
     private fun choices(parent: LinearLayout, label: String, values: List<Pair<String,String>>, selected: String, change: (String) -> Unit) {
         parent.addView(sectionTitle(label))
-        val group = com.google.android.material.button.MaterialButtonToggleGroup(context).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-        }
-        val valuesById = values.associate { (value, title) ->
-            val button = (LayoutInflater.from(context).inflate(R.layout.item_lyric_settings_segment, group, false) as MaterialButton).apply {
-                id = View.generateViewId()
-                text = title
+        val group = PmSegmentedControl(context).apply {
+            setStyle(PmSegmentStyle.Large)
+            submitItems(values.map { (id, title) -> PmSegmentItem(id, title) }, selected)
+            onItemSelected = { item ->
+                setSelectedId(item.id)
+                change(item.id)
+                syncAll()
+                optionsSheet?.refresh()
             }
-            group.addView(button)
-            if (value == selected) group.check(button.id)
-            button.id to value
         }
-        group.addOnButtonCheckedListener { _, id, checked ->
-            if (checked) valuesById[id]?.let { change(it); syncAll(); optionsSheet?.refresh() }
-        }
-        parent.addView(group, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        parent.addView(group, LayoutParams(LayoutParams.MATCH_PARENT, (44f * density).roundToInt()))
     }
 
     private fun color(parent: LinearLayout, label: String, value: String, change: (String) -> Unit) {

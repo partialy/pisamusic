@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.player.background
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -84,19 +86,28 @@ internal object DynamicBackgroundSettingsSheet {
             binding.glowValue.text = "${draft.glowIntensityPercent}%"
             binding.brightnessValue.text = "${draft.brightnessPercent}%"
             binding.saturationValue.text = "${draft.saturationPercent}%"
-            binding.colorModeGroup.check(when (draft.colorMode) {
-                PlayerFlowColorMode.FOLLOW_COVER -> R.id.modeFollow
-                PlayerFlowColorMode.SOFT -> R.id.modeSoft
-                PlayerFlowColorMode.VIVID -> R.id.modeVivid
+            binding.colorModeGroup.setSelectedId(when (draft.colorMode) {
+                PlayerFlowColorMode.FOLLOW_COVER -> "modeFollow"
+                PlayerFlowColorMode.SOFT -> "modeSoft"
+                PlayerFlowColorMode.VIVID -> "modeVivid"
             })
             syncing = false
             updatePreview()
         }
-        binding.colorModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!syncing && isChecked) {
+        binding.colorModeGroup.setStyle(PmSegmentStyle.Large)
+        binding.colorModeGroup.submitItems(listOf(
+            PmSegmentItem("modeFollow", binding.root.context.getString(R.string.dynamic_background_follow)),
+            PmSegmentItem("modeSoft", binding.root.context.getString(R.string.dynamic_background_soft)),
+            PmSegmentItem("modeVivid", binding.root.context.getString(R.string.dynamic_background_vivid)),
+        ), null, animate = false)
+        binding.colorModeGroup.onItemSelected = selection@{ item ->
+            if (syncing) return@selection
+            val checkedId = item.id
+            binding.colorModeGroup.setSelectedId(checkedId)
+            if (!syncing) {
                 draft = draft.copy(colorMode = when (checkedId) {
-                    R.id.modeSoft -> PlayerFlowColorMode.SOFT
-                    R.id.modeVivid -> PlayerFlowColorMode.VIVID
+                    "modeSoft" -> PlayerFlowColorMode.SOFT
+                    "modeVivid" -> PlayerFlowColorMode.VIVID
                     else -> PlayerFlowColorMode.FOLLOW_COVER
                 })
                 updatePreview()

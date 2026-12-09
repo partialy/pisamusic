@@ -10,10 +10,11 @@
     android:paddingEnd="4dp"
     android:paddingVertical="8dp"
     android:background="?attr/selectableItemBackground">
-    <ImageView
+    <com.google.android.material.imageview.ShapeableImageView
         android:id="@+id/historyCover"
         android:layout_width="52dp"
         android:layout_height="52dp"
+        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Pm.QueueHistoryCover"
         android:scaleType="centerCrop"
         android:contentDescription="@null" />
     <LinearLayout

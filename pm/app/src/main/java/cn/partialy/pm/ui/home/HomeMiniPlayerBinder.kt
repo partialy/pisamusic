@@ -286,6 +286,7 @@ class HomeMiniPlayerBinder internal constructor(
         val dialog = PlayerQueueBottomSheet.show(
             activity = activity,
             musicController = musicController,
+            loveManager = activity.loveManager,
             listenTogetherManager = activity.baseListenTogetherManager,
         )
         queueSheetDialog = dialog

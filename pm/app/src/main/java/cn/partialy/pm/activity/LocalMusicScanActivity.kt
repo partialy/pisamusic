@@ -1,16 +1,16 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.widget.TextView
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -134,9 +134,8 @@ class LocalMusicScanActivity : BaseActivity() {
         binding.scanInvertButton.setOnClickListener { changeVisibleSelection(invert = true) }
         binding.scanClearSearchButton.setOnClickListener { binding.scanSearchInput.text?.clear() }
 
-        binding.scanFilterPillAll.setOnClickListener { selectResultFilter(LocalScanResultFilter.ALL) }
-        binding.scanFilterPillImportable.setOnClickListener { selectResultFilter(LocalScanResultFilter.IMPORTABLE) }
-        binding.scanFilterPillExisting.setOnClickListener { selectResultFilter(LocalScanResultFilter.EXISTING) }
+        binding.scanFilterSegments.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f))
+        binding.scanFilterSegments.onItemSelected = { selectResultFilter(LocalScanResultFilter.valueOf(it.id)) }
 
         binding.scanSearchInput.setText(model.query)
         binding.scanClearSearchButton.isVisible = model.query.isNotEmpty()
@@ -269,16 +268,11 @@ class LocalMusicScanActivity : BaseActivity() {
     }
 
     private fun renderResultFilterPills() = with(binding) {
-        val activeColor = ContextCompat.getColor(this@LocalMusicScanActivity, R.color.search_brand)
-        val normalColor = ContextCompat.getColor(this@LocalMusicScanActivity, R.color.search_text_secondary)
-        fun stylePill(view: TextView, active: Boolean) {
-            view.setBackgroundResource(if (active) R.drawable.bg_local_scan_pill_active else R.drawable.bg_local_scan_pill_normal)
-            view.setTextColor(if (active) activeColor else normalColor)
-            view.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
-        }
-        stylePill(scanFilterPillAll, model.resultFilter == LocalScanResultFilter.ALL)
-        stylePill(scanFilterPillImportable, model.resultFilter == LocalScanResultFilter.IMPORTABLE)
-        stylePill(scanFilterPillExisting, model.resultFilter == LocalScanResultFilter.EXISTING)
+        scanFilterSegments.submitItems(listOf(
+            PmSegmentItem(LocalScanResultFilter.ALL.name, getString(R.string.local_music_scan_result_filter_all)),
+            PmSegmentItem(LocalScanResultFilter.IMPORTABLE.name, getString(R.string.local_music_scan_result_filter_importable)),
+            PmSegmentItem(LocalScanResultFilter.EXISTING.name, getString(R.string.local_music_scan_result_filter_existing)),
+        ), model.resultFilter.name)
     }
 
     private fun render(state: State) = with(binding) {
@@ -306,9 +300,7 @@ class LocalMusicScanActivity : BaseActivity() {
 
         scanSearchInput.isEnabled = state !is State.Importing
         scanClearSearchButton.isEnabled = state !is State.Importing
-        scanFilterPillAll.isEnabled = state !is State.Importing
-        scanFilterPillImportable.isEnabled = state !is State.Importing
-        scanFilterPillExisting.isEnabled = state !is State.Importing
+        scanFilterSegments.isEnabled = state !is State.Importing
         scanResultRecyclerView.isEnabled = state !is State.Importing
 
         scanTitleText.setText(when {

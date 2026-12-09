@@ -1,7 +1,8 @@
 package cn.partialy.pm.ui.audioeffect
 
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+import cn.partialy.pm.ui.widget.PmSegmentItem
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
@@ -86,30 +87,12 @@ internal object DspUiFormatters {
         }
     }
 
-    fun bindAbPill(
-        container: View,
-        dot: View,
-        label: TextView,
-        enabled: Boolean,
-        abBypass: Boolean,
-    ) {
-        val ctx = container.context
+    fun bindAbSegments(container: PmSegmentedControl, enabled: Boolean, abBypass: Boolean) {
         container.alpha = if (enabled) 1f else 0.48f
-        val activeBypass = enabled && abBypass
-        container.setBackgroundResource(if (activeBypass) R.drawable.bg_dsp_ab_pill_bypass else R.drawable.bg_dsp_ab_pill)
-        label.text = if (abBypass) "A/B 原声" else "A/B 音效"
-        label.setTextColor(
-            ContextCompat.getColor(
-                ctx,
-                if (activeBypass) R.color.settings_tone_amber_fg else R.color.search_text_primary,
-            ),
+        container.submitItems(
+            listOf(PmSegmentItem("original", "原声"), PmSegmentItem("effects", "音效")),
+            if (abBypass || !enabled) "original" else "effects",
         )
-        val dotColor = when {
-            !enabled -> ContextCompat.getColor(ctx, R.color.search_text_tertiary)
-            abBypass -> ContextCompat.getColor(ctx, R.color.settings_storage_seg_request)
-            else -> ContextCompat.getColor(ctx, R.color.settings_refreshed_live_dot)
-        }
-        dot.backgroundTintList = ColorStateList.valueOf(dotColor)
     }
 
     fun createChip(

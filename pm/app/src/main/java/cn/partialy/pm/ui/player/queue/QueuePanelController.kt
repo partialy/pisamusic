@@ -1,13 +1,14 @@
 package cn.partialy.pm.ui.player.queue
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
+import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
@@ -18,6 +19,11 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
+import cn.partialy.pm.databinding.LayoutQueuePanelPageBinding
+import cn.partialy.pm.ui.widget.PmRetainedViewPagerAdapter
+import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetPlaylistBinding
 import cn.partialy.pm.listen.ListenTogetherManager
@@ -30,11 +36,9 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.controller.PlayerQueueAdapter
-import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -46,6 +50,7 @@ internal class QueuePanelController(
     private val binding: BottomSheetPlaylistBinding,
     private val music: MusicController,
     private val together: ListenTogetherManager,
+    private val loveManager: LoveManager,
     private val dialog: Dialog? = null,
     private val close: () -> Unit,
     private val onDragging: (Boolean) -> Unit,
@@ -66,10 +71,11 @@ internal class QueuePanelController(
     private val keyword get() = binding.searchInput.text?.toString().orEmpty().trim()
     private val roomActive get() = together.state.value.enabled
 
-    private val mainAdapter = PlayerQueueAdapter(emptyList(), null, ::playSong, ::removeSong)
+    private val mainAdapter = PlayerQueueAdapter(emptyList(), null, ::playSong, ::removeSong, onLoveClick = ::toggleFavorite)
     private val nextAdapter = PlayerQueueAdapter(emptyList(), null,
         { song -> if (!roomActive) { music.removePlayNextItem(songIdentityKey(song)); playSong(song) } },
-        { song -> if (!roomActive) music.removePlayNextItem(songIdentityKey(song)) })
+        { song -> if (!roomActive) music.removePlayNextItem(songIdentityKey(song)) },
+        onLoveClick = ::toggleFavorite)
     private val nextHeader = QueueSectionHeaderAdapter(
         onToggle = { if (!sorting) { nextCollapsed = !nextCollapsed; renderQueue() } },
         onAction = { if (!roomActive && !sorting) music.clearPlayNextQueue() },
@@ -77,24 +83,33 @@ internal class QueuePanelController(
     private val mainHeader = QueueSectionHeaderAdapter()
     private val queueAdapter = ConcatAdapter(nextHeader, nextAdapter, mainHeader, mainAdapter)
     private val historyAdapter = QueueHistoryAdapter(::showDetail, { restore(it) }, ::deleteHistory)
+    private val queuePage = LayoutQueuePanelPageBinding.inflate(LayoutInflater.from(binding.root.context))
+    private val historyPage = LayoutQueuePanelPageBinding.inflate(LayoutInflater.from(binding.root.context))
+    private val pageCallback = object : ViewPager2.OnPageChangeCallback() {
+        override fun onPageSelected(position: Int) {
+            switchTab(position)
+        }
+
+        override fun onPageScrollStateChanged(state: Int) {
+            if (opened && !disposed && !drag.dragging) {
+                onDragging(state != ViewPager2.SCROLL_STATE_IDLE)
+            }
+        }
+    }
     private val searchMotion = PmSearchExpandController(binding.searchBarLayout)
-    private val tabs = PmAnimatedTextTabs(
-        strip = binding.queueTabs,
-        items = listOf(binding.playingQueueTitle, binding.queueHistoryTitle),
-        labels = listOf(binding.playingQueueTitle, binding.queueHistoryTitle),
-        selectedColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOnSurface, Color.BLACK),
-        normalColor = ContextCompat.getColor(activity, R.color.text_secondary),
-        normalScale = .9f,
-        indicatorWidth = dp(24),
-        indicatorHeight = dp(3),
-        indicatorBottom = dp(3),
-        indicator = GradientDrawable().apply {
-            setColor(ContextCompat.getColor(activity, R.color.search_brand))
-            cornerRadius = dp(3).toFloat()
-        },
-        updateWeight = true,
-    )
-    private val drag = QueueDragController(binding.playlistRecyclerView, music, mainAdapter, nextAdapter,
+    private fun queueTitle(): String {
+        val state = together.state.value
+        val count = if (state.enabled) state.queue.items.count { it.song.toSongInfo() != null }
+            else music.playList.value.size
+        return activity.getString(R.string.queue_panel_count, count)
+    }
+    private fun renderSegments() {
+        binding.queueTabs.submitItems(listOf(
+            PmSegmentItem("0", queueTitle()),
+            PmSegmentItem("1", activity.getString(R.string.queue_history_tab)),
+        ), tab.toString())
+    }
+    private val drag = QueueDragController(queuePage.playlistRecyclerView, music, mainAdapter, nextAdapter,
         canSort = { opened && sorting && tab == 0 && !roomActive && keyword.isEmpty() },
         onDragging = onDragging,
         onFinished = { result ->
@@ -113,12 +128,25 @@ internal class QueuePanelController(
     fun setup() {
         mainAdapter.onEnterSort = ::enterSortingFromLongPress
         nextAdapter.onEnterSort = ::enterSortingFromLongPress
-        binding.playlistRecyclerView.layoutManager = LinearLayoutManager(activity)
-        binding.playlistRecyclerView.adapter = queueAdapter
-        tabs.setProgress(0f)
-        binding.playingQueueTitle.setOnClickListener { switchTab(0) }
-        binding.queueHistoryTitle.setOnClickListener { switchTab(1) }
-        binding.queueLocateCurrent.setOnClickListener { locateCurrent() }
+        queuePage.playlistRecyclerView.layoutManager = LinearLayoutManager(activity)
+        queuePage.playlistRecyclerView.adapter = queueAdapter
+        historyPage.playlistRecyclerView.layoutManager = LinearLayoutManager(activity)
+        historyPage.playlistRecyclerView.adapter = historyAdapter
+        queuePage.root.isSaveFromParentEnabled = false
+        historyPage.root.isSaveFromParentEnabled = false
+        historyPage.queueToolbar.isVisible = false
+        // The horizontal pager is not the BottomSheet's vertical scrolling child.
+        // Only the currently selected page participates in nested vertical scrolling.
+        (binding.queuePager.getChildAt(0) as? RecyclerView)?.isNestedScrollingEnabled = false
+        updatePageScrolling()
+        binding.queuePager.adapter = PmRetainedViewPagerAdapter(listOf(queuePage.root, historyPage.root))
+        binding.queuePager.offscreenPageLimit = 1
+        binding.queuePager.setCurrentItem(tab, false)
+        binding.queuePager.registerOnPageChangeCallback(pageCallback)
+        binding.queueTabs.setStyle(PmSegmentStyle.Standard)
+        binding.queueTabs.onItemSelected = { binding.queuePager.setCurrentItem(it.id.toInt(), true) }
+        renderSegments()
+        queuePage.queueLocateCurrent.setOnClickListener { locateCurrent() }
         binding.sortPlaylistButton.setOnClickListener { setSorting(!sorting); renderQueue() }
         binding.searchPlaylistButton.setOnClickListener { setSearchOpen(!searchOpen, true) }
         binding.searchClearButton.setOnClickListener { binding.searchInput.text?.clear() }
@@ -147,6 +175,8 @@ internal class QueuePanelController(
     fun open() {
         if (disposed || opened) return
         opened = true
+        updateFavorites(loveManager.loveListFlow.value)
+        mainAdapter.setPlaying(tab == 0 && music.isPlaying.value)
         render()
         if (tab == 0) locateCurrent()
         collectJob = activity.lifecycleScope.launch {
@@ -154,6 +184,8 @@ internal class QueuePanelController(
                 launch { music.playList.collect { refresh() } }
                 launch { music.playNextQueue.collect { refresh() } }
                 launch { music.currentSong.collect { setCurrent(it) } }
+                launch { music.isPlaying.collect { mainAdapter.setPlaying(opened && tab == 0 && it) } }
+                launch { loveManager.loveListFlow.collect { updateFavorites(it) } }
                 launch { together.state.collect {
                     if (roomActive && sorting) setSorting(false)
                     refresh()
@@ -166,7 +198,9 @@ internal class QueuePanelController(
     fun hidden() {
         if (!opened) return
         opened = false
+        mainAdapter.setPlaying(false)
         setSorting(false)
+        onDragging(false)
         collectJob?.cancel(); collectJob = null
         historyJob?.cancel(); historyJob = null
         detail?.dismiss(); detail = null
@@ -181,8 +215,11 @@ internal class QueuePanelController(
         mainAdapter.onEnterSort = null
         nextAdapter.onEnterSort = null
         searchMotion.dispose()
-        tabs.dispose()
-        binding.playlistRecyclerView.adapter = null
+        binding.queueTabs.onItemSelected = null
+        binding.queuePager.unregisterOnPageChangeCallback(pageCallback)
+        binding.queuePager.adapter = null
+        queuePage.playlistRecyclerView.adapter = null
+        historyPage.playlistRecyclerView.adapter = null
     }
 
     fun refresh() { if (opened && !disposed) render() }
@@ -197,14 +234,21 @@ internal class QueuePanelController(
         if (tab == value || disposed) return
         setSorting(false)
         tab = value
-        tabs.animateTo(tab)
-        binding.playlistRecyclerView.adapter = if (tab == 0) queueAdapter else historyAdapter
+        updatePageScrolling()
+        mainAdapter.setPlaying(opened && tab == 0 && music.isPlaying.value)
+        renderSegments()
         setSearchOpen(false, false)
         if (tab == 1) loadHistory() else {
             historyJob?.cancel()
             renderQueue()
-            locateCurrent()
         }
+    }
+
+    private fun updatePageScrolling() {
+        queuePage.playlistRecyclerView.isNestedScrollingEnabled = tab == 0
+        historyPage.playlistRecyclerView.isNestedScrollingEnabled = tab == 1
+        // Material BottomSheetBehavior resolves its nested child on layout.
+        binding.root.requestLayout()
     }
 
     private fun enterSortingFromLongPress(): Boolean {
@@ -219,6 +263,7 @@ internal class QueuePanelController(
         val allowed = value && !roomActive && tab == 0 && keyword.isEmpty()
         if (sorting == allowed) return
         sorting = allowed
+        binding.queuePager.isUserInputEnabled = !allowed
         if (!allowed) drag.cancel()
         else nextCollapsed = false
         mainAdapter.setSortMode(allowed)
@@ -264,6 +309,7 @@ internal class QueuePanelController(
 
     private fun render() {
         if (disposed || !opened) return
+        renderSegments()
         if (tab == 0) renderQueue() else renderHistory()
     }
 
@@ -283,9 +329,8 @@ internal class QueuePanelController(
         mainHeader.update(if (showNext) activity.getString(R.string.queue_main_title, main.size) else null)
         mainAdapter.updateSongs(main)
         mainAdapter.setCurrentPlayingSong(music.currentSong.value)
-        binding.playingQueueTitle.text = activity.getString(if (state.enabled) R.string.listen_together_queue_title else R.string.player_queue_title, songs.size)
-        binding.queueToolbar.isVisible = !state.enabled
-        binding.queueModeLabel.setText(when (music.getPlayMode()) {
+        queuePage.queueToolbar.isVisible = !state.enabled
+        queuePage.queueModeLabel.setText(when (music.getPlayMode()) {
             SettingsPrefs.PlayMode.Order -> R.string.queue_mode_order
             SettingsPrefs.PlayMode.Shuffle -> R.string.queue_mode_shuffle
             SettingsPrefs.PlayMode.Single -> R.string.queue_mode_single
@@ -305,9 +350,9 @@ internal class QueuePanelController(
         val idx = mainAdapter.indexOfKey(key)
         if (idx < 0) return
         val position = nextHeader.itemCount + nextAdapter.itemCount + mainHeader.itemCount + idx
-        binding.playlistRecyclerView.post {
-            if (opened && tab == 0) (binding.playlistRecyclerView.layoutManager as? LinearLayoutManager)
-                ?.scrollToPositionWithOffset(position, binding.playlistRecyclerView.height / 3)
+        queuePage.playlistRecyclerView.post {
+            if (opened && tab == 0) (queuePage.playlistRecyclerView.layoutManager as? LinearLayoutManager)
+                ?.scrollToPositionWithOffset(position, queuePage.playlistRecyclerView.height / 3)
         }
     }
 
@@ -319,6 +364,16 @@ internal class QueuePanelController(
         if (roomActive) queueItemId(song)?.let(together::requestPlayQueueItem)
         else together.requestPlaySong(song)
         close()
+    }
+
+    private fun updateFavorites(songs: List<SongInfo>) {
+        val keys = songs.mapTo(mutableSetOf(), ::songIdentityKey)
+        mainAdapter.updateFavorites(keys)
+        nextAdapter.updateFavorites(keys)
+    }
+
+    private fun toggleFavorite(song: SongInfo) {
+        loveManager.toggleLikeStatus(song)
     }
 
     private fun removeSong(song: SongInfo) {
@@ -354,14 +409,13 @@ internal class QueuePanelController(
                 it.currentSongName.orEmpty().contains(keyword, true)
         }
         historyAdapter.update(items, !roomActive, activity)
-        binding.queueToolbar.isVisible = false
         binding.sortPlaylistButton.isVisible = false
         binding.clearPlayList.contentDescription = activity.getString(R.string.queue_history_clear)
         binding.clearPlayList.isEnabled = history.isNotEmpty()
         binding.clearPlayList.alpha = if (history.isNotEmpty()) 1f else .36f
         if (!historyLoaded) {
-            binding.playlistEmptyText.isVisible = false
-            binding.playlistRecyclerView.isVisible = false
+            historyPage.playlistEmptyText.isVisible = false
+            historyPage.playlistRecyclerView.isVisible = false
             return
         }
         val kind = when {
@@ -377,10 +431,11 @@ internal class QueuePanelController(
     }
 
     private fun showEmpty(empty: Boolean, text: Int, kind: PmStateKind) {
-        binding.playlistEmptyText.stateKind = kind
-        binding.playlistEmptyText.setText(text)
-        binding.playlistEmptyText.isVisible = empty
-        binding.playlistRecyclerView.isVisible = !empty
+        val page = if (tab == 0) queuePage else historyPage
+        page.playlistEmptyText.stateKind = kind
+        page.playlistEmptyText.setText(text)
+        page.playlistEmptyText.isVisible = empty
+        page.playlistRecyclerView.isVisible = !empty
     }
 
     private fun showDetail(item: QueueHistorySummary) {
