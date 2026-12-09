@@ -55,6 +55,6 @@ export async function readContributorGrowth(tx:DbTransaction,userId:string) {
   const row=await tx.queryOne<{total_request_count:number;growth_value_units:number;last_settled_at:number|null;total_downloads_earned:number}>("SELECT g.total_request_count,g.growth_value_units,g.last_settled_at,c.total_downloads_earned FROM music_contributor_growth g JOIN music_contributors c ON c.user_id=g.user_id WHERE g.user_id=?",[userId]);
   if(!row) return null;
   const units=growthInt(row.growth_value_units);
-  return {...resolveContributorLevel(units,await readGrowthLevels(tx)),growthValue:units/GROWTH_SCALE,totalRequestCount:growthInt(row.total_request_count),totalDownloadsEarned:growthInt(row.total_downloads_earned),lastSettledAt:row.last_settled_at===null?null:Number(row.last_settled_at)};
+  return {...resolveContributorLevel(units,await readGrowthLevels(tx)),growthValue:units/GROWTH_SCALE,totalRequestCount:growthInt(row.total_request_count),totalDownloadsEarned:growthInt(row.total_downloads_earned),lastSettledAt:row.last_settled_at===null?null:Number(row.last_settled_at),recheckHour:(await readContributionPolicy(tx)).recheckHour};
 }
 export type ContributorGrowth=NonNullable<Awaited<ReturnType<typeof readContributorGrowth>>>;

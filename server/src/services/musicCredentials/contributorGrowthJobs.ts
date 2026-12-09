@@ -6,7 +6,6 @@ import type { TaskHandler } from "../scheduledTasks/types";
 export const GROWTH_SETTLE_TASK="credential-contribution-growth-settle";
 export async function ensureGrowthTask(db:DbClient) {
   const now=Date.now();
-  const policy=await readContributionPolicy(db);
   const insert=db.dialect==="mysql"?"INSERT IGNORE":"INSERT OR IGNORE";
   await db.execute(insert+" INTO scheduled_tasks (id,type,name,config_json,schedule_type,interval_ms,enabled,status,next_run_at,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,1,'waiting',?,1,?,?)",[GROWTH_SETTLE_TASK,"CREDENTIAL_GROWTH_SETTLEMENT","萤火成长值结算","{}","fixed",DAY_MS,now,now,now]);
   // A restarted instance may find a paused legacy/manual state. Do not steal a running lease.
@@ -16,7 +15,9 @@ export async function ensureGrowthTask(db:DbClient) {
   if(pending) await db.execute("UPDATE scheduled_tasks SET next_run_at=?,updated_at=? WHERE id=? AND status='waiting' AND lease_owner IS NULL AND (next_run_at IS NULL OR next_run_at>?)",[now,now,GROWTH_SETTLE_TASK,now]);
 }
 export async function syncGrowthTaskSchedule(tx:DbTransaction,policy:ContributionPolicy,now:number) {
-  await tx.execute("UPDATE scheduled_tasks SET next_run_at=?,updated_at=? WHERE id=? AND status='waiting' AND lease_owner IS NULL",[nextDailyRunAt(now,policy.recheckHour),now,GROWTH_SETTLE_TASK]);
+  const cutoff=await growthCutoff(tx,now);
+  const pending=await tx.queryOne("SELECT g.credential_id FROM music_credential_growth_daily_stats g JOIN users u ON u.id=g.user_id WHERE g.day_key<? AND g.request_count>g.settled_count LIMIT 1",[cutoff]);
+  await tx.execute("UPDATE scheduled_tasks SET next_run_at=?,updated_at=? WHERE id=? AND status='waiting' AND lease_owner IS NULL",[pending?now:nextDailyRunAt(now,policy.recheckHour),now,GROWTH_SETTLE_TASK]);
 }
 export function growthSettlementHandler(db:DbClient):TaskHandler {
   return async (_task,signal)=>{

@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { getAppDb } from "../db/appDb";
+import { readContributorGrowth } from "../db/musicContributorGrowthStore";
 import type { Response } from "express";
 import bcrypt from "bcryptjs";
 import { randomUUID } from "node:crypto";
@@ -343,9 +345,11 @@ authRouter.post("/refresh", requireUserJwt, async (req: UserAuthedRequest, res) 
   return res.json(ok(await issueToken({ ...auth.user, ...auth.profile }), "登录已刷新"));
 });
 
-authRouter.get("/me", requireUserJwt, (req: UserAuthedRequest, res) => {
-  const { user, profile } = getUserAuth(req);
-  return res.json(ok({ ...user, ...profile }));
+authRouter.get("/me", requireUserJwt, async (req: UserAuthedRequest, res) => {
+  try {
+    const { user, profile } = getUserAuth(req);
+    return res.json(ok({ ...user, ...profile, contributorGrowth: await readContributorGrowth(getAppDb(),user.id) }));
+  } catch(error) { return handleError(res,error,"账户信息查询失败"); }
 });
 
 authRouter.post("/avatar/upload-token", requireUserJwt, async (req: UserAuthedRequest, res) => {

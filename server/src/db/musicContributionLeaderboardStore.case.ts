@@ -7,6 +7,9 @@ test("contributor leaderboard returns ten masked rows, retains historical contri
   const db = openSqliteClient(":memory:");
   try {
     await db.execute("CREATE TABLE users(id TEXT PRIMARY KEY,display_name TEXT)");
+    await db.execute("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,value_json TEXT)");
+    await db.execute("CREATE TABLE music_contributor_growth(user_id TEXT PRIMARY KEY,growth_value_units INTEGER)");
+    await db.execute("INSERT INTO music_contributor_growth VALUES('u00',1500000),('u01',5000000)");
     await db.execute("CREATE TABLE music_contributors(user_id TEXT PRIMARY KEY,total_downloads_earned INTEGER,became_at INTEGER)");
     await db.execute("CREATE TABLE music_credential_contributions(credential_id TEXT,user_id TEXT,review_status TEXT,manual_disabled INTEGER,withdrawn_at INTEGER)");
     await db.execute("CREATE TABLE music_source_credentials(id TEXT,enabled INTEGER,status TEXT)");
@@ -21,7 +24,7 @@ test("contributor leaderboard returns ten masked rows, retains historical contri
     const result = await readContributionLeaderboard(db,"u01",123);
     assert.equal(result.list.length,10);
     assert.equal(result.updatedAt,123);
-    assert.deepEqual(result.list[0], {rank:1,displayName:"春***火",avatarUrl:null,isContributor:true,level:null,levelName:null,totalDownloadsEarned:100,isSelf:false});
+    assert.deepEqual(result.list[0], {rank:1,displayName:"春***火",avatarUrl:null,isContributor:true,level:2,levelName:"萤火",totalDownloadsEarned:100,isSelf:false});
     assert.equal(result.list[1].isSelf,true);
     assert.equal(result.list[1].isContributor,false);
     assert.equal(result.list.filter(row => row.isSelf).length,1);

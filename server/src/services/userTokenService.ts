@@ -1,4 +1,6 @@
 import jwt from "jsonwebtoken";
+import { getAppDb } from "../db/appDb";
+import { readContributorGrowth } from "../db/musicContributorGrowthStore";
 import { configManager } from "../config/configManager";
 import { readInstallation } from "../db/installationStore";
 import { toOwnAccountUser, type OwnAccountUser, type UserRecord } from "../db/userStore";
@@ -22,7 +24,7 @@ export async function issueUserAuthToken(
   user: UserRecord | OwnAccountUser,
 ): Promise<UserAuthTokenResult> {
   if ("passwordHash" in user) assertAccountActive(user);
-  const publicUser = "passwordHash" in user ? toOwnAccountUser(user) : user;
+  const publicUser = { ...("passwordHash" in user ? toOwnAccountUser(user) : user), contributorGrowth: await readContributorGrowth(getAppDb(),user.id) };
   const installation = await readInstallation();
   const ttlSeconds = getUserJwtTtlSeconds();
   const token = jwt.sign(
