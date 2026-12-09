@@ -52,6 +52,13 @@
 | 启动页多操作面板 | 启动断网重试、版本更新下载与跳转 | `pm/app/src/main/java/cn/partialy/pm/ui/dialog/SplashActionBottomSheet.kt` | `layout_splash_action_bottom_sheet.xml`、`bg_splash_content_card.xml`、`PmBottomSheet` | 禁止点击遮罩或下拉关闭时隐藏顶栏手柄；按钮数量为 2 时水平 1:1 排列，>=3 时垂直全宽排列；统一使用 44dp 渐变主按钮与灰底次按钮，下载时动态显示进度与防重禁用。 |
 | 微动画锚点菜单 / 下拉 Select | 页面右上角三点菜单、底部多选「操作」向上弹层、歌曲行锚点菜单、筛选/音源/排序下拉 Select | `ui/widget/anchoredmenu/PmAnchoredMenus.kt`、`PmAnchoredPopup.kt`、`AnchoredPopupShadowLayout.kt`、`AnchoredMenuMotion.kt` | `PmAnchoredMenu`、`PmAnchoredSelect`、`PmAnchoredPopupHandle`、`PmAnchoredVerticalPlacement`、`AnchoredPressHelper`、`pm_anchored_menu_*` | 三态状态机（expanded/mounted/closing）、Choreographer 二阶弹簧、PM 原生浅 `#FFFFFF` / 深 `#2A2D34` 卡片、按内容自然宽度自适应（带最小/最大约束）与独立双层阴影画布（不吃本体 alpha）、行按压缩放反馈；支持 `ABOVE`/`BELOW`/`AUTO` 纵向定位（向上弹出自动翻转位移方向与缩放锚点）、`aboveGapDp`、`onDismiss` 回调与 `dimmed`（置灰但可点，如未登录批量下载引导）；三点菜单收起卸载后执行回调一次，下拉 Select 换项轻触感并立即刷新后再播收起动画（支持触发器箭头 0°↔180° 同步旋转）。 |
 
+## 萤火贡献中心
+
+- 页面：`activity/CredentialContributionLoginActivity.kt`、`res/layout/activity_credential_contribution_login.xml`；旧历史 Activity 转发至「我的投稿」。
+- `ui/credentialcontribution/FireflyLeaderboardPage.kt`、`FireflyMyContributionsPage.kt`、`FireflyRewardsPage.kt` 共用 `FireflyUi.kt` 与现有 retained pager、动画 Tab、顶部羽化列表、音源标签、品牌加载和空状态组件。
+- `ContributionAuthBottomSheet.kt` + `bottom_sheet_contribution_auth.xml` 复用 `PmBottomSheet`、`PmSheetLayout`、`PmMinimalDialog` 与 `CredentialContributionViewModel`；关闭时取消未完成授权。暖金色限定在萤火页面及面板，二维码白底不随主题反色。
+- 成长值进度卡兼容服务端可空字段；旧服务端不支持榜单时显示友好占位，不生成假数据。
+
 ## 设置与表单
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |

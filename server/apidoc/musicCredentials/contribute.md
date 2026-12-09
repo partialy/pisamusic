@@ -12,6 +12,7 @@
 | --- | --- | --- |
 | POST | `/precheck` | 只读预查当前 Cookie 登录与会员状态，不入库、不发权益 |
 | POST | `/contribute` | 幂等投稿 / 同账号更新凭据，支持 `idempotencyKey` 与 `updateCredentialId` |
+| GET | `/leaderboard` | 固定 TOP 10 脱敏贡献榜（所有已登录用户） |
 | GET | `/mine` | 分页查询本人投稿账号、待审核申请、奖励摘要与今日有效调用（`offset`、`limit`） |
 | GET | `/submissions/:id` | 按 `submissionId` 或 `idempotencyKey` 查询投稿结果 |
 | POST | `/:id/withdraw` | 本人撤回投稿，禁用凭据并擦除密文，保留历史奖励与已挣得未结算记录 |
@@ -61,3 +62,7 @@
 
 GET /api/music-credentials/rewards/history?offset=0&limit=20
 需登录用户 JWT，仅查询当前用户已发放的投稿奖励，不返回其他用户或凭据明文。统一分页响应 data: { list, total, offset, limit, hasMore }。记录字段：credential_id、day_key（北京时间结算日期）、source、eligible_count、ratio_bps、amount、status（granted）、created_at、updated_at（最终实际发放时间，毫秒）。按结算日倒序。测试发放不进入历史。
+
+## GET /leaderboard
+
+使用累计实际发放的额外下载次数降序，平局按首次成为投稿人时间、内部用户 ID 稳定排序；不受下载余额影响。仅返回仍存在的用户、累计奖励大于零的前十名，历史投稿人保留排名。服务端按请求者身份计算 isSelf，不返回真实 ID、联系方式、真实头像或凭据。昵称缺失或疑似联系方式时匿名；avatarUrl 固定 null。响应 data 为 { list, limit: 10, updatedAt }，每行字段为 rank、displayName、avatarUrl、isContributor、level、levelName、totalDownloadsEarned、isSelf。成长值系统尚未接入时 level、levelName 返回 null，客户端隐藏等级；旧版服务端 404 时客户端降级展示投稿入口。
