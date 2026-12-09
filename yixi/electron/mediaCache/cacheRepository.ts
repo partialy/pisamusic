@@ -165,6 +165,7 @@ export class MediaCacheRepository {
         now,
         now,
       );
+      this.db.prepare("DELETE FROM media_cache_segments WHERE cache_key=? AND start_byte>=? AND end_byte<=? AND file_path<>?").run(input.cacheKey,input.startByte,input.endByte,input.filePath);
       const segments = this.listSegments(input.cacheKey);
       const totalBytes = normalizeBytes(input.totalBytes) || this.getEntry(input.cacheKey)?.totalBytes || 0;
       const cachedBytes = segments.reduce((total, segment) => total + segment.sizeBytes, 0);

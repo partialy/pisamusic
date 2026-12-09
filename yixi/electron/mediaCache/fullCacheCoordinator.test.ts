@@ -21,6 +21,7 @@ describe("full cache",()=>{
   await first;expect(c.size).toBe(0);
   expect(c.start("a",async()=>{})).toBeUndefined();
  });
+ it("queues the new active key after old cancelled transfer settles",async()=>{const c=new FullCacheCoordinator();c.activate("a");let finish!:()=>void;const old=c.start("a",()=>new Promise<void>(r=>{finish=r;}));await Promise.resolve();c.activate("b");let calls=0;const next=c.start("b",async()=>{calls++;});expect(calls).toBe(0);finish();await old;await next;expect(calls).toBe(1);});
  it("resumes at the exact missing byte after EOF",async()=>{
   const requests:number[][]=[];
   const stream=recoveringStream(new Response("ab").body!,{start:0,end:4,total:5},async(start,end)=>{

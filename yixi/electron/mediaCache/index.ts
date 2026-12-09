@@ -54,6 +54,8 @@ export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
   return manager.preparePlaybackUrl(track);
 }
 
+export function recordMediaPlaybackState(playing:boolean){return manager?.recordPlaybackState(playing)??false;}
+
 export function getMediaCacheStatus() {
   return manager ? manager.getStatus() : Promise.resolve(emptyStatus());
 }

@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { ClientLogCategory, ClientLogEvent, ClientLogLevel } from "../../src/types/clientLogs";
 const eventDefs={
  playback_resolve:{category:"playback",message:"播放取链"},playback_state:{category:"playback",message:"播放状态变化"},
+ media_cache_request:{category:"playback",message:"媒体缓存读取"},media_cache_fill:{category:"playback",message:"媒体后台缓存"},media_cache_recover:{category:"playback",message:"音频断流自愈"},download_transfer:{category:"download",message:"下载传输"},download_assets:{category:"download",message:"下载后处理"},
  source_match:{category:"source_match",message:"跨音源匹配"},search_songs:{category:"search",message:"搜索歌曲"},
  search_playlists:{category:"search",message:"搜索歌单"},search_suggest:{category:"search",message:"搜索联想"},
  download_task:{category:"download",message:"下载任务"},network_system:{category:"network",message:"系统请求"},
@@ -14,7 +15,10 @@ type Outcome="ok"|"failed"|"paused"|"cancelled"|"queued"|"playing"|"stopped"|"un
 type Details={source?:unknown;status?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown};
 type Sink={scope:()=>string;write:(scope:string,event:ClientLogEvent)=>void};
 let sink:Sink|undefined;
-const traces=new AsyncLocalStorage<{traceId:string;scope:string}>();
+export type DiagnosticTraceContext=Readonly<{traceId:string;scope:string}>;
+const traces=new AsyncLocalStorage<DiagnosticTraceContext>();
+export function captureDiagnosticContext(){return traces.getStore();}
+export function withCapturedDiagnosticContext<T>(context:DiagnosticTraceContext|undefined,run:()=>T):T{return context?traces.run(context,run):withDiagnosticTrace(run);}
 export function currentDiagnosticTraceId(){return traces.getStore()?.traceId;}
 export function withDiagnosticTrace<T>(run:()=>T):T {
  if(traces.getStore())return run();
@@ -39,6 +43,7 @@ export function beginDiagnostic(name:EventName,details:Details={}) {
  const time=Date.now(),traceId=context?.traceId??randomUUID();let finished=false;
  return (outcome:Outcome,extra:Details={})=>{if(finished)return;finished=true;try{if(scope&&target===sink)target?.write(scope,createDiagnosticEvent(name,outcome,{...details,...extra},Date.now()-time,traceId));}catch{/* 诊断不影响业务 */}};
 }
+export function recordDiagnosticEvents(events:ClientLogEvent[]){const target=sink;try{const scope=traces.getStore()?.scope??target?.scope();if(scope)for(const event of events)target?.write(scope,event);}catch{}}
 export function recordDiagnostic(name:EventName,outcome:Outcome,details:Details={}){beginDiagnostic(name,details)(outcome);}
 export async function withDiagnostic<T>(name:EventName,details:Details,run:()=>Promise<T>|T):Promise<T>{
  const finish=beginDiagnostic(name,details);try{const result=await run();finish("ok");return result;}catch(error){finish("failed");throw error;}

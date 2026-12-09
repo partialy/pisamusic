@@ -73,6 +73,7 @@ import {
 import { setupUpdaterIpc, startUpdaterOnStartup } from "./updater/updaterService";
 import {
   closeMediaCache,
+  recordMediaPlaybackState,
   registerMediaCacheScheme,
   setupMediaCacheProtocol,
 } from "./mediaCache";
@@ -284,7 +285,7 @@ function setupPlayerStateBridge() {
   ipcMain.handle("player:commit-local-file", (_event, song) => commitLocalPlayback(song));
 
   ipcMain.on("player:set-playing", (_event, isPlaying: boolean) => {
-    recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
+    if(!recordMediaPlaybackState(isPlaying===true))recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
     playerTray.setPlaying(isPlaying);
     desktopLyric.updatePlaying(isPlaying);
   });
@@ -656,7 +657,7 @@ process.on("uncaughtException", (error) => {
 });
 
 process.on("unhandledRejection", (reason) => {
-  recordDiagnostic("main_error","failed");
+  recordCrashSpool("main_error");
   logger.error("main unhandled rejection", {
     reason,
   });

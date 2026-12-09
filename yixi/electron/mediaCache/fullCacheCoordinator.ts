@@ -21,15 +21,21 @@ export function canFillCache(limit:number,used:number,gaps:MissingRange[]){
 /** Only one background transfer per active track. Abort before switching or foreground misses. */
 export class FullCacheCoordinator {
   private activeKey="";
+  private generation=0;
   private job:{key:string;controller:AbortController;promise:Promise<void>}|undefined;
   activate(key:string){
-    if(this.activeKey!==key){this.cancel();this.activeKey=key;}
+    if(this.activeKey!==key){this.generation++;this.cancel();this.activeKey=key;}
   }
   cancel(){this.job?.controller.abort();}
   isActive(key:string){return this.activeKey===key;}
   get size(){return this.job?1:0;}
   start(key:string,run:(signal:AbortSignal)=>Promise<void>):Promise<void>|undefined{
-    if(!this.isActive(key)||this.job)return this.job?.key===key?this.job.promise:undefined;
+    if(!this.isActive(key))return undefined;
+    if(this.job){
+      if(!this.job.controller.signal.aborted)return this.job.key===key?this.job.promise:undefined;
+      const generation=this.generation;
+      return this.job.promise.then(()=>{if(generation===this.generation&&this.isActive(key))return this.start(key,run);});
+    }
     const controller=new AbortController();
     const promise=Promise.resolve().then(()=>{if(!controller.signal.aborted)return run(controller.signal);}).catch(()=>{}).finally(()=>{
       if(this.job?.promise===promise)this.job=undefined;
