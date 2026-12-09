@@ -13,6 +13,9 @@ import kotlin.math.max
 internal class TypewriterLyricRenderer : LyricEffectRenderer {
     private val cursorPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    override fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float) =
+        LyricVisualInsets(GLOW_DP * density + textSizePx * 0.1f, (GLOW_DP + POP_DP) * density + textSizePx * 0.1f)
+
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val chars = frame.layout.glyphs
         if (chars.isEmpty()) return
@@ -48,7 +51,7 @@ internal class TypewriterLyricRenderer : LyricEffectRenderer {
         }
         val cursorFade = 1f - smoothProgress((timeline - finishAt) / 140f)
         val midHeight = paint.textSize * 0.35f
-        val popOffsetPx = 4.5f * frame.density
+        val popOffsetPx = POP_DP * frame.density
 
         for (i in 0..latestIndex) {
             val glyph = chars[i]
@@ -85,7 +88,7 @@ internal class TypewriterLyricRenderer : LyricEffectRenderer {
                 sung = 1f,
                 active = active,
                 glowColor = style.latestGlowColorArgb,
-                glowRadiusPx = 10f * frame.density,
+                glowRadiusPx = GLOW_DP * frame.density,
             )
             canvas.restore()
         }
@@ -114,4 +117,6 @@ internal class TypewriterLyricRenderer : LyricEffectRenderer {
             cursorPaint.clearShadowLayer()
         }
     }
+
+    private companion object { const val GLOW_DP = 10f; const val POP_DP = 4.5f }
 }

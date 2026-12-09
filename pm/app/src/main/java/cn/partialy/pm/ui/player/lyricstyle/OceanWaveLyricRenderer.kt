@@ -20,6 +20,7 @@ import kotlin.math.sin
  * - showWaveLine 控制每视觉行底部的海浪波纹线条与浪尖微粒。
  */
 internal class OceanWaveLyricRenderer : LyricEffectRenderer {
+    private val visibleBounds = android.graphics.Rect()
     private val ribbonPath = Path()
     private val ribbonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -27,6 +28,15 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
     }
     private val foamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
+    }
+
+    override fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float): LyricVisualInsets {
+        val glow = (BASE_GLOW_DP + CREST_GLOW_DP) * density * 1.11f
+        val jump = config.ocean.jumpHeightDp * density
+        val extra = textSizePx * 0.25f
+        val particles = if (config.ocean.showWaveLine) jump + FOAM_LIFT_DP * density + extra + 2f * density else 0f
+        val ribbon = if (config.ocean.showWaveLine) max(7f * density, textSizePx * 0.24f) + RIBBON_GLOW_DP * density + 3f * density else 0f
+        return LyricVisualInsets(max(jump + glow + extra, particles), max(glow + extra, ribbon))
     }
 
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
@@ -85,7 +95,7 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
                 clampProgress(lineModeLitLimit - index + 0.65f)
             }
             val activeWeight = h * 0.85f
-            val glowRadius = (6f + 9f * h) * frame.density
+            val glowRadius = (BASE_GLOW_DP + CREST_GLOW_DP * h) * frame.density
 
             canvas.save()
             canvas.translate(glyph.x + glyph.width / 2f + surgeX, glyph.baselineY - midHeight + offsetY)
@@ -160,9 +170,13 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
 
         ribbonPath.reset()
         val stepPx = max(3f, 3.5f * frame.density)
-        var x = ribbonLeft
+        val clipped = canvas.getClipBounds(visibleBounds)
+        val pathLeft = if (clipped) max(ribbonLeft, visibleBounds.left - overhang) else ribbonLeft
+        val pathRight = if (clipped) min(ribbonRight, visibleBounds.right + overhang) else ribbonRight
+        if (pathRight <= pathLeft) return
+        var x = pathLeft
         var first = true
-        while (x <= ribbonRight) {
+        while (x <= pathRight) {
             val d = (x - crestX) / avgCharW
             val h = waveHeight(d)
             val ripple = sin(x / frame.density * 0.055 - frame.elapsedMs * 0.005).toFloat() * 1.0f * frame.density
@@ -173,14 +187,14 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
             } else {
                 ribbonPath.lineTo(x, y)
             }
-            if (x == ribbonRight) break
-            x = min(ribbonRight, x + stepPx)
+            if (x == pathRight) break
+            x = min(pathRight, x + stepPx)
         }
 
         ribbonPaint.strokeWidth = (frame.paint.textSize * 0.055f).coerceIn(1.5f * frame.density, 2.6f * frame.density)
         ribbonPaint.shader = LinearGradient(ribbonLeft, 0f, ribbonRight, 0f, colors, stops, Shader.TileMode.CLAMP)
         if (rowWaveActive) {
-            ribbonPaint.setShadowLayer(7f * frame.density, 0f, 0f, colorWithAlpha(style.glowColorArgb, 0.8f))
+            ribbonPaint.setShadowLayer(RIBBON_GLOW_DP * frame.density, 0f, 0f, colorWithAlpha(style.glowColorArgb, 0.8f))
         } else {
             ribbonPaint.clearShadowLayer()
         }
@@ -196,7 +210,7 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
                 val life = ((frame.elapsedMs * 0.0018f + s * 0.21f) % 1f + 1f) % 1f
                 val spread = ((s - 2) * 9f + sin(frame.elapsedMs * 0.006 + s * 2.1).toFloat() * 3.5f) * frame.density
                 val fx = crestX + spread
-                val fy = row.baselineY - midHeight - jumpPx * 0.85f - life * 12f * frame.density +
+                val fy = row.baselineY - midHeight - jumpPx * 0.85f - life * FOAM_LIFT_DP * frame.density +
                     abs(s - 2) * 2f * frame.density
                 val alpha = sin(life * PI).toFloat() * 0.72f
                 if (alpha > 0.03f) {
@@ -229,6 +243,10 @@ internal class OceanWaveLyricRenderer : LyricEffectRenderer {
     internal data class WaveState(val waveIndex: Float, val lineModeLitLimit: Float)
 
     internal companion object {
+        private const val BASE_GLOW_DP = 6f
+        private const val CREST_GLOW_DP = 9f
+        private const val FOAM_LIFT_DP = 12f
+        private const val RIBBON_GLOW_DP = 7f
         // 0.085 rad ≈ 4.87°
         const val MAX_TILT_DEG = 4.9f
 

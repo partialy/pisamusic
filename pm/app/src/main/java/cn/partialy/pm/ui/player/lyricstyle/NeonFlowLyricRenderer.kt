@@ -30,6 +30,9 @@ internal class NeonFlowLyricRenderer : LyricEffectRenderer {
         Shader.TileMode.CLAMP,
     )
 
+    override fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float) =
+        LyricVisualInsets(GLOW_DP * density, GLOW_DP * density)
+
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val runs = frame.layout.runs
         if (runs.isEmpty()) return
@@ -67,7 +70,7 @@ internal class NeonFlowLyricRenderer : LyricEffectRenderer {
         val shader = ensureFlowShader(style.colorStartArgb, style.colorMidArgb, style.colorEndArgb)
         val cycleW = max(160f * frame.density, totalW)
         val tipSpanPx = 18f * frame.density
-        val glowRadius = 9f * frame.density
+        val glowRadius = GLOW_DP * frame.density
 
         for (run in runs) {
             val sungWidth = min(run.width, scanX - run.logicalX)
@@ -142,4 +145,6 @@ internal class NeonFlowLyricRenderer : LyricEffectRenderer {
             Shader.TileMode.CLAMP,
         ).also { flowShader = it }
     }
+
+    private companion object { const val GLOW_DP = 9f }
 }
