@@ -17,6 +17,7 @@ class PlaybackClockSnapshot internal constructor(
     private val anchorPositionMs: Double = 0.0,
     private val displaySpeed: Double = 0.0,
     private val extrapolationLimitMs: Double = 0.0,
+    val discontinuityGeneration: Long = 0L,
 ) {
     fun positionAt(elapsedRealtimeMs: Long = SystemClock.elapsedRealtime()): Long =
         projectedPositionAt(elapsedRealtimeMs).roundToLong()
@@ -79,6 +80,7 @@ internal class PlaybackClock {
         val limit = if (isPlaying) (accepted + budgetMs).coerceAtMost(maxPositionMs.toDouble()) else anchor
         _snapshot.value = PlaybackClockSnapshot(
             mediaGeneration = if (newMedia) previous.mediaGeneration + 1 else previous.mediaGeneration,
+            discontinuityGeneration = previous.discontinuityGeneration + if (resetPosition || newMedia) 1L else 0L,
             sampledAtElapsedMs = nowMs,
             durationMs = duration,
             isPlaying = isPlaying,
@@ -92,7 +94,8 @@ internal class PlaybackClock {
     }
 
     fun clear() {
-        _snapshot.value = PlaybackClockSnapshot(mediaGeneration = _snapshot.value.mediaGeneration + 1)
+        _snapshot.value = PlaybackClockSnapshot(mediaGeneration = _snapshot.value.mediaGeneration + 1,
+            discontinuityGeneration = _snapshot.value.discontinuityGeneration + 1)
     }
 
     private companion object {

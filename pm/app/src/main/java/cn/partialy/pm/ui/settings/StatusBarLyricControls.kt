@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.settings
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -16,7 +17,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.LayoutStatusBarLyricControlsBinding
+import cn.partialy.pm.statusbarlyric.StatusBarLyricEffectConfigRepository
 import cn.partialy.pm.statusbarlyric.StatusBarLyricConfig
+import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
+import cn.partialy.pm.ui.player.lyricstyle.LyricStyleParamsMeta
+import cn.partialy.pm.ui.player.lyricstyle.LyricStyleParamsBottomSheet
+import cn.partialy.pm.ui.player.lyricstyle.LyricStyleParamsMode
+import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import kotlinx.coroutines.launch
 import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
 import cn.partialy.pm.ui.dialog.ColorPickerBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
@@ -25,7 +33,7 @@ import kotlin.math.roundToInt
 
 /** 保持原 H5 的配置、控件顺序、五档字号与十套配色；悬浮窗仍由原控制器管理。 */
 internal class StatusBarLyricControls(
-    private val activity: Activity,
+    private val activity: ComponentActivity,
     private val binding: LayoutStatusBarLyricControlsBinding,
     refreshed: Boolean,
     private val openPermission: () -> Unit,
@@ -43,7 +51,7 @@ internal class StatusBarLyricControls(
 
     init {
         if (!refreshed) {
-            listOf(binding.statusLyricEnabled, binding.statusLyricGeometry, binding.statusLyricColors)
+            listOf(binding.statusLyricEnabled, binding.statusLyricGeometry, binding.statusLyricStyleCard, binding.statusLyricColors)
                 .forEach { it.setBackgroundResource(R.drawable.bg_listen_together_create_card) }
         }
         buildFontLevels()
@@ -73,10 +81,40 @@ internal class StatusBarLyricControls(
             update { it.copy(widthPercent = value) }
             showWidthBounds()
         }
+        binding.statusLyricStyleRow.setOnClickListener {
+            val options = LyricStyleParamsMeta.statusBarStyleOptions(activity)
+            val current = StatusBarLyricEffectConfigRepository.read(activity)
+            activity.lifecycleScope.launch {
+                val picked = showSettingsOptionPicker(activity, activity.getString(R.string.lyric_settings_style_picker_title),
+                    options, options.indexOfFirst { it.id == current.style }.coerceAtLeast(0)) ?: return@launch
+                StatusBarLyricEffectConfigRepository.update(activity) { it.withStyle(LyricEffectStyleId.fromId(picked.id)) }
+                refresh()
+            }
+        }
+        binding.statusLyricStyleParamsRow.setOnClickListener {
+            val current = StatusBarLyricEffectConfigRepository.read(activity)
+            if (current.styleId == LyricEffectStyleId.DEFAULT) return@setOnClickListener
+            LyricStyleParamsBottomSheet.show(activity, current.styleId,
+                onChanged = ::refresh, onDismissed = ::refresh, mode = LyricStyleParamsMode.STATUS_BAR)
+        }
+        binding.statusLyricLineTransitionSwitch.setOnCheckedChangeListener { _, enabled ->
+            if (!rendering) update { it.copy(lineTransitionEnabled = enabled) }
+        }
+        binding.statusLyricFpsRow.setOnClickListener {
+            val options = LyricStyleParamsMeta.fpsOptions(activity)
+            val current = StatusBarLyricEffectConfigRepository.read(activity)
+            activity.lifecycleScope.launch {
+                val picked = showSettingsOptionPicker(activity, activity.getString(R.string.lyric_settings_fps_picker_title),
+                    options, options.indexOfFirst { it.id == current.fps.toString() }.coerceAtLeast(0)) ?: return@launch
+                StatusBarLyricEffectConfigRepository.update(activity) { it.copy(fps = picked.id.toIntOrNull() ?: 30) }
+                refresh()
+            }
+        }
         binding.statusLyricSung.setOnClickListener { pickColor(true) }
         binding.statusLyricUnsung.setOnClickListener { pickColor(false) }
         binding.statusLyricReset.setOnClickListener {
             StatusBarLyricPrefs.reset(activity)
+            StatusBarLyricEffectConfigRepository.resetAll(activity)
             refresh()
         }
         binding.statusLyricPermission.setOnClickListener { openPermission() }
@@ -116,12 +154,19 @@ internal class StatusBarLyricControls(
 
     fun refresh() {
         val config = StatusBarLyricPrefs.read(activity)
+        val effects = StatusBarLyricEffectConfigRepository.read(activity)
         rendering = true
         try {
             binding.statusLyricEnabled.isChecked = config.enabled && Settings.canDrawOverlays(activity)
             binding.statusLyricX.progress = config.xPercent
             binding.statusLyricY.progress = config.yDp
             binding.statusLyricWidth.progress = config.widthPercent - 30
+            binding.statusLyricLineTransitionSwitch.isChecked = config.lineTransitionEnabled
+            binding.statusLyricStyleValue.text = LyricStyleParamsMeta.styleLabel(activity, effects.styleId)
+            binding.statusLyricFpsValue.text = LyricStyleParamsMeta.fpsShortLabel(activity, effects.fps)
+            val defaultStyle = effects.styleId == LyricEffectStyleId.DEFAULT
+            binding.statusLyricColors.isVisible = defaultStyle
+            binding.statusLyricStyleParamsRow.isVisible = !defaultStyle
             levels.forEachIndexed { index, (label, dot) ->
                 val active = index == config.fontSizeLevel
                 label.setTextColor(if (active) brand else secondary)

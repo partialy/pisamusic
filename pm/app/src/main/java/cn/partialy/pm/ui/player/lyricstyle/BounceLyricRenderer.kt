@@ -10,6 +10,13 @@ import kotlin.math.sin
  */
 internal class BounceLyricRenderer : LyricEffectRenderer {
 
+    override fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float): LyricVisualInsets {
+        val scale = config.bounce.jumpScale
+        val extra = (scale - 1f) * textSizePx
+        val glow = GLOW_DP * density * scale
+        return LyricVisualInsets(config.bounce.jumpHeightDp * density + extra + glow, extra + glow)
+    }
+
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val glyphs = frame.layout.glyphs
         if (glyphs.isEmpty()) return
@@ -27,7 +34,7 @@ internal class BounceLyricRenderer : LyricEffectRenderer {
 
         val jumpPx = style.jumpHeightDp * frame.density
         val midHeight = paint.textSize * 0.35f
-        val glowRadius = 11f * frame.density
+        val glowRadius = GLOW_DP * frame.density
 
         glyphs.forEachIndexed { index, glyph ->
             var offsetY = 0f
@@ -74,4 +81,6 @@ internal class BounceLyricRenderer : LyricEffectRenderer {
             canvas.restore()
         }
     }
+
+    private companion object { const val GLOW_DP = 11f }
 }

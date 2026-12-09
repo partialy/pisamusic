@@ -106,6 +106,24 @@ internal class KaraokeLyricLayoutEngine {
         val effectiveSecondaryMode: SecondaryLyricMode,
     )
 
+    private data class SingleLineKey(
+        val line: LyricLine, val identity: Int, val lineEndMs: Long, val size: Int,
+        val bold: Boolean, val typeface: android.graphics.Typeface?, val textScaleX: Int,
+    )
+    private val singleLineCache = LinkedHashMap<SingleLineKey, EffectLineLayout>(8, 0.75f, true)
+
+    fun buildSingleLineEffectLayout(paint: TextPaint, line: LyricLine, lineEndMs: Long): EffectLineLayout {
+        val key = SingleLineKey(line, System.identityHashCode(line), lineEndMs, paint.textSize.toRawBits(),
+            paint.isFakeBoldText, paint.typeface, paint.textScaleX.toRawBits())
+        singleLineCache[key]?.let { return it }
+        val layout = buildCurrentLineEffectLayout(paint, line, lineEndMs,
+            maxTextWidth = Int.MAX_VALUE, viewWidth = 0, paddingLeft = 0, paddingRight = 0,
+            wrappedLineGapPx = 0f, alignment = LyricAlignment.START, singleLine = true)
+        if (singleLineCache.size >= 8) singleLineCache.remove(singleLineCache.keys.first())
+        singleLineCache[key] = layout
+        return layout
+    }
+
     private val wrapCache = LinkedHashMap<WrapCacheKey, List<WrappedSegment>>(64, 0.75f, true)
     private val rowDualCache = HashMap<RowDualCacheKey, RowDualLayout>(256)
     private var lastEffectKey: EffectCacheKey? = null
@@ -113,6 +131,7 @@ internal class KaraokeLyricLayoutEngine {
 
     fun clearCache() {
         wrapCache.clear()
+        singleLineCache.clear()
         rowDualCache.clear()
         lastEffectKey = null
         lastEffectLayout = null
@@ -156,6 +175,7 @@ internal class KaraokeLyricLayoutEngine {
         paddingRight: Int,
         wrappedLineGapPx: Float,
         alignment: LyricAlignment,
+        singleLine: Boolean = false,
     ): EffectLineLayout {
         val fullText = line.lineText
         val key = EffectCacheKey(
@@ -171,16 +191,18 @@ internal class KaraokeLyricLayoutEngine {
             wrappedLineGapBits = wrappedLineGapPx.toRawBits(),
             lineEndMs = lineEndMs,
         )
-        if (key == lastEffectKey && lastEffectLayout != null) {
+        if (!singleLine && key == lastEffectKey && lastEffectLayout != null) {
             return lastEffectLayout!!
         }
 
-        val segments = wrapText(paint, fullText, maxTextWidth)
+        val segments = if (singleLine) listOf(WrappedSegment(fullText, 0, fullText.length)) else wrapText(paint, fullText, maxTextWidth)
         val lineHeight = textHeight(paint, paint.textSize) + wrappedLineGapPx
         if (segments.isEmpty()) {
             val empty = EffectLineLayout(emptyList(), emptyList(), emptyList(), emptyList(), 0f, 0f, lineHeight)
-            lastEffectKey = key
-            lastEffectLayout = empty
+            if (!singleLine) {
+                lastEffectKey = key
+                lastEffectLayout = empty
+            }
             return empty
         }
 
@@ -202,11 +224,18 @@ internal class KaraokeLyricLayoutEngine {
             val rowOffset = glyphs.size
             val rowGlyphs = mutableListOf<EffectGlyph>()
 
+            val prefixWidths = if (singleLine) {
+                val widths = FloatArray(segment.text.length)
+                paint.getTextWidths(segment.text, widths)
+                FloatArray(widths.size + 1).also { prefix ->
+                    for (i in widths.indices) prefix[i + 1] = prefix[i] + widths[i]
+                }
+            } else null
             val graphemeRanges = splitGraphemeRanges(segment.text)
             for (range in graphemeRanges) {
                 val gText = segment.text.substring(range.first, range.last + 1)
-                val relLeft = paint.measureText(segment.text, 0, range.first)
-                val relRight = paint.measureText(segment.text, 0, range.last + 1)
+                val relLeft = prefixWidths?.get(range.first) ?: paint.measureText(segment.text, 0, range.first)
+                val relRight = prefixWidths?.get(range.last + 1) ?: paint.measureText(segment.text, 0, range.last + 1)
                 val gWidth = (relRight - relLeft).coerceAtLeast(0f)
                 val globalStart = (segment.startChar + range.first).coerceIn(0, (charTimings.size - 1).coerceAtLeast(0))
                 val globalEnd = (segment.startChar + range.last).coerceIn(globalStart, (charTimings.size - 1).coerceAtLeast(0))
@@ -239,7 +268,9 @@ internal class KaraokeLyricLayoutEngine {
                     val overlapEnd = minOf(segment.endChar, wordEnd)
                     if (overlapStart < overlapEnd) {
                         val subText = word.word.substring(overlapStart - wordStart, overlapEnd - wordStart)
-                        val subWidth = paint.measureText(subText)
+                        val subWidth = if (prefixWidths != null) {
+                            (prefixWidths[overlapEnd - segment.startChar] - prefixWidths[overlapStart - segment.startChar]).coerceAtLeast(0f)
+                        } else paint.measureText(subText)
                         val dur = (word.endTime - word.startTime).coerceAtLeast(1L)
                         val wordLen = word.word.length.coerceAtLeast(1)
                         val subStart = word.startTime + dur * (overlapStart - wordStart) / wordLen
@@ -304,8 +335,10 @@ internal class KaraokeLyricLayoutEngine {
             maxRowWidth = maxRowWidth,
             lineHeight = lineHeight,
         )
-        lastEffectKey = key
-        lastEffectLayout = layout
+        if (!singleLine) {
+            lastEffectKey = key
+            lastEffectLayout = layout
+        }
         return layout
     }
 

@@ -37,6 +37,9 @@ internal object LyricStyleParamsMeta {
             )
         }
 
+    fun statusBarStyleOptions(context: Context): List<SettingsOption> =
+        styleOptions(context).filter { option -> LyricEffectStyleId.STATUS_BAR_STYLES.any { it.id == option.id } }
+
     fun fpsShortLabel(context: Context, fps: Int): String {
         val normalized = LyricRenderFps.normalize(fps)
         return if (normalized == LyricRenderFps.UNLIMITED) {

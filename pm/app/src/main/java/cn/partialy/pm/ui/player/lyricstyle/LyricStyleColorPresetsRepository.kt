@@ -3,11 +3,14 @@ package cn.partialy.pm.ui.player.lyricstyle
 import android.content.Context
 import android.graphics.Color
 import cn.partialy.pm.R
+import cn.partialy.pm.statusbarlyric.StatusBarLyricEffectConfigRepository
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import cn.partialy.pm.utils.localdata.AppConfigStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.concurrent.ConcurrentHashMap
+
+internal enum class LyricStyleParamsMode { PLAYER, STATUS_BAR }
 
 internal data class ColorPresetOpResult(
     val ok: Boolean,
@@ -21,6 +24,7 @@ internal data class ColorPresetOpResult(
 internal class LyricStyleColorPresetsStore(
     private val configStore: AppConfigStore,
     private val effectConfigStore: LyricEffectConfigStore,
+    private val updateStatusBar: (((LyricEffectConfig) -> LyricEffectConfig) -> LyricEffectConfig)? = null,
 ) {
     private val cache = ConcurrentHashMap<String, List<Int>>()
     private val lock = Any()
@@ -53,50 +57,41 @@ internal class LyricStyleColorPresetsStore(
     }
 
     fun removePreset(spec: LyricColorSlotSpec, color: Int): PresetMutationOutcome {
-        synchronized(lock) {
+        val normalized = synchronized(lock) {
             val current = getPresets(spec).toMutableList()
-            if (current.size <= 1) {
-                return PresetMutationOutcome.KeepAtLeastOne
-            }
-            val removed = current.remove(color)
-            if (!removed) {
-                return PresetMutationOutcome.NotFound
-            }
-            val normalized = saveListLocked(spec, current)
-            syncEffectColorAfterChange(spec, oldColor = null, newList = normalized)
-            return PresetMutationOutcome.Success
+            if (current.size <= 1) return PresetMutationOutcome.KeepAtLeastOne
+            if (!current.remove(color)) return PresetMutationOutcome.NotFound
+            saveListLocked(spec, current)
         }
+        syncEffectColorAfterChange(spec, color, normalized.firstOrNull())
+        return PresetMutationOutcome.Success
     }
 
     fun updatePreset(spec: LyricColorSlotSpec, index: Int, newColor: Int): PresetMutationOutcome {
-        synchronized(lock) {
+        val change = synchronized(lock) {
             val current = getPresets(spec).toMutableList()
-            if (index !in current.indices) {
-                return PresetMutationOutcome.InvalidIndex
-            }
+            if (index !in current.indices) return PresetMutationOutcome.InvalidIndex
             val oldColor = current[index]
-            if (oldColor != newColor && current.any { it == newColor }) {
-                return PresetMutationOutcome.AlreadyExists
-            }
-            current[index] = newColor
-            val normalized = saveListLocked(spec, current)
-            syncEffectColorAfterChange(spec, oldColor = oldColor, replacementColor = newColor, newList = normalized)
-            return PresetMutationOutcome.Success
+            val replacement = spec.normalizeColor(newColor)
+            if (oldColor != replacement && current.any { it == replacement }) return PresetMutationOutcome.AlreadyExists
+            current[index] = replacement
+            saveListLocked(spec, current)
+            oldColor to replacement
         }
+        syncEffectColorAfterChange(spec, change.first, change.second)
+        return PresetMutationOutcome.Success
     }
 
-    fun resetPresetsForStyle(slots: List<LyricColorSlotSpec>) {
+    fun resetPresetsForStyle(slots: List<LyricColorSlotSpec>, mode: LyricStyleParamsMode = LyricStyleParamsMode.PLAYER) {
         synchronized(lock) {
-            for (spec in slots) {
-                val normalized = saveListLocked(spec, spec.defaultPresets)
-                syncEffectColorAfterChange(
-                    spec = spec,
-                    oldColor = null,
-                    replacementColor = null,
-                    newList = normalized,
-                    forceDefault = true,
-                )
-            }
+            for (spec in slots) saveListLocked(spec, spec.defaultPresets)
+        }
+        val transform: (LyricEffectConfig) -> LyricEffectConfig = { config ->
+            slots.fold(config) { value, spec -> spec.writeEffectColor?.invoke(value, spec.defaultColor) ?: value }
+        }
+        when (mode) {
+            LyricStyleParamsMode.PLAYER -> effectConfigStore.update(transform)
+            LyricStyleParamsMode.STATUS_BAR -> updateStatusBar?.invoke(transform)
         }
     }
 
@@ -117,24 +112,16 @@ internal class LyricStyleColorPresetsStore(
         return normalized
     }
 
-    private fun syncEffectColorAfterChange(
-        spec: LyricColorSlotSpec,
-        oldColor: Int?,
-        replacementColor: Int? = null,
-        newList: List<Int>,
-        forceDefault: Boolean = false,
-    ) {
+    private fun syncEffectColorAfterChange(spec: LyricColorSlotSpec, oldColor: Int, replacementColor: Int?) {
         val read = spec.readEffectColor ?: return
         val write = spec.writeEffectColor ?: return
-        effectConfigStore.update { cfg ->
-            val currentSelected = read(cfg)
-            val nextSelected = when {
-                forceDefault -> spec.defaultColor
-                oldColor != null && replacementColor != null && currentSelected == oldColor -> replacementColor
-                newList.any { it == currentSelected } -> currentSelected
-                else -> newList.firstOrNull() ?: currentSelected
-            }
-            if (nextSelected == currentSelected) cfg else write(cfg, nextSelected)
+        val replacement = replacementColor ?: return
+        val transform: (LyricEffectConfig) -> LyricEffectConfig = { config ->
+            if (read(config) == oldColor) write(config, replacement) else config
+        }
+        effectConfigStore.update(transform)
+        if (spec.styleId in LyricEffectStyleId.STATUS_BAR_STYLES && spec.styleId != LyricEffectStyleId.DEFAULT) {
+            updateStatusBar?.invoke(transform)
         }
     }
 
@@ -182,6 +169,7 @@ internal object LyricStyleColorPresetsRepository {
                 LyricStyleColorPresetsStore(
                     configStore = configStore,
                     effectConfigStore = LyricEffectConfigRepository.sharedStore(appCtx),
+                    updateStatusBar = { transform -> StatusBarLyricEffectConfigRepository.update(appCtx, transform = transform) },
                 ).also { sharedStore = it }
             }
         }
@@ -260,13 +248,13 @@ internal object LyricStyleColorPresetsRepository {
         return toOpResult(context, outcome, R.string.lyric_color_update_failed)
     }
 
-    fun resetPresetsForStyle(context: Context, styleId: LyricEffectStyleId) {
+    fun resetPresetsForStyle(context: Context, styleId: LyricEffectStyleId, mode: LyricStyleParamsMode = LyricStyleParamsMode.PLAYER) {
         if (styleId == LyricEffectStyleId.DEFAULT) {
             LyricDisplayPrefs.resetColorPresets(context)
             return
         }
         val slots = LyricColorPresetRegistry.slotsFor(styleId)
-        store(context).resetPresetsForStyle(slots)
+        store(context).resetPresetsForStyle(slots, mode)
     }
 
     private fun addDefaultPreset(

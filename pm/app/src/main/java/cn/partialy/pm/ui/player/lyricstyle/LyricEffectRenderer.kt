@@ -28,11 +28,17 @@ internal data class LyricEffectRenderFrame(
     val density: Float,
 )
 
+internal data class LyricVisualInsets(val top: Float = 0f, val bottom: Float = 0f)
+
 internal interface LyricEffectRenderer {
     fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame)
 
     /** 动效向上跃起或底部装饰线所需的额外垂直空间（px），防止与相邻行重叠。 */
     fun extraVerticalPaddingPx(config: LyricEffectConfig, textSizePx: Float, density: Float): Float = 0f
+
+    /** 状态栏单行的保守绘制余量；与各渲染器的实际光效、位移、缩放常量保持一致。 */
+    fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float): LyricVisualInsets =
+        LyricVisualInsets()
 
     fun release() {}
 }
