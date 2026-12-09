@@ -499,8 +499,9 @@ function resetStateForAccountChange() {
 }
 
 watch(
-  () => [user.isLogin, user.userInfo.id] as const,
-  () => {
+  [() => user.isLogin, () => user.userInfo.id] as const,
+  (next, prev) => {
+    if (prev && next[0] === prev[0] && next[1] === prev[1]) return;
     resetStateForAccountChange();
     if (user.isLogin) {
       void refreshAll();
