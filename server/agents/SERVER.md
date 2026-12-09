@@ -72,6 +72,8 @@
 
 ## 接口文档与验证
 
+- 萤火贡献榜返回已登录用户可见的 TOP10，昵称继续脱敏，`avatarUrl` 复用账号公开头像解析 `publicAccountAvatarUrl`；不返回独立用户 ID、联系方式、凭据。头像配置不可用时回退系统默认头像。
+
 - [发现页配置](../apidoc/config/getDiscover.md)公开响应附带 `businessH5`。只有 URL 同源于配置的业务域名（未配置时使用官方站点）且路径属于 `/h5` 才启用业务标记，普通网页与本地模板沿用同一响应契约。
 
 - 服务端接口文档与索引规范：服务端接口文档存放在 `server/apidoc/`，按模块分目录维护（如 `user/`、`config/`、`device/`、`sync/`、`shares/`、`listenTogether/`、`feedback/`、`faultReports/`、`analytics/`、`admin/`、`system/`、`common/`），统一索引为 `server/apidoc/index.md`。任何新增、修改、重构或删除（CRUD）服务端接口的改动，必须同步更新对应模块下的文档文件（如 `server/apidoc/<module>/<apiName>.md`）及 `server/apidoc/index.md` 索引链接与描述，确保接口定义与文档始终保持一致。

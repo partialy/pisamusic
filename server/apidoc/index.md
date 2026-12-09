@@ -517,6 +517,6 @@
 
 - [音源凭据接口登录](./admin/musicCredentialLogin.md)：KG/WY/QQ 独立登录会话、扫码及短信、授权后安全保存。
 
-- [萤火计划：独立授权投稿](./musicCredentials/login.md)
+- [萤火计划：独立授权投稿](./musicCredentials/login.md)；[贡献榜、成长值与奖励](./musicCredentials/contribute.md)：昵称脱敏、公开头像及个人奖励流水。
 
 - [播放器在线主题包 V2](./playerThemes.md)：公开目录、下载、Admin 分类和不可变版本管理。

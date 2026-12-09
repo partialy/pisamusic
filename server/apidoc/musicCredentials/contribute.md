@@ -65,7 +65,7 @@ GET /api/music-credentials/rewards/history?offset=0&limit=20
 
 ## GET /leaderboard
 
-使用累计实际发放的额外下载次数降序，平局按首次成为投稿人时间、内部用户 ID 稳定排序；不受下载余额影响。仅返回仍存在的用户、累计奖励大于零的前十名，历史投稿人保留排名。服务端按请求者身份计算 isSelf，不返回真实 ID、联系方式、真实头像或凭据。昵称缺失或疑似联系方式时匿名；avatarUrl 固定 null。响应 data 为 { list, limit: 10, updatedAt }，每行字段为 rank、displayName、avatarUrl、isContributor、level、levelName、totalDownloadsEarned、isSelf。仅当前有效投稿人返回 level、levelName；历史身份失效时返回 null，客户端隐藏等级；旧版服务端 404 时客户端降级展示投稿入口。
+使用累计实际发放的额外下载次数降序，平局按首次成为投稿人时间、内部用户 ID 稳定排序；不受下载余额影响。仅返回仍存在的用户、累计奖励大于零的前十名，历史投稿人保留排名。服务端按请求者身份计算 isSelf，不返回独立用户 ID、联系方式或凭据。昵称缺失或疑似联系方式时脱敏；avatarUrl 返回当前账号的公开头像地址，复用账号资料的规范化规则（托管头像相对地址、历史七牛公开图片直链、默认头像地址）。无有效头像或存储配置不可用时返回系统默认头像，旧客户端仍兼容该字段。历史公开图片直链可能含对象路径中的账号标识，因此排行榜不再承诺头像匿名。响应 data 为 { list, limit: 10, updatedAt }，每行字段为 rank、displayName、avatarUrl、isContributor、level、levelName、totalDownloadsEarned、isSelf。仅当前有效投稿人返回 level、levelName；历史身份失效时返回 null，客户端隐藏等级；旧版服务端 404 时客户端降级展示投稿入口。
 
 ## 萤火成长值（V37）
 
