@@ -187,3 +187,6 @@
 - [x] Yixi：个人资料与我的投稿共用成长值组件，兼容旧 Server；切换登录身份时拒绝旧请求。
 - [x] Server/Admin：独立结算、历史迁移、等级及比例配置、审计、榜单等级、成长记录。
 - [ ] 发布前验收：真实 MySQL 5.7 升级、双主题真机视觉与真实三方授权流程。
+
+- [x] PM：萤火榜单 V2 `/api/music-credentials/v2/leaderboard`；保留 V1 404 回退，数量和脱敏由 Server 控制。
+- [x] PM / Yixi：`login/capabilities.rulesText` 独立展示活动规则，确认授权时校验最新版本。
