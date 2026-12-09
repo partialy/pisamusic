@@ -19,7 +19,7 @@ export function isSongDownloadSource(source: string): source is SongDownloadSour
 }
 export type SongDownloadPlatform = "android" | "desktop";
 export type SongDownloadTierSource = "override" | "vip" | "standard" | "guest";
-export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge" | "daily_checkin" | "credential_contribution" | "subject_closed" | "correction";
+export type ExtraQuotaSourceType = "register_gift" | "redeem_code" | "admin_adjust" | "download_charge" | "daily_checkin" | "credential_contribution" | "subject_closed" | "correction" | "benefit_grant";
 
 export type QuotaLimits = {
   daily: number | null;
