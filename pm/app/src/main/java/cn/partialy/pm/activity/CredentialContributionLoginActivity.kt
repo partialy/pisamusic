@@ -88,7 +88,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
                     mine.render(state)
                     rewards.render(state)
                     binding.tabMine.text = "我的"
-                    binding.tabLeaderboard.text = if (state.leaderboardEnabled) "贡献榜 TOP${state.leaderboardLimit}" else "萤火进度"
+                    binding.tabLeaderboard.text = if (state.leaderboardEnabled) "贡献榜" else "萤火进度"
                     state.actionMessage?.let {
                         if (state.actionFailed) PmMessage.error(this@CredentialContributionLoginActivity, it)
                         else PmMessage.success(this@CredentialContributionLoginActivity, it)

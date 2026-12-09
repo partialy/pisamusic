@@ -95,7 +95,7 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
                 val latest = repo.capabilities(o)
                 if (g != generation || !repo.current(o)) return@launch
                 if (latest.consentVersion != cap.consentVersion) {
-                    mutable.value = mutable.value.copy(capabilities=latest,consentAccepted=false,error="授权说明已更新，请重新确认")
+                    mutable.value = mutable.value.copy(capabilities=latest,consentAccepted=false,error="授权规则已更新，请查看萤火计划规则后重新确认")
                     return@launch
                 }
                 val result = repo.start(o, ContributionLoginStart(current.source,current.method,cap.consentVersion, updateCredentialId = updateCredentialId))
