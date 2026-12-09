@@ -103,7 +103,7 @@ test("私有资料支持部分更新和清空，封禁覆盖登录、JWT 和启�
     const adminToken = jwt.sign({ sub: "test-admin", installationId: installation?.installation_id }, getAdminJwtSecret());
     const deviceInput = {
       androidId: "account-tests", deviceName: "测试手机", brand: "test", model: "test",
-      osVersion: "16", sdkVersion: 36, appVersion: "3.0.0", appVersionCode: 600,
+      osVersion: "16", sdkVersion: 36, appVersion: "3.0.0", appVersionCode: 600, installationId:"http-install-test",
     };
     const device = await reportAndroidDevice(deviceInput, "127.0.0.1");
     const user = await createUser({ username: "profile_test", email: "user@example.test", passwordHash: bcrypt.hashSync("test-password", 4) });
@@ -199,6 +199,12 @@ test("私有资料支持部分更新和清空，封禁覆盖登录、JWT 和启�
     const codeLogin = await call("POST","/auth/login/code",undefined,{phone,code:"654321"});
     assert.equal(codeLogin.status,200,JSON.stringify(codeLogin.body));
     await checkCodeLog(loginId,phoneUser);
+    const authLogs = await call("GET","/users/"+phoneUser+"/auth-logs",adminToken);
+    assert.equal(authLogs.status,200);
+    assert.equal(authLogs.body.data.total,2);
+    assert.ok(authLogs.body.data.list.every((r:any)=>r.deviceId===device.id&&r.installationId==="http-install-test"));
+    assert.ok(authLogs.body.data.list.some((r:any)=>r.eventType==="login"&&r.authMethod==="phone"));
+    assert.equal((await call("GET","/users/"+phoneUser+"/auth-logs",registration.body.data.token)).status,401);
     const resetId = await seedCode("phone",phone,"reset_password");
     assert.equal((await call("POST","/auth/password/reset",undefined,{phone,code:"654321",newPassword:"reset-test-password"})).status,200);
     await checkCodeLog(resetId,phoneUser);

@@ -1,3 +1,4 @@
+import {DeviceProofError,DeviceDownloadReviewError} from "../db/deviceInstanceStore";
 import { Router, type Request, type Response } from "express";
 import { getClientIp } from "../middleware/clientIp";
 import { resolveDeviceCaller } from "../middleware/resolveDeviceCaller";
@@ -21,6 +22,8 @@ songDownloadsRouter.post("/v2/prepare", async (req, res) => {
   try {
     return res.json(ok(await prepareMusicDownloads({ ...identity, clientIp: getClientIp(req) }, req.body)));
   } catch (error) {
+    if(error instanceof DeviceProofError)return res.status(401).json({...fail(error.message,401),errorKey:"DEVICE_IDENTITY_INVALID"});
+    if(error instanceof DeviceDownloadReviewError)return res.status(403).json({...fail(error.message,403),errorKey:"DEVICE_INSTANCE_REVIEW_REQUIRED"});
     if (error instanceof MusicLinkError || error instanceof SongDownloadValidationError) {
       const status = error instanceof MusicLinkError ? error.status : error.statusCode;
       return res.status(status).json(fail(error.message, status));
@@ -60,6 +63,7 @@ songDownloadsRouter.get("/extra-logs", async (req,res) => {
 });
 
 songDownloadsRouter.get("/quota", async (req: Request, res: Response) => {
+  res.set("Cache-Control","private, no-store");
   try {
     const identity = await resolveCallerIdentity(req, res);
     if (!identity) return undefined;
@@ -70,6 +74,8 @@ songDownloadsRouter.get("/quota", async (req: Request, res: Response) => {
     });
     return res.json(ok(quota));
   } catch (error) {
+    if(error instanceof DeviceProofError)return res.status(401).json({...fail(error.message,401),errorKey:"DEVICE_IDENTITY_INVALID"});
+    if(error instanceof DeviceDownloadReviewError)return res.status(403).json({...fail(error.message,403),errorKey:"DEVICE_INSTANCE_REVIEW_REQUIRED"});
     if (error instanceof SongDownloadValidationError) {
       return res.status(error.statusCode).json(fail(error.message, error.statusCode));
     }

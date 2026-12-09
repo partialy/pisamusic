@@ -1,3 +1,4 @@
+import { getDeviceQuotaOverride } from "../db/deviceDownloadQuotaStore";
 import { configManager } from "../config/configManager";
 import {
   batchUpsertQuotaStateOverride,
@@ -229,6 +230,7 @@ function parseBatchLimit(value: unknown, fieldName: string): number {
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  device?: QuotaLimits | null;
   dailyHardLimit: number;
   standardBatchLimit: number;
   registerGiftExtraCount: number;
@@ -239,6 +241,7 @@ export async function getAdminTierPolicies(): Promise<AdminTierPoliciesPayload> 
   return {
     guest: getGuestQuotaLimits(),
     standard: getStandardQuotaLimits(),
+    device: getDeviceQuotaOverride(),
     dailyHardLimit: getDailyDownloadHardLimit(),
     standardBatchLimit: getStandardBatchLimit(),
     registerGiftExtraCount: getRegisterGiftExtraCount(),
@@ -335,7 +338,16 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     throw new SongDownloadValidationError("必须保留 VIP 1档 作为默认基础 VIP 档位");
   }
 
+  const rawDevice=obj.device;
+  let device=getDeviceQuotaOverride();
+  if(rawDevice===null) device=null;
+  else if(rawDevice!==undefined){
+    if(!rawDevice||typeof rawDevice!=="object"||Array.isArray(rawDevice)) throw new SongDownloadValidationError("device 配额配置不正确");
+    const d=rawDevice as Record<string,unknown>;
+    device={daily:parseNullableLimit(d.daily,"device.daily"),weekly:parseNullableLimit(d.weekly,"device.weekly"),monthly:parseNullableLimit(d.monthly,"device.monthly"),total:parseNullableLimit(d.total,"device.total")};
+  }
   await configManager.setMany([
+    {key:"songDownload.deviceQuotaLimits",value:device??{}},
     { key: "songDownload.guestDailyLimit", value: guestDaily === null ? -1 : guestDaily },
     { key: "songDownload.guestWeeklyLimit", value: guestWeekly === null ? -1 : guestWeekly },
     { key: "songDownload.guestMonthlyLimit", value: guestMonthly === null ? -1 : guestMonthly },

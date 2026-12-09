@@ -1,3 +1,4 @@
+import { listUserDeviceAudit } from "../db/userDeviceAuditStore";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -23,15 +24,26 @@ test("设备注册配额、直接关联、验证码滑动窗口及原子消费",
   process.env.DB_TYPE="SQLITE";
   process.env.PISA_APP_DB_PATH=file;
   const db=await initializeDatabase();
-  const identity=async(androidId:string)=>{
-    const report=await reportAndroidDevice({androidId,deviceName:"测试设备",brand:"Test",model:"Test",osVersion:"16",sdkVersion:36,appVersion:"2.8.1",appVersionCode:530},"192.0.2.1");
+  const identity=async(androidId:string, installationId?:string, ip="192.0.2.1")=>{
+    const report=await reportAndroidDevice({androidId,deviceName:"测试设备",brand:"Test",model:"Test",osVersion:"16",sdkVersion:36,appVersion:"2.8.1",appVersionCode:530,installationId,firstInstallTime:123456},ip);
     const result=await verifyDeviceMessageToken(report.messageToken);
     assert.ok(result);
     return result;
   };
   try {
     await configManager.initialize();
-    const device=await identity("auth-guard-a"), other=await identity("auth-guard-b");
+    const device=await identity("auth-guard-a","install-a"), other=await identity("auth-guard-b");
+    const repeated=await identity("auth-guard-a","install-a");
+    assert.equal(repeated.deviceId,device.deviceId);
+    assert.equal((await listUserDeviceAudit({kind:"android",deviceId:device.deviceId},0,10)).total,1);
+    const otherInstall=await identity("auth-guard-a","install-b","192.0.2.2");
+    assert.equal(otherInstall.deviceId,device.deviceId);
+    assert.equal(otherInstall.installationId,"install-b");
+    assert.equal(device.installationId,"install-a");
+    const reportLogs=await listUserDeviceAudit({kind:"android",deviceId:device.deviceId},0,10);
+    assert.equal(reportLogs.total,2);
+    assert.ok(reportLogs.list.some((r:any)=>r.eventType==="installation_observed"&&r.installationId==="install-b"&&r.clientIp==="192.0.2.2"));
+    assert.equal(other.installationId,undefined);
     const register=async(name:string,deviceIdentity=device)=>{
       const contact=name+"@example.test", expiresAt=Date.now()+300_000;
       const recordId=await insertVerificationCodeRecord({channel:"email",target:contact,purpose:"register",code:"",expiresAt});
@@ -50,6 +62,9 @@ test("设备注册配额、直接关联、验证码滑动窗口及原子消费",
     assert.equal(users.length,2);
     assert.equal(attempted.filter(r=>r.status==="rejected"&&r.reason instanceof AuthGuardError&&r.reason.errorKey==="DEVICE_REGISTER_LIMIT_REACHED").length,1);
     assert.equal(await countDeviceRegistrations(device),2);
+    assert.equal(await countDeviceRegistrations(otherInstall),2);
+    assert.equal((await listUserDeviceAudit({userId:users[0].id},0,10)).total,1);
+    assert.ok((await listUserDeviceAudit({kind:"android",deviceId:device.deviceId},0,20)).list.some((r:any)=>r.eventType==="registration_denied"));
     const existing=await register("guard04",other);
     assert.ok(existing);
     await upsertUserDeviceRelation({userId:existing.id,identity:device,ip:"192.0.2.1",login:true});
@@ -57,6 +72,7 @@ test("设备注册配额、直接关联、验证码滑动窗口及原子消费",
     const page=await listDeviceUsers("android",device.deviceId,0,10);
     assert.equal(page?.total,3);assert.equal(page?.registrationCount,2);
     assert.equal((await listRelatedUsers(users[0].id,0,10)).total,2);
+    assert.equal(page?.historicalAccountCount,3);
     assert.equal(await deleteAdminUser(users[0].id),true);
     assert.equal(await countDeviceRegistrations(device),2);
     await db.execute("DELETE FROM device_info WHERE id=?",[device.deviceId]);

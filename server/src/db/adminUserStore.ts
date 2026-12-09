@@ -1,3 +1,4 @@
+import { preserveDeletedUserDeviceHistory } from "./userDeviceStore";
 import { detachDeletedUserCovers } from "./playlistCoverStore";
 import { deleteSubjectQuotaState } from "./songDownloadStore";
 import { lockSyncUser } from "./syncStore";
@@ -555,6 +556,7 @@ export async function deleteAdminUser(id: string, actor = ""): Promise<boolean> 
     await detachDeletedUserCovers(tx,id);
     await deleteSubjectQuotaState(tx, "user", id, actor);
     await deleteUserPermissionInTx(tx, id);
+    await preserveDeletedUserDeviceHistory(tx,id);
     await tx.execute("DELETE FROM user_device_relations WHERE user_id=?", [id]);
     const result = await tx.execute("DELETE FROM users WHERE id=?", [id]);
     return result.affectedRows > 0;

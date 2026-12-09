@@ -1,3 +1,5 @@
+import {recordInstanceBatch,recordInstanceAccount} from "./deviceInstanceStore";
+import {getDeviceDownloadQuota,deviceRegularRemaining,deviceQuotaAfter,lockDeviceDownload,rememberDeviceDownloadIdentity,type DeviceDownloadQuota} from "./deviceDownloadQuotaStore";
 import { randomUUID } from "node:crypto";
 import { appendExtraQuotaLog, extraQuotaOperationKey, findExtraQuotaOperation } from "./extraQuotaLedgerStore";
 import { configManager } from "../config/configManager";
@@ -63,6 +65,7 @@ export type SongDownloadQuotaSnapshot = {
   tierSource: SongDownloadTierSource;
   extraRemaining: number;
   dailyHardLimit?: QuotaDimensionSnapshot;
+  deviceQuota?: DeviceDownloadQuota;
   daily: QuotaDimensionSnapshot;
   weekly: QuotaDimensionSnapshot;
   monthly: QuotaDimensionSnapshot;
@@ -87,6 +90,10 @@ export type SongDownloadAcquireInput = {
   userId: string | null;
   deviceKind: SongDownloadPlatform;
   deviceId: string;
+  deviceFingerprint?: string;
+  deviceInstallationId?: string;
+  deviceInstanceId?: string;
+  deviceInstanceVersion?: number;
   platform: SongDownloadPlatform;
   clientIp: string;
   items: SongDownloadAcquireItemInput[];
@@ -187,8 +194,7 @@ async function withDailyHardLimit(
 }
 
 export function exceedsDailyDownloadLimit(quota: SongDownloadQuotaSnapshot, required: number): boolean {
-  const remaining = quota.dailyHardLimit?.remaining;
-  return remaining != null && required > remaining;
+  return [quota.dailyHardLimit,quota.deviceQuota?.dailyHardLimit].some(d=>d?.remaining!=null&&required>d.remaining);
 }
 
 export function getRegisterGiftExtraCount(): number {
@@ -560,7 +566,10 @@ export async function acquireDownloadQuotaTx(
 export async function acquireDownloadQuotaInTx(
   tx: DbTransaction, input: SongDownloadAcquireInput, nowMs = Date.now(),
 ): Promise<SongDownloadAcquireResult> {
+    const device=input.deviceFingerprint?{kind:input.deviceKind,deviceId:input.deviceId,fingerprint:input.deviceFingerprint,installationId:input.deviceInstallationId,instanceId:input.deviceInstanceId,instanceVersion:input.deviceInstanceVersion}:undefined;
+    if(device) await lockDeviceDownload(tx,device);
     await lockQuotaUser(tx, input.subjectType, input.subjectKey);
+    if(device) await rememberDeviceDownloadIdentity(tx,device);
     const periods = getBeijingPeriodKeys(nowMs);
     const requiredCount = input.items.length;
     const tiers = await listVipTiers(tx);
@@ -582,6 +591,8 @@ export async function acquireDownloadQuotaInTx(
         "SELECT * FROM song_download_quota_states WHERE subject_type = ? AND subject_key = ?",
         [input.subjectType, input.subjectKey],
       );
+      const quota=await withDailyHardLimit(tx, computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap), periods.dayKey);
+      if(device) quota.deviceQuota=await getDeviceDownloadQuota(device,quota,tx,nowMs);
       return {
         allowed: true,
         deduplicated: true,
@@ -590,7 +601,7 @@ export async function acquireDownloadQuotaInTx(
         regularChargedCount: Number(existingBatch.regular_charged_count) || 0,
         extraChargedCount: Number(existingBatch.extra_charged_count) || 0,
         requiredCount,
-        quota: await withDailyHardLimit(tx, computeQuotaSnapshot(input.subjectType, input.subjectKey, currentRow ?? undefined, periods, userContext, tiersMap), periods.dayKey),
+        quota,
       };
     }
 
@@ -641,6 +652,7 @@ export async function acquireDownloadQuotaInTx(
       tiersMap,
     ), periods.dayKey);
 
+    if(device) beforeSnapshot.deviceQuota=await getDeviceDownloadQuota(device,beforeSnapshot,tx,nowMs);
     if (exceedsDailyDownloadLimit(beforeSnapshot, requiredCount)) {
       return {
         allowed: false, deduplicated: false, batchId: null, chargedCount: 0,
@@ -650,9 +662,8 @@ export async function acquireDownloadQuotaInTx(
     }
 
     // 3. 混合拼额度：常规优先，常规不够用额外补足；额外不计入天/周/月/总
-    const regularAvailable = computeRegularRemaining(beforeSnapshot);
-    const regularCharged =
-      regularAvailable === null ? requiredCount : Math.min(requiredCount, regularAvailable);
+    const regularAvailable = Math.min(computeRegularRemaining(beforeSnapshot)??Infinity,deviceRegularRemaining(beforeSnapshot.deviceQuota));
+    const regularCharged = Math.min(requiredCount,regularAvailable);
     const extraCharged = requiredCount - regularCharged;
 
     if (extraCharged > beforeSnapshot.extraRemaining) {
@@ -745,6 +756,10 @@ export async function acquireDownloadQuotaInTx(
       );
     }
 
+    if(device){
+      await recordInstanceBatch(tx,device,batchId);
+      if(input.userId)await recordInstanceAccount(tx,device,input.userId);
+    }
     if (extraCharged > 0) {
       await appendExtraQuotaLog(tx, {
         subjectType: input.subjectType, subjectKey: input.subjectKey, delta: -extraCharged,
@@ -789,6 +804,7 @@ export async function acquireDownloadQuotaInTx(
     const afterSnapshot: SongDownloadQuotaSnapshot = {
       ...beforeSnapshot,
       extraRemaining: nextExtraBalance,
+      ...(beforeSnapshot.deviceQuota?{deviceQuota:deviceQuotaAfter(beforeSnapshot.deviceQuota,regularCharged,requiredCount)}:{}),
       ...(beforeSnapshot.dailyHardLimit ? {
         dailyHardLimit: buildDimension(beforeSnapshot.dailyHardLimit.limit, beforeSnapshot.dailyHardLimit.used + requiredCount),
       } : {}),

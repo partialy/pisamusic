@@ -30,8 +30,8 @@ test("V36 SQLite upgrade preserves historical reward ledger and initializes grow
  raw.close();
  const db=await initializeDatabase();
  try{
-  assert.equal(SCHEMA_VERSION,37);
-  assert.equal((await db.queryOne<{version:number}>("SELECT MAX(version) version FROM schema_migrations"))?.version,37);
+  assert.equal(SCHEMA_VERSION,38);
+  assert.equal((await db.queryOne<{version:number}>("SELECT MAX(version) version FROM schema_migrations"))?.version,SCHEMA_VERSION);
   assert.equal((await readContributorGrowth(db,user))?.growthValue,150);
   assert.equal((await readContributorGrowth(db,user))?.totalDownloadsEarned,27);
   const before=await getGrowthSettings();
@@ -50,6 +50,20 @@ test("V36 SQLite upgrade preserves historical reward ledger and initializes grow
 test("V36 descriptor excludes growth tables and V37 MySQL DDL matches recovery validation",async()=>{
  for(const table of contributorGrowthTables){
   assert.equal(MYSQL_TABLES_V36.some(t=>t.name===table.name),false);
+  assert.equal(MYSQL_TABLES.some(t=>t.name===table.name),true);
+  const definitions=[...table.createSql.matchAll(/(PRIMARY KEY|UNIQUE KEY\s+`([^`]+)`|KEY\s+`([^`]+)`)\s*\(([^)]+)\)/g)];
+  const indexRows=definitions.flatMap(m=>[...m[4].matchAll(/`([^`]+)`/g)].map((c,i)=>({name:m[1]==="PRIMARY KEY"?"PRIMARY":m[2]??m[3],column:c[1],position:i+1,nonUnique:/^(PRIMARY|UNIQUE)/.test(m[1])?0:1,prefix:null})));
+  const fake={query:async(sql:string)=>sql.includes("INFORMATION_SCHEMA.COLUMNS")?table.columns.map(c=>({name:c.name,type:c.type.toLowerCase(),nullable:c.nullable?"YES":"NO",extra:""})):indexRows,queryOne:async()=>({engine:"InnoDB"})} as unknown as DbClient;
+  await validateRecoveryTable(fake,table.name,table.createSql);
+ }
+});
+
+import { userDeviceAuditTables } from "./userDeviceAuditSchema";
+import { MYSQL_TABLES_V37 } from "./mysql/tables";
+
+test("V37 descriptor excludes account audit tables and V38 MySQL DDL matches recovery validation",async()=>{
+ for(const table of userDeviceAuditTables){
+  assert.equal(MYSQL_TABLES_V37.some(t=>t.name===table.name),false);
   assert.equal(MYSQL_TABLES.some(t=>t.name===table.name),true);
   const definitions=[...table.createSql.matchAll(/(PRIMARY KEY|UNIQUE KEY\s+`([^`]+)`|KEY\s+`([^`]+)`)\s*\(([^)]+)\)/g)];
   const indexRows=definitions.flatMap(m=>[...m[4].matchAll(/`([^`]+)`/g)].map((c,i)=>({name:m[1]==="PRIMARY KEY"?"PRIMARY":m[2]??m[3],column:c[1],position:i+1,nonUnique:/^(PRIMARY|UNIQUE)/.test(m[1])?0:1,prefix:null})));

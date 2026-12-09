@@ -92,7 +92,8 @@ test("单日硬上限：常规和永久次数、跨端并发、幂等、零点�
     await configManager.set("songDownload.dailyHardLimit", 1);
     await db.execute("UPDATE users SET vip_enabled=1, vip_expires_at=? WHERE id='u2'", [Date.now()+86400000]);
     const vip = toPublicUser((await readUserById("u2"))!);
-    const android = { ...caller, user: vip };
+    // 使用独立设备验证同一账号跨端并发；旧设备当日已经耗尽共享硬上限。
+    const android = { ...caller, user: vip, deviceIdentity: { ...caller.deviceIdentity, deviceId: "vip-android-new", fingerprint: "vip-device-new" } };
     const desktop = { ...android, deviceIdentity: { ...android.deviceIdentity, kind: "desktop" as const, deviceId: "desktop-b" } };
     const androidPlan = { ...plan, clientBatchId: "vip-android-batch" };
     const desktopPlan = { ...plan, clientBatchId: "vip-desktop-batch", platform: "desktop" };
