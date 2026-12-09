@@ -1144,7 +1144,14 @@ type ElectronIpcApi = {
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
   localMediaMatchEnabled:()=>Promise<boolean>;
-  batchMatchLocalMedia:(ids:string[])=>Promise<{matched:number;skipped:number;failed:number;cancelled:boolean}>;
+  getMediaMatchTask:()=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  startMediaMatchTask:(input:import("./localMediaMatch").StartMediaMatchInput)=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  controlMediaMatchTask:(id:string,action:import("./localMediaMatch").MediaMatchAction)=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  getMediaMatchStorage:()=>Promise<import("./localMediaMatch").MediaMatchStorageStats>;
+  clearMediaMatchStorage:()=>Promise<import("./localMediaMatch").MediaMatchStorageStats>;
+  searchMediaMatchReview:(taskId:string,itemId:string,keyword:string)=>Promise<import("./localMediaMatch").MediaMatchCandidate[]>;
+  previewMediaMatchCandidate:(input:import("./localMediaMatch").MediaMatchCandidateRequest)=>Promise<import("./localMediaMatch").MediaMatchCandidatePreview>;
+  confirmMediaMatchCandidate:(input:import("./localMediaMatch").MediaMatchCandidateRequest&{lyrics:boolean;cover:boolean})=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
   getLocalSongCover: (filePath: string) => Promise<string>;
   removeLocalSongFromList: (payload: {
     filePath?: string;

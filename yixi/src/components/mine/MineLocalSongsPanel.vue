@@ -10,7 +10,7 @@
           :actions="defaultActions"
           @action="handleDefaultAction"
         />
-        <n-button v-if="matchEnabled&&!isBatchMode" :loading="matching" :disabled="!currentSongs.length||busy" @click="matchCurrent">匹配词图（测试）</n-button>
+        <n-button v-if="matchEnabled" round :disabled="busy" @click="openMediaTasks"><template #icon><Search :size="18"/></template>批量词图</n-button>
         <span v-show="!isBatchMode" class="local-count-status">{{ localStatusText }}</span>
         <div ref="batchToolbarTarget" v-show="isBatchMode" class="batch-toolbar-target" />
       </div>
@@ -72,6 +72,7 @@
       <n-empty v-else class="empty-state" description="暂无本地歌曲" />
     </div>
 
+    <LocalMediaTaskModal v-model:show="mediaTaskShow" :all-songs="mergedLocalSongs" :search-songs="currentSongs" :selected-songs="mediaSelected" @changed="onMediaChanged" />
     <LocalLyricMatchModal v-model:show="lyricMatchShow" :target="lyricTarget" @saved="onLyricSaved" />
     <DownloadRecordDetail v-model:show="detailShown" :target="detailTarget" @changed="reloadDownloadData" />
     <DownloadDeleteConfirm
@@ -87,12 +88,13 @@
 <script setup lang="ts">
 import { computed, ref, watch,onMounted, onBeforeUnmount } from "vue";
 import { NAlert, NButton, NEmpty, NIcon } from "naive-ui";
-import { Play, RefreshCw, SquarePen } from "lucide-vue-next";
+import { Play, RefreshCw, SquarePen, Search } from "lucide-vue-next";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import DownloadDeleteConfirm from "@/components/download/DownloadDeleteConfirm.vue";
 import DownloadRecordDetail from "@/components/download/DownloadRecordDetail.vue";
 import SongList from "@/components/list/SongList.vue";
+import LocalMediaTaskModal from "@/components/lyricMatch/LocalMediaTaskModal.vue";
 import LocalLyricMatchModal from "@/components/lyricMatch/LocalLyricMatchModal.vue";
 import { useLyricStore } from "@/store/lyricStore";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
@@ -144,7 +146,7 @@ async function refreshLyricKeys(){
     matchKeys.value=new Set(result.songKeys);matchPaths.value=new Set(result.filePaths.map(normalizeLocalPath));
   }catch{/* retain last successful index */}
 }
-const stopLyricIdentity=onLibraryIdentityChanged(()=>{lyricMatchShow.value=false;lyricTarget.value=null;void refreshLyricKeys();});
+const stopLyricIdentity=onLibraryIdentityChanged(()=>{lyricMatchShow.value=false;lyricTarget.value=null;mediaTaskShow.value=false;void refreshLyricKeys();});
 onMounted(()=>void refreshLyricKeys());
 onBeforeUnmount(()=>{keysRevision++;stopLyricIdentity();});
 function isLyricMatched(song:Song){return matchKeys.value.has("local:"+song.id)||Boolean(song.filePath&&matchPaths.value.has(normalizeLocalPath(song.filePath)));}
@@ -160,9 +162,10 @@ function unmatchLyric(song:Song){
     catch{window.$message.error("解除匹配失败，请重试");return false;}
   }});
 }
-const matchEnabled=ref(false),matching=ref(false);
+const matchEnabled=ref(false),mediaTaskShow=ref(false),mediaSelected=ref<Song[]>([]);
 onMounted(()=>void window.electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
-async function matchCurrent(){if(matching.value)return;matching.value=true;try{const ids=currentSongs.value.filter(s=>s.source==="local").slice(0,100).map(s=>s.id);const r=await window.electronAPI.batchMatchLocalMedia(ids);if(!r.cancelled){window.$message?.info?.(`已匹配 ${r.matched} 首，跳过 ${r.skipped} 首，失败 ${r.failed} 首`);await refreshData(true);}}catch(e){window.$message?.error?.(e instanceof Error?e.message:"匹配失败");}finally{matching.value=false;}}
+function openMediaTasks(){mediaSelected.value=[...(songListRef.value?.getSelectedSongs()||[])];mediaTaskShow.value=true;}
+async function onMediaChanged(){await refreshLyricKeys();await refreshData(true);const song=lyricStore.currentSong;if(song?.source==="local")await lyricStore.reloadLocalSongLyric(song);}
 const isBatchMode = ref(false);
 const batchPreparing = ref(false);
 const songListRef = ref<InstanceType<typeof SongList> | null>(null);

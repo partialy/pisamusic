@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { listLocalLyricMatchKeys, saveLocalLyricMatch, removeLocalLyricMatch } from "../localLibrary/localLyricMatchService";
-import {batchMatchLocalMedia,localMediaMatchEnabled} from "../localLibrary/batchMediaMatch";
+import { localMediaMatchEnabled,getMediaMatchTask,startMediaMatchTask,controlMediaMatchTask,getMediaMatchStorage,clearMediaMatchStorage,searchMediaMatchReview,previewMediaMatchCandidate,confirmMediaMatchCandidate } from "../localLibrary/batchMediaMatch";
 import {
   getLocalLibraryScanStatus,
   getLocalSongCover,
@@ -18,7 +18,14 @@ export function setupLocalLibraryIpc() {
   ipcMain.handle("library:local:lyric-match:save", (_event, input) => saveLocalLyricMatch(input));
   ipcMain.handle("library:local:lyric-match:remove", (_event, input) => removeLocalLyricMatch(input));
   ipcMain.handle('library:local:match-enabled',()=>localMediaMatchEnabled());
-  ipcMain.handle('library:local:batch-match',(_event,ids)=>batchMatchLocalMedia(ids));
+  ipcMain.handle("library:local:media-task:get",()=>getMediaMatchTask());
+  ipcMain.handle("library:local:media-task:start",(_event,input)=>startMediaMatchTask(input));
+  ipcMain.handle("library:local:media-task:control",(_event,id,action)=>controlMediaMatchTask(id,action));
+  ipcMain.handle("library:local:media-task:storage",()=>getMediaMatchStorage());
+  ipcMain.handle("library:local:media-task:clear-auto",()=>clearMediaMatchStorage());
+  ipcMain.handle("library:local:media-task:search",(_event,taskId,itemId,keyword)=>searchMediaMatchReview(taskId,itemId,keyword));
+  ipcMain.handle("library:local:media-task:preview",(_event,input)=>previewMediaMatchCandidate(input));
+  ipcMain.handle("library:local:media-task:confirm",(_event,input)=>confirmMediaMatchCandidate(input));
 
   ipcMain.handle("library:local:songs:list", () => {
     return listLocalSongs();

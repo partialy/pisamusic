@@ -379,6 +379,7 @@ onBeforeUnmount(() => {
 });
 
 defineExpose({
+  getSelectedSongs: () => selection.selectedSongs.value,
   enterBatch: enterInternalBatch,
   exitBatch: () => exitInternalBatch(),
   getScrollElement: () => (virtListRef.value?.$el as HTMLElement | null) ?? null,
