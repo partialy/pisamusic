@@ -21,6 +21,7 @@
                   <SidebarDynamicIcon
                     :icon-type="item.iconType"
                     :icon-value="item.iconValue"
+                    :icon-color="item.iconColor"
                     :size="20"
                     :fallback-text="item.name"
                   />
@@ -42,6 +43,7 @@
               v-if="item.iconType !== 'none'"
               :icon-type="item.iconType"
               :icon-value="item.iconValue"
+              :icon-color="item.iconColor"
               :size="18"
               class="item-icon"
             />
