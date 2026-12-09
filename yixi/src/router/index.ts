@@ -131,6 +131,18 @@ const routes: Array<RouteRecordRaw> = [
         component: () => import("../components/playList/PlayListDetailLayout.vue"),
         meta: { title: "PisaMusic - 歌单详情" },
       },
+      {
+        path: "artist/:source/:id",
+        name: "ArtistProfile",
+        component: () => import("../views/artist/ArtistProfileView.vue"),
+        meta: { title: "PisaMusic - 歌手主页" },
+      },
+      {
+        path: "album/:source/:id",
+        name: "AlbumDetail",
+        component: () => import("../views/artist/AlbumDetailView.vue"),
+        meta: { title: "PisaMusic - 专辑详情" },
+      },
     ],
   },
   {

@@ -98,6 +98,8 @@ const NON_CACHED_VIEWS = [
   "EditProfileView",
   "debugger",
   "404",
+  "ArtistProfileView",
+  "AlbumDetailView",
 ];
 
 function getPageScopeKey(targetRoute = route) {
@@ -141,7 +143,7 @@ const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/wy")) return "wy";
   if (path.startsWith("/setting")) return "setting";
   if (path === "/discover") return "discover";
-  if (path === "/web") return null;
+  if (path === "/web" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
   if (path.startsWith("/debugger")) return "debugger";
   return "home";
 };
