@@ -5,6 +5,7 @@ import { getAppDataPath } from "../core/appPaths";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import { musicServiceMediaHeaders } from "../../src/musicQuality/musicSourceRuntime";
 import { inferAudioExtension } from "./downloadAssets";
+import { isNonAudioContentType, sniffAudioFile } from "./audioContainerSniffer";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
 export class DownloadFailure extends Error {
   readonly recoverable: boolean;
@@ -38,13 +39,15 @@ function validator(headers: Headers) {
 export async function validateAudio(filePath: string, expectedSize: number) {
   const info = await stat(filePath);
   if (!info.isFile() || info.size <= 0 || (expectedSize > 0 && info.size !== expectedSize)) throw new DownloadFailure("音频字节校验失败");
+  const sniffed = await sniffAudioFile(filePath);
+  if (!sniffed) throw new DownloadFailure("未识别到有效音频文件头");
   let metadata;
   try { metadata = await parseFile(filePath, { skipCovers: true, duration: true }); }
   catch { throw new DownloadFailure("文件不是可读取的音频"); }
   if (!metadata.format.container || !metadata.format.codec || !(metadata.format.duration && metadata.format.duration > 0)) throw new DownloadFailure("未识别到完整可读音频");
   const container=metadata.format.container.toLowerCase();
-  const extension = /flac/.test(container) ? "flac" : /mpeg/.test(container) ? "mp3" : /ogg/.test(container) ? "ogg" : /wave|wav/.test(container) ? "wav" : /mp4|m4a|isom/.test(container) ? "m4a" : /adts|aac/.test(container) ? "aac" : "";
-  if (!extension) throw new DownloadFailure("音频容器不在支持的下载格式中");
+  const extension = /flac/.test(container) ? "flac" : /adts|aac/.test(container) ? "aac" : /mpeg/.test(container) ? "mp3" : /ogg/.test(container) ? "ogg" : /wave|wav/.test(container) ? "wav" : /mp4|m4a|isom/.test(container) ? "m4a" : "";
+  if (!extension || extension !== sniffed) throw new DownloadFailure("音频容器与文件头不一致");
   return { size: info.size, durationMs: Math.round(metadata.format.duration * 1000), extension };
 }
 /** 写入句柄只在本方法持有；返回/抛错前必定关闭，再以实际长度提交检查点。 */
@@ -84,7 +87,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     const contentType = response.headers.get("content-type") || "";
     const jamendoMimeMismatch = task.source === "jamendo" && /^text\/html(?:;|$)/i.test(contentType) && new URL(response.url || url).hostname === "prod-1.storage.jamendo.com";
     // Jamendo may label actual MP3/OGG as HTML; final validateAudio still rejects non-audio bytes.
-    if ((encoding && encoding !== "identity") || (!jamendoMimeMismatch && /(?:text\/|json|xml|html)/i.test(contentType))) {
+    if ((encoding && encoding !== "identity") || (!jamendoMimeMismatch && isNonAudioContentType(contentType))) {
       await response.body?.cancel(); throw new DownloadFailure("服务器返回非原始音频内容");
     }
     task.extension = inferAudioExtension(url, contentType, task.qualityKey, task.source);
