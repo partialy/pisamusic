@@ -98,7 +98,6 @@ internal class ArtistSongAdapter(
     private val onSongClick: (SongInfo) -> Unit,
     private val isSongLiked: (SongInfo) -> Boolean,
     private val onLoveClick: (SongInfo) -> Unit,
-    private val onDownloadClick: (SongInfo) -> Unit,
     private val onMoreClick: (SongInfo) -> Unit,
     private val onSongLongClick: ((SongInfo) -> Unit)? = null,
 ) : ListAdapter<SongInfo, ArtistSongAdapter.Holder>(object : DiffUtil.ItemCallback<SongInfo>() {
@@ -118,13 +117,11 @@ internal class ArtistSongAdapter(
             itemBinder.bind(
                 song = song,
                 liked = isSongLiked(song),
-                options = SongListItemOptions(showDownload = song.type != SongType.LOCAL),
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = onSongClick,
                     onLongClick = onSongLongClick,
                     onLoveClick = onLoveClick,
-                    onDownloadClick = onDownloadClick,
                     onMoreClick = onMoreClick,
                 ),
             )

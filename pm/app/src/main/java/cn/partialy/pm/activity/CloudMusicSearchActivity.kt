@@ -124,7 +124,6 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
                 listAdapter.notifySongChanged(song)
             },
             onSongClick = ::playSong,
-            onDownloadClick = ::downloadSong,
             onMoreClick = ::showMoreMenu,
             onRetryFirstPage = viewModel::retryFirstPage,
             onRetryLoadMore = viewModel::loadMore,

@@ -69,17 +69,7 @@ class FavoriteSongsFragment : BaseSongFragment() {
             onSongClick = { songInfo, _ ->
                 musicController.addToPlayList(songInfo, autoPlay = true)
             },
-            onDownloadBtnClick = { songInfo, _ ->
-                activity?.let { activity ->
-                    if (activity is MainActivity) {
-                        activity.downloadSong(songInfo)
-                    }
-                } ?: run {
-                    context?.let { context ->
-                        PmMessage.error(this@FavoriteSongsFragment, R.string.download_failed_retry)
-                    }
-                }
-            },
+
             onMoreBtnClick = { songInfo, _ ->
                 SongMoreMenu.show(
                     requireActivity(),

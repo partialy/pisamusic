@@ -512,9 +512,7 @@ class SearchActivity : BaseDownloadActivity() {
             onItemClick = { row ->
                 addToListAndPlay(row)
             },
-            onDownloadClick = { row ->
-                onDownloadClick(row.toSongInfo())
-            },
+
             onMoreClick = { row ->
                 SongMoreMenu.show(
                     this,

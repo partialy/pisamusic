@@ -18,7 +18,6 @@ import javax.inject.Inject
 
 class FavoriteSongsAdapter @Inject constructor(
     private val onSongClick: (SongInfo, Int) -> Unit,
-    private val onDownloadBtnClick: (SongInfo, Int) -> Unit,
     private val onMoreBtnClick: (SongInfo, Int) -> Unit,
 ) : ListAdapter<SongInfo, FavoriteSongsAdapter.ViewHolder>(FavoriteSongDiffCallback()),
     SongListPlaybackStateTarget {
@@ -36,12 +35,10 @@ class FavoriteSongsAdapter @Inject constructor(
                 song = song,
                 options = SongListItemOptions(
                     showLove = false,
-                    showDownload = song.type != SongType.LOCAL,
                 ),
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = { onSongClick(it, bindingAdapterPosition) },
-                    onDownloadClick = { onDownloadBtnClick(it, bindingAdapterPosition) },
                     onMoreClick = { onMoreBtnClick(it, bindingAdapterPosition) },
                 ),
             )

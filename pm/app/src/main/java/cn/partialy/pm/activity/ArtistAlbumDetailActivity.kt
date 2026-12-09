@@ -198,7 +198,6 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
                 loveManager.toggleLikeStatus(song)
                 songsAdapter.notifySongChanged(song)
             },
-            onDownloadClick = ::onDownloadClick,
             onMoreClick = { song ->
                 SongMoreMenu.show(
                     this,

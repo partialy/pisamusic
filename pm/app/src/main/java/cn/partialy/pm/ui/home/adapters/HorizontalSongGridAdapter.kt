@@ -31,7 +31,6 @@ open class HorizontalSongGridAdapter<T : Any>(
     private val displayArtist: (T) -> CharSequence? = { null },
     private val isLiked: (SongInfo) -> Boolean,
     private val onItemClick: (T, Int) -> Unit,
-    private val onDownloadClick: (T, Int) -> Unit,
     private val onLoveClick: (T, Int) -> Unit,
     private val onMoreClick: (T, Int) -> Unit,
     private val itemOptions: SongListItemOptions = SongListItemOptions(),
@@ -139,7 +138,6 @@ open class HorizontalSongGridAdapter<T : Any>(
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = { dispatchAtCurrentPosition(item, onItemClick) },
-                    onDownloadClick = { dispatchAtCurrentPosition(item, onDownloadClick) },
                     onLoveClick = { dispatchAtCurrentPosition(item, onLoveClick) },
                     onMoreClick = { dispatchAtCurrentPosition(item, onMoreClick) },
                 ),
@@ -166,14 +164,11 @@ open class HorizontalSongGridAdapter<T : Any>(
             binding.singerTextView.text = ""
             binding.singerTextView.setBackgroundResource(R.drawable.bg_skeleton_rounded)
             binding.songSourceTagTextView.visibility = View.GONE
-            binding.btnDownload.visibility = if (itemOptions.showDownload) View.VISIBLE else View.GONE
             binding.btnLove.visibility = if (itemOptions.showLove) View.VISIBLE else View.GONE
             binding.btnMore.visibility = if (itemOptions.showMore) View.VISIBLE else View.GONE
-            binding.btnDownload.alpha = 0.2f
             binding.btnLove.alpha = 0.2f
             binding.btnMore.alpha = 0.2f
             binding.root.setOnClickListener(null)
-            binding.btnDownload.setOnClickListener(null)
             binding.btnLove.setOnClickListener(null)
             binding.btnMore.setOnClickListener(null)
         }
@@ -208,7 +203,6 @@ open class HorizontalSongGridAdapter<T : Any>(
         fun forSongs(
             isLiked: (SongInfo) -> Boolean,
             onItemClick: (SongInfo, Int) -> Unit,
-            onDownloadClick: (SongInfo, Int) -> Unit,
             onLoveClick: (SongInfo, Int) -> Unit,
             onMoreClick: (SongInfo, Int) -> Unit,
             itemOptions: SongListItemOptions = SongListItemOptions(),
@@ -219,7 +213,6 @@ open class HorizontalSongGridAdapter<T : Any>(
             displayArtist = { it.artist.ifBlank { "未知歌手" } },
             isLiked = isLiked,
             onItemClick = onItemClick,
-            onDownloadClick = onDownloadClick,
             onLoveClick = onLoveClick,
             onMoreClick = onMoreClick,
             itemOptions = itemOptions,

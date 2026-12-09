@@ -126,7 +126,6 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
                 loveManager.toggleLikeStatus(it)
                 contentAdapter.notifySongChanged(it)
             },
-            onDownloadClick = ::onDownloadClick,
             onMoreClick = ::openSongMoreMenu,
         )
         observeSongListPlaybackState(musicController, contentAdapter)
