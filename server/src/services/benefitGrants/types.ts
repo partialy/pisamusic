@@ -1,0 +1,7 @@
+export type Benefit = {type:"vip";vipLevel:number;mode:"duration_days";durationDays:number}|{type:"vip";vipLevel:number;mode:"expires_at";expiresAt:number}|{type:"extra_downloads";amount:number};
+export type GrantInput={userIds:string[];benefits:Benefit[];remark:string};
+export type BatchStatus="pending"|"running"|"succeeded"|"partial_failed"|"failed";
+export type BatchRow={id:string;request_id:string;request_hash:string;benefits_json:string;remark:string;operator:string;status:BatchStatus;total_count:number;success_count:number;failed_count:number;retry_count:number;lease_owner:string|null;lease_until:number|null;revision:number;created_at:number;started_at:number|null;completed_at:number|null;updated_at:number};
+export type RecordRow={id:string;batch_id:string;user_id:string;username_snapshot:string;nickname_snapshot:string;status:"pending"|"succeeded"|"failed";before_json:string|null;after_json:string|null;result_json:string|null;attempt_count:number;error_code:string|null;error_message:string|null;attempt_history_json:string;created_at:number;completed_at:number|null;updated_at:number};
+export class BenefitError extends Error {constructor(message:string,public readonly status=400,public readonly code="INVALID_GRANT"){super(message);}}
+export type UserSnapshot={id:string;username:string;display_name:string|null;vip_enabled:number;vip_level:number;vip_expires_at:number|null};

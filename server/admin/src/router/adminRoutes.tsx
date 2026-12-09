@@ -5,6 +5,7 @@ export type AdminRouteKey =
   | "apiDocs"
   | "tasks"
   | "users"
+  | "benefitGrants"
   | "userAssets"
   | "verificationCodes"
   | "listeningLevels"

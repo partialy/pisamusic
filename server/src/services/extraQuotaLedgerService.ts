@@ -3,7 +3,7 @@ import { extraLedgerSummary, getExtraLedgerDetail, listExtraLedger, reconcileExt
 import { normalizePagination } from "../utils/pagination";
 import { SongDownloadValidationError } from "./songDownloadService";
 
-const SOURCES = new Set(["register_gift","redeem_code","daily_checkin","credential_contribution","admin_adjust","download_charge","subject_closed","correction"]);
+const SOURCES = new Set(["register_gift","redeem_code","daily_checkin","credential_contribution","admin_adjust","download_charge","subject_closed","correction","benefit_grant"]);
 function str(v:unknown, max=191) {
   if (v === undefined || v === "") return undefined;
   if (typeof v !== "string" || v.length > max) throw new SongDownloadValidationError("流水筛选参数无效");

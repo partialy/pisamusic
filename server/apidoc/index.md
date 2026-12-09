@@ -342,7 +342,8 @@
 | 分页获取用户歌单/歌曲/听歌历史/墓碑数据 | `GET` | `/api/admin/users/:id/library` | [./admin/getUserLibrary.md](./admin/getUserLibrary.md) |
 | 分页查询用户同步变更日志 | `GET` | `/api/admin/users/:id/sync-logs` | [./admin/getUserSyncLogs.md](./admin/getUserSyncLogs.md) |
 | 更新用户资料与 VIP 权益 | `PUT` | `/api/admin/users/:id` | [./admin/updateUser.md](./admin/updateUser.md) |
-| 批量 VIP 用户查询与赋予 | `POST` | `/api/admin/users/vip/resolve` / `vip/batch` | [./admin/updateUser.md](./admin/updateUser.md) |
+| 批量 VIP 用户查询与赋予（兼容） | `POST` | `/api/admin/users/vip/resolve` / `vip/batch` | [./admin/updateUser.md](./admin/updateUser.md) |
+| 批量权益发放、预览、进度、历史与重试 | `GET/POST` | `/api/admin/users/benefits/*` | [./admin/userBenefitGrants.md](./admin/userBenefitGrants.md) |
 | 硬删除用户 | `DELETE` | `/api/admin/users/:id` | [./admin/deleteUser.md](./admin/deleteUser.md) |
 | 读取/保存全局默认下载权限开关与统计 | `GET/PUT` | `/api/admin/user-permissions/global` | [./admin/userPermissions.md](./admin/userPermissions.md) |
 | 分页查询账号下载权限列表 | `GET` | `/api/admin/user-permissions/users` | [./admin/userPermissions.md](./admin/userPermissions.md) |

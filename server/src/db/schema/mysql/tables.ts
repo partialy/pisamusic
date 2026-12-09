@@ -39,4 +39,6 @@ export const MYSQL_TABLES_V31: readonly SchemaTable[] = [...MYSQL_TABLES_V30, ..
 export const MYSQL_TABLES_V32: readonly SchemaTable[] = [...MYSQL_TABLES_V31, playbackSourceTracesTable];
 export const MYSQL_TABLES_V33: readonly SchemaTable[] = [...MYSQL_TABLES_V32, ...clientLogTables];
 export const MYSQL_TABLES_V34: readonly SchemaTable[] = [...MYSQL_TABLES_V33, ...playerThemeTables];
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V34, extraQuotaLedgerMetaTable];
+import { userBenefitGrantTables } from '../userBenefitGrantSchema';
+export const MYSQL_TABLES_V35: readonly SchemaTable[] = [...MYSQL_TABLES_V34, extraQuotaLedgerMetaTable];
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V35, ...userBenefitGrantTables];

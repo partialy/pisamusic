@@ -26,7 +26,7 @@ test("v35 永久次数账本：旧流水保留，增减/批次/幂等/回滚/注
   raw.close();
   const db=await initializeDatabase();
   try {
-    assert.equal(SCHEMA_VERSION,35);
+    assert.ok(SCHEMA_VERSION>=35);
     assert.equal((await adminExtraLedger({subjectKey:"u1"})).list[0].legacy,true);
     await db.execute("INSERT INTO users(id,email,username,password_hash,avatar,avatar_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",["u1","u1@example.invalid","user-one","hash","","default",1,1]);
     await db.execute("INSERT INTO users(id,email,username,password_hash,avatar,avatar_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",["u2","u2@example.invalid","user-two","hash","","default",1,1]);

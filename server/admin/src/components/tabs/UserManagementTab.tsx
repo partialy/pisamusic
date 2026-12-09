@@ -11,10 +11,12 @@ import {
   Tag,
   Tooltip,
   Typography,
+  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   CrownOutlined,
+  GiftOutlined,
   AccountBookOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -51,6 +53,8 @@ type Props = {
   onDelete: (user: AdminUserListItem) => void;
   onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
+  onBatchBenefit:()=>void;
+  onBenefit:(user:AdminUserListItem)=>void;
 };
 
 export default function UserManagementTab({
@@ -72,6 +76,8 @@ export default function UserManagementTab({
   onDelete,
   onMessage,
   onBatchVip,
+  onBatchBenefit,
+  onBenefit,
 }: Props) {
   const navigate = useNavigate();
   const [keyword, setKeyword] = useState(filter.keyword ?? "");
@@ -94,6 +100,7 @@ export default function UserManagementTab({
     for (const user of pageRows) {
       if (user) next.set(user.id, user);
     }
+    if(next.size>500){message.warning("单批最多 500 位用户");return;}
     onSelectionChange([...next.values()]);
   };
 
@@ -262,10 +269,11 @@ export default function UserManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 205,
+      width: 235,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
+          <Tooltip title="发放权益"><Button type="link" size="small" aria-label="发放权益" icon={<GiftOutlined/>} onClick={()=>onBenefit(record)}/></Tooltip>
           <Tooltip title="永久次数流水"><Button aria-label="永久次数流水" type="link" size="small" icon={<AccountBookOutlined/>} onClick={()=>navigate("/download-quota?tab=extraLedger&subjectType=user&subjectKey="+encodeURIComponent(record.id))}/></Tooltip>
           <Tooltip title="资产与同步">
             <Button
@@ -331,24 +339,25 @@ export default function UserManagementTab({
   const hasFilter = Boolean(filter.keyword);
 
   return (
-    <div className="pisa-page">
+    <div className="space-y-4">
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">用户管理</h1>
+            <h2 className="pisa-panel-title">用户列表</h2>
             <Tag style={{ marginInlineEnd: 0 }}>账号治理</Tag>
           </div>
           <p className="pisa-page-desc">
-            管理注册账号资料、VIP 权益与曲库同步概览；可直接勾选列表用户或在弹窗内搜索勾选后批量赋予 VIP
+            管理注册账号资料、VIP 权益与曲库同步概览；可直接勾选列表用户或在弹窗内搜索勾选后批量发放权益
           </p>
         </div>
 
         <div className="pisa-page-actions">
           <DefaultAvatarAction onChanged={onRefresh} />
-          <Button type="primary" icon={<CrownOutlined />} onClick={onBatchVip}>
+          <Button icon={<CrownOutlined />} onClick={onBatchVip}>批量取消 VIP</Button>
+          <Button type="primary" icon={<GiftOutlined />} onClick={onBatchBenefit}>
             {selectedUsers.length > 0
-              ? `批量 VIP 操作 (${selectedUsers.length})`
-              : "批量 VIP 操作"}
+              ? `批量权益 (${selectedUsers.length})`
+              : "批量权益"}
           </Button>
           <Button icon={<ReloadOutlined />} onClick={onRefresh} loading={loading}>
             刷新
@@ -407,6 +416,7 @@ export default function UserManagementTab({
             rowSelection={{
               selectedRowKeys: selectedUsers.map((user) => user.id),
               preserveSelectedRowKeys: true,
+              getCheckboxProps:user=>({disabled:selectedUsers.length>=500&&!selectedMap.has(user.id)}),
               onChange: handleTableSelectionChange,
             }}
             pagination={{
