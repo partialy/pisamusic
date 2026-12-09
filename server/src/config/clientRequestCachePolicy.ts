@@ -17,11 +17,13 @@ export type ClientRequestCachePolicy = {
 const prefix = "clientRequestCache.";
 const group = "client_request_cache" as const;
 const base = { group, groupLabel: "\u5ba2\u6237\u7aef\u8bf7\u6c42\u7f13\u5b58" };
-const toggle = (key: string, label: string): ConfigDefinition => ({
-  ...base, key: prefix + key, label, type: "boolean", defaultValue: true,
+type CacheDefinition<K extends string> = ConfigDefinition & { key: `clientRequestCache.${K}` };
+const cacheKey = <K extends string>(key: K) => `${prefix}${key}` as const;
+const toggle = <K extends string>(key: K, label: string): CacheDefinition<K> => ({
+  ...base, key: cacheKey(key), label, type: "boolean", defaultValue: true,
 });
-const number = (key: string, label: string, value: number, min: number, max: number, unit?: string): ConfigDefinition => ({
-  ...base, key: prefix + key, label, type: "number", defaultValue: value, min, max, unit,
+const number = <K extends string>(key: K, label: string, value: number, min: number, max: number, unit?: string): CacheDefinition<K> => ({
+  ...base, key: cacheKey(key), label, type: "number", defaultValue: value, min, max, unit,
   parse: v => typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max ? v : value,
 });
 const labels: Record<keyof typeof REQUEST_CACHE_TTLS, string> = {
@@ -45,6 +47,11 @@ function parseOverrides(value: unknown): Record<string, number> | null {
   }
   return result;
 }
+type CacheTtlKey = keyof typeof REQUEST_CACHE_TTLS;
+const ttl = <K extends CacheTtlKey>(key: K) =>
+  number(`ttl.${key}` as const, labels[key] + " TTL (0=禁用)", REQUEST_CACHE_TTLS[key], 0, 7776000, "秒");
+
+// 显式注册所有 TTL 键；新增 TTL 后，守卫会检查读取键是否已登记。
 export const REQUEST_CACHE_DEFINITIONS: ConfigDefinition[] = [
   toggle("enabled", "\u5168\u5c40\u542f\u7528"), toggle("pmEnabled", "PM \u542f\u7528"), toggle("yixiEnabled", "Yixi \u542f\u7528"),
   toggle("dailyEnabled", "\u6bcf\u65e5\u63a8\u8350\uff08\u5317\u4eac\u65f6\u95f400:00\u5931\u6548\uff09"),
@@ -56,8 +63,10 @@ export const REQUEST_CACHE_DEFINITIONS: ConfigDefinition[] = [
   number("epoch", "\u7f13\u5b58\u5931\u6548\u7248\u672c", 1, 1, 2147483647),
   number("pmDiskMb", "PM \u78c1\u76d8\u4e0a\u9650", 50, 10, 500, "MB"),
   number("yixiDiskMb", "Yixi \u78c1\u76d8\u4e0a\u9650", 200, 10, 2000, "MB"),
-  ...Object.entries(REQUEST_CACHE_TTLS).map(([key, value]) =>
-    number("ttl." + key, labels[key as keyof typeof labels] + " TTL (0=\u7981\u7528)", value, 0, 7776000, "\u79d2")),
+  ttl("songSearch"), ttl("playlistSearch"), ttl("categories"), ttl("categoryList"),
+  ttl("hotSearch"), ttl("suggest"), ttl("newSongs"), ttl("recommended"),
+  ttl("lyrics"), ttl("metadata"), ttl("comments"), ttl("commentReplies"),
+  ttl("playlistDetail"), ttl("playlistTracks"),
 ];
 export function getClientRequestCachePolicy(configManager: RuntimeConfigManager): ClientRequestCachePolicy {
   return {
@@ -70,7 +79,7 @@ export function getClientRequestCachePolicy(configManager: RuntimeConfigManager)
     pmDiskMb: configManager.get(prefix + "pmDiskMb", 50),
     yixiDiskMb: configManager.get(prefix + "yixiDiskMb", 200),
     sourceTtlSec: parseOverrides(configManager.get(prefix + "sourceOverrides", [])) ?? {},
-    ttlSec: Object.fromEntries(Object.entries(REQUEST_CACHE_TTLS).map(([key,value]) =>
-      [key, configManager.get(prefix + "ttl." + key, value)])),
+    ttlSec: Object.fromEntries((Object.keys(REQUEST_CACHE_TTLS) as CacheTtlKey[]).map(key =>
+      [key, configManager.get(`${prefix}ttl.${key}` as const, REQUEST_CACHE_TTLS[key])])),
   };
 }

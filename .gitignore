@@ -32,7 +32,8 @@ yixi/docs/
 **/docs/
 
 # Server / tooling scripts.
-server/scripts/
+server/scripts/*
+!server/scripts/verify-config-usage.cjs
 # Android / Gradle.
 **/.gradle/
 **/build/
@@ -89,5 +90,6 @@ design-html/
 *.spec.*
 *.test.ts
 *.spec.ts
+!server/scripts/verify-config-usage.test.cjs
 
 ApiResponse/
