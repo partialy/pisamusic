@@ -433,6 +433,6 @@
 - ThemePreviewSheet：焕新和自定义列表共用，复用 PmBottomSheet + PmSheetLayout、标准手柄、固定 44dp 主次按钮、日夜颜色、安全区；可滚动预览正文；下载/更新/应用状态保持原业务，关闭与后台停止模拟帧，销毁释放 Canvas。
 - 黑胶封面盘心：VinylRecordStageView / VinylCenterHoleRenderer，共用 CompactDiscRenderer 的孔径与透明黑色内圈参数；ThemeLivePreviewCanvasView 和 ThemePosterDrawable 同步使用，不影响经典方封与迷你播放器。
 
-### 歌手主页与专辑详情
-- 入口：`ArtistProfileActivity`、`ArtistAlbumDetailActivity`、`FavoriteArtistsActivity`；共享 `ArtistListHostActivity` / `activity_artist_profile.xml`，复用原生玻璃、品牌加载、迷你播放器、通用歌曲行及搜索组件。
-- `ui/artist/ArtistAdapters.kt` 提供歌手行（`item_search_artist.xml`）、双列专辑（`item_artist_album.xml`）和百科；`ArtistPickerBottomSheet` 复用通用弹层。切源仅 KG/WY/QQ，遵守 runtime 能力。
+### 歌手主页、专辑详情与收藏歌手
+- **歌手主页**：`ArtistProfileActivity`（`activity_artist_profile.xml`、`layout_artist_pager_page.xml`、`item_artist_songs_header.xml`），采用范式一清透磨砂吸顶融合（`PmTopAmbientBackdropView` + `CollapsingToolbarLayout` + 单一 `PmFeatheredGlassView` + 透明 `stickyTabsShell`），三栏（歌曲 / 专辑 / 百科）使用 `ViewPager2` + `PmRetainedViewPagerAdapter` + `PmAnimatedTextTabs` 跟手动画；顶栏极简音源切换胶囊复用 `SongSourceTagBinder` + `PmAnchoredSelect`（仅单字母 `K`/`Y`/`Q` 标签，无中文平台名）；歌曲页内提供播放全部、热门/最新双段切换与 QQ 创作角色条，批量管理复用全站多选骨架 `ArtistSongBatchActivity`（`layout_pm_batch_selection.xml` + `PmBatchSelectionController` + `PmBatchSongAdapter` + `PlaylistBatchActionCoordinator`）。
+- **专辑详情 / 收藏歌手 / 弹窗**：`ArtistAlbumDetailActivity`（`activity_artist_album_detail.xml`，范式一独立布局）与 `FavoriteArtistsActivity`（`activity_favorite_artists.xml`，范式二 + `PmTopFadingRecyclerView`）；`ui/artist/ArtistAdapters.kt` 提供通用歌曲行封装 `ArtistSongAdapter`（复用 `SongListItemBinder`）、`ArtistSongsHeaderAdapter`、1:1 双列专辑卡 `ArtistAlbumAdapter`（`item_artist_album.xml`）、结构化百科 `ArtistBiographyAdapter` 与 `ArtistRowAdapter`（`item_search_artist.xml`）；`ArtistPickerBottomSheet` 复用 `PmBottomSheet` + `bg_bottom_sheet` + `item_artist_picker_row.xml`（支持多歌手选择与同名消歧统计/当前标记）。

@@ -86,7 +86,7 @@ class SearchActivity : BaseDownloadActivity() {
     private lateinit var binding: ActivitySearchBinding
     private val viewModel: SearchViewModel by viewModels()
     private val artistSearch: ArtistSearchViewModel by viewModels()
-    private lateinit var artistResults: RecyclerView
+    private lateinit var artistResults: cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
     private lateinit var artistEmpty: PmStateMessageView
     private lateinit var artistAdapter: ArtistRowAdapter
     private lateinit var artistDirectAdapter: ArtistRowAdapter
@@ -390,10 +390,11 @@ class SearchActivity : BaseDownloadActivity() {
         resultPages = List(3) { FrameLayout(this@SearchActivity) }
         artistAdapter = ArtistRowAdapter({ ArtistProfileActivity.start(this@SearchActivity, it) })
         artistDirectAdapter = ArtistRowAdapter({ ArtistProfileActivity.start(this@SearchActivity, it) })
-        artistResults = RecyclerView(this@SearchActivity).apply {
+        artistResults = cn.partialy.pm.ui.widget.PmTopFadingRecyclerView(this@SearchActivity).apply {
             layoutManager = LinearLayoutManager(this@SearchActivity)
             adapter = artistAdapter
             clipToPadding = false
+            applyAppearanceFromPrefs()
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (dy > 0 && !recyclerView.canScrollVertically(1) && artistSearch.state.value.page.error == null) artistSearch.next()
