@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { toRaw } from "vue";
+import {DEFAULT_PLAYBACK_TUNING,normalizePlaybackTuning,PLAYBACK_TUNING_SETTING_KEY,type PlaybackTuningConfig} from "@/player/playbackTuning";
 import { normalizeDownloadSettings, type DownloadLyricsMode } from "@/utils/downloadSettings";
 
 export type SongNamingMode =
@@ -60,10 +61,24 @@ export const useSettingStore = defineStore("setting", {
     directRequest: true,
     basic: { ...DEFAULT_BASIC_SETTING } as BasicSetting,
     basicLoaded: false,
+    playbackTuning: {...DEFAULT_PLAYBACK_TUNING} as PlaybackTuningConfig,
+    playbackTuningLoaded:false,
     local: { ...DEFAULT_LOCAL_SETTING } as LocalSetting,
     localLoaded: false,
   }),
   actions: {
+    async initPlaybackTuning(){
+      if(this.playbackTuningLoaded)return;
+      const record=await electronAPI.getSetting<Partial<PlaybackTuningConfig>>(PLAYBACK_TUNING_SETTING_KEY);
+      if(this.playbackTuningLoaded)return;
+      this.playbackTuning=normalizePlaybackTuning(record?.value);
+      this.playbackTuningLoaded=true;
+    },
+    async updatePlaybackTuning(patch:Partial<PlaybackTuningConfig>){
+      this.playbackTuning=normalizePlaybackTuning({...this.playbackTuning,...patch});
+      this.playbackTuningLoaded=true;
+      await electronAPI.setSetting(PLAYBACK_TUNING_SETTING_KEY,{...toRaw(this.playbackTuning)},1);
+    },
     async initBasicSetting() {
       if (this.basicLoaded) return;
       const record = await electronAPI.getSetting<Partial<BasicSetting>>(BASIC_SETTING_KEY);

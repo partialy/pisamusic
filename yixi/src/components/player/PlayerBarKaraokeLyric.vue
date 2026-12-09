@@ -21,11 +21,13 @@ const props = withDefaults(
     line: LyricLine | null;
     currentTime: number;
     isPlaying?: boolean;
+    playbackRate?:number;
     activeColor?: string;
     baseColor?: string;
   }>(),
   {
     isPlaying: false,
+    playbackRate:1,
     activeColor: "var(--color-primary)",
     baseColor: "var(--color-text-secondary)",
   }
@@ -53,7 +55,7 @@ const renderFrame = (now: number) => {
     return;
   }
   if (frameLimiter.shouldDraw(now)) {
-    animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs);
+    animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs)*props.playbackRate;
   }
   rafId = requestAnimationFrame(renderFrame);
 };
@@ -68,8 +70,8 @@ const startAnimation = () => {
 };
 
 watch(
-  () => props.currentTime,
-  (time) => {
+  () => [props.currentTime,props.playbackRate] as const,
+  ([time]) => {
     anchorTimeMs = normalizePlaybackTimeToMs(time);
     animatedTimeMs.value = anchorTimeMs;
     anchorRafTimeMs = performance.now();

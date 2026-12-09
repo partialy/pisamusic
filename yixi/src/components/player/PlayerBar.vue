@@ -39,6 +39,7 @@
               class="lyric text-line-1"
               :line="currentLyricLine"
               :current-time="currentTime"
+              :playback-rate="effectivePlaybackRate"
               :style="barLyricStyle"
               :base-color="barTextColor"
               :active-color="barHighlightColor"
@@ -225,7 +226,7 @@ const collect = useCollectStore();
 const songDownload = useSongDownload();
 
 const commonStore = useCommonStore();
-const { currentTime, duration, currentSong, isPlaying, volume, repeatMode, playlist } =
+const { currentTime, duration, currentSong, isPlaying, volume, repeatMode, playlist,effectivePlaybackRate } =
   storeToRefs(player);
 const { visible: desktop } = storeToRefs(desktopLyric);
 

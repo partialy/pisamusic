@@ -78,6 +78,7 @@ export class LyricCanvasRenderer {
   private rafId: number | null = null;
   private renderRafId: number | null = null;
   private wakeTimerId: ReturnType<typeof setTimeout> | null = null;
+  private playbackRate=1;
   private frameLimiter = new FrameRateLimiter();
   private isPlaying = false;
   private disposed = false;
@@ -140,6 +141,7 @@ export class LyricCanvasRenderer {
 
   syncClock(clock: DesktopLyricClockSync): void {
     this.clock.sync(clock, this.runtime.now());
+    this.playbackRate=typeof clock.playbackRate==="number"&&Number.isFinite(clock.playbackRate)?Math.max(.5,Math.min(1.5,clock.playbackRate)):1;
     const wasPlaying = this.isPlaying;
     this.isPlaying = Boolean(clock.isPlaying);
 
@@ -273,7 +275,7 @@ export class LyricCanvasRenderer {
     }
     if (wakeDelayMs !== null && wakeDelayMs > 0) {
       this.rafId = null;
-      this.scheduleWake(wakeDelayMs);
+      this.scheduleWake(wakeDelayMs/this.playbackRate);
       return;
     }
     this.rafId = this.runtime.requestFrame((now) => this.tick(now));

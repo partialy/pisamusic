@@ -52,12 +52,15 @@ export const useLibraryStore = defineStore("library", {
       localStorage.setItem("search-history", JSON.stringify([]));
     },
 
-    async saveQueueSnapshot(currentIndex: number, queue: Song[]) {
+    async saveQueueSnapshot(currentIndex: number, queue: Song[], details: {currentSong?: {source:string;id:string}; positionSeconds?:number;playNextQueue?:Song[]} = {}, revision?:number) {
       const normalizedQueue = queue.map((song) => normalizeSong(toRaw(song)));
       await electronAPI.saveQueueSnapshot({
         currentIndex: Number(toRaw(currentIndex)),
         queue: normalizedQueue,
-      });
+        currentSong: details.currentSong,
+        positionSeconds: details.positionSeconds,
+        playNextQueue: details.playNextQueue?.map(song=>normalizeSong(toRaw(song))),
+      }, revision);
     },
 
     async loadQueueSnapshot() {

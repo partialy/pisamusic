@@ -7,6 +7,8 @@ import { isSongPlayable, resolvePlayableSongs } from "@/utils/songAvailability";
 import type { Song } from "@/types/song";
 import { useAudioStore, type QueueAppendResult } from "@/store/audio";
 import { useListenTogetherStore } from "@/store/listenTogether";
+import {watch} from "vue";
+import type {PlaybackTuningConfig} from "@/player/playbackTuning";
 
 function toastInfo(message: string): void {
   window.$message?.info?.(message);
@@ -151,6 +153,7 @@ export function usePlaybackCommands() {
   /** 删除队列项：一起听按 queueItemId 删除，普通模式沿用本地列表删除 */
   const removeQueueItem = (queueItemId: string | null, song: Song): void => {
     if (queueItemId && listenTogether.removeQueueItemInRoom(queueItemId)) return;
+    if (listenTogether.enabled) return;
     audio.removeFromPlaylist(song);
   };
 
@@ -212,6 +215,7 @@ export function usePlaybackCommands() {
   };
 
   return {
+    updatePlaybackTuning:(patch:Partial<PlaybackTuningConfig>)=>!listenTogether.enabled&&audio.updatePlaybackTuning(patch),
     playSingle,
     playSongAppend,
     playSongFromList,
@@ -228,6 +232,16 @@ export function usePlaybackCommands() {
     seekSeconds,
     clearPlaylist,
     reorderQueue:(from:number,to:number)=>!listenTogether.enabled&&audio.reorderQueue(from,to),
+    reorderPlayNext:(from:number,to:number)=>!listenTogether.enabled&&audio.reorderPlayNext(from,to),
+    removePlayNext:(song:Song)=>!listenTogether.enabled&&audio.removePlayNextItem(song),
+    clearPlayNext:()=>!listenTogether.enabled&&audio.clearPlayNext(),
+    restoreQueueHistory:(songs:Song[],current:Song,position:number,pending:Song[],canApply:()=>boolean)=>!listenTogether.enabled&&audio.restoreQueueHistory(songs,current,position,pending,()=>!listenTogether.enabled&&canApply()),
+    playNextItem:async(song:Song)=>{
+      if(listenTogether.enabled)return;
+      const [resolved]=await resolvePlayableSongs([song]);
+      if(listenTogether.enabled||!isSongPlayable(resolved))return;
+      if(audio.removePlayNextItem(song))await audio.play(resolved);
+    },
   };
 }
 
@@ -242,6 +256,7 @@ export function setupPlaybackBridge(): void {
   const audio = useAudioStore();
   const listenTogether = useListenTogetherStore();
   listenTogether.ensureListeners();
+  watch(()=>listenTogether.enabled,active=>audio.setTuningRoomActive(active),{immediate:true,flush:"sync"});
   audio.setPlaybackBridge({
     onTrackEnded: () => listenTogether.onTrackEndedInRoom(),
     // 一起听中播放失败不允许本地自动跳到下一曲，避免成员与房间脱节

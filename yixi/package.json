@@ -32,6 +32,7 @@
     "test:qq-native": "vitest run --config vitest.qq-native.config.ts",
     "test:kg-wy-native": "vitest run --config vitest.kg-wy-native.config.ts",
     "test:music-library": "vitest run --config vitest.music-library.config.ts",
+    "test:playback-tuning": "vitest run --config vitest.playback-tuning.config.ts",
     "test:client-logs": "vitest run --config vitest.client-logs.config.ts",
     "test:source-fallback": "vitest run --config vitest.source-fallback.config.ts",
     "test:download-metadata": "vitest run --config vitest.download-metadata.config.ts",

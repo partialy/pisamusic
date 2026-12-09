@@ -166,6 +166,8 @@ export interface DesktopLyricClockSync {
   positionMs: number;
   isPlaying: boolean;
   discontinuity: boolean;
+  /** 兼容旧快照；缺失时按原速外推。 */
+  playbackRate?:number;
 }
 
 export interface DesktopLyricSnapshot {

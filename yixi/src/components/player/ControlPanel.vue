@@ -171,6 +171,11 @@
         />
       </button>
 
+      <!-- 变速变调 -->
+      <button type="button" class="ctrl-btn tuning-btn" :class="{ 'tuning-active': tuningActive }" :title="tuningActive ? '变速变调已开启' : '变速变调'" aria-label="变速变调" @click="emit('toggleTuning')">
+        <n-icon :component="Gauge" :size="20" />
+      </button>
+
       <!-- 3. 桌面歌词开关 -->
       <button
         type="button"
@@ -246,7 +251,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { NPopover, NIcon, NDrawer, NSlider } from "naive-ui";
-import { FolderPlus, Download as DownloadIcon, MessageSquareText, Sliders as EqualizerIcon } from "lucide-vue-next";
+import { FolderPlus, Download as DownloadIcon, MessageSquareText, Gauge, Sliders as EqualizerIcon } from "lucide-vue-next";
 import {
   useCommonStore,
   useAudioStore,
@@ -298,13 +303,14 @@ const props = withDefaults(
   defineProps<{
     controlsActive?: boolean;
     commentsOpen?: boolean;
+    tuningActive?:boolean;
   }>(),
   {
     controlsActive: true,
   }
 );
 
-const emit = defineEmits<{ toggleComments: [] }>();
+const emit = defineEmits<{ toggleComments: []; toggleTuning:[] }>();
 const commentsButton = ref<HTMLButtonElement>();
 defineExpose({ focusComments: () => commentsButton.value?.focus({ preventScroll: true }) });
 
@@ -521,6 +527,7 @@ const toggleMuted = () => {
 </script>
 
 <style scoped lang="scss">
+.tuning-btn.tuning-active { color:var(--text-accent); border:1px solid var(--border-row-selected); background:var(--surface-control-active); }
 .control-panel {
   width: 100%;
   height: 84px;
