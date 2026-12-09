@@ -22,6 +22,7 @@ export type VipTierConfig = {
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  device?: QuotaLimits | null;
   dailyHardLimit: number;
   standardBatchLimit: number;
   registerGiftExtraCount: number;

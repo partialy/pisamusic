@@ -4,7 +4,7 @@ const PLAYBACK_DOWNLOAD_SETTINGS = new Set([
   "songPlayback.sourceFallbackPolicy",
   "songDownload.guestDailyLimit", "songDownload.guestWeeklyLimit", "songDownload.guestMonthlyLimit", "songDownload.guestTotalLimit",
   "songDownload.standardDailyLimit", "songDownload.standardWeeklyLimit", "songDownload.standardMonthlyLimit", "songDownload.standardTotalLimit",
-  "songDownload.dailyHardLimit", "songDownload.registerGiftExtraCount", "songDownload.standardBatchLimit", "songDownload.vipBatchLimits",
+  "songDownload.dailyHardLimit", "songDownload.deviceQuotaLimits", "songDownload.registerGiftExtraCount", "songDownload.standardBatchLimit", "songDownload.vipBatchLimits",
 ]);
 
 export function isPlaybackDownloadSetting(key: string) {

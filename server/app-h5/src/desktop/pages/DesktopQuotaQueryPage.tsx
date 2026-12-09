@@ -110,7 +110,7 @@ export default function DesktopQuotaQueryPage() {
                 const remainingPercent = limit > 0 ? Math.min(100, (remaining / limit) * 100) : 0;
 
                 return (
-                  <DesktopCard key={row.key}>
+                  <DesktopCard key={row.id??row.key}>
                     <div className="space-y-3">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[14.5px] font-semibold text-[var(--yixi-text-primary)]">

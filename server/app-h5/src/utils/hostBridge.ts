@@ -441,6 +441,8 @@ function normalizeQuotaSnapshot(raw: unknown): DownloadQuotaSnapshot {
     isGuest: Boolean(obj.isGuest),
     overrideEnabled: Boolean(obj.overrideEnabled),
     extraRemaining: typeof obj.extraRemaining === "number" && Number.isFinite(obj.extraRemaining) ? obj.extraRemaining : 0,
+    ...(obj.dailyHardLimit ? {dailyHardLimit:normalizeQuotaDimension(obj.dailyHardLimit)} : {}),
+    ...(obj.deviceQuota && typeof obj.deviceQuota==="object" && !Array.isArray(obj.deviceQuota) ? {deviceQuota:Object.fromEntries(["daily","weekly","monthly","total","dailyHardLimit"].map(k=>[k,normalizeQuotaDimension((obj.deviceQuota as Record<string,unknown>)[k])])) as NonNullable<DownloadQuotaSnapshot["deviceQuota"]>} : {}),
     daily: normalizeQuotaDimension(obj.daily),
     weekly: normalizeQuotaDimension(obj.weekly),
     monthly: normalizeQuotaDimension(obj.monthly),

@@ -1,3 +1,5 @@
+import DeviceInstancePanel from "../user/DeviceInstancePanel";
+import UserDeviceAuditPanel from "../user/UserDeviceAuditPanel";
 import {
   Avatar,
   Button,
@@ -231,6 +233,12 @@ export default function DeviceDetailModal({
               mode="accounts"
             />
           </div>
+        </section>
+
+        <section className="pisa-panel">
+          <div className="pisa-panel-head"><h4 className="pisa-panel-title">设备审计日志</h4></div>
+          <div className="pisa-panel-body"><DeviceInstancePanel key={device.id} path={`/api/admin/${desktop?"desktop-device":"device"}/${encodeURIComponent(device.id)}/instances`}/></div>
+          <div className="pisa-panel-body"><UserDeviceAuditPanel key={device.id} path={`/api/admin/${desktop?"desktop-device":"device"}/${encodeURIComponent(device.id)}/audit-logs`}/></div>
         </section>
 
         {extras.length > 0 ? (
