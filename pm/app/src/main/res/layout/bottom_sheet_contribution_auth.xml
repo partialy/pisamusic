@@ -34,10 +34,10 @@
                         </com.google.android.material.textfield.TextInputLayout>
                         <com.google.android.material.button.MaterialButton android:id="@+id/verifySms" app:backgroundTint="@color/firefly_button" android:textColor="#FFFFFF" app:cornerRadius="26dp" android:layout_width="match_parent" android:layout_height="52dp" android:text="@string/contribution_verify_sms"/>
                     </LinearLayout>
+                    <TextView android:id="@+id/consentText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:textColor="@color/text_secondary" android:textSize="13sp" android:visibility="gone"/>
                     <com.google.android.material.button.MaterialButton android:id="@+id/primaryButton" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="16dp" app:cornerRadius="26dp" app:backgroundTint="@color/firefly_button" android:textColor="#FFFFFF" android:text="@string/contribution_get_qr"/>
                     <com.google.android.material.button.MaterialButton android:id="@+id/refreshButton" style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/contribution_refresh_qr" android:visibility="gone"/>
                 </LinearLayout>
-            <TextView android:id="@+id/consentLink" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:minHeight="48dp" android:gravity="center" android:padding="8dp" android:text="@string/contribution_consent_link" android:textColor="@color/firefly_accent" android:textSize="13sp" android:clickable="true" android:focusable="true" android:background="?attr/selectableItemBackground"/>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

@@ -24,6 +24,7 @@ type ItemFormValues = {
   iconType: SidebarIconType;
   iconFileId: string | null;
   iconValue: string;
+  iconColor?: string;
   badgeType: SidebarBadgeType;
   subtitleText: string;
   retriggerDotOnce: boolean;
@@ -93,6 +94,7 @@ export default function SidebarMenuItemModal({
       iconType: safeIconType,
       iconFileId: initialItem?.iconFileId ?? null,
       iconValue: initialItem?.iconValue ?? (safeIconType === "preset" ? "link" : ""),
+      iconColor: initialItem?.iconColor ?? "",
       badgeType: safeBadgeType,
       subtitleText: initialItem?.subtitleText ?? "",
       retriggerDotOnce: false,
@@ -150,6 +152,7 @@ export default function SidebarMenuItemModal({
       iconType: values.iconType,
       iconFileId: nextIconFileId,
       iconValue: nextIconValue,
+      iconColor: (values.iconColor ?? "").trim(),
       iconUrl: nextIconUrl,
       badgeType: values.badgeType,
       badgeRule,

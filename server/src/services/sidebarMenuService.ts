@@ -51,6 +51,7 @@ export type PublicSidebarBuiltinItem = {
   name: string;
   iconType: SidebarBuiltinIconType;
   iconValue: string;
+  iconColor?: string;
 };
 
 export type PublicSidebarMenuItem = {
@@ -59,6 +60,7 @@ export type PublicSidebarMenuItem = {
   name: string;
   iconType: SidebarIconType;
   iconValue: string;
+  iconColor?: string;
   badgeType: SidebarBadgeType;
   badgeRule: SidebarBadgeRule;
   subtitleText: string;
@@ -317,12 +319,21 @@ async function normalizeMenuItem(
     iconType: icon.iconType as SidebarIconType,
     iconFileId: icon.iconFileId,
     iconValue: icon.iconValue,
+    iconColor: normalizeIconColor(item.iconColor),
     badgeType,
     subtitleText,
     badgeVersion,
     badgeRule,
     action,
   };
+}
+
+function normalizeIconColor(value: unknown): string {
+  if (value == null || value === "") return "";
+  if (typeof value !== "string" || !/^#[0-9a-f]{6}$/i.test(value.trim())) {
+    throw new Error("图标颜色必须为 #RRGGBB 格式");
+  }
+  return value.trim().toUpperCase();
 }
 
 async function normalizeBuiltinItems(rawInput: unknown): Promise<SidebarBuiltinItemStored[]> {
@@ -352,6 +363,7 @@ async function normalizeBuiltinItems(rawInput: unknown): Promise<SidebarBuiltinI
         iconType: "default",
         iconFileId: null,
         iconValue: "",
+        iconColor: "",
       });
       continue;
     }
@@ -364,6 +376,7 @@ async function normalizeBuiltinItems(rawInput: unknown): Promise<SidebarBuiltinI
       iconType: icon.iconType,
       iconFileId: icon.iconFileId,
       iconValue: icon.iconValue,
+      iconColor: normalizeIconColor(raw.iconColor),
     });
   }
   return result;
@@ -563,6 +576,7 @@ export async function readPublicSidebarMenu(
         name: item.name,
         iconType,
         iconValue,
+        iconColor: item.iconColor ?? "",
         badgeType: item.badgeType,
         subtitleText: item.badgeType === "text" ? item.subtitleText : "",
         badgeVersion: item.badgeVersion,
@@ -592,6 +606,7 @@ export async function readPublicSidebarMenu(
         name: item.name,
         iconType,
         iconValue,
+        iconColor: item.iconColor ?? "",
       };
     }),
   );

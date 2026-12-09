@@ -16,6 +16,7 @@ type FormValues = {
   iconType: SidebarBuiltinIconType;
   iconFileId: string | null;
   iconValue: string;
+  iconColor?: string;
 };
 
 type Props = {
@@ -46,6 +47,7 @@ export default function BuiltinItemEditModal({ open, item, onCancel, onSubmit }:
       iconType: item.iconType,
       iconFileId: item.iconFileId,
       iconValue: item.iconValue,
+      iconColor: item.iconColor ?? "",
     });
   }, [open, item, form]);
 
@@ -74,6 +76,7 @@ export default function BuiltinItemEditModal({ open, item, onCancel, onSubmit }:
       iconType: values.iconType,
       iconFileId: nextIconFileId,
       iconValue: nextIconValue,
+      iconColor: (values.iconColor ?? "").trim(),
       iconUrl: nextIconUrl,
     });
   };
