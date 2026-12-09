@@ -5,7 +5,8 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cache.CacheHttpStatusException
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
-import cn.partialy.pm.network.metadata.ExactSongMetadataRepository
+import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.NativeSourceException
 import cn.partialy.pm.network.search.SearchSource
 import cn.partialy.pm.network.search.SongSearchRepository
 import cn.partialy.pm.utils.LocalLibraryTrack
@@ -22,7 +23,7 @@ import kotlin.math.max
 @Singleton
 class LocalMediaSourceResolver @Inject constructor(
     private val tags: LocalSourceTagResolver,
-    private val metadata: ExactSongMetadataRepository,
+    private val native: NativeMusicClient,
     private val search: SongSearchRepository,
 ) {
     private val matcher = LocalMediaMatcher()
@@ -34,16 +35,16 @@ class LocalMediaSourceResolver @Inject constructor(
         if (tag.state != LocalSourceTagState.PRESENT) return null
         val source = tag.source ?: return null
         val id = tag.songId ?: return null
-        if (source == SongType.LOCAL || source == SongType.CLOUD) return null
+        if (source !in setOf(SongType.KG, SongType.WY)) return null
         return SongInfo(id, source, local.name, local.artist, "", album = local.album,
             duration = local.duration, durationMs = local.durationMs)
     }
 
     suspend fun exact(local: SongInfo, tag: LocalSourceTag): SongInfo? {
         val known = taggedSong(local, tag) ?: return null
-        if (known.type !in setOf(SongType.KG, SongType.WY, SongType.QQ, SongType.KW)) return null
+        if (!MusicSourceRuntime.can(known.type, MusicCapability.SEARCH)) return null
         val song = try {
-            metadata.resolve(known.type, known.id, local.name, MusicCapability.SEARCH)
+            native.exact(known) ?: return null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -72,16 +73,17 @@ class LocalMediaSourceResolver @Inject constructor(
     }
 
     suspend fun searchKg(track: LocalLibraryTrack): LocalMediaMatchResult {
-        if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) throw LocalMediaSourceUnavailable()
+        val sources = listOf(SearchSource.KG, SearchSource.WY).filter { MusicSourceRuntime.can(it.songType, MusicCapability.SEARCH) }
+        if (sources.isEmpty()) throw LocalMediaSourceUnavailable()
         val local = track.song
         val title = local.name.trim().ifBlank { track.displayName.substringBeforeLast('.').trim() }
         if (title.isBlank()) return LocalMediaMatchResult.NotFound
         val normalizedLocal = if (local.name.isBlank()) local.copy(name = title) else local
         val queries = listOf(listOf(title, local.artist.trim()).filter(String::isNotBlank).joinToString(" "), title)
             .distinct().take(2)
-        for (query in queries) {
+        for (source in sources) for (query in queries) {
             currentCoroutineContext().ensureActive()
-            val rows = search.page(SearchSource.KG, query, 1, 20, preview = true).rows
+            val rows = search.page(source, query, 1, 20, preview = true, directOnly = true).rows
             val result = matcher.decide(matcher.rank(normalizedLocal, rows))
             if (result != LocalMediaMatchResult.NotFound) return result
         }
@@ -94,7 +96,7 @@ internal class LocalMediaSourceUnavailable : IllegalStateException("酷狗搜索
 /** 统一识别需要由任务层处理的临时网络异常，不能当作没有候选。 */
 internal fun isLocalMediaRetryable(error: Throwable): Boolean {
     return generateSequence(error) { it.cause?.takeIf { cause -> cause !== it } }.take(8).any {
-        it is IOException || (it is HttpException && (it.code() == 429 || it.code() in 500..599)) ||
+        (it is NativeSourceException && (it.status == 429 || it.status in 500..599)) || (it is IOException && it !is NativeSourceException) || (it is HttpException && (it.code() == 429 || it.code() in 500..599)) ||
             (it is CacheHttpStatusException && (it.status == 429 || it.status in 500..599))
     }
 }
