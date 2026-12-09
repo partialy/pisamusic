@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.dialog
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -221,30 +223,30 @@ internal object MiniPlayerWaterSettingsBottomSheet {
             binding.pushStrengthSlider.progress = safe.pushStrengthX100 / 10
             binding.pushStrengthValue.text = String.format(Locale.US, "%.2f×", safe.pushStrengthX100 / 100f)
 
-            binding.tintModeGroup.check(
+            binding.tintModeGroup.setSelectedId(
                 when (safe.tintMode) {
-                    MiniPlayerWaterTintMode.ICE_BLUE -> R.id.tintIceBlue
-                    MiniPlayerWaterTintMode.MINT_SODA -> R.id.tintMintSoda
-                    MiniPlayerWaterTintMode.PEACH_FIZZ -> R.id.tintPeachFizz
-                    MiniPlayerWaterTintMode.FOLLOW_COVER -> R.id.tintFollowCover
-                    MiniPlayerWaterTintMode.CUSTOM -> R.id.tintCustom
+                    MiniPlayerWaterTintMode.ICE_BLUE -> "tintIceBlue"
+                    MiniPlayerWaterTintMode.MINT_SODA -> "tintMintSoda"
+                    MiniPlayerWaterTintMode.PEACH_FIZZ -> "tintPeachFizz"
+                    MiniPlayerWaterTintMode.FOLLOW_COVER -> "tintFollowCover"
+                    MiniPlayerWaterTintMode.CUSTOM -> "tintCustom"
                 },
             )
-            binding.fpsGroup.check(
+            binding.fpsGroup.setSelectedId(
                 when (safe.targetFps) {
-                    60 -> R.id.fps60
-                    90 -> R.id.fps90
-                    120 -> R.id.fps120
-                    0 -> R.id.fpsUnlimited
-                    else -> R.id.fps30
+                    60 -> "fps60"
+                    90 -> "fps90"
+                    120 -> "fps120"
+                    0 -> "fpsUnlimited"
+                    else -> "fps30"
                 },
             )
-            binding.autoRippleGroup.check(
+            binding.autoRippleGroup.setSelectedId(
                 when (safe.autoRippleFrequency) {
-                    MiniPlayerAutoRippleFrequency.FAST -> R.id.autoRippleFast
-                    MiniPlayerAutoRippleFrequency.RECOMMENDED -> R.id.autoRippleRecommended
-                    MiniPlayerAutoRippleFrequency.SLOW -> R.id.autoRippleSlow
-                    MiniPlayerAutoRippleFrequency.OFF -> R.id.autoRippleOff
+                    MiniPlayerAutoRippleFrequency.FAST -> "autoRippleFast"
+                    MiniPlayerAutoRippleFrequency.RECOMMENDED -> "autoRippleRecommended"
+                    MiniPlayerAutoRippleFrequency.SLOW -> "autoRippleSlow"
+                    MiniPlayerAutoRippleFrequency.OFF -> "autoRippleOff"
                 },
             )
             updateCustomSwatchViews()
@@ -389,13 +391,24 @@ internal object MiniPlayerWaterSettingsBottomSheet {
             String.format(Locale.US, "%.2f×", v / 100f)
         }
 
-        binding.tintModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!syncing && isChecked) {
+        binding.tintModeGroup.setStyle(PmSegmentStyle.Large)
+        binding.tintModeGroup.submitItems(listOf(
+            PmSegmentItem("tintIceBlue", "冰蓝"),
+            PmSegmentItem("tintMintSoda", "薄荷"),
+            PmSegmentItem("tintPeachFizz", "蜜桃"),
+            PmSegmentItem("tintFollowCover", "封面"),
+            PmSegmentItem("tintCustom", "自定义"),
+        ), null, animate = false)
+        binding.tintModeGroup.onItemSelected = selection@{ item ->
+            if (syncing) return@selection
+            val checkedId = item.id
+            binding.tintModeGroup.setSelectedId(checkedId)
+            if (!syncing) {
                 val nextTint = when (checkedId) {
-                    R.id.tintMintSoda -> MiniPlayerWaterTintMode.MINT_SODA
-                    R.id.tintPeachFizz -> MiniPlayerWaterTintMode.PEACH_FIZZ
-                    R.id.tintFollowCover -> MiniPlayerWaterTintMode.FOLLOW_COVER
-                    R.id.tintCustom -> MiniPlayerWaterTintMode.CUSTOM
+                    "tintMintSoda" -> MiniPlayerWaterTintMode.MINT_SODA
+                    "tintPeachFizz" -> MiniPlayerWaterTintMode.PEACH_FIZZ
+                    "tintFollowCover" -> MiniPlayerWaterTintMode.FOLLOW_COVER
+                    "tintCustom" -> MiniPlayerWaterTintMode.CUSTOM
                     else -> MiniPlayerWaterTintMode.ICE_BLUE
                 }
                 draft = draft.copy(tintMode = nextTint)
@@ -436,13 +449,24 @@ internal object MiniPlayerWaterSettingsBottomSheet {
             updatePreview(animatePalette = true)
         }
 
-        binding.fpsGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!syncing && isChecked) {
+        binding.fpsGroup.setStyle(PmSegmentStyle.Large)
+        binding.fpsGroup.submitItems(listOf(
+            PmSegmentItem("fps30", binding.root.context.getString(R.string.mini_player_water_fps_30)),
+            PmSegmentItem("fps60", binding.root.context.getString(R.string.mini_player_water_fps_60)),
+            PmSegmentItem("fps90", binding.root.context.getString(R.string.mini_player_water_fps_90)),
+            PmSegmentItem("fps120", binding.root.context.getString(R.string.mini_player_water_fps_120)),
+            PmSegmentItem("fpsUnlimited", binding.root.context.getString(R.string.mini_player_water_fps_unlimited)),
+        ), null, animate = false)
+        binding.fpsGroup.onItemSelected = selection@{ item ->
+            if (syncing) return@selection
+            val checkedId = item.id
+            binding.fpsGroup.setSelectedId(checkedId)
+            if (!syncing) {
                 val fps = when (checkedId) {
-                    R.id.fps60 -> 60
-                    R.id.fps90 -> 90
-                    R.id.fps120 -> 120
-                    R.id.fpsUnlimited -> 0
+                    "fps60" -> 60
+                    "fps90" -> 90
+                    "fps120" -> 120
+                    "fpsUnlimited" -> 0
                     else -> 30
                 }
                 draft = draft.copy(targetFps = fps)
@@ -450,12 +474,22 @@ internal object MiniPlayerWaterSettingsBottomSheet {
             }
         }
 
-        binding.autoRippleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!syncing && isChecked) {
+        binding.autoRippleGroup.setStyle(PmSegmentStyle.Large)
+        binding.autoRippleGroup.submitItems(listOf(
+            PmSegmentItem("autoRippleFast", binding.root.context.getString(R.string.mini_player_water_auto_ripple_fast)),
+            PmSegmentItem("autoRippleRecommended", binding.root.context.getString(R.string.mini_player_water_auto_ripple_recommended)),
+            PmSegmentItem("autoRippleSlow", binding.root.context.getString(R.string.mini_player_water_auto_ripple_slow)),
+            PmSegmentItem("autoRippleOff", binding.root.context.getString(R.string.mini_player_water_auto_ripple_off)),
+        ), null, animate = false)
+        binding.autoRippleGroup.onItemSelected = selection@{ item ->
+            if (syncing) return@selection
+            val checkedId = item.id
+            binding.autoRippleGroup.setSelectedId(checkedId)
+            if (!syncing) {
                 val freq = when (checkedId) {
-                    R.id.autoRippleFast -> MiniPlayerAutoRippleFrequency.FAST
-                    R.id.autoRippleSlow -> MiniPlayerAutoRippleFrequency.SLOW
-                    R.id.autoRippleOff -> MiniPlayerAutoRippleFrequency.OFF
+                    "autoRippleFast" -> MiniPlayerAutoRippleFrequency.FAST
+                    "autoRippleSlow" -> MiniPlayerAutoRippleFrequency.SLOW
+                    "autoRippleOff" -> MiniPlayerAutoRippleFrequency.OFF
                     else -> MiniPlayerAutoRippleFrequency.RECOMMENDED
                 }
                 draft = draft.copy(autoRippleFrequency = freq)

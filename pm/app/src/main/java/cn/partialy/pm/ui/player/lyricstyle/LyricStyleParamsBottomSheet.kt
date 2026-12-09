@@ -1,5 +1,8 @@
 package cn.partialy.pm.ui.player.lyricstyle
 
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -31,8 +34,6 @@ import cn.partialy.pm.ui.widget.PmSwitch
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -306,25 +307,19 @@ internal object LyricStyleParamsBottomSheet {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(colorOnSurfaceVariant)
             })
-            val group = MaterialButtonToggleGroup(dialog.context).apply {
+            val group = PmSegmentedControl(dialog.context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(44f),
                 ).apply { topMargin = dp(8f) }
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-            val valuesById = options.associate { (value, title) ->
-                val button = (dialog.layoutInflater.inflate(R.layout.item_lyric_settings_segment, group, false) as MaterialButton).apply {
-                    id = View.generateViewId()
-                    setText(title)
+                setStyle(PmSegmentStyle.Large)
+                submitItems(options.mapIndexed { index, (_, title) ->
+                    PmSegmentItem(index.toString(), context.getString(title))
+                }, options.indexOfFirst { it.first == selected }.toString())
+                onItemSelected = { item ->
+                    setSelectedId(item.id)
+                    options.getOrNull(item.id.toInt())?.first?.let(onSelected)
                 }
-                group.addView(button)
-                if (value == selected) group.check(button.id)
-                button.id to value
-            }
-            group.addOnButtonCheckedListener { _, id, checked ->
-                if (checked) valuesById[id]?.let(onSelected)
             }
             container.addView(group)
         }
