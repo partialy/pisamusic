@@ -686,3 +686,7 @@
 
 ## 萤火计划奖励记录（2026-12-08）
 - CredentialContributionHistoryActivity 独立切换已发放奖励视图；MusicCredentialContributionRepository.rewards 调用 /api/music-credentials/rewards/history，offset/limit=20，校验账号世代，不将旧 /mine 的奖励草稿当作已发放记录。
+
+## 歌手模块约束（2026-12-09）
+- `network/artist` 仅经已有 KG/WY/QQ 普通全量转发读取公开数据；不使用托管凭据、不修改 music-service 白名单。歌手身份为 source + 真实 ID/MID，旧快照按详情/精确名称解析。公开请求复用 RequestCacheManager。
+- `favorite_artists` 隶属 pm_local_music.db V27，以 account_id/source/artist_id 隔离，纯本地、不进入同步 outbox。歌手/专辑分开建模，播放队列按会话和版本分页补全，页内搜索只筛选已加载数据、不触发回源。

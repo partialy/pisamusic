@@ -52,6 +52,7 @@ object SyncPayloads {
             }
         } else gson.toJsonTree(song.toCanonicalSong().copy(favoritedAt = favoritedAt)).asJsonObject.apply {
             remove("localSyncId")
+            remove("artists")
         }
         sortOrder?.let { value.addProperty("sortOrder", it) }
         return gson.toJson(value)

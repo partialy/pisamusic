@@ -1,0 +1,51 @@
+{
+  "audio_name": "发如雪",
+  "author_name": "周杰伦",
+  "author_id": 3520,
+  "album_audio_id": 32029513,
+  "album_info": {
+    "album_name": "十一月的萧邦",
+    "cover": "http://imge.kugou.com/stdmusic/{size}/20250125/20250125121901851911.jpg",
+    "category": 1
+  },
+  "audio_info": {
+    "hash": "1F7E7659B9FFF4FB6F71562A61BBC25F",
+    "filesize": 4789176,
+    "timelength": 299284,
+    "bitrate": 128,
+    "hash_320": "CE2F056CA8CDC1027942C6067C532D87",
+    "filesize_320": 11972641,
+    "timelength_320": 299284,
+    "hash_flac": "ED63BDB17B06B6F31ACDD7A18A0C0503",
+    "filesize_flac": 36226753,
+    "timelength_flac": 299240,
+    "bitrate_flac": 968,
+    "hash_high": "E794A76A484C22429D1FAC16D1B3715C",
+    "filesize_high": 37017096,
+    "timelength_high": 299240,
+    "bitrate_high": 989,
+    "hash_super": "",
+    "filesize_super": 0,
+    "timelength_super": 0,
+    "bitrate_super": 0,
+    "extname": "mp3",
+    "extname_super": ""
+  },
+  "authors": [
+    {
+      "identity": 1135,
+      "sisp": 1,
+      "base": {
+        "author_id": 3520,
+        "author_name": "周杰伦",
+        "is_publish": 1,
+        "language": "华语",
+        "avatar": "http://singerimg.kugou.com/uploadpic/softhead/{size}/20260324/20260324203006202058.jpg",
+        "identity": 1135,
+        "type": 1,
+        "country": "中国",
+        "birthday": "1979-01-18"
+      }
+    }
+  ]
+}

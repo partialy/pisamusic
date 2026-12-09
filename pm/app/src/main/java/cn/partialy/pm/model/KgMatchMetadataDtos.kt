@@ -75,6 +75,12 @@ data class KgArtistDetailData(
     @SerializedName("author_id") val authorId: String? = null,
     @SerializedName("author_name") val authorName: String? = null,
     @SerializedName("long_intro") val longIntro: List<KgArtistLongIntroSection>? = null,
+    @SerializedName("sizable_avatar") val avatar: String? = null,
+    @SerializedName("fansnums") val fans: Long? = null,
+    @SerializedName("song_count") val songCount: Long? = null,
+    @SerializedName("album_count") val albumCount: Long? = null,
+    val birthday: String? = null,
+    val intro: String? = null,
 )
 
 data class KgArtistLongIntroSection(

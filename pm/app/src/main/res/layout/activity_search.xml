@@ -471,6 +471,7 @@
                         android:id="@+id/tabSearchPlaylistContainer"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="20dp"
                         android:background="@android:color/transparent"
                         android:clickable="true"
                         android:focusable="true"
@@ -493,6 +494,15 @@
                             android:layout_marginTop="4dp"
                             android:background="@drawable/bg_search_tab_indicator"
                             android:visibility="invisible" />
+                    </LinearLayout>
+                    <LinearLayout android:id="@+id/tabSearchArtistContainer"
+                        android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:gravity="center_horizontal" android:orientation="vertical"
+                        android:clickable="true" android:focusable="true">
+                        <TextView android:id="@+id/tabSearchArtist" android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" android:text="歌手"
+                            android:textSize="16.5sp" android:textStyle="bold" android:textColor="@color/search_text_tertiary"/>
+                        <View android:layout_width="20dp" android:layout_height="3dp" android:layout_marginTop="4dp" android:visibility="invisible"/>
                     </LinearLayout>
                 </LinearLayout>
             </HorizontalScrollView>

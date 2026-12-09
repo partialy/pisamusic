@@ -16,6 +16,13 @@ import retrofit2.http.Query
  * 获取播放/下载 URL 见 Server 统一取链代理。
  */
 interface WyApiService {
+    @GET
+    suspend fun artistRead(
+        @retrofit2.http.Tag runtime: cn.partialy.pm.network.config.ConfigManager.RuntimeBootstrapState,
+        @retrofit2.http.Url relativePath: String,
+        @retrofit2.http.QueryMap params: Map<String, String>,
+    ): JsonObject
+
     @GET("comment/new?type=0")
     suspend fun songComments(
         @Query("id") id: String, @Query("sortType") sort: Int, @Query("pageNo") page: Int,

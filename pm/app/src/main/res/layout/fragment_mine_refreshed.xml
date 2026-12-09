@@ -356,6 +356,24 @@
                             </LinearLayout>
                         </FrameLayout>
 
+                        <FrameLayout android:id="@+id/cardFavoriteArtists"
+                            android:layout_width="0dp" android:layout_height="match_parent"
+                            android:layout_marginHorizontal="4dp" android:layout_weight="1"
+                            android:background="@drawable/bg_mine_card_amber"
+                            android:clickable="true" android:focusable="true">
+                            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+                                android:orientation="vertical" android:gravity="center">
+                                <ImageView android:layout_width="19dp" android:layout_height="19dp"
+                                    android:src="@drawable/ic_love_24" android:contentDescription="@null"/>
+                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp" android:text="@string/my_favorite_artists"
+                                    android:textColor="@color/mine_refreshed_text_primary"
+                                    android:textSize="12sp" android:textStyle="bold"/>
+                                <TextView android:id="@+id/favoriteArtistsCount"
+                                    android:layout_width="wrap_content" android:layout_height="wrap_content"
+                                    android:textColor="@color/mine_refreshed_text_secondary" android:textSize="10.5sp"/>
+                            </LinearLayout>
+                        </FrameLayout>
                         <!-- 我的音乐 -->
                         <FrameLayout
                             android:id="@+id/cardLocalMusic"

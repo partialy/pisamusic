@@ -24,6 +24,8 @@ data class SongInfo(
     /** 试运行音源重新取链所需的上游标识，不包含临时地址。 */
     val musicServiceExtra: Map<String, String>? = null,
     val kgMixSongId: String? = null,
+    /** 同源歌手引用；旧快照缺失时按详情/名称解析。 */
+    val artists: List<ArtistRef>? = null,
 ) {
     val availableForPlayback: Boolean get() = playable && !(type == SongType.LOCAL &&
         cn.partialy.pm.sync.LocalSyncTrackStore.isSyncId(id))
