@@ -14,44 +14,14 @@
         android:paddingTop="0dp"
         android:paddingBottom="8dp">
 
-        <LinearLayout
+        <cn.partialy.pm.ui.widget.PmSegmentedControl
             android:id="@+id/queueTabs"
             android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
+            android:layout_height="32dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/searchPlaylistButton"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-            <TextView
-                android:id="@+id/playingQueueTitle"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:clickable="true"
-                android:focusable="true"
-                android:text="@string/playing_queue_title"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/queueHistoryTitle"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:maxLines="1"
-                android:clickable="true"
-                android:focusable="true"
-                android:text="@string/queue_history_tab"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
-        </LinearLayout>
+            app:layout_constraintTop_toTopOf="parent" />
 
         <ImageButton
             android:id="@+id/searchPlaylistButton"

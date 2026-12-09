@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -78,7 +80,7 @@ class LocalMediaMatchActivity : BaseActivity() {
     private var busy = false
     private var totalFiltered = 0
     private var actionSignature: String? = null
-    private val filterViews = linkedMapOf<Filter, TextView>()
+    private lateinit var filterSegments: cn.partialy.pm.ui.widget.PmSegmentedControl
 
     private enum class Filter(val label: String, val states: Set<LocalMediaItemState>) {
         ALL("全部", emptySet()),
@@ -158,65 +160,28 @@ class LocalMediaMatchActivity : BaseActivity() {
 
     private fun buildFilterPills() {
         b.filterPills.removeAllViews()
-        filterViews.clear()
-        val dp = resources.displayMetrics.density
-        val heightPx = (30f * dp + 0.5f).toInt()
-        val padHPx = (12f * dp + 0.5f).toInt()
-        val gapPx = (8f * dp + 0.5f).toInt()
-
-        Filter.entries.forEachIndexed { index, entry ->
-            val pill = TextView(this).apply {
-                text = entry.label
-                gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setPadding(padHPx, 0, padHPx, 0)
-                isClickable = true
-                isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    heightPx,
-                ).apply {
-                    if (index > 0) marginStart = gapPx
-                }
-            }
-            AnchoredPressHelper.attach(pill, pressedScale = 0.94f, pressedAlpha = 0.80f)
-            pill.setOnClickListener {
-                if (filter == entry) return@setOnClickListener
-                filter = entry
+        filterSegments = cn.partialy.pm.ui.widget.PmSegmentedControl(this).apply {
+            setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f))
+            submitItems(Filter.entries.map { PmSegmentItem(it.name, it.label) }, filter.name)
+            onItemSelected = { item ->
+                filter = Filter.valueOf(item.id)
+                setSelectedId(item.id)
                 count = 60
                 b.taskList.scrollToPosition(0)
                 refresh()
             }
-            b.filterPills.addView(pill)
-            filterViews[entry] = pill
         }
+        b.filterPills.addView(filterSegments, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, (32f * resources.displayMetrics.density + 0.5f).toInt(),
+        ))
     }
 
     private fun updateFilterPills(progress: LocalMediaJobProgress) {
-        val brandColor = ContextCompat.getColor(this, R.color.search_brand)
-        val brandSoft = ContextCompat.getColor(this, R.color.search_brand_soft)
-        val normalBg = ContextCompat.getColor(this, R.color.pm_sheet_secondary_button_bg)
-        val normalText = ContextCompat.getColor(this, R.color.search_text_secondary)
-
-        fun countOf(f: Filter): Int = when (f) {
-            Filter.ALL -> progress.job.total
-            else -> progress.counts.filterKeys { it in f.states }.values.sum()
-        }
-
-        Filter.entries.forEach { entry ->
-            val pill = filterViews[entry] ?: return@forEach
-            val n = countOf(entry)
-            val selected = entry == filter
-            pill.text = if (n > 0) "${entry.label} $n" else entry.label
-            pill.setTextColor(if (selected) brandColor else normalText)
-            pill.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            pill.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 999f
-                setColor(if (selected) brandSoft else normalBg)
-            }
-        }
+        filterSegments.submitItems(Filter.entries.map { entry ->
+            val n = if (entry == Filter.ALL) progress.job.total else
+                progress.counts.filterKeys { it in entry.states }.values.sum()
+            PmSegmentItem(entry.name, if (n > 0) "${entry.label} $n" else entry.label)
+        }, filter.name)
     }
 
     private data class Snapshot(val progress: LocalMediaJobProgress?, val rows: List<LocalMediaTaskRow>, val total: Int)

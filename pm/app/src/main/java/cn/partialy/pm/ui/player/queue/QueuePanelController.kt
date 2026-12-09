@@ -1,10 +1,10 @@
 package cn.partialy.pm.ui.player.queue
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.app.Dialog
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -30,11 +30,9 @@ import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.controller.PlayerQueueAdapter
-import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -78,22 +76,13 @@ internal class QueuePanelController(
     private val queueAdapter = ConcatAdapter(nextHeader, nextAdapter, mainHeader, mainAdapter)
     private val historyAdapter = QueueHistoryAdapter(::showDetail, { restore(it) }, ::deleteHistory)
     private val searchMotion = PmSearchExpandController(binding.searchBarLayout)
-    private val tabs = PmAnimatedTextTabs(
-        strip = binding.queueTabs,
-        items = listOf(binding.playingQueueTitle, binding.queueHistoryTitle),
-        labels = listOf(binding.playingQueueTitle, binding.queueHistoryTitle),
-        selectedColor = MaterialColors.getColor(binding.root, com.google.android.material.R.attr.colorOnSurface, Color.BLACK),
-        normalColor = ContextCompat.getColor(activity, R.color.text_secondary),
-        normalScale = .9f,
-        indicatorWidth = dp(24),
-        indicatorHeight = dp(3),
-        indicatorBottom = dp(3),
-        indicator = GradientDrawable().apply {
-            setColor(ContextCompat.getColor(activity, R.color.search_brand))
-            cornerRadius = dp(3).toFloat()
-        },
-        updateWeight = true,
-    )
+    private var queueTitle = activity.getString(R.string.playing_queue_title)
+    private fun renderSegments() {
+        binding.queueTabs.submitItems(listOf(
+            PmSegmentItem("0", queueTitle),
+            PmSegmentItem("1", activity.getString(R.string.queue_history_tab)),
+        ), tab.toString())
+    }
     private val drag = QueueDragController(binding.playlistRecyclerView, music, mainAdapter, nextAdapter,
         canSort = { opened && sorting && tab == 0 && !roomActive && keyword.isEmpty() },
         onDragging = onDragging,
@@ -115,9 +104,9 @@ internal class QueuePanelController(
         nextAdapter.onEnterSort = ::enterSortingFromLongPress
         binding.playlistRecyclerView.layoutManager = LinearLayoutManager(activity)
         binding.playlistRecyclerView.adapter = queueAdapter
-        tabs.setProgress(0f)
-        binding.playingQueueTitle.setOnClickListener { switchTab(0) }
-        binding.queueHistoryTitle.setOnClickListener { switchTab(1) }
+        binding.queueTabs.setStyle(PmSegmentStyle.Standard)
+        binding.queueTabs.onItemSelected = { switchTab(it.id.toInt()) }
+        renderSegments()
         binding.queueLocateCurrent.setOnClickListener { locateCurrent() }
         binding.sortPlaylistButton.setOnClickListener { setSorting(!sorting); renderQueue() }
         binding.searchPlaylistButton.setOnClickListener { setSearchOpen(!searchOpen, true) }
@@ -181,7 +170,7 @@ internal class QueuePanelController(
         mainAdapter.onEnterSort = null
         nextAdapter.onEnterSort = null
         searchMotion.dispose()
-        tabs.dispose()
+        binding.queueTabs.onItemSelected = null
         binding.playlistRecyclerView.adapter = null
     }
 
@@ -197,7 +186,7 @@ internal class QueuePanelController(
         if (tab == value || disposed) return
         setSorting(false)
         tab = value
-        tabs.animateTo(tab)
+        renderSegments()
         binding.playlistRecyclerView.adapter = if (tab == 0) queueAdapter else historyAdapter
         setSearchOpen(false, false)
         if (tab == 1) loadHistory() else {
@@ -283,7 +272,8 @@ internal class QueuePanelController(
         mainHeader.update(if (showNext) activity.getString(R.string.queue_main_title, main.size) else null)
         mainAdapter.updateSongs(main)
         mainAdapter.setCurrentPlayingSong(music.currentSong.value)
-        binding.playingQueueTitle.text = activity.getString(if (state.enabled) R.string.listen_together_queue_title else R.string.player_queue_title, songs.size)
+        queueTitle = activity.getString(if (state.enabled) R.string.listen_together_queue_title else R.string.player_queue_title, songs.size)
+        renderSegments()
         binding.queueToolbar.isVisible = !state.enabled
         binding.queueModeLabel.setText(when (music.getPlayMode()) {
             SettingsPrefs.PlayMode.Order -> R.string.queue_mode_order
