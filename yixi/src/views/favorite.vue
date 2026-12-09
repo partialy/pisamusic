@@ -15,13 +15,19 @@
           @click="switchFavoriteTab('playlists')">
           歌单 <span>{{ playlists.length }}</span>
         </button>
+        <button
+          class="tab-btn"
+          :class="{ active: activeTab === 'artists' }"
+          @click="switchFavoriteTab('artists')">
+          收藏歌手 <span>{{ favoriteArtists.length }}</span>
+        </button>
       </div>
     </div>
 
     <div class="toolbar batch-operation-toolbar">
       <div class="toolbar-left">
         <BatchSegmentedActions
-          v-show="!isBatchMode"
+          v-show="!isBatchMode && activeTab !== 'artists'"
           data-batch-trigger
           always-show-label
           aria-label="收藏操作"
@@ -64,7 +70,55 @@
         <ListEndState v-if="filteredPlaylists.length" />
       </div>
 
-      <n-empty v-else class="empty-state" description="暂无收藏内容" />
+      <div
+        v-else-if="activeTab === 'artists' && filteredArtists.length"
+        class="favorite-artists-scroll"
+        @scroll.passive="handleScrollableContentScroll">
+        <div class="favorite-artists-list">
+          <div
+            v-for="artist in filteredArtists"
+            :key="`${artist.source}:${artist.artistId}`"
+            class="favorite-artist-row"
+            @click="handleOpenFavoriteArtist(artist)"
+          >
+            <img
+              class="favorite-artist-avatar"
+              :src="resolveArtistImageUrl(artist.avatarUrl, 240) || defaultArtistImg"
+              :alt="artist.name"
+              loading="lazy"
+              @error="handleArtistAvatarError"
+            />
+            <div class="favorite-artist-info">
+              <div class="favorite-artist-name-line">
+                <span class="favorite-artist-name">{{ artist.name }}</span>
+                <span
+                  class="favorite-artist-badge"
+                  :style="{
+                    color: getSourceTagColor(artist.source),
+                    borderColor: getSourceTagColor(artist.source),
+                  }"
+                >
+                  {{ getSourceTagLabel(artist.source) }}
+                </span>
+              </div>
+            </div>
+            <n-button
+              size="small"
+              round
+              secondary
+              @click.stop="handleUnfavoriteArtist(artist)"
+            >
+              <template #icon>
+                <n-icon :component="Heart" :size="14" style="color: #ff5d6c; fill: #ff5d6c" />
+              </template>
+              取消收藏
+            </n-button>
+          </div>
+        </div>
+        <ListEndState compact />
+      </div>
+
+      <n-empty v-else class="empty-state" :description="activeTab === 'artists' ? '暂无收藏歌手' : '暂无收藏内容'" />
     </div>
     <AppConfirmDialog ref="confirmDialogRef" />
     <n-dropdown :show="playlistBatchMenu.show" :x="playlistBatchMenu.x" :y="playlistBatchMenu.y" trigger="manual" :options="[{ key: 'remove', label: '取消收藏所选歌单' }]" @clickoutside="playlistBatchMenu.show = false" @select="playlistBatchMenu.show = false; handleBatchDelete()" />
@@ -73,12 +127,14 @@
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 
 defineOptions({ name: "FavoriteView" });
-import { NDropdown, NEmpty } from "naive-ui";
-import { SquarePen, Play, Trash2, ListChecks, ArrowLeftRight, LogOut, Square } from "lucide-vue-next";
+import { NButton, NDropdown, NEmpty, NIcon } from "naive-ui";
+import { SquarePen, Play, Trash2, ListChecks, ArrowLeftRight, LogOut, Square, Heart } from "lucide-vue-next";
 import { storeToRefs } from "pinia";
+import defaultArtistImg from "@/assets/images/artist.jpg";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import ListEndState from "@/components/common/ListEndState.vue";
 import PlaylistCollect from "@/components/list/PlaylistCollect.vue";
@@ -86,10 +142,13 @@ import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import SongList from "@/components/list/SongList.vue";
 import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
-import { useCollectStore } from "@/store";
+import { useCollectStore, useFavoriteArtistsStore } from "@/store";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { useCollapsiblePageHeader } from "@/composables/useCollapsiblePageHeader";
 import { useKeepAliveScroll } from "@/composables/useKeepAliveScroll";
+import { navigateToArtist, resolveArtistImageUrl } from "@/composables/useArtistNavigation";
+import { getSourceTagColor, getSourceTagLabel } from "@/musicQuality/musicSourceRuntime";
+import type { FavoriteArtistItem } from "@/types/artist";
 
 const favoriteScrollRef = ref<HTMLElement | null>(null);
 useKeepAliveScroll(favoriteScrollRef);
@@ -98,11 +157,14 @@ import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChan
 import { runBatchAction } from "@/batch/BatchActionCoordinator";
 import { useBatchSelection } from "@/composables/useBatchSelection";
 
+const router = useRouter();
 const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
+const favoriteArtistsStore = useFavoriteArtistsStore();
 const { songs, playlists } = storeToRefs(collector);
+const { artists: favoriteArtists } = storeToRefs(favoriteArtistsStore);
 
-const activeTab = ref<"songs" | "playlists">("songs");
+const activeTab = ref<"songs" | "playlists" | "artists">("songs");
 const searchKey = ref("");
 const isBatchMode = ref(false);
 const batchToolbarTarget = ref<HTMLElement | null>(null);
@@ -147,8 +209,20 @@ const filteredPlaylists = computed(() => {
   );
 });
 
+const filteredArtists = computed(() => {
+  const keyword = normalizedSearch.value;
+  if (!keyword) return favoriteArtists.value;
+  return favoriteArtists.value.filter((artist) =>
+    [artist.name, artist.source]
+      .filter(Boolean)
+      .some((text) => String(text).toLowerCase().includes(keyword))
+  );
+});
+
 const currentItemsCount = computed(() => {
-  return activeTab.value === "songs" ? filteredSongs.value.length : filteredPlaylists.value.length;
+  if (activeTab.value === "songs") return filteredSongs.value.length;
+  if (activeTab.value === "playlists") return filteredPlaylists.value.length;
+  return filteredArtists.value.length;
 });
 const playlistSelection = useBatchSelection(playlists, filteredPlaylists, selectedKeys);
 watch(playlists, items => {
@@ -261,15 +335,44 @@ function playAll() {
   playbackCommands.playAll(filteredSongs.value);
 }
 
-function switchFavoriteTab(tab: "songs" | "playlists") {
+function switchFavoriteTab(tab: "songs" | "playlists" | "artists") {
   if (isBatchDeleting.value) return;
   if (activeTab.value !== tab) {
     batchMorph.reset();
     exitBatchMode();
   }
   activeTab.value = tab;
+  if (tab === "artists" && !favoriteArtistsStore.loaded) {
+    void favoriteArtistsStore.initStore();
+  }
   expandHeader();
 }
+
+function handleOpenFavoriteArtist(artist: FavoriteArtistItem) {
+  void navigateToArtist(router, {
+    source: artist.source,
+    id: artist.artistId,
+    name: artist.name,
+    avatarUrl: artist.avatarUrl || undefined,
+  });
+}
+
+async function handleUnfavoriteArtist(artist: FavoriteArtistItem) {
+  await favoriteArtistsStore.removeFavorite(artist.source, artist.artistId);
+}
+
+function handleArtistAvatarError(event: Event) {
+  const target = event.target as HTMLImageElement | null;
+  if (target && target.src !== defaultArtistImg) {
+    target.src = defaultArtistImg;
+  }
+}
+
+onMounted(() => {
+  if (!favoriteArtistsStore.loaded) {
+    void favoriteArtistsStore.initStore();
+  }
+});
 
 watch(searchKey, () => {
   expandHeader();
@@ -408,9 +511,81 @@ watch(searchKey, () => {
   min-height: 0;
 }
 
-.favorite-playlist-scroll {
+.favorite-playlist-scroll,
+.favorite-artists-scroll {
   height: 100%;
   overflow-y: auto;
+}
+
+.favorite-artists-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+.favorite-artist-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+
+  &:hover {
+    background: var(--surface-card-hover);
+    border-color: var(--border-default);
+  }
+}
+
+.favorite-artist-avatar {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-skeleton);
+}
+
+.favorite-artist-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.favorite-artist-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.favorite-artist-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.favorite-artist-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
 }
 
 .empty-state {
