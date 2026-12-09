@@ -243,7 +243,6 @@ const appVersion = ref("");
 const searchText = ref("");
 const keywords = ref("");
 const searchInput = ref<HTMLInputElement>();
-const source = ref("kg");
 
 const tips = ref<string[]>([]);
 let suggestRequestId = 0;
@@ -264,7 +263,7 @@ const handleSearch = () => {
   searchInput.value?.blur();
   router.push({
     path: "/search",
-    query: { key: searchText.value, tab: source.value },
+    query: { key: searchText.value },
   });
 };
 

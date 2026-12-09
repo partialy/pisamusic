@@ -15,6 +15,7 @@ export type CloseAppAction = "ask" | "tray" | "quit";
 export type BasicSetting = {
   closeAppAction: CloseAppAction;
   autoSkipNoSource: boolean;
+  defaultSearchOrigin: string;
 };
 
 export type LocalSetting = {
@@ -35,6 +36,7 @@ const LEGACY_CLOSE_TYPE_KEY = "closeType";
 const DEFAULT_BASIC_SETTING: BasicSetting = {
   closeAppAction: "ask",
   autoSkipNoSource: true,
+  defaultSearchOrigin: "kg",
 };
 
 const LOCAL_SETTING_KEY = "local-setting";
@@ -93,6 +95,7 @@ export const useSettingStore = defineStore("setting", {
       this.basic = {
         closeAppAction: normalizeCloseAppAction(legacy),
         autoSkipNoSource: true,
+        defaultSearchOrigin: "kg",
       };
       this.basicLoaded = true;
       await this.persistBasicSetting();
@@ -106,6 +109,12 @@ export const useSettingStore = defineStore("setting", {
 
     async updateAutoSkipNoSource(enabled: boolean) {
       this.basic.autoSkipNoSource = enabled;
+      await this.persistBasicSetting();
+    },
+
+    async updateDefaultSearchOrigin(origin: string) {
+      this.basic.defaultSearchOrigin = normalizeSearchOrigin(origin);
+      this.basicLoaded = true;
       await this.persistBasicSetting();
     },
     async persistBasicSetting() {
@@ -294,7 +303,13 @@ function normalizeBasicSetting(input?: Partial<BasicSetting> | null): BasicSetti
   return {
     closeAppAction: normalizeCloseAppAction(input?.closeAppAction),
     autoSkipNoSource: input?.autoSkipNoSource !== false,
+    defaultSearchOrigin: normalizeSearchOrigin(input?.defaultSearchOrigin),
   };
+}
+
+function normalizeSearchOrigin(value: unknown): string {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return /^[a-z0-9:_-]{1,32}$/i.test(trimmed) ? trimmed : "kg";
 }
 
 function normalizeCloseAppAction(value: unknown): CloseAppAction {

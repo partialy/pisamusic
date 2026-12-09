@@ -449,17 +449,96 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:fetch-lyrics", cloneIpcPayload(payload)),
 };
 
+const artistApiIpc = {
+  searchArtists: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    keyword: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:search", cloneIpcPayload(payload)),
+  getArtistDetail: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:detail", cloneIpcPayload(payload)),
+  getArtistSongs: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    role?: import("../src/types/artist").ArtistRole;
+    sort?: import("../src/types/artist").ArtistSongSort;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:songs", cloneIpcPayload(payload)),
+  getArtistAvailableRoles: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+  }) => ipcRenderer.invoke("artist:roles", cloneIpcPayload(payload)),
+  getArtistAlbums: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:albums", cloneIpcPayload(payload)),
+  getArtistBiography: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:biography", cloneIpcPayload(payload)),
+  getAlbumDetail: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    albumId: string;
+    fallback?: import("../src/types/artist").ArtistAlbum | null;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:album-detail", cloneIpcPayload(payload)),
+  getAlbumTracks: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    albumId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:album-tracks", cloneIpcPayload(payload)),
+  resolveSongArtists: (song: {
+    source: string;
+    id: string;
+    singer: string;
+    kgMixSongId?: string;
+    artists?: import("../src/types/artist").ArtistRef[];
+  }) => ipcRenderer.invoke("artist:resolve-song", cloneIpcPayload(song)),
+  switchArtistSource: (payload: {
+    targetSource: import("../src/types/artist").ArtistSource;
+    artistName: string;
+  }) => ipcRenderer.invoke("artist:switch-source", cloneIpcPayload(payload)),
+  listFavoriteArtists: () => invokeLibrary("artist:favorites:list"),
+  containsFavoriteArtist: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+  }) => invokeLibrary("artist:favorites:contains", payload),
+  addFavoriteArtist: (payload: import("../src/types/artist").ArtistRef) =>
+    invokeLibrary("artist:favorites:add", payload),
+  removeFavoriteArtist: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+  }) => invokeLibrary("artist:favorites:remove", payload),
+  toggleFavoriteArtist: (payload: import("../src/types/artist").ArtistRef) =>
+    invokeLibrary("artist:favorites:toggle", payload),
+  onFavoriteArtistsChanged: (callback: () => void) => on("artist:favorites-changed", callback),
+};
+
 const cookieApiIpc = {
   qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
+  contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
   contributionStart: (input: import("../src/types/credentialContribution").ContributionStart) => ipcRenderer.invoke("contribution:start", cloneIpcPayload(input)),
   contributionStatus: (id: string) => ipcRenderer.invoke("contribution:status", id),
   contributionSendSms: (id: string, phone: string) => ipcRenderer.invoke("contribution:sms-send", id, phone),
   contributionVerifySms: (id: string, code: string) => ipcRenderer.invoke("contribution:sms-verify", id, code),
   contributionCancel: (id: string) => ipcRenderer.invoke("contribution:cancel", id),
-  contributionRewards: (offset: number) => ipcRenderer.invoke("contribution:rewards", offset),
+  contributionRewards: (offset: number, source?: string) => ipcRenderer.invoke("contribution:rewards", offset, source),
   listMyCookieContributions: (offset:number) => ipcRenderer.invoke("cookie:contributions", offset),
   withdrawCookieContribution: (id:string,userId:string) => ipcRenderer.invoke("cookie:withdraw-contribution", id,userId),
   getUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:get-cookie", source),
@@ -657,6 +736,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...syncIpc,
   ...shareIpc,
   ...musicApiIpc,
+  ...artistApiIpc,
   ...cookieApiIpc,
   ...downloadApiIpc,
   ...mediaCacheIpc,

@@ -13,8 +13,18 @@
       referrerpolicy="no-referrer"
       @error="imageFailed = true"
     />
-    <span v-else-if="iconType === 'svg' && sanitizedSvg" class="icon-svg" v-html="sanitizedSvg" />
-    <n-icon v-else-if="presetComponent" :component="presetComponent" :size="size" />
+    <span
+      v-else-if="iconType === 'svg' && sanitizedSvg"
+      class="icon-svg"
+      :style="appliedIconColor ? { color: appliedIconColor } : undefined"
+      v-html="sanitizedSvg"
+    />
+    <n-icon
+      v-else-if="presetComponent"
+      :component="presetComponent"
+      :size="size"
+      :style="appliedIconColor ? { color: appliedIconColor } : undefined"
+    />
     <span v-else-if="fallbackText" class="icon-fallback">{{ fallbackText.slice(0, 1) }}</span>
   </span>
 </template>
@@ -41,6 +51,7 @@ import {
   Share2,
 } from "lucide-vue-next";
 import type { SidebarIconType } from "@/types/sidebarMenu";
+import { resolveSidebarIconColor } from "@/utils/sidebarIconColor";
 
 defineOptions({ name: "SidebarDynamicIcon" });
 
@@ -67,10 +78,12 @@ const props = withDefaults(
   defineProps<{
     iconType: SidebarIconType;
     iconValue: string;
+    iconColor?: string;
     size?: number;
     fallbackText?: string;
   }>(),
   {
+    iconColor: "",
     size: 18,
     fallbackText: "",
   },
@@ -121,6 +134,10 @@ const presetComponent = computed(() => {
   if (props.iconType !== "preset") return null;
   return PRESET_ICONS[props.iconValue.trim()] ?? null;
 });
+
+const appliedIconColor = computed(() =>
+  resolveSidebarIconColor(props.iconType, props.iconColor, sanitizedSvg.value),
+);
 
 const showSlot = computed(() => {
   if (props.iconType === "image" && safeImageUrl.value) return true;

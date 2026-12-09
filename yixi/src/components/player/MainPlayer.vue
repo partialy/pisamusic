@@ -76,7 +76,12 @@
                         </template>
                     </div>
                 </div>
-                <div class="info-artist" :title="currentSong?.singer || '未知歌手'">
+                <div
+                    class="info-artist"
+                    :class="{ 'is-clickable': canViewCurrentArtist }"
+                    :title="currentArtistTooltip"
+                    @click="handleOpenCurrentArtist"
+                >
                     <span>{{ currentSong?.singer || '未知歌手' }}</span>
                 </div>
                 <div
@@ -202,11 +207,13 @@
 <script setup lang="ts">
 import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
+import { useRouter } from 'vue-router';
 import { NIcon, NButton } from 'naive-ui';
 import { Disc3, Settings } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
 import { useAudioStore, useCommonStore, useLyricStore } from '@/store';
 import { useRuntimeConfigStore } from '@/store/runtimeConfig';
+import { canOpenArtistForSong, openSongArtist } from '@/composables/useArtistNavigation';
 import AppModal from '@/components/common/AppModal.vue';
 import { ControlPanel, SpectrumVisualizer } from '.';
 
@@ -228,6 +235,18 @@ const { currentSong, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
 const runtimeConfig = useRuntimeConfigStore()
+const router = useRouter()
+
+const canViewCurrentArtist = computed(() => canOpenArtistForSong(currentSong.value))
+const currentArtistTooltip = computed(() => {
+    const singer = currentSong.value?.singer || '未知歌手';
+    return canViewCurrentArtist.value ? '查看歌手：' + singer : singer;
+})
+
+function handleOpenCurrentArtist() {
+    if (!currentSong.value || !canViewCurrentArtist.value) return;
+    void openSongArtist(currentSong.value, router);
+}
 
 const isCurrentSongSwitched = computed(() => {
     const song = currentSong.value;
@@ -995,6 +1014,16 @@ onBeforeUnmount(() => {
                 padding: 0 8px;
                 box-sizing: border-box;
                 text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+
+                &.is-clickable {
+                    cursor: pointer;
+                    transition: color 0.18s ease;
+
+                    &:hover {
+                        color: rgba(255, 255, 255, 0.98);
+                        text-decoration: underline;
+                    }
+                }
             }
 
             .info-album-pill {

@@ -5,6 +5,23 @@ import type {
   QQRecommendDailySong,
 } from "@/utils/webapi";
 import type { Song } from "@/types/song";
+import { artistKey, createArtistRef, type ArtistRef } from "@/types/artist";
+
+function extractQqArtists(rows: unknown): ArtistRef[] | undefined {
+  if (!Array.isArray(rows)) return undefined;
+  const seen = new Set<string>();
+  const result: ArtistRef[] = [];
+  for (const raw of rows) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const ref = createArtistRef("qq", row.mid, row.name);
+    if (ref && !seen.has(artistKey(ref.source, ref.id))) {
+      seen.add(artistKey(ref.source, ref.id));
+      result.push(ref);
+    }
+  }
+  return result.length ? result : undefined;
+}
 
 const convertQQSearchSong = (item: QQSearchSong): Song => {
   return {
@@ -25,6 +42,7 @@ const convertQQSearchSong = (item: QQSearchSong): Song => {
     url: "",
     source: "qq",
     vip:item.pay.payplay == 1,
+    artists: extractQqArtists(item.singer),
   };
 };
 
@@ -40,6 +58,7 @@ const convertQQNewSong = (item: QQNewSong): Song => {
     url: "",
     source: "qq",
     vip:item.pay.pay_play == 1,
+    artists: extractQqArtists(item.singer),
   };
 };
 
@@ -62,6 +81,7 @@ const convertQQSongListSong = (item: QQSongListSong): Song => {
     url: "",
     source: "qq",
     vip:item.pay.payplay == 1,
+    artists: extractQqArtists(item.singer),
   };
 };
 
@@ -84,6 +104,7 @@ const convertQQRecommendDailySong = (item: QQRecommendDailySong): Song => {
     url: "",
     source: "qq",
     vip:item.pay.payplay == 1,
+    artists: extractQqArtists(item.singer),
   };
 };
 
@@ -106,6 +127,7 @@ const convertQQSearchSongToSong = (item: QQSearchSong): Song => {
     url: "",
     source: "qq",
     vip:item.pay.payplay == 1,
+    artists: extractQqArtists(item.singer),
   };
 };
 

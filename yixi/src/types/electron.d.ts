@@ -995,13 +995,14 @@ type ElectronIpcApi = {
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
   contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;
+  contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
   contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;
   contributionSendSms: (id: string, phone: string) => Promise<import("./credentialContribution").ContributionSession>;
   contributionVerifySms: (id: string, code: string) => Promise<import("./credentialContribution").ContributionSession>;
   contributionCancel: (id: string) => Promise<import("./credentialContribution").ContributionSession | { canceled: boolean }>;
-  contributionRewards: (offset: number) => Promise<import("./credentialContribution").RewardPage>;
-  listMyCookieContributions: (offset:number) => Promise<{userId:string;list:{id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number}[];submissions:{submissionId:string;source:string;decision:string;reason?:string}[];rewards:{credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string}[];hasMore:boolean;submissionsHasMore?:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number;contributorGrowth?:ContributorGrowth|null;todayContributionCount?:number;recheckHour?:number}}>;
+  contributionRewards: (offset: number, source?: import("./credentialContribution").ContributionSource | "") => Promise<import("./credentialContribution").RewardPage>;
+  listMyCookieContributions: (offset: number) => Promise<import("./credentialContribution").ContributionMinePage>;
   withdrawCookieContribution: (id:string,userId:string) => Promise<{withdrawn:boolean}>;
   getCookieAccountProfile: (payload: { source: CookieSource }) => Promise<CookieAccountProfile>;
   refreshCookieAccount: (payload: { source: CookieSource }) => Promise<CookieRefreshResult>;
@@ -1240,6 +1241,85 @@ type ElectronIpcApi = {
   onLowPowerStateChanged: (
     callback: (state: import("./lowPower").LowPowerState) => void,
   ) => () => void;
+
+  searchArtists: (payload: {
+    source: import("./artist").ArtistSource;
+    keyword: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./artist").ArtistSummary>>;
+  getArtistDetail: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistDetail>;
+  getArtistSongs: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    role?: import("./artist").ArtistRole;
+    sort?: import("./artist").ArtistSongSort;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./song").Song>>;
+  getArtistAvailableRoles: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<import("./artist").ArtistRole[]>;
+  getArtistAlbums: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./artist").ArtistAlbum>>;
+  getArtistBiography: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistBiography>;
+  getAlbumDetail: (payload: {
+    source: import("./artist").ArtistSource;
+    albumId: string;
+    fallback?: import("./artist").ArtistAlbum | null;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistAlbumDetail>;
+  getAlbumTracks: (payload: {
+    source: import("./artist").ArtistSource;
+    albumId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./song").Song>>;
+  resolveSongArtists: (song: {
+    source: string;
+    id: string;
+    singer: string;
+    kgMixSongId?: string;
+    artists?: import("./artist").ArtistRef[];
+  }) => Promise<import("./artist").ArtistRef[]>;
+  switchArtistSource: (payload: {
+    targetSource: import("./artist").ArtistSource;
+    artistName: string;
+  }) => Promise<import("./artist").ArtistSwitchResult>;
+  listFavoriteArtists: () => Promise<import("./artist").FavoriteArtistItem[]>;
+  containsFavoriteArtist: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<boolean>;
+  addFavoriteArtist: (
+    payload: import("./artist").ArtistRef,
+  ) => Promise<import("./artist").FavoriteArtistItem>;
+  removeFavoriteArtist: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<boolean>;
+  toggleFavoriteArtist: (payload: import("./artist").ArtistRef) => Promise<{
+    collected: boolean;
+    item: import("./artist").FavoriteArtistItem | null;
+  }>;
+  onFavoriteArtistsChanged: (callback: () => void) => () => void;
 };
 
 declare global {
