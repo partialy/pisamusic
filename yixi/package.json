@@ -33,7 +33,8 @@
     "test:music-library": "vitest run --config vitest.music-library.config.ts",
     "test:client-logs": "vitest run --config vitest.client-logs.config.ts",
     "test:source-fallback": "vitest run --config vitest.source-fallback.config.ts",
-    "test:download-metadata": "vitest run --config vitest.download-metadata.config.ts"
+    "test:download-metadata": "vitest run --config vitest.download-metadata.config.ts",
+    "test:webhost": "vitest run --config vitest.webhost.config.ts"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "^0.1.3",
