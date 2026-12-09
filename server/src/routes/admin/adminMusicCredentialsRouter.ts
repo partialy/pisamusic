@@ -1,3 +1,4 @@
+import { getFireflyActivitySettings, saveFireflyActivitySettings } from "../../services/musicCredentials/fireflyActivityService";
 import { getGrowthSettings, saveGrowthSettings, getGrowthOverview, getGrowthLogs, getGrowthAudit } from "../../services/musicCredentials/contributorGrowthAdminService";
 import { previewRewardBatch, grantHistoricalRewards } from "../../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../../db/appDb";
@@ -53,6 +54,8 @@ adminMusicCredentialsRouter.put("/growth-settings", route(req => saveGrowthSetti
 adminMusicCredentialsRouter.get("/growth-overview", route(() => getGrowthOverview()));
 adminMusicCredentialsRouter.get("/growth-logs", route(req => getGrowthLogs(req.query)));
 adminMusicCredentialsRouter.get("/growth-audit", route(req => getGrowthAudit(req.query)));
+adminMusicCredentialsRouter.get("/activity-settings", route(() => getFireflyActivitySettings()));
+adminMusicCredentialsRouter.put("/activity-settings", route(req => saveFireflyActivitySettings(req.body)));
 adminMusicCredentialsRouter.get("/pool-settings", route(() => getContributionPolicy()));
 adminMusicCredentialsRouter.put("/pool-settings", route(req => saveContributionPolicy(req.body)));
 adminMusicCredentialsRouter.get("/submissions", route(req => pageContributionAdmin("submissions", req.query)));

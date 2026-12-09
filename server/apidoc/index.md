@@ -520,3 +520,5 @@
 - [萤火计划：独立授权投稿](./musicCredentials/login.md)；[贡献榜、成长值与奖励](./musicCredentials/contribute.md)：昵称脱敏、公开头像及个人奖励流水。
 
 - [播放器在线主题包 V2](./playerThemes.md)：公开目录、下载、Admin 分类和不可变版本管理。
+
+- [萤火计划活动配置 V2](./musicCredentials/fireflyActivity.md)：动态榜单、服务端脱敏、规则变量及授权版本。

@@ -24,14 +24,14 @@ internal class FireflyMyContributionsPage(
     fun render(s: FireflyCenterState) {
         adapter.submit(buildList {
             if (s.user == null) {
-                add(FireflyRow("guest", Unit) { ui.state("登录后管理已参与音乐账号", actionText = "去登录", action = login) })
+                add(FireflyRow("guest", Unit) { ui.state("登录后查看", actionText = "去登录", action = login) })
                 return@buildList
             }
             add(FireflyRow("stats", Triple(s.summary, s.accounts, s.mineHasMore)) { stats(s) })
             add(FireflyRow("accounts", Unit) { ui.section("已参与账号") })
             s.accounts.forEach { a -> add(FireflyRow("account:" + a.id, a) { account(a) }) }
-            if (s.accounts.isEmpty() && !s.mineLoading) add(FireflyRow("accountsEmpty", Unit) { ui.hint("暂无已授权的音乐账号，点击底部参与萤火贡献") })
-            add(FireflyRow("submissions", Unit) { ui.section("审核与提交记录", barColor = 0xFF38BDF8.toInt()) })
+            if (s.accounts.isEmpty() && !s.mineLoading) add(FireflyRow("accountsEmpty", Unit) { ui.hint("暂无参与账号") })
+            add(FireflyRow("submissions", Unit) { ui.section("审核记录", barColor = 0xFF38BDF8.toInt()) })
             s.submissions.forEach { sub -> add(FireflyRow("submission:" + sub.submissionId, sub) { submission(sub) }) }
             if (s.submissions.isEmpty() && !s.mineLoading) add(FireflyRow("submissionEmpty", Unit) { ui.hint("暂无提交记录") })
             when {
@@ -49,7 +49,7 @@ internal class FireflyMyContributionsPage(
         val earned = s.summary?.totalDownloadsEarned?.let { number(it) + " 次" } ?: "—"
         row().apply {
             val values = listOf(
-                Triple(active, "有效投稿", R.drawable.bg_mine_card_amber),
+                Triple(active, "有效账号", R.drawable.bg_mine_card_amber),
                 Triple(today, "今日贡献", R.drawable.bg_mine_card_sky),
                 Triple(earned, "累计奖励", R.drawable.bg_mine_card_emerald),
             )
@@ -76,10 +76,10 @@ internal class FireflyMyContributionsPage(
         val withdrawn = a.withdrawnAt != null
         val status = when { withdrawn -> "已撤回"; a.enabled == 1 -> "生效中 · 今日 ${number(a.todayCount)} 次"; else -> "已停用" }
         val subtitle = when {
-            withdrawn -> "已停止使用并清除服务端凭据"
+            withdrawn -> ""
             a.nextCheckAt != null -> "下次复检：${date(a.nextCheckAt)}"
-            a.enabled != 1 -> "更新授权后重新校验"
-            else -> "等待下一次复检"
+            a.enabled != 1 -> ""
+            else -> ""
         }
         flatRow(a.source, status, subtitle, a.enabled == 1 && !withdrawn) {
             if (!withdrawn) {
@@ -89,7 +89,7 @@ internal class FireflyMyContributionsPage(
         }
     }
     private fun submission(s: MusicContributionSubmission): View = with(ui) {
-        flatRow(s.source, decision(s.decision), s.reason.orEmpty().ifBlank { "投稿审核记录" }, s.decision == "approved") {
+        flatRow(s.source, decision(s.decision), s.reason.orEmpty(), s.decision == "approved") {
             if (s.decision == "pending") addView(action("撤回", true) { withdraw(s.submissionId) })
         }
     }
@@ -99,7 +99,7 @@ internal class FireflyMyContributionsPage(
             addView(sourceTag(source))
             addView(column().apply {
                 addView(text(status, 11f, true, if (active) 0xFF059669.toInt() else secondary))
-                addView(text(subtitle, 12f, color = secondary))
+                if (subtitle.isNotBlank()) addView(text(subtitle, 12f, color = secondary))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
             actions()
         }

@@ -179,3 +179,5 @@
 - 「用户管理」`/users` 为用户列表与权益发放记录双 Tab；批量权益入口复用 AdminUserPicker（最多 500 人），单用户入口同弹窗。发放预览、任务确认、历史筛选、失败重试和详情组件集中 `src/components/benefitGrants/`；旧批量取消 VIP 独立保留，通知为禁用预留项。批次与永久次数流水通过 ID 双向跳转，进行中的历史/详情每 2 秒刷新，隐藏页面不请求。见 [权益发放接口](../apidoc/admin/userBenefitGrants.md)。
 
 - 「播放与下载配置 → 下载配额策略」复用 `TierPoliciesSection` 的数字输入和保存机制管理全局 `dailyHardLimit`（默认100），区别于常规日配额和单次批量上限。
+
+- 「号池配置」重命名「萤火计划」，原 `/music-credential-pool` 路由保持不变。`FireflyActivitySettingsPanel` 负责活动配置、隐私开关、规则变量快捷插入/复制与预览，独立于运行策略、成长值配置。

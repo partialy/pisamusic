@@ -700,3 +700,5 @@
 - 原生层位于 `network/nativeapi`，复用 OkHttp、JCA 与公共请求缓存；个人云盘文件通过 SAF 单首保存。
 
 - 普通下载单日硬上限遵循[跨端配额契约](../agents/CROSS_MODULE.md#歌曲下载统计与配额)，`SongDownloadQuotaDialog` 复用原弹窗；取链 409 独立原因命中后暂停当前及尚未开始的队列任务，已取得链接的传输不受影响。
+
+- 萤火计划 V2 贡献榜优先 `/api/music-credentials/v2/leaderboard`（仅 404 回退 V1），数量、显示开关、脱敏字段及差距由 Server 控制；不在客户端推算其他人隐藏次数或恢复匿名头像。规则和授权说明分离，提交授权前重读版本并要求重新确认变化的正文。

@@ -22,7 +22,8 @@ class MusicCredentialContributionRepository @Inject constructor(
         val session = AccountSessionStore.read(context)
         val generation = AccountSessionStore.libraryGeneration
         check(session.loggedIn) { "请先登录 Pisa Music" }
-        val response = systemApiService.getContributionLeaderboard("Bearer ${session.token}")
+        val modern = systemApiService.getContributionLeaderboardV2("Bearer ${session.token}")
+        val response = if (modern.code() == 404) systemApiService.getContributionLeaderboard("Bearer ${session.token}") else modern
         check(AccountSessionStore.libraryGeneration == generation && AccountSessionStore.read(context).user.id == session.user.id) { "当前账号已变更" }
         if (response.code() == 404) return@withContext null
         val body = response.body()

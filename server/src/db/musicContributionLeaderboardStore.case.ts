@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openSqliteClient } from "./core/sqliteClient";
-import { maskContributorNickname, readContributionLeaderboard } from "./musicContributionLeaderboardStore";
+import { defaultFireflySettings, consentVersion, validateFireflySettings, fireflyPublicConfig } from "./system/fireflyActivitySettingsStore";
+import { maskContributorNickname, readContributionLeaderboard, readFireflyLeaderboard } from "./musicContributionLeaderboardStore";
 
 test("contributor leaderboard returns ten masked rows, retains historical contributors and uses stable ties", async () => {
   const db = openSqliteClient(":memory:");
@@ -38,6 +39,26 @@ test("contributor leaderboard returns ten masked rows, retains historical contri
     assert.equal(result.list.filter(row => row.isSelf).length,1);
     assert.equal(result.list[9].rank,10);
     assert.equal((await readContributionLeaderboard(db,"u11")).list.some(row => row.isSelf),false);
+    await db.execute("CREATE TABLE music_contributor_growth_policies(day_key TEXT,ratio_bps INTEGER)");
+    const config = {...defaultFireflySettings, leaderboardLimit: 20, maskRewardCount:true, showRankGap:true};
+    await db.execute("INSERT INTO runtime_configs VALUES(?,?)",["musicCredentials.firefly",JSON.stringify(config)]);
+    const modern = await readFireflyLeaderboard(db,"u01",2);
+    assert.equal(modern.limit,20);
+    assert.equal(modern.list.length,11);
+    assert.equal(modern.list[0].avatarUrl,null);
+    assert.equal(modern.list[0].totalDownloadsEarned,null);
+    assert.equal("rewardDisplay" in modern.list[0] && modern.list[0].rewardDisplay,"****");
+    assert.equal(modern.list[1].totalDownloadsEarned,100);
+    assert.deepEqual((await readFireflyLeaderboard(db,"u01",1)).list,[]);
+    assert.equal((await fireflyPublicConfig(db,config)).showRankGap,false);
+    assert.match((await fireflyPublicConfig(db,config)).rulesText,/20 名/);
+    await db.execute("UPDATE runtime_configs SET value_json=? WHERE `key`=?", [JSON.stringify({...config,includeHistorical:false,maskRewardCount:false,maskNickname:false,maskAvatar:false}),"musicCredentials.firefly"]);
+    const active = await readFireflyLeaderboard(db,"u01",2);
+    assert.equal(active.list.length,1);
+    assert.equal(active.list[0].totalDownloadsEarned,100);
+    assert.equal(active.list[0].avatarUrl,result.list[0].avatarUrl);
+    await db.execute("UPDATE runtime_configs SET value_json=? WHERE `key`=?", [JSON.stringify({...config,leaderboardEnabled:false}),"musicCredentials.firefly"]);
+    assert.deepEqual((await readFireflyLeaderboard(db,"u01",2)).list,[]);
     await db.execute("UPDATE music_source_credentials SET enabled=0");
     assert.equal((await readContributionLeaderboard(db,"u00")).list[0].isContributor,false);
     assert.equal((await readContributionLeaderboard(db,"u00")).list[0].totalDownloadsEarned,100);
@@ -51,4 +72,12 @@ test("nickname masking never falls back to contact fields or exposes single-char
   assert.equal(maskContributorNickname("😀星光"),"😀***光");
   assert.equal(maskContributorNickname("user@example.com"),"***");
   assert.equal(maskContributorNickname("138 0013 8000"),"***");
+});
+
+test("activity settings reject invalid input and version consent independently of rules", () => {
+  assert.throws(()=>validateFireflySettings({...defaultFireflySettings,leaderboardLimit:101}));
+  assert.throws(()=>validateFireflySettings({...defaultFireflySettings,rulesText:"{{unknown}}"}));
+  assert.equal(consentVersion(defaultFireflySettings.consentText), "2026-12-07-v1");
+  assert.notEqual(consentVersion("updated"), consentVersion(defaultFireflySettings.consentText));
+  assert.equal(consentVersion("updated"),consentVersion("updated"));
 });

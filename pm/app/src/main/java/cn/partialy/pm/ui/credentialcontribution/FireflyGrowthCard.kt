@@ -40,16 +40,16 @@ internal fun buildFireflyGrowthCard(
             addView(avatar(40, resolveAvatarUrl(user.avatarUrl.ifBlank { user.avatar })),
                 LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
             addWeighted(column().apply {
-                addView(text(if (g == null) "让每一份热爱发光" else "我的萤火进度", 16f, true))
+                addView(text("我的萤火进度", 16f, true))
                 if (activeContributor && g != null) addView(pill("${g.levelName.ifBlank { "萤火" }} Lv.${g.level}").apply {
                     maxLines = 1
                 }, LinearLayout.LayoutParams(-2,-2).apply { topMargin = dp(2) })
-                addView(text(when {
-                    g == null && activeContributor -> "已参与萤火计划，成长值功能暂未开放"
-                    g == null -> "授权音乐会员账号，每日获得额外下载次数与成长值"
-                    !activeContributor -> "投稿暂未生效 · 成长值已保留"
-                    else -> "贡献音乐账号，让每一份热爱发光"
-                }, 12f, color = secondary))
+                val status = when {
+                    g == null && activeContributor -> "成长值暂未开放"
+                    g != null && !activeContributor -> "暂未生效"
+                    else -> null
+                }
+                if (status != null) addView(text(status, 12f, color = secondary))
             })
             val hour = summary?.recheckHour ?: g?.recheckHour
             if (hour != null && hour in 0..23) addView(pill(String.format(java.util.Locale.ROOT, "%02d:00 结算", hour)),
@@ -69,16 +69,14 @@ internal fun buildFireflyGrowthCard(
             addView(row().apply {
                 addWeighted(text(if (g.isMaxLevel) "成长值 ${number(g.growthValue)} · 已达满级 Lv.${g.maxLevel}"
                     else "成长值 ${number(g.growthValue)}" + (g.nextLevelGrowth?.let { " / " + number(it) } ?: ""), 11f, true, accent))
-                addView(text(if (g.isMaxLevel) "继续累计" else "距 Lv.${g.nextLevel ?: g.level + 1} 还差 ${number(g.remainingGrowth)}", 11f, color = accent))
+                if (!g.isMaxLevel) addView(text("距 Lv.${g.nextLevel ?: g.level + 1} 还差 ${number(g.remainingGrowth)}", 11f, color = accent))
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         }
-        addView(row().apply {
-            val active = summary?.activeAccountCount
+        val active = summary?.activeAccountCount
+        val total = summary?.totalDownloadsEarned ?: g?.totalDownloadsEarned
+        if (active != null || total != null) addView(row().apply {
             if (active != null) addWeighted(text("有效账号 ${number(active)}", 11f, color = secondary))
-            if (g != null) addWeighted(text("有效请求 ${number(g.totalRequestCount)}", 11f, color = secondary))
-            val total = summary?.totalDownloadsEarned ?: g?.totalDownloadsEarned
             if (total != null) addView(text("累计奖励 ${number(total)} 次", 11f, true, accent))
-            else if (g == null) addView(text("首次审核通过即获萤火 Lv.1 · 随时可撤回", 11f, color = accent))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
     }
 }

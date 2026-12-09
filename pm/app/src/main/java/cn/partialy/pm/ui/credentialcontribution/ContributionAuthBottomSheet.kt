@@ -100,7 +100,7 @@ internal class ContributionAuthBottomSheet(
             else { model.verify(code); binding.codeInput.text?.clear() }
         }
         AccountSessionStore.onLibraryAccountChanged(accountListener)
-        model.load()
+        model.load(force = true)
         scope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
@@ -138,7 +138,7 @@ internal class ContributionAuthBottomSheet(
         val caps = model.state.value.capabilities ?: return
         PmMinimalDialog.show(activity,title=getString(R.string.contribution_consent_title),message=caps.consentText,
             messageGravity=Gravity.START, cancelText=getString(R.string.cancel),confirmText=getString(R.string.contribution_consent_accept),
-            onConfirm={ model.acceptConsent(); if(startAfter) model.start() })
+            onConfirm={ model.acceptConsent(caps.consentVersion); if(startAfter) model.start() })
     }
     private fun render(s: ContributionLoginUiState) {
         val cap = s.capabilities?.sources.orEmpty().associateBy { it.source }
@@ -176,7 +176,7 @@ internal class ContributionAuthBottomSheet(
         binding.statusText.text=when {
             s.loginRequired -> "请先登录 Pisa Music"
             s.capabilities==null && s.busy -> "正在加载"
-            s.capabilities==null -> "加载投稿配置失败"
+            s.capabilities==null -> "加载失败"
             selected?.let { it.qr || it.sms } != true -> "该音源投稿暂未开放"
             !methodAvailable -> "该授权方式暂未开放"
             expired -> "授权会话已过期"
@@ -186,30 +186,27 @@ internal class ContributionAuthBottomSheet(
             state=="SMS_SENT" -> "请输入短信验证码"
             state=="VALIDATING" || state=="AUTHORIZED" -> "正在校验会员资格"
             state=="COMPLETED" -> when(session?.result?.decision) {
-                "approved" -> if(session?.result?.enabled == true) "投稿成功" else "审核通过，账号暂未启用"
-                "pending" -> "投稿成功，等待审核"
+                "approved" -> if(session?.result?.enabled == true) "参与成功" else "审核通过，账号暂未启用"
+                "pending" -> "等待审核"
                 "no_vip" -> "该账号未开通会员"
                 "expired" -> "授权或会员已过期"
-                else -> "投稿已处理"
+                else -> "授权已处理"
             }
             state=="ACTION_REQUIRED" -> "需要官方额外验证，请改用扫码"
             state=="FAILED" || state=="REJECTED" -> "授权未完成"
             state=="EXPIRED" -> "二维码已过期"
             s.busy -> "正在获取授权"
-            else -> if(s.method=="qr") "选择音源后获取二维码" else "手机号验证码登录"
+            else -> ""
         }
-        binding.hintText.text=s.error ?: session?.result?.reason ?: when {
-            state=="COMPLETED" && session?.result?.decision=="approved" -> "权益按现有规则结算，可前往「我的」查看。"
-            state=="COMPLETED" && session?.result?.decision=="pending" -> "审核通过后生效，可前往「我的」查看。"
-            s.method=="qr" -> getString(R.string.contribution_scan_hint)
-            else -> "使用本人手机号接收验证码并完成授权。"
-        }
+        binding.statusText.isVisible = binding.statusText.text.isNotBlank()
+        binding.hintText.text=s.error ?: session?.result?.reason ?: if (qrData != null) getString(R.string.contribution_scan_hint) else ""
+        binding.hintText.isVisible = binding.hintText.text.isNotBlank()
         binding.primaryButton.isVisible=!binding.smsFields.isVisible
         binding.primaryButton.text=when {
             s.loginRequired->"去登录"
             s.capabilities==null->"重新加载"
             qrData!=null->getString(R.string.contribution_save_qr)
-            state=="COMPLETED"->"再次投稿"
+            state=="COMPLETED"->"继续参与"
             s.method=="sms"->"开始手机号登录"
             else->getString(R.string.contribution_get_qr)
         }

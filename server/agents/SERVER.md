@@ -239,3 +239,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 实库验收入口 `pnpm --dir server verify:benefits:mysql57`，仅显式本机测试连接，随机隔离库；v34→v35→v36 真实验证通过前不得认为可安全升级。接口见 [权益发放](../apidoc/admin/userBenefitGrants.md)。
 
 - 单账号单日下载硬上限使用 `songDownload.dailyHardLimit`（默认 100），复用下载流水索引计数；预检、取链前与扣次事务检查。MySQL 最终事务在任何一致性读取前锁定用户行，SQLite 使用原有写事务，不更改 Schema。详见[歌曲下载统计与配额](../apidoc/songDownloads/overview.md)。
+
+- 萤火活动配置 V2：独立 `runtime_configs.musicCredentials.firefly`，`fireflyActivitySettingsStore` 校验与渲染白名单变量，Admin 保存按 revision 冲突保护；`/api/music-credentials/v2/leaderboard` 服务端脱敏，V1 次数脱敏时返回空榜。`login/capabilities` 独立下发活动规则、授权正文及版本；授权会话记录实际同意版本。详见 apidoc/musicCredentials/fireflyActivity.md。
