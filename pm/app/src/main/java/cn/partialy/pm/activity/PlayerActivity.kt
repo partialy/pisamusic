@@ -115,6 +115,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 activity = this,
                 binding = binding,
                 musicController = musicController,
+                loveManager = loveManager,
                 listenTogetherManager = listenTogetherManager,
             ).apply { setup() }
 

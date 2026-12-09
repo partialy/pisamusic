@@ -361,7 +361,7 @@
 - **我的音乐-云盘页固定状态头与去磨砂**：`item_local_cloud_page.xml`、`LocalCloudPageController.kt`、`LocalCloudSongAdapter.kt` 将已登录态改为垂直 `LinearLayout`，顶部固定 `cloudCapacityHeader`（`item_local_cloud_capacity_header.xml`）与 `cloudToolbarHost`（工具条 + 页内小框折叠搜索），下方 `cloudSwipeRefresh` 仅包裹 `cloudRecyclerView` 独立滚动与下拉刷新；移除 `cloudStickyGlass`、适配器 `CapacityHeader`/`ToolbarSpacer` 项及全部吸顶位移与磨砂驱动逻辑。
 
 ### 播放队列 V2
-全屏与迷你播放器共用 ui/player/queue/QueuePanelController，QueueDragController 负责拖拽预览和版本校验，QueueHistoryAdapter 与 QueueHistoryDetailSheet 提供历史列表和分页详情。
+全屏与迷你播放器共用 ui/player/queue/QueuePanelController，队列/历史使用 ViewPager2 + PmRetainedViewPagerAdapter 与 PmSegmentedControl 双向联动，各页独立滚动；队列歌曲复用 ItemSongListBinding / SongListItemBinder，收藏同步 LoveManager，末尾操作替换为删除 X（排序模式为拖拽手柄）；QueueDragController 负责拖拽预览和版本校验，QueueHistoryAdapter（16dp 封面圆角）与 QueueHistoryDetailSheet 提供历史列表和分页详情。
 
 - CredentialContributionLoginActivity / CredentialContributionViewModel：原生授权登录、PmLoadingAnimationView、PmMinimalDialog、MediaStore QR 保存；独立历史页复用本人投稿与撤回接口。
 

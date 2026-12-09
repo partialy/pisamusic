@@ -8,6 +8,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetPlaylistBinding
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.queue.QueuePanelController
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -17,6 +18,7 @@ internal object PlayerQueueBottomSheet {
     fun show(
         activity: ComponentActivity,
         musicController: MusicController,
+        loveManager: LoveManager,
         listenTogetherManager: ListenTogetherManager,
     ): BottomSheetDialog {
         val dialog = PmBottomSheet.createDialog(activity)
@@ -26,7 +28,7 @@ internal object PlayerQueueBottomSheet {
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         @Suppress("DEPRECATION")
         dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val panel = QueuePanelController(activity, binding, musicController, listenTogetherManager,
+        val panel = QueuePanelController(activity, binding, musicController, listenTogetherManager, loveManager,
             dialog = dialog, close = { dialog.dismiss() }, onDragging = { dialog.behavior.isDraggable = !it })
         panel.setup()
         val observer = object : DefaultLifecycleObserver {
