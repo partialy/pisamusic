@@ -76,7 +76,9 @@ watch(
 const hardLimited = computed(() => props.result?.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED");
 const lines = computed(() => {
   if (!props.result) return [];
-  const hard = props.result.quota.dailyHardLimit;
+  const {dailyHardLimit,deviceQuota} = props.result.quota;
+  const deviceHard=deviceQuota?.dailyHardLimit;
+  const hard = deviceHard && (deviceHard.remaining ?? Infinity) < (dailyHardLimit?.remaining ?? Infinity) ? deviceHard : dailyHardLimit ?? deviceHard;
   if (hardLimited.value && hard) return [`今日已下载：${hard.used} / ${hard.limit} 首`, `今日剩余：${hard.remaining ?? 0} 首（北京时间0点刷新）`];
   return formatQuotaExceededLines(props.result.quota);
 });

@@ -1,3 +1,4 @@
+import {desktopIdentityFields,signDesktopIdentityChallenge} from "./deviceInstanceIdentity";
 import { beginDiagnostic } from "../clientLogs/capture";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { randomUUID } from "node:crypto";
@@ -314,11 +315,12 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
   const session = getAccountSession();
   const agreementVersion = readLocalAgreementVersion();
 
-  const response = await requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
+  const deviceReport=buildDesktopDeviceReport();
+  const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
     method: "POST",
     token: session.loggedIn && session.token ? session.token : null,
     body: {
-      device: buildDesktopDeviceReport(),
+      device,
       announcementVersion: ANNOUNCEMENT_VERSION,
       sidebarMenuSchemaVersion: SIDEBAR_MENU_SCHEMA_VERSION,
       ...(agreementVersion !== undefined ? { agreementVersion } : {}),
@@ -329,7 +331,11 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     recordFailure: !options.signal?.aborted,
   });
 
-  const result = unwrapResponse(response);
+  let result = unwrapResponse(await requestStartup(deviceReport));
+  if(result.device.identityChallenge){
+    result=unwrapResponse(await requestStartup({...deviceReport,...signDesktopIdentityChallenge(result.device.identityChallenge)}));
+    if(!result.device.instanceId)throw Error("设备身份验证未完成");
+  }
   if (isDesktopDeviceLocked(result.device)) {
     throw new DesktopDeviceLockedError(result.device);
   }
@@ -796,11 +802,15 @@ async function normalizeFeedbackImages(
 }
 
 async function reportDesktopDevice() {
-  const response = await requestSystem<DesktopDeviceReportResult>("/api/device/desktop/report", {
-    method: "POST",
-    body: buildDesktopDeviceReport(),
-  });
-  return unwrapResponse(response);
+  const body=buildDesktopDeviceReport();
+  const session=getAccountSession();
+  const send=(data:DesktopDeviceReportRequest)=>requestSystem<DesktopDeviceReportResult>("/api/device/desktop/report",{method:"POST",body:data,token:session.loggedIn?session.token:null});
+  let result=unwrapResponse(await send(body));
+  if(result.identityChallenge){
+    result=unwrapResponse(await send({...body,...signDesktopIdentityChallenge(result.identityChallenge)}));
+    if(!result.instanceId)throw Error("设备身份验证未完成");
+  }
+  return result;
 }
 
 import type {
@@ -1430,7 +1440,8 @@ async function requestSystemResponse<T>(
     body = JSON.stringify(options.body);
   }
 
-  const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
+  const sensitiveDeviceBody = ["/api/config/desktop-startup","/api/device/desktop/report"].includes(url.pathname);
+  const sensitiveAccountBody = sensitiveDeviceBody || url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
   const finishDiagnostic=url.pathname.startsWith("/api/client-logs/")?undefined:beginDiagnostic("network_system");
   let legacyLogId:string|undefined;
   try {
@@ -1460,7 +1471,7 @@ async function requestSystemResponse<T>(
         requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
         httpStatus: response.status,
         businessCode: parsed.code,
-        response: safeParseRaw(raw, parsed.body),
+        response: sensitiveDeviceBody ? undefined : safeParseRaw(raw, parsed.body),
         errorMessage: parsed.message || response.statusText || "system request failed",
       });
     }
@@ -1592,6 +1603,7 @@ function toErrorMessage(error: unknown) {
 function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
   return {
     clientId: getDesktopDeviceClientId(),
+    ...desktopIdentityFields(),
     deviceName: os.hostname() || `${process.platform}-${process.arch}`,
     hostname: os.hostname() || "",
     osName: os.type() || process.platform,

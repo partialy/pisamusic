@@ -17,6 +17,14 @@ export function formatQuotaExceededLines(quota: SongDownloadQuotaSnapshot): stri
   if (quota.total.limit !== null) {
     lines.push(`${quota.total.remaining ?? 0} / ${quota.total.limit}（总数）`);
   }
+  if (quota.deviceQuota) {
+    for (const [key, label] of [["daily","天"],["weekly","周"],["monthly","月"],["total","总计"]] as const) {
+      const d = quota.deviceQuota[key];
+      if (d.limit !== null) lines.push(`设备常规剩余：${d.remaining ?? 0} / ${d.limit}（${label}）`);
+    }
+    const hard=quota.deviceQuota.dailyHardLimit;
+    if(hard?.limit!=null) lines.push(`设备单日最大下载量剩余：${hard.remaining ?? 0} / ${hard.limit} 首`);
+  }
   if ((quota.extraRemaining ?? 0) > 0) {
     lines.push(`额外可用次数：${quota.extraRemaining} 次（常规配额不足时自动抵扣）`);
   }

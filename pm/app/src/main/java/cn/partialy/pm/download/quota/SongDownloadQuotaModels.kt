@@ -28,6 +28,14 @@ data class SongDownloadQuotaDimension(
     val remaining: Long? = null,
 )
 
+data class DeviceDownloadQuota(
+    val daily: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
+    val weekly: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
+    val monthly: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
+    val total: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
+    val dailyHardLimit: SongDownloadQuotaDimension? = null,
+)
+
 data class SongDownloadQuotaSnapshot(
     val subjectType: String = "device",
     val subjectKey: String = "",
@@ -35,6 +43,7 @@ data class SongDownloadQuotaSnapshot(
     val overrideEnabled: Boolean = false,
     val extraRemaining: Long = 0L,
     val dailyHardLimit: SongDownloadQuotaDimension? = null,
+    val deviceQuota: DeviceDownloadQuota? = null,
     val reason: String? = null,
     val daily: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
     val weekly: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),

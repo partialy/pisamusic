@@ -230,6 +230,10 @@ export type RuntimeEndpoints = {
 
 export type DesktopDeviceReportRequest = {
   clientId: string;
+  installationId?: string;
+  identityPublicKey?: string;
+  identityChallenge?: string;
+  identitySignature?: string;
   deviceName: string;
   hostname: string;
   osName: string;
@@ -243,6 +247,8 @@ export type DesktopDeviceReportRequest = {
 export type DesktopDeviceReportResult = {
   id: string;
   messageToken: string;
+  identityChallenge?: string;
+  instanceId?: string;
   locked: boolean;
   lockEndTime: number | null;
   lastActiveAt: number;
