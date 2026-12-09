@@ -1,7 +1,7 @@
 import { ADMIN_ROUTES, type AdminRouteKey } from "./adminRoutes";
 
 const initials: Record<AdminRouteKey, string> = {
-  dashboard: "ybp", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营",
+  dashboard: "ybp", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营 批量权益 发放福利 权益记录", benefitGrants: "qyff 权益发放记录 批次 福利",
   userAssets: "yhzcytb", verificationCodes: "yzmjl", listeningLevels: "tgdj",
   downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl",
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
@@ -19,6 +19,7 @@ const initials: Record<AdminRouteKey, string> = {
 };
 
 const configTargets = [
+  { route: "users", section: "benefit-grants", title: "权益发放记录", aliases: "qyff 批量权益 发放福利 权益历史" },
   { route: "authConfig", section: "verification", title: "验证码", aliases: "yzm 验证码限流 发送频率" },
   { route: "authConfig", section: "auth", title: "认证与会话", aliases: "rzyhh 设备注册上限 登录 会话 token auth" },
   { route: "websiteRateLimit", section: "download_rate_limit", title: "下载限流", aliases: "xzxl 下载请求 IP 限流" },

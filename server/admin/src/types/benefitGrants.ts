@@ -1,0 +1,9 @@
+export type Benefit={type:"vip";vipLevel:number;mode:"duration_days";durationDays:number}|{type:"vip";vipLevel:number;mode:"expires_at";expiresAt:number}|{type:"extra_downloads";amount:number};
+export type GrantInput={userIds:string[];benefits:Benefit[];remark:string};
+export type GrantPreview={requestId:string;previewToken:string;expiresAt:number;totalCount:number;eligibleCount:number;missingCount:number;missingIds:string[];summary:{vipUserCount:number;extraDownloadTotal:number}};
+export type GrantBatch={id:string;benefits:Benefit[];remark:string;operator:string;status:string;totalCount:number;successCount:number;failedCount:number;retryCount:number;createdAt:number;startedAt:number|null;completedAt:number|null;updatedAt:number};
+export type Snapshot={vipEnabled:boolean;vipLevel:number;vipExpiresAt:number|null;extraBalance:number};
+export type GrantRecord={id:string;batchId:string;userId:string;username:string;nickname:string;status:string;before:Snapshot|null;after:Snapshot|null;result:{extra_downloads?:{amount:number;balanceAfter:number;ledgerId:string}}|null;attemptCount:number;errorCode:string|null;errorMessage:string|null;attemptHistory:{at:number;status?:string;action?:string;operator?:string;code?:string;attempts?:number}[];createdAt:number;completedAt:number|null};
+export type GrantFilter={batchId?:string;operator?:string;status?:string;remark?:string;type?:string;userId?:string;startAt?:number;endAt?:number;offset?:number;limit?:number};
+export type GrantSummary={batchCount:number;successCount:number;failedCount:number;extraDownloadTotal:number};
+export type GrantType={type:string;label:string;enabled:boolean};

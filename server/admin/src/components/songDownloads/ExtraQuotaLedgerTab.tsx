@@ -3,16 +3,17 @@ import { Alert, Button, DatePicker, Descriptions, Drawer, Input, Select, Space, 
 import { EyeOutlined, DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAdminLayout } from "../../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../../hooks/useAdminWorkspaceStore";
 import { fetchExtraLedger, fetchExtraLedgerSummary, fetchExtraLedgerDetail, fetchExtraLedgerReconcile, exportExtraLedger, type LedgerFilter, type LedgerItem, type LedgerDetail, type ReconcileItem } from "../../api/extraQuotaLedger";
-const labels:Record<string,string>={register_gift:"注册赠送",redeem_code:"兑换码",daily_checkin:"每日签到",credential_contribution:"萤火计划奖励",admin_adjust:"管理员调整",download_charge:"下载扣减",subject_closed:"主体注销",correction:"冲正"};
+const labels:Record<string,string>={register_gift:"注册赠送",redeem_code:"兑换码",daily_checkin:"每日签到",credential_contribution:"萤火计划奖励",admin_adjust:"管理员调整",download_charge:"下载扣减",subject_closed:"主体注销",correction:"冲正",benefit_grant:"权益发放"};
 const date=(v:number)=>new Date(v).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai"});
 const PAGE=20;
 const initial={filter:{} as LedgerFilter,page:1,reconcilePage:1};
 export default function ExtraQuotaLedgerTab(){
   const [params,setParams]=useSearchParams();
+  const navigate=useNavigate();
   const {registerPageActions}=useAdminLayout();
   const {snapshot,update}=useAdminWorkspaceStore("extraQuotaLedger",initial);
   const {filter,page,reconcilePage}=snapshot;
@@ -29,6 +30,8 @@ export default function ExtraQuotaLedgerTab(){
   const [detailId,setDetailId]=useState("");
   const [detailError,setDetailError]=useState("");
   const [exporting,setExporting]=useState(false);
+  const linkedLedgerId=params.get("ledgerId")||"";
+  useEffect(()=>{if(linkedLedgerId){setDetailId(linkedLedgerId);const next=new URLSearchParams(params);next.delete("ledgerId");setParams(next,{replace:true});}},[linkedLedgerId,params,setParams]);
   const linkedKey=params.get("subjectKey")||"";
   const linkedType=params.get("subjectType")||"user";
   const lastLink=useRef("");
@@ -115,7 +118,7 @@ export default function ExtraQuotaLedgerTab(){
         {key:"id",label:"流水 ID",children:detail.id},{key:"subject",label:"主体",children:detail.displayName+" / "+detail.subjectKey},
         {key:"delta",label:"变动",children:detail.delta},{key:"before",label:"变动前",children:detail.balanceBefore},{key:"after",label:"变动后",children:detail.balanceAfter},
         {key:"source",label:"来源",children:labels[detail.sourceType]??"其他来源"},{key:"ref",label:"关联业务 ID",children:detail.refId||"—"},
-        {key:"batch",label:"批次",children:detail.batchId||"—"},{key:"actor",label:"操作者",children:detail.actor||(detail.legacy?"历史未记录":"系统")},
+        {key:"batch",label:"批次",children:detail.sourceType==="benefit_grant"&&detail.batchId?<Button type="link" onClick={()=>navigate("/users?tab=benefitGrants&batchId="+encodeURIComponent(detail.batchId!))}>{detail.batchId}</Button>:detail.batchId||"—"},{key:"actor",label:"操作者",children:detail.actor||(detail.legacy?"历史未记录":"系统")},
         {key:"seq",label:"主体内序号",children:detail.sequence??"历史未记录"},{key:"date",label:"发生时间",children:date(detail.createdAt)},
         {key:"remark",label:"备注",children:detail.remark||"—"},{key:"download",label:"下载批次",children:detail.download?"歌曲 "+detail.download.item_count+" 首，常规扣减 "+detail.download.regular_charged_count+"，永久扣减 "+detail.download.extra_charged_count:"—"},
       ]}/>}
