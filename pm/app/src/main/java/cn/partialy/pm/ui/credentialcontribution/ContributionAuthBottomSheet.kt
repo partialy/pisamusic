@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.credentialcontribution
 
 import android.graphics.Bitmap
-import android.view.Gravity
 import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
@@ -14,7 +13,6 @@ import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.databinding.BottomSheetContributionAuthBinding
 import cn.partialy.pm.ui.dialog.PmBottomSheet
-import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
@@ -46,6 +44,7 @@ internal class ContributionAuthBottomSheet(
     private var lastSource: String? = null
     private var closed = false
     private var completed = false
+    private var displayedConsentVersion: String? = null
     private val accountGeneration = AccountSessionStore.libraryGeneration
     private val accountListener: () -> Unit = { activity.runOnUiThread { if (AccountSessionStore.libraryGeneration != accountGeneration) dismiss() } }
 
@@ -78,17 +77,16 @@ internal class ContributionAuthBottomSheet(
             if (cap != null && (cap.qr || cap.sms)) model.choose(item.id, if (cap.qr) "qr" else "sms")
         }
         binding.methodGroup.onItemSelected = { item -> model.choose(model.state.value.source, item.id) }
-        binding.consentLink.setOnClickListener { consent(false) }
         binding.primaryButton.setOnClickListener {
             val state = model.state.value
             when {
                 state.loginRequired -> { dismiss(); LoginActivity.start(activity) }
                 state.capabilities == null -> model.load()
                 qrData != null && (state.session?.expiresAt ?: 0) > System.currentTimeMillis() -> saveQr()
-                else -> startWithConsent()
+                else -> startWithConsent(allowConsent = true)
             }
         }
-        binding.refreshButton.setOnClickListener { startWithConsent() }
+        binding.refreshButton.setOnClickListener { startWithConsent(allowConsent = false) }
         binding.sendSms.setOnClickListener {
             val phone = binding.phoneInput.text?.toString()?.trim().orEmpty()
             if (!phone.matches(Regex("1\\d{10}"))) PmMessage.warning(activity,"请输入有效手机号")
@@ -131,14 +129,14 @@ internal class ContributionAuthBottomSheet(
 
     fun dismiss() = dialog.dismiss()
 
-    private fun startWithConsent() {
-        if (model.state.value.consentAccepted) model.start() else consent(true)
-    }
-    private fun consent(startAfter: Boolean) {
-        val caps = model.state.value.capabilities ?: return
-        PmMinimalDialog.show(activity,title=getString(R.string.contribution_consent_title),message=caps.consentText,
-            messageGravity=Gravity.START, cancelText=getString(R.string.cancel),confirmText=getString(R.string.contribution_consent_accept),
-            onConfirm={ model.acceptConsent(caps.consentVersion); if(startAfter) model.start() })
+    private fun startWithConsent(allowConsent: Boolean) {
+        val state = model.state.value
+        val caps = state.capabilities ?: return
+        if (!state.consentAccepted) {
+            if (!allowConsent || !binding.consentText.isVisible || displayedConsentVersion != caps.consentVersion) return
+            model.acceptConsent(caps.consentVersion)
+        }
+        model.start()
     }
     private fun render(s: ContributionLoginUiState) {
         val cap = s.capabilities?.sources.orEmpty().associateBy { it.source }
@@ -201,11 +199,17 @@ internal class ContributionAuthBottomSheet(
         binding.statusText.isVisible = binding.statusText.text.isNotBlank()
         binding.hintText.text=s.error ?: session?.result?.reason ?: if (qrData != null) getString(R.string.contribution_scan_hint) else ""
         binding.hintText.isVisible = binding.hintText.text.isNotBlank()
+        val needsConsent = !s.consentAccepted && !s.loginRequired && s.capabilities != null && methodAvailable && qrData == null && !binding.smsFields.isVisible
+        binding.consentText.text = if (needsConsent) s.capabilities?.consentText.orEmpty() else ""
+        binding.consentText.isVisible = needsConsent
+        displayedConsentVersion = if (needsConsent) s.capabilities?.consentVersion else null
         binding.primaryButton.isVisible=!binding.smsFields.isVisible
         binding.primaryButton.text=when {
             s.loginRequired->"去登录"
             s.capabilities==null->"重新加载"
             qrData!=null->getString(R.string.contribution_save_qr)
+            needsConsent && s.method=="sms"->getString(R.string.contribution_consent_sms)
+            needsConsent->getString(R.string.contribution_consent_qr)
             state=="COMPLETED"->"继续参与"
             s.method=="sms"->"开始手机号登录"
             else->getString(R.string.contribution_get_qr)
@@ -213,7 +217,6 @@ internal class ContributionAuthBottomSheet(
         binding.primaryButton.isEnabled=!s.busy&&!saving&&(s.loginRequired||s.capabilities==null||methodAvailable)&&state!="VALIDATING"&&state!="AUTHORIZED"
         binding.refreshButton.isVisible=qrData!=null
         binding.refreshButton.isEnabled=!s.busy&&!saving
-        binding.consentLink.isEnabled=s.capabilities!=null&&!s.busy
         renderTimer()
     }
     private fun renderTimer() {
