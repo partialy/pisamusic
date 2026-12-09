@@ -44,7 +44,6 @@ class CloudMusicListAdapter(
     private val isSongLiked: (SongInfo) -> Boolean,
     private val onLoveClick: (SongInfo) -> Unit,
     private val onSongClick: (SongInfo) -> Unit,
-    private val onDownloadClick: (SongInfo) -> Unit,
     private val onMoreClick: (SongInfo) -> Unit,
     private val onRetryFirstPage: () -> Unit,
     private val onRetryLoadMore: () -> Unit,
@@ -103,7 +102,6 @@ class CloudMusicListAdapter(
                 actions = SongListItemActions(
                     onClick = onSongClick,
                     onLoveClick = onLoveClick,
-                    onDownloadClick = if (playable) onDownloadClick else null,
                     onMoreClick = onMoreClick,
                 ),
             )

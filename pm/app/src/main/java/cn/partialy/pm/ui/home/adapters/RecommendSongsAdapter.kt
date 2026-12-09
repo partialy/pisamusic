@@ -18,7 +18,6 @@ import javax.inject.Inject
 
 class RecommendedSongsAdapter @Inject constructor(
     private val onSongClick: (SongInfo, Int) -> Unit,
-    private val onDownloadBtnClick: (SongInfo, Int) -> Unit,
     private val onMoreBtnClick: (SongInfo, Int) -> Unit,
 ) : ListAdapter<RecommendSongInfo, RecommendedSongsAdapter.ViewHolder>(RecommendSongDiffCallback()),
     SongListPlaybackStateTarget {
@@ -38,7 +37,6 @@ class RecommendedSongsAdapter @Inject constructor(
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = { dispatchAtCurrentPosition(it, onSongClick) },
-                    onDownloadClick = { dispatchAtCurrentPosition(it, onDownloadBtnClick) },
                     onMoreClick = { dispatchAtCurrentPosition(it, onMoreBtnClick) },
                 ),
             )

@@ -128,8 +128,7 @@ internal class LocalCloudSongAdapter(
                 song = track.song,
                 options = SongListItemOptions(
                     showLove = false,
-                    showDownload = false,
-                    localPresentation = true,
+                        localPresentation = true,
                     localBadges = LocalTrackBadges(
                         grade = track.audioGrade,
                         hasLyrics = false,

@@ -88,7 +88,6 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             loveManager.toggleLikeStatus(song)
             contentAdapter.notifySongChanged(song)
         },
-        onDownloadClick = ::onDownloadClick,
         onMoreClick = ::openSongMoreMenu,
         onSongLongClick = { song ->
             if (!isFinishing && !isDestroyed && batchLongPressGuard.acquire()) {

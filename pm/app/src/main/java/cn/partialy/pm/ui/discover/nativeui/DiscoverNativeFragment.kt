@@ -463,7 +463,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverBlockCallbacks {
         loveManager.toggleLikeStatus(song)
     }
 
-    override fun onDownloadNewSong(song: SongInfo) {
+    private fun onDownloadNewSong(song: SongInfo) {
         if (song.album == null) {
             song.album = song.name
         }

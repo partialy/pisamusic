@@ -39,7 +39,6 @@ class PlaylistDetailContentAdapter(
     private val onSongClick: (SongInfo) -> Unit,
     private val isSongLiked: (SongInfo) -> Boolean,
     private val onLoveClick: (SongInfo) -> Unit,
-    private val onDownloadClick: (SongInfo) -> Unit,
     private val onMoreClick: (SongInfo) -> Unit,
     private val onSongLongClick: ((SongInfo) -> Unit)? = null,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>(), SongListPlaybackStateTarget {
@@ -333,13 +332,11 @@ class PlaylistDetailContentAdapter(
                     isCurrent = playbackState.isCurrent(song),
                 ),
                 liked = isSongLiked(song),
-                options = SongListItemOptions(showDownload = song.type != SongType.LOCAL),
                 playbackState = playbackState,
                 actions = SongListItemActions(
                     onClick = onSongClick,
                     onLongClick = onSongLongClick,
                     onLoveClick = onLoveClick,
-                    onDownloadClick = onDownloadClick,
                     onMoreClick = onMoreClick,
                 ),
             )

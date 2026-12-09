@@ -1,0 +1,72 @@
+{
+  "id": 649556373,
+  "mid": "003FdJZH1wljMU",
+  "name": "西西里",
+  "title": "西西里",
+  "singer": [
+    {
+      "id": 4558,
+      "mid": "0025NhlN2yWrP4",
+      "name": "周杰伦",
+      "title": "周杰伦",
+      "type": 0,
+      "uin": 0,
+      "pmid": ""
+    }
+  ],
+  "album": {
+    "id": 87495226,
+    "mid": "0041WVfh2vtlJE",
+    "name": "太阳之子",
+    "title": "太阳之子",
+    "subtitle": "",
+    "time_public": "2026-03-25",
+    "pmid": "0041WVfh2vtlJE_1"
+  },
+  "interval": 229,
+  "file": {
+    "media_mid": "003FdJZH1wljMU",
+    "size_24aac": 0,
+    "size_48aac": 1389133,
+    "size_96aac": 2782687,
+    "size_192ogg": 5326396,
+    "size_192aac": 5519560,
+    "size_128mp3": 3671559,
+    "size_320mp3": 9178589,
+    "size_flac": 48561998,
+    "size_dts": 0,
+    "size_try": 960887,
+    "try_begin": 66289,
+    "try_end": 105313,
+    "size_96ogg": 2778257,
+    "size_dolby": 0,
+    "size_new": [
+      148213831,
+      25138468,
+      63843366,
+      9589090,
+      0,
+      21103280,
+      31052024,
+      2180412,
+      49129344,
+      6463639,
+      0,
+      0,
+      23859514,
+      31,
+      0,
+      0
+    ]
+  },
+  "pay": {
+    "pay_month": 1,
+    "price_track": 400,
+    "price_album": 4000,
+    "pay_play": 1,
+    "pay_down": 1,
+    "pay_status": 0,
+    "time_free": 0
+  },
+  "type": 1
+}

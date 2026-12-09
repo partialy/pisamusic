@@ -75,8 +75,7 @@ internal class LocalMusicAdapter(
                 song = row.track.song,
                 options = SongListItemOptions(
                     showLove = false,
-                    showDownload = false,
-                    localPresentation = true,
+                        localPresentation = true,
                     localBadges = row.badges,
                 ),
                 playbackState = playback.state,

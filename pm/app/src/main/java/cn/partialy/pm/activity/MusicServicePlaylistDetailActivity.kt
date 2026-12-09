@@ -77,7 +77,6 @@ class MusicServicePlaylistDetailActivity : BaseDownloadActivity() {
             onSongClick = { play(it) },
             isSongLiked = { loveManager.isSongInLoveList(it) },
             onLoveClick = { song -> loveManager.toggleLikeStatus(song); adapter.notifySongChanged(song) },
-            onDownloadClick = { startSongDownloadFlow(it) },
             onMoreClick = { song -> SongMoreMenu.show(this, song, SongMoreMenuDependencies(
                 musicController = musicController, loveManager = loveManager,
                 playlistCollectionManager = manager, onDownloadClick = { startSongDownloadFlow(it) })) },

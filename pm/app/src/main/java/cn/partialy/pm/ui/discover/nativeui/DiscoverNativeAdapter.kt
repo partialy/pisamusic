@@ -48,7 +48,6 @@ internal interface DiscoverBlockCallbacks {
     fun onPlayNewSong(song: SongInfo, queue: List<SongInfo>)
     fun isNewSongLiked(song: SongInfo): Boolean
     fun onToggleNewSongLove(song: SongInfo)
-    fun onDownloadNewSong(song: SongInfo)
     fun onNewSongMoreClick(song: SongInfo)
     fun onToggleFaq(faqId: String)
 }
@@ -117,7 +116,6 @@ internal class DiscoverNativeAdapter(
                 onSourceFilterClick = callbacks::onNewSongSourceFilterClick,
                 onPlayAllClick = callbacks::onPlayAllNewSongs,
                 onSongClick = callbacks::onPlayNewSong,
-                onDownloadClick = callbacks::onDownloadNewSong,
                 onLoveClick = callbacks::onToggleNewSongLove,
                 onMoreClick = callbacks::onNewSongMoreClick,
             )
