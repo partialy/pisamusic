@@ -636,3 +636,11 @@
 - **网络层与 IPC**：领域模型集中在 `src/types/artist.ts`，网络适配位于 `electron/music/artist/`（`artistMappers.ts` / `artistResolver.ts` / `artistRepository.ts`），IPC 独立注册于 `electron/ipc/artistIpc.ts` 并在 `preload.ts` / `src/types/electron.d.ts` 暴露最小 typed API；`Song` 末尾向后兼容新增可选 `artists?: ArtistRef[]`，在 KG/WY/QQ 搜索与歌单转换源头及归一化链保留同源歌手 ID。跨源切源仅精确同名匹配并按同源热度排序，无精确同名时保留原页并提示，命中多位同名提供切换入口。
 - **本地收藏歌手（SQLite Schema v12）**：`electron/database/favoriteArtistsSchema.ts` 幂等建表 `favorite_artists`（主键 `(account_id, source, artist_id)`），`FavoriteArtistRepository` 经 `captureAccountLibrary()` 实现游客与登录账号隔离，纯本机持久化，严禁写入 `sync_outbox` 或触发云同步。
 - **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 持久化默认搜索源至 SQLite `basic-setting.defaultSearchOrigin`，清理未实现的 `album / lyric` 选项；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
+
+
+## 媒体缓存与诊断日志中心（2026-12-09）
+- 媒体缓存仅对可缓存在线源启用；复用主进程取链、音质权限和媒体请求头，私有/共享云盘及本地文件不落入此缓存。后台补齐可信总长的缺失区间，单飞、限额检查、身份/音质/切歌/退出取消；分片先写临时文件，长度校验后入库。提前 EOF 按已交付字节续拉，坏分片单独失效，保留预期总长。
+- 下载使用真实容器头及 music-metadata 双重校验选择后缀，OGG 元数据在同目录副本写入、回读后替换，失败保留原文件及既有侧车降级路径。
+- 诊断日志独立库按账号范围查询，异步操作共用 TraceId，旧网络错误 ID 只作关联；CrashSpool 原子应急落盘、下次启动幂等导入，仅固定事件字段。旧 fault-report 协议和调试 IPC 门禁保留，历史无账号归属记录不自动迁移；访客禁止上报。
+- 日志中心支持分类/级别/TraceId/关键词、结构化详情和时间线、单链路按策略及预算上报、分类清理、脱敏 JSON/ZIP 导出（最多10000条）；占用体积为当前账号逻辑记录估算，不是 SQLite/WAL 实际文件大小。
+- 验证：test:media-cache、test:download-metadata、test:client-logs、test:theme、build:t。真实音源弱网、正式包上报及桌面交互仍需实机验收。
