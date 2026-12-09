@@ -10,7 +10,16 @@ internal class PmRetainedViewPagerAdapter(private val pages: List<View>) :
     RecyclerView.Adapter<PmRetainedViewPagerAdapter.Holder>() {
     class Holder(val host: FrameLayout) : RecyclerView.ViewHolder(host)
 
-    override fun getItemCount() = pages.size
+    private var visibleCount = pages.size
+    override fun getItemCount() = visibleCount
+    fun setVisiblePageCount(count: Int) {
+        val next = count.coerceIn(0, pages.size)
+        if (next == visibleCount) return
+        val old = visibleCount
+        visibleCount = next
+        if (next > old) notifyItemRangeInserted(old, next - old)
+        else notifyItemRangeRemoved(next, old - next)
+    }
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Holder(
         FrameLayout(parent.context).apply {
             layoutParams = RecyclerView.LayoutParams(-1, -1)

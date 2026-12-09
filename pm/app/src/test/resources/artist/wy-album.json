@@ -1,0 +1,25 @@
+{
+  "id": 403900711,
+  "name": "太阳之子",
+  "picUrl": "https://p4.music.126.net/4vDs5HBdRwFO4upjlDIn6A==/109951174107499556.jpg",
+  "publishTime": 1774409488576,
+  "size": 13,
+  "artists": [
+    {
+      "img1v1Id": 18686200114669624,
+      "topicPerson": 0,
+      "img1v1Url": "https://p3.music.126.net/VnZiScyynLG7atLIZ2YPkw==/18686200114669622.jpg",
+      "followed": false,
+      "trans": "",
+      "picId": 0,
+      "briefDesc": "",
+      "musicSize": 0,
+      "albumSize": 0,
+      "picUrl": "",
+      "name": "周杰伦",
+      "id": 6452,
+      "alias": [],
+      "img1v1Id_str": "18686200114669622"
+    }
+  ]
+}

@@ -43,7 +43,6 @@ import cn.partialy.pm.ui.home.viewModels.RecommendedSongsViewModel
 import cn.partialy.pm.ui.home.viewModels.TopCardSectionState
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.message.SongPlaybackSuccessNotifier
-import cn.partialy.pm.ui.widget.SongListItemOptions
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.utils.SettingsPrefs
@@ -518,7 +517,6 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
             onItemClick = { rec, _ ->
                 playbackSuccessNotifier?.play(rec.convertToSongInfo())
             },
-            onDownloadClick = { rec, _ -> downloadRecommendSong(rec) },
             onLoveClick = { rec, _ ->
                 loveManager.toggleLikeStatus(rec.convertToSongInfo())
             },
@@ -534,7 +532,6 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                     ),
                 )
             },
-            itemOptions = SongListItemOptions(showDownload = false),
         )
     }
 

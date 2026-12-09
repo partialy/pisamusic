@@ -25,6 +25,14 @@ import retrofit2.http.Header
 import retrofit2.http.Query
 
 interface KgApiService {
+    /** 仅 ArtistRepository 构造已知公开相对路径，沿用 KG 签名和 dfid。 */
+    @GET
+    suspend fun artistRead(
+        @retrofit2.http.Tag runtime: cn.partialy.pm.network.config.ConfigManager.RuntimeBootstrapState,
+        @retrofit2.http.Url relativePath: String,
+        @retrofit2.http.QueryMap params: Map<String, String>,
+    ): com.google.gson.JsonObject
+
     @GET("search")
     suspend fun searchForCommentId(@Query("keywords") keywords: String, @Query("pagesize") pageSize: Int): com.google.gson.JsonObject
 
@@ -158,5 +166,6 @@ interface KgApiService {
     @GET("artist/detail")
     suspend fun getArtistDetail(
         @Query("id") id: String,
+        @retrofit2.http.Tag runtime: cn.partialy.pm.network.config.ConfigManager.RuntimeBootstrapState? = null,
     ): KgArtistDetailResponse
 }

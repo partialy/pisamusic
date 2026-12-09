@@ -1,6 +1,7 @@
 package cn.partialy.pm.download
 
 import cn.partialy.pm.model.*
+import cn.partialy.pm.download.quota.DAILY_DOWNLOAD_LIMIT_EXCEEDED
 import cn.partialy.pm.network.api.MusicLinkDownloadRequest
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
@@ -35,8 +36,11 @@ class DownloadUrlResolver @Inject constructor(
             if (!result.isSuccessful) {
                 if (result.code() == 409) {
                     val raw = result.errorBody()?.string().orEmpty()
-                    val message = runCatching { org.json.JSONObject(raw).optString("msg") }.getOrNull().orEmpty()
-                    throw ConfigManager.ApiException(409, message.ifBlank { "下载配额不足或任务授权已变化" })
+                    val payload = runCatching { org.json.JSONObject(raw) }.getOrNull()
+                    val message = payload?.optString("msg").orEmpty()
+                    val reason = payload?.optJSONObject("data")?.optString("reason").orEmpty()
+                    throw ConfigManager.ApiException(409, message.ifBlank { "下载配额不足或任务授权已变化" },
+                        errorKey = if (reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED) reason else "")
                 }
                 throw HttpException(result)
             }

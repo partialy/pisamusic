@@ -687,3 +687,14 @@
 
 ## 萤火计划奖励记录（2026-12-08）
 - CredentialContributionHistoryActivity 独立切换已发放奖励视图；MusicCredentialContributionRepository.rewards 调用 /api/music-credentials/rewards/history，offset/limit=20，校验账号世代，不将旧 /mine 的奖励草稿当作已发放记录。
+
+## 歌手模块约束（2026-12-09）
+- `network/artist` 仅经已有 KG/WY/QQ 普通全量转发读取公开数据；不使用托管凭据、不修改 music-service 白名单。歌手身份为 source + 真实 ID/MID，旧快照按详情/精确名称解析。公开请求复用 RequestCacheManager。
+- `favorite_artists` 隶属 pm_local_music.db V27，以 account_id/source/artist_id 隔离，纯本地、不进入同步 outbox。歌手/专辑分开建模，播放队列按会话和版本分页补全，页内搜索只筛选已加载数据、不触发回源。
+
+## KG/WY 客户端原生协议 V1
+- 批量词图及个人云盘（列表、容量、取链、上传、下载、删除）仅直连官方音源，使用用户自己的会话；普通歌曲搜索直连优先，可按既有逻辑远程兜底。其他播放、下载取链及权益流程保持原样。
+- 不将 Cookie、授权签名、临时 URL 等写入公开日志或测试夹具；账号切换后中止旧会话操作，写请求不自动重试。协议参考 kg-wy-service/upstream，保留上游 MIT 许可。
+- 原生层位于 `network/nativeapi`，复用 OkHttp、JCA 与公共请求缓存；个人云盘文件通过 SAF 单首保存。
+
+- 普通下载单日硬上限遵循[跨端配额契约](../agents/CROSS_MODULE.md#歌曲下载统计与配额)，`SongDownloadQuotaDialog` 复用原弹窗；取链 409 独立原因命中后暂停当前及尚未开始的队列任务，已取得链接的传输不受影响。

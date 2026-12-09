@@ -2,6 +2,9 @@ import type { SongDownloadQuotaSnapshot } from "@/types/download";
 
 export function formatQuotaExceededLines(quota: SongDownloadQuotaSnapshot): string[] {
   const lines: string[] = [];
+  if (quota.dailyHardLimit?.limit != null) {
+    lines.push(`单日下载剩余：${quota.dailyHardLimit.remaining ?? 0} / ${quota.dailyHardLimit.limit} 首（北京时间0点刷新）`);
+  }
   if (quota.daily.limit !== null) {
     lines.push(`${quota.daily.remaining ?? 0} / ${quota.daily.limit}（次/天，0点刷新）`);
   }

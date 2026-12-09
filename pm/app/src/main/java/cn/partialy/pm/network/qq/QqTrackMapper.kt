@@ -1,6 +1,7 @@
 package cn.partialy.pm.network.qq
 
 import cn.partialy.pm.model.SearchTrackRow
+import cn.partialy.pm.model.ArtistRef
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.musicservice.MusicServicePlaylist
 import cn.partialy.pm.network.musicservice.MusicServiceSource
@@ -52,6 +53,7 @@ object QqTrackMapper {
             playRef = mid,
             album = albumName,
             musicServiceExtra = extra,
+            artistRefs = dto.singer.orEmpty().mapNotNull { ArtistRef.create(SongType.QQ, it.mid, stripHighlight(it.name.orEmpty())) }.distinctBy { it.key }.takeIf { it.isNotEmpty() },
         )
     }
 

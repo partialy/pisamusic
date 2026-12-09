@@ -336,7 +336,6 @@ class RecommendedSongsFragment : BaseSongFragment() {
             onItemClick = { rec, _ ->
                 playbackSuccessNotifier?.play(rec.convertToSongInfo())
             },
-            onDownloadClick = { rec, _ -> downloadRecommendSong(rec) },
             onLoveClick = { rec, _ ->
                 val song = rec.convertToSongInfo()
                 loveManager.toggleLikeStatus(song)

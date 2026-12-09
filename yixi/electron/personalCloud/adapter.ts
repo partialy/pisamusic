@@ -24,7 +24,7 @@ export function parsePersonalCloudPage(source:PersonalCloudSource,raw:unknown,pa
    const cover=firstHttpUrl([str(album.sizable_cover).replaceAll("{size}","480"),...authors.map(a=>str(obj(a).sizable_avatar).replaceAll("{size}","480"))]);
    const title=name.replace(/\.[a-z0-9]{2,5}$/i,"").replace(/^.*?\s+-\s+/,"")||name||"未知歌曲";
    const duration=num(item.timelen);
-   rows.push({key:kv||hash,params:{hash,name,audio_id:str(item.audio_id)||"0",album_audio_id:str(item.album_audio_id)||"0"},song:{source,name:title,singer:artist,album:str(album.album_name),cover,duration:duration>0&&duration<10000?duration*1000:duration,playable:true}});
+   rows.push({key:kv||hash,params:{hash,name,kv_id:kv,audio_id:str(item.audio_id)||"0",album_audio_id:str(item.album_audio_id)||"0"},song:{source,name:title,singer:artist,album:str(album.album_name),cover,duration:duration>0&&duration<10000?duration*1000:duration,playable:true}});
   }else{
    const p=obj(item.privateCloud),s=obj(item.simpleSong),al=obj(s.al);
    const id=str(p.songId)||str(item.songId)||str(s.id);

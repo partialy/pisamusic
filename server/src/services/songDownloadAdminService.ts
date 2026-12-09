@@ -14,6 +14,7 @@ import {
   MAX_BATCH_LIMIT,
   MIN_BATCH_LIMIT,
   getDefaultQuotaLimits,
+  getDailyDownloadHardLimit,
   getGuestQuotaLimits,
   getRegisterGiftExtraCount,
   getStandardBatchLimit,
@@ -228,6 +229,7 @@ function parseBatchLimit(value: unknown, fieldName: string): number {
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  dailyHardLimit: number;
   standardBatchLimit: number;
   registerGiftExtraCount: number;
   vipTiers: VipTierConfig[];
@@ -237,6 +239,7 @@ export async function getAdminTierPolicies(): Promise<AdminTierPoliciesPayload> 
   return {
     guest: getGuestQuotaLimits(),
     standard: getStandardQuotaLimits(),
+    dailyHardLimit: getDailyDownloadHardLimit(),
     standardBatchLimit: getStandardBatchLimit(),
     registerGiftExtraCount: getRegisterGiftExtraCount(),
     vipTiers: await listVipTiers(),
@@ -272,6 +275,11 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     obj.standardBatchLimit === undefined
       ? getStandardBatchLimit()
       : parseBatchLimit(obj.standardBatchLimit, "standardBatchLimit");
+
+  const dailyHardLimit = obj.dailyHardLimit === undefined ? getDailyDownloadHardLimit() : obj.dailyHardLimit;
+  if (typeof dailyHardLimit !== "number" || !Number.isInteger(dailyHardLimit) || dailyHardLimit < 1 || dailyHardLimit > 1000000) {
+    throw new SongDownloadValidationError("单日下载上限必须是 1~1000000 的整数");
+  }
 
   const giftCount = Number(obj.registerGiftExtraCount ?? 0);
   if (!Number.isInteger(giftCount) || giftCount < 0 || giftCount > 1000000) {
@@ -336,6 +344,7 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     { key: "songDownload.standardWeeklyLimit", value: stdWeekly === null ? -1 : stdWeekly },
     { key: "songDownload.standardMonthlyLimit", value: stdMonthly === null ? -1 : stdMonthly },
     { key: "songDownload.standardTotalLimit", value: stdTotal === null ? -1 : stdTotal },
+    { key: "songDownload.dailyHardLimit", value: dailyHardLimit },
     { key: "songDownload.standardBatchLimit", value: standardBatchLimit },
     { key: "songDownload.vipBatchLimits", value: nextVipBatchLimits },
     { key: "songDownload.registerGiftExtraCount", value: giftCount },

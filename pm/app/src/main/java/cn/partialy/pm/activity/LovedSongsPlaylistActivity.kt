@@ -55,7 +55,6 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
         onSongClick = ::playFromSong,
         isSongLiked = { loveManager.isSongInLoveList(it) },
         onLoveClick = { loveManager.toggleLikeStatus(it) },
-        onDownloadClick = ::onDownloadClick,
         onMoreClick = ::openSongMoreMenu,
         onSongLongClick = { song ->
             if (!isFinishing && !isDestroyed && batchLongPressGuard.acquire()) {

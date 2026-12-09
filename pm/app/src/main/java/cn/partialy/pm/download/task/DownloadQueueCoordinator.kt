@@ -9,6 +9,8 @@ import cn.partialy.pm.download.*
 import cn.partialy.pm.download.storage.*
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.download.quota.SongDownloadQuotaSnapshot
+import cn.partialy.pm.download.quota.DAILY_DOWNLOAD_LIMIT_EXCEEDED
+import cn.partialy.pm.download.quota.DAILY_DOWNLOAD_LIMIT_MESSAGE
 import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.LogLevel
 import cn.partialy.pm.logging.PmLoggerRuntime
@@ -238,7 +240,7 @@ class DownloadQueueCoordinator @Inject constructor(
                         skippedKeys = skipped,
                         failedKeys = failed,
                         completedSkippedKeys = completedSkipped,
-                        quotaExceeded = acquireResult.quota,
+                        quotaExceeded = acquireResult.quota.copy(reason = acquireResult.reason),
                         inaccessibleSkippedKeys = inaccessibleSkipped,
                     )
                 }
@@ -426,7 +428,11 @@ class DownloadQueueCoordinator @Inject constructor(
             // 旧本地任务首次恢复时重新预检，不使用旧协议或免扣授权。
             val newBatchId = java.util.UUID.randomUUID().toString()
             val prepared = quotaRepository.acquire(newBatchId, listOf(request.song), request.choice, listOf(request.taskId))
-            if (!prepared.allowed) throw ConfigManager.ApiException(409, "下载配额不足")
+            if (!prepared.allowed) {
+                val hard = prepared.reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED
+                throw ConfigManager.ApiException(409, if (hard) DAILY_DOWNLOAD_LIMIT_MESSAGE else "下载配额不足",
+                    errorKey = prepared.reason.orEmpty())
+            }
             currentCoroutineContext().ensureActive()
             repository.updateServerBatch(request.taskId, request.generation, newBatchId)
             if (repository.find(request.taskId)?.serverDownloadBatchId != newBatchId) throw CancellationException("下载任务已变化")
@@ -436,6 +442,7 @@ class DownloadQueueCoordinator @Inject constructor(
     }
 
     private suspend fun execute(request: Request) {
+        val executingUserId = AccountSessionStore.read(context).user.id
         try {
             repository.find(request.taskId)?.takeIf { it.usesStaging }?.let { task ->
                 val backend = DownloadStorageRegistry(context).backend(DownloadDestination.decode(requireNotNull(task.destinationSnapshotJson)))
@@ -539,7 +546,13 @@ class DownloadQueueCoordinator @Inject constructor(
             }
             val detail = (error as? ConfigManager.ApiException)?.takeIf { it.code == 409 }?.message ?: kind.description
             repository.withAttempt(request.taskId, request.generation) {
-                if (request.exactQuality) { repository.requestPause(request.taskId); repository.markPaused(request.taskId, request.generation, detail) }
+                if (error is ConfigManager.ApiException && error.errorKey == DAILY_DOWNLOAD_LIMIT_EXCEEDED) {
+                    repository.requestPause(request.taskId)
+                    repository.markPaused(request.taskId, request.generation, detail)
+                    if (AccountSessionStore.read(context).user.id == executingUserId) {
+                        repository.pauseQueuedForDailyLimit(detail)
+                    }
+                } else if (request.exactQuality) { repository.requestPause(request.taskId); repository.markPaused(request.taskId, request.generation, detail) }
                 else repository.settleStoppedFailure(request.taskId, request.generation, detail)
             }
             Log.w("DownloadQueue", "source=${request.song.type} id=${request.song.id} quality=${request.choice.toPlaybackQualityKey()} stage=execute errorKind=$kind")

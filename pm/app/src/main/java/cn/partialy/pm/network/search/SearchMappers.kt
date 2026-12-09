@@ -1,6 +1,7 @@
 package cn.partialy.pm.network.search
 
 import cn.partialy.pm.model.SearchSongInfo
+import cn.partialy.pm.model.ArtistRef
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.kw.KwSearchItem
@@ -23,6 +24,7 @@ fun SearchSongInfo.toSearchTrackRow(): SearchTrackRow {
         album = albumName?.takeIf { it.isNotBlank() },
         durationMs = duration.takeIf { it > 0 }?.toLong()?.times(1000L),
         structuredArtists = structured,
+        artistRefs = singers?.mapNotNull { ArtistRef.create(SongType.KG, it.id, it.name) }?.distinctBy { it.key }?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -43,6 +45,7 @@ fun WySongDto.toSearchTrackRow(): SearchTrackRow? {
         album = al?.name?.takeIf { it.isNotBlank() },
         durationMs = validDurationMs,
         structuredArtists = structured.takeIf { it.isNotEmpty() },
+        artistRefs = ar.mapNotNull { ArtistRef.create(SongType.WY, it.id.toString(), it.name) }.distinctBy { it.key }.takeIf { it.isNotEmpty() },
     )
 }
 

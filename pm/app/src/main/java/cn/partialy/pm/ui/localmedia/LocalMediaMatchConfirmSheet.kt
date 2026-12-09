@@ -188,7 +188,7 @@ internal object LocalMediaMatchConfirmSheet {
                 try {
                     val results = withTimeoutOrNull(20_000) {
                         check(SearchSource.KG in search.availableSources())
-                        search.page(SearchSource.KG, keyword, 1, 20, preview = true).rows
+                        search.page(SearchSource.KG, keyword, 1, 20, preview = true, directOnly = true).rows
                     } ?: error("timeout")
                     val ranked = LocalMediaMatcher().rank(target, results).associateBy { it.song.id }
                     val found = results.filter { it.playRef.isNotBlank() }.distinctBy { it.playRef }.take(5).map {
@@ -240,7 +240,7 @@ internal object LocalMediaMatchConfirmSheet {
             updateState()
             networkJob = activity.lifecycleScope.launch {
                 try {
-                    val raw = withTimeoutOrNull(20_000) { lyrics.fetchMatchCandidate(song) }
+                    val raw = withTimeoutOrNull(20_000) { lyrics.fetchMatchCandidate(song, directOnly = true) }
                     val content = raw?.let(::validMatch)
                     if (dialog.isShowing) {
                         val lines = content?.lines?.joinToString("\n") { it.lineText }.orEmpty()

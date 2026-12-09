@@ -8,7 +8,7 @@ import { readAppConfigWithDb } from "../../db/system/systemConfigStore";
 import type { DbTransaction } from "../../db/core/types";
 import { insertMusicDownloadPlan, issueMusicDownloadTask, readMusicDownloadPlan } from "../../db/musicDownloadPlanStore";
 import {
-  acquireDownloadQuotaInTx, getBatchDownloadPolicyConfig, getDownloadQuotaSnapshot,
+  acquireDownloadQuotaInTx, exceedsDailyDownloadLimit, getBatchDownloadPolicyConfig, getDailyDownloadHardLimitSnapshot, getDownloadQuotaSnapshot, lockQuotaUser,
   type SongDownloadAcquireItemInput, type SongDownloadQuotaSnapshot,
 } from "../../db/songDownloadStore";
 import { resolveUserPermissions } from "../../db/userPermissionStore";
@@ -27,7 +27,9 @@ type Manifest = Record<string, PreparedItem>;
 const SAFE_ID = /^[A-Za-z0-9_-]{8,128}$/;
 
 export class MusicDownloadQuotaError extends MusicLinkError {
-  constructor(public readonly quota: SongDownloadQuotaSnapshot) { super(409, "下载配额不足"); }
+  constructor(public readonly quota: SongDownloadQuotaSnapshot, public readonly reason?: "DAILY_DOWNLOAD_LIMIT_EXCEEDED") {
+    super(409, reason ? "今日下载次数已达上限，请明日再试" : "下载配额不足");
+  }
 }
 
 function readId(value: unknown): string {
@@ -103,7 +105,8 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
   if (existing && existing.manifest_json !== serialized) throw new MusicLinkError(409, "批次任务已变化，请重新创建");
   const quota = await getDownloadQuotaSnapshot(input.subjectType, input.subjectKey);
   const remaining = Math.min(...[quota.daily, quota.weekly, quota.monthly, quota.total].map(part => part.remaining ?? Infinity));
-  const allowed = Boolean(existing) || remaining + quota.extraRemaining >= input.items.length;
+  const hardExceeded = exceedsDailyDownloadLimit(quota, input.items.length);
+  const allowed = !hardExceeded && (Boolean(existing) || remaining + quota.extraRemaining >= input.items.length);
   if (allowed && !existing) {
     await insertMusicDownloadPlan(key, serialized);
     existing = await readMusicDownloadPlan(key);
@@ -112,6 +115,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
   return {
     allowed, deduplicated: false, batchId: allowed ? input.clientBatchId : null,
     chargedCount: 0, regularChargedCount: 0, extraChargedCount: 0, requiredCount: input.items.length, quota,
+    ...(hardExceeded ? { reason: "DAILY_DOWNLOAD_LIMIT_EXCEEDED" } : {}),
   };
 }
 
@@ -152,6 +156,13 @@ export async function getPreparedDownloadLink(
   const task = Object.prototype.hasOwnProperty.call(manifest, taskId) ? manifest[taskId] : undefined;
   if (!task || task.item.source !== source) throw new MusicLinkError(404, "下载任务不存在或音源不匹配");
   trace?.song(task.item.songId,task.candidates[0]?.key??null);
+  if (caller.user) {
+    const daily = await getDailyDownloadHardLimitSnapshot(caller.user.id);
+    if (daily.remaining === 0) {
+      const quota = await getDownloadQuotaSnapshot("user", caller.user.id);
+      if (exceedsDailyDownloadLimit(quota, 1)) throw new MusicDownloadQuotaError(quota, "DAILY_DOWNLOAD_LIMIT_EXCEEDED");
+    }
+  }
   const savedIssued = JSON.parse(saved.issued_json) as Record<string, string>;
   const previous = Object.prototype.hasOwnProperty.call(savedIssued, taskId) ? savedIssued[taskId] : undefined;
   const candidates = previous ? task.candidates.filter(candidate => candidate.key === previous.split("/")[0]) : task.candidates;
@@ -180,6 +191,8 @@ export async function getPreparedDownloadLink(
       if (previous && previous !== chosen) continue;
       trace?.setStage("quota");
       await getAppDb().transaction(async tx => {
+        // 先锁用户行，再进行一致性读，防止 MySQL RR 下读取到排队前的旧流水。
+        if (caller.user) await lockQuotaUser(tx, "user", caller.user.id);
         if (isClosed()) throw new MusicLinkError(499, "下载取链请求已关闭");
         const live = await readMusicDownloadPlan(key, tx);
         if (!live) throw new MusicLinkError(404, "下载批次已失效");
@@ -205,7 +218,7 @@ export async function getPreparedDownloadLink(
           clientIp: caller.clientIp.slice(0, 128),
           items: [{ ...task.item, qualityKey: quality }],
         }, Date.now());
-        if (!charge.allowed) throw new MusicDownloadQuotaError(charge.quota);
+        if (!charge.allowed) throw new MusicDownloadQuotaError(charge.quota, charge.reason);
         await issueMusicDownloadTask(tx, key, { ...issued, [taskId]: chosen });
       });
       trace?.effective(quality); trace?.add("quota",{status:"committed"});

@@ -78,10 +78,10 @@ function linkRoute(variant?: LinkVariant) {
       return res.status(result.status).json(result.body);
     } catch (error) {
       trace.error(error);
-      if (error instanceof GuestPlaybackQuotaError || error instanceof MusicDownloadQuotaError) { resultStatus='rejected'; failureMessage=error.message; trace.row.error_message=safeLogText(error.message); trace.row.error_stage='quota'; trace.row.error_code=error instanceof GuestPlaybackQuotaError ? error.data.reason : "DOWNLOAD_QUOTA_EXCEEDED"; }
+      if (error instanceof GuestPlaybackQuotaError || error instanceof MusicDownloadQuotaError) { resultStatus='rejected'; failureMessage=error.message; trace.row.error_message=safeLogText(error.message); trace.row.error_stage='quota'; trace.row.error_code=error instanceof GuestPlaybackQuotaError ? error.data.reason : (error.reason ?? "DOWNLOAD_QUOTA_EXCEEDED"); }
       else if (error instanceof MusicLinkError) { resultStatus=[400,401,403,404,409].includes(error.status)?'rejected':'failed'; failureMessage=error.message; }
       if (error instanceof GuestPlaybackQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.data });
-      if (error instanceof MusicDownloadQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.quota });
+      if (error instanceof MusicDownloadQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: { ...error.quota, ...(error.reason ? { reason: error.reason } : {}) } });
       if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
       const cloudStatus = objectValue(error).statusCode;
       if (req.params.source === "cloud" && (cloudStatus === 403 || cloudStatus === 404) && error instanceof Error) {

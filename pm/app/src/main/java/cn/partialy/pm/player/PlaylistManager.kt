@@ -314,6 +314,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         songs: List<SongInfo>,
         onApplied: (Boolean) -> Unit = {},
         onResult: (PlaylistAppendResult) -> Unit = {},
+        canApply: () -> Boolean = { true },
     ) {
         restoreGate.invalidate()
         val requested = songs.distinctBy { it.type to it.id }
@@ -323,7 +324,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
             try {
                 preparationMutex.withLock {
                     val player = exoPlayer ?: return@withLock
-                    if (!preparationGate.isCurrent(generation)) return@withLock
+                    if (!preparationGate.isCurrent(generation) || !canApply()) return@withLock
                     val valid = requested.filter { it.availableForPlayback && it.id.isNotBlank() }
                     val rejected = requested.filter { !it.availableForPlayback || it.id.isBlank() }
                     val keys = _playList.value.mapTo(HashSet()) { factory.keyOf(it) }
@@ -334,7 +335,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                     val items = withContext(Dispatchers.IO) {
                         prepareAllOrNullSuspending(pending, factory::createQueueMediaItem)
                     }
-                    if (!preparationGate.isCurrent(generation) || player !== exoPlayer) {
+                    if (!preparationGate.isCurrent(generation) || player !== exoPlayer || !canApply()) {
                         result = PlaylistAppendResult(emptyList(), emptyList(), requested)
                         return@withLock
                     }
