@@ -76,7 +76,7 @@ test("私有资料支持部分更新和清空，封禁覆盖登录、JWT 和启�
   const { createUser } = await import("../db/userStore.js");
   const { readInstallation } = await import("../db/installationStore.js");
   const { saveChallenge } = await import("../db/authVerificationChallengeStore.js");
-  const { insertVerificationCodeRecord } = await import("../db/verificationCodeStore.js");
+  const { insertVerificationCodeRecord, listVerificationCodeRecords } = await import("../db/verificationCodeStore.js");
   const { verifyUserToken } = await import("../middleware/requireUserJwt.js");
   const { getAdminJwtSecret, requireAdminJwt } = await import("../middleware/requireAdminJwt.js");
   const { adminUsersRouter } = await import("../routes/adminUsers.js");
@@ -160,6 +160,56 @@ test("私有资料支持部分更新和清空，封禁覆盖登录、JWT 和启�
     const clearedBio = await call("PATCH", "/auth/profile", token, { bio: null });
     assert.equal(clearedBio.body.data.user.bio, null);
     assert.equal((await call("GET", "/auth/me", token)).status, 200);
+
+    // 验证码实际消费后，原发送流水必须精确关联用户和设备。
+    const seedCode = async (channel: "email" | "phone", contact: string, purpose: "register" | "login" | "reset_password" | "profile_email" | "profile_phone") => {
+      const expiresAt = Date.now() + 300_000;
+      const recordId = await insertVerificationCodeRecord({channel,target:contact,purpose,code:"",expiresAt});
+      await saveChallenge({channel,contact,purpose,code:"654321",recordId,expiresAt,deviceKey:""});
+      return recordId;
+    };
+    const checkCodeLog = async (id:string,userId:string) => {
+      const row = await db.queryOne<{user_id:string;device_id:string;status:string;verified_at:number}>("SELECT user_id,device_id,status,verified_at FROM verification_code_records WHERE id=?",[id]);
+      assert.equal(row?.user_id,userId);
+      assert.equal(row?.device_id,device.id);
+      assert.equal(row?.status,"verified");
+      assert.ok(row?.verified_at);
+    };
+    const phone = "13900000001";
+    const oldId = await seedCode("phone",phone,"register");
+    const phoneId = await seedCode("phone",phone,"register");
+    const registration = await call("POST","/auth/register",undefined,{phone,username:"phone_fixture",password:"test-password",code:"654321"});
+    assert.equal(registration.status,200,JSON.stringify(registration.body));
+    const phoneUser = registration.body.data.user.id;
+    await checkCodeLog(phoneId,phoneUser);
+    const adminPage = await listVerificationCodeRecords({keyword:phone,status:"verified"});
+    assert.equal(adminPage.total,1);
+    assert.equal(adminPage.list[0].id,phoneId);
+    assert.equal(adminPage.list[0].user?.id,phoneUser);
+    assert.equal(adminPage.list[0].deviceId,device.id);
+    assert.equal(adminPage.list[0].code,"");
+    const oldLog = await db.queryOne<{user_id:string|null;status:string}>("SELECT user_id,status FROM verification_code_records WHERE id=?",[oldId]);
+    assert.equal(oldLog?.user_id,null);
+    assert.equal(oldLog?.status,"expired");
+    const autoId = await seedCode("email","auto-code@example.test","login");
+    const autoLogin = await call("POST","/auth/login/code",undefined,{email:"auto-code@example.test",code:"654321"});
+    assert.equal(autoLogin.status,200,JSON.stringify(autoLogin.body));
+    await checkCodeLog(autoId,autoLogin.body.data.user.id);
+    const loginId = await seedCode("phone",phone,"login");
+    const codeLogin = await call("POST","/auth/login/code",undefined,{phone,code:"654321"});
+    assert.equal(codeLogin.status,200,JSON.stringify(codeLogin.body));
+    await checkCodeLog(loginId,phoneUser);
+    const resetId = await seedCode("phone",phone,"reset_password");
+    assert.equal((await call("POST","/auth/password/reset",undefined,{phone,code:"654321",newPassword:"reset-test-password"})).status,200);
+    await checkCodeLog(resetId,phoneUser);
+    const bindPhone = "13900000002";
+    const bindId = await seedCode("phone",bindPhone,"profile_phone");
+    assert.equal((await call("PATCH","/auth/profile",registration.body.data.token,{phone:bindPhone,code:"654321"})).status,200);
+    await checkCodeLog(bindId,phoneUser);
+    const bindEmail = "phone-fixture@example.test";
+    const emailId = await seedCode("email",bindEmail,"profile_email");
+    assert.equal((await call("PATCH","/auth/profile",registration.body.data.token,{email:bindEmail,code:"654321"})).status,200);
+    await checkCodeLog(emailId,phoneUser);
 
     const connected = await connectRealtime(token);
     assert.match(connected.frame, /^40/);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { getAppDb } from "./appDb";
+import type { DbTransaction } from "./core/types";
 import { toPublicUser, type PublicUser } from "./userStore";
 
 export type VerificationCodeChannel = "email" | "phone";
@@ -151,6 +152,15 @@ export async function insertVerificationCodeRecord(input: InsertVerificationCode
       status, error_message, created_at, expires_at, verified_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`, [id, input.channel, input.target, input.purpose, input.code, userId, deviceId, clientIp, userAgent, status, errorMessage, now, input.expiresAt]));
   return id;
+}
+
+/** 仅按实际已消费的发送记录 ID 回填，不按联系人推断归属。 */
+export async function associateConsumedVerificationCode(
+  recordId: string, userId: string, deviceId?: string, db: DbTransaction = getAppDb(),
+): Promise<void> {
+  await db.execute("UPDATE verification_code_records SET user_id=?, device_id=COALESCE(NULLIF(?, ''), device_id) WHERE id=? AND status='verified'", [
+    userId, normalizeText(deviceId, 128), recordId,
+  ]);
 }
 
 export async function markVerificationCodeVerified(

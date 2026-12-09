@@ -32,7 +32,19 @@ test("设备注册配额、直接关联、验证码滑动窗口及原子消费",
   try {
     await configManager.initialize();
     const device=await identity("auth-guard-a"), other=await identity("auth-guard-b");
-    const register=(name:string,deviceIdentity=device)=>registerUserWithDevice(deviceIdentity,"192.0.2.1",{email:name+"@example.test",username:name,passwordHash:"test-only"},async()=>true);
+    const register=async(name:string,deviceIdentity=device)=>{
+      const contact=name+"@example.test", expiresAt=Date.now()+300_000;
+      const recordId=await insertVerificationCodeRecord({channel:"email",target:contact,purpose:"register",code:"",expiresAt});
+      await saveChallenge({channel:"email",contact,purpose:"register",code:"123456",deviceKey:"",recordId,expiresAt});
+      const user=await registerUserWithDevice(deviceIdentity,"192.0.2.1",{email:contact,username:name,passwordHash:"test-only"},()=>consumeChallenge("email",contact,"register","123456"));
+      if (user) {
+        const log=await db.queryOne<{user_id:string;device_id:string;status:string}>("SELECT user_id,device_id,status FROM verification_code_records WHERE id=?",[recordId]);
+        assert.equal(log?.user_id,user.id);
+        assert.equal(log?.device_id,deviceIdentity.deviceId);
+        assert.equal(log?.status,"verified");
+      }
+      return user;
+    };
     const attempted=await Promise.allSettled(["guard01","guard02","guard03"].map(n=>register(n)));
     const users=attempted.flatMap(r=>r.status==="fulfilled"&&r.value?[r.value]:[]);
     assert.equal(users.length,2);
@@ -70,13 +82,14 @@ test("设备注册配额、直接关联、验证码滑动窗口及原子消费",
     const contact="verify@example.test", purpose="register" as const, channel="email" as const;
     const recordId=await insertVerificationCodeRecord({channel,target:contact,purpose,code:"",expiresAt:t+300_000});
     await saveChallenge({channel,contact,purpose,code:"123456",deviceKey:"android:a",recordId,expiresAt:t+300_000});
-    assert.equal(await consumeChallenge(channel,contact,purpose,"123456","android:b"),false);
+    assert.equal(await consumeChallenge(channel,contact,purpose,"123456","android:b"),null);
     const consumed=await Promise.all([consumeChallenge(channel,contact,purpose,"123456","android:a"),consumeChallenge(channel,contact,purpose,"123456","android:a")]);
-    assert.deepEqual(consumed.sort(),[false,true]);
+    assert.equal(consumed.filter(id=>id===recordId).length,1);
+    assert.equal(consumed.filter(id=>id===null).length,1);
     const recordId2=await insertVerificationCodeRecord({channel,target:contact,purpose,code:"",expiresAt:t+300_001});
     await saveChallenge({channel,contact,purpose,code:"654321",deviceKey:"android:a",recordId:recordId2,expiresAt:t+300_001});
-    for(let i=0;i<5;i++) assert.equal(await consumeChallenge(channel,contact,purpose,"000000","android:a"),false);
-    assert.equal(await consumeChallenge(channel,contact,purpose,"654321","android:a"),false);
+    for(let i=0;i<5;i++) assert.equal(await consumeChallenge(channel,contact,purpose,"000000","android:a"),null);
+    assert.equal(await consumeChallenge(channel,contact,purpose,"654321","android:a"),null);
     await cleanupAuthGuardHistory(t+172_800_000);
     assert.equal(await countDeviceRegistrations(reportedAgain),3);
     assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) AS total FROM verification_rate_limit_events"))?.total),0);

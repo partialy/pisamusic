@@ -28,7 +28,8 @@ import { prepareAccountAvatar, removeAccountAvatar, verifyAccountAvatar } from "
 import { issueUserAuthToken, type UserAuthTokenResult } from "../services/userTokenService";
 import { requireAuthDevice } from "../middleware/authDeviceIdentity";
 import { getClientIp } from "../middleware/clientIp";
-import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
+import { deviceMessageIdentityFromRequest, type DeviceMessageIdentity } from "../middleware/deviceMessageToken";
+import { associateConsumedVerificationCode } from "../db/verificationCodeStore";
 import { assertCanRegister, registerUserWithDevice } from "../services/registrationGuardService";
 import { respondAuthGuardError } from "../services/authGuardError";
 import { authScopeKey } from "../db/authGuardLockStore";
@@ -281,7 +282,13 @@ authRouter.post("/login/code", async (req, res) => {
     const identity=await requireAuthDevice(req);
     const consume=()=>verifyContactCode(contact.channel,contact.value,"login",code,deviceKey(identity));
     if (user) {
-      if (!await consume()) return res.status(400).json(fail("验证码错误或已过期",400));
+      const verified = await getAppDb().transaction(async tx => {
+        const recordId = await consume();
+        if (!recordId) return false;
+        await associateConsumedVerificationCode(recordId,user.id,identity.deviceId,tx);
+        return true;
+      });
+      if (!verified) return res.status(400).json(fail("验证码错误或已过期",400));
       return res.json(ok(await loginResult(user,identity,getClientIp(req)),"登录成功"));
     }
     const created=await registerUserWithDevice(identity,getClientIp(req),{
@@ -328,11 +335,16 @@ authRouter.post("/password/reset", async (req, res) => {
     if (!code) return res.status(400).json(fail("验证码不能为空", 400));
     const user = contact.channel === "email" ? (await readUserByEmail(contact.value)) : (await readUserByPhone(contact.value));
     if (!user) return res.status(404).json(fail("该账号尚未注册", 404));
-    await requireAuthDevice(req);
-    if (!(await verifyContactCode(contact.channel, contact.value, "reset_password", code))) {
-      return res.status(400).json(fail("验证码错误或已过期", 400));
-    }
-    (await updateUserPassword(user.id, bcrypt.hashSync(newPassword, 10)));
+    const identity = await requireAuthDevice(req);
+    const passwordHash = bcrypt.hashSync(newPassword, 10);
+    const verified = await getAppDb().transaction(async tx => {
+      const recordId = await verifyContactCode(contact.channel, contact.value, "reset_password", code);
+      if (!recordId) return false;
+      await updateUserPassword(user.id, passwordHash);
+      await associateConsumedVerificationCode(recordId,user.id,identity.deviceId,tx);
+      return true;
+    });
+    if (!verified) return res.status(400).json(fail("验证码错误或已过期", 400));
     return res.json(ok({ updated: true }, "密码已重置"));
   } catch (error) {
     handleError(res, error, "密码重置失败");
@@ -443,7 +455,14 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
         if (!code) return res.status(400).json(fail("修改邮箱需要验证码", 400));
         const existing = (await readUserByEmail(email));
         if (existing && existing.id !== current.id) return res.status(400).json(fail("该邮箱已被注册", 400));
-        if (!(await verifyEmailCode(email, "profile_email", code))) {
+        const identity = await deviceMessageIdentityFromRequest(req);
+        const verified = await getAppDb().transaction(async tx => {
+          const recordId = await verifyEmailCode(email, "profile_email", code);
+          if (!recordId) return false;
+          await associateConsumedVerificationCode(recordId,current.id,identity?.deviceId,tx);
+          return true;
+        });
+        if (!verified) {
           return res.status(400).json(fail("验证码错误或已过期", 400));
         }
         patch.email = email;
@@ -459,7 +478,14 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
         if (!code) return res.status(400).json(fail("修改手机号需要验证码", 400));
         const existing = (await readUserByPhone(phone));
         if (existing && existing.id !== current.id) return res.status(400).json(fail("该手机号已被注册", 400));
-        if (!(await verifyContactCode("phone", phone, "profile_phone", code))) {
+        const identity = await deviceMessageIdentityFromRequest(req);
+        const verified = await getAppDb().transaction(async tx => {
+          const recordId = await verifyContactCode("phone", phone, "profile_phone", code);
+          if (!recordId) return false;
+          await associateConsumedVerificationCode(recordId,current.id,identity?.deviceId,tx);
+          return true;
+        });
+        if (!verified) {
           return res.status(400).json(fail("验证码错误或已过期", 400));
         }
         patch.phone = phone;

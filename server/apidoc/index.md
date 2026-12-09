@@ -352,7 +352,7 @@
 ### 13.8 验证码记录管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
-| 分页查询验证码记录列表 | `GET` | `/api/admin/verification-codes` | [./admin/listVerificationCodes.md](./admin/listVerificationCodes.md) |
+| 分页查询验证码记录列表（含消费用户与设备关联） | `GET` | `/api/admin/verification-codes` | [./admin/listVerificationCodes.md](./admin/listVerificationCodes.md) |
 
 ### 13.9 反馈管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |

@@ -7,6 +7,7 @@ import { adjustExtraQuotaInTx, getRegisterGiftExtraCount } from "../db/songDownl
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import type { DbTransaction } from "../db/core/types";
 import { AuthGuardError } from "./authGuardError";
+import { associateConsumedVerificationCode } from "../db/verificationCodeStore";
 
 export function registrationPolicy() {
   return { enabled: configManager.get("auth.deviceRegistrationLimitEnabled",true), maxAccounts: configManager.get("auth.deviceRegistrationMaxAccounts",2) };
@@ -18,12 +19,14 @@ export async function assertCanRegister(identity: DeviceMessageIdentity, db: DbT
   }
 }
 
-export async function registerUserWithDevice(identity: DeviceMessageIdentity, ip: string, input: CreateUserInput, consumeCode: () => Promise<boolean>) {
+export async function registerUserWithDevice(identity: DeviceMessageIdentity, ip: string, input: CreateUserInput, consumeCode: () => Promise<string | null>) {
   return getAppDb().transaction(async tx => {
     await lockDeviceRegistrationInTx(tx,identity);
     await assertCanRegister(identity,tx);
-    if (!await consumeCode()) return null;
+    const recordId=await consumeCode();
+    if (!recordId) return null;
     const user=await createUser(input);
+    await associateConsumedVerificationCode(recordId,user.id,identity.deviceId,tx);
     await insertRegistrationHistoryInTx(tx,identity,user.id,ip);
     await upsertUserDeviceRelation({userId:user.id,identity,ip,registered:true,login:true},tx);
     const giftCount=getRegisterGiftExtraCount();
