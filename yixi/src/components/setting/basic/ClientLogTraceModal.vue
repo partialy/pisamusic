@@ -7,7 +7,7 @@
       <h4>同 Trace 时间线（{{timeline.length}} 条）</h4>
       <div v-for="row in timeline" :key="row.eventId" class="timeline-row">
         <n-tag size="small" :type="row.level==='ERROR'||row.level==='FATAL'?'error':row.level==='WARN'?'warning':'default'">{{row.level}}</n-tag>
-        <span>{{new Date(row.occurredAt).toLocaleString()}}</span><span>{{row.message}} · {{row.outcome}} · {{row.durationMs??'—'}} ms</span>
+        <span>{{new Date(row.occurredAt).toLocaleString()}}</span><span>{{row.message}} · {{row.outcome}} · {{row.durationMs??'—'}} ms <small>{{stageLabel(row)}}</small></span>
       </div>
     </div>
     <div v-else>暂无详情</div>
@@ -24,6 +24,7 @@ import AppModal from "@/components/common/AppModal.vue";
 import type {ClientLogRow} from "@/types/clientLogs";
 const props=defineProps<{show:boolean;event?:ClientLogRow;timeline:ClientLogRow[];loading:boolean;manualEnabled:boolean}>();
 const emit=defineEmits<{(e:"update:show",value:boolean):void;(e:"upload"):void}>();
+function stageLabel(row:ClientLogRow){try{const p=JSON.parse(row.payloadJson);return p.stage?`${p.stage} · ${p.stageOutcome}`:"";}catch{return "";}}
 const structured=computed(()=>{if(!props.event)return "";let payload:unknown={};try{payload=JSON.parse(props.event.payloadJson);}catch{}const {payloadJson,...fields}=props.event;return JSON.stringify({...fields,payload},null,2);});
 </script>
 <style scoped>

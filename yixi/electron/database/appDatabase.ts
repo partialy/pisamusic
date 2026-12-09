@@ -639,6 +639,11 @@ export class AppDatabase {
     };
   }
 
+  listLegacyNetworkSummaries(){
+    const rows=this.db.prepare("SELECT client_log_id,request_scope,http_status,created_at,is_uploaded FROM network_error_records ORDER BY id ASC LIMIT 1000").all() as {client_log_id:string;request_scope:string;http_status:number|null;created_at:string;is_uploaded:number}[];
+    return rows.map(row=>({clientLogId:row.client_log_id,requestScope:row.request_scope,httpStatus:row.http_status,occurredAt:Date.parse(row.created_at),uploaded:row.is_uploaded===1}));
+  }
+
   listPendingNetworkErrors(limit = 300): PendingNetworkErrorRecord[] {
     const safeLimit = Math.min(300, Math.max(1, Math.floor(Number(limit) || 300)));
     const rows = this.db

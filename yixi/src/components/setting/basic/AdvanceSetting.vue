@@ -1,6 +1,5 @@
 <template>
   <div class="settings-stack advance-setting">
-    <FaultReportSection />
     <ClientLogSection />
 
     <template v-if="isDev">
@@ -131,7 +130,6 @@ import {
 } from "@/utils/api/cookieMusicAPI";
 import { storeToRefs } from "pinia";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
-import FaultReportSection from "./FaultReportSection.vue";
 import ClientLogSection from "./ClientLogSection.vue";
 
 type NetworkErrorRecordSummary = {

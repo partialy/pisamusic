@@ -671,12 +671,12 @@ const debugIpc = {
 
 const faultReportIpc = {
   getFaultReportStats: () => ipcRenderer.invoke("fault-report:stats"),
-  getClientLogStats: () => ipcRenderer.invoke("client-logs:stats"),
+  getClientLogStats: (legacy?:boolean) => ipcRenderer.invoke("client-logs:stats",legacy),
   listClientLogs: (query?: import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:list",cloneIpcPayload(query??{})),
   uploadClientLogs: () => ipcRenderer.invoke("client-logs:upload"),
-  clearClientLogs: (category?:import("../src/types/clientLogs").ClientLogCategory) => ipcRenderer.invoke("client-logs:clear",category),
-  getClientLogDetail:(id:string)=>ipcRenderer.invoke("client-logs:detail",id),
-  getClientLogTrace:(id:string)=>ipcRenderer.invoke("client-logs:trace",id),
+  clearClientLogs: (category?:import("../src/types/clientLogs").ClientLogCategory,legacy?:boolean) => ipcRenderer.invoke("client-logs:clear",category,legacy),
+  getClientLogDetail:(id:string,legacy?:boolean)=>ipcRenderer.invoke("client-logs:detail",id,legacy),
+  getClientLogTrace:(id:string,legacy?:boolean)=>ipcRenderer.invoke("client-logs:trace",id,legacy),
   uploadClientLogTrace:(id:string)=>ipcRenderer.invoke("client-logs:upload-trace",id),
   exportClientLogs: (format?:"json"|"zip",query?:import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:export",format,cloneIpcPayload(query??{})),
   submitPendingFaultReport: () => ipcRenderer.invoke("fault-report:submit-pending"),
