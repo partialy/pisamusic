@@ -492,14 +492,13 @@ import {
 import { useUserStore } from "@/store/user";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import {
-  createSubmitSession,
+  createAndUploadSubmission,
   getMySubmissions,
   removeSubmitCover,
   replaceSubmitCover,
   replaceSubmitLyrics,
   resubmitTrack,
   saveSubmitTrack,
-  uploadAndExtractSession,
 } from "@/utils/api/cloudSubmitAPI";
 import type { CloudMusicTrackDto } from "@/types/cloudMusic";
 import defaultCoverImg from "@/assets/images/default-cover.png";
@@ -535,10 +534,12 @@ const modalLyricsInputRef = ref<HTMLInputElement | null>(null);
 // 上传进度
 const isUploading = ref(false);
 const uploadPercent = ref(0);
-const uploadPhase = ref<"audio" | "cover" | "lyrics" | "processing" | "">("");
+const uploadPhase = ref<"prepare" | "audio" | "cover" | "lyrics" | "processing" | "">("");
 
 const uploadPhaseText = computed(() => {
   switch (uploadPhase.value) {
+    case "prepare":
+      return "正在处理封面图片";
     case "audio":
       return `正在上传音频文件 (${uploadPercent.value}%)`;
     case "cover":
@@ -724,14 +725,7 @@ async function startUploadAndExtract() {
   uploadPhase.value = "audio";
 
   try {
-    const session = await createSubmitSession({
-      audio: audioFile.value,
-      cover: coverFile.value,
-      lyrics: lyricsFile.value,
-    });
-
-    const track = await uploadAndExtractSession(
-      session,
+    const track = await createAndUploadSubmission(
       {
         audio: audioFile.value,
         cover: coverFile.value,

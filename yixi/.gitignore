@@ -38,3 +38,7 @@ raw
 vitest.config.ts
 userData/
 !electron/requestCache/*.test.ts
+
+# 统一图片上传专项测试需随源码提交
+!electron/images/imageCompression.test.ts
+!src/utils/api/cloudSubmitAPI.image.test.ts

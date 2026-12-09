@@ -269,50 +269,35 @@ async function handlePickAndAdd() {
     }
   } catch (error) {
     console.error("添加图片失败:", error);
-    fileInputRef.value?.click();
+    window.$message?.error("图片处理失败，请选择其他图片");
   } finally {
     adding.value = false;
   }
 }
 
-function handleFileInputChange(event: Event) {
+async function handleFileInputChange(event: Event) {
   const target = event.target as HTMLInputElement;
-  const files = target.files ? Array.from(target.files) : [];
+  const files = Array.from(target.files ?? []);
+  target.value = "";
   if (!files.length) return;
-
-  const readPromises = files.map((file) => {
-    return new Promise<{ url: string; name: string } | null>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const dataUrl = e.target?.result as string;
-        if (dataUrl) {
-          resolve({ url: dataUrl, name: file.name });
-        } else {
-          resolve(null);
-        }
-      };
-      reader.onerror = () => resolve(null);
-      reader.readAsDataURL(file);
-    });
-  });
-
-  void Promise.all(readPromises).then(async (results) => {
-    const validItems = results.filter(
-      (item): item is { url: string; name: string } => Boolean(item)
-    );
-    if (validItems.length > 0) {
-      const addedList = await imageManager.addImages(validItems);
-      if (addedList.length > 0) {
-        selectedUrl.value = addedList[0].url;
-        window.$message?.success(
-          addedList.length > 1
-            ? `已添加 ${addedList.length} 张图片到图片库`
-            : "图片已加入图片库"
-        );
+  adding.value = true;
+  let count = 0;
+  try {
+    for (const file of files) {
+      if (!electronAPI.importBackgroundImage || !file.size || file.size > 32 * 1024 * 1024) throw new Error("图片无效或超过安全上限");
+      const url = await electronAPI.importBackgroundImage(await file.arrayBuffer());
+      const added = await imageManager.addImage(url, file.name);
+      if (added) {
+        if (count === 0) selectedUrl.value = added.url;
+        count++;
       }
     }
-    target.value = "";
-  });
+    if (count) window.$message?.success("图片已加入图片库");
+  } catch {
+    window.$message?.error("部分图片处理失败，请选择其他图片");
+  } finally {
+    adding.value = false;
+  }
 }
 
 function handleRequestDelete() {
