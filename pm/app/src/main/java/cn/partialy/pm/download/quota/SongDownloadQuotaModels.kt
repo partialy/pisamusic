@@ -1,5 +1,8 @@
 package cn.partialy.pm.download.quota
 
+const val DAILY_DOWNLOAD_LIMIT_EXCEEDED = "DAILY_DOWNLOAD_LIMIT_EXCEEDED"
+const val DAILY_DOWNLOAD_LIMIT_MESSAGE = "今日下载次数已达上限，请明日再试"
+
 data class SongDownloadItemDto(
     val source: String,
     val songId: String,
@@ -31,6 +34,8 @@ data class SongDownloadQuotaSnapshot(
     val isGuest: Boolean = false,
     val overrideEnabled: Boolean = false,
     val extraRemaining: Long = 0L,
+    val dailyHardLimit: SongDownloadQuotaDimension? = null,
+    val reason: String? = null,
     val daily: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
     val weekly: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
     val monthly: SongDownloadQuotaDimension = SongDownloadQuotaDimension(),
@@ -43,6 +48,7 @@ data class SongDownloadAcquireData(
     val batchId: String? = null,
     val chargedCount: Int = 0,
     val requiredCount: Int = 0,
+    val reason: String? = null,
     val quota: SongDownloadQuotaSnapshot = SongDownloadQuotaSnapshot(),
 )
 

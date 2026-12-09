@@ -163,6 +163,20 @@ export default function TierPoliciesSection({
               message="优先级顺序：账号独立覆盖 > 有效 VIP 等级档 > 大众用户档 > 游客档；常规周期配额不足时自动消耗永久有效的「额外次数」（不占用日/周/月/总计）。"
             />
 
+            <div className="space-y-2">
+              <Space wrap>
+                <Tag color="blue">全局下载限制</Tag>
+                <span>单日下载上限：</span>
+                <InputNumber min={1} max={1000000} precision={0}
+                  value={policies.dailyHardLimit ?? 100} addonAfter="首/日"
+                  onChange={(v) => {
+                    if (typeof v === "number") onChange({ ...policies, dailyHardLimit: Math.max(1, Math.min(1000000, Math.trunc(v))) });
+                  }} />
+              </Space>
+              <div className="text-xs pisa-text-secondary">单账号跨设备、跨客户端累计，包含常规和永久额外次数；所有 VIP 均受限制，每日北京时间 0 点刷新，不影响播放及游客策略。</div>
+            </div>
+            <Divider className="!my-2" />
+
             {/* 1. 游客档 */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between flex-wrap gap-2">

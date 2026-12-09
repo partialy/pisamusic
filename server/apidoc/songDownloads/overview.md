@@ -11,6 +11,7 @@
   3. 大众用户（已注册普通账号，默认 `10/日、100/周、1000/月、总数不限`；新注册赠送 `registerGiftExtraCount` 默认 `10` 次永久额外次数；单次批量下载上限 `standardBatchLimit` 默认 `10` 首）
   4. 游客设备（`isGuest=true`，仅允许单曲下载，客户端批量下载入口置灰并引导登录）
 - **单次批量下载上限（客户端本地校验）**：由 `GET/PUT /api/admin/song-downloads/tier-policies` 维护大众用户 `standardBatchLimit`（默认 `10`）与各 VIP 档位 `vipTiers[].batchLimit`（VIP 1 默认 `100`，取值 `1~5000`），通过启动配置 `bootstrap.batchDownload` 下发客户端本地校验；服务端预检同时校验批量上限。
+- **单日下载上限**：Admin 同一策略接口新增全局 `dailyHardLimit`（默认 100，正整数 1~1000000）。登录账号跨设备、VIP 和独立覆盖统一计入常规及永久次数的成功取链流水；北京时间 00:00 重置。播放、游客原有配额及个人 KG/WY 云盘直连不受影响。管理员重置常规配额不清除当天取链流水。
 - **混合扣减（拼额度）**：优先扣减常规周期配额 `regularCharged = min(requiredCount, regularAvailable)`，不足部分从 `extra_balance` 永久额外次数补齐；**消耗的额外次数不计入日/周/月/总已用计数**，但明细记录仍全量留痕。
 
 ---
@@ -60,6 +61,7 @@
     "overrideEnabled": false,
     "tierSource": "standard",
     "extraRemaining": 10,
+    "dailyHardLimit": { "limit": 100, "used": 0, "remaining": 100 },
     "daily": { "limit": 10, "used": 0, "remaining": 10 },
     "weekly": { "limit": 100, "used": 0, "remaining": 109 },
     "monthly": { "limit": 1000, "used": 0, "remaining": 1099 },
@@ -67,6 +69,7 @@
   }
 }
 ```
+- 若登录账号请求数超过单日剩余：`allowed: false`、`reason: "DAILY_DOWNLOAD_LIMIT_EXCEEDED"`、不扣次。取链阶段达到上限返回 HTTP 409，`data` 保持配额快照并新增 `reason`。游客快照省略 `dailyHardLimit`，旧客户端可忽略新增字段。
 - 若常规余量 + `extraRemaining` 仍不足：`allowed: false`、`batchId: null`、`chargedCount: 0`，`quota` 返回实时余量及 `isGuest` / `extraRemaining`。
 
 ### 1.2 查询当前下载配额
@@ -88,7 +91,7 @@
 | `/api/admin/song-downloads/overview?days=7\|30\|90` | `GET` | 概览统计、音源/平台占比及零填充日趋势 |
 | `/api/admin/song-downloads/top-songs?days=7\|30\|90\|all&source=all\|kg\|wy\|kw\|cloud&offset&limit` | `GET` | 歌曲下载 Top 排行（标准分页：`{ list, total, offset, limit, hasMore }`） |
 | `/api/admin/song-downloads/records?keyword&source&platform&subjectType&userId&deviceId&startDay&endDay&offset&limit` | `GET` | 用户/设备下载动态流水（标准分页：`{ list, total, offset, limit, hasMore }`） |
-| `/api/admin/song-downloads/tier-policies` | `GET / PUT` | 读取/保存四档配额与单次批量下载上限策略（游客、大众用户含 `standardBatchLimit`、新注册赠送额外次数、`vipTiers` 动态多档含 `batchLimit`） |
+| `/api/admin/song-downloads/tier-policies` | `GET / PUT` | 读取/保存四档配额、单日下载上限 `dailyHardLimit` 与单次批量下载上限策略（游客、大众用户含 `standardBatchLimit`、新注册赠送额外次数、`vipTiers` 动态多档含 `batchLimit`） |
 | `/api/admin/song-downloads/default-quota` | `GET / PUT` | 兼容入口：读取/保存游客默认配额 |
 | `/api/admin/song-downloads/quotas?subjectType=all\|user\|device&keyword&offset&limit` | `GET` | 分页查询用户/设备配额与用量状态（含 `tierSource` 与 `extraRemaining`） |
 | `/api/admin/song-downloads/quotas/batch` | `PUT` | 批量设置多主体独立覆盖、增减 `extraDelta` 及计数重置（1–500 个主体） |
