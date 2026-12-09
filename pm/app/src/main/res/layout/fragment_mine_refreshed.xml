@@ -283,10 +283,10 @@
                         </LinearLayout>
                     </FrameLayout>
 
-                    <!-- 3 列等宽副磁贴：歌单收藏（Amber）/ 我的音乐（Sky）/ 下载管理（Emerald） -->
+                    <!-- 2×2 等宽副磁贴：上收藏入口，下音乐管理入口；统一左图标 + 右标题/计数 -->
                     <LinearLayout
                         android:layout_width="match_parent"
-                        android:layout_height="62dp"
+                        android:layout_height="64dp"
                         android:layout_marginTop="8dp"
                         android:orientation="horizontal">
 
@@ -307,17 +307,17 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
+                                android:paddingStart="12dp"
+                                android:paddingEnd="10dp">
 
                                 <FrameLayout
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
                                     android:background="@drawable/bg_mine_icon_amber">
 
                                     <ImageView
-                                        android:layout_width="15dp"
-                                        android:layout_height="15dp"
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_mine_card_playlist_star_24" />
@@ -326,7 +326,7 @@
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
+                                    android:layout_marginStart="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -338,48 +338,103 @@
                                         android:maxLines="1"
                                         android:text="@string/my_favorite_playlists"
                                         android:textColor="@color/mine_refreshed_text_primary"
-                                        android:textSize="12.5sp"
+                                        android:textSize="14sp"
                                         android:textStyle="bold" />
 
                                     <TextView
                                         android:id="@+id/favPlaylistsCountText"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
+                                        android:layout_marginTop="3dp"
                                         android:ellipsize="end"
                                         android:includeFontPadding="false"
                                         android:maxLines="1"
                                         android:textColor="@color/mine_refreshed_text_secondary"
-                                        android:textSize="10.5sp"
+                                        android:textSize="12sp"
                                         tools:text="14 个" />
                                 </LinearLayout>
                             </LinearLayout>
                         </FrameLayout>
 
-                        <FrameLayout android:id="@+id/cardFavoriteArtists"
-                            android:layout_width="0dp" android:layout_height="match_parent"
-                            android:layout_marginHorizontal="4dp" android:layout_weight="1"
+                        <!-- 歌手收藏 -->
+                        <FrameLayout
+                            android:id="@+id/cardFavoriteArtists"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
                             android:background="@drawable/bg_mine_card_amber"
-                            android:clickable="true" android:focusable="true">
-                            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-                                android:orientation="vertical" android:gravity="center">
-                                <ImageView android:layout_width="19dp" android:layout_height="19dp"
-                                    android:src="@drawable/ic_love_24" android:contentDescription="@null"/>
-                                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                    android:layout_marginTop="4dp" android:text="@string/my_favorite_artists"
-                                    android:textColor="@color/mine_refreshed_text_primary"
-                                    android:textSize="12sp" android:textStyle="bold"/>
-                                <TextView android:id="@+id/favoriteArtistsCount"
-                                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                                    android:textColor="@color/mine_refreshed_text_secondary" android:textSize="10.5sp"/>
+                            android:clickable="true"
+                            android:clipChildren="true"
+                            android:focusable="true">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:paddingStart="12dp"
+                                android:paddingEnd="10dp">
+
+                                <FrameLayout
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
+                                    android:background="@drawable/bg_mine_icon_amber">
+
+                                    <ImageView
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
+                                        android:layout_gravity="center"
+                                        android:contentDescription="@null"
+                                        android:src="@drawable/ic_mine_card_heart_24" />
+                                </FrameLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="10dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="@string/my_favorite_artists"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="14sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/favoriteArtistsCount"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="12sp"
+                                        tools:text="0 位" />
+                                </LinearLayout>
                             </LinearLayout>
                         </FrameLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="64dp"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal">
+
                         <!-- 我的音乐 -->
                         <FrameLayout
                             android:id="@+id/cardLocalMusic"
                             android:layout_width="0dp"
                             android:layout_height="match_parent"
-                            android:layout_marginHorizontal="4dp"
+                            android:layout_marginEnd="4dp"
                             android:layout_weight="1"
                             android:background="@drawable/bg_mine_card_sky"
                             android:clickable="true"
@@ -391,17 +446,17 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
+                                android:paddingStart="12dp"
+                                android:paddingEnd="10dp">
 
                                 <FrameLayout
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
                                     android:background="@drawable/bg_mine_icon_sky">
 
                                     <ImageView
-                                        android:layout_width="15dp"
-                                        android:layout_height="15dp"
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_mine_card_music_24" />
@@ -410,7 +465,7 @@
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
+                                    android:layout_marginStart="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -422,19 +477,19 @@
                                         android:maxLines="1"
                                         android:text="@string/title_my_music"
                                         android:textColor="@color/mine_refreshed_text_primary"
-                                        android:textSize="12.5sp"
+                                        android:textSize="14sp"
                                         android:textStyle="bold" />
 
                                     <TextView
                                         android:id="@+id/localMusicCountText"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
+                                        android:layout_marginTop="3dp"
                                         android:ellipsize="end"
                                         android:includeFontPadding="false"
                                         android:maxLines="1"
                                         android:textColor="@color/mine_refreshed_text_secondary"
-                                        android:textSize="10.5sp"
+                                        android:textSize="12sp"
                                         tools:text="86 首" />
                                 </LinearLayout>
                             </LinearLayout>
@@ -457,17 +512,17 @@
                                 android:layout_height="match_parent"
                                 android:gravity="center_vertical"
                                 android:orientation="horizontal"
-                                android:paddingStart="8dp"
-                                android:paddingEnd="6dp">
+                                android:paddingStart="12dp"
+                                android:paddingEnd="10dp">
 
                                 <FrameLayout
-                                    android:layout_width="28dp"
-                                    android:layout_height="28dp"
+                                    android:layout_width="34dp"
+                                    android:layout_height="34dp"
                                     android:background="@drawable/bg_mine_icon_emerald">
 
                                     <ImageView
-                                        android:layout_width="15dp"
-                                        android:layout_height="15dp"
+                                        android:layout_width="18dp"
+                                        android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
                                         android:src="@drawable/ic_mine_card_download_24" />
@@ -476,7 +531,7 @@
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
-                                    android:layout_marginStart="6dp"
+                                    android:layout_marginStart="10dp"
                                     android:layout_weight="1"
                                     android:orientation="vertical">
 
@@ -488,19 +543,19 @@
                                         android:maxLines="1"
                                         android:text="@string/download_management_title"
                                         android:textColor="@color/mine_refreshed_text_primary"
-                                        android:textSize="12.5sp"
+                                        android:textSize="14sp"
                                         android:textStyle="bold" />
 
                                     <TextView
                                         android:id="@+id/downloadsCountText"
                                         android:layout_width="match_parent"
                                         android:layout_height="wrap_content"
-                                        android:layout_marginTop="2dp"
+                                        android:layout_marginTop="3dp"
                                         android:ellipsize="end"
                                         android:includeFontPadding="false"
                                         android:maxLines="1"
                                         android:textColor="@color/mine_refreshed_text_secondary"
-                                        android:textSize="10.5sp"
+                                        android:textSize="12sp"
                                         tools:text="42 首" />
                                 </LinearLayout>
                             </LinearLayout>

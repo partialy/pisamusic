@@ -1,2 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources><string name="my_favorite_artists">收藏歌手</string></resources>
+<resources>
+    <string name="my_favorite_artists">歌手收藏</string>
+</resources>
