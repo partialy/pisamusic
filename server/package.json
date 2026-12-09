@@ -21,6 +21,7 @@
     "build:prod": "tsc -p tsconfig.build.json",
     "build:release": "pnpm build:prod && pnpm --dir admin build && pnpm --dir app-h5 build",
     "verify:config": "node scripts/verify-config-usage.cjs",
+    "test:config-guard": "node --test scripts/verify-config-usage.test.cjs",
     "verify:sync": "pnpm build && node scripts/verify-config-usage.cjs && node scripts/verify-sync.cjs",
     "verify:benefits:mysql57": "pnpm build && node scripts/verify-benefit-grants-mysql57.cjs",
     "verify:mysql57": "pnpm build && node scripts/verify-mysql57-schema.cjs",
