@@ -17,6 +17,7 @@
             <n-button v-if="source.sms" secondary :disabled="busy || !!session" @click="prepare(source.source, 'sms')">短信授权</n-button>
           </n-space>
         </div>
+        <details v-if="capabilities?.rulesText" class="consent"><summary>活动规则</summary><p style="white-space: pre-wrap">{{ capabilities.rulesText }}</p></details>
         <div v-if="pending" class="authorization">
           <h3>{{ sourceName(pending.source) }} · 授权说明</h3>
           <p class="consent">{{ capabilities?.consentText }}</p>
@@ -111,6 +112,7 @@ async function refresh() {
   try {
     const c = await api.contributionCapabilities();
     if (g !== generation) return;
+    if (capabilities.value?.consentVersion !== c.consentVersion) agreed.value = false;
     capabilities.value = c;
     await Promise.all([loadHistory(0), loadRewards(0)]);
   } catch(e) { if (g === generation) showError(e); }
@@ -144,7 +146,11 @@ async function start() {
   if (!pending.value || !capabilities.value || !agreed.value || busy.value) return;
   const g = generation, owner = user.userInfo.id; busy.value = true; error.value = "";
   try {
-    const s = await api.contributionStart({ ...pending.value, consentVersion: capabilities.value.consentVersion, consentAccepted: true });
+    const accepted = capabilities.value.consentVersion;
+    const latest = await api.contributionCapabilities();
+    if (g !== generation) return;
+    if (latest.consentVersion !== accepted) { capabilities.value = latest; agreed.value = false; return; }
+    const s = await api.contributionStart({ ...pending.value, consentVersion: accepted, consentAccepted: true });
     if (g !== generation) { if (user.isLogin && user.userInfo.id === owner && !isTerminal(s.state)) void api.contributionCancel(s.sessionId).catch(() => {}); return; }
     pending.value = undefined; agreed.value = false; await applySession(s,g);
   } catch(e) { if (g === generation) showError(e); }

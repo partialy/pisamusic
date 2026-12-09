@@ -4,6 +4,7 @@ export type ContributionCapabilities = {
   sources: { source: ContributionSource; qr: boolean; sms: boolean }[];
   consentVersion: string;
   consentText: string;
+  rulesText?: string;
 };
 export type ContributionStart = {
   source: ContributionSource;
