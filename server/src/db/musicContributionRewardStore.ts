@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { recordGrowthUsage } from "./musicContributorGrowthStore";
+import { DAY_MS } from "./system/credentialContributionPolicyStore";
 import type { DbClient, DbTransaction } from "./core/types";
 import { forUpdate } from "./musicContributionStore";
 import { ACTIVE_CONTRIBUTION, lockContributionUser } from "./musicContributorStore";
@@ -14,23 +16,29 @@ export type SettleContributionOptions = {
 };
 
 export async function recordContributionUsage(db: DbClient, eventId: string, usage: ContributionUsage) {
+  const now=Date.now();
+  if (!Number.isSafeInteger(usage.occurredAt) || usage.occurredAt<dayAt(beijingDay(now-7*DAY_MS),0) || usage.occurredAt>now+60_000) return;
   const day = beijingDay(usage.occurredAt);
   await db.transaction(async tx => {
     const row = await tx.queryOne<{ user_id: string; source: string }>(
       `SELECT c.user_id,c.source FROM music_credential_contributions c JOIN music_source_credentials m ON m.id=c.credential_id
        WHERE c.credential_id=? AND m.revision=? AND ${ACTIVE_CONTRIBUTION}` + forUpdate(tx), [usage.credentialId, usage.revision],
     );
-    if (!row || !(await readContributionPolicy(tx)).rewardsEnabled) return;
+    if (!row) return;
     const insert = (tx.dialect === "mysql" ? "INSERT IGNORE" : "INSERT OR IGNORE") + " INTO music_credential_usage_events (id,credential_id,user_id,occurred_at) VALUES(?,?,?,?)";
     const created = await tx.execute(insert, [eventId, usage.credentialId, row.user_id, usage.occurredAt]);
     if (!created.affectedRows) return;
+    await recordGrowthUsage(tx,usage.credentialId,row.user_id,row.source,usage.occurredAt);
+    if (!(await readContributionPolicy(tx)).rewardsEnabled) return;
+    // Use the same daily-row then reward-log lock order as reward settlement.
+    await tx.queryOne("SELECT credential_id FROM music_credential_daily_stats WHERE credential_id=? AND day_key=?" + forUpdate(tx),[usage.credentialId,day]);
+    // Already-settled reward days remain immutable; late valid usage still counts toward growth.
+    if (await tx.queryOne("SELECT credential_id FROM music_credential_reward_logs WHERE credential_id=? AND day_key=?" + forUpdate(tx), [usage.credentialId, day])) return;
     const query = tx.dialect === "mysql"
       ? "INSERT INTO music_credential_daily_stats (credential_id,day_key,user_id,source,rewardable_count,updated_at) VALUES(?,?,?,?,1,?) ON DUPLICATE KEY UPDATE rewardable_count=rewardable_count+1,updated_at=VALUES(updated_at)"
       : "INSERT INTO music_credential_daily_stats (credential_id,day_key,user_id,source,rewardable_count,updated_at) VALUES(?,?,?,?,1,?) ON CONFLICT(credential_id,day_key) DO UPDATE SET rewardable_count=rewardable_count+1,updated_at=excluded.updated_at";
     await tx.execute(query, [usage.credentialId, day, row.user_id, row.source, usage.occurredAt]);
-    if (await tx.queryOne("SELECT credential_id FROM music_credential_reward_logs WHERE credential_id=? AND day_key=?", [usage.credentialId, day])) {
-      throw new Error("奖励日期已结算，不能自动补写调用次数");
-    }
+
   });
 }
 
