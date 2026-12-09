@@ -473,7 +473,7 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { storeToRefs } from "pinia";
 import { NButton, NIcon, NInput, NModal, useMessage } from "naive-ui";
@@ -853,12 +853,12 @@ function resetToSelect() {
 // 加载投稿历史
 async function loadHistory(append = false) {
   if (!isLogin.value || (append && (loadingHistory.value || !historyHasMore.value))) return;
-  const generation = ++historyGeneration;
+  const generation = ++historyGeneration, accountId = userStore.userInfo.id;
   loadingHistory.value = true;
   if (!append) { historyOffset = 0; historyHasMore.value = false; }
   try {
     const res = await getMySubmissions(historyOffset, 30);
-    if (generation !== historyGeneration || !isLogin.value) return;
+    if (generation !== historyGeneration || !isLogin.value || accountId !== userStore.userInfo.id) return;
     historyItems.value = append ? [...new Map([...historyItems.value, ...res.list].map(item => [item.uuid, item])).values()] : res.list;
     historyTotal.value = res.total;
     historyOffset = res.offset + res.list.length;
@@ -965,6 +965,11 @@ watch(
   { immediate: true }
 );
 
+watch(() => [isLogin.value,userStore.userInfo.id], () => {
+  historyGeneration++; historyItems.value=[]; historyTotal.value=0; historyOffset=0; historyHasMore.value=false; loadingHistory.value=false;
+  if (isLogin.value && activeTab.value === "history") void loadHistory();
+});
+onUnmounted(() => { historyGeneration++; });
 onMounted(() => {
   if (isLogin.value) {
     void loadHistory();

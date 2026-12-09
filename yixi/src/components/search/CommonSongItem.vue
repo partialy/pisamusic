@@ -77,6 +77,7 @@
 </template>
 
 <script lang="ts" setup>
+import { localMediaRevision } from "@/lyricMatch/localMediaRevision";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch } from "vue";
 import type { Song } from "@/types/song";
@@ -167,12 +168,12 @@ const add = () => {
 };
 
 watch(
-  () => props.song.filePath || props.song.urlParam,
-  async (filePath) => {
+  () => [props.song.filePath || props.song.urlParam,localMediaRevision.value] as const,
+  async ([filePath,revision]) => {
     metadataCover.value = "";
     if (props.song.source !== "local" || !filePath) return;
-    const cover = await window.electronAPI.getLocalSongCover(String(filePath));
-    if ((props.song.filePath || props.song.urlParam) === filePath) {
+    const cover = await window.electronAPI.getLocalSongCover(String(filePath)).catch(()=>"");
+    if (localMediaRevision.value===revision && (props.song.filePath || props.song.urlParam) === filePath) {
       metadataCover.value = cover;
     }
   },

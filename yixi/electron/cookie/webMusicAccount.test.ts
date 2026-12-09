@@ -53,7 +53,7 @@ describe("extra web login",()=>{
  expect(pickExtraMusicSession("fivesing",[{name:"5sing_auth",value:"good"},{name:"bad;name",value:"bad"}])?.cookie).toBe("5sing_auth=good");
  });
  it("requires explicit backend accountLogin capability",()=>{
- const cfg=(capabilities:string[],enabled=true)=>({musicSources:{sources:{migu:{enabled,capabilities}}}}) as Parameters<typeof canMusicSource>[2];
+ const cfg=(capabilities:string[],enabled=true)=>({musicSources:{sources:{migu:{enabled,trial:true,capabilities}}}}) as Parameters<typeof canMusicSource>[2];
  expect(canMusicSource("migu","accountLogin",null)).toBe(false);
  expect(canMusicSource("migu","accountLogin",cfg(["search"]))).toBe(false);
  expect(canMusicSource("migu","accountLogin",cfg(["accountLogin"],false))).toBe(false);

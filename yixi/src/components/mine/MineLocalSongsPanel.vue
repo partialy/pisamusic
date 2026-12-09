@@ -94,6 +94,7 @@ import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue
 import DownloadDeleteConfirm from "@/components/download/DownloadDeleteConfirm.vue";
 import DownloadRecordDetail from "@/components/download/DownloadRecordDetail.vue";
 import SongList from "@/components/list/SongList.vue";
+import { notifyLocalMediaChanged } from "@/lyricMatch/localMediaRevision";
 import LocalMediaTaskModal from "@/components/lyricMatch/LocalMediaTaskModal.vue";
 import LocalLyricMatchModal from "@/components/lyricMatch/LocalLyricMatchModal.vue";
 import { useLyricStore } from "@/store/lyricStore";
@@ -165,7 +166,7 @@ function unmatchLyric(song:Song){
 const matchEnabled=ref(false),mediaTaskShow=ref(false),mediaSelected=ref<Song[]>([]);
 onMounted(()=>void window.electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
 function openMediaTasks(){mediaSelected.value=[...(songListRef.value?.getSelectedSongs()||[])];mediaTaskShow.value=true;}
-async function onMediaChanged(){await refreshLyricKeys();await refreshData(true);const song=lyricStore.currentSong;if(song?.source==="local")await lyricStore.reloadLocalSongLyric(song);}
+async function onMediaChanged(){notifyLocalMediaChanged();await refreshLyricKeys();await refreshData(true);const song=lyricStore.currentSong;if(song?.source==="local")await lyricStore.reloadLocalSongLyric(song);}
 const isBatchMode = ref(false);
 const batchPreparing = ref(false);
 const songListRef = ref<InstanceType<typeof SongList> | null>(null);

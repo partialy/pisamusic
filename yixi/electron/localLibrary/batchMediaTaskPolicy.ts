@@ -10,6 +10,7 @@ export function transitionMediaTask(task:MediaMatchTask,action:MediaMatchAction)
     case "resume":if(state!=="paused")throw new Error("任务未暂停");state="running";items=items.map(i=>i.state==="running"?{...i,state:"pending"}:i);break;
     case "cancel":if(state!=="running"&&state!=="paused")throw new Error("任务已结束");state="cancelled";items=items.map(i=>i.state==="pending"||i.state==="running"?{...i,state:"cancelled"}:i);break;
     case "retry":if(state==="running"||state==="paused")throw new Error("请先结束当前任务");if(!items.some(i=>i.state==="failed"))throw new Error("没有失败项");state="running";items=items.map(i=>i.state==="failed"?{...i,state:"pending",message:undefined}:i);break;
+    default:throw new Error("不支持的任务操作");
   }
   return {...task,state,items,updatedAt:Date.now()};
 }

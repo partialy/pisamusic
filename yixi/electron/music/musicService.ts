@@ -2,6 +2,7 @@ import { getAppDatabase } from "../database";
 import { normalizeLyricPath } from "../localLibrary/localLyricMatchService";
 import { matchLyricsDirect } from "./native/operations";
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
+import { resolveLocalLyricPriority } from "../localLibrary/localLyricPriority";
 import { searchDirect } from "./native/operations";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
@@ -660,7 +661,7 @@ async function fetchLocalLyrics(id: string): Promise<MusicLyricResult> {
         : "";
     if (!resolved.playable || !filePath) return emptyLyrics();
     const manual = getAppDatabase().localLyricMatches.find("local:" + resolved.id, normalizeLyricPath(filePath));
-    if (manual) return manual;
+    return await resolveLocalLyricPriority<MusicLyricResult>(manual, async () => {
     const parsed = path.parse(filePath);
     for (const ext of LOCAL_SIDE_LYRIC_FORMATS) {
       const candidatePath = path.join(parsed.dir, `${parsed.name}.${ext}`);
@@ -675,7 +676,8 @@ async function fetchLocalLyrics(id: string): Promise<MusicLyricResult> {
         // 不存在或不可读时继续尝试下一个扩展名
       }
     }
-    return readMatchedMedia(filePath).lyrics ?? emptyLyrics();
+    return null;
+    }, () => readMatchedMedia(filePath).lyrics, emptyLyrics);
   } catch {
     return emptyLyrics();
   }

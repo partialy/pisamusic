@@ -2,8 +2,17 @@ import { describe,it,expect } from "vitest";
 import { DatabaseSync } from "node:sqlite";
 import { migrateDatabase } from "./schema";
 import { LocalLyricMatchRepository } from "./localLyricMatchRepository";
+import { resolveLocalLyricPriority } from "../localLibrary/localLyricPriority";
 const input={id:"scan",sourceType:"wy" as const,sourceSongId:"123",sourceSongName:"name",sourceArtist:"artist",lyrics:{krc:"",lrc:"[00:01.00]Hello",tlyric:"[00:01.00]你好"}};
 describe("local lyric schema v13",()=>{
+ it("manual > original sidecar > automatic > empty",async()=>{
+  const manual={krc:"manual",lrc:"",tlyric:"translation"},original={krc:"",lrc:"original"},automatic={krc:"",lrc:"automatic"},empty={krc:"",lrc:""};
+  const forbidden=()=>{throw Error("must not read lower-priority source");};
+  expect(await resolveLocalLyricPriority(manual,async()=>forbidden(),forbidden,()=>empty)).toEqual(manual);
+  expect(await resolveLocalLyricPriority(null,async()=>original,forbidden,()=>empty)).toEqual(original);
+  expect(await resolveLocalLyricPriority(null,async()=>null,()=>automatic,()=>empty)).toEqual(automatic);
+  expect(await resolveLocalLyricPriority(null,async()=>null,()=>null,()=>empty)).toEqual(empty);
+ });
  it("migrates idempotently, resolves aliases, atomically replaces and deletes manual data without outbox writes",()=>{
    const db=new DatabaseSync(":memory:");try{
      migrateDatabase(db);migrateDatabase(db);

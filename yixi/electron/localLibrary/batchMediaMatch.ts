@@ -158,13 +158,14 @@ function begin(ctx:AccountLibraryContext,key:string,task:MediaMatchTask){
     if((task.state as MediaMatchTask["state"])!=="cancelled")persistItem(key,task,item);
    }
   };
-  await Promise.all(Array.from({length:task.concurrency},()=>work()));
+  const outcomes=await Promise.allSettled(Array.from({length:task.concurrency},()=>work()));
+  if(outcomes.some(outcome=>outcome.status==="rejected")&&task.state==="running")task.state="paused";
   if(task.state==="running"){
    task.state=isCurrentLibrary(ctx)&&!task.items.some(pendingItem)?"completed":"paused";
   }
   for(const item of task.items){if(item.state==="running")item.state=task.state==="cancelled"?"cancelled":"pending";}
   persist(key,task);
- }).finally(()=>{if(runner?.active===active)runner=null;});
+ }).catch(()=>{if(task.state==="running")task.state="paused";for(const item of task.items)if(item.state==="running")item.state="pending";try{persist(key,task);}catch{}}).finally(()=>{if(runner?.active===active)runner=null;});
  runner={key,task,ctx,active};
 }
 export function getMediaMatchTask(){
@@ -223,8 +224,8 @@ function reviewCandidate(input:MediaMatchCandidateRequest){
 }
 export async function previewMediaMatchCandidate(input:MediaMatchCandidateRequest){
  const c=reviewCandidate(input);reviewing=true;
- try{const lyrics=c.item.needLyrics&&allowed(c.candidate.source,"lyrics")?await retry(()=>matchLyricsDirect(c.candidate.source,c.candidate.id),c.check):null;
- const cover=c.item.needCover?await candidateCover(c.candidate,c.check):"";c.check();return {lyrics:lyrics&&lyricPreview(lyrics)?lyrics:null,cover};}
+ try{const lyrics=c.item.needLyrics&&allowed(c.candidate.source,"lyrics")?await retry(()=>matchLyricsDirect(c.candidate.source,c.candidate.id),c.check).catch(()=>null):null;
+ const cover=c.item.needCover?await candidateCover(c.candidate,c.check).catch(()=>""):"";c.check();return {lyrics:lyrics&&lyricPreview(lyrics)?lyrics:null,cover};}
  finally{reviewing=false;}
 }
 export async function confirmMediaMatchCandidate(input:MediaMatchCandidateRequest&{lyrics:boolean;cover:boolean}){
