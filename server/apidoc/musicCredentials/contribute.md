@@ -65,4 +65,14 @@ GET /api/music-credentials/rewards/history?offset=0&limit=20
 
 ## GET /leaderboard
 
-使用累计实际发放的额外下载次数降序，平局按首次成为投稿人时间、内部用户 ID 稳定排序；不受下载余额影响。仅返回仍存在的用户、累计奖励大于零的前十名，历史投稿人保留排名。服务端按请求者身份计算 isSelf，不返回真实 ID、联系方式、真实头像或凭据。昵称缺失或疑似联系方式时匿名；avatarUrl 固定 null。响应 data 为 { list, limit: 10, updatedAt }，每行字段为 rank、displayName、avatarUrl、isContributor、level、levelName、totalDownloadsEarned、isSelf。成长值系统尚未接入时 level、levelName 返回 null，客户端隐藏等级；旧版服务端 404 时客户端降级展示投稿入口。
+使用累计实际发放的额外下载次数降序，平局按首次成为投稿人时间、内部用户 ID 稳定排序；不受下载余额影响。仅返回仍存在的用户、累计奖励大于零的前十名，历史投稿人保留排名。服务端按请求者身份计算 isSelf，不返回真实 ID、联系方式、真实头像或凭据。昵称缺失或疑似联系方式时匿名；avatarUrl 固定 null。响应 data 为 { list, limit: 10, updatedAt }，每行字段为 rank、displayName、avatarUrl、isContributor、level、levelName、totalDownloadsEarned、isSelf。仅当前有效投稿人返回 level、levelName；历史身份失效时返回 null，客户端隐藏等级；旧版服务端 404 时客户端降级展示投稿入口。
+
+## 萤火成长值（V37）
+
+本人账户响应（登录、注册、刷新及 GET /api/auth/me）新增可空字段 contributorGrowth；未曾成为投稿人的用户返回 null。字段：level、levelName、maxLevel、currentLevelGrowth、nextLevelGrowth、nextLevel、remainingGrowth、progress（0–1）、isMaxLevel、growthValue、totalRequestCount、totalDownloadsEarned、lastSettledAt、recheckHour。成长值最多四位小数；最高等级 nextLevel/nextLevelGrowth 为 null，progress 为 1。
+
+首次有效投稿后从 Lv.1 开始。有效回源请求按北京时间自然日独立累计、去重；每日在号池配置的 recheckHour 结算上一自然日及历史差量。下载奖励关闭时仍累计成长值；旧奖励余额、发放记录不变。所有投稿失效后保留成长值及历史排名，但客户端隐藏等级身份标签；恢复有效投稿后重新展示。
+
+GET /mine 的 summary 新增 contributorGrowth、todayContributionCount、recheckHour；账号记录 todayCount 为独立成长值请求统计。submissionsHasMore 表示审核申请是否还有下一页，客户端应结合 hasMore 判断。
+
+GET /rewards/history 支持可选 source（音源编码），返回 sourceFilter（实际筛选值或 null），分页在服务端筛选后进行。旧客户端不传时仍查询全部。
