@@ -28,6 +28,7 @@ import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
 import cn.partialy.pm.ui.widget.PmSearchExpandController
 import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -49,6 +50,7 @@ internal abstract class ArtistListHostActivity : BaseDownloadActivity() {
     private var mini: HomeMiniPlayerBinder? = null
     private var appBarOffset = 0
     private var top = 0
+    private var reportedContentError: Throwable? = null
     protected var query = ""
         private set
     protected fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -144,17 +146,25 @@ internal abstract class ArtistListHostActivity : BaseDownloadActivity() {
     protected fun showState(loading: Boolean, empty: Boolean, error: Throwable?, label: String = "暂无内容") {
         binding.artistLoading.isVisible = loading && empty
         binding.artistState.isVisible = empty && !loading
+        val failureKind = error?.let { pmPageFailureKind(this, it) }
         binding.artistState.stateKind = when {
-            error != null -> PmStateKind.ERROR
+            failureKind != null -> failureKind
             query.isNotEmpty() -> PmStateKind.SEARCH_EMPTY
             else -> PmStateKind.LIST_EMPTY
         }
         binding.artistState.text = when {
+            failureKind == PmStateKind.NETWORK -> "网络连接失败，点击重试"
             error != null -> "加载失败，点击重试"
             query.isNotEmpty() -> "没有匹配结果"
             else -> label
         }
         binding.artistState.setOnClickListener(if (error != null) View.OnClickListener { refresh() } else null)
+        if (!empty && error != null && reportedContentError !== error) {
+            reportedContentError = error
+            PmMessage.info(this, if (failureKind == PmStateKind.NETWORK) "网络连接失败" else "加载失败")
+        } else if (error == null) {
+            reportedContentError = null
+        }
         if (!loading) binding.artistRefresh.isRefreshing = false
     }
     protected fun renderSongs(section: ArtistSection<SongInfo>) {

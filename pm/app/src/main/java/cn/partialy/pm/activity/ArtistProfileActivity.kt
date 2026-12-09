@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Parcelable
 import android.widget.TextView
 import androidx.activity.viewModels
 import androidx.core.view.isVisible
@@ -36,6 +37,9 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
     private var lastTab: ArtistTab? = null
     private var lastKey: ArtistKey? = null
     private var lastRoleState: Pair<Set<ArtistRole>, ArtistRole>? = null
+    private data class ScrollKey(val tab: ArtistTab, val role: ArtistRole? = null, val sort: ArtistSongSort? = null)
+    private var lastScrollKey: ScrollKey? = null
+    private val scrollPositions = mutableMapOf<ScrollKey, Parcelable>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,7 +70,8 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
         }
         val tab = runCatching { ArtistTab.valueOf(args.getString("tab").orEmpty()) }.getOrDefault(ArtistTab.SONGS)
         val sort = runCatching { ArtistSongSort.valueOf(args.getString("sort").orEmpty()) }.getOrDefault(ArtistSongSort.HOT)
-        viewModel.start(ref, tab, sort = sort)
+        val role = runCatching { ArtistRole.valueOf(args.getString("role").orEmpty()) }.getOrDefault(ArtistRole.SING)
+        viewModel.start(ref, tab, role = role, sort = sort)
         lifecycleScope.launch { viewModel.state.collect { render(it) } }
         lifecycleScope.launch { viewModel.events.collect { PmMessage.info(this@ArtistProfileActivity, it) } }
         lifecycleScope.launch { favorites.favorites.collect { renderFavorite() } }
@@ -77,6 +82,8 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
         if (lastKey != ref.key) {
             lastKey = ref.key
             lastTab = null
+            lastScrollKey = null
+            scrollPositions.clear()
             closeSearch()
             binding.artistAppBar.setExpanded(true, false)
             binding.artistRecycler.scrollToPosition(0)
@@ -86,12 +93,19 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
         binding.artistSource.alpha = if (state.switching) 0.5f else 1f
         binding.heroPlay.isEnabled = MusicSourceRuntime.can(ref.key.source, MusicCapability.PLAY)
         renderFavorite()
+        val scrollKey = if (state.tab == ArtistTab.SONGS) ScrollKey(state.tab, state.role, state.sort) else ScrollKey(state.tab)
+        val restoreScroll = lastScrollKey != scrollKey
+        if (restoreScroll) {
+            if (query.isBlank()) lastScrollKey?.let { key ->
+                binding.artistRecycler.layoutManager?.onSaveInstanceState()?.let { scrollPositions[key] = it }
+            }
+            lastScrollKey = scrollKey
+        }
         if (lastTab != state.tab) {
             lastTab = state.tab
-            closeSearch()
             tabs.animateTo(state.tab.ordinal)
-            binding.artistRecycler.scrollToPosition(0)
         }
+        if (restoreScroll) closeSearch()
         binding.artistTools.isVisible = state.tab != ArtistTab.BIOGRAPHY
         binding.artistPlayAll.isVisible = state.tab == ArtistTab.SONGS
         binding.artistPlayLabel.isVisible = state.tab == ArtistTab.SONGS
@@ -124,7 +138,9 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
                     binding.artistRecycler.adapter = albumsAdapter
                 }
                 val list = state.albums.items.filter { query.isBlank() || it.title.contains(query, true) }
-                albumsAdapter.submitList(list)
+                albumsAdapter.submitList(list) {
+                    if (restoreScroll && lastScrollKey == scrollKey) restorePosition(scrollKey)
+                }
                 showState(state.albums.loading, list.isEmpty(), state.albums.error, "暂无专辑")
             }
             ArtistTab.BIOGRAPHY -> {
@@ -136,6 +152,12 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
                 showState(state.biographyLoading, state.biography == null, state.biographyError, "暂无百科")
             }
         }
+        if (restoreScroll && state.tab != ArtistTab.ALBUMS) restorePosition(scrollKey)
+    }
+    private fun restorePosition(key: ScrollKey) {
+        val manager = binding.artistRecycler.layoutManager ?: return
+        val saved = scrollPositions[key]
+        if (saved != null) manager.onRestoreInstanceState(saved) else binding.artistRecycler.scrollToPosition(0)
     }
     private fun renderFavorite() {
         val ref = viewModel.state.value.ref ?: return
@@ -182,7 +204,7 @@ internal class ArtistProfileActivity : ArtistListHostActivity() {
         super.onSaveInstanceState(outState)
         val s = viewModel.state.value
         s.ref?.let { putRef(outState, it) }
-        outState.putString("tab", s.tab.name); outState.putString("sort", s.sort.name)
+        outState.putString("tab", s.tab.name); outState.putString("sort", s.sort.name); outState.putString("role", s.role.name)
     }
     override fun onDestroy() { if (::tabs.isInitialized) tabs.dispose(); super.onDestroy() }
     companion object {

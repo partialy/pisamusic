@@ -62,13 +62,15 @@ internal class ArtistProfileViewModel @Inject constructor(
     private var switchGeneration = 0L
     private var songsGeneration = 0L
     private var rolesJob: Job? = null
+    private var pendingRestoredRole: ArtistRole? = null
     private val songStates = mutableMapOf<Pair<ArtistRole, ArtistSongSort>, ArtistSection<SongInfo>>()
 
     fun start(ref: ArtistRef, tab: ArtistTab = ArtistTab.SONGS,
               role: ArtistRole = ArtistRole.SING, sort: ArtistSongSort = ArtistSongSort.HOT) {
         if (mutable.value.ref != null) return
         open(ref)
-        if (role == ArtistRole.SING) selectSongs(role, sort)
+        selectSongs(ArtistRole.SING, sort)
+        pendingRestoredRole = role.takeIf { it != ArtistRole.SING && ref.key.source == SongType.QQ }
         selectTab(tab)
     }
 
@@ -78,6 +80,7 @@ internal class ArtistProfileViewModel @Inject constructor(
         generation++
         detailJob?.cancel(); songsJob?.cancel(); albumsJob?.cancel(); biographyJob?.cancel(); rolesJob?.cancel()
         songStates.clear()
+        pendingRestoredRole = null
         mutable.value = ArtistProfileState(ref = ref, detail = detail, candidates = candidates)
         loadDetail(detail)
         loadSongs(reset = true)
@@ -114,7 +117,12 @@ internal class ArtistProfileViewModel @Inject constructor(
                     rolesJob = viewModelScope.launch {
                         try {
                             val roles = repository.availableRoles(key)
-                            if (token == generation) update { it.copy(roles = roles) }
+                            if (token == generation) {
+                                update { it.copy(roles = roles) }
+                                val restored = pendingRestoredRole
+                                pendingRestoredRole = null
+                                if (restored != null && restored in roles) selectSongs(restored, mutable.value.sort)
+                            }
                         } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) {}
                     }
                 }
@@ -136,6 +144,7 @@ internal class ArtistProfileViewModel @Inject constructor(
     fun selectSongs(role: ArtistRole, sort: ArtistSongSort) {
         val current = mutable.value
         if (role !in current.roles || (role == current.role && sort == current.sort)) return
+        pendingRestoredRole = null
         songsJob?.cancel()
         songsGeneration++
         songStates[current.role to current.sort] = current.songs.copy(loading = false)
