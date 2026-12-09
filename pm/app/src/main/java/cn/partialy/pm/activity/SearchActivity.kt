@@ -56,6 +56,7 @@ import cn.partialy.pm.ui.search.adapter.SearchPlaylistAdapter
 import cn.partialy.pm.ui.search.adapter.SearchRecommendAdapter
 import cn.partialy.pm.ui.search.adapter.SearchResultsAdapter
 import cn.partialy.pm.ui.search.adapter.SuggestionsAdapter
+import cn.partialy.pm.ui.widget.PmCapsuleItem
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
@@ -98,6 +99,7 @@ class SearchActivity : BaseDownloadActivity() {
     private var shouldRequestInitialSearchFocus = true
     private var suppressSearchTextWatcher = false
     private var isSearchFieldScrolledStyle = false
+    private var hasRenderedSourceCapsules = false
 
     private var statusBarTopPx: Int = 0
     private var headerBarHeightPx: Int = 0
@@ -171,7 +173,9 @@ class SearchActivity : BaseDownloadActivity() {
             if (selected == null) {
                 PmMessage.warning(this, "当前音源不可搜索")
             } else {
-                viewModel.setSearchSource(selected)
+                if (requestedSource != null || selected != viewModel.searchSource.value) {
+                    viewModel.setSearchSource(selected, persist = false)
+                }
                 setSearchKeywordText(actionKeyword, triggerSuggestions = false)
                 performSearch(actionKeyword)
             }
@@ -424,33 +428,82 @@ class SearchActivity : BaseDownloadActivity() {
         binding.searchSourceCard.setOnClickListener {
             showSourceDropdown()
         }
+        binding.searchSourceCapsuleStrip.onItemClick = { item ->
+            val source = viewModel.availableSearchSources().firstOrNull { it.name == item.id }
+            if (source != null) {
+                viewModel.setSearchSource(
+                    source,
+                    persist = true,
+                    reSearchIfKeywordPresent = searchScreenMode == SearchScreenMode.RESULTS,
+                )
+            }
+        }
+        renderSourceCapsuleStrip(
+            sources = viewModel.availableSources.value.orEmpty(),
+            selected = viewModel.searchSource.value,
+        )
+    }
+
+    private fun renderSourceCapsuleStrip(
+        sources: List<SearchSource>,
+        selected: SearchSource?,
+    ) {
+        binding.searchSourceCapsuleStrip.isVisible = sources.isNotEmpty()
+        if (sources.isEmpty()) return
+        val items = sources.map { source ->
+            PmCapsuleItem(
+                id = source.name,
+                label = SongSourceTagBinder.shortLabel(
+                    context = this,
+                    type = source.songType,
+                    showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
+                ),
+                dotColor = SongSourceTagBinder.dotColor(this, source.songType),
+                contentDescription = getString(
+                    R.string.search_source_option_cd,
+                    searchSourceDisplayName(source),
+                ),
+            )
+        }
+        val animate = hasRenderedSourceCapsules
+        binding.searchSourceCapsuleStrip.submitItems(
+            items = items,
+            selectedId = selected?.name,
+            scrollToSelected = selected != null,
+            animateScroll = animate,
+        )
+        hasRenderedSourceCapsules = true
+    }
+
+    private fun searchSourceDisplayName(source: SearchSource): String = when (source) {
+        SearchSource.KW -> getString(R.string.search_source_kw_name)
+        SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
+        SearchSource.QQ -> getString(R.string.search_source_qq_name)
+        SearchSource.SODA -> getString(R.string.search_source_soda_name)
+        SearchSource.MIGU -> getString(R.string.search_source_migu_name)
+        SearchSource.QIANQIAN -> getString(R.string.search_source_qianqian_name)
+        SearchSource.FIVESING -> getString(R.string.search_source_fivesing_name)
+        SearchSource.BILIBILI -> getString(R.string.search_source_bilibili_name)
+        SearchSource.APPLE -> getString(R.string.search_source_apple_name)
+        SearchSource.JAMENDO -> getString(R.string.search_source_jamendo_name)
+        SearchSource.JOOX -> getString(R.string.search_source_joox_name)
+        SearchSource.KG, SearchSource.WY -> source.name
     }
 
     private fun showSourceDropdown() {
         viewModel.refreshSearchSources()
         val options = viewModel.availableSearchSources()
         if (options.isEmpty()) return
-        val current = viewModel.searchSource.value ?: SearchSource.KG
+        val current = viewModel.searchSource.value ?: options.first()
         val selectOptions = options.map { source ->
-            val sourceName = when (source) {
-                SearchSource.KW -> getString(R.string.search_source_kw_name)
-                SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
-                SearchSource.QQ -> getString(R.string.search_source_qq_name)
-                SearchSource.SODA -> getString(R.string.search_source_soda_name)
-                SearchSource.MIGU -> getString(R.string.search_source_migu_name)
-                SearchSource.QIANQIAN -> getString(R.string.search_source_qianqian_name)
-                SearchSource.FIVESING -> getString(R.string.search_source_fivesing_name)
-                SearchSource.BILIBILI -> getString(R.string.search_source_bilibili_name)
-                SearchSource.APPLE -> getString(R.string.search_source_apple_name)
-                SearchSource.JAMENDO -> getString(R.string.search_source_jamendo_name)
-                SearchSource.JOOX -> getString(R.string.search_source_joox_name)
-                SearchSource.KG, SearchSource.WY -> source.name
-            }
             PmAnchoredSelectOption(
                 value = source,
                 label = null,
                 bindLeadingTag = { tag -> bindSearchSourceTag(tag, source) },
-                contentDescription = getString(R.string.search_source_option_cd, sourceName),
+                contentDescription = getString(
+                    R.string.search_source_option_cd,
+                    searchSourceDisplayName(source),
+                ),
             )
         }
         val anchorWidthDp = (binding.searchSourceCard.width / resources.displayMetrics.density).toInt()
@@ -463,7 +516,7 @@ class SearchActivity : BaseDownloadActivity() {
             maxWidthDp = 148,
             horizontalAlign = PmAnchoredHorizontalAlign.END,
             topOffsetDp = 40,
-            onSelected = { source -> viewModel.setSearchSource(source) },
+            onSelected = { source -> viewModel.setSearchSource(source, persist = true) },
         )
     }
 
@@ -705,6 +758,13 @@ class SearchActivity : BaseDownloadActivity() {
             }
         }
 
+        viewModel.availableSources.observe(this) { sources ->
+            renderSourceCapsuleStrip(
+                sources = sources,
+                selected = viewModel.searchSource.value,
+            )
+        }
+
         viewModel.searchSource.observe(this) { source ->
             binding.searchResultsRecyclerView.scrollToPosition(0)
             binding.searchPlaylistRecyclerView.scrollToPosition(0)
@@ -714,6 +774,10 @@ class SearchActivity : BaseDownloadActivity() {
                 else R.string.search_field_hint,
             )
             if (source != null) bindSearchSourceTag(binding.searchSourceLabel, source)
+            renderSourceCapsuleStrip(
+                sources = viewModel.availableSources.value.orEmpty(),
+                selected = source,
+            )
             if (searchScreenMode == SearchScreenMode.RESULTS && searchResultCategory == 1) {
                 binding.root.post {
                     if (searchScreenMode == SearchScreenMode.RESULTS && searchResultCategory == 1 && viewModel.searchSource.value == source) {
