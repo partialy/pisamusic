@@ -87,6 +87,7 @@ export type MediaCacheRepositoryStats = {
 };
 
 export type MediaCacheDescriptor = {
+  revision: number;
   cacheKey: string;
   track: MediaCacheTrack;
   originUrl: string;
