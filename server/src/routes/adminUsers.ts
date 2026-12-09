@@ -22,7 +22,9 @@ import { fail, ok } from "../types/response";
 import { updateAdminUserRestriction } from "../services/adminUserRestrictionService";
 import { UsernameConflictError, parseAccountNickname, validateLoginUsername } from "../services/userAccountPolicy";
 
+import { adminUserBenefitsRouter } from "./adminUserBenefits";
 export const adminUsersRouter = Router();
+adminUsersRouter.use("/benefits",adminUserBenefitsRouter);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USER_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
