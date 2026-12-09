@@ -24,6 +24,7 @@ function define(name: string, columns: SchemaColumn[], primaryKey: string[], ind
 }
 
 const definitions = [
+  define("music_contributor_growth_audit", [id("id"),text("actor",191),{name:"before_json",type:"LONGTEXT",sqliteType:"TEXT",nullable:false},{name:"after_json",type:"LONGTEXT",sqliteType:"TEXT",nullable:false},int("created_at")], ["id"], {idx_mcga_created:["created_at","id"]}),
   define("music_contributor_growth", [id("user_id"),int("total_request_count"),int("growth_value_units"),int("last_settled_at",true),int("created_at"),int("updated_at")], ["user_id"]),
   define("music_credential_growth_daily_stats", [id("credential_id"),text("day_key",10),id("user_id"),text("source",32),int("request_count"),int("ratio_bps"),int("settled_count"),int("settled_growth_units"),int("settled_at",true),int("created_at"),int("updated_at")], ["credential_id","day_key"], {idx_mcgd_user:["user_id","day_key"],idx_mcgd_day:["day_key","credential_id"]}),
   define("music_contributor_growth_policies", [text("day_key",10),int("ratio_bps"),int("created_at"),int("updated_at")], ["day_key"]),

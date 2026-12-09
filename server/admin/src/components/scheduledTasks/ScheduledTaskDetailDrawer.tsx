@@ -13,7 +13,7 @@ export const taskTypeName = (v: string) => v === "COOKIE_REFRESH"
       ? "号池每日巡检与奖励结算"
       : v === "CREDENTIAL_REWARD_SETTLEMENT"
         ? "投稿下载次数结算（历史任务）"
-        : "未知任务类型";
+        : v === "CREDENTIAL_GROWTH_SETTLEMENT" ? "萤火成长值结算" : "未知任务类型";
 export const taskStatusTag = (v: string) => <Tag color={colors[v] || "default"}>{labels[v] || "未知状态"}</Tag>;
 export const formatTaskDate = (v: number | null) => v == null ? "—" : new Date(Number(v)).toLocaleString("zh-CN", { hour12: false });
 function countGaps(value: string) {

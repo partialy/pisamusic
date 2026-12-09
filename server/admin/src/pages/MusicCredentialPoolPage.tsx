@@ -16,6 +16,7 @@ import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import ValidationDetailDrawer from "../components/musicCredentials/ValidationDetailDrawer";
 import PoolRewardActions from "../components/musicCredentials/PoolRewardActions";
 import PoolTasksPanel from "../components/musicCredentials/PoolTasksPanel";
+import PoolGrowthSettingsPanel from "../components/musicCredentials/PoolGrowthSettingsPanel";
 
 const labels: Record<string, string> = {
   approved: "已通过",
@@ -80,6 +81,7 @@ const viewTabs = [
   { key: "validation-logs", label: "校验日志" },
   { key: "reward-logs", label: "发放记录" },
   { key: "contributors", label: "投稿人" },
+  { key: "growth", label: "成长值配置" },
   { key: "tasks", label: "任务记录" },
 ];
 
@@ -91,6 +93,7 @@ export default function MusicCredentialPoolPage() {
   const [tab, setTab] = useState("policy");
   const [rows, setRows] = useState<PoolRecord[]>([]);
   const [page, setPage] = useState(1);
+  const [peopleSort,setPeopleSort]=useState("growth:desc");
   const [total, setTotal] = useState(0);
   const [user, setUser] = useState("");
   const [source, setSource] = useState<string>();
@@ -113,11 +116,12 @@ export default function MusicCredentialPoolPage() {
   }, [form]);
 
   useEffect(() => {
-    if (tab === "policy" || tab === "tasks") return;
+    if (tab === "policy" || tab === "tasks" || tab === "growth") return;
     let active = true;
     setLoading(true);
     const q = new URLSearchParams({ offset: String((page - 1) * 20), limit: "20" });
     if (user.trim()) q.set("userId", user.trim());
+    if(tab==="contributors"){const [sort,order]=peopleSort.split(":");q.set("sort",sort);q.set("order",order);}
     if (source && tab !== "contributors") q.set("source", source);
     if (status && tab !== "contributors") q.set("status", status);
     if (trigger && tab === "validation-logs") q.set("trigger", trigger);
@@ -127,7 +131,7 @@ export default function MusicCredentialPoolPage() {
       .catch((e) => { if (active) message.error(e.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [tab, page, user, source, status, trigger, day, version]);
+  }, [tab, page, user, source, status, trigger, day, version, peopleSort]);
 
   const action = async (fn: () => Promise<unknown>) => {
     try {
@@ -156,6 +160,9 @@ export default function MusicCredentialPoolPage() {
       { title: "成为投稿人", dataIndex: "became_at", render: time },
       { title: "投稿账号数", dataIndex: "account_count" },
       { title: "有效账号数（最近同步）", dataIndex: "active_account_count" },
+      { title: "萤火等级", dataIndex: "level", render: (v:number|null)=>v==null?"—":"Lv."+v },
+      { title: "有效请求（已结算）", dataIndex: "total_request_count" },
+      { title: "成长值", dataIndex: "growthValue" },
       { title: "累计奖励次数", dataIndex: "total_downloads_earned" },
     ] : [
       { title: "音源", dataIndex: "source", render: (v: string) => sources.find((s) => s.value === v)?.label ?? v },
@@ -263,12 +270,15 @@ export default function MusicCredentialPoolPage() {
               </Space>
               <Form.Item><Button type="primary" htmlType="submit">保存策略</Button></Form.Item>
             </Form>
+          ) : tab === "growth" ? (
+            <PoolGrowthSettingsPanel version={version} />
           ) : tab === "tasks" ? (
             <PoolTasksPanel />
           ) : (
             <>
               <Space wrap style={{ marginBottom: 16 }}>
                 <Input.Search placeholder="用户编号" allowClear onSearch={(v) => { setUser(v); setPage(1); }} />
+                {tab === "contributors" && <Select value={peopleSort} onChange={v=>{setPeopleSort(v);setPage(1);}} style={{width:180}} options={["growth","level","requests","rewards"].flatMap((v,i)=>["desc","asc"].map(order=>({value:v+":"+order,label:["成长值","等级","有效请求","累计奖励"][i]+(order==="desc"?" 降序":" 升序")})))}/>}
                 {tab !== "contributors" && (
                   <>
                     <Select allowClear placeholder="音源" options={sources} value={source} onChange={(v) => { setSource(v); setPage(1); }} style={{ width: 140 }} />

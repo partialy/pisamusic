@@ -190,7 +190,7 @@ export default function UserManagementTab({
               <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>
             )}
             {record.isContributor ? (
-              <Tooltip title={`有效投稿账号 ${record.contributorSummary?.activeAccountCount ?? 0} 个 · 累计奖励 ${record.contributorSummary?.totalDownloadsEarned ?? 0} 次下载`}>
+              <Tooltip title={`有效投稿账号 ${record.contributorSummary?.activeAccountCount ?? 0} 个 · 累计奖励 ${record.contributorSummary?.totalDownloadsEarned ?? 0} 次下载${record.contributorSummary?.level!=null?" · 萤火 Lv."+record.contributorSummary.level+" · 成长值 "+record.contributorSummary.growthValue+" · 请求 "+record.contributorSummary.totalRequestCount:""}`}>
                 <Tag color="cyan" style={{ marginInlineEnd: 0 }}>投稿人</Tag>
               </Tooltip>
             ) : null}

@@ -42,7 +42,7 @@ export type AdminUserListItem = AccountRestriction & {
   vipExpiresAt: number | null;
   vipLevel: number;
   isContributor?: boolean;
-  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number };
+  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number; level?:number|null; growthValue?:number|null; totalRequestCount?:number|null };
   syncVersion: number;
   syncLogFloor: number;
   createdAt: number;
@@ -264,24 +264,30 @@ function buildUserWhere(keyword: string): { sql: string; params: string[] } {
   };
 }
 
+import { readGrowthLevels } from "./system/credentialGrowthPolicyStore";
+import { resolveContributorLevel, growthInt } from "../services/musicCredentials/contributorLevel";
 async function attachContributorMeta(db: DatabaseSync, items: AdminUserListItem[]): Promise<AdminUserListItem[]> {
   if (!items.length) return items;
   const ids = items.map(item => item.id);
   const slots = ids.map(() => "?").join(",");
   const now = Date.now();
-  const [contributors, activeRows] = await Promise.all([
-    db.query<{ user_id: string; account_count: number; total_downloads_earned: number }>(
-      `SELECT user_id,account_count,total_downloads_earned FROM music_contributors WHERE user_id IN (${slots})`, ids,
+  const [contributors, activeRows, levels] = await Promise.all([
+    db.query<{ user_id: string; account_count: number; total_downloads_earned: number; growth_value_units:number|null; total_request_count:number|null }>(
+      `SELECT c.user_id,c.account_count,c.total_downloads_earned,g.growth_value_units,g.total_request_count FROM music_contributors c LEFT JOIN music_contributor_growth g ON g.user_id=c.user_id WHERE c.user_id IN (${slots})`, ids,
     ),
     db.query<{ user_id: string; total: number }>(
       `SELECT c.user_id,COUNT(*) total FROM music_credential_contributions c JOIN music_source_credentials m ON m.id=c.credential_id
        WHERE c.user_id IN (${slots}) AND c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL AND m.enabled=1 AND m.status<>'invalid'
        GROUP BY c.user_id`, ids,
     ),
+    readGrowthLevels(db),
   ]);
   const summaryMap = new Map(contributors.map(row => [row.user_id, {
     accountCount: Number(row.account_count ?? 0),
     totalDownloadsEarned: Number(row.total_downloads_earned ?? 0),
+    growthValue:row.growth_value_units==null?null:growthInt(row.growth_value_units)/10000,
+    level:row.growth_value_units==null?null:resolveContributorLevel(growthInt(row.growth_value_units),levels).level,
+    totalRequestCount:row.total_request_count==null?null:growthInt(row.total_request_count),
   }]));
   const activeMap = new Map(activeRows.map(row => [row.user_id, Number(row.total ?? 0)]));
   return items.map(item => {
@@ -294,6 +300,7 @@ async function attachContributorMeta(db: DatabaseSync, items: AdminUserListItem[
         activeAccountCount,
         accountCount: summary?.accountCount ?? 0,
         totalDownloadsEarned: summary?.totalDownloadsEarned ?? 0,
+        growthValue:summary?.growthValue??null,level:summary?.level??null,totalRequestCount:summary?.totalRequestCount??null,
       },
     };
   });
