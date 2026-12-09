@@ -560,6 +560,7 @@ type MusicSearchParams = {
   page?: number;
   pageSize?: number;
   searchRoute?: "legacy" | "music-service";
+  preview?: boolean;
 };
 
 type MusicSuggestParams = {
@@ -638,6 +639,7 @@ type MusicLyricParams = {
   id?: string;
   hash?: string;
   musicServiceExtra?: Record<string, string>;
+  preview?: boolean;
 };
 
 type MusicLyricResult = {
@@ -711,14 +713,14 @@ type CookieAutoRefreshState = {
   refreshing: boolean;
   lastAttemptAt: number;
   lastSucceeded: boolean | null;
-  lastFailedSources: CookieSource[];
+  lastFailedSources: (CookieSource | "qq")[];
 };
 
 type CookieBatchRefreshResult = {
   skipped: boolean;
   succeeded: boolean;
-  failedSources: CookieSource[];
-  results: CookieRefreshResult[];
+  failedSources: (CookieSource | "qq")[];
+  results: (CookieRefreshResult | import("./webMusicAccount").QqRefreshResult)[];
   state: CookieAutoRefreshState;
 };
 
@@ -984,9 +986,13 @@ type ElectronIpcApi = {
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
   >;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
-  qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
-  qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;
-  qqClearWebLogin: () => Promise<{ hasCookie: boolean; userId: string }>;
+  extraOpenWebLogin: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<{saved:boolean} & import("./webMusicAccount").WebMusicAccountStatus>;
+  extraWebLoginStatus: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<import("./webMusicAccount").WebMusicAccountStatus>;
+  extraClearWebLogin: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<import("./webMusicAccount").WebMusicAccountStatus>;
+  qqOpenWebLogin: () => Promise<{ saved: boolean } & import("./webMusicAccount").QqWebStatus>;
+  qqWebLoginStatus: () => Promise<import("./webMusicAccount").QqWebStatus>;
+  qqRefreshWebLogin: () => Promise<import("./webMusicAccount").QqRefreshResult>;
+  qqClearWebLogin: () => Promise<import("./webMusicAccount").QqWebStatus>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
@@ -1083,7 +1089,10 @@ type ElectronIpcApi = {
   downloadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource,id:string)=>Promise<boolean>;
   deletePersonalCloud:(source:import('./personalCloud').PersonalCloudSource,id:string)=>Promise<boolean>;
   personalCloudUploadEnabled:()=>Promise<boolean>;
-  uploadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadResult>;
+  uploadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadQueue|null>;
+  deletePersonalCloudMany:(source:import('./personalCloud').PersonalCloudSource,ids:string[])=>Promise<import('./personalCloud').PersonalCloudDeleteResult>;
+  getPersonalCloudUploadQueue:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadQueue|null>;
+  controlPersonalCloudUpload:(source:import('./personalCloud').PersonalCloudSource,id:string,action:import('./personalCloud').PersonalCloudUploadAction)=>Promise<import('./personalCloud').PersonalCloudUploadQueue>;
   listQueueHistory:(revision:number)=>Promise<(QueueSnapshot & {id:string;currentSong?:{source:string;id:string};positionSeconds?:number;playNextQueue?:TrackSnapshot[]})[]>;
   clearQueueHistory:(revision:number)=>Promise<boolean>;
   deleteQueueHistory:(id:string,revision:number)=>Promise<boolean>;
@@ -1135,11 +1144,21 @@ type ElectronIpcApi = {
     cloudSource: string;
     songs: TrackSnapshot[];
   }) => Promise<UserCloudSongItem[]>;
+  listLocalLyricMatchKeys: () => Promise<import("./localLyricMatch").LocalLyricMatchKeys>;
+  saveLocalLyricMatch: (input: import("./localLyricMatch").SaveLocalLyricMatchPayload) => Promise<{saved:boolean;songKey:string;filePathNorm:string}>;
+  removeLocalLyricMatch: (input: import("./localLyricMatch").LocalLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
   localMediaMatchEnabled:()=>Promise<boolean>;
-  batchMatchLocalMedia:(ids:string[])=>Promise<{matched:number;skipped:number;failed:number;cancelled:boolean}>;
+  getMediaMatchTask:()=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  startMediaMatchTask:(input:import("./localMediaMatch").StartMediaMatchInput)=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  controlMediaMatchTask:(id:string,action:import("./localMediaMatch").MediaMatchAction)=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  getMediaMatchStorage:()=>Promise<import("./localMediaMatch").MediaMatchStorageStats>;
+  clearMediaMatchStorage:()=>Promise<import("./localMediaMatch").MediaMatchStorageStats>;
+  searchMediaMatchReview:(taskId:string,itemId:string,keyword:string)=>Promise<import("./localMediaMatch").MediaMatchCandidate[]>;
+  previewMediaMatchCandidate:(input:import("./localMediaMatch").MediaMatchCandidateRequest)=>Promise<import("./localMediaMatch").MediaMatchCandidatePreview>;
+  confirmMediaMatchCandidate:(input:import("./localMediaMatch").MediaMatchCandidateRequest&{lyrics:boolean;cover:boolean})=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
   getLocalSongCover: (filePath: string) => Promise<string>;
   removeLocalSongFromList: (payload: {
     filePath?: string;

@@ -6,10 +6,12 @@ import { getAppDataPath } from "../core/appPaths";
 import { identityRevision, onAccountIdentityChanged } from "../account/accountIdentity";
 import { getAccountSession, getDesktopDeviceClientId, getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
-import { QQ_WEB_LOGIN_URL, isQqLoginNavigation, pickQqMusicSession } from "./qqWebLoginPolicy";
+import { QQ_WEB_LOGIN_URL, isQqLoginNavigation, pickQqMusicSession,qqCookiePairs } from "./qqWebLoginPolicy";
+import { qqAccountBaseUrl,validateQqAccount } from "./qqAccountClient";
+import { emptyWebMusicStatus,type QqWebStatus,type QqRefreshResult } from "../../src/types/webMusicAccount";
 
-type QqSession = { cookie: string; userId: string };
-type QqStatus = { hasCookie: boolean; userId: string };
+type QqSession = { cookie: string; userId: string; status?:QqWebStatus };
+type QqStatus = QqWebStatus;
 let login: { cancel: () => void } | null = null;
 let revision = 0;
 onAccountIdentityChanged(() => { revision++; login?.cancel(); });
@@ -32,12 +34,51 @@ export function readQqMusicSession(): QqSession | null {
     if (!canEncrypt() || !existsSync(filePath())) return null;
     const data = JSON.parse(safeStorage.decryptString(readFileSync(filePath())));
     if (typeof data?.cookie !== "string" || typeof data?.userId !== "string") return null;
-    return data;
+    const parsed=pickQqMusicSession([...qqCookiePairs(data.cookie)].map(([name,value])=>({name,value})));
+    if(!parsed||parsed.userId!==data.userId)return null;
+    return {...parsed,status:data.status};
   } catch { return null; }
 }
 export function getQqWebLoginStatus(): QqStatus {
-  const data = readQqMusicSession();
-  return { hasCookie: Boolean(data), userId: data?.userId ?? "" };
+  const data=readQqMusicSession();if(!data)return emptyWebMusicStatus("qq");
+  const previous=data.status;
+  const status={...emptyWebMusicStatus("qq"),hasCookie:true,userId:data.userId};
+  if(previous?.userId===data.userId&&["valid","expired","unchecked"].includes(previous.validity)){
+    status.validity=previous.validity;status.nickname=typeof previous.nickname==="string"?previous.nickname:"";
+    status.avatar=typeof previous.avatar==="string"?previous.avatar:"";
+    status.isVip=previous.validity==="valid"&&typeof previous.isVip==="boolean"?previous.isVip:null;
+    status.checkedAt=Number.isFinite(previous.checkedAt)?previous.checkedAt:0;
+    if(previous.vipExpiresAt&&previous.vipExpiresAt>Date.now())status.vipExpiresAt=previous.vipExpiresAt;
+    else if(previous.vipExpiresAt&&status.isVip)status.isVip=null;
+  }
+  return status;
+}
+let refreshInFlight:{revision:number;identity:number;cookie:string;task:Promise<QqRefreshResult>}|null=null;
+export async function refreshQqWebLogin(renew=true):Promise<QqRefreshResult>{
+ const data=readQqMusicSession(),previous=getQqWebLoginStatus();
+ if(!data)return {source:"qq",success:false,refreshed:false,status:previous,message:"QQ 音乐暂未登录"};
+ const expected=revision,identity=identityRevision(),target=filePath();
+ if(refreshInFlight?.revision===expected&&refreshInFlight.identity===identity&&refreshInFlight.cookie===data.cookie)return refreshInFlight.task;
+ const check=()=>{if(revision!==expected||identityRevision()!==identity||filePath()!==target||readQqMusicSession()?.cookie!==data.cookie)throw new Error("QQ 账号已变化");};
+ const task=(async():Promise<QqRefreshResult>=>{
+  try{
+   if(!qqAccountBaseUrl())throw new Error("QQ 账号服务未启用");
+   const result=await validateQqAccount(data,previous,renew,check);check();
+   save({...result.session,status:result.status});
+   return {source:"qq",success:result.status.validity==="valid",refreshed:result.refreshed,status:result.status,lastRefreshAt:new Date().toISOString(),
+    message:result.status.validity==="valid"?(result.refreshed?"QQ 音乐凭据刷新成功":"QQ 音乐登录有效"):result.status.validity==="expired"?"QQ 音乐登录已过期，请重新登录":"QQ 音乐登录暂无法校验，凭据已保留"};
+  }catch{
+   const status={...previous,validity:"unchecked" as const,isVip:null,vipExpiresAt:undefined,checkedAt:Date.now()};
+   try{check();save({...data,status});}catch{return {source:"qq",success:false,refreshed:false,status:emptyWebMusicStatus("qq"),message:"QQ 账号已变化"};}
+   return {source:"qq",success:false,refreshed:false,status,message:"QQ 音乐暂无法校验，凭据已保留"};
+  }
+ })().finally(()=>{if(refreshInFlight?.task===task)refreshInFlight=null;});
+ refreshInFlight={revision:expected,identity,cookie:data.cookie,task};return task;
+}
+export async function loadQqWebLoginStatus(){
+ const status=getQqWebLoginStatus();
+ if(status.hasCookie&&!status.checkedAt&&enabled()&&qqAccountBaseUrl())return (await refreshQqWebLogin(false)).status;
+ return status;
 }
 function save(data: QqSession) {
   if (!canEncrypt()) throw new Error("系统安全存储不可用");
@@ -53,7 +94,7 @@ export function clearQqWebLogin(): QqStatus {
   revision++;
   login?.cancel();
   if (existsSync(filePath())) unlinkSync(filePath());
-  return { hasCookie: false, userId: "" };
+  return emptyWebMusicStatus("qq");
 }
 export async function openQqWebLogin(): Promise<{ saved: boolean } & QqStatus> {
   if (!enabled()) throw new Error("QQ 音乐登录未启用");
@@ -80,13 +121,15 @@ export async function openQqWebLogin(): Promise<{ saved: boolean } & QqStatus> {
       login = null;
       for (const child of windows) if (!child.isDestroyed()) child.destroy();
       void loginSession.clearStorageData().catch(() => {});
-      resolve({ saved, ...getQqWebLoginStatus() });
+      if(saved){void refreshQqWebLogin(false).then(result=>resolve({saved:identityRevision()===identity&&revision===expected,...(identityRevision()===identity&&revision===expected?result.status:emptyWebMusicStatus("qq"))}));}
+      else resolve({ saved:false, ...(identityRevision()===identity&&revision===expected?getQqWebLoginStatus():emptyWebMusicStatus("qq")) });
     };
+    const collect = async () => pickQqMusicSession((await Promise.all([QQ_WEB_LOGIN_URL,"https://c.y.qq.com/","https://u.y.qq.com/"].map(url=>loginSession.cookies.get({url})))).flat());
     const inspect = async () => {
       if (!current() || prompting || win.isDestroyed()) return;
       prompting = true;
       try {
-        const candidate = pickQqMusicSession(await loginSession.cookies.get({ url: QQ_WEB_LOGIN_URL }));
+        const candidate = await collect();
         if (!candidate || !current()) return;
         const result = await dialog.showMessageBox(win, {
           type: "question", title: "QQ 音乐登录", message: "是否保存本次 QQ 音乐登录？",
@@ -94,9 +137,9 @@ export async function openQqWebLogin(): Promise<{ saved: boolean } & QqStatus> {
         });
         if (!current()) return;
         if (result.response !== 0) { finish(false); return; }
-        const latest = pickQqMusicSession(await loginSession.cookies.get({ url: QQ_WEB_LOGIN_URL }));
+        const latest = await collect();
         if (!current() || !latest || latest.cookie !== candidate.cookie) { finish(false); return; }
-        save(latest);
+        save({...latest,status:{...emptyWebMusicStatus("qq"),hasCookie:true,userId:latest.userId}});
         finish(true);
       } catch {
         if (!win.isDestroyed()) void dialog.showMessageBox(win, { type: "error", message: "无法保存 QQ 音乐登录，请重试" });

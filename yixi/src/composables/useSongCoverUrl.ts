@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from "vue";
+import { localMediaRevision } from "@/lyricMatch/localMediaRevision";
 import type { Song } from "@/types/song";
 import { getSongCoverCandidates } from "@/utils/songCoverUrl";
 import electronAPI from "@/utils/electron";
@@ -18,13 +19,13 @@ export function useSongCoverUrl(song: Ref<Song | null | undefined>, size: number
   });
 
   watch(
-    () => localSongPath(song.value),
-    async (filePath) => {
+    () => [localSongPath(song.value),localMediaRevision.value] as const,
+    async ([filePath,revision]) => {
       localCoverUrl.value = "";
       if (!filePath) return;
       const requestPath = filePath;
       const cover = await electronAPI.getLocalSongCover(requestPath).catch(() => "");
-      if (localSongPath(song.value) === requestPath) {
+      if (localMediaRevision.value===revision && localSongPath(song.value) === requestPath) {
         localCoverUrl.value = cover || "";
       }
     },

@@ -21,6 +21,7 @@ import { migrateDatabase } from "./schema";
 import { sanitizeNetworkErrorInput } from "../faultReport/sanitizer";
 import { ListeningStore } from "../listening/listeningStore";
 import { PlaybackSourceTraceRepository } from "./playbackSourceTraceRepository";
+import { LocalLyricMatchRepository } from "./localLyricMatchRepository";
 import { FavoriteArtistRepository } from "./favoriteArtistRepository";
 import type {
   DownloadRecordInput,
@@ -85,6 +86,7 @@ export type {
 export class AppDatabase {
   private readonly db: DatabaseSync;
   public readonly listening: ListeningStore;
+  public readonly localLyricMatches: LocalLyricMatchRepository;
   public readonly downloads: DownloadRepository;
   public readonly syncState: SyncStateStore;
   public readonly playbackTraces: PlaybackSourceTraceRepository;
@@ -94,6 +96,7 @@ export class AppDatabase {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     migrateDatabase(this.db);
+    this.localLyricMatches = new LocalLyricMatchRepository(this.db);
     this.listening = new ListeningStore(this.db);
     this.downloads = new DownloadRepository(this.db);
     this.syncState = new SyncStateStore(this.db);
@@ -130,6 +133,18 @@ export class AppDatabase {
       )
       .run(key, JSON.stringify(value), version, now);
     return this.getSetting(key);
+  }
+
+  runLocalMediaTransaction<T>(work:()=>T):T {
+    this.db.exec("SAVEPOINT local_media_work");
+    try{const result=work();this.db.exec("RELEASE local_media_work");return result;}
+    catch(error){this.db.exec("ROLLBACK TO local_media_work; RELEASE local_media_work");throw error;}
+  }
+
+  listMainSettings<T>(prefix: string): SettingRecord<T>[] {
+    if (!prefix.startsWith("main:")) throw new Error("仅支持 main 私有设置");
+    return (this.db.prepare("SELECT key,value_json,version,updated_at FROM settings WHERE substr(key,1,?) = ?").all(prefix.length,prefix) as SettingRow[])
+      .map(row=>({key:row.key,value:parseJson<T>(row.value_json,null as T),version:row.version,updatedAt:row.updated_at}));
   }
 
   deleteSetting(key: string) {

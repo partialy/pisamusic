@@ -108,6 +108,7 @@ let startupSettled = false;
 let startupAgreementApproved = false;
 let startupBlocked = false;
 let postRevealServicesStarted = false;
+let cookieRefreshTimer:ReturnType<typeof setInterval>|undefined;
 let startupPromptTimer: NodeJS.Timeout | null = null;
 let startupTimeoutTimer: NodeJS.Timeout | null = null;
 let startupAbortController: AbortController | null = null;
@@ -378,7 +379,14 @@ function startPostRevealServices() {
   void startUpdaterOnStartup(() => mainWindow);
   startLocalLibrarySmartScan();
   if (!getStartupServiceState().localMode) {
-    void refreshAllCookieAccounts({ onlyIfDue: true });
+    void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    if (!cookieRefreshTimer) {
+    cookieRefreshTimer = setInterval(() => {
+      if (!getStartupServiceState().localMode) void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    }, 15 * 60 * 1000);
+    cookieRefreshTimer.unref();
+    app.once("before-quit", () => { if(cookieRefreshTimer)clearInterval(cookieRefreshTimer);cookieRefreshTimer=undefined; });
+    }
     startSyncOnStartup();
   }
 }
