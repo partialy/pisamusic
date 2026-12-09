@@ -2,25 +2,41 @@ package cn.partialy.pm.ui.imageupload
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.annotation.MainThread
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.dialog.PmLoadingDialog
 import java.io.ByteArrayOutputStream
+import java.io.InterruptedIOException
+import java.nio.ByteBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 internal object ImageUploadController {
-    private const val WEBP_QUALITY = 90
+    const val MAX_SOURCE_BYTES = 32 * 1024 * 1024
+    private const val MAX_SOURCE_EDGE = 16384
+    private const val MAX_SOURCE_PIXELS = 32_000_000L
+    private val qualities = intArrayOf(90, 82, 74, 65, 55)
 
-    class PreparedImage(val fileName: String, val bytes: ByteArray) {
-        val mimeType: String get() = "image/webp"
+    /** JPEG 保留歌单封面既有协议；其余按业务输出 WebP。 */
+    enum class Policy(val maxLongEdge: Int, val maxBytes: Long, val jpeg: Boolean = false) {
+        AVATAR(1024, 300 * 1024L),
+        FEEDBACK(1920, 1024 * 1024L),
+        PLAYLIST_COVER(1024, 500 * 1024L, jpeg = true),
+        SUBMISSION_COVER(1024, 500 * 1024L),
+        MINE_BACKGROUND(1920, 1024 * 1024L),
+        PLAYER_BACKGROUND(2048, 1536 * 1024L),
     }
+
+    class PreparedImage(val fileName: String, val bytes: ByteArray, val mimeType: String)
 
     class ProcessingException(override val message: String, cause: Exception) : Exception(message, cause)
 
@@ -44,48 +60,102 @@ internal object ImageUploadController {
         }
     }
 
+    /** 不信任外部 ContentProvider 报告的文件大小；只读入有界原图副本。须在 IO 线程调用。 */
+    fun sourceFromUri(context: Context, uri: Uri): ImageDecoder.Source {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                checkInterrupted()
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= MAX_SOURCE_BYTES) { "图片原图不能超过 32MiB" }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray().also { require(it.isNotEmpty()) { "图片为空" } }
+        } ?: error("无法读取图片")
+        return ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+    }
+
     suspend fun prepare(
         context: Context,
         fileBaseName: String,
-        maxLongEdge: Int,
-        source: ImageDecoder.Source,
+        policy: Policy,
+        maxBytes: Long = policy.maxBytes,
+        source: suspend () -> ImageDecoder.Source,
     ): PreparedImage {
-        require(maxLongEdge > 0)
         val bytes = try {
-            runInterruptible(Dispatchers.IO) { encodeWebp(source, maxLongEdge) }
+            val imageSource = withContext(Dispatchers.IO) { source() }
+            runInterruptible(Dispatchers.IO) { encode(imageSource, policy, maxBytes) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             throw ProcessingException(context.getString(R.string.image_upload_processing_failed), error)
         }
-        return PreparedImage("$fileBaseName.webp", bytes)
+        return if (policy.jpeg) PreparedImage("$fileBaseName.jpg", bytes, "image/jpeg")
+        else PreparedImage("$fileBaseName.webp", bytes, "image/webp")
     }
 
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("图片处理已取消")
+    }
+
+    /** 供受管本地导入同步复用；调用方必须在 IO 线程执行。 */
     @Suppress("DEPRECATION")
-    private fun encodeWebp(source: ImageDecoder.Source, maxLongEdge: Int): ByteArray {
+    fun encode(source: ImageDecoder.Source, policy: Policy, maxBytes: Long = policy.maxBytes): ByteArray {
+        val budget = minOf(policy.maxBytes, maxBytes)
+        require(budget > 0)
         val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            if (policy == Policy.PLAYLIST_COVER) {
+                require(info.mimeType in setOf("image/jpeg", "image/png", "image/webp")) { "仅支持 JPG/PNG/WebP" }
+            }
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
             val width = info.size.width
             val height = info.size.height
+            require(width > 0 && height > 0 && width <= MAX_SOURCE_EDGE && height <= MAX_SOURCE_EDGE &&
+                width.toLong() * height <= MAX_SOURCE_PIXELS) { "图片尺寸过大" }
             val longEdge = maxOf(width, height)
-            if (longEdge > maxLongEdge) {
+            if (longEdge > policy.maxLongEdge) {
                 decoder.setTargetSize(
-                    (width.toLong() * maxLongEdge / longEdge).toInt().coerceAtLeast(1),
-                    (height.toLong() * maxLongEdge / longEdge).toInt().coerceAtLeast(1),
+                    (width.toLong() * policy.maxLongEdge / longEdge).toInt().coerceAtLeast(1),
+                    (height.toLong() * policy.maxLongEdge / longEdge).toInt().coerceAtLeast(1),
                 )
             }
         }
-        return try {
-            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSY
-            } else {
-                Bitmap.CompressFormat.WEBP
+        var current = bitmap
+        try {
+            val format = when {
+                policy.jpeg -> Bitmap.CompressFormat.JPEG
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> Bitmap.CompressFormat.WEBP_LOSSY
+                else -> Bitmap.CompressFormat.WEBP
             }
-            val output = ByteArrayOutputStream()
-            check(bitmap.compress(format, WEBP_QUALITY, output) && output.size() > 0)
-            output.toByteArray()
+            if (policy.jpeg && current.hasAlpha()) {
+                current = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
+                Canvas(current).apply {
+                    drawColor(Color.WHITE)
+                    drawBitmap(bitmap, 0f, 0f, null)
+                }
+            }
+            while (true) {
+                for (quality in qualities) {
+                    checkInterrupted()
+                    val output = ByteArrayOutputStream()
+                    check(current.compress(format, quality, output) && output.size() > 0) { "图片压缩失败" }
+                    if (output.size() <= budget) return output.toByteArray()
+                }
+                check(maxOf(current.width, current.height) > 256) { "图片无法压缩到目标大小" }
+                val next = Bitmap.createScaledBitmap(
+                    current,
+                    (current.width * 0.75).toInt().coerceAtLeast(1),
+                    (current.height * 0.75).toInt().coerceAtLeast(1),
+                    true,
+                )
+                if (current !== bitmap) current.recycle()
+                current = next
+            }
         } finally {
+            if (current !== bitmap) current.recycle()
             bitmap.recycle()
         }
     }
