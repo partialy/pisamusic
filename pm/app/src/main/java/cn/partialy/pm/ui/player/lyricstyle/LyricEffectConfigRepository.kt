@@ -8,6 +8,10 @@ import cn.partialy.pm.utils.localdata.AppConfigStore
  */
 class LyricEffectConfigStore(
     private val configStore: AppConfigStore,
+    private val key: String = CONFIG_KEY,
+    private val namespace: String = NAMESPACE,
+    private val defaultConfig: LyricEffectConfig = LyricEffectConfig.DEFAULT,
+    private val normalizer: (LyricEffectConfig) -> LyricEffectConfig = { it.normalized() },
 ) {
     @Volatile
     private var cached: LyricEffectConfig? = null
@@ -17,20 +21,20 @@ class LyricEffectConfigStore(
         cached?.let { return it }
         synchronized(lock) {
             cached?.let { return it }
-            val record = configStore.read(CONFIG_KEY)
-            val parsed = LyricEffectConfig.fromJson(record?.valueJson)
+            val record = configStore.read(key)
+            val parsed = normalizer(LyricEffectConfig.fromJson(record?.valueJson, defaultConfig))
             cached = parsed
             return parsed
         }
     }
 
     fun write(config: LyricEffectConfig): LyricEffectConfig {
-        val normalized = config.normalized()
+        val normalized = normalizer(config)
         synchronized(lock) {
             configStore.write(
-                key = CONFIG_KEY,
+                key = key,
                 valueJson = normalized.toJson(),
-                namespace = NAMESPACE,
+                namespace = namespace,
                 schemaVersion = SCHEMA_VERSION,
             )
             cached = normalized
@@ -40,11 +44,13 @@ class LyricEffectConfigStore(
 
     fun update(transform: (LyricEffectConfig) -> LyricEffectConfig): LyricEffectConfig {
         synchronized(lock) {
-            val next = transform(read()).normalized()
+            val current = read()
+            val next = normalizer(transform(current))
+            if (current == next) return current
             configStore.write(
-                key = CONFIG_KEY,
+                key = key,
                 valueJson = next.toJson(),
-                namespace = NAMESPACE,
+                namespace = namespace,
                 schemaVersion = SCHEMA_VERSION,
             )
             cached = next

@@ -1,33 +1,39 @@
 package cn.partialy.pm.statusbarlyric
 
+import android.animation.ValueAnimator
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import cn.partialy.pm.R
+import androidx.core.content.ContextCompat
 import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.lyric.LocalLyricMatchRepository
-import kotlinx.coroutines.ensureActive
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.player.LyricPreviewSamples
 import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
+import cn.partialy.pm.ui.player.lyricstyle.LyricEffectConfig
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
@@ -40,66 +46,126 @@ class StatusBarLyricOverlayController @Inject constructor(
     private val matches: LocalLyricMatchRepository,
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+    private val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     private var scope: CoroutineScope? = null
     private var config = StatusBarLyricPrefs.read(context)
+    private var effects = StatusBarLyricEffectConfigRepository.DEFAULT
     private var overlayView: StatusBarLyricView? = null
     private var latestLines: List<LyricLine> = emptyList()
     private var latestInterludes: List<KaraokeInterlude> = emptyList()
-    private var latestPositionMs: Long = 0L
-    private var latestPlaying = false
     private var latestSongKey: String? = null
+    private var lyricRevision = 0L
+    private var resumeGeneration = 0L
+    private var latestPlaying = false
     private var loadJob: Job? = null
     private var serviceActive = false
     private var settingsPreviewActive = false
+    private var previewSession = 0L
+    private var previewStartedAt = 0L
+    private var lastLayout: WindowSpec? = null
+    private var screenReceiverRegistered = false
+    private var configCallbackRegistered = false
+    private val frameProvider: () -> StatusBarLyricPlaybackState? = { frameState() }
+    private val main = Handler(Looper.getMainLooper())
+    private val renderConfig = Runnable { render() }
+    private fun scheduleConfigRender() {
+        main.removeCallbacks(renderConfig)
+        main.post(renderConfig)
+    }
+
+    private data class WindowSpec(val width: Int, val height: Int, val x: Int, val y: Int)
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         config = StatusBarLyricPrefs.read(context)
-        updateOverlayLayout()
-        render()
+        scheduleConfigRender()
+    }
+    private val effectListener: (LyricEffectConfig) -> Unit = {
+        effects = it
+        scheduleConfigRender()
+    }
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            resumeGeneration++
+            render()
+        }
+    }
+    private val configurationCallbacks = object : ComponentCallbacks {
+        override fun onConfigurationChanged(newConfig: Configuration) { render() }
+        override fun onLowMemory() = Unit
     }
 
     fun start() {
         serviceActive = true
         ensureStarted()
+        render()
     }
 
     fun stop() {
         serviceActive = false
-        shutdownIfIdle()
+        if (!shutdownIfIdle()) render()
     }
 
     fun showSettingsPreview() {
-        settingsPreviewActive = true
+        if (!settingsPreviewActive) {
+            settingsPreviewActive = true
+            previewSession++
+            previewStartedAt = SystemClock.elapsedRealtime()
+        }
         ensureStarted()
         render()
     }
 
     fun hideSettingsPreview() {
         settingsPreviewActive = false
-        if (shutdownIfIdle()) return
-        render()
+        if (!shutdownIfIdle()) render()
     }
 
     fun showWidthBounds() {
-        if (!Settings.canDrawOverlays(context)) return
         render()
         overlayView?.showBounds()
     }
 
     private fun ensureStarted() {
         if (scope != null) return
+        config = StatusBarLyricPrefs.read(context)
+        effects = StatusBarLyricEffectConfigRepository.read(context)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         StatusBarLyricPrefs.prefs(context).registerOnSharedPreferenceChangeListener(prefListener)
+        StatusBarLyricEffectConfigRepository.addListener(effectListener)
+        screenReceiverRegistered = runCatching {
+            ContextCompat.registerReceiver(context, screenReceiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
+        }.isSuccess
+        context.registerComponentCallbacks(configurationCallbacks)
+        configCallbackRegistered = true
         observePlayback()
     }
 
     private fun shutdownIfIdle(): Boolean {
         if (serviceActive || settingsPreviewActive) return false
         StatusBarLyricPrefs.prefs(context).unregisterOnSharedPreferenceChangeListener(prefListener)
+        StatusBarLyricEffectConfigRepository.removeListener(effectListener)
+        main.removeCallbacks(renderConfig)
+        if (screenReceiverRegistered) {
+            runCatching { context.unregisterReceiver(screenReceiver) }
+            screenReceiverRegistered = false
+        }
+        if (configCallbackRegistered) {
+            context.unregisterComponentCallbacks(configurationCallbacks)
+            configCallbackRegistered = false
+        }
         loadJob?.cancel()
         loadJob = null
         scope?.cancel()
         scope = null
+        latestLines = emptyList()
+        latestInterludes = emptyList()
+        latestSongKey = null
+        latestPlaying = false
         removeOverlay()
         return true
     }
@@ -110,22 +176,23 @@ class StatusBarLyricOverlayController @Inject constructor(
             combine(musicController.currentSong, matches.versions) { song, _ -> song to matches.version(song) }
                 .distinctUntilChanged { old, new -> songKey(old.first) == songKey(new.first) && old.second == new.second }
                 .collectLatest { (song, _) ->
-                    if (latestSongKey != songKey(song)) {
-                        latestSongKey = songKey(song)
-                        latestLines = emptyList()
-                        latestInterludes = emptyList()
-                        removeOverlay()
-                    }
+                    latestSongKey = songKey(song)
+                    latestLines = emptyList()
+                    latestInterludes = emptyList()
+                    lyricRevision++
                     loadJob?.cancel()
+                    removeOverlay()
                     if (song != null) loadLyrics(song)
+                    render()
                 }
         }
         activeScope.launch {
-            combine(musicController.isPlaying, musicController.currentPosition) { isPlaying, position ->
-                isPlaying to position
-            }.collect { (isPlaying, position) ->
-                latestPlaying = isPlaying
-                latestPositionMs = position
+            combine(musicController.isPlaying, musicController.playbackClockSnapshot) { playing, clock ->
+                playing to clock
+            }.collect { (playing, clock) ->
+                val effective = playing && clock.isPlaying
+                if (latestPlaying != effective) resumeGeneration++
+                latestPlaying = effective
                 render()
             }
         }
@@ -133,134 +200,110 @@ class StatusBarLyricOverlayController @Inject constructor(
 
     private fun loadLyrics(song: SongInfo) {
         val activeScope = scope ?: return
-        loadJob?.cancel()
+        val requestRevision = lyricRevision
+        val key = songKey(song)
         loadJob = activeScope.launch {
-            val key = songKey(song)
             val content = withContext(Dispatchers.IO) { lyricRepository.loadLyrics(song) }
             ensureActive()
-            if (key != latestSongKey) return@launch
+            if (key != latestSongKey || requestRevision != lyricRevision) return@launch
             latestLines = if (content.hasLyrics) content.lines else emptyList()
             latestInterludes = if (content.hasLyrics) KaraokeInterlude.build(content.lines, content.format) else emptyList()
             render()
         }
     }
 
+    private fun frameState(): StatusBarLyricPlaybackState? {
+        val clock = musicController.playbackClockSnapshot.value
+        val now = SystemClock.elapsedRealtime()
+        val word = LyricDisplayPrefs.isUseWordLyricEnabled(context)
+        if ((config.enabled || settingsPreviewActive) && latestPlaying &&
+            clock.isPlaying && songKey(musicController.currentSong.value) == latestSongKey) {
+            val position = clock.positionAt(now)
+            val epoch = StatusBarLyricEpoch(latestSongKey, lyricRevision, clock.mediaGeneration,
+                clock.discontinuityGeneration, resumeGeneration = resumeGeneration)
+            val advancing = clock.isAdvancingAt(now)
+            latestInterludes.firstOrNull { it.contains(position) }?.let {
+                return StatusBarLyricPlaybackState.Interlude(it, position, epoch, advancing, clock.playbackSpeed)
+            }
+            val line = LyricParser.findCurrentLine(latestLines, position)
+            if (line != null && line.line.lineText.isNotBlank()) {
+                return StatusBarLyricPlaybackState.Line(line, position, epoch, word && line.line.hasWordTiming,
+                    advancing, clock.playbackSpeed, nextStartMs = latestLines.getOrNull(line.index + 1)?.startTime)
+            }
+        }
+        if (!settingsPreviewActive) return null
+        val animate = ValueAnimator.areAnimatorsEnabled()
+        val elapsed = (now - previewStartedAt).coerceAtLeast(0L)
+        val position = if (animate) LyricPreviewSamples.positionAt(elapsed) else 3800L
+        val lines = LyricPreviewSamples.lines
+        val line = LyricParser.findCurrentLine(lines, position) ?: return null
+        return StatusBarLyricPlaybackState.Line(line, position,
+            StatusBarLyricEpoch(null, 0L, 0L, 0L, previewSession, resumeGeneration),
+            word && line.line.hasWordTiming, animate, 1f, preview = true,
+            previewCycle = elapsed / LyricPreviewSamples.DURATION_MS,
+            nextStartMs = lines.getOrNull(line.index + 1)?.startTime ?: LyricPreviewSamples.DURATION_MS)
+    }
+
     private fun render() {
-        if (!Settings.canDrawOverlays(context)) {
+        if (scope == null || !Settings.canDrawOverlays(context) || !power.isInteractive || keyguard.isKeyguardLocked) {
             removeOverlay()
             return
         }
-
-        val effectivePositionMs = if (latestPlaying) {
-            musicController.currentSmoothPositionMs()
+        val state = frameState() ?: run { removeOverlay(); return }
+        val view = overlayView ?: StatusBarLyricView(context)
+        val metrics = context.resources.displayMetrics
+        val windowWidth: Int
+        val windowHeight: Int
+        if (Build.VERSION.SDK_INT >= 30) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            windowWidth = bounds.width().coerceAtLeast(1)
+            windowHeight = bounds.height().coerceAtLeast(1)
         } else {
-            latestPositionMs
+            windowWidth = metrics.widthPixels.coerceAtLeast(1)
+            windowHeight = metrics.heightPixels.coerceAtLeast(1)
         }
-        val activeInterlude = latestInterludes.firstOrNull { it.contains(effectivePositionMs) }
-        if ((config.enabled || settingsPreviewActive) && latestPlaying && activeInterlude != null) {
-            val view = ensureOverlayView()
-            updateOverlayLayout()
-            view.bindInterlude(
-                config = config,
-                interlude = activeInterlude,
-                positionMs = effectivePositionMs,
-            )
-            return
-        }
-        val current = LyricParser.findCurrentLine(latestLines, effectivePositionMs)
-        val shouldShowLiveLyric = (config.enabled || settingsPreviewActive) &&
-            latestPlaying &&
-            current != null &&
-            current.line.lineText.isNotBlank()
-
-        if (shouldShowLiveLyric && current != null) {
-            val view = ensureOverlayView()
-            updateOverlayLayout()
-            val useWordProgress =
-                LyricDisplayPrefs.isUseWordLyricEnabled(context) && current.line.hasWordTiming
-            view.bind(
-                config = config,
-                index = current.index,
-                line = current.line,
-                positionMs = effectivePositionMs,
-                useWordProgress = useWordProgress,
-                lineProgress = current.progress,
-                elapsedMs = current.elapsedMs,
-                durationMs = current.durationMs,
-            )
-            return
-        }
-
-        if (settingsPreviewActive) {
-            val view = ensureOverlayView()
-            updateOverlayLayout()
-            view.bindStaticPreview(
-                config,
-                context.getString(R.string.status_lyric_preview_text),
-                PREVIEW_PROGRESS,
-            )
-            return
-        }
-
-        if (current == null) {
+        val padding = dp(4)
+        if (view.paddingLeft != padding) view.setPadding(padding, 0, padding, 0)
+        val geo = view.configure(config, effects, windowHeight, frameProvider)
+        val width = (windowWidth * config.widthPercent / 100f).roundToInt()
+            .coerceIn(minOf(dp(120), windowWidth), windowWidth)
+        val spec = WindowSpec(width, geo.height, ((windowWidth - width) * config.xPercent / 100f).roundToInt(), geo.windowY)
+        try {
+            if (overlayView == null) {
+                windowManager.addView(view, buildLayoutParams(spec))
+                overlayView = view
+                lastLayout = spec
+            } else if (lastLayout != spec) {
+                windowManager.updateViewLayout(view, buildLayoutParams(spec))
+                lastLayout = spec
+            }
+            view.refresh(state)
+        } catch (_: RuntimeException) {
+            if (overlayView == null) runCatching { windowManager.removeView(view) }
             removeOverlay()
-            return
-        }
-        removeOverlay()
-    }
-
-    private fun ensureOverlayView(): StatusBarLyricView {
-        overlayView?.let { return it }
-        val view = StatusBarLyricView(context).apply {
-            setPadding(dp(4), 0, dp(4), 0)
-        }
-        windowManager.addView(view, buildLayoutParams())
-        overlayView = view
-        return view
-    }
-
-    private fun updateOverlayLayout() {
-        val view = overlayView ?: return
-        runCatching {
-            windowManager.updateViewLayout(view, buildLayoutParams())
         }
     }
 
     private fun removeOverlay() {
         val view = overlayView ?: return
         overlayView = null
+        lastLayout = null
+        view.setScreenActive(false)
         runCatching { windowManager.removeView(view) }
     }
 
-    private fun buildLayoutParams(): WindowManager.LayoutParams {
-        val screenWidth = context.resources.displayMetrics.widthPixels
-        val width = (screenWidth * config.widthPercent / 100f).roundToInt()
-            .coerceIn(dp(120), screenWidth)
-        val freeWidth = (screenWidth - width).coerceAtLeast(0)
-        return WindowManager.LayoutParams(
-            width,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = (freeWidth * config.xPercent / 100f).roundToInt()
-            y = dp(config.yDp)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-        }
+    private fun buildLayoutParams(spec: WindowSpec) = WindowManager.LayoutParams(
+        spec.width, spec.height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.START
+        x = spec.x
+        y = spec.y
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
     }
 
     private fun songKey(song: SongInfo?): String? = song?.let { "${it.type.name}:${it.id}" }
-
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density).roundToInt()
-
-    private companion object {
-        private const val PREVIEW_PROGRESS = 0.42f
-    }
 }

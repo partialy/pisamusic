@@ -6,7 +6,7 @@ import {
   type DiscoverNativeLayout,
 } from "../../src/types/discoverNative";
 import { requestSystem, unwrapResponse } from "../system/systemClient";
-import { prepareWebHostUrl, registerTrustedH5OriginFromUrl } from "../webHost/webHostService";
+import { prepareWebHostUrl, registerTrustedH5OriginFromUrl, registerTrustedH5OriginsFromDiscoverLayout } from "../webHost/webHostService";
 
 export const DISCOVER_PARTITION = "pisa-discover";
 const LOCAL_DISCOVER_URL = `data:text/html;charset=utf-8,${encodeURIComponent(discoverHtml)}`;
@@ -44,6 +44,7 @@ export function setupDiscoverIpc(getMainWindow: () => BrowserWindow | null) {
       );
       if (data?.nativeLayout) {
         const normalized = normalizeDiscoverNativeLayout(data.nativeLayout);
+        registerTrustedH5OriginsFromDiscoverLayout(normalized);
         cachedDiscoverNativeLayout = normalized;
         return normalized;
       }

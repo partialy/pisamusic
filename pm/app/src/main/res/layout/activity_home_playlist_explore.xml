@@ -167,27 +167,16 @@
             </FrameLayout>
 
             <!-- 吸顶分组锚点条（滚动双向联动） -->
-            <HorizontalScrollView
+            <cn.partialy.pm.ui.widget.PmCapsuleStripView
                 android:id="@+id/anchorScrollView"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:clipToPadding="false"
-                android:overScrollMode="never"
                 android:paddingStart="16dp"
                 android:paddingTop="2dp"
-                android:paddingEnd="10dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="10dp"
-                android:scrollbars="none"
                 android:visibility="gone"
-                tools:visibility="visible">
-
-                <LinearLayout
-                    android:id="@+id/anchorContainer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                tools:visibility="visible" />
         </LinearLayout>
 
         <!-- 下方独立分类滚动区（范式二：滚离顶部 > 4dp 开启边缘羽化，联动外观设置羽化开关与羽化程度） -->
