@@ -178,7 +178,6 @@ class SubSettingsAdapter(
             val row = ItemSubSettingsStepperBinding.inflate(LayoutInflater.from(parent.context), parent, false)
             row.titleTextView.text = item.title
             bindOptionalText(row.summaryTextView, item.summary)
-            bindOptionalText(row.unitTextView, item.unitLabel)
             row.stepperInput.contentDescription = item.inputContentDescription ?: item.title
             row.root.isEnabled = item.enabled
             row.root.alpha = if (item.enabled) 1f else DISABLED_ALPHA
@@ -218,9 +217,7 @@ class SubSettingsAdapter(
             if (hasHeader) {
                 binding.sectionBar.setBackgroundResource(section.tone.sectionBarDrawableRes)
                 binding.sectionTitle.text = section.title
-                bindOptionalText(binding.sectionExtra, section.extraLabel)
             }
-            bindOptionalText(binding.sectionFootnote, section.footnote)
 
             binding.sectionItems.removeAllViews()
             section.items.forEachIndexed { index, item ->
@@ -363,7 +360,6 @@ class SubSettingsAdapter(
             bindRowIcon(row.iconContainer, row.iconImageView, item.iconRes, item.iconTone)
             row.titleTextView.text = item.title
             bindOptionalText(row.summaryTextView, item.summary)
-            bindOptionalText(row.unitTextView, item.unitLabel)
             row.stepperInput.contentDescription = item.inputContentDescription ?: item.title
             row.root.isEnabled = item.enabled
             row.root.alpha = if (item.enabled) 1f else DISABLED_ALPHA
