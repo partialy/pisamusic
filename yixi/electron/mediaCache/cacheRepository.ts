@@ -165,6 +165,7 @@ export class MediaCacheRepository {
         now,
         now,
       );
+      this.db.prepare("DELETE FROM media_cache_segments WHERE cache_key=? AND start_byte>=? AND end_byte<=? AND file_path<>?").run(input.cacheKey,input.startByte,input.endByte,input.filePath);
       const segments = this.listSegments(input.cacheKey);
       const totalBytes = normalizeBytes(input.totalBytes) || this.getEntry(input.cacheKey)?.totalBytes || 0;
       const cachedBytes = segments.reduce((total, segment) => total + segment.sizeBytes, 0);
@@ -226,6 +227,21 @@ export class MediaCacheRepository {
     return rows.map(mapEntry).filter((entry) => !excluded.has(entry.cacheKey));
   }
 
+  invalidateSegment(segment:MediaCacheSegment) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result=this.db.prepare("DELETE FROM media_cache_segments WHERE id=? AND cache_key=? AND file_path=?").run(segment.id,segment.cacheKey,segment.filePath);
+      const entry=this.getEntry(segment.cacheKey);
+      if(entry&&result.changes){
+        const segments=this.listSegments(segment.cacheKey);
+        this.db.prepare("UPDATE media_cache_entries SET cached_bytes=?,status=?,updated_at=? WHERE cache_key=?").run(
+          segments.reduce((n,s)=>n+s.sizeBytes,0),isCompleteCoverage(segments,entry.totalBytes)?"ready":"partial",new Date().toISOString(),segment.cacheKey);
+      }
+      this.db.exec("COMMIT");
+      return Boolean(result.changes);
+    }catch(error){this.db.exec("ROLLBACK");throw error;}
+  }
+
   deleteEntry(cacheKey: string) {
     const paths = this.listSegments(cacheKey).map((segment) => segment.filePath);
     this.db.exec("BEGIN IMMEDIATE");
@@ -253,7 +269,7 @@ export class MediaCacheRepository {
     return rows.map((row) => row.file_path);
   }
 
-  private listSegments(cacheKey: string) {
+  listSegments(cacheKey: string) {
     const rows = this.db.prepare(
       `SELECT id, cache_key, start_byte, end_byte, file_path, size_bytes,
               created_at, last_accessed_at

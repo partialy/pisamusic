@@ -12,7 +12,7 @@ import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
 import { setupLogIpc } from "./ipc/logIpc";
 import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
-import { startClientLogs,stopClientLogs } from "./clientLogs/service";
+import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
 import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
 import { setupArtistIpc } from "./ipc/artistIpc";
@@ -73,6 +73,7 @@ import {
 import { setupUpdaterIpc, startUpdaterOnStartup } from "./updater/updaterService";
 import {
   closeMediaCache,
+  recordMediaPlaybackState,
   registerMediaCacheScheme,
   setupMediaCacheProtocol,
 } from "./mediaCache";
@@ -107,6 +108,7 @@ let startupSettled = false;
 let startupAgreementApproved = false;
 let startupBlocked = false;
 let postRevealServicesStarted = false;
+let cookieRefreshTimer:ReturnType<typeof setInterval>|undefined;
 let startupPromptTimer: NodeJS.Timeout | null = null;
 let startupTimeoutTimer: NodeJS.Timeout | null = null;
 let startupAbortController: AbortController | null = null;
@@ -284,7 +286,7 @@ function setupPlayerStateBridge() {
   ipcMain.handle("player:commit-local-file", (_event, song) => commitLocalPlayback(song));
 
   ipcMain.on("player:set-playing", (_event, isPlaying: boolean) => {
-    recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
+    if(!recordMediaPlaybackState(isPlaying===true))recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
     playerTray.setPlaying(isPlaying);
     desktopLyric.updatePlaying(isPlaying);
   });
@@ -377,7 +379,14 @@ function startPostRevealServices() {
   void startUpdaterOnStartup(() => mainWindow);
   startLocalLibrarySmartScan();
   if (!getStartupServiceState().localMode) {
-    void refreshAllCookieAccounts({ onlyIfDue: true });
+    void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    if (!cookieRefreshTimer) {
+    cookieRefreshTimer = setInterval(() => {
+      if (!getStartupServiceState().localMode) void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    }, 15 * 60 * 1000);
+    cookieRefreshTimer.unref();
+    app.once("before-quit", () => { if(cookieRefreshTimer)clearInterval(cookieRefreshTimer);cookieRefreshTimer=undefined; });
+    }
     startSyncOnStartup();
   }
 }
@@ -643,8 +652,12 @@ if (!hasSingleInstanceLock) {
   });
 }
 
+app.on("render-process-gone", (_event, _contents, details) => {
+  if (details.reason !== "clean-exit" && details.reason !== "killed") recordCrashSpool("renderer_error");
+});
+
 process.on("uncaughtException", (error) => {
-  recordDiagnostic("main_error","failed");
+  recordCrashSpool("main_error");
   logger.error("main uncaught exception", {
     message: error.message,
     stack: error.stack,
@@ -652,7 +665,7 @@ process.on("uncaughtException", (error) => {
 });
 
 process.on("unhandledRejection", (reason) => {
-  recordDiagnostic("main_error","failed");
+  recordCrashSpool("main_error");
   logger.error("main unhandled rejection", {
     reason,
   });

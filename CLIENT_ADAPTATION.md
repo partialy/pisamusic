@@ -33,11 +33,11 @@
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/submission/CloudMusicSubmissionViewModel.kt`
   - **`yixi/`（PC Electron / Vue）**
-    - `[ ]` 云盘音乐搜索模块：
+    - `[x]` 云盘音乐搜索模块：
       - 主进程客户端：`yixi/electron/cloudMusic/cloudMusicClient.ts`（`searchCloudMusic` 请求路径与返回字段映射）
       - 类型定义：`yixi/src/types/cloudMusic.ts`（`CloudMusicSearchResult`：`items` 改为 `list`，新增 `hasMore`）
       - 列表 Composable：`yixi/src/cloud/useCloudMusicList.ts`
-    - `[ ]` 云盘投稿历史模块：
+    - `[x]` 云盘投稿历史模块：
       - 主进程客户端：`yixi/electron/cloudMusic/cloudMusicClient.ts`（`getMySubmissions` 请求路径与返回字段映射）
       - 类型定义：`yixi/src/types/cloudMusic.ts`（`CloudMusicSubmissionHistoryResult`：`items` 改为 `list`，新增 `hasMore`）
       - 页面组件：`yixi/src/views/cloud/CloudSubmitPlaceholderView.vue`

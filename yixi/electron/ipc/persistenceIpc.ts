@@ -1,6 +1,6 @@
 import { BrowserWindow, ipcMain } from "electron";
 import {listQueueHistory,recordQueueHistory,clearQueueHistory,deleteQueueHistory,updateQueueHistoryPosition,type QueueHistoryInput} from "../database/queueHistory";
-import {listPersonalCloud,uploadPersonalCloud,personalCloudUploadEnabled,downloadPersonalCloud,deletePersonalCloud} from "../personalCloud/service";
+import {listPersonalCloud,uploadPersonalCloud,personalCloudUploadEnabled,downloadPersonalCloud,deletePersonalCloud,deletePersonalCloudMany,getPersonalCloudUploadQueue,controlPersonalCloudUpload} from "../personalCloud/service";
 import { getAppDatabase } from "../database";
 import type { TrackSnapshot } from "../database/appDatabase";
 import { captureAccountLibrary, isCurrentLibrary } from "../account/accountLibraryContext";
@@ -33,6 +33,9 @@ export function setupPersistenceIpc() {
   ipcMain.handle('personal-cloud:list',(_event,source,page)=>listPersonalCloud(source,page));
   ipcMain.handle('personal-cloud:download',(_event,source,id)=>downloadPersonalCloud(source,id));
   ipcMain.handle('personal-cloud:delete',(_event,source,id)=>deletePersonalCloud(source,id));
+  ipcMain.handle('personal-cloud:delete-many',(_event,source,ids)=>deletePersonalCloudMany(source,ids));
+  ipcMain.handle('personal-cloud:upload-queue',(_event,source)=>getPersonalCloudUploadQueue(source));
+  ipcMain.handle('personal-cloud:upload-control',(_event,source,id,action)=>controlPersonalCloudUpload(source,id,action));
   ipcMain.handle('personal-cloud:upload-enabled',()=>personalCloudUploadEnabled());
   ipcMain.handle('personal-cloud:upload',(_event,source)=>uploadPersonalCloud(source));
 

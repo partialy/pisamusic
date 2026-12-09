@@ -1204,6 +1204,7 @@ export async function requestSignedGateway<T>(
   const requestUrl = new URL(rawUrl);
   let recorded = false;
   const finishDiagnostic=beginDiagnostic("network_gateway");
+  let legacyLogId:string|undefined;
   try {
     const requestHeaders = {
       ...signed.headers,
@@ -1231,7 +1232,7 @@ export async function requestSignedGateway<T>(
         // 网关可能返回 HTML 或无效响应，HTTP 状态和原始响应留在日志。
       }
       recorded = true;
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "gateway",
         method,
         requestUrl: rawUrl,
@@ -1247,7 +1248,7 @@ export async function requestSignedGateway<T>(
     const businessError = getExplicitGatewayBusinessError(parsed);
     if (!response.ok || businessError) {
       recorded = true;
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "gateway",
         method,
         requestUrl: rawUrl,
@@ -1259,12 +1260,11 @@ export async function requestSignedGateway<T>(
         errorMessage: businessError?.message || response.statusText || "gateway request failed",
       });
     }
-    finishDiagnostic(businessError?"failed":"ok",{status:response.status});
+    finishDiagnostic(businessError?"failed":"ok",{status:response.status,legacyLogId});
     return parsed;
   } catch (error) {
-    finishDiagnostic("failed");
     if (!recorded) {
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "gateway",
         method,
         requestUrl: rawUrl,
@@ -1274,6 +1274,7 @@ export async function requestSignedGateway<T>(
         errorMessage: toErrorMessage(error),
       });
     }
+    finishDiagnostic("failed",{legacyLogId});
     throw error;
   }
 }
@@ -1431,6 +1432,7 @@ async function requestSystemResponse<T>(
 
   const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
   const finishDiagnostic=url.pathname.startsWith("/api/client-logs/")?undefined:beginDiagnostic("network_system");
+  let legacyLogId:string|undefined;
   try {
     const requestHeaders = mergeRequestHeaders(headers, options.headers);
     if (!url.pathname.startsWith("/api/music-credentials/") && !url.pathname.startsWith("/api/client-logs/")) logDebugRequest({
@@ -1450,7 +1452,7 @@ async function requestSystemResponse<T>(
     const raw = await readSystemResponseText(response, options.maxResponseBytes);
     const parsed = parse(response, raw);
     if ((!response.ok || parsed.failed) && options.recordFailure !== false) {
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "system",
         method,
         requestUrl: url.toString(),
@@ -1462,12 +1464,11 @@ async function requestSystemResponse<T>(
         errorMessage: parsed.message || response.statusText || "system request failed",
       });
     }
-    finishDiagnostic?.(!response.ok||parsed.failed?"failed":"ok",{status:response.status});
+    finishDiagnostic?.(!response.ok||parsed.failed?"failed":"ok",{status:response.status,legacyLogId});
     return parsed.body;
   } catch (error) {
-    finishDiagnostic?.(options.signal?.aborted?"cancelled":"failed");
     if (options.recordFailure !== false && !options.signal?.aborted) {
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "system",
         method,
         requestUrl: url.toString(),
@@ -1477,6 +1478,7 @@ async function requestSystemResponse<T>(
         errorMessage: toErrorMessage(error),
       });
     }
+    finishDiagnostic?.(options.signal?.aborted?"cancelled":"failed",{legacyLogId});
     throw error;
   }
 }
@@ -1568,7 +1570,7 @@ function recordNetworkError(input: {
   errorMessage: string;
 }) {
   try {
-    getAppDatabase().addNetworkErrorRecord(input);
+    return getAppDatabase().addNetworkErrorRecord(input);
   } catch {
     // 记录失败不应反过来影响业务请求。
   }
