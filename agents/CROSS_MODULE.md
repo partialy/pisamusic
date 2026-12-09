@@ -80,10 +80,12 @@
 
 ## 歌曲下载统计与配额
 
-- 登录账号单日硬上限由 Admin `dailyHardLimit` 配置（默认 100），按北京时间成功下载取链流水累计，包含常规与永久次数。预检拒绝返回 `reason=DAILY_DOWNLOAD_LIMIT_EXCEEDED`，实际取链超限 HTTP 409 且 `data.reason` 同值；配额快照新增可选 `dailyHardLimit` 维度。PM/Yixi 复用原配额弹窗并暂停尚未取链任务，不中断已有传输；旧客户端仍受 Server 强制限制。详见[配额契约](../server/apidoc/songDownloads/overview.md)。
+- 登录账号和设备分别执行单日硬上限，由 Admin `dailyHardLimit` 配置（默认 100），按北京时间成功下载取链流水累计，包含常规与永久次数。预检拒绝返回 `reason=DAILY_DOWNLOAD_LIMIT_EXCEEDED`，实际取链超限 HTTP 409 且 `data.reason` 同值；配额快照新增可选 `dailyHardLimit` 与 `deviceQuota.dailyHardLimit` 维度。PM/Yixi 复用原配额弹窗并暂停尚未取链任务，不中断已有传输；旧客户端仍受 Server 强制限制。详见[配额契约](../server/apidoc/songDownloads/overview.md)。
 
 - 服务端 `POST /api/song-downloads/v2/prepare` 与 `GET /api/song-downloads/quota` 均要求有效 `x-pm-device-token`（`401` 不降级）；已登录账号（`Authorization`）以 `user` 为主体跨端共享配额，未登录游客以 `device`（`<kind>:<deviceId>`）为主体独立配额。
 - 配额按北京时间（`Asia/Shanghai` UTC+8）计算：每日 00:00、每周一 00:00、每月 1 日 00:00 刷新周期计数，总次数不重置；四档优先级为 `账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`，并支持注册赠送及兑换码获得的永久额外次数 `extraRemaining`（常规不足时自动拼额度抵扣，且不计入日/周/月/总已用）。`PublicUser.vipLevel` 仅用于客户端内部本地权益校验（如单次批量下载上限），客户端 UI 仍禁止展示 VIP 等级名称或推销标识。
+- 设备实例 V2：PM Keystore / Yixi OS 加密软件密钥执行 P-256 一次性挑战。旧设备 ID 兼容；下载按设备类型、指纹及 Server 归属组核算。新实例默认原共享组，拆分后未核实实例不发链；拆分、合并和历史批次归属保留审计，实例凭证版本变化触发 401 自动重领。[协议](../server/apidoc/device/deviceInstanceV2.md)。
+- 设备常规周期配额默认跟随当前认证主体生效档位（包括 VIP 升降级、账号独立覆盖、游客），后台可配置固定设备上限。设备用量按类型与指纹聚合全部账号/游客的常规扣次，切换身份不重置。实际常规余量取主体及设备日周月总有限余量最小值，永久次数仅从主体余额扣减且不占常规周期，仍受双主体单日硬上限。预检、查询、最终取链共用同一规则；取链事务按设备锁→账号锁顺序复核。
 - 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端预检同步校验批量上限。
 - 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。用户端兑换入口 `POST /api/redemption-codes/redeem` 已在服务端就绪，客户端 UI 入口预留后续通过 `/h5/#/redeem` 接入。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
 

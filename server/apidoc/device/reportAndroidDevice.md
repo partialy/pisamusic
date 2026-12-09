@@ -79,3 +79,5 @@ Android 客户端启动或活跃时上报设备硬件、系统版本、应用版
 | `lockEndTime` | `number \| null` | 封禁到期时间戳毫秒数，若为永久封禁则为 `null` 但 `locked=true` |
 | `lastActiveAt` | `number` | 最近一次活跃上报时间戳 |
 | `firstSeenAt` | `number` | 首次上报入库时间戳 |
+
+- 设备实例验签、串号人工拆分与历史批次归属：[设备实例 V2](../device/deviceInstanceV2.md)。

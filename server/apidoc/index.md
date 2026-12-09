@@ -121,6 +121,7 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
+| 设备实例验签、Admin 拆分/合并及旧批次归属 | 多接口 | 详见契约 | 现有设备 / Admin 鉴权 | [设备实例 V2](./device/deviceInstanceV2.md) |
 | Android 设备信息上报与日活记录 | `POST` | `/api/device/report` | 无 (加密) | [./device/reportAndroidDevice.md](./device/reportAndroidDevice.md) |
 | 查询 Android 设备状态 | `GET` | `/api/device/:id` | 无 (加密) | [./device/getAndroidDeviceStatus.md](./device/getAndroidDeviceStatus.md) |
 | PC 桌面设备信息上报与日活记录 | `POST` | `/api/device/desktop/report` | 无 (加密) | [./device/reportDesktopDevice.md](./device/reportDesktopDevice.md) |
@@ -352,6 +353,7 @@
 ### 13.8 验证码记录管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
+| 用户认证及设备审计日志 | `GET` | `/api/admin/users/:id/auth-logs`、`/api/admin/device/:id/audit-logs`、`/api/admin/desktop-device/:id/audit-logs` | [账号防刷与设备审计](./user/authGuard.md) |
 | 分页查询验证码记录列表（含消费用户与设备关联） | `GET` | `/api/admin/verification-codes` | [./admin/listVerificationCodes.md](./admin/listVerificationCodes.md) |
 
 ### 13.9 反馈管理

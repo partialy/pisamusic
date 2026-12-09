@@ -36,3 +36,10 @@
 - Schema v22 支持 SQLite 与 MySQL 5.7；存量账号下一次登录或已登录设备上报后补关联，不推断历史注册来源。
 - 与新版 PM/yixi 同批上线，旧客户端缺少设备凭证会被拒绝。需确认代理拓扑与 trust proxy=1 一致且边缘代理覆盖客户端伪造的转发头。
 - 共享公网 IP 会共享验证码限流，但不共享注册名额；现有客户端指纹不等同硬件级可信证明。
+## 设备审计 V2（Schema v38）
+- Android 上报可选 installationId、firstInstallTime、lastUpdateTime；旧客户端兼容，PC 记录现有 clientId。安装实例为客户端报告信息，非硬件证明，不改变原指纹和注册历史。
+- GET /api/admin/users/:id/auth-logs、GET /api/admin/device/:id/audit-logs、GET /api/admin/desktop-device/:id/audit-logs：标准 offset/limit 分页；返回 id、userId、deviceKind、deviceId、installationId、eventType、authMethod、clientIp、errorCode、snapshot、createdAt。认证与设备事件保留 90 天，无历史推断。
+
+- 设备与账号下载周期配额同时约束常规下载，设备上限默认动态跟随当前有效账号/游客档位（含 VIP 与独立覆盖），Admin 可切换固定设备模式，设备累计使用量不随身份变化而重置；常规扣次取两主体可用额度的最小值；余额不足可用账号永久额外次数补足，额外不计入任一普通周期，仍受全局单日最大下载量（账号和设备各自累计）限制。历史设备 ID 按指纹归并，成功取链只记录一次，失败不扣次。关联账号数量仅用于审计。
+
+- 设备实例验签、串号人工拆分与历史批次归属：[设备实例 V2](../device/deviceInstanceV2.md)。
