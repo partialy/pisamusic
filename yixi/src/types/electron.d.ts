@@ -1238,6 +1238,85 @@ type ElectronIpcApi = {
   onLowPowerStateChanged: (
     callback: (state: import("./lowPower").LowPowerState) => void,
   ) => () => void;
+
+  searchArtists: (payload: {
+    source: import("./artist").ArtistSource;
+    keyword: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./artist").ArtistSummary>>;
+  getArtistDetail: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistDetail>;
+  getArtistSongs: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    role?: import("./artist").ArtistRole;
+    sort?: import("./artist").ArtistSongSort;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./song").Song>>;
+  getArtistAvailableRoles: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<import("./artist").ArtistRole[]>;
+  getArtistAlbums: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./artist").ArtistAlbum>>;
+  getArtistBiography: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistBiography>;
+  getAlbumDetail: (payload: {
+    source: import("./artist").ArtistSource;
+    albumId: string;
+    fallback?: import("./artist").ArtistAlbum | null;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistAlbumDetail>;
+  getAlbumTracks: (payload: {
+    source: import("./artist").ArtistSource;
+    albumId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./song").Song>>;
+  resolveSongArtists: (song: {
+    source: string;
+    id: string;
+    singer: string;
+    kgMixSongId?: string;
+    artists?: import("./artist").ArtistRef[];
+  }) => Promise<import("./artist").ArtistRef[]>;
+  switchArtistSource: (payload: {
+    targetSource: import("./artist").ArtistSource;
+    artistName: string;
+  }) => Promise<import("./artist").ArtistSwitchResult>;
+  listFavoriteArtists: () => Promise<import("./artist").FavoriteArtistItem[]>;
+  containsFavoriteArtist: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<boolean>;
+  addFavoriteArtist: (
+    payload: import("./artist").ArtistRef,
+  ) => Promise<import("./artist").FavoriteArtistItem>;
+  removeFavoriteArtist: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<boolean>;
+  toggleFavoriteArtist: (payload: import("./artist").ArtistRef) => Promise<{
+    collected: boolean;
+    item: import("./artist").FavoriteArtistItem | null;
+  }>;
+  onFavoriteArtistsChanged: (callback: () => void) => () => void;
 };
 
 declare global {
