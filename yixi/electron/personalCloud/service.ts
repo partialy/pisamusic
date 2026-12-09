@@ -15,7 +15,8 @@ const descriptors=new Map<string,{scope:string;source:PersonalCloudSource;row:Cl
 const ids=new Map<string,string>();
 const listVersions=new Map<string,string>();
 const activeScopes=new Map<PersonalCloudSource,string>();
-export const personalCloudUploadEnabled=()=>true;
+import { releaseFeatures } from "../core/releaseFeatures";
+export const personalCloudUploadEnabled=()=>releaseFeatures().personalCloudUpload;
 function context(source:PersonalCloudSource){
  if(source!=="kg"&&source!=="wy")throw new Error("不支持的云盘音源");
  if(!canMusicSource(source,"play",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("当前音源不可用");

@@ -9,7 +9,8 @@ import {mediaFingerprint,readMatchedMedia,saveMatchedMedia} from "./matchedMedia
 import {firstHttpUrl} from "../personalCloud/adapter";
 import {canMusicSource} from "../../src/musicQuality/musicSourceRuntime";
 import {getCachedBootstrapSync,getStartupServiceState} from "../system/systemClient";
-export const localMediaMatchEnabled=()=>true;
+import { releaseFeatures } from "../core/releaseFeatures";
+export const localMediaMatchEnabled=()=>releaseFeatures().batchLocalMediaMatch;
 let busy=false;
 export async function batchMatchLocalMedia(ids:unknown){
  if(!localMediaMatchEnabled())throw new Error("批量词图匹配暂未开放");
