@@ -176,6 +176,7 @@
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/albumRecycler"
+                    android:paddingTop="46dp"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:clipToPadding="false"

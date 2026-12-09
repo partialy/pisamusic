@@ -196,9 +196,10 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
         binding.artistAppBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             syncHeaderChrome(notifyBackdrop = true)
         }
+        stickyTabsHeightPx = dp(44)
         binding.stickyTabsShell.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = (bottom - top).coerceAtLeast(0)
-            if (h != stickyTabsHeightPx) {
+            if (h > 0 && h != stickyTabsHeightPx) {
                 stickyTabsHeightPx = h
                 applyPageTopPaddings()
                 updateGlassBounds()
@@ -208,6 +209,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
 
         val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
+        val miniOverlapPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_overlap)
         binding.artistProfileRoot.applySystemBarsInsets { insets ->
             statusBarTopPx = insets.top
             topChromeHeightPx = statusBarTopPx + dp(52)
@@ -215,7 +217,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
             binding.artistCollapsingHeader.minimumHeight = topChromeHeightPx
             binding.artistHero.updatePadding(top = topChromeHeightPx + dp(8))
             binding.homeMiniPlayer.root.updateLayoutParams<FrameLayout.LayoutParams> {
-                bottomMargin = insets.bottom + miniBottomBase
+                bottomMargin = insets.bottom + miniBottomBase + miniOverlapPx
             }
             listBottomPaddingPx = insets.bottom + miniHeightPx + miniBottomBase + dp(20)
             applyPageBottomPaddings()
@@ -354,6 +356,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
         binding.tabAlbumsContainer.setOnClickListener { binding.artistViewPager.setCurrentItem(1, true) }
         binding.tabBioContainer.setOnClickListener { binding.artistViewPager.setCurrentItem(2, true) }
         binding.btnBatchManage.setOnClickListener { openBatch(null) }
+        applyPageTopPaddings()
     }
 
     private fun setupInlineSearch() {
@@ -403,7 +406,7 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
             reportedAlbumsError = null
             closeSearch()
             binding.artistAppBar.setExpanded(true, false)
-            pagerPages.forEach { it.pageRecycler.scrollToPosition(0) }
+            pagerPages.forEach { (it.pageRecycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0) }
         }
 
         // Hero & Top bar
@@ -468,10 +471,12 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
                 selectedRole = state.role,
             ),
         )
-        songsAdapter.submitList(visibleSongs)
+        val songsFooterState = resolveFooterState(state.songs, visibleSongs.size)
+        songsAdapter.submitList(visibleSongs) {
+            songsFooterAdapter.submit(songsFooterState)
+        }
         binding.btnBatchManage.isEnabled = visibleSongs.isNotEmpty()
         binding.btnBatchManage.alpha = if (visibleSongs.isNotEmpty()) 1f else 0.4f
-        songsFooterAdapter.submit(resolveFooterState(state.songs, visibleSongs.size))
         renderPageState(
             page = songsPage,
             loading = state.songs.loading,
@@ -485,8 +490,14 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
 
         // Page 1: Albums
         val visibleAlbums = state.albums.items.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
-        albumsAdapter.submitList(visibleAlbums)
-        albumsFooterAdapter.submit(resolveFooterState(state.albums, visibleAlbums.size))
+        val wasAlbumsEmpty = albumsAdapter.currentList.isEmpty()
+        val albumsFooterState = resolveFooterState(state.albums, visibleAlbums.size)
+        albumsAdapter.submitList(visibleAlbums) {
+            albumsFooterAdapter.submit(albumsFooterState)
+            if (wasAlbumsEmpty && visibleAlbums.isNotEmpty()) {
+                (albumsPage.pageRecycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+            }
+        }
         renderPageState(
             page = albumsPage,
             loading = state.albums.loading,
@@ -752,13 +763,18 @@ internal class ArtistProfileActivity : BaseDownloadActivity() {
         if (!::pagerPages.isInitialized) return
         val safeTop = stickyTabsHeightPx.coerceAtLeast(0)
         pagerPages.forEachIndexed { index, page ->
-            val wasAtTop = !page.pageRecycler.canScrollVertically(-1)
+            val wasAtTop = page.pageRecycler.computeVerticalScrollOffset() <= 0 ||
+                !page.pageRecycler.canScrollVertically(-1)
             page.pageRecycler.updatePadding(top = safeTop)
             val stateExtra = if (index == 0) dp(76) else dp(44)
             page.pageLoading.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = safeTop + stateExtra }
             page.pageState.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = safeTop + stateExtra }
             page.pageRefresh.setProgressViewOffset(false, safeTop, safeTop + dp(56))
-            if (wasAtTop) page.pageRecycler.scrollToPosition(0)
+            if (wasAtTop) {
+                page.pageRecycler.post {
+                    (page.pageRecycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+                }
+            }
         }
     }
 

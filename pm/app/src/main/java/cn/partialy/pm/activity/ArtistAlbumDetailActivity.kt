@@ -146,16 +146,26 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
         binding.albumAppBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             syncHeaderChrome(notifyBackdrop = true)
         }
+        stickyBarHeightPx = dp(46)
+        binding.albumLoading.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = stickyBarHeightPx + dp(48) }
+        binding.albumState.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = stickyBarHeightPx + dp(48) }
+        binding.albumRefresh.setProgressViewOffset(false, stickyBarHeightPx, stickyBarHeightPx + dp(56))
+
         binding.stickyToolbarShell.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = (bottom - top).coerceAtLeast(0)
-            if (h != stickyBarHeightPx) {
+            if (h > 0 && h != stickyBarHeightPx) {
                 stickyBarHeightPx = h
-                val wasAtTop = !binding.albumRecycler.canScrollVertically(-1)
+                val wasAtTop = binding.albumRecycler.computeVerticalScrollOffset() <= 0 ||
+                    !binding.albumRecycler.canScrollVertically(-1)
                 binding.albumRecycler.updatePadding(top = h)
                 binding.albumLoading.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = h + dp(48) }
                 binding.albumState.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin = h + dp(48) }
                 binding.albumRefresh.setProgressViewOffset(false, h, h + dp(56))
-                if (wasAtTop) binding.albumRecycler.scrollToPosition(0)
+                if (wasAtTop) {
+                    binding.albumRecycler.post {
+                        (binding.albumRecycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+                    }
+                }
                 updateGlassBounds()
                 syncHeaderChrome(notifyBackdrop = true)
             }
@@ -163,6 +173,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
 
         val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
+        val miniOverlapPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_overlap)
         binding.albumDetailRoot.applySystemBarsInsets { insets ->
             statusBarTopPx = insets.top
             topChromeHeightPx = statusBarTopPx + dp(52)
@@ -170,7 +181,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
             binding.albumCollapsingHeader.minimumHeight = topChromeHeightPx
             binding.albumHero.updatePadding(top = topChromeHeightPx + dp(8))
             binding.homeMiniPlayer.root.updateLayoutParams<FrameLayout.LayoutParams> {
-                bottomMargin = insets.bottom + miniBottomBase
+                bottomMargin = insets.bottom + miniBottomBase + miniOverlapPx
             }
             listBottomPaddingPx = insets.bottom + miniHeightPx + miniBottomBase + dp(20)
             binding.albumRecycler.updatePadding(bottom = listBottomPaddingPx)
@@ -318,16 +329,20 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
         binding.songsCountText.text = countLabel
         binding.songsCountText.isVisible = countLabel.isNotBlank()
 
-        songsAdapter.submitList(visible)
-        footerAdapter.submit(
-            when {
-                visible.isEmpty() || query.isNotEmpty() -> ArtistFooterState.HIDDEN
-                state.songs.loading -> ArtistFooterState.LOADING
-                state.songs.error != null -> ArtistFooterState.RETRY
-                state.songs.initialized && state.songs.nextKey == null -> ArtistFooterState.END
-                else -> ArtistFooterState.HIDDEN
-            },
-        )
+        val wasEmpty = songsAdapter.currentList.isEmpty()
+        val footerState = when {
+            visible.isEmpty() || query.isNotEmpty() -> ArtistFooterState.HIDDEN
+            state.songs.loading -> ArtistFooterState.LOADING
+            state.songs.error != null -> ArtistFooterState.RETRY
+            state.songs.initialized && state.songs.nextKey == null -> ArtistFooterState.END
+            else -> ArtistFooterState.HIDDEN
+        }
+        songsAdapter.submitList(visible) {
+            footerAdapter.submit(footerState)
+            if (wasEmpty && visible.isNotEmpty()) {
+                (binding.albumRecycler.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+            }
+        }
 
         val empty = visible.isEmpty()
         val error = state.songs.error

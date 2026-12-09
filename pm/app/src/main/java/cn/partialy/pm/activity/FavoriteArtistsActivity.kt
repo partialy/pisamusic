@@ -53,10 +53,11 @@ internal class FavoriteArtistsActivity : BaseDownloadActivity() {
 
         val miniHeightPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_height)
         val miniBottomBase = resources.getDimensionPixelSize(R.dimen.home_mini_player_bottom_margin)
+        val miniOverlapPx = resources.getDimensionPixelSize(R.dimen.home_mini_player_overlap)
         binding.favoriteArtistsRoot.applySystemBarsInsets { insets ->
             binding.statusBarSpacer.updateLayoutParams { height = insets.top }
             binding.homeMiniPlayer.root.updateLayoutParams<FrameLayout.LayoutParams> {
-                bottomMargin = insets.bottom + miniBottomBase
+                bottomMargin = insets.bottom + miniBottomBase + miniOverlapPx
             }
             binding.favoriteRecycler.updatePadding(bottom = insets.bottom + miniHeightPx + miniBottomBase + dp(20))
         }
