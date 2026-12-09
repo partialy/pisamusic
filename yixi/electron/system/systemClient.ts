@@ -3,9 +3,8 @@ import { publicRequestCache } from "../requestCache/cacheManager";
 import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { uploadStorageObject } from "./uploadStorageObject";
-import { readFile, stat } from "node:fs/promises";
+import { compressImage, readImageSource, imagePolicies } from "../images/imageCompression";
 import os from "node:os";
-import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
 import {
   beginAuthAttempt,
@@ -670,7 +669,7 @@ export async function submitFeedback(payload: FeedbackPayload) {
   requireFeedbackToken();
   const config = await getFeedbackFormConfig().catch(() => null);
   const imageSessionIds: string[] = [];
-  for (const image of normalizeFeedbackImages(payload.images, config)) {
+  for (const image of await normalizeFeedbackImages(payload.images, config)) {
     if (identityRevision() !== revision) throw new Error("账号操作已过期");
     const response = await requestSystem<StorageUploadTicket>("/api/feedback/uploads", {
       method: "POST", encrypted: false, token: requireFeedbackToken(),
@@ -774,7 +773,7 @@ const FEEDBACK_ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]
 const DEFAULT_FEEDBACK_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_FEEDBACK_MAX_IMAGES = 3;
 
-function normalizeFeedbackImages(
+async function normalizeFeedbackImages(
   images: FeedbackPayload["images"],
   config: FeedbackFormConfig | null,
 ) {
@@ -784,13 +783,16 @@ function normalizeFeedbackImages(
   const maxCount = config?.maxImages && config.maxImages > 0
     ? config.maxImages
     : DEFAULT_FEEDBACK_MAX_IMAGES;
-  return (images ?? [])
-    .filter((image) => {
-      if (!image?.data || !image.name || !image.type) return false;
-      if (!FEEDBACK_ALLOWED_MIMES.has(image.type)) return false;
-      return image.size > 0 && image.size <= maxBytes;
-    })
-    .slice(0, maxCount);
+  const selected = images ?? [];
+  if (selected.length > maxCount) throw new Error("反馈图片数量超过限制");
+  const prepared = [];
+  for (const [index, image] of selected.entries()) {
+    if (!image?.data || !image.name || !FEEDBACK_ALLOWED_MIMES.has(image.type)
+        || image.size !== image.data.byteLength) throw new Error("反馈图片无效");
+    const bytes = await compressImage(Buffer.from(image.data), { ...imagePolicies.feedback, maxBytes: Math.min(maxBytes, imagePolicies.feedback.maxBytes) });
+    prepared.push({ name: "image_" + (index + 1) + ".webp", type: "image/webp", size: bytes.length, data: new Uint8Array(bytes).buffer });
+  }
+  return prepared;
 }
 
 async function reportDesktopDevice() {
@@ -839,7 +841,6 @@ export type PublicShareRecord = {
 };
 
 const ACCOUNT_SESSION_KEY = "account-session";
-const ACCOUNT_AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 
 type AccountAvatarUploadToken = StorageUploadTicket;
 
@@ -1035,24 +1036,21 @@ export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> 
   }
 
   const filePath = selected.filePaths[0];
-  const fileStat = await stat(filePath);
-  if (!fileStat.isFile() || fileStat.size <= 0) throw new Error("头像文件无效");
-  if (fileStat.size > ACCOUNT_AVATAR_MAX_SIZE) throw new Error("头像文件不能超过 5MB");
-
-  const fileName = path.basename(filePath);
-  const mimeType = inferImageMimeType(fileName);
+  const buffer = await compressImage(await readImageSource(filePath), imagePolicies.avatar);
+  const fileName = "avatar.webp";
+  const mimeType = "image/webp";
+  if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
   const tokenResponse = await requestSystem<AccountAvatarUploadToken>("/api/auth/avatar/upload-token", {
     method: "POST",
     token: session.token,
     body: {
       fileName,
-      fileSize: fileStat.size,
+      fileSize: buffer.byteLength,
       mimeType,
       uploadProtocol: 2,
     },
   });
   const uploadToken = unwrapResponse(tokenResponse);
-  const buffer = await readFile(filePath);
   await uploadStorageObject(uploadToken, new Uint8Array(buffer).buffer, fileName, mimeType);
   if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
   const nextSession = await updateAccountProfile({ avatarKey: uploadToken.key, avatarSessionId: uploadToken.sessionId });
@@ -1095,13 +1093,6 @@ export async function getPublicShare(uuid: string) {
     { encrypted: false },
   );
   return unwrapResponse(response);
-}
-
-function inferImageMimeType(fileName: string) {
-  const ext = path.extname(fileName).toLowerCase();
-  if (ext === ".png") return "image/png";
-  if (ext === ".webp") return "image/webp";
-  return "image/jpeg";
 }
 
 export type SyncChange = {

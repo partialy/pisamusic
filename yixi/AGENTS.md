@@ -58,7 +58,7 @@
 - 开发环境的“模拟检查更新”走 `updater:simulate-check`，只用于未打包运行时触发有更新提示，不影响正式 `electron-updater` 下载和安装流程。
 - 联系我们、用户协议、隐私政策和意见反馈入口固定放在关于页内；联系方式（复用公告 v2 内容块，支持加粗、颜色、一键复制与图片）、服务协议与隐私政策（纯文本带换行）统一随 `system:get-about-info`（`GET /api/config/about`）合并下发并在 `AboutContentDialog.vue` 弹窗展示，桌面端不再调用旧独立协议 IPC。反馈提交走 `system:submit-feedback`，主进程直传图片后通过 `POST /api/feedback/v3` 提交，表单类型/字数/图片限制由 `system:get-feedback-form`（`GET /api/config/feedback-form`）下发，字段固定为「类型 / 描述 / 图片 / 备注」，已移除联系方式。
 - 反馈提交与记录查询都要求登录：`useFeedbackLoginGate` 在提交、顶栏入口与关于页记录入口统一用 `openAccountLogin()` 登录后继续原意图；main 侧 `requireFeedbackAuthorization()` 负责读取账号 token，renderer 不接触 baseURL/token。
-- 反馈图片由 renderer 读取二进制，main 申请凭证并直传，按配置校验数量、大小及 JPEG/PNG/WebP 格式。头像、歌单封面和云盘投稿携带 `uploadProtocol=2`。R2 云盘 PUT 及分片在 main 侧获取签名并上传；应用自动更新使用 Server 托管 feed 时逐段发起单 Range。见[对象存储协议](../server/apidoc/storage/overview.md)。
+- 反馈图片由 renderer 读取有界二进制，main 复用统一图片压缩模块处理全部图片（WebP，最多 1920px，1MiB 与后台限制取小值），校验数量和实际格式，全部成功后申请凭证并直传。头像、歌单封面和云盘投稿携带 `uploadProtocol=2`。R2 云盘 PUT 及分片在 main 侧获取签名并上传；应用自动更新使用 Server 托管 feed 时逐段发起单 Range。见[对象存储协议](../server/apidoc/storage/overview.md)。
 
 ## 歌曲/歌单详情与分享规则补充
 
@@ -362,7 +362,7 @@
 
 ## 共享云盘模块规则补充
 
-- 桌面端左侧导航在“收藏”与“我的”之间固定包含“云盘”Tab，主路由为 `/cloud`，投稿路由为 `/cloud/submit`。新增投稿、编辑和重审共用封面与歌词选择范围，歌词支持 LRC、TXT、KRC、YRC。浏览器缺少附件 MIME 时按通用二进制提交，由服务端确认资产。
+- 桌面端左侧导航在“收藏”与“我的”之间固定包含“云盘”Tab，主路由为 `/cloud`，投稿路由为 `/cloud/submit`。新增投稿、编辑和重审共用封面与歌词选择范围，歌词支持 LRC、TXT、KRC、YRC。音频/歌词缺少 MIME 时按原有协议提交；用户选择的投稿封面必须通过 `cloudSubmitAPI.ts` 的 `createAndUploadSubmission` 或 `replaceSubmitCover` 调用 `image:compress-cover`，在申请凭证之前生成 WebP File，并用同一产物提交文件名、大小、MIME 和实际字节。
 - 云盘数据通信统一走 main 侧 `electron/cloudMusic/cloudMusicClient.ts` 和 `cloud-music:*` IPC（`cloud-music:summary`、`cloud-music:search`、`cloud-music:detail`）；renderer 不直接持有服务端地址或加密请求细节。
 - 搜索与分页固定每页 20 条，支持最新优先（latest-wins）与 300ms 防抖；歌曲来源为独立 `source: "cloud"`，标签显示青绿色方块 `C`（`--color-source-cloud: #10b981` / `#34d399`），音质固定为唯一默认档 `cloud:default`。
 - 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/music/v2/cloud/song/url?purpose=play` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
@@ -401,7 +401,7 @@
 ## 图片库规则补充
 
 - 图片管理器（`useImageManager`）提供单例状态管理，自定义图片持久化保存到 SQLite settings 的 `custom-background-images`，预置图片与自定义图片按时间倒序合并为统一图片列表。
-- 自定义图片上传时由 Electron main 侧（`dialog:select-background-image`、`dialog:select-background-images`）将文件复制到应用数据目录下的 `backgrounds/` 目录并返回本地 `file:///` 绝对路径；同时自动通过 `imageManager.addImage(url, name)` / `imageManager.addImages(items)` 注册入库，支持文件选择对话框多选。
+- 自定义图片上传时由 Electron main 侧（`dialog:select-background-image`、`dialog:select-background-images`）通过统一 `imagePolicies.background` 压缩到最长边 2048px/1.5MiB 的 WebP（GIF 保留动画），再将产物存入应用数据目录下的 `backgrounds/` 并返回本地 `file:///` 绝对路径；文件输入回退也走 `image:import-background`，禁止原始 DataURL 兜底；同时自动通过 `imageManager.addImage(url, name)` / `imageManager.addImages(items)` 注册入库，支持文件选择对话框多选。
 - 自定义图片删除支持多选，由 main 侧 `dialog:delete-background-image` 安全校验路径并在磁盘中物理删除（仅限 `backgrounds/` 目录内文件，防路径穿越），预置图片只读受保护不可删除。
 - 图片库弹窗组件（`AppImageCenterModal.vue`）以 Modal 形式打开，复用【一起听】同款居中缩放动画（`transform-origin="center"`）、圆角实色卡片（`border-radius: var(--radius-control);`（12px）、820px × 550px 实色防透）与操作条；标题绝对居中，左上角集成“添加图片”与“删除图片（带二次确认 `AppConfirmDialog`）”圆形纯图标按钮（通过原生 `title` 提示），支持单选高亮、双击直接选中确认并返回图片地址。
 - 基本设置页背景选项中，原【预置图片】行升级为【图片库】，右侧横向展示最新的 3 张图片（可直接点击切换背景），最右侧配备打开图片库图标按钮（`Images` 图标），选中确认后无缝生效为当前背景。
@@ -543,7 +543,7 @@
 
 - `mine/PlaylistEditDialog.vue` 统一新建与编辑外壳，`CreatePlaylistDialog` 保留 open/created 接口供添加歌单流程复用；标题、描述和最多 3 个标签保持，修改未保存关闭需确认。我的歌单与自建详情提供编辑/二次确认删除，成功后刷新索引和详情；删除仅移除关系，不删音频。
 - `playlist-cover:*` typed IPC 走 API/store，再由 main `playlistCover/coverUploadManager.ts` 组合 Repository create/update 和本机私有状态事务；renderer 只能提供受管 assetId、表单和 identityRevision，不能指定账号、磁盘路径或 JWT。列表返回仅附加本机 preview/status，不持久化到歌单公共 payload 或 sync。
-- `coverAssets.ts` 通过系统选择器收 JPG/PNG/WebP，校验扩展名、魔数、5MiB、解码和像素上限；main 重编码为最大 1024px JPEG 去附带元数据，存 `covers/playlists/<UUID>.jpg`。renderer 获得受管 ID 与预览 Data URL，不读磁盘。取消草稿不创建上传任务，不删除共享/原图。
+- `coverAssets.ts` 通过系统选择器收 JPG/PNG/WebP，校验扩展名、魔数、32MiB 原图和解码像素上限；main 复用 `imagePolicies.playlist` 重编码为最大 1024px/500KiB JPEG 去附带元数据，存 `covers/playlists/<UUID>.jpg`。renderer 获得受管 ID 与预览 Data URL，不读磁盘。取消草稿不创建上传任务，不删除共享/原图。
 - 私有 `main/private/playlist-cover-assets` 与 `main/private/playlist-cover-jobs` 保存账号归属、playlistId、editGeneration、expectedLocalCover、assetId、编辑时间与有界重试检查点；不存上传 token/key/JWT，不新增 schema。未关联歌单保留本机图，不自动搬给登录账号。用户明确确认导入时，在导入事务内为新歌单复制私有封面引用、独立账号/歌单/上传代次，并显式授权新账号读取共享受管副本；源 guest 原件及其引用保留，不直接删除共享图片。重启、身份变化及每分钟网络恢复检查只恢复当前账号，最多 3 次自动尝试后需用户重试，不热循环。
 - `coverClient.ts` 沿用 requestSystem/unwrapResponse 与 main 捕获会话，请求 token→七牛实际直传→complete，核对 userId/playlistId/editGeneration/uploadId 与真实回执；401 保留失败项及会话，不调用失败会清会话的刷新入口、不降游客。每个 await 后检查身份/封面代次，停机停止回写。
 - uploadId/上传已完成/ready DTO 分别持久化；上传后未 complete 可幂等续 complete，ready 但引用未落库可重试短事务。引用更新与 outbox、本机状态原子提交；尚未引用的迟到上传留 Server 七天生命周期回收，不复活被替换/自动封面/删除的状态。已上传资源同步400时，编辑弹窗可用本机副本显式解绑重传（生成新 outbox）或恢复默认。
@@ -610,6 +610,13 @@
 - 2026-12-08：个人云盘上传和本地批量词图匹配跟随 PM 发布前收口策略，开发环境可测试，正式包默认关闭；上传单任务顺序处理、单文件限 100 MiB，词图单批最多 100 首，QQ/KW 精确标题、歌手、时长和专辑消歧，匹配资源按本机文件指纹另存，不改写音频或已有词图。真实账号上传及匹配待联调。
 - 2026-12-08：历史队列按当前账号与设备隔离保留最近 30 个队列（单队列最多 2000 条），排除私人云盘。普通队列拖拽经过统一播放命令层，不重建播放器；一起听中禁止重排和恢复历史。专项测试 test:music-library 覆盖云盘解析、匹配策略、队列重排与私人曲目房间隔离。
 
+
+## 用户图片上传统一预处理（强制）
+
+- 遵守根规范「客户端用户图片上传」。所有用户图片上传复用 Electron main 的 `electron/images/imageCompression.ts`：`readImageSource`、`compressImage`、`imagePolicies`，renderer 通过受控 IPC 交付有界字节，不传磁盘路径或凭证。不得以 nativeImage、Canvas 或直接 readFile/arrayBuffer 另行绕过上传前统一压缩。
+- Sharp/libvips 异步解码并校验实际格式与尺寸、EXIF autoOrient、等比缩小、重新编码去元数据，质量 90/82/74/65/55 后逐步降尺寸。头像 1024px/300KiB、投稿 1024px/500KiB、反馈 1920px/1MiB 且服从后台更小限制，输出 WebP；歌单受管副本 1024px/500KiB JPEG；背景 2048px/1.5MiB WebP（保留 GIF 动画）。BMP 投稿通过有界 BMP 解码后统一重编码。原图最大 32MiB/16384px 单边/3200 万像素，动画按全部帧像素总量校验。
+- 所有图片先完成压缩才申请上传凭证；上传字节、文件名、MIME 和长度保持一致，压缩失败不申请凭证、不原图回退。账号变化后放弃旧结果；已压缩的受管歌单副本重试仍复用原副本。音频/歌词流式上传不改变。
+- `pnpm test:image-compression` 验证编码、方向、尺寸、体积、动画及投稿凭证声明与字节一致性；`electron-builder.config.js` 将 Sharp/@img 原生依赖解包至 asar.unpacked，新增平台需验证原生加载及打包产物。
 
 ## KG/WY 客户端原生协议 V1
 - 批量词图及个人云盘（列表、容量、取链、上传、下载、删除）仅直连官方音源，使用用户自己的会话；普通歌曲搜索直连优先，可按既有逻辑远程兜底。其他播放、下载取链及权益流程保持原样。

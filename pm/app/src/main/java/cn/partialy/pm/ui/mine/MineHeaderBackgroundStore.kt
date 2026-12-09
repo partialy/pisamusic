@@ -3,7 +3,6 @@ package cn.partialy.pm.ui.mine
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.annotation.StringRes
 import cn.partialy.pm.R
@@ -29,8 +28,8 @@ internal class MineHeaderBackgroundStore(private val context: Context) {
         val prepared = ImageUploadController.prepare(
             context = context,
             fileBaseName = "mine-header-background",
-            maxLongEdge = MAX_EDGE,
-            source = ImageDecoder.createSource(context.contentResolver, uri),
+            policy = ImageUploadController.Policy.MINE_BACKGROUND,
+            source = { ImageUploadController.sourceFromUri(context, uri) },
         )
         val staged = File.createTempFile("mine-header-", ".webp", context.noBackupFilesDir)
         try {
@@ -65,7 +64,6 @@ internal class MineHeaderBackgroundStore(private val context: Context) {
     }
 
     private companion object {
-        const val MAX_EDGE = 1920
         const val PREFS_NAME = "pm_mine_header_background"
         const val KEY_USE_AMBIENT_DEFAULT = "use_ambient_default"
     }

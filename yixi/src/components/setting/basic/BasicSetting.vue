@@ -426,25 +426,24 @@ const handleSelectCustomImage = async () => {
     }
   } catch (error) {
     console.error("选择背景图片失败:", error);
-    fileInputRef.value?.click();
+    window.$message?.error("图片处理失败，请选择其他图片");
   }
 };
 
-const handleFileInputChange = (event: Event) => {
+const handleFileInputChange = async (event: Event) => {
   const target = event.target as HTMLInputElement;
   const file = target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    const dataUrl = e.target?.result as string;
-    if (dataUrl) {
-      await themeStore.setCustomBackgroundImage(dataUrl);
-      await imageManager.addImage(dataUrl, file.name);
-      window.$message?.success("背景图片已更新");
-    }
-  };
-  reader.readAsDataURL(file);
   target.value = "";
+  if (!file) return;
+  try {
+    if (!window.electronAPI?.importBackgroundImage || !file.size || file.size > 32 * 1024 * 1024) throw new Error("图片无效或超过安全上限");
+    const url = await window.electronAPI.importBackgroundImage(await file.arrayBuffer());
+    await themeStore.setCustomBackgroundImage(url);
+    await imageManager.addImage(url, file.name);
+    window.$message?.success("背景图片已更新");
+  } catch {
+    window.$message?.error("图片处理失败，请选择其他图片");
+  }
 };
 </script>
 

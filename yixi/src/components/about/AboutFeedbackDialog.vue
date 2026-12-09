@@ -35,7 +35,7 @@
       </label>
 
       <div class="form-field">
-        <span>图片 <small>选填，最多 {{ config.maxImages }} 张，单张不超过 {{ maxImageText }}</small></span>
+        <span>图片 <small>选填，最多 {{ config.maxImages }} 张，单张压缩后不超过 {{ maxImageText }}</small></span>
         <div class="image-list">
           <div v-for="item in images" :key="item.id" class="image-item">
             <img :src="item.previewUrl" :alt="item.file.name" />
@@ -151,7 +151,7 @@ const typeHint = computed(
   () => config.value.types.find((item) => item.value === feedbackType.value)?.hint?.trim() || "",
 );
 
-const maxImageText = computed(() => formatFileSize(config.value.maxImageBytes));
+const maxImageText = computed(() => formatFileSize(Math.min(config.value.maxImageBytes, 1024 * 1024)));
 
 watch(
   () => props.show,
@@ -205,9 +205,9 @@ function handleFileChange(event: Event) {
       window.$message?.warning(`${file.name} 格式不支持`);
       continue;
     }
-    if (file.size > config.value.maxImageBytes) {
+    if (file.size > 32 * 1024 * 1024) {
       window.$message?.warning(
-        `${file.name} 超过 ${formatFileSize(config.value.maxImageBytes)}`,
+        `${file.name} 原图超过 32 MiB`,
       );
       continue;
     }
