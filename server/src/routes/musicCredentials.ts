@@ -1,6 +1,6 @@
 import { getUserRewardHistory } from "../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../db/appDb";
-import { readContributionLeaderboard } from "../db/musicContributionLeaderboardStore";
+import { readFireflyLeaderboard } from "../db/musicContributionLeaderboardStore";
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
@@ -40,7 +40,8 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
 
 musicCredentialsRouter.use(requireUserJwt);
 musicCredentialsRouter.get("/leaderboard", route(async (req, res) =>
-  res.json(ok(await readContributionLeaderboard(getAppDb(), getUserAuth(req).userId)))));
+  res.json(ok(await readFireflyLeaderboard(getAppDb(), getUserAuth(req).userId, 1)))));
+musicCredentialsRouter.get("/v2/leaderboard", route(async (req,res) => res.json(ok(await readFireflyLeaderboard(getAppDb(),getUserAuth(req).userId,2)))));
 musicCredentialsRouter.get("/login/capabilities", route(async (_req,res) => res.json(ok(await contributionLogin.capabilities()))));
 musicCredentialsRouter.post("/login/sessions", route(async (req,res) => res.json(ok(await contributionLogin.start(getUserAuth(req).user,req.body)))));
 musicCredentialsRouter.get("/login/sessions/:id", route(async (req,res) => res.json(ok(await recoverContributionLogin(getUserAuth(req).user,String(req.params.id))))));

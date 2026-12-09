@@ -22,6 +22,9 @@ internal data class FireflyCenterState(
     val user: AccountUser? = null,
     val ranks: List<MusicContributionRank> = emptyList(),
     val leaderboardUnavailable: Boolean = false,
+    val leaderboardLimit: Int = 10,
+    val leaderboardEnabled: Boolean = true,
+    val rankGap: Long? = null,
     val accounts: List<MusicContributionAccount> = emptyList(),
     val submissions: List<MusicContributionSubmission> = emptyList(),
     val summary: MusicContributionSummary? = null,
@@ -102,8 +105,9 @@ internal class FireflyCenterViewModel @Inject constructor(
             try {
                 val result = repository.leaderboard()
                 if (current(requestEpoch)) mutable.update {
-                    it.copy(ranks = result?.list.orEmpty().filter { item -> item.rank in 1..10 }.distinctBy { item -> item.rank }.sortedBy { item -> item.rank },
-                        leaderboardUnavailable = result == null, leaderboardLoading = false)
+                    it.copy(ranks = result?.list.orEmpty().filter { item -> item.rank in 1..(result?.limit ?: 10).coerceIn(1,100) }.distinctBy { item -> item.rank }.sortedBy { item -> item.rank },
+                        leaderboardUnavailable = result == null, leaderboardLoading = false,
+                        leaderboardLimit = (result?.limit ?: 10).coerceIn(1,100), leaderboardEnabled = result?.enabled != false, rankGap = result?.rankGap)
                 }
             } catch (c: CancellationException) { throw c }
             catch (_: Exception) {

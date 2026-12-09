@@ -1,9 +1,16 @@
+import { readFireflySettings, fireflyPublicConfig, type FireflySettings } from "./system/fireflyActivitySettingsStore";
 import type { DbTransaction } from "./core/types";
 import { ACTIVE_CONTRIBUTION } from "./musicContributorStore";
 import { publicAccountAvatarUrl } from "./userStore";
 import { defaultAccountAvatarUrl } from "../services/defaultAccountAvatarService";
 import { readGrowthLevels } from "./system/credentialGrowthPolicyStore";
 import { growthInt, resolveContributorLevel } from "../services/musicCredentials/contributorLevel";
+
+function safeDisplayName(nickname: string | null): string {
+  const value = (nickname ?? "").trim();
+  const compact = value.replace(/[\p{C}\p{Z}]/gu, "");
+  return !compact || /@|\d{7,}/u.test(compact) ? "***" : value.replace(/\p{C}/gu,"");
+}
 
 /** Never fall back to a login name, email, phone, or account identifier. */
 export function maskContributorNickname(nickname: string | null): string {
@@ -13,15 +20,18 @@ export function maskContributorNickname(nickname: string | null): string {
   return chars.length < 2 ? "***" : chars.length === 2 ? chars[0] + "***" : chars[0] + "***" + chars.at(-1);
 }
 
-export async function readContributionLeaderboard(tx: DbTransaction, currentUserId: string, now = Date.now()) {
+export async function readContributionLeaderboard(tx: DbTransaction, currentUserId: string, now = Date.now(), settings?: FireflySettings) {
+  const limit = settings?.leaderboardLimit ?? 10;
+  if (settings && !settings.leaderboardEnabled) return {list:[],limit,updatedAt:now};
   const rows = await tx.query<{ user_id: string; display_name: string | null; avatar: string; avatar_key: string; updated_at: number; total_downloads_earned: number; active: number; growth_value_units: number | null }>(
-    `SELECT mc.user_id,u.display_name,u.avatar,u.avatar_key,u.updated_at,mc.total_downloads_earned,g.growth_value_units,
+    `SELECT * FROM (SELECT mc.user_id,u.display_name,u.avatar,u.avatar_key,u.updated_at,mc.total_downloads_earned,mc.became_at,g.growth_value_units,
       CASE WHEN EXISTS (SELECT 1 FROM music_credential_contributions c
         JOIN music_source_credentials m ON m.id=c.credential_id
         WHERE c.user_id=mc.user_id AND ${ACTIVE_CONTRIBUTION}) THEN 1 ELSE 0 END AS active
       FROM music_contributors mc JOIN users u ON u.id=mc.user_id LEFT JOIN music_contributor_growth g ON g.user_id=mc.user_id
       WHERE mc.total_downloads_earned>0
-      ORDER BY mc.total_downloads_earned DESC,mc.became_at ASC,mc.user_id ASC LIMIT 10`,
+      ) ranked ${settings && !settings.includeHistorical ? "WHERE active=1" : ""}
+      ORDER BY total_downloads_earned DESC,became_at ASC,user_id ASC LIMIT ?`, [limit],
   );
   const levels = await readGrowthLevels(tx);
   return {
@@ -38,8 +48,8 @@ export async function readContributionLeaderboard(tx: DbTransaction, currentUser
       }
       return {
       rank: index + 1,
-      displayName: maskContributorNickname(row.display_name),
-      avatarUrl,
+      displayName: settings && !settings.maskNickname ? safeDisplayName(row.display_name) : maskContributorNickname(row.display_name),
+      avatarUrl: settings?.maskAvatar ? null : avatarUrl,
       isContributor: Number(row.active) === 1,
       level: level?.level ?? null,
       levelName: level?.levelName ?? null,
@@ -47,7 +57,22 @@ export async function readContributionLeaderboard(tx: DbTransaction, currentUser
       isSelf: row.user_id === currentUserId,
       };
     }),
-    limit: 10,
+    limit,
     updatedAt: now,
   };
+}
+
+/** V1 cannot represent masked counts; omit rows rather than leak counts. */
+export async function readFireflyLeaderboard(tx: DbTransaction, userId: string, version: 1 | 2) {
+  const settings = await readFireflySettings(tx);
+  const config = await fireflyPublicConfig(tx,settings);
+  const result = await readContributionLeaderboard(tx,userId,Date.now(), version === 1 ? {...settings, leaderboardLimit:Math.min(10,settings.leaderboardLimit)} : settings);
+  if (version === 1) return {...result, list:settings.maskRewardCount ? [] : result.list};
+  const last = result.list.at(-1);
+  let rankGap: number | null = null;
+  if (config.showRankGap && last?.rank === result.limit && !result.list.some(row=>row.isSelf)) {
+    const mine = await tx.queryOne<{total_downloads_earned:number}>("SELECT total_downloads_earned FROM music_contributors WHERE user_id=?", [userId]);
+    if (mine && Number(mine.total_downloads_earned) < last.totalDownloadsEarned) rankGap = last.totalDownloadsEarned - Number(mine.total_downloads_earned);
+  }
+  return {...result, enabled:config.leaderboardEnabled, revision:config.revision, rankGap, list:result.list.map(row=>({...row, totalDownloadsEarned:settings.maskRewardCount && !row.isSelf ? null : row.totalDownloadsEarned, rewardDisplay:settings.maskRewardCount && !row.isSelf ? "****" : String(row.totalDownloadsEarned)}))};
 }

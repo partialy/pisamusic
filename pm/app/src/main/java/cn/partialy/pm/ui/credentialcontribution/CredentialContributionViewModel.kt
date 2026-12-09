@@ -35,9 +35,9 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
     private var updateCredentialId: String? = null
     private val accountListener: () -> Unit = { viewModelScope.launch { load() } }
     init { AccountSessionStore.onLibraryAccountChanged(accountListener) }
-    fun load() {
+    fun load(force: Boolean = false) {
         val next = repo.owner()
-        if (next == owner && mutable.value.capabilities != null) return
+        if (!force && next == owner && mutable.value.capabilities != null) return
         if (next == owner && action?.isActive == true) return
         generation++; action?.cancel(); owner = next; refreshedSession = null; updateCredentialId = null
         mutable.value = ContributionLoginUiState(loginRequired = next == null, busy = next != null)
@@ -71,7 +71,7 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
         choose(source, if (cap.qr) "qr" else "sms")
         updateCredentialId = credentialId?.takeIf { mutable.value.source == source }
     }
-    fun acceptConsent() { mutable.value = mutable.value.copy(consentAccepted=true) }
+    fun acceptConsent(version: String) { if (mutable.value.capabilities?.consentVersion == version) mutable.value = mutable.value.copy(consentAccepted=true) }
     private fun abandon() {
         val previous = mutable.value.session
         val oldOwner = owner
@@ -87,8 +87,23 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
         if (!current.consentAccepted || current.busy) return
         abandon()
         mutable.value = current.copy(session=null,error=null)
-        perform { owner ->
-            repo.start(owner, ContributionLoginStart(current.source,current.method,cap.consentVersion, updateCredentialId = updateCredentialId))
+        val o = owner ?: return
+        val g = generation
+        mutable.value = mutable.value.copy(busy=true)
+        action = viewModelScope.launch {
+            try {
+                val latest = repo.capabilities(o)
+                if (g != generation || !repo.current(o)) return@launch
+                if (latest.consentVersion != cap.consentVersion) {
+                    mutable.value = mutable.value.copy(capabilities=latest,consentAccepted=false,error="授权说明已更新，请重新确认")
+                    return@launch
+                }
+                val result = repo.start(o, ContributionLoginStart(current.source,current.method,cap.consentVersion, updateCredentialId = updateCredentialId))
+                if (g == generation && repo.current(o)) update(result,o)
+            } catch (c: CancellationException) { throw c }
+            catch (e: Exception) {
+                if (g == generation && repo.current(o)) mutable.value = mutable.value.copy(consentAccepted=false,error=e.message ?: "操作失败")
+            } finally { if (g == generation) mutable.value = mutable.value.copy(busy=false) }
         }
     }
     fun send(phone: String) {
@@ -139,7 +154,7 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
     fun leave() {
         updateCredentialId = null
         abandon()
-        mutable.value = mutable.value.copy(session=null,busy=false)
+        mutable.value = mutable.value.copy(session=null,busy=false,consentAccepted=false)
     }
     override fun onCleared() {
         AccountSessionStore.removeLibraryAccountChangedListener(accountListener)

@@ -1,3 +1,4 @@
+import { DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_VERSION, fireflyPublicConfig } from "../../db/system/fireflyActivitySettingsStore";
 import { randomUUID, createHash } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
@@ -7,22 +8,24 @@ import { CredentialContributeError, contributeUserCredential, readUserCredential
 import { createQr, pollQr, sendSms, verifySms, cookieHeader, LoginUpstreamError, type LoginSource, type UpstreamSession } from "./loginUpstream";
 import { resolveLoginGatewaySign } from "./loginSession";
 
-export const CONTRIBUTION_CONSENT_VERSION = "2026-12-07-v1";
-export const CONTRIBUTION_CONSENT_TEXT = "仅授权本人且平台允许共享使用的音乐账号。授权后，该账号的凭据将加密保存在服务端号池，用于平台允许的音乐服务请求及会员资格复检，直到撤回或失效。审核通过后按现有规则结算权益。可随时在我的投稿中撤回，撤回后停止使用并清除凭据。不会影响本机个人三方账号。";
+export const CONTRIBUTION_CONSENT_VERSION = DEFAULT_CONSENT_VERSION;
+export const CONTRIBUTION_CONSENT_TEXT = DEFAULT_CONSENT_TEXT;
 type Result = Awaited<ReturnType<typeof contributeUserCredential>>;
 type Session = UpstreamSession & {
-  id: string; userId: string; method: "qr" | "sms"; expiresAt: number; busy: boolean;
+  id: string; userId: string; consentVersion: string; method: "qr" | "sms"; expiresAt: number; busy: boolean;
   lastPoll: number; attempts: number; updateId?: string; result?: Result; submitting: boolean; error?: string;
 };
 type Deps = {
   settings: (source: LoginSource) => Promise<LoginSettings>;
   signing: (base: URL) => Promise<UpstreamSession["signing"]>;
-  submit: (user: PublicUser, input: unknown) => Promise<Result>;
+  submit: (user: PublicUser, input: unknown, consentVersion: string) => Promise<Result>;
+  activity?: () => Promise<{consentVersion:string;consentText:string;rulesText?:string}>;
 };
 const defaults: Deps = {
   settings: source => readLoginSettings(getAppDb(), source),
   signing: async base => base.protocol === "https:" ? resolveLoginGatewaySign(base, (await readAppConfig()).bootstrap) : undefined,
-  submit: (user,input) => contributeUserCredential(user,input,{ consentVersion: CONTRIBUTION_CONSENT_VERSION, channel:"server_login" }),
+  activity: () => fireflyPublicConfig(getAppDb()),
+  submit: (user,input,consentVersion) => contributeUserCredential(user,input,{ consentVersion, channel:"server_login" }),
 };
 const fail = (message: string, status = 400) => new CredentialContributeError(message, status);
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -42,12 +45,13 @@ export class ContributionLoginSessions {
     for (const [id,s] of this.sessions) if (!s.busy && s.expiresAt <= now) { clear(s); this.sessions.delete(id); }
     for (const [key, until] of this.rates) if (until <= now) this.rates.delete(key);
   }
+  private async activity() { return this.deps.activity ? this.deps.activity() : {consentVersion:CONTRIBUTION_CONSENT_VERSION,consentText:CONTRIBUTION_CONSENT_TEXT,rulesText:CONTRIBUTION_CONSENT_TEXT}; }
   async capabilities() {
     const sources = await Promise.all(loginSources.map(async source => {
       const c = await this.deps.settings(source), qr = !!c.baseUrl && c.clientContributionEnabled === true;
       return { source, qr, sms: qr && c.sms };
     }));
-    return { sources, consentVersion: CONTRIBUTION_CONSENT_VERSION, consentText: CONTRIBUTION_CONSENT_TEXT };
+    return { sources, ...await this.activity() };
   }
   private find(userId: string,id: string) {
     this.cleanup(); const s = this.sessions.get(id);
@@ -89,7 +93,8 @@ export class ContributionLoginSessions {
     const b = input as Record<string,unknown> | null;
     const source = b?.source, method = b?.method, updateId = b?.updateCredentialId;
     if ((source !== "kg" && source !== "wy" && source !== "qq") || (method !== "qr" && method !== "sms")) throw fail("登录方式无效");
-    if (b?.consentVersion !== CONTRIBUTION_CONSENT_VERSION || b?.consentAccepted !== true) throw fail("请阅读并同意最新授权说明");
+    const consent = await this.activity();
+    if (b?.consentVersion !== consent.consentVersion || b?.consentAccepted !== true) throw fail("请阅读并同意最新授权说明");
     if (updateId !== undefined && (typeof updateId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(updateId))) throw fail("投稿编号无效");
     // 公共接口只接收白名单字段，绝不使用客户端提供的凭据、端点或账号标识。
     if (Object.keys(b!).some(k => !["source","method","consentVersion","consentAccepted","updateCredentialId"].includes(k))) throw fail("请求包含不支持的参数");
@@ -105,7 +110,7 @@ export class ContributionLoginSessions {
     if (this.sessions.size >= 256 || owned.length >= 12) throw fail("登录会话过多，请稍后重试",429);
     this.rate("qr:"+digest(user.id+":"+source), 5000);
     if (previous) { this.sessions.delete(previous.id); if (!previous.busy) clear(previous); }
-    const s: Session = { id:randomUUID(), userId:user.id, source, method, base, signing, jar:new Map(), state:"READY",
+    const s: Session = { id:randomUUID(), userId:user.id, consentVersion:consent.consentVersion, source, method, base, signing, jar:new Map(), state:"READY",
       expiresAt:Date.now()+(method==="qr"?180000:300000), busy:false, lastPoll:0, attempts:0, submitting:false,
       updateId:typeof updateId==="string"?updateId:undefined };
     this.sessions.set(s.id,s);
@@ -119,7 +124,7 @@ export class ContributionLoginSessions {
     this.assertActive(s); s.submitting = true;
     try {
       // 唯一可信输入来自服务端独立授权会话。复用原有事务、会员校验及幂等。
-      s.result = await this.deps.submit(user,{source:s.source,cookie:cookieHeader(s),idempotencyKey:s.id,updateCredentialId:s.updateId});
+      s.result = await this.deps.submit(user,{source:s.source,cookie:cookieHeader(s),idempotencyKey:s.id,updateCredentialId:s.updateId},s.consentVersion);
       s.state = "SAVED";
     } catch(error) { this.safeFailure(s,error); }
     finally { clear(s); s.submitting = false; s.expiresAt = Date.now()+180000; }

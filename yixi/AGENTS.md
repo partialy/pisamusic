@@ -617,3 +617,5 @@
 - 原生层位于 `electron/music/native`，仅主进程调用；个人云盘保存/删除通过受控 IPC。
 
 - 普通下载单日硬上限遵循[跨端配额契约](../agents/CROSS_MODULE.md#歌曲下载统计与配额)，`DownloadQuotaExceededModal` 复用原弹窗；取链 409 独立原因命中后暂停当前及尚未开始的队列任务，不进行自动网络重试。
+
+- 萤火计划规则使用 `login/capabilities.rulesText`，授权使用 `consentText` 和 `consentVersion`，确认时重新读取版本；变化时撤销旧同意，保留原授权与明细入口。

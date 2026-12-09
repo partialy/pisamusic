@@ -27,29 +27,27 @@ internal class FireflyLeaderboardPage(
     fun render(s: FireflyCenterState) {
         if (s.user == null) {
             header.submit(listOf(FireflyRow("guest", Unit) {
-                ui.state("登录后查看萤火贡献榜、个人成长值与明细", actionText = "去登录", action = login)
+                ui.state("登录后查看", actionText = "去登录", action = login)
             }))
             list.submit(emptyList())
             return
         }
         val ranks = s.ranks.map { item ->
-            val raw = item.avatarUrl?.takeIf { it.isNotBlank() }
-                ?: if (item.isSelf) s.user.avatarUrl.ifBlank { s.user.avatar } else "/static/account-avatars/default.jpg"
-            item.copy(avatarUrl = resolveAvatarUrl(raw))
+            item.copy(avatarUrl = item.avatarUrl?.takeIf { it.isNotBlank() }?.let(resolveAvatarUrl))
         }
         val top = ranks.filter { it.rank <= 3 }
         header.submit(buildList {
             add(FireflyRow("growth", Triple(s.user, s.summary, s.mineLoading)) { growth(s) })
-            add(FireflyRow("title", Unit) { ui.section("萤火贡献榜", "按累计奖励排名 · 每日结算") })
             when {
+                !s.leaderboardEnabled -> Unit
                 s.leaderboardLoading -> add(FireflyRow("loading", Unit) { ui.loading() })
                 s.leaderboardUnavailable -> add(FireflyRow("old", Unit) {
-                    ui.state("当前服务端暂未开放贡献榜", actionText = "查看我的", action = showMine)
+                    ui.state("贡献榜暂未开放", actionText = "查看我的", action = showMine)
                 })
                 s.leaderboardError -> add(FireflyRow("error", Unit) {
                     ui.state("贡献榜加载失败", true, "重试", retry)
                 })
-                top.isEmpty() -> add(FireflyRow("empty", Unit) { ui.state("暂时没有贡献排名") })
+                top.isEmpty() -> add(FireflyRow("empty", Unit) { ui.state("暂无排名") })
                 else -> add(FireflyRow("podium", top) { podium(top) })
             }
         })
@@ -57,17 +55,8 @@ internal class FireflyLeaderboardPage(
             ranks.filter { it.rank >= 4 }.forEach { rank ->
                 add(FireflyRow("rank:" + rank.rank, rank) { rankRow(rank) })
             }
-            val last = s.ranks.lastOrNull()
-            val earned = s.summary?.totalDownloadsEarned ?: s.user.contributorGrowth?.totalDownloadsEarned
-            if (last?.rank == 10 && earned != null && s.ranks.none { it.isSelf } && earned <= last.totalDownloadsEarned) {
-                val gap = (last.totalDownloadsEarned - earned).coerceAtLeast(0)
-                add(FireflyRow("self", earned to gap) {
-                    ui.hint("暂未进入 TOP 10 · 当前累计奖励 ${ui.number(earned)} 次" +
-                        if (gap > 0) "\n距第 10 名奖励数差 ${ui.number(gap)} 次" else "\n同奖励数按贡献时间排序")
-                })
-            }
-            if (!s.leaderboardUnavailable && !s.leaderboardLoading && !s.leaderboardError) {
-                add(FireflyRow("privacy", Unit) { ui.hint("仅展示累计奖励 TOP 10 · 昵称已脱敏 · 展示账号头像\n历史投稿人保留排名，账号失效期间隐藏等级标签") })
+            if (s.leaderboardEnabled) s.rankGap?.takeIf { it > 0 }?.let { gap ->
+                add(FireflyRow("self", s.leaderboardLimit to gap) { ui.hint("距第 ${s.leaderboardLimit} 名还差 ${ui.number(gap)} 次") })
             }
         })
     }
@@ -111,8 +100,8 @@ internal class FireflyLeaderboardPage(
                                 if (item.isSelf) addView(pill("我"))
                             })
                             addView(text(level(item), 10f, color = accent).apply { gravity = Gravity.CENTER; minHeight = dp(18) })
-                            addView(text(number(item.totalDownloadsEarned), if(first) 19f else 16f, true, accent))
-                            addView(text("累计奖励次", 10f, color = secondary))
+                            addView(text(item.totalDownloadsEarned?.let { number(it) } ?: item.rewardDisplay ?: "****", if(first) 19f else 16f, true, accent))
+                            addView(text("次", 10f, color = secondary))
                         } else addView(text("暂无", 12f, color = secondary))
                     }
                     addView(pedestal, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
@@ -135,12 +124,13 @@ internal class FireflyLeaderboardPage(
                         LinearLayout.LayoutParams(0, -2, 1f))
                     if (item.isSelf) addView(pill("我"))
                 })
-                addView(text(listOf(level(item), if (item.isContributor) "有效投稿人" else "历史投稿人").filter { it.isNotBlank() }.joinToString(" · "), 11f, color = secondary))
+                val detail = if (item.isContributor) level(item) else "历史贡献者"
+                if (detail.isNotBlank()) addView(text(detail, 11f, color = secondary))
             }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(9); marginEnd = dp(8) })
             addView(column().apply {
                 gravity = Gravity.END
-                addView(text(number(item.totalDownloadsEarned), 16f, true, accent))
-                addView(text("次下载", 10f, color = secondary))
+                addView(text(item.totalDownloadsEarned?.let { number(it) } ?: item.rewardDisplay ?: "****", 16f, true, accent))
+                addView(text("次", 10f, color = secondary))
             })
         }
     }
