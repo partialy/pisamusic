@@ -1,0 +1,36 @@
+import type { DbTransaction } from "./core/types";
+import { ACTIVE_CONTRIBUTION } from "./musicContributorStore";
+
+/** Never fall back to a login name, email, phone, or account identifier. */
+export function maskContributorNickname(nickname: string | null): string {
+  const value = (nickname ?? "").trim().replace(/[\p{C}\p{Z}]/gu, "");
+  if (!value || /@|\d{7,}/u.test(value)) return "***";
+  const chars = Array.from(value);
+  return chars.length < 2 ? "***" : chars.length === 2 ? chars[0] + "***" : chars[0] + "***" + chars.at(-1);
+}
+
+export async function readContributionLeaderboard(tx: DbTransaction, currentUserId: string, now = Date.now()) {
+  const rows = await tx.query<{ user_id: string; display_name: string | null; total_downloads_earned: number; active: number }>(
+    `SELECT mc.user_id,u.display_name,mc.total_downloads_earned,
+      CASE WHEN EXISTS (SELECT 1 FROM music_credential_contributions c
+        JOIN music_source_credentials m ON m.id=c.credential_id
+        WHERE c.user_id=mc.user_id AND ${ACTIVE_CONTRIBUTION}) THEN 1 ELSE 0 END AS active
+      FROM music_contributors mc JOIN users u ON u.id=mc.user_id
+      WHERE mc.total_downloads_earned>0
+      ORDER BY mc.total_downloads_earned DESC,mc.became_at ASC,mc.user_id ASC LIMIT 10`,
+  );
+  return {
+    list: rows.map((row, index) => ({
+      rank: index + 1,
+      displayName: maskContributorNickname(row.display_name),
+      avatarUrl: null,
+      isContributor: Number(row.active) === 1,
+      level: null as number | null,
+      levelName: null as string | null,
+      totalDownloadsEarned: Number(row.total_downloads_earned),
+      isSelf: row.user_id === currentUserId,
+    })),
+    limit: 10,
+    updatedAt: now,
+  };
+}
