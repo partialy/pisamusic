@@ -88,11 +88,12 @@ private class AppConfigSidebarMenuCache(context: Context) : SidebarMenuCache {
 
 object SidebarBuiltinKeys {
     const val IMPORT_PLAYLISTS = "import_playlists"
+    const val FIREFLY = "firefly"
     const val LINK_IMPORT = "link_import"
     const val SLEEP_TIMER = "sleep_timer"
     const val THEME = "theme"
 
-    val ORDERED = listOf(IMPORT_PLAYLISTS, LINK_IMPORT, SLEEP_TIMER, THEME)
+    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, LINK_IMPORT, SLEEP_TIMER, THEME)
 
     fun defaultItems(): List<SidebarBuiltinItemDto> = ORDERED.map { key ->
         SidebarBuiltinItemDto(

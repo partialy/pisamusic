@@ -85,6 +85,16 @@ export default function SidebarIconField({
         </Radio.Group>
       </Form.Item>
 
+      <Form.Item
+        label="图标颜色"
+        name="iconColor"
+        hidden={iconType === "image" || iconType === "none"}
+        rules={[{ pattern: /^#[0-9a-f]{6}$/i, message: "请输入 #RRGGBB 格式" }]}
+        extra="留空自动配色；SVG 仅影响未显式指定颜色的 currentColor。"
+      >
+        <Input allowClear placeholder="#2196F3" maxLength={7} />
+      </Form.Item>
+
       <Form.Item name="iconFileId" hidden>
         <Input />
       </Form.Item>

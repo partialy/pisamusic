@@ -128,6 +128,8 @@ function PresetIcon({ iconKey, className }: { iconKey: string; className?: strin
 function PreviewIcon({
   iconType,
   iconValue,
+  iconColor,
+  iconId,
   iconUrl,
   alt,
   defaultKey,
@@ -135,34 +137,42 @@ function PreviewIcon({
 }: {
   iconType: SidebarBuiltinIconType;
   iconValue: string;
+  iconColor?: string;
+  iconId: string;
   iconUrl: string;
   alt: string;
   defaultKey?: string;
   sizeClass: string;
 }) {
-  const colorClass = "pisa-text-primary";
+  const palette = ["#2196F3", "#8B5CF6", "#14A68B", "#E69A24", "#D9579A", "#5275D9", "#0B9EAC", "#E47C35", "#3DA65A"];
+  const fixed: Record<string, number> = { import_playlists: 2, firefly: 3, link_import: 0, sleep_timer: 1, theme: 4 };
+  const hash = iconId.split("").reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0);
+  const darkPalette = ["#64B5F6", "#B39DFF", "#4DD6B5", "#FFC46B", "#F18DBF", "#91AAFF", "#55D1DF", "#FFAB73", "#75D990"];
+  const index = Object.prototype.hasOwnProperty.call(fixed, iconId) ? fixed[iconId] : ((hash % palette.length + palette.length) % palette.length);
+  const color = iconColor && /^#[0-9a-f]{6}$/i.test(iconColor) ? iconColor : `light-dark(${palette[index]}, ${darkPalette[index]})`;
   if (iconType === "none") return null;
   if (iconType === "default") {
-    return <PresetIcon iconKey={defaultKey ?? "link"} className={`${sizeClass} ${colorClass} shrink-0`} />;
+    return <span style={{ color }} className="inline-flex shrink-0"><PresetIcon iconKey={defaultKey ?? "link"} className={sizeClass} /></span>;
   }
   if (iconType === "image") {
     const src = iconUrl || iconValue;
     return src ? (
       <img src={src} alt={alt} className={`${sizeClass} rounded object-cover shrink-0`} />
     ) : (
-      <AppstoreOutlined className={`${sizeClass} ${colorClass} shrink-0`} />
+      <AppstoreOutlined className={`${sizeClass} shrink-0`} />
     );
   }
   if (iconType === "svg") {
     const safeSvg = iconValue.replace(/<script[\s\S]*?<\/script>/gi, "");
     return (
       <span
-        className={`inline-flex items-center justify-center shrink-0 ${sizeClass} ${colorClass} [&>svg]:w-full [&>svg]:h-full`}
+        className={`inline-flex items-center justify-center shrink-0 ${sizeClass} [&>svg]:w-full [&>svg]:h-full`}
+        style={{ color }}
         dangerouslySetInnerHTML={{ __html: safeSvg }}
       />
     );
   }
-  return <PresetIcon iconKey={iconValue} className={`${sizeClass} ${colorClass} shrink-0`} />;
+  return <span style={{ color }} className="inline-flex shrink-0"><PresetIcon iconKey={iconValue} className={sizeClass} /></span>;
 }
 
 function GridPreview({
@@ -185,6 +195,8 @@ function GridPreview({
               <PreviewIcon
                 iconType={item.iconType}
                 iconValue={item.iconValue}
+                iconColor={item.iconColor}
+                iconId={item.id}
                 iconUrl={item.iconUrl}
                 alt={item.name}
                 sizeClass="h-6 w-6 text-xl"
@@ -216,6 +228,8 @@ function BuiltinRowPreview({
           <PreviewIcon
             iconType={item.iconType}
             iconValue={item.iconValue}
+            iconColor={item.iconColor}
+            iconId={item.key}
             iconUrl={item.iconUrl}
             alt={title}
             defaultKey={meta?.defaultIconKey}
@@ -332,6 +346,8 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
                         <PreviewIcon
                           iconType={item.iconType}
                           iconValue={item.iconValue}
+                          iconColor={item.iconColor}
+                          iconId={item.id}
                           iconUrl={item.iconUrl}
                           alt={item.name}
                           sizeClass="h-5 w-5 text-base"

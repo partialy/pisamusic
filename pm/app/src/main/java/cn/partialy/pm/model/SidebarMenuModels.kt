@@ -24,6 +24,7 @@ data class SidebarBuiltinItemDto(
     val name: String = "",
     val iconType: String = "default",
     val iconValue: String = "",
+    val iconColor: String? = null,
 )
 
 data class SidebarListSectionDto(
@@ -49,6 +50,7 @@ data class SidebarMenuItemDto(
     val name: String = "",
     val iconType: String = "none",
     val iconValue: String = "",
+    val iconColor: String? = null,
     val badgeType: String = "none",
     val badgeRule: SidebarBadgeRuleDto = SidebarBadgeRuleDto(),
     val subtitleText: String = "",
