@@ -1,0 +1,48 @@
+import { createPinia,setActivePinia } from "pinia";
+import { afterEach,describe,expect,it,vi } from "vitest";
+import { nextTick } from "vue";
+import { DSP_STORAGE_KEY } from "../utils/dspConfig";
+const {setSnapshot}=vi.hoisted(()=>({setSnapshot:vi.fn()}));
+vi.mock("@/utils/equalizerService",()=>({equalizerService:{setSnapshot,subscribeRuntime:(cb:(s:string)=>void)=>{cb("not-attached");return ()=>{};}}}));
+import { useEqualizerStore } from "./equalizerStore";
+afterEach(()=>{vi.unstubAllGlobals();vi.clearAllMocks();});
+describe("DSP store persistence",()=>{
+  it("A/B never writes disk and closes back to effects",async()=>{
+    const data=new Map<string,string>(),setItem=vi.fn((k:string,v:string)=>{data.set(k,v);});
+    vi.stubGlobal("localStorage",{getItem:(k:string)=>data.get(k)??null,setItem});
+    setActivePinia(createPinia());
+    const store=useEqualizerStore();
+    store.setEnabled(true);
+    store.openModal();
+    await nextTick();
+    const saved=data.get(DSP_STORAGE_KEY),count=setItem.mock.calls.length;
+    store.setAbBypass(true);
+    expect(store.abBypass).toBe(true);
+    expect(setSnapshot.mock.lastCall?.[0].abBypass).toBe(true);
+    expect(setItem).toHaveBeenCalledTimes(count);
+    expect(data.get(DSP_STORAGE_KEY)).toBe(saved);
+    store.closeModal();await nextTick();
+    expect(store.abBypass).toBe(false);
+    expect(setItem).toHaveBeenCalledTimes(count);
+    store.$dispose();
+  });
+  it("saves/deletes user presets without losing current DSP parameters or enabled state",()=>{
+    const data=new Map<string,string>();
+    vi.stubGlobal("localStorage",{getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>data.set(k,v)});
+    setActivePinia(createPinia());
+    const store=useEqualizerStore();
+    store.setEnabled(true);
+    store.updateModule("tone",{bassBoost:250});
+    expect(store.saveCustomPreset("测试")).toBe(true);
+    const id=store.currentPresetKey;
+    expect(id).toMatch(/^custom_/);
+    store.applyPreset("mvp_hall");store.applyPreset(id);
+    expect(store.config.tone.bassBoost).toBe(250);
+    expect(store.enabled).toBe(true);
+    store.deleteCustomPreset(id);
+    expect(store.config.tone.bassBoost).toBe(250);
+    expect(store.currentPresetKey).toBe("custom");
+    expect(store.presets.some(p=>p.key===id)).toBe(false);
+    store.$dispose();
+  });
+});
