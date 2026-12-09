@@ -10,8 +10,6 @@ data class SubSettingsSection(
     val title: CharSequence? = null,
     val items: List<SubSettingsItem>,
     val tone: SettingsTone = SettingsTone.SKY,
-    val extraLabel: CharSequence? = null,
-    val footnote: CharSequence? = null,
 )
 
 sealed interface SubSettingsItem {
@@ -80,7 +78,6 @@ sealed interface SubSettingsItem {
         override val title: CharSequence,
         val value: Int,
         val range: IntRange,
-        val unitLabel: CharSequence? = null,
         val inputContentDescription: CharSequence? = null,
         override val summary: CharSequence? = null,
         override val enabled: Boolean = true,

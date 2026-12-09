@@ -172,19 +172,11 @@ class DataManagementActivity : BaseActivity() {
 
     private fun bindOverviewNumbers(stats: DataStats) {
         val lovedCountTv: TextView = refreshedBinding?.overviewLovedCount ?: checkNotNull(classicBinding).overviewLovedCount
-        val lovedSizeTv: TextView = refreshedBinding?.overviewLovedSize ?: checkNotNull(classicBinding).overviewLovedSize
         val playlistCountTv: TextView = refreshedBinding?.overviewPlaylistCount ?: checkNotNull(classicBinding).overviewPlaylistCount
-        val playlistSizeTv: TextView = refreshedBinding?.overviewPlaylistSize ?: checkNotNull(classicBinding).overviewPlaylistSize
         val totalSizeTv: TextView = refreshedBinding?.overviewTotalSize ?: checkNotNull(classicBinding).overviewTotalSize
 
         lovedCountTv.text = getString(R.string.data_count_songs_format, stats.lovedCount)
-        lovedSizeTv.text = if (refreshedBinding != null) {
-            formatSize(stats.lovedSize)
-        } else {
-            getString(R.string.data_shared_db_size, formatSize(stats.lovedSize))
-        }
         playlistCountTv.text = getString(R.string.data_count_playlists_format, stats.playlistCount)
-        playlistSizeTv.text = formatSize(stats.playlistSize)
         totalSizeTv.text = formatSize(stats.totalSize)
     }
 
@@ -241,9 +233,7 @@ class DataManagementActivity : BaseActivity() {
 
     private data class DataStats(
         val lovedCount: Int,
-        val lovedSize: Long,
         val playlistCount: Int,
-        val playlistSize: Long,
         val totalSize: Long,
     )
 
@@ -264,9 +254,7 @@ class DataManagementActivity : BaseActivity() {
 
         return DataStats(
             lovedCount = lovedCount,
-            lovedSize = lovedSize,
             playlistCount = playlistCount,
-            playlistSize = playlistSize,
             totalSize = lovedSize + playlistSize,
         )
     }
