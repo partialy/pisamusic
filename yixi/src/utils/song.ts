@@ -5,6 +5,7 @@ import {
   type AllSongSource,
 } from "@/musicQuality/musicSourceRuntime";
 import type { Song } from "@/types/song";
+import { sanitizeArtistRefs } from "@/types/artist";
 
 type SongSource = AllSongSource;
 type SongInput = Record<string, unknown> | Partial<Song> | null | undefined;
@@ -64,6 +65,9 @@ export function normalizeSong(input: SongInput): Song {
 
   const filePath = toStringValue(raw.filePath);
   if (filePath) song.filePath = filePath;
+
+  const artists = sanitizeArtistRefs(source, raw.artists);
+  if (artists) song.artists = artists;
 
   return song;
 }

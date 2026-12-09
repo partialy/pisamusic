@@ -27,6 +27,7 @@
                 <MainPlayer v-if="showPlayer" class="player" />
               </Transition>
               <EqualizerModal v-if="equalizerMounted" />
+              <ArtistPickerModal />
               <AppDialogHost />
             </div>
             <ImportUnassociatedLibrary :logged-in="userStore.isLogin" auto-prompt :show-entry="false" />
@@ -56,6 +57,7 @@ import GuestPlaybackQuotaModal from "./components/player/GuestPlaybackQuotaModal
 
 const MainPlayer = defineAsyncComponent(() => import("./components/player/MainPlayer.vue"));
 const EqualizerModal = defineAsyncComponent(() => import("./components/equalizer/EqualizerModal.vue"));
+const ArtistPickerModal = defineAsyncComponent(() => import("./components/artist/ArtistPickerModal.vue"));
 const ImportUnassociatedLibrary = defineAsyncComponent(
   () => import("./components/setting/sync/ImportUnassociatedLibrary.vue")
 );
@@ -72,6 +74,7 @@ const AboutFeedbackHistoryDialog = defineAsyncComponent(
 import {
   useCommonStore,
   useCollectStore,
+  useFavoriteArtistsStore,
   useAudioStore,
   useEqualizerStore,
   useLowPowerStore,
@@ -110,6 +113,7 @@ import { useStartupBrandTransition } from "./composables/useStartupBrandTransiti
 const player = useAudioStore();
 const commonStore = useCommonStore();
 const collector = useCollectStore();
+const favoriteArtistsStore = useFavoriteArtistsStore();
 const equalizerStore = useEqualizerStore();
 const equalizerMounted = ref(false);
 watch(
@@ -367,6 +371,7 @@ function scheduleDeferredStartupTasks() {
   setTimeout(() => {
     void Promise.allSettled([
       collector.initStore(),
+      favoriteArtistsStore.initStore(),
       mineLibrary.init(),
       shortcutStore.init(),
       sidebarMenuStore.load(),

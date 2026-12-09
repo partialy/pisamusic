@@ -15,6 +15,7 @@ import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
 import { startClientLogs,stopClientLogs } from "./clientLogs/service";
 import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
+import { setupArtistIpc } from "./ipc/artistIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
 import { setupDirectMessageIpc } from "./ipc/directMessageIpc";
@@ -249,6 +250,7 @@ function setupAppIpc() {
   setupSystemIpc();
   setupDirectMessageIpc();
   setupMusicApiIpc();
+  setupArtistIpc();
   setupPersistenceIpc();
   setupUtilsIpc();
   setupDialogIpc();

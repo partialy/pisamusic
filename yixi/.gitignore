@@ -47,3 +47,7 @@ userData/
 !electron/credentialContribution/leaderboardHelper.test.ts
 !src/views/credentialContribution/fireflyRules.test.ts
 !src/utils/sidebarIconColor.test.ts
+
+# 三源歌手与本地收藏歌手专项测试需随源码提交
+!electron/music/artist/artist.test.ts
+!electron/database/favoriteArtistRepository.test.ts

@@ -69,6 +69,7 @@ export type CanonicalMusicServiceTrack = {
   playable: true;
   showKuwoMusicServiceLabel?: boolean;
   musicServiceExtra?: Record<string, string>;
+  artists?: import("../../src/types/artist").ArtistRef[];
 };
 
 export function fivesingSongFields(id: string): Record<string, string> | null {

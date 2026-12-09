@@ -1,5 +1,6 @@
 import type { CanonicalMusicServiceTrack, MusicServicePlaylist } from "./musicServiceClient";
 import { sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
+import { artistKey, createArtistRef, type ArtistRef } from "../../src/types/artist";
 
 type JsonRecord = Record<string, unknown>;
 function record(value: unknown): JsonRecord {
@@ -35,12 +36,24 @@ export function mapQqSearchTrack(value: unknown): CanonicalMusicServiceTrack | n
   });
   const durationMs = (count(item.interval) ?? 0) * 1000;
   const albumMid = extra?.album_mid;
+  const singerRows = Array.isArray(item.singer) ? item.singer : [];
+  const artists: ArtistRef[] = [];
+  const seenArtists = new Set<string>();
+  for (const s of singerRows) {
+    const rec = record(s);
+    const ref = createArtistRef("qq", text(rec.mid), text(rec.name) || text(rec.title));
+    if (ref && !seenArtists.has(artistKey(ref.source, ref.id))) {
+      seenArtists.add(artistKey(ref.source, ref.id));
+      artists.push(ref);
+    }
+  }
   return {
     id, source: "qq", urlParam: id, name,
-    singer: Array.isArray(item.singer) ? item.singer.map(s => text(record(s).name)).filter(Boolean).join(" / ") : "",
+    singer: singerRows.map(s => text(record(s).name)).filter(Boolean).join(" / "),
     album: text(album.name) || text(album.title),
     cover: albumMid ? "https://y.gtimg.cn/music/photo_new/T002R300x300M000" + albumMid + ".jpg" : "",
     duration: durationMs, durationMs, playable: true, musicServiceExtra: extra,
+    ...(artists.length ? { artists } : {}),
   };
 }
 

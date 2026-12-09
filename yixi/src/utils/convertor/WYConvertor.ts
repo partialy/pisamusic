@@ -11,6 +11,23 @@ import type { WYPlaylistDetail } from "../webapi";
 import { wyUtils } from "../common";
 import type { WYCloudSearchListItem } from "../webapi/types/WY/WYCloudSearchList";
 import { normalizePlaylist } from "../playlist";
+import { artistKey, createArtistRef, type ArtistRef } from "@/types/artist";
+
+function extractWyArtists(rows: unknown): ArtistRef[] | undefined {
+  if (!Array.isArray(rows)) return undefined;
+  const seen = new Set<string>();
+  const result: ArtistRef[] = [];
+  for (const raw of rows) {
+    if (!raw || typeof raw !== "object") continue;
+    const row = raw as Record<string, unknown>;
+    const ref = createArtistRef("wy", row.id, row.name);
+    if (ref && !seen.has(artistKey(ref.source, ref.id))) {
+      seen.add(artistKey(ref.source, ref.id));
+      result.push(ref);
+    }
+  }
+  return result.length ? result : undefined;
+}
 
 type WYPersonalizedPlaylist = {
   id: number;
@@ -28,7 +45,7 @@ type WYPersonalizedNewSong = {
   song?: {
     id: number;
     name: string;
-    artists?: { name: string }[];
+    artists?: { id?: number | string; name: string }[];
     album?: {
       name: string;
       picUrl?: string;
@@ -53,6 +70,7 @@ const convertCloudSearchSong = (item: WYCloudSearchSong): Song => {
     url: "",
     source: "wy",
     vip: item.fee == 1 || item.fee == 4 || item.fee == 8,
+    artists: extractWyArtists(item.ar),
   };
 };
 
@@ -70,6 +88,7 @@ const convertSearchSong = (item: WYSearchSong): Song => {
     url: "",
     source: "wy",
     vip: item.fee == 1 || item.fee == 4 || item.fee == 8,
+    artists: extractWyArtists(item.artists),
   };
 };
 
@@ -87,6 +106,7 @@ const convertPlaylistSong = (item: WYPlaylistSong): Song => {
     url: "",
     source: "wy",
     vip: item.fee == 1 || item.fee == 4 || item.fee == 8,
+    artists: extractWyArtists(item.ar),
   };
 };
 
@@ -104,6 +124,7 @@ const convertRecommendSong = (item: WYRecommendSong): Song => {
     url: "",
     source: "wy",
     vip: item.fee == 1 || item.fee == 4 || item.fee == 8,
+    artists: extractWyArtists(item.ar),
   };
 };
 
@@ -184,6 +205,7 @@ const convertWYPersonalizedNewSong = (item: WYPersonalizedNewSong): Song => {
     url: "",
     source: "wy",
     vip: song?.fee == 1 || song?.fee == 4 || song?.fee == 8,
+    artists: extractWyArtists(song?.artists),
   };
 };
 

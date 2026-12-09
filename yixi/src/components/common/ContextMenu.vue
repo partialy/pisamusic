@@ -38,6 +38,7 @@ import { fetchAllPlaylistTracks } from "@/utils/playlistTracks";
 import ShareDialog from "@/components/common/ShareDialog.vue";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { openPlaylistDetail, openSongDetail } from "@/share/mediaDetailRoute";
+import { canOpenArtistForSong, openSongArtist } from "@/composables/useArtistNavigation";
 
 const x = ref(0);
 const y = ref(0);
@@ -211,6 +212,18 @@ const createSongOptions = (song: Song) => {
       },
       icon: renderIcon(Download, {}, { size: 22 }),
       key: "download",
+    });
+  }
+
+  if (canOpenArtistForSong(song)) {
+    songOptions.push({
+      label: "查看歌手",
+      props: {
+        title: "查看歌手",
+        onClick: () => void openSongArtist(song, router),
+      },
+      icon: renderIcon(SingerIcon, {}, { size: 22 }),
+      key: "view-artist",
     });
   }
 

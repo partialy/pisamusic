@@ -2,6 +2,7 @@ import { migrateSyncState } from "./syncStateSchema";
 import { migrateDownloads } from "./downloadSchema";
 import { migrateAccountLibrary } from "./accountLibrarySchema";
 import { migratePlaybackSourceTraces } from "./playbackSourceTraceSchema";
+import { migrateFavoriteArtists } from "./favoriteArtistsSchema";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
@@ -273,6 +274,7 @@ export function migrateDatabase(db: DatabaseSync) {
   migrateDownloads(db);
   migrateSyncState(db);
   migratePlaybackSourceTraces(db);
+  migrateFavoriteArtists(db);
   ensureNetworkErrorUploadColumns(db);
   db
     .prepare(
