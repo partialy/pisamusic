@@ -77,9 +77,7 @@ class AudioEffectModuleActivity : BaseActivity() {
                         activity = this,
                         manager = manager,
                         parent = content,
-                        abButton = root.findViewById<View>(R.id.moduleAbButton),
-                        abDot = root.findViewById<View>(R.id.moduleAbDot),
-                        abText = root.findViewById<TextView>(R.id.moduleAbText),
+                        abButton = root.findViewById<cn.partialy.pm.ui.widget.PmSegmentedControl>(R.id.moduleAbButton),
                     )
                     lifecycleScope.launch {
                         repeatOnLifecycle(Lifecycle.State.STARTED) {

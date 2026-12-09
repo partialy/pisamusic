@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.audioeffect
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.app.Activity
 import android.graphics.Typeface
 import android.view.Gravity
@@ -251,20 +253,13 @@ internal class DspPeqTuningBinder(
     }
 
     private fun renderFilterTypeChips(band: PeqBand) {
-        val container = binding.peqFilterTypeChips
-        container.removeAllViews()
-        FilterType.entries.forEach { ft ->
-            val chip = DspUiFormatters.createChip(
-                context = activity,
-                text = DspUiFormatters.filterTypeLabel(ft),
-                active = ft == band.filterType,
-            ) {
-                if (!band.enabled) return@createChip
-                manager.updatePeqBand(selectedBand) { it.copy(filterType = ft) }
-                manager.flushPendingSave()
-            }
-            chip.isEnabled = band.enabled
-            container.addView(chip)
+        binding.peqFilterTypeChips.setStyle(PmSegmentStyle.Compact.copy(heightDp = 36f))
+        binding.peqFilterTypeChips.submitItems(FilterType.entries.map {
+            PmSegmentItem(it.name, DspUiFormatters.filterTypeLabel(it), band.enabled)
+        }, band.filterType.name)
+        binding.peqFilterTypeChips.onItemSelected = { item ->
+            manager.updatePeqBand(selectedBand) { it.copy(filterType = FilterType.valueOf(item.id)) }
+            manager.flushPendingSave()
         }
     }
 

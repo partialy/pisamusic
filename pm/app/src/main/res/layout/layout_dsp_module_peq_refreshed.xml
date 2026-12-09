@@ -218,11 +218,11 @@
             android:paddingHorizontal="18dp"
             android:scrollbars="none">
 
-            <LinearLayout
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
                 android:id="@+id/peqFilterTypeChips"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
+                android:layout_height="36dp"
+                 />
         </HorizontalScrollView>
     </LinearLayout>
 

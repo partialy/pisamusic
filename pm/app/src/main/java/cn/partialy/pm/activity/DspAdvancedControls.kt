@@ -11,6 +11,9 @@ import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.audioeffect.model.*
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.PmSwitch
 import com.google.android.material.button.MaterialButton
 import kotlin.math.roundToInt
@@ -33,16 +36,18 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
     private val renders = mutableListOf<(AudioEffectsStateV2)->Unit>()
     private var rendering = false
     private var bandIndex = 0
-    private val compare = MaterialButton(context).apply {
-        text="A/B：音效"; setOnClickListener {
-            manager.setAbBypass(!manager.configSource.snapshot().abBypass); renderCompare()
+    private val compare = PmSegmentedControl(context).apply {
+        setStyle(PmSegmentStyle.Standard)
+        onItemSelected = { item ->
+            manager.setAbBypass(item.id == "original")
+            renderCompare()
         }
     }
     init {
         parent.addView(root,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
         if (page == DspControlPage.HOME) {
             root.addView(status)
-            root.addView(compare)
+            root.addView(compare, LinearLayout.LayoutParams(-1, dp(32)))
         }
         root.addView(body)
         if (page == DspControlPage.BASIC) {
@@ -66,11 +71,16 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         button(nav,"下一段") { bandIndex=(bandIndex+1)%10; render(manager.stateV2.value) }
         renders += { band.text="频段 ${bandIndex+1} / 10" }
         switch(peq,"启用当前频段",{it.peq.bands[bandIndex].enabled}) { v -> manager.updatePeqBand(bandIndex){it.copy(enabled=v)} }
-        val type=button(peq,"滤波类型") {
-            manager.updatePeqBand(bandIndex) { b -> b.copy(filterType=FilterType.entries[(b.filterType.ordinal+1)%FilterType.entries.size]) }
-        }
         val names=listOf("峰值","低架","高架","陷波","带通")
-        renders += { type.text="滤波类型：${names[it.config.peq.bands[bandIndex].filterType.ordinal]}" }
+        val type = segments(peq, "滤波类型")
+        renders += { state ->
+            val current = state.config.peq.bands[bandIndex]
+            type.submitItems(FilterType.entries.map { PmSegmentItem(it.name, names[it.ordinal]) }, current.filterType.name)
+        }
+        type.onItemSelected = { item ->
+            manager.updatePeqBand(bandIndex) { it.copy(filterType=FilterType.valueOf(item.id)) }
+            manager.flushPendingSave()
+        }
         slider(peq,"频率 (Hz)",0,1000,{ c ->
             val f=PeqConfig.defaultBands()[bandIndex].frequencyHz
             val lo=(f*.55).coerceAtLeast(20.0); val hi=(f*1.8).coerceAtMost(20000.0)
@@ -99,11 +109,14 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         }
         if (page == DspControlPage.TONE) {
         val tone=section("音色增强")
-        val bassFreq=button(tone,"低音频率") {
-            val options=listOf(40,55,60,75,95,110)
-            manager.updateTone { it.copy(bassFrequencyHz=options[(options.indexOf(it.bassFrequencyHz)+1)%options.size]) }
+        val bassFreq = segments(tone, "低音频率")
+        renders += { state -> bassFreq.submitItems(listOf(40,55,60,75,95,110).map {
+            PmSegmentItem(it.toString(), "$it Hz")
+        }, state.config.tone.bassFrequencyHz.toString()) }
+        bassFreq.onItemSelected = { item ->
+            manager.updateTone { it.copy(bassFrequencyHz=item.id.toInt()) }
+            manager.flushPendingSave()
         }
-        renders += { bassFreq.text="低音频率：${it.config.tone.bassFrequencyHz} Hz" }
         slider(tone,"低音冲击",0,1000,{it.tone.bassPunch},{v->manager.updateTone{it.copy(bassPunch=v)}})
         slider(tone,"瞬态增强（静态 EQ）",0,1000,{it.tone.transientAttack},{v->manager.updateTone{it.copy(transientAttack=v)}})
         slider(tone,"齿音衰减（静态 EQ）",0,1000,{it.tone.deEsser},{v->manager.updateTone{it.copy(deEsser=v)}})
@@ -115,9 +128,14 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         val spatial=section("空间音效")
         slider(spatial, "中心保留", 70, 100, { it.spatial.centerRetention }, manager::updateCenterRetention)
         slider(spatial, "空间延迟（μs）", 0, 1200, { it.spatial.spatialDelayUs }, manager::updateSpatialDelayUs)
-        val protect = listOf(0, 120, 180, 250)
-        slider(spatial, "低频保护", 0, 3, { protect.indexOf(it.spatial.bassProtectHz).coerceAtLeast(0) },
-            { manager.updateBassMonoProtectHz(protect[it]) }, { if (it.spatial.bassProtectHz == 0) "关闭" else it.spatial.bassProtectHz.toString() + " Hz" })
+        val protect = segments(spatial, "低频保护")
+        renders += { state -> protect.submitItems(listOf(0,120,180,250).map {
+            PmSegmentItem(it.toString(), if (it == 0) "关闭" else "$it Hz")
+        }, state.config.spatial.bassProtectHz.toString()) }
+        protect.onItemSelected = { item ->
+            manager.updateBassMonoProtectHz(item.id.toInt())
+            manager.flushPendingSave()
+        }
         slider(spatial,"耳机交叉馈送",0,1000,{it.spatial.crossfeed},{v->manager.updateSpatial{it.copy(crossfeed=v)}})
         slider(spatial,"纵深",0,1000,{it.spatial.depth},{v->manager.updateSpatial{it.copy(depth=v)}})
         slider(spatial,"声像旋转",0,100,{it.spatial.rotation},{v->manager.updateSpatial{it.copy(rotation=v)}})
@@ -164,7 +182,8 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
         try { renders.forEach { it(s) }; renderCompare() } finally { rendering=false }
     }
     fun renderCompare() {
-        compare.text=if(manager.configSource.snapshot().abBypass) "A/B：原声（临时）" else "A/B：音效配置"
+        compare.submitItems(listOf(PmSegmentItem("original", "原声"), PmSegmentItem("effects", "音效")),
+            if (manager.configSource.snapshot().abBypass) "original" else "effects")
     }
     fun renderStatus(s: DspRuntimeStatus) {
         val mode=when(s.mode) {
@@ -198,6 +217,18 @@ class DspAdvancedControls(private val context: Context, private val manager: Aud
     private fun button(parent:LinearLayout,title:String,action:()->Unit)=MaterialButton(context).apply {
         text=title; isAllCaps=false; setOnClickListener{action()}
         parent.addView(this,if(parent.orientation==LinearLayout.HORIZONTAL) LinearLayout.LayoutParams(0,-2,1f) else LinearLayout.LayoutParams(-1,-2))
+    }
+    private fun segments(parent: LinearLayout, title: String): PmSegmentedControl {
+        parent.addView(label(title,13f))
+        val scroll = android.widget.HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val group = PmSegmentedControl(context).apply {
+            setStyle(PmSegmentStyle.Compact.copy(heightDp = 36f))
+        }
+        scroll.addView(group, android.widget.FrameLayout.LayoutParams(-2, dp(36)))
+        parent.addView(scroll, LinearLayout.LayoutParams(-1, dp(36)))
+        return group
     }
     private fun slider(parent:LinearLayout,title:String,min:Int,max:Int,get:(DspConfig)->Int,
         set:(Int)->Unit,display:((DspConfig)->String)?=null) {
