@@ -44,6 +44,12 @@ data class PmSegmentItem(
     val tagStyle: PmSegmentTagStyle? = null,
 )
 
+/** Label and enabled changes must not rebuild or interrupt the shared selection indicator. */
+internal fun sameSegmentLayout(previous: List<PmSegmentItem>, next: List<PmSegmentItem>): Boolean =
+    previous.size == next.size && previous.indices.all { i ->
+        previous[i].id == next[i].id && previous[i].tagStyle == next[i].tagStyle
+    }
+
 /** 互斥分段控件样式；尺寸、颜色及描边均可按页面语义配置。 */
 data class PmSegmentStyle(
     val heightDp: Float = 28f,
@@ -52,12 +58,18 @@ data class PmSegmentStyle(
     val labelPaddingDp: Float = 11f,
     val textSizeSp: Float = 11.5f,
     val equalWidth: Boolean = false,
-    @DrawableRes val trackBackgroundRes: Int = R.drawable.bg_artist_sort_track,
-    @DrawableRes val indicatorBackgroundRes: Int = R.drawable.bg_artist_sort_pill_active,
-    @ColorRes val selectedTextColorRes: Int = R.color.search_text_primary,
-    @ColorRes val normalTextColorRes: Int = R.color.search_text_secondary,
+    @param:DrawableRes val trackBackgroundRes: Int = R.drawable.bg_pm_segment_track,
+    @param:DrawableRes val indicatorBackgroundRes: Int = R.drawable.bg_pm_segment_indicator,
+    @param:ColorRes val selectedTextColorRes: Int = R.color.search_text_primary,
+    @param:ColorRes val normalTextColorRes: Int = R.color.search_text_secondary,
     val durationMs: Long = 240L,
-)
+) {
+    companion object {
+        val Compact = PmSegmentStyle()
+        val Standard = PmSegmentStyle(heightDp = 32f, textSizeSp = 12f, labelPaddingDp = 6f, equalWidth = true)
+        val Large = PmSegmentStyle(heightDp = 44f, textSizeSp = 14f, labelPaddingDp = 6f, equalWidth = true)
+    }
+}
 
 /** 共享胶囊在原生文字按钮下滑动；选中状态由调用方驱动，首绑与离屏恢复不播放动画。 */
 class PmSegmentedControl @JvmOverloads constructor(
@@ -101,8 +113,9 @@ class PmSegmentedControl @JvmOverloads constructor(
 
     fun submitItems(value: List<PmSegmentItem>, selectedId: String?, animate: Boolean = true) {
         require(value.map { it.id }.distinct().size == value.size) { "Segment IDs must be unique" }
-        if (items.map { it.copy(enabled = true) } == value.map { it.copy(enabled = true) }) {
+        if (sameSegmentLayout(items, value)) {
             items = value.toList()
+            labels.forEachIndexed { i, label -> if (label.text.toString() != items[i].label) label.text = items[i].label }
             updateEnabledStates()
             setSelectedId(selectedId, animate)
             render(weights)
@@ -195,9 +208,34 @@ class PmSegmentedControl @JvmOverloads constructor(
         render(targetWeights())
     }
 
+    override fun setEnabled(enabled: Boolean) {
+        super.setEnabled(enabled)
+        if (childCount == 0) return
+        updateEnabledStates()
+        render(weights)
+    }
+
+    // A horizontal scroll host measures its child with UNSPECIFIED width. Reserve the
+    // bold/normal text widths so long lists never collapse into zero-width weighted labels.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val widthSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED && labels.isNotEmpty()) {
+            val widths = labels.map { label ->
+                val paint = TextPaint(label.paint).apply { typeface = Typeface.DEFAULT_BOLD }
+                val bold = paint.measureText(label.text.toString())
+                paint.typeface = Typeface.DEFAULT
+                ceil(maxOf(bold, paint.measureText(label.text.toString()))).toInt() +
+                    label.compoundPaddingLeft + label.compoundPaddingRight
+            }
+            val content = if (style.equalWidth) widths.maxOrNull()!! * widths.size else widths.sum()
+            val natural = paddingLeft + paddingRight + content + dp(style.spacingDp) * (labels.size - 1)
+            MeasureSpec.makeMeasureSpec(maxOf(suggestedMinimumWidth, natural), MeasureSpec.EXACTLY)
+        } else widthMeasureSpec
+        super.onMeasure(widthSpec, heightMeasureSpec)
+    }
+
     private fun updateEnabledStates() {
         labels.forEachIndexed { i, label ->
-            val enabled = items[i].enabled
+            val enabled = isEnabled && items[i].enabled
             label.isEnabled = enabled
             label.isClickable = enabled
             label.isFocusable = enabled
@@ -216,7 +254,7 @@ class PmSegmentedControl @JvmOverloads constructor(
         labels.forEachIndexed { i, label ->
             label.setTextColor(label.tagTextColor
                 ?: ColorUtils.blendARGB(normalColor, selectedColor, value[i].coerceIn(0f, 1f)))
-            label.alpha = if (items[i].enabled) 1f else 0.45f
+            label.alpha = if (isEnabled && items[i].enabled) 1f else 0.45f
         }
         invalidate()
     }
