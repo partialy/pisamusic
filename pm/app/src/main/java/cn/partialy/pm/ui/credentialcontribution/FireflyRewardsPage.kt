@@ -24,11 +24,10 @@ internal class FireflyRewardsPage(
     fun render(s: FireflyCenterState) {
         if (s.user == null) {
             header.submit(emptyList())
-            adapter.submit(listOf(FireflyRow("guest", Unit) { ui.state("登录后查看奖励流水", actionText = "去登录", action = login) }))
+            adapter.submit(listOf(FireflyRow("guest", Unit) { ui.state("登录后查看", actionText = "去登录", action = login) }))
             return
         }
         header.submit(listOf(
-            FireflyRow("title", Unit) { ui.section("额外下载次数发放流水", barColor = 0xFF10B981.toInt()) },
             FireflyRow("filter", s.rewardFilter, bind = { view ->
                 (view as PmSegmentedControl).setSelectedId(s.rewardFilter)
             }) {
@@ -47,13 +46,11 @@ internal class FireflyRewardsPage(
                 s.rewardsError -> add(FireflyRow("error", Unit) { ui.state("明细加载失败", true, "重试", retry) })
                 s.rewardsHasMore -> add(FireflyRow("more", filtered.isEmpty()) {
                     ui.column().apply {
-                        if (filtered.isEmpty()) addView(ui.hint("当前已加载记录中没有该音源奖励"))
                         addView(ui.action("加载更多", click = loadMore))
                     }
                 })
-                filtered.isEmpty() -> add(FireflyRow("empty", Unit) { ui.state("暂无该音源已发放奖励") })
+                filtered.isEmpty() -> add(FireflyRow("empty", Unit) { ui.state("暂无明细") })
             }
-            add(FireflyRow("hint", Unit) { ui.hint("每日结算前一自然日奖励 · 发放至永久额外下载余额") })
         })
     }
 

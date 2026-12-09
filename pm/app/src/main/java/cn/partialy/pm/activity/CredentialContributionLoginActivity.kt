@@ -88,7 +88,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
                     mine.render(state)
                     rewards.render(state)
                     binding.tabMine.text = "我的"
-                    binding.tabLeaderboard.text = "贡献榜 TOP10"
+                    binding.tabLeaderboard.text = if (state.leaderboardEnabled) "贡献榜 TOP${state.leaderboardLimit}" else "萤火进度"
                     state.actionMessage?.let {
                         if (state.actionFailed) PmMessage.error(this@CredentialContributionLoginActivity, it)
                         else PmMessage.success(this@CredentialContributionLoginActivity, it)
@@ -105,7 +105,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
         mine.view.applyAppearanceFromPrefs()
         rewards.view.applyAppearanceFromPrefs()
         model.refresh()
-        authModel.load()
+        if (authSheet == null) authModel.load(force = true)
     }
 
     private fun login() = LoginActivity.start(this)
@@ -127,7 +127,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
             PmMessage.warning(this, "授权规则暂未加载，请稍后重试")
             return
         }
-        PmMinimalDialog.show(this, title = "萤火计划规则", message = capabilities.consentText,
+        PmMinimalDialog.show(this, title = "萤火计划规则", message = capabilities.rulesText?.takeIf { it.isNotBlank() } ?: capabilities.consentText,
             messageGravity = Gravity.START, confirmText = "知道了")
     }
 
