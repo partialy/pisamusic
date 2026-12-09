@@ -3,6 +3,7 @@ import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import {
   createEmptySidebarMenuConfig,
+  type PublicSidebarBuiltinItem,
   type PublicSidebarListSection,
   type PublicSidebarMenuConfig,
   type PublicSidebarMenuItem,
@@ -91,6 +92,22 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
     dismissedBadgeKeys: [] as string[],
   }),
   getters: {
+    fireflyBuiltinItem(state): PublicSidebarBuiltinItem | null {
+      if (state.localMode) return null;
+      const items = state.rawConfig.builtinItems;
+      if (!Array.isArray(items)) return null;
+      const item = items.find((entry) => entry?.key === "firefly");
+      if (!item) return null;
+      const iconColor = normalizeSidebarIconColor(item.iconColor) ?? "";
+      return (item.iconColor ?? "") === iconColor ? item : { ...item, iconColor };
+    },
+    showFireflyEntry(state): boolean {
+      if (state.localMode) return false;
+      const items = state.rawConfig.builtinItems;
+      if (!Array.isArray(items)) return true;
+      const item = items.find((entry) => entry?.key === "firefly");
+      return item ? item.enabled !== false : true;
+    },
     listSections(state): PublicSidebarListSection[] {
       if (state.localMode) return [];
       return normalizeListSections(state.rawConfig);

@@ -179,20 +179,6 @@
             {{ session.result?.reason || session.reason }}
           </p>
         </div>
-
-        <!-- 未建立会话时展示授权说明与同意勾选 -->
-        <div v-else-if="isSelectedMethodAvailable" class="consent-box">
-          <div class="consent-heading">
-            <n-icon :component="ShieldCheck" :size="16" />
-            <strong>授权说明</strong>
-          </div>
-          <div class="consent-scroll">
-            <p>{{ localCaps.consentText }}</p>
-          </div>
-          <n-checkbox v-model:checked="consentChecked" :disabled="busy">
-            我已完整阅读并同意上述授权说明
-          </n-checkbox>
-        </div>
       </template>
     </div>
 
@@ -205,12 +191,12 @@
       <n-button
         v-if="!session && isSelectedMethodAvailable"
         type="warning"
-        :disabled="!consentChecked || busy"
+        :disabled="busy || !localCaps?.consentVersion"
         :loading="busy"
         @click="startSession"
       >
         <template #icon><n-icon :component="selectedMethod === 'sms' ? Smartphone : QrCode" /></template>
-        {{ selectedMethod === "sms" ? "同意并开始短信授权" : "同意并获取二维码" }}
+        {{ selectedMethod === "sms" ? "开始手机号登录" : "获取二维码" }}
       </n-button>
 
       <n-button
@@ -229,8 +215,8 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { NAlert, NButton, NCheckbox, NIcon, NInput, NSpin } from "naive-ui";
-import { Check, QrCode, RefreshCw, Send, ShieldCheck, Smartphone, Sparkles, X } from "lucide-vue-next";
+import { NAlert, NButton, NIcon, NInput, NSpin } from "naive-ui";
+import { Check, QrCode, RefreshCw, Send, Smartphone, Sparkles, X } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import { useUserStore } from "@/store/user";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
@@ -272,8 +258,6 @@ const localCaps = ref<ContributionCapabilities | undefined>(props.capabilities);
 const loadingCaps = ref(false);
 const selectedSource = ref<ContributionSource>("kg");
 const selectedMethod = ref<ContributionMethod>("qr");
-const consentChecked = ref(false);
-const acceptedConsentVersion = ref("");
 const session = ref<ContributionSession | undefined>(undefined);
 const phone = ref("");
 const code = ref("");
@@ -484,10 +468,6 @@ async function loadLatestCapabilities() {
   try {
     const latest = await api.contributionCapabilities();
     if (gen !== modalGen || !user.isLogin || user.userInfo.id !== ownerId) return;
-    if (localCaps.value?.consentVersion && localCaps.value.consentVersion !== latest.consentVersion) {
-      consentChecked.value = false;
-      acceptedConsentVersion.value = "";
-    }
     localCaps.value = latest;
     emit("update:capabilities", latest);
     if (!session.value) {
@@ -550,14 +530,13 @@ async function pollOnce() {
 
 async function startSession() {
   if (!localCaps.value || !isSelectedMethodAvailable.value || busy.value) return;
-  if (!consentChecked.value && !acceptedConsentVersion.value) return;
   const gen = modalGen;
   const ownerId = user.userInfo.id;
-  const expectedVersion = acceptedConsentVersion.value || localCaps.value.consentVersion;
+  const expectedVersion = localCaps.value.consentVersion;
   busy.value = true;
   errorMessage.value = "";
   try {
-    // 提交前复核最新 consentVersion（仅 rulesText 变动不撤销同意）
+    // 提交前复核最新 consentVersion（仅 rulesText 变动不撤销确认）
     const latest = await api.contributionCapabilities();
     if (gen !== modalGen || !user.isLogin || user.userInfo.id !== ownerId) return;
     localCaps.value = latest;
@@ -565,17 +544,14 @@ async function startSession() {
 
     const check = validateConsentBeforeStart(expectedVersion, latest);
     if (!check.ok) {
-      consentChecked.value = false;
-      acceptedConsentVersion.value = "";
       session.value = undefined;
       errorMessage.value =
         check.reason === "version_changed"
-          ? "授权说明已更新，请重新阅读并勾选同意后再继续。"
-          : "请先阅读并勾选同意授权说明。";
+          ? "授权规则已更新，请查看萤火计划规则后重新确认"
+          : "获取授权配置失败，请重试";
       return;
     }
 
-    acceptedConsentVersion.value = check.consentVersion;
     const created = await api.contributionStart({
       source: selectedSource.value,
       method: selectedMethod.value,
@@ -612,9 +588,6 @@ function prepareRestart() {
   phone.value = "";
   code.value = "";
   errorMessage.value = "";
-  if (acceptedConsentVersion.value && acceptedConsentVersion.value === localCaps.value?.consentVersion) {
-    consentChecked.value = true;
-  }
 }
 
 async function runSmsAction(action: "send" | "verify") {
@@ -663,8 +636,6 @@ function resetAndCancel(ownerId: string) {
   phone.value = "";
   code.value = "";
   errorMessage.value = "";
-  consentChecked.value = false;
-  acceptedConsentVersion.value = "";
   busy.value = false;
   smsAction.value = "";
 }
@@ -689,10 +660,6 @@ watch(
   () => props.capabilities,
   (caps) => {
     if (caps) {
-      if (localCaps.value?.consentVersion && localCaps.value.consentVersion !== caps.consentVersion) {
-        consentChecked.value = false;
-        acceptedConsentVersion.value = "";
-      }
       localCaps.value = caps;
     }
   },
@@ -707,8 +674,6 @@ watch(
       session.value = undefined;
       phone.value = "";
       code.value = "";
-      consentChecked.value = false;
-      acceptedConsentVersion.value = "";
       pickInitialSelection(localCaps.value);
       void loadLatestCapabilities();
     } else {
@@ -718,8 +683,9 @@ watch(
 );
 
 watch(
-  () => [user.isLogin, user.userInfo.id] as const,
-  (_next, prev) => {
+  [() => user.isLogin, () => user.userInfo.id] as const,
+  (next, prev) => {
+    if (prev && next[0] === prev[0] && next[1] === prev[1]) return;
     const prevOwner = prev?.[1] || "";
     resetAndCancel(prevOwner);
     if (props.show) {
@@ -807,39 +773,6 @@ onBeforeUnmount(() => {
   background: var(--surface-input);
   color: var(--text-secondary);
   font-size: 13px;
-}
-
-.consent-box {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-input);
-}
-
-.consent-heading {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #d97706;
-  font-size: 13.5px;
-}
-
-.consent-scroll {
-  max-height: 180px;
-  overflow-y: auto;
-  padding-right: 4px;
-
-  p {
-    margin: 0;
-    white-space: pre-wrap;
-    word-break: break-word;
-    font-size: 12.5px;
-    line-height: 1.7;
-    color: var(--text-secondary);
-  }
 }
 
 .session-panel {
