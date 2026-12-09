@@ -148,3 +148,10 @@ export type RewardBatchRow = PoolRecord & { alreadySettled: boolean };
 export type RewardBatch = { list: RewardBatchRow[]; hasMore: boolean; token: string; date: string | null; totalAmount: number; rewardsEnabled: boolean };
 export const previewPoolRewards = (mode: RewardBatchMode) => request<RewardBatch>("/reward-logs/preview", {method:"POST",body:JSON.stringify({mode})});
 export const grantHistoricalPoolRewards = (token: string) => request<RewardBatch>("/reward-logs/backfill", {method:"POST",body:JSON.stringify({mode:"history",token})});
+export type FireflyActivitySettings = {
+  revision:number; leaderboardEnabled:boolean; leaderboardLimit:number; maskNickname:boolean;
+  maskAvatar:boolean; maskRewardCount:boolean; includeHistorical:boolean; showRankGap:boolean;
+  rulesText:string; consentText:string; variables?:Record<string,string>;
+};
+export const getFireflyActivitySettings = () => request<FireflyActivitySettings>("/activity-settings");
+export const saveFireflyActivitySettings = (body:FireflyActivitySettings) => request<FireflyActivitySettings>("/activity-settings",{method:"PUT",body:JSON.stringify(body)});

@@ -238,7 +238,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "musicCredentialPool",
     path: "/music-credential-pool",
-    title: "号池配置",
+    title: "萤火计划",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,
