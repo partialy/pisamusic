@@ -1,3 +1,6 @@
+import { getAppDatabase } from "../database";
+import { normalizeLyricPath } from "../localLibrary/localLyricMatchService";
+import { matchLyricsDirect } from "./native/operations";
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
 import { searchDirect } from "./native/operations";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
@@ -90,7 +93,7 @@ export async function searchMusic(params: MusicSearchParams) {
   if (params.source === "kg" || params.source === "wy") {
     try { return await searchDirect(params.source, params.keywords, page, pageSize); }
     catch (e) {
-      if ([401,403,429].includes(Number((e as {status?:number})?.status))) throw e;
+      if (params.preview || [401,403,429].includes(Number((e as {status?:number})?.status))) throw e;
       /* Only ordinary interactive search may use the existing remote fallback. */
     }
   }
@@ -118,7 +121,7 @@ export async function searchMusic(params: MusicSearchParams) {
       );
     case "kw": {
       if (params.searchRoute === "music-service") {
-        const items = await searchMusicService("kw", params.keywords, page, pageSize);
+        const items = await searchMusicService("kw", params.keywords, page, pageSize, params.preview);
         return {
           route: "music-service" as const,
           items,
@@ -152,7 +155,7 @@ export async function searchMusic(params: MusicSearchParams) {
         return searchQianqianWithEmptyProbe(params.keywords, page, pageSize);
       }
       const finite = params.source === "jamendo" || params.source === "joox";
-      const items = finite && page > 1 ? [] : await searchMusicService(params.source, params.keywords, page, pageSize);
+      const items = finite && page > 1 ? [] : await searchMusicService(params.source, params.keywords, page, pageSize, params.preview);
       return {
         route: "music-service" as const,
         items,
@@ -611,6 +614,7 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (!canMusicSource(params.source, "lyrics", bootstrap, localMode)) {
     return emptyLyrics();
   }
+  if (params.preview && (params.source === "kg" || params.source === "wy")) return matchLyricsDirect(params.source, (params.source === "kg" ? params.hash || params.id : params.id || params.hash) || "");
   const endpoints = await getRuntimeEndpointsCached();
   const source = params.source;
   const id = params.hash || params.id || "";
@@ -655,6 +659,8 @@ async function fetchLocalLyrics(id: string): Promise<MusicLyricResult> {
         ? resolved.urlParam
         : "";
     if (!resolved.playable || !filePath) return emptyLyrics();
+    const manual = getAppDatabase().localLyricMatches.find("local:" + resolved.id, normalizeLyricPath(filePath));
+    if (manual) return manual;
     const parsed = path.parse(filePath);
     for (const ext of LOCAL_SIDE_LYRIC_FORMATS) {
       const candidatePath = path.join(parsed.dir, `${parsed.name}.${ext}`);

@@ -560,6 +560,7 @@ type MusicSearchParams = {
   page?: number;
   pageSize?: number;
   searchRoute?: "legacy" | "music-service";
+  preview?: boolean;
 };
 
 type MusicSuggestParams = {
@@ -638,6 +639,7 @@ type MusicLyricParams = {
   id?: string;
   hash?: string;
   musicServiceExtra?: Record<string, string>;
+  preview?: boolean;
 };
 
 type MusicLyricResult = {
@@ -1135,6 +1137,9 @@ type ElectronIpcApi = {
     cloudSource: string;
     songs: TrackSnapshot[];
   }) => Promise<UserCloudSongItem[]>;
+  listLocalLyricMatchKeys: () => Promise<import("./localLyricMatch").LocalLyricMatchKeys>;
+  saveLocalLyricMatch: (input: import("./localLyricMatch").SaveLocalLyricMatchPayload) => Promise<{saved:boolean;songKey:string;filePathNorm:string}>;
+  removeLocalLyricMatch: (input: import("./localLyricMatch").LocalLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;

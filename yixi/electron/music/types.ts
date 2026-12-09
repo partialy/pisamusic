@@ -9,6 +9,7 @@ export type MusicSearchParams = {
   page?: number;
   pageSize?: number;
   searchRoute?: "legacy" | "music-service";
+  preview?: boolean;
 };
 
 export type MusicSuggestParams = {
@@ -83,6 +84,7 @@ export type MusicLyricParams = {
   id?: string;
   hash?: string;
   musicServiceExtra?: Record<string, string>;
+  preview?: boolean;
 };
 
 export type MusicLyricResult = {

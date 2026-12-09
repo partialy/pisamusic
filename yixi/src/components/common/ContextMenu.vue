@@ -29,7 +29,7 @@ import {
   PlaylistAdd,
   SingerIcon,
 } from "@/icons";
-import { Download, Info, Share2, SquarePen, Trash2 } from "lucide-vue-next";
+import { Download, Info, Share2, SquarePen, Trash2, Search, Unlink } from "lucide-vue-next";
 import { useCollectStore, useRuntimeConfigStore, useUserStore } from "@/store";
 import { getQualityOptionsForSong } from "@/utils/musicQuality";
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
@@ -52,6 +52,8 @@ const router = useRouter();
 const shareDialogRef = ref<InstanceType<typeof ShareDialog> | null>(null);
 const props = withDefaults(defineProps<{
   removable?: boolean;
+  lyricMatchEnabled?: boolean;
+  isLyricMatched?: (song: Song) => boolean;
   showDownload?: boolean;
   playlistEditable?: boolean;
 }>(), {
@@ -61,6 +63,8 @@ const props = withDefaults(defineProps<{
 });
 const emit = defineEmits<{
   removeSong: [song: Song];
+  matchLyric: [song: Song];
+  unmatchLyric: [song: Song];
   downloadSong: [song: Song];
   detailSong: [song: Song];
   addToPlaylist: [song: Song];
@@ -237,6 +241,10 @@ const createSongOptions = (song: Song) => {
     key: "detail",
   });
 
+  if (props.lyricMatchEnabled && song.source === "local") {
+    songOptions.push({label:"匹配歌词",key:"match-lyric",icon:renderIcon(Search,{}, {size:22}),props:{onClick:()=>emit("matchLyric",song)}});
+    if (props.isLyricMatched?.(song)) songOptions.push({label:"解除匹配",key:"unmatch-lyric",icon:renderIcon(Unlink,{}, {size:22}),props:{onClick:()=>emit("unmatchLyric",song)}});
+  }
   if (props.removable) {
     songOptions.push(
       { type: "divider", key: "remove-divider" },

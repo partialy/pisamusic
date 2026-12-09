@@ -89,6 +89,10 @@
       <ContextMenu
         ref="contextMenuRef"
         :removable="removable"
+        :lyric-match-enabled="lyricMatchEnabled"
+        :is-lyric-matched="isLyricMatched"
+        @match-lyric="emit('matchLyric', $event)"
+        @unmatch-lyric="emit('unmatchLyric', $event)"
         @remove-song="emit('removeSong', $event)"
         @download-song="handleDownloadSong"
         @detail-song="handleDetailSong"
@@ -141,6 +145,8 @@ const props = withDefaults(
     showFooter?: boolean;
     hasMore?: boolean;
     removable?: boolean;
+    lyricMatchEnabled?: boolean;
+    isLyricMatched?: (song: Song) => boolean;
     playMode?: "replace" | "append";
     selectable?: boolean;
     selectedKeys?: Set<string>;
@@ -166,6 +172,8 @@ const emit = defineEmits<{
   scrollToBottom: [e: Event];
   scrollToTop: [e: Event];
   removeSong: [song: Song];
+  matchLyric: [song: Song];
+  unmatchLyric: [song: Song];
   toggleSelect: [song: Song, event?: MouseEvent];
   selectAll: [];
   batchRemove: [songs: Song[]];

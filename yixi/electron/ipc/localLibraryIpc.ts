@@ -1,4 +1,5 @@
 import { ipcMain } from "electron";
+import { listLocalLyricMatchKeys, saveLocalLyricMatch, removeLocalLyricMatch } from "../localLibrary/localLyricMatchService";
 import {batchMatchLocalMedia,localMediaMatchEnabled} from "../localLibrary/batchMediaMatch";
 import {
   getLocalLibraryScanStatus,
@@ -13,6 +14,9 @@ let registered = false;
 export function setupLocalLibraryIpc() {
   if (registered) return;
   registered = true;
+  ipcMain.handle("library:local:lyric-match:list-keys", () => listLocalLyricMatchKeys());
+  ipcMain.handle("library:local:lyric-match:save", (_event, input) => saveLocalLyricMatch(input));
+  ipcMain.handle("library:local:lyric-match:remove", (_event, input) => removeLocalLyricMatch(input));
   ipcMain.handle('library:local:match-enabled',()=>localMediaMatchEnabled());
   ipcMain.handle('library:local:batch-match',(_event,ids)=>batchMatchLocalMedia(ids));
 
