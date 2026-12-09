@@ -291,6 +291,8 @@ Agent 开发同类型页面时，可直接打开对应原型对照代码细节�
 | 播放页 & 调参页 | `播放页/planet-progress-canvas.html`、`planet-progress-settings.html` | Canvas 星球粒子进度条、向右淡 U 型冲击波、相位累加器帧率控制 |
 | 定时关闭 BottomSheet | `播放页/sleep-timer-sheet.html` | 4 档触感胶囊 + 原位切换 4 档快捷配置、双步进器、三态实时倒计时卡 |
 | 我的资料 & 三列日期滚轮 Sheet | `我的资料/account-profile-redesign.html` | 3 列 64dp 语义渐变统计卡（无水印）、`3.5×14dp` 多彩分组竖线、以及复用 `PmBottomSheet` 24dp 顶圆角容器的 `PmDatePickerBottomSheet`（年/月/日三列 `NumberPicker` 联动，默认定位 `2000-01-01`，越界平滑夹紧、支持清除） |
+| 歌手主页 & App 配套入口 | `歌手主页/artist-profile-redesign.html` | 范式一中途吸顶标杆：仅限 KG / WY / QQ 三大平台、极简去噪、3 栏 `歌曲 / 专辑 / 百科` 按真实能力显隐、顶栏 `PmAnchoredSelect` 切源、本地收藏歌手、多歌手与同名消歧 `PmBottomSheet` 及 `SongMoreMenu` 配套串联 |
+| 萤火计划（领奖台与弹出认证） | `萤火计划/firefly-plan-redesign.html` | 范式二标杆：淡蓝白基调配 Amber 暖金萤火微光、3 栏 `贡献榜 / 我的投稿 / 奖励明细`、单层成长值进度卡 + TOP3 领奖台 + 4–10 脱敏名单（`isSelf` 金色「我」标签）、底部常驻暖金 CTA 弹出 `PmBottomSheet` 扫码/短信认证 |
 
 ---
 
