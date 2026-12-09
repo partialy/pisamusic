@@ -404,10 +404,16 @@ export async function applyVipGrantInTx(
   return { vipEnabled: true, vipExpiresAt: nextExpiresAt, vipLevel: nextLevel };
 }
 
+/** 仅返回账号当前公开图片地址，拒绝任意存储 URL，供资料与排行榜复用。 */
+export function publicAccountAvatarUrl(user: Pick<UserRecord, "id" | "avatarKey" | "avatar" | "updatedAt">): string {
+  const avatarKey = normalizeAccountAvatarKey(user.id, user.avatarKey);
+  return avatarKey !== "default" && /^\/uploads\/account-avatars\/managed\/[a-f0-9-]{36}$/.test(user.avatar)
+    ? user.avatar : accountAvatarUrl(user.id, avatarKey, user.updatedAt);
+}
+
 export function toPublicUser(user: Omit<UserRecord, keyof AccountProfile | keyof AccountRestriction | "usernameChangeDay" | "usernameChangeCount">): PublicUser {
   const avatarKey = normalizeAccountAvatarKey(user.id, user.avatarKey);
-  const avatarUrl = avatarKey !== "default" && /^\/uploads\/account-avatars\/managed\/[a-f0-9-]{36}$/.test(user.avatar)
-    ? user.avatar : accountAvatarUrl(user.id, avatarKey, user.updatedAt);
+  const avatarUrl = publicAccountAvatarUrl(user);
   const nickname = user.nickname?.trim() || user.username;
   return {
     id: user.id,
