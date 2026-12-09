@@ -47,6 +47,7 @@
           <SidebarDynamicIcon
             :icon-type="item.iconType"
             :icon-value="item.iconValue"
+            :icon-color="item.iconColor"
             :size="26"
             :fallback-text="item.name"
             class="cell-icon"
