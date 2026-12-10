@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PcmRing } from "./pcmRing";
 import { Spectrum, bandEnergy, levels, Envelope } from "./signal";
 import { AnalysisEngine, type AnalysisFrame } from "./engine";
-import { BeatTracker } from "./rhythm";
+import { RhythmAnalyzer } from "./rhythm";
 describe("音频分析纯算法", () => {
   it("环形缓冲区跨界、覆盖与窗口消费", () => {
     const r = new PcmRing(4);
@@ -50,11 +50,34 @@ describe("音频分析纯算法", () => {
     expect(e.timeline().length).toBeLessThanOrEqual(2048);
   });
   it("静音和过期节拍不产生虚假 BPM", () => {
-    const b = new BeatTracker();
-    for (let i = 0; i < 10; i++) b.update(i * .5, true);
-    expect(b.update(20, false).bpm).toBeNull();
+    const b = new RhythmAnalyzer(48000, 2048, 512);
+    expect(b.update(new Float32Array(1025), 20, 0).bpm).toBeNull();
     const e = new AnalysisEngine(48000); e.push(new Float32Array(4096), f => {
       expect(f.onset).toBe(false); expect(f.bpm).toBeNull(); expect(f.rms).toBe(0);
     });
+  });
+
+  it("Meyda Hann calibration preserves unit amplitude and Nyquist", () => {
+    const n = 2048, fft = new Spectrum(n);
+    const sinus = Float32Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * 64 * i / n));
+    expect(fft.analyze(sinus)[64]).toBeCloseTo(1, 3);
+    expect(fft.analyze(new Float32Array(n).fill(1))[0]).toBeCloseTo(1, 3);
+    expect(fft.analyze(Float32Array.from({length:n}, (_, i) => i % 2 ? -1 : 1))[n / 2]).toBeCloseTo(1, 3);
+  });
+  it("expires a locked BPM during silence without fabricating new beats", () => {
+    const rate = 24000, e = new AnalysisEngine(rate);
+    let last: AnalysisFrame | undefined, beats = 0;
+    for (let offset = 0; offset < rate * 7; offset += 512) {
+      const data = Float32Array.from({length:512}, (_, i) => {
+        const t = (offset + i) / rate, p = t % .5;
+        return p < .025 ? Math.sin(2 * Math.PI * 700 * t) * (1 - p / .025) : 0;
+      });
+      e.push(data, f => { last = f; if (f.beat) beats++; });
+    }
+    expect(last?.bpm).toBeCloseTo(120, -1);
+    expect(beats).toBeGreaterThan(2);
+    for (let i = 0; i < 150; i++) e.push(new Float32Array(512), f => { last = f; });
+    expect(last?.bpm).toBeNull(); expect(last?.confidence).toBe(0); expect(last?.phase).toBeNull();
+    expect(last?.beat).toBe(false);
   });
 });

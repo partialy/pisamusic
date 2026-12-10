@@ -1,39 +1,25 @@
+import Meyda from "meyda";
 export const BAND_EDGES = [20, 60, 250, 500, 2000, 4000, Infinity] as const;
 export class Spectrum {
-  private re: Float64Array;
-  private im: Float64Array;
-  private window: Float64Array;
-  private gain: number;
   readonly size: number;
+  private gain: number;
   constructor(size: number) {
-    this.size = size;
     if (size < 2 || (size & (size - 1))) throw new RangeError("FFT size");
-    this.re = new Float64Array(size); this.im = new Float64Array(size);
-    this.window = Float64Array.from({ length: size }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / size));
-    this.gain = this.window.reduce((a, b) => a + b, 0);
+    this.size = size;
+    // Meyda uses a symmetric Hann window (N-1 denominator).
+    this.gain = (size - 1) / 2;
   }
   analyze(samples: Float32Array) {
-    const n = this.size, re = this.re, im = this.im;
-    if (samples.length !== n) throw new RangeError("window size");
-    for (let i = 0, j = 0; i < n; i++) {
-      re[j] = samples[i] * this.window[i]; im[j] = 0;
-      let bit = n >> 1;
-      while (bit && (j & bit)) { j ^= bit; bit >>= 1; }
-      j ^= bit;
-    }
-    for (let len = 2; len <= n; len *= 2) {
-      for (let j = 0; j < len / 2; j++) {
-        const angle = -2 * Math.PI * j / len, c = Math.cos(angle), s = Math.sin(angle);
-        for (let i = j; i < n; i += len) {
-          const k = i + len / 2, r = re[k] * c - im[k] * s, m = re[k] * s + im[k] * c;
-          re[k] = re[i] - r; im[k] = im[i] - m; re[i] += r; im[i] += m;
-        }
-      }
-    }
-    return Float32Array.from({ length: n / 2 + 1 }, (_, i) =>
-      Math.hypot(re[i], im[i]) / this.gain * (i === 0 || i === n / 2 ? 1 : 2));
+    if (samples.length !== this.size) throw new RangeError("window size");
+    Meyda.bufferSize = this.size;
+    Meyda.windowingFunction = "hanning";
+    const result = Meyda.extract("complexSpectrum", samples) as { real: number[]; imag: number[] };
+    if (!result) throw new Error("Meyda spectrum unavailable");
+    return Float32Array.from({ length: this.size / 2 + 1 }, (_, i) =>
+      Math.hypot(result.real[i], result.imag[i]) / this.gain * (i === 0 || i === this.size / 2 ? 1 : 2));
   }
 }
+
 export function bandEnergy(spectrum: Float32Array, rate: number, fft: number) {
   const result = new Float32Array(BAND_EDGES.length - 1);
   for (let i = 1; i < spectrum.length; i++) {
