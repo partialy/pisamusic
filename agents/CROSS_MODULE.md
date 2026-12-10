@@ -80,6 +80,8 @@
 
 ## 歌曲下载统计与配额
 
+- 下载 V3：启动配置 `downloadProtocolVersion: 3` 协商 `/api/song-downloads/v3/prepare` 和 `/api/song-downloads/v3/link`，已预检任务保持原协议。Server 独立决策换源，返回实际资源身份与原曲身份；客户端仅实际媒体传输使用目标源，不替换原曲歌词/封面/歌曲身份。完整约束见 [下载 V3 契约](../server/apidoc/songDownloads/overview.md)。
+
 - 登录账号和设备分别执行单日硬上限，由 Admin `dailyHardLimit` 配置（默认 100），按北京时间成功下载取链流水累计，包含常规与永久次数。预检拒绝返回 `reason=DAILY_DOWNLOAD_LIMIT_EXCEEDED`，实际取链超限 HTTP 409 且 `data.reason` 同值；配额快照新增可选 `dailyHardLimit` 与 `deviceQuota.dailyHardLimit` 维度。PM/Yixi 复用原配额弹窗并暂停尚未取链任务，不中断已有传输；旧客户端仍受 Server 强制限制。详见[配额契约](../server/apidoc/songDownloads/overview.md)。
 
 - 服务端 `POST /api/song-downloads/v2/prepare` 与 `GET /api/song-downloads/quota` 均要求有效 `x-pm-device-token`（`401` 不降级）；已登录账号（`Authorization`）以 `user` 为主体跨端共享配额，未登录游客以 `device`（`<kind>:<deviceId>`）为主体独立配额。
