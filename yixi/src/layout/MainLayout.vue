@@ -95,6 +95,8 @@ const contentScrollMap = new Map<string, number>();
 const NON_CACHED_VIEWS = [
   "CloudSubmitPlaceholderView",
   "Discover",
+  "CheckinView",
+  "ListeningFootprintView",
   "WebPage",
   "ProfileView",
   "EditProfileView",

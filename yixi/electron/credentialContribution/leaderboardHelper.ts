@@ -22,6 +22,7 @@ export type RawLeaderboardPayload = {
   enabled?: unknown;
   revision?: unknown;
   rankGap?: unknown;
+  selfSummary?: unknown;
 };
 
 export type LeaderboardHttpResult = {
@@ -112,6 +113,23 @@ export function normalizeLeaderboardItem(
   };
 }
 
+
+function normalizeSelf(value: unknown): ContributionLeaderboard["selfSummary"] {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const number = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+  const earned = number(raw.totalDownloadsEarned);
+  if (earned === null) return null;
+  return {
+    isContributor: raw.isContributor === true,
+    rank: number(raw.rank),
+    level: number(raw.level),
+    levelName: typeof raw.levelName === "string" ? raw.levelName : null,
+    totalDownloadsEarned: earned,
+    gapToTop3: number(raw.gapToTop3),
+  };
+}
+
 export function normalizeLeaderboardPayload(
   raw: RawLeaderboardPayload,
   apiBaseUrl: string,
@@ -144,6 +162,7 @@ export function normalizeLeaderboardPayload(
     enabled,
     revision,
     rankGap,
+    selfSummary: normalizeSelf(raw.selfSummary),
   };
 }
 
@@ -153,26 +172,30 @@ export function normalizeLeaderboardPayload(
  */
 export async function fetchContributionLeaderboard(
   deps: LeaderboardFetchDeps,
+  allowGuest = false,
 ): Promise<ContributionLeaderboard | null> {
   const session = deps.getSession();
-  if (!session.loggedIn || !session.token) {
+  const guest = !session.loggedIn || !session.token;
+  if (guest && !allowGuest) {
     throw new Error("请先登录 Pisa Music");
   }
   const attempt = deps.getAuthAttempt();
   const assertSameAccount = () => {
     const current = deps.getSession();
-    if (attempt !== deps.getAuthAttempt() || current.user.id !== session.user.id) {
+    if (attempt !== deps.getAuthAttempt() || current.loggedIn !== session.loggedIn || current.user.id !== session.user.id) {
       throw new Error("当前账号已变更，请重新操作");
     }
   };
 
-  let response = await deps.requestWithStatus(LEADERBOARD_V2_PATH, session.token);
+  let response = await deps.requestWithStatus(LEADERBOARD_V2_PATH, guest ? "" : session.token);
   assertSameAccount();
 
+  if (guest && [401, 403, 404].includes(response.httpStatus)) return null;
   if (response.httpStatus === 404) {
     response = await deps.requestWithStatus(LEADERBOARD_V1_PATH, session.token);
     assertSameAccount();
-    if (response.httpStatus === 404) {
+    if (guest && [401, 403, 404].includes(response.httpStatus)) return null;
+  if (response.httpStatus === 404) {
       return null;
     }
   }
@@ -181,5 +204,6 @@ export async function fetchContributionLeaderboard(
     throw new Error(response.body?.msg || "查询贡献榜失败，请稍后重试");
   }
 
-  return normalizeLeaderboardPayload(response.body.data, deps.getApiBaseUrl());
+  const result = normalizeLeaderboardPayload(response.body.data, deps.getApiBaseUrl());
+  return guest ? { ...result, selfSummary: null, rankGap: null, list: result.list.map(row => ({...row, isSelf: false})) } : result;
 }

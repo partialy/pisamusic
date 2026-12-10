@@ -32,7 +32,7 @@ async function request<T>(path: string, method: "GET" | "POST" | "DELETE" = "GET
 
 export const contributionClient = {
   capabilities: () => request<ContributionCapabilities>("/login/capabilities"),
-  leaderboard(): Promise<ContributionLeaderboard | null> {
+  leaderboard(allowGuest = false): Promise<ContributionLeaderboard | null> {
     return fetchContributionLeaderboard({
       getSession: () => getAccountSession(),
       getAuthAttempt: () => currentAuthAttempt(),
@@ -40,10 +40,10 @@ export const contributionClient = {
       requestWithStatus: (path, token) =>
         requestSystemWithStatus<RawLeaderboardPayload>(path, {
           method: "GET",
-          token,
+          token: token || null,
           recordFailure: false,
         }),
-    });
+    }, allowGuest);
   },
   start(input: ContributionStart) {
     if (!input || !["kg", "wy", "qq"].includes(input.source) || !["qr", "sms"].includes(input.method)

@@ -31,7 +31,7 @@
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { NAvatar, NButton } from "naive-ui";
-import { useUserStore, useDiscoverStore } from "@/store";
+import { useUserStore } from "@/store";
 import { getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { normalizeRedemptionCode, validRedemptionCode } from "@/types/redemption";
@@ -40,7 +40,6 @@ import avatar from "@/assets/defaultAdminAvatar.jpg";
 import RedemptionHistoryModal from "./RedemptionHistoryModal.vue";
 
 const user = useUserStore();
-const discover = useDiscoverStore();
 const { openAccountLogin } = useAccountLoginDialog();
 const code = ref("");
 const busy = ref(false);
@@ -109,7 +108,7 @@ async function submit() {
       user.applySession(await window.electronAPI.refreshAccountSession({ forceNetwork: true }));
     } catch { accountRefreshed = false; }
     if (user.userInfo.id === owner) {
-      await Promise.all([discover.loadQuotaPart(), loadQuota()]);
+      await loadQuota();
       if (alive && user.userInfo.id === owner && message.value?.ok && (!accountRefreshed || quota.value === null)) {
         message.value = { ok: true, text: message.value.text + "（部分权益信息暂未刷新，请稍后重试查看）" };
       }

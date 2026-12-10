@@ -346,6 +346,7 @@ const systemIpc = {
   redeemCode: (code: string) => ipcRenderer.invoke("redemption:redeem", code),
   getRedeemRule: () => ipcRenderer.invoke("redemption:rule"),
   getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("redemption:history", payload),
+  getExtraQuotaHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("checkin:extra-logs", cloneIpcPayload(payload ?? {})),
   getCheckinStatus: () => ipcRenderer.invoke("checkin:get-status"),
   submitCheckin: () => ipcRenderer.invoke("checkin:submit"),
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) =>
@@ -559,6 +560,7 @@ const cookieApiIpc = {
   qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
+  discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
   contributionStart: (input: import("../src/types/credentialContribution").ContributionStart) => ipcRenderer.invoke("contribution:start", cloneIpcPayload(input)),
   contributionStatus: (id: string) => ipcRenderer.invoke("contribution:status", id),
@@ -739,7 +741,8 @@ const listeningIpc = {
     ipcRenderer.send("listening:observe", cloneIpcPayload(observation)),
   getListeningSummary: (options?: { forceRefresh?: boolean }) =>
     ipcRenderer.invoke("listening:summary", cloneIpcPayload(options)),
-  getListeningTracks: (payload?: { offset?: number; limit?: number }) =>
+  getListeningInsights: (days?: 7 | 30) => ipcRenderer.invoke("listening:insights", days),
+  getListeningTracks: (payload?: import("../src/types/listening").ListeningTrackQuery) =>
     ipcRenderer.invoke("listening:tracks", cloneIpcPayload(payload ?? {})),
   onListeningSummaryUpdated: (
     callback: (payload: { accountId: string; summary: import("../src/types/listening").ListeningSummary }) => void,

@@ -179,10 +179,10 @@
 ## 2026-12-08 号池奖励发放历史（代码已接入，待实机验收）
 - [x] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。
 
-## 2026-12-08 永久下载次数流水（PM 已接入，Yixi 待接入）
+## 2026-12-08 永久下载次数流水（PM / Yixi 已接入，待实机验收）
 
 - [x] PM：发现 → 签到 → 永久额外配额 Sheet 接入 GET /api/song-downloads/extra-logs（用户登录与设备身份必需，offset/limit，仅本人永久次数获得/支出明细），复用设备凭证与账号刷新机制；20 条分页、当前余额、中文来源、带符号变动及变动后余额，切换账号关闭并拒绝旧响应；待真机验收。
-- [ ] Yixi：个人永久次数流水入口待接入；现有配额接口不变。详见 server/apidoc/songDownloads/extraLedger.md。
+- [x] Yixi：发现固定签到页 `/discover/checkin` → 永久额外配额 Modal，用户与设备凭证、20 条分页、当前余额、中文来源、带符号变动、变动后余额；切账号关闭并拒绝旧响应，签到后刷新。现有配额接口不变，待实机验收。详见 server/apidoc/songDownloads/extraLedger.md。
 
 ### 萤火成长值 V37
 
@@ -193,3 +193,9 @@
 
 - [x] PM：萤火榜单 V2 `/api/music-credentials/v2/leaderboard`；保留 V1 404 回退，数量和脱敏由 Server 控制。
 - [x] PM / Yixi：`login/capabilities.rulesText` 独立展示活动规则，确认授权时校验最新版本。
+
+## 2026-12-10 Yixi 发现页对齐（代码已接入，待实机验收）
+
+- [x] 固定签到入口兼容新版布局、旧 `checkin_quota` 及默认布局；当月记录与七天奖励规则复用 `/api/checkin/status`，历史与永久流水分离。
+- [x] 萤火 `firefly_top3`：`/api/music-credentials/v2/leaderboard` 公开游客榜单，登录时读取 `selfSummary` 与 `gapToTop3`，不根据脱敏值反推；旧版游客不调用 V1，原中心登录及旧版回退保持。
+- [x] 听歌足迹：`GET /api/listening/insights?days=7|30`，`GET /api/listening/tracks?source=&sort=&offset=&limit=`，Yixi 详情及发现摘要同源；404 降级基础摘要，切换账号和筛选时废弃迟到响应。
