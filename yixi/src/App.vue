@@ -37,8 +37,12 @@
                 <router-view v-slot="{ Component }">
                   <component :is="Component" />
                 </router-view>
-                <PlayerBar class="player-bar"></PlayerBar>
               </div>
+              <PlayerBar
+                v-show="!mainStageHidden"
+                class="player-bar"
+                :class="{ 'is-bar-inert': stageReceded }"
+              ></PlayerBar>
               <StartupBrandSplash />
               <Transition
                 name="player-slide"
@@ -662,7 +666,11 @@ onBeforeUnmount(() => {
   bottom: 0;
   left: 0;
   width: 100%;
-  z-index: 100;
+  z-index: 99;
+}
+
+.player-bar.is-bar-inert {
+  pointer-events: none;
 }
 
 @keyframes slide-up {
