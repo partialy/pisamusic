@@ -3,7 +3,7 @@
     <SettingSection title="快捷键开关" description="控制应用内与系统全局快捷键。">
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">开启快捷键</div>
+        <div data-setting-id="shortcut-enabled" class="setting-title">开启快捷键</div>
         <div class="setting-desc">关闭后，App 内与全局快捷键都不会触发。</div>
       </div>
       <n-switch
@@ -13,7 +13,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">全局可用</div>
+        <div data-setting-id="shortcut-global" class="setting-title">全局可用</div>
         <div class="setting-desc">开启后，PisaMusic 在后台时也可以响应快捷键。</div>
       </div>
       <n-switch

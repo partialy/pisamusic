@@ -1,11 +1,11 @@
 <template>
   <SettingSection title="播放界面背景" description="选择背景模式，展开后调整该模式的独立参数。">
     <template #actions><n-button secondary size="small" @click="lyric.resetBackgroundToDefault">恢复默认背景</n-button></template>
-    <LyricSettingRow title="播放队列自动收起" description="开启后，播放页控制面板收起 1 秒后自动收起播放队列侧栏。">
+    <LyricSettingRow title="播放队列自动收起" data-setting-id="queue-collapse" description="开启后，播放页控制面板收起 1 秒后自动收起播放队列侧栏。">
       <n-switch :value="lyric.setting.autoCollapsePlayQueue" aria-label="播放队列自动收起"
         @update:value="value => lyric.updateSetting({ autoCollapsePlayQueue: value })" />
     </LyricSettingRow>
-    <LyricSettingRow title="背景模式">
+    <LyricSettingRow title="背景模式" data-setting-id="player-background">
       <n-select :value="background.mode" :options="modeOptions" @update:value="changeMode" />
     </LyricSettingRow>
     <n-collapse :key="background.mode" class="background-parameters">

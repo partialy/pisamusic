@@ -17,7 +17,7 @@ const pageRoutes: Record<string, RouteLocationRaw> = {
   discover: "/discover", settings: "/setting",
   announcements: {path:"/setting",query:{tab:"announcements"}},
   downloads: "/local-download", favorites: "/favorite",
-  about: "/about", download_settings: {path:"/setting",query:{tab:"local"}},
+  about: "/about", download_settings: {path:"/setting",query:{tab:"download"}},
   search: "/search", library: "/mine", local_music: "/local-download",
   credential_contribution: "/credential-contribution",
 };
