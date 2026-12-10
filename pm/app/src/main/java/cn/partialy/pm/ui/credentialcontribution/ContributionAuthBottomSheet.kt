@@ -184,7 +184,11 @@ internal class ContributionAuthBottomSheet(
             state=="SMS_SENT" -> "请输入短信验证码"
             state=="VALIDATING" || state=="AUTHORIZED" -> "正在校验会员资格"
             state=="COMPLETED" -> when(session?.result?.decision) {
-                "approved" -> if(session?.result?.enabled == true) "参与成功" else "审核通过，账号暂未启用"
+                "approved" -> when {
+                    session?.result?.refreshScheduled == true -> "参与成功，已安排自动刷新"
+                    session?.result?.enabled == true -> "参与成功"
+                    else -> "审核通过，账号暂未启用"
+                }
                 "pending" -> "等待审核"
                 "no_vip" -> "该账号未开通会员"
                 "expired" -> "授权或会员已过期"

@@ -74,11 +74,16 @@ internal class FireflyMyContributionsPage(
 
     private fun account(a: MusicContributionAccount): View = with(ui) {
         val withdrawn = a.withdrawnAt != null
-        val status = when { withdrawn -> "已撤回"; a.enabled == 1 -> "生效中 · 今日 ${number(a.todayCount)} 次"; else -> "已停用" }
+        val status = when {
+            withdrawn -> "已撤回"
+            a.enabled == 1 -> "生效中 · 今日 ${number(a.todayCount)} 次"
+            a.checkStatus == "expired" -> "凭证已失效"
+            else -> "已停用"
+        }
         val subtitle = when {
-            withdrawn -> ""
-            a.nextCheckAt != null -> "下次复检：${date(a.nextCheckAt)}"
-            a.enabled != 1 -> ""
+            withdrawn || a.enabled != 1 -> ""
+            a.refreshNextRunAt != null -> "下次刷新 ${date(a.refreshNextRunAt)}"
+            a.nextCheckAt != null -> "下次复检 ${date(a.nextCheckAt)}"
             else -> ""
         }
         flatRow(a.source, status, subtitle, a.enabled == 1 && !withdrawn) {
