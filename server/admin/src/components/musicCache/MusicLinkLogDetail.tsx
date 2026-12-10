@@ -1,3 +1,4 @@
+import {useOpenDetail} from "../detail/detailContext";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -12,7 +13,6 @@ import {
   message,
 } from "antd";
 import { DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
-import { useNavigate } from "react-router-dom";
 import {
   fetchLinkLogDetail,
   fetchLinkLogRawResponse,
@@ -137,7 +137,7 @@ export default function MusicLinkLogDetail({
   onClose: () => void;
   onFilterDevice: (id: string) => void;
 }) {
-  const navigate = useNavigate();
+  const openDetail=useOpenDetail();
   const [data, setData] = useState<Detail>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -353,9 +353,7 @@ export default function MusicLinkLogDetail({
                           size="small"
                           className="!p-0 !h-auto"
                           onClick={() =>
-                            navigate(
-                              `/user-assets?userId=${encodeURIComponent(data.user_id!)}`,
-                            )
+                            openDetail({type:"user",id:data.user_id!,tab:"assets"})
                           }
                         >
                           {data.user_name || "账号"}

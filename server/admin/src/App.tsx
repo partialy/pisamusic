@@ -27,7 +27,6 @@ const AuthConfigPage = lazy(() => import("./pages/system/AuthConfigPage"));
 const WebsiteRateLimitPage = lazy(() => import("./pages/system/WebsiteRateLimitPage"));
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
-const UserAssetsPage = lazy(() => import("./pages/users/UserAssetsPage"));
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
 const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
@@ -139,7 +138,6 @@ export default function App() {
               <Route path="/tasks" element={<TaskCenterPage />} />
 
               <Route path="/users" element={<UserManagementPage />} />
-              <Route path="/user-assets" element={<UserAssetsPage />} />
               <Route path="/vip-operations" element={<Navigate to="/users" replace />} />
               <Route path="/verification-codes" element={<VerificationCodesRoute />} />
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />

@@ -1,36 +1,16 @@
-import DeviceInstancePanel from "../user/DeviceInstancePanel";
-import UserDeviceAuditPanel from "../user/UserDeviceAuditPanel";
 import {
-  Avatar,
-  Button,
   Descriptions,
-  Modal,
   Space,
   Tag,
   Typography,
 } from "antd";
-import { LaptopOutlined, MobileOutlined } from "@ant-design/icons";
-import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
-import { ModalTitle } from "../ui/ModalTitle";
 import type {
-  AdminDirectMessagePage,
   DesktopDeviceInfo,
   DeviceInfo,
 } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
-import UserDeviceRelationsPanel from "../user/UserDeviceRelationsPanel";
-import UserDirectMessagesPanel from "../user/UserDirectMessagesPanel";
 
 const { Text } = Typography;
-
-type Props = {
-  device: DeviceInfo | DesktopDeviceInfo | null;
-  messagesPage: AdminDirectMessagePage;
-  messagesLoading: boolean;
-  onMessagesPageChange: (offset: number) => void;
-  onDeleteMessage: (id: string) => void;
-  onClose: () => void;
-};
 
 function isDesktopDevice(
   device: DeviceInfo | DesktopDeviceInfo,
@@ -73,16 +53,7 @@ function LockStatusTag({
   );
 }
 
-export default function DeviceDetailModal({
-  device,
-  messagesPage,
-  messagesLoading,
-  onMessagesPageChange,
-  onDeleteMessage,
-  onClose,
-}: Props) {
-  if (!device) return null;
-
+export default function DeviceOverview({device}:{device:DeviceInfo|DesktopDeviceInfo}){
   const desktop = isDesktopDevice(device);
   const title = desktop
     ? `${device.deviceName} / ${device.hostname}`
@@ -93,34 +64,7 @@ export default function DeviceDetailModal({
 
   const extras = Object.entries(device.extraInfo || {});
 
-  return (
-    <Modal
-      open
-      centered
-      title={
-        <ModalTitle
-          icon={
-            <Avatar
-              size={34}
-              icon={desktop ? <LaptopOutlined /> : <MobileOutlined />}
-              style={{ backgroundColor: "var(--pisa-shell-accent, #1677ff)" }}
-            />
-          }
-          title={title}
-          idText={device.id}
-        />
-      }
-      width={MODAL_WIDTH.xl}
-      onCancel={onClose}
-      footer={[
-        <Button key="close" type="primary" onClick={onClose}>
-          关闭
-        </Button>,
-      ]}
-      destroyOnClose
-    >
-      <div className={MODAL_BODY_SCROLL_CLASS}>
-        <div
+return <Space direction="vertical" style={{width:"100%"}}><Typography.Title level={5}>{title}</Typography.Title>        <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg p-3"
           style={{
             border: "1px solid var(--pisa-page-line)",
@@ -223,24 +167,6 @@ export default function DeviceDetailModal({
           </Descriptions.Item>
         </Descriptions>
 
-        <section className="pisa-panel">
-          <div className="pisa-panel-head">
-            <h4 className="pisa-panel-title">关联账户</h4>
-          </div>
-          <div className="pisa-panel-body">
-            <UserDeviceRelationsPanel
-              path={`/api/admin/${desktop ? "desktop-device" : "device"}/${encodeURIComponent(device.id)}/users`}
-              mode="accounts"
-            />
-          </div>
-        </section>
-
-        <section className="pisa-panel">
-          <div className="pisa-panel-head"><h4 className="pisa-panel-title">设备审计日志</h4></div>
-          <div className="pisa-panel-body"><DeviceInstancePanel key={device.id} path={`/api/admin/${desktop?"desktop-device":"device"}/${encodeURIComponent(device.id)}/instances`}/></div>
-          <div className="pisa-panel-body"><UserDeviceAuditPanel key={device.id} path={`/api/admin/${desktop?"desktop-device":"device"}/${encodeURIComponent(device.id)}/audit-logs`}/></div>
-        </section>
-
         {extras.length > 0 ? (
           <section className="pisa-panel">
             <div className="pisa-panel-head">
@@ -268,20 +194,5 @@ export default function DeviceDetailModal({
           </section>
         ) : null}
 
-        <section className="pisa-panel">
-          <div className="pisa-panel-head">
-            <h4 className="pisa-panel-title">留言记录</h4>
-          </div>
-          <div className="pisa-panel-body">
-            <UserDirectMessagesPanel
-              page={messagesPage}
-              loading={messagesLoading}
-              onPageChange={onMessagesPageChange}
-              onDelete={onDeleteMessage}
-            />
-          </div>
-        </section>
-      </div>
-    </Modal>
-  );
+  </Space>;
 }
