@@ -6,6 +6,7 @@
         <p>查看最近运行日志，必要时导出 log 文件用于排查问题。</p>
       </div>
       <div class="header-actions">
+        <n-button secondary @click="router.push('/audio-analysis-lab')">音频分析实验室</n-button>
         <n-button secondary @click="openNotFoundTest">
           <template #icon>
             <n-icon :component="AlertCircle" />
