@@ -1,140 +1,280 @@
 <?xml version="1.0" encoding="utf-8"?>
 <cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/appShareSheetRoot"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
     android:orientation="vertical"
-    android:id="@+id/appShareSheetRoot"
     android:paddingHorizontal="20dp"
     android:paddingTop="0dp"
-    android:paddingBottom="28dp">
+    android:paddingBottom="22dp">
+
     <include layout="@layout/include_pm_bottom_sheet_handle" />
 
     <androidx.core.widget.NestedScrollView
-        android:tag="pm_sheet_body"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:overScrollMode="ifContentScrolls"
-        android:scrollbars="none">
+        android:scrollbars="none"
+        android:tag="pm_sheet_body">
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_app_share_invite_card"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="18dp"
+            android:paddingTop="18dp"
+            android:paddingBottom="16dp">
 
-            <include
-                layout="@layout/include_share_info_header"
+            <!-- App 头部信息 -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp" />
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
+                <com.google.android.material.imageview.ShapeableImageView
+                    android:id="@+id/shareInfoCoverView"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:scaleType="centerCrop"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner12"
+                    tools:src="@drawable/ic_pm_icon" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/shareInfoTitleView"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="@color/search_text_primary"
+                            android:textSize="16.5sp"
+                            android:textStyle="bold"
+                            tools:text="Pisa Music" />
+
+                        <TextView
+                            android:id="@+id/shareInfoDescriptionView"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="7dp"
+                            android:background="@drawable/bg_app_share_version_pill"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:paddingHorizontal="7dp"
+                            android:paddingVertical="2.5dp"
+                            android:textColor="@color/search_brand"
+                            android:textSize="10.5sp"
+                            android:textStyle="bold"
+                            tools:text="v2.8.8" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/appShareDescription"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
+                        android:textColor="@color/search_text_secondary"
+                        android:textSize="12sp"
+                        tools:text="发现更多好音乐" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 固定纯白圆角二维码容器（深色模式不反色保障扫码识别） -->
             <FrameLayout
-                android:layout_width="232dp"
-                android:layout_height="232dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="24dp">
+                android:layout_width="204dp"
+                android:layout_height="204dp"
+                android:layout_marginTop="18dp"
+                android:background="@drawable/bg_app_share_qr_frame"
+                android:elevation="2dp">
 
                 <ImageView
                     android:id="@+id/appShareQrImage"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="@android:color/white"
                     android:contentDescription="@string/share_qr_code"
-                    android:padding="12dp"
+                    android:padding="13dp"
                     android:scaleType="fitCenter" />
 
-                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
-                    android:id="@+id/appShareProgress"
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:layout_gravity="center" />
+                <LinearLayout
+                    android:id="@+id/appShareQrOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_app_share_qr_overlay"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="16dp"
+                    android:visibility="gone">
+
+                    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                        android:id="@+id/appShareProgress"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp" />
+
+                    <ImageView
+                        android:id="@+id/appShareErrorIcon"
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_msg_warning_24"
+                        android:visibility="gone"
+                        app:tint="@color/settings_tone_rose_fg" />
+
+                    <TextView
+                        android:id="@+id/appShareOverlayText"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center"
+                        android:textColor="#475569"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        tools:text="正在获取专属链接…" />
+                </LinearLayout>
             </FrameLayout>
 
             <TextView
-                android:id="@+id/appShareStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="13dp"
                 android:gravity="center"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="13sp"
-                android:accessibilityLiveRegion="polite" />
+                android:text="扫码下载或打开专属分享页"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/appShareRetry"
-                style="?attr/borderlessButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center_horizontal"
-                android:text="@string/app_share_retry"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/appShareDescription"
+            <!-- 离线 / 失败轻量提示条 -->
+            <LinearLayout
+                android:id="@+id/appShareStatusBanner"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:gravity="center"
-                android:textColor="?attr/colorOnSurfaceVariant"
-                android:textSize="14sp" />
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_app_share_status_offline"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/appShareStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/settings_tone_amber_fg"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    tools:text="刷新失败，正在使用当前身份的离线链接" />
+
+                <TextView
+                    android:id="@+id/appShareRetry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="3dp"
+                    android:text="@string/app_share_retry"
+                    android:textColor="@color/settings_tone_amber_fg"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+            </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 
+    <!-- 底部 PM 统一 44dp 双胶囊操作栏 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="26dp"
-        android:gravity="center"
+        android:layout_marginTop="18dp"
+        android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <LinearLayout
-            android:layout_width="100dp"
-            android:layout_height="wrap_content"
+            android:id="@+id/appShareMoreButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pm_sheet_secondary_button"
+            android:clickable="true"
+            android:contentDescription="@string/app_share_more"
+            android:focusable="true"
             android:gravity="center"
-            android:orientation="vertical">
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
 
-            <androidx.appcompat.widget.AppCompatImageButton
-                android:id="@+id/appShareCopyButton"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/bg_app_share_action"
-                android:contentDescription="@string/share_copy_link"
-                android:padding="16dp"
-                app:srcCompat="@drawable/ic_copy_24"
-                app:tint="?attr/colorPrimary" />
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_share_24"
+                app:tint="@color/pm_sheet_secondary_button_text" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/share_copy_link"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
+                android:layout_marginStart="6dp"
+                android:text="更多分享"
+                android:textColor="@color/pm_sheet_secondary_button_text"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="100dp"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:orientation="vertical">
+        <View
+            android:layout_width="10dp"
+            android:layout_height="1dp" />
 
-            <androidx.appcompat.widget.AppCompatImageButton
-                android:id="@+id/appShareMoreButton"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="@drawable/bg_app_share_action"
-                android:contentDescription="@string/app_share_more"
-                android:padding="16dp"
-                app:srcCompat="@drawable/ic_more_24"
-                app:tint="?attr/colorPrimary" />
+        <LinearLayout
+            android:id="@+id/appShareCopyButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1.35"
+            android:background="@drawable/bg_pm_sheet_primary_button"
+            android:clickable="true"
+            android:contentDescription="@string/share_copy_link"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <ImageView
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_copy_24"
+                app:tint="@android:color/white" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/app_share_more"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="13sp" />
+                android:layout_marginStart="6dp"
+                android:text="@string/share_copy_link"
+                android:textColor="@android:color/white"
+                android:textSize="14sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </cn.partialy.pm.ui.widget.PmSheetLayout>
