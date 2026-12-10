@@ -17,6 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetCheckinHistoryBinding
 import cn.partialy.pm.databinding.ItemCheckinHistoryRowBinding
+import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.checkin.CheckinLogItemDto
 import cn.partialy.pm.network.checkin.CheckinRepository
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
@@ -36,12 +37,9 @@ import kotlin.math.roundToInt
  * 每日签到记录 Sheet（对齐 PM 视觉规范）：
  * - PmBottomSheet 24dp 顶圆角 + 右上角圆形关闭按钮
  * - 顶部 3 列 Emerald 单层汇总卡（当前连签 / 累计签到 / 永久额外配额）
- * - 全部记录 / 含 VIP 奖励 / 下载配额 三态筛选胶囊
  * - 日期方块徽章 + 双语义奖励胶囊 + 分页加载更多
  */
 object CheckinHistorySheet {
-
-    private enum class HistoryFilter { ALL, VIP, EXTRA }
 
     private const val PAGE_SIZE = 20
 
@@ -57,13 +55,11 @@ object CheckinHistorySheet {
         val binding = BottomSheetCheckinHistoryBinding.inflate(LayoutInflater.from(activity))
         sheet.setContentView(binding.root)
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
-        PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.78f)
+        sheet.setOnShowListener { PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.78f) }
 
         val density = activity.resources.displayMetrics.density
         val emerald = DiscoverSemanticPalette.tone(activity, "emerald")
         val muted = ContextCompat.getColor(activity, R.color.mine_refreshed_surface_muted)
-        val hairline = ContextCompat.getColor(activity, R.color.mine_refreshed_hairline)
-        val secondary = ContextCompat.getColor(activity, R.color.mine_refreshed_text_secondary)
 
         // 顶部关闭按钮圆底 + 3 列 Emerald 单层汇总卡
         binding.checkinHistoryCloseButton.background = GradientDrawable().apply {
@@ -83,7 +79,13 @@ object CheckinHistorySheet {
         binding.checkinHistoryMetricTotal.text = "$totalDays 天"
         binding.checkinHistoryMetricExtra.text = "$extraRemaining 次"
 
-        var currentFilter = HistoryFilter.ALL
+        val owner = AccountSessionStore.read(activity).user.id
+        val generation = AccountSessionStore.libraryGeneration
+        fun sameOwner(): Boolean {
+            val session = AccountSessionStore.read(activity)
+            return session.loggedIn && session.user.id == owner &&
+                AccountSessionStore.libraryGeneration == generation
+        }
         val allLoaded = ArrayList<CheckinLogItemDto>()
         var nextOffset = 0
         var hasMore = false
@@ -92,57 +94,17 @@ object CheckinHistorySheet {
 
         lateinit var historyAdapter: HistoryAdapter
 
-        fun styleFilterChip(view: TextView, active: Boolean) {
-            if (active) {
-                view.setTextColor(emerald.accent)
-                view.background = DiscoverSemanticPalette.pillBackground(
-                    ColorUtils.setAlphaComponent(emerald.accent, 32),
-                    emerald.stroke,
-                    (1f * density).roundToInt().coerceAtLeast(1),
-                )
-            } else {
-                view.setTextColor(secondary)
-                view.background = DiscoverSemanticPalette.pillBackground(
-                    muted,
-                    hairline,
-                    (1f * density).roundToInt().coerceAtLeast(1),
-                )
-            }
-        }
-
-        fun applyFilterAndRender(errorText: String? = null) {
-            styleFilterChip(binding.checkinFilterAll, currentFilter == HistoryFilter.ALL)
-            styleFilterChip(binding.checkinFilterVip, currentFilter == HistoryFilter.VIP)
-            styleFilterChip(binding.checkinFilterExtra, currentFilter == HistoryFilter.EXTRA)
-
-            if (errorText != null && allLoaded.isEmpty()) {
+        fun renderRecords(errorText: String? = null) {
+            if (allLoaded.isEmpty() && !loading) {
                 binding.checkinHistoryRecycler.isVisible = false
                 binding.checkinHistoryEmptyWrap.isVisible = true
-                binding.checkinHistoryEmpty.text = errorText
-                binding.checkinHistoryRetryBtn.isVisible = true
-                return
-            }
-
-            val filtered = when (currentFilter) {
-                HistoryFilter.ALL -> allLoaded
-                HistoryFilter.VIP -> allLoaded.filter { it.vipDaysGranted > 0 }
-                HistoryFilter.EXTRA -> allLoaded.filter { it.extraQuotaGranted > 0 }
-            }
-
-            if (filtered.isEmpty() && !loading) {
-                binding.checkinHistoryRecycler.isVisible = false
-                binding.checkinHistoryEmptyWrap.isVisible = true
-                binding.checkinHistoryEmpty.text = if (allLoaded.isEmpty()) {
-                    "暂无签到记录，快去完成今日签到吧"
-                } else {
-                    "该筛选下暂无签到记录"
-                }
-                binding.checkinHistoryRetryBtn.isVisible = false
+                binding.checkinHistoryEmpty.text = errorText ?: "暂无签到记录，快去完成今日签到吧"
+                binding.checkinHistoryRetryBtn.isVisible = errorText != null
             } else {
                 binding.checkinHistoryEmptyWrap.isVisible = false
                 binding.checkinHistoryRecycler.isVisible = true
                 historyAdapter.submit(
-                    list = filtered,
+                    list = allLoaded,
                     showLoadMore = hasMore,
                     loadingMore = loading && allLoaded.isNotEmpty(),
                 )
@@ -150,7 +112,8 @@ object CheckinHistorySheet {
         }
 
         fun fetchPage(reset: Boolean) {
-            if (loading) return
+            if (loading || (!reset && !hasMore)) return
+            if (!sameOwner()) { sheet.dismiss(); return }
             loading = true
             if (reset) {
                 nextOffset = 0
@@ -160,7 +123,7 @@ object CheckinHistorySheet {
                 binding.checkinHistoryEmptyWrap.isVisible = false
                 binding.checkinHistoryRecycler.isVisible = false
             } else {
-                applyFilterAndRender()
+                renderRecords()
             }
 
             loadJob?.cancel()
@@ -169,7 +132,7 @@ object CheckinHistorySheet {
                     .fold(
                         onSuccess = { page ->
                             loading = false
-                            if (!sheet.isShowing) return@fold
+                            if (!sheet.isShowing || !sameOwner()) return@fold
                             binding.checkinHistoryProgress.isVisible = false
                             if (reset) allLoaded.clear()
                             val existingIds = allLoaded.mapTo(HashSet()) { it.id }
@@ -178,21 +141,21 @@ object CheckinHistorySheet {
                                     allLoaded.add(item)
                                 }
                             }
-                            nextOffset += page.list.size
+                            nextOffset = page.offset + page.list.size
                             hasMore = page.hasMore && page.list.isNotEmpty()
-                            applyFilterAndRender()
+                            renderRecords()
                         },
                         onFailure = { err ->
                             loading = false
                             if (err is CancellationException) throw err
-                            if (!sheet.isShowing) return@fold
+                            if (!sheet.isShowing || !sameOwner()) return@fold
                             binding.checkinHistoryProgress.isVisible = false
                             val msg = err.message?.takeIf { it.isNotBlank() } ?: "加载签到记录失败"
                             if (allLoaded.isEmpty()) {
-                                applyFilterAndRender(errorText = msg)
+                                renderRecords(errorText = msg)
                             } else {
                                 PmMessage.error(activity, msg, dialog = sheet)
-                                applyFilterAndRender()
+                                renderRecords()
                             }
                         },
                     )
@@ -205,33 +168,18 @@ object CheckinHistorySheet {
         binding.checkinHistoryCloseButton.setOnClickListener { sheet.dismiss() }
         binding.checkinHistoryRetryBtn.setOnClickListener { fetchPage(reset = true) }
 
-        binding.checkinFilterAll.setOnClickListener {
-            if (currentFilter != HistoryFilter.ALL) {
-                currentFilter = HistoryFilter.ALL
-                applyFilterAndRender()
-            }
+        val accountListener: () -> Unit = {
+            activity.runOnUiThread { if (sheet.isShowing && !sameOwner()) sheet.dismiss() }
         }
-        binding.checkinFilterVip.setOnClickListener {
-            if (currentFilter != HistoryFilter.VIP) {
-                currentFilter = HistoryFilter.VIP
-                applyFilterAndRender()
-            }
-        }
-        binding.checkinFilterExtra.setOnClickListener {
-            if (currentFilter != HistoryFilter.EXTRA) {
-                currentFilter = HistoryFilter.EXTRA
-                applyFilterAndRender()
-            }
-        }
-
-        applyFilterAndRender()
-        fetchPage(reset = true)
-
+        AccountSessionStore.onLibraryAccountChanged(accountListener)
         sheet.setOnDismissListener {
             loadJob?.cancel()
+            AccountSessionStore.removeLibraryAccountChangedListener(accountListener)
+            PmMessage.unregister(sheet)
         }
         sheet.show()
         PmMessage.register(sheet)
+        fetchPage(reset = true)
         return sheet
     }
 

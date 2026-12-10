@@ -450,6 +450,10 @@
 - **歌手主页**：`ArtistProfileActivity`（`activity_artist_profile.xml`、`layout_artist_pager_page.xml`、`item_artist_songs_header.xml`），采用范式一清透磨砂吸顶融合（`PmTopAmbientBackdropView` + `CollapsingToolbarLayout` + 单一 `PmFeatheredGlassView` + 透明 `stickyTabsShell`），三栏（歌曲 / 专辑 / 百科）使用 `ViewPager2` + `PmRetainedViewPagerAdapter` + `PmAnimatedTextTabs` 跟手动画；顶栏极简音源切换胶囊复用 `SongSourceTagBinder` + `PmAnchoredSelect`（仅单字母 `K`/`Y`/`Q` 标签，无中文平台名）；歌曲页内提供播放全部、热门/最新双段切换与 QQ 创作角色条，批量管理复用全站多选骨架 `ArtistSongBatchActivity`（`layout_pm_batch_selection.xml` + `PmBatchSelectionController` + `PmBatchSongAdapter` + `PlaylistBatchActionCoordinator`）。
 - **专辑详情 / 收藏歌手 / 弹窗**：`ArtistAlbumDetailActivity`（`activity_artist_album_detail.xml`，范式一独立布局）与 `FavoriteArtistsActivity`（`activity_favorite_artists.xml`，范式二 + `PmTopFadingRecyclerView`）；`ui/artist/ArtistAdapters.kt` 提供通用歌曲行封装 `ArtistSongAdapter`（复用 `SongListItemBinder`）、`ArtistSongsHeaderAdapter`、1:1 双列专辑卡 `ArtistAlbumAdapter`（`item_artist_album.xml`）、结构化百科 `ArtistBiographyAdapter` 与 `ArtistRowAdapter`（`item_search_artist.xml`）；`ArtistPickerBottomSheet` 复用 `PmBottomSheet` + `bg_bottom_sheet` + `item_artist_picker_row.xml`（支持多歌手选择与同名消歧统计/当前标记）。
 
+## 原生签到记录与永久额外配额（2026-12-10）
+
+- `CheckinHistorySheet` / `ExtraQuotaHistorySheet`：共享 `bottom_sheet_checkin_history.xml` 与 `item_checkin_history_row.xml`、日期徽章、品牌加载、分页及重试；签到记录不再筛选奖励类型，额外配额独立查询当前账号余额并用单列剩余次数汇总和带符号变动/余额胶囊，切换账号关闭并取消请求。`DiscoverCheckinSubFragment` 日历日期居中、奖励后跟小号绿色签到勾，七列等宽。
+
 ## 原生兑换码中心 V1（2026-12-10）
 
 - `bottom_sheet_redemption_code.xml` / `RedemptionCodeBottomSheet`：复用 PmBottomSheet、PmSheetLayout、原生描边输入框、胶囊按钮和品牌加载动画；输入框内粘贴/清空图标；说明独立 `RedemptionRulesBottomSheet` 复用公告长文本布局，`RedemptionHistorySheet` / `bottom_sheet_redemption_history.xml` 使用同款容器、分页 RecyclerView 与加载状态，奖励与北京时间右对齐；不展示个人信息。

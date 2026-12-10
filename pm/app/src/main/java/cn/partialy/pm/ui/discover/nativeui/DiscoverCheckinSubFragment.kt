@@ -31,7 +31,9 @@ import cn.partialy.pm.network.checkin.CheckinRepository
 import cn.partialy.pm.network.checkin.CheckinRewardItemDto
 import cn.partialy.pm.network.checkin.CheckinStatusDto
 import cn.partialy.pm.ui.dialog.CheckinHistorySheet
-import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.ExtraQuotaHistorySheet
+import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import cn.partialy.pm.ui.message.PmMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.collectLatest
@@ -56,6 +58,8 @@ class DiscoverCheckinSubFragment : Fragment() {
     )
 
     @Inject lateinit var checkinRepository: CheckinRepository
+    @Inject lateinit var quotaRepository: SongDownloadQuotaRepository
+    private var recordsSheet: BottomSheetDialog? = null
 
     private var topInsetPx: Int = 0
     private var bottomInsetPx: Int = 0
@@ -80,6 +84,8 @@ class DiscoverCheckinSubFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        recordsSheet?.dismiss()
+        recordsSheet = null
         _binding = null
         super.onDestroyView()
     }
@@ -134,7 +140,7 @@ class DiscoverCheckinSubFragment : Fragment() {
                 )
             },
         )
-        binding.checkinQuotaTile.setOnClickListener { showQuotaSummaryDialog() }
+        binding.checkinQuotaTile.setOnClickListener { openExtraQuotaHistory() }
         binding.checkinHistoryTile.setOnClickListener { openHistorySheet() }
     }
 
@@ -576,7 +582,6 @@ class DiscoverCheckinSubFragment : Fragment() {
         val brandSoft = ContextCompat.getColor(ctx, R.color.mine_refreshed_brand_soft)
         val emerald = DiscoverSemanticPalette.tone(ctx, "emerald")
         val amber = DiscoverSemanticPalette.tone(ctx, "amber")
-        val canvasBg = ContextCompat.getColor(ctx, R.color.mine_refreshed_canvas_bg)
 
         val rowsContainer = binding.calendarRowsContainer
         rowsContainer.removeAllViews()
@@ -639,7 +644,12 @@ class DiscoverCheckinSubFragment : Fragment() {
                             },
                         )
                         includeFontPadding = false
+                        gravity = Gravity.CENTER
                     },
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ),
                 )
 
                 val rewardMiniText: String? = when {
@@ -655,20 +665,53 @@ class DiscoverCheckinSubFragment : Fragment() {
                     }
                     else -> null
                 }
-                if (rewardMiniText != null) {
-                    inner.addView(
-                        TextView(ctx).apply {
-                            text = rewardMiniText
-                            textSize = 9f
-                            setTypeface(typeface, Typeface.BOLD)
-                            setTextColor(if (rewardMiniText.startsWith("V")) amber.accent else brand)
-                            includeFontPadding = false
-                        },
-                        LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT,
-                        ).apply { topMargin = dp(2) },
-                    )
+                // 奖励文字和签到勾使用同一个居中横排，不再覆盖日期右上角。
+                if (rewardMiniText != null || isChecked) {
+                    val rewardRow = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER
+                    }
+                    if (rewardMiniText != null) {
+                        rewardRow.addView(
+                            TextView(ctx).apply {
+                                text = rewardMiniText
+                                textSize = 9f
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(if (rewardMiniText.startsWith("V")) amber.accent else brand)
+                                includeFontPadding = false
+                                maxLines = 1
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                                gravity = Gravity.CENTER
+                            },
+                            LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                            ),
+                        )
+                    }
+                    if (isChecked) {
+                        val checkBadge = FrameLayout(ctx).apply {
+                            background = GradientDrawable(
+                                GradientDrawable.Orientation.TL_BR,
+                                intArrayOf(emerald.iconStart, emerald.iconEnd),
+                            ).apply { shape = GradientDrawable.OVAL }
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }
+                        checkBadge.addView(
+                            ImageView(ctx).apply {
+                                setImageResource(R.drawable.ic_check_24)
+                                setColorFilter(Color.WHITE)
+                            },
+                            FrameLayout.LayoutParams(dp(8), dp(8), Gravity.CENTER),
+                        )
+                        rewardRow.addView(checkBadge, LinearLayout.LayoutParams(dp(12), dp(12)).apply {
+                            marginStart = if (rewardMiniText != null) dp(2) else 0
+                        })
+                    }
+                    inner.addView(rewardRow, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { topMargin = dp(2) })
                 }
 
                 cellBtn.addView(
@@ -680,31 +723,7 @@ class DiscoverCheckinSubFragment : Fragment() {
                 )
 
                 if (isChecked) {
-                    val checkBadge = FrameLayout(ctx).apply {
-                        background = GradientDrawable(
-                            GradientDrawable.Orientation.TL_BR,
-                            intArrayOf(emerald.iconStart, emerald.iconEnd),
-                        ).apply {
-                            shape = GradientDrawable.OVAL
-                            setStroke(dp(1), canvasBg)
-                        }
-                    }
-                    checkBadge.addView(
-                        ImageView(ctx).apply {
-                            setImageResource(R.drawable.ic_check_24)
-                            setColorFilter(Color.WHITE)
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        },
-                        FrameLayout.LayoutParams(dp(9), dp(9), Gravity.CENTER),
-                    )
-                    cellBtn.addView(
-                        checkBadge,
-                        FrameLayout.LayoutParams(dp(15), dp(15), Gravity.TOP or Gravity.END).apply {
-                            topMargin = dp(1)
-                            marginEnd = dp(1)
-                        },
-                    )
-
+                    cellBtn.contentDescription = "${cell.dayKey}，已签到，${log?.displayRewardLabel().orEmpty()}"
                     cellBtn.isClickable = true
                     cellBtn.isFocusable = true
                     cellBtn.setOnClickListener {
@@ -715,7 +734,9 @@ class DiscoverCheckinSubFragment : Fragment() {
 
                 slot.addView(
                     cellBtn,
-                    FrameLayout.LayoutParams(dp(44), dp(46), Gravity.CENTER).apply {
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(46), Gravity.CENTER).apply {
+                        marginStart = dp(2)
+                        marginEnd = dp(2)
                         topMargin = dp(3)
                         bottomMargin = dp(3)
                     },
@@ -735,30 +756,17 @@ class DiscoverCheckinSubFragment : Fragment() {
         }
     }
 
-    private fun showQuotaSummaryDialog() {
-        val ctx = requireContext()
-        if (!AccountSessionStore.read(ctx).loggedIn) {
-            LoginActivity.start(ctx)
+    private fun openExtraQuotaHistory() {
+        val act = activity ?: return
+        if (!AccountSessionStore.read(act).loggedIn) {
+            LoginActivity.start(act)
             return
         }
-        val state = viewModel.uiState.value
-        val quota = state.quota
-        val extra = quota?.extraRemaining ?: state.checkinStatus?.extraRemaining ?: 0L
-        val dailyLine = when {
-            quota == null -> "今日基础额度：暂未获取，下拉刷新后重试"
-            quota.overrideEnabled || quota.daily.limit == null -> "今日基础额度：当前账号无每日下载上限"
-            else -> {
-                val limit = quota.daily.limit.coerceAtLeast(0L)
-                val remaining = (quota.daily.remaining ?: (limit - quota.daily.used)).coerceAtLeast(0L)
-                "今日基础额度：剩余 $remaining / $limit 首（已用 ${quota.daily.used} 首）"
-            }
-        }
-        PmMinimalDialog.show(
-            context = ctx,
-            title = "下载配额概览",
-            message = "$dailyLine\n永久额外配额：$extra 次\n\n每日基础配额将于次日 00:00（北京时间）自动重置，签到或兑换获得的永久额外次数将在基础额度用尽后自动抵扣。",
-            messageGravity = Gravity.START,
-            confirmText = "知道了",
+        if (recordsSheet?.isShowing == true) return
+        recordsSheet = ExtraQuotaHistorySheet.show(
+            activity = act,
+            scope = viewLifecycleOwner.lifecycleScope,
+            repository = quotaRepository,
         )
     }
 
@@ -772,7 +780,8 @@ class DiscoverCheckinSubFragment : Fragment() {
         val streak = state.checkinStatus?.currentStreak ?: 0
         val totalDays = state.checkinStatus?.totalDays ?: 0
         val extraRemaining = state.quota?.extraRemaining ?: state.checkinStatus?.extraRemaining ?: 0L
-        CheckinHistorySheet.show(
+        if (recordsSheet?.isShowing == true) return
+        recordsSheet = CheckinHistorySheet.show(
             activity = act,
             scope = viewLifecycleOwner.lifecycleScope,
             checkinRepository = checkinRepository,

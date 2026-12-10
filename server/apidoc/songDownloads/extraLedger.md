@@ -20,9 +20,9 @@
 
 管理员配额 PUT 接口新增可选 operationId（8~128 字符，由前端产生的提交 ID）。同一主体实际发生余额变动后，该操作 ID 重试不重复调整；每次多主体操作共用批次 ID。缺省由服务端生成，兼容旧客户端。管理员设置/增减次数可用于人工修正，历史流水不可编辑或删除。删除主体时先对剩余余额追加注销流水，再删除配额状态。
 
-## 用户接口（客户端暂未接入）
+## 用户接口（PM 已接入，Yixi 待接入）
 
-GET /api/song-downloads/extra-logs，使用现有设备身份与用户登录 token，未登录返回 401。仅本人，忽略传入主体 ID；可选 sourceType、direction、startDay、endDay、offset、limit。返回 id、delta、balanceBefore、balanceAfter、sourceType、createdAt，不返回内部关联 ID、操作者、备注或其他用户信息。
+GET /api/song-downloads/extra-logs，使用现有设备身份与用户登录 token，未登录返回 401。仅本人，忽略传入主体 ID；可选 sourceType、direction、startDay、endDay、offset、limit。返回 id、delta、balanceBefore、balanceAfter、sourceType、createdAt，不返回内部关联 ID、操作者、备注或其他用户信息。PM 在发现 → 签到 → 永久额外配额使用此接口，默认每页 20 条，不缓存个人流水。
 
 ## 迁移与对账
 

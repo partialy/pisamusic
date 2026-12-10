@@ -157,6 +157,14 @@ interface SystemApiService {
         @Header("Authorization") authorization: String?,
     ): AppShareResponse
 
+    @GET("api/song-downloads/extra-logs")
+    suspend fun getExtraQuotaHistory(
+        @Header("Authorization") authorization: String,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+    ): cn.partialy.pm.download.quota.ExtraQuotaHistoryResponse
+
     @GET("api/song-downloads/quota")
     suspend fun getSongDownloadQuota(
         @Header("Authorization") authorization: String?,

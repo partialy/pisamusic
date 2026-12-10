@@ -711,6 +711,10 @@
 
 - 设备实例 V2：DeviceIdentityKey 用 Android Keystore P-256；DeviceInfoCollector 上报公钥及安装 UUID，ConfigManager 对挑战签名并二次请求，401 复用单飞凭证刷新。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。
 
+## 原生签到记录与永久额外配额（2026-12-10）
+
+- `DiscoverCheckinSubFragment` 永久额外配额入口打开 `ExtraQuotaHistorySheet`，复用 `bottom_sheet_checkin_history.xml` / `item_checkin_history_row.xml`，独立读取当前账号配额快照，显示来源、北京时间、正负变动及变动后余额，20 条分页、滚动/点击加载、空态与重试；`SongDownloadQuotaRepository` 通过 `DeviceBoundSystemRequest` 查询现有 `GET /api/song-downloads/extra-logs`，仅登录账号，按账号 ID/代次隔离，退出或切换账号关闭流水，不持久化记录。签到记录取消全部/VIP/下载三态筛选，保留汇总与奖励胶囊；日历日期水平居中，已签勾缩小并放到奖励文字后方，七列等宽避免窄屏越界。
+
 ## 原生兑换码中心 V1（2026-12-10）
 
 - `RedemptionCodeBottomSheet` / `RedemptionRepository` 使用现有系统加密接口及账号身份校验；兑换码 trim/大写，防重复提交，401 单次刷新重试，成功后刷新账号权益，配额由原有业务按需查询，不为无配额展示的兑换 Sheet 单独拉取。游客登录回流保留输入，不自动消耗兑换码。
