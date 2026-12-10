@@ -192,7 +192,7 @@ class CloudMusicSubmissionRepository @Inject constructor(
                 offset = offset.coerceAtLeast(0),
                 limit = limit.coerceIn(1, MAX_PAGE_SIZE),
             )
-        }.let { history -> history.copy(items = history.items.map(::normalizeTrack)) }
+        }.let { history -> history.copy(list = history.list.map(::normalizeTrack)) }
 
     suspend fun save(uuid: String, input: CloudMusicSubmissionInput): CloudMusicTrackDto =
         requestData("保存投稿失败") {

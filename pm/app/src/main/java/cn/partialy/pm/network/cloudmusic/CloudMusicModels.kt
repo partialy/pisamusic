@@ -15,11 +15,11 @@ data class CloudMusicSummaryDto(
 )
 
 data class CloudMusicSearchDto(
-    val source: String = "cloud",
-    val items: List<CloudMusicTrackDto> = emptyList(),
+    val list: List<CloudMusicTrackDto> = emptyList(),
     val total: Int = 0,
     val offset: Int = 0,
     val limit: Int = 0,
+    val hasMore: Boolean = false,
 )
 
 data class CloudMusicTrackDto(

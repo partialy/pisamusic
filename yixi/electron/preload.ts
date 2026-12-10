@@ -343,6 +343,8 @@ const systemIpc = {
     ipcRenderer.invoke("system:mark-feedback-replies-read", cloneIpcPayload(payload ?? { all: true })),
   takeUnreadFeedbackReplies: (consume = false) =>
     ipcRenderer.invoke("system:take-unread-feedback-replies", consume),
+  redeemCode: (code: string) => ipcRenderer.invoke("redemption:redeem", code),
+  getRedeemRule: () => ipcRenderer.invoke("redemption:rule"),
   getCheckinStatus: () => ipcRenderer.invoke("checkin:get-status"),
   submitCheckin: () => ipcRenderer.invoke("checkin:submit"),
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) =>

@@ -1,6 +1,7 @@
 import { publicAccountSession } from "../account/accountLibraryContext";
 import { getAppShare } from "../system/appShareService";
 import { getCheckinHistory, getCheckinStatus, submitCheckin } from "../system/checkinClient";
+import { redeemCode, getRedeemRule } from "../system/redemptionClient";
 import { getLoginPageNotice } from "../system/loginNoticeService";
 import { ipcMain } from "electron";
 import {
@@ -213,6 +214,8 @@ export function setupSystemIpc() {
     resetAccountPassword(payload)
   );
 
+  ipcMain.handle("redemption:redeem", (_event, code: unknown) => redeemCode(code));
+  ipcMain.handle("redemption:rule", () => getRedeemRule());
   ipcMain.handle("checkin:get-status", () => getCheckinStatus());
   ipcMain.handle("checkin:submit", () => submitCheckin());
   ipcMain.handle("checkin:get-history", (_event, payload?: { offset?: number; limit?: number }) =>

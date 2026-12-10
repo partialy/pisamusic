@@ -71,6 +71,11 @@ export type MusicSourcesConfig = {
   kuwo: { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: "legacy" | "prefer-music-service" | "music-service" };
 };
 export type MusicLinkCachePolicy = {
+  memoryEnabled?: boolean;
+  memoryMaxEntries?: number;
+  memoryMaxSizeMB?: number;
+  memoryCleanupIntervalSeconds?: number;
+  redisSoftMaxEntries?: number;
   defaultMinutes: number;
   kgRefreshMinutes: number;
   sourceMinutes: Partial<Record<MusicSourceId | "cloud", number>>;

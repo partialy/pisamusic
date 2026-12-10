@@ -167,6 +167,7 @@ class AccountProfileActivity : BaseActivity() {
         views.idRow.setOnClickListener { copyUserIdToClipboard() }
         views.save.setOnClickListener { saveProfile() }
         views.logout.setOnClickListener { confirmLogout() }
+        views.root.findViewById<View>(R.id.accountProfileRedemptionButton).setOnClickListener { RedemptionCodeActivity.start(this) }
         refreshedView?.binding?.apply {
             profileHeroNameRow.setOnClickListener { showEditNicknameDialog() }
             profileDiscard.setOnClickListener {

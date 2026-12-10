@@ -71,6 +71,11 @@ export const MUSIC_LINK_CACHE_MAX_MINUTES = 7 * MINUTES_PER_DAY;
 export const PERSISTENT_MUSIC_LINK_DEFAULT_MINUTES = 12 * 60;
 
 export type MusicLinkCachePolicy = {
+  memoryEnabled?: boolean;
+  memoryMaxEntries?: number;
+  memoryMaxSizeMB?: number;
+  memoryCleanupIntervalSeconds?: number;
+  redisSoftMaxEntries?: number;
   defaultMinutes: number;
   kgRefreshMinutes: number;
   sourceMinutes: Partial<Record<MusicSourceId, number>>;
@@ -80,6 +85,11 @@ export type MusicLinkCachePolicy = {
 
 export function defaultMusicLinkCache(): MusicLinkCachePolicy {
   return {
+    memoryEnabled: true,
+    memoryMaxEntries: 3000,
+    memoryMaxSizeMB: 32,
+    memoryCleanupIntervalSeconds: 60,
+    redisSoftMaxEntries: 0,
     defaultMinutes: 10,
     kgRefreshMinutes: PERSISTENT_MUSIC_LINK_DEFAULT_MINUTES,
     sourceMinutes: { wy: 15 },
@@ -141,6 +151,11 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
   const storedPolicy = config.linkCache as (Partial<MusicLinkCachePolicy> & { kgRefreshDays?: number }) | undefined;
   const defaults = defaultMusicLinkCache();
   config.linkCache = {
+    memoryEnabled: storedPolicy?.memoryEnabled ?? defaults.memoryEnabled,
+    memoryMaxEntries: storedPolicy?.memoryMaxEntries ?? defaults.memoryMaxEntries,
+    memoryMaxSizeMB: storedPolicy?.memoryMaxSizeMB ?? defaults.memoryMaxSizeMB,
+    memoryCleanupIntervalSeconds: storedPolicy?.memoryCleanupIntervalSeconds ?? defaults.memoryCleanupIntervalSeconds,
+    redisSoftMaxEntries: storedPolicy?.redisSoftMaxEntries ?? defaults.redisSoftMaxEntries,
     defaultMinutes: storedPolicy?.defaultMinutes ?? defaults.defaultMinutes,
     kgRefreshMinutes: storedPolicy?.kgRefreshMinutes ?? (storedPolicy?.kgRefreshDays === undefined
       ? defaults.kgRefreshMinutes
@@ -401,7 +416,16 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
     : policy.kgRefreshDays !== undefined
       ? convertLegacyKgRefreshDays(boundedInteger(policy.kgRefreshDays, 90, "旧版酷狗刷新天数"))
       : previous.kgRefreshMinutes;
+  const memoryEnabled = policy.memoryEnabled ?? previous.memoryEnabled ?? true;
+  if (typeof memoryEnabled !== "boolean") throw new MusicSourcesValidationError("内存缓存开关无效");
+  const redisSoftMaxEntries = policy.redisSoftMaxEntries ?? previous.redisSoftMaxEntries ?? 0;
+  if (typeof redisSoftMaxEntries !== "number" || !Number.isSafeInteger(redisSoftMaxEntries) || redisSoftMaxEntries < 0 || redisSoftMaxEntries > 50000) throw new MusicSourcesValidationError("Redis 业务键软上限必须为 0 到 50000 的整数");
   return {
+    redisSoftMaxEntries,
+    memoryEnabled,
+    memoryMaxEntries: boundedInteger(policy.memoryMaxEntries ?? previous.memoryMaxEntries ?? 3000, 100000, "内存条数上限"),
+    memoryMaxSizeMB: boundedInteger(policy.memoryMaxSizeMB ?? previous.memoryMaxSizeMB ?? 32, 512, "内存容量上限"),
+    memoryCleanupIntervalSeconds: boundedInteger(policy.memoryCleanupIntervalSeconds ?? previous.memoryCleanupIntervalSeconds ?? 60, 3600, "清理间隔"),
     probeEnabled, kgDfid: kgDfid.trim(),
     defaultMinutes: boundedInteger(policy.defaultMinutes, MUSIC_LINK_CACHE_MAX_MINUTES, "默认缓存分钟数"),
     kgRefreshMinutes,

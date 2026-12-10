@@ -5,6 +5,7 @@
         type="primary"
         size="large"
         :loading="pcLoading"
+        :disabled="mobileLoading"
         @click="openLogin('pc')">
         打开 PC 网页登录
       </n-button>
@@ -12,6 +13,7 @@
         secondary
         size="large"
         :loading="mobileLoading"
+        :disabled="pcLoading"
         @click="openLogin('mobile')">
         手机网页备用
       </n-button>
@@ -40,6 +42,7 @@ const pcLoading = ref(false);
 const mobileLoading = ref(false);
 
 async function openLogin(mode: "pc" | "mobile") {
+  if (pcLoading.value || mobileLoading.value) return;
   const loading = mode === "pc" ? pcLoading : mobileLoading;
   loading.value = true;
   try {

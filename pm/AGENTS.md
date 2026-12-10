@@ -227,7 +227,7 @@
 - KG：`KgApiService`、`KgRepository`（`ensureKgDfid(diagnostic)` 使用 `dfidMutex` 防并发重复注册并透传播放诊断头）、`DfidInterceptor`
 - WY：`WyApiService`、`WyRepository`
 - KW：`KwSearchApiService`、`KwUrlProxyApiService`、`KwRepository`
-- Cloud：`SystemApiService` + `network/cloudmusic/CloudMusicRepository` / `CloudMusicSubmissionRepository`，只访问外层 server 的 `/api/cloud-music/*`。首页第二个 Tab 为“云盘”，空关键词展示全部可搜索曲目，搜索和滚动分页固定 `limit=20`；`active` 可播放，`disabled` 可搜索但不可取播放地址。封面使用稳定 `/tracks/:uuid/cover`，歌词先获取临时 URL 再由仅允许 HTTPS 的资源 client 拉取。云盘投稿已复用 server `/api/cloud-music/submit/*` 接口，支持 URI 流式上传、投稿历史和 `rejected/pending_review` 重新提审；临时上传凭证与签名 URL 仅在内存中使用，不落库。
+- Cloud：`SystemApiService` + `network/cloudmusic/CloudMusicRepository` / `CloudMusicSubmissionRepository`，只访问外层 server 的 `/api/cloud-music/*`。首页第二个 Tab 为“云盘”，空关键词展示全部可搜索曲目，搜索与投稿历史使用 `/api/cloud-music/v2/search` 和 `/api/cloud-music/v2/submit/my-history`，统一读取 `list` 并直接消费服务端 `hasMore`；`active` 可播放，`disabled` 可搜索但不可取播放地址。封面使用稳定 `/tracks/:uuid/cover`，歌词先获取临时 URL 再由仅允许 HTTPS 的资源 client 拉取。云盘投稿已复用 server `/api/cloud-music/submit/*` 接口，支持 URI 流式上传、投稿历史和 `rejected/pending_review` 重新提审；临时上传凭证与签名 URL 仅在内存中使用，不落库。
 - 云盘投稿的歌词选择器使用 `*/*`，兼容系统文件提供方的 MIME 差异。封面选择后保留原 URI 供预览，首次投稿/补充/更换/重审在 `CloudMusicSubmissionRepository` 先用 `Policy.SUBMISSION_COVER` 压缩成 WebP，再按产物声明凭证；音频和歌词继续使用原始 URI 流式传输。播放优先使用取链接口内联的 KRC 文本，其余歌词通过 HTTPS 签名地址读取。
 - `ConfigManager` 从外层系统服务端获取启动配置，并动态提供 KG / WY / KW / proxy 端点、歌曲 URL 端点和网关签名配置；`BootstrapRuntimeCache`（`BootstrapRuntimePrefs`）持久化最近一次在线成功下发的 `BootstrapConfigData` 及主动本地模式标记。
 - App 启动访问系统服务前先由 `network/discovery/ServiceDiscoveryManager` 读取远程发现文档、缓存或 BuildConfig embedded origin；生产 discovery fetch/health 必须使用 OkHttp `enqueue` 接入协程取消并在取消时 `Call.cancel()`，不得恢复阻塞 `execute()`。`SystemApiService` 与一起听明文配置 Retrofit 固定使用 `system.runtime.invalid` 占位地址，并由 `SystemServiceEndpointInterceptor` 在请求发出前改写为当前 discovery API origin。bootstrap 必须使用发现快照中的相对 `bootstrapPath`，只有快照仍为 current 且响应有效时才发布音乐端点和网关签名；下发前音乐端点保持 `music-runtime.invalid` 不可路由。
@@ -641,7 +641,7 @@
 
 ### 本地词图（V1）
 
-- 发布暂缓：根包 ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH 默认关闭，本地列表/详情/多选及缓存管理任务入口隐藏，启动恢复与旧 Worker 执行暂停，保留任务数据和已匹配资源；单曲手动匹配与正常本地管理不受影响。ReleaseFeatures.PERSONAL_CLOUD_UPLOAD 默认关闭 KG/WY 私人云盘上传及队列入口与入队，保留云盘浏览、播放、删除、服务端云盘投稿。验收后单独恢复相应开关。
+- 发布开关：根包 `ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH`、`ReleaseFeatures.PERSONAL_CLOUD_UPLOAD` 当前均为 `true`（Debug/Release 一致）；关闭时隐藏相应入口并限制任务执行，保留已有数据、单曲手动匹配及云盘浏览、播放、删除、共享云盘投稿。Yixi 打包版仍默认关闭两项能力，正式发布策略变更须独立确认。
 - `localmedia/LocalSourceTag.kt`、`LocalSourceTagResolver.kt` 与 `utils/LocalAudioMetadataReader.kt` 只读识别 `pm-info`；主库 v26 持久化来源、读取状态和文件签名，旧记录惰性补读，不改变 LOCAL 播放 ID 或原音频。文件签名不可靠时不得复用缓存标签。
 - `pm_media_index.db` v4 由 `localmedia/LocalMediaMatchSchema.kt` 维护迁移，历史歌词匹配保留为 MANUAL；自动歌词写入事务内禁止覆盖手动记录，读取时校验文件签名。本地原有逐字词优先于自动逐字词，自动逐字词优先于普通词。词图任务表由任务调度及任务中心共同使用。
 
@@ -710,3 +710,8 @@
 - 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
 
 - 设备实例 V2：DeviceIdentityKey 用 Android Keystore P-256；DeviceInfoCollector 上报公钥及安装 UUID，ConfigManager 对挑战签名并二次请求，401 复用单飞凭证刷新。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。
+
+## 原生兑换码中心 V1（2026-12-10）
+
+- `RedemptionCodeActivity` / `RedemptionRepository` 使用现有系统加密接口及账号身份校验；兑换码 trim/大写，防重复提交，401 单次刷新重试，成功后刷新账号和配额。游客登录回流保留输入，不自动消耗兑换码。
+- 规则 HTML 仅转为文本，不执行脚本；加载态复用品牌动画。配额弹窗、个人资料及 `open_page?page=redemption` 为原生入口。

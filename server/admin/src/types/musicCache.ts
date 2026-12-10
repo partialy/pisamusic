@@ -51,8 +51,11 @@ export type MusicCacheEntry = {
 export type MusicCacheEntryResponse = {
   list: MusicCacheEntry[];
   total: number;
-  memory: { size: number; capacity: number };
-  redis: { ready: boolean; keys: number; truncated: boolean };
+  offset?: number;
+  limit?: number;
+  hasMore?: boolean;
+  memory: MusicCacheRuntime["memory"];
+  redis: MusicCacheRuntime["redis"];
   generatedAt: number;
 };
 
@@ -68,4 +71,19 @@ export type MusicCacheClearResult = {
   shared: number;
   sharedTruncated: boolean;
   persistent: number;
+};
+
+export type MusicCacheRuntime = {
+  memory: {
+    size: number; capacity: number; enabled: boolean; valid: number; expired: number;
+    estimatedBytes: number; maxEstimatedBytes: number; cleanupSeconds: number; instance: number;
+    process: { rss: number; heapUsed: number; heapTotal: number; external: number };
+    counters: { expired: number; evicted: number; redisCommands: number; redisErrors: number; redisTimeouts: number;
+      redisLastLatencyMs: number | null; redisWrites: number; redisWriteFailures: number; redisAdmissionSkipped: number;
+      memoryHits: number; redisHits: number; dbHits: number; origin: number };
+  };
+  redis: { configured: boolean; ready: boolean; keys: number; truncated: boolean; sampledAt: number;
+    softMaxEntries: number; observedEntries: number | null;
+    usedMemory: number | null; maxMemory: number | null; policy: string | null; sampledKeys: number; estimatedBytes: number | null };
+  generatedAt: number;
 };

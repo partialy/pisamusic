@@ -175,7 +175,9 @@ import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
-import { useEqualizerStore, useThemeStore, useUserStore } from "@/store";
+import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore } from "@/store";
+import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
+import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
 import { isSystemVipActive } from "@/types/account";
 import { storeToRefs } from "pinia";
@@ -183,6 +185,7 @@ import { storeToRefs } from "pinia";
 const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
+const sidebarMenuStore = useSidebarMenuStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
 const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread, clear: clearFeedbackUnread } = useFeedbackUnreadStore();
 
@@ -373,24 +376,25 @@ const dropDownOptions = computed<DropdownOption[]>(() => [
 ]);
 
 const settingOptions = computed(() => {
-  const options = [
-    {
-      label: "链接导入歌单",
+  const link = sidebarMenuStore.builtinItem("link_import");
+  const theme = sidebarMenuStore.builtinItem("theme");
+  const dark = themeStore.resolvedColorScheme === "dark";
+  const options: DropdownOption[] = [
+    ...(sidebarMenuStore.showBuiltinEntry("link_import") ? [{
+      label: sidebarBuiltinLabel(link, "链接导入歌单"),
       key: "playlist-import",
-      icon: renderIcon(LinkImportIcon),
-    },
+      icon: link?.iconType === "none" ? undefined : renderIcon(sidebarBuiltinIcon(link, LinkImportIcon)),
+    }] : []),
     {
       label: "均衡器",
       key: "equalizer",
       icon: renderIcon(EqualizerIcon),
     },
-    {
-      label: themeStore.resolvedColorScheme === "dark" ? "切换浅色" : "切换深色",
+    ...(sidebarMenuStore.showBuiltinEntry("theme") ? [{
+      label: sidebarBuiltinLabel(theme, dark ? "切换浅色" : "切换深色"),
       key: "theme",
-      icon: themeStore.resolvedColorScheme === "dark"
-        ? renderIcon(SunIcon)
-        : renderIcon(MoonIcon),
-    },
+      icon: theme?.iconType === "none" ? undefined : renderIcon(sidebarBuiltinIcon(theme, dark ? SunIcon : MoonIcon)),
+    }] : []),
     {
       key: "header-divider",
       type: "divider",

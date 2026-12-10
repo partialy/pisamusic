@@ -1,8 +1,8 @@
 <template>
   <div class="mine-cloud-panel">
     <div class="toolbar">
-      <n-button round :type="source==='kg'?'primary':'default'" @click="source='kg'">酷狗云盘</n-button>
-      <n-button round :type="source==='wy'?'primary':'default'" @click="source='wy'">网易云盘</n-button>
+      <n-button round :type="source==='kg'?'primary':'default'" :disabled="!accounts.kg.loggedIn||cloudAction" @click="source='kg'">酷狗云盘</n-button>
+      <n-button round :type="source==='wy'?'primary':'default'" :disabled="!accounts.wy.loggedIn||cloudAction" @click="source='wy'">网易云盘</n-button>
       <n-button round :loading="loading" :disabled="cloudAction" @click="load(1)"><template #icon><RefreshCw :size="18"/></template>刷新</n-button>
       <n-button round :disabled="!filtered.length||listenTogether.enabled" @click="commands.playAll(filtered)"><template #icon><Play :size="18"/></template>播放本页</n-button>
       <n-button round :disabled="!filtered.length||cloudAction" @click="toggleBatch"><template #icon><SquarePen :size="18"/></template>{{batchMode?'退出多选':'多选'}}</n-button>
@@ -105,7 +105,7 @@ async function removeCloud(songs:Song[]){
 const size=(bytes:number)=>bytes>=1024**3?(bytes/1024**3).toFixed(2)+" GB":(bytes/1024**2).toFixed(1)+" MB";
 async function load(p:number){
  const version=++revision,target=source.value;pageData.value=null;page.value=p;error.value="";loading.value=true;selected.value=new Set();
- try{const result=await window.electronAPI.listPersonalCloud(target,p);if(version===revision){if(!result.songs.length&&p>1&&result.total>0){await load(p-1);return;}pageData.value=result;}}
+ try{const result=await window.electronAPI.listPersonalCloud(target,p);if(version===revision){if(!result.songs.length&&p>1){await load(result.total>0?p-1:1);return;}pageData.value=result;}}
  catch(e){if(version===revision)error.value=e instanceof Error?e.message:"加载失败";}finally{if(version===revision)loading.value=false;}
 }
 const uploadQueueShow=ref(false),uploadQueue=ref<PersonalCloudUploadQueue|null>(null);
@@ -135,11 +135,18 @@ async function controlUpload(action:PersonalCloudUploadAction){
 }
 function cancelUpload(){window.$dialog.warning({title:"取消后续上传？",content:"正在上传的文件会完成，未开始的文件将取消。",positiveText:"确认取消",negativeText:"继续",onPositiveClick:()=>controlUpload("cancel")});}
 function resetSource(){identityGeneration++;uploadRevision++;batchMode.value=false;uploadQueueShow.value=false;uploadQueue.value=null;void load(1);void loadUploadQueue();}
-watch(()=>[source.value,accounts.kg.userId,accounts.wy.userId,accounts.kg.loggedIn,accounts.wy.loggedIn],resetSource);
+watch(()=>[source.value,accounts.kg.userId,accounts.wy.userId,accounts.kg.loggedIn,accounts.wy.loggedIn],()=>{
+ if(!accounts[source.value].loggedIn){
+  const available=accounts.kg.loggedIn?"kg":accounts.wy.loggedIn?"wy":null;
+  if(available){source.value=available;return;}
+ }
+ resetSource();
+});
 watch(searchKey,()=>{selected.value=new Set();emit("expandHeader");});
 const stop=onLibraryIdentityChanged(resetSource);
-onMounted(()=>{void load(1);void window.electronAPI.personalCloudUploadEnabled().then(v=>{uploadEnabled.value=v;if(v){void loadUploadQueue();uploadTimer=setInterval(()=>void loadUploadQueue(),1000);}});});
-onBeforeUnmount(()=>{revision++;identityGeneration++;uploadRevision++;if(uploadTimer)clearInterval(uploadTimer);stop();});
+let disposed=false;
+onMounted(()=>{void load(1);void window.electronAPI.personalCloudUploadEnabled().then(v=>{if(disposed)return;uploadEnabled.value=v;if(v){void loadUploadQueue();uploadTimer=setInterval(()=>void loadUploadQueue(),1000);}}).catch(()=>{if(!disposed)uploadEnabled.value=false;});});
+onBeforeUnmount(()=>{disposed=true;revision++;identityGeneration++;uploadRevision++;if(uploadTimer)clearInterval(uploadTimer);stop();});
 </script>
 <style scoped>
 .mine-cloud-panel{display:flex;flex-direction:column;height:100%;gap:14px;min-height:0}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.capacity{display:flex;flex-direction:column;gap:8px;background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--radius-control);padding:12px}.capacity-info{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text-primary)}.panel-content{flex:1;min-height:0;overflow:hidden}.cloud-sort{width:150px}.secondary{color:var(--text-secondary);font-size:13px}.pager{justify-content:center}.empty-state{padding:48px 0}.upload-body{display:flex;flex-direction:column;gap:12px;max-height:65vh;overflow:auto}.upload-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:45vh}.upload-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--radius-control)}.upload-name{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere;color:var(--text-primary)}.upload-name small{color:var(--text-secondary)}

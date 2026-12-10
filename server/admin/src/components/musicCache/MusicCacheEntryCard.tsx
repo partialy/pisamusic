@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -6,6 +6,7 @@ import {
   Modal,
   Popconfirm,
   Space,
+  Select,
   Table,
   Tag,
   Tooltip,
@@ -64,7 +65,7 @@ type MusicCacheEntryCardProps = {
 };
 
 /**
- * 内存取链缓存明细：包含尚未命中的新写入条目，全部一次拉取后在前端分页。
+ * 内存取链缓存明细：服务端分页，包含尚未命中的新写入条目。
  * 删除会同时失效进程内存、Redis 共享层与酷狗持久层，避免旧值被立即读回。
  */
 export default function MusicCacheEntryCard({
@@ -75,6 +76,9 @@ export default function MusicCacheEntryCard({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [keyword, setKeyword] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("all");
+  useEffect(() => { const timer = setTimeout(() => setSearch(keyword), 300); return () => clearTimeout(timer); }, [keyword]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -85,13 +89,11 @@ export default function MusicCacheEntryCard({
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    requestMusicCacheEntries(controller.signal)
+    requestMusicCacheEntries((page - 1) * pageSize, pageSize, search, status, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
         setData(result);
-        setSelectedKeys((current) =>
-          current.filter((key) => result.list.some((item) => item.key === key)),
-        );
+        if (page > 1 && result.total <= (page - 1) * pageSize) setPage(Math.max(1, Math.ceil(result.total / pageSize)));
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted)
@@ -103,23 +105,9 @@ export default function MusicCacheEntryCard({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [reloadToken, attempt]);
+  }, [reloadToken, attempt, page, pageSize, search, status]);
 
   const list = data?.list ?? [];
-  const filtered = useMemo(() => {
-    const text = keyword.trim().toLowerCase();
-    if (!text) return list;
-    return list.filter((entry) =>
-      [
-        entry.key,
-        entry.songId,
-        entry.host,
-        sourceLabel(entry.source),
-        qualityLabel(entry),
-        entry.mediaUrl,
-      ].some((field) => field?.toLowerCase().includes(text)),
-    );
-  }, [keyword, list]);
 
   const refresh = useCallback(() => setAttempt((value) => value + 1), []);
 
@@ -150,7 +138,7 @@ export default function MusicCacheEntryCard({
       cancelText: "取消",
       content: (
         <div className="space-y-1 text-sm">
-          <div>将同时清空当前进程内存、Redis 共享层与酷狗持久层缓存。</div>
+          <div>将同时清空当前进程内存、Redis 共享层与数据库持久层缓存。其他 Server 实例的本地副本可能仍保留至 TTL 到期。</div>
           <div>
             清空后所有取链请求会重新回源取链，可能短时增加上游压力；统计数据不受影响。
           </div>
@@ -160,9 +148,9 @@ export default function MusicCacheEntryCard({
         setMutating(true);
         try {
           const result = await clearMusicCache();
-          void message.success(
-            `已清空缓存：内存 ${result.memory} 条 / 共享层 ${result.shared} 条 / 持久层 ${result.persistent} 条`,
-          );
+          const summary = `已清理缓存：内存 ${result.memory} 条 / 共享层 ${result.shared} 条 / 持久层 ${result.persistent} 条`;
+          if (result.sharedTruncated) void message.warning(summary + "；Redis 仅部分清理，请再次检查");
+          else void message.success(summary);
           setSelectedKeys([]);
           refresh();
           onMutated();
@@ -350,8 +338,11 @@ export default function MusicCacheEntryCard({
               onChange={(event) => {
                 setKeyword(event.target.value);
                 setPage(1);
+                setSelectedKeys([]);
               }}
             />
+            <Select value={status} style={{ width: 124 }} onChange={value => { setStatus(value); setPage(1); setSelectedKeys([]); }}
+              options={[{ value: "all", label: "全部状态" }, { value: "valid", label: "有效" }, { value: "expired", label: "已过期" }]} />
           </div>
 
           <div className="pisa-toolbar-extra">
@@ -365,7 +356,7 @@ export default function MusicCacheEntryCard({
             <Button
               danger
               icon={<DeleteOutlined />}
-              disabled={selectedKeys.length === 0}
+              disabled={selectedKeys.length === 0 || selectedKeys.length > 500}
               loading={mutating}
               onClick={() =>
                 Modal.confirm({
@@ -397,7 +388,7 @@ export default function MusicCacheEntryCard({
           bordered
           rowKey="key"
           loading={loading}
-          dataSource={filtered}
+          dataSource={list}
           columns={columns}
           scroll={{ x: 1320 }}
           rowSelection={{
@@ -408,7 +399,7 @@ export default function MusicCacheEntryCard({
           pagination={{
             current: page,
             pageSize,
-            total: filtered.length,
+            total: data?.total ?? 0,
             showSizeChanger: true,
             pageSizeOptions: [20, 50, 100, 200],
             showTotal: (t) => `共 ${t} 条缓存`,

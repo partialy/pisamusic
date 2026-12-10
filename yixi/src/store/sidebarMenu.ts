@@ -4,6 +4,7 @@ import electronAPI from "@/utils/electron";
 import {
   createEmptySidebarMenuConfig,
   type PublicSidebarBuiltinItem,
+  type SidebarBuiltinKey,
   type PublicSidebarListSection,
   type PublicSidebarMenuConfig,
   type PublicSidebarMenuItem,
@@ -14,6 +15,7 @@ import {
   sidebarBadgeKey,
 } from "@/utils/sidebarBadgeRule";
 import { normalizeSidebarIconColor } from "@/utils/sidebarIconColor";
+import { resolveSidebarBuiltin, isSidebarBuiltinVisible } from "@/utils/sidebarBuiltin";
 
 export { sidebarBadgeKey }; // 保留原有导出名
 
@@ -92,21 +94,19 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
     dismissedBadgeKeys: [] as string[],
   }),
   getters: {
-    fireflyBuiltinItem(state): PublicSidebarBuiltinItem | null {
-      if (state.localMode) return null;
-      const items = state.rawConfig.builtinItems;
-      if (!Array.isArray(items)) return null;
-      const item = items.find((entry) => entry?.key === "firefly");
-      if (!item) return null;
-      const iconColor = normalizeSidebarIconColor(item.iconColor) ?? "";
-      return (item.iconColor ?? "") === iconColor ? item : { ...item, iconColor };
+    builtinItem(state) {
+      return (key: SidebarBuiltinKey): PublicSidebarBuiltinItem | null =>
+        resolveSidebarBuiltin(state.rawConfig.builtinItems, key, state.localMode);
     },
-    showFireflyEntry(state): boolean {
-      if (state.localMode) return false;
-      const items = state.rawConfig.builtinItems;
-      if (!Array.isArray(items)) return true;
-      const item = items.find((entry) => entry?.key === "firefly");
-      return item ? item.enabled !== false : true;
+    showBuiltinEntry(state) {
+      return (key: SidebarBuiltinKey): boolean =>
+        isSidebarBuiltinVisible(resolveSidebarBuiltin(state.rawConfig.builtinItems, key, state.localMode), key, state.localMode);
+    },
+    fireflyBuiltinItem(): PublicSidebarBuiltinItem | null {
+      return this.builtinItem("firefly");
+    },
+    showFireflyEntry(): boolean {
+      return this.showBuiltinEntry("firefly");
     },
     listSections(state): PublicSidebarListSection[] {
       if (state.localMode) return [];
