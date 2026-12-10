@@ -19,6 +19,6 @@ export function readMusicDownloadPlan(key: string, tx?: DbTransaction) {
   );
 }
 
-export async function issueMusicDownloadTask(tx: DbTransaction, key: string, issued: Record<string, string>): Promise<void> {
+export async function issueMusicDownloadTask(tx: DbTransaction, key: string, issued: Record<string, string | import("../services/musicLinks/downloadFallback/protocol").IssuedDownloadV3>): Promise<void> {
   await tx.execute("UPDATE music_download_plans SET issued_json=? WHERE plan_key=?", [JSON.stringify(issued), key]);
 }

@@ -5,6 +5,7 @@ import type {
 } from "../../src/types/download";
 import {
   getAccountSession,
+  getCachedBootstrapSync,
   getDesktopDeviceClientId,
   getDesktopDeviceMessageToken,
   refreshAccountSession,
@@ -58,7 +59,8 @@ export type SongDownloadAcquireItem = {
 export async function acquireSongDownloadQuota(
   items: SongDownloadAcquireItem[],
   prepareBatchId: string,
-): Promise<SongDownloadQuotaAcquireResult> {
+  protocol:2|3 = getCachedBootstrapSync()?.downloadProtocolVersion === 3 ? 3 : 2,
+): Promise<SongDownloadQuotaAcquireResult & {downloadProtocolVersion:2|3}> {
   if (!items.length) {
     throw new Error("待校验歌曲列表不能为空");
   }
@@ -82,7 +84,7 @@ export async function acquireSongDownloadQuota(
   }
 
   const send = () =>
-    requestSystem<SongDownloadQuotaAcquireResult>("/api/song-downloads/v2/prepare", {
+    requestSystem<SongDownloadQuotaAcquireResult>(`/api/song-downloads/v${protocol}/prepare`, {
       method: "POST",
       token: session.loggedIn ? session.token : null,
       headers: { "x-pm-device-token": deviceToken! },
@@ -127,5 +129,5 @@ export async function acquireSongDownloadQuota(
     }
     throw new Error(response.msg || "校验下载配额失败，请稍后重试");
   }
-  return response.data;
+  return {...response.data,downloadProtocolVersion:protocol};
 }

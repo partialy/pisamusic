@@ -88,6 +88,61 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
     await assert.rejects(getPreparedDownloadLink(other, "kg", linkRequest));
     assert.equal((await db.query("SELECT id FROM song_download_batches", [])).length, 2);
 
+    await t.test("V3 预检不扣费，首次授权及续传锁定同一资源，V2/V3 批次隔离", async () => {
+      const v3Caller = { ...caller, deviceIdentity: { ...caller.deviceIdentity, deviceId: "v3-test-device", fingerprint:"v3-test-fingerprint" } };
+      stub.mock.mockImplementation(async () => ({ status:200,body:{ data:{url:["https://music.kugou.com/test.mp3"]} },probed:true }));
+      const before = await queryCurrentSongDownloadQuota(v3Caller);
+      const prepared = await prepareMusicDownloads(v3Caller,request,3);
+      assert.equal(prepared.allowed,true);
+      assert.equal(prepared.chargedCount,0);
+      await assert.rejects(getPreparedDownloadLink(v3Caller,"kg",linkRequest),/下载批次不存在/);
+      const first = await getPreparedDownloadLink(v3Caller,null,linkRequest,()=>false,undefined,3);
+      assert.equal(first.download?.originSource,"kg");
+      assert.equal(first.download?.actualSource,"kg");
+      assert.equal(first.download?.requestedQualityKey,"kg:128");
+      assert.match(first.download!.resourceIdentity,/^[a-f0-9]{64}$/);
+      const second = await getPreparedDownloadLink(v3Caller,null,linkRequest,()=>false,undefined,3);
+      assert.equal(second.download?.resourceIdentity,first.download?.resourceIdentity);
+      assert.equal((await queryCurrentSongDownloadQuota(v3Caller)).daily.used,before.daily.used+2);
+    });
+
+    await t.test("启用独立换源时成功发放 WY 音质，原始 KG 身份不变，续传不重新匹配", async () => {
+      const plan = require("./downloadFallback/plan") as typeof import("./downloadFallback/plan");
+      const { getDownloadSourcePolicy, saveDownloadSourcePolicy } = await import("../../config/downloadSourcePolicy.js");
+      const current = getDownloadSourcePolicy();
+      const enabled = { ...current.rules.kg, enabled:true };
+      await saveDownloadSourcePolicy({ rules:{kg:enabled} });
+      const sources = migrateMusicSources({}, { enabledSources: [] });
+      sources.sources.wy.enabled = true;
+      await db.transaction(tx=>writeMusicSources(tx,sources));
+      invalidateAppConfigCache();
+      const matcher = t.mock.method(plan,"resolveFallbackCandidates",async()=>[
+        { key:"wy-level:standard",rank:0,band:"standard",downgraded:false,matchScore:1,
+          request:{source:"wy",id:"123456",variant:"level",value:"standard"} },
+      ]);
+      const switchedCaller={...caller,deviceIdentity:{...caller.deviceIdentity,deviceId:"v3-switched-device",fingerprint:"v3-switched-fingerprint"}};
+      const before=(await queryCurrentSongDownloadQuota(switchedCaller)).daily.used;
+      stub.mock.mockImplementation(async()=>({status:200,body:{code:200,data:[{url:"https://m801.music.126.net/test.mp3",code:200,level:"standard",br:128000}]},probed:true}));
+      try {
+        assert.equal((await prepareMusicDownloads(switchedCaller,request,3)).allowed,true);
+        assert.equal(matcher.mock.callCount(),0);
+        const first=await getPreparedDownloadLink(switchedCaller,null,linkRequest,()=>false,undefined,3);
+        assert.equal(first.download?.originSource,"kg");
+        assert.equal(first.download?.actualSource,"wy");
+        assert.equal(first.download?.actualSongId,"123456");
+        assert.equal(first.download?.actualQualityKey,"wy-level:standard");
+        assert.equal(first.download?.switched,true);
+        assert.equal(first.download?.downgraded,false);
+        const second=await getPreparedDownloadLink(switchedCaller,null,linkRequest,()=>false,undefined,3);
+        assert.equal(second.download?.resourceIdentity,first.download?.resourceIdentity);
+        assert.equal(matcher.mock.callCount(),1);
+        assert.equal((await queryCurrentSongDownloadQuota(switchedCaller)).daily.used,before+2);
+      } finally {
+        matcher.mock.restore();
+        await saveDownloadSourcePolicy({rules:current.rules});
+      }
+    });
+
     await t.test("关闭探测时 WY 下载跳过完整音频与媒体探测并直接发放链接", async () => {
       const wySources = migrateMusicSources({}, { enabledSources: [] });
       wySources.sources.wy.enabled = true;
@@ -131,7 +186,7 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
       const dl = await getPreparedDownloadLink(wyCaller, "wy", { clientBatchId: wyBatchId, taskId: wyTaskId });
       assert.equal(dl.status, 200);
       assert.equal(dl.quality, "wy-level:standard");
-      assert.equal((await db.query("SELECT id FROM song_download_batches", [])).length, 3);
+      assert.equal((await db.query("SELECT id FROM song_download_batches", [])).length, 7);
     });
     await t.test("设备与账号双配额、额外次数豁免及单日硬上限",async()=>{
       await configManager.set("songDownload.deviceQuotaLimits",{daily:2,weekly:10,monthly:20,total:null});

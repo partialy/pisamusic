@@ -29,6 +29,7 @@ class SongDownloadQuotaRepository @Inject constructor(
         songs: List<SongInfo>,
         choice: DownloadQualityChoice,
         preparedTaskIds: List<String>,
+        protocol: Int = cn.partialy.pm.network.config.MusicSourceRuntime.downloadProtocolVersion(),
     ): SongDownloadAcquireData = withContext(Dispatchers.IO) {
         val qualityKey = choice.toPlaybackQualityKey()
         val items = songs.mapIndexed { index, song ->
@@ -54,7 +55,8 @@ class SongDownloadQuotaRepository @Inject constructor(
 
         val response = deviceRequest.execute { authHeader, deviceToken ->
             val result = try {
-                api.prepareMusicDownloads(authHeader, deviceToken, requestBody)
+                if (protocol == 3) api.prepareMusicDownloadsV3(authHeader, deviceToken, requestBody)
+                else api.prepareMusicDownloads(authHeader, deviceToken, requestBody)
             } catch (error: HttpException) {
                 if (error.code() == 403) {
                     val msg = error.response()?.errorBody()?.string()
@@ -76,7 +78,7 @@ class SongDownloadQuotaRepository @Inject constructor(
                 response.msg.ifBlank { "校验下载配额失败" },
             )
         }
-        response.data
+        response.data.copy(downloadProtocolVersion = protocol)
     }
 
     suspend fun getExtraQuotaHistory(

@@ -10,6 +10,8 @@ export type ResolvedDownloadUrl = {
   url: string;
   actualQualityKey: string;
   extension: string;
+  actualSource?: string; actualSongId?: string; resourceIdentity?: string;
+  switched?: boolean; downgraded?: boolean;
 };
 
 export async function resolveDownloadUrlForTask(
@@ -29,7 +31,26 @@ export async function resolveDownloadUrlForTask(
     throw new DownloadFailure("音质权限已变化，请重新选择音质");
   }
   if (!task.serverDownloadBatchId) throw new DownloadFailure("下载任务尚未完成预检");
+  if(task.downloadProtocolVersion===3)return resolvePreparedV3(task,source,signal);
   return resolvePreparedTask(task, source, signal);
+}
+
+async function resolvePreparedV3(task:PersistedDownloadTask,source:OnlineMusicSource,signal?:AbortSignal):Promise<ResolvedDownloadUrl>{
+  type Wire={originSource:string;originSongId:string;requestedQualityKey:string;actualSource:string;actualSongId:string;actualQualityKey:string;resourceIdentity:string;extension:string;switched:boolean;downgraded:boolean;url:string};
+  const response=await requestMusicProxy<{code:number;success:boolean;data?:Wire;msg?:string}>("", "download",{
+    body:{clientBatchId:task.serverDownloadBatchId,taskId:task.serverDownloadTaskId??task.taskId},signal,preparedDownloadV3:true,
+  });
+  const wire=response.payload?.data;
+  if(!response.payload?.success || !wire || wire.originSource!==source || wire.originSongId!==task.songId || wire.requestedQualityKey!==task.qualityKey ||
+      typeof wire.actualSource!=="string" || (wire.actualSource!==source && (source!=="kg" || !["wy","kw","qq"].includes(wire.actualSource))) ||
+      !wire.actualSongId || !wire.actualQualityKey || !/^[a-f0-9]{64}$/.test(wire.resourceIdentity) ||
+      wire.switched!==(wire.actualSource!==source) || typeof wire.downgraded!=="boolean")throw new DownloadFailure("Server 下载资源标识无效");
+  if(task.resourceIdentity && task.resourceIdentity!==wire.resourceIdentity)throw new DownloadFailure("下载资源已变化，请重新下载");
+  let url:URL;
+  try{url=new URL(wire.url);}catch{throw new DownloadFailure("Server 下载地址无效");}
+  if(!["http:","https:"].includes(url.protocol)||url.username||url.password)throw new DownloadFailure("Server 下载地址无效");
+  return {url:wire.url,actualQualityKey:wire.actualQualityKey,extension:safeAudioExtension(wire.extension)||"mp3",
+    actualSource:wire.actualSource,actualSongId:wire.actualSongId,resourceIdentity:wire.resourceIdentity,switched:wire.switched,downgraded:wire.downgraded};
 }
 
 async function resolvePreparedTask(

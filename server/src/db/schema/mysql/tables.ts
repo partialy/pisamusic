@@ -45,4 +45,6 @@ export const MYSQL_TABLES_V36: readonly SchemaTable[] = [...MYSQL_TABLES_V35, ..
 import { contributorGrowthTables } from '../contributorGrowthSchema';
 export const MYSQL_TABLES_V37: readonly SchemaTable[] = [...MYSQL_TABLES_V36, ...contributorGrowthTables];
 import { userDeviceAuditTables } from "../userDeviceAuditSchema";
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V37, ...userDeviceAuditTables];
+export const MYSQL_TABLES_V38: readonly SchemaTable[] = [...MYSQL_TABLES_V37, ...userDeviceAuditTables];
+import { downloadSourceMatchTable } from "../downloadSourceMatchSchema";
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V38, downloadSourceMatchTable];

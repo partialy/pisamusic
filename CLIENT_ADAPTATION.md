@@ -131,6 +131,8 @@
 
 ### 6. 播放与下载取链代理
 
+- [x] 下载 V3：PM `download/task/DownloadQueueCoordinator.kt`、Yixi `electron/download/downloadService.ts` 已接入启动配置协议协商、实际资源锁定和详情展示，旧任务继续 V2；真实设备及音源联调待验收。契约见 [下载 V3](server/apidoc/songDownloads/overview.md)。
+
 - Server v2 兼容接口已接入源码，灰度默认关闭。契约见 [播放与下载取链代理](server/apidoc/music/playbackProxy.md)。
 - [x] PM 播放已接入 `pm/app/src/main/java/cn/partialy/pm/player/PlayUrlGetter.kt`，按启动配置选择代理。
 - [x] yixi 播放已接入 `yixi/electron/music/musicService.ts` 和 `yixi/electron/music/playbackLinkClient.ts`。

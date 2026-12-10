@@ -22,7 +22,7 @@ enum class DownloadFailureKind(val description: String) {
 
 class DownloadResolutionException(val kind: DownloadFailureKind) : Exception(kind.description)
 
-data class ResolvedDownloadUrl(val url: String, val choice: DownloadQualityChoice, val extension: String)
+data class ResolvedDownloadUrl(val url: String, val choice: DownloadQualityChoice, val extension: String, val actualSource: SongType? = null, val actualSongId: String? = null, val resourceIdentity: String? = null, val switched: Boolean = false, val downgraded: Boolean = false)
 
 /** 下载统一经 Server 取链，不经过播放缓存 URI；错误只保留安全类别。 */
 @Singleton
@@ -30,9 +30,10 @@ class DownloadUrlResolver @Inject constructor(
     private val systemApi: SystemApiService,
     private val deviceRequest: DeviceBoundSystemRequest,
 ) {
-    suspend fun resolvePrepared(song: SongInfo, batchId: String, taskId: String): ResolvedDownloadUrl {
+    suspend fun resolvePrepared(song: SongInfo, batchId: String, taskId: String, protocol: Int = 2, requestedQualityKey: String? = null): ResolvedDownloadUrl {
         val response = deviceRequest.execute { authorization, token ->
-            val result = systemApi.getPreparedDownloadLink(song.type.toCanonicalSource(), authorization, token, MusicLinkDownloadRequest(batchId, taskId))
+            val result = if (protocol == 3) systemApi.getPreparedDownloadLinkV3(authorization, token, MusicLinkDownloadRequest(batchId, taskId))
+            else systemApi.getPreparedDownloadLink(song.type.toCanonicalSource(), authorization, token, MusicLinkDownloadRequest(batchId, taskId))
             if (!result.isSuccessful) {
                 if (result.code() == 409) {
                     val raw = result.errorBody()?.string().orEmpty()
@@ -47,6 +48,30 @@ class DownloadUrlResolver @Inject constructor(
             result
         }
         val body = response.body() ?: throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
+        if (protocol == 3) {
+            val data = body.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
+                ?: throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
+            fun field(key: String) = data.get(key).firstUrl()
+            val actualSource = SongType.entries.firstOrNull { it.toCanonicalSource() == field("actualSource") }
+                ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
+            val actualId = field("actualSongId") ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
+            val identity = field("resourceIdentity")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+                ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
+            val switched = data.get("switched")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+            val downgraded = data.get("downgraded")?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean
+            if (body.get("success")?.asBoolean != true || field("originSource") != song.type.toCanonicalSource() ||
+                field("originSongId") != song.id || field("requestedQualityKey") != requestedQualityKey ||
+                switched != (actualSource != song.type) || downgraded == null ||
+                (actualSource != song.type && (song.type != SongType.KG || actualSource !in setOf(SongType.WY, SongType.KW, SongType.QQ)))) {
+                throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
+            }
+            val actual = playbackQualityChoiceFromKey(field("actualQualityKey"))
+                ?.takeIf { it.canDownload(actualSource) } ?: throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+            val url = field("url")?.toHttpUrlOrNull()?.takeIf { it.username.isEmpty() && it.password.isEmpty() }
+                ?: throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
+            return ResolvedDownloadUrl(url.toString(), actual, resolveAudioExtension(field("extension"), url, actual),
+                actualSource, actualId, identity, switched == true, downgraded)
+        }
         val actual = playbackQualityChoiceFromKey(response.headers()["x-pm-download-quality"])
             ?: throw DownloadResolutionException(DownloadFailureKind.ACCESS)
         val data = body.get("data")

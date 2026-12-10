@@ -110,6 +110,20 @@ interface SystemApiService {
         @Body body: SongDownloadAcquireRequest,
     ): SongDownloadAcquireResponse
 
+    @POST("api/song-downloads/v3/prepare")
+    suspend fun prepareMusicDownloadsV3(
+        @Header("Authorization") authorization: String?,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Body body: SongDownloadAcquireRequest,
+    ): SongDownloadAcquireResponse
+
+    @POST("api/song-downloads/v3/link")
+    suspend fun getPreparedDownloadLinkV3(
+        @Header("Authorization") authorization: String?,
+        @Header("x-pm-device-token") deviceToken: String,
+        @Body body: MusicLinkDownloadRequest,
+    ): Response<JsonObject>
+
     @POST("api/music/v2/{source}/song/url?purpose=download")
     suspend fun getPreparedDownloadLink(
         @Path("source") source: String,
