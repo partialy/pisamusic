@@ -114,8 +114,8 @@
     <!-- 3. 物理互动与性能帧率 -->
     <div class="setting-item">
       <div class="setting-info">
-        <div data-setting-id="refreshed-fps" class="setting-title">目标帧率上限</div>
-        <div class="setting-desc">默认 120 FPS，低功耗或进入全屏播放器时自动休眠停绘。</div>
+        <div data-setting-id="refreshed-fps" class="setting-title">天气粒子帧率上限</div>
+        <div class="setting-desc">控制前景落雨/飘雪与物理步进帧率（默认 120 FPS），进入全屏播放器自动休眠。</div>
       </div>
       <div class="fps-pills">
         <button
@@ -125,6 +125,44 @@
           class="fps-pill"
           :class="{ active: cfg.targetFps === fps }"
           @click="handleOptionChange({ targetFps: fps })"
+        >
+          {{ fps }}
+        </button>
+      </div>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-info">
+        <div data-setting-id="refreshed-backdrop-fps" class="setting-title">全窗动态背景帧率</div>
+        <div class="setting-desc">独立调节全窗动态背景画布的刷新上限（默认 30 FPS，越高越丝滑、越低越省 GPU）。</div>
+      </div>
+      <div class="fps-pills">
+        <button
+          v-for="fps in REFRESHED_TARGET_FPS_OPTIONS"
+          :key="fps"
+          type="button"
+          class="fps-pill"
+          :class="{ active: cfg.backdropFps === fps }"
+          @click="handleOptionChange({ backdropFps: fps })"
+        >
+          {{ fps }}
+        </button>
+      </div>
+    </div>
+
+    <div class="setting-item">
+      <div class="setting-info">
+        <div data-setting-id="refreshed-bar-fx-fps" class="setting-title">冰冻特效与底栏进度条帧率</div>
+        <div class="setting-desc">控制底栏结霜/渗水玻璃与迷你播放器进度条的渲染上限（默认 60 FPS）。</div>
+      </div>
+      <div class="fps-pills">
+        <button
+          v-for="fps in REFRESHED_TARGET_FPS_OPTIONS"
+          :key="fps"
+          type="button"
+          class="fps-pill"
+          :class="{ active: cfg.barFxFps === fps }"
+          @click="handleOptionChange({ barFxFps: fps })"
         >
           {{ fps }}
         </button>
@@ -315,7 +353,13 @@ function handleOptionChange(
   patch: Partial<
     Pick<
       RefreshedThemeSetting,
-      "upperWeatherEnabled" | "barClickRipple" | "pauseFreeze" | "density" | "targetFps"
+      | "upperWeatherEnabled"
+      | "barClickRipple"
+      | "pauseFreeze"
+      | "density"
+      | "targetFps"
+      | "backdropFps"
+      | "barFxFps"
     >
   >
 ) {

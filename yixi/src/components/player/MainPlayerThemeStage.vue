@@ -11,6 +11,7 @@ import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { storeToRefs } from "pinia";
 import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "@/store";
 import { FramePacer, mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import type { RefreshedTargetFps } from "@/theme/refreshed/types";
 import {
   MainPlayerBackdropState,
   renderMainPlayerBackdrop,
@@ -18,9 +19,10 @@ import {
 import { MainPlayerParticleEngine } from "@/theme/refreshed/mainPlayerParticleEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
-// 慢变化氛围背景独立降频至 30 FPS 并以 0.5x 分辨率渲染（拉伸更柔和且大幅降低 GPU 填充率）
+// 氛围背景以 0.5x 分辨率渲染并支持用户自定义帧率（默认 30 FPS）
 const BACKDROP_SCALE = 0.5;
 const backdropPacer = new FramePacer(30);
+const particlePacer = new FramePacer(120);
 
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
@@ -44,6 +46,7 @@ let unsubscribe: (() => void) | null = null;
 let simTimeScaled = 0;
 
 let lastBackdropDrawMs = 0;
+let lastParticleDrawMs = 0;
 let backdropDirty = true;
 let particlesDirty = true;
 let lastBackdropKey = "";
@@ -99,7 +102,14 @@ defineExpose({
 watchEffect(() => {
   const cfg = themeStore.mainPlayerTheme;
   particleEngine.configure(cfg.particles, cfg.density);
-  mainPlayerFrameScheduler.setTargetFps(cfg.targetFps);
+  const schedulerFps = Math.max(
+    cfg.targetFps,
+    cfg.backdropFps,
+    cfg.progressFps
+  ) as RefreshedTargetFps;
+  mainPlayerFrameScheduler.setTargetFps(schedulerFps);
+  backdropPacer.setTargetFps(cfg.backdropFps);
+  particlePacer.setTargetFps(cfg.targetFps);
   mainPlayerFrameScheduler.setSuspended(
     lowPowerStore.active || !themeStore.isMainPlayerRefreshed || !showPlayer.value
   );
@@ -127,42 +137,60 @@ onMounted(() => {
 
   unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, activeMotion }) => {
     const cfg = themeStore.mainPlayerTheme;
+    const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.progressFps);
     const speedRatio = cfg.speed / 100;
     if (activeMotion) {
       simTimeScaled += dt * speedRatio;
     }
 
-    // 1. 背景层：使用相位累加器稳跑 30 FPS + 静止态短路跳过重绘
+    // 1. 背景层：按用户自选帧率（默认 30 FPS）渲染 + 静止态短路跳过重绘
     const shouldDrawBackdrop =
-      backdropDirty || (activeMotion && backdropPacer.shouldDraw(now));
+      backdropDirty ||
+      (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now)));
     if (shouldDrawBackdrop && bgCtx && cssW > 1 && cssH > 1) {
       const bgDt =
         lastBackdropDrawMs > 0 ? Math.min(0.1, (now - lastBackdropDrawMs) / 1000) : dt;
       lastBackdropDrawMs = now;
       backdropDirty = false;
-      renderPerfMonitor.measure("mp-backdrop", "主播放器背景画布(30fps/0.5x)", "main-player", () => {
-        backdropState.step(bgDt, cfg.backdrop, activeMotion, cssW, cssH);
-        renderMainPlayerBackdrop(
-          bgCtx!,
-          cssW,
-          cssH,
-          cfg.backdrop,
-          simTimeScaled,
-          cfg.tint,
-          backdropState
-        );
-      });
+      renderPerfMonitor.measure(
+        "mp-backdrop",
+        `主播放器背景画布(${cfg.backdropFps}fps/0.5x)`,
+        "main-player",
+        () => {
+          backdropState.step(bgDt, cfg.backdrop, activeMotion, cssW, cssH);
+          renderMainPlayerBackdrop(
+            bgCtx!,
+            cssW,
+            cssH,
+            cfg.backdrop,
+            simTimeScaled,
+            cfg.tint,
+            backdropState
+          );
+        }
+      );
     }
 
     // 2. 粒子与波纹层：暂停冻结且无活跃波纹/配置变更时短路跳过重绘
     const hasTransientFx =
       particleEngine.activeRippleCount > 0 || particleEngine.activeShardCount > 0;
-    if ((activeMotion || hasTransientFx || particlesDirty) && particleCtx && cssW > 1 && cssH > 1) {
+    const wantParticles = activeMotion || hasTransientFx || particlesDirty;
+    const shouldDrawParticles =
+      wantParticles &&
+      (particlesDirty || cfg.targetFps >= schedulerFps || particlePacer.shouldDraw(now));
+    if (shouldDrawParticles && particleCtx && cssW > 1 && cssH > 1) {
+      const pDt =
+        lastParticleDrawMs > 0
+          ? Math.min(0.06, Math.max(0.001, (now - lastParticleDrawMs) / 1000))
+          : dt;
+      lastParticleDrawMs = now;
       particlesDirty = false;
       renderPerfMonitor.measure("mp-particles", "主播放器粒子与波纹", "main-player", () => {
-        particleEngine.step(dt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
+        particleEngine.step(pDt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
         particleEngine.render(particleCtx!, particleCtx!, cssW, cssH, simTimeScaled);
       });
+    } else if (!wantParticles) {
+      lastParticleDrawMs = 0;
     }
   });
 });
@@ -209,7 +237,8 @@ onBeforeUnmount(() => {
   );
 }
 
+/* 粒子层位于所有 backdrop-filter 玻璃控件之上（低于评论抽屉与弹窗），彻底避免 120FPS 粒子击穿触发 20 块高斯模糊重算 */
 .mp-stage-particles {
-  z-index: 99;
+  z-index: 102;
 }
 </style>

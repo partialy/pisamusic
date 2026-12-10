@@ -78,6 +78,8 @@ export function createDefaultMainPlayerThemeSetting(): MainPlayerThemeSetting {
     buttonMaterial: base.buttonMaterial,
     tint: base.tint,
     targetFps: 120,
+    backdropFps: 30,
+    progressFps: 60,
     density: 85,
     speed: 100,
     clickRipple: true,

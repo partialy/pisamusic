@@ -423,7 +423,13 @@ export const useThemeStore = defineStore("theme", () => {
     patch: Partial<
       Pick<
         RefreshedThemeSetting,
-        "upperWeatherEnabled" | "barClickRipple" | "pauseFreeze" | "density" | "targetFps"
+        | "upperWeatherEnabled"
+        | "barClickRipple"
+        | "pauseFreeze"
+        | "density"
+        | "targetFps"
+        | "backdropFps"
+        | "barFxFps"
       >
     >
   ) {
@@ -449,6 +455,14 @@ export const useThemeStore = defineStore("theme", () => {
         patch.targetFps !== undefined
           ? normalizeTargetFps(patch.targetFps as RefreshedTargetFps, refreshed.value.targetFps)
           : refreshed.value.targetFps,
+      backdropFps:
+        patch.backdropFps !== undefined
+          ? normalizeTargetFps(patch.backdropFps as RefreshedTargetFps, refreshed.value.backdropFps)
+          : refreshed.value.backdropFps,
+      barFxFps:
+        patch.barFxFps !== undefined
+          ? normalizeTargetFps(patch.barFxFps as RefreshedTargetFps, refreshed.value.barFxFps)
+          : refreshed.value.barFxFps,
     };
     applyRuntimeTheme();
     await persist();
@@ -507,7 +521,14 @@ export const useThemeStore = defineStore("theme", () => {
     patch: Partial<
       Pick<
         MainPlayerThemeSetting,
-        "targetFps" | "density" | "speed" | "clickRipple" | "mouseField" | "pauseFreeze"
+        | "targetFps"
+        | "backdropFps"
+        | "progressFps"
+        | "density"
+        | "speed"
+        | "clickRipple"
+        | "mouseField"
+        | "pauseFreeze"
       >
     >
   ) {
@@ -517,6 +538,20 @@ export const useThemeStore = defineStore("theme", () => {
         patch.targetFps !== undefined
           ? normalizeTargetFps(patch.targetFps as RefreshedTargetFps, mainPlayerTheme.value.targetFps)
           : mainPlayerTheme.value.targetFps,
+      backdropFps:
+        patch.backdropFps !== undefined
+          ? normalizeTargetFps(
+              patch.backdropFps as RefreshedTargetFps,
+              mainPlayerTheme.value.backdropFps
+            )
+          : mainPlayerTheme.value.backdropFps,
+      progressFps:
+        patch.progressFps !== undefined
+          ? normalizeTargetFps(
+              patch.progressFps as RefreshedTargetFps,
+              mainPlayerTheme.value.progressFps
+            )
+          : mainPlayerTheme.value.progressFps,
       density:
         patch.density !== undefined
           ? normalizeMainPlayerDensity(patch.density, mainPlayerTheme.value.density)

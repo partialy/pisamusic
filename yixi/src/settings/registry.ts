@@ -244,9 +244,25 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {
     "id": "refreshed-fps",
     "group": "appearance",
-    "title": "目标帧率上限",
-    "keywords": ["120", "帧率", "fps", "性能"],
+    "title": "天气粒子帧率上限",
+    "keywords": ["120", "帧率", "fps", "性能", "天气"],
     "anchor": "refreshed-fps",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-backdrop-fps",
+    "group": "appearance",
+    "title": "全窗动态背景帧率",
+    "keywords": ["背景", "帧率", "fps", "30", "性能"],
+    "anchor": "refreshed-backdrop-fps",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-bar-fx-fps",
+    "group": "appearance",
+    "title": "冰冻特效与底栏进度条帧率",
+    "keywords": ["冰冻", "结霜", "进度条", "底栏", "帧率", "fps", "60"],
+    "anchor": "refreshed-bar-fx-fps",
     "visible": "refreshed"
   },
   {
@@ -617,9 +633,25 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {
     "id": "player-theme-fps",
     "group": "lyric",
-    "title": "主播放器渲染帧率上限",
-    "keywords": ["主播放器", "120", "fps", "帧率", "性能"],
+    "title": "主播放器粒子与波纹帧率上限",
+    "keywords": ["主播放器", "120", "fps", "帧率", "性能", "粒子"],
     "anchor": "player-theme-fps",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-backdrop-fps",
+    "group": "lyric",
+    "title": "主播放器背景画布帧率",
+    "keywords": ["主播放器", "背景", "fps", "帧率", "30", "性能"],
+    "anchor": "player-theme-backdrop-fps",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-progress-fps",
+    "group": "lyric",
+    "title": "主播放器主题进度条帧率",
+    "keywords": ["主播放器", "进度条", "fps", "帧率", "60", "性能"],
+    "anchor": "player-theme-progress-fps",
     "scene": "player"
   },
   {

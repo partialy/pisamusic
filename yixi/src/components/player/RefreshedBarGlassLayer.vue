@@ -10,12 +10,13 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useCommonStore, useThemeStore } from "@/store";
-import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import { FramePacer, refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const themeStore = useThemeStore();
 const commonStore = useCommonStore();
+const glassPacer = new FramePacer(themeStore.refreshed.barFxFps);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 let ctx: CanvasRenderingContext2D | null = null;
 let cssW = 0;
@@ -60,6 +61,13 @@ watch(
 );
 
 watch(
+  () => themeStore.refreshed.barFxFps,
+  (fps) => {
+    glassPacer.setTargetFps(fps);
+  }
+);
+
+watch(
   () => commonStore.showPlayer,
   (open) => {
     if (!open) {
@@ -77,12 +85,18 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime, activeMotion }) => {
+  unsubscribe = refreshedFrameScheduler.subscribe(({ now, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
-    if (!activeMotion && !dirty && !sharedWeatherPhysics.hasActiveRipples) return;
+    const hasRipples = sharedWeatherPhysics.hasActiveRipples;
+    if (!activeMotion && !dirty && !hasRipples) return;
+    const cfg = themeStore.refreshed;
+    const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
+    if (!dirty && cfg.barFxFps < schedulerFps && !glassPacer.shouldDraw(now)) {
+      return;
+    }
     dirty = false;
     renderPerfMonitor.measure("bar-glass", "底栏玻璃窗渗水/结霜", "mini-bar", () => {
-      sharedWeatherPhysics.renderBarGlassFx(ctx!, cssW, cssH, simTime, themeStore.refreshed.tint);
+      sharedWeatherPhysics.renderBarGlassFx(ctx!, cssW, cssH, simTime, cfg.tint);
     });
   });
 });

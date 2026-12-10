@@ -22,7 +22,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useCommonStore, useThemeStore } from "@/store";
 import { renderRefreshedBarProgress } from "@/theme/refreshed/barProgressRenderer";
-import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import { FramePacer, refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
@@ -37,6 +37,7 @@ const emit = defineEmits<{
 
 const themeStore = useThemeStore();
 const commonStore = useCommonStore();
+const progressPacer = new FramePacer(themeStore.refreshed.barFxFps);
 const wrapRef = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const hovering = ref(false);
@@ -81,6 +82,13 @@ watch(
   ],
   () => {
     dirty = true;
+  }
+);
+
+watch(
+  () => themeStore.refreshed.barFxFps,
+  (fps) => {
+    progressPacer.setTargetFps(fps);
   }
 );
 
@@ -145,15 +153,19 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime, activeMotion }) => {
+  unsubscribe = refreshedFrameScheduler.subscribe(({ now, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
     const hasTransient =
       sharedWeatherPhysics.sillSplashes.length > 0 || sharedWeatherPhysics.snowPuffs.length > 0;
     if (!activeMotion && !dirty && !hasTransient) return;
+    const cfg = themeStore.refreshed;
+    const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
+    if (!dragging.value && !dirty && cfg.barFxFps < schedulerFps && !progressPacer.shouldDraw(now)) {
+      return;
+    }
     dirty = false;
     const dur = props.duration > 0 ? props.duration : 1;
     const pct = displayTime.value / dur;
-    const cfg = themeStore.refreshed;
     renderPerfMonitor.measure("bar-progress", "底栏主题进度条", "mini-bar", () => {
       renderRefreshedBarProgress({
         ctx: ctx!,

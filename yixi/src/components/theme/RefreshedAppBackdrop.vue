@@ -11,12 +11,14 @@ import { storeToRefs } from "pinia";
 import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "@/store";
 import { renderRefreshedAppBackground } from "@/theme/refreshed/appBackgroundRenderer";
 import { FramePacer, refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import type { RefreshedTargetFps } from "@/theme/refreshed/types";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
-// 整窗慢变化背景降频至 30 FPS + 0.5x 分辨率，降低 GPU 填充率并减少全屏 backdrop-filter 重算频次
+// 整窗慢变化背景以 0.5x 分辨率渲染并支持用户自定义帧率（默认 30 FPS）
 const BACKDROP_SCALE = 0.5;
 const backdropPacer = new FramePacer(30);
+const physicsPacer = new FramePacer(120);
 
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
@@ -33,6 +35,7 @@ let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
 let backdropDirty = true;
 let lastBackdropId = "";
+let lastPhysicsMs = 0;
 
 function resizeCanvas(): void {
   const el = canvasRef.value;
@@ -51,7 +54,14 @@ function resizeCanvas(): void {
 watchEffect(() => {
   const cfg = themeStore.refreshed;
   sharedWeatherPhysics.configure(cfg.weatherEffect, cfg.density);
-  refreshedFrameScheduler.setTargetFps(cfg.targetFps);
+  const schedulerFps = Math.max(
+    cfg.targetFps,
+    cfg.backdropFps,
+    cfg.barFxFps
+  ) as RefreshedTargetFps;
+  refreshedFrameScheduler.setTargetFps(schedulerFps);
+  backdropPacer.setTargetFps(cfg.backdropFps);
+  physicsPacer.setTargetFps(cfg.targetFps);
   refreshedFrameScheduler.setSuspended(
     lowPowerStore.active || !themeStore.isRefreshedMode || showPlayer.value
   );
@@ -70,21 +80,39 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  // 由底层背景组件统一驱动每帧一次物理步进，前景天气与底栏玻璃窗只做只读绘制
+  // 由底层背景组件统一驱动物理步进与背景重绘，各层按各自目标帧率独立节流
   unsubscribe = refreshedFrameScheduler.subscribe(({ now, dt, simTime, activeMotion }) => {
     const cfg = themeStore.refreshed;
+    const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
+
     if (activeMotion) {
-      renderPerfMonitor.measure("app-weather-physics", "雨雪物理场步进", "app", () => {
-        sharedWeatherPhysics.step(dt, simTime, activeMotion, cfg.upperWeatherEnabled);
-      });
+      const shouldStepPhysics =
+        cfg.targetFps >= schedulerFps || physicsPacer.shouldDraw(now);
+      if (shouldStepPhysics) {
+        const physicsDt =
+          lastPhysicsMs > 0 ? Math.min(0.06, Math.max(0.001, (now - lastPhysicsMs) / 1000)) : dt;
+        lastPhysicsMs = now;
+        renderPerfMonitor.measure("app-weather-physics", "雨雪物理场步进", "app", () => {
+          sharedWeatherPhysics.step(physicsDt, simTime, activeMotion, cfg.upperWeatherEnabled);
+        });
+      }
+    } else {
+      lastPhysicsMs = 0;
     }
+
     const shouldDrawBg =
-      backdropDirty || (activeMotion && backdropPacer.shouldDraw(now));
+      backdropDirty ||
+      (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now)));
     if (shouldDrawBg && ctx && cssW > 1 && cssH > 1) {
       backdropDirty = false;
-      renderPerfMonitor.measure("app-backdrop", "全窗动态背景画布(30fps/0.5x)", "app", () => {
-        renderRefreshedAppBackground(ctx!, cssW, cssH, cfg.backdrop, simTime);
-      });
+      renderPerfMonitor.measure(
+        "app-backdrop",
+        `全窗动态背景画布(${cfg.backdropFps}fps/0.5x)`,
+        "app",
+        () => {
+          renderRefreshedAppBackground(ctx!, cssW, cssH, cfg.backdrop, simTime);
+        }
+      );
     }
   });
 });

@@ -19,6 +19,8 @@ describe("mainPlayerPolicy", () => {
     expect(def.progressStyle).toBe("winter");
     expect(def.buttonMaterial).toBe("frozen");
     expect(def.targetFps).toBe(120);
+    expect(def.backdropFps).toBe(30);
+    expect(def.progressFps).toBe(60);
     expect(def.clickRipple).toBe(true);
     expect(def.mouseField).toBe(true);
   });
@@ -31,6 +33,8 @@ describe("mainPlayerPolicy", () => {
       density: 999,
       speed: 5,
       targetFps: 75 as never,
+      backdropFps: 144 as never,
+      progressFps: 10 as never,
     });
     expect(cfg.mode).toBe("classic");
     expect(cfg.backdrop).toBe("winter");
@@ -38,6 +42,15 @@ describe("mainPlayerPolicy", () => {
     expect(cfg.density).toBe(120);
     expect(cfg.speed).toBe(30);
     expect(cfg.targetFps).toBe(120);
+    expect(cfg.backdropFps).toBe(30);
+    expect(cfg.progressFps).toBe(60);
+
+    const customFps = normalizeMainPlayerThemeSetting({
+      backdropFps: 90,
+      progressFps: 30,
+    });
+    expect(customFps.backdropFps).toBe(90);
+    expect(customFps.progressFps).toBe(30);
   });
 
   it("supports preset switching, inline slot mixing, and independent custom presets CRUD", () => {

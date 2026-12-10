@@ -10,12 +10,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useThemeStore } from "@/store";
-import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import { FramePacer, refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const themeStore = useThemeStore();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
+const weatherPacer = new FramePacer(themeStore.refreshed.targetFps);
 let ctx: CanvasRenderingContext2D | null = null;
 let cssW = 0;
 let cssH = 0;
@@ -49,6 +50,13 @@ watch(
   }
 );
 
+watch(
+  () => themeStore.refreshed.targetFps,
+  (fps) => {
+    weatherPacer.setTargetFps(fps);
+  }
+);
+
 onMounted(() => {
   resizeCanvas();
   if (canvasRef.value && typeof ResizeObserver !== "undefined") {
@@ -57,9 +65,14 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime, activeMotion }) => {
+  unsubscribe = refreshedFrameScheduler.subscribe(({ now, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
+    const cfg = themeStore.refreshed;
     if (!activeMotion && !dirty) return;
+    const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.barFxFps);
+    if (!dirty && cfg.targetFps < schedulerFps && !weatherPacer.shouldDraw(now)) {
+      return;
+    }
     dirty = false;
     renderPerfMonitor.measure("app-upper-weather", "业务区前景天气", "app", () => {
       sharedWeatherPhysics.renderUpperWeather(
@@ -67,7 +80,7 @@ onMounted(() => {
         cssW,
         cssH,
         simTime,
-        themeStore.refreshed.upperWeatherEnabled
+        cfg.upperWeatherEnabled
       );
     });
   });

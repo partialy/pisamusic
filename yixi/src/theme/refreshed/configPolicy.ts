@@ -160,6 +160,8 @@ export function normalizeRefreshedSetting(
       typeof input.pauseFreeze === "boolean" ? input.pauseFreeze : defaults.pauseFreeze,
     density: normalizeDensity(input.density, defaults.density),
     targetFps: normalizeTargetFps(input.targetFps, defaults.targetFps),
+    backdropFps: normalizeTargetFps(input.backdropFps, defaults.backdropFps),
+    barFxFps: normalizeTargetFps(input.barFxFps, defaults.barFxFps),
     customPresets,
   };
 }

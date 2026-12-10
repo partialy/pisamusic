@@ -325,7 +325,14 @@ function handleOptionChange(
   patch: Partial<
     Pick<
       MainPlayerThemeSetting,
-      "targetFps" | "density" | "speed" | "clickRipple" | "mouseField" | "pauseFreeze"
+      | "targetFps"
+      | "backdropFps"
+      | "progressFps"
+      | "density"
+      | "speed"
+      | "clickRipple"
+      | "mouseField"
+      | "pauseFreeze"
     >
   >
 ) {

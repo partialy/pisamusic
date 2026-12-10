@@ -95,6 +95,8 @@ export function createDefaultRefreshedSetting(): RefreshedThemeSetting {
     pauseFreeze: true,
     density: 85,
     targetFps: 120,
+    backdropFps: 30,
+    barFxFps: 60,
     customPresets: [],
   };
 }

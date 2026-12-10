@@ -19,7 +19,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useThemeStore } from "@/store";
-import { mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import { FramePacer, mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import {
   renderMainPlayerProgress,
   type ScrubSpark,
@@ -36,6 +36,7 @@ const emit = defineEmits<{
 }>();
 
 const themeStore = useThemeStore();
+const progressPacer = new FramePacer(themeStore.mainPlayerTheme.progressFps);
 const wrapRef = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const dragging = ref(false);
@@ -78,6 +79,13 @@ watch(
   ],
   () => {
     dirty = true;
+  }
+);
+
+watch(
+  () => themeStore.mainPlayerTheme.progressFps,
+  (fps) => {
+    progressPacer.setTargetFps(fps);
   }
 );
 
@@ -140,12 +148,28 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = mainPlayerFrameScheduler.subscribe(({ dt, simTime, activeMotion }) => {
+  let lastDrawMs = 0;
+  unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
-    if (!activeMotion && !dirty && sparks.length === 0) return;
+    if (!activeMotion && !dirty && sparks.length === 0) {
+      lastDrawMs = 0;
+      return;
+    }
+    const cfg = themeStore.mainPlayerTheme;
+    const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.progressFps);
+    if (
+      !dragging.value &&
+      !dirty &&
+      cfg.progressFps < schedulerFps &&
+      !progressPacer.shouldDraw(now)
+    ) {
+      return;
+    }
+    const drawDt =
+      lastDrawMs > 0 ? Math.min(0.06, Math.max(0.001, (now - lastDrawMs) / 1000)) : dt;
+    lastDrawMs = now;
     dirty = false;
     const dur = props.duration > 0 ? props.duration : 1;
-    const cfg = themeStore.mainPlayerTheme;
     renderPerfMonitor.measure("mp-progress", "主播放器主题进度条", "main-player", () => {
       renderMainPlayerProgress({
         ctx: ctx!,
@@ -153,7 +177,7 @@ onMounted(() => {
         h: cssH,
         pct: displayTime.value / dur,
         simTime,
-        dt,
+        dt: drawDt,
         scrubbing: dragging.value,
         progressStyle: cfg.progressStyle,
         planetThumb: cfg.planetThumb,

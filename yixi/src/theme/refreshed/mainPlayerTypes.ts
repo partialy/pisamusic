@@ -37,8 +37,12 @@ export interface MainPlayerThemeSetting extends MainPlayerThemeSlots {
   mode: MainPlayerAppearanceMode;
   /** 内置套装 id / "custom" / "custom:<ts>" */
   activePresetId: string;
-  /** 目标帧率上限（默认 120） */
+  /** 粒子与波纹帧率上限（默认 120） */
   targetFps: RefreshedTargetFps;
+  /** 主播放器背景画布帧率上限（默认 30） */
+  backdropFps: RefreshedTargetFps;
+  /** 主播放器主题进度条帧率上限（默认 60） */
+  progressFps: RefreshedTargetFps;
   /** 粒子密度百分比（20..120） */
   density: number;
   /** 动画速率百分比（30..180） */

@@ -21,6 +21,8 @@ describe("refreshed theme configPolicy", () => {
     expect(def.progressStyle).toBe("winter");
     expect(def.barSurface).toBe("frozen");
     expect(def.targetFps).toBe(120);
+    expect(def.backdropFps).toBe(30);
+    expect(def.barFxFps).toBe(60);
     expect(def.density).toBe(85);
     expect(def.upperWeatherEnabled).toBe(true);
 
@@ -28,14 +30,25 @@ describe("refreshed theme configPolicy", () => {
       backdrop: "invalid" as never,
       weatherEffect: "invalid" as never,
       targetFps: 144 as never,
+      backdropFps: 999 as never,
+      barFxFps: 15 as never,
       density: 999,
       tint: "not-a-color",
     });
     expect(sanitized.backdrop).toBe("winter");
     expect(sanitized.weatherEffect).toBe("snow");
     expect(sanitized.targetFps).toBe(120);
+    expect(sanitized.backdropFps).toBe(30);
+    expect(sanitized.barFxFps).toBe(60);
     expect(sanitized.density).toBe(125);
     expect(sanitized.tint).toBe("#93c5fd");
+
+    const customFps = normalizeRefreshedSetting({
+      backdropFps: 60,
+      barFxFps: 90,
+    });
+    expect(customFps.backdropFps).toBe(60);
+    expect(customFps.barFxFps).toBe(90);
   });
 
   it("supports all 5 target FPS tiers and clamps density", () => {

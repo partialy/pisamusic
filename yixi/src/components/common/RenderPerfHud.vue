@@ -171,11 +171,14 @@ const sceneLabel = computed(() => {
     : `业务界面 · ${themeStore.backgroundMode}`;
 });
 
-const activeTargetFps = computed(() =>
-  showPlayer.value
-    ? themeStore.mainPlayerTheme.targetFps
-    : themeStore.refreshed.targetFps
-);
+const activeTargetFps = computed(() => {
+  if (showPlayer.value) {
+    const cfg = themeStore.mainPlayerTheme;
+    return `${cfg.targetFps}/${cfg.backdropFps}/${cfg.progressFps}`;
+  }
+  const cfg = themeStore.refreshed;
+  return `${cfg.targetFps}/${cfg.backdropFps}/${cfg.barFxFps}`;
+});
 
 const activeSvgFilterHint = computed(() => {
   if (showPlayer.value && themeStore.isMainPlayerRefreshed) {

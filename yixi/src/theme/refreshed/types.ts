@@ -39,8 +39,12 @@ export interface RefreshedThemeSetting extends RefreshedThemeSlots {
   pauseFreeze: boolean;
   /** Particle density percentage (25..125) */
   density: number;
-  /** Target FPS cap (default 120) */
+  /** Weather & upper particle target FPS cap (default 120) */
   targetFps: RefreshedTargetFps;
+  /** Full-window ambient backdrop FPS cap (default 30) */
+  backdropFps: RefreshedTargetFps;
+  /** Mini-bar frost/seepage & progress bar FPS cap (default 60) */
+  barFxFps: RefreshedTargetFps;
   /** User-saved custom combinations */
   customPresets: CustomRefreshedPreset[];
 }

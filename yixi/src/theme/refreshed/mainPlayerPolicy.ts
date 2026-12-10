@@ -146,6 +146,8 @@ export function normalizeMainPlayerThemeSetting(
     ...slots,
     activePresetId: activeValid ? rawActiveId : "custom",
     targetFps: normalizeTargetFps(input.targetFps, defaults.targetFps),
+    backdropFps: normalizeTargetFps(input.backdropFps, defaults.backdropFps),
+    progressFps: normalizeTargetFps(input.progressFps, defaults.progressFps),
     density: normalizeMainPlayerDensity(input.density, defaults.density),
     speed: normalizeMainPlayerSpeed(input.speed, defaults.speed),
     clickRipple:
