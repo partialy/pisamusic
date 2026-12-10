@@ -249,3 +249,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 设备实例 V2：deviceInstanceStore / deviceLegacyBatchStore 及 v38 userDeviceAuditSchema 实施签名挑战、设备归属组与历史批次人工归属，deviceDownloadQuotaStore 按归属聚合；登录注册与旧设备 ID 契约保持。详情见 [设备实例 V2](../apidoc/device/deviceInstanceV2.md)。
 
 - 2026-12-10 取链缓存 V2：`musicLinks/cache.ts` 实现本地 LRU/TTL 清理、条数与估算字节双限、动态配置及 Redis 业务软上限（近似准入，不修改全局 maxmemory）；Redis 正常 miss 不读本地、断连才兜底。`cacheAdmin.ts` 提供运行统计、分页明细与分层清理，旧全量接口兼容，详见 [缓存管理接口](../apidoc/admin/musicLinkCache.md)。多实例按 15 秒读取配置，不改变配额与取链权限。
+
+- Admin 原始记录诊断：`GET /api/admin/raw-records/:entity/:id`（见 [接口文档](../apidoc/admin/rawRecords.md)）。`services/rawRecord/` 注册用户、Android/PC 设备及验证码四类固定实体，`db/admin/rawRecordStore.ts` 按当前 SQLite/MySQL Schema 读取字段元数据并参数化查询单行；仅已分类字段参与 SQL 投影，密码哈希、验证码和未知列值禁止返回，扩展 JSON 安全过滤；不得扩展为任意 SQL/表名入口。管理员 JWT、Admin 加密、no-store；结构化运行日志记录 actor/entity/id/结果，不记录字段值。无数据库迁移。

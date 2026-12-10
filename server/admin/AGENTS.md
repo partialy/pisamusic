@@ -191,3 +191,5 @@
 - 缓存管理 V2（`/music-cache`）：MusicCacheRuntimeCard 展示本地容量、有效/过期、进程内存、Redis 实例/业务占用和分层计数；MusicCacheConfigCard 复用音源配置 revision 保存容量策略；明细走 offset/limit 分页，分层清理明确作用域与截断提示。Redis 全局配置只读。
 
 - 用户与设备详情统一由 AdminDetailDrawerProvider 管理单一右侧 Drawer，支持双向导航与返回，按 Tab 懒加载并使用服务端分页。原 /user-assets 路由已废弃，不提供重定向；曲库及同步日志归入用户详情。
+
+- 主表格行级右键菜单按需使用 `src/hooks/useRowContextMenu.ts` 与 `components/table/RowContextMenu.tsx`，仅绑定真实数据行；保留操作列、既有勾选及二次确认。`components/rawRecord/RawRecordProvider.tsx` 统一原始数据抽屉，使用 `api/rawRecords.ts` 查询四类白名单实体，支持字段/JSON、搜索、复制、刷新。严禁从列表 DTO 伪造原始字段或在前端接收敏感原值，关闭时清除快照，不持久化。

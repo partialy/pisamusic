@@ -1,5 +1,5 @@
 import {useOpenDetail} from "../components/detail/detailContext";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import type {
   DesktopDeviceInfo,
@@ -42,6 +42,9 @@ export default function DevicesPage() {
     () => savedState?.deviceFilter ?? {},
   );
   const [deviceLoading, setDeviceLoading] = useState(false);
+  const activeMode=useRef(deviceMode);
+  const requestId=useRef(0);
+  const activeLoad=useRef<()=>Promise<void>>(async()=>{});
   const openDetail=useOpenDetail();
   const [messageTarget, setMessageTarget] = useState<DirectMessageTarget | null>(null);
 
@@ -54,19 +57,23 @@ export default function DevicesPage() {
   }, [deviceFilter, deviceMode, deviceOffset, setTabState]);
 
   const loadDevices = useCallback(async () => {
+    const seq=++requestId.current;
     setDeviceLoading(true);
     try {
       const fetcher = deviceMode === "desktop" ? fetchDesktopDevices : fetchDevices;
       const result = await fetcher({ ...deviceFilter, offset: deviceOffset, limit: deviceLimit });
+      if(seq!==requestId.current||activeMode.current!==deviceMode)return;
       setDevices(result.list);
       setDeviceTotal(result.total);
     } catch (e) {
-      void message.error(e instanceof Error ? e.message : "加载设备列表失败");
+      if(seq===requestId.current)void message.error(e instanceof Error ? e.message : "加载设备列表失败");
     } finally {
-      setDeviceLoading(false);
+      if(seq===requestId.current)setDeviceLoading(false);
     }
   }, [deviceFilter, deviceOffset, deviceLimit, deviceMode]);
 
+  activeLoad.current=loadDevices;
+  useEffect(()=>()=>{requestId.current++;},[]);
   useEffect(() => {
     registerPageActions({ refresh: loadDevices });
     return () => registerPageActions(null);
@@ -86,6 +93,10 @@ export default function DevicesPage() {
   };
 
   const handleDeviceModeChange = (mode: "android" | "desktop") => {
+    if(mode===activeMode.current)return;
+    activeMode.current=mode;
+    requestId.current++;
+    setDevices([]);setDeviceTotal(0);setDeviceLoading(true);
     setDeviceMode(mode);
     setDeviceFilter({});
     setDeviceOffset(0);
@@ -99,7 +110,7 @@ export default function DevicesPage() {
         deviceMode === "desktop"
           ? await lockDesktopDevice(id, locked, lockEndTime)
           : await lockDevice(id, locked, lockEndTime);
-      setDevices((prev) => prev.map((d) => (d.id === id ? updated : d)));
+      if(activeMode.current===deviceMode)setDevices((prev) => prev.map((d) => (d.id === id ? updated : d)));
       void message.success(locked ? "设备已封禁" : "已解除设备封禁");
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "操作失败");
@@ -111,7 +122,7 @@ export default function DevicesPage() {
       if (deviceMode === "desktop") await deleteDesktopDevice(id);
       else await deleteDevice(id);
         void message.success("设备记录已删除");
-      await loadDevices();
+      if(activeMode.current===deviceMode)await activeLoad.current();
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "删除失败");
     }
