@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import { useSearchParams } from "react-router-dom";
 import type { FileRecordInfo } from "../types/config";
@@ -8,6 +8,8 @@ import FileManagementTab, { type FileFilters } from "../components/tabs/FileMana
 import FileRecordDetailModal from "../components/modals/FileRecordDetailModal";
 import FileMigrationHistoryDrawer from "../components/modals/FileMigrationHistoryDrawer";
 import FileMigrationModal from "../components/modals/FileMigrationModal";
+import FileBatchDeleteModal from "../components/modals/FileBatchDeleteModal";
+import FileCompressionModal from "../components/modals/FileCompressionModal";
 
 type FilesTabState = {
   filters: FileFilters;
@@ -33,6 +35,9 @@ export default function FileManagementPage() {
   const [deletingFileId, setDeletingFileId] = useState<string | null>(null);
   const [selectedFileRecord, setSelectedFileRecord] = useState<FileRecordInfo | null>(null);
   const [migrationFiles, setMigrationFiles] = useState<FileRecordInfo[]>([]);
+  const [batchFiles, setBatchFiles] = useState<FileRecordInfo[]>([]);
+  const [compressionFile, setCompressionFile] = useState<FileRecordInfo>();
+  const loadRevision = useRef(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const migrationHistory = searchParams.get("migration") === "1";
   const [fileFilters, setFileFilters] = useState<FileFilters>(
@@ -47,6 +52,7 @@ export default function FileManagementPage() {
   }, [fileFilters, fileOffset, setTabState]);
 
   const loadFiles = useCallback(async () => {
+    const revision = ++loadRevision.current;
     setFileLoading(true);
     try {
       const result = await fetchFileRecords({
@@ -54,12 +60,17 @@ export default function FileManagementPage() {
         offset: fileOffset,
         limit: fileLimit,
       });
+      if (revision !== loadRevision.current) return;
+      if (fileOffset > 0 && fileOffset >= result.total) {
+        setFileOffset(Math.max(0, Math.floor((result.total - 1) / fileLimit) * fileLimit));
+        return;
+      }
       setFiles(result.list);
       setFileTotal(result.total);
     } catch (e) {
-      void message.error(e instanceof Error ? e.message : "加载文件记录失败");
+      if (revision === loadRevision.current) void message.error(e instanceof Error ? e.message : "加载文件记录失败");
     } finally {
-      setFileLoading(false);
+      if (revision === loadRevision.current) setFileLoading(false);
     }
   }, [fileFilters, fileOffset, fileLimit]);
 
@@ -70,6 +81,7 @@ export default function FileManagementPage() {
 
   useEffect(() => {
     void loadFiles();
+    return () => { loadRevision.current++; };
   }, [loadFiles]);
 
   const handleFileFilterChange = (next: FileFilters) => {
@@ -118,6 +130,8 @@ export default function FileManagementPage() {
         onRefresh={() => void loadFiles()}
         onView={setSelectedFileRecord}
         onDelete={(file) => void handleDeleteFileRecord(file)}
+        onDeleteBatch={setBatchFiles}
+        onCompress={setCompressionFile}
         onMigrate={setMigrationFiles}
         onMigrationHistory={() => setHistoryOpen(true)}
       />
@@ -127,6 +141,7 @@ export default function FileManagementPage() {
           file={selectedFileRecord}
           themeColor={themeColor}
           onClose={() => setSelectedFileRecord(null)}
+          onCompress={() => setCompressionFile(selectedFileRecord)}
         />
       ) : null}
       {migrationFiles.length > 0 && <FileMigrationModal files={migrationFiles}
@@ -134,6 +149,17 @@ export default function FileManagementPage() {
         onStarted={() => { setMigrationFiles([]); setHistoryOpen(true); }} />}
       {migrationHistory && <FileMigrationHistoryDrawer onClose={() => setHistoryOpen(false)}
         onChanged={() => { setSelectedFileRecord(null); void loadFiles(); }} />}
+      {batchFiles.length > 0 && <FileBatchDeleteModal files={batchFiles}
+        onClose={() => setBatchFiles([])}
+        onChanged={() => { setSelectedFileRecord(null); void loadFiles(); }} />}
+      {compressionFile && <FileCompressionModal key={compressionFile.id} file={compressionFile}
+        onClose={() => setCompressionFile(undefined)}
+        onChanged={() => {
+          setSelectedFileRecord(null);
+          setCompressionFile(undefined);
+          void message.success("图片替换成功，原图已保留");
+          void loadFiles();
+        }} />}
     </>
   );
 }

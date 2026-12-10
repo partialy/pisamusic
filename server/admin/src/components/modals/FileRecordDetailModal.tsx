@@ -1,7 +1,8 @@
-import { Button, Drawer, Tag, Typography } from "antd";
+import { Button, Drawer, Space, Tag, Typography } from "antd";
 import type { FileRecordInfo } from "../../types/config";
-import { fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
+import { canCompressFile, formatFileSize, fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
 import FileImagePreview from "./FileImagePreview";
+import FileAvatarOwner from "./FileAvatarOwner";
 
 const { Text } = Typography;
 
@@ -9,14 +10,8 @@ type Props = {
   file: FileRecordInfo;
   themeColor?: string;
   onClose: () => void;
+  onCompress: () => void;
 };
-
-function formatFileSize(size: number): string {
-  if (!Number.isFinite(size) || size <= 0) return "-";
-  const mb = size / 1024 / 1024;
-  if (mb >= 1) return `${mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
-  return `${Math.max(1, Math.round(size / 1024))} KB`;
-}
 
 function formatDate(ts: number | null): string {
   if (!ts) return "-";
@@ -33,7 +28,7 @@ function statusTag(file: FileRecordInfo) {
   return <Tag color="default" style={{ marginInlineEnd: 0 }}>已删除</Tag>;
 }
 
-export default function FileRecordDetailModal({ file, onClose }: Props) {
+export default function FileRecordDetailModal({ file, onClose, onCompress }: Props) {
   const platformVersion = [file.platform, file.version].filter(Boolean).join(" / ") || "-";
 
   return (
@@ -43,14 +38,17 @@ export default function FileRecordDetailModal({ file, onClose }: Props) {
       width="min(440px, 92vw)"
       onClose={onClose}
       destroyOnHidden
-      extra={
-        <Button size="small" onClick={onClose}>
-          关闭
-        </Button>
-      }
+      extra={<Space>
+        {canCompressFile(file) && <Button size="small" onClick={onCompress}>压缩并替换</Button>}
+        <Button size="small" onClick={onClose}>关闭</Button>
+      </Space>}
     >
       <FileImagePreview key={file.id} file={file} />
       <div className="pisa-drawer-list">
+        {file.usageType === "account-avatar" && <div className="pisa-drawer-row">
+          <span className="pisa-drawer-key">关联用户</span>
+          <span className="pisa-drawer-val"><FileAvatarOwner file={file} onNavigate={onClose} /></span>
+        </div>}
         <div className="pisa-drawer-row">
           <span className="pisa-drawer-key">记录 ID</span>
           <span className="pisa-drawer-val">

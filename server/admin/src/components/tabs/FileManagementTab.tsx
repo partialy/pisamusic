@@ -16,11 +16,14 @@ import {
   CloudServerOutlined,
   DeleteOutlined,
   EyeOutlined,
+  PictureOutlined,
   ReloadOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
 import type { FileRecordInfo } from "../../types/config";
-import { fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
+import { canCompressFile, formatFileSize, fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
+import FileAvatarOwner from "../modals/FileAvatarOwner";
+export { formatFileSize } from "../../utils/fileRecords";
 
 const { Text } = Typography;
 
@@ -29,6 +32,7 @@ export type FileFilters = {
   usageType: FileRecordInfo["usageType"] | "all";
   provider: FileRecordInfo["provider"] | "all";
   keyword: string;
+  sort?: "size-asc" | "size-desc";
 };
 
 type Props = {
@@ -45,16 +49,11 @@ type Props = {
   onRefresh: () => void;
   onView: (file: FileRecordInfo) => void;
   onDelete: (file: FileRecordInfo) => void;
+  onDeleteBatch: (files: FileRecordInfo[]) => void;
+  onCompress: (file: FileRecordInfo) => void;
   onMigrate: (files: FileRecordInfo[]) => void;
   onMigrationHistory: () => void;
 };
-
-export function formatFileSize(size: number): string {
-  if (!Number.isFinite(size) || size <= 0) return "-";
-  const mb = size / 1024 / 1024;
-  if (mb >= 1) return `${mb.toFixed(mb >= 10 ? 1 : 2)} MB`;
-  return `${Math.max(1, Math.round(size / 1024))} KB`;
-}
 
 export function formatDate(ts: number | null): string {
   if (!ts) return "-";
@@ -102,6 +101,8 @@ export default function FileManagementTab({
   onRefresh,
   onView,
   onDelete,
+  onDeleteBatch,
+  onCompress,
   onMigrate,
   onMigrationHistory,
 }: Props) {
@@ -130,6 +131,7 @@ export default function FileManagementTab({
       usageType: overrides?.usageType ?? localUsage,
       provider: overrides?.provider ?? localProvider,
       keyword: (overrides?.keyword ?? localKeyword).trim(),
+      sort: filters.sort,
     });
   };
 
@@ -145,7 +147,8 @@ export default function FileManagementTab({
     filters.status !== "uploaded" ||
     filters.usageType !== "all" ||
     filters.provider !== "all" ||
-    filters.keyword.length > 0;
+    filters.keyword.length > 0 ||
+    Boolean(filters.sort);
 
   const columns: ColumnsType<FileRecordInfo> = [
     {
@@ -196,6 +199,12 @@ export default function FileManagementTab({
       },
     },
     {
+      title: "关联用户",
+      key: "avatarOwner",
+      width: 170,
+      render: (_, file) => <FileAvatarOwner file={file} />,
+    },
+    {
       title: "资源类型",
       key: "assetType",
       width: 104,
@@ -211,6 +220,8 @@ export default function FileManagementTab({
       key: "fileSize",
       width: 100,
       align: "right",
+      sorter: true,
+      sortOrder: filters.sort === "size-asc" ? "ascend" : filters.sort === "size-desc" ? "descend" : null,
       render: (size: number) => (
         <span className="pisa-mono pisa-text-primary">{formatFileSize(size)}</span>
       ),
@@ -251,7 +262,7 @@ export default function FileManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 84,
+      width: 106,
       align: "right",
       render: (_, record) => {
         const faqReferenced = record.usageType === "faq-image" && record.referencedBy.length > 0;
@@ -264,7 +275,9 @@ export default function FileManagementTab({
               ? "已引用的常见问题图片不可删除"
               : "删除对象存储文件与记录";
         const deleteDesc =
-          record.usageType === "faq-image"
+          record.usageType === "cloud-music" && record.referencedBy.length
+            ? "删除关联文件将删除整首网盘曲目及其资产。"
+            : record.usageType === "faq-image"
             ? "已引用的常见问题图片不可删除；未引用图片将回收。"
             : record.usageType === "playlist-cover"
               ? "歌单封面仅在没有歌单引用且超过七天保护期后允许删除。"
@@ -281,6 +294,10 @@ export default function FileManagementTab({
                 onClick={() => onView(record)}
               />
             </Tooltip>
+            {canCompressFile(record) && <Tooltip title="压缩并替换图片">
+              <Button type="link" size="small" aria-label="压缩并替换图片" icon={<PictureOutlined />}
+                onClick={() => onCompress(record)} />
+            </Tooltip>}
             <Tooltip title={deleteTooltip}>
               <Popconfirm
                 title="确认删除该对象文件？"
@@ -417,6 +434,9 @@ export default function FileManagementTab({
             </div>
 
             <div className="pisa-toolbar-extra">
+              <Button danger disabled={!selected.length} onClick={() => onDeleteBatch(selected)}>
+                删除所选{selected.length > 0 ? `（${selected.length}）` : ""}
+              </Button>
               <Button type="primary" disabled={!canMigrate} onClick={() => onMigrate(selected)}>
                 迁移所选{selected.length > 0 ? `（${selected.length}）` : ""}
               </Button>
@@ -429,21 +449,28 @@ export default function FileManagementTab({
             rowSelection={{
               selectedRowKeys: selectedIds,
               onChange: setSelectedIds,
-              getCheckboxProps: file => ({ disabled: file.status !== "uploaded" || Boolean(sourceProvider && file.provider !== sourceProvider) }),
+              getCheckboxProps: file => ({ disabled: file.status !== "uploaded" }),
             }}
             columns={columns}
             dataSource={files}
             loading={loading}
             size="middle"
-            scroll={{ x: 1440 }}
+            scroll={{ x: 1610 }}
             bordered
+            onChange={(pagination, _, sorter, info) => {
+              if (info.action === "sort") {
+                const order = Array.isArray(sorter) ? sorter[0]?.order : sorter.order;
+                onFilterChange({ ...filters, sort: order === "ascend" ? "size-asc" : order === "descend" ? "size-desc" : undefined });
+              } else if (info.action === "paginate") {
+                onPageChange(((pagination.current ?? 1) - 1) * limit);
+              }
+            }}
             pagination={{
               current: Math.floor(offset / limit) + 1,
               pageSize: limit,
               total,
               showTotal: (t) => `共 ${t} 条文件记录`,
               showQuickJumper: true,
-              onChange: (page) => onPageChange((page - 1) * limit),
             }}
           />
         </div>

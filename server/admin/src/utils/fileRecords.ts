@@ -1,5 +1,20 @@
 import type { FileRecordInfo } from "../types/config";
 
+export function formatFileSize(size: number): string {
+  if (!Number.isFinite(size) || size <= 0) return "-";
+  if (size < 1024) return `${size} B`;
+  const mb = size / 1024 / 1024;
+  return mb >= 1 ? `${mb.toFixed(mb >= 10 ? 1 : 2)} MB` : `${(size / 1024).toFixed(1)} KB`;
+}
+
+export function canCompressFile(file: FileRecordInfo): boolean {
+  if (file.status !== "uploaded" || file.ownerSnapshot?.compressionReplacedBy ||
+      !["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)) return false;
+  if (file.usageType === "account-avatar") return Boolean(file.avatarOwner?.current);
+  if (file.usageType === "playlist-cover") return Boolean(file.ownerUserId);
+  return file.usageType === "cloud-music" && ["cover-uploaded", "cover-extracted"].includes(file.assetType);
+}
+
 export function fileProviderName(provider: FileRecordInfo["provider"]): string {
   return provider === "qiniu" ? "七牛" : "Cloudflare R2";
 }
