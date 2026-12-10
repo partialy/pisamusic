@@ -715,3 +715,8 @@
 
 - `RedemptionCodeActivity` / `RedemptionRepository` 使用现有系统加密接口及账号身份校验；兑换码 trim/大写，防重复提交，401 单次刷新重试，成功后刷新账号和配额。游客登录回流保留输入，不自动消耗兑换码。
 - 规则 HTML 仅转为文本，不执行脚本；加载态复用品牌动画。配额弹窗、个人资料及 `open_page?page=redemption` 为原生入口。
+
+## 车载蓝牙歌词 V1（2026-12-10）
+- 设置 → 歌词设置 → 车载蓝牙歌词；默认关闭。bluetoothlyric/ 独立负责指定设备/自动/手动激活、A2DP 路由、时间轴、限频及配置，MusicService 生命周期管理；不新增服务、不依赖状态栏歌词。
+- PlayerEngine 仅在现有 PlaybackIntentForwardingPlayer 外包装 BluetoothLyricSessionPlayer，使用原 Timeline、Tracks 和当前元数据进行 Session 视图覆盖，禁止为歌词修改真实 MediaItem、缓存键、播放队列或重建 Session。切歌、失去明确蓝牙路由、关闭时恢复原始元数据；旧系统不能确认路由则保守停止。
+- 设备 ID 仅本机保存，排除 Android 备份和迁移，不记录 MAC 或每句歌词。普通行更新默认 500ms 限频、边界调度；LRC 不猜测间奏。诊断明确仅确认媒体会话输出，实际车机必须手工验收。见 [实施计划](docs/player/2026-12-10-bluetooth-lyric-v1-plan.md)。

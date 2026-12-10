@@ -169,6 +169,8 @@ class MusicController @Inject constructor(
     val exoPlayer: ExoPlayer? get() = engine.exoPlayer
     val externalControlPlayer: Player? get() = engine.externalControlPlayer
     val mediaSession: MediaLibrarySession? get() = engine.mediaSession
+    internal fun updateBluetoothLyricOutput(output: cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput?): Boolean =
+        engine.updateBluetoothLyricOutput(output)
 
     // ==================== 状态（直接转发） ====================
 

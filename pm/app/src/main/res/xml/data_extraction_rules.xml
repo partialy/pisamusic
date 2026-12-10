@@ -2,6 +2,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="pm_device_identity.xml" />
+        <exclude domain="sharedpref" path="bluetooth_lyric_v1.xml" />
         <exclude domain="database" path="pm_logs.db" />
         <exclude domain="database" path="pm_logs.db-wal" />
         <exclude domain="database" path="pm_logs.db-shm" />
@@ -11,6 +12,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="pm_device_identity.xml" />
+        <exclude domain="sharedpref" path="bluetooth_lyric_v1.xml" />
         <exclude domain="database" path="pm_logs.db" />
         <exclude domain="database" path="pm_logs.db-wal" />
         <exclude domain="database" path="pm_logs.db-shm" />
