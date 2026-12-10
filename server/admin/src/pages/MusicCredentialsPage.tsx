@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import CredentialRefreshTaskDialog from "../components/musicCredentials/CredentialRefreshTaskDialog";
 import {
   Alert,
   Button,
@@ -146,6 +147,7 @@ export default function MusicCredentialsPage() {
   const [togglingId, setTogglingId] = useState<string>();
   const [deletingId, setDeletingId] = useState<string>();
   const [diagnostic, setDiagnostic] = useState<CredentialRow>();
+  const [refreshTaskId, setRefreshTaskId] = useState<string>();
 
   useEffect(() => {
     setTabState<MusicCredentialsTabState>("musicCredentials", {
@@ -736,7 +738,7 @@ export default function MusicCredentialsPage() {
               },
               {
                 title: "操作",
-                width: 224,
+                width: 256,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
@@ -792,6 +794,9 @@ export default function MusicCredentialsPage() {
                         onClick={() => void startRefresh(r)}
                       />
                     </Tooltip>
+                    {refreshableSources.has(r.source) && (
+                      <Button type="link" size="small" onClick={() => setRefreshTaskId(r.id)}>任务</Button>
+                    )}
                     <Tooltip title="刷新历史">
                       <Button
                         type="link"
@@ -846,6 +851,7 @@ export default function MusicCredentialsPage() {
         </div>
       </section>
 
+      {refreshTaskId && <CredentialRefreshTaskDialog key={refreshTaskId} credentialId={refreshTaskId} onClose={() => setRefreshTaskId(undefined)} />}
       {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
 
       <Modal

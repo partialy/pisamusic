@@ -78,6 +78,16 @@ export default function ScheduledTaskCreateModal({ draft, saving, error, onChang
       next.interval = changed.type === "COOKIE_REFRESH" ? 24 : 60;
       next.credentialId = undefined;
     }
+    if (next.type === "COOKIE_REFRESH" && changed.credentialId && changed.credentialId !== draft.credentialId) {
+      const source = accounts.find(account => account.id === changed.credentialId)?.source;
+      const previousSource = accounts.find(account => account.id === draft.credentialId)?.source;
+      if (source && source !== previousSource) {
+        next.scheduleType = source === "qq" ? "random" : "fixed";
+        next.interval = 24;
+        next.minInterval = source === "qq" ? 48 : 12;
+        next.maxInterval = source === "qq" ? 70 : 24;
+      }
+    }
     if (changed.source) {
       next.credentialId = undefined;
       next.variant = changed.source === "wy" ? "level" : "quality";
