@@ -667,3 +667,7 @@
 - 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
 
 - 设备实例 V2：electron/system/deviceInstanceIdentity.ts 在主进程使用 P-256 + Electron safeStorage，启动/重领挑战签名；不将密钥交给 renderer。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。
+
+## 公共组件索引
+
+新增或重构组件前，先阅读 [components.md](components.md)，优先复用通用组件，并遵循设置注册、主题变量与安全 IPC 约束。新增可复用组件时同步更新索引。
