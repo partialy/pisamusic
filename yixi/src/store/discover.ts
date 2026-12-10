@@ -1,10 +1,8 @@
 import { defineStore } from "pinia";
 import type { ListeningSummary, ListeningTrackStat } from "@/types/listening";
-import type { SongDownloadQuotaSnapshot } from "@/types/download";
 import type { Song } from "@/types/song";
 import {
   createDefaultDiscoverNativeLayout,
-  type CheckinStatus,
   type DiscoverHotKeyword,
   type DiscoverNativeLayout,
   type DiscoverServiceEntry,
@@ -59,9 +57,6 @@ export const useDiscoverStore = defineStore("discover", {
     loading: false,
     refreshing: false,
     initialized: false,
-    checkinStatus: null as CheckinStatus | null,
-    checkinSubmitting: false,
-    quota: null as SongDownloadQuotaSnapshot | null,
     listeningSummary: null as ListeningSummary | null,
     listeningTracks: [] as ListeningTrackStat[],
     hotKeywords: [] as DiscoverHotKeyword[],
@@ -133,8 +128,6 @@ export const useDiscoverStore = defineStore("discover", {
       await Promise.allSettled([
         this.loadDismissedBadges(),
         this.loadLayoutPart(),
-        this.loadCheckinPart(),
-        this.loadQuotaPart(),
         this.loadListeningPart(userStore.isLogin),
         this.loadHotKeywordsPart(runtime.can("kg", "search")),
         this.loadNewSongsPart(runtime.can("kg", "play"), runtime.can("wy", "play")),
@@ -148,8 +141,6 @@ export const useDiscoverStore = defineStore("discover", {
     async refreshAccountScoped() {
       const userStore = useUserStore();
       await Promise.allSettled([
-        this.loadCheckinPart(),
-        this.loadQuotaPart(),
         this.loadListeningPart(userStore.isLogin),
       ]);
     },
@@ -162,26 +153,6 @@ export const useDiscoverStore = defineStore("discover", {
       } catch (err) {
         this.moduleErrors.layout = "发现页布局加载失败";
         void reportError(err, { scope: "discover", action: "loadLayout" });
-      }
-    },
-
-    async loadCheckinPart() {
-      try {
-        this.checkinStatus = await window.electronAPI.getCheckinStatus();
-        delete this.moduleErrors.checkin;
-      } catch (err) {
-        this.moduleErrors.checkin = "签到状态加载失败";
-        void reportError(err, { scope: "discover", action: "loadCheckinStatus" });
-      }
-    },
-
-    async loadQuotaPart() {
-      try {
-        this.quota = await window.electronAPI.getSongDownloadQuota();
-        delete this.moduleErrors.quota;
-      } catch (err) {
-        this.moduleErrors.quota = "配额信息加载失败";
-        void reportError(err, { scope: "discover", action: "loadQuota" });
       }
     },
 
@@ -255,26 +226,6 @@ export const useDiscoverStore = defineStore("discover", {
         if (i < kgList.length) merged.push(kgList[i]);
       }
       this.newSongs = merged;
-    },
-
-    async performCheckin() {
-      if (this.checkinSubmitting) return;
-      this.checkinSubmitting = true;
-      try {
-        const result = await window.electronAPI.submitCheckin();
-        await Promise.allSettled([this.loadCheckinPart(), this.loadQuotaPart()]);
-        const label = result.reward?.label || result.todayReward?.label;
-        const msg = label
-          ? `签到成功，已获得 ${label}`
-          : `签到成功！已连续签到 ${result.currentStreak} 天`;
-        window.$message?.success?.(msg);
-      } catch (err) {
-        const msg = err instanceof Error && err.message ? err.message : "签到失败，请稍后重试";
-        window.$message?.error?.(msg);
-        throw err;
-      } finally {
-        this.checkinSubmitting = false;
-      }
     },
   },
 });

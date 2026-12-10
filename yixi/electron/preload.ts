@@ -346,6 +346,7 @@ const systemIpc = {
   redeemCode: (code: string) => ipcRenderer.invoke("redemption:redeem", code),
   getRedeemRule: () => ipcRenderer.invoke("redemption:rule"),
   getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("redemption:history", payload),
+  getExtraQuotaHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("checkin:extra-logs", cloneIpcPayload(payload ?? {})),
   getCheckinStatus: () => ipcRenderer.invoke("checkin:get-status"),
   submitCheckin: () => ipcRenderer.invoke("checkin:submit"),
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) =>

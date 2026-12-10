@@ -835,6 +835,7 @@ type ElectronIpcApi = {
   getRedeemRule: () => Promise<string>;
   getCheckinStatus: () => Promise<import("./discoverNative").CheckinStatus>;
   submitCheckin: () => Promise<import("./discoverNative").CheckinSubmitResult>;
+  getExtraQuotaHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").ExtraQuotaHistoryPage>;
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").CheckinHistoryPage>;
   getSongDownloadQuota: () => Promise<import("./download").SongDownloadQuotaSnapshot>;
   getKgHotSearch: () => Promise<any>;

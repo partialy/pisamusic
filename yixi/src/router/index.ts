@@ -46,6 +46,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic - 我要投稿" },
       },
       {
+        path: "discover/checkin",
+        name: "DiscoverCheckin",
+        component: () => import("../views/discover/CheckinView.vue"),
+        meta: { title: "PisaMusic - 签到" },
+      },
+      {
         path: "redeem",
         name: "Redemption",
         component: () => import("../views/redeem/RedeemView.vue"),

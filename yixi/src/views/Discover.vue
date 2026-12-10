@@ -6,6 +6,7 @@
           <h2 class="header-title">发现</h2>
           <span class="header-sub">精选活动 · 每日签到 · 跨源趋势</span>
         </div>
+        <n-button size="small" secondary @click="$router.push('/discover/checkin')">签到</n-button>
         <n-button size="small" secondary @click="$router.push('/redeem')">兑换码</n-button>
         <n-button
           size="small"
@@ -26,16 +27,8 @@
 
       <div v-else class="discover-blocks">
         <template v-for="mod in enabledModules" :key="mod.id">
-          <DiscoverCheckinBar
-            v-if="mod.id === 'checkin_quota'"
-            :is-logged-in="userStore.isLogin"
-            :status="discoverStore.checkinStatus"
-            :quota="discoverStore.quota"
-            :submitting="discoverStore.checkinSubmitting"
-            @checkin="handleCheckin" />
-
           <DiscoverNoticeStrip
-            v-else-if="mod.id === 'notice_strip' && discoverStore.layout.notices.length > 0"
+            v-if="mod.id === 'notice_strip' && discoverStore.layout.notices.length > 0"
             :notices="discoverStore.layout.notices" />
 
           <DiscoverBannerCarousel
@@ -82,7 +75,6 @@ import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { NButton, NSpin } from "naive-ui";
 import { RefreshCw } from "lucide-vue-next";
 import DiscoverBannerCarousel from "@/components/discover/DiscoverBannerCarousel.vue";
-import DiscoverCheckinBar from "@/components/discover/DiscoverCheckinBar.vue";
 import DiscoverFaqQuick from "@/components/discover/DiscoverFaqQuick.vue";
 import DiscoverHotKeywords from "@/components/discover/DiscoverHotKeywords.vue";
 import DiscoverListeningDigest from "@/components/discover/DiscoverListeningDigest.vue";
@@ -105,12 +97,6 @@ const enabledModules = computed(() =>
 
 function handleRefresh() {
   void discoverStore.loadAll({ silent: discoverStore.initialized });
-}
-
-function handleCheckin() {
-  void discoverStore.performCheckin().catch(() => {
-    // 错误提示已在 store 内统一处理
-  });
 }
 
 function handleWindowFocus() {
@@ -159,12 +145,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .header-title-wrap {
   display: flex;
   align-items: baseline;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
   gap: 10px;
 }
 

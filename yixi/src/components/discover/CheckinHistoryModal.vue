@@ -13,6 +13,7 @@
         <span>正在加载签到记录…</span>
       </div>
 
+      <div v-else-if="error && list.length === 0" class="history-empty">{{ error }} <n-button @click="fetchPage(true)">重试</n-button></div>
       <div v-else-if="list.length === 0" class="history-empty">
         暂无签到记录，完成今日签到后将在这里展示。
       </div>
@@ -23,11 +24,12 @@
             <div class="history-day">{{ item.checkinDay }}</div>
             <div class="history-meta">第 {{ item.cycleDay }} 天 · 连续 {{ item.streakDays }} 天</div>
           </div>
-          <div class="history-reward">{{ item.rewardLabel || `+${item.extraQuota} 首配额` }}</div>
+          <div class="history-reward">{{ item.rewardLabel || `+${item.extraQuotaGranted ?? item.extraQuota ?? 0} 首配额` }}</div>
         </div>
       </div>
 
-      <div v-if="hasMore" class="history-more">
+      <div v-if="error && list.length" class="history-more"><n-button @click="loadMore">重试</n-button></div>
+      <div v-else-if="hasMore" class="history-more">
         <n-button size="small" secondary :loading="loading" @click="loadMore">
           加载更多
         </n-button>
@@ -41,7 +43,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref, watch, onBeforeUnmount } from "vue";
+import { useUserStore } from "@/store";
 import { NButton, NSpin } from "naive-ui";
 import { CalendarCheck2 } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
@@ -50,6 +53,7 @@ import type { CheckinLogItem } from "@/types/discoverNative";
 const props = defineProps<{
   show: boolean;
   rulesNote?: string;
+  revision?: number;
 }>();
 
 const emit = defineEmits<{
@@ -60,21 +64,27 @@ const loading = ref(false);
 const list = ref<CheckinLogItem[]>([]);
 const hasMore = ref(false);
 const offset = ref(0);
+const user = useUserStore();
+const error = ref("");
+let generation = 0;
+function reset() { generation++; list.value = []; offset.value = 0; hasMore.value = false; loading.value = false; error.value = ""; }
 
 async function fetchPage(reset: boolean) {
-  if (loading.value) return;
-  loading.value = true;
+  if (loading.value || !props.show || !user.isLogin) return;
+  const ticket = ++generation;
+  loading.value = true; error.value = "";
   try {
     const nextOffset = reset ? 0 : offset.value;
     const page = await window.electronAPI.getCheckinHistory({ offset: nextOffset, limit: 20 });
+    if (ticket !== generation) return;
     const incoming = Array.isArray(page?.list) ? page.list : [];
     list.value = reset ? incoming : [...list.value, ...incoming];
     offset.value = nextOffset + incoming.length;
-    hasMore.value = Boolean(page?.hasMore);
+    hasMore.value = Boolean(page?.hasMore) && incoming.length > 0;
   } catch (err) {
-    window.$message?.error?.(err instanceof Error ? err.message : "加载签到记录失败");
+    if (ticket === generation) error.value = "加载签到记录失败";
   } finally {
-    loading.value = false;
+    if (ticket === generation) loading.value = false;
   }
 }
 
@@ -82,14 +92,9 @@ function loadMore() {
   void fetchPage(false);
 }
 
-watch(
-  () => props.show,
-  (visible) => {
-    if (visible) {
-      void fetchPage(true);
-    }
-  },
-);
+watch(() => [user.isLogin, user.userInfo?.id], () => { reset(); if (props.show) emit("update:show", false); }, {flush:"sync"});
+watch(() => [props.show, props.revision], () => { reset(); if (props.show) void fetchPage(true); }, {immediate:true, flush:"sync"});
+onBeforeUnmount(reset);
 </script>
 
 <style scoped>
