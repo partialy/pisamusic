@@ -1,8 +1,9 @@
 import { clearPersistentMusicLinks, deletePersistentMusicLinks } from "../../db/musicLinkCacheStore";
 import { readMusicLinkStatsMeta } from "../../db/musicLinkStatsStore";
 import {
-  clearLocalMusicLinks, clearSharedMusicLinks, countSharedMusicLinkKeys, deleteLocalMusicLinks,
-  deleteSharedMusicLinks, localMusicLinkCapacity, sharedMusicCacheReady, snapshotLocalMusicLinks,
+  clearLocalMusicLinks, clearSharedMusicLinks, scanSharedMusicLinkKeys, deleteLocalMusicLinks,
+  localMusicLinkRuntime, sharedMusicLinkRuntime, purgeExpiredLocalMusicLinks,
+  deleteSharedMusicLinks, sharedMusicCacheReady, snapshotLocalMusicLinks,
 } from "./cache";
 
 const MAX_DELETE_KEYS = 500;
@@ -36,27 +37,46 @@ function hostOf(url: string): string {
 }
 
 const SHARED_SUMMARY_TTL = 60_000;
-let sharedSummaryCache: { at: number; value: { ready: boolean; keys: number; truncated: boolean } } | undefined;
+type SharedSummary = Omit<Awaited<ReturnType<typeof sharedMusicLinkRuntime>>, "estimatedBytes"> & { estimatedBytes: number | null; keys: number; truncated: boolean; sampledAt: number };
+let sharedSummaryCache: { at: number; value: SharedSummary } | undefined;
+let sharedSummaryPending: Promise<SharedSummary> | undefined;
+let summaryGeneration = 0;
+function invalidateSharedSummary() { sharedSummaryCache = undefined; summaryGeneration++; }
+
 
 /** Redis 键数量概览需要扫描，按 60 秒缓存，避免频繁刷新页面时反复 SCAN。 */
 async function sharedSummary() {
-  if (sharedSummaryCache && Date.now() - sharedSummaryCache.at < SHARED_SUMMARY_TTL) return sharedSummaryCache.value;
-  const scanned = await countSharedMusicLinkKeys(REDIS_SCAN_LIMIT);
-  const value = { ready: sharedMusicCacheReady(), keys: scanned.keys, truncated: scanned.truncated };
-  sharedSummaryCache = { at: Date.now(), value };
-  return value;
+  if (sharedSummaryCache && sharedSummaryCache.value.ready === sharedMusicCacheReady() && Date.now() - sharedSummaryCache.at < SHARED_SUMMARY_TTL) return sharedSummaryCache.value;
+  if (sharedSummaryPending) return sharedSummaryPending;
+  const generation = summaryGeneration;
+  sharedSummaryPending = (async () => {
+    const scanned = await scanSharedMusicLinkKeys(REDIS_SCAN_LIMIT);
+    const runtime = await sharedMusicLinkRuntime(scanned.keys);
+    const value = { ...runtime, estimatedBytes: scanned.truncated && !runtime.sampledKeys ? null : runtime.estimatedBytes, keys: scanned.keys.length, truncated: scanned.truncated, sampledAt: Date.now() };
+    if (generation === summaryGeneration) sharedSummaryCache = { at: Date.now(), value };
+    return value;
+  })().finally(() => { sharedSummaryPending = undefined; });
+  return sharedSummaryPending;
 }
 
 /**
  * 列出当前进程内存中的全部取链缓存，含尚未命中的新写入条目。
  * 缓存键是哈希，歌曲信息通过累计统计表反查，音源可回退到缓存记录。
  */
-export async function listMusicCacheEntries() {
-  const snapshot = snapshotLocalMusicLinks();
-  const meta = await readMusicLinkStatsMeta(snapshot.map(item => item.key));
-  const metaMap = new Map(meta.map(row => [row.cache_key, row]));
+export async function musicCacheRuntime() {
+  const redis = await sharedSummary();
+  return { memory: localMusicLinkRuntime(), redis, generatedAt: Date.now() };
+}
+export async function listMusicCacheEntries(options?: { offset: number; limit: number; keyword: string; status: string }) {
   const now = Date.now();
-  const list: MusicCacheEntryItem[] = snapshot.map(({ key, entry, until }) => {
+  const snapshot = snapshotLocalMusicLinks().filter(item =>
+    !options?.status || options.status === "all" || (options.status === "expired" ? item.until <= now : item.until > now)
+  ).sort((a,b) => b.entry.fetchedAt - a.entry.fetchedAt || a.key.localeCompare(b.key));
+  const keyword = options?.keyword.trim().toLowerCase();
+  const selected = options && !keyword ? snapshot.slice(options.offset, options.offset + options.limit) : snapshot;
+  const meta = await readMusicLinkStatsMeta(selected.map(item => item.key));
+  const metaMap = new Map(meta.map(row => [row.cache_key, row]));
+  const list: MusicCacheEntryItem[] = selected.map(({ key, entry, until }) => {
     const stat = metaMap.get(key);
     const requests = Number(stat?.requests ?? 0);
     const hits = Number(stat?.hits ?? 0);
@@ -76,12 +96,14 @@ export async function listMusicCacheEntries() {
       host: hostOf(entry.mediaUrl ?? ""),
     };
   }).sort((left, right) => right.fetchedAt - left.fetchedAt);
-  const sharedKeys = await sharedSummary();
+  const filtered = keyword ? list.filter(item => [item.key, item.source, item.songId, item.quality, item.host, item.mediaUrl].some(value => value.toLowerCase().includes(keyword))) : list;
+  const total = options && !keyword ? snapshot.length : filtered.length;
+  const page = options && keyword ? filtered.slice(options.offset, options.offset + options.limit) : filtered;
   return {
-    list,
-    total: list.length,
-    memory: { size: list.length, capacity: localMusicLinkCapacity() },
-    redis: sharedKeys,
+    list: page, total,
+    ...(options ? { offset: options.offset, limit: options.limit, hasMore: options.offset + page.length < total } : {}),
+    memory: localMusicLinkRuntime(),
+    redis: await sharedSummary(),
     generatedAt: now,
   };
 }
@@ -100,7 +122,7 @@ export async function deleteMusicCacheEntries(rawKeys: unknown) {
   const memory = deleteLocalMusicLinks(keys);
   const shared = await deleteSharedMusicLinks(keys);
   const persistent = await deletePersistentMusicLinks(keys);
-  sharedSummaryCache = undefined;
+  invalidateSharedSummary();
   return { requested: keys.length, memory, shared, persistent };
 }
 
@@ -108,6 +130,21 @@ export async function clearMusicCache() {
   const memory = clearLocalMusicLinks();
   const shared = await clearSharedMusicLinks();
   const persistent = await clearPersistentMusicLinks();
-  sharedSummaryCache = undefined;
+  invalidateSharedSummary();
   return { memory, shared: shared.deleted, sharedTruncated: shared.truncated, persistent };
+}
+
+/** 单层操作不删除持久记录；共享层正常未命中仍不会回退旧本地值。 */
+export async function clearMusicCacheLayer(layer: unknown) {
+  if (layer === "expired") return { removed: purgeExpiredLocalMusicLinks(), truncated: false };
+  if (layer === "memory") return { removed: clearLocalMusicLinks(), truncated: false };
+  if (layer === "redis") {
+    if (!sharedMusicCacheReady()) throw new MusicCacheRequestError("Redis 当前未连接");
+    // 当前实例同时清除兜底副本，避免断连后读到旧值；其他实例仍可能保留。
+    clearLocalMusicLinks();
+    const result = await clearSharedMusicLinks();
+    invalidateSharedSummary();
+    return { removed: result.deleted, truncated: result.truncated };
+  }
+  throw new MusicCacheRequestError("无效缓存层");
 }

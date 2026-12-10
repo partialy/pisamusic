@@ -14,7 +14,7 @@ import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
 import { isCredentialSource } from "../musicCredentials/pool";
 import {
-  combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
+  configureLocalMusicLinks, recordCacheTier, combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
   withMusicLinkRefreshLock, writeHotMusicLink,
 } from "./cache";
 import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
@@ -85,6 +85,7 @@ async function probeEntry(source: LinkSource, entry: MusicLinkEntry, enabled: bo
 export async function warmPersistentMusicLinks(): Promise<void> {
   const config = await readStoredMusicSources(getAppDb());
   const policy = config?.linkCache ?? defaultMusicLinkCache();
+  configureLocalMusicLinks(policy);
   const rows = await recentPersistentMusicLinks(100);
   for (const { key, entry } of rows) {
     // 历史持久化记录只有酷狗，尚未写入音源字段。
@@ -96,6 +97,13 @@ export async function warmPersistentMusicLinks(): Promise<void> {
 }
 
 export function startMusicLinkCleanup(): void {
+  // 其他实例同步配置，不依赖用户恰好发起取链。
+  setInterval(() => {
+    if (isMaintenanceMode()) return;
+    const release = trackBusinessRequest();
+    void readStoredMusicSources(getAppDb()).then(config => configureLocalMusicLinks(config?.linkCache ?? defaultMusicLinkCache()))
+      .catch(() => {}).finally(release);
+  }, 15_000).unref();
   setInterval(() => {
     if (isMaintenanceMode()) return;
     const release = trackBusinessRequest();
@@ -235,6 +243,7 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
       const cached = await lookup();
       if (cached) { op.cacheStatus=cached.tier; if(trustedMusicMediaUrl(cached.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,cached.entry.mediaUrl); op.captureResponse(loggedLinkBody(source,cached.entry.body), requestUrl); }
       if (cached && await probeEntry(source, cached.entry, probeEnabled, op)) {
+        recordCacheTier(cached.tier);
         log("hit", source, { tier: cached.tier });
         if (cached.tier === "db") {
           await writeHotMusicLink(key, cached.entry, remainingMusicLinkTtl(cached.entry, ttl));
@@ -248,13 +257,14 @@ export async function resolveMusicLink(request: MusicLinkRequest, purpose: LinkP
         if (updated && updated.entry.version !== cached?.entry.version) {
           op.cacheStatus=updated.tier; op.captureResponse(loggedLinkBody(source,updated.entry.body), requestUrl);
           if(trustedMusicMediaUrl(updated.entry.mediaUrl,source)) op.url=loggedMediaUrl(source,updated.entry.mediaUrl);
-          if (await probeEntry(source, updated.entry, probeEnabled, op)) return { response: updated.entry, hit: false, probed: probeEnabled };
+          if (await probeEntry(source, updated.entry, probeEnabled, op)) { recordCacheTier(updated.tier); return { response: updated.entry, hit: false, probed: probeEnabled }; }
         }
         const stale = updated?.entry ?? cached?.entry;
         if (stale) {
           await removeHotMusicLink(key, stale);
           if (usePersistent) await persistent("remove", () => removePersistentMusicLink(key, stale));
         }
+        recordCacheTier("origin");
         op.cacheStatus="origin"; op.url=null; op.errorStage="upstream"; op.errorCode=null;
         const upstreamStart=Date.now();
         let activeTarget = target;
