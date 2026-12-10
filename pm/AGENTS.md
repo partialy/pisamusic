@@ -510,8 +510,8 @@
 - 提交、记录页、未读红点与汇总弹窗全部要求登录：`FeedbackActivity` 与 `FeedbackHistoryActivity` 在 `onCreate` 用 `registerForActivityResult` 拉起 `LoginActivity`，登录成功后继续原意图，取消则 `finish`。新版 `FeedbackActivity` 上报 `/api/feedback/v3`，提交前再次复查 `AccountSessionStore.loggedIn`，401 提示重新登录并保留草稿。
 - 表单由后端配置驱动（`GET /api/config/feedback-form`，内存缓存 + 默认值兜底见 `feedback/FeedbackFormRepository.kt`）：类型用 `showSettingsOptionPicker` Bottom Sheet 单选并在选择器下方展示 `hint`，描述字数上限、图片数量与单张大小按配置动态生效；字段固定为「类型 / 描述 / 图片 / 备注（可选备注其他信息）」，已移除联系方式。提交返回 400 时强制刷新一次配置再提示重试。
 - `FeedbackActivity` 在提交前批量处理所有已选图片，最长边限制为 1920 像素，WebP 输出不超过 1MiB 与服务端配置的较小值。按实际输出大小校验单张上限，整批通过后申请凭证并上传。转换失败使用统一提示，保留草稿和已选图片。
-- 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；进入记录页即调用 `POST /api/feedback/replies/mark-read { all: true }` 并清空红点。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
-- 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；弹窗一弹出即异步调用已读接口，后续冷启动不再弹窗，当前会话保留红点直到进入记录页再清空），点「查看」清红点并跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
+- 记录页 `FeedbackHistoryRepository` 仅使用账号 JWT（`GET /api/feedback`、`GET /api/feedback/:id`），遇到 401 刷新账号 Token 重试一次；仅实际打开已回复未读记录详情才提交 `POST /api/feedback/replies/mark-read { ids: [id] }`；独立进程协程合流，成功逐条更新，失败可重开重试，marked=0 查询详情对账。状态三态为 `pending`（未处理）/ `replied`（已回复）/ `processed`（已关闭），详情展示回复文字、回复图片、备注与回复时间。
+- 未读来源：启动聚合 `unreadFeedbackReplies { total, limit, items }` 只对当前登录账号下发，`FeedbackUnreadStore` 是唯一状态源（`StateFlow<Int>`）。`FeedbackReplyCoordinator` 在专属消息流程之后、公告之前汇总弹一次（进程内只出示一次，热刷新不重复；展示、关闭、查看列表均不标读），点「查看」仅跳记录页；抽屉 `drawerFeedbackButton` 与动态菜单 `app_action=feedback` 项共用该状态渲染红点，未登录不显示。
 
 ## 侧栏动态菜单与网页容器（2026-11-24）
 

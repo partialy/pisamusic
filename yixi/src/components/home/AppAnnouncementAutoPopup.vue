@@ -11,18 +11,14 @@
 import { onBeforeUnmount, ref, watch } from "vue";
 import HomeAnnouncementDetailModal from "./HomeAnnouncementDetailModal.vue";
 import { normalizeAnnouncementContent, type Announcement } from "./homeAnnouncement";
-import { reportAnnouncementRead } from "./announcementRead";
+import { confirmAnnouncementRead, isAnnouncementRead, loadAnnouncementReadState } from "./announcementRead";
 import { showLimitedWarning } from "@/utils/limitedMessage";
 import { useStartupPopupGate } from "@/composables/useStartupPopupGate";
 import { AnnouncementAutoPopupScheduler } from "@/composables/startupPopupArbitration";
 
-type SettingRecord<T> = { value: T };
-
-const CONFIRMED_SETTING_KEY = "home-announcement-confirmed-ids";
 const AUTO_POPUP_SESSION_KEY = "home-announcement-auto-popup-shown";
 const announcement = ref<Announcement | null>(null);
 const announcementVisible = ref(false);
-const confirmedIds = ref<string[]>([]);
 const {
   directMessagesSettled,
   hotRefreshVersion,
@@ -51,20 +47,18 @@ const autoPopupScheduler = new AnnouncementAutoPopupScheduler({
 });
 
 async function loadLatestAnnouncement(): Promise<(() => void) | null> {
-  const [setting, list] = await Promise.all([
-    window.electronAPI.getSetting<string[]>(CONFIRMED_SETTING_KEY),
+  const [, list] = await Promise.all([
+    loadAnnouncementReadState(),
     window.electronAPI.getAnnouncements(),
   ]);
-  const nextConfirmedIds = normalizeConfirmedIds(setting);
   const notices = Array.isArray(list)
     ? list.map((notice) => ({ ...notice, content: normalizeAnnouncementContent(notice.content) }))
     : [];
   const nextAnnouncement = notices.find(
-    (notice) => notice.showEveryTime || !nextConfirmedIds.includes(notice.id),
+    (notice) => notice.showEveryTime || !isAnnouncementRead(notice),
   ) || null;
 
   return () => {
-    confirmedIds.value = nextConfirmedIds;
     hotRefreshPending.value = false;
     sessionStorage.setItem(AUTO_POPUP_SESSION_KEY, "1");
     announcement.value = nextAnnouncement;
@@ -73,22 +67,9 @@ async function loadLatestAnnouncement(): Promise<(() => void) | null> {
   };
 }
 
-function normalizeConfirmedIds(setting: SettingRecord<string[]> | null) {
-  if (!Array.isArray(setting?.value)) return [];
-  return setting.value.filter((id) => typeof id === "string" && id.length > 0);
-}
-
-async function confirmAnnouncement(notice: Announcement) {
-  reportAnnouncementRead(notice.id);
-  if (notice.showEveryTime || confirmedIds.value.includes(notice.id)) return;
-  const nextConfirmedIds = [...confirmedIds.value, notice.id];
-  confirmedIds.value = nextConfirmedIds;
-  await window.electronAPI.setSetting(CONFIRMED_SETTING_KEY, nextConfirmedIds, 1);
-}
-
 async function handleConfirmed(notice: Announcement) {
   if (announcement.value?.id === notice.id) announcementVisible.value = false;
-  await confirmAnnouncement(notice);
+  if (!await confirmAnnouncementRead(notice)) showLimitedWarning("公告已读提交失败，可在公告列表重试");
 }
 
 function clearAnnouncement() {

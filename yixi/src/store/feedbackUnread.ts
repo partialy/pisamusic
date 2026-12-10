@@ -1,64 +1,86 @@
-import { computed, readonly, ref } from "vue";
+import { computed, readonly, ref, watch } from "vue";
+import { useUserStore } from "./user";
+import { FeedbackReadState } from "./feedbackReadState";
 
-/**
- * 反馈未读回复的唯一业务状态：
- * - 启动聚合（冷启动与下拉刷新）写入 total；
- * - 打开记录页或标记已读成功后清零；
- * - 退出登录、切账号时由渲染层调用 clear。
- */
+type FeedbackItem = Awaited<ReturnType<ElectronIpc["getFeedbackDetail"]>>;
 const total = ref(0);
+const state = new FeedbackReadState();
+const inFlight = new Map<string, Promise<boolean>>();
+let accountGeneration = 0;
+let accountId = "";
+let watcherRegistered = false;
 
 export function useFeedbackUnreadStore() {
-  function setTotal(value: number) {
-    total.value = Math.max(0, Math.trunc(Number(value) || 0));
-  }
-
+  const user = useUserStore();
   function clear() {
+    accountGeneration++;
+    state.clear();
     total.value = 0;
+    inFlight.clear();
   }
 
-  /**
-   * 拉取一段未读摘要：consume=false 只读取总数（用于红点），
-   * consume=true 会消费快照（用于汇总弹窗，避免重复弹出）。
-   * preservePositiveWhenZero=true 时，若本地已有红点且服务端返回 0（如弹窗已自动标服务端已读后热刷新），保持当前会话红点。
-   */
-  async function sync(consume = false, options?: { preservePositiveWhenZero?: boolean }) {
-    try {
-      const data = await window.electronAPI.takeUnreadFeedbackReplies(consume);
-      if (data) {
-        const nextTotal = Math.max(0, Math.trunc(Number(data.total) || 0));
-        if (!(options?.preservePositiveWhenZero && nextTotal === 0 && total.value > 0)) {
-          setTotal(nextTotal);
-        }
+  if (!watcherRegistered) {
+    watcherRegistered = true;
+    watch(() => user.userInfo.id, id => {
+      if (id !== accountId) {
+        accountId = id;
+        clear();
       }
+    }, { immediate: true, flush: "sync" });
+  }
+
+  const generation = () => accountGeneration;
+  const current = (expected: number) => expected === accountGeneration && !!accountId;
+
+  async function sync(consume = false, fresh = false) {
+    const expected = generation();
+    const revision = state.revision;
+    if (!current(expected)) return null;
+    try {
+      const data = await window.electronAPI.takeUnreadFeedbackReplies(consume, fresh);
+      if (!data || !current(expected)) return null;
+      if (!state.replace(revision, data.total, data.items.map(item => item.id))) return null;
+      total.value = state.total;
       return data;
     } catch {
       return null;
     }
   }
 
-  /** 仅通知服务端标记已读，不清理当前会话红点（弹窗弹出时使用） */
-  async function markServerRead() {
-    try {
-      await window.electronAPI.markFeedbackRepliesRead({ all: true });
-    } catch {
-      // 已读失败不打扰用户，下次启动会重新下发
-    }
+  function applyConfirmed(item: FeedbackItem): FeedbackItem {
+    return state.isConfirmed(item.id, item.repliedAt) ? { ...item, replyRead: true } : item;
   }
 
-  /** 查看记录后先本地清红点，再异步通知服务端（失败靠下次冷启动兜底） */
-  async function markAllRead() {
-    clear();
-    await markServerRead();
+  function markRead(item: FeedbackItem): Promise<boolean> {
+    const expected = generation();
+    if (!current(expected)) return Promise.resolve(false);
+    if (item.status !== "replied" || item.replyRead || state.isConfirmed(item.id, item.repliedAt)) return Promise.resolve(true);
+    const existing = inFlight.get(item.id);
+    if (existing) return existing;
+    const task = (async () => {
+      try {
+        const marked = await window.electronAPI.markFeedbackRepliesRead({ ids: [item.id] });
+        if (!current(expected)) return false;
+        if (marked === 0) {
+          const detail = await window.electronAPI.getFeedbackDetail(item.id);
+          if (!current(expected) || !detail.replyRead || detail.repliedAt !== item.repliedAt) return false;
+        } else if (marked !== 1) {
+          return false;
+        }
+        state.confirm(item.id, item.repliedAt, marked === 1);
+        total.value = state.total;
+        // 精确对账跨端先读、摘要截断和首次打开列表的情形。
+        void sync(false, true);
+        return true;
+      } catch {
+        return false;
+      }
+    })();
+    inFlight.set(item.id, task);
+    void task.finally(() => { if (inFlight.get(item.id) === task) inFlight.delete(item.id); });
+    return task;
   }
 
-  return {
-    total: readonly(total),
-    hasUnread: computed(() => total.value > 0),
-    setTotal,
-    clear,
-    sync,
-    markServerRead,
-    markAllRead,
-  };
+  return { total: readonly(total), hasUnread: computed(() => total.value > 0),
+    clear, sync, generation, current, applyConfirmed, markRead };
 }

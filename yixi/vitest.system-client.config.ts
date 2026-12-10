@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    include: ["electron/system/requestHeaders.test.ts"],
+    include: ["electron/system/requestHeaders.test.ts", "src/store/feedbackUnread.test.ts", "electron/system/startupRefreshCoordinator.test.ts", "src/components/home/announcementRead.test.ts"],
     environment: "node",
   },
 });

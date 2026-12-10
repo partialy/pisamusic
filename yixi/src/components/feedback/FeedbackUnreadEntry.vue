@@ -19,13 +19,11 @@
 <script setup lang="ts">
 import { NButton, NIcon, NTooltip } from "naive-ui";
 import { MessageSquareText } from "lucide-vue-next";
-import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 
 defineOptions({ name: "FeedbackUnreadEntry" });
 
-const { markAllRead } = useFeedbackUnreadStore();
 const { openFeedbackHistory } = useFeedbackHistoryDialog();
 const { requireLogin } = useFeedbackLoginGate();
 
@@ -33,7 +31,6 @@ const { requireLogin } = useFeedbackLoginGate();
 function handleClick() {
   requireLogin(() => {
     openFeedbackHistory();
-    void markAllRead();
   });
 }
 </script>
