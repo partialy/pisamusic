@@ -142,7 +142,7 @@ export default function UserListPage() {
         onView={(user) => openDetail({type:"user",id:user.id})}
         onEdit={setEditing}
         onChangeRestriction={setRestrictionUser}
-        onDelete={(user) => void handleDelete(user)}
+        onDelete={handleDelete}
         onMessage={setMessageTarget}
         onBatchVip={() => setBatchVipOpen(true)}
         onBatchBenefit={()=>setBenefitTargets(selectedUsers)}

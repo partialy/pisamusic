@@ -1,3 +1,6 @@
+import { DatabaseOutlined, CopyOutlined } from "@ant-design/icons";
+import { useRowContextMenu, menuDivider, copyRowValue } from "../../hooks/useRowContextMenu";
+import { useOpenRawRecord } from "../rawRecord/RawRecordProvider";
 import DefaultAvatarAction from "../user/DefaultAvatarAction";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState, type Key } from "react";
@@ -50,7 +53,7 @@ type Props = {
   onView: (user: AdminUserListItem) => void;
   onEdit: (user: AdminUserListItem) => void;
   onChangeRestriction: (user: AdminUserListItem) => void;
-  onDelete: (user: AdminUserListItem) => void;
+  onDelete: (user: AdminUserListItem) => void | Promise<void>;
   onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
   onBatchBenefit:()=>void;
@@ -113,6 +116,20 @@ export default function UserManagementTab({
     onFilterChange({});
   };
 
+  const openRaw=useOpenRawRecord();
+  const context=useRowContextMenu(users,`users:${offset}:${limit}:${filter.keyword??""}`,loading,(record)=>[
+    {key:"detail",label:"用户详情",icon:<EyeOutlined/>,run:()=>onView(record)},
+    {key:"edit",label:"编辑资料",icon:<EditOutlined/>,run:()=>onEdit(record)},
+    {key:"restriction",label:"账号状态",icon:<SafetyOutlined/>,run:()=>onChangeRestriction(record)},
+    {key:"message",label:"发送私信",icon:<MessageOutlined/>,run:()=>onMessage({kind:"user",id:record.id,label:record.nickname?.trim()||record.username||record.id})},
+    {key:"benefit",label:"发放权益",icon:<GiftOutlined/>,run:()=>onBenefit(record)},
+    {key:"ledger",label:"永久次数流水",icon:<AccountBookOutlined/>,run:()=>navigate("/download-quota?tab=extraLedger&subjectType=user&subjectKey="+encodeURIComponent(record.id))},
+    menuDivider("raw-separator"),
+    {key:"raw",label:"原始数据",icon:<DatabaseOutlined/>,run:()=>openRaw({entity:"user",id:record.id})},
+    {key:"copy",label:"复制用户 ID",icon:<CopyOutlined/>,run:()=>copyRowValue(record.id)},
+    menuDivider("danger-separator"),
+    {key:"delete",label:"删除用户",icon:<DeleteOutlined/>,danger:true,disabled:deletingId!==null,run:()=>{context.modal.confirm({title:"确认删除该用户？",content:`确定删除 "${record.nickname?.trim()||record.username}"（登录名：${record.username}）吗？该账号的收藏与歌单数据将被级联删除。`,okText:"确定删除",cancelText:"取消",okButtonProps:{danger:true},onOk:()=>onDelete(record)});}}
+  ]);
   const columns: ColumnsType<AdminUserListItem> = [
     {
       title: "用户",
@@ -405,7 +422,9 @@ export default function UserManagementTab({
             </div>
           </div>
 
+          {context.contextHolder}{context.menu}
           <Table<AdminUserListItem>
+            onRow={context.onRow}
             rowKey="id"
             columns={columns}
             dataSource={users}

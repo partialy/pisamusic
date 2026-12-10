@@ -1,3 +1,6 @@
+import { DatabaseOutlined, CopyOutlined } from "@ant-design/icons";
+import { useRowContextMenu, menuDivider, copyRowValue } from "../../hooks/useRowContextMenu";
+import { useOpenRawRecord } from "../rawRecord/RawRecordProvider";
 import { useEffect, useState } from "react";
 import {
   Button,
@@ -48,8 +51,8 @@ type Props = {
   onPageChange: (offset: number) => void;
   onRefreshDevices: () => void;
   onSelectDevice: (device: DeviceInfo | DesktopDeviceInfo | null) => void;
-  onLockDevice: (id: string, locked: boolean, lockEndTime?: number | null) => void;
-  onDeleteDevice: (id: string) => void;
+  onLockDevice: (id: string, locked: boolean, lockEndTime?: number | null) => void | Promise<void>;
+  onDeleteDevice: (id: string) => void | Promise<void>;
   onMessage: (target: DirectMessageTarget) => void;
 };
 
@@ -141,6 +144,26 @@ export default function DevicesTab({
       deviceFilter.locked !== undefined,
   );
 
+  const openRaw=useOpenRawRecord();
+  const context=useRowContextMenu(devices,`devices:${deviceMode}:${deviceOffset}:${deviceLimit}:${JSON.stringify(deviceFilter)}`,deviceLoading,(record)=>{
+    const desktop=isDesktopDevice(record);
+    const label=isDesktopDevice(record)?record.deviceName||record.hostname||record.id:record.deviceName||`${record.brand} ${record.model}`.trim()||record.id;
+    return [
+      {key:"detail",label:"设备详情",icon:<EyeOutlined/>,run:()=>onSelectDevice(record)},
+      {key:"message",label:"发送私信",icon:<MessageOutlined/>,run:()=>onMessage({kind:desktop?"desktop_device":"android_device",id:record.id,label})},
+      {key:"lock",label:record.locked?"解除设备封禁":"封禁设备",icon:record.locked?<UnlockOutlined/>:<LockOutlined/>,run:()=>{
+        if(!record.locked){setLockingDevice(record);return;}
+        context.modal.confirm({title:"确认解除封禁？",content:"解封后该设备将恢复正常访问权限。",okText:"确认解封",cancelText:"取消",onOk:()=>onLockDevice(record.id,false,null)});
+      }},
+      menuDivider("raw-separator"),
+      {key:"raw",label:"原始数据",icon:<DatabaseOutlined/>,run:()=>openRaw({entity:desktop?"desktop-device":"android-device",id:record.id})},
+      {key:"copy-id",label:"复制设备 ID",icon:<CopyOutlined/>,run:()=>copyRowValue(record.id)},
+      {key:"copy-fingerprint",label:"复制设备指纹",icon:<CopyOutlined/>,disabled:!record.fingerprint,run:()=>copyRowValue(record.fingerprint)},
+      menuDivider("danger-separator"),
+      {key:"delete",label:"删除设备记录",icon:<DeleteOutlined/>,danger:true,run:()=>{context.modal.confirm({title:"确认删除该设备记录？",content:"删除后该设备所有记录将被永久移除，无法恢复。",okText:"确定删除",cancelText:"取消",okButtonProps:{danger:true},onOk:()=>onDeleteDevice(record.id)});}}
+    ];
+  });
+  useEffect(()=>{setLockingDevice(null);},[deviceMode]);
   const columns: ColumnsType<DeviceInfo | DesktopDeviceInfo> = [
     {
       title: "设备",
@@ -479,7 +502,9 @@ export default function DevicesTab({
             </div>
           </div>
 
+          {context.contextHolder}{context.menu}
           <Table<DeviceInfo | DesktopDeviceInfo>
+            onRow={context.onRow}
             rowKey="id"
             columns={columns}
             dataSource={devices}
