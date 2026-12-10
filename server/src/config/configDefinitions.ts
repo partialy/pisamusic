@@ -12,6 +12,8 @@ import {
   parseStoredPlaybackSourceFallbackPolicy,
   validateStoredPlaybackSourceFallbackPolicy,
 } from "./playbackSourcePolicy";
+import { createDefaultDownloadSourcePolicy, parseStoredDownloadSourcePolicy, validateStoredDownloadSourcePolicy } from "./downloadSourcePolicy";
+import { createDefaultDownloadQualityMappingConfig, parseStoredDownloadQualityMappingConfig, validateStoredDownloadQualityMappingConfig } from "./downloadQualityMapping";
 import { validateStorageSelection } from "./storageEnvironment";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
@@ -549,6 +551,30 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     owner: "song-playback",
     parse: (v) => parseStoredPlaybackSourceFallbackPolicy(v) as unknown as ConfigJsonValue,
     validate: validateStoredPlaybackSourceFallbackPolicy,
+  },
+  {
+    key: "songDownload.sourceFallbackPolicy",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "下载换源策略",
+    type: "json",
+    defaultValue: createDefaultDownloadSourcePolicy() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "song-download",
+    parse: (v) => parseStoredDownloadSourcePolicy(v) as unknown as ConfigJsonValue,
+    validate: validateStoredDownloadSourcePolicy,
+  },
+  {
+    key: "songDownload.qualityMapping",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "下载音质映射",
+    type: "json",
+    defaultValue: createDefaultDownloadQualityMappingConfig() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "song-download",
+    parse: (v) => parseStoredDownloadQualityMappingConfig(v) as unknown as ConfigJsonValue,
+    validate: validateStoredDownloadQualityMappingConfig,
   },
   {
     key: "songDownload.guestTotalLimit",

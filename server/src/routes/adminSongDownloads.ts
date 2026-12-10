@@ -17,7 +17,48 @@ import {
 import { SongDownloadValidationError } from "../services/songDownloadService";
 import { fail, ok } from "../types/response";
 
+import { getDownloadSourcePolicy, saveDownloadSourcePolicy, DownloadSourcePolicyValidationError } from "../config/downloadSourcePolicy";
+import { getDownloadQualityMappingConfig, saveDownloadQualityMappingConfig } from "../config/downloadQualityMapping";
+import { validateDownloadQualityMapping, DOWNLOAD_FALLBACK_SOURCES } from "../services/musicLinks/downloadFallback/qualityPlanner";
+import { readAppConfig } from "../db/configStore";
+import type { DownloadQualityMappingConfig } from "../config/downloadQualityMapping";
+
 export const adminSongDownloadsRouter = Router();
+
+adminSongDownloadsRouter.get("/source-fallback-policy", (_req, res) =>
+  res.json(ok(getDownloadSourcePolicy())),
+);
+adminSongDownloadsRouter.put("/source-fallback-policy", async (req, res) => {
+  try {
+    return res.json(ok(await saveDownloadSourcePolicy(req.body), "下载换源策略已保存"));
+  } catch (error) {
+    if (error instanceof DownloadSourcePolicyValidationError) return res.status(400).json(fail(error.message, 400));
+    return handleError(res, error, "保存下载换源策略失败");
+  }
+});
+async function qualityMappingView(config: DownloadQualityMappingConfig) {
+  const { bootstrap }=await readAppConfig();
+  const catalog=Object.fromEntries(DOWNLOAD_FALLBACK_SOURCES.map(source=>[source,
+    (bootstrap.musicSources?.qualities[source]??[]).filter(t=>t.downloadable).map(t=>({key:t.key,label:t.label}))]));
+  return {...config,catalog};
+}
+adminSongDownloadsRouter.get("/quality-mapping", async (_req, res) => {
+  try {return res.json(ok(await qualityMappingView(getDownloadQualityMappingConfig())));}
+  catch(error){return handleError(res,error,"读取下载音质映射失败");}
+});
+adminSongDownloadsRouter.put("/quality-mapping", async (req, res) => {
+  let mapping;
+  try {
+    mapping = validateDownloadQualityMapping(req.body?.mapping);
+  } catch (error) {
+    return res.status(400).json(fail(error instanceof Error ? error.message : "下载音质映射无效", 400));
+  }
+  try {
+    return res.json(ok(await qualityMappingView(await saveDownloadQualityMappingConfig(mapping)), "下载音质映射已保存"));
+  } catch (error) {
+    return handleError(res, error, "保存下载音质映射失败");
+  }
+});
 
 function handleError(res: Response, error: unknown, fallback: string) {
   if (error instanceof SongDownloadValidationError) {

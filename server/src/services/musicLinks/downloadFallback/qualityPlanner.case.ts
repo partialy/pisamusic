@@ -31,6 +31,16 @@ test("未知特殊档位仅尝试原档", () => {
   assert.deepEqual(planDownloadQualityCandidates({ ...defaults, requestedQualityKey: "kg:viper_atmos" }).map(x => x.qualityKey), ["kg:viper_atmos"]);
 });
 
+test("特殊档显式映射、降级开关与原档兜底", () => {
+  const mapping=defaultDownloadQualityMapping();
+  mapping.special["kg:viper_atmos"]={equivalents:{qq:["qq:atmos"]},downgradeTo:"lossless"};
+  const effective={...catalog,qq:make(["qq:standard","qq:high","qq:lossless","qq:atmos"])};
+  const same=planDownloadQualityCandidates({...defaults,mapping,catalog:effective,requestedQualityKey:"kg:viper_atmos",allowQualityDowngrade:false});
+  assert.deepEqual(same.map(c=>c.qualityKey),["qq:atmos","kg:viper_atmos"]);
+  const down=planDownloadQualityCandidates({...defaults,mapping,catalog:effective,requestedQualityKey:"kg:viper_atmos"});
+  assert.ok(down.slice(2).every(c=>c.downgraded));
+  assert.ok(down.some(c=>c.qualityKey==="wy-level:lossless"));
+});
 test("默认映射通过校验，重复 key 以及跨源 key 拒绝", () => {
   assert.deepEqual(validateDownloadQualityMapping(defaultDownloadQualityMapping()).bands, defaults.mapping.bands);
   assert.throws(() => validateDownloadQualityMapping({ bands: [{id:"a", keys:{kg:["wy-level:standard"]}}], special:{} }));
