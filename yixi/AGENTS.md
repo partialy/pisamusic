@@ -667,3 +667,8 @@
 - 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
 
 - 设备实例 V2：electron/system/deviceInstanceIdentity.ts 在主进程使用 P-256 + Electron safeStorage，启动/重领挑战签名；不将密钥交给 renderer。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。
+
+## 独立音频分析 V1（2026-12-10）
+- `src/audioAnalysis/` 独立采样与纯 TS 算法；从 equalizerService 输入总线只读旁路，优先 AudioWorklet，自动/手动降级 Analyser；不替换原播放页 SpectrumVisualizer。零订阅、暂停、低功耗和页面隐藏停采样；切歌/Seek 清空历史，拒绝旧代次。
+- `/audio-analysis-lab` 与 `src/components/audioAnalysis/AudioAnalysisLab.vue` 提供 Canvas 实验室；设置高级页入口，预留设置中心 V2 挂载，不持久化 PCM 与历史，不修改播放命令或 DSP 图谱。详见 [音频分析 V1](docs/audio-analysis-v1.md)。
+- 验证：test:audio-analysis、test:dsp、test:theme、build:t；实际歌曲及桌面音频设备仍需验收。
