@@ -103,7 +103,9 @@ class FeedbackHistoryAdapter(
                 feedbackPlaceholderContainer.visibility = View.VISIBLE
             }
 
-            feedbackStatusPillTextView.text = FeedbackFormatters.statusLabel(context, item.status)
+            feedbackStatusPillTextView.text = if (item.status == "replied" && !item.replyRead)
+                context.getString(R.string.feedback_detail_reply_unread)
+            else FeedbackFormatters.statusLabel(context, item.status)
             feedbackStatusPillTextView.setBackgroundResource(FeedbackFormatters.statusPillRes(item.status))
             feedbackStatusPillTextView.setTextColor(
                 ContextCompat.getColor(context, FeedbackFormatters.statusColorRes(item.status)),
