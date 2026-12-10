@@ -14,6 +14,7 @@
       <label for="redemption-code">兑换码</label>
       <input id="redemption-code" v-model="code" autocomplete="off" spellcheck="false" maxlength="64" placeholder="请输入兑换码" :disabled="busy" @blur="code = normalizeRedemptionCode(code)" />
       <n-button type="primary" round block attr-type="submit" :loading="busy" :disabled="user.isLogin && !code.trim()">立即兑换</n-button>
+      <n-button text type="primary" attr-type="button" @click="openHistory">兑换记录 ›</n-button>
       <p v-if="message" class="feedback" :class="{ failed: !message.ok }" role="status">{{ message.text }}</p>
     </form>
     <section class="redeem-card">
@@ -23,6 +24,7 @@
       <p v-else-if="!rules.length">暂无兑换规则</p>
       <p v-for="(line, index) in rules" :key="index" class="rule-line">{{ line }}</p>
     </section>
+    <RedemptionHistoryModal v-model:show="historyVisible" />
   </main>
 </template>
 
@@ -35,12 +37,18 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { normalizeRedemptionCode, validRedemptionCode } from "@/types/redemption";
 import { redemptionRuleLines } from "@/utils/redemptionRules";
 import avatar from "@/assets/defaultAdminAvatar.jpg";
+import RedemptionHistoryModal from "./RedemptionHistoryModal.vue";
 
 const user = useUserStore();
 const discover = useDiscoverStore();
 const { openAccountLogin } = useAccountLoginDialog();
 const code = ref("");
 const busy = ref(false);
+const historyVisible = ref(false);
+function openHistory() {
+  if (!user.isLogin) { login(); return; }
+  historyVisible.value = true;
+}
 const quota = ref<number | null>(null);
 const message = ref<{ ok: boolean; text: string } | null>(null);
 const rules = ref<string[]>([]);
@@ -77,7 +85,7 @@ function login() {
   openAccountLogin({ onAfterLeave: () => { loginPending = false; } });
 }
 
-watch(() => user.userInfo.id, () => { message.value = null; void loadQuota(); });
+watch(() => [user.isLogin, user.userInfo.id], () => { historyVisible.value = false; message.value = null; void loadQuota(); });
 onMounted(() => { void loadRules(); void loadQuota(); });
 
 async function submit() {

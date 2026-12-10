@@ -681,4 +681,4 @@
 ## 原生兑换码中心 V1（2026-12-10）
 
 - `/redeem` 由 `redemptionClient` 经受控 IPC 调用现有系统加密接口，renderer 不接触 token/baseURL；校验账号代次，401 单次刷新，防重复提交。成功后刷新用户与配额状态，规则仅展示文本，沿用语义主题变量。
-- 配额弹窗、个人资料、发现页及 `open_page?page=redemption` 接入原生页，保留 H5 兼容路径。
+- 配额弹窗、个人资料、发现页及 `open_page?page=redemption` 接入原生页，保留 H5 兼容路径。个人兑换历史经 `redemption:history` IPC 拉取，`RedemptionHistoryModal` 复用 AppModal 与语义主题，按账号代次丢弃迟到响应，切账号关闭；奖励和兑换时间右对齐。
