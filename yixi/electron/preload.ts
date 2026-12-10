@@ -339,10 +339,10 @@ const systemIpc = {
   getFeedbackDetail: (id: string) =>
     ipcRenderer.invoke("system:get-feedback-detail", id),
   getFeedbackFormConfig: () => ipcRenderer.invoke("system:get-feedback-form"),
-  markFeedbackRepliesRead: (payload?: { all?: boolean; ids?: string[] }) =>
+  markFeedbackRepliesRead: (payload: { ids: string[] }) =>
     ipcRenderer.invoke("system:mark-feedback-replies-read", cloneIpcPayload(payload ?? { all: true })),
-  takeUnreadFeedbackReplies: (consume = false) =>
-    ipcRenderer.invoke("system:take-unread-feedback-replies", consume),
+  takeUnreadFeedbackReplies: (consume = false, fresh = false) =>
+    ipcRenderer.invoke("system:take-unread-feedback-replies", consume, fresh),
   redeemCode: (code: string) => ipcRenderer.invoke("redemption:redeem", code),
   getRedeemRule: () => ipcRenderer.invoke("redemption:rule"),
   getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("redemption:history", payload),

@@ -89,6 +89,7 @@ let cachedBootstrap: BootstrapConfig | null = null;
 let bootstrapPromise: Promise<BootstrapConfig> | null = null;
 let deviceMessageToken: string | undefined;
 let startupSnapshot: DesktopStartupSnapshot | null = null;
+let feedbackReadRevision = 0;
 let startupGatePromise: Promise<void> | null = null;
 let startupServiceState: StartupServiceState = {
   localMode: false,
@@ -314,6 +315,7 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
   const agreementVersion = readLocalAgreementVersion();
+  const feedbackRevision = feedbackReadRevision;
 
   const deviceReport=buildDesktopDeviceReport();
   const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
@@ -368,7 +370,9 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     accountConsumed: false,
     unreadMessages: result.unreadMessages ?? null,
     unreadConsumed: false,
-    unreadFeedbackReplies: result.unreadFeedbackReplies ?? null,
+    unreadFeedbackReplies: attempt === currentAuthAttempt() &&
+      session.user.id === getAccountSession().user.id &&
+      feedbackRevision === feedbackReadRevision ? result.unreadFeedbackReplies ?? null : null,
     unreadFeedbackRepliesConsumed: false,
     sidebarMenu: result.sidebarMenu ?? null,
   };
@@ -596,30 +600,33 @@ function normalizeFeedbackItem(item: ClientFeedbackItem): ClientFeedbackItem {
 
 /** 记录查询与已读全部要求登录，401 时刷新一次账号 Token 后重试 */
 async function requestFeedbackSystem<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
-  const call = () => requestSystem<T>(path, {
-    method: options.method ?? "GET",
-    token: requireFeedbackToken(),
-    body: options.body,
-  });
+  const attempt = currentAuthAttempt();
+  const userId = getAccountSession().user.id;
+  const assertCurrent = () => {
+    if (attempt !== currentAuthAttempt() || userId !== getAccountSession().user.id) {
+      throw new Error("账号状态已变化，请重试");
+    }
+  };
+  const call = () => {
+    assertCurrent();
+    return requestSystem<T>(path, {
+      method: options.method ?? "GET",
+      token: requireFeedbackToken(),
+      body: options.body,
+    });
+  };
+  const failedToken = requireFeedbackToken();
   let response = await call();
+  assertCurrent();
   if (response.code === 401) {
-    const refreshed = await refreshAccountTokenOnce();
-    if (refreshed) response = await call();
+    if (requireFeedbackToken() === failedToken) {
+      await refreshAccountSession({ forceNetwork: true });
+    }
+    assertCurrent();
+    response = await call();
   }
+  assertCurrent();
   return unwrapResponse(response);
-}
-
-async function refreshAccountTokenOnce(): Promise<boolean> {
-  const session = getAccountSession();
-  if (!session.loggedIn || !session.token) return false;
-  try {
-    // 复用统一账号刷新链路（含身份版本校验与失败清理）
-    const refreshed = await refreshAccountSession({ forceNetwork: true });
-    return refreshed.loggedIn;
-  } catch {
-    // 刷新失败时保留原始 401，由调用方提示重新登录
-    return false;
-  }
 }
 
 export async function listMyFeedback(options: { offset?: number; limit?: number } = {}): Promise<ClientFeedbackListResult> {
@@ -648,26 +655,47 @@ export async function getFeedbackFormConfig(): Promise<FeedbackFormConfig> {
   return unwrapResponse(response);
 }
 
-export async function markFeedbackRepliesRead(payload: FeedbackRepliesMarkReadPayload = { all: true }): Promise<number> {
+export async function markFeedbackRepliesRead(payload: FeedbackRepliesMarkReadPayload): Promise<number> {
   const data = await requestFeedbackSystem<{ marked: number }>("/api/feedback/replies/mark-read", {
     method: "POST",
     body: payload,
   });
-  return Number(data?.marked) || 0;
+  if (!Number.isSafeInteger(data?.marked) || data.marked < 0) throw new Error("反馈已读响应异常");
+  // 写回后不可再重放写回前的启动摘要。
+  feedbackReadRevision++;
+  if (startupSnapshot) startupSnapshot.unreadFeedbackReplies = null;
+  return data.marked;
 }
 
-/** 启动快照中按当前账号下发的未读回复；consume=true 时标记为已消费 */
-export function takeStartupUnreadFeedbackReplies(consume = false): UnreadFeedbackReplies | null {
-  if (!startupSnapshot || !startupSnapshot.unreadFeedbackReplies) return null;
-  if (startupSnapshot.unreadFeedbackRepliesConsumed) return null;
-  if (Date.now() - startupSnapshot.receivedAt > STARTUP_SNAPSHOT_TTL_MS) return null;
-  const data = startupSnapshot.unreadFeedbackReplies;
-  if (consume) startupSnapshot.unreadFeedbackRepliesConsumed = true;
-  return {
-    total: Number(data.total) || 0,
-    limit: Number(data.limit) || 20,
-    items: Array.isArray(data.items) ? [...data.items] : [],
-  };
+/** 启动摘要可消费一次；显式查询及缓存失效时通过现有分页接口获取当前账号真实未读数。 */
+export async function takeStartupUnreadFeedbackReplies(consume = false, fresh = false): Promise<UnreadFeedbackReplies | null> {
+  if (!getAccountSession().loggedIn || startupServiceState.localMode) return null;
+  if (!fresh && startupSnapshot?.unreadFeedbackReplies &&
+      Date.now() - startupSnapshot.receivedAt <= STARTUP_SNAPSHOT_TTL_MS &&
+      (!consume || !startupSnapshot.unreadFeedbackRepliesConsumed)) {
+    const data = startupSnapshot.unreadFeedbackReplies;
+    if (consume) startupSnapshot.unreadFeedbackRepliesConsumed = true;
+    return { total: Number(data.total) || 0, limit: Number(data.limit) || 20,
+      items: Array.isArray(data.items) ? [...data.items] : [] };
+  }
+  const attempt = currentAuthAttempt();
+  const userId = getAccountSession().user.id;
+  const items: UnreadFeedbackReplies["items"] = [];
+  const seen = new Set<string>();
+  let offset = 0;
+  while (true) {
+    const page = await listMyFeedback({ offset, limit: 50 });
+    if (attempt !== currentAuthAttempt() || userId !== getAccountSession().user.id) return null;
+    for (const item of page.list) {
+      if (item.status !== "replied" || item.replyRead || seen.has(item.id)) continue;
+      seen.add(item.id);
+      items.push({ id: item.id, feedbackType: item.feedbackType,
+        replyPreview: item.replyContent ?? "", repliedAt: item.repliedAt ?? "" });
+    }
+    if (!page.hasMore || !page.list.length) break;
+    offset = page.offset + page.list.length;
+  }
+  return { total: items.length, limit: items.length, items };
 }
 
 export async function submitFeedback(payload: FeedbackPayload) {
@@ -870,6 +898,7 @@ function invalidateStartupSnapshotSessionCaches() {
   startupSnapshot.accountConsumed = true;
   startupSnapshot.unreadConsumed = true;
   startupSnapshot.unreadFeedbackRepliesConsumed = true;
+  startupSnapshot.unreadFeedbackReplies = null;
 }
 
 export function saveAccountSession(

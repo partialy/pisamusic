@@ -187,7 +187,7 @@ const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
-const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread, clear: clearFeedbackUnread } = useFeedbackUnreadStore();
+const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread } = useFeedbackUnreadStore();
 
 const avatar = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const displayName = computed(() => getAccountDisplayName(userInfo.value));
@@ -208,11 +208,9 @@ const development = import.meta.env.DEV;
 onMounted(() => {
   if (isLogin.value) void syncFeedbackUnread(false);
 });
-watch(isLogin, (loggedIn) => {
-  if (loggedIn) {
+watch(() => userInfo.value.id, (id) => {
+  if (id) {
     void syncFeedbackUnread(false);
-  } else {
-    clearFeedbackUnread();
   }
 });
 const isLocalMode = ref(false);

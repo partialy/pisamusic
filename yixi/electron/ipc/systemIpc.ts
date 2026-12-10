@@ -131,13 +131,14 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:get-feedback-form", () => getFeedbackFormConfig());
 
-  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload?: FeedbackRepliesMarkReadPayload) => {
+  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload: FeedbackRepliesMarkReadPayload) => {
+    if (!payload?.ids?.length || payload.all) throw new Error("请选择要标记已读的反馈");
     return markFeedbackRepliesRead(payload);
   });
 
   ipcMain.handle(
     "system:take-unread-feedback-replies",
-    (_event, consume?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume)),
+    (_event, consume?: boolean, fresh?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume), Boolean(fresh)),
   );
 
   ipcMain.handle("account:session", () => publicAccountSession());
