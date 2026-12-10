@@ -266,7 +266,7 @@ class SubSettingsAdapter(
                 value = item.value,
                 pathCode = item.pathCode,
                 accentValue = false,
-                valueTextColorRes = 0,
+                valueTextColorRes = item.valueTextColorRes,
                 dangerTitle = false,
                 swatches = emptyList(),
                 showChevron = false,
