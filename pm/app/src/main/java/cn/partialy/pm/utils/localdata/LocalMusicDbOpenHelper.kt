@@ -84,6 +84,10 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             addColumnIfMissing(db, "local_songs", "source_tag_signature", "TEXT")
         }
         if (oldVersion < 27) cn.partialy.pm.utils.artist.FavoriteArtistStore.createSchema(db)
+        if (oldVersion < 28) {
+            addColumnIfMissing(db, "listening_active_checkpoint", "cover_url", "TEXT")
+            addColumnIfMissing(db, "listening_pending_fragments", "cover_url", "TEXT")
+        }
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -507,6 +511,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
                 title TEXT NOT NULL DEFAULT '',
                 artist TEXT NOT NULL DEFAULT '',
                 album TEXT,
+                cover_url TEXT,
                 track_duration_ms INTEGER,
                 started_at_ms INTEGER NOT NULL,
                 last_checkpoint_at_ms INTEGER NOT NULL,
@@ -529,6 +534,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
                 title TEXT NOT NULL DEFAULT '',
                 artist TEXT NOT NULL DEFAULT '',
                 album TEXT,
+                cover_url TEXT,
                 track_duration_ms INTEGER,
                 started_at_ms INTEGER NOT NULL,
                 ended_at_ms INTEGER NOT NULL,
@@ -562,7 +568,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 27
+        private const val DB_VERSION = 28
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

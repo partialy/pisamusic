@@ -8,6 +8,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.utils.SongCoverUrl
+import coil.load
 import cn.partialy.pm.databinding.ItemListeningFootprintTrackBinding
 import cn.partialy.pm.listening.ListeningTrackStatDto
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
@@ -71,6 +73,12 @@ internal class ListeningFootprintTrackAdapter(
         ).apply {
             cornerRadius = 11f * density
         }
+
+        val cover = SongCoverUrl.getRemoteCover(item.source, item.coverUrl, SongCoverUrl.SIZE_SMALL)
+        b.trackCoverImage.background = GradientDrawable().apply { cornerRadius = 11f * density; setColor(Color.TRANSPARENT) }
+        b.trackCoverImage.clipToOutline = true
+        // 每次绑定重置请求；空值或加载失败时，底层首字占位仍可见。
+        b.trackCoverImage.load(cover.takeIf { it.isNotBlank() }) { crossfade(false) }
 
         // 3. 歌名、音源徽标、歌手与专辑
         b.trackTitle.text = item.title.ifBlank { "未知歌曲" }
@@ -143,9 +151,9 @@ internal class ListeningFootprintTrackAdapter(
         "kg" -> "KG" to "sky"
         "wy" -> "WY" to "rose"
         "kw" -> "KW" to "amber"
-        "cloud" -> "云盘" to "emerald"
-        "local" -> "本地" to "violet"
-        else -> source.uppercase(Locale.ROOT).ifBlank { "未知" } to "sky"
+        "cloud" -> "C" to "emerald"
+        "local" -> "L" to "violet"
+        else -> "—" to "sky"
     }
 
     class Holder(val binding: ItemListeningFootprintTrackBinding) : RecyclerView.ViewHolder(binding.root)

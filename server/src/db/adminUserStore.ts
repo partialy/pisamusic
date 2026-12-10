@@ -348,7 +348,7 @@ export async function listAdminUserLibraryItems(
         source: track.source,
         name: track.title || "未命名歌曲",
         subtitle: track.artist ? (track.album ? `${track.artist} · ${track.album}` : track.artist) : (track.album || "-"),
-        cover: "",
+        cover: track.coverUrl ?? "",
         serverUpdatedAt: track.lastListenedAt,
         clientUpdatedAt: "",
         durationMs: track.durationMs,

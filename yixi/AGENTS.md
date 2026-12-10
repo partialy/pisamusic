@@ -689,5 +689,6 @@
 - 固定签到入口位于 `Discover.vue` 头部，独立 `/discover/checkin`（`views/discover/CheckinView.vue`）；动态布局丢弃旧 `checkin_quota`，其余模块按后台显隐与排序。私有签到状态、当月日历和历史只在签到页/弹窗需要时请求，禁止使用发现页通用缓存保存。
 - `electron/system/checkinClient.ts` + `checkin:extra-logs` 接入个人永久次数流水，使用账号 JWT 与设备消息 Token，20 条 offset/limit 分页；余额来自签到状态，独立于签到记录，401 刷新一次，切换身份时拒绝旧请求。签到后更新余额及打开的记录，VIP 奖励刷新账号。
 - `firefly_top3` 按动态布局控制，`DiscoverFireflyTop3.vue` 使用独立 `contribution:discover-leaderboard`，复用 V2 贡献榜归一化，游客不传 Token、不请求 V1；旧版公开榜单不支持时降级，中心原强制登录与 404 回退不变。本人信息仅用服务端 `selfSummary`，不推测脱敏值。
+- 听歌足迹封面：可选 coverUrl 经 renderer/main 归一化及 track_json/fragment_json 保存上报，旧队列无键兼容；常听榜及洞察最常听歌曲使用安全公开封面或首字占位，统一 KG/WY/KW/C/L 标签。
 - `/discover/listening`（`ListeningFootprintView.vue` + `ListeningInsightsPanel.vue`）和发现摘要使用 `listening:insights`，7/30 天趋势按北京时间去重；时段及设备占比为近 90 天，音源分布为累计曲目统计，旧服务端缺少洞察时只展示基础摘要，不以有限曲目样本冒充总体分布。常听曲目用 `listening:tracks` 的音源、排序、offset/limit；采集与上报协议保持不变。
 - 签到、足迹独立页面不进入 KeepAlive；发现页离开时清空私有摘要，身份、分页或筛选变更以请求代次拒绝迟到响应。界面复用 AppModal 与语义主题 Token。回归：`pnpm --dir yixi test:discover` 8 项、`test:listening` 5 项、`test:firefly-sidebar` 31 项、`test:theme` 43 项及 renderer/main 类型检查、`pnpm --dir yixi build` 通过；实际设备和真实账号验收另行执行。

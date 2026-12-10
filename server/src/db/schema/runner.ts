@@ -35,7 +35,7 @@ import { upgradeMysqlWebsiteAnalytics, upgradeSqliteWebsiteAnalytics } from "./w
 import { ensureInstallationSchema, markTransferIncomplete } from "../installationStore";
 import { createHash } from "node:crypto";
 import { DatabaseError, DbClient } from "../core/types";
-import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33, MYSQL_TABLES_V34, MYSQL_TABLES_V35, MYSQL_TABLES_V36, MYSQL_TABLES_V37, MYSQL_TABLES_V38 } from "./mysql/tables";
+import { MYSQL_TABLES, MYSQL_TABLES_V27, MYSQL_TABLES_V28, MYSQL_TABLES_V29, MYSQL_TABLES_V30, MYSQL_TABLES_V31, MYSQL_TABLES_V32, MYSQL_TABLES_V33, MYSQL_TABLES_V34, MYSQL_TABLES_V35, MYSQL_TABLES_V36, MYSQL_TABLES_V37, MYSQL_TABLES_V38, MYSQL_TABLES_V39 } from "./mysql/tables";
 import { upgradeMysqlUserAccount, upgradeSqliteUserAccount } from "./userAccountMigration";
 import { upgradeMysqlUserProfileV29, upgradeSqliteUserProfileV29, userProfileV29SchemaVersion } from "./userAccountV29Migration";
 import { DISCOVER_NATIVE_SCHEMA_VERSION, upgradeMysqlDiscoverNative, upgradeMysqlTables } from "./discoverNativeMigration";
@@ -53,7 +53,9 @@ import { contributorGrowthTables } from './contributorGrowthSchema';
 import { migrateContributorGrowth } from './contributorGrowthMigration';
 import { userDeviceAuditTables } from "./userDeviceAuditSchema";
 import { downloadSourceMatchTable } from "./downloadSourceMatchSchema";
-export const SCHEMA_VERSION = 39;
+import { listeningCoverTables, upgradeMysqlListeningCovers, upgradeSqliteListeningCovers } from './listeningCoverMigration';
+export const SCHEMA_VERSION = 40;
+const schemaFingerprintV39 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V39, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV38 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V38, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV37 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V37, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
 const schemaFingerprintV36 = createHash("sha256").update(JSON.stringify({ tables: MYSQL_TABLES_V36, archives: MYSQL_ARCHIVE_TABLES })).digest("hex");
@@ -136,6 +138,7 @@ export async function assertSchemaCurrent(client: DbClient, allowIncompleteTrans
   for (const table of MYSQL_TABLES.filter(table => userBenefitGrantTables.some(t => t.name === table.name) || table.name === extraQuotaLedgerMetaTable.name || playerThemeTables.some(t => t.name === table.name) || clientLogTables.some(t => t.name === table.name) || table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || (discoverNativeTableNames as readonly string[]).includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
+  for (const table of MYSQL_TABLES.filter(table => listeningCoverTables.includes(table.name))) await validateRecoveryTable(client, table.name, table.createSql);
   await validatePlaylistCoverSchema(client);
   await validateSongDownloadSchema(client);
   const legacyUvIndex = await client.queryOne("SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='site_visit_records' AND INDEX_NAME='ux_site_visit_day_visitor'");
@@ -188,6 +191,7 @@ export async function initializeSqliteSchemaMetadata(client: DbClient): Promise<
     await upgradeSqliteFileMigrationAudit(tx);
     await upgradeSqliteUserAccount(tx);
     await upgradeSqliteUserProfileV29(tx);
+    await upgradeSqliteListeningCovers(tx);
     if ((!latest || Number(latest.version) < 37) && await tx.queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='music_contributor_growth'") && await tx.queryOne("SELECT user_id FROM music_contributors LIMIT 1")) await migrateContributorGrowth(tx);
     if (!latest || Number(latest.version) < SCHEMA_VERSION) await tx.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at,completed_at) VALUES(?,?,?,?,?)", [SCHEMA_VERSION, schemaFingerprint, "applied", Date.now(), Date.now()]);
   });
@@ -514,7 +518,12 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
     if (row && ((Number(row.version) === 38 && row.status === "applied") || (Number(row.version) === 39 && row.status !== "applied"))) {
       if (Number(row.version) === 38 && row.fingerprint !== schemaFingerprintV38) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v38 Schema 指纹不匹配");
-      await upgradeMysqlTables(client,schemaFingerprint,validateRecoveryTable,39,"upgrade-v39-download-source-match",[downloadSourceMatchTable]);
+      await upgradeMysqlTables(client,schemaFingerprintV39,validateRecoveryTable,39,"upgrade-v39-download-source-match",[downloadSourceMatchTable]);
+    }
+    row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
+    if (row && ((Number(row.version) === 39 && row.status === "applied") || (Number(row.version) === 40 && row.status !== "applied"))) {
+      if (Number(row.version) === 39 && row.fingerprint !== schemaFingerprintV39) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v39 Schema 指纹不匹配");
+      await upgradeMysqlListeningCovers(client,schemaFingerprint,validateRecoveryTable,MYSQL_TABLES);
     }
     await assertSchemaCurrent(client, Boolean(transferTaskId));
   }

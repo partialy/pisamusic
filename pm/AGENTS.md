@@ -308,6 +308,7 @@
 
 - 同步设置入口位于 `DataSettingsActivity` 的“收藏与同步”，只展示账号同步摘要并进入 `FavoritesSyncSettingsActivity`；独立同步页展示登录状态、最近同步时间和错误状态，未登录时跳转 `LoginActivity`，已登录时执行 `SyncManager.syncNow()` 立即同步，不再提供同步码输入、同步码复制、同步码生成或解绑设备入口。
 - `AuthInterceptor` 默认不自动注入系统账号 token；仅 `system_okhttp` 显式启用 `attachAccountToken = true`，普通音乐与播放代理 client 只补设备头，不向 KG/WY/KW 网关发送 PisaMusic 登录凭证。保留请求已有 `Authorization`，Content-Type 优先跟随 RequestBody 或显式请求头，避免误导应用层拦截器与日志。
+- 听歌足迹封面：从 SongInfo 采集公开 coverUrl，经本地库 v28 两张听歌表和待传 DTO 上报，旧记录兼容 null；同歌曲封面变化不重启播放会话。常听榜使用真实封面或首字占位，音源短标签 KG/WY/KW/C/L。
 - 听歌时长由 `listening/ListeningManager` 统一观察 Media3 播放快照，片段先写入 `pm_local_music.db` 的 `listening_active_checkpoint` / `listening_pending_fragments`，按 15 分钟批次经 `/api/listening/fragments/batch` 上报，并在 `MainActivity` 启动及账号登录成功后各尝试补传一次。V1 请求固定 `schemaVersion=1`、`platform=android`、必填 `x-pm-device-id`；只上报 `source + songId` 及歌曲标题/歌手/专辑等非路径元数据，不能上传本地文件路径或播放 URL。我的页面在 VIP 到期标签下显示服务端动态推导的 `Lv N  累计听歌 X 分钟/小时`，1000 分钟起按小时显示。
 - 自有账号入口位于「我的」页大头像、折叠顶栏左侧和主界面侧拉栏账号头，读取 `AccountSessionStore`，未登录进入 `LoginActivity`，已登录进入 `AccountProfileActivity`。「我的」沿用标题显隐阈值，在折叠顶栏左侧显示头像与用户名，未登录显示 App Logo 与「Pisa Music」。侧拉栏未登录显示「立即登录」和右箭头。
 - “我的”页头像、昵称和邮箱优先读取 `AccountSessionStore` 中服务端账号字段；账号头像使用服务端 `avatarKey/avatarUrl`，相对路径按 `SYSTEM_SERVICE_BASE_URL` 拼接，自定义头像的 `avatarUrl` 为七牛公开图片空间直链。仅 `session.vipActive=true` 且存在未来 `vipExpiresAt` 时，在邮箱下显示金色标签，画面只渲染设备本地时区的 `yyyy-M-d HH:mm:ss` 到期时间，不添加 VIP、等级或到期前缀。

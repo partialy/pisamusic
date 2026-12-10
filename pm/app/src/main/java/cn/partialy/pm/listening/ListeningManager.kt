@@ -107,13 +107,13 @@ class ListeningManager @Inject constructor(
             }
             return
         }
-        if (current == null || current.accountId != accountId || current.deviceId != deviceId || current.track != track) {
+        if (current == null || current.accountId != accountId || current.deviceId != deviceId || current.track.source != track.source || current.track.songId != track.songId) {
             current?.let {
-                appendSegment(it, nowMs(), "track_changed")
+                appendSegment(it, nowMs(), "manual_next")
                 store.deleteCheckpoint(it.accountId, it.deviceId, it.playSessionId)
             }
             val recovered = if (current == null) {
-                store.latestCheckpoint(accountId, deviceId)?.takeIf { it.track == track }
+                store.latestCheckpoint(accountId, deviceId)?.takeIf { it.track.source == track.source && it.track.songId == track.songId }
             } else {
                 null
             }
@@ -124,7 +124,7 @@ class ListeningManager @Inject constructor(
                         fragment = ListeningFragment(
                             eventId = "", playSessionId = recovered.playSessionId, source = recovered.track.source,
                             songId = recovered.track.songId, title = recovered.track.title, artist = recovered.track.artist,
-                            album = recovered.track.album, trackDurationMs = recovered.track.trackDurationMs,
+                            album = recovered.track.album, trackDurationMs = recovered.track.trackDurationMs, coverUrl = recovered.track.coverUrl,
                             startedAtMs = recovered.startedAtMs, endedAtMs = recovered.lastCheckpointAtMs,
                             activeDurationMs = recovered.activeElapsedMs, terminalReason = null,
                         ),
@@ -136,10 +136,13 @@ class ListeningManager @Inject constructor(
             saveCheckpoint(active!!)
             return
         }
+        val updated = current.copy(track = track.copy(coverUrl = track.coverUrl ?: current.track.coverUrl))
+        active = updated
+        if (updated.track != current.track) saveCheckpoint(updated)
         val monotonicNow = SystemClock.elapsedRealtime()
-        if (monotonicNow - current.lastCheckpointMonotonic >= CHECKPOINT_MS) {
-            appendSegment(current, nowMs(), null)
-            active = current.copy(startedAtMs = nowMs(), lastCheckpointMonotonic = monotonicNow)
+        if (monotonicNow - updated.lastCheckpointMonotonic >= CHECKPOINT_MS) {
+            appendSegment(updated, nowMs(), null)
+            active = updated.copy(startedAtMs = nowMs(), lastCheckpointMonotonic = monotonicNow)
             saveCheckpoint(active!!)
             maybeFlush(force = false)
         }
@@ -154,7 +157,7 @@ class ListeningManager @Inject constructor(
                 eventId = UUID.randomUUID().toString(), accountId = segment.accountId, deviceId = segment.deviceId,
                 fragment = ListeningFragment(
                     eventId = "", playSessionId = segment.playSessionId, source = segment.track.source, songId = segment.track.songId,
-                    title = segment.track.title, artist = segment.track.artist, album = segment.track.album, trackDurationMs = segment.track.trackDurationMs,
+                    title = segment.track.title, artist = segment.track.artist, album = segment.track.album, trackDurationMs = segment.track.trackDurationMs, coverUrl = segment.track.coverUrl,
                     startedAtMs = segment.startedAtMs, endedAtMs = end, activeDurationMs = activeDuration,
                     terminalReason = terminalReason,
                 ),

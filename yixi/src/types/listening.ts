@@ -8,6 +8,7 @@ export type ListeningTrackSnapshot = {
   artist: string;
   album: string;
   trackDurationMs: number | null;
+  coverUrl?: string | null;
 };
 
 export type ListeningPlaybackObservation = {
@@ -38,6 +39,7 @@ export type ListeningTrackStat = {
   artist: string;
   album: string;
   durationMs: number | null;
+  coverUrl?: string | null;
   listenedMs: number;
   playCount: number;
   completedCount: number;
@@ -85,8 +87,8 @@ export type ListeningInsights = {
   sources: Array<{source:ListeningSource; listenedMs:number; ratio:number}>;
 };
 export const LISTENING_SOURCE_LABELS: Record<string,string> = {
-  kg:"酷狗", wy:"网易云", kw:"酷我", cloud:"云盘", local:"本地",
+  kg:"KG", wy:"WY", kw:"KW", cloud:"C", local:"L",
 };
 export function listeningSourceLabel(source:string) {
-  return LISTENING_SOURCE_LABELS[source] ?? "其他音源";
+  return LISTENING_SOURCE_LABELS[source.toLowerCase()] ?? "—";
 }

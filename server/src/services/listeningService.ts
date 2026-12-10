@@ -23,6 +23,7 @@ import {
 } from "../db/listeningStore";
 import { listRecentBeijingDays } from "../utils/beijingTime";
 import { normalizePagination } from "../utils/pagination";
+import { normalizeListeningCover } from './listeningCover';
 
 const SOURCES: readonly ListeningSource[] = ["kg", "wy", "kw", "cloud", "local"];
 const PLATFORMS = ["android", "desktop"] as const;
@@ -162,7 +163,9 @@ function normalizeFragment(auth: ListeningAuth, platform: "android" | "desktop",
     activeDurationMs,
     terminalReason,
   } satisfies Omit<StoredListeningFragment, "payloadJson">;
-  return { ...fragment, payloadJson: JSON.stringify(fragment) };
+  const coverUrl = normalizeListeningCover(source, raw.coverUrl);
+  const payload = coverUrl ? { ...fragment, coverUrl } : fragment;
+  return { ...payload, payloadJson: JSON.stringify(payload) };
 }
 
 function rejectedEventId(raw: unknown): string {

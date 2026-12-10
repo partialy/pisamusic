@@ -47,4 +47,6 @@ export const MYSQL_TABLES_V37: readonly SchemaTable[] = [...MYSQL_TABLES_V36, ..
 import { userDeviceAuditTables } from "../userDeviceAuditSchema";
 export const MYSQL_TABLES_V38: readonly SchemaTable[] = [...MYSQL_TABLES_V37, ...userDeviceAuditTables];
 import { downloadSourceMatchTable } from "../downloadSourceMatchSchema";
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V38, downloadSourceMatchTable];
+export const MYSQL_TABLES_V39: readonly SchemaTable[] = [...MYSQL_TABLES_V38, downloadSourceMatchTable];
+import { withListeningCoverColumns } from '../listeningCoverMigration';
+export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V39.map(withListeningCoverColumns);

@@ -179,11 +179,11 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
         // 构建音源筛选胶囊
         val sourceChips = listOf(
             ListeningFootprintUiState.SOURCE_ALL to "全部音源",
-            "kg" to "酷狗",
-            "wy" to "网易云",
-            "cloud" to "云盘",
-            "local" to "本地",
-            "kw" to "酷我",
+            "kg" to "KG",
+            "wy" to "WY",
+            "cloud" to "C",
+            "local" to "L",
+            "kw" to "KW",
         )
         binding.tracksSourceChips.removeAllViews()
         sourceChips.forEachIndexed { idx, (key, label) ->
@@ -545,12 +545,12 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
         sources.forEachIndexed { idx, item ->
             val pct = (item.ratio * 100.0).roundToInt().coerceAtLeast(1)
             val (label, color) = when (item.source.lowercase(Locale.ROOT)) {
-                "kg" -> "酷狗" to 0xFF38BDF8.toInt()
-                "wy" -> "网易云" to 0xFFF43F5E.toInt()
-                "cloud" -> "云盘" to 0xFF14B8A6.toInt()
-                "local" -> "本地" to 0xFF8B5CF6.toInt()
-                "kw" -> "酷我" to 0xFFF59E0B.toInt()
-                else -> item.source to 0xFF64748B.toInt()
+                "kg" -> "KG" to 0xFF38BDF8.toInt()
+                "wy" -> "WY" to 0xFFF43F5E.toInt()
+                "cloud" -> "C" to 0xFF14B8A6.toInt()
+                "local" -> "L" to 0xFF8B5CF6.toInt()
+                "kw" -> "KW" to 0xFFF59E0B.toInt()
+                else -> "—" to 0xFF64748B.toInt()
             }
             legendParts.add("$label $pct%")
             bar.addView(
@@ -647,7 +647,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
             type = type,
             name = item.title.ifBlank { "未知歌曲" },
             artist = item.artist.ifBlank { "未知歌手" },
-            coverUrl = "",
+            coverUrl = item.coverUrl.orEmpty(),
             album = item.album.takeIf { it.isNotBlank() },
             duration = item.durationMs?.toInt(),
             durationMs = item.durationMs,

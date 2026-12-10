@@ -11,6 +11,7 @@
       <p v-if="data.dailyTrend[selected]">{{ data.dailyTrend[selected].dayKey }} · {{ duration(data.dailyTrend[selected].listenedMs) }}</p>
       <p v-else>点击日期查看时长（北京时间，双端去重）</p>
     </section>
+    <section v-if="data.overview.topTrack" class="panel top-track"><ListeningTrackCover :track="data.overview.topTrack" /><div><strong>最常听歌曲 · {{ data.overview.topTrack.title || '未知歌曲' }}</strong><p>{{ data.overview.topTrack.artist || '未知歌手' }} · {{ listeningSourceLabel(data.overview.topTrack.source) }}</p></div></section>
     <div class="metrics">
       <section class="panel"><strong>听歌时段（近 90 天）</strong>
         <p v-if="data.timeSlots.peakHour != null">活跃高峰 {{ data.timeSlots.peakHour }}:00</p>
@@ -32,6 +33,7 @@
 </template>
 <script setup lang="ts">
 import {computed,ref,watch} from "vue";
+import ListeningTrackCover from "./ListeningTrackCover.vue";
 import {listeningSourceLabel,type ListeningInsights} from "@/types/listening";
 const props=defineProps<{data:ListeningInsights}>();
 const selected=ref(-1);
@@ -53,7 +55,7 @@ p{margin:10px 0 0}
 .bar{background:var(--text-accent);width:100%;border-radius:var(--radius-control)}
 .selected .track{outline:1px solid var(--text-accent)}
 .point small{white-space:nowrap;font-size:10px}
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+ .top-track{display:flex;align-items:center;gap:12px}.top-track p{margin:4px 0 0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
 .stat{display:grid;grid-template-columns:minmax(70px,auto) minmax(40px,1fr) 36px;align-items:center;gap:6px;margin-top:12px;font-size:12px}
 progress{width:100%;height:8px;accent-color:var(--text-accent)}
 @media(max-width:650px){.point small{font-size:9px}.trend{gap:1px}}

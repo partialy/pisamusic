@@ -468,6 +468,7 @@ CREATE TABLE IF NOT EXISTS listening_fragments (
     terminal_reason     TEXT,
     payload_json        TEXT    NOT NULL,
     received_at         INTEGER NOT NULL,
+    cover_url TEXT,
     PRIMARY KEY (user_id, device_id, event_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -538,6 +539,8 @@ CREATE TABLE IF NOT EXISTS user_track_stats (
     first_listened_at   INTEGER NOT NULL,
     last_listened_at    INTEGER NOT NULL,
     updated_at          INTEGER NOT NULL,
+    cover_url TEXT,
+    cover_updated_at INTEGER,
     PRIMARY KEY (user_id, source, song_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );

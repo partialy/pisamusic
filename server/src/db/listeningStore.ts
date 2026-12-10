@@ -21,6 +21,7 @@ export type StoredListeningFragment = {
   endedAtMs: number;
   activeDurationMs: number;
   terminalReason: string | null;
+  coverUrl?: string;
   payloadJson: string;
 };
 
@@ -48,6 +49,7 @@ export type ListeningTrackStat = {
   title: string;
   artist: string;
   album: string;
+  coverUrl?: string | null;
   durationMs: number | null;
   listenedMs: number;
   playCount: number;
@@ -113,13 +115,22 @@ export async function insertFragmentIfAbsent(fragment: StoredListeningFragment):
   const database = db();
   const existing = (await database.queryOne(`SELECT payload_json FROM listening_fragments
      WHERE user_id = ? AND device_id = ? AND event_id = ?`, [fragment.userId, fragment.deviceId, fragment.eventId])) as { payload_json: string } | undefined;
-  if (existing) return existing.payload_json === fragment.payloadJson ? "duplicate" : "conflict";
+  if (existing) {
+    if (existing.payload_json === fragment.payloadJson) return "duplicate";
+    // 旧 Server 可能已接受新客户端片段，却未记录新增的可选封面；重试不得重复计时。
+    try {
+      const { coverUrl: oldCover, ...oldFact } = JSON.parse(existing.payload_json);
+      const { coverUrl: newCover, ...newFact } = JSON.parse(fragment.payloadJson);
+      if ((!oldCover || !newCover) && JSON.stringify(oldFact) === JSON.stringify(newFact)) return "duplicate";
+    } catch { /* 保留冲突校验 */ }
+    return "conflict";
+  }
 
   (await database.execute(`INSERT INTO listening_fragments (
       user_id, device_id, event_id, play_session_id, platform, source, song_id,
       title, artist, album, track_duration_ms, start_ms, end_ms, active_duration_ms,
-      terminal_reason, payload_json, received_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [fragment.userId, fragment.deviceId, fragment.eventId, fragment.playSessionId, fragment.platform, fragment.source, fragment.songId, fragment.title, fragment.artist, fragment.album, fragment.trackDurationMs, fragment.startedAtMs, fragment.endedAtMs, fragment.activeDurationMs, fragment.terminalReason, fragment.payloadJson, Date.now()]));
+      terminal_reason, payload_json, received_at, cover_url
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [fragment.userId, fragment.deviceId, fragment.eventId, fragment.playSessionId, fragment.platform, fragment.source, fragment.songId, fragment.title, fragment.artist, fragment.album, fragment.trackDurationMs, fragment.startedAtMs, fragment.endedAtMs, fragment.activeDurationMs, fragment.terminalReason, fragment.payloadJson, Date.now(), fragment.coverUrl ?? null]));
   return "inserted";
 }
 
@@ -197,6 +208,7 @@ export async function upsertTrackStat(
       first_listened_at = MIN(first_listened_at, excluded.first_listened_at),
       last_listened_at = MAX(last_listened_at, excluded.last_listened_at),
       updated_at = excluded.updated_at`, [fragment.userId, fragment.source, fragment.songId, fragment.title, fragment.artist, fragment.album, fragment.trackDurationMs, creditedMs, playCountIncrement, completedCountIncrement, fragment.startedAtMs, fragment.endedAtMs, now]));
+  if (fragment.coverUrl) await database.execute("UPDATE user_track_stats SET cover_url=?, cover_updated_at=? WHERE user_id=? AND source=? AND song_id=? AND (cover_updated_at IS NULL OR cover_updated_at<=?)", [fragment.coverUrl,fragment.endedAtMs,fragment.userId,fragment.source,fragment.songId,fragment.endedAtMs]);
 }
 
 type SessionRow = {
@@ -341,7 +353,7 @@ export async function readUserTrackOverview(userId: string): Promise<ListeningTr
        LIMIT 1`,
       [userId],
     ) as Promise<{
-      source: ListeningSource; song_id: string; title: string; artist: string; album: string;
+      source: ListeningSource; song_id: string; title: string; artist: string; album: string; cover_url: string | null;
       duration_ms: number | null; listened_ms: number; play_count: number; completed_count: number;
       first_listened_at: number; last_listened_at: number;
     } | undefined>,
@@ -359,6 +371,7 @@ export async function readUserTrackOverview(userId: string): Promise<ListeningTr
           title: topTrackRow.title,
           artist: topTrackRow.artist,
           album: topTrackRow.album,
+          coverUrl: topTrackRow.cover_url ?? null,
           durationMs: topTrackRow.duration_ms == null ? null : Number(topTrackRow.duration_ms),
           listenedMs: Number(topTrackRow.listened_ms),
           playCount: Number(topTrackRow.play_count),
@@ -387,12 +400,12 @@ export async function listTrackStats(
       ? "last_listened_at DESC"
       : "listened_ms DESC, last_listened_at DESC";
   const rows = (await database.query(`SELECT * FROM user_track_stats ${where} ORDER BY ${orderBy} LIMIT ? OFFSET ?`, [...params, query.limit, query.offset])) as Array<{
-    source: ListeningSource; song_id: string; title: string; artist: string; album: string;
+    source: ListeningSource; song_id: string; title: string; artist: string; album: string; cover_url: string | null;
     duration_ms: number | null; listened_ms: number; play_count: number; completed_count: number;
     first_listened_at: number; last_listened_at: number;
   }>;
   const list = rows.map((row) => ({
-    source: row.source, songId: row.song_id, title: row.title, artist: row.artist, album: row.album,
+    source: row.source, songId: row.song_id, title: row.title, artist: row.artist, album: row.album, coverUrl: row.cover_url ?? null,
     durationMs: row.duration_ms, listenedMs: row.listened_ms, playCount: row.play_count,
     completedCount: row.completed_count, firstListenedAt: row.first_listened_at, lastListenedAt: row.last_listened_at,
   }));

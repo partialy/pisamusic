@@ -1,4 +1,6 @@
 import type { Song } from "@/types/song";
+import { getSongCoverUrl } from "@/utils/songCoverUrl";
+import { normalizeListeningCover } from "@/utils/listeningCover";
 import type {
   ListeningPlaybackObservation,
   ListeningTerminalReason,
@@ -22,6 +24,7 @@ function toTrackSnapshot(song: Song | null, durationMs?: number): ListeningTrack
     artist: String(song.singer ?? "").trim(),
     album: String(song.album ?? "").trim(),
     trackDurationMs: durMs,
+    coverUrl: normalizeListeningCover(song.source, getSongCoverUrl(song, 240)),
   };
 }
 

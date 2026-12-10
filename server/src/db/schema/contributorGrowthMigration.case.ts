@@ -30,7 +30,7 @@ test("V36 SQLite upgrade preserves historical reward ledger and initializes grow
  raw.close();
  const db=await initializeDatabase();
  try{
-  assert.equal(SCHEMA_VERSION,39);
+  assert.equal(SCHEMA_VERSION,40);
   assert.equal((await db.queryOne<{version:number}>("SELECT MAX(version) version FROM schema_migrations"))?.version,SCHEMA_VERSION);
   assert.equal((await readContributorGrowth(db,user))?.growthValue,150);
   assert.equal((await readContributorGrowth(db,user))?.totalDownloadsEarned,27);

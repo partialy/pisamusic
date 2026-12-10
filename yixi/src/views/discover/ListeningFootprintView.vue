@@ -24,7 +24,8 @@
         <div v-if="trackLoading && !tracks.length" class="empty">正在加载曲目…</div>
         <div v-else-if="!tracks.length && !trackError" class="empty">暂无曲目</div>
         <div v-for="track in tracks" :key="track.source+':'+track.songId" class="track-row">
-          <div class="track-name"><strong>{{ track.title || "未知歌曲" }}</strong><small>{{ track.artist || "未知歌手" }} · {{ listeningSourceLabel(track.source) }}</small></div>
+          <ListeningTrackCover :track="track" />
+          <div class="track-name"><strong>{{ track.title || "未知歌曲" }} <span class="source-tag">{{ listeningSourceLabel(track.source) }}</span></strong><small>{{ track.artist || "未知歌手" }}</small></div>
           <div class="track-meta"><strong>{{ Math.floor(track.listenedMs/60000) }} 分钟</strong><small>{{ track.playCount }} 次播放</small></div>
         </div>
         <div v-if="trackError" class="empty">{{ trackError }} <n-button size="small" @click="loadTracks">重试</n-button></div>
@@ -42,6 +43,7 @@ import {useUserStore} from "@/store";
 import {useAccountLoginDialog} from "@/composables/useAccountLoginDialog";
 import {LISTENING_SOURCE_LABELS,listeningSourceLabel,type ListeningInsights,type ListeningSummary,type ListeningTrackStat,type ListeningTrackQuery,type ListeningSource} from "@/types/listening";
 import ListeningInsightsPanel from "@/components/discover/ListeningInsightsPanel.vue";
+import ListeningTrackCover from "@/components/discover/ListeningTrackCover.vue";
 defineOptions({name:"ListeningFootprintView"});
 const user=useUserStore(), router=useRouter();
 const {openAccountLogin}=useAccountLoginDialog();
@@ -99,7 +101,7 @@ h2{margin:0}
 .overview strong{font-size:18px;overflow-wrap:anywhere}
 .filter{width:125px}
 .track-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border-subtle)}
-.track-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track-name{flex:1}.source-tag{font-size:10px;color:var(--text-accent);background:var(--surface-input);border:1px solid var(--border-subtle);padding:1px 4px;border-radius:var(--radius-control);white-space:nowrap}.track-name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .track-meta{text-align:right;flex-shrink:0}
 .empty{padding:18px;text-align:center}
 @media(max-width:650px){.footprint{padding:12px}}

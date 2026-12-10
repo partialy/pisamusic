@@ -305,6 +305,10 @@ function migrateFileRecords(db: DatabaseSync) {
 }
 
 function migrateListening(db: DatabaseSync) {
+  if (!getColumnNames(db, "listening_fragments").has("cover_url")) db.exec("ALTER TABLE listening_fragments ADD COLUMN cover_url TEXT");
+  const stats = getColumnNames(db, "user_track_stats");
+  if (!stats.has("cover_url")) db.exec("ALTER TABLE user_track_stats ADD COLUMN cover_url TEXT");
+  if (!stats.has("cover_updated_at")) db.exec("ALTER TABLE user_track_stats ADD COLUMN cover_updated_at INTEGER");
   const cols = getColumnNames(db, "listening_play_sessions");
   if (!cols.has("track_duration_ms")) {
     db.exec("ALTER TABLE listening_play_sessions ADD COLUMN track_duration_ms INTEGER");

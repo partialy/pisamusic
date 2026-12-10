@@ -6,7 +6,7 @@ import test from "node:test";
 import { configManager } from "../config/configManager";
 import { getAppDb, initializeDatabase } from "../db/appDb";
 import { readFireflyLeaderboard } from "../db/musicContributionLeaderboardStore";
-import { getListeningInsights, ingestListeningBatch } from "./listeningService";
+import { getListeningInsights, getListeningTracks, ingestListeningBatch } from "./listeningService";
 
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pm-listening-insights-"));
 process.env.PISA_APP_DB_PATH = path.join(tempDir, "app.db");
@@ -130,4 +130,30 @@ test("readFireflyLeaderboard V2 支持游客（userId=null）脱敏展示且不�
   assert.ok("selfSummary" in authed);
   assert.ok(authed.selfSummary !== null);
   assert.equal(authed.selfSummary?.totalDownloadsEarned, 1280);
+});
+
+test("封面可选、旧事件幂等、空值和乱序不覆盖、查询与洞察一致", async () => {
+  const userId="cover-test", now=Date.now();
+  await getAppDb().execute("INSERT INTO users(id,email,username,display_name,password_hash,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",[userId,"cover@example.invalid",userId,"封面测试","hash",now,now]);
+  const old="https://imge.kugou.com/stdmusic/240/old.jpg";
+  const fresh="https://imge.kugou.com/stdmusic/240/new.jpg";
+  const base={source:"kg",songId:"same",title:"歌曲",artist:"歌手",album:"专辑",trackDurationMs:120000,terminalReason:null};
+  const f=(id:string,offset:number,coverUrl?:string)=>({...base,eventId:id,playSessionId:id,startedAtMs:now+offset,endedAtMs:now+offset+60000,activeDurationMs:60000,...(coverUrl===undefined?{}:{coverUrl})});
+  const send=(...fragments:unknown[])=>ingestListeningBatch({userId,deviceId:"cover-device"},{schemaVersion:1,platform:"android",fragments});
+  const list=()=>getListeningTracks(userId,{offset:0,limit:20});
+  const legacy=f("legacy",-600000);
+  assert.deepEqual((await send(legacy)).acceptedEventIds,["legacy"]);
+  assert.equal((await list()).list[0]?.coverUrl,null);
+  assert.deepEqual((await send({...legacy,coverUrl:null})).duplicateEventIds,["legacy"]);
+  assert.deepEqual((await send({...legacy,coverUrl:old})).duplicateEventIds,["legacy"]);
+  assert.equal((await send({...legacy,title:"变更事实"})).rejected.length,1);
+  assert.deepEqual((await send(f("fresh",-180000,fresh))).acceptedEventIds,["fresh"]);
+  assert.deepEqual((await send(f("older",-420000,old),f("empty",-60000),f("private",-300000,"https://imge.kugou.com/a.jpg?token=secret"))).acceptedEventIds,["older","empty","private"]);
+  assert.equal((await list()).list[0]?.coverUrl,fresh);
+  assert.equal((await list()).list[0]?.listenedMs,300000);
+  assert.equal((await getListeningInsights(userId,7,now)).overview.topTrack?.coverUrl,fresh);
+  assert.equal((await send({...f("fresh",-180000,fresh),coverUrl:old})).rejected.length,1);
+  const privateRow=await getAppDb().queryOne<{payload_json:string;cover_url:string|null}>("SELECT payload_json,cover_url FROM listening_fragments WHERE event_id='private'");
+  assert.equal(privateRow?.cover_url,null);
+  assert.ok(!privateRow?.payload_json.includes("secret"));
 });

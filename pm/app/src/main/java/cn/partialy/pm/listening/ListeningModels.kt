@@ -7,6 +7,7 @@ data class ListeningTrack(
     val artist: String,
     val album: String?,
     val trackDurationMs: Long?,
+    val coverUrl: String? = null,
 )
 
 data class ListeningFragment(
@@ -22,6 +23,7 @@ data class ListeningFragment(
     val endedAtMs: Long,
     val activeDurationMs: Long,
     val terminalReason: String?,
+    val coverUrl: String? = null,
 )
 
 data class ListeningBatchRequest(
@@ -81,6 +83,7 @@ data class ListeningTrackStatDto(
     val completedCount: Int = 0,
     val firstListenedAt: Long = 0L,
     val lastListenedAt: Long = 0L,
+    val coverUrl: String? = null,
 )
 
 data class ListeningTracksPage(

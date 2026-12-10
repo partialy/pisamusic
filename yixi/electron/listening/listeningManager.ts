@@ -101,6 +101,9 @@ export class ListeningManager {
         this.isCurrentlyPlaying = true;
         this.startCheckpointTimer();
         this.saveCheckpoint();
+      } else if (this.activeTrack && normalizedTrack.coverUrl && this.activeTrack.coverUrl !== normalizedTrack.coverUrl) {
+        this.activeTrack = { ...this.activeTrack, coverUrl: normalizedTrack.coverUrl };
+        this.saveCheckpoint();
       }
     } else {
       // Paused or Terminal
