@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:raw-records:browser": "node tests/rawRecordSmoke/run.cjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",

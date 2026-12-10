@@ -1,3 +1,4 @@
+import RawRecordProvider from "../components/rawRecord/RawRecordProvider";
 import AdminDetailDrawerProvider from "../components/detail/AdminDetailDrawerProvider";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -337,7 +338,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   return (
     <ConfigProvider locale={zhCN} componentSize="middle" theme={themeConfig}>
       {modalContextHolder}
-      <AdminLayoutContext.Provider value={layoutContextValue}><AdminDetailDrawerProvider>
+      <AdminLayoutContext.Provider value={layoutContextValue}><AdminDetailDrawerProvider><RawRecordProvider>
         <div className="pisa-admin-shell" style={shellStyles}>
           {narrow ? (
             <Drawer
@@ -466,7 +467,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
             )}
           </div>
         </div>
-      </AdminDetailDrawerProvider></AdminLayoutContext.Provider>
+      </RawRecordProvider></AdminDetailDrawerProvider></AdminLayoutContext.Provider>
     </ConfigProvider>
   );
 }
