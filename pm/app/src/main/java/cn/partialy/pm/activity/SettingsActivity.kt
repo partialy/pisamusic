@@ -147,7 +147,7 @@ class SettingsActivity : BaseActivity() {
                 when (entry.row) {
                 R.id.playbackSettings -> PlaybackSettingsActivity.start(this)
                 R.id.audioEffectsSettings -> AudioEffectsActivity.start(this)
-                R.id.lyricSettings -> StatusBarLyricSettingsActivity.start(this)
+                R.id.lyricSettings -> openPage(LyricSettingsActivity::class.java)
                 R.id.downloadSettings -> DownloadSettingsActivity.start(this)
                 R.id.appearanceSettings -> AppearanceSettingsActivity.start(this)
                 R.id.playerSettings -> PlayerSettingsActivity.start(this)
