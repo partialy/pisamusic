@@ -14,8 +14,8 @@ export const REFRESHED_TARGET_FPS_OPTIONS: readonly RefreshedTargetFps[] = [
 ] as const;
 
 export const REFRESHED_TINT_SWATCHES: readonly string[] = [
-  "#38bdf8",
   "#93c5fd",
+  "#38bdf8",
   "#22d3ee",
   "#a78bfa",
   "#f59e0b",
@@ -24,17 +24,6 @@ export const REFRESHED_TINT_SWATCHES: readonly string[] = [
 ] as const;
 
 export const REFRESHED_BUILTIN_PRESETS: readonly RefreshedBuiltinPreset[] = [
-  {
-    id: "rainy",
-    name: "听雨观窗",
-    description: "落雨砸条 · 玻璃渗水 · 浪花轨",
-    backdrop: "rainy",
-    weatherEffect: "rain",
-    progressStyle: "rainy",
-    barSurface: "frosted",
-    barButtonMaterial: "frosted",
-    tint: "#38bdf8",
-  },
   {
     id: "winter",
     name: "冬日落雪",
@@ -45,6 +34,17 @@ export const REFRESHED_BUILTIN_PRESETS: readonly RefreshedBuiltinPreset[] = [
     barSurface: "frozen",
     barButtonMaterial: "frozen",
     tint: "#93c5fd",
+  },
+  {
+    id: "rainy",
+    name: "听雨观窗",
+    description: "落雨砸条 · 玻璃渗水 · 浪花轨",
+    backdrop: "rainy",
+    weatherEffect: "rain",
+    progressStyle: "rainy",
+    barSurface: "frosted",
+    barButtonMaterial: "frosted",
+    tint: "#38bdf8",
   },
   {
     id: "water",
@@ -76,10 +76,12 @@ export function getRefreshedBuiltinPreset(
   return REFRESHED_BUILTIN_PRESETS.find((item) => item.id === id);
 }
 
-export const DEFAULT_REFRESHED_PRESET_ID: RefreshedPresetId = "rainy";
+export const DEFAULT_REFRESHED_PRESET_ID: RefreshedPresetId = "winter";
+export const REFRESHED_DEFAULT_MIGRATION_VERSION = 1;
 
 export function createDefaultRefreshedSetting(): RefreshedThemeSetting {
-  const base = REFRESHED_BUILTIN_PRESETS[0];
+  const base =
+    getRefreshedBuiltinPreset(DEFAULT_REFRESHED_PRESET_ID) ?? REFRESHED_BUILTIN_PRESETS[0];
   return {
     activePresetId: base.id,
     backdrop: base.backdrop,

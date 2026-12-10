@@ -1,5 +1,7 @@
 import { normalizeHexColor } from "@/theme/gradientThemeAdapter";
+import type { BackgroundMode } from "@/theme/types";
 import {
+  REFRESHED_DEFAULT_MIGRATION_VERSION,
   REFRESHED_TARGET_FPS_OPTIONS,
   createDefaultRefreshedSetting,
   getRefreshedBuiltinPreset,
@@ -249,5 +251,57 @@ export function deleteCustomPresetFromSetting(
     ...current,
     activePresetId: current.activePresetId === presetId ? "custom" : current.activePresetId,
     customPresets: nextList,
+  };
+}
+
+export interface RefreshedMigrationResolution {
+  backgroundMode: BackgroundMode;
+  refreshed: RefreshedThemeSetting;
+  migrationVersion: number;
+  didMigrate: boolean;
+}
+
+/**
+ * 新版本全体一次性焕新默认迁移策略：
+ * - 新装或旧版本首次升级（refreshedDefaultMigrationVersion < 1）：一次性切入「焕新」模式并默认使用「冬日落雪」；
+ * - 已完成该次迁移（>= 1）后，完全尊重用户自行切回颜色/图片或自定义焕新配置，不再覆盖。
+ */
+export function resolveOneTimeRefreshedDefaultMigration(input?: {
+  backgroundMode?: BackgroundMode | null;
+  refreshed?: Partial<RefreshedThemeSetting> | null;
+  refreshedDefaultMigrationVersion?: number | null;
+} | null): RefreshedMigrationResolution {
+  const savedVersion =
+    typeof input?.refreshedDefaultMigrationVersion === "number" &&
+    Number.isFinite(input.refreshedDefaultMigrationVersion)
+      ? input.refreshedDefaultMigrationVersion
+      : 0;
+
+  if (savedVersion < REFRESHED_DEFAULT_MIGRATION_VERSION) {
+    const existingCustomPresets = normalizeRefreshedSetting(input?.refreshed).customPresets;
+    const defaultWinter = createDefaultRefreshedSetting();
+    return {
+      backgroundMode: "refreshed",
+      refreshed: {
+        ...defaultWinter,
+        customPresets: existingCustomPresets,
+      },
+      migrationVersion: REFRESHED_DEFAULT_MIGRATION_VERSION,
+      didMigrate: true,
+    };
+  }
+
+  const backgroundMode: BackgroundMode =
+    input?.backgroundMode === "image"
+      ? "image"
+      : input?.backgroundMode === "refreshed"
+        ? "refreshed"
+        : "color";
+
+  return {
+    backgroundMode,
+    refreshed: normalizeRefreshedSetting(input?.refreshed),
+    migrationVersion: savedVersion,
+    didMigrate: false,
   };
 }

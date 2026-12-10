@@ -46,17 +46,36 @@ import {
   normalizePageTransitionStyle,
   type PageTransitionStyle,
 } from "@/theme/pageTransitionOptions";
-import { createDefaultRefreshedSetting } from "@/theme/refreshed/presets";
+import {
+  REFRESHED_DEFAULT_MIGRATION_VERSION,
+  createDefaultRefreshedSetting,
+} from "@/theme/refreshed/presets";
 import {
   applyBuiltinPresetToSetting,
   applyCustomPresetToSetting,
   deleteCustomPresetFromSetting,
   normalizeDensity,
-  normalizeRefreshedSetting,
   normalizeTargetFps,
   patchRefreshedSlots,
+  resolveOneTimeRefreshedDefaultMigration,
   saveCustomPresetToSetting,
 } from "@/theme/refreshed/configPolicy";
+import { createDefaultMainPlayerThemeSetting } from "@/theme/refreshed/mainPlayerPresets";
+import {
+  applyMainPlayerBuiltinPreset,
+  applyMainPlayerCustomPreset,
+  deleteMainPlayerCustomPreset,
+  normalizeMainPlayerDensity,
+  normalizeMainPlayerSpeed,
+  normalizeMainPlayerThemeSetting,
+  patchMainPlayerSlots,
+  saveMainPlayerCustomPreset,
+} from "@/theme/refreshed/mainPlayerPolicy";
+import type {
+  MainPlayerAppearanceMode,
+  MainPlayerThemeSetting,
+  MainPlayerThemeSlots,
+} from "@/theme/refreshed/mainPlayerTypes";
 import type {
   RefreshedPresetId,
   RefreshedTargetFps,
@@ -121,10 +140,12 @@ export type AppThemeSetting = {
   backgroundBlur?: number;
   backgroundBrightness?: number;
   refreshed?: RefreshedThemeSetting;
+  refreshedDefaultMigrationVersion?: number;
+  mainPlayerTheme?: MainPlayerThemeSetting;
 };
 
 const THEME_SETTING_KEY = "app-theme";
-const DEFAULT_BACKGROUND_MODE: BackgroundMode = "color";
+const DEFAULT_BACKGROUND_MODE: BackgroundMode = "refreshed";
 const DEFAULT_BACKGROUND_IMAGE = PRESET_BACKGROUND_IMAGES[0].url;
 const DEFAULT_BACKGROUND_BLUR = 0;
 const DEFAULT_BACKGROUND_BRIGHTNESS = 100;
@@ -166,7 +187,7 @@ export const useThemeStore = defineStore("theme", () => {
   const autoBackground = ref(DEFAULT_THEME.autoBackground);
   const gradientDirection = ref<GradientDirection>(DEFAULT_THEME.gradientDirection);
   const gradientColors = ref<string[]>([...DEFAULT_THEME.gradientColors]);
-  const backgroundMode = ref<BackgroundMode>(DEFAULT_THEME.backgroundMode ?? "color");
+  const backgroundMode = ref<BackgroundMode>(DEFAULT_THEME.backgroundMode ?? "refreshed");
   const backgroundImage = ref<string>(DEFAULT_THEME.backgroundImage ?? DEFAULT_BACKGROUND_IMAGE);
   const customBackgroundImage = ref<string>(DEFAULT_THEME.customBackgroundImage ?? "");
   const backgroundBlur = ref<number>(DEFAULT_THEME.backgroundBlur ?? DEFAULT_BACKGROUND_BLUR);
@@ -174,7 +195,10 @@ export const useThemeStore = defineStore("theme", () => {
     DEFAULT_THEME.backgroundBrightness ?? DEFAULT_BACKGROUND_BRIGHTNESS
   );
   const refreshed = ref<RefreshedThemeSetting>(createDefaultRefreshedSetting());
+  const refreshedDefaultMigrationVersion = ref<number>(REFRESHED_DEFAULT_MIGRATION_VERSION);
+  const mainPlayerTheme = ref<MainPlayerThemeSetting>(createDefaultMainPlayerThemeSetting());
   const isRefreshedMode = computed(() => backgroundMode.value === "refreshed");
+  const isMainPlayerRefreshed = computed(() => mainPlayerTheme.value.mode === "refreshed");
   const imageIsDark = ref(false);
   const imageAnalysis = ref<ImageColorAnalysis | null>(null);
   const systemDark = ref(false);
@@ -237,12 +261,12 @@ export const useThemeStore = defineStore("theme", () => {
 
     const savedTheme = await electronAPI.getSetting<AppThemeSetting>(THEME_SETTING_KEY);
     const migratedTheme = savedTheme?.value ?? getLegacyTheme();
-    applyTheme(migratedTheme);
+    const didMigrate = applyTheme(migratedTheme);
     if (backgroundMode.value === "image") {
       void refreshImageBrightness();
     }
 
-    if (!savedTheme && migratedTheme) {
+    if (!savedTheme || didMigrate) {
       await persist();
     }
   }
@@ -458,6 +482,86 @@ export const useThemeStore = defineStore("theme", () => {
     await persist();
   }
 
+  async function setMainPlayerThemeMode(nextMode: MainPlayerAppearanceMode) {
+    mainPlayerTheme.value = {
+      ...mainPlayerTheme.value,
+      mode: nextMode === "classic" ? "classic" : "refreshed",
+    };
+    await persist();
+  }
+
+  async function applyMainPlayerPreset(presetId: RefreshedPresetId) {
+    mainPlayerTheme.value = applyMainPlayerBuiltinPreset(mainPlayerTheme.value, presetId);
+    await persist();
+  }
+
+  async function updateMainPlayerSlots(patch: Partial<MainPlayerThemeSlots>) {
+    mainPlayerTheme.value = patchMainPlayerSlots(mainPlayerTheme.value, patch);
+    await persist();
+  }
+
+  async function updateMainPlayerOptions(
+    patch: Partial<
+      Pick<
+        MainPlayerThemeSetting,
+        "targetFps" | "density" | "speed" | "clickRipple" | "mouseField" | "pauseFreeze"
+      >
+    >
+  ) {
+    mainPlayerTheme.value = {
+      ...mainPlayerTheme.value,
+      targetFps:
+        patch.targetFps !== undefined
+          ? normalizeTargetFps(patch.targetFps as RefreshedTargetFps, mainPlayerTheme.value.targetFps)
+          : mainPlayerTheme.value.targetFps,
+      density:
+        patch.density !== undefined
+          ? normalizeMainPlayerDensity(patch.density, mainPlayerTheme.value.density)
+          : mainPlayerTheme.value.density,
+      speed:
+        patch.speed !== undefined
+          ? normalizeMainPlayerSpeed(patch.speed, mainPlayerTheme.value.speed)
+          : mainPlayerTheme.value.speed,
+      clickRipple:
+        typeof patch.clickRipple === "boolean"
+          ? patch.clickRipple
+          : mainPlayerTheme.value.clickRipple,
+      mouseField:
+        typeof patch.mouseField === "boolean"
+          ? patch.mouseField
+          : mainPlayerTheme.value.mouseField,
+      pauseFreeze:
+        typeof patch.pauseFreeze === "boolean"
+          ? patch.pauseFreeze
+          : mainPlayerTheme.value.pauseFreeze,
+    };
+    await persist();
+  }
+
+  async function saveCustomMainPlayerPreset(name?: string) {
+    mainPlayerTheme.value = saveMainPlayerCustomPreset(mainPlayerTheme.value, name);
+    await persist();
+  }
+
+  async function applyCustomMainPlayerPreset(presetId: string) {
+    mainPlayerTheme.value = applyMainPlayerCustomPreset(mainPlayerTheme.value, presetId);
+    await persist();
+  }
+
+  async function deleteCustomMainPlayerPreset(presetId: string) {
+    mainPlayerTheme.value = deleteMainPlayerCustomPreset(mainPlayerTheme.value, presetId);
+    await persist();
+  }
+
+  async function resetMainPlayerTheme() {
+    const customPresets = mainPlayerTheme.value.customPresets;
+    mainPlayerTheme.value = {
+      ...createDefaultMainPlayerThemeSetting(),
+      customPresets,
+    };
+    await persist();
+  }
+
   async function setBackgroundImage(nextUrl: string) {
     if (!nextUrl) return;
     backgroundImage.value = nextUrl;
@@ -523,12 +627,15 @@ export const useThemeStore = defineStore("theme", () => {
       ? theme.gradientDirection
       : DEFAULT_GRADIENT_DIRECTION;
     gradientColors.value = normalizeGradientColors(theme?.gradientColors);
-    backgroundMode.value =
-      theme?.backgroundMode === "image"
-        ? "image"
-        : theme?.backgroundMode === "refreshed"
-          ? "refreshed"
-          : "color";
+    const migration = resolveOneTimeRefreshedDefaultMigration({
+      backgroundMode: theme?.backgroundMode,
+      refreshed: theme?.refreshed,
+      refreshedDefaultMigrationVersion: theme?.refreshedDefaultMigrationVersion,
+    });
+    backgroundMode.value = migration.backgroundMode;
+    refreshed.value = migration.refreshed;
+    refreshedDefaultMigrationVersion.value = migration.migrationVersion;
+    mainPlayerTheme.value = normalizeMainPlayerThemeSetting(theme?.mainPlayerTheme);
     backgroundImage.value =
       typeof theme?.backgroundImage === "string" && theme.backgroundImage
         ? theme.backgroundImage
@@ -545,11 +652,11 @@ export const useThemeStore = defineStore("theme", () => {
       typeof theme?.backgroundBrightness === "number"
         ? Math.max(0, Math.min(100, Math.round(theme.backgroundBrightness)))
         : DEFAULT_BACKGROUND_BRIGHTNESS;
-    refreshed.value = normalizeRefreshedSetting(theme?.refreshed);
     applyRuntimeTheme();
     if (backgroundMode.value === "image") {
       void refreshImageBrightness();
     }
+    return migration.didMigrate;
   }
 
   function applyRuntimeTheme() {
@@ -599,6 +706,8 @@ export const useThemeStore = defineStore("theme", () => {
       backgroundBlur: backgroundBlur.value,
       backgroundBrightness: backgroundBrightness.value,
       refreshed: refreshed.value,
+      refreshedDefaultMigrationVersion: refreshedDefaultMigrationVersion.value,
+      mainPlayerTheme: mainPlayerTheme.value,
     }, 1);
   }
 
@@ -686,6 +795,8 @@ export const useThemeStore = defineStore("theme", () => {
     backgroundBrightness,
     refreshed,
     isRefreshedMode,
+    mainPlayerTheme,
+    isMainPlayerRefreshed,
     effectiveAccentColor,
     imageIsDark,
     imageAnalysis,
@@ -698,6 +809,14 @@ export const useThemeStore = defineStore("theme", () => {
     applyCustomRefreshedPreset,
     deleteCustomRefreshedPreset,
     resetRefreshedSetting,
+    setMainPlayerThemeMode,
+    applyMainPlayerPreset,
+    updateMainPlayerSlots,
+    updateMainPlayerOptions,
+    saveCustomMainPlayerPreset,
+    applyCustomMainPlayerPreset,
+    deleteCustomMainPlayerPreset,
+    resetMainPlayerTheme,
     setBackgroundImage,
     setCustomBackgroundImage,
     setBackgroundBlur,
