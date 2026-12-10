@@ -694,7 +694,7 @@ export default function MusicCredentialsPage() {
                 render: (val: number) => <span className="pisa-mono">{val}</span>,
               },
               {
-                title: "请求次数",
+                title: "成功调用次数",
                 dataIndex: "request_count",
                 width: 104,
                 align: "right",

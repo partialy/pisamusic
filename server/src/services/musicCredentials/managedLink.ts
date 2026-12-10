@@ -4,6 +4,7 @@ import { readContribution, type ContributionRow } from "../../db/musicContributi
 import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { parseQqLinkResponse } from "../musicLinks/qq";
+import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { neteaseRequestCookie, parseCookie } from "./cookie";
@@ -14,6 +15,7 @@ export type ManagedLinkOptions = {
   body?: string;
   expectedMid?: string;
   qualityValue?: string;
+  deferSuccess?: boolean;
 };
 
 const pool = new CredentialPool();
@@ -44,19 +46,21 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: M
   const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
   if (source === "wy" && Number(body.code) === 301) return "invalid";
   if (reply.status === 429) return "cooldown";
+  if (reply.status !== 200 || body.success === false) return "failure";
   if (source === "qq" && options?.expectedMid) {
     return parseQqLinkResponse(reply.status, reply.body, options.expectedMid, options.qualityValue ?? "standard").ok
       ? "success"
       : "failure";
   }
   const data = body.data;
-  const hasUrl = (v: unknown) => typeof v === "string" && !!v || Array.isArray(v) && v.some(item => typeof item === "string" && !!item);
+  const isUrl = (v: unknown) => typeof v === "string" && Boolean(trustedMusicMediaUrl(v.trim(), source));
+  const hasUrl = (v: unknown) => isUrl(v) || Array.isArray(v) && v.some(isUrl);
   const media = isMusicServiceSource(source)
     ? body.success !== false && (body.code == null || [0, 200].includes(Number(body.code))) && hasUrl(data)
     : source === "wy"
-      ? Number(body.code) === 200 && Array.isArray(data) && data.some(item => item && hasUrl(item.url))
-      : Number(body.error_code ?? 0) === 0 && (hasUrl(body.url) || hasUrl(body.backupUrl) || !!(data && typeof data === "object" && hasUrl((data as Record<string, unknown>).url)));
-  return reply.status >= 200 && reply.status < 300 && media ? "success" : "failure";
+      ? Number(body.code) === 200 && Array.isArray(data) && data.some(item => item && (item.code == null || Number(item.code) === 200) && hasUrl(item.url))
+      : Number(body.error_code ?? 0) === 0 && (body.status == null || Number(body.status) === 1) && (hasUrl(body.url) || hasUrl(body.backupUrl) || !!(data && typeof data === "object" && (hasUrl((data as Record<string, unknown>).url) || hasUrl((data as Record<string, unknown>).backupUrl))));
+  return media ? "success" : "failure";
 }
 
 export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
@@ -109,14 +113,27 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
       throw error;
     }
     const result = outcome(source, reply, options);
-    observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
-    await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
     const safeBody = publicProxyBody(reply.body);
     if (musicService) {
       const serialized = JSON.stringify(safeBody) ?? "";
-      if (parseCookie(secret.cookie).some(({name,value}) => SENSITIVE_COOKIE_KEYS.has(name.toLowerCase()) && value.length >= 8 && serialized.includes(value))) throw new MusicLinkError(502, "音源返回不安全的响应");
+      if (parseCookie(secret.cookie).some(({name,value}) => SENSITIVE_COOKIE_KEYS.has(name.toLowerCase()) && value.length >= 8 && serialized.includes(value))) {
+        observe?.({credentialId:candidate.id,outcome:"failure",status:502,durationMs:Date.now()-started});
+        await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
+        throw new MusicLinkError(502, "音源返回不安全的响应");
+      }
     }
+    observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
     const safe: MusicLinkResponse = { status: reply.status, body: safeBody, credentialId: secret.row.id };
+    if (result === "success" && options.deferSuccess) {
+      let completed = false;
+      safe.completeCredentialAttempt = async success => {
+        if (completed) return;
+        completed = true;
+        await store.recordAttempt(secret.row.id, secret.row.revision, success ? "success" : "failure").catch(() => {});
+      };
+    } else {
+      await store.recordAttempt(secret.row.id, secret.row.revision, result).catch(() => {});
+    }
     const occurredAt = Date.now();
     if (contribution && eligible(contribution, occurredAt) && result === "success") {
       safe.contributionUsage = { credentialId: secret.row.id, revision: Number(secret.row.revision), occurredAt };

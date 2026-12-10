@@ -166,3 +166,54 @@ test("酷狗托管取链与匿名回退均带 timestamp 和 x-apicache-bypass", 
     else process.env.MUSIC_CREDENTIALS_KEY = previous;
   }
 });
+
+test("凭据调用只统计有效 HTTP 200，历史失败次数不再混入，延期确认防止探测失败计次", async () => {
+  const previous = process.env.MUSIC_CREDENTIALS_KEY;
+  process.env.MUSIC_CREDENTIALS_KEY = "c".repeat(64);
+  const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
+  try {
+    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec(CONTRIBUTION_SQL);
+    raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
+    const store = new MusicCredentialStore(db);
+    const id = await store.create({source:"wy",name:"统计测试",cookie:"MUSIC_U=test"});
+    // 旧版本的请求次数包含历史失败；以已有成功次数恢复展示口径。
+    raw.prepare("UPDATE music_source_credentials SET request_count=10,success_count=3,failure_count=7 WHERE id=?").run(id);
+    assert.equal((await store.list("wy"))[0]?.request_count,3);
+    assert.equal((await store.readSecret(id))?.row.request_count,3);
+    const url = new URL("https://example.test/song/url");
+    const signing={secret:"test",as:"test"};
+    const valid={code:200,data:[{code:200,url:"https://example.test/audio.mp3"}]};
+    const call=(status:number,body:unknown, deferSuccess=false)=>fetchManagedMusicLink(db,"wy",url,signing,
+      async()=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json"}}),id,{deferSuccess});
+    for(const status of [201,206,400,401,403,404,500,502,503,504]) await call(status,valid);
+    await call(200,{code:403,data:valid.data});
+    await call(200,{code:200,data:[{code:404,url:"https://example.test/audio.mp3"}]});
+    await call(200,{code:200,data:[{url:""}]});
+    await call(200,{code:200,data:[{url:"not-a-url"}]});
+    await assert.rejects(fetchManagedMusicLink(db,"wy",url,signing,async()=>{throw new Error("offline");},id));
+    assert.equal((await store.read(id))?.request_count,3);
+    assert.equal((await store.read(id))?.failure_count,22);
+    const failure=await call(200,valid,true);
+    assert.equal((await store.read(id))?.request_count,3);
+    await failure.completeCredentialAttempt?.(false);
+    await failure.completeCredentialAttempt?.(true);
+    assert.equal((await store.read(id))?.request_count,3);
+    assert.equal((await store.read(id))?.failure_count,23);
+    const success=await call(200,valid,true);
+    await success.completeCredentialAttempt?.(true);
+    await success.completeCredentialAttempt?.(true);
+    await call(200,valid);
+    const row=await store.read(id);
+    assert.equal(row?.request_count,5);
+    assert.equal(row?.success_count,5);
+    assert.equal(row?.failure_count,23);
+    assert.equal(Number(raw.prepare("SELECT request_count FROM music_source_credentials WHERE id=?").get(id)?.request_count),5);
+    await call(429,valid);
+    assert.equal((await store.read(id))?.request_count,5);
+    assert.equal((await store.read(id))?.status,"cooldown");
+  } finally {
+    await db.close();
+    if(previous===undefined)delete process.env.MUSIC_CREDENTIALS_KEY;else process.env.MUSIC_CREDENTIALS_KEY=previous;
+  }
+});

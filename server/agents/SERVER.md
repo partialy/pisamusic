@@ -169,6 +169,7 @@
 - 图片资产登记为 `file_records.usage_type='discover-image'`（七牛/R2 公开桶直传，前缀 `pisamusic/discover/{slot}/{uuid}.{ext}`，JPG/PNG/WebP 且 ≤10MB），受 `referenced_by` 删除保护；`PUT /api/admin/discover-layout` 保存后自动容错清理失去引用的旧图；`businessDomainReplaceService.ts` 的 `discover` 替换目标同步覆盖已持久化原生布局中的 `open_url` 动作。接口见 [GET /api/config/discover](../apidoc/config/getDiscover.md) 与 [Admin 发现页配置](../apidoc/admin/discoverLayout.md)。
 
 ### 音源凭据池基础（Schema v18）
+- 凭据调用次数只累计真实回源 HTTP 200 且业务取链成功、媒体 URL 校验及已启用探测成功的调用；失败仅更新独立失败次数与健康状态。缓存命中不计次，旧 `request_count` 读取按 `success_count` 兼容，下一次回源同步旧列。
 
 - KG/WY/QQ 托管凭据使用 music_source_credentials 与 music_source_credential_logs，SQLite 与 MySQL 5.7 Schema v18 同步升级，备份复制保留密文。
 - 独立部署密钥 MUSIC_CREDENTIALS_KEY 必须为 64 位十六进制；不得明文回退或写入日志，跨实例及恢复必须使用原密钥。

@@ -16,7 +16,8 @@ interface CredentialRow {
   submitted_by_user_id: string | null; account_fingerprint: string | null;
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
-const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
+// 旧版本 request_count 含失败；读取以已持久化的成功次数为准，下一次回源自动校正旧列。
+const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,success_count AS request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
 import { credentialCipherContext as context, readContribution, forUpdate } from "./musicContributionStore";
 import { lockContributionUser, syncContributorCounts } from "./musicContributorStore";
 const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
@@ -57,7 +58,7 @@ export class MusicCredentialStore {
     if (!found) return null;
     const { cookie_encrypted, ...row } = found;
     if (!cookie_encrypted) return null;
-    return { row, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
+    return { row: { ...row, request_count: row.success_count }, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
   }
 
   private async readDiagnosticRecord(id: string): Promise<{ source: CredentialSource; current: StoredDiagnostic | null } | null> {
@@ -223,8 +224,8 @@ export class MusicCredentialStore {
     const now = Date.now();
     const status = outcome === "success" ? "healthy" : outcome === "invalid" ? "invalid" : outcome === "cooldown" ? "cooldown" : null;
     await this.db.execute(
-      "UPDATE music_source_credentials SET request_count=request_count+1,success_count=success_count+?,failure_count=failure_count+?,last_used_at=?,status=COALESCE(?,status),cooldown_until=CASE WHEN ? IS NULL THEN cooldown_until ELSE ? END,last_error=?,updated_at=? WHERE id=? AND revision=?",
-      [outcome === "success" ? 1 : 0, outcome === "success" ? 0 : 1, now, status, status, outcome === "cooldown" ? now + 60000 : null, outcome === "success" ? null : outcome, now, id, expectedRevision]);
+      "UPDATE music_source_credentials SET request_count=success_count+?,success_count=success_count+?,failure_count=failure_count+?,last_used_at=?,status=COALESCE(?,status),cooldown_until=CASE WHEN ? IS NULL THEN cooldown_until ELSE ? END,last_error=?,updated_at=? WHERE id=? AND revision=?",
+      [outcome === "success" ? 1 : 0, outcome === "success" ? 1 : 0, outcome === "success" ? 0 : 1, now, status, status, outcome === "cooldown" ? now + 60000 : null, outcome === "success" ? null : outcome, now, id, expectedRevision]);
   }
 
   async updateAccount(id: string, expectedRevision: number, input: { name: string; enabled: boolean; priority: number }): Promise<boolean> {
