@@ -835,6 +835,7 @@ type ElectronIpcApi = {
   getRedeemRule: () => Promise<string>;
   getCheckinStatus: () => Promise<import("./discoverNative").CheckinStatus>;
   submitCheckin: () => Promise<import("./discoverNative").CheckinSubmitResult>;
+  getExtraQuotaHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").ExtraQuotaHistoryPage>;
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").CheckinHistoryPage>;
   getSongDownloadQuota: () => Promise<import("./download").SongDownloadQuotaSnapshot>;
   getKgHotSearch: () => Promise<any>;
@@ -897,7 +898,7 @@ type ElectronIpcApi = {
   getBootstrapConfig: () => Promise<BootstrapConfig>;
   getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
-  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string }>;
+  refreshDesktopStartup?: (reconnect?: boolean) => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string; reason?: string }>;
   refreshUserPermissions?: () => Promise<BootstrapConfig | null>;
   onRuntimeConfigChanged?: (callback: () => void) => () => void;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;
@@ -910,8 +911,8 @@ type ElectronIpcApi = {
   listFeedback: (payload?: { offset?: number; limit?: number }) => Promise<ClientFeedbackListResult>;
   getFeedbackDetail: (id: string) => Promise<ClientFeedbackItem>;
   getFeedbackFormConfig: () => Promise<FeedbackFormConfig>;
-  markFeedbackRepliesRead: (payload?: { all?: boolean; ids?: string[] }) => Promise<number>;
-  takeUnreadFeedbackReplies: (consume?: boolean) => Promise<UnreadFeedbackReplies | null>;
+  markFeedbackRepliesRead: (payload: { ids: string[] }) => Promise<number>;
+  takeUnreadFeedbackReplies: (consume?: boolean, fresh?: boolean) => Promise<UnreadFeedbackReplies | null>;
   getAccountSession: () => Promise<AccountSession>;
   uploadAccountAvatar: () => Promise<AccountAvatarUploadResult>;
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
@@ -1004,6 +1005,7 @@ type ElectronIpcApi = {
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
   contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;
+  discoverContributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
   contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;
@@ -1273,7 +1275,8 @@ type ElectronIpcApi = {
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
   getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
-  getListeningTracks: (payload?: { offset?: number; limit?: number }) => Promise<import("./listening").ListeningTracksPage>;
+  getListeningInsights: (days?: 7 | 30) => Promise<import("./listening").ListeningInsights | null>;
+  getListeningTracks: (payload?: import("./listening").ListeningTrackQuery) => Promise<import("./listening").ListeningTracksPage>;
   onListeningSummaryUpdated?: (
     callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,
   ) => () => void;

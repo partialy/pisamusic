@@ -172,7 +172,7 @@
 - `requestSystem()` 的账号鉴权统一使用 `RequestOptions.token` 或当前 `account-session` 自动注入；业务调用不得在 `headers` 中手写 `Authorization`。基础 Header 与调用方 Header 必须按名称大小写不敏感地合并，避免 Fetch 把 `authorization` / `Authorization` 拼成非法的逗号分隔 JWT。
 - system API 请求需要对齐手机端 PM 的加解密规则：main 侧统一添加 `x-pm-random`、`x-pm-enc-ver`，JSON 请求体使用 `{ isEnc, encData }` 信封，响应如果返回加密信封必须在 main 侧解密后再交给 renderer。
 - renderer 不要在页面、store 或 API 工具中直接向 `server` 获取 baseURL，也不要持有 AES 派生逻辑、网关签名密钥或真实音源端点；音源请求统一走 main 侧 `music:*` IPC。
-- 发现页已重构为纯原生 9 积木架构（`src/views/Discover.vue` + `src/components/discover/*` + `src/store/discover.ts`）：移除 `<webview>`，通过 `discover:get-layout` 请求 `/api/config/discover` 下发的 `nativeLayout` 并保留进程内存缓存与默认骨架兜底；补齐原生签到（`checkin:*`）、只读下载配额（`download:get-quota`）、听歌曲目统计（`listening:tracks`）与酷狗热搜（`music:kg-hot-search`）IPC；全部发现页组件严格使用 `THEME.md` 语义 CSS 变量，新歌播放全部走 `playbackCommands.ts`，右键与更多菜单复用 `ContextMenu.vue`。（旧 `discover:get-page` 仅作历史保留）。
+- 发现页为原生动态积木架构（签到固定独立入口，不依赖后台 `checkin_quota`，其余模块遵循布局）（`src/views/Discover.vue` + `src/components/discover/*` + `src/store/discover.ts`）：移除 `<webview>`，通过 `discover:get-layout` 请求 `/api/config/discover` 下发的 `nativeLayout` 并保留进程内存缓存与默认骨架兜底；补齐原生签到（`checkin:*`）、只读下载配额（`download:get-quota`）、听歌曲目统计（`listening:tracks`）与酷狗热搜（`music:kg-hot-search`）IPC；全部发现页组件严格使用 `THEME.md` 语义 CSS 变量，新歌播放全部走 `playbackCommands.ts`，右键与更多菜单复用 `ContextMenu.vue`。（旧 `discover:get-page` 仅作历史保留）。
 - 发现页「跨源新歌速递」与首页「推荐音乐」共用 `HomeSectionTitle`、`HomeSongGrid` 和歌曲卡片，沿用歌曲来源短标。发现页保留音源筛选、单击按当前筛选列表播放、播放全部及右键下载。
 - 系统账号 `LoginCard.vue` 顶部通过 `loginNoticeService.ts` 读取公开动态配置 `login_page_notice`，展示最多三行的只读可滚动通知。第一条有效 `title="1"` 文案用于左上角标题，默认「登录通知」。
 
@@ -307,7 +307,7 @@
 - 首次用户协议状态统一写入 SQLite settings 的 `startup-user-agreement`，记录当前服务协议 `version`，协议版本变化时重新展示；不要使用 localStorage 或 electron-store 另存一份协议状态。启动页协议正文按纯文本保留换行。
 - 主窗口默认隐藏加载；renderer 完成关键初始化后通过 preload 暴露的 `startup:renderer-ready` 通知 main，再由 main 关闭启动页并显示主窗口。
 - main 进程启动阶段先完成第 0 层服务发现，再检查外层服务可用性、刷新 bootstrap 并上报 PC 设备；没网、服务不可用或 `appAvailable=false` 时才设置本地模式继续打开主窗口，renderer 只读取 `system:get-startup-service-state` 并用 `window.$notification` 提示。PC 设备封禁必须阻止进入。
-- 本地模式下右上角设置下拉需要显示“重新链接”，点击后通过 main 进程重启整个 App，重新走启动检查流程；不要改成单纯刷新 renderer。
+- 本地模式下右上角设置下拉显示“重新连接”，通过 main 进程单飞强制服务发现并重新执行 desktop-startup；成功后恢复在线配置、账号、同步等服务，不重启 App 或 renderer，也不调用播放状态恢复。失败保留本地模式和播放状态，可再次尝试；协议更新须正常启动确认，不允许借重连绕过。
 - PC 设备上报走 `/api/device/desktop/report`，服务端存储在 `desktop_device_info`，不要复用 Android 设备表。
 - PC 在线升级走 `electron-updater`，main 进程只能从 `serviceDiscovery` 快照和 bootstrap 的 `updater.desktop.feedBaseUrl` 组合候选 feed；候选必须逐个校验，非法 bootstrap feed 不得阻断有效 discovery fallback；开发模式、未打包运行不检查更新，本地模式仍允许检查更新以保留恢复通道。
 
@@ -328,9 +328,9 @@
 
 - 首页公告位于 `src/components/home/HomeAnnouncementCard.vue`，通过 preload 暴露的 `system:get-announcements` 读取外层 `server/` 公告，不要恢复旧的 `mainAPI.getHomeData()` 公告占位接口；`AppAnnouncementAutoPopup.vue` 在 `MainLayout` 级别负责每次 App 会话的最新公告自动弹窗，主界面加载后等待 2 秒再请求和展示。
 - 公告使用 `content.schemaVersion=1` 的结构化内容；文字块支持独立颜色、粗体、斜体，首页展示服务端返回的最新 3 条文字摘要，图片以 `【图片】` 占位，完整正文通过 `HomeAnnouncementDetailModal.vue` 查看。详情弹窗使用不透明 `NModal/NCard`，无右上角关闭按钮，禁止遮罩和 ESC 关闭，底部只显示“我知道了”和条件性的“前往”，正文滚动条隐藏但滚动保留；显示状态必须复用一起听的 `NModal` 默认居中缩放与遮罩淡入淡出过渡：组件常驻挂载并从 `show=false` 切至 `true`，且显式传 `internal-appear=true` 以覆盖设置 Tab 的首次挂载时机，关闭时等 `after-leave` 后再清空公告数据，确保入场、离场和遮罩动画完整。
-- 设置页 `/setting?tab=announcements` 提供全部公告列表和同一详情弹窗；右上角设置下拉菜单的“查看公告”必须进入该地址。普通查看列表不改变已读状态。
+- 设置页 `/setting?tab=announcements` 提供全部公告列表和同一详情弹窗；右上角设置下拉菜单的“查看公告”必须进入该地址。普通查看列表不改变已读状态；每条显示已读/未读，有未读时提供“全部已读”，仅处理系统公告，失败条目保留未读并可重试。
 - 公告确认状态写入 SQLite settings 的 `home-announcement-confirmed-ids`；只有“我知道了”、成功“前往”或高亮的 App 页面跳转执行确认，IPC 写入必须传普通字符串数组，不得把 Vue `ref`/Proxy 直接传给 preload；`showEveryTime=false` 的公告确认后不再自动弹出，`showEveryTime=true` 不写入长期已读，并在新的 App 会话再次自动弹出。
-- 公告确认或成功前往后，renderer 通过 `system:mark-announcement-read` 请求 main 侧异步提交加密已读回执；main 侧只使用设备上报维护的 30 天 `messageToken` 作为 `x-pm-device-token`，未登录时保持匿名，回执失败不阻塞交互。公告列表、预览和关闭弹窗不改变服务端已读状态。
+- 公告确认或成功前往后，renderer 通过 `system:mark-announcement-read` 请求 main 侧异步提交加密已读回执；main 侧只使用设备上报维护的 30 天 `messageToken` 作为 `x-pm-device-token`，未登录时保持匿名，回执成功且普通公告本地确认持久化成功后才更新已读，重复确认合并同一请求，持久化串行合并避免丢失 ID；showEveryTime 仅记录本会话已读，不改变原弹出规则。自动弹窗回执失败可继续使用应用并在设置重试，手动确认失败保留详情。公告列表、预览和关闭弹窗不改变服务端已读状态。
 - 公告协议版本通过 `announcementVersion=2` 声明。启动快照从设备上报取得本机版本，独立请求带上 `appVersion`、`type=pc`，兼容历史 V1 公告。自动弹窗按 `waitSeconds` 显示确认倒计时，“前往”和手动打开的详情可立即操作。
 - 公告 HTTPS 链接和 `pisamusic://` 协议动作走 main 侧 preload IPC。V2 支持系统浏览器和独立应用网页窗口，后者可隐藏顶栏，按 Esc 可关闭无顶栏窗口。V1 的 `gotoUrl` 走原网页窗口。App 页面动作只允许发现和设置，通过 renderer 路由执行。
 - 左侧菜单末尾的「发现」与公告发现动作均进入 `/discover`。main 从 `/api/config/discover` 获取地址，`USE_LOCAL_FILE` 复用 Android 内置 HTML。沙箱来宾视图通过一次性地址校验和独立会话隔离，页面离开时卸载，加载失败可重试。
@@ -570,9 +570,9 @@
 - **music-service 路由与协议**：`electron/music/musicServiceClient.ts` 接入酷我 `W`（旧接口 2×10 合并翻页至 20 条/页）与 `WN`（`music-service`），两个搜索入口分别请求，播放与下载统一走 WN（`exhigh` 自动映射 `high`）；千千空页向后探查最多 2 页，5sing 3 并发 3.5 秒预算补拉创作者头像封面，咪咕仅持久化/同步 `MIGU_EXTRA_KEYS` 6 个合法字段，搜索分页统一为 20 条/页。
 - **下载、播放缓存与 B 站兼容**：`electron/download/downloadUrlResolver.ts` 独立负责 `cloud`（即时取链，`cloud:default`）、KG/WY/KW 与可下载试运行音源下载取链（与 `PlayUrlGetter` / `MediaCache` 隔离）；`main.ts` 在 `session.defaultSession.webRequest.onBeforeSendHeaders`、且 `mediaCacheManager.ts` 与 `downloadTransfer.ts` 均对 `*.bilivideo.{com,cn,net}` 自动注入 `Referer: https://www.bilibili.com/`；`audioPlaybackPolicy.ts` 为 `.m4s` 及无后缀流媒体提供 Howler format hint；`audioMetadataWriter.ts` 对 `.m4a/.mp4/.aac`（如 B 站 DASH fMP4）写入前后备份并在 `parseFile` 校验失败时无损回滚降级为侧车。
 - **媒体缓存键与安全边界**：`cacheKey.ts` 保留 `songId` 原始大小写（区分 B 站 `BV...|cid`）并为酷我/试运行音源混入路由与 `serviceBaseUrl` 指纹；`canShareSong` 与 `listenTogetherSong.ts` 严格限制仅 `LISTEN_TOGETHER_ALLOWED_SOURCES`（`kg/qq/wy/kw/cloud`）可进入一起听；`search.vue` 改用短标签 + `trialLabel` 的紧凑 `n-select` 音源下拉框（全局音源显示统一使用短标签，不展示平台中文全称），所有新试运行源严格按能力矩阵裁剪播放/选档/下载/收藏/加歌单/分享入口。
-- **意见反馈双向闭环（2026-11-29 重构）**：`systemClient.ts` 的 `submitFeedback` 改走 `POST /api/feedback/v2` 并强制账号 `Authorization`；记录查询 `system:list-feedback` / `system:get-feedback-detail` 仅用账号 JWT（401 刷新一次账号 Token 后重试，`normalizeFeedbackItem` 同时归一化 `replyImages` 绝对地址）。新增 `system:get-feedback-form`（配置下发）、`system:mark-feedback-replies-read`（`{ all: true }`）与 `system:take-unread-feedback-replies`（快照 peek/consume，30s TTL + 账号切换失效）。
-- **反馈未读提醒**：启动聚合 `unreadFeedbackReplies` 写入 `src/store/feedbackUnread.ts`（唯一状态源）；`AppFeedbackReplyPopup.vue` 在专属消息之后、公告之前汇总弹一次（进程内只出示一次，弹窗一弹出即异步通知服务端已读，后续冷启动不再弹；当前会话保留顶栏红点入口，点「查看」或打开记录页后清零）。顶栏在 `HeaderGridMenuEntry` 与 `SleepTimerEntry` 之间按 `total > 0` 条件渲染 `FeedbackUnreadEntry.vue`，无未读完全不渲染。
-- **反馈记录页**：`AboutFeedbackHistoryDialog.vue` 由 `useFeedbackHistoryDialog` 统一挂载在 `App.vue`，状态三态（进行中 / 已回复 / 已关闭），详情展示备注、回复文字与回复图片；打开时即清红点并异步 `mark-read`。
+- **意见反馈双向闭环（2026-11-29 重构）**：`systemClient.ts` 的 `submitFeedback` 改走 `POST /api/feedback/v2` 并强制账号 `Authorization`；记录查询 `system:list-feedback` / `system:get-feedback-detail` 仅用账号 JWT（401 刷新一次账号 Token 后重试，`normalizeFeedbackItem` 同时归一化 `replyImages` 绝对地址）。新增 `system:get-feedback-form`（配置下发）、`system:mark-feedback-replies-read`（`{ ids: [id] }`）与 `system:take-unread-feedback-replies`（快照 peek/consume，账号切换和写回失效，必要时分页查询）。
+- **反馈未读提醒**：启动聚合 `unreadFeedbackReplies` 写入 `src/store/feedbackUnread.ts`（唯一状态源）；`AppFeedbackReplyPopup.vue` 在专属消息之后、公告之前汇总弹一次（同账号会话只出示一次；弹窗、关闭、查看列表均不标读，下一次启动仅提示仍未读回复）。顶栏在 `HeaderGridMenuEntry` 与 `SleepTimerEntry` 之间按 `total > 0` 条件渲染 `FeedbackUnreadEntry.vue`，无未读完全不渲染。
+- **反馈记录页**：`AboutFeedbackHistoryDialog.vue` 由 `useFeedbackHistoryDialog` 统一挂载在 `App.vue`，状态三态（进行中 / 已回复 / 已关闭），详情展示备注、回复文字与回复图片；详情实际打开后仅提交该 ID，确认后更新列表、详情及红点，marked=0 查询详情核实，失败保留未读可重试。
 - **三方账号校验与 24h 自动刷新**：`cookieService.ts` 对 KG（502/无效状态）与 WY（`/user/account` `code=301/401` 或空 `userId`）区分 `valid / expired / unchecked`（过期与断网均不删 Cookie）；手动 KG 刷新强制执行 `/login/token`，WY 刷新调用 `/login/refresh` 并仅合并响应 `data.cookie` 中的 `MUSIC_U`；新增 24 小时自动刷新开关与尝试时间/结果持久化（`cookie-auto-refresh-state`），`main.ts` 显窗后执行到点自动刷新，`AllAccount.vue` 与 `MineAccountCards.vue` 展示失效标签、单源刷新与自动刷新状态栏。
 - **内嵌网页错误覆盖页与原位重试**：`WebPage.vue` 与 `Discover.vue` 统一接入 `src/utils/webViewError.ts` 与 `src/components/common/WebViewErrorOverlay.vue`（严格使用主题语义变量）；网络、HTTP >= 400 或 20s 超时故障时保留 `<webview>` 挂载并以覆盖页遮罩展示原因，重试期间维持覆盖页可见并原位导航/重载，直至 `did-finish-load` 成功（过滤 `pendingAttemptFailed` 避免 Chromium 错误页闪回）再平滑显露内容。
 
@@ -682,3 +682,11 @@
 
 - `/redeem` 由 `redemptionClient` 经受控 IPC 调用现有系统加密接口，renderer 不接触 token/baseURL；校验账号代次，401 单次刷新，防重复提交。成功后刷新用户与配额状态，规则仅展示文本，沿用语义主题变量。
 - 配额弹窗、个人资料、发现页及 `open_page?page=redemption` 接入原生页，保留 H5 兼容路径。个人兑换历史经 `redemption:history` IPC 拉取，`RedemptionHistoryModal` 复用 AppModal 与语义主题，按账号代次丢弃迟到响应，切账号关闭；奖励和兑换时间右对齐。
+
+## 2026-12-10 发现页业务对齐
+
+- 固定签到入口位于 `Discover.vue` 头部，独立 `/discover/checkin`（`views/discover/CheckinView.vue`）；动态布局丢弃旧 `checkin_quota`，其余模块按后台显隐与排序。私有签到状态、当月日历和历史只在签到页/弹窗需要时请求，禁止使用发现页通用缓存保存。
+- `electron/system/checkinClient.ts` + `checkin:extra-logs` 接入个人永久次数流水，使用账号 JWT 与设备消息 Token，20 条 offset/limit 分页；余额来自签到状态，独立于签到记录，401 刷新一次，切换身份时拒绝旧请求。签到后更新余额及打开的记录，VIP 奖励刷新账号。
+- `firefly_top3` 按动态布局控制，`DiscoverFireflyTop3.vue` 使用独立 `contribution:discover-leaderboard`，复用 V2 贡献榜归一化，游客不传 Token、不请求 V1；旧版公开榜单不支持时降级，中心原强制登录与 404 回退不变。本人信息仅用服务端 `selfSummary`，不推测脱敏值。
+- `/discover/listening`（`ListeningFootprintView.vue` + `ListeningInsightsPanel.vue`）和发现摘要使用 `listening:insights`，7/30 天趋势按北京时间去重；时段及设备占比为近 90 天，音源分布为累计曲目统计，旧服务端缺少洞察时只展示基础摘要，不以有限曲目样本冒充总体分布。常听曲目用 `listening:tracks` 的音源、排序、offset/limit；采集与上报协议保持不变。
+- 签到、足迹独立页面不进入 KeepAlive；发现页离开时清空私有摘要，身份、分页或筛选变更以请求代次拒绝迟到响应。界面复用 AppModal 与语义主题 Token。回归：`pnpm --dir yixi test:discover` 8 项、`test:listening` 5 项、`test:firefly-sidebar` 31 项、`test:theme` 43 项及 renderer/main 类型检查、`pnpm --dir yixi build` 通过；实际设备和真实账号验收另行执行。

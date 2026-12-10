@@ -1,6 +1,6 @@
 import { publicAccountSession } from "../account/accountLibraryContext";
 import { getAppShare } from "../system/appShareService";
-import { getCheckinHistory, getCheckinStatus, submitCheckin } from "../system/checkinClient";
+import { getExtraQuotaHistory, getCheckinHistory, getCheckinStatus, submitCheckin } from "../system/checkinClient";
 import { redeemCode, getRedeemRule, getRedemptionHistory } from "../system/redemptionClient";
 import { getLoginPageNotice } from "../system/loginNoticeService";
 import { ipcMain } from "electron";
@@ -44,7 +44,7 @@ import { currentAuthAttempt } from "../account/accountIdentity";
 
 let registered = false;
 
-export function setupSystemIpc() {
+export function setupSystemIpc(onReconnected: () => void = () => {}) {
   if (registered) return;
   registered = true;
 
@@ -66,13 +66,14 @@ export function setupSystemIpc() {
     return refreshUserPermissions();
   });
 
-  ipcMain.handle("system:refresh-desktop-startup", async () => {
-    const res = await refreshDesktopStartupFromUi();
+  ipcMain.handle("system:refresh-desktop-startup", async (_event, reconnect?: boolean) => {
+    const res = await refreshDesktopStartupFromUi(reconnect === true);
     if (res.refreshed) {
       const current = publicAccountSession();
       if (current.loggedIn) void getListeningManager().onAccountSessionReady(current.user.id);
       else getListeningManager().onAccountLogout();
       getDirectMessageManager().onAccountSessionChanged();
+      if (reconnect === true) onReconnected();
     }
     return res;
   });
@@ -131,13 +132,14 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:get-feedback-form", () => getFeedbackFormConfig());
 
-  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload?: FeedbackRepliesMarkReadPayload) => {
+  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload: FeedbackRepliesMarkReadPayload) => {
+    if (!payload?.ids?.length || payload.all) throw new Error("请选择要标记已读的反馈");
     return markFeedbackRepliesRead(payload);
   });
 
   ipcMain.handle(
     "system:take-unread-feedback-replies",
-    (_event, consume?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume)),
+    (_event, consume?: boolean, fresh?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume), Boolean(fresh)),
   );
 
   ipcMain.handle("account:session", () => publicAccountSession());
@@ -218,6 +220,7 @@ export function setupSystemIpc() {
   ipcMain.handle("redemption:rule", () => getRedeemRule());
   ipcMain.handle("redemption:history", (_event, payload?: { offset?: unknown; limit?: unknown }) =>
     getRedemptionHistory(payload?.offset, payload?.limit));
+  ipcMain.handle("checkin:extra-logs", (_event, payload?: { offset?: number; limit?: number }) => getExtraQuotaHistory(payload?.offset, payload?.limit));
   ipcMain.handle("checkin:get-status", () => getCheckinStatus());
   ipcMain.handle("checkin:submit", () => submitCheckin());
   ipcMain.handle("checkin:get-history", (_event, payload?: { offset?: number; limit?: number }) =>

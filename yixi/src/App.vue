@@ -182,6 +182,7 @@ const router = useRouter();
 const directMessageReady = ref(false);
 const { historyVisible: feedbackHistoryVisible } = useFeedbackHistoryDialog();
 const directMessageOnline = ref(false);
+watch(() => runtimeConfig.localMode, local => { directMessageOnline.value = !local; });
 // 初始化
 commonStore.hidePlayer();
 

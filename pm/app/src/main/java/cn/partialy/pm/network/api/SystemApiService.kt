@@ -275,7 +275,7 @@ interface SystemApiService {
     @POST("api/feedback/replies/mark-read")
     suspend fun markFeedbackRepliesRead(
         @Header("Authorization") authorization: String,
-        @Body body: Map<String, Any>,
+        @Body body: cn.partialy.pm.feedback.FeedbackMarkReadRequest,
     ): cn.partialy.pm.model.FeedbackMarkReadResponse
 
     @POST("api/auth/email-code")

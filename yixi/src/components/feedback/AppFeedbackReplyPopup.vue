@@ -43,12 +43,12 @@ const {
   hotRefreshVersion,
   setFeedbackReplySettled,
 } = useStartupPopupGate();
-const { sync, markServerRead } = useFeedbackUnreadStore();
+const { sync, generation, current, total } = useFeedbackUnreadStore();
 const { openFeedbackHistory } = useFeedbackHistoryDialog();
 
 const visible = ref(false);
 const unreadCount = ref(0);
-// 进程内只出示一次：弹出即标服务端已读，当前会话保留顶栏红点直到查看记录
+// 同一账号会话只展示一次，展示不消费未读。
 let presentedInProcess = false;
 
 function settle() {
@@ -66,11 +66,12 @@ async function tryPresent() {
   if (presentedInProcess) return;
 
   presentedInProcess = true;
+  const expected = generation();
   const data = await sync(true);
-  if (data && data.total > 0) {
-    unreadCount.value = data.total;
+  if (!current(expected)) return;
+  if ((data?.total ?? total.value) > 0) {
+    unreadCount.value = data?.total ?? total.value;
     visible.value = true;
-    void markServerRead();
     return;
   }
   settle();
@@ -92,6 +93,12 @@ function handleView() {
   settle();
 }
 
+watch(accountId, () => {
+  visible.value = false;
+  presentedInProcess = false;
+  setFeedbackReplySettled(false);
+}, { flush: "sync" });
+
 watch(
   () => [props.ready, props.online, accountId.value, directMessagesSettled.value] as const,
   () => {
@@ -100,9 +107,9 @@ watch(
   { immediate: true },
 );
 
-// 热刷新只更新红点数据，不再重复弹窗；已弹出过且仍保持会话红点时不被 0 覆盖
+// 热刷新仅同步真实未读数，不再重复弹窗。
 watch(hotRefreshVersion, () => {
-  if (presentedInProcess) void sync(false, { preservePositiveWhenZero: true });
+  if (presentedInProcess) void sync(false);
 });
 </script>
 

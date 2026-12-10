@@ -32,7 +32,7 @@
             :is="!block.action ? 'span' : 'button'"
             v-else
             :type="Boolean(block.action) ? 'button' : undefined"
-            :disabled="Boolean(block.action) && executingAction"
+            :disabled="Boolean(block.action) && (executingAction || confirming)"
             class="announcement-highlight"
             :class="{
               actionable: Boolean(block.action),
@@ -53,10 +53,11 @@
         secondary
         type="primary"
         :loading="executingAction"
+        :disabled="confirming"
         @click="handleGoto">
         前往
       </n-button>
-      <n-button type="primary" :disabled="remaining > 0 || executingAction" @click="handleConfirm">
+      <n-button type="primary" :loading="confirming" :disabled="remaining > 0 || executingAction || confirming" @click="handleConfirm">
         {{ confirmLabel }}
       </n-button>
     </template>
@@ -98,6 +99,7 @@ const emit = defineEmits<{
 
 const router = useRouter();
 const executingAction = ref(false);
+const confirming = ref(false);
 const remaining = ref(0);
 const content = computed(() => normalizeAnnouncementContent(props.announcement?.content));
 const confirmLabel = computed(() => {
@@ -127,7 +129,15 @@ watch(
 
 async function handleConfirm() {
   const notice = props.announcement;
-  if (notice && props.show && remaining.value === 0 && !executingAction.value) await props.confirm(notice);
+  if (!notice || !props.show || remaining.value !== 0 || executingAction.value || confirming.value) return;
+  confirming.value = true;
+  try {
+    await props.confirm(notice);
+  } catch (error) {
+    window.$message?.error(getUserErrorMessage(error));
+  } finally {
+    confirming.value = false;
+  }
 }
 
 async function executeAction(action: NonNullable<AnnouncementAction>) {
@@ -137,7 +147,7 @@ async function executeAction(action: NonNullable<AnnouncementAction>) {
 
 async function runAction(open: () => Promise<unknown>, confirmOnSuccess: boolean) {
   const notice = props.announcement;
-  if (!notice || !props.show || executingAction.value) return;
+  if (!notice || !props.show || executingAction.value || confirming.value) return;
   const confirm = props.confirm;
   executingAction.value = true;
   try {

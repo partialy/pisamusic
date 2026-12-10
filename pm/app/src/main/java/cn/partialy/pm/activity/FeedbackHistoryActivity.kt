@@ -48,7 +48,8 @@ class FeedbackHistoryActivity : BaseActivity() {
     private var hasMore: Boolean = true
     private var isLoading: Boolean = false
     private var detailSheet: BottomSheetDialog? = null
-    private var readMarked = false
+    private var detailId: String? = null
+    private var historyGeneration = -1L
 
     /** 未登录先跳登录，取消则直接关闭记录页 */
     private val loginLauncher =
@@ -99,7 +100,24 @@ class FeedbackHistoryActivity : BaseActivity() {
             PmMessage.info(this, getString(R.string.feedback_login_required_history))
             loginLauncher.launch(Intent(this, LoginActivity::class.java))
         }
+        lifecycleScope.launch {
+            FeedbackUnreadStore.confirmed.collect {
+                if (historyGeneration != repository.accountGeneration()) {
+                    if (historyGeneration >= 0) finish()
+                    return@collect
+                }
+                for (index in items.indices) items[index] = FeedbackUnreadStore.applyConfirmed(items[index])
+                adapter.submitItems(items, if (hasMore) FeedbackHistoryAdapter.FooterState.LOADING else FeedbackHistoryAdapter.FooterState.NO_MORE)
+                val current = items.find { it.id == detailId }
+                if (current?.replyRead == true) detailSheet?.findViewById<View>(R.id.detailReplyUnreadTag)?.visibility = View.GONE
+            }
+        }
         refreshFormConfig()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (historyGeneration >= 0 && historyGeneration != repository.accountGeneration()) finish()
     }
 
     override fun onDestroy() {
@@ -113,13 +131,23 @@ class FeedbackHistoryActivity : BaseActivity() {
             resolveImageUrl = { repository.resolveImageUrl(it) },
             typeOptions = { formRepository.current().types },
             onItemClick = { item ->
+                if (historyGeneration != repository.accountGeneration()) return@FeedbackHistoryAdapter
                 detailSheet?.dismiss()
+                detailId = item.id
                 detailSheet = FeedbackDetailBottomSheet.show(
                     activity = this,
                     item = item,
                     resolveImageUrl = { repository.resolveImageUrl(it) },
                     typeOptions = formRepository.current().types,
                 )
+                if (detailSheet?.isShowing == true && item.status == "replied" && !item.replyRead) {
+                    val task = repository.markReplyRead(item, historyGeneration)
+                    lifecycleScope.launch {
+                        if (!task.await() && historyGeneration == repository.accountGeneration()) {
+                            PmMessage.error(this@FeedbackHistoryActivity, "回复已读同步失败，请重新打开记录重试")
+                        }
+                    }
+                }
             },
         )
         val layoutManager = LinearLayoutManager(this)
@@ -142,6 +170,7 @@ class FeedbackHistoryActivity : BaseActivity() {
     private fun loadFirstPage() {
         if (isLoading) return
         isLoading = true
+        historyGeneration = repository.accountGeneration()
         nextOffset = 0
         hasMore = true
         showLoadingState()
@@ -149,11 +178,13 @@ class FeedbackHistoryActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val page = repository.fetchHistory(offset = 0, limit = PAGE_LIMIT)
+                if (historyGeneration != repository.accountGeneration()) { finish(); return@launch }
                 items.clear()
-                items.addAll(page.list.orEmpty())
+                items.addAll(page.list.orEmpty().map(FeedbackUnreadStore::applyConfirmed))
                 nextOffset = page.offset + page.list.orEmpty().size
                 hasMore = page.hasMore
                 isLoading = false
+                repository.refreshUnread(historyGeneration)
                 if (items.isEmpty()) {
                     showEmptyState()
                 } else {
@@ -164,22 +195,11 @@ class FeedbackHistoryActivity : BaseActivity() {
                         else FeedbackHistoryAdapter.FooterState.NO_MORE,
                     )
                 }
-                markRepliesReadOnce()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 isLoading = false
                 showErrorState(e)
             }
-        }
-    }
-
-    /** 进入记录页即视为查看，静默把全部未读回复标记为已读并清除红点 */
-    private fun markRepliesReadOnce() {
-        if (readMarked) return
-        readMarked = true
-        FeedbackUnreadStore.clear()
-        lifecycleScope.launch {
-            repository.markAllRepliesRead()
         }
     }
 
@@ -200,7 +220,8 @@ class FeedbackHistoryActivity : BaseActivity() {
         lifecycleScope.launch {
             try {
                 val page = repository.fetchHistory(offset = nextOffset, limit = PAGE_LIMIT)
-                items.addAll(page.list.orEmpty())
+                if (historyGeneration != repository.accountGeneration()) { finish(); return@launch }
+                items.addAll(page.list.orEmpty().map(FeedbackUnreadStore::applyConfirmed))
                 nextOffset = page.offset + page.list.orEmpty().size
                 hasMore = page.hasMore
                 isLoading = false
