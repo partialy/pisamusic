@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SETTING_GROUPS, SETTING_REGISTRY, resolveSettingGroup, searchSettings } from "./registry";
 describe("设置搜索", () => {
@@ -22,5 +23,30 @@ describe("设置搜索", () => {
       expect(searchSettings(item.id, item.visible === "color" ? "image" : "color").some(x => x.id === item.id)).toBe(false);
       expect(searchSettings(item.id, item.visible!).some(x => x.id === item.id)).toBe(true);
     }
+  });
+});
+
+describe("设置中心布局约束", () => {
+  const css = readFileSync(new URL("../views/setting.vue", import.meta.url), "utf8");
+  const rule = (selector: string) => {
+    const start = css.indexOf(selector + "{");
+    expect(start).toBeGreaterThanOrEqual(0);
+    return css.slice(start, css.indexOf("}", start) + 1);
+  };
+  it("页面根容器占满 MainLayout 的 flex 可用宽度", () => {
+    const root = rule(".settings-center");
+    expect(root).toContain("flex:1 1 0%");
+    expect(root).toContain("width:100%");
+    expect(root).toContain("min-width:0");
+    expect(root).toContain("overflow:hidden");
+  });
+  it("右侧独立滚动，窄窗按页面实际可用宽度适配", () => {
+    const body = rule(".settings-body");
+    expect(body).toContain("flex:1 1 0%");
+    expect(body).toContain("min-width:0");
+    expect(body).toContain("min-height:0");
+    expect(body).toContain("overflow:auto");
+    expect(rule(".settings-center")).toContain("container:settings-center / inline-size");
+    expect(css).toContain("@container settings-center (max-width:680px)");
   });
 });

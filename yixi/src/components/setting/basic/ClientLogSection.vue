@@ -3,7 +3,7 @@
     <div class="summary">
       <div v-for="item in overview" :key="item.label"><small>{{item.label}}</small><strong>{{item.value}}</strong></div>
     </div>
-    <div class="tw-flex tw-gap-2 tw-items-center tw-mt-3"><n-button size="small" :type="!legacy?'primary':'default'" @click="changeScope(false)">当前账号 / 访客</n-button><n-button size="small" :type="legacy?'primary':'default'" @click="changeScope(true)">设备历史</n-button><span v-if="legacy" class="tw-text-xs">旧版无账号归属记录，仅可本地查询、导出与清理摘要</span></div>
+    <div class="tw-flex tw-flex-wrap tw-gap-2 tw-items-center tw-mt-3"><n-button size="small" :type="!legacy?'primary':'default'" @click="changeScope(false)">当前账号 / 访客</n-button><n-button size="small" :type="legacy?'primary':'default'" @click="changeScope(true)">设备历史</n-button><span v-if="legacy" class="tw-text-xs">旧版无账号归属记录，仅可本地查询、导出与清理摘要</span></div>
     <div class="tw-flex tw-flex-wrap tw-gap-2 tw-items-center tw-mt-3">
       <n-select class="filter" v-model:value="category" :options="options" @update:value="applyFilters"/>
       <n-select class="filter" v-model:value="level" :options="levels" @update:value="applyFilters"/>
@@ -57,5 +57,5 @@ let cleanup:(()=>void)|undefined;
 onMounted(()=>{void load();cleanup=window.electronAPI.onAccountIdentityChanged?.(()=>{detailGeneration++;showDetail.value=false;selected.value=undefined;timeline.value=[];stats.value=undefined;page.value=undefined;currentPage.value=1;void load();});});onUnmounted(()=>{generation++;detailGeneration++;cleanup?.();});
 </script>
 <style scoped>
-.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.summary>div{display:flex;flex-direction:column;gap:5px;padding:12px;border-radius:8px;background:var(--surface-input)}.summary strong{font-size:18px}.filter{width:126px}.filter-text{width:170px}.log-row{display:flex;width:100%;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;padding:9px 6px;border:0;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px}.log-row:hover,.log-row:focus-visible{background:var(--surface-control-hover)}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(110px,100%),1fr));gap:8px}.summary>div{display:flex;flex-direction:column;gap:5px;padding:12px;border-radius:8px;background:var(--surface-input)}.summary>div{min-width:0;overflow-wrap:anywhere}.summary strong{font-size:18px}.filter{width:126px;max-width:100%}.filter-text{width:170px;max-width:100%}.log-row{display:flex;width:100%;align-items:center;gap:10px;flex-wrap:wrap;text-align:left;padding:9px 6px;border:0;border-radius:6px;color:inherit;background:transparent;cursor:pointer;font-size:12px}.log-row>span{min-width:0;overflow-wrap:anywhere}.log-row:hover,.log-row:focus-visible{background:var(--surface-control-hover)}
 </style>

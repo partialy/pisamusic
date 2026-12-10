@@ -144,7 +144,7 @@ const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/mine")) return "mine";
   if (path.startsWith("/kg")) return "kg";
   if (path.startsWith("/wy")) return "wy";
-  if (path.startsWith("/setting")) return "setting";
+  if (path.startsWith("/setting") || path === "/audio-analysis-lab") return "setting";
   if (path === "/discover") return "discover";
   if (path.startsWith("/credential-contribution")) return "firefly";
   if (path === "/web" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;

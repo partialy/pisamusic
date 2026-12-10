@@ -56,21 +56,29 @@ onActivated(activate); onDeactivated(deactivate);
 onBeforeUnmount(() => { document.removeEventListener("visibilitychange", reconcile); deactivate(); });
 </script>
 <style scoped>
-.analysis-lab { display:flex; flex-direction:column; gap:16px; padding:24px; color:var(--text-primary); }
+.analysis-lab { display:flex; flex-direction:column; gap:16px; width:100%; min-width:0; box-sizing:border-box; padding:24px; color:var(--text-primary); container:audio-analysis / inline-size; }
 header h1 { font-size:24px; margin:0 0 6px; }
 header p,.hint,small { color:var(--text-secondary); font-size:12px; font-weight:400; }
-.metrics,.plots { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:12px; }
+.metrics,.plots { display:grid; gap:12px; min-width:0; }
+.metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.plots { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@container audio-analysis (max-width:680px) {
+  .metrics { grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); }
+}
+@container audio-analysis (max-width:560px) {
+  .plots { grid-template-columns:minmax(0,1fr); }
+}
 article,.notice { background:var(--surface-card); border:1px solid var(--border-subtle); border-radius:var(--radius-control); padding:16px; min-width:0; }
 .metrics article { display:flex; flex-direction:column; gap:8px; }
 .metrics span,dt { color:var(--text-secondary); font-size:12px; }
 .metrics strong { font-size:24px; font-variant-numeric:tabular-nums; }
 h2 { font-size:15px; margin:0 0 12px; }
 .bands { display:flex; flex-direction:column; gap:5px; }
-.bands div { display:grid; grid-template-columns:60px 1fr 42px; align-items:center; gap:8px; font-size:12px; }
-meter { width:100%; accent-color:var(--text-accent); }
+.bands div { display:grid; grid-template-columns:60px minmax(0,1fr) 42px; align-items:center; gap:8px; font-size:12px; }
+meter { width:100%; min-width:0; accent-color:var(--text-accent); }
 .capture-option { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text-secondary); }
 .capture-option input { accent-color:var(--text-accent); }
-dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:12px; margin:0; }
+dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr)); gap:12px; margin:0; }
 dd { margin:5px 0 0; font-variant-numeric:tabular-nums; }
 .notice { color:var(--text-secondary); }
 </style>
