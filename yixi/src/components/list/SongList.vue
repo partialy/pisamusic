@@ -8,8 +8,10 @@
           </n-button>
           <BatchActionBar v-if="internalBatch" ref="batchBarRef" :songs="selection.selectedSongs.value" :context="batchContext" :can-remove="batchRemovable"
             :refresh-loading="batchRefreshing" :disabled="batchDisabled" :preparing="batchPreparing" :prepare-done="batchPrepareDone"
+            :media-match-enabled="batchMediaMatchEnabled"
             @select-all="selection.selectVisible(true)" @invert="selection.invertVisible" @exit="exitInternalBatch()"
-            @busy="batchBusy = $event" @remove="emit('batchRemove', $event)" @refresh="emit('batchRefresh')" />
+            @busy="batchBusy = $event" @remove="emit('batchRemove', $event)" @refresh="emit('batchRefresh')"
+            @media-match="emit('batchMediaMatch')" />
         </div>
       </Teleport>
       <VirtList
@@ -162,6 +164,7 @@ const props = withDefaults(
     batchExternal?: boolean;
     batchRefreshing?: boolean;
     batchDisabled?: boolean;
+    batchMediaMatchEnabled?: boolean;
   }>(),
   {
     playMode: "replace",
@@ -184,6 +187,7 @@ const emit = defineEmits<{
   batchModeChange: [active: boolean];
   batchPreparingChange: [preparing: boolean];
   batchRefresh: [];
+  batchMediaMatch: [];
 }>();
 
 const internalBatch = ref(false), batchPreparing = ref(false), batchPrepareDone = ref(false), batchBusy = ref(false);

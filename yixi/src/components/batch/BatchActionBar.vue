@@ -20,7 +20,7 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { NIcon, type DialogReactive } from "naive-ui";
 import { computed, onBeforeUnmount, ref, type Component } from "vue";
-import { CheckCheck, CircleCheck, FlipHorizontal2, Heart, Download, ListPlus, Trash2, X, RefreshCw, Square } from "lucide-vue-next";
+import { CheckCheck, CircleCheck, FlipHorizontal2, Heart, Download, ListPlus, Trash2, X, RefreshCw, Square, Sparkles } from "lucide-vue-next";
 import { LoadingIcon } from "@/icons";
 import BatchSegmentedActions from "./BatchSegmentedActions.vue";
 import type { Song } from "@/types/song";
@@ -34,8 +34,8 @@ import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
 import BatchDownloadDialog from "./BatchDownloadDialog.vue";
-const props = withDefaults(defineProps<{ songs: Song[]; context?: "songs" | "favorites" | "playlist" | "local" | "download"; canRemove?: boolean; refreshLoading?: boolean; disabled?: boolean; preparing?: boolean; prepareDone?: boolean }>(), { context: "songs", canRemove: false, preparing: false, prepareDone: false });
-const emit = defineEmits<{ selectAll: []; invert: []; exit: []; remove: [songs: Song[]]; refresh: []; busy: [value: boolean] }>();
+const props = withDefaults(defineProps<{ songs: Song[]; context?: "songs" | "favorites" | "playlist" | "local" | "download"; canRemove?: boolean; refreshLoading?: boolean; disabled?: boolean; preparing?: boolean; prepareDone?: boolean; mediaMatchEnabled?: boolean }>(), { context: "songs", canRemove: false, preparing: false, prepareDone: false, mediaMatchEnabled: false });
+const emit = defineEmits<{ selectAll: []; invert: []; exit: []; remove: [songs: Song[]]; refresh: []; mediaMatch: []; busy: [value: boolean] }>();
 const collector = useCollectStore(), listenTogether = useListenTogetherStore(), commands = usePlaybackCommands();
 const user = useUserStore(), runtimeConfig = useRuntimeConfigStore();
 const { openAccountLogin } = useAccountLoginDialog();
@@ -63,6 +63,9 @@ const actions = computed(() => {
     });
   }
   items.push({ key: "add", label: "添加到", icon: ListPlus, disabled: selectedDisabled });
+  if (props.context === "local" && props.mediaMatchEnabled) {
+    items.push({ key: "mediaMatch", label: "批量词图", icon: Sparkles, disabled });
+  }
   if (props.canRemove && !local && props.context !== "favorites") items.push({ key: "remove", label: "移除", icon: Trash2, disabled: selectedDisabled });
   items.push({ key: busy.value ? "stop" : "exit", label: busy.value ? "停止后续操作" : "退出", icon: busy.value ? Square : X, disabled: props.disabled });
   return items;
@@ -149,6 +152,7 @@ function perform(action: string) {
   if (action === "selectAll") emit("selectAll");
   else if (action === "invert") emit("invert");
   else if (action === "refresh") emit("refresh");
+  else if (action === "mediaMatch") emit("mediaMatch");
   else if (action === "download") openBatchDownload();
   else if (!props.songs.length) return;
   else if (action === "add" || action === "playlist") void playlistDialog.value?.openMany(snapshot(), { includeQueue: true });

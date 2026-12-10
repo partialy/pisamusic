@@ -10,7 +10,6 @@
           :actions="defaultActions"
           @action="handleDefaultAction"
         />
-        <n-button v-if="matchEnabled" round :disabled="busy" @click="openMediaTasks"><template #icon><Search :size="18"/></template>批量词图</n-button>
         <span v-show="!isBatchMode" class="local-count-status">{{ localStatusText }}</span>
         <div ref="batchToolbarTarget" v-show="isBatchMode" class="batch-toolbar-target" />
       </div>
@@ -59,11 +58,13 @@
         :batch-toolbar-target="batchToolbarTarget"
         :batch-refreshing="refreshing"
         :batch-disabled="busy"
+        :batch-media-match-enabled="matchEnabled"
         batch-context="local"
         batch-removable
         @batch-mode-change="isBatchMode = $event"
         @batch-preparing-change="batchPreparing = $event"
         @batch-refresh="refreshData(true)"
+        @batch-media-match="openMediaTasks"
         @scroll="emit('scroll', $event)"
         @scroll-to-top="emit('scrollToTop', $event)"
         @remove-song="prepareSongDelete([$event], 'local')"
@@ -88,7 +89,7 @@
 <script setup lang="ts">
 import { computed, ref, watch,onMounted, onBeforeUnmount } from "vue";
 import { NAlert, NButton, NEmpty, NIcon } from "naive-ui";
-import { Play, RefreshCw, SquarePen, Search } from "lucide-vue-next";
+import { Play, RefreshCw, Sparkles, SquarePen } from "lucide-vue-next";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import DownloadDeleteConfirm from "@/components/download/DownloadDeleteConfirm.vue";
@@ -183,35 +184,48 @@ const currentSongs = computed(() => {
   );
 });
 
-const defaultActions = computed<SegmentedActionItem[]>(() => [
-  {
-    key: "playAll",
-    label: "播放全部",
-    icon: Play,
-    primary: true,
-    disabled: !currentSongs.value.length || busy.value,
-  },
-  {
-    key: "refresh",
-    label: "刷新",
-    icon: RefreshCw,
-    loading: refreshing.value,
-    spinIcon: true,
-    disabled: busy.value,
-  },
-  {
+const defaultActions = computed<SegmentedActionItem[]>(() => {
+  const items: SegmentedActionItem[] = [
+    {
+      key: "playAll",
+      label: "播放全部",
+      icon: Play,
+      primary: true,
+      disabled: !currentSongs.value.length || busy.value,
+    },
+    {
+      key: "refresh",
+      label: "刷新",
+      icon: RefreshCw,
+      loading: refreshing.value,
+      spinIcon: true,
+      disabled: busy.value,
+    },
+  ];
+  if (matchEnabled.value) {
+    items.push({
+      key: "mediaMatch",
+      label: "批量词图",
+      icon: Sparkles,
+      disabled: busy.value,
+    });
+  }
+  items.push({
     key: "batch",
     label: "多选",
     icon: SquarePen,
     disabled: busy.value || !mergedLocalSongs.value.length,
-  },
-]);
+  });
+  return items;
+});
 
 function handleDefaultAction(key: string, event: MouseEvent) {
   if (key === "playAll") {
     if (currentSongs.value.length) playbackCommands.playAll(currentSongs.value);
   } else if (key === "refresh") {
     void refreshData(true);
+  } else if (key === "mediaMatch") {
+    openMediaTasks();
   } else if (key === "batch") {
     if (busy.value || batchPreparing.value) return;
     batchMorph.captureOrigin(event);
