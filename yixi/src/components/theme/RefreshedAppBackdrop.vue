@@ -10,13 +10,13 @@ import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { storeToRefs } from "pinia";
 import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "@/store";
 import { renderRefreshedAppBackground } from "@/theme/refreshed/appBackgroundRenderer";
-import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import { FramePacer, refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 // 整窗慢变化背景降频至 30 FPS + 0.5x 分辨率，降低 GPU 填充率并减少全屏 backdrop-filter 重算频次
-const BACKDROP_RENDER_INTERVAL_MS = 1000 / 30;
 const BACKDROP_SCALE = 0.5;
+const backdropPacer = new FramePacer(30);
 
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
@@ -31,7 +31,6 @@ let cssW = 0;
 let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
-let lastBackdropDrawMs = 0;
 let backdropDirty = true;
 let lastBackdropId = "";
 
@@ -80,10 +79,8 @@ onMounted(() => {
       });
     }
     const shouldDrawBg =
-      backdropDirty ||
-      (activeMotion && now - lastBackdropDrawMs >= BACKDROP_RENDER_INTERVAL_MS);
+      backdropDirty || (activeMotion && backdropPacer.shouldDraw(now));
     if (shouldDrawBg && ctx && cssW > 1 && cssH > 1) {
-      lastBackdropDrawMs = now;
       backdropDirty = false;
       renderPerfMonitor.measure("app-backdrop", "全窗动态背景画布(30fps/0.5x)", "app", () => {
         renderRefreshedAppBackground(ctx!, cssW, cssH, cfg.backdrop, simTime);

@@ -30,7 +30,7 @@
                 <component :is="Component" />
               </router-view>
               <StartupBrandSplash />
-              <PlayerBar class="player-bar"></PlayerBar>
+              <PlayerBar v-show="!showPlayer" class="player-bar"></PlayerBar>
               <Transition name="player-slide">
                 <MainPlayer v-if="showPlayer" class="player" />
               </Transition>

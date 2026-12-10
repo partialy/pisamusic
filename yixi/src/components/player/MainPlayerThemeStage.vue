@@ -10,7 +10,7 @@
 import { onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { storeToRefs } from "pinia";
 import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "@/store";
-import { mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import { FramePacer, mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import {
   MainPlayerBackdropState,
   renderMainPlayerBackdrop,
@@ -19,8 +19,8 @@ import { MainPlayerParticleEngine } from "@/theme/refreshed/mainPlayerParticleEn
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 // 慢变化氛围背景独立降频至 30 FPS 并以 0.5x 分辨率渲染（拉伸更柔和且大幅降低 GPU 填充率）
-const BACKDROP_RENDER_INTERVAL_MS = 1000 / 30;
 const BACKDROP_SCALE = 0.5;
+const backdropPacer = new FramePacer(30);
 
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
@@ -132,10 +132,9 @@ onMounted(() => {
       simTimeScaled += dt * speedRatio;
     }
 
-    // 1. 背景层：30 FPS 降频 + 静止态短路跳过重绘
+    // 1. 背景层：使用相位累加器稳跑 30 FPS + 静止态短路跳过重绘
     const shouldDrawBackdrop =
-      backdropDirty ||
-      (activeMotion && now - lastBackdropDrawMs >= BACKDROP_RENDER_INTERVAL_MS);
+      backdropDirty || (activeMotion && backdropPacer.shouldDraw(now));
     if (shouldDrawBackdrop && bgCtx && cssW > 1 && cssH > 1) {
       const bgDt =
         lastBackdropDrawMs > 0 ? Math.min(0.1, (now - lastBackdropDrawMs) / 1000) : dt;

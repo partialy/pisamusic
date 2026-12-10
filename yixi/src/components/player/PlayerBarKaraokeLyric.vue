@@ -56,7 +56,7 @@ const renderFrame = (now: number) => {
     return;
   }
   if (frameLimiter.shouldDraw(now)) {
-    renderPerfMonitor.measure("bar-karaoke", "底栏逐字歌词(隐藏时仍在跑)", "lyric", () => {
+    renderPerfMonitor.measure("bar-karaoke", "底栏逐字歌词", "lyric", () => {
       animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs) * props.playbackRate;
     });
   }

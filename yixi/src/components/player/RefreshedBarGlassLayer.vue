@@ -8,13 +8,14 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useThemeStore } from "@/store";
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useCommonStore, useThemeStore } from "@/store";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const themeStore = useThemeStore();
+const commonStore = useCommonStore();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 let ctx: CanvasRenderingContext2D | null = null;
 let cssW = 0;
@@ -54,6 +55,16 @@ watch(
   ],
   () => {
     dirty = true;
+  }
+);
+
+watch(
+  () => commonStore.showPlayer,
+  (open) => {
+    if (!open) {
+      dirty = true;
+      void nextTick(() => resizeCanvas());
+    }
   }
 );
 

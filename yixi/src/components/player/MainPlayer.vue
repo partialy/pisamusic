@@ -646,7 +646,7 @@ onBeforeUnmount(() => {
         bottom: 80px;
         left: 0;
         width: var(--comment-drawer-width);
-        z-index: 102;
+        z-index: 103;
     }
 
     .comments-slide-enter-active,

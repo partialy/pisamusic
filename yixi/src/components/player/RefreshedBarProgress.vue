@@ -19,8 +19,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useThemeStore } from "@/store";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useCommonStore, useThemeStore } from "@/store";
 import { renderRefreshedBarProgress } from "@/theme/refreshed/barProgressRenderer";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
@@ -36,6 +36,7 @@ const emit = defineEmits<{
 }>();
 
 const themeStore = useThemeStore();
+const commonStore = useCommonStore();
 const wrapRef = ref<HTMLDivElement | null>(null);
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const hovering = ref(false);
@@ -79,6 +80,16 @@ watch(
   ],
   () => {
     dirty = true;
+  }
+);
+
+watch(
+  () => commonStore.showPlayer,
+  (open) => {
+    if (!open) {
+      dirty = true;
+      void nextTick(() => resizeCanvas());
+    }
   }
 );
 
