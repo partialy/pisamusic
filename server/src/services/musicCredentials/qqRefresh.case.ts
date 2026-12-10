@@ -49,8 +49,10 @@ test("QQ 过期判断识别明确布尔和 Python 信封，随机时间以签发
   assert.equal(qqExpired(502, { code: 0, msg: "ok", data: null }), undefined);
   const cookie = mergeQqRefreshReply(old, { code: 0, data });
   const times = qqKeyTimes(cookie)!;
-  const next = scheduledRefreshAt("qq", defaultRefreshSchedule("qq"), cookie, times.start + 3600000);
-  assert.ok(next >= times.start + 48 * 3600000 && next <= times.start + 70 * 3600000);
+  const schedule = defaultRefreshSchedule("qq");
+  assert.equal(schedule.min_interval_ms, 40 * 3600000);
+  const next = scheduledRefreshAt("qq", schedule, cookie, times.start + 3600000);
+  assert.ok(next >= times.start + 40 * 3600000 && next <= times.start + 70 * 3600000);
 });
 
 test("绑定任务检查租约与凭证版本，暂停和删除会拦住在途结果", async () => {

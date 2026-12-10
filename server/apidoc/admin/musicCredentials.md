@@ -8,6 +8,7 @@
 | GET | /pool-settings | 读取号池自动审核、复检、奖励与预查限流策略 |
 | PUT | /pool-settings | 更新号池策略（奖励比例变更从下一北京时间自然日起生效） |
 | GET | /submissions | 分页查询用户投稿审核记录（userId、source、status） |
+| POST | /submissions/:id/diagnostic | 实时检查指定待审投稿的登录和 VIP，返回脱敏上游响应 |
 | POST | /submissions/:id/review | 人工审核待审投稿（decision: approved/rejected, reason） |
 | GET | /validation-logs | 分页查询校验日志（userId、source、status、trigger） |
 | GET | /validation-logs/:id | 查询单条校验日志详情与脱敏快照 |
@@ -25,6 +26,7 @@
 | POST | /:id/diagnostic | `{ "mode": "login" }` 检测登录，`{ "mode": "profile" }` 检测登录并读取用户信息 |
 | GET | /:id/diagnostic/response | `checkedAt` 为当前检测结果的时间戳，返回 `data.steps` 原始响应步骤 |
 | POST | /:id/refresh | 无，仅 kg/wy/qq 支持，触发该账号的绑定任务，返回 success/reason/taskId/taskRevision/runId（可选） |
+| POST | /refresh-tasks/backfill | 批量扫描 KG/WY/QQ 已启用且未绑定任务的账号，实时确认登录后创建任务；可传上一批的 `after` 游标 |
 | GET | /:id/refresh-task | 查询绑定任务、周期默认值和账号是否启用 |
 | PUT | /:id/refresh-task | 无任务时传 revision:null 创建；有任务时传 taskId、revision，可修改名称、固定/随机周期和 enabled |
 | GET | /:id/refresh-status | taskId、taskRevision、runId（可选） |
@@ -65,7 +67,7 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 
 QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务地址（地址应指向服务根或网关的 QQ 子路径），否则走系统音源网关的 /qq/login/refresh_credential。签名网关通过 X-Music-Credential 传显式凭证，直连通过 Cookie 传入。均绕过缓存。网关应转发刷新与过期检查路由并按账号传递凭证。
 
-刷新成功后核对账号，写回完整的 Credential 字段及取链所需的兼容别名。旧版 uin、qqmusic_key、qm_keyst 和 psrf_qq* 在请求时映射，缺少 refresh_key 仍可尝试。管理员可通过一次「立即刷新」完成旧 Cookie 迁移。QQ 默认按票据签发时间随机安排 48～70 小时后的刷新，并为实际到期预留重试时间。微信登录凭据暂不支持此刷新路径。
+刷新成功后核对账号，写回完整的 Credential 字段及取链所需的兼容别名。旧版 uin、qqmusic_key、qm_keyst 和 psrf_qq* 在请求时映射，缺少 refresh_key 仍可尝试。管理员可通过一次「立即刷新」完成旧 Cookie 迁移。新任务按平台采用默认随机周期，酷狗 20～26 天，网易云 30～170 天，QQ 40～70 小时。可配置最长 180 天。QQ 按票据签发时间安排，并为实际到期预留重试时间。微信登录凭据暂不支持此刷新路径。
 
 过期检查支持网关明确的布尔字段及 QQMusicApi-py 0.9 的布尔信封。酷狗以会员详情实际返回的 HTTP 502 判定登录失效，网易以账号接口正文 code=301 判定。暂时网络异常保留原凭据。
 
@@ -76,6 +78,8 @@ QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务�
 ## 号池自动审核、复检与贡献奖励（Schema v31）
 
 - 支持 KG / WY / QQ 自动校验会员身份及到期时间，其他音源保持人工审核；命中已过期或非 VIP 立即拒绝或停用，异常状态按策略重试。
+- 待审投稿的手动检查按投稿 ID 读取当前候选 Cookie，并且只进行实时探测。返回 `loginStatus`、`membershipStatus`、`accountId`、`vipExpiresAt`、`durationMs`、`checkedAt` 及 `steps`。响应步骤保留路径、HTTP 状态、白名单 JSON 字段与截断标记。候选变更或投稿处理后返回 409；点击通过仍照常校验。
+- 一键创建任务按游标逐批扫描，每批最多检查 4 个账号。返回 `created`、`invalid`（本次确认失效）、`unavailable`、`unsupported`、`skipped`（检查期间有变更）与 `nextCursor`。`nextCursor` 为 `null` 时完成，其他值用于下一批的 `after`。创建时在事务内二次检查凭证版本、启用状态和绑定任务，已有任务保留其状态与周期。
 - 审核通过后授予用户独立投稿人身份（`PublicUser.isContributor`），不修改付费 VIP 等级与到期时间；任一投稿账号有效即保留身份，全部撤回或失效后自动撤销。
 - 仅统计业务真实回源成功且非试听/片段的调用，通过 `music_credential_usage_events` 去重并按北京时间每日结算永久额外下载次数（`sourceType: "credential_contribution"`）。
 - 复检失效或连续异常暂停时发送确定性 ID 系统私信通知，区分「仍有其他有效投稿账号」与「全部失效」。

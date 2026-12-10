@@ -48,6 +48,12 @@ export const createCredential = (body: unknown) => request<CredentialRow>("", { 
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
 export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
+export type CredentialRefreshBackfill = {
+  created: number; invalid: number; unavailable: number; unsupported: number; skipped: number;
+  nextCursor: string | null;
+};
+export const backfillCredentialRefreshTasks = (after?: string) =>
+  request<CredentialRefreshBackfill>("/refresh-tasks/backfill" + (after ? "?after=" + encodeURIComponent(after) : ""), { method: "POST" });
 export type CredentialRefreshTask = {
   task: TaskRow | null;
   defaults: Pick<TaskRow, "schedule_type" | "interval_ms" | "min_interval_ms" | "max_interval_ms">;
@@ -76,6 +82,20 @@ export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMo
 export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
 export const getCredentialDiagnosticResponse = (id: string, checkedAt: number, signal?: AbortSignal) =>
   request<{ steps: CredentialDiagnosticStep[] }>("/" + encodeURIComponent(id) + "/diagnostic/response?checkedAt=" + checkedAt, { signal, cache: "no-store" });
+
+export type SubmissionDiagnostic = {
+  loginStatus: Exclude<CredentialDiagnosticResult["status"], "partial">;
+  loginMessage: string;
+  membershipStatus: "passed" | "no_vip" | "expired" | "unknown";
+  membershipReason?: string;
+  accountId: string | null;
+  vipExpiresAt: number | null;
+  durationMs: number;
+  checkedAt: number;
+  steps: { path: string; httpStatus: number | null; body: Record<string, unknown> | null; truncated: boolean; error?: string }[];
+};
+export const runSubmissionDiagnostic = (id: string, signal?: AbortSignal) =>
+  request<SubmissionDiagnostic>("/submissions/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", signal });
 
 export interface RefreshRun {
   id: string; task_id: string; started_at: number; finished_at: number | null;

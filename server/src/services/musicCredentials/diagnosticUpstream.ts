@@ -289,12 +289,18 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
       for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
       const step: CredentialDiagnosticStep = { path: url.pathname, response: null };
       options.onStep?.(step);
+      const kgVip = source === "kg" && path === "user/vip/detail";
+      let httpStatus: number | undefined;
       try {
         return await requestProxyJson(url, signing, { cookie, signal, fetcher: options.fetcher, bypassCache: true, sendUpstreamKey: source !== "qq" && !service,
           credentialHeader: source === "qq" ? "X-Music-Credential" : undefined,
-          onResponse: options.onStep ? response => { step.response = storedResponse(response); } : undefined });
+          onResponse: options.onStep || kgVip ? response => {
+            httpStatus = response.status;
+            if (options.onStep) step.response = storedResponse(response);
+          } : undefined });
       } catch (error) {
         step.error = step.response ? "上游响应无法作为账号资料解析" : "未收到上游响应";
+        if (kgVip && httpStatus === 502) return { status: httpStatus, body: null, setCookies: [] };
         throw error;
       }
     };

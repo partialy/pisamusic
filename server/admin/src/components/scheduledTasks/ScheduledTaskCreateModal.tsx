@@ -2,9 +2,12 @@ import { useEffect, useState } from "react";
 import { Alert, Button, Form, Input, InputNumber, Modal, Select, Switch } from "antd";
 import { getCredentials, type CredentialRow, type CredentialSource } from "../../api/musicCredentials";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
+import CredentialRefreshScheduleFields, { HOUR_MS, refreshWindowHours } from "./CredentialRefreshScheduleFields";
 
 const sources = ["kg","wy","kw","qq","soda","migu","qianqian","fivesing","bilibili","apple","jamendo","joox","cloud"];
-const accountSources: CredentialSource[] = ["kg", "wy", "qq"];
+const accountSources = ["kg", "wy", "qq"] as const satisfies readonly CredentialSource[];
+const refreshableSource = (source: string): source is (typeof accountSources)[number] =>
+  accountSources.some(value => value === source);
 export type TaskDraft = {
   name?: string;
   type: "COOKIE_REFRESH" | "LINK_HEALTH_CHECK";
@@ -22,7 +25,7 @@ export type TaskDraft = {
   quality?: string;
 };
 export const DEFAULT_TASK_DRAFT: TaskDraft = {
-  type: "COOKIE_REFRESH", scheduleType: "fixed", interval: 24, minInterval: 12, maxInterval: 24,
+  type: "COOKIE_REFRESH", scheduleType: "random",
   enabled: true, mode: "url", source: "kg", variant: "quality",
 };
 
@@ -31,8 +34,8 @@ export function taskPayload(draft: TaskDraft) {
   if (draft.type === "COOKIE_REFRESH") {
     return { ...base, credentialId: draft.credentialId, scheduleType: draft.scheduleType,
       ...(draft.scheduleType === "random"
-        ? { minIntervalMs: Number(draft.minInterval) * 3600000, maxIntervalMs: Number(draft.maxInterval) * 3600000 }
-        : { intervalMs: Number(draft.interval) * 3600000 }) };
+        ? { minIntervalMs: Number(draft.minInterval) * HOUR_MS, maxIntervalMs: Number(draft.maxInterval) * HOUR_MS }
+        : { intervalMs: Number(draft.interval) * HOUR_MS }) };
   }
   return { ...base, source: draft.source, intervalMs: Number(draft.interval) * 1000,
     ...(draft.mode === "url" ? { url: draft.url } : { songId: draft.songId, variant: draft.variant, quality: draft.quality, credentialId: draft.credentialId }) };
@@ -57,7 +60,7 @@ export default function ScheduledTaskCreateModal({ draft, saving, error, onChang
   const [accountLoading, setAccountLoading] = useState(false);
   const [accountError, setAccountError] = useState<string>();
   const [revision, setRevision] = useState(0);
-  const needsAccounts = draft.type === "COOKIE_REFRESH" || (draft.mode === "song" && accountSources.includes(draft.source as CredentialSource));
+  const needsAccounts = draft.type === "COOKIE_REFRESH" || (draft.mode === "song" && refreshableSource(draft.source));
 
   useEffect(() => {
     if (!needsAccounts) return;
@@ -75,17 +78,15 @@ export default function ScheduledTaskCreateModal({ draft, saving, error, onChang
   function change(changed: Partial<TaskDraft>, values: TaskDraft) {
     const next = { ...draft, ...values, ...changed };
     if (changed.type) {
-      next.interval = changed.type === "COOKIE_REFRESH" ? 24 : 60;
+      next.interval = changed.type === "COOKIE_REFRESH" ? undefined : 60;
       next.credentialId = undefined;
     }
-    if (next.type === "COOKIE_REFRESH" && changed.credentialId && changed.credentialId !== draft.credentialId) {
+    if (next.type === "COOKIE_REFRESH" && changed.credentialId) {
       const source = accounts.find(account => account.id === changed.credentialId)?.source;
-      const previousSource = accounts.find(account => account.id === draft.credentialId)?.source;
-      if (source && source !== previousSource) {
-        next.scheduleType = source === "qq" ? "random" : "fixed";
-        next.interval = 24;
-        next.minInterval = source === "qq" ? 48 : 12;
-        next.maxInterval = source === "qq" ? 70 : 24;
+      const previous = accounts.find(account => account.id === draft.credentialId)?.source;
+      if (source && refreshableSource(source) && source !== previous) {
+        const [minInterval, maxInterval] = refreshWindowHours[source];
+        Object.assign(next, { scheduleType: "random", minInterval, maxInterval, interval: minInterval });
       }
     }
     if (changed.source) {
@@ -116,11 +117,7 @@ export default function ScheduledTaskCreateModal({ draft, saving, error, onChang
         <Form.Item name="type" label="任务类型"><Select options={[{ value: "COOKIE_REFRESH", label: "Cookie 刷新" }, { value: "LINK_HEALTH_CHECK", label: "链接健康检测" }]} /></Form.Item>
         {draft.type === "COOKIE_REFRESH" ? <>
           <Form.Item name="credentialId" label="账号" rules={required}><Select loading={accountLoading} showSearch optionFilterProp="label" options={accountOptions} /></Form.Item>
-          <Form.Item name="scheduleType" label="周期类型"><Select options={[{ value: "fixed", label: "固定周期" }, { value: "random", label: "随机周期" }]} /></Form.Item>
-          {draft.scheduleType === "random" ? <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
-            <Form.Item name="minInterval" label="最小间隔（小时）" rules={required}><InputNumber min={1} max={720} precision={0} className="w-full" /></Form.Item>
-            <Form.Item name="maxInterval" label="最大间隔（小时）" dependencies={["minInterval"]} rules={[...required, ({ getFieldValue }) => ({ validator: (_, value) => value == null || value >= getFieldValue("minInterval") ? Promise.resolve() : Promise.reject(new Error("最大间隔不能小于最小间隔")) })]}><InputNumber min={1} max={720} precision={0} className="w-full" /></Form.Item>
-          </div> : <Form.Item name="interval" label="执行间隔（小时）" rules={required}><InputNumber min={1} max={720} precision={0} className="w-full" /></Form.Item>}
+          {draft.credentialId && <CredentialRefreshScheduleFields scheduleType={draft.scheduleType} interval={draft.interval} />}
         </> : <>
           <Form.Item name="source" label="音源"><Select options={sources.map(v => ({ value: v, label: v.toUpperCase() }))} /></Form.Item>
           <Form.Item name="mode" label="链接来源"><Select options={[{ value: "url", label: "手动输入媒体 URL" }, { value: "song", label: "歌曲回源取链（仅一次）", disabled: draft.source === "cloud" }]} /></Form.Item>
@@ -128,7 +125,7 @@ export default function ScheduledTaskCreateModal({ draft, saving, error, onChang
             <Form.Item name="songId" label="歌曲 ID / Hash" rules={required}><Input /></Form.Item>
             <Form.Item name="variant" label="音质参数"><Select options={(draft.source === "wy" ? ["level", "br"] : ["quality"]).map(v => ({ value: v, label: v }))} /></Form.Item>
             <Form.Item name="quality" label="音质值"><Input placeholder="例如 flac、lossless 或 320000" /></Form.Item>
-            {accountSources.includes(draft.source as CredentialSource) && <Form.Item name="credentialId" label="指定账号（可选）"><Select loading={accountLoading} allowClear options={accounts.filter(a => a.source === draft.source && a.enabled).map(a => ({ value: a.id, label: a.name }))} /></Form.Item>}
+            {refreshableSource(draft.source) && <Form.Item name="credentialId" label="指定账号（可选）"><Select loading={accountLoading} allowClear options={accounts.filter(a => a.source === draft.source && a.enabled).map(a => ({ value: a.id, label: a.name }))} /></Form.Item>}
           </>}
           <Form.Item name="interval" label="检测间隔（秒）" rules={required}><InputNumber min={5} max={86400} precision={0} className="w-full" /></Form.Item>
         </>}

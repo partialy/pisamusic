@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
-import { pauseBoundRefreshTask, refreshAccountExpression, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
+import { pauseBoundRefreshTask, refreshAccountExpression, refreshResource, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "../services/musicCredentials/diagnosticTypes";
-import { isCredentialSource, type CredentialSource, type CredentialStatus } from "../services/musicCredentials/pool";
+import { isCredentialSource, REFRESHABLE_CREDENTIAL_SOURCES, type CredentialSource, type CredentialStatus,
+  type RefreshableCredentialSource } from "../services/musicCredentials/pool";
 
 interface CredentialRow {
   id: string; source: CredentialSource; name: string; cookie_encrypted: string; enabled: number;
@@ -51,6 +52,16 @@ export class MusicCredentialStore {
 
   async read(id: string): Promise<PublicCredential | null> {
     return this.db.queryOne<PublicCredential>("SELECT " + fields + " FROM music_source_credentials WHERE id=?", [id]);
+  }
+
+  listUnscheduledRefreshAccounts(after: string, limit: number) {
+    return this.db.query<{ id: string; source: RefreshableCredentialSource; revision: number; cookie_encrypted: string }>(
+      `SELECT c.id,c.source,c.revision,c.cookie_encrypted FROM music_source_credentials c
+       WHERE c.id>? AND c.enabled=1 AND c.status<>'invalid'
+       AND c.source IN (${REFRESHABLE_CREDENTIAL_SOURCES.map(() => "?").join(",")})
+       AND NOT EXISTS (SELECT 1 FROM scheduled_tasks t WHERE t.resource_key=CONCAT(?,c.id))
+       ORDER BY c.id LIMIT ?`,
+      [after, ...REFRESHABLE_CREDENTIAL_SOURCES, refreshResource(""), limit]);
   }
 
   /** 仅内部代理和指定凭据维护流程调用，不能直接返回给管理路由。 */

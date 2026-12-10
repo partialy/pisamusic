@@ -16,7 +16,7 @@
 
 ## 创建任务
 
-公共字段 name、type、enabled（默认 true）。COOKIE_REFRESH 指定 credentialId；scheduleType=fixed 时提供 intervalMs，random 时提供 minIntervalMs/maxIntervalMs。周期 1 小时至 30 天。QQ 默认随机 48～70 小时，且受票据到期时间约束。酷狗和网易新任务默认 24 小时。
+公共字段 name、type、enabled（默认 true）。COOKIE_REFRESH 指定 credentialId；scheduleType=fixed 时提供 intervalMs，random 时提供 minIntervalMs/maxIntervalMs。固定时长和随机区间的上下限均须在 1 小时至 180 天内。新任务默认按平台随机排期，酷狗 20～26 天，网易云 30～170 天，QQ 40～70 小时。QQ 仍受票据到期时间约束。Admin 提供「25 天」「175 天」按钮以复制纯小时数 600 或 4200，并保留表单值。已有任务保留保存的周期。
 
 LINK_HEALTH_CHECK 指定 source、intervalMs（5 秒至 24 小时）。提供 url 则直接探测该媒体链接；否则提供 songId、variant、quality，必要时传 extra 或指定 credentialId（KG/WY/QQ）。回源只在会话初始化时进行，不使用业务缓存或下载配额；初始化完成后持久化同一原始链接。
 

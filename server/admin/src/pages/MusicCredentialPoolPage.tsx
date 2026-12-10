@@ -14,6 +14,7 @@ import {
 } from "../api/musicCredentials";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import ValidationDetailDrawer from "../components/musicCredentials/ValidationDetailDrawer";
+import SubmissionDiagnosticModal from "../components/musicCredentials/SubmissionDiagnosticModal";
 import PoolRewardActions from "../components/musicCredentials/PoolRewardActions";
 import PoolTasksPanel from "../components/musicCredentials/PoolTasksPanel";
 import FireflyActivitySettingsPanel from "../components/musicCredentials/FireflyActivitySettingsPanel";
@@ -103,6 +104,7 @@ export default function MusicCredentialPoolPage() {
   const [day, setDay] = useState("");
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<{ row: PoolRecord; decision: "approved" | "rejected" }>();
+  const [checkingSubmission, setCheckingSubmission] = useState<string>();
   const [detailLogId, setDetailLogId] = useState<string>();
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -187,6 +189,9 @@ export default function MusicCredentialPoolPage() {
           <Space>
             {tab === "submissions" && r.decision === "pending" && (
               <>
+                {r.id && r.source && ["kg", "wy", "qq"].includes(r.source) && (
+                  <Button type="link" onClick={() => setCheckingSubmission(r.id)}>手动检查</Button>
+                )}
                 <Button type="link" onClick={() => { reviewForm.resetFields(); setReview({ row: r, decision: "approved" }); }}>通过</Button>
                 <Button danger type="link" onClick={() => { reviewForm.resetFields(); setReview({ row: r, decision: "rejected" }); }}>拒绝</Button>
               </>
@@ -324,6 +329,8 @@ export default function MusicCredentialPoolPage() {
         </Form>
       </Modal>
       <ValidationDetailDrawer id={detailLogId} onClose={() => setDetailLogId(undefined)} />
+      {checkingSubmission && <SubmissionDiagnosticModal key={checkingSubmission} id={checkingSubmission}
+        onClose={() => setCheckingSubmission(undefined)} />}
     </div>
   );
 }

@@ -9,12 +9,13 @@ import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { fail, ok } from "../../types/response";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { CredentialContributeError, decideContributionSubmission } from "../../services/musicCredentials/contributeService";
+import { runSubmissionDiagnostic } from "../../services/musicCredentials/submissionDiagnostic";
 import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContributionAdmin, recheckContributionByAdmin,
   retryContributionReward, runPoolTask, saveContributionPolicy } from "../../services/musicCredentials/contributionAdminService";
 import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, listAdminCredentials,
   replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
-import { getCredentialRefreshTask, queueCredentialRefresh, saveCredentialRefreshTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
+import { backfillCredentialRefreshTasks, getCredentialRefreshTask, queueCredentialRefresh, saveCredentialRefreshTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
 
 
 import { loginCapabilities, getLoginConfig, saveLoginConfig, loginOwner, startLogin, getLogin, requestLoginSms, confirmLoginSms, commitLogin, cancelLogin } from "../../services/musicCredentials/loginSession";
@@ -67,6 +68,7 @@ adminMusicCredentialsRouter.get("/reward-logs", route(req => pageContributionAdm
 adminMusicCredentialsRouter.get("/contributors", route(req => pageContributionAdmin("people", req.query)));
 adminMusicCredentialsRouter.get("/pool-tasks", route(() => getPoolTasks()));
 adminMusicCredentialsRouter.post("/pool-tasks/:kind/run", route(req => runPoolTask(String(req.params.kind))));
+adminMusicCredentialsRouter.post("/submissions/:id/diagnostic", route(req => runSubmissionDiagnostic(String(req.params.id))));
 adminMusicCredentialsRouter.post("/submissions/:id/review", route(req =>
   decideContributionSubmission(String(req.params.id), req.body, getAdminAuth(req).username)));
 adminMusicCredentialsRouter.post("/reward-logs/:id/:day/retry", route(req =>
@@ -82,6 +84,7 @@ adminMusicCredentialsRouter.get("/:id/diagnostic", route(req => getAdminCredenti
 adminMusicCredentialsRouter.get("/:id/diagnostic/response", route(req => getAdminCredentialDiagnosticResponse(String(req.params.id), req.query.checkedAt)));
 adminMusicCredentialsRouter.post("/:id/diagnostic", route(req => runAdminCredentialDiagnostic(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
+adminMusicCredentialsRouter.post("/refresh-tasks/backfill", route(req => backfillCredentialRefreshTasks(req.query.after)));
 adminMusicCredentialsRouter.get("/:id/refresh-task", route(req => getCredentialRefreshTask(String(req.params.id))));
 adminMusicCredentialsRouter.put("/:id/refresh-task", route(req => saveCredentialRefreshTask(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.get("/:id/refresh-history", route(async req => {

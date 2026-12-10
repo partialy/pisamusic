@@ -37,6 +37,7 @@ import { ModalTitle } from "../components/ui/ModalTitle";
 import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagnosticModal";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import {
+  backfillCredentialRefreshTasks,
   createCredential,
   deleteCredential,
   getCredentialCookie,
@@ -148,6 +149,7 @@ export default function MusicCredentialsPage() {
   const [deletingId, setDeletingId] = useState<string>();
   const [diagnostic, setDiagnostic] = useState<CredentialRow>();
   const [refreshTaskId, setRefreshTaskId] = useState<string>();
+  const [creatingTasks, setCreatingTasks] = useState(false);
 
   useEffect(() => {
     setTabState<MusicCredentialsTabState>("musicCredentials", {
@@ -160,6 +162,42 @@ export default function MusicCredentialsPage() {
   const triggerReload = useCallback(() => {
     setReload((v) => v + 1);
   }, []);
+
+  async function createMissingTasks() {
+    if (creatingTasks) return;
+    setCreatingTasks(true);
+    let cursor: string | undefined;
+    const totals = { created: 0, invalid: 0, unavailable: 0, unsupported: 0, skipped: 0 };
+    try {
+      do {
+        const batch = await backfillCredentialRefreshTasks(cursor);
+        totals.created += batch.created;
+        totals.invalid += batch.invalid;
+        totals.unavailable += batch.unavailable;
+        totals.unsupported += batch.unsupported;
+        totals.skipped += batch.skipped;
+        cursor = batch.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+      if (totals.created + totals.invalid + totals.unavailable + totals.unsupported + totals.skipped === 0) {
+        msg.info("没有缺少刷新任务的待检测凭据");
+      } else {
+        const result = [
+          `已创建 ${totals.created} 项`,
+          totals.invalid ? `登录失效 ${totals.invalid} 项` : "",
+          totals.unavailable ? `暂无法确认 ${totals.unavailable} 项` : "",
+          totals.unsupported ? `暂不支持刷新 ${totals.unsupported} 项` : "",
+          totals.skipped ? `检测期间账号或任务状态已变化 ${totals.skipped} 项` : "",
+        ].filter(Boolean).join("，");
+        if (totals.unavailable || totals.invalid || totals.unsupported) msg.warning(result);
+        else msg.success(result);
+      }
+    } catch (err) {
+      msg.error(`批量创建未完成，已确认创建 ${totals.created} 项。${err instanceof Error ? err.message : "请重试"}`);
+    } finally {
+      triggerReload();
+      setCreatingTasks(false);
+    }
+  }
 
   useEffect(() => {
     registerPageActions({ refresh: triggerReload });
@@ -485,6 +523,9 @@ export default function MusicCredentialsPage() {
           >
             添加账号
           </Button>
+          <Tooltip title="为登录有效的凭据补建任务。默认随机周期：酷狗 20～26 天、网易云 30～170 天、QQ 40～70 小时。">
+            <Button loading={creatingTasks} onClick={() => void createMissingTasks()}>一键创建任务</Button>
+          </Tooltip>
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
