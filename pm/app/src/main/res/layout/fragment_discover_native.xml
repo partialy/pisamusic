@@ -6,6 +6,7 @@
     android:layout_height="match_parent"
     android:background="@color/mine_refreshed_canvas_bg">
 
+    <!-- 底层兄弟容器：供 PmFeatheredGlassView 实时模糊采样 -->
     <FrameLayout
         android:id="@+id/backdropContainer"
         android:layout_width="match_parent"
@@ -17,25 +18,19 @@
             android:layout_width="match_parent"
             android:layout_height="290dp" />
 
-        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
-            android:id="@+id/discoverSwipeRefresh"
+        <androidx.viewpager2.widget.ViewPager2
+            android:id="@+id/discoverViewPager"
             android:layout_width="match_parent"
-            android:layout_height="match_parent">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/discoverRecycler"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:overScrollMode="never" />
-        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+            android:layout_height="match_parent" />
     </FrameLayout>
 
+    <!-- 中层悬浮清透磨砂 + 底部羽化 -->
     <cn.partialy.pm.ui.widget.PmFeatheredGlassView
         android:id="@+id/headerGlassView"
         android:layout_width="match_parent"
         android:layout_height="96dp" />
 
+    <!-- 顶层悬浮顶栏（左：发现 / 签到双 Tab；右：搜索 + 菜单） -->
     <LinearLayout
         android:id="@+id/topChrome"
         android:layout_width="match_parent"
@@ -57,34 +52,66 @@
             android:paddingEnd="10dp">
 
             <LinearLayout
+                android:id="@+id/discoverTabStrip"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
+                android:clipChildren="false"
+                android:clipToPadding="false"
                 android:gravity="center_vertical|start"
                 android:orientation="horizontal">
 
-                <LinearLayout
+                <FrameLayout
+                    android:id="@+id/tabDiscoverContainer"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical">
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="18dp"
+                    android:clickable="true"
+                    android:focusable="true">
 
                     <TextView
-                        android:id="@+id/discoverHeaderTitle"
+                        android:id="@+id/tabDiscoverLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
                         android:includeFontPadding="false"
+                        android:paddingBottom="4dp"
                         android:text="@string/home_note"
                         android:textColor="@color/mine_refreshed_text_primary"
                         android:textSize="20sp"
                         android:textStyle="bold" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/tabCheckinContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:clipChildren="false"
+                    android:clipToPadding="false"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tabCheckinLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:includeFontPadding="false"
+                        android:paddingEnd="6dp"
+                        android:paddingBottom="4dp"
+                        android:text="签到"
+                        android:textColor="@color/mine_refreshed_text_tertiary"
+                        android:textSize="20sp" />
 
                     <View
-                        android:layout_width="20dp"
-                        android:layout_height="3dp"
-                        android:layout_marginTop="4dp"
-                        android:background="@drawable/bg_search_tab_indicator" />
-                </LinearLayout>
+                        android:id="@+id/checkinTabRedDot"
+                        android:layout_width="7dp"
+                        android:layout_height="7dp"
+                        android:layout_gravity="top|end"
+                        android:layout_marginTop="11dp"
+                        android:background="@drawable/bg_sidebar_red_dot"
+                        android:visibility="gone" />
+                </FrameLayout>
             </LinearLayout>
 
             <ImageButton

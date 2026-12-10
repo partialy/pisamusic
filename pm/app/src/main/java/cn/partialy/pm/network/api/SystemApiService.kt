@@ -65,6 +65,7 @@ import cn.partialy.pm.network.cloudmusic.CloudMusicUploadSessionDto
 import cn.partialy.pm.network.cloudmusic.CloudMusicUploadSessionRequest
 import cn.partialy.pm.listening.ListeningBatchRequest
 import cn.partialy.pm.listening.ListeningBatchResponse
+import cn.partialy.pm.listening.ListeningInsightsResponse
 import cn.partialy.pm.listening.ListeningSummaryResponse
 import cn.partialy.pm.listening.ListeningTracksResponse
 import cn.partialy.pm.network.checkin.CheckinHistoryResponse
@@ -354,9 +355,16 @@ interface SystemApiService {
         @Header("Authorization") authorization: String,
     ): ListeningSummaryResponse
 
+    @GET("api/listening/insights")
+    suspend fun getListeningInsights(
+        @Header("Authorization") authorization: String,
+        @Query("days") days: Int = 7,
+    ): ListeningInsightsResponse
+
     @GET("api/listening/tracks")
     suspend fun getListeningTracks(
         @Header("Authorization") authorization: String,
+        @Query("source") source: String? = null,
         @Query("sort") sort: String = "listenedMs",
         @Query("offset") offset: Int = 0,
         @Query("limit") limit: Int = 20,
@@ -497,7 +505,7 @@ interface SystemApiService {
 
     @GET("api/music-credentials/v2/leaderboard")
     suspend fun getContributionLeaderboardV2(
-        @Header("Authorization") authorization: String,
+        @Header("Authorization") authorization: String?,
     ): Response<ContributionLoginResponse<MusicContributionLeaderboard>>
 
     @GET("api/music-credentials/leaderboard")
@@ -556,6 +564,15 @@ data class MusicCredentialDecision(
     val enabled: Boolean = false,
 )
 
+data class MusicContributionSelfSummary(
+    val isContributor: Boolean = false,
+    val rank: Int? = null,
+    val level: Int? = null,
+    val levelName: String? = null,
+    val totalDownloadsEarned: Long = 0,
+    val gapToTop3: Long? = null,
+)
+
 data class MusicContributionLeaderboard(
     val list: List<MusicContributionRank> = emptyList(),
     val limit: Int = 10,
@@ -563,6 +580,7 @@ data class MusicContributionLeaderboard(
     val enabled: Boolean = true,
     val revision: Long = 0,
     val rankGap: Long? = null,
+    val selfSummary: MusicContributionSelfSummary? = null,
 )
 
 data class MusicContributionRank(

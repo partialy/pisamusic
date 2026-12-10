@@ -31,6 +31,19 @@ class MusicCredentialContributionRepository @Inject constructor(
         body.data ?: error("查询贡献榜失败")
     }
 
+    /**
+     * 发现页「萤火计划 Top 3」卡片专用：允许游客匿名获取脱敏排行榜，已登录时附带 Token 获取个人排名与差值。
+     */
+    suspend fun publicLeaderboard(): cn.partialy.pm.network.api.MusicContributionLeaderboard? = withContext(Dispatchers.IO) {
+        val session = AccountSessionStore.read(context)
+        val authHeader = session.token.takeIf { session.loggedIn && it.isNotBlank() }?.let { "Bearer $it" }
+        val response = systemApiService.getContributionLeaderboardV2(authHeader)
+        if (response.code() == 404 || response.code() == 401) return@withContext null
+        val body = response.body()
+        if (!response.isSuccessful || body?.success != true) return@withContext null
+        body.data
+    }
+
     suspend fun mine(offset: Int = 0): cn.partialy.pm.network.api.MusicContributionList = withContext(Dispatchers.IO) {
         val session = AccountSessionStore.read(context)
         val generation = AccountSessionStore.libraryGeneration
