@@ -71,6 +71,7 @@ import {
   patchMainPlayerSlots,
   saveMainPlayerCustomPreset,
 } from "@/theme/refreshed/mainPlayerPolicy";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 import type {
   MainPlayerAppearanceMode,
   MainPlayerThemeSetting,
@@ -142,6 +143,7 @@ export type AppThemeSetting = {
   refreshed?: RefreshedThemeSetting;
   refreshedDefaultMigrationVersion?: number;
   mainPlayerTheme?: MainPlayerThemeSetting;
+  perfPanelEnabled?: boolean;
 };
 
 const THEME_SETTING_KEY = "app-theme";
@@ -197,6 +199,7 @@ export const useThemeStore = defineStore("theme", () => {
   const refreshed = ref<RefreshedThemeSetting>(createDefaultRefreshedSetting());
   const refreshedDefaultMigrationVersion = ref<number>(REFRESHED_DEFAULT_MIGRATION_VERSION);
   const mainPlayerTheme = ref<MainPlayerThemeSetting>(createDefaultMainPlayerThemeSetting());
+  const perfPanelEnabled = ref(false);
   const isRefreshedMode = computed(() => backgroundMode.value === "refreshed");
   const isMainPlayerRefreshed = computed(() => mainPlayerTheme.value.mode === "refreshed");
   const imageIsDark = ref(false);
@@ -562,6 +565,12 @@ export const useThemeStore = defineStore("theme", () => {
     await persist();
   }
 
+  async function setPerfPanelEnabled(enabled: boolean) {
+    perfPanelEnabled.value = Boolean(enabled);
+    renderPerfMonitor.setEnabled(perfPanelEnabled.value);
+    await persist();
+  }
+
   async function setBackgroundImage(nextUrl: string) {
     if (!nextUrl) return;
     backgroundImage.value = nextUrl;
@@ -636,6 +645,8 @@ export const useThemeStore = defineStore("theme", () => {
     refreshed.value = migration.refreshed;
     refreshedDefaultMigrationVersion.value = migration.migrationVersion;
     mainPlayerTheme.value = normalizeMainPlayerThemeSetting(theme?.mainPlayerTheme);
+    perfPanelEnabled.value = Boolean(theme?.perfPanelEnabled);
+    renderPerfMonitor.setEnabled(perfPanelEnabled.value);
     backgroundImage.value =
       typeof theme?.backgroundImage === "string" && theme.backgroundImage
         ? theme.backgroundImage
@@ -708,6 +719,7 @@ export const useThemeStore = defineStore("theme", () => {
       refreshed: refreshed.value,
       refreshedDefaultMigrationVersion: refreshedDefaultMigrationVersion.value,
       mainPlayerTheme: mainPlayerTheme.value,
+      perfPanelEnabled: perfPanelEnabled.value,
     }, 1);
   }
 
@@ -797,6 +809,7 @@ export const useThemeStore = defineStore("theme", () => {
     isRefreshedMode,
     mainPlayerTheme,
     isMainPlayerRefreshed,
+    perfPanelEnabled,
     effectiveAccentColor,
     imageIsDark,
     imageAnalysis,
@@ -817,6 +830,7 @@ export const useThemeStore = defineStore("theme", () => {
     applyCustomMainPlayerPreset,
     deleteCustomMainPlayerPreset,
     resetMainPlayerTheme,
+    setPerfPanelEnabled,
     setBackgroundImage,
     setCustomBackgroundImage,
     setBackgroundBlur,

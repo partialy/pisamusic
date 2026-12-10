@@ -126,6 +126,7 @@ import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/play
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
 import { LyricScrollCascade } from "@/lyricStyles/lyricScrollSpring";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const playerStore = useAudioStore();
 const lyricStore = useLyricStore();
@@ -291,12 +292,14 @@ const renderFrame = (now: number) => {
   rafId = null;
   if (document.hidden || reducedMotion.value || disposed) return;
 
-  if (isPlaying.value && frameLimiter.shouldDraw(now)) {
-    currentTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs)*effectivePlaybackRate.value;
-  }
-  if (scrollCascade.isActive) {
-    scrollCascade.step(now - (lastFrameAtMs ?? now));
-  }
+  renderPerfMonitor.measure("mp-lyric", "主播放器歌词时钟与滚动", "lyric", () => {
+    if (isPlaying.value && frameLimiter.shouldDraw(now)) {
+      currentTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs) * effectivePlaybackRate.value;
+    }
+    if (scrollCascade.isActive) {
+      scrollCascade.step(now - (lastFrameAtMs ?? now));
+    }
+  });
   lastFrameAtMs = now;
   scheduleFrame();
 };

@@ -24,6 +24,7 @@ import { useThemeStore } from "@/store";
 import { renderRefreshedBarProgress } from "@/theme/refreshed/barProgressRenderer";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const props = defineProps<{
   currentTime: number;
@@ -120,17 +121,19 @@ onMounted(() => {
     const dur = props.duration > 0 ? props.duration : 1;
     const pct = displayTime.value / dur;
     const cfg = themeStore.refreshed;
-    renderRefreshedBarProgress({
-      ctx,
-      w: cssW,
-      h: cssH,
-      pct,
-      simTime,
-      expanded: hovering.value || dragging.value,
-      progressStyle: cfg.progressStyle,
-      weatherEffect: cfg.weatherEffect,
-      tint: cfg.tint,
-      physics: sharedWeatherPhysics,
+    renderPerfMonitor.measure("bar-progress", "底栏主题进度条", "mini-bar", () => {
+      renderRefreshedBarProgress({
+        ctx: ctx!,
+        w: cssW,
+        h: cssH,
+        pct,
+        simTime,
+        expanded: hovering.value || dragging.value,
+        progressStyle: cfg.progressStyle,
+        weatherEffect: cfg.weatherEffect,
+        tint: cfg.tint,
+        physics: sharedWeatherPhysics,
+      });
     });
   });
 });

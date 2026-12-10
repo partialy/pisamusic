@@ -300,6 +300,21 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "anchor": "low-power"
   },
   {
+    "id": "perf-panel",
+    "group": "appearance",
+    "title": "渲染性能监控面板",
+    "keywords": [
+      "性能",
+      "性能面板",
+      "CPU",
+      "GPU",
+      "FPS",
+      "渲染",
+      "卡顿"
+    ],
+    "anchor": "perf-panel"
+  },
+  {
     "id": "close-action",
     "group": "appearance",
     "title": "退出App时执行操作",

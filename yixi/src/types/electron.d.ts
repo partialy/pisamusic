@@ -1201,6 +1201,22 @@ type ElectronIpcApi = {
 
   getColorFromUrl: (url: string) => Promise<string>;
   isDevelopmentRuntime: () => Promise<boolean>;
+  getProcessMetrics: () => Promise<{
+    sampledAt: number;
+    totalCpuPercent: number;
+    totalMemoryMB: number;
+    rendererCpuPercent: number;
+    gpuCpuPercent: number;
+    browserCpuPercent: number;
+    utilityCpuPercent: number;
+    processes: Array<{
+      pid: number;
+      type: string;
+      name: string;
+      cpuPercent: number;
+      memoryMB: number;
+    }>;
+  }>;
   listNetworkErrors: (payload?: { page?: number; pageSize?: number }) => Promise<NetworkErrorRecordPage>;
   getNetworkErrorDetail: (id: number) => Promise<NetworkErrorRecordDetail | null>;
   exportNetworkErrors: (limit: 10 | 100) => Promise<NetworkErrorExportResult>;

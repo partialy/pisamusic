@@ -12,6 +12,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useThemeStore } from "@/store";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const themeStore = useThemeStore();
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -52,7 +53,9 @@ onMounted(() => {
 
   unsubscribe = refreshedFrameScheduler.subscribe(({ simTime }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
-    sharedWeatherPhysics.renderBarGlassFx(ctx, cssW, cssH, simTime, themeStore.refreshed.tint);
+    renderPerfMonitor.measure("bar-glass", "底栏玻璃窗渗水/结霜", "mini-bar", () => {
+      sharedWeatherPhysics.renderBarGlassFx(ctx!, cssW, cssH, simTime, themeStore.refreshed.tint);
+    });
   });
 });
 

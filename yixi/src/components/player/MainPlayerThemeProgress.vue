@@ -24,6 +24,7 @@ import {
   renderMainPlayerProgress,
   type ScrubSpark,
 } from "@/theme/refreshed/mainPlayerProgressRenderer";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const props = defineProps<{
   currentTime: number;
@@ -127,18 +128,20 @@ onMounted(() => {
     if (!ctx || cssW < 2 || cssH < 2) return;
     const dur = props.duration > 0 ? props.duration : 1;
     const cfg = themeStore.mainPlayerTheme;
-    renderMainPlayerProgress({
-      ctx,
-      w: cssW,
-      h: cssH,
-      pct: displayTime.value / dur,
-      simTime,
-      dt,
-      scrubbing: dragging.value,
-      progressStyle: cfg.progressStyle,
-      planetThumb: cfg.planetThumb,
-      tint: cfg.tint,
-      sparks,
+    renderPerfMonitor.measure("mp-progress", "主播放器主题进度条", "main-player", () => {
+      renderMainPlayerProgress({
+        ctx: ctx!,
+        w: cssW,
+        h: cssH,
+        pct: displayTime.value / dur,
+        simTime,
+        dt,
+        scrubbing: dragging.value,
+        progressStyle: cfg.progressStyle,
+        planetThumb: cfg.planetThumb,
+        tint: cfg.tint,
+        sparks,
+      });
     });
   });
 });

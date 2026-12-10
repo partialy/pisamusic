@@ -11,6 +11,43 @@ export function setupDebugIpc() {
 
   ipcMain.handle("debug:is-development-runtime", () => !app.isPackaged);
 
+  ipcMain.handle("debug:process-metrics", () => {
+    const raw = app.getAppMetrics();
+    const processes = raw.map((item) => ({
+      pid: item.pid,
+      type: item.type,
+      name: item.name || item.serviceName || item.type,
+      cpuPercent: Number((item.cpu?.percentCPUUsage ?? 0).toFixed(1)),
+      memoryMB: Number((((item.memory?.workingSetSize ?? 0) / 1024)).toFixed(1)),
+    }));
+    const totalCpuPercent = Number(
+      processes.reduce((sum, p) => sum + p.cpuPercent, 0).toFixed(1)
+    );
+    const totalMemoryMB = Number(
+      processes.reduce((sum, p) => sum + p.memoryMB, 0).toFixed(1)
+    );
+    const sumByType = (match: (t: string) => boolean) =>
+      Number(
+        processes
+          .filter((p) => match(p.type))
+          .reduce((sum, p) => sum + p.cpuPercent, 0)
+          .toFixed(1)
+      );
+
+    return {
+      sampledAt: Date.now(),
+      totalCpuPercent,
+      totalMemoryMB,
+      rendererCpuPercent: sumByType((t) => t === "Tab" || t === "Renderer"),
+      gpuCpuPercent: sumByType((t) => t === "GPU"),
+      browserCpuPercent: sumByType((t) => t === "Browser"),
+      utilityCpuPercent: sumByType(
+        (t) => t !== "Tab" && t !== "Renderer" && t !== "GPU" && t !== "Browser"
+      ),
+      processes: processes.sort((a, b) => b.cpuPercent - a.cpuPercent),
+    };
+  });
+
   ipcMain.handle(
     "debug:network-errors:list",
     (_event, payload?: { page?: number; pageSize?: number }) => {

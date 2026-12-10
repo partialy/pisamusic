@@ -688,6 +688,7 @@ const listenTogetherIpc = {
 
 const debugIpc = {
   isDevelopmentRuntime: () => ipcRenderer.invoke("debug:is-development-runtime"),
+  getProcessMetrics: () => ipcRenderer.invoke("debug:process-metrics"),
   listNetworkErrors: (payload?: { page?: number; pageSize?: number }) =>
     ipcRenderer.invoke("debug:network-errors:list", cloneIpcPayload(payload)),
   getNetworkErrorDetail: (id: number) => ipcRenderer.invoke("debug:network-errors:detail", id),

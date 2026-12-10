@@ -37,6 +37,7 @@
               <EqualizerModal v-if="equalizerMounted" />
               <ArtistPickerModal />
               <AppDialogHost />
+              <RenderPerfHud v-if="themeStore.perfPanelEnabled" />
             </div>
             <ImportUnassociatedLibrary :logged-in="userStore.isLogin" auto-prompt :show-entry="false" />
             <GuestPlaybackQuotaModal />
@@ -71,6 +72,9 @@ const RefreshedAppBackdrop = defineAsyncComponent(
 );
 const RefreshedUpperWeather = defineAsyncComponent(
   () => import("./components/theme/RefreshedUpperWeather.vue")
+);
+const RenderPerfHud = defineAsyncComponent(
+  () => import("./components/common/RenderPerfHud.vue")
 );
 const MainPlayer = defineAsyncComponent(() => import("./components/player/MainPlayer.vue"));
 const EqualizerModal = defineAsyncComponent(() => import("./components/equalizer/EqualizerModal.vue"));

@@ -12,6 +12,7 @@ import { storeToRefs } from "pinia";
 import { useAudioStore, useThemeStore } from "@/store";
 import { audioAnalyser } from "@/utils/audioAnalyser";
 import { getColorFromUrl } from "@/utils/common";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const props = withDefaults(
   defineProps<{
@@ -109,6 +110,7 @@ const updateCanvasSize = () => {
  * 绘制单帧高密度细条频谱
  */
 const drawFrame = () => {
+  const perfStart = renderPerfMonitor.isEnabled ? performance.now() : 0;
   const canvas = canvasRef.value;
   const container = containerRef.value;
   if (!canvas || !container) return;
@@ -236,6 +238,9 @@ const drawFrame = () => {
   }
 
   // 暂停后所有能量衰减归零，停止 requestAnimationFrame 节省能耗
+  if (perfStart > 0) {
+    renderPerfMonitor.record("mp-spectrum", "主播放器频谱仪(88柱)", "main-player", performance.now() - perfStart);
+  }
   if (!isPlaying.value && !hasMotion) {
     animationFrameId = null;
     return;

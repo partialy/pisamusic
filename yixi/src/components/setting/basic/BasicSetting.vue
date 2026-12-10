@@ -218,6 +218,13 @@
         </div>
         <n-switch :value="lowPowerStore.autoLowPowerOnMinimize" @update:value="handleAutoLowPowerChange" />
       </div>
+      <div class="setting-item">
+        <div class="setting-info">
+          <div data-setting-id="perf-panel" class="setting-title">渲染性能监控面板</div>
+          <div class="setting-desc">在窗口右上角显示实时悬浮面板，查看渲染进程/GPU 进程 CPU 占用与各渲染器毫秒耗时排行。</div>
+        </div>
+        <n-switch :value="themeStore.perfPanelEnabled" @update:value="handlePerfPanelChange" />
+      </div>
     </SettingSection>
 
     <SettingSection v-if="!section || section === 'playback'" title="播放设置" description="管理播放失败后的自动处理。">
@@ -341,6 +348,10 @@ const handleFollowSongAccentChange = (value: boolean) => {
 
 const handleAutoLowPowerChange = (value: boolean) => {
   void lowPowerStore.setAutoLowPower(value);
+};
+
+const handlePerfPanelChange = (value: boolean) => {
+  void themeStore.setPerfPanelEnabled(value);
 };
 
 const colorfulProgressColorItems = computed<ColorGroupItem[]>(() =>

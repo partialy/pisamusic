@@ -12,6 +12,7 @@ import { useAudioStore, useCommonStore, useLowPowerStore, useThemeStore } from "
 import { renderRefreshedAppBackground } from "@/theme/refreshed/appBackgroundRenderer";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
@@ -62,9 +63,13 @@ onMounted(() => {
   // 由底层背景组件统一驱动每帧一次物理步进，前景天气与底栏玻璃窗只做只读绘制
   unsubscribe = refreshedFrameScheduler.subscribe(({ dt, simTime, activeMotion }) => {
     const cfg = themeStore.refreshed;
-    sharedWeatherPhysics.step(dt, simTime, activeMotion, cfg.upperWeatherEnabled);
+    renderPerfMonitor.measure("app-weather-physics", "雨雪物理场步进", "app", () => {
+      sharedWeatherPhysics.step(dt, simTime, activeMotion, cfg.upperWeatherEnabled);
+    });
     if (ctx && cssW > 1 && cssH > 1) {
-      renderRefreshedAppBackground(ctx, cssW, cssH, cfg.backdrop, simTime);
+      renderPerfMonitor.measure("app-backdrop", "全窗动态背景画布", "app", () => {
+        renderRefreshedAppBackground(ctx!, cssW, cssH, cfg.backdrop, simTime);
+      });
     }
   });
 });

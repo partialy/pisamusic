@@ -17,6 +17,7 @@ import {
   renderMainPlayerBackdrop,
 } from "@/theme/refreshed/mainPlayerBackdropRenderer";
 import { MainPlayerParticleEngine } from "@/theme/refreshed/mainPlayerParticleEngine";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
@@ -109,23 +110,27 @@ onMounted(() => {
       simTimeScaled += dt * speedRatio;
     }
 
-    backdropState.step(dt, cfg.backdrop, activeMotion, cssW, cssH);
-    particleEngine.step(dt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
+    renderPerfMonitor.measure("mp-backdrop", "主播放器背景画布", "main-player", () => {
+      backdropState.step(dt, cfg.backdrop, activeMotion, cssW, cssH);
+      if (bgCtx && cssW > 1 && cssH > 1) {
+        renderMainPlayerBackdrop(
+          bgCtx,
+          cssW,
+          cssH,
+          cfg.backdrop,
+          simTimeScaled,
+          cfg.tint,
+          backdropState
+        );
+      }
+    });
 
-    if (bgCtx && cssW > 1 && cssH > 1) {
-      renderMainPlayerBackdrop(
-        bgCtx,
-        cssW,
-        cssH,
-        cfg.backdrop,
-        simTimeScaled,
-        cfg.tint,
-        backdropState
-      );
-    }
-    if (midCtx && fgCtx && cssW > 1 && cssH > 1) {
-      particleEngine.render(midCtx, fgCtx, cssW, cssH, simTimeScaled);
-    }
+    renderPerfMonitor.measure("mp-particles", "主播放器粒子与波纹", "main-player", () => {
+      particleEngine.step(dt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
+      if (midCtx && fgCtx && cssW > 1 && cssH > 1) {
+        particleEngine.render(midCtx, fgCtx, cssW, cssH, simTimeScaled);
+      }
+    });
   });
 });
 
