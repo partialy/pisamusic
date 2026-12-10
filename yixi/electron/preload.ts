@@ -166,12 +166,21 @@ const settingsIpc = {
   deleteSetting: (key: string) => ipcRenderer.invoke("settings:delete", key),
   selectDirectory: (title?: string) => ipcRenderer.invoke("dialog:select-directory", title),
   selectPlaylistCover: () => ipcRenderer.invoke("dialog:select-playlist-cover"),
+  compressCoverImage: (data: ArrayBuffer): Promise<ArrayBuffer> => ipcRenderer.invoke("image:compress-cover", data),
+  importBackgroundImage: (data: ArrayBuffer): Promise<string> => ipcRenderer.invoke("image:import-background", data),
   selectBackgroundImage: () => ipcRenderer.invoke("dialog:select-background-image"),
   selectBackgroundImages: () => ipcRenderer.invoke("dialog:select-background-images"),
   deleteBackgroundImage: (fileUrl: string) => ipcRenderer.invoke("dialog:delete-background-image", fileUrl),
 };
 
 const mediaCacheIpc = {
+  getLibraryBackupCounts: () => ipcRenderer.invoke("library-backup:counts"),
+  exportLibraryBackup: () => ipcRenderer.invoke("library-backup:export"),
+  previewLibraryBackup: () => ipcRenderer.invoke("library-backup:preview"),
+  restoreLibraryBackup: (confirmationId: string) => ipcRenderer.invoke("library-backup:restore", confirmationId),
+  clearLocalBackupLibrary: (revision: number) => ipcRenderer.invoke("library-backup:clear", revision),
+  getStorageBreakdown: () => ipcRenderer.invoke("settings-storage:stats"),
+  clearStorageCategory: (category: string, revision: number) => ipcRenderer.invoke("settings-storage:clear", category, revision),
   onRequestCacheStale: (callback: () => void) => on("request-cache:stale", callback),
   getRequestCacheStatus: () => ipcRenderer.invoke("request-cache:status"),
   clearRequestCache: (operation?: string) => ipcRenderer.invoke("request-cache:clear", operation),
@@ -216,9 +225,21 @@ const libraryIpc = {
     ipcRenderer.invoke("library:play-history:add", cloneIpcPayload(track)),
   listPlayHistory: (limit?: number) =>
     ipcRenderer.invoke("library:play-history:list", limit),
+  listPersonalCloud:(source:"kg"|"wy",page:number)=>ipcRenderer.invoke("personal-cloud:list",source,page),
+  downloadPersonalCloud:(source:"kg"|"wy",id:string)=>ipcRenderer.invoke("personal-cloud:download",source,id),
+  deletePersonalCloud:(source:"kg"|"wy",id:string)=>ipcRenderer.invoke("personal-cloud:delete",source,id),
+  deletePersonalCloudMany:(source:"kg"|"wy",ids:string[])=>ipcRenderer.invoke("personal-cloud:delete-many",source,cloneIpcPayload(ids)),
+  getPersonalCloudUploadQueue:(source:"kg"|"wy")=>ipcRenderer.invoke("personal-cloud:upload-queue",source),
+  controlPersonalCloudUpload:(source:"kg"|"wy",id:string,action:import("../src/types/personalCloud").PersonalCloudUploadAction)=>ipcRenderer.invoke("personal-cloud:upload-control",source,id,action),
+  personalCloudUploadEnabled:()=>ipcRenderer.invoke("personal-cloud:upload-enabled"),
+  uploadPersonalCloud:(source:"kg"|"wy")=>ipcRenderer.invoke("personal-cloud:upload",source),
+  listQueueHistory:(revision:number)=>ipcRenderer.invoke("library:queue-history:list",revision),
+  clearQueueHistory:(revision:number)=>ipcRenderer.invoke("library:queue-history:clear",revision),
+  deleteQueueHistory:(id:string,revision:number)=>ipcRenderer.invoke("library:queue-history:delete",id,revision),
+  updateQueueHistoryPosition:(song:{source:string;id:string},position:number,revision:number)=>ipcRenderer.invoke("library:queue-history:position",cloneIpcPayload(song),position,revision),
   getQueueSnapshot: () => ipcRenderer.invoke("library:queue-snapshot:get"),
-  saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) =>
-    ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot)),
+  saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[]; currentSong?:{source:string;id:string};positionSeconds?:number;playNextQueue?:any[] },revision?:number) =>
+    ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot),revision),
   listFavoriteSongs: () => invokeLibrary("library:favorites:songs:list"),
   addFavoriteSong: (track: any) =>
     invokeLibrary("library:favorites:songs:add", cloneIpcPayload(track)),
@@ -258,6 +279,18 @@ const libraryIpc = {
     ipcRenderer.invoke("library:cloud:songs:list", cloneIpcPayload(payload ?? {})),
   replaceUserCloudSongs: (payload: { cloudSource: string; songs: any[] }) =>
     ipcRenderer.invoke("library:cloud:songs:replace", cloneIpcPayload(payload)),
+  localMediaMatchEnabled:()=>ipcRenderer.invoke("library:local:match-enabled"),
+  getMediaMatchTask:()=>ipcRenderer.invoke("library:local:media-task:get"),
+  startMediaMatchTask:(input:import("../src/types/localMediaMatch").StartMediaMatchInput)=>ipcRenderer.invoke("library:local:media-task:start",cloneIpcPayload(input)),
+  controlMediaMatchTask:(id:string,action:import("../src/types/localMediaMatch").MediaMatchAction)=>ipcRenderer.invoke("library:local:media-task:control",id,action),
+  getMediaMatchStorage:()=>ipcRenderer.invoke("library:local:media-task:storage"),
+  clearMediaMatchStorage:()=>ipcRenderer.invoke("library:local:media-task:clear-auto"),
+  searchMediaMatchReview:(taskId:string,itemId:string,keyword:string)=>ipcRenderer.invoke("library:local:media-task:search",taskId,itemId,keyword),
+  previewMediaMatchCandidate:(input:import("../src/types/localMediaMatch").MediaMatchCandidateRequest)=>ipcRenderer.invoke("library:local:media-task:preview",cloneIpcPayload(input)),
+  confirmMediaMatchCandidate:(input:import("../src/types/localMediaMatch").MediaMatchCandidateRequest&{lyrics:boolean;cover:boolean})=>ipcRenderer.invoke("library:local:media-task:confirm",cloneIpcPayload(input)),
+  listLocalLyricMatchKeys: () => ipcRenderer.invoke("library:local:lyric-match:list-keys"),
+  saveLocalLyricMatch: (input: import("../src/types/localLyricMatch").SaveLocalLyricMatchPayload) => ipcRenderer.invoke("library:local:lyric-match:save", cloneIpcPayload(input)),
+  removeLocalLyricMatch: (input: import("../src/types/localLyricMatch").LocalLyricTarget) => ipcRenderer.invoke("library:local:lyric-match:remove", cloneIpcPayload(input)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),
@@ -277,7 +310,7 @@ const systemIpc = {
   getBootstrapConfig: () => ipcRenderer.invoke("system:get-bootstrap"),
   getLoginPageNotice: () => ipcRenderer.invoke("system:get-login-page-notice"),
   getStartupServiceState: () => ipcRenderer.invoke("system:get-startup-service-state"),
-  refreshDesktopStartup: () => ipcRenderer.invoke("system:refresh-desktop-startup"),
+  refreshDesktopStartup: (reconnect?: boolean) => ipcRenderer.invoke("system:refresh-desktop-startup", reconnect),
   refreshUserPermissions: () => ipcRenderer.invoke("system:refresh-user-permissions"),
   onRuntimeConfigChanged: (callback: () => void) => on("system:runtime-config-changed", callback),
   getRuntimeEndpoints: (fresh?: boolean) =>
@@ -306,10 +339,14 @@ const systemIpc = {
   getFeedbackDetail: (id: string) =>
     ipcRenderer.invoke("system:get-feedback-detail", id),
   getFeedbackFormConfig: () => ipcRenderer.invoke("system:get-feedback-form"),
-  markFeedbackRepliesRead: (payload?: { all?: boolean; ids?: string[] }) =>
+  markFeedbackRepliesRead: (payload: { ids: string[] }) =>
     ipcRenderer.invoke("system:mark-feedback-replies-read", cloneIpcPayload(payload ?? { all: true })),
-  takeUnreadFeedbackReplies: (consume = false) =>
-    ipcRenderer.invoke("system:take-unread-feedback-replies", consume),
+  takeUnreadFeedbackReplies: (consume = false, fresh = false) =>
+    ipcRenderer.invoke("system:take-unread-feedback-replies", consume, fresh),
+  redeemCode: (code: string) => ipcRenderer.invoke("redemption:redeem", code),
+  getRedeemRule: () => ipcRenderer.invoke("redemption:rule"),
+  getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("redemption:history", payload),
+  getExtraQuotaHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("checkin:extra-logs", cloneIpcPayload(payload ?? {})),
   getCheckinStatus: () => ipcRenderer.invoke("checkin:get-status"),
   submitCheckin: () => ipcRenderer.invoke("checkin:submit"),
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) =>
@@ -436,11 +473,101 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:fetch-lyrics", cloneIpcPayload(payload)),
 };
 
+const artistApiIpc = {
+  searchArtists: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    keyword: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:search", cloneIpcPayload(payload)),
+  getArtistDetail: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:detail", cloneIpcPayload(payload)),
+  getArtistSongs: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    role?: import("../src/types/artist").ArtistRole;
+    sort?: import("../src/types/artist").ArtistSongSort;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:songs", cloneIpcPayload(payload)),
+  getArtistAvailableRoles: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+  }) => ipcRenderer.invoke("artist:roles", cloneIpcPayload(payload)),
+  getArtistAlbums: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:albums", cloneIpcPayload(payload)),
+  getArtistBiography: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:biography", cloneIpcPayload(payload)),
+  getAlbumDetail: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    albumId: string;
+    fallback?: import("../src/types/artist").ArtistAlbum | null;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:album-detail", cloneIpcPayload(payload)),
+  getAlbumTracks: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    albumId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => ipcRenderer.invoke("artist:album-tracks", cloneIpcPayload(payload)),
+  resolveSongArtists: (song: {
+    source: string;
+    id: string;
+    singer: string;
+    kgMixSongId?: string;
+    artists?: import("../src/types/artist").ArtistRef[];
+  }) => ipcRenderer.invoke("artist:resolve-song", cloneIpcPayload(song)),
+  switchArtistSource: (payload: {
+    targetSource: import("../src/types/artist").ArtistSource;
+    artistName: string;
+  }) => ipcRenderer.invoke("artist:switch-source", cloneIpcPayload(payload)),
+  listFavoriteArtists: () => invokeLibrary("artist:favorites:list"),
+  containsFavoriteArtist: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+  }) => invokeLibrary("artist:favorites:contains", payload),
+  addFavoriteArtist: (payload: import("../src/types/artist").ArtistRef) =>
+    invokeLibrary("artist:favorites:add", payload),
+  removeFavoriteArtist: (payload: {
+    source: import("../src/types/artist").ArtistSource;
+    artistId: string;
+  }) => invokeLibrary("artist:favorites:remove", payload),
+  toggleFavoriteArtist: (payload: import("../src/types/artist").ArtistRef) =>
+    invokeLibrary("artist:favorites:toggle", payload),
+  onFavoriteArtistsChanged: (callback: () => void) => on("artist:favorites-changed", callback),
+};
+
 const cookieApiIpc = {
+  extraOpenWebLogin: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-login",source),
+  extraWebLoginStatus: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-status",source),
+  extraClearWebLogin: (source: import("../src/types/webMusicAccount").ExtraWebMusicSource) => ipcRenderer.invoke("cookie:extra-web-clear",source),
   qqOpenWebLogin: () => ipcRenderer.invoke("cookie:qq-web-login"),
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
+  qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
-  contributeCookieAccount: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:contribute", source),
+  contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
+  discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
+  contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
+  contributionStart: (input: import("../src/types/credentialContribution").ContributionStart) => ipcRenderer.invoke("contribution:start", cloneIpcPayload(input)),
+  contributionStatus: (id: string) => ipcRenderer.invoke("contribution:status", id),
+  contributionSendSms: (id: string, phone: string) => ipcRenderer.invoke("contribution:sms-send", id, phone),
+  contributionVerifySms: (id: string, code: string) => ipcRenderer.invoke("contribution:sms-verify", id, code),
+  contributionCancel: (id: string) => ipcRenderer.invoke("contribution:cancel", id),
+  contributionRewards: (offset: number, source?: string) => ipcRenderer.invoke("contribution:rewards", offset, source),
   listMyCookieContributions: (offset:number) => ipcRenderer.invoke("cookie:contributions", offset),
   withdrawCookieContribution: (id:string,userId:string) => ipcRenderer.invoke("cookie:withdraw-contribution", id,userId),
   getUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:get-cookie", source),
@@ -564,6 +691,7 @@ const listenTogetherIpc = {
 
 const debugIpc = {
   isDevelopmentRuntime: () => ipcRenderer.invoke("debug:is-development-runtime"),
+  getProcessMetrics: () => ipcRenderer.invoke("debug:process-metrics"),
   listNetworkErrors: (payload?: { page?: number; pageSize?: number }) =>
     ipcRenderer.invoke("debug:network-errors:list", cloneIpcPayload(payload)),
   getNetworkErrorDetail: (id: number) => ipcRenderer.invoke("debug:network-errors:detail", id),
@@ -573,6 +701,14 @@ const debugIpc = {
 
 const faultReportIpc = {
   getFaultReportStats: () => ipcRenderer.invoke("fault-report:stats"),
+  getClientLogStats: (legacy?:boolean) => ipcRenderer.invoke("client-logs:stats",legacy),
+  listClientLogs: (query?: import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:list",cloneIpcPayload(query??{})),
+  uploadClientLogs: () => ipcRenderer.invoke("client-logs:upload"),
+  clearClientLogs: (category?:import("../src/types/clientLogs").ClientLogCategory,legacy?:boolean) => ipcRenderer.invoke("client-logs:clear",category,legacy),
+  getClientLogDetail:(id:string,legacy?:boolean)=>ipcRenderer.invoke("client-logs:detail",id,legacy),
+  getClientLogTrace:(id:string,legacy?:boolean)=>ipcRenderer.invoke("client-logs:trace",id,legacy),
+  uploadClientLogTrace:(id:string)=>ipcRenderer.invoke("client-logs:upload-trace",id),
+  exportClientLogs: (format?:"json"|"zip",query?:import("../src/types/clientLogs").ClientLogQuery) => ipcRenderer.invoke("client-logs:export",format,cloneIpcPayload(query??{})),
   submitPendingFaultReport: () => ipcRenderer.invoke("fault-report:submit-pending"),
 };
 
@@ -605,7 +741,8 @@ const listeningIpc = {
     ipcRenderer.send("listening:observe", cloneIpcPayload(observation)),
   getListeningSummary: (options?: { forceRefresh?: boolean }) =>
     ipcRenderer.invoke("listening:summary", cloneIpcPayload(options)),
-  getListeningTracks: (payload?: { offset?: number; limit?: number }) =>
+  getListeningInsights: (days?: 7 | 30) => ipcRenderer.invoke("listening:insights", days),
+  getListeningTracks: (payload?: import("../src/types/listening").ListeningTrackQuery) =>
     ipcRenderer.invoke("listening:tracks", cloneIpcPayload(payload ?? {})),
   onListeningSummaryUpdated: (
     callback: (payload: { accountId: string; summary: import("../src/types/listening").ListeningSummary }) => void,
@@ -633,6 +770,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...syncIpc,
   ...shareIpc,
   ...musicApiIpc,
+  ...artistApiIpc,
   ...cookieApiIpc,
   ...downloadApiIpc,
   ...mediaCacheIpc,

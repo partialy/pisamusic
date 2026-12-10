@@ -1,4 +1,4 @@
-import { DatabaseError, type DbClient } from "../core/types";
+import { DatabaseError, type DbClient, type DbTransaction } from "../core/types";
 import { discoverNativeTables } from "./mysql/discoverNative";
 import type { SchemaTable } from "./types";
 
@@ -21,6 +21,7 @@ export async function upgradeMysqlTables(
   version: number,
   taskId: string,
   tables: readonly SchemaTable[],
+  migrate?: (tx: DbTransaction) => Promise<void>,
 ): Promise<void> {
   const previous = await client.queryOne<{ status: string }>(
     "SELECT status FROM schema_migrations WHERE version=?", [version - 1],
@@ -83,10 +84,11 @@ export async function upgradeMysqlTables(
       if (!exists) await client.execute(table.createSql);
       await validate(client, table.name, table.createSql);
     }
-    await client.execute(
-      "UPDATE schema_migrations SET status='applied',completed_at=?,error_code=NULL WHERE version=?",
-      [Date.now(), version],
-    );
+    const apply = async (tx: DbTransaction) => {
+      if (migrate) await migrate(tx);
+      await tx.execute("UPDATE schema_migrations SET status='applied',completed_at=?,error_code=NULL WHERE version=?", [Date.now(),version]);
+    };
+    if (migrate) await client.transaction(apply); else await apply(client);
   } catch (error) {
     await client
       .execute("UPDATE schema_migrations SET status='failed',error_code='DDL_FAILED' WHERE version=?", [

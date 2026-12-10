@@ -1,6 +1,7 @@
 import { publicAccountSession } from "../account/accountLibraryContext";
 import { getAppShare } from "../system/appShareService";
-import { getCheckinHistory, getCheckinStatus, submitCheckin } from "../system/checkinClient";
+import { getExtraQuotaHistory, getCheckinHistory, getCheckinStatus, submitCheckin } from "../system/checkinClient";
+import { redeemCode, getRedeemRule, getRedemptionHistory } from "../system/redemptionClient";
 import { getLoginPageNotice } from "../system/loginNoticeService";
 import { ipcMain } from "electron";
 import {
@@ -38,10 +39,12 @@ import { onAccountLogout } from "../sync/syncService";
 import { getListeningManager } from "../listening";
 import { getDirectMessageManager } from "../directMessage/directMessageService";
 import type { FeedbackPayload, FeedbackRepliesMarkReadPayload } from "../system/types";
+import { uploadClientLogs } from "../clientLogs/service";
+import { currentAuthAttempt } from "../account/accountIdentity";
 
 let registered = false;
 
-export function setupSystemIpc() {
+export function setupSystemIpc(onReconnected: () => void = () => {}) {
   if (registered) return;
   registered = true;
 
@@ -63,13 +66,14 @@ export function setupSystemIpc() {
     return refreshUserPermissions();
   });
 
-  ipcMain.handle("system:refresh-desktop-startup", async () => {
-    const res = await refreshDesktopStartupFromUi();
+  ipcMain.handle("system:refresh-desktop-startup", async (_event, reconnect?: boolean) => {
+    const res = await refreshDesktopStartupFromUi(reconnect === true);
     if (res.refreshed) {
       const current = publicAccountSession();
       if (current.loggedIn) void getListeningManager().onAccountSessionReady(current.user.id);
       else getListeningManager().onAccountLogout();
       getDirectMessageManager().onAccountSessionChanged();
+      if (reconnect === true) onReconnected();
     }
     return res;
   });
@@ -102,8 +106,17 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:get-app-share", () => getAppShare());
 
-  ipcMain.handle("system:submit-feedback", (_event, payload: FeedbackPayload) => {
-    return submitFeedback(payload);
+  ipcMain.handle("system:submit-feedback", async (_event, payload: FeedbackPayload) => {
+    const attempt=currentAuthAttempt();
+    let diagnosticStatus:"not_requested"|"uploaded"|"empty"|"failed"="not_requested";
+    let diagnosticBatchId:string|undefined;
+    if(payload.includeDiagnosticLogs===true){
+      try{const result=await uploadClientLogs("manual",true);diagnosticStatus=result.acceptedCount+result.duplicateCount>0?"uploaded":result.rejectedCount>0?"failed":"empty";if(diagnosticStatus==="uploaded")diagnosticBatchId=result.batchId??undefined;}
+      catch{diagnosticStatus="failed";}
+    }
+    if(attempt!==currentAuthAttempt())throw new Error("账号状态已变化，请重新提交反馈");
+    const result=await submitFeedback({...payload,device:{...payload.device,diagnosticBatchId,diagnosticStatus}});
+    return {...result,diagnosticStatus};
   });
 
   ipcMain.handle(
@@ -119,13 +132,14 @@ export function setupSystemIpc() {
 
   ipcMain.handle("system:get-feedback-form", () => getFeedbackFormConfig());
 
-  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload?: FeedbackRepliesMarkReadPayload) => {
+  ipcMain.handle("system:mark-feedback-replies-read", (_event, payload: FeedbackRepliesMarkReadPayload) => {
+    if (!payload?.ids?.length || payload.all) throw new Error("请选择要标记已读的反馈");
     return markFeedbackRepliesRead(payload);
   });
 
   ipcMain.handle(
     "system:take-unread-feedback-replies",
-    (_event, consume?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume)),
+    (_event, consume?: boolean, fresh?: boolean) => takeStartupUnreadFeedbackReplies(Boolean(consume), Boolean(fresh)),
   );
 
   ipcMain.handle("account:session", () => publicAccountSession());
@@ -202,6 +216,11 @@ export function setupSystemIpc() {
     resetAccountPassword(payload)
   );
 
+  ipcMain.handle("redemption:redeem", (_event, code: unknown) => redeemCode(code));
+  ipcMain.handle("redemption:rule", () => getRedeemRule());
+  ipcMain.handle("redemption:history", (_event, payload?: { offset?: unknown; limit?: unknown }) =>
+    getRedemptionHistory(payload?.offset, payload?.limit));
+  ipcMain.handle("checkin:extra-logs", (_event, payload?: { offset?: number; limit?: number }) => getExtraQuotaHistory(payload?.offset, payload?.limit));
   ipcMain.handle("checkin:get-status", () => getCheckinStatus());
   ipcMain.handle("checkin:submit", () => submitCheckin());
   ipcMain.handle("checkin:get-history", (_event, payload?: { offset?: number; limit?: number }) =>

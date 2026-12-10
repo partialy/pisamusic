@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.message.PmMessage
 
 import android.content.Context
@@ -7,7 +9,6 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.BitmapFactory
-import android.graphics.Typeface
 import android.os.Bundle
 import android.util.Base64
 import android.view.View
@@ -27,7 +28,6 @@ import cn.partialy.pm.network.cookie.WyQrKeyEnvelope
 import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
-import com.google.android.material.color.MaterialColors
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -127,22 +127,27 @@ class WyPlaylistLoginActivity : BaseActivity() {
 
     private fun bindWyLoginPanel() {
         val b = binding.wyLogin
+        b.kgMethodSegments.setStyle(PmSegmentStyle.Large)
+        b.kgMethodSegments.submitItems(listOf(
+            PmSegmentItem("phone", getString(R.string.playlist_import_kg_tab_phone)),
+            PmSegmentItem("qr", getString(R.string.playlist_import_kg_tab_qr)),
+        ), "phone", animate = false)
         applyWyMethodTabStyle(phoneSelected = true)
         b.kgPhonePanel.visibility = View.VISIBLE
         b.kgQrPanel.visibility = View.GONE
 
-        b.kgTabPhone.setOnClickListener {
-            wyQrPollJob?.cancel()
-            applyWyMethodTabStyle(phoneSelected = true)
-            b.kgPhonePanel.visibility = View.VISIBLE
-            b.kgQrPanel.visibility = View.GONE
-        }
-
-        b.kgTabQr.setOnClickListener {
-            applyWyMethodTabStyle(phoneSelected = false)
-            b.kgPhonePanel.visibility = View.GONE
-            b.kgQrPanel.visibility = View.VISIBLE
-            startWyQrLoginFlow()
+        b.kgMethodSegments.onItemSelected = { item ->
+            if (item.id == "phone") {
+                wyQrPollJob?.cancel()
+                applyWyMethodTabStyle(phoneSelected = true)
+                b.kgPhonePanel.visibility = View.VISIBLE
+                b.kgQrPanel.visibility = View.GONE
+            } else {
+                applyWyMethodTabStyle(phoneSelected = false)
+                b.kgPhonePanel.visibility = View.GONE
+                b.kgQrPanel.visibility = View.VISIBLE
+                startWyQrLoginFlow()
+            }
         }
 
         b.kgSendCodeBtn.setOnClickListener { requestWyCaptcha() }
@@ -428,26 +433,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
     }
 
     private fun applyWyMethodTabStyle(phoneSelected: Boolean) {
-        val ctx = this
-        val onSurface = MaterialColors.getColor(
-            ctx,
-            com.google.android.material.R.attr.colorOnSurface,
-            android.graphics.Color.BLACK,
-        )
-        val onSurfaceVariant = MaterialColors.getColor(
-            ctx,
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            ContextCompat.getColor(ctx, R.color.text_secondary),
-        )
-        fun styleTab(tv: android.widget.TextView, selected: Boolean) {
-            tv.setBackgroundResource(
-                if (selected) R.drawable.kg_login_tab_selected_bg else android.R.color.transparent,
-            )
-            tv.setTextColor(if (selected) onSurface else onSurfaceVariant)
-            tv.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
-        }
-        styleTab(binding.wyLogin.kgTabPhone, phoneSelected)
-        styleTab(binding.wyLogin.kgTabQr, !phoneSelected)
+        binding.wyLogin.kgMethodSegments.setSelectedId(if (phoneSelected) "phone" else "qr")
     }
 
     private fun mergeWyCookieChain(headerMerged: String, bodyCookie: String?): String {

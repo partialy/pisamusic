@@ -75,15 +75,23 @@
 
 ## 故障上报与听歌统计
 
+- 听歌足迹元数据 V2：V1 协议增加可选 coverUrl，Server Schema v40（片段和曲目封面及快照时间）；缺失/非法封面不影响统计，旧事件重试不得重复累计，非空有效新封面按片段结束时间更新。仅允许已知 KG/WY/KW 公开图片 CDN，不上传本地/私有资源或签名地址；/tracks 与 /insights.topTrack 同步返回，客户端旧数据或加载失败显示占位。
+
 - 故障上报统一使用加密 `POST /api/fault-reports`：Android `playback_fault_logs` 以 `scene=play_url` 上报 KG / WY / KW 取链和播放器失败；PC `network_error_records` 以 `scene=desktop_network` 上报经过脱敏的主进程网络错误。两端均允许匿名提交，有效账号 token 只绑定用户 ID，成功后只按本批日志 UUID 精确标记；服务端 `fault_reports` / `fault_report_logs` 按客户端日志 UUID 去重，并通过 `platform/arch` 区分 Android 与 PC。后台 `/api/admin/fault-reports` 支持两种场景筛选、详情、`pending` / `processed` 状态流转、单条 JSON、批次 ZIP 和级联删除。
 - 听歌时长与等级模块：服务端 `server/src/routes/listening.ts -> services/listeningService.ts -> db/listeningStore.ts` 保存不可变播放片段，并通过 `/api/listening/fragments/batch`、`/summary`、`/tracks` 提供账号级上报与查询；用户 ID 只取 User JWT，批量上报的设备 ID 只取必填 `x-pm-device-id`，V1 请求固定 `schemaVersion=1`、`platform=android|desktop`，不得携带播放器框架或本地路径等平台实现字段。时间统一为毫秒半开区间 `[startedAtMs, endedAtMs)`；权威总时长是同一用户所有设备、所有歌曲区间的并集，单曲统计是同一 `source + songId` 跨设备区间的并集，故单曲时长之和可以大于总时长。等级不写入用户表，后台 `/api/admin/listening/levels` 以 `expectedVersion` 乐观并发整组维护整数分钟闭区间：第一档从 0 开始、相邻档 `next.minMinutes=previous.maxMinutes+1`、只有最后一档为 `maxMinutes=null`，默认仅 Lv 1（0 分钟至无上限）；用户等级按 `floor(totalMs / 60000)` 动态推导。Android 与 PC 已接入同一 V1 契约，采集、补传与展示细节分别见 `pm/AGENTS.md` 和 `yixi/AGENTS.md`；不得再将其描述为尚未接入。
 
 ## 歌曲下载统计与配额
 
+- 下载 V3：启动配置 `downloadProtocolVersion: 3` 协商 `/api/song-downloads/v3/prepare` 和 `/api/song-downloads/v3/link`，已预检任务保持原协议。Server 独立决策换源，返回实际资源身份与原曲身份；客户端仅实际媒体传输使用目标源，不替换原曲歌词/封面/歌曲身份。完整约束见 [下载 V3 契约](../server/apidoc/songDownloads/overview.md)。
+
+- 登录账号和设备分别执行单日硬上限，由 Admin `dailyHardLimit` 配置（默认 100），按北京时间成功下载取链流水累计，包含常规与永久次数。预检拒绝返回 `reason=DAILY_DOWNLOAD_LIMIT_EXCEEDED`，实际取链超限 HTTP 409 且 `data.reason` 同值；配额快照新增可选 `dailyHardLimit` 与 `deviceQuota.dailyHardLimit` 维度。PM/Yixi 复用原配额弹窗并暂停尚未取链任务，不中断已有传输；旧客户端仍受 Server 强制限制。详见[配额契约](../server/apidoc/songDownloads/overview.md)。
+
 - 服务端 `POST /api/song-downloads/v2/prepare` 与 `GET /api/song-downloads/quota` 均要求有效 `x-pm-device-token`（`401` 不降级）；已登录账号（`Authorization`）以 `user` 为主体跨端共享配额，未登录游客以 `device`（`<kind>:<deviceId>`）为主体独立配额。
 - 配额按北京时间（`Asia/Shanghai` UTC+8）计算：每日 00:00、每周一 00:00、每月 1 日 00:00 刷新周期计数，总次数不重置；四档优先级为 `账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`，并支持注册赠送及兑换码获得的永久额外次数 `extraRemaining`（常规不足时自动拼额度抵扣，且不计入日/周/月/总已用）。`PublicUser.vipLevel` 仅用于客户端内部本地权益校验（如单次批量下载上限），客户端 UI 仍禁止展示 VIP 等级名称或推销标识。
+- 设备实例 V2：PM Keystore / Yixi OS 加密软件密钥执行 P-256 一次性挑战。旧设备 ID 兼容；下载按设备类型、指纹及 Server 归属组核算。新实例默认原共享组，拆分后未核实实例不发链；拆分、合并和历史批次归属保留审计，实例凭证版本变化触发 401 自动重领。[协议](../server/apidoc/device/deviceInstanceV2.md)。
+- 设备常规周期配额默认跟随当前认证主体生效档位（包括 VIP 升降级、账号独立覆盖、游客），后台可配置固定设备上限。设备用量按类型与指纹聚合全部账号/游客的常规扣次，切换身份不重置。实际常规余量取主体及设备日周月总有限余量最小值，永久次数仅从主体余额扣减且不占常规周期，仍受双主体单日硬上限。预检、查询、最终取链共用同一规则；取链事务按设备锁→账号锁顺序复核。
 - 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端预检同步校验批量上限。
-- 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。用户端兑换入口 `POST /api/redemption-codes/redeem` 已在服务端就绪，客户端 UI 入口预留后续通过 `/h5/#/redeem` 接入。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
+- 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。双端原生兑换码中心使用 `POST /api/redemption-codes/redeem` 和 `GET /api/config/get?id=redeem_rule`，统一 Action 为 `open_page?page=redemption`，H5 `/h5/#/redeem` 保留。兑换后刷新账号权益，配额由业务按需查询；额外次数仍受单日硬上限限制。三端个人记录统一使用 `GET /api/redemption-codes/history`，只返回当前账号成功核销的脱敏快照，标准 offset/limit 分页，奖励与北京时间右对齐。规则仅渲染安全文本。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
 
 ## 评论富媒体契约（2026-11-30）
 
@@ -102,3 +110,9 @@
 
 - 已实现在线播放的 13 个音源（kg/wy/kw/cloud/qq/soda/migu/qianqian/fivesing/bilibili/apple/jamendo/joox）支持单曲分享及一起听，试运行不构成禁止理由。Spotify 暂无实际取链实现，LOCAL 继续排除；单曲分享不依赖 SHARE 配置，旧歌单分享逻辑保留。Admin 接入状态仅展示，不增加一起听开关。
 - 一起听 `ListenTogetherSong.musicServiceExtra` 为可选字段，仅咪咕保留 `content_id/resource_type/format_type/copyright_id/song_id/album_id`，合法值为 1~191 个字母数字下划线或连字符；各设备独立获取 URL，room/queue 不携带真实播放 URL、本地路径及账号凭据。原 source:id 身份、transitionId、队列代次和权限规则不变。需要 Server 与双端共同升级，旧客户端不保证识别新增来源。
+
+## 萤火成长值 V37
+
+成长值与下载奖励是独立账本，共用有效回源事件去重。API 成长值以数字表示，数据库以万分之一整数存储；客户端必须以 Server 等级/进度为准，并以 isContributor 控制等级标签。本人账户 contributorGrowth 可空，贡献榜昵称脱敏，允许展示账号公开头像 URL，不返回独立用户 ID、联系方式、凭据等账号私有字段。配置比例次日生效；历史比例保持不变。新客户端须兼容旧 Server 字段缺失；投稿、奖励请求绑定当前登录身份。契约见 server/apidoc/musicCredentials/contribute.md、server/apidoc/admin/musicCredentials.md。
+
+- 萤火活动配置 V2（2026-12-09）：Server 权威展示配置、榜单脱敏和授权版本；PM 动态榜单，Yixi/PM 规则与授权正文分别渲染。公开榜单脱敏不影响私有奖励；旧版榜单在次数脱敏时返回空列表。详见 `server/apidoc/musicCredentials/fireflyActivity.md`。

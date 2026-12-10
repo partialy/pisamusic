@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
+import { pauseBoundRefreshTask, refreshAccountExpression, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
@@ -16,8 +17,9 @@ interface CredentialRow {
   submitted_by_user_id: string | null; account_fingerprint: string | null;
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
-const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
-import { credentialCipherContext as context, readContribution, withdrawContribution } from "./musicContributionStore";
+// 旧版本 request_count 含失败；读取以已持久化的成功次数为准，下一次回源自动校正旧列。
+const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,success_count AS request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
+import { credentialCipherContext as context, readContribution, forUpdate } from "./musicContributionStore";
 import { lockContributionUser, syncContributorCounts } from "./musicContributorStore";
 const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
 const diagnosticContext = (id: string, revision: number, checkedAt: number) => `music-diagnostic:${id}:${revision}:${checkedAt}`;
@@ -57,7 +59,7 @@ export class MusicCredentialStore {
     if (!found) return null;
     const { cookie_encrypted, ...row } = found;
     if (!cookie_encrypted) return null;
-    return { row, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
+    return { row: { ...row, request_count: row.success_count }, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
   }
 
   private async readDiagnosticRecord(id: string): Promise<{ source: CredentialSource; current: StoredDiagnostic | null } | null> {
@@ -161,23 +163,32 @@ export class MusicCredentialStore {
 
   /** 删除账号及关联日志和定时刷新任务。 */
   async deleteAccount(id: string): Promise<boolean> {
+    const existing = await this.read(id);
+    if (!existing) return false;
     return this.db.transaction(async tx => {
-      const existing = await tx.queryOne<{ id: string; submitted_by_user_id: string | null }>("SELECT id,submitted_by_user_id FROM music_source_credentials WHERE id=?", [id]);
-      if (!existing) return false;
-      if (existing.submitted_by_user_id) {
-        if (!await withdrawContribution(tx, existing.submitted_by_user_id, id, Date.now())) return false;
-        await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
-        await tx.execute("UPDATE scheduled_tasks SET enabled=0,revision=revision+1 WHERE resource_key=?", ["credential:" + id]);
-        return true;
+      const userId = existing.submitted_by_user_id;
+      if (userId) await lockContributionUser(tx, userId);
+      const current = await tx.queryOne<{ id: string }>("SELECT id FROM music_source_credentials WHERE id=?" + forUpdate(tx), [id]);
+      if (!current) return false;
+      const now = Date.now();
+      if (userId) {
+        // Admin deletion releases the identity; user withdrawal keeps it reserved.
+        await tx.execute("UPDATE music_credential_submissions SET decision='withdrawn',candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", [now, id]);
+        await tx.execute("DELETE FROM music_credential_identities WHERE credential_id=?", [id]);
+        await tx.execute("DELETE FROM music_credential_contributions WHERE credential_id=?", [id]);
       }
-      const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE resource_key=?", ["credential:" + id]);
+      const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE type='COOKIE_REFRESH' AND (resource_key=? OR "
+        + refreshAccountExpression(tx.dialect, "config_json") + "=?)", ["credential:" + id, id]);
       for (const task of tasks) {
         await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [task.id]);
         await tx.execute("DELETE FROM scheduled_tasks WHERE id=?", [task.id]);
       }
       await tx.execute("DELETE FROM music_source_credential_logs WHERE credential_id=?", [id]);
       const result = await tx.execute("DELETE FROM music_source_credentials WHERE id=?", [id]);
-      if (result.affectedRows === 1) await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
+      if (result.affectedRows === 1) {
+        await tx.execute("DELETE FROM runtime_configs WHERE `key`=?", [diagnosticKey(id)]);
+        if (userId) await syncContributorCounts(tx, userId, now, false);
+      }
       return result.affectedRows === 1;
     });
   }
@@ -196,27 +207,49 @@ export class MusicCredentialStore {
       if (row.submitted_by_user_id) {
         await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, id]);
       }
+      if (!refreshed) await syncBoundRefreshTask(tx, row, cookie, { newCredential: true });
       await log(tx, row, refreshed ? "refresh" : "edit", "success", now);
       return true;
     });
   }
 
-  async recordRefreshFailure(id: string, expectedRevision: number): Promise<void> {
-    const row = await this.read(id);
-    if (!row || row.revision !== expectedRevision) return;
-    const now = Date.now();
-    await this.db.transaction(async tx => {
-      const result = await tx.execute("UPDATE music_source_credentials SET last_error=?,updated_at=? WHERE id=? AND revision=?", ["refresh_failed", now, id, expectedRevision]);
-      if (result.affectedRows === 1) await log(tx, row, "refresh", "failure", now);
-    });
+  private refreshGuard(row: PublicCredential) {
+    return async (tx: DbTransaction) => Boolean(await tx.queryOne("SELECT id FROM music_source_credentials WHERE id=? AND revision=? AND enabled=1" + forUpdate(tx), [row.id, row.revision]));
+  }
+
+  prepareRefreshWrite(row: PublicCredential, cookie: string) {
+    const encrypted = encryptCredential(validateCookie(cookie), context(row.source, row.id));
+    return {
+      guard: this.refreshGuard(row),
+      commit: async (tx: DbTransaction) => {
+        const now = Date.now();
+        await tx.execute("UPDATE music_source_credentials SET cookie_encrypted=?,status='healthy',revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=? WHERE id=? AND revision=?",
+          [encrypted, now, now, row.id, row.revision]);
+        if (row.submitted_by_user_id) {
+          await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, row.id]);
+        }
+        await log(tx, row, "refresh", "success", now);
+      },
+    };
+  }
+
+  prepareRefreshFailure(row: PublicCredential) {
+    return {
+      guard: this.refreshGuard(row),
+      commit: async (tx: DbTransaction) => {
+        const now = Date.now();
+        await tx.execute("UPDATE music_source_credentials SET last_error=?,updated_at=? WHERE id=? AND revision=?", ["refresh_failed", now, row.id, row.revision]);
+        await log(tx, row, "refresh", "failure", now);
+      },
+    };
   }
 
   async recordAttempt(id: string, expectedRevision: number, outcome: "success" | "failure" | "invalid" | "cooldown"): Promise<void> {
     const now = Date.now();
     const status = outcome === "success" ? "healthy" : outcome === "invalid" ? "invalid" : outcome === "cooldown" ? "cooldown" : null;
     await this.db.execute(
-      "UPDATE music_source_credentials SET request_count=request_count+1,success_count=success_count+?,failure_count=failure_count+?,last_used_at=?,status=COALESCE(?,status),cooldown_until=CASE WHEN ? IS NULL THEN cooldown_until ELSE ? END,last_error=?,updated_at=? WHERE id=? AND revision=?",
-      [outcome === "success" ? 1 : 0, outcome === "success" ? 0 : 1, now, status, status, outcome === "cooldown" ? now + 60000 : null, outcome === "success" ? null : outcome, now, id, expectedRevision]);
+      "UPDATE music_source_credentials SET request_count=success_count+?,success_count=success_count+?,failure_count=failure_count+?,last_used_at=?,status=COALESCE(?,status),cooldown_until=CASE WHEN ? IS NULL THEN cooldown_until ELSE ? END,last_error=?,updated_at=? WHERE id=? AND revision=?",
+      [outcome === "success" ? 1 : 0, outcome === "success" ? 1 : 0, outcome === "success" ? 0 : 1, now, status, status, outcome === "cooldown" ? now + 60000 : null, outcome === "success" ? null : outcome, now, id, expectedRevision]);
   }
 
   async updateAccount(id: string, expectedRevision: number, input: { name: string; enabled: boolean; priority: number }): Promise<boolean> {
@@ -235,6 +268,11 @@ export class MusicCredentialStore {
       if (row.submitted_by_user_id) {
         if (!input.enabled) await tx.execute("UPDATE music_credential_contributions SET manual_disabled=1,valid_until=NULL,next_check_at=NULL,updated_at=? WHERE credential_id=?", [now, id]);
         await syncContributorCounts(tx, row.submitted_by_user_id, now, false);
+      }
+      if (!input.enabled) await pauseBoundRefreshTask(tx, id);
+      else if (!row.enabled) {
+        const current = await tx.queryOne<{ cookie_encrypted: string }>("SELECT cookie_encrypted FROM music_source_credentials WHERE id=?", [id]);
+        if (current?.cookie_encrypted) await syncBoundRefreshTask(tx, { ...row, enabled: 1 }, decryptCredential(current.cookie_encrypted, context(row.source, id)));
       }
       await log(tx, row, "edit", "success", now);
       return true;

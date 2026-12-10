@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Table, Tag, Typography } from "antd";
+import { useEffect, useState, type ReactNode } from "react";
+import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Table, Tag, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { getTaskDetail, getTaskRuns, type TaskRow, type TaskRun, type ProbeSession } from "../../api/scheduledTasks";
 
@@ -13,7 +13,7 @@ export const taskTypeName = (v: string) => v === "COOKIE_REFRESH"
       ? "号池每日巡检与奖励结算"
       : v === "CREDENTIAL_REWARD_SETTLEMENT"
         ? "投稿下载次数结算（历史任务）"
-        : "未知任务类型";
+        : v === "CREDENTIAL_GROWTH_SETTLEMENT" ? "萤火成长值结算" : "未知任务类型";
 export const taskStatusTag = (v: string) => <Tag color={colors[v] || "default"}>{labels[v] || "未知状态"}</Tag>;
 export const formatTaskDate = (v: number | null) => v == null ? "—" : new Date(Number(v)).toLocaleString("zh-CN", { hour12: false });
 function countGaps(value: string) {
@@ -21,13 +21,20 @@ function countGaps(value: string) {
 }
 function intervalText(task: TaskRow) {
   if (task.schedule_type === "once") return "单次执行";
-  const seconds = (ms: number | null) => ms == null ? "—" : (ms / 1000) + " 秒";
+  const seconds = (ms: number | null) => ms == null ? "—" : task.type === "COOKIE_REFRESH" ? (ms / 3600000) + " 小时" : (ms / 1000) + " 秒";
   return task.schedule_type === "random" ? seconds(task.min_interval_ms) + " 至 " + seconds(task.max_interval_ms) : seconds(task.interval_ms);
 }
 const PAGE_SIZE = 20;
 
-export default function ScheduledTaskDetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const [detail, setDetail] = useState<{ task: TaskRow; session: ProbeSession | null }>();
+const pauseLabels: Record<string, string> = {
+  credential: "凭证已停用", manual: "管理员暂停", reauthorize: "需要重新授权",
+  configuration: "服务配置异常", retry_exhausted: "已达到重试上限",
+};
+
+export default function ScheduledTaskDetailDrawer({ id, onClose, taskActions, actionError }: {
+  id: string; onClose: () => void; taskActions?: (task: TaskRow) => ReactNode; actionError?: string;
+}) {
+  const [detail, setDetail] = useState<{ task: TaskRow; session: ProbeSession | null; probeUrl?: string | null }>();
   const [detailError, setDetailError] = useState<string>();
   const [detailLoading, setDetailLoading] = useState(true);
   const [detailRevision, setDetailRevision] = useState(0);
@@ -66,8 +73,9 @@ export default function ScheduledTaskDetailDrawer({ id, onClose }: { id: string;
   const session = detail?.session;
   const start = session?.fetched_at ?? session?.first_checked_at;
   return <Drawer open title={task?.name || "任务详情"} width="min(880px, 100vw)" onClose={onClose}
-    extra={<Button icon={<ReloadOutlined />} onClick={() => { setDetailRevision(v => v + 1); setRunRevision(v => v + 1); }}>刷新详情</Button>}>
+    extra={<Space>{task && taskActions?.(task)}<Button icon={<ReloadOutlined />} onClick={() => { setDetailRevision(v => v + 1); setRunRevision(v => v + 1); }}>刷新详情</Button></Space>}>
     <div className="space-y-4">
+      {actionError && <Alert type="error" showIcon message={actionError} />}
       {detailError && <Alert type="error" showIcon message={detailError} action={<Button size="small" onClick={() => setDetailRevision(v => v + 1)}>重试</Button>} />}
       {detailLoading && !task ? <Skeleton active /> : task && <section className="pisa-panel">
         <div className="pisa-panel-head"><h3 className="pisa-panel-title">基本信息</h3></div>
@@ -77,12 +85,13 @@ export default function ScheduledTaskDetailDrawer({ id, onClose }: { id: string;
           { key: "interval", label: "执行间隔", children: intervalText(task) },
           { key: "enabled", label: "启用", children: task.enabled ? "是" : "否" },
           { key: "last", label: "上次执行", children: formatTaskDate(task.last_run_at) },
-          { key: "next", label: "下次执行", children: formatTaskDate(task.next_run_at) },
+          { key: "next", label: task.config.phase === "verify" ? "下次登录复验" : Number(task.config.failures) > 0 ? "下次重试" : "下次执行", children: formatTaskDate(task.next_run_at) },
+          ...(task.status === "paused" && task.config.pauseReason ? [{ key: "pause", label: "暂停原因", children: pauseLabels[String(task.config.pauseReason)] ?? "已暂停" }] : []),
         ]} /></div>
       </section>}
       {task?.type === "LINK_HEALTH_CHECK" && <section className="pisa-panel">
         <div className="pisa-panel-head"><h3 className="pisa-panel-title">链接健康检测</h3></div>
-        <div className="pisa-panel-body">{session ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
+        <div className="pisa-panel-body space-y-3"><Descriptions bordered size="small" column={1} items={[{key:"url",label:"原始音频链接",children:detail?.probeUrl?<Typography.Paragraph copyable className="!mb-0 break-all whitespace-pre-wrap">{detail.probeUrl}</Typography.Paragraph>:"尚未获取链接"}]}/>{session ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: "start", label: session.fetched_at ? "首次取链" : "首次检测", children: formatTaskDate(start ?? null) },
           { key: "ok", label: "最后成功", children: formatTaskDate(session.last_success_at) },
           { key: "bad", label: "当前失败区间起点", children: formatTaskDate(session.first_failed_at) },

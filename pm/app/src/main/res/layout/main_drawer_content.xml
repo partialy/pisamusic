@@ -84,7 +84,7 @@
                 android:layout_height="18dp"
                 android:importantForAccessibility="no"
                 app:srcCompat="@drawable/ic_scan_qrcode_24"
-                app:tint="@color/colorOnBgNormal" />
+                app:tint="@color/settings_home_icon_playback" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -161,7 +161,7 @@
                                 android:importantForAccessibility="no"
                                 android:scaleType="fitCenter"
                                 app:srcCompat="@drawable/ic_login_24"
-                                app:tint="@color/colorOnBgNormal" />
+                                app:tint="@color/settings_home_icon_download" />
 
                             <TextView
                                 android:id="@+id/drawerImportPlaylistsTitle"
@@ -208,13 +208,15 @@
                             android:paddingHorizontal="16dp"
                             android:paddingVertical="10dp">
                             <androidx.appcompat.widget.AppCompatImageView
+                                android:id="@+id/drawerContributionIcon"
                                 android:layout_width="22dp"
                                 android:layout_height="22dp"
                                 android:layout_marginEnd="14dp"
                                 android:contentDescription="@null"
                                 app:srcCompat="@drawable/ic_share_24"
-                                app:tint="@color/colorOnBgNormal" />
+                                app:tint="@color/settings_home_icon_theme" />
                             <TextView
+                                android:id="@+id/drawerContributionTitle"
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
@@ -252,7 +254,7 @@
                                 android:importantForAccessibility="no"
                                 android:scaleType="fitCenter"
                                 app:srcCompat="@drawable/ic_link_24"
-                                app:tint="@color/colorOnBgNormal" />
+                                app:tint="@color/settings_home_icon_playback" />
 
                             <TextView
                                 android:id="@+id/drawerLinkImportTitle"
@@ -298,7 +300,7 @@
                                 android:importantForAccessibility="no"
                                 android:scaleType="fitCenter"
                                 app:srcCompat="@drawable/ic_alarm_24"
-                                app:tint="@color/colorOnBgNormal" />
+                                app:tint="@color/settings_home_icon_lyrics" />
 
                             <TextView
                                 android:id="@+id/drawerSleepTimerTitle"
@@ -355,7 +357,7 @@
                                 android:importantForAccessibility="no"
                                 android:scaleType="fitCenter"
                                 app:srcCompat="@drawable/ic_sider_theme_24"
-                                app:tint="@color/colorOnBgNormal" />
+                                app:tint="@color/settings_home_icon_appearance" />
 
                             <TextView
                                 android:id="@+id/drawerThemeTitle"
@@ -435,7 +437,7 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 app:srcCompat="@drawable/ic_scan_qrcode_24"
-                app:tint="@color/colorOnBgNormal" />
+                app:tint="@color/settings_home_icon_playback" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -468,7 +470,7 @@
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
                     app:srcCompat="@drawable/ic_sider_feedback_24"
-                    app:tint="@color/colorOnBgNormal" />
+                    app:tint="@color/settings_home_icon_feedback" />
 
                 <!-- 业务未读回复红点：由启动聚合与标记已读驱动 -->
                 <View
@@ -509,7 +511,7 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 app:srcCompat="@drawable/ic_settings_24"
-                app:tint="@color/colorOnBgNormal" />
+                app:tint="@color/settings_home_icon_lyrics" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -539,7 +541,7 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 app:srcCompat="@drawable/ic_restart_24"
-                app:tint="@color/colorOnBgNormal" />
+                app:tint="@color/settings_home_icon_update" />
 
             <TextView
                 android:layout_width="wrap_content"

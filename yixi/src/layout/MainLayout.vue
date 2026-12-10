@@ -46,6 +46,7 @@ import {
   Home,
   ListMusic,
   Settings,
+  Sparkles,
   UserRound,
   Wrench,
 } from "lucide-vue-next";
@@ -53,6 +54,7 @@ import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
 import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
+import SidebarDynamicIcon from "@/components/sidebar/SidebarDynamicIcon.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
@@ -93,11 +95,16 @@ const contentScrollMap = new Map<string, number>();
 const NON_CACHED_VIEWS = [
   "CloudSubmitPlaceholderView",
   "Discover",
+  "CheckinView",
+  "ListeningFootprintView",
   "WebPage",
   "ProfileView",
   "EditProfileView",
   "debugger",
   "404",
+  "ArtistProfileView",
+  "AlbumDetailView",
+  "AudioAnalysisLabView",
 ];
 
 function getPageScopeKey(targetRoute = route) {
@@ -139,9 +146,10 @@ const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/mine")) return "mine";
   if (path.startsWith("/kg")) return "kg";
   if (path.startsWith("/wy")) return "wy";
-  if (path.startsWith("/setting")) return "setting";
+  if (path.startsWith("/setting") || path === "/audio-analysis-lab") return "setting";
   if (path === "/discover") return "discover";
-  if (path === "/web") return null;
+  if (path.startsWith("/credential-contribution")) return "firefly";
+  if (path === "/web" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
   if (path.startsWith("/debugger")) return "debugger";
   return "home";
 };
@@ -155,7 +163,7 @@ watch(
       isDark: profile.surfaceScheme === "dark",
       surfaceScheme: profile.surfaceScheme,
       colorScheme: profile.colorScheme,
-      backgroundMode: profile.backgroundMode,
+      backgroundMode: profile.backgroundMode === "color" ? "color" : "image",
       imageTone: profile.imageTone,
       accentColor,
     });
@@ -201,6 +209,17 @@ const menuOptions = computed<MenuOption[]>(() => {
   }
 
   items.push({ label: "发现", key: "discover", icon: renderMenuIcon(Compass) });
+
+  if (sidebarMenuStore.showFireflyEntry) {
+    const builtin = sidebarMenuStore.fireflyBuiltinItem;
+    const label = builtin?.name?.trim() || "萤火计划";
+    items.push({
+      label,
+      key: "firefly",
+      icon: renderFireflyMenuIcon(builtin),
+    });
+  }
+
   return items;
 });
 
@@ -245,6 +264,7 @@ function handleChangeMenu(key: string) {
     wy: "/wy",
     setting: "/setting",
     discover: "/discover",
+    firefly: "/credential-contribution",
     debugger: "/debugger",
   };
   router.push(pathMap[key] || "/");
@@ -285,8 +305,30 @@ async function refreshContent() {
   }
 }
 
-function renderMenuIcon(icon: Component) {
-  return () => h(NIcon, null, { default: () => h(icon) });
+function renderMenuIcon(icon: Component, color?: string) {
+  return () =>
+    h(
+      NIcon,
+      color ? { style: { color } } : null,
+      { default: () => h(icon) },
+    );
+}
+
+function renderFireflyMenuIcon(builtin: typeof sidebarMenuStore.fireflyBuiltinItem) {
+  if (builtin && builtin.iconType !== "default") {
+    if (builtin.iconType === "none") return undefined;
+    const iconType = builtin.iconType;
+    const iconValue = builtin.iconValue;
+    const iconColor = builtin.iconColor;
+    return () =>
+      h(SidebarDynamicIcon, {
+        iconType,
+        iconValue,
+        iconColor,
+        size: 18,
+      });
+  }
+  return renderMenuIcon(Sparkles, builtin?.iconColor || undefined);
 }
 </script>
 

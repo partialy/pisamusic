@@ -43,6 +43,14 @@ internal class SpotlightLyricRenderer : LyricEffectRenderer {
         return scaleExtra + config.spotlight.blurIntensityDp * density * 1.5f
     }
 
+    override fun statusBarVisualInsets(config: LyricEffectConfig, textSizePx: Float, density: Float): LyricVisualInsets {
+        val scale = config.spotlight.activeScale
+        val glow = GLOW_DP * density * scale + (scale - 1f) * textSizePx
+        val blur = config.spotlight.blurIntensityDp * density * BLUR_PAD_FACTOR + 4f
+        val extra = max(glow, blur)
+        return LyricVisualInsets(extra, extra)
+    }
+
     override fun drawCurrentLine(canvas: Canvas, frame: LyricEffectRenderFrame) {
         val rows = frame.layout.rows
         if (rows.isEmpty()) return
@@ -65,7 +73,11 @@ internal class SpotlightLyricRenderer : LyricEffectRenderer {
 
         if (blurAlpha > 0.02f) {
             val blurBmp = ensureBlurBitmap(frame, style.unlitColorArgb, blurRadiusPx)
-            if (blurBmp != null) {
+            if (blurBmp == null) {
+                paint.clearShadowLayer()
+                paint.color = colorWithAlpha(style.unlitColorArgb, blurAlpha)
+                for (run in frame.layout.runs) canvas.drawText(run.text, run.x, run.baselineY, paint)
+            } else {
                 bitmapPaint.alpha = (blurAlpha * 255f).roundToInt().coerceIn(0, 255)
                 canvas.drawBitmap(blurBmp, cachedLeft, cachedTop, bitmapPaint)
             }
@@ -79,7 +91,7 @@ internal class SpotlightLyricRenderer : LyricEffectRenderer {
         } else {
             (1f - focusIn) * 5f * frame.density
         }
-        val glowRadiusPx = 14f * frame.density
+        val glowRadiusPx = GLOW_DP * frame.density
 
         for (row in rows) {
             val chars = row.glyphs
@@ -147,11 +159,10 @@ internal class SpotlightLyricRenderer : LyricEffectRenderer {
             colorArgb = colorArgb,
             blurPxBits = blurRadiusPx.toRawBits(),
         )
-        if (key == cachedKey && cachedBitmap?.isRecycled == false) {
-            return cachedBitmap
-        }
+        if (key == cachedKey) return cachedBitmap?.takeUnless { it.isRecycled }
 
         release()
+        cachedKey = key
 
         val fm = frame.paint.fontMetrics
         var minX = Float.MAX_VALUE
@@ -164,9 +175,10 @@ internal class SpotlightLyricRenderer : LyricEffectRenderer {
             minY = min(minY, run.baselineY + fm.ascent)
             maxY = max(maxY, run.baselineY + fm.descent)
         }
-        val pad = ceil(blurRadiusPx * 2.5f + 4f)
-        val bmpW = ceil(maxX - minX + pad * 2f).toInt().coerceIn(1, 2048)
-        val bmpH = ceil(maxY - minY + pad * 2f).toInt().coerceIn(1, 1024)
+        val pad = ceil(blurRadiusPx * BLUR_PAD_FACTOR + 4f)
+        val bmpW = ceil(maxX - minX + pad * 2f).toInt().coerceAtLeast(1)
+        val bmpH = ceil(maxY - minY + pad * 2f).toInt().coerceAtLeast(1)
+        if (bmpW > 4096 || bmpH > 2048 || bmpW.toLong() * bmpH * 4L > MAX_BITMAP_BYTES) return null
 
         val bmp = runCatching { Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888) }.getOrNull()
             ?: return null
@@ -196,4 +208,6 @@ internal class SpotlightLyricRenderer : LyricEffectRenderer {
         cachedBitmap = null
         cachedKey = null
     }
+
+    private companion object { const val GLOW_DP = 14f; const val BLUR_PAD_FACTOR = 2.5f; const val MAX_BITMAP_BYTES = 4L * 1024 * 1024 }
 }

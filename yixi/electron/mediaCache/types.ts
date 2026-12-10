@@ -1,4 +1,5 @@
 import type { PlayableMusicSource } from "../music/types";
+import type { DiagnosticTraceContext } from "../clientLogs/capture";
 
 export type MediaCacheTrack = {
   source: PlayableMusicSource;
@@ -87,6 +88,8 @@ export type MediaCacheRepositoryStats = {
 };
 
 export type MediaCacheDescriptor = {
+  diagnostic?:DiagnosticTraceContext;
+  revision: number;
   cacheKey: string;
   track: MediaCacheTrack;
   originUrl: string;

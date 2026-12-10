@@ -7,6 +7,12 @@
     <string name="download_details_artist">歌手</string>
     <string name="download_details_source">音源</string>
     <string name="download_details_quality">音质</string>
+    <string name="download_details_requested_quality">请求音质</string>
+    <string name="download_details_actual_source">实际音源</string>
+    <string name="download_details_actual_quality">实际音质</string>
+    <string name="download_details_downgraded">音质降级</string>
+    <string name="download_details_yes">是</string>
+    <string name="download_details_no">否</string>
     <string name="download_details_state">状态</string>
     <string name="download_details_metadata">歌曲信息</string>
     <string name="download_details_album">专辑</string>

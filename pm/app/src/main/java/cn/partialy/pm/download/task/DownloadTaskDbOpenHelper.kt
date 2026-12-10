@@ -47,6 +47,9 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
                 final_ref_json TEXT,
                 final_sidecar_refs_json TEXT,
                 save_error TEXT,
+                download_protocol_version INTEGER NOT NULL DEFAULT 2,
+                actual_download_source TEXT, actual_download_song_id TEXT, actual_download_quality_key TEXT,
+                download_resource_identity TEXT, download_downgraded INTEGER NOT NULL DEFAULT 0,
                 row_revision INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
@@ -87,6 +90,7 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
             createStorageJournals(db)
         }
         if (oldVersion < 7) createHistoryIndex(db)
+        if (oldVersion < 8) listOf("download_protocol_version INTEGER NOT NULL DEFAULT 2", "actual_download_source TEXT", "actual_download_song_id TEXT", "actual_download_quality_key TEXT", "download_resource_identity TEXT", "download_downgraded INTEGER NOT NULL DEFAULT 0").forEach { db.execSQL("ALTER TABLE download_tasks ADD COLUMN $it") }
     }
 
     private fun createHistoryIndex(db: SQLiteDatabase) {
@@ -130,6 +134,6 @@ internal class DownloadTaskDbOpenHelper(context: Context) :
 
     companion object {
         private const val DB_NAME = "pm_download_tasks.db"
-        private const val DB_VERSION = 7
+        private const val DB_VERSION = 8
     }
 }

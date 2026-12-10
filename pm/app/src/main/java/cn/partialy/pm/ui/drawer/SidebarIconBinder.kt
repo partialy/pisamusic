@@ -1,6 +1,7 @@
 package cn.partialy.pm.ui.drawer
 
 import android.content.Context
+import android.graphics.Color
 import android.content.res.ColorStateList
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
@@ -40,6 +41,7 @@ object SidebarIconBinder {
             imageView = imageView,
             iconType = item.iconType,
             iconValue = item.iconValue,
+            tint = resolveTint(imageView.context, item.iconColor, item.id),
             fallbackResId = R.drawable.ic_link_24,
             hideWhenMissing = true,
         )
@@ -50,6 +52,7 @@ object SidebarIconBinder {
             imageView = imageView,
             iconType = item.iconType,
             iconValue = item.iconValue,
+            tint = resolveTint(imageView.context, item.iconColor, item.id),
             fallbackResId = R.drawable.ic_link_24,
             hideWhenMissing = false,
         )
@@ -61,13 +64,14 @@ object SidebarIconBinder {
         @DrawableRes defaultResId: Int,
     ) {
         if (item.iconType.isBlank() || item.iconType == "default") {
-            applyTintedDrawable(imageView, defaultResId)
+            applyTintedDrawable(imageView, defaultResId, resolveTint(imageView.context, item.iconColor, item.key))
             return
         }
         bindIconSpec(
             imageView = imageView,
             iconType = item.iconType,
             iconValue = item.iconValue,
+            tint = resolveTint(imageView.context, item.iconColor, item.key),
             fallbackResId = defaultResId,
             hideWhenMissing = item.iconType == "none",
         )
@@ -77,6 +81,7 @@ object SidebarIconBinder {
         imageView: ImageView,
         iconType: String,
         iconValue: String,
+        tint: Int,
         @DrawableRes fallbackResId: Int,
         hideWhenMissing: Boolean,
     ) {
@@ -86,7 +91,7 @@ object SidebarIconBinder {
                 imageView.setImageDrawable(null)
                 imageView.isVisible = false
             } else {
-                applyTintedDrawable(imageView, fallbackResId)
+                applyTintedDrawable(imageView, fallbackResId, tint)
             }
         }
 
@@ -96,7 +101,7 @@ object SidebarIconBinder {
             "preset" -> {
                 val resId = SidebarPresetIconRegistry.resolve(iconValue)
                 if (resId != null) {
-                    applyTintedDrawable(imageView, resId)
+                    applyTintedDrawable(imageView, resId, tint)
                 } else {
                     applyMissing()
                 }
@@ -110,8 +115,9 @@ object SidebarIconBinder {
                 }
                 imageView.isVisible = true
                 ImageViewCompat.setImageTintList(imageView, null)
-                val themeHex = resolveThemeIconHex(context)
-                val themedSvg = rawSvg.replace(CURRENT_COLOR_REGEX, themeHex)
+                val themeHex = String.format(Locale.US, "#%06X", 0xFFFFFF and tint)
+                val themedSvg = if (EXPLICIT_COLOR_REGEX.containsMatchIn(rawSvg)) rawSvg
+                    else rawSvg.replace(CURRENT_COLOR_REGEX, themeHex)
                 val buffer = ByteBuffer.wrap(themedSvg.toByteArray(Charsets.UTF_8))
                 val request = ImageRequest.Builder(context)
                     .data(buffer)
@@ -145,17 +151,36 @@ object SidebarIconBinder {
         }
     }
 
-    private fun applyTintedDrawable(imageView: ImageView, @DrawableRes resId: Int) {
+    private fun applyTintedDrawable(imageView: ImageView, @DrawableRes resId: Int, tint: Int) {
         imageView.isVisible = true
-        val tint = ContextCompat.getColor(imageView.context, R.color.colorOnBgNormal)
         ImageViewCompat.setImageTintList(imageView, ColorStateList.valueOf(tint))
         imageView.setImageResource(resId)
     }
 
-    private fun resolveThemeIconHex(context: Context): String {
-        val color = ContextCompat.getColor(context, R.color.colorOnBgNormal)
-        return String.format(Locale.US, "#%06X", 0xFFFFFF and color)
+    private val palette = intArrayOf(
+        R.color.settings_home_icon_playback, R.color.settings_home_icon_lyrics,
+        R.color.settings_home_icon_download, R.color.settings_home_icon_theme,
+        R.color.settings_home_icon_appearance, R.color.settings_home_icon_data,
+        R.color.settings_home_icon_feedback, R.color.settings_home_icon_announcement,
+        R.color.settings_home_icon_update,
+    )
+
+    private fun resolveTint(context: Context, configured: String?, key: String): Int {
+        val color = configured?.trim().orEmpty()
+        if (HEX_COLOR_REGEX.matches(color)) return Color.parseColor(color)
+        val resource = when (key) {
+            SidebarBuiltinKeys.IMPORT_PLAYLISTS -> R.color.settings_home_icon_download
+            SidebarBuiltinKeys.FIREFLY -> R.color.settings_home_icon_theme
+            SidebarBuiltinKeys.LINK_IMPORT -> R.color.settings_home_icon_playback
+            SidebarBuiltinKeys.SLEEP_TIMER -> R.color.settings_home_icon_lyrics
+            SidebarBuiltinKeys.THEME -> R.color.settings_home_icon_appearance
+            else -> palette[Math.floorMod(key.hashCode(), palette.size)]
+        }
+        return ContextCompat.getColor(context, resource)
     }
+
+    private val HEX_COLOR_REGEX = Regex("#[0-9a-fA-F]{6}")
+    private val EXPLICIT_COLOR_REGEX = Regex("""(?i)(?<![\w-])color\s*(?:=|:)""")
 
     private val CURRENT_COLOR_REGEX = Regex("currentColor", RegexOption.IGNORE_CASE)
 }

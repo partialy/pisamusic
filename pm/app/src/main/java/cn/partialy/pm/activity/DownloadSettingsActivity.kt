@@ -1,6 +1,5 @@
 package cn.partialy.pm.activity
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -116,7 +115,6 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                         value = null,
                         pathCode = locationPath,
                         enabled = !directoryBusy,
-                        summary = getString(R.string.settings_download_directory_summary),
                         iconRes = R.drawable.ic_local_music_folder,
                         iconTone = SettingsTone.AMBER,
                     ),
@@ -134,7 +132,6 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                         id = ITEM_FILE_NAMING_RULE,
                         title = getString(R.string.settings_file_naming_title),
                         value = fileNamingRuleSummary(SettingsPrefs.getFileNamingRule(this)),
-                        summary = getString(R.string.settings_file_naming_summary),
                         iconRes = R.drawable.ic_edit_24,
                         iconTone = SettingsTone.VIOLET,
                     ),
@@ -168,7 +165,6 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                         id = ITEM_WRITE_COVER,
                         title = getString(R.string.settings_write_cover),
                         checked = SettingsPrefs.isWriteCoverEnabled(this),
-                        summary = getString(R.string.settings_write_cover_summary),
                         iconRes = R.drawable.ic_image_24,
                         iconTone = SettingsTone.ROSE,
                     ),
@@ -184,7 +180,6 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                         id = ITEM_WRITE_LYRICS,
                         title = getString(R.string.settings_write_lyric),
                         checked = SettingsPrefs.isWriteLyricsEnabled(this),
-                        summary = getString(R.string.settings_write_lyrics_summary),
                         iconRes = R.drawable.ic_lyric_eabled_24,
                         iconTone = SettingsTone.EMERALD,
                     ),
@@ -341,19 +336,9 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         }
     }
 
-    private fun legacyStoragePermissions() = arrayOf(
-        Manifest.permission.READ_EXTERNAL_STORAGE,
-        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-    )
+    private fun legacyStoragePermissions() = cn.partialy.pm.permission.PermissionRegistry.legacyStoragePermissions()
 
-    private fun hasFolderAccessPermission(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            legacyStoragePermissions().all { permission ->
-                ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-            }
-        }
+    private fun hasFolderAccessPermission(): Boolean = cn.partialy.pm.permission.PmPermissionManager.hasFolderAccess(this)
 
     private fun changeFolderAccessPermission(checked: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

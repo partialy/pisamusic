@@ -1,8 +1,8 @@
 import { fetchWithAuth, parseJson } from "./client";
 export interface TaskRow {
-  id: string; name: string; type: "COOKIE_REFRESH" | "LINK_HEALTH_CHECK" | "CREDENTIAL_VIP_CHECK" | "CREDENTIAL_REWARD_SETTLEMENT"; status: string; enabled: number; revision: number;
+  id: string; name: string; type: "COOKIE_REFRESH" | "LINK_HEALTH_CHECK" | "CREDENTIAL_VIP_CHECK" | "CREDENTIAL_REWARD_SETTLEMENT" | "CREDENTIAL_GROWTH_SETTLEMENT"; status: string; enabled: number; revision: number;
   schedule_type: string; interval_ms: number | null; min_interval_ms: number | null; max_interval_ms: number | null;
-  next_run_at: number | null; last_run_at: number | null; config: Record<string, unknown>; lease_until?: number | null;
+  next_run_at: number | null; last_run_at: number | null; config: Record<string, unknown>; lease_until?: number | null; credentialBound?: boolean;
 }
 export interface TaskRun { id: string; started_at: number; finished_at: number | null; outcome: string; detail_json: string | null }
 export interface ProbeSession {
@@ -26,5 +26,5 @@ export const updateTask = (id:string, body:unknown) => request<TaskRow>("/"+enco
 export const deleteTask = (row:TaskRow) => request<{deleted:boolean;id:string}>("/"+encodeURIComponent(row.id),{method:"DELETE",body:JSON.stringify({revision:row.revision})});
 export const createTask = (body: unknown) => request<TaskRow>("", { method: "POST", body: JSON.stringify(body) });
 export const controlTask = (row: TaskRow, action: string) => request<TaskRow>("/" + encodeURIComponent(row.id) + "/control", {method:"POST", body:JSON.stringify({revision:row.revision,action})});
-export const getTaskDetail = (id: string) => request<{task: TaskRow; session: ProbeSession | null}>("/" + encodeURIComponent(id));
+export const getTaskDetail = (id: string) => request<{task: TaskRow; session: ProbeSession | null; probeUrl?: string | null}>("/" + encodeURIComponent(id));
 export const getTaskRuns = (id: string, page: number, size: number) => request<{list:TaskRun[];total:number}>("/" + encodeURIComponent(id) + "/runs?offset=" + (page-1)*size + "&limit=" + size);

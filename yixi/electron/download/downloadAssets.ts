@@ -18,6 +18,7 @@ import { buildDownloadLyrics, selectDownloadLyrics } from "./downloadLyrics";
 import { writeAudioMetadata } from "./audioMetadataWriter";
 import type { DownloadConfiguration } from "../../src/types/download";
 import { identifyFile } from "./downloadFileLocks";
+import {writeExclusiveSidecar} from "./atomicSidecar";
 type SidecarPaths = { metadataJsonPath: string; coverPath: string; directory: string; baseName: string };
 type CoverAsset = { data: Buffer; mimeType: string };
 type DownloadMetadataSetting = Record<string, unknown> & { songNamingMode?: string };
@@ -158,7 +159,7 @@ async function writeSidecars(
         if ((await identifyFile(target)).identity !== known.identity) throw new Error("已记录歌词文件已改变，保留原文件");
         return true;
       }
-      await writeFile(target, data, exclusive ? { flag: "wx" } : undefined);
+      if(exclusive)await writeExclusiveSidecar(target,data);else await writeFile(target,data);
       if (exclusive) identity = (await identifyFile(target)).identity;
     } catch (error) {
       warnings.push(`${path.basename(target)}：${error instanceof Error ? error.message : String(error)}`);

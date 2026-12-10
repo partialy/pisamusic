@@ -1,4 +1,6 @@
 import type { Song } from "@/types/song";
+import { getSongCoverUrl } from "@/utils/songCoverUrl";
+import { normalizeListeningCover } from "@/utils/listeningCover";
 import type {
   ListeningPlaybackObservation,
   ListeningTerminalReason,
@@ -6,7 +8,7 @@ import type {
 } from "@/types/listening";
 
 function toTrackSnapshot(song: Song | null, durationMs?: number): ListeningTrackSnapshot | null {
-  if (!song || typeof song !== "object") return null;
+  if (!song || typeof song !== "object" || /^pc:(kg|wy):/.test(song.id)) return null;
 
   let durMs: number | null = null;
   if (typeof durationMs === "number" && Number.isFinite(durationMs) && durationMs > 0) {
@@ -22,6 +24,7 @@ function toTrackSnapshot(song: Song | null, durationMs?: number): ListeningTrack
     artist: String(song.singer ?? "").trim(),
     album: String(song.album ?? "").trim(),
     trackDurationMs: durMs,
+    coverUrl: normalizeListeningCover(song.source, getSongCoverUrl(song, 240)),
   };
 }
 

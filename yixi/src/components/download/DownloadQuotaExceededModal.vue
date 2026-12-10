@@ -1,12 +1,12 @@
 <template>
   <AppModal
     :show="show"
-    title="下载配额不足"
+    :title="hardLimited ? '单日下载上限' : '下载配额不足'"
     :icon="AlertTriangle"
     :width="400"
     @update:show="emit('update:show', $event)">
     <div class="quota-body">
-      <p class="quota-lead">下载配额不足，当前剩余：</p>
+      <p class="quota-lead">{{ hardLimited ? "本次下载超过单日上限，剩余下载次数不受影响。" : "下载配额不足，当前剩余：" }}</p>
       <ul class="quota-lines">
         <li v-for="(line, idx) in lines" :key="idx">{{ line }}</li>
       </ul>
@@ -16,8 +16,9 @@
       </p>
     </div>
     <template #footer>
+      <n-button v-if="!isLocalMode && !hardLimited" round secondary @click="emit('update:show', false); router.push('/redeem')">兑换码</n-button>
       <n-button
-        v-if="!isLocalMode"
+        v-if="!isLocalMode && !hardLimited"
         round
         secondary
         :loading="navigatingH5"
@@ -73,7 +74,15 @@ watch(
   { immediate: true },
 );
 
-const lines = computed(() => (props.result ? formatQuotaExceededLines(props.result.quota) : []));
+const hardLimited = computed(() => props.result?.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED");
+const lines = computed(() => {
+  if (!props.result) return [];
+  const {dailyHardLimit,deviceQuota} = props.result.quota;
+  const deviceHard=deviceQuota?.dailyHardLimit;
+  const hard = deviceHard && (deviceHard.remaining ?? Infinity) < (dailyHardLimit?.remaining ?? Infinity) ? deviceHard : dailyHardLimit ?? deviceHard;
+  if (hardLimited.value && hard) return [`今日已下载：${hard.used} / ${hard.limit} 首`, `今日剩余：${hard.remaining ?? 0} 首（北京时间0点刷新）`];
+  return formatQuotaExceededLines(props.result.quota);
+});
 const requiredCount = computed(() => props.result?.requiredCount ?? 0);
 const isGuest = computed(() => {
   const quota = props.result?.quota;

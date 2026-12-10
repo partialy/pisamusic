@@ -16,6 +16,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic" },
       },
       {
+        path: "audio-analysis-lab",
+        name: "AudioAnalysisLab",
+        component: () => import("../views/AudioAnalysisLabView.vue"),
+        meta: { title: "PisaMusic - 音频分析实验室" },
+      },
+      {
         path: "debugger",
         name: "Debugger",
         component: () => import("../views/debugger.vue"),
@@ -38,6 +44,30 @@ const routes: Array<RouteRecordRaw> = [
         name: "CloudMusicSubmit",
         component: () => import("../views/cloud/CloudSubmitPlaceholderView.vue"),
         meta: { title: "PisaMusic - 我要投稿" },
+      },
+      {
+        path: "discover/listening",
+        name: "ListeningFootprint",
+        component: () => import("../views/discover/ListeningFootprintView.vue"),
+        meta: { title: "PisaMusic - 听歌足迹" },
+      },
+      {
+        path: "discover/checkin",
+        name: "DiscoverCheckin",
+        component: () => import("../views/discover/CheckinView.vue"),
+        meta: { title: "PisaMusic - 签到" },
+      },
+      {
+        path: "redeem",
+        name: "Redemption",
+        component: () => import("../views/redeem/RedeemView.vue"),
+        meta: { title: "PisaMusic - 兑换码中心" },
+      },
+      {
+        path: "credential-contribution",
+        name: "CredentialContribution",
+        component: () => import("../views/credentialContribution/index.vue"),
+        meta: { title: "PisaMusic - 萤火计划" },
       },
       {
         path: "mine",
@@ -124,6 +154,18 @@ const routes: Array<RouteRecordRaw> = [
         name: "PlaylistDetail",
         component: () => import("../components/playList/PlayListDetailLayout.vue"),
         meta: { title: "PisaMusic - 歌单详情" },
+      },
+      {
+        path: "artist/:source/:id",
+        name: "ArtistProfile",
+        component: () => import("../views/artist/ArtistProfileView.vue"),
+        meta: { title: "PisaMusic - 歌手主页" },
+      },
+      {
+        path: "album/:source/:id",
+        name: "AlbumDetail",
+        component: () => import("../views/artist/AlbumDetailView.vue"),
+        meta: { title: "PisaMusic - 专辑详情" },
       },
     ],
   },

@@ -1,3 +1,4 @@
+import { beginDiagnostic,withDiagnosticTrace,withDiagnostic } from "../clientLogs/capture";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
@@ -10,7 +11,7 @@ import { getAppDatabase } from "../database";
 import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import type { DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
-import { isDownloadPermissionEnabled } from "../system/systemClient";
+import { isDownloadPermissionEnabled, SystemPayloadError } from "../system/systemClient";
 import { acquireSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import { normalizeSong, normalizeSource, normalizeQualityKey, normalizeDirectory, buildBaseName, createUniqueBaseName, getDownloadMetadataOptions, processDownloadAssets } from "./downloadAssets";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
@@ -53,7 +54,7 @@ export function taskSnapshot(task: PersistedDownloadTask): DownloadTaskSnapshot 
   return { taskId,fileId,source,songId,qualityKey,name,status,progress,receivedBytes,totalBytes,speedBytesPerSecond,directory,filePath,error,createdAt,updatedAt,retryCount,pauseReason,generation,
     singer: typeof task.payload.singer === "string" ? task.payload.singer : "",
     album: typeof task.payload.album === "string" ? task.payload.album : "",
-    cover: typeof task.payload.cover === "string" ? task.payload.cover : "" };
+    cover: typeof task.payload.cover === "string" ? task.payload.cover : "", downloadResolution:task.downloadResolution };
 }
 export function initializeDownloadService() {
   return initialization ??= (async () => {
@@ -154,7 +155,7 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
         quotaExceeded: quotaResult,
       };
     }
-    for (const task of added) task.serverDownloadBatchId = serverDownloadBatchId;
+    for (const task of added) {task.serverDownloadBatchId = serverDownloadBatchId;task.downloadProtocolVersion=quotaResult.downloadProtocolVersion;}
   }
   repo().enqueue(added); schedule(); return result;
 }
@@ -216,7 +217,9 @@ export async function resumeDownload(taskId: string, retry = false) {
     if (existing) return taskSnapshot(existing);
     const newId=randomUUID(),now=new Date().toISOString();
     const fresh: PersistedDownloadTask={ ...task, taskId:newId,fileId:"",status:"queued",progress:0,receivedBytes:0,totalBytes:0,speedBytesPerSecond:0,
-      serverDownloadTaskId: task.serverDownloadBatchId ? task.serverDownloadTaskId ?? task.taskId : undefined,
+      serverDownloadBatchId:task.downloadProtocolVersion===3?undefined:task.serverDownloadBatchId,
+      serverDownloadTaskId: task.downloadProtocolVersion!==3 && task.serverDownloadBatchId ? task.serverDownloadTaskId ?? task.taskId : undefined,
+      downloadResolution:undefined,resourceIdentity:undefined,actualSongId:undefined,
       filePath:"",error:"",createdAt:now,updatedAt:now,retryCount:0,pauseReason:"",generation:0,partPath:managedPartPath(newId),extension:"",
       validator:"",validatorKind:"",transferComplete:false,retryAt:0,legacyId:null,candidateIdentity:"",candidateSize:0,assets:[],retainedCandidates:[],
     };
@@ -292,7 +295,10 @@ async function pump() {
     if (next && active.size < concurrency()) schedule(Math.max(1,next.retryAt-Date.now()));
   } finally { scheduling=false; }
 }
-async function execute(task: PersistedDownloadTask, run: Active) {
+function execute(task: PersistedDownloadTask, run: Active) {return withDiagnosticTrace(()=>executeTraced(task,run));}
+async function executeTraced(task: PersistedDownloadTask, run: Active) {
+  const executionRevision=identityRevision();
+  const finishDiagnostic=beginDiagnostic("download_task",{source:task.source});
   // 超时只终止网络阶段，PROCESSING 始终等待其安全结束。
   const timeout=setTimeout(() => { if (task.status !== "processing") run.controller.abort(new DownloadFailure("下载网络超时",true)); }, 15*60*1000);
   try {
@@ -317,11 +323,17 @@ async function execute(task: PersistedDownloadTask, run: Active) {
           cover: typeof task.payload.cover === "string" ? task.payload.cover : "",
           durationMs: typeof task.payload.durationMs === "number" ? task.payload.durationMs : typeof task.payload.duration === "number" ? Math.round(task.payload.duration * 1000) : undefined,
           qualityKey: task.qualityKey, extra: task.payload.musicServiceExtra,
-        }], batchId);
-        if (!prepared.allowed) throw new DownloadFailure("下载配额不足");
+        }], batchId, task.downloadProtocolVersion??2);
+        if (!prepared.allowed) {
+          if (prepared.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED") {
+            throw new SystemPayloadError(409, "今日下载次数已达上限，请明日再试", { reason: prepared.reason });
+          }
+          throw new DownloadFailure("下载配额不足");
+        }
         if (run.controller.signal.aborted) throw run.controller.signal.reason;
         if (revision !== identityRevision()) throw new DownloadFailure("账号已变化，请重新确认下载");
         task.serverDownloadBatchId = batchId;
+        task.downloadProtocolVersion=prepared.downloadProtocolVersion;
         task.serverDownloadTaskId = task.taskId;
         checkpoint(task);
       }
@@ -330,12 +342,20 @@ async function execute(task: PersistedDownloadTask, run: Active) {
       if (!resolved.url) throw new DownloadFailure("播放地址为空",true);
       if (normalizeQualityKey(source, task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");
       if (run.controller.signal.aborted) throw run.controller.signal.reason;
+      if(task.downloadProtocolVersion===3){
+        if(!resolved.resourceIdentity || !resolved.actualSource || !resolved.actualSongId)throw new DownloadFailure("下载资源标识缺失");
+        if(task.resourceIdentity && task.resourceIdentity!==resolved.resourceIdentity)throw new DownloadFailure("下载资源已变化，请重新下载");
+        if(!task.resourceIdentity){task.validator="";task.validatorKind="";}
+        task.resourceIdentity=resolved.resourceIdentity; task.actualSongId=resolved.actualSongId;
+        task.downloadResolution={actualSource:resolved.actualSource,actualQualityKey:resolved.actualQualityKey,switched:!!resolved.switched,downgraded:!!resolved.downgraded};
+        checkpoint(task);
+      }
       task.extension = resolved.extension || task.extension;
-      await transferDownload(task, resolved.url, run.controller.signal, () => checkpoint(task));
+      await withDiagnostic("download_transfer",{source:task.source},()=>transferDownload(task,resolved.url,run.controller.signal,()=>checkpoint(task)));
     }
     if (run.controller.signal.aborted) throw run.controller.signal.reason;
     task.status="processing"; task.pauseReason=""; task.speedBytesPerSecond=0; checkpoint(task);
-    await finalize(task);
+    await withDiagnostic("download_assets",{source:task.source},()=>finalize(task));
   } catch (error) {
     const latest=repo().task(task.taskId);
     if (!latest || latest.generation !== task.generation) return;
@@ -351,11 +371,21 @@ async function execute(task: PersistedDownloadTask, run: Active) {
       const reason=run.controller.signal.aborted ? run.controller.signal.reason : error;
       const retry=isRecoverable(reason) && task.retryCount < 2 && accepting && task.status !== "processing";
       task.error=message;
-      if (retry) { task.retryCount++; task.retryAt=Date.now()+1000*2**task.retryCount; task.status="queued"; }
+      const hardLimited = reason instanceof SystemPayloadError && reason.status === 409 &&
+        (reason.data as { reason?: string } | undefined)?.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED";
+      if (hardLimited) {
+        task.status="paused"; task.pauseReason=message; task.retryAt=0;
+        // 不打断已经拿到链接的传输，仅暂停未启动的网络任务。
+        for (const pending of executionRevision === identityRevision() ? repo().tasks() : []) {
+          if (pending.status !== "queued" || active.has(pending.taskId)) continue;
+          pending.status="paused"; pending.pauseReason=message; pending.retryAt=0; pending.speedBytesPerSecond=0;
+          advanceGeneration(pending);
+        }
+      } else if (retry) { task.retryCount++; task.retryAt=Date.now()+1000*2**task.retryCount; task.status="queued"; }
       else task.status="failed";
     }
     task.speedBytesPerSecond=0; task.receivedBytes=await readPartSize(task.taskId); checkpoint(task);
-  } finally { clearTimeout(timeout); }
+  } finally { clearTimeout(timeout); finishDiagnostic(task.status==="completed"?"ok":task.status==="cancelled"?"cancelled":task.status==="paused"?"paused":task.status==="queued"?"queued":"failed"); }
 }
 async function finalize(task: PersistedDownloadTask) {
   const partLease=await acquireFileLock(managedPartPath(task.taskId),`processing:${task.taskId}`);
@@ -381,7 +411,7 @@ async function finalizeOwned(task: PersistedDownloadTask) {
           if (!task.assets.some(known => known.path === assetPath && known.identity === asset.identity)) unownedSidecar=true;
         } catch (error: any) { if (error?.code !== "ENOENT") unownedSidecar=true; }
       }
-      if (identity.identity === task.candidateIdentity && !unownedSidecar) { await validateAudio(task.filePath,0); lease=await acquireFileLock(task.filePath,`processing:${task.taskId}`); }
+      if (identity.identity === task.candidateIdentity && !unownedSidecar && path.extname(task.filePath).toLowerCase()==="."+audio.extension && (await validateAudio(task.filePath,0)).extension===audio.extension) { lease=await acquireFileLock(task.filePath,`processing:${task.taskId}`); }
     } catch { /* 旧候选缺失/损坏则保留，重新从完整 .part 排它提交 */ }
   }
   while (!lease) {
@@ -403,6 +433,7 @@ async function finalizeOwned(task: PersistedDownloadTask) {
       record: asset => { task.assets.push(asset); checkpoint(task); },
     });
     const final=await validateAudio(task.filePath,0);
+    task.candidateIdentity=(await identifyFile(task.filePath)).identity;
     task.candidateSize=final.size; checkpoint(task);
     const file: DownloadFileSnapshot={
       fileId: randomUUID(),taskId: task.taskId,filePath: task.filePath,source: task.source,songId: task.songId,qualityKey: task.qualityKey,

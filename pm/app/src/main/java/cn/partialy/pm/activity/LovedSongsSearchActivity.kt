@@ -113,7 +113,6 @@ class LovedSongsSearchActivity : BaseDownloadActivity() {
             onSongClick = ::playFromSong,
             isSongLiked = loveManager::isSongInLoveList,
             onLoveClick = { loveManager.toggleLikeStatus(it) },
-            onDownloadClick = ::onDownloadClick,
             onMoreClick = ::openSongMoreMenu,
         )
         observeSongListPlaybackState(musicController, contentAdapter)

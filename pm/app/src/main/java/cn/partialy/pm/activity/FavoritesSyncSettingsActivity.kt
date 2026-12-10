@@ -57,7 +57,8 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
         val accountNickname: TextView,
         val accountSubtitle: TextView,
         val vipBadge: View,
-        val contributorBadge: View,
+        val contributorBadge: TextView,
+        val growthCard: android.widget.FrameLayout,
         val avatarImageView: ImageView,
         val overviewLovedCount: TextView,
         val overviewPlaylistCount: TextView,
@@ -72,6 +73,10 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     )
 
     private lateinit var views: SyncViews
+    private var growthRefresh: kotlinx.coroutines.Job? = null
+    private var displayRevision = 0L
+    private var displayedAccountId: String? = null
+    private val accountChangeListener: () -> Unit = { runOnUiThread { if (!isDestroyed && ::views.isInitialized) { refreshDisplay(); refreshGrowth() } } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         layoutMode = SettingsPrefs.getLayoutMode(this)
@@ -86,6 +91,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
                 accountSubtitle = rb.accountSubtitle,
                 vipBadge = rb.vipBadge,
                 contributorBadge = rb.contributorBadge,
+                growthCard = rb.contributorGrowthCard,
                 avatarImageView = rb.avatarImageView,
                 overviewLovedCount = rb.overviewLovedCount,
                 overviewPlaylistCount = rb.overviewPlaylistCount,
@@ -109,6 +115,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
                 accountSubtitle = cb.accountSubtitle,
                 vipBadge = cb.vipBadge,
                 contributorBadge = cb.contributorBadge,
+                growthCard = cb.contributorGrowthCard,
                 avatarImageView = cb.avatarImageView,
                 overviewLovedCount = cb.overviewLovedCount,
                 overviewPlaylistCount = cb.overviewPlaylistCount,
@@ -144,6 +151,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
             cb.toolbar.setNavigationOnClickListener { finish() }
         }
 
+        AccountSessionStore.onLibraryAccountChanged(accountChangeListener)
         views.btnSyncNow.setOnClickListener { syncNow() }
         views.btnGoLogin.setOnClickListener { LoginActivity.start(this) }
         views.btnImportUnassociated.setOnClickListener {
@@ -160,6 +168,8 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        AccountSessionStore.removeLibraryAccountChangedListener(accountChangeListener)
+        growthRefresh?.cancel()
         band?.release()
         super.onDestroy()
     }
@@ -177,6 +187,26 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
             band?.locate(viewId)
         }
         refreshDisplay()
+        refreshGrowth()
+    }
+
+    private fun refreshGrowth() {
+        growthRefresh?.cancel()
+        val session = AccountSessionStore.read(this)
+        val generation = AccountSessionStore.libraryGeneration
+        if (!session.loggedIn) return
+        growthRefresh = lifecycleScope.launch {
+            try {
+                val user = configManager.getAccountMe(session.token)
+                synchronized(AccountSessionStore.libraryBoundary) {
+                    if (AccountSessionStore.libraryGeneration == generation && AccountSessionStore.read(this@FavoritesSyncSettingsActivity).user.id == session.user.id && user.id == session.user.id) {
+                        AccountSessionStore.updateUser(this@FavoritesSyncSettingsActivity, user)
+                        refreshDisplay()
+                    }
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Keep current-account data on a transient failure. */ }
+        }
     }
 
     // ==================== 数据与状态展示 ====================
@@ -184,6 +214,22 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
     private fun refreshDisplay() {
         val session = AccountSessionStore.read(this)
         val syncState = syncManager.state()
+        val generation = AccountSessionStore.libraryGeneration
+        val revision = ++displayRevision
+        val accountId = if (session.loggedIn) session.user.id else null
+        if (displayedAccountId != accountId || !session.loggedIn) {
+            views.containerLoggedIn.visibility = View.GONE
+            views.containerNotLoggedIn.visibility = if (session.loggedIn) View.GONE else View.VISIBLE
+            views.contributorBadge.visibility = View.GONE
+            views.avatarImageView.setImageResource(R.drawable.ic_pm_icon)
+            displayedAccountId = accountId
+        }
+        views.growthCard.removeAllViews()
+        views.growthCard.visibility = View.GONE
+        if (session.loggedIn && session.user.contributorGrowth != null) {
+            views.growthCard.addView(cn.partialy.pm.ui.credentialcontribution.buildFireflyGrowthCard(this, session.user, resolveAvatarUrl = configManager::resolveSystemUrl))
+            views.growthCard.visibility = View.VISIBLE
+        }
 
         lifecycleScope.launch {
             val (lovedCount, playlistCount, pendingOps) = withContext(Dispatchers.IO) {
@@ -197,6 +243,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
                 Triple(loved, playlists, pending)
             }
 
+            if (revision != displayRevision || generation != AccountSessionStore.libraryGeneration || AccountSessionStore.read(this@FavoritesSyncSettingsActivity).user.id != session.user.id) return@launch
             if (session.loggedIn) {
                 views.containerLoggedIn.visibility = View.VISIBLE
                 views.containerNotLoggedIn.visibility = View.GONE
@@ -205,7 +252,7 @@ class FavoritesSyncSettingsActivity : BaseActivity() {
                     session.user.phone.orEmpty()
                 }.ifBlank { "UID: ${session.user.id}" }
                 views.vipBadge.visibility = if (session.vipActive) View.VISIBLE else View.GONE
-                views.contributorBadge.visibility = if (session.user.isContributor) View.VISIBLE else View.GONE
+                cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(views.contributorBadge, session.user, session.loggedIn)
 
                 val avatarUrl = resolveAccountAvatarUrl(session.user)
                 if (avatarUrl.isNullOrBlank()) {

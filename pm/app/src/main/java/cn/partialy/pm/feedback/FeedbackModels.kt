@@ -53,3 +53,6 @@ data class UnreadFeedbackReplyDto(
     val replyPreview: String = "",
     val repliedAt: String = "",
 )
+
+/** 仅提交实际打开的反馈记录，避免 Retrofit 泛型通配符请求体。 */
+data class FeedbackMarkReadRequest(val ids: List<String>)

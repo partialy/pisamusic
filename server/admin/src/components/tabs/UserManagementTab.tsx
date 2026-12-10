@@ -1,4 +1,8 @@
+import { DatabaseOutlined, CopyOutlined } from "@ant-design/icons";
+import { useRowContextMenu, menuDivider, copyRowValue } from "../../hooks/useRowContextMenu";
+import { useOpenRawRecord } from "../rawRecord/RawRecordProvider";
 import DefaultAvatarAction from "../user/DefaultAvatarAction";
+import { useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState, type Key } from "react";
 import {
   Avatar,
@@ -10,10 +14,13 @@ import {
   Tag,
   Tooltip,
   Typography,
+  message,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   CrownOutlined,
+  GiftOutlined,
+  AccountBookOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
@@ -46,9 +53,11 @@ type Props = {
   onView: (user: AdminUserListItem) => void;
   onEdit: (user: AdminUserListItem) => void;
   onChangeRestriction: (user: AdminUserListItem) => void;
-  onDelete: (user: AdminUserListItem) => void;
+  onDelete: (user: AdminUserListItem) => void | Promise<void>;
   onMessage: (target: DirectMessageTarget) => void;
   onBatchVip: () => void;
+  onBatchBenefit:()=>void;
+  onBenefit:(user:AdminUserListItem)=>void;
 };
 
 export default function UserManagementTab({
@@ -70,7 +79,10 @@ export default function UserManagementTab({
   onDelete,
   onMessage,
   onBatchVip,
+  onBatchBenefit,
+  onBenefit,
 }: Props) {
+  const navigate = useNavigate();
   const [keyword, setKeyword] = useState(filter.keyword ?? "");
 
   useEffect(() => {
@@ -91,6 +103,7 @@ export default function UserManagementTab({
     for (const user of pageRows) {
       if (user) next.set(user.id, user);
     }
+    if(next.size>500){message.warning("单批最多 500 位用户");return;}
     onSelectionChange([...next.values()]);
   };
 
@@ -103,6 +116,20 @@ export default function UserManagementTab({
     onFilterChange({});
   };
 
+  const openRaw=useOpenRawRecord();
+  const context=useRowContextMenu(users,`users:${offset}:${limit}:${filter.keyword??""}`,loading,(record)=>[
+    {key:"detail",label:"用户详情",icon:<EyeOutlined/>,run:()=>onView(record)},
+    {key:"edit",label:"编辑资料",icon:<EditOutlined/>,run:()=>onEdit(record)},
+    {key:"restriction",label:"账号状态",icon:<SafetyOutlined/>,run:()=>onChangeRestriction(record)},
+    {key:"message",label:"发送私信",icon:<MessageOutlined/>,run:()=>onMessage({kind:"user",id:record.id,label:record.nickname?.trim()||record.username||record.id})},
+    {key:"benefit",label:"发放权益",icon:<GiftOutlined/>,run:()=>onBenefit(record)},
+    {key:"ledger",label:"永久次数流水",icon:<AccountBookOutlined/>,run:()=>navigate("/download-quota?tab=extraLedger&subjectType=user&subjectKey="+encodeURIComponent(record.id))},
+    menuDivider("raw-separator"),
+    {key:"raw",label:"原始数据",icon:<DatabaseOutlined/>,run:()=>openRaw({entity:"user",id:record.id})},
+    {key:"copy",label:"复制用户 ID",icon:<CopyOutlined/>,run:()=>copyRowValue(record.id)},
+    menuDivider("danger-separator"),
+    {key:"delete",label:"删除用户",icon:<DeleteOutlined/>,danger:true,disabled:deletingId!==null,run:()=>{context.modal.confirm({title:"确认删除该用户？",content:`确定删除 "${record.nickname?.trim()||record.username}"（登录名：${record.username}）吗？该账号的收藏与歌单数据将被级联删除。`,okText:"确定删除",cancelText:"取消",okButtonProps:{danger:true},onOk:()=>onDelete(record)});}}
+  ]);
   const columns: ColumnsType<AdminUserListItem> = [
     {
       title: "用户",
@@ -180,7 +207,7 @@ export default function UserManagementTab({
               <Tag style={{ marginInlineEnd: 0 }}>普通</Tag>
             )}
             {record.isContributor ? (
-              <Tooltip title={`有效投稿账号 ${record.contributorSummary?.activeAccountCount ?? 0} 个 · 累计奖励 ${record.contributorSummary?.totalDownloadsEarned ?? 0} 次下载`}>
+              <Tooltip title={`有效投稿账号 ${record.contributorSummary?.activeAccountCount ?? 0} 个 · 累计奖励 ${record.contributorSummary?.totalDownloadsEarned ?? 0} 次下载${record.contributorSummary?.level!=null?" · 萤火 Lv."+record.contributorSummary.level+" · 成长值 "+record.contributorSummary.growthValue+" · 请求 "+record.contributorSummary.totalRequestCount:""}`}>
                 <Tag color="cyan" style={{ marginInlineEnd: 0 }}>投稿人</Tag>
               </Tooltip>
             ) : null}
@@ -259,15 +286,17 @@ export default function UserManagementTab({
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 173,
+      width: 235,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
-          <Tooltip title="资产与同步">
+          <Tooltip title="发放权益"><Button type="link" size="small" aria-label="发放权益" icon={<GiftOutlined/>} onClick={()=>onBenefit(record)}/></Tooltip>
+          <Tooltip title="永久次数流水"><Button aria-label="永久次数流水" type="link" size="small" icon={<AccountBookOutlined/>} onClick={()=>navigate("/download-quota?tab=extraLedger&subjectType=user&subjectKey="+encodeURIComponent(record.id))}/></Tooltip>
+          <Tooltip title="用户详情">
             <Button
               type="link"
               size="small"
-              aria-label="资产与同步"
+              aria-label="用户详情"
               icon={<EyeOutlined />}
               onClick={() => onView(record)}
             />
@@ -327,24 +356,25 @@ export default function UserManagementTab({
   const hasFilter = Boolean(filter.keyword);
 
   return (
-    <div className="pisa-page">
+    <div className="space-y-4">
       <header className="pisa-page-header">
         <div>
           <div className="pisa-page-title-row">
-            <h1 className="pisa-page-title">用户管理</h1>
+            <h2 className="pisa-panel-title">用户列表</h2>
             <Tag style={{ marginInlineEnd: 0 }}>账号治理</Tag>
           </div>
           <p className="pisa-page-desc">
-            管理注册账号资料、VIP 权益与曲库同步概览；可直接勾选列表用户或在弹窗内搜索勾选后批量赋予 VIP
+            管理注册账号资料、VIP 权益与曲库同步概览；可直接勾选列表用户或在弹窗内搜索勾选后批量发放权益
           </p>
         </div>
 
         <div className="pisa-page-actions">
           <DefaultAvatarAction onChanged={onRefresh} />
-          <Button type="primary" icon={<CrownOutlined />} onClick={onBatchVip}>
+          <Button icon={<CrownOutlined />} onClick={onBatchVip}>批量取消 VIP</Button>
+          <Button type="primary" icon={<GiftOutlined />} onClick={onBatchBenefit}>
             {selectedUsers.length > 0
-              ? `批量 VIP 操作 (${selectedUsers.length})`
-              : "批量 VIP 操作"}
+              ? `批量权益 (${selectedUsers.length})`
+              : "批量权益"}
           </Button>
           <Button icon={<ReloadOutlined />} onClick={onRefresh} loading={loading}>
             刷新
@@ -392,7 +422,9 @@ export default function UserManagementTab({
             </div>
           </div>
 
+          {context.contextHolder}{context.menu}
           <Table<AdminUserListItem>
+            onRow={context.onRow}
             rowKey="id"
             columns={columns}
             dataSource={users}
@@ -403,6 +435,7 @@ export default function UserManagementTab({
             rowSelection={{
               selectedRowKeys: selectedUsers.map((user) => user.id),
               preserveSelectedRowKeys: true,
+              getCheckboxProps:user=>({disabled:selectedUsers.length>=500&&!selectedMap.has(user.id)}),
               onChange: handleTableSelectionChange,
             }}
             pagination={{

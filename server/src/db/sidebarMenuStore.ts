@@ -8,7 +8,7 @@ export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarGridPosition = "top" | "bottom";
 export const SIDEBAR_GRID_COLUMNS = 4;
 export type SidebarGridColumns = typeof SIDEBAR_GRID_COLUMNS;
-export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
+export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme" | "firefly";
 
 export type SidebarBadgeMode = "off" | "always" | "scheduled";
 export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
@@ -37,6 +37,7 @@ export const DEFAULT_SIDEBAR_BADGE_RULE: Readonly<SidebarBadgeRule> = Object.fre
 
 export const SIDEBAR_BUILTIN_KEYS: readonly SidebarBuiltinKey[] = [
   "import_playlists",
+  "firefly",
   "link_import",
   "sleep_timer",
   "theme",
@@ -49,6 +50,7 @@ export type SidebarBuiltinItemStored = {
   iconType: SidebarBuiltinIconType;
   iconFileId: string | null;
   iconValue: string;
+  iconColor?: string;
 };
 
 export type SidebarMenuStoredItem = {
@@ -59,6 +61,7 @@ export type SidebarMenuStoredItem = {
   iconType: SidebarIconType;
   iconFileId: string | null;
   iconValue: string;
+  iconColor?: string;
   badgeType: SidebarBadgeType;
   badgeRule: SidebarBadgeRule;
   subtitleText: string;
@@ -96,6 +99,7 @@ export function createDefaultBuiltinItems(): SidebarBuiltinItemStored[] {
     iconType: "default",
     iconFileId: null,
     iconValue: "",
+    iconColor: "",
   }));
 }
 
@@ -139,6 +143,10 @@ export function normalizeStoredBadgeRule(raw: unknown): SidebarBadgeRule {
   };
 }
 
+function normalizeStoredIconColor(value: unknown): string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value.trim()) ? value.trim().toUpperCase() : "";
+}
+
 function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number): SidebarMenuStoredItem {
   return {
     id: typeof raw.id === "string" ? raw.id : "",
@@ -149,6 +157,7 @@ function normalizeStoredItem(raw: Partial<SidebarMenuStoredItem>, index: number)
       raw.iconType === "image" || raw.iconType === "svg" || raw.iconType === "preset" ? raw.iconType : "none",
     iconFileId: typeof raw.iconFileId === "string" && raw.iconFileId ? raw.iconFileId : null,
     iconValue: typeof raw.iconValue === "string" ? raw.iconValue : "",
+    iconColor: normalizeStoredIconColor(raw.iconColor),
     badgeType:
       raw.badgeType === "text" || raw.badgeType === "dot_once" || raw.badgeType === "dot_always"
         ? raw.badgeType
@@ -190,6 +199,7 @@ function normalizeStoredBuiltinItems(rawList: unknown): SidebarBuiltinItemStored
       iconType,
       iconFileId: typeof raw?.iconFileId === "string" && raw.iconFileId ? raw.iconFileId : null,
       iconValue: typeof raw?.iconValue === "string" ? raw.iconValue : "",
+      iconColor: normalizeStoredIconColor(raw?.iconColor),
     };
   });
 }

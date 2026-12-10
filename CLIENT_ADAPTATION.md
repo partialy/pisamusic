@@ -8,7 +8,7 @@
 
 ### 1. 云盘音乐搜索 & 投稿历史切换至 v2 统一分页接口
 
-- **状态**：`[ ] 待适配`
+- **状态**：`[x] 已全端完成`（2026-12-10，代码适配及自动测试通过；真实服务联调见集中验收检查表）
 - **背景与原因**：服务端已将分页响应结构统一为 `{ code, msg, success, data: { list: [], total, offset, limit, hasMore } }`。为保障现网旧版客户端兼容性，原 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history` 保持原结构（`items`）继续服务，新增 v2 接口供客户端后续版本逐步切换。
 - **接口对照**：
   1. **云盘公开搜索**
@@ -22,27 +22,27 @@
 
 - **涉及客户端与模块路径**：
   - **`pm/`（Android / Kotlin）**
-    - `[ ]` 云盘音乐搜索模块：
+    - `[x]` 云盘音乐搜索模块：
       - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`searchCloudMusic` 等）
       - 数据模型：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicModels.kt`（`CloudMusicSearchDto`：`items` 改为 `list`，新增 `hasMore`）
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/CloudMusicViewModel.kt`（可直接消费服务端 `hasMore`）
-    - `[ ]` 云盘投稿历史模块：
-      - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getMyCloudMusicSubmissions` 等）
+    - `[x]` 云盘投稿历史模块：
+      - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getCloudMusicSubmissionHistory`）
       - 数据模型：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionModels.kt`（`CloudMusicSubmissionHistoryDto`：`items` 改为 `list`，新增 `hasMore`）
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/submission/CloudMusicSubmissionViewModel.kt`
   - **`yixi/`（PC Electron / Vue）**
-    - `[ ]` 云盘音乐搜索模块：
+    - `[x]` 云盘音乐搜索模块：
       - 主进程客户端：`yixi/electron/cloudMusic/cloudMusicClient.ts`（`searchCloudMusic` 请求路径与返回字段映射）
       - 类型定义：`yixi/src/types/cloudMusic.ts`（`CloudMusicSearchResult`：`items` 改为 `list`，新增 `hasMore`）
       - 列表 Composable：`yixi/src/cloud/useCloudMusicList.ts`
-    - `[ ]` 云盘投稿历史模块：
+    - `[x]` 云盘投稿历史模块：
       - 主进程客户端：`yixi/electron/cloudMusic/cloudMusicClient.ts`（`getMySubmissions` 请求路径与返回字段映射）
       - 类型定义：`yixi/src/types/cloudMusic.ts`（`CloudMusicSubmissionHistoryResult`：`items` 改为 `list`，新增 `hasMore`）
       - 页面组件：`yixi/src/views/cloud/CloudSubmitPlaceholderView.vue`
 
-- **清理计划**：待 `pm` 与 `yixi` 均切换至 v2 并覆盖历史版本后，再评估下线旧版 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history`。
+- **清理计划**：PM/Yixi 源码均已切换至 v2；待新版本覆盖历史版本后，再评估下线旧版 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history`。
 
 ---
 
@@ -95,14 +95,16 @@
 
 ---
 
-### 4. 下载配额弹窗适配（游客登录引导 & 额外次数）与客户端兑换入口预留
+### 4. 下载配额弹窗适配（游客登录引导 & 额外次数）与双端原生兑换码中心
 
-- **状态**：`[ ] 部分完成`（双端配额弹窗已适配，兑换入口待后续 `app-h5` 页面开发后接入）
+- **状态**：`[x] 代码已适配`（PM / Yixi 原生兑换入口及页面已接入，待实机业务验收）
 - **配额弹窗已适配 (`[x]`)**：
   - `pm/`：`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaModels.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/dialog/SongDownloadQuotaDialog.kt`（解析并展示 `extraRemaining`，游客 `isGuest` 展示登录引导并支持点击「去登录」跳转 `LoginActivity`）
   - `yixi/`：`yixi/src/types/download.ts`、`yixi/src/utils/downloadQuotaFormat.ts`、`yixi/src/components/download/DownloadQuotaExceededModal.vue`（展示 `extraRemaining`，游客展示提示并通过 `useAccountLoginDialog` 拉起登录弹窗）
-- **客户端兑换码 UI 入口 (`[ ] 待后续实现`)**：
-  - 服务端已提供 `POST /api/redemption-codes/redeem`，并已在 `server/app-h5/` 预留 `/h5/#/redeem` 等骨架路由，待后续 H5 页面实装后在两端接入。
+- **客户端兑换码 UI 入口 (`[x] 已接入`)**：
+  - PM：`RedemptionCodeActivity` / `RedemptionRepository`，配额弹窗、个人资料及 Action 入口；Yixi：`/redeem` / `redemptionClient`，配额弹窗、个人资料、发现页及 Action 入口。
+  - 共用 `pm://action/open_page?page=redemption`，账号 JWT 兑换、401 单次刷新重试、成功后刷新账号和配额；游客登录返回后保留输入，由用户确认兑换。
+  - `GET /api/config/get?id=redeem_rule` 安全转为文本规则，不执行 HTML；保留 `/h5/#/redeem`，不新增服务端业务接口。
 
 ---
 
@@ -128,6 +130,8 @@
     - `[x]` 已完成：`server/app-h5/src/utils/hostBridge.ts`（`isPcPlatform`）、`server/app-h5/src/components/H5HeaderLayout.tsx`、`server/app-h5/src/pages/` 桌面端宽屏适配。
 
 ### 6. 播放与下载取链代理
+
+- [x] 下载 V3：PM `download/task/DownloadQueueCoordinator.kt`、Yixi `electron/download/downloadService.ts` 已接入启动配置协议协商、实际资源锁定和详情展示，旧任务继续 V2；真实设备及音源联调待验收。契约见 [下载 V3](server/apidoc/songDownloads/overview.md)。
 
 - Server v2 兼容接口已接入源码，灰度默认关闭。契约见 [播放与下载取链代理](server/apidoc/music/playbackProxy.md)。
 - [x] PM 播放已接入 `pm/app/src/main/java/cn/partialy/pm/player/PlayUrlGetter.kt`，按启动配置选择代理。
@@ -174,5 +178,27 @@
 - [x] 官网：webMusicService 共用直连 service。
 - 新接口：[酷我搜索](server/apidoc/music/kuwoSearch.md)，旧 proxy-service 不再被新版酷我搜索及取链调用。代码适配完成，部署及实机验收待执行。
 
-## 2026-12-08 号池奖励发放历史（待接入）
-- [ ] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。
+## 2026-12-08 号池奖励发放历史（代码已接入，待实机验收）
+- [x] PM / Yixi：萤火计划投稿奖励历史展示，GET /api/music-credentials/rewards/history，用户 JWT，offset/limit 标准分页，仅已发放奖励。字段见 server/apidoc/musicCredentials/contribute.md。旧接口不变。
+
+## 2026-12-08 永久下载次数流水（PM / Yixi 已接入，待实机验收）
+
+- [x] PM：发现 → 签到 → 永久额外配额 Sheet 接入 GET /api/song-downloads/extra-logs（用户登录与设备身份必需，offset/limit，仅本人永久次数获得/支出明细），复用设备凭证与账号刷新机制；20 条分页、当前余额、中文来源、带符号变动及变动后余额，切换账号关闭并拒绝旧响应；待真机验收。
+- [x] Yixi：发现固定签到页 `/discover/checkin` → 永久额外配额 Modal，用户与设备凭证、20 条分页、当前余额、中文来源、带符号变动、变动后余额；切账号关闭并拒绝旧响应，签到后刷新。现有配额接口不变，待实机验收。详见 server/apidoc/songDownloads/extraLedger.md。
+
+### 萤火成长值 V37
+
+- [x] PM：贡献榜、我的投稿、奖励明细接入真实成长值与分页；经典/焕新个人资料共享成长值卡及等级身份标签；兼容缺失字段和旧版榜单 404。
+- [x] Yixi：个人资料与我的投稿共用成长值组件，兼容旧 Server；切换登录身份时拒绝旧请求。
+- [x] Server/Admin：独立结算、历史迁移、等级及比例配置、审计、榜单等级、成长记录。
+- [ ] 发布前验收：真实 MySQL 5.7 升级、双主题真机视觉与真实三方授权流程。
+
+- [x] PM：萤火榜单 V2 `/api/music-credentials/v2/leaderboard`；保留 V1 404 回退，数量和脱敏由 Server 控制。
+- [x] PM / Yixi：`login/capabilities.rulesText` 独立展示活动规则，确认授权时校验最新版本。
+
+## 2026-12-10 Yixi 发现页对齐（代码已接入，待实机验收）
+
+- [x] 固定签到入口兼容新版布局、旧 `checkin_quota` 及默认布局；当月记录与七天奖励规则复用 `/api/checkin/status`，历史与永久流水分离。
+- [x] 萤火 `firefly_top3`：`/api/music-credentials/v2/leaderboard` 公开游客榜单，登录时读取 `selfSummary` 与 `gapToTop3`，不根据脱敏值反推；旧版游客不调用 V1，原中心登录及旧版回退保持。
+- [x] 听歌足迹封面 V2：V1 接口新增可选 coverUrl，Server、Pisa Music手机端和 Pisa Music桌面端同步适配；缺省/旧响应正常降级，不需切换路由。
+- [x] 听歌足迹：`GET /api/listening/insights?days=7|30`，`GET /api/listening/tracks?source=&sort=&offset=&limit=`，Yixi 详情及发现摘要同源；404 降级基础摘要，切换账号和筛选时废弃迟到响应。

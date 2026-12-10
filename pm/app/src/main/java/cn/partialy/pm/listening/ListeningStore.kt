@@ -52,6 +52,7 @@ class ListeningStore @Inject constructor(@ApplicationContext context: Context) {
         put("account_id", accountId); put("device_id", deviceId); put("play_session_id", playSessionId)
         put("source", track.source); put("song_id", track.songId); put("title", track.title); put("artist", track.artist)
         if (track.album == null) putNull("album") else put("album", track.album)
+        put("cover_url", track.coverUrl)
         if (track.trackDurationMs == null) putNull("track_duration_ms") else put("track_duration_ms", track.trackDurationMs)
         put("started_at_ms", startedAtMs); put("last_checkpoint_at_ms", lastCheckpointAtMs)
         put("last_monotonic_ms", lastMonotonicMs); put("active_elapsed_ms", activeElapsedMs)
@@ -61,6 +62,7 @@ class ListeningStore @Inject constructor(@ApplicationContext context: Context) {
         put("event_id", eventId); put("account_id", accountId); put("device_id", deviceId); put("play_session_id", fragment.playSessionId)
         put("source", fragment.source); put("song_id", fragment.songId); put("title", fragment.title); put("artist", fragment.artist)
         if (fragment.album == null) putNull("album") else put("album", fragment.album)
+        put("cover_url", fragment.coverUrl)
         if (fragment.trackDurationMs == null) putNull("track_duration_ms") else put("track_duration_ms", fragment.trackDurationMs)
         put("started_at_ms", fragment.startedAtMs); put("ended_at_ms", fragment.endedAtMs); put("active_duration_ms", fragment.activeDurationMs)
         if (fragment.terminalReason == null) putNull("terminal_reason") else put("terminal_reason", fragment.terminalReason)
@@ -72,7 +74,7 @@ class ListeningStore @Inject constructor(@ApplicationContext context: Context) {
         playSessionId = getString(getColumnIndexOrThrow("play_session_id")), track = ListeningTrack(
             source = getString(getColumnIndexOrThrow("source")), songId = getString(getColumnIndexOrThrow("song_id")),
             title = getString(getColumnIndexOrThrow("title")), artist = getString(getColumnIndexOrThrow("artist")),
-            album = getStringOrNull("album"), trackDurationMs = getLongOrNull("track_duration_ms")),
+            album = getStringOrNull("album"), trackDurationMs = getLongOrNull("track_duration_ms"), coverUrl = getStringOrNull("cover_url")),
         startedAtMs = getLong(getColumnIndexOrThrow("started_at_ms")), lastCheckpointAtMs = getLong(getColumnIndexOrThrow("last_checkpoint_at_ms")),
         lastMonotonicMs = getLong(getColumnIndexOrThrow("last_monotonic_ms")), activeElapsedMs = getLong(getColumnIndexOrThrow("active_elapsed_ms")),
     )
@@ -82,7 +84,7 @@ class ListeningStore @Inject constructor(@ApplicationContext context: Context) {
         deviceId = getString(getColumnIndexOrThrow("device_id")), fragment = ListeningFragment(
             eventId = getString(getColumnIndexOrThrow("event_id")), playSessionId = getString(getColumnIndexOrThrow("play_session_id")),
             source = getString(getColumnIndexOrThrow("source")), songId = getString(getColumnIndexOrThrow("song_id")), title = getString(getColumnIndexOrThrow("title")),
-            artist = getString(getColumnIndexOrThrow("artist")), album = getStringOrNull("album"), trackDurationMs = getLongOrNull("track_duration_ms"),
+            artist = getString(getColumnIndexOrThrow("artist")), album = getStringOrNull("album"), trackDurationMs = getLongOrNull("track_duration_ms"), coverUrl = getStringOrNull("cover_url"),
             startedAtMs = getLong(getColumnIndexOrThrow("started_at_ms")), endedAtMs = getLong(getColumnIndexOrThrow("ended_at_ms")),
             activeDurationMs = getLong(getColumnIndexOrThrow("active_duration_ms")), terminalReason = getStringOrNull("terminal_reason")),
     )

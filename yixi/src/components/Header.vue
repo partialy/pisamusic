@@ -175,7 +175,9 @@ import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
-import { useEqualizerStore, useThemeStore, useUserStore } from "@/store";
+import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore, useRuntimeConfigStore } from "@/store";
+import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
+import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
 import { isSystemVipActive } from "@/types/account";
 import { storeToRefs } from "pinia";
@@ -183,8 +185,9 @@ import { storeToRefs } from "pinia";
 const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
+const sidebarMenuStore = useSidebarMenuStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
-const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread, clear: clearFeedbackUnread } = useFeedbackUnreadStore();
+const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread } = useFeedbackUnreadStore();
 
 const avatar = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const displayName = computed(() => getAccountDisplayName(userInfo.value));
@@ -205,14 +208,14 @@ const development = import.meta.env.DEV;
 onMounted(() => {
   if (isLogin.value) void syncFeedbackUnread(false);
 });
-watch(isLogin, (loggedIn) => {
-  if (loggedIn) {
+watch(() => userInfo.value.id, (id) => {
+  if (id) {
     void syncFeedbackUnread(false);
-  } else {
-    clearFeedbackUnread();
   }
 });
-const isLocalMode = ref(false);
+const runtimeConfig = useRuntimeConfigStore();
+const isLocalMode = computed(() => runtimeConfig.localMode);
+const reconnecting = ref(false);
 
 const openDevTools = () => {
   if(!development) return;
@@ -243,7 +246,6 @@ const appVersion = ref("");
 const searchText = ref("");
 const keywords = ref("");
 const searchInput = ref<HTMLInputElement>();
-const source = ref("kg");
 
 const tips = ref<string[]>([]);
 let suggestRequestId = 0;
@@ -264,7 +266,7 @@ const handleSearch = () => {
   searchInput.value?.blur();
   router.push({
     path: "/search",
-    query: { key: searchText.value, tab: source.value },
+    query: { key: searchText.value },
   });
 };
 
@@ -374,24 +376,25 @@ const dropDownOptions = computed<DropdownOption[]>(() => [
 ]);
 
 const settingOptions = computed(() => {
-  const options = [
-    {
-      label: "链接导入歌单",
+  const link = sidebarMenuStore.builtinItem("link_import");
+  const theme = sidebarMenuStore.builtinItem("theme");
+  const dark = themeStore.resolvedColorScheme === "dark";
+  const options: DropdownOption[] = [
+    ...(sidebarMenuStore.showBuiltinEntry("link_import") ? [{
+      label: sidebarBuiltinLabel(link, "链接导入歌单"),
       key: "playlist-import",
-      icon: renderIcon(LinkImportIcon),
-    },
+      icon: link?.iconType === "none" ? undefined : renderIcon(sidebarBuiltinIcon(link, LinkImportIcon)),
+    }] : []),
     {
       label: "均衡器",
       key: "equalizer",
       icon: renderIcon(EqualizerIcon),
     },
-    {
-      label: themeStore.resolvedColorScheme === "dark" ? "切换浅色" : "切换深色",
+    ...(sidebarMenuStore.showBuiltinEntry("theme") ? [{
+      label: sidebarBuiltinLabel(theme, dark ? "切换浅色" : "切换深色"),
       key: "theme",
-      icon: themeStore.resolvedColorScheme === "dark"
-        ? renderIcon(SunIcon)
-        : renderIcon(MoonIcon),
-    },
+      icon: theme?.iconType === "none" ? undefined : renderIcon(sidebarBuiltinIcon(theme, dark ? SunIcon : MoonIcon)),
+    }] : []),
     {
       key: "header-divider",
       type: "divider",
@@ -425,7 +428,8 @@ const settingOptions = computed(() => {
 
   if (isLocalMode.value) {
     options.push({
-      label: "重新链接",
+      label: reconnecting.value ? "正在重连…" : "重新连接",
+      disabled: reconnecting.value,
       props: {
         style: { color: "#18A058" },
       },
@@ -467,17 +471,38 @@ const handleSetting = (key: string) => {
   } else if (key == "exit") {
     electronAPI.reloadWindow();
   } else if (key == "reconnect") {
-    electronAPI.restartApp();
+    void reconnectOnline();
   }
 };
 
 
+async function reconnectOnline() {
+  if (reconnecting.value || !isLocalMode.value) return;
+  reconnecting.value = true;
+  try {
+    const res = await electronAPI.refreshDesktopStartup?.(true);
+    if (!res?.refreshed) {
+      window.$message.warning(res?.reason || "重连失败，已保持本地模式，可再次尝试");
+      return;
+    }
+    await runtimeConfig.refresh(false);
+    if (runtimeConfig.localMode) await runtimeConfig.refresh(false);
+    await Promise.allSettled([
+      electronAPI.getAccountSession().then(session => userStore.applySession(session)),
+      sidebarMenuStore.load(false),
+      syncFeedbackUnread(),
+    ]);
+    if (res.accountBanMessage) window.$message.error(res.accountBanMessage);
+    window.$message.success("已重新连接服务");
+  } catch {
+    window.$message.warning("重连未完成，请再次尝试");
+  } finally {
+    reconnecting.value = false;
+  }
+}
+
 onMounted(async () => {
-  const [startupServiceState, version] = await Promise.all([
-    electronAPI.getStartupServiceState?.(),
-    electronAPI.getAppVersion?.().catch(() => ""),
-  ]);
-  isLocalMode.value = Boolean(startupServiceState?.localMode);
+  const version = await electronAPI.getAppVersion?.().catch(() => "");
   if (version) appVersion.value = version;
   // const token = localStorage.getItem("token");
   // if (token) {

@@ -96,6 +96,7 @@ export type BootstrapConfig = {
   userPermissions?: PublicUserPermissions;
   playbackQuality?: PlaybackQualityPolicy;
   playbackSourceFallback?: PlaybackSourceFallbackPolicy;
+  downloadProtocolVersion?: 3;
   loggingPolicy?: ClientLoggingPublicPolicy;
   clientRequestCache?: ClientRequestCachePolicy;
   gatewaySign?: GatewaySignConfig;
@@ -228,6 +229,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     },
     musicService: { enabledSources: [] },
     playbackSourceFallback: createDefaultPlaybackSourceFallbackPolicy(),
+    downloadProtocolVersion: 3,
     loggingPolicy: toPublicClientLoggingPolicy(createDefaultClientLoggingPolicy()),
     batchDownload: {
       standardMax: DEFAULT_STANDARD_BATCH_LIMIT,
@@ -865,6 +867,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       musicSources: effectiveMusicSources(managedSources),
       playbackQuality: getPlaybackQualityPolicy(),
       playbackSourceFallback: getPlaybackSourceFallbackPolicy(),
+      downloadProtocolVersion: 3,
       loggingPolicy: getPublicClientLoggingPolicy(),
       clientRequestCache: getClientRequestCachePolicy(requestCacheConfigManager),
       batchDownload: getBatchDownloadPolicyConfig(),

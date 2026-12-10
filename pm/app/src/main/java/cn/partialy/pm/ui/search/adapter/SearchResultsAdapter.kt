@@ -17,7 +17,6 @@ import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
 
 class SearchResultsAdapter(
     private val onItemClick: (SearchTrackRow) -> Unit = {},
-    private val onDownloadClick: (SearchTrackRow) -> Unit = {},
     private val onMoreClick: (SearchTrackRow) -> Unit = {},
 ) : ListAdapter<SearchTrackRow, SearchResultsAdapter.ViewHolder>(SearchTrackRowDiffCallback()),
     SongListPlaybackStateTarget {
@@ -43,7 +42,6 @@ class SearchResultsAdapter(
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(
                     onClick = { onItemClick(row) },
-                    onDownloadClick = { onDownloadClick(row) },
                     onMoreClick = { onMoreClick(row) },
                 ),
             )

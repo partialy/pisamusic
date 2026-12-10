@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "@heroui/styles";
 
-/* 严格对齐 pm 客户端浅/深纯平色彩系统（全量静态色值，彻底避免旧 WebView 下 color-mix 退化为同色实心块） */
+/* 严格对齐 Pisa Music手机端浅/深纯平色彩系统（全量静态色值，彻底避免旧 WebView 下 color-mix 退化为同色实心块） */
 :root,
 .light,
 [data-theme="light"] {
@@ -516,3 +516,5 @@ body {
 .faq-image-dialog::backdrop { background: rgba(0,0,0,.85); }
 .faq-image-full { display: block; width: auto; height: auto; max-width: calc(96vw - 24px); max-height: calc(92dvh - 24px); object-fit: contain; margin: auto; }
 .faq-image-close { position: sticky; top: 0; display: flex; margin: 0 0 8px auto; padding: 6px; border-radius: 9999px; background: rgba(0,0,0,.55); }
+
+.redemption-history-dialog::backdrop { background: rgba(0,0,0,.4); }

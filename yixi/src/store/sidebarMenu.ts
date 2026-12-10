@@ -3,6 +3,8 @@ import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import {
   createEmptySidebarMenuConfig,
+  type PublicSidebarBuiltinItem,
+  type SidebarBuiltinKey,
   type PublicSidebarListSection,
   type PublicSidebarMenuConfig,
   type PublicSidebarMenuItem,
@@ -12,6 +14,8 @@ import {
   sidebarBadgeDismissKey,
   sidebarBadgeKey,
 } from "@/utils/sidebarBadgeRule";
+import { normalizeSidebarIconColor } from "@/utils/sidebarIconColor";
+import { resolveSidebarBuiltin, isSidebarBuiltinVisible } from "@/utils/sidebarBuiltin";
 
 export { sidebarBadgeKey }; // 保留原有导出名
 
@@ -24,6 +28,12 @@ export function isSupportedPcSidebarItem(item: PublicSidebarMenuItem): boolean {
   if (!item || !item.id) return false;
   try { return supportsPlatform(parseAction(selectAction(parseBinding(item.action), "desktop")), "desktop"); }
   catch { return false; }
+}
+
+function normalizeSidebarItem(item: PublicSidebarMenuItem): PublicSidebarMenuItem {
+  const iconColor = normalizeSidebarIconColor(item.iconColor) ?? "";
+  if ((item.iconColor ?? "") === iconColor) return item;
+  return { ...item, iconColor };
 }
 
 function normalizeListSections(config: PublicSidebarMenuConfig): PublicSidebarListSection[] {
@@ -49,6 +59,7 @@ function normalizeListSections(config: PublicSidebarMenuConfig): PublicSidebarLi
       ...section,
       items: [...(section.items ?? [])]
         .filter(isSupportedPcSidebarItem)
+        .map(normalizeSidebarItem)
         .sort((a, b) => a.sortOrder - b.sortOrder),
     }))
     .filter((section) => section.items.length > 0);
@@ -60,6 +71,7 @@ function normalizeGridItems(config: PublicSidebarMenuConfig): PublicSidebarMenuI
   }
   return [...config.gridSection.items]
     .filter(isSupportedPcSidebarItem)
+    .map(normalizeSidebarItem)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
@@ -82,6 +94,20 @@ export const useSidebarMenuStore = defineStore("sidebarMenu", {
     dismissedBadgeKeys: [] as string[],
   }),
   getters: {
+    builtinItem(state) {
+      return (key: SidebarBuiltinKey): PublicSidebarBuiltinItem | null =>
+        resolveSidebarBuiltin(state.rawConfig.builtinItems, key, state.localMode);
+    },
+    showBuiltinEntry(state) {
+      return (key: SidebarBuiltinKey): boolean =>
+        isSidebarBuiltinVisible(resolveSidebarBuiltin(state.rawConfig.builtinItems, key, state.localMode), key, state.localMode);
+    },
+    fireflyBuiltinItem(): PublicSidebarBuiltinItem | null {
+      return this.builtinItem("firefly");
+    },
+    showFireflyEntry(): boolean {
+      return this.showBuiltinEntry("firefly");
+    },
     listSections(state): PublicSidebarListSection[] {
       if (state.localMode) return [];
       return normalizeListSections(state.rawConfig);

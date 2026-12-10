@@ -12,6 +12,8 @@ import {
   parseStoredPlaybackSourceFallbackPolicy,
   validateStoredPlaybackSourceFallbackPolicy,
 } from "./playbackSourcePolicy";
+import { createDefaultDownloadSourcePolicy, parseStoredDownloadSourcePolicy, validateStoredDownloadSourcePolicy } from "./downloadSourcePolicy";
+import { createDefaultDownloadQualityMappingConfig, parseStoredDownloadQualityMappingConfig, validateStoredDownloadQualityMappingConfig } from "./downloadQualityMapping";
 import { validateStorageSelection } from "./storageEnvironment";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
@@ -551,6 +553,30 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     validate: validateStoredPlaybackSourceFallbackPolicy,
   },
   {
+    key: "songDownload.sourceFallbackPolicy",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "下载换源策略",
+    type: "json",
+    defaultValue: createDefaultDownloadSourcePolicy() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "song-download",
+    parse: (v) => parseStoredDownloadSourcePolicy(v) as unknown as ConfigJsonValue,
+    validate: validateStoredDownloadSourcePolicy,
+  },
+  {
+    key: "songDownload.qualityMapping",
+    group: "song_download",
+    groupLabel: "播放与下载",
+    label: "下载音质映射",
+    type: "json",
+    defaultValue: createDefaultDownloadQualityMappingConfig() as unknown as ConfigJsonValue,
+    adminVisible: false,
+    owner: "song-download",
+    parse: (v) => parseStoredDownloadQualityMappingConfig(v) as unknown as ConfigJsonValue,
+    validate: validateStoredDownloadQualityMappingConfig,
+  },
+  {
     key: "songDownload.guestTotalLimit",
     group: "song_download",
     groupLabel: "歌曲下载配额",
@@ -633,6 +659,41 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     max: 1000000,
     parse: (v) => parseNumberInRange(v, 0, 1000000, 10),
     validate: (v) => (typeof v === "number" && v >= 0 && v <= 1000000 ? null : "必须为 0~1000000 的整数"),
+  },
+  {
+    key: "songDownload.dailyHardLimit",
+    group: "song_download",
+    groupLabel: "歌曲下载配额",
+    label: "单日下载上限",
+    description: "单账号、单设备分别累计每日成功下载取链上限，包含常规及永久额外次数，北京时间零点重置",
+    type: "number",
+    defaultValue: 100,
+    unit: "首",
+    min: 1,
+    max: 1000000,
+    adminVisible: false,
+    owner: "song-downloads",
+    adminEditable: true,
+    parse: (v) => parseNumberInRange(v, 1, 1000000, 100),
+    validate: (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 1000000 ? null : "必须为 1~1000000 的整数"),
+  },
+  {
+    key: "songDownload.deviceQuotaLimits",
+    group: "song_download",
+    groupLabel: "歌曲下载配额",
+    label: "设备周期配额",
+    description: "空对象跟随当前认证主体实际生效的日周月总配额（含游客、VIP、独立覆盖）；设备常规次数由所有账号和游客共用，额外次数不占周期额度",
+    type: "json",
+    defaultValue: {},
+    adminVisible: false,
+    owner: "song-downloads",
+    adminEditable: true,
+    parse: (v) => v && typeof v==="object" && !Array.isArray(v) ? v as Record<string,ConfigJsonValue> : {},
+    validate: (v) => {
+      if(!v||typeof v!=="object"||Array.isArray(v)) return "设备配额必须是对象";
+      const entries=Object.entries(v);
+      return entries.length===0 || (entries.length===4 && ["daily","weekly","monthly","total"].every(k=>Object.prototype.hasOwnProperty.call(v,k)) && entries.every(([,n])=>n===null || typeof n==="number" && Number.isInteger(n)&&n>=0&&n<=100000000)) ? null : "设备配额需包含日周月总四个合法上限";
+    },
   },
   {
     key: "songDownload.standardBatchLimit",

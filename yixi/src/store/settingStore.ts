@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import electronAPI from "@/utils/electron";
 import { toRaw } from "vue";
+import {DEFAULT_PLAYBACK_TUNING,normalizePlaybackTuning,PLAYBACK_TUNING_SETTING_KEY,type PlaybackTuningConfig} from "@/player/playbackTuning";
 import { normalizeDownloadSettings, type DownloadLyricsMode } from "@/utils/downloadSettings";
 
 export type SongNamingMode =
@@ -13,6 +14,8 @@ export type CloseAppAction = "ask" | "tray" | "quit";
 
 export type BasicSetting = {
   closeAppAction: CloseAppAction;
+  autoSkipNoSource: boolean;
+  defaultSearchOrigin: string;
 };
 
 export type LocalSetting = {
@@ -32,6 +35,8 @@ const BASIC_SETTING_KEY = "basic-setting";
 const LEGACY_CLOSE_TYPE_KEY = "closeType";
 const DEFAULT_BASIC_SETTING: BasicSetting = {
   closeAppAction: "ask",
+  autoSkipNoSource: true,
+  defaultSearchOrigin: "kg",
 };
 
 const LOCAL_SETTING_KEY = "local-setting";
@@ -56,10 +61,24 @@ export const useSettingStore = defineStore("setting", {
     directRequest: true,
     basic: { ...DEFAULT_BASIC_SETTING } as BasicSetting,
     basicLoaded: false,
+    playbackTuning: {...DEFAULT_PLAYBACK_TUNING} as PlaybackTuningConfig,
+    playbackTuningLoaded:false,
     local: { ...DEFAULT_LOCAL_SETTING } as LocalSetting,
     localLoaded: false,
   }),
   actions: {
+    async initPlaybackTuning(){
+      if(this.playbackTuningLoaded)return;
+      const record=await electronAPI.getSetting<Partial<PlaybackTuningConfig>>(PLAYBACK_TUNING_SETTING_KEY);
+      if(this.playbackTuningLoaded)return;
+      this.playbackTuning=normalizePlaybackTuning(record?.value);
+      this.playbackTuningLoaded=true;
+    },
+    async updatePlaybackTuning(patch:Partial<PlaybackTuningConfig>){
+      this.playbackTuning=normalizePlaybackTuning({...this.playbackTuning,...patch});
+      this.playbackTuningLoaded=true;
+      await electronAPI.setSetting(PLAYBACK_TUNING_SETTING_KEY,{...toRaw(this.playbackTuning)},1);
+    },
     async initBasicSetting() {
       if (this.basicLoaded) return;
       const record = await electronAPI.getSetting<Partial<BasicSetting>>(BASIC_SETTING_KEY);
@@ -75,6 +94,8 @@ export const useSettingStore = defineStore("setting", {
       const legacy = typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_CLOSE_TYPE_KEY) : null;
       this.basic = {
         closeAppAction: normalizeCloseAppAction(legacy),
+        autoSkipNoSource: true,
+        defaultSearchOrigin: "kg",
       };
       this.basicLoaded = true;
       await this.persistBasicSetting();
@@ -86,6 +107,16 @@ export const useSettingStore = defineStore("setting", {
       await this.persistBasicSetting();
     },
 
+    async updateAutoSkipNoSource(enabled: boolean) {
+      this.basic.autoSkipNoSource = enabled;
+      await this.persistBasicSetting();
+    },
+
+    async updateDefaultSearchOrigin(origin: string) {
+      this.basic.defaultSearchOrigin = normalizeSearchOrigin(origin);
+      this.basicLoaded = true;
+      await this.persistBasicSetting();
+    },
     async persistBasicSetting() {
       const normalized = normalizeBasicSetting(toRaw(this.basic));
       this.basic = normalized;
@@ -271,7 +302,14 @@ function normalizeDownloadConcurrency(value: unknown) {
 function normalizeBasicSetting(input?: Partial<BasicSetting> | null): BasicSetting {
   return {
     closeAppAction: normalizeCloseAppAction(input?.closeAppAction),
+    autoSkipNoSource: input?.autoSkipNoSource !== false,
+    defaultSearchOrigin: normalizeSearchOrigin(input?.defaultSearchOrigin),
   };
+}
+
+function normalizeSearchOrigin(value: unknown): string {
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  return /^[a-z0-9:_-]{1,32}$/i.test(trimmed) ? trimmed : "kg";
 }
 
 function normalizeCloseAppAction(value: unknown): CloseAppAction {

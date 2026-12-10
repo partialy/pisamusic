@@ -8,7 +8,12 @@ import type {
 } from "./types";
 
 export function resolveThemeProfile(input: ResolveThemeProfileInput): ThemeRuntimeProfile {
-  const backgroundMode: BackgroundMode = input.backgroundMode === "image" ? "image" : "color";
+  const backgroundMode: BackgroundMode =
+    input.backgroundMode === "image"
+      ? "image"
+      : input.backgroundMode === "refreshed"
+        ? "refreshed"
+        : "color";
 
   let colorScheme: ResolvedColorScheme;
   if (input.mode === "system") {
@@ -19,12 +24,16 @@ export function resolveThemeProfile(input: ResolveThemeProfileInput): ThemeRunti
     colorScheme = "light";
   }
 
-  const imageTone: ImageTone = input.imageIsDark ?? true ? "dark" : "light";
+  const imageTone: ImageTone =
+    backgroundMode === "refreshed" ? "dark" : (input.imageIsDark ?? true) ? "dark" : "light";
 
   let activeStyle: ActiveThemeStyle;
   let surfaceScheme: "light" | "dark";
 
-  if (backgroundMode === "image") {
+  if (backgroundMode === "refreshed") {
+    surfaceScheme = "dark";
+    activeStyle = "refreshed-dark";
+  } else if (backgroundMode === "image") {
     surfaceScheme = imageTone;
     activeStyle = imageTone === "dark" ? "image-dark" : "image-light";
   } else {

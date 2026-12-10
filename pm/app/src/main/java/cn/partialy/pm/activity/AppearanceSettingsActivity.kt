@@ -2,9 +2,6 @@ package cn.partialy.pm.activity
 
 import android.content.Context
 import android.content.Intent
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
@@ -20,33 +17,6 @@ import kotlinx.coroutines.launch
 @AndroidEntryPoint
 class AppearanceSettingsActivity : SubSettingsActivity() {
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_appearance_title) }
-
-    override fun createRefreshedHeaderView(parent: ViewGroup): View =
-        layoutInflater.inflate(R.layout.include_settings_appearance_preview_header, parent, false)
-
-    override fun bindRefreshedHeaderView(view: View) {
-        val layoutMode = SettingsPrefs.getLayoutMode(this)
-        val isRefreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed
-        val glassEnabled = SettingsPrefs.isHeaderFrostedGlassEnabled(this)
-        val featherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(this)
-        val featherDp = SettingsPrefs.getHeaderFeatherHeightDp(this)
-
-        view.findViewById<TextView>(R.id.appearancePreviewTitle).setText(
-            if (isRefreshed) R.string.settings_appearance_preview_title
-            else R.string.settings_appearance_preview_title_classic,
-        )
-        view.findViewById<TextView>(R.id.appearancePreviewDesc).setText(
-            if (isRefreshed) R.string.settings_appearance_preview_desc
-            else R.string.settings_appearance_preview_desc_classic,
-        )
-        view.findViewById<TextView>(R.id.appearancePreviewBadge).text = when {
-            !isRefreshed -> layoutModeLabel(layoutMode)
-            !featherEnabled && glassEnabled -> getString(R.string.settings_appearance_preview_tag_glass_only)
-            !featherEnabled -> getString(R.string.settings_appearance_preview_tag_solid_only)
-            glassEnabled -> getString(R.string.settings_appearance_preview_tag_glass_feather, featherDp)
-            else -> getString(R.string.settings_appearance_preview_tag_solid_feather, featherDp)
-        }
-    }
 
     override fun createSettingsSections(): List<SubSettingsSection> {
         val edgeFeatherEnabled = SettingsPrefs.isHeaderEdgeFeatherEnabled(this)
@@ -69,7 +39,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = ITEM_LAYOUT_MODE,
                         title = getString(R.string.settings_appearance_layout_mode_title),
                         value = layoutModeLabel(layoutMode),
-                        summary = getString(R.string.settings_appearance_layout_mode_summary),
                         iconRes = R.drawable.ic_home_24,
                         iconTone = SettingsTone.SKY,
                         accentValue = true,
@@ -78,13 +47,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = ITEM_SPLASH_COLOR_SCHEME,
                         title = getString(R.string.settings_appearance_splash_color_scheme_title),
                         value = splashColorSchemeLabel(splashColorScheme),
-                        summary = getString(
-                            if (refreshedLayout) {
-                                R.string.settings_appearance_splash_color_scheme_summary
-                            } else {
-                                R.string.settings_appearance_splash_color_scheme_classic_disabled_summary
-                            },
-                        ),
+                        summary = if (refreshedLayout) null else getString(R.string.settings_appearance_splash_color_scheme_classic_disabled_summary),
                         enabled = refreshedLayout,
                         iconRes = R.drawable.ic_sider_theme_24,
                         iconTone = SettingsTone.VIOLET,
@@ -94,7 +57,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = ITEM_FROSTED_GLASS,
                         title = getString(R.string.settings_appearance_frosted_glass_title),
                         checked = SettingsPrefs.isHeaderFrostedGlassEnabled(this),
-                        summary = getString(R.string.settings_appearance_frosted_glass_summary),
                         iconRes = R.drawable.ic_lighting_24,
                         iconTone = SettingsTone.SKY,
                     ),
@@ -102,7 +64,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = ITEM_BOTTOM_NAV_FROSTED_GLASS,
                         title = getString(R.string.settings_appearance_bottom_nav_frosted_glass_title),
                         checked = SettingsPrefs.isBottomNavFrostedGlassEnabled(this),
-                        summary = getString(R.string.settings_appearance_bottom_nav_frosted_glass_summary),
                         iconRes = R.drawable.ic_library_24,
                         iconTone = SettingsTone.EMERALD,
                     ),
@@ -110,7 +71,6 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         id = ITEM_EDGE_FEATHER,
                         title = getString(R.string.settings_appearance_edge_feather_title),
                         checked = edgeFeatherEnabled,
-                        summary = getString(R.string.settings_appearance_edge_feather_summary),
                         iconRes = R.drawable.ic_expand_more_24,
                         iconTone = SettingsTone.VIOLET,
                     ),
@@ -119,9 +79,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                         title = getString(R.string.settings_appearance_feather_height_title),
                         value = SettingsPrefs.getHeaderFeatherHeightDp(this),
                         range = SettingsPrefs.HEADER_FEATHER_DP_RANGE,
-                        unitLabel = getString(R.string.settings_unit_dp),
                         inputContentDescription = getString(R.string.settings_appearance_feather_height_input_description),
-                        summary = getString(R.string.settings_appearance_feather_height_summary),
                         enabled = edgeFeatherEnabled,
                         iconRes = R.drawable.ic_sort_24,
                         iconTone = SettingsTone.AMBER,
@@ -211,23 +169,19 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                 SettingsOption(
                     id = "sky",
                     label = getString(R.string.settings_appearance_splash_scheme_sky),
-                    summary = getString(R.string.settings_appearance_splash_scheme_sky_summary),
                     badge = getString(R.string.settings_option_badge_default),
                 ),
                 SettingsOption(
                     id = "violet",
                     label = getString(R.string.settings_appearance_splash_scheme_violet),
-                    summary = getString(R.string.settings_appearance_splash_scheme_violet_summary),
                 ),
                 SettingsOption(
                     id = "emerald",
                     label = getString(R.string.settings_appearance_splash_scheme_emerald),
-                    summary = getString(R.string.settings_appearance_splash_scheme_emerald_summary),
                 ),
                 SettingsOption(
                     id = "rose",
                     label = getString(R.string.settings_appearance_splash_scheme_rose),
-                    summary = getString(R.string.settings_appearance_splash_scheme_rose_summary),
                 ),
             )
             val selectedIndex = when (current) {

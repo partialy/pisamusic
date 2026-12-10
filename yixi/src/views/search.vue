@@ -1,7 +1,7 @@
 <template>
   <div class="search-container">
     <div class="title-info">
-      <div>
+      <div class="title-left">
         <strong class="keywords-text">{{ keywords }}</strong>
         <span class="keywords-description">的搜索结果</span>
       </div>
@@ -19,8 +19,11 @@
           @update:value="handleChangeType" />
       </div>
     </div>
-    <div ref="resultListRef" class="result-list">
-      <SongList v-show="change" v-if="searchType == 'song'"
+
+    <div ref="resultListRef" class="result-list" @scroll.passive="handleResultScroll">
+      <SongList
+        v-show="change"
+        v-if="searchType === 'song'"
         :loading="searchLoading"
         :songs="songList"
         play-mode="append"
@@ -29,12 +32,75 @@
         :has-more="hasMore"
         @scroll-to-bottom="handleToBottom" />
 
+      <template v-else-if="searchType === 'playlist'">
         <PlaylistCollect
-          style="margin-top: 1rem;"
-          v-else-if="searchType == 'playlist'"
+          style="margin-top: 1rem"
           :playlist="playlist"
           :loading="playlistLoading" />
-        <ListEndState v-if="searchType == 'playlist' && !playlistLoading && playlist.length" />
+        <ListEndState v-if="!playlistLoading && playlist.length" />
+      </template>
+
+      <div v-else-if="searchType === 'artist'" class="artist-search-panel">
+        <div v-if="artistLoading && !artistList.length" class="artist-skeleton-list">
+          <div v-for="i in 8" :key="i" class="artist-skeleton-row">
+            <n-skeleton circle height="52px" width="52px" />
+            <div class="artist-skeleton-meta">
+              <n-skeleton text width="180px" />
+              <n-skeleton text width="120px" />
+            </div>
+          </div>
+        </div>
+        <template v-else-if="artistList.length">
+          <div class="artist-result-list">
+            <button
+              v-for="item in artistList"
+              :key="`${item.ref.source}:${item.ref.id}`"
+              type="button"
+              class="artist-result-row"
+              @click="handleOpenArtist(item)"
+            >
+              <img
+                class="artist-result-avatar"
+                :src="resolveArtistImageUrl(item.ref.avatarUrl, 240) || defaultArtistImg"
+                :alt="item.ref.name"
+                loading="lazy"
+                @error="handleArtistAvatarError"
+              />
+              <div class="artist-result-info">
+                <div class="artist-result-name-line">
+                  <span class="artist-result-name">{{ item.ref.name }}</span>
+                  <span
+                    class="artist-source-badge"
+                    :style="{
+                      color: getSourceTagColor(item.ref.source),
+                      borderColor: getSourceTagColor(item.ref.source),
+                    }"
+                  >
+                    {{ getSourceTagLabel(item.ref.source) }}
+                  </span>
+                </div>
+                <div v-if="formatArtistStats(item.stats)" class="artist-result-stats">
+                  {{ formatArtistStats(item.stats) }}
+                </div>
+              </div>
+              <ChevronRight :size="18" class="artist-result-arrow" />
+            </button>
+          </div>
+          <div v-if="artistHasMore" class="artist-load-more">
+            <n-button
+              size="small"
+              round
+              secondary
+              :loading="artistMoreLoading"
+              @click="loadMoreArtists"
+            >
+              加载更多歌手
+            </n-button>
+          </div>
+          <ListEndState v-else compact />
+        </template>
+        <n-empty v-else class="artist-empty" description="未找到相关歌手" />
+      </div>
     </div>
   </div>
 </template>
@@ -42,17 +108,27 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, nextTick, onMounted, reactive, ref, watch } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useKeepAliveScroll } from "@/composables/useKeepAliveScroll";
-
-defineOptions({ name: "SearchView" });
-const resultListRef = ref<HTMLElement | null>(null);
-useKeepAliveScroll(resultListRef);
-import { NSelect, NTag, type SelectOption } from "naive-ui";
+import { NButton, NEmpty, NSelect, NSkeleton, NTag, type SelectOption } from "naive-ui";
+import { ChevronRight } from "lucide-vue-next";
+import defaultArtistImg from "@/assets/images/artist.jpg";
 import type { CommonPlaylist, Song } from "../types/song";
+import {
+  ARTIST_SOURCES,
+  isArtistSource,
+  type ArtistSource,
+  type ArtistSummary,
+} from "@/types/artist";
 import { convertor } from "../utils/convertor";
 import { searchMusic, searchPlaylists } from "@/utils/api/musicAPI";
-import { useRuntimeConfigStore } from "@/store";
+import { searchArtists } from "@/utils/api/artistAPI";
+import { useRuntimeConfigStore, useSettingStore } from "@/store";
+import {
+  formatArtistStats,
+  navigateToArtist,
+  resolveArtistImageUrl,
+} from "@/composables/useArtistNavigation";
 import {
   TRIAL_MUSIC_SOURCES,
   MUSIC_SERVICE_SOURCES,
@@ -70,9 +146,14 @@ import ListEndState from "@/components/common/ListEndState.vue";
 import PlaylistCollect from "@/components/list/PlaylistCollect.vue";
 import SongList from "@/components/list/SongList.vue";
 
+defineOptions({ name: "SearchView" });
+
+const resultListRef = ref<HTMLElement | null>(null);
+useKeepAliveScroll(resultListRef);
+
 type SearchOriginKey = Exclude<OnlineMusicSource, "cloud"> | "kw:ms";
 type PlaylistOrigin = Exclude<SearchOriginKey, "kw:ms">;
-type SearchType = "song" | "playlist" | "artist" | "album" | "lyric";
+type SearchType = "song" | "playlist" | "artist";
 type OriginOptionItem = {
   label: string;
   value: SearchOriginKey;
@@ -84,9 +165,13 @@ type OriginOptionItem = {
 const SEARCH_PAGE_SIZE = 20;
 
 const route = useRoute();
+const router = useRouter();
 const runtimeConfig = useRuntimeConfigStore();
+const settingStore = useSettingStore();
+
 const keywords = ref("");
 const origin = ref<SearchOriginKey>("kg");
+const searchType = ref<SearchType>("song");
 
 const songOriginOptions = computed<OriginOptionItem[]>(() => {
   const options: OriginOptionItem[] = [];
@@ -145,20 +230,71 @@ const songOriginOptions = computed<OriginOptionItem[]>(() => {
   return options;
 });
 
+const isPlaylistOrigin = (value: string): value is PlaylistOrigin => {
+  return value === "kg" || value === "wy"
+    ? runtimeConfig.can(value, "playlist")
+    : isMusicServiceSource(value) &&
+        runtimeConfig.can(value, "playlistSearch") &&
+        runtimeConfig.can(value, "playlistTracks");
+};
+
 const playlistOriginOptions = computed<OriginOptionItem[]>(() => {
-  return (["kg", "wy", ...MUSIC_SERVICE_SOURCES] as PlaylistOrigin[]).filter(isPlaylistOrigin).map(source => ({ value: source, label: getSourceTagLabel(source), tag: getSourceTagLabel(source), color: getSourceTagColor(source), trialLabel: runtimeConfig.trialLabel(source) }));
+  return (["kg", "wy", ...MUSIC_SERVICE_SOURCES] as PlaylistOrigin[])
+    .filter(isPlaylistOrigin)
+    .map((source) => ({
+      value: source,
+      label: getSourceTagLabel(source),
+      tag: getSourceTagLabel(source),
+      color: getSourceTagColor(source),
+      trialLabel: runtimeConfig.trialLabel(source),
+    }));
+});
+
+const artistOriginOptions = computed<OriginOptionItem[]>(() => {
+  return ARTIST_SOURCES.filter((source) => runtimeConfig.can(source, "search")).map(
+    (source) => ({
+      value: source,
+      label: getSourceTagLabel(source),
+      tag: getSourceTagLabel(source),
+      color: getSourceTagColor(source),
+      trialLabel: runtimeConfig.trialLabel(source),
+    }),
+  );
 });
 
 const originOptions = computed<SelectOption[]>(() => {
-  const source = searchType.value === "playlist" ? playlistOriginOptions.value : songOriginOptions.value;
+  const source =
+    searchType.value === "playlist"
+      ? playlistOriginOptions.value
+      : searchType.value === "artist"
+        ? artistOriginOptions.value
+        : songOriginOptions.value;
   return source as unknown as SelectOption[];
+});
+
+const supportsArtistForCurrentOrigin = computed(
+  () => isArtistSource(origin.value) && runtimeConfig.can(origin.value, "search"),
+);
+
+const searchTypeOptions = computed(() => {
+  const options: Array<{ label: string; value: SearchType }> = [
+    { label: "单曲", value: "song" },
+    { label: "歌单", value: "playlist" },
+  ];
+  if (supportsArtistForCurrentOrigin.value) {
+    options.push({ label: "歌手", value: "artist" });
+  }
+  return options;
 });
 
 const renderOriginLabel = (option: SelectOption) => {
   const item = option as unknown as OriginOptionItem;
   return h(
     "div",
-    { style: "display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;" },
+    {
+      style:
+        "display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%;",
+    },
     [
       h(
         "span",
@@ -178,33 +314,65 @@ const renderOriginLabel = (option: SelectOption) => {
   );
 };
 
-const searchType = ref<SearchType>("song");
-const searchTypeOptions = [
-  { label: "单曲", value: "song" },
-  { label: "歌单", value: "playlist" },
-  { label: "歌手", value: "artist" },
-  { label: "专辑", value: "album" },
-  { label: "歌词", value: "lyric" },
-];
-
 const songs = reactive<Partial<Record<SearchOriginKey, Song[]>>>({});
-const pageState = reactive<Partial<Record<SearchOriginKey, { page: number; hasMore: boolean }>>>({});
+const pageState = reactive<
+  Partial<Record<SearchOriginKey, { page: number; hasMore: boolean }>>
+>({});
+
+const artistResults = reactive<Partial<Record<ArtistSource, ArtistSummary[]>>>({});
+const artistPageState = reactive<
+  Partial<Record<ArtistSource, { nextKey: string | null; hasMore: boolean }>>
+>({});
 
 const change = ref(true);
 
 const songList = computed(() => songs[origin.value] ?? []);
 const hasMore = computed(() => Boolean(pageState[origin.value]?.hasMore));
 
+const artistList = computed(() =>
+  isArtistSource(origin.value) ? artistResults[origin.value] ?? [] : [],
+);
+const artistHasMore = computed(() =>
+  isArtistSource(origin.value) ? Boolean(artistPageState[origin.value]?.hasMore) : false,
+);
+
 const searchLoading = ref(false);
 const moreLoading = ref(false);
+const artistLoading = ref(false);
+const artistMoreLoading = ref(false);
 let activeSearchSeq = 0;
+let activeArtistSearchSeq = 0;
+
+const normalizePlaylistOrigin = (value: string): PlaylistOrigin => {
+  if (isPlaylistOrigin(value)) return value;
+  return (playlistOriginOptions.value[0]?.value as PlaylistOrigin | undefined) ?? "kg";
+};
+
+const normalizeArtistOrigin = (value: string): ArtistSource => {
+  if (isArtistSource(value) && runtimeConfig.can(value, "search")) return value;
+  return (artistOriginOptions.value[0]?.value as ArtistSource | undefined) ?? "kg";
+};
+
+const normalizeSongOrigin = (value: string | undefined): SearchOriginKey => {
+  const options = songOriginOptions.value;
+  if (value && options.some((item) => item.value === value)) {
+    return value as SearchOriginKey;
+  }
+  return options[0]?.value ?? "kg";
+};
 
 const handleChangeOrigin = (value: SearchOriginKey) => {
   change.value = false;
+  void settingStore.updateDefaultSearchOrigin(value);
+  if (searchType.value === "artist" && !isArtistSource(value)) {
+    searchType.value = "song";
+  }
   if (searchType.value === "playlist") {
     searchList(normalizePlaylistOrigin(value));
+  } else if (searchType.value === "artist") {
+    void runArtistSearch(normalizeArtistOrigin(value), false);
   } else {
-    search(value);
+    void search(value);
   }
   nextTick(() => {
     change.value = true;
@@ -215,27 +383,20 @@ const handleChangeType = (value: SearchType) => {
   if (value === "playlist") {
     const nextOrigin = normalizePlaylistOrigin(origin.value);
     if (origin.value !== nextOrigin) origin.value = nextOrigin;
-    searchList(nextOrigin);
+    void searchList(nextOrigin);
     return;
   }
-  search(origin.value);
-};
-
-const isPlaylistOrigin = (value: string): value is PlaylistOrigin => {
-  return value === "kg" || value === "wy" ? runtimeConfig.can(value, "playlist") : isMusicServiceSource(value) && runtimeConfig.can(value, "playlistSearch") && runtimeConfig.can(value, "playlistTracks");
-};
-
-const normalizePlaylistOrigin = (value: string): PlaylistOrigin => {
-  if (isPlaylistOrigin(value)) return value;
-  return (playlistOriginOptions.value[0]?.value as PlaylistOrigin | undefined) ?? "kg";
-};
-
-const normalizeSongOrigin = (value: string | undefined): SearchOriginKey => {
-  const options = songOriginOptions.value;
-  if (value && options.some((item) => item.value === value)) {
-    return value as SearchOriginKey;
+  if (value === "artist") {
+    if (!artistOriginOptions.value.length) {
+      searchType.value = "song";
+      return;
+    }
+    const nextOrigin = normalizeArtistOrigin(origin.value);
+    if (origin.value !== nextOrigin) origin.value = nextOrigin;
+    void runArtistSearch(nextOrigin, false);
+    return;
   }
-  return options[0]?.value ?? "kg";
+  void search(origin.value);
 };
 
 const getWyPlaylistResult = (response: WYCloudSearchListResponse) => {
@@ -252,10 +413,19 @@ const getWyPlaylistResult = (response: WYCloudSearchListResponse) => {
 
 const searchByCurrentType = () => {
   if (searchType.value === "playlist") {
-    searchList(normalizePlaylistOrigin(origin.value));
+    void searchList(normalizePlaylistOrigin(origin.value));
     return;
   }
-  search(origin.value);
+  if (searchType.value === "artist") {
+    if (!supportsArtistForCurrentOrigin.value) {
+      searchType.value = "song";
+      void search(origin.value);
+      return;
+    }
+    void runArtistSearch(origin.value as ArtistSource, false);
+    return;
+  }
+  void search(origin.value);
 };
 
 const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: boolean) => {
@@ -306,6 +476,7 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
         playable: true,
         ...(item.showKuwoMusicServiceLabel ? { showKuwoMusicServiceLabel: true } : {}),
         ...(item.musicServiceExtra ? { musicServiceExtra: item.musicServiceExtra } : {}),
+        ...(Array.isArray(item.artists) && item.artists.length ? { artists: item.artists } : {}),
       }));
       resolvedPage = typeof response.nextPage === "number" ? response.nextPage : requestPage;
       nextHasMore = Boolean(response.hasMore) && incoming.length > 0;
@@ -328,9 +499,10 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
     } else if (tab === "kw") {
       const kwList = Array.isArray(response?.data) ? response.data : [];
       incoming = kwList.map((item: any) => convertor.KW(item));
-      nextHasMore = typeof response?.hasMore === "boolean"
-        ? response.hasMore
-        : incoming.length >= SEARCH_PAGE_SIZE;
+      nextHasMore =
+        typeof response?.hasMore === "boolean"
+          ? response.hasMore
+          : incoming.length >= SEARCH_PAGE_SIZE;
     }
 
     if (append) {
@@ -338,7 +510,10 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
       const seen = new Set(existing.map((item) => `${item.source}:${item.id}`));
       const deduped = incoming.filter((item) => !seen.has(`${item.source}:${item.id}`));
       songs[tab] = [...existing, ...deduped];
-      if (tab === "kw" || response?.route === "music-service" && incoming.some(item => item.source === "kw")) {
+      if (
+        tab === "kw" ||
+        (response?.route === "music-service" && incoming.some((item) => item.source === "kw"))
+      ) {
         if (!deduped.length) nextHasMore = false;
       }
     } else {
@@ -364,6 +539,62 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
   }
 };
 
+const runArtistSearch = async (source: ArtistSource, append: boolean) => {
+  const seq = ++activeArtistSearchSeq;
+  const trimmedKeyword = (keywords.value || "").trim();
+  if (!trimmedKeyword) return;
+  const currentCursor = append ? artistPageState[source]?.nextKey ?? null : null;
+  if (append && (!currentCursor || artistMoreLoading.value || artistLoading.value)) return;
+
+  try {
+    if (append) {
+      artistMoreLoading.value = true;
+    } else {
+      artistMoreLoading.value = false;
+      artistLoading.value = true;
+      artistResults[source] = [];
+      artistPageState[source] = { nextKey: null, hasMore: false };
+    }
+
+    const page = await searchArtists({
+      source,
+      keyword: trimmedKeyword,
+      nextKey: currentCursor,
+      pageSize: SEARCH_PAGE_SIZE,
+    });
+    if (seq !== activeArtistSearchSeq) return;
+
+    const existing = append ? artistResults[source] ?? [] : [];
+    const seen = new Set(existing.map((item) => `${item.ref.source}:${item.ref.id}`));
+    const merged = [...existing];
+    for (const item of page.items) {
+      const k = `${item.ref.source}:${item.ref.id}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        merged.push(item);
+      }
+    }
+    const progressed = !append || (merged.length > existing.length && page.nextKey !== currentCursor);
+    artistResults[source] = merged;
+    artistPageState[source] = {
+      nextKey: page.hasMore && progressed ? page.nextKey : null,
+      hasMore: Boolean(page.hasMore && progressed),
+    };
+  } catch (error: any) {
+    if (seq !== activeArtistSearchSeq) return;
+    window.$notification.error({
+      title: "歌手搜索失败",
+      duration: 2000,
+      content: getUserErrorMessage(error),
+    });
+  } finally {
+    if (seq === activeArtistSearchSeq) {
+      if (append) artistMoreLoading.value = false;
+      else artistLoading.value = false;
+    }
+  }
+};
+
 const search = async (tab: SearchOriginKey) => {
   await runSongSearch(tab, 1, false);
 };
@@ -381,25 +612,58 @@ const loadMore = async () => {
   await runSongSearch(tab, currentPage + 1, true);
 };
 
+const loadMoreArtists = () => {
+  if (!isArtistSource(origin.value) || !artistHasMore.value) return;
+  void runArtistSearch(origin.value, true);
+};
+
+const handleResultScroll = () => {
+  if (searchType.value !== "artist" || !artistHasMore.value) return;
+  const el = resultListRef.value;
+  if (!el) return;
+  if (el.scrollTop + el.clientHeight >= el.scrollHeight - 120) {
+    loadMoreArtists();
+  }
+};
+
+const handleOpenArtist = (item: ArtistSummary) => {
+  void navigateToArtist(router, item.ref);
+};
+
+const handleArtistAvatarError = (event: Event) => {
+  const target = event.target as HTMLImageElement | null;
+  if (target && target.src !== defaultArtistImg) {
+    target.src = defaultArtistImg;
+  }
+};
+
 const init = async () => {
-  if(route.path!=="/search")return;
+  if (route.path !== "/search") return;
+  await settingStore.initBasicSetting();
   keywords.value = (route.query.key as string) || "";
   const queryOrigin = route.query.tab as string | undefined;
-  if(route.query.actionSearch){
-    searchType.value="song";
-    if(queryOrigin&&!songOriginOptions.value.some(item=>item.value===queryOrigin)){
+  const queryType = route.query.type as string | undefined;
+  if (route.query.actionSearch) {
+    searchType.value = "song";
+    if (queryOrigin && !songOriginOptions.value.some((item) => item.value === queryOrigin)) {
       window.$message?.warning("当前音源不可搜索");
       return;
     }
+  } else if (queryType === "song" || queryType === "playlist" || queryType === "artist") {
+    searchType.value = queryType;
   }
-  origin.value = normalizeSongOrigin(queryOrigin);
+  const preferredOrigin = queryOrigin || settingStore.basic.defaultSearchOrigin || undefined;
+  origin.value = normalizeSongOrigin(preferredOrigin);
+  if (searchType.value === "artist" && !supportsArtistForCurrentOrigin.value) {
+    searchType.value = "song";
+  }
   if (!keywords.value) return;
   searchByCurrentType();
 };
 
 // 歌单
 const list = reactive<Partial<Record<PlaylistOrigin, CommonPlaylist[]>>>({});
-const playlist = computed(() => isPlaylistOrigin(origin.value) ? list[origin.value] ?? [] : []);
+const playlist = computed(() => (isPlaylistOrigin(origin.value) ? list[origin.value] ?? [] : []));
 const page = reactive({
   page: 1,
   pageSize: SEARCH_PAGE_SIZE,
@@ -439,12 +703,18 @@ const searchList = async (tab: PlaylistOrigin = normalizePlaylistOrigin(origin.v
         });
         if (seq !== playlistSearchSeq) return;
         const wyPlaylistResult = getWyPlaylistResult(wyres);
-        list.wy = wyPlaylistResult.playlists.map((item) => convertor.WY.convertSearchList(item)) || [];
+        list.wy =
+          wyPlaylistResult.playlists.map((item) => convertor.WY.convertSearchList(item)) || [];
         page.total = wyPlaylistResult.total;
         break;
       }
       default: {
-        const result = await searchPlaylists<{ items: CommonPlaylist[] }>({ source: tab, keywords: keywords.value, page: 1, pageSize: SEARCH_PAGE_SIZE });
+        const result = await searchPlaylists<{ items: CommonPlaylist[] }>({
+          source: tab,
+          keywords: keywords.value,
+          page: 1,
+          pageSize: SEARCH_PAGE_SIZE,
+        });
         if (seq !== playlistSearchSeq) return;
         list[tab] = result.items;
         page.total = result.items.length;
@@ -464,13 +734,21 @@ watch(originOptions, (options) => {
   }
 });
 
+watch(supportsArtistForCurrentOrigin, (supported) => {
+  if (!supported && searchType.value === "artist") {
+    searchType.value = "song";
+  }
+});
+
 onMounted(() => {
   void init();
 });
 
 watch(
-  () => [route.path, route.query.key, route.query.tab, route.query.actionSearch],
-  () => { if(route.path==="/search")void init(); },
+  () => [route.path, route.query.key, route.query.tab, route.query.type, route.query.actionSearch],
+  () => {
+    if (route.path === "/search") void init();
+  },
 );
 </script>
 
@@ -511,7 +789,126 @@ watch(
 
   .result-list {
     flex: 1;
-    overflow-y: scroll;
+    overflow-y: auto;
   }
+}
+
+.artist-search-panel {
+  padding: 12px 16px 20px;
+}
+
+.artist-skeleton-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.artist-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+}
+
+.artist-skeleton-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.artist-result-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.artist-result-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease;
+
+  &:hover {
+    background: var(--surface-card-hover);
+    border-color: var(--border-default);
+  }
+}
+
+.artist-result-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-skeleton);
+}
+
+.artist-result-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.artist-result-name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.artist-result-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artist-source-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.artist-result-stats {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.artist-result-arrow {
+  color: var(--text-tertiary);
+  flex-shrink: 0;
+}
+
+.artist-load-more {
+  display: flex;
+  justify-content: center;
+  padding: 16px 0 8px;
+}
+
+.artist-empty {
+  padding: 56px 0;
 }
 </style>

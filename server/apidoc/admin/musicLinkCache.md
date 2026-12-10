@@ -22,7 +22,7 @@
 
 ## GET /api/admin/music-sources/cache-entries
 
-返回当前进程内存中的全部取链缓存条目，包含尚未命中的新写入，前端一次拉取后自行分页。内存、Redis 与数据库持久层统一使用各音源配置的分钟数，有效期最多 10080 分钟。酷狗、汽水、咪咕和 5sing 支持跨重启复用记录。上游更早过期时优先，回填沿用首次取链时间。remainingMs 为内存剩余有效期，expiresAt 为上游提供的过期时间（未提供时为 null）。
+返回当前进程内存中的全部取链缓存条目，包含尚未命中的新写入，前端一次拉取后自行分页。内存、Redis 与数据库持久层统一使用各音源配置的分钟数，有效期最多 43200 分钟（30 天）。酷狗、汽水、咪咕和 5sing 支持跨重启复用记录。上游更早过期时优先，回填沿用首次取链时间。remainingMs 为内存剩余有效期，expiresAt 为上游提供的过期时间（未提供时为 null）。
 
 | 返回字段 | 说明 |
 | --- | --- |
@@ -42,3 +42,29 @@
 ## POST /api/admin/music-sources/cache-entries/clear
 
 清空全部取链缓存：进程内存、Redis 共享层（分批 SCAN + DEL）与持久层整表。响应 `{ memory, shared, sharedTruncated, persistent }`，`sharedTruncated` 表示共享层键数超过单次清理上限。统计计数不受影响。
+
+## V2：容量与运行状态（2026-12-10）
+
+缓存策略继续通过原音源配置 revision 保存。新字段缺省向后兼容：
+
+| 字段 | 默认 | 范围 |
+| --- | --- | --- |
+| memoryEnabled | true | boolean |
+| memoryMaxEntries | 3000 | 1～100000 |
+| memoryMaxSizeMB | 32 | 1～512 MiB |
+| memoryCleanupIntervalSeconds | 60 | 1～3600 秒 |
+| redisSoftMaxEntries | 0 | 0～50000，0 不限制 |
+
+本地容量按 UTF-8 序列化 key + entry + 128 字节固定开销估算，不等同 V8 堆占用。过期清理不延长 TTL；缩容即时淘汰，关闭本地缓存即时清空。当前实例保存配置后即时生效，其他实例每 15 秒读取配置。Redis 优先读取，正常 miss 不回退本地；Redis 不可用才读取本地。Redis 软上限按每实例每 60 秒有界 SCAN 的近似计数和本地新增键更新，达到上限只允许更新已有键（XX），不强制删除；采样、并发或不可用时允许偏差，不能作为硬性全局容量约束。此配置不修改实例 maxmemory 或其他业务键。
+
+### GET /api/admin/music-sources/cache-runtime
+
+返回 memory、redis、generatedAt。memory 包含 size/capacity/enabled/valid/expired/estimatedBytes/maxEstimatedBytes/cleanupSeconds/instance（PID）、process（Node process.memoryUsage 字节值）及 counters（本进程累计过期/淘汰、Redis 命令/异常/超时/写入/暂缓写入、各层命中和回源尝试，重启归零）。实际共享取链任务计数不等同于原请求级持久化命中率。Redis 字段包含 configured/ready、keys/truncated/sampledAt、usedMemory/maxMemory/policy、sampledKeys/estimatedBytes、softMaxEntries/observedEntries。INFO MEMORY 为实例级、包含其他业务；业务前缀计数上限 5000，最多抽样 32 键估算占用，截断时仅代表扫描子集；缺失值为 null。Redis 采样最多每 60 秒更新。
+
+### GET /api/admin/music-sources/cache-entries/v2
+
+offset（缺省 0）、limit（缺省 20，最多 200）、keyword（可选，最多 200 字符）、status（all/valid/expired）。返回 list、total、offset、limit、hasMore，并保留 memory/redis/generatedAt；旧 cache-entries 路由保留全量兼容。普通翻页仅查询当页的统计元数据，关键词搜索需要对候选快照补充元数据再过滤。
+
+### POST /api/admin/music-sources/cache-entries/clear-layer
+
+请求 { layer: "expired" | "memory" | "redis" }，返回 { removed, truncated }。expired 和 memory 只影响当前实例；redis 仅删除取链业务前缀键，并清空当前实例本地兜底缓存，不删除数据库持久层或其他业务键。其他实例本地副本仍可能存在至 TTL 到期；持久层和在途请求可回填。Redis 未连接时返回 400，部分清理须展示 truncated。原全层清空和逐键失效接口保留。

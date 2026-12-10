@@ -291,50 +291,18 @@
                     android:text="@string/dynamic_background_color_mode"
                     android:textAppearance="@style/TextAppearance.Material3.LabelLarge"
                     android:textColor="?attr/colorOnSurfaceVariant" />
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/colorModeGroup"
+                <HorizontalScrollView
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="44dp"
                     android:layout_marginTop="8dp"
-                    app:singleSelection="true"
-                    app:selectionRequired="true">
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/modeFollow"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="4dp"
-                        android:text="@string/dynamic_background_follow"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/modeSoft"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="4dp"
-                        android:text="@string/dynamic_background_soft"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/modeVivid"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="4dp"
-                        android:text="@string/dynamic_background_vivid"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:fillViewport="true"
+                    android:scrollbars="none"
+                    android:overScrollMode="never">
+                    <cn.partialy.pm.ui.widget.PmSegmentedControl
+                        android:id="@+id/colorModeGroup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp" />
+                </HorizontalScrollView>
             </LinearLayout>
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>

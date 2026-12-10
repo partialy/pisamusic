@@ -1,13 +1,11 @@
 import type { DbClient } from "../../db/core/types";
-import { readAppConfig } from "../../db/configStore";
-import { buildMusicCredentialBase } from "../musicLinks/adapter";
-import type { RefreshResponse } from "../musicCredentials/refreshResponse";
-import { refreshMusicCredential } from "../musicCredentials/refresh";
+import { credentialRefreshHandler } from "../musicCredentials/credentialRefreshTask";
 import { encryptCredential, decryptCredential } from "../musicCredentials/secret";
 import { probeMusicMediaHealth } from "../musicLinks/mediaProbe";
 import { resolveFreshMusicLink } from "../musicLinks/service";
 import type { LinkSource, MusicLinkRequest } from "../musicLinks/types";
 import type { TaskHandler, TaskType } from "./types";
+import { growthSettlementHandler } from "../musicCredentials/contributorGrowthJobs";
 import { contributionCheckHandler, contributionRewardHandler } from "../musicCredentials/contributionJobs";
 
 interface ProbeRow {
@@ -21,18 +19,8 @@ export function taskHandlers(db: DbClient): Record<TaskType, TaskHandler> {
   return {
     CREDENTIAL_VIP_CHECK: contributionCheckHandler(db),
     CREDENTIAL_REWARD_SETTLEMENT: contributionRewardHandler(db),
-    COOKIE_REFRESH: async (task, signal) => {
-      const { credentialId } = JSON.parse(task.config_json) as { credentialId: string };
-      const { bootstrap } = await readAppConfig();
-      let response: RefreshResponse | undefined;
-      const result = await refreshMusicCredential(db, credentialId, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal, fence: task, onResponse: value => { response = value; } });
-      const detail: Record<string, unknown> = { reason: result.reason, credentialId, taskRevision: task.revision };
-      if (response && task.lease_owner) {
-        try { detail.responseEncrypted = encryptCredential(JSON.stringify(response), "refresh-response:" + credentialId + ":" + task.lease_owner); }
-        catch { detail.responseUnavailable = true; }
-      }
-      return { success: result.success, detail };
-    },
+    CREDENTIAL_GROWTH_SETTLEMENT: growthSettlementHandler(db),
+    COOKIE_REFRESH: credentialRefreshHandler(db),
     LINK_HEALTH_CHECK: async (task, signal) => {
       const config = JSON.parse(task.config_json) as { source: LinkSource; mode: string; urlEncrypted?: string; request?: MusicLinkRequest; credentialId?: string };
       const session = await db.queryOne<ProbeRow>("SELECT * FROM link_probe_sessions WHERE task_id=?", [task.id]);

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import {useOpenDetail} from "../components/detail/detailContext";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { message } from "antd";
 import type {
-  AdminDirectMessagePage,
   DesktopDeviceInfo,
   DeviceFilter,
   DeviceInfo,
@@ -9,11 +9,7 @@ import type {
 import {
   deleteDesktopDevice,
   deleteDevice,
-  deleteDirectMessage,
-  fetchDesktopDeviceDetail,
   fetchDesktopDevices,
-  fetchDirectMessages,
-  fetchDeviceDetail,
   fetchDevices,
   lockDesktopDevice,
   lockDevice,
@@ -30,13 +26,6 @@ type DevicesTabState = {
   deviceOffset: number;
 };
 
-const EMPTY_MESSAGES_PAGE: AdminDirectMessagePage = {
-  list: [],
-  total: 0,
-  offset: 0,
-  limit: 30,
-  hasMore: false,
-};
 
 export default function DevicesPage() {
   const { themeColor, registerPageActions, getTabState, setTabState } = useAdminLayout();
@@ -53,10 +42,10 @@ export default function DevicesPage() {
     () => savedState?.deviceFilter ?? {},
   );
   const [deviceLoading, setDeviceLoading] = useState(false);
-  const [selectedDevice, setSelectedDevice] = useState<DeviceInfo | DesktopDeviceInfo | null>(null);
-  const [deviceMessagesPage, setDeviceMessagesPage] =
-    useState<AdminDirectMessagePage>(EMPTY_MESSAGES_PAGE);
-  const [deviceMessagesLoading, setDeviceMessagesLoading] = useState(false);
+  const activeMode=useRef(deviceMode);
+  const requestId=useRef(0);
+  const activeLoad=useRef<()=>Promise<void>>(async()=>{});
+  const openDetail=useOpenDetail();
   const [messageTarget, setMessageTarget] = useState<DirectMessageTarget | null>(null);
 
   useEffect(() => {
@@ -67,40 +56,24 @@ export default function DevicesPage() {
     });
   }, [deviceFilter, deviceMode, deviceOffset, setTabState]);
 
-  const loadDeviceMessages = useCallback(
-    async (device: DeviceInfo | DesktopDeviceInfo, offset: number) => {
-      setDeviceMessagesLoading(true);
-      try {
-        const page = await fetchDirectMessages({
-          targetKind: "hostname" in device ? "desktop_device" : "android_device",
-          targetId: device.id,
-          offset,
-          limit: 30,
-        });
-        setDeviceMessagesPage(page);
-      } catch (e) {
-        void message.error(e instanceof Error ? e.message : "加载设备留言失败");
-      } finally {
-        setDeviceMessagesLoading(false);
-      }
-    },
-    [],
-  );
-
   const loadDevices = useCallback(async () => {
+    const seq=++requestId.current;
     setDeviceLoading(true);
     try {
       const fetcher = deviceMode === "desktop" ? fetchDesktopDevices : fetchDevices;
       const result = await fetcher({ ...deviceFilter, offset: deviceOffset, limit: deviceLimit });
+      if(seq!==requestId.current||activeMode.current!==deviceMode)return;
       setDevices(result.list);
       setDeviceTotal(result.total);
     } catch (e) {
-      void message.error(e instanceof Error ? e.message : "加载设备列表失败");
+      if(seq===requestId.current)void message.error(e instanceof Error ? e.message : "加载设备列表失败");
     } finally {
-      setDeviceLoading(false);
+      if(seq===requestId.current)setDeviceLoading(false);
     }
   }, [deviceFilter, deviceOffset, deviceLimit, deviceMode]);
 
+  activeLoad.current=loadDevices;
+  useEffect(()=>()=>{requestId.current++;},[]);
   useEffect(() => {
     registerPageActions({ refresh: loadDevices });
     return () => registerPageActions(null);
@@ -120,60 +93,16 @@ export default function DevicesPage() {
   };
 
   const handleDeviceModeChange = (mode: "android" | "desktop") => {
+    if(mode===activeMode.current)return;
+    activeMode.current=mode;
+    requestId.current++;
+    setDevices([]);setDeviceTotal(0);setDeviceLoading(true);
     setDeviceMode(mode);
-    setSelectedDevice(null);
-    setDeviceMessagesPage(EMPTY_MESSAGES_PAGE);
     setDeviceFilter({});
     setDeviceOffset(0);
   };
 
-  const handleSelectDevice = async (device: DeviceInfo | DesktopDeviceInfo | null) => {
-    if (device) {
-      try {
-        const detail =
-          deviceMode === "desktop"
-            ? await fetchDesktopDeviceDetail(device.id)
-            : await fetchDeviceDetail(device.id);
-        setSelectedDevice(detail);
-        void loadDeviceMessages(detail, 0);
-      } catch (e) {
-        void message.error(e instanceof Error ? e.message : "加载设备详情失败");
-      }
-    } else {
-      setSelectedDevice(null);
-      setDeviceMessagesPage(EMPTY_MESSAGES_PAGE);
-    }
-  };
-
-  const handleDeviceMessagesPageChange = (offset: number) => {
-    if (!selectedDevice) return;
-    void loadDeviceMessages(selectedDevice, offset);
-  };
-
-  const handleDeleteDeviceMessage = async (id: string) => {
-    if (!selectedDevice) return;
-    try {
-      await deleteDirectMessage(id);
-      void message.success("留言已删除");
-      const currentOffset = deviceMessagesPage.offset;
-      const currentPage = await fetchDirectMessages({
-        targetKind: "hostname" in selectedDevice ? "desktop_device" : "android_device",
-        targetId: selectedDevice.id,
-        offset: currentOffset,
-        limit: deviceMessagesPage.limit,
-      });
-      if (currentPage.list.length === 0 && currentOffset > 0) {
-        await loadDeviceMessages(
-          selectedDevice,
-          Math.max(0, currentOffset - deviceMessagesPage.limit),
-        );
-      } else {
-        setDeviceMessagesPage(currentPage);
-      }
-    } catch (e) {
-      void message.error(e instanceof Error ? e.message : "删除设备留言失败");
-    }
-  };
+  const handleSelectDevice=(device:DeviceInfo|DesktopDeviceInfo|null)=>{if(device)openDetail({type:"device",id:device.id,kind:"hostname" in device?"desktop":"android"})};
 
   const handleLockDevice = async (id: string, locked: boolean, lockEndTime?: number | null) => {
     try {
@@ -181,10 +110,7 @@ export default function DevicesPage() {
         deviceMode === "desktop"
           ? await lockDesktopDevice(id, locked, lockEndTime)
           : await lockDevice(id, locked, lockEndTime);
-      setDevices((prev) => prev.map((d) => (d.id === id ? updated : d)));
-      if (selectedDevice?.id === id) {
-        setSelectedDevice(updated);
-      }
+      if(activeMode.current===deviceMode)setDevices((prev) => prev.map((d) => (d.id === id ? updated : d)));
       void message.success(locked ? "设备已封禁" : "已解除设备封禁");
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "操作失败");
@@ -195,9 +121,8 @@ export default function DevicesPage() {
     try {
       if (deviceMode === "desktop") await deleteDesktopDevice(id);
       else await deleteDevice(id);
-      setSelectedDevice(null);
-      void message.success("设备记录已删除");
-      await loadDevices();
+        void message.success("设备记录已删除");
+      if(activeMode.current===deviceMode)await activeLoad.current();
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "删除失败");
     }
@@ -214,7 +139,6 @@ export default function DevicesPage() {
         deviceFilter={deviceFilter}
         deviceLoading={deviceLoading}
         themeColor={themeColor}
-        selectedDevice={selectedDevice}
         onModeChange={handleDeviceModeChange}
         onFilterChange={handleFilterChange}
         onPageChange={handleDevicePageChange}
@@ -223,10 +147,6 @@ export default function DevicesPage() {
         onLockDevice={handleLockDevice}
         onDeleteDevice={handleDeleteDevice}
         onMessage={setMessageTarget}
-        messagesPage={deviceMessagesPage}
-        messagesLoading={deviceMessagesLoading}
-        onMessagesPageChange={handleDeviceMessagesPageChange}
-        onDeleteMessage={(id) => void handleDeleteDeviceMessage(id)}
       />
 
       <DirectMessageDrawer

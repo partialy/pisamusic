@@ -1,5 +1,7 @@
 import type { ArtistMatchPair, TrackMatchMetadata } from "./metadataTypes";
 import { getAppDatabase } from "../../database";
+import {recordDiagnosticEvents} from "../../clientLogs/capture";
+import {sourceTraceEvents} from "../../clientLogs/legacyBridge";
 import type { PlaybackSourceTraceRecord } from "../../database/playbackSourceTraceRepository";
 import { getGuestPlaybackQuota } from "../guestPlaybackQuota";
 
@@ -131,10 +133,11 @@ export function isTerminalNonSourceError(error: unknown): boolean {
   if (getGuestPlaybackQuota(error)) return true;
   const status = (error as { status?: unknown; code?: unknown })?.status;
   const code = (error as { code?: unknown })?.code;
-  if (status === 401 || code === 401 || code === -233 || code === "ACCOUNT_BANNED") {
+  if (status === 401 || status === 429 || code === 401 || code === -233 || code === "ACCOUNT_BANNED") {
     return true;
   }
   const msg = error instanceof Error ? error.message : String(error);
+  if (/fetch failed|ERR_INTERNET_DISCONNECTED|ENETUNREACH|ENOTFOUND|网络断开|无网络|配额不足|次数耗尽|账号封禁|维护模式/i.test(msg)) return true;
   if (
     msg.includes("账号或设备身份已变化") ||
     msg.includes("账号状态已变化") ||
@@ -145,6 +148,13 @@ export function isTerminalNonSourceError(error: unknown): boolean {
     return true;
   }
   return false;
+}
+
+export function isExplicitNoSourceError(error: unknown): boolean {
+  if (!error || isTerminalNonSourceError(error)) return false;
+  const status = (error as {status?:unknown}).status;
+  const msg = error instanceof Error ? error.message : String(error);
+  return (status === 404 && /QQ 歌曲不存在或已下架|未找到对应的 QQ 歌曲信息|QQ 歌曲媒体标识缺失/.test(msg)) || (status === 502 && /没有可用的媒体链接|音源返回无效的媒体地址|音源刷新未返回可用链接/.test(msg));
 }
 
 export interface PlaybackSourceTraceSink {
@@ -206,6 +216,7 @@ export class InMemoryPlaybackSourceTraceSink implements PlaybackSourceTraceSink 
 export const SqlitePlaybackSourceTraceSink: PlaybackSourceTraceSink = {
   insert(record: PlaybackSourceTraceRecord): void {
     getAppDatabase().playbackTraces.insertTrace(record);
+    recordDiagnosticEvents(sourceTraceEvents(record));
   },
 };
 

@@ -1,13 +1,13 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.Typeface
 import android.os.Bundle
 import android.view.ViewGroup
-import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -313,34 +313,18 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun bindSortTabs() {
-        val tabs = listOf(
-            CommentSort.RECOMMEND to binding.sortRecommend,
-            CommentSort.HOT to binding.sortHot,
-            CommentSort.LATEST to binding.sortLatest,
-        )
-        fun updateTabStyles() {
-            val activeColor = ContextCompat.getColor(this, R.color.comment_accent)
-            val inactiveColor = ContextCompat.getColor(this, R.color.comment_text_secondary)
-            tabs.forEach { (tabSort, view) ->
-                val selected = tabSort == sort
-                if (selected) {
-                    view.setBackgroundResource(R.drawable.bg_comment_sort_pill_active)
-                    view.setTextColor(activeColor)
-                    view.setTypeface(null, Typeface.BOLD)
-                } else {
-                    view.background = null
-                    view.setTextColor(inactiveColor)
-                    view.setTypeface(null, Typeface.NORMAL)
-                }
-            }
-        }
-        updateTabStyles()
-        tabs.forEach { (tabSort, view: TextView) ->
-            view.setOnClickListener {
-                if (tabSort == sort) return@setOnClickListener
+        binding.sortTabsContainer.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f, selectedTextColorRes = R.color.comment_accent))
+        binding.sortTabsContainer.submitItems(listOf(
+            PmSegmentItem(CommentSort.RECOMMEND.name, getString(R.string.song_comment_recommend)),
+            PmSegmentItem(CommentSort.HOT.name, getString(R.string.song_comment_hot)),
+            PmSegmentItem(CommentSort.LATEST.name, getString(R.string.song_comment_latest)),
+        ), sort.name)
+        binding.sortTabsContainer.onItemSelected = { item ->
+            val tabSort = CommentSort.valueOf(item.id)
+            if (tabSort != sort) {
                 voice?.stop()
                 sort = tabSort
-                updateTabStyles()
+                binding.sortTabsContainer.setSelectedId(sort.name)
                 main.job?.cancel()
                 replies.values.forEach { it.job?.cancel() }
                 main = Feed()

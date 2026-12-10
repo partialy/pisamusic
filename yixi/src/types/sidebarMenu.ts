@@ -5,7 +5,7 @@ export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarGridPosition = "top" | "bottom";
-export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
+export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme" | "firefly";
 
 export type PublicSidebarBuiltinItem = {
   key: SidebarBuiltinKey;
@@ -13,6 +13,7 @@ export type PublicSidebarBuiltinItem = {
   name: string;
   iconType: SidebarBuiltinIconType;
   iconValue: string;
+  iconColor?: string;
 };
 
 export type PublicSidebarMenuItem = {
@@ -21,6 +22,7 @@ export type PublicSidebarMenuItem = {
   name: string;
   iconType: SidebarIconType;
   iconValue: string;
+  iconColor?: string;
   badgeType: SidebarBadgeType;
   subtitleText: string;
   badgeVersion: number;

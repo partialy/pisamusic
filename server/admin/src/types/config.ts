@@ -429,7 +429,7 @@ export type AdminUserListItem = AdminUserRestriction & {
   vipExpiresAt: number | null;
   vipLevel?: number;
   isContributor?: boolean;
-  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number };
+  contributorSummary?: { activeAccountCount: number; accountCount: number; totalDownloadsEarned: number; level?:number|null; growthValue?:number|null; totalRequestCount?:number|null };
   syncVersion: number;
   syncLogFloor?: number;
   createdAt: number;
@@ -462,6 +462,7 @@ export type AdminUserLibraryItem = {
 };
 
 export type AdminUserDetail = AdminUserListItem & {
+  lastInteractiveLoginAt?: number | null;
   library?: never;
 };
 

@@ -1,6 +1,6 @@
 <template>
   <SettingSection title="通用排版" description="调整歌词来源和在播放界面中的位置。">
-    <LyricSettingRow title="逐字歌词" description="优先使用逐字时间信息，同时影响桌面和默认跟随的底栏歌词。">
+    <LyricSettingRow title="逐字歌词" data-setting-id="word-lyric" description="优先使用逐字时间信息，同时影响桌面和默认跟随的底栏歌词。">
       <n-switch :value="setting.useKRC" aria-label="逐字歌词"
         @update:value="value => lyric.updateSetting({ useKRC: value })" />
     </LyricSettingRow>
@@ -8,19 +8,19 @@
       <n-switch :value="setting.outroEffect !== false" aria-label="歌词收尾特效"
         @update:value="value => lyric.updateSetting({ outroEffect: value })" />
     </LyricSettingRow>
-    <LyricSettingRow title="副歌词显示" description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。">
+    <LyricSettingRow title="副歌词显示" data-setting-id="secondary-lyric" description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。">
       <n-select :value="setting.secondaryLyricMode" :options="secondaryLyricOptions" aria-label="副歌词显示"
         @update:value="value => lyric.updateSetting({ secondaryLyricMode: value })" />
     </LyricSettingRow>
-    <LyricSettingRow title="沉浸式播放" description="控制面板隐藏时，同时隐藏封面和歌曲信息。">
+    <LyricSettingRow title="沉浸式播放" data-setting-id="immersive" description="控制面板隐藏时，同时隐藏封面和歌曲信息。">
       <n-switch :value="setting.immersiveMode" aria-label="沉浸式播放"
         @update:value="value => lyric.updateSetting({ immersiveMode: value })" />
     </LyricSettingRow>
-    <LyricSettingRow title="水平居中" description="让歌词文字在歌词区域内居中显示。">
+    <LyricSettingRow title="水平居中" data-setting-id="lyric-center" description="让歌词文字在歌词区域内居中显示。">
       <n-switch :value="setting.pureLyricMode" aria-label="歌词水平居中"
         @update:value="value => lyric.updateSetting({ pureLyricMode: value })" />
     </LyricSettingRow>
-    <LyricSettingRow title="当前行垂直位置" description="从歌词区域顶部计算，50% 为正中。" wide>
+    <LyricSettingRow title="当前行垂直位置" data-setting-id="lyric-position" description="从歌词区域顶部计算，50% 为正中。" wide>
       <SettingAdjustment :value="Math.round(setting.alignPosition * 100)" label="当前行垂直位置"
         :min="ranges.alignPosition.min * 100" :max="ranges.alignPosition.max * 100"
         @update:value="value => lyric.updateSetting({ alignPosition: value / 100 })" />

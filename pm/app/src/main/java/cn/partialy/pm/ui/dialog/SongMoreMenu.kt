@@ -141,6 +141,11 @@ object SongMoreMenu {
                 onListenTogetherClick(song)
             })
         }
+        if (cn.partialy.pm.ui.artist.ArtistNavigator.canOpen(song)) {
+            add(ActionMenuItem(R.drawable.ic_info_24, "查看歌手") {
+                cn.partialy.pm.ui.artist.ArtistNavigator.openSong(activity, song)
+            })
+        }
         add(ActionMenuItem(
             R.drawable.ic_info_24,
             activity.getString(R.string.song_more_detail),

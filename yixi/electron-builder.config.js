@@ -7,6 +7,7 @@ export default {
     app: "."
   },
   files: ["out/**/*","package.json","public/**/*"],
+  asarUnpack: ["node_modules/sharp/**/*", "node_modules/@img/**/*"],
   protocols: [
     {
       name: "PisaMusic 一起听邀请",

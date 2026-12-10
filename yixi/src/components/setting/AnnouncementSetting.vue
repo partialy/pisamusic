@@ -5,7 +5,10 @@
         <div class="eyebrow">NOTICE</div>
         <h2>系统公告</h2>
       </div>
-      <n-button secondary round size="small" :loading="loading" @click="fetchAnnouncements">刷新</n-button>
+      <div class="announcement-actions">
+        <n-button v-if="unreadCount" secondary round size="small" :loading="markingAll" :disabled="loading" @click="markAll">全部已读（{{ unreadCount }}）</n-button>
+        <n-button secondary round size="small" :loading="loading" :disabled="markingAll" @click="fetchAnnouncements">刷新</n-button>
+      </div>
     </div>
 
     <div v-if="loading && !announcements.length" class="announcement-loading">
@@ -18,6 +21,7 @@
           <div class="announcement-item-meta">
             <span>{{ notice.publisher || "PisaMusic Team" }}</span>
             <span>{{ notice.time || "刚刚" }}</span>
+            <n-tag size="small" :type="isAnnouncementRead(notice) ? 'default' : 'warning'" :bordered="false">{{ isAnnouncementRead(notice) ? "已读" : "未读" }}</n-tag>
           </div>
           <div class="announcement-item-preview">
             {{ getAnnouncementPreview(notice.content) }}
@@ -39,8 +43,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { NButton, NSkeleton } from "naive-ui";
+import { computed, onMounted, ref } from "vue";
+import { NButton, NSkeleton, NTag } from "naive-ui";
 import { showLimitedWarning } from "@/utils/limitedMessage";
 import HomeAnnouncementDetailModal from "@/components/home/HomeAnnouncementDetailModal.vue";
 import {
@@ -48,25 +52,21 @@ import {
   normalizeAnnouncementContent,
   type Announcement,
 } from "@/components/home/homeAnnouncement";
-import { reportAnnouncementRead } from "@/components/home/announcementRead";
-
-type SettingRecord<T> = { value: T };
-
-const CONFIRMED_SETTING_KEY = "home-announcement-confirmed-ids";
+import { confirmAnnouncementRead, isAnnouncementRead, loadAnnouncementReadState, markAllAnnouncementsRead } from "@/components/home/announcementRead";
 const loading = ref(false);
 const announcements = ref<Announcement[]>([]);
 const selectedAnnouncement = ref<Announcement | null>(null);
 const detailVisible = ref(false);
-const confirmedIds = ref<string[]>([]);
+const markingAll = ref(false);
+const unreadCount = computed(() => announcements.value.filter(notice => !isAnnouncementRead(notice)).length);
 
 async function fetchAnnouncements() {
   loading.value = true;
   try {
-    const [setting, list] = await Promise.all([
-      window.electronAPI.getSetting<string[]>(CONFIRMED_SETTING_KEY),
+    const [, list] = await Promise.all([
+      loadAnnouncementReadState(),
       window.electronAPI.getAnnouncements({ forceRefresh: true }),
     ]);
-    confirmedIds.value = normalizeConfirmedIds(setting);
     announcements.value = Array.isArray(list)
       ? list.map((notice) => ({ ...notice, content: normalizeAnnouncementContent(notice.content) }))
       : [];
@@ -81,27 +81,29 @@ async function fetchAnnouncements() {
   }
 }
 
-function normalizeConfirmedIds(setting: SettingRecord<string[]> | null) {
-  if (!Array.isArray(setting?.value)) return [];
-  return setting.value.filter((id) => typeof id === "string" && id.length > 0);
-}
-
-async function confirmAnnouncement(notice: Announcement) {
-  reportAnnouncementRead(notice.id);
-  if (notice.showEveryTime || confirmedIds.value.includes(notice.id)) return;
-  const nextConfirmedIds = [...confirmedIds.value, notice.id];
-  confirmedIds.value = nextConfirmedIds;
-  await window.electronAPI.setSetting(CONFIRMED_SETTING_KEY, nextConfirmedIds, 1);
-}
-
 function openDetail(notice: Announcement) {
   selectedAnnouncement.value = notice;
   detailVisible.value = true;
 }
 
 async function handleConfirmed(notice: Announcement) {
-  if (selectedAnnouncement.value?.id === notice.id) detailVisible.value = false;
-  await confirmAnnouncement(notice);
+  if (await confirmAnnouncementRead(notice)) {
+    if (selectedAnnouncement.value?.id === notice.id) detailVisible.value = false;
+  } else {
+    showLimitedWarning("公告标记已读失败，请重试");
+  }
+}
+
+async function markAll() {
+  if (markingAll.value || loading.value || !unreadCount.value) return;
+  markingAll.value = true;
+  try {
+    const { marked, failed } = await markAllAnnouncementsRead([...announcements.value]);
+    if (failed) showLimitedWarning("已读 " + marked + " 条，" + failed + " 条失败，可再次尝试");
+    else window.$message?.success("系统公告已全部标记为已读");
+  } finally {
+    markingAll.value = false;
+  }
 }
 
 function clearSelectedAnnouncement() {
@@ -141,6 +143,8 @@ onMounted(() => {
   font-weight: 700;
   letter-spacing: 0.08em;
 }
+
+.announcement-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .announcement-loading {
   display: grid;

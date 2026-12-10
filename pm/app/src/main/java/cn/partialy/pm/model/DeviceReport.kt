@@ -14,6 +14,12 @@ data class DeviceReportRequest(
     val timezone: String? = null,
     val locale: String? = null,
     val extras: Map<String, @JvmSuppressWildcards Any?>? = null,
+    val installationId: String? = null,
+    val identityPublicKey: String? = null,
+    val identityChallenge: String? = null,
+    val identitySignature: String? = null,
+    val firstInstallTime: Long? = null,
+    val lastUpdateTime: Long? = null,
 )
 
 data class DeviceReportResponse(
@@ -30,6 +36,8 @@ data class DeviceReportResult(
     val lockEndTime: Long? = null,
     val lastActiveAt: Long,
     val firstSeenAt: Long,
+    val identityChallenge: String? = null,
+    val instanceId: String? = null,
 )
 
 data class DeviceLookupResponse(

@@ -49,8 +49,9 @@ data class CloudMusicSubmissionInput(
 )
 
 data class CloudMusicSubmissionHistoryDto(
-    val items: List<CloudMusicTrackDto> = emptyList(),
+    val list: List<CloudMusicTrackDto> = emptyList(),
     val total: Int = 0,
     val offset: Int = 0,
     val limit: Int = 30,
+    val hasMore: Boolean = false,
 )

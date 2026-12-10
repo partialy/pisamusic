@@ -44,8 +44,7 @@ class DownloadedMusicAdapter(
                 song = songInfo,
                 options = SongListItemOptions(
                     showLove = false,
-                    showDownload = false,
-                    showMore = true,
+                        showMore = true,
                 ),
                 playbackState = playbackStateDelegate.state,
                 actions = SongListItemActions(

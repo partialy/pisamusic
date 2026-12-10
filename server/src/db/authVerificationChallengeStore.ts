@@ -28,20 +28,20 @@ export async function saveChallenge(input:{channel:ContactChannel;contact:string
     await tx.execute("INSERT INTO auth_verification_challenges(scope_key,record_id,code_digest,device_key,expires_at,failed_attempts,consumed_at) VALUES(?,?,?,?,?,0,NULL)",[scope,input.recordId,digest(scope,input.code),input.deviceKey,input.expiresAt]);
   });
 }
-export async function consumeChallenge(channel:ContactChannel,contact:string,purpose:ContactCodePurpose,code:string,deviceKey?:string): Promise<boolean> {
+export async function consumeChallenge(channel:ContactChannel,contact:string,purpose:ContactCodePurpose,code:string,deviceKey?:string): Promise<string | null> {
   const scope=key(channel,contact,purpose);
   return getAppDb().transaction(async tx=>{
     await lockAuthScopes(tx,[scope]);
     const row=await tx.queryOne<Challenge>("SELECT * FROM auth_verification_challenges WHERE scope_key=?"+(tx.dialect==="mysql"?" FOR UPDATE":""),[scope]);
     const now=Date.now();
-    if (!row || row.consumed_at!==null || Number(row.expires_at)<=now || Number(row.failed_attempts)>=5) return false;
-    if (row.device_key && row.device_key!==deviceKey) return false;
+    if (!row || row.consumed_at!==null || Number(row.expires_at)<=now || Number(row.failed_attempts)>=5) return null;
+    if (row.device_key && row.device_key!==deviceKey) return null;
     if (!timingSafeEqual(Buffer.from(row.code_digest,"hex"),Buffer.from(digest(scope,code.trim()),"hex"))) {
       await tx.execute("UPDATE auth_verification_challenges SET failed_attempts=failed_attempts+1 WHERE scope_key=?",[scope]);
-      return false;
+      return null;
     }
     await tx.execute("UPDATE auth_verification_challenges SET consumed_at=? WHERE scope_key=?",[now,scope]);
     await tx.execute("UPDATE verification_code_records SET status='verified',verified_at=? WHERE id=?",[now,row.record_id]);
-    return true;
+    return row.record_id;
   });
 }

@@ -32,6 +32,7 @@ data class PmAnchoredSelectOption<T>(
     val label: CharSequence? = null,
     val bindLeadingTag: ((TextView) -> Unit)? = null,
     val contentDescription: CharSequence? = null,
+    val enabled: Boolean = true,
 )
 
 /**
@@ -213,8 +214,10 @@ object PmAnchoredSelect {
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = rowMinHeightPx
                     setPadding(padStartPx, padVPx, padEndPx, padVPx)
-                    isClickable = true
-                    isFocusable = true
+                    isClickable = option.enabled
+                    isFocusable = option.enabled
+                    isEnabled = option.enabled
+                    alpha = if (option.enabled) 1f else 0.4f
                     option.contentDescription?.let { contentDescription = it }
                     background = if (isSelected) {
                         GradientDrawable().apply {
@@ -270,9 +273,9 @@ object PmAnchoredSelect {
                     )
                 }
 
-                AnchoredPressHelper.attach(row)
+                AnchoredPressHelper.attach(row) { if (option.enabled) 1f else 0.4f }
                 row.setOnClickListener {
-                    if (controller.isClosing) return@setOnClickListener
+                    if (!option.enabled || controller.isClosing) return@setOnClickListener
                     if (option.value != selectedValue) {
                         row.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         onSelected(option.value)

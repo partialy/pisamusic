@@ -1,3 +1,5 @@
+import { USER_DEVICE_AUDIT_SQL } from "../userDeviceAuditSchema";
+import { DOWNLOAD_SOURCE_MATCH_SQL } from "../downloadSourceMatchSchema";
 import { PLAYLIST_COVER_SQL } from "../playlistCoverSchema";
 import { SIDEBAR_MENU_SQL } from "../sidebarMenuSchema";
 import { DISCOVER_NATIVE_SQL } from "../discoverNativeSchema";
@@ -14,6 +16,9 @@ import { MUSIC_LINK_LOGS_SQL } from '../musicLinkLogsSchema';
 import { AUTH_GUARD_SQL } from '../authGuardSchema';
 import { FAQ_SQL } from "../faqSchema";
 import { PLAYER_THEME_SQL } from "../playerThemeSchema";
+import { CONTRIBUTOR_GROWTH_SQL } from "../contributorGrowthSchema";
+import { USER_BENEFIT_GRANT_SQL } from "../userBenefitGrantSchema";
+import { EXTRA_QUOTA_LEDGER_SQL } from "../extraQuotaLedgerSchema";
 import { SCHEDULED_TASK_SQL } from "../scheduledTaskSchema";
 /** 新空库基线；现有SQLite升级仍由appDb维护，不破坏历史数据。 */
 export const SQLITE_BASELINE_SQL = `
@@ -463,6 +468,7 @@ CREATE TABLE IF NOT EXISTS listening_fragments (
     terminal_reason     TEXT,
     payload_json        TEXT    NOT NULL,
     received_at         INTEGER NOT NULL,
+    cover_url TEXT,
     PRIMARY KEY (user_id, device_id, event_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -533,6 +539,8 @@ CREATE TABLE IF NOT EXISTS user_track_stats (
     first_listened_at   INTEGER NOT NULL,
     last_listened_at    INTEGER NOT NULL,
     updated_at          INTEGER NOT NULL,
+    cover_url TEXT,
+    cover_updated_at INTEGER,
     PRIMARY KEY (user_id, source, song_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -790,4 +798,4 @@ CREATE TABLE IF NOT EXISTS app_share_daily_stats (
  PRIMARY KEY(day,scope,share_record_key,platform_bucket)
 );
 CREATE INDEX IF NOT EXISTS idx_app_share_daily_record ON app_share_daily_stats(share_record_key,day);
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + PLAYER_THEME_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + PLAYER_THEME_SQL + EXTRA_QUOTA_LEDGER_SQL + USER_BENEFIT_GRANT_SQL + CONTRIBUTOR_GROWTH_SQL + FAQ_SQL + AUTH_GUARD_SQL + USER_DEVICE_AUDIT_SQL + MUSIC_LINK_LOGS_SQL + DOWNLOAD_SOURCE_MATCH_SQL;

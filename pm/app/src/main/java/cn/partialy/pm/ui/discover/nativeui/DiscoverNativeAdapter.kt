@@ -7,8 +7,8 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.action.PmActionBinding
 import cn.partialy.pm.databinding.ItemDiscoverBannerBinding
-import cn.partialy.pm.databinding.ItemDiscoverCheckinBinding
 import cn.partialy.pm.databinding.ItemDiscoverFaqBinding
+import cn.partialy.pm.databinding.ItemDiscoverFireflyTop3Binding
 import cn.partialy.pm.databinding.ItemDiscoverHotKeywordsBinding
 import cn.partialy.pm.databinding.ItemDiscoverListenTogetherBinding
 import cn.partialy.pm.databinding.ItemDiscoverListeningBinding
@@ -18,8 +18,8 @@ import cn.partialy.pm.databinding.ItemDiscoverServiceGridBinding
 import cn.partialy.pm.model.DiscoverServiceEntryDto
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.discover.nativeui.holders.BannerCarouselHolder
-import cn.partialy.pm.ui.discover.nativeui.holders.CheckinQuotaHolder
 import cn.partialy.pm.ui.discover.nativeui.holders.FaqQuickHolder
+import cn.partialy.pm.ui.discover.nativeui.holders.FireflyTop3Holder
 import cn.partialy.pm.ui.discover.nativeui.holders.HotKeywordsHolder
 import cn.partialy.pm.ui.discover.nativeui.holders.ListenTogetherHolder
 import cn.partialy.pm.ui.discover.nativeui.holders.ListeningDigestHolder
@@ -31,8 +31,8 @@ import cn.partialy.pm.ui.widget.SongListPlaybackStateTarget
 
 internal interface DiscoverBlockCallbacks {
     fun onLoginClick()
-    fun onCheckinClick()
-    fun onCheckinHistoryClick()
+    fun onFireflyBoardClick()
+    fun onFireflyActionClick()
     fun onNoticeClick(notice: cn.partialy.pm.model.DiscoverNoticeDto)
     fun onActionClick(action: PmActionBinding?)
     fun onListeningDetailClick()
@@ -48,7 +48,6 @@ internal interface DiscoverBlockCallbacks {
     fun onPlayNewSong(song: SongInfo, queue: List<SongInfo>)
     fun isNewSongLiked(song: SongInfo): Boolean
     fun onToggleNewSongLove(song: SongInfo)
-    fun onDownloadNewSong(song: SongInfo)
     fun onNewSongMoreClick(song: SongInfo)
     fun onToggleFaq(faqId: String)
 }
@@ -62,9 +61,9 @@ internal class DiscoverNativeAdapter(
     private var activeNewSongsHolder: NewSongsHolder? = null
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
-        is DiscoverBlockItem.CheckinQuota -> TYPE_CHECKIN
         is DiscoverBlockItem.NoticeStrip -> TYPE_NOTICES
         is DiscoverBlockItem.AdminBanner -> TYPE_BANNER
+        is DiscoverBlockItem.FireflyTop3 -> TYPE_FIREFLY_TOP3
         is DiscoverBlockItem.ListeningDigest -> TYPE_LISTENING
         is DiscoverBlockItem.ListenTogether -> TYPE_LISTEN_TOGETHER
         is DiscoverBlockItem.ServiceGrid -> TYPE_SERVICE_GRID
@@ -76,12 +75,6 @@ internal class DiscoverNativeAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
-            TYPE_CHECKIN -> CheckinQuotaHolder(
-                ItemDiscoverCheckinBinding.inflate(inflater, parent, false),
-                onLoginClick = callbacks::onLoginClick,
-                onCheckinClick = callbacks::onCheckinClick,
-                onHistoryClick = callbacks::onCheckinHistoryClick,
-            )
             TYPE_NOTICES -> NoticeStripHolder(
                 ItemDiscoverNoticesBinding.inflate(inflater, parent, false),
                 onNoticeClick = callbacks::onNoticeClick,
@@ -89,6 +82,12 @@ internal class DiscoverNativeAdapter(
             TYPE_BANNER -> BannerCarouselHolder(
                 ItemDiscoverBannerBinding.inflate(inflater, parent, false),
                 onBannerClick = callbacks::onActionClick,
+            )
+            TYPE_FIREFLY_TOP3 -> FireflyTop3Holder(
+                ItemDiscoverFireflyTop3Binding.inflate(inflater, parent, false),
+                onOpenFireflyBoard = callbacks::onFireflyBoardClick,
+                onOpenFireflyAction = callbacks::onFireflyActionClick,
+                onLoginClick = callbacks::onLoginClick,
             )
             TYPE_LISTENING -> ListeningDigestHolder(
                 ItemDiscoverListeningBinding.inflate(inflater, parent, false),
@@ -117,7 +116,6 @@ internal class DiscoverNativeAdapter(
                 onSourceFilterClick = callbacks::onNewSongSourceFilterClick,
                 onPlayAllClick = callbacks::onPlayAllNewSongs,
                 onSongClick = callbacks::onPlayNewSong,
-                onDownloadClick = callbacks::onDownloadNewSong,
                 onLoveClick = callbacks::onToggleNewSongLove,
                 onMoreClick = callbacks::onNewSongMoreClick,
             )
@@ -132,9 +130,9 @@ internal class DiscoverNativeAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val item = getItem(position)) {
-            is DiscoverBlockItem.CheckinQuota -> (holder as CheckinQuotaHolder).bind(item)
             is DiscoverBlockItem.NoticeStrip -> (holder as NoticeStripHolder).bind(item)
             is DiscoverBlockItem.AdminBanner -> (holder as BannerCarouselHolder).bind(item)
+            is DiscoverBlockItem.FireflyTop3 -> (holder as FireflyTop3Holder).bind(item)
             is DiscoverBlockItem.ListeningDigest -> (holder as ListeningDigestHolder).bind(item)
             is DiscoverBlockItem.ListenTogether -> (holder as ListenTogetherHolder).bind()
             is DiscoverBlockItem.ServiceGrid -> (holder as ServiceGridHolder).bind(item)
@@ -169,7 +167,6 @@ internal class DiscoverNativeAdapter(
     }
 
     private companion object {
-        const val TYPE_CHECKIN = 1
         const val TYPE_NOTICES = 2
         const val TYPE_BANNER = 3
         const val TYPE_LISTENING = 4
@@ -178,6 +175,7 @@ internal class DiscoverNativeAdapter(
         const val TYPE_HOT_KEYWORDS = 7
         const val TYPE_NEW_SONGS = 8
         const val TYPE_FAQ = 9
+        const val TYPE_FIREFLY_TOP3 = 10
 
         val DIFF_CALLBACK = object : DiffUtil.ItemCallback<DiscoverBlockItem>() {
             override fun areItemsTheSame(oldItem: DiscoverBlockItem, newItem: DiscoverBlockItem): Boolean =

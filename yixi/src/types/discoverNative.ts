@@ -2,10 +2,10 @@ import type { ActionBinding } from "@/action/protocol";
 import type { SidebarBadgeRule } from "@/utils/sidebarBadgeRule";
 
 export const DISCOVER_MODULE_IDS = [
-  "checkin_quota",
   "notice_strip",
   "admin_banner",
   "listening_digest",
+  "firefly_top3",
   "listen_together",
   "service_grid",
   "hot_keywords",
@@ -100,6 +100,8 @@ export type CheckinLogItem = {
   extraQuota: number;
   vipDays: number;
   vipLevel: number;
+  extraQuotaGranted?: number;
+  vipDaysGranted?: number;
   rewardLabel: string;
   createdAt: number;
 };
@@ -118,6 +120,7 @@ export type CheckinStatus = {
   totalDays: number;
   extraRemaining: number;
   todayReward?: CheckinRewardItem | null;
+  monthLogs?: CheckinLogItem[];
   recentLogs: CheckinLogItem[];
 };
 
@@ -149,7 +152,7 @@ export function createDefaultDiscoverNativeLayout(): DiscoverNativeLayout {
     updatedAt: 0,
     modules: DISCOVER_MODULE_IDS.map((id, index) => ({
       id,
-      enabled: true,
+      enabled: id !== "firefly_top3",
       sortOrder: index,
     })),
     notices: [],
@@ -288,4 +291,29 @@ export function normalizeDiscoverNativeLayout(input: unknown): DiscoverNativeLay
     faqs,
     faqMoreAction: (raw.faqMoreAction as ActionBinding | null | undefined) ?? null,
   };
+}
+
+export type ExtraQuotaLog = {
+  id: string;
+  delta: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  sourceType: string;
+  createdAt: number;
+};
+export type ExtraQuotaHistoryPage = {
+  list: ExtraQuotaLog[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+};
+
+export function extraQuotaSourceLabel(source: string): string {
+  return ({
+    register_gift: "注册赠送", redeem_code: "兑换码", daily_checkin: "每日签到",
+    credential_contribution: "萤火计划", admin_adjust: "管理员调整",
+    download_charge: "播放与下载扣次", subject_closed: "账号注销",
+    correction: "余额修正", benefit_grant: "权益发放",
+  } as Record<string, string>)[source] ?? "其他来源";
 }

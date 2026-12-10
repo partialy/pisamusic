@@ -8,6 +8,7 @@ import cn.partialy.pm.databinding.ActivityPlayerBinding
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.utils.loveUtil.LoveManager
 import cn.partialy.pm.ui.player.queue.QueuePanelController
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 
@@ -16,6 +17,7 @@ internal class PlayerQueueSheetController(
     private val activity: ComponentActivity,
     private val binding: ActivityPlayerBinding,
     private val musicController: MusicController,
+    private val loveManager: LoveManager,
     private val listenTogetherManager: ListenTogetherManager,
 ) {
     private lateinit var behavior: BottomSheetBehavior<FrameLayout>
@@ -33,7 +35,7 @@ internal class PlayerQueueSheetController(
             state = BottomSheetBehavior.STATE_HIDDEN
             peekHeight = (screenHeight * .4f).toInt()
         }
-        panel = QueuePanelController(activity, binding.playlistBottomSheet, musicController, listenTogetherManager,
+        panel = QueuePanelController(activity, binding.playlistBottomSheet, musicController, listenTogetherManager, loveManager,
             close = { behavior.state = BottomSheetBehavior.STATE_HIDDEN },
             onDragging = { behavior.isDraggable = !it })
         panel.setup()

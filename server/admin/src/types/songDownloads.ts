@@ -22,6 +22,8 @@ export type VipTierConfig = {
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  device?: QuotaLimits | null;
+  dailyHardLimit: number;
   standardBatchLimit: number;
   registerGiftExtraCount: number;
   vipTiers: VipTierConfig[];
@@ -107,6 +109,7 @@ export type QuotaOverridePayload = {
   totalLimit: number | null;
   extraBalance?: number;
   extraDelta?: number;
+  operationId?: string;
   resetDayUsed?: boolean;
   resetWeekUsed?: boolean;
   resetMonthUsed?: boolean;

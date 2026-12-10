@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { SqliteClient } from "./core/sqliteClient";
 import { MusicCredentialStore } from "./musicCredentialStore";
 import { MUSIC_CREDENTIAL_SQL } from "./schema/musicCredentialSchema";
+import { SCHEDULED_TASK_SQL } from "./schema/scheduledTaskSchema";
 import { musicCredentialTables } from "./schema/mysql/musicCredentials";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "../services/musicCredentials/diagnosticTypes";
 
@@ -12,9 +13,9 @@ test("账号检测可读取上次结果且旧账号版本不可覆盖", async ()
   process.env.MUSIC_CREDENTIALS_KEY = "b".repeat(64);
   const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
   try {
-    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec(MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL);
     raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
-    raw.exec("CREATE TABLE scheduled_tasks (id TEXT PRIMARY KEY,resource_key TEXT)");
+
     const store = new MusicCredentialStore(db);
     const id = await store.create({ source: "qq", name: "检测账号", cookie: "uin=123; qm_keyst=old", enabled: false });
     const result: CredentialDiagnosticResult = { mode: "profile", status: "valid", message: "已获取用户信息", checkedAt: Date.now(),
@@ -52,8 +53,8 @@ test("SQLite 凭据持久化、脱敏、版本冲突及刷新成功时间", asyn
   const raw = new DatabaseSync(":memory:");
   const db = new SqliteClient(raw);
   try {
-    raw.exec(MUSIC_CREDENTIAL_SQL);
-    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec(MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL);
+    raw.exec(MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL);
     for (const table of musicCredentialTables) {
       const actual = raw.prepare("PRAGMA table_info(" + table.name + ")").all();
       assert.deepEqual(actual.map(row => row.name), table.columns.map(column => column.name));
@@ -87,7 +88,7 @@ test("KG/WY/QQ 新增、更换和编辑共用加密密钥，缺失或错误密�
   const previous = process.env.MUSIC_CREDENTIALS_KEY;
   const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
   try {
-    raw.exec(MUSIC_CREDENTIAL_SQL);
+    raw.exec(MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL);
     const store = new MusicCredentialStore(db);
     const cases = [
       { source: "kg", cookie: "token=old; userid=12; other=a=b", next: "token=new; userid=12; other=a=b" },

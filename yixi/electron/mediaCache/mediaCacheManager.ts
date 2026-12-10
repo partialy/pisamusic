@@ -6,12 +6,13 @@ import { net, BrowserWindow } from "electron";
 import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
 import { refreshUserPermissions, getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { isPlaybackTrackAllowed, normalizePlayableTrackForCurrentAccount } from "../music/qualityAccess";
-import { identityRevision } from "../account/accountIdentity";
+import { identityRevision, onAccountIdentityChanged } from "../account/accountIdentity";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getAppDataPath, getDatabasePath } from "../core/appPaths";
 import { getAppDatabase } from "../database";
 import { isListenTogetherSocketConnected } from "../listenTogether/listenTogetherSocketClient";
 import { resolvePlayableUrl } from "../music/musicService";
+import { isExplicitNoSourceError, NoAvailableSourceError } from "../music/sourceFallback/types";
 import {
   getPlaybackSourceResolver,
   registerPlaybackSourcePhysicalCacheLookup,
@@ -28,7 +29,13 @@ import {
   removeManagedFiles,
   resolveManagedCacheRoot,
 } from "./cacheStorage";
-import { formatByteRange, parseByteRange, parseContentRange } from "./range";
+import { formatByteRange, parseByteRange } from "./range";
+import { FullCacheCoordinator, canFillCache, missingRanges } from "./fullCacheCoordinator";
+import { recoveringStream } from "./recoveringStream";
+import {cachePrefix} from "./cachePrefix";
+import {setTimeout as delay} from "node:timers/promises";
+import {beginDiagnostic,captureDiagnosticContext,withCapturedDiagnosticContext,recordDiagnostic} from "../clientLogs/capture";
+import { assertSegmentIntegrity, cacheableRemoteRange, validRemoteBodyLength, type CacheableRemoteRange } from "./integrity";
 import type {
   ByteRange,
   MediaCacheDescriptor,
@@ -43,15 +50,11 @@ type LocalCacheSetting = {
   cacheLimitGb?: number;
 };
 
-type RemoteRange = {
-  start: number;
-  end: number | null;
-  total: number;
-};
-
 const BYTES_PER_GB = 1024 ** 3;
 const ORIGIN_URL_TTL_MS = 5 * 60_000;
 const MAX_DESCRIPTORS = 500;
+const FOREGROUND_PREFIX_BYTES=256*1024;
+const BACKGROUND_SEGMENT_BYTES=4*1024*1024;
 
 function normalizeQualityKeyForCompare(key: string): string {
   if (!key.startsWith("wy-br:")) return key;
@@ -75,8 +78,15 @@ export class MediaCacheManager {
   private readonly repository: MediaCacheRepository;
   private readonly descriptors = new Map<string, MediaCacheDescriptor>();
   private readonly inflightWrites = new Map<string, Promise<void>>();
+  private readonly fullCache = new FullCacheCoordinator();
+  private playbackIdentity = -1;
+  private playbackGeneration=0;
+  private playbackController=new AbortController();
+  private activeDescriptor:MediaCacheDescriptor|undefined;
+  private readonly unsubscribeIdentity=onAccountIdentityChanged(()=>this.cancelBackground());
   private policy: MediaCachePolicy | null = null;
   private cacheEpoch = 0;
+  private cacheWriteController=new AbortController();
   private closed = false;
 
   constructor() {
@@ -100,12 +110,19 @@ export class MediaCacheManager {
     });
   }
 
+  recordPlaybackState(playing:boolean){const descriptor=this.activeDescriptor;if(!descriptor)return false;withCapturedDiagnosticContext(descriptor.diagnostic,()=>recordDiagnostic("playback_state",playing?"playing":"stopped",{source:descriptor.track.source}));return true;}
+  cancelBackground(){this.playbackGeneration++;this.activeDescriptor=undefined;this.playbackController.abort();this.playbackController=new AbortController();this.fullCache.activate("");}
+  private checkGeneration(generation:number){if(this.closed||generation!==this.playbackGeneration)throw new Error("播放会话已切换");}
+  private signalFor(descriptor:MediaCacheDescriptor){if(this.activeDescriptor!==descriptor)throw new Error("播放会话已切换");return this.playbackController.signal;}
+
   async initialize() {
     await this.refreshPolicy();
   }
 
   async preparePlaybackUrl(track: MediaCacheTrack) {
-    if (!isCacheableSource(track.source)) return { url: await resolvePlayableUrl(track) };
+    if (!isCacheableSource(track.source)) {this.fullCache.activate("");return { url: await resolvePlayableUrl(track) };}
+    this.cancelBackground();
+    const generation=this.playbackGeneration;
     const revision = identityRevision();
     const policy = await this.getPolicy();
     const fallbackResolver = getPlaybackSourceResolver();
@@ -170,15 +187,17 @@ export class MediaCacheManager {
       if (!isPlaybackTrackAllowed(actualTrack)) throw new Error("播放音质策略已变化");
       const actualCacheKey = createMediaCacheKey(actualTrack);
       const descriptor: MediaCacheDescriptor = {
+        revision,
         cacheKey: actualCacheKey,
         track: { ...actualTrack },
         originUrl: resolved.url,
         originResolvedAt: resolved.url ? Date.now() : 0,
       };
-      this.requireAllowed(descriptor);
+      this.checkGeneration(generation);this.requireAllowed(descriptor);
       if (policy.enabled) {
         this.repository.upsertEntry({ cacheKey: actualCacheKey, ...getMediaCacheIdentity(actualTrack) });
       }
+      this.checkGeneration(generation);
       this.registerDescriptor(descriptor);
       return {
         url: `pisacache://media/${actualCacheKey}`,
@@ -196,7 +215,10 @@ export class MediaCacheManager {
     // Auto keys are never persisted: the returned quality identifies the actual request.
     if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track) || !await this.tryServeLocal(cacheKey, null, true)) {
       let effectiveKey = "";
-      originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; });
+      const unavailable = () => new NoAvailableSourceError("该歌曲无可用源", [{source:track.source,candidateId:track.urlParam || track.id,stage:"resolve_url",outcome:"invalid_url",durationMs:0}]);
+      try { originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; }); }
+      catch (error) { if (isExplicitNoSourceError(error)) throw unavailable(); throw error; }
+      if (!originUrl && effectiveKey) throw unavailable();
       if (!originUrl || !effectiveKey) throw new Error("播放地址或实际音质为空");
       if (revision !== identityRevision()) throw new Error("账号状态已变化");
       const requestedKey = track.qualityKey;
@@ -212,20 +234,24 @@ export class MediaCacheManager {
       cacheKey = createMediaCacheKey(track);
     }
     if (revision !== identityRevision() || !isPlaybackTrackAllowed(track)) throw new Error("播放音质策略已变化");
-    const descriptor: MediaCacheDescriptor = { cacheKey, track: { ...track }, originUrl, originResolvedAt: originUrl ? Date.now() : 0 };
-    this.requireAllowed(descriptor);
+    const descriptor: MediaCacheDescriptor = { revision, cacheKey, track: { ...track }, originUrl, originResolvedAt: originUrl ? Date.now() : 0 };
+    this.checkGeneration(generation);this.requireAllowed(descriptor);
     if (policy.enabled) this.repository.upsertEntry({ cacheKey, ...getMediaCacheIdentity(track) });
+    this.checkGeneration(generation);
     this.registerDescriptor(descriptor);
     return { url: `pisacache://media/${cacheKey}`, qualityKey: track.qualityKey };
   }
 
   private registerDescriptor(descriptor: MediaCacheDescriptor) {
+    descriptor.diagnostic??=captureDiagnosticContext();
+    this.activeDescriptor=descriptor;this.playbackIdentity=descriptor.revision;this.fullCache.activate(descriptor.cacheKey);
     this.descriptors.delete(descriptor.cacheKey);
     this.descriptors.set(descriptor.cacheKey, descriptor);
     this.trimDescriptors();
   }
 
   private requireAllowed(descriptor: MediaCacheDescriptor) {
+    if(descriptor.revision!==identityRevision())throw new Error("账号状态已变化");
     if (!isPlaybackTrackAllowed(descriptor.track) ||
         createMediaCacheKey(descriptor.track) !== descriptor.cacheKey ||
         !canMusicSource(descriptor.track.source, "play", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) {
@@ -233,18 +259,28 @@ export class MediaCacheManager {
     }
   }
 
-  async handleRequest(request: Request): Promise<Response> {
+  handleRequest(request: Request): Promise<Response> {
+    const descriptor=this.descriptors.get(parseCacheKey(request.url));
+    return withCapturedDiagnosticContext(descriptor?.diagnostic,async()=>{
+      const finish=beginDiagnostic("media_cache_request",{source:descriptor?.track.source});
+      try{const response=await this.handleRequestInternal(request);finish(response.ok?"ok":response.status===410?"cancelled":"failed",{status:response.status});return response;}
+      catch(error){finish("failed");throw error;}
+    });
+  }
+  private async handleRequestInternal(request: Request): Promise<Response> {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method Not Allowed", { status: 405 });
     }
     const cacheKey = parseCacheKey(request.url);
     if (!cacheKey) return new Response("Not Found", { status: 404 });
 
+    const descriptor = this.descriptors.get(cacheKey);
+    if (!descriptor||descriptor!==this.activeDescriptor) return new Response("Cache descriptor expired", { status: 410 });
     try {
-      const descriptor = this.descriptors.get(cacheKey);
-      if (!descriptor) return new Response("Cache descriptor expired", { status: 404 });
+      const playbackSignal=this.signalFor(descriptor);
       this.requireAllowed(descriptor);
       const policy = await this.getPolicy();
+      playbackSignal.throwIfAborted();
       const entry = policy.enabled ? this.repository.getEntry(cacheKey) : null;
       const rangeHeader = request.headers.get("range");
       const range = parseByteRange(rangeHeader, entry?.totalBytes ?? 0);
@@ -258,22 +294,26 @@ export class MediaCacheManager {
       }
 
       const localResponse = policy.enabled ? await this.tryServeLocal(cacheKey, range, request.method === "HEAD", descriptor) : null;
-      if (localResponse) return localResponse;
+      if (localResponse) {
+        if (request.method === "GET") this.scheduleFullCache(descriptor);
+        return localResponse;
+      }
+      if (request.method === "GET") this.fullCache.cancel(); // prioritize foreground seek/miss
       return await this.fetchAndCache(request, descriptor, range);
     } catch (error) {
       if (error instanceof PlaybackQualityChanged) {
-        const descriptor = this.descriptors.get(cacheKey);
-        if (descriptor) {
+        if (descriptor&&descriptor===this.activeDescriptor) {
           const track = { ...descriptor.track, qualityKey: error.qualityKey, quality: undefined, br: undefined, level: undefined };
           const nextKey = createMediaCacheKey(track);
-          const next = { cacheKey: nextKey, track, originUrl: error.url, originResolvedAt: Date.now() };
+          const next = { diagnostic:descriptor.diagnostic, revision: identityRevision(), cacheKey: nextKey, track, originUrl: error.url, originResolvedAt: Date.now() };
           if (isPlaybackTrackAllowed(track)) {
-            this.registerDescriptor(next);
+            this.cancelBackground();this.registerDescriptor(next);
             for (const win of BrowserWindow.getAllWindows()) if (!win.isDestroyed()) win.webContents.send("music:playback-quality-changed", { cacheKey, url: `pisacache://media/${nextKey}`, qualityKey: error.qualityKey });
           }
         }
         return new Response("Playback quality changed", { status: 409 });
       }
+      if(descriptor!==this.activeDescriptor)return new Response("Playback session changed",{status:410});
       const quota = getGuestPlaybackQuota(error);
       if (quota) {
         for (const win of BrowserWindow.getAllWindows()) {
@@ -298,12 +338,13 @@ export class MediaCacheManager {
       usedBytes: stats.usedBytes,
       entryCount: stats.entryCount,
       readyCount: stats.readyCount,
-      writingCount: this.inflightWrites.size,
+      writingCount: this.inflightWrites.size + this.fullCache.size,
       fallbackDirectory: policy.fallbackDirectory,
     };
   }
 
   async refreshPolicy() {
+    this.fullCache.cancel();this.cacheWriteController.abort();this.cacheWriteController=new AbortController();
     this.cacheEpoch += 1;
     const setting = getAppDatabase().getSetting<LocalCacheSetting>("local-setting")?.value;
     const configuredDirectory = typeof setting?.cacheDirectory === "string"
@@ -326,6 +367,7 @@ export class MediaCacheManager {
   }
 
   async clear() {
+    this.fullCache.cancel();this.cacheWriteController.abort();this.cacheWriteController=new AbortController();
     this.cacheEpoch += 1;
     const filePaths = this.repository.clearAll();
     await removeManagedFiles(filePaths);
@@ -335,6 +377,7 @@ export class MediaCacheManager {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.unsubscribeIdentity();this.cancelBackground();this.cacheWriteController.abort();
     this.cacheEpoch += 1;
     registerPlaybackSourcePhysicalCacheLookup(null);
     this.repository.close();
@@ -350,12 +393,11 @@ export class MediaCacheManager {
     if (!segments.length || segments.some((segment) => !isManagedCacheFile(segment.filePath))) {
       return false;
     }
-    try {
-      await Promise.all(segments.map((segment) => stat(segment.filePath)));
-      return true;
-    } catch {
-      return false;
+    for(const segment of segments){
+      try{await assertSegmentIntegrity(segment);}
+      catch{await this.invalidateSegment(segment);return false;}
     }
+    return true;
   }
 
   private async tryServeLocal(cacheKey: string, range: ByteRange | null, headOnly: boolean, descriptor?: MediaCacheDescriptor) {
@@ -372,7 +414,10 @@ export class MediaCacheManager {
     }
 
     try {
-      await Promise.all(segments.map((segment) => stat(segment.filePath)));
+      for(const segment of segments){
+        try{await assertSegmentIntegrity(segment);}
+        catch{await this.invalidateSegment(segment);return null;}
+      }
       if (descriptor) this.requireAllowed(descriptor);
       this.repository.touchHit(cacheKey);
       const headers = createMediaHeaders(
@@ -381,10 +426,15 @@ export class MediaCacheManager {
         range ? { start: requested.start, end: requested.end, total: entry.totalBytes } : null,
       );
       return new Response(
-        headOnly ? null : this.guardStream(createLocalRangeStream(segments, requested.start, requested.end), descriptor),
+        headOnly ? null : this.guardStream(
+          descriptor ? this.recoverRange(descriptor,createLocalRangeStream(segments,requested.start,requested.end,segment=>this.invalidateSegment(segment)),
+            {start:requested.start,end:requested.end,total:entry.totalBytes},true)
+            :createLocalRangeStream(segments,requested.start,requested.end),
+          descriptor),
         { status: range ? 206 : 200, headers },
       );
     } catch (error) {
+      if(this.closed||descriptor&&descriptor!==this.activeDescriptor)throw error;
       if (descriptor) this.requireAllowed(descriptor); // A policy change is not a corrupt cache entry.
       const staleFiles = this.repository.deleteEntry(cacheKey);
       await removeManagedFiles(staleFiles);
@@ -392,10 +442,37 @@ export class MediaCacheManager {
     }
   }
 
+  private async invalidateSegment(segment:MediaCacheSegment) {
+    if(!this.closed&&this.repository.invalidateSegment(segment))await removeManagedFiles([segment.filePath]);
+  }
+
+  private recoverRange(descriptor:MediaCacheDescriptor,body:ReadableStream<Uint8Array>,range:CacheableRemoteRange,healCache=false,transferSignal?:AbortSignal){
+    const revision=identityRevision(),playbackSignal=this.signalFor(descriptor);
+    return recoveringStream(body,range,(start,end,signal)=>withCapturedDiagnosticContext(descriptor.diagnostic,async()=>{
+      const finish=beginDiagnostic("media_cache_recover",{source:descriptor.track.source});
+      try{
+      playbackSignal.throwIfAborted();signal=AbortSignal.any([signal,playbackSignal,...(transferSignal?[transferSignal]:[])]);signal.throwIfAborted();
+      if(this.closed||revision!==identityRevision())throw new Error("播放会话已变化");
+      this.requireAllowed(descriptor);
+      const requested={start,end};
+      let response=await this.fetchOrigin(descriptor,requested,"GET",signal);
+      if(response.status===401||response.status===403){await response.body?.cancel();descriptor.originUrl="";response=await this.fetchOrigin(descriptor,requested,"GET",signal);}
+      const remote=cacheableRemoteRange(response,requested);
+      if(!remote||remote.start!==start||remote.end!==end||remote.total!==range.total||!response.body){
+        await response.body?.cancel();throw new Error("音频续拉区间校验失败");
+      }
+      if(healCache)this.scheduleFullCache(descriptor);
+      finish("ok");return this.guardStream(response.body,descriptor);
+      }catch(error){finish(signal.aborted||playbackSignal.aborted?"cancelled":"failed");throw error;}
+    }),2,AbortSignal.any([playbackSignal,...(transferSignal?[transferSignal]:[])]));
+  }
+
   private guardStream(body: ReadableStream<Uint8Array>, descriptor?: MediaCacheDescriptor) {
     if (!descriptor) return body;
+    const signal=this.signalFor(descriptor);
     let checkedAt = 0;
     return body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (chunk, controller) => {
+      signal.throwIfAborted();
       if (Date.now() - checkedAt >= 1000) { this.requireAllowed(descriptor); checkedAt = Date.now(); }
       controller.enqueue(chunk);
     }}));
@@ -406,10 +483,12 @@ export class MediaCacheManager {
     descriptor: MediaCacheDescriptor,
     requestedRange: ByteRange | null,
   ) {
+    const signal=AbortSignal.any([this.signalFor(descriptor),request.signal]);
     const signature = `${descriptor.cacheKey}:${request.headers.get("range") || "full"}`;
     const activeWrite = this.inflightWrites.get(signature);
     if (activeWrite) {
       await activeWrite.catch(() => undefined);
+      signal.throwIfAborted();
       const cached = await this.tryServeLocal(
         descriptor.cacheKey,
         requestedRange,
@@ -419,28 +498,34 @@ export class MediaCacheManager {
       if (cached) return cached;
     }
 
-    let response = await this.fetchOrigin(descriptor, requestedRange, request.method);
+    let response = await this.fetchOrigin(descriptor, requestedRange, request.method,signal);
     if (response.status === 401 || response.status === 403) {
-      descriptor.originUrl = "";
-      response = await this.fetchOrigin(descriptor, requestedRange, request.method);
+      await response.body?.cancel();descriptor.originUrl = "";
+      response = await this.fetchOrigin(descriptor, requestedRange, request.method,signal);
     }
     if (request.method === "HEAD" || !response.ok || !response.body) return response;
 
     const policy = await this.getPolicy();
-    this.requireAllowed(descriptor);
-    const guarded = this.guardStream(response.body, descriptor);
-    if (!policy.enabled) return new Response(guarded, { status: response.status, statusText: response.statusText, headers: response.headers });
+    signal.throwIfAborted();this.requireAllowed(descriptor);
+    const remoteRange = cacheableRemoteRange(response,requestedRange);
+    const guarded = this.guardStream(remoteRange?this.recoverRange(descriptor,response.body,remoteRange,false,signal):response.body, descriptor);
+    if (!policy.enabled || !remoteRange || remoteRange.total > policy.limitBytes) return new Response(guarded, { status: response.status, statusText: response.statusText, headers: response.headers });
+    const known = this.repository.getEntry(descriptor.cacheKey);
+    if(known?.totalBytes&&known.totalBytes!==remoteRange.total){this.cacheEpoch++;await removeManagedFiles(this.repository.deleteEntry(descriptor.cacheKey));signal.throwIfAborted();}
+    this.repository.upsertEntry({cacheKey:descriptor.cacheKey,...getMediaCacheIdentity(descriptor.track),totalBytes:remoteRange.total,mimeType:response.headers.get("content-type")||undefined});
     const [playerBody, cacheBody] = guarded.tee();
-    const remoteRange = resolveRemoteRange(response, requestedRange);
+    const prefixRange={...remoteRange,end:Math.min(remoteRange.end,remoteRange.start+FOREGROUND_PREFIX_BYTES-1)};
     const epoch = this.cacheEpoch;
+    const cacheSignal=AbortSignal.any([signal,this.cacheWriteController.signal]);
     const persistTask = this.persistRemoteBody(
       descriptor,
-      cacheBody,
-      remoteRange,
+      cachePrefix(cacheBody,prefixRange.end-prefixRange.start+1),
+      prefixRange,
       response.headers.get("content-type") || "application/octet-stream",
       policy.directory,
-      epoch,
+      epoch,cacheSignal,true,
     ).catch((error) => {
+      if(cacheSignal.aborted)return;
       logger.warn("媒体缓存分片写入失败", {
         cacheKey: descriptor.cacheKey,
         message: error instanceof Error ? error.message : String(error),
@@ -449,6 +534,7 @@ export class MediaCacheManager {
       if (this.inflightWrites.get(signature) === persistTask) {
         this.inflightWrites.delete(signature);
       }
+      if(epoch===this.cacheEpoch&&this.activeDescriptor===descriptor)this.scheduleFullCache(descriptor);
     });
     this.inflightWrites.set(signature, persistTask);
 
@@ -463,14 +549,17 @@ export class MediaCacheManager {
     descriptor: MediaCacheDescriptor,
     requestedRange: ByteRange | null,
     method: string,
+    signal?: AbortSignal,
   ) {
     const originUrl = await this.getOriginUrl(descriptor);
+    signal?.throwIfAborted();
     const headers = new Headers(musicServiceMediaHeaders(descriptor.track.source, originUrl));
     if (requestedRange) headers.set("range", formatByteRange(requestedRange));
     return net.fetch(originUrl, {
       method,
       headers,
       redirect: "follow",
+      signal,
     });
   }
 
@@ -503,25 +592,37 @@ export class MediaCacheManager {
   private async persistRemoteBody(
     descriptor: MediaCacheDescriptor,
     body: ReadableStream<Uint8Array>,
-    remoteRange: RemoteRange,
+    remoteRange: CacheableRemoteRange,
     mimeType: string,
     root: string,
     epoch: number,
+    signal?: AbortSignal,
+    allowEviction=false,
   ) {
     const tempPath = await createSegmentTempPath(root, descriptor.cacheKey, remoteRange.start);
-    let finalPath = "";
+    let finalPath = "",committed=false;
     try {
       await pipeline(
         Readable.fromWeb(body as never),
         createWriteStream(tempPath, { flags: "wx" }),
+        { signal },
       );
+      signal?.throwIfAborted();
       const fileStat = await stat(tempPath);
-      if (!fileStat.size) return;
-      if (epoch !== this.cacheEpoch) return;
+      if (!validRemoteBodyLength(remoteRange,fileStat.size)) throw new Error("上游音频长度与响应声明不一致");
+      if (epoch !== this.cacheEpoch || this.closed) return;
+      signal?.throwIfAborted();
       this.requireAllowed(descriptor);
 
       const endByte = remoteRange.start + fileStat.size - 1;
-      const totalBytes = remoteRange.total || (remoteRange.start === 0 ? fileStat.size : 0);
+      const totalBytes = remoteRange.total;
+      const previous = this.repository.getEntry(descriptor.cacheKey);
+      if (previous && previous.totalBytes > 0 && previous.totalBytes !== totalBytes) {
+        // Refuse to mix segments from representations with different lengths.
+        this.cacheEpoch++;
+        await removeManagedFiles(this.repository.deleteEntry(descriptor.cacheKey));
+        return;
+      }
       finalPath = await finalizeSegmentFile(
         tempPath,
         root,
@@ -529,10 +630,11 @@ export class MediaCacheManager {
         remoteRange.start,
         endByte,
       );
-      if (epoch !== this.cacheEpoch) {
+      if (epoch !== this.cacheEpoch || signal?.aborted || this.closed || this.activeDescriptor!==descriptor) {
         await rm(finalPath, { force: true });
         return;
       }
+      this.requireAllowed(descriptor);
       const identity = getMediaCacheIdentity(descriptor.track);
       this.repository.upsertEntry({
         cacheKey: descriptor.cacheKey,
@@ -540,6 +642,20 @@ export class MediaCacheManager {
         totalBytes,
         mimeType,
       });
+      const covered=()=>this.repository.listSegments(descriptor.cacheKey).filter(s=>s.startByte>=remoteRange.start&&s.endByte<=endByte);
+      const fits=()=>!!this.policy?.enabled&&this.repository.getStats().usedBytes-covered().reduce((n,s)=>n+s.sizeBytes,0)+fileStat.size<=this.policy.limitBytes;
+      if(allowEviction&&!fits()){
+        const excluded=[descriptor.cacheKey,...Array.from(this.inflightWrites.keys(),key=>key.split(":",1)[0])];
+        for(const candidate of this.repository.listEvictionCandidates(excluded)){
+          if(this.closed||epoch!==this.cacheEpoch||signal?.aborted||this.activeDescriptor!==descriptor)return;
+          const paths=this.repository.deleteEntry(candidate.cacheKey);await removeManagedFiles(paths);
+          if(this.closed||epoch!==this.cacheEpoch||signal?.aborted||this.activeDescriptor!==descriptor)return;
+          if(fits())break;
+        }
+      }
+      if(!fits())return;
+      this.requireAllowed(descriptor);
+      const replaced=covered().map(s=>s.filePath);
       this.repository.recordSegment({
         cacheKey: descriptor.cacheKey,
         startByte: remoteRange.start,
@@ -549,10 +665,60 @@ export class MediaCacheManager {
         totalBytes,
         mimeType,
       });
+      committed=true;
+      await removeManagedFiles(replaced);
       await this.evictIfNeeded(descriptor.cacheKey);
     } finally {
-      if (!finalPath) await rm(tempPath, { force: true }).catch(() => undefined);
+      if(!committed&&finalPath)await rm(finalPath,{force:true}).catch(()=>undefined);
+      await rm(tempPath, { force: true }).catch(() => undefined);
     }
+  }
+
+  private scheduleFullCache(descriptor:MediaCacheDescriptor) {
+    if(this.closed||this.activeDescriptor!==descriptor||!isCacheableSource(descriptor.track.source)||!this.fullCache.isActive(descriptor.cacheKey)||this.playbackIdentity!==identityRevision())return;
+    if([...this.inflightWrites.keys()].some(key=>key.startsWith(descriptor.cacheKey+":")))return;
+    const epoch=this.cacheEpoch, revision=identityRevision();
+    this.fullCache.start(descriptor.cacheKey,signal=>withCapturedDiagnosticContext(descriptor.diagnostic,async()=>{
+      const finish=beginDiagnostic("media_cache_fill",{source:descriptor.track.source});
+      const check=()=>{
+        signal.throwIfAborted();
+        if(this.closed||this.activeDescriptor!==descriptor||epoch!==this.cacheEpoch||revision!==identityRevision()||!this.fullCache.isActive(descriptor.cacheKey))throw new Error("缓存会话已变化");
+        this.requireAllowed(descriptor);
+      };
+      const watchdog=setInterval(()=>{try{check();}catch{this.fullCache.cancel();}},1000);
+      try{
+        check();
+        const policy=await this.getPolicy();
+        check();
+        const entry=this.repository.getEntry(descriptor.cacheKey);
+        if(!policy.enabled||!entry?.totalBytes)return;
+        for(const segment of this.repository.listSegments(descriptor.cacheKey)){check();try{await assertSegmentIntegrity(segment);}catch{await this.invalidateSegment(segment);}}
+        const gaps=missingRanges(entry.totalBytes,this.repository.listSegments(descriptor.cacheKey));
+        if(!gaps.length){finish("ok");return;}
+        if(!canFillCache(policy.limitBytes,this.repository.getStats().usedBytes,gaps)){finish("unavailable");return;}
+        const chunks=gaps.flatMap(gap=>{const result=[];for(let start=gap.start;start<=gap.end;start+=BACKGROUND_SEGMENT_BYTES)result.push({start,end:Math.min(gap.end,start+BACKGROUND_SEGMENT_BYTES-1)});return result;});
+        for(const gap of chunks){
+          check();
+          if(!canFillCache(policy.limitBytes,this.repository.getStats().usedBytes,[gap]))return;
+          let response:Response|undefined;
+          for(let attempt=0;attempt<3;attempt++){
+            check();try{response=await this.fetchOrigin(descriptor,gap,"GET",signal);if(response.status<500&&response.status!==429)break;await response.body?.cancel();response=undefined;}catch(error){if(!(error instanceof TypeError)||attempt===2)throw error;}
+            if(attempt<2)await delay([500,1500][attempt],undefined,{signal});
+          }
+          if(!response)return;
+          if(response.status===401||response.status===403){await response.body?.cancel();descriptor.originUrl="";response=await this.fetchOrigin(descriptor,gap,"GET",signal);}
+          const remote=cacheableRemoteRange(response,gap);
+          const whole=Boolean(remote&&response.status===200&&remote.start===0&&remote.end===entry.totalBytes-1);
+          if(!response.body||!remote||remote.total!==entry.totalBytes||(!whole&&(remote.start!==gap.start||remote.end!==gap.end))){
+            await response.body?.cancel();return;
+          }
+          check();
+          await this.persistRemoteBody(descriptor,this.guardStream(this.recoverRange(descriptor,response.body,remote,false,signal),descriptor),remote,response.headers.get("content-type")||entry.mimeType,policy.directory,epoch,signal);
+          if(whole)break;
+        }
+        finish(this.repository.getEntry(descriptor.cacheKey)?.status==="ready"?"ok":"unavailable");
+      }catch(error){finish(signal.aborted?"cancelled":"failed");throw error;}finally{clearInterval(watchdog);}
+    }));
   }
 
   private async evictIfNeeded(currentCacheKey?: string) {
@@ -562,8 +728,8 @@ export class MediaCacheManager {
     if (policy.enabled && usedBytes <= policy.limitBytes) return;
 
     const targetBytes = policy.enabled ? Math.floor(policy.limitBytes * 0.9) : 0;
-    const excluded = Array.from(this.inflightWrites.keys(), (key) => key.split(":", 1)[0])
-      .filter((cacheKey) => cacheKey !== currentCacheKey);
+    const excluded = policy.enabled?Array.from(this.inflightWrites.keys(), (key) => key.split(":", 1)[0]):[];
+    if(policy.enabled&&currentCacheKey)excluded.push(currentCacheKey);
     for (const entry of this.repository.listEvictionCandidates(excluded)) {
       const paths = this.repository.deleteEntry(entry.cacheKey);
       await removeManagedFiles(paths);
@@ -607,21 +773,6 @@ function parseCacheKey(value: string) {
   }
 }
 
-function resolveRemoteRange(response: Response, requestedRange: ByteRange | null): RemoteRange {
-  const contentRange = parseContentRange(response.headers.get("content-range"));
-  if (contentRange) {
-    return { start: contentRange.start, end: contentRange.end, total: contentRange.total ?? 0 };
-  }
-  const contentLength = Number(response.headers.get("content-length"));
-  const size = Number.isSafeInteger(contentLength) && contentLength > 0 ? contentLength : 0;
-  const start = response.status === 200 ? 0 : requestedRange?.start ?? 0;
-  return {
-    start,
-    end: size ? start + size - 1 : requestedRange?.end ?? null,
-    total: response.status === 200 ? size : 0,
-  };
-}
-
 function createMediaHeaders(
   mimeType: string,
   contentLength: number,
@@ -637,8 +788,8 @@ function createMediaHeaders(
   return headers;
 }
 
-function createLocalRangeStream(segments: MediaCacheSegment[], startByte: number, endByte: number) {
-  const stream = Readable.from(readSegmentRange(segments, startByte, endByte));
+function createLocalRangeStream(segments: MediaCacheSegment[], startByte: number, endByte: number,onBadSegment?:(segment:MediaCacheSegment)=>Promise<void>) {
+  const stream = Readable.from(readSegmentRange(segments, startByte, endByte,onBadSegment));
   return Readable.toWeb(stream) as ReadableStream<Uint8Array>;
 }
 
@@ -646,6 +797,7 @@ async function* readSegmentRange(
   segments: MediaCacheSegment[],
   startByte: number,
   endByte: number,
+  onBadSegment?:(segment:MediaCacheSegment)=>Promise<void>,
 ) {
   let nextByte = startByte;
   for (const segment of segments) {
@@ -654,9 +806,14 @@ async function* readSegmentRange(
     if (sliceStart > sliceEnd) continue;
     const fileStart = sliceStart - segment.startByte;
     const fileEnd = sliceEnd - segment.startByte;
-    for await (const chunk of createReadStream(segment.filePath, { start: fileStart, end: fileEnd })) {
-      yield chunk;
-    }
+    let actual = 0;
+    try {
+      for await (const chunk of createReadStream(segment.filePath, { start: fileStart, end: fileEnd })) {
+        actual += chunk.length;
+        yield chunk;
+      }
+      if (actual !== fileEnd - fileStart + 1) throw new Error("缓存分片读取不完整");
+    }catch(error){await onBadSegment?.(segment);throw error;}
     nextByte = sliceEnd + 1;
     if (nextByte > endByte) break;
   }

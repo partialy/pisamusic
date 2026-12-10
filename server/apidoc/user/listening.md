@@ -1,6 +1,6 @@
 # 听歌时长与等级
 
-`/api/listening` 是账号维度的听歌事实与统计模块。客户端上传不可变的真实连续播放片段，服务端据此维护权威累计时长、单曲统计和动态等级；接口同时面向 Android 与未来 PC 桌面端，双方都使用相同的 V1 DTO，禁止传入 Media3、Howler、Activity、renderer、播放列表下标或本地文件路径等平台实现字段。
+`/api/listening` 是账号维度的听歌事实与统计模块。客户端上传不可变的真实连续播放片段，服务端据此维护权威累计时长、单曲统计和动态等级；接口同时面向 Pisa Music手机端与 Pisa Music桌面端，双方都使用相同的 V1 DTO，禁止传入 Media3、Howler、Activity、renderer、播放列表下标或本地文件路径等平台实现字段。
 
 所有本页接口都不是明文白名单路径，必须遵守[全局通信规范](../common/overview.md)：请求使用端到端 AES-GCM 加密并携带 `x-pm-random`，正常业务响应也会加密；所有接口均要求 `Authorization: Bearer <UserToken>`。加密中间件在安装响应加密包装前拒绝请求时（例如加密 Header、载荷、时间戳或 nonce 校验失败），该 `401` 响应可能为明文，客户端必须同时兼容明文失败响应与加密业务响应。示例展示的是解密后的标准 `ApiResponse.data`。
 
@@ -41,6 +41,7 @@
 | `fragments[].title` | `string` | 否 | 展示快照，去除空白后最长 512；缺省按空字符串保存。 |
 | `fragments[].artist` | `string` | 否 | 展示快照，去除空白后最长 512；缺省按空字符串保存。 |
 | `fragments[].album` | `string` | 否 | 展示快照，去除空白后最长 512；缺省按空字符串保存。 |
+| `fragments[].coverUrl` | `string` | 否 | 公开稳定图片 URL，最多 2048 字符；目前 KG/WY/KW 已知图片 CDN，空值或无效值忽略，不拒收片段。本地/云盘私有封面不上传。 |
 | `fragments[].trackDurationMs` | `number` | 否 | 正整数毫秒；用于单次播放会话的有效播放/完成次数判定。 |
 | `fragments[].startedAtMs` | `number` | 是 | 安全整数毫秒时间戳。 |
 | `fragments[].endedAtMs` | `number` | 是 | 安全整数毫秒时间戳，必须大于 `startedAtMs`。 |
@@ -76,7 +77,7 @@
 
 ### 幂等与处理结果
 
-服务端以 `(userId, deviceId, eventId)` 判断幂等：已经保存且完整载荷相同的片段进入 `duplicate`，不会再次累计；相同三元组但载荷不同进入 `rejected`，原因是 `eventId` 已用于不同播放片段。相同 `eventId` 可在不同设备各自使用。一个批次中同一 `eventId` 若对应不同载荷，该 ID 也会被拒绝；合法批次中的单条校验失败只列入 `rejected`，其他片段仍会在同一事务中处理。批次顶层结构不合法时整个请求返回 `400`。
+服务端以 `(userId, deviceId, eventId)` 判断幂等：已经保存且完整载荷相同的片段进入 `duplicate`（仅可选封面一侧缺失、其他事实完全相同亦视为重复，兼容升级前重试；两个非空不同封面仍视为冲突），不会再次累计；相同三元组但载荷不同进入 `rejected`，原因是 `eventId` 已用于不同播放片段。相同 `eventId` 可在不同设备各自使用。一个批次中同一 `eventId` 若对应不同载荷，该 ID 也会被拒绝；合法批次中的单条校验失败只列入 `rejected`，其他片段仍会在同一事务中处理。批次顶层结构不合法时整个请求返回 `400`。
 
 ### 播放与完成次数口径
 
@@ -192,6 +193,7 @@
 | :--- | :--- | :--- |
 | `list[].source` / `songId` | `string` | 单曲身份。 |
 | `list[].title` / `artist` / `album` | `string` | 最近一次带非空值的展示快照；可能为空字符串。 |
+| `list[].coverUrl` | `string \| null` | 最近带有效封面的曲目快照；历史无封面为 null，旧客户端可忽略。洞察 `overview.topTrack` 同样返回此字段。 |
 | `list[].durationMs` | `number \| null` | 最近已知的歌曲时长。 |
 | `list[].listenedMs` | `number` | 同账号、同一歌曲跨设备区间并集后的毫秒数。 |
 | `list[].playCount` | `number` | 该歌曲下各 `(userId, deviceId, playSessionId)` 会话首次累计达到有效阈值的次数；同一会话只计一次。 |

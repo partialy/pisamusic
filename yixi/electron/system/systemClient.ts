@@ -1,10 +1,11 @@
+import {desktopIdentityFields,signDesktopIdentityChallenge} from "./deviceInstanceIdentity";
+import { beginDiagnostic } from "../clientLogs/capture";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { uploadStorageObject } from "./uploadStorageObject";
-import { readFile, stat } from "node:fs/promises";
+import { compressImage, readImageSource, imagePolicies } from "../images/imageCompression";
 import os from "node:os";
-import path from "node:path";
 import { app, BrowserWindow, dialog } from "electron";
 import {
   beginAuthAttempt,
@@ -19,7 +20,8 @@ import { logDebugRequest } from "../utils/requestDebug";
 import { decrypt, encrypt, randomFullKey } from "./encryption";
 import { signGatewayUrl } from "./gatewaySigner";
 import { mergeRequestHeaders } from "./requestHeaders";
-import { getServiceDiscoverySnapshot } from "./serviceDiscovery";
+import { getServiceDiscoverySnapshot, refreshServiceDiscovery } from "./serviceDiscovery";
+import { createStartupRefreshCoordinator } from "./startupRefreshCoordinator";
 import type {
   Announcement,
   AnnouncementReadResult,
@@ -88,6 +90,7 @@ let cachedBootstrap: BootstrapConfig | null = null;
 let bootstrapPromise: Promise<BootstrapConfig> | null = null;
 let deviceMessageToken: string | undefined;
 let startupSnapshot: DesktopStartupSnapshot | null = null;
+let feedbackReadRevision = 0;
 let startupGatePromise: Promise<void> | null = null;
 let startupServiceState: StartupServiceState = {
   localMode: false,
@@ -97,7 +100,7 @@ let startupServiceState: StartupServiceState = {
 let skipNextIdentityPermissionRevision = -1;
 let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
-let startupRefreshInFlight: ReturnType<typeof refreshDesktopStartupFromUi> | null = null;
+const coordinateStartupRefresh = createStartupRefreshCoordinator();
 let announcementsInFlight: Promise<Announcement[]> | null = null;
 let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
 let aboutInfoInFlight: Promise<AboutInfo> | null = null;
@@ -202,31 +205,20 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
   return task;
 }
 
-export async function refreshDesktopStartupFromUi(): Promise<{
-  refreshed: boolean;
-  skipped?: boolean;
-  blocked?: boolean;
-  accountBanMessage?: string;
-}> {
-  if (startupServiceState.localMode) {
-    return { refreshed: false, skipped: true };
-  }
-  if (startupRefreshInFlight) return startupRefreshInFlight;
-  startupRefreshInFlight = (async () => {
-    try {
-      await executeDesktopStartup();
-      return { refreshed: true, accountBanMessage: startupServiceState.accountBanMessage };
-    } catch (error) {
-      if (error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError) {
-        onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
-        return { refreshed: false, blocked: true };
-      }
-      return { refreshed: false };
-    } finally {
-      startupRefreshInFlight = null;
-    }
-  })();
-  return startupRefreshInFlight;
+export function refreshDesktopStartupFromUi(reconnect = false) {
+  return coordinateStartupRefresh({
+    localMode: startupServiceState.localMode,
+    reconnect,
+    discover: () => refreshServiceDiscovery({ skipHealthProbe: false }),
+    startup: async (recovering) => {
+      await executeDesktopStartup(recovering
+        ? { signal: AbortSignal.timeout(10_000), requireAcceptedAgreement: true }
+        : {});
+      return startupServiceState.accountBanMessage;
+    },
+    isBlocked: (error) => error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError,
+    onBlocked: (message) => onRuntimeServiceBlocked?.(message || "当前服务暂不可用"),
+  });
 }
 
 export class SystemServiceBlockedError extends Error {
@@ -308,17 +300,19 @@ export async function getBootstrap() {
 /**
  * 桌面端冷启动单次聚合请求：一次完成设备上报、配置下发、协议版本比对、账号静默刷新、公告与未读消息拉取。
  */
-export async function executeDesktopStartup(options: { signal?: AbortSignal } = {}): Promise<DesktopStartupResult> {
+export async function executeDesktopStartup(options: { signal?: AbortSignal; requireAcceptedAgreement?: boolean } = {}): Promise<DesktopStartupResult> {
   const revision = identityRevision();
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
   const agreementVersion = readLocalAgreementVersion();
+  const feedbackRevision = feedbackReadRevision;
 
-  const response = await requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
+  const deviceReport=buildDesktopDeviceReport();
+  const requestStartup=(device:DesktopDeviceReportRequest)=>requestSystem<DesktopStartupResult>("/api/config/desktop-startup", {
     method: "POST",
     token: session.loggedIn && session.token ? session.token : null,
     body: {
-      device: buildDesktopDeviceReport(),
+      device,
       announcementVersion: ANNOUNCEMENT_VERSION,
       sidebarMenuSchemaVersion: SIDEBAR_MENU_SCHEMA_VERSION,
       ...(agreementVersion !== undefined ? { agreementVersion } : {}),
@@ -329,9 +323,18 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     recordFailure: !options.signal?.aborted,
   });
 
-  const result = unwrapResponse(response);
+  let result = unwrapResponse(await requestStartup(deviceReport));
+  if(result.device.identityChallenge){
+    result=unwrapResponse(await requestStartup({...deviceReport,...signDesktopIdentityChallenge(result.device.identityChallenge)}));
+    if(!result.device.instanceId)throw Error("设备身份验证未完成");
+  }
   if (isDesktopDeviceLocked(result.device)) {
     throw new DesktopDeviceLockedError(result.device);
+  }
+
+  if (options.signal?.aborted) throw options.signal.reason;
+  if (options.requireAcceptedAgreement && !result.agreement.acceptedUpToDate) {
+    throw new Error("用户协议已更新，请在方便时重新启动并确认协议；当前保持本地播放。");
   }
 
   const nextBootstrap: BootstrapConfig = result.userPermissions && !result.bootstrap.userPermissions
@@ -362,7 +365,9 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
     accountConsumed: false,
     unreadMessages: result.unreadMessages ?? null,
     unreadConsumed: false,
-    unreadFeedbackReplies: result.unreadFeedbackReplies ?? null,
+    unreadFeedbackReplies: attempt === currentAuthAttempt() &&
+      session.user.id === getAccountSession().user.id &&
+      feedbackRevision === feedbackReadRevision ? result.unreadFeedbackReplies ?? null : null,
     unreadFeedbackRepliesConsumed: false,
     sidebarMenu: result.sidebarMenu ?? null,
   };
@@ -590,30 +595,33 @@ function normalizeFeedbackItem(item: ClientFeedbackItem): ClientFeedbackItem {
 
 /** 记录查询与已读全部要求登录，401 时刷新一次账号 Token 后重试 */
 async function requestFeedbackSystem<T>(path: string, options: { method?: "GET" | "POST"; body?: unknown } = {}): Promise<T> {
-  const call = () => requestSystem<T>(path, {
-    method: options.method ?? "GET",
-    token: requireFeedbackToken(),
-    body: options.body,
-  });
+  const attempt = currentAuthAttempt();
+  const userId = getAccountSession().user.id;
+  const assertCurrent = () => {
+    if (attempt !== currentAuthAttempt() || userId !== getAccountSession().user.id) {
+      throw new Error("账号状态已变化，请重试");
+    }
+  };
+  const call = () => {
+    assertCurrent();
+    return requestSystem<T>(path, {
+      method: options.method ?? "GET",
+      token: requireFeedbackToken(),
+      body: options.body,
+    });
+  };
+  const failedToken = requireFeedbackToken();
   let response = await call();
+  assertCurrent();
   if (response.code === 401) {
-    const refreshed = await refreshAccountTokenOnce();
-    if (refreshed) response = await call();
+    if (requireFeedbackToken() === failedToken) {
+      await refreshAccountSession({ forceNetwork: true });
+    }
+    assertCurrent();
+    response = await call();
   }
+  assertCurrent();
   return unwrapResponse(response);
-}
-
-async function refreshAccountTokenOnce(): Promise<boolean> {
-  const session = getAccountSession();
-  if (!session.loggedIn || !session.token) return false;
-  try {
-    // 复用统一账号刷新链路（含身份版本校验与失败清理）
-    const refreshed = await refreshAccountSession({ forceNetwork: true });
-    return refreshed.loggedIn;
-  } catch {
-    // 刷新失败时保留原始 401，由调用方提示重新登录
-    return false;
-  }
 }
 
 export async function listMyFeedback(options: { offset?: number; limit?: number } = {}): Promise<ClientFeedbackListResult> {
@@ -642,26 +650,47 @@ export async function getFeedbackFormConfig(): Promise<FeedbackFormConfig> {
   return unwrapResponse(response);
 }
 
-export async function markFeedbackRepliesRead(payload: FeedbackRepliesMarkReadPayload = { all: true }): Promise<number> {
+export async function markFeedbackRepliesRead(payload: FeedbackRepliesMarkReadPayload): Promise<number> {
   const data = await requestFeedbackSystem<{ marked: number }>("/api/feedback/replies/mark-read", {
     method: "POST",
     body: payload,
   });
-  return Number(data?.marked) || 0;
+  if (!Number.isSafeInteger(data?.marked) || data.marked < 0) throw new Error("反馈已读响应异常");
+  // 写回后不可再重放写回前的启动摘要。
+  feedbackReadRevision++;
+  if (startupSnapshot) startupSnapshot.unreadFeedbackReplies = null;
+  return data.marked;
 }
 
-/** 启动快照中按当前账号下发的未读回复；consume=true 时标记为已消费 */
-export function takeStartupUnreadFeedbackReplies(consume = false): UnreadFeedbackReplies | null {
-  if (!startupSnapshot || !startupSnapshot.unreadFeedbackReplies) return null;
-  if (startupSnapshot.unreadFeedbackRepliesConsumed) return null;
-  if (Date.now() - startupSnapshot.receivedAt > STARTUP_SNAPSHOT_TTL_MS) return null;
-  const data = startupSnapshot.unreadFeedbackReplies;
-  if (consume) startupSnapshot.unreadFeedbackRepliesConsumed = true;
-  return {
-    total: Number(data.total) || 0,
-    limit: Number(data.limit) || 20,
-    items: Array.isArray(data.items) ? [...data.items] : [],
-  };
+/** 启动摘要可消费一次；显式查询及缓存失效时通过现有分页接口获取当前账号真实未读数。 */
+export async function takeStartupUnreadFeedbackReplies(consume = false, fresh = false): Promise<UnreadFeedbackReplies | null> {
+  if (!getAccountSession().loggedIn || startupServiceState.localMode) return null;
+  if (!fresh && startupSnapshot?.unreadFeedbackReplies &&
+      Date.now() - startupSnapshot.receivedAt <= STARTUP_SNAPSHOT_TTL_MS &&
+      (!consume || !startupSnapshot.unreadFeedbackRepliesConsumed)) {
+    const data = startupSnapshot.unreadFeedbackReplies;
+    if (consume) startupSnapshot.unreadFeedbackRepliesConsumed = true;
+    return { total: Number(data.total) || 0, limit: Number(data.limit) || 20,
+      items: Array.isArray(data.items) ? [...data.items] : [] };
+  }
+  const attempt = currentAuthAttempt();
+  const userId = getAccountSession().user.id;
+  const items: UnreadFeedbackReplies["items"] = [];
+  const seen = new Set<string>();
+  let offset = 0;
+  while (true) {
+    const page = await listMyFeedback({ offset, limit: 50 });
+    if (attempt !== currentAuthAttempt() || userId !== getAccountSession().user.id) return null;
+    for (const item of page.list) {
+      if (item.status !== "replied" || item.replyRead || seen.has(item.id)) continue;
+      seen.add(item.id);
+      items.push({ id: item.id, feedbackType: item.feedbackType,
+        replyPreview: item.replyContent ?? "", repliedAt: item.repliedAt ?? "" });
+    }
+    if (!page.hasMore || !page.list.length) break;
+    offset = page.offset + page.list.length;
+  }
+  return { total: items.length, limit: items.length, items };
 }
 
 export async function submitFeedback(payload: FeedbackPayload) {
@@ -669,7 +698,7 @@ export async function submitFeedback(payload: FeedbackPayload) {
   requireFeedbackToken();
   const config = await getFeedbackFormConfig().catch(() => null);
   const imageSessionIds: string[] = [];
-  for (const image of normalizeFeedbackImages(payload.images, config)) {
+  for (const image of await normalizeFeedbackImages(payload.images, config)) {
     if (identityRevision() !== revision) throw new Error("账号操作已过期");
     const response = await requestSystem<StorageUploadTicket>("/api/feedback/uploads", {
       method: "POST", encrypted: false, token: requireFeedbackToken(),
@@ -773,7 +802,7 @@ const FEEDBACK_ALLOWED_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]
 const DEFAULT_FEEDBACK_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const DEFAULT_FEEDBACK_MAX_IMAGES = 3;
 
-function normalizeFeedbackImages(
+async function normalizeFeedbackImages(
   images: FeedbackPayload["images"],
   config: FeedbackFormConfig | null,
 ) {
@@ -783,21 +812,28 @@ function normalizeFeedbackImages(
   const maxCount = config?.maxImages && config.maxImages > 0
     ? config.maxImages
     : DEFAULT_FEEDBACK_MAX_IMAGES;
-  return (images ?? [])
-    .filter((image) => {
-      if (!image?.data || !image.name || !image.type) return false;
-      if (!FEEDBACK_ALLOWED_MIMES.has(image.type)) return false;
-      return image.size > 0 && image.size <= maxBytes;
-    })
-    .slice(0, maxCount);
+  const selected = images ?? [];
+  if (selected.length > maxCount) throw new Error("反馈图片数量超过限制");
+  const prepared = [];
+  for (const [index, image] of selected.entries()) {
+    if (!image?.data || !image.name || !FEEDBACK_ALLOWED_MIMES.has(image.type)
+        || image.size !== image.data.byteLength) throw new Error("反馈图片无效");
+    const bytes = await compressImage(Buffer.from(image.data), { ...imagePolicies.feedback, maxBytes: Math.min(maxBytes, imagePolicies.feedback.maxBytes) });
+    prepared.push({ name: "image_" + (index + 1) + ".webp", type: "image/webp", size: bytes.length, data: new Uint8Array(bytes).buffer });
+  }
+  return prepared;
 }
 
 async function reportDesktopDevice() {
-  const response = await requestSystem<DesktopDeviceReportResult>("/api/device/desktop/report", {
-    method: "POST",
-    body: buildDesktopDeviceReport(),
-  });
-  return unwrapResponse(response);
+  const body=buildDesktopDeviceReport();
+  const session=getAccountSession();
+  const send=(data:DesktopDeviceReportRequest)=>requestSystem<DesktopDeviceReportResult>("/api/device/desktop/report",{method:"POST",body:data,token:session.loggedIn?session.token:null});
+  let result=unwrapResponse(await send(body));
+  if(result.identityChallenge){
+    result=unwrapResponse(await send({...body,...signDesktopIdentityChallenge(result.identityChallenge)}));
+    if(!result.instanceId)throw Error("设备身份验证未完成");
+  }
+  return result;
 }
 
 import type {
@@ -838,7 +874,6 @@ export type PublicShareRecord = {
 };
 
 const ACCOUNT_SESSION_KEY = "account-session";
-const ACCOUNT_AVATAR_MAX_SIZE = 5 * 1024 * 1024;
 
 type AccountAvatarUploadToken = StorageUploadTicket;
 
@@ -858,6 +893,7 @@ function invalidateStartupSnapshotSessionCaches() {
   startupSnapshot.accountConsumed = true;
   startupSnapshot.unreadConsumed = true;
   startupSnapshot.unreadFeedbackRepliesConsumed = true;
+  startupSnapshot.unreadFeedbackReplies = null;
 }
 
 export function saveAccountSession(
@@ -1034,24 +1070,21 @@ export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> 
   }
 
   const filePath = selected.filePaths[0];
-  const fileStat = await stat(filePath);
-  if (!fileStat.isFile() || fileStat.size <= 0) throw new Error("头像文件无效");
-  if (fileStat.size > ACCOUNT_AVATAR_MAX_SIZE) throw new Error("头像文件不能超过 5MB");
-
-  const fileName = path.basename(filePath);
-  const mimeType = inferImageMimeType(fileName);
+  const buffer = await compressImage(await readImageSource(filePath), imagePolicies.avatar);
+  const fileName = "avatar.webp";
+  const mimeType = "image/webp";
+  if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
   const tokenResponse = await requestSystem<AccountAvatarUploadToken>("/api/auth/avatar/upload-token", {
     method: "POST",
     token: session.token,
     body: {
       fileName,
-      fileSize: fileStat.size,
+      fileSize: buffer.byteLength,
       mimeType,
       uploadProtocol: 2,
     },
   });
   const uploadToken = unwrapResponse(tokenResponse);
-  const buffer = await readFile(filePath);
   await uploadStorageObject(uploadToken, new Uint8Array(buffer).buffer, fileName, mimeType);
   if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");
   const nextSession = await updateAccountProfile({ avatarKey: uploadToken.key, avatarSessionId: uploadToken.sessionId });
@@ -1094,13 +1127,6 @@ export async function getPublicShare(uuid: string) {
     { encrypted: false },
   );
   return unwrapResponse(response);
-}
-
-function inferImageMimeType(fileName: string) {
-  const ext = path.extname(fileName).toLowerCase();
-  if (ext === ".png") return "image/png";
-  if (ext === ".webp") return "image/webp";
-  return "image/jpeg";
 }
 
 export type SyncChange = {
@@ -1211,6 +1237,8 @@ export async function requestSignedGateway<T>(
   const signed = signGatewayUrl(method, rawUrl, body, signConfig);
   const requestUrl = new URL(rawUrl);
   let recorded = false;
+  const finishDiagnostic=beginDiagnostic("network_gateway");
+  let legacyLogId:string|undefined;
   try {
     const requestHeaders = {
       ...signed.headers,
@@ -1238,7 +1266,7 @@ export async function requestSignedGateway<T>(
         // 网关可能返回 HTML 或无效响应，HTTP 状态和原始响应留在日志。
       }
       recorded = true;
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "gateway",
         method,
         requestUrl: rawUrl,
@@ -1254,7 +1282,7 @@ export async function requestSignedGateway<T>(
     const businessError = getExplicitGatewayBusinessError(parsed);
     if (!response.ok || businessError) {
       recorded = true;
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "gateway",
         method,
         requestUrl: rawUrl,
@@ -1266,10 +1294,11 @@ export async function requestSignedGateway<T>(
         errorMessage: businessError?.message || response.statusText || "gateway request failed",
       });
     }
+    finishDiagnostic(businessError?"failed":"ok",{status:response.status,legacyLogId});
     return parsed;
   } catch (error) {
     if (!recorded) {
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "gateway",
         method,
         requestUrl: rawUrl,
@@ -1279,6 +1308,7 @@ export async function requestSignedGateway<T>(
         errorMessage: toErrorMessage(error),
       });
     }
+    finishDiagnostic("failed",{legacyLogId});
     throw error;
   }
 }
@@ -1434,10 +1464,13 @@ async function requestSystemResponse<T>(
     body = JSON.stringify(options.body);
   }
 
-  const sensitiveAccountBody = url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
+  const sensitiveDeviceBody = ["/api/config/desktop-startup","/api/device/desktop/report"].includes(url.pathname);
+  const sensitiveAccountBody = sensitiveDeviceBody || url.pathname === "/api/auth/profile" || url.pathname === "/api/auth/password/change";
+  const finishDiagnostic=url.pathname.startsWith("/api/client-logs/")?undefined:beginDiagnostic("network_system");
+  let legacyLogId:string|undefined;
   try {
     const requestHeaders = mergeRequestHeaders(headers, options.headers);
-    logDebugRequest({
+    if (!url.pathname.startsWith("/api/music-credentials/") && !url.pathname.startsWith("/api/client-logs/")) logDebugRequest({
       scope: "system",
       method,
       url: url.toString(),
@@ -1454,7 +1487,7 @@ async function requestSystemResponse<T>(
     const raw = await readSystemResponseText(response, options.maxResponseBytes);
     const parsed = parse(response, raw);
     if ((!response.ok || parsed.failed) && options.recordFailure !== false) {
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "system",
         method,
         requestUrl: url.toString(),
@@ -1462,14 +1495,15 @@ async function requestSystemResponse<T>(
         requestParams: sensitiveAccountBody ? undefined : options.body ?? Object.fromEntries(url.searchParams.entries()),
         httpStatus: response.status,
         businessCode: parsed.code,
-        response: safeParseRaw(raw, parsed.body),
+        response: sensitiveDeviceBody ? undefined : safeParseRaw(raw, parsed.body),
         errorMessage: parsed.message || response.statusText || "system request failed",
       });
     }
+    finishDiagnostic?.(!response.ok||parsed.failed?"failed":"ok",{status:response.status,legacyLogId});
     return parsed.body;
   } catch (error) {
     if (options.recordFailure !== false && !options.signal?.aborted) {
-      recordNetworkError({
+      legacyLogId=recordNetworkError({
         requestScope: "system",
         method,
         requestUrl: url.toString(),
@@ -1479,6 +1513,7 @@ async function requestSystemResponse<T>(
         errorMessage: toErrorMessage(error),
       });
     }
+    finishDiagnostic?.(options.signal?.aborted?"cancelled":"failed",{legacyLogId});
     throw error;
   }
 }
@@ -1570,7 +1605,7 @@ function recordNetworkError(input: {
   errorMessage: string;
 }) {
   try {
-    getAppDatabase().addNetworkErrorRecord(input);
+    return getAppDatabase().addNetworkErrorRecord(input);
   } catch {
     // 记录失败不应反过来影响业务请求。
   }
@@ -1592,6 +1627,7 @@ function toErrorMessage(error: unknown) {
 function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
   return {
     clientId: getDesktopDeviceClientId(),
+    ...desktopIdentityFields(),
     deviceName: os.hostname() || `${process.platform}-${process.arch}`,
     hostname: os.hostname() || "",
     osName: os.type() || process.platform,

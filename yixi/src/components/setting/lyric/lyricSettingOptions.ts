@@ -37,6 +37,7 @@ export function getLyricFontOptions(current: string, desktop = false) {
 export const PLAYER_SETTINGS_SECTIONS = [
   { label: "歌词样式", value: "style" },
   { label: "通用设置", value: "common" },
+  { label: "主题外观", value: "theme" },
   { label: "背景", value: "background" },
 ] as const;
 

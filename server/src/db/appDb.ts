@@ -1,3 +1,5 @@
+import { USER_DEVICE_AUDIT_SQL } from "./schema/userDeviceAuditSchema";
+import { DOWNLOAD_SOURCE_MATCH_SQL } from "./schema/downloadSourceMatchSchema";
 import { PLAYLIST_COVER_SQL } from "./schema/playlistCoverSchema";
 import { SIDEBAR_MENU_SQL } from "./schema/sidebarMenuSchema";
 import { DISCOVER_NATIVE_SQL } from "./schema/discoverNativeSchema";
@@ -14,6 +16,9 @@ import { MUSIC_LINK_LOGS_SQL } from './schema/musicLinkLogsSchema';
 import { AUTH_GUARD_SQL } from './schema/authGuardSchema';
 import { FAQ_SQL } from "./schema/faqSchema";
 import { PLAYER_THEME_SQL } from "./schema/playerThemeSchema";
+import { CONTRIBUTOR_GROWTH_SQL } from "./schema/contributorGrowthSchema";
+import { USER_BENEFIT_GRANT_SQL } from "./schema/userBenefitGrantSchema";
+import { EXTRA_QUOTA_LEDGER_SQL } from "./schema/extraQuotaLedgerSchema";
 import { SCHEDULED_TASK_SQL } from "./schema/scheduledTaskSchema";
 import { APP_SHARE_TRACKING_SQL } from "./appShareTrackingSchema";
 import fs from "node:fs";
@@ -486,6 +491,7 @@ CREATE TABLE IF NOT EXISTS listening_fragments (
     terminal_reason     TEXT,
     payload_json        TEXT    NOT NULL,
     received_at         INTEGER NOT NULL,
+    cover_url TEXT,
     PRIMARY KEY (user_id, device_id, event_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -556,6 +562,8 @@ CREATE TABLE IF NOT EXISTS user_track_stats (
     first_listened_at   INTEGER NOT NULL,
     last_listened_at    INTEGER NOT NULL,
     updated_at          INTEGER NOT NULL,
+    cover_url TEXT,
+    cover_updated_at INTEGER,
     PRIMARY KEY (user_id, source, song_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -765,7 +773,7 @@ CREATE INDEX IF NOT EXISTS idx_listen_room_members_open
 ON listen_together_room_members(room_record_id, user_id, left_at);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
-` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + PLAYER_THEME_SQL + FAQ_SQL + AUTH_GUARD_SQL + MUSIC_LINK_LOGS_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
+` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + PLAYER_THEME_SQL + EXTRA_QUOTA_LEDGER_SQL + USER_BENEFIT_GRANT_SQL + CONTRIBUTOR_GROWTH_SQL + FAQ_SQL + AUTH_GUARD_SQL + USER_DEVICE_AUDIT_SQL + MUSIC_LINK_LOGS_SQL + DOWNLOAD_SOURCE_MATCH_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
 
 export function initSchema(db: DatabaseSync) {
   runPreSchemaMigrations(db);

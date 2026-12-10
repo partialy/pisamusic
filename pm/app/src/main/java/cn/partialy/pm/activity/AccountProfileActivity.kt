@@ -167,6 +167,7 @@ class AccountProfileActivity : BaseActivity() {
         views.idRow.setOnClickListener { copyUserIdToClipboard() }
         views.save.setOnClickListener { saveProfile() }
         views.logout.setOnClickListener { confirmLogout() }
+        views.root.findViewById<View>(R.id.accountProfileRedemptionButton).setOnClickListener { cn.partialy.pm.ui.dialog.RedemptionCodeBottomSheet.show(this) }
         refreshedView?.binding?.apply {
             profileHeroNameRow.setOnClickListener { showEditNicknameDialog() }
             profileDiscard.setOnClickListener {
@@ -716,7 +717,7 @@ class AccountProfileActivity : BaseActivity() {
 
     private fun uploadSelectedAvatar(uri: Uri) {
         uploadAvatar(R.string.account_profile_avatar_upload_failed) {
-            ImageDecoder.createSource(contentResolver, uri)
+            ImageUploadController.sourceFromUri(this@AccountProfileActivity, uri)
         }
     }
 
@@ -744,8 +745,8 @@ class AccountProfileActivity : BaseActivity() {
                             ImageUploadController.prepare(
                                 context = this@AccountProfileActivity,
                                 fileBaseName = "avatar",
-                                maxLongEdge = AVATAR_MAX_LONG_EDGE,
-                                source = avatarSource(),
+                                policy = ImageUploadController.Policy.AVATAR,
+                                source = avatarSource,
                             )
                         },
                     ) { image -> uploadAvatarBytes(session.token, image) }
@@ -887,7 +888,6 @@ class AccountProfileActivity : BaseActivity() {
         private const val STATE_SAVED_PROFILE = "accountProfile.saved"
         private const val STATE_DRAFT = "accountProfile.draft"
         private const val MAX_EXTERNAL_AVATAR_BYTES = 5L * 1024 * 1024
-        private const val AVATAR_MAX_LONG_EDGE = 1024
         private const val AVATAR_UPLOAD_TIMEOUT_MS = 90_000L
 
         fun start(context: Context) {

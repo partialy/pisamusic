@@ -10,6 +10,7 @@ import { useAdminConfigSection } from "../hooks/useAdminConfigSection";
 import { useMusicSourcesDraft } from "../hooks/useMusicSourcesDraft";
 import MusicCacheConfigCard from "../components/musicCache/MusicCacheConfigCard";
 import MusicCacheEntryCard from "../components/musicCache/MusicCacheEntryCard";
+import MusicCacheRuntimeCard from "../components/musicCache/MusicCacheRuntimeCard";
 import MusicCacheOverviewCard from "../components/musicCache/MusicCacheOverviewCard";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 /**
@@ -50,7 +51,7 @@ export default function MusicCacheManagementPage() {
             ) : null}
           </div>
           <p className="pisa-page-desc">
-            配置取链缓存 TTL 与直链探测策略，统计命中率趋势并管理当前进程内存缓存条目
+            配置取链缓存容量、TTL 与探测策略，查看分层运行状态及命中率趋势
           </p>
         </div>
 
@@ -98,7 +99,7 @@ export default function MusicCacheManagementPage() {
             saving={saving}
             dirty={dirty && !loading}
             onChange={(linkCache) => setDraft((current) => current && { ...current, linkCache })}
-            onSave={() => void save()}
+            onSave={() => void save().then(() => setEntryToken(value => value + 1))}
           />
         </div>
       ) : !error ? (
@@ -109,13 +110,14 @@ export default function MusicCacheManagementPage() {
         </section>
       ) : null}
 
+      <MusicCacheRuntimeCard reloadToken={entryToken} onMutated={() => setEntryToken(value => value + 1)} />
       <MusicCacheOverviewCard
         themeColor={themeColor}
         reloadToken={overviewToken}
       />
       <MusicCacheEntryCard
         reloadToken={entryToken}
-        onMutated={() => setOverviewToken((value) => value + 1)}
+        onMutated={() => { setOverviewToken(value => value + 1); setEntryToken(value => value + 1); }}
       />
     </div>
   );

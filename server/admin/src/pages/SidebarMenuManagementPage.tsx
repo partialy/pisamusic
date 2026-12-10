@@ -47,6 +47,7 @@ function createDefaultBuiltinItems(): SidebarBuiltinItem[] {
     iconType: "default",
     iconFileId: null,
     iconValue: "",
+    iconColor: "",
     iconUrl: "",
   }));
 }

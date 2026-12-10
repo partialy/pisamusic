@@ -125,22 +125,14 @@
             android:paddingBottom="8dp"
             android:visibility="gone">
 
-            <cn.partialy.pm.ui.widget.PmHorizontalFadingScrollView
-                android:id="@+id/refreshedSourceScrollView"
+            <cn.partialy.pm.ui.widget.PmCapsuleStripView
+                android:id="@+id/refreshedSourceStrip"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:clipToPadding="false"
                 android:paddingEnd="14dp"
-                android:requiresFadingEdge="horizontal">
-
-                <LinearLayout
-                    android:id="@+id/refreshedSourceContainer"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal" />
-            </cn.partialy.pm.ui.widget.PmHorizontalFadingScrollView>
+                android:requiresFadingEdge="horizontal" />
 
             <LinearLayout
                 android:id="@+id/refreshedCategoryButton"

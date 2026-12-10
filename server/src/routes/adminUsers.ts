@@ -1,3 +1,4 @@
+import { listUserDeviceAudit, AuditQueryError } from "../db/userDeviceAuditStore";
 import { listUserDevices, listRelatedUsers } from '../db/adminUserDeviceStore';
 import { completeDefaultAvatar, createDefaultAvatarToken, defaultAccountAvatarUrl } from "../services/defaultAccountAvatarService";
 import { getAdminAuth } from "../middleware/requireAdminJwt";
@@ -22,7 +23,9 @@ import { fail, ok } from "../types/response";
 import { updateAdminUserRestriction } from "../services/adminUserRestrictionService";
 import { UsernameConflictError, parseAccountNickname, validateLoginUsername } from "../services/userAccountPolicy";
 
+import { adminUserBenefitsRouter } from "./adminUserBenefits";
 export const adminUsersRouter = Router();
+adminUsersRouter.use("/benefits",adminUserBenefitsRouter);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USER_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -245,6 +248,12 @@ adminUsersRouter.get("/:id", async (req, res) => {
   }
 });
 
+adminUsersRouter.get("/:id/auth-logs", async (req,res)=>{
+  const id=normalizeUserId(req.params.id);
+  if (!id.ok) return res.status(400).json(fail(id.msg,400));
+  try { return res.json(ok(await listUserDeviceAudit({userId:id.value},req.query.offset,req.query.limit,req.query))); } catch(e) { const status=e instanceof AuditQueryError?400:500; return res.status(status).json(fail(status===400&&e instanceof Error?e.message:"审计日志查询失败",status)); }
+});
+
 adminUsersRouter.get("/:id/devices", async (req,res) => {
   const id=normalizeUserId(req.params.id);
   if (!id.ok) return res.status(400).json(fail(id.msg,400));
@@ -344,7 +353,7 @@ adminUsersRouter.delete("/:id", async (req, res) => {
   try {
     const id = normalizeUserId(req.params.id);
     if (!id.ok) return res.status(400).json(fail(id.msg, 400));
-    const deleted = (await deleteAdminUser(id.value));
+    const deleted = (await deleteAdminUser(id.value, getAdminAuth(req).username));
     if (!deleted) return res.status(404).json(fail("用户不存在", 404));
     return res.json(ok(null, "用户已删除"));
   } catch (e) {

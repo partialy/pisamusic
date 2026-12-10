@@ -29,18 +29,28 @@ export class ScheduledTaskStore {
     const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_tasks" + where, params);
     return { rows, total: Number(total?.total ?? 0) };
   }
-  async updateSchedule(id: string, revision: number, input: { name: string; scheduleType: ScheduleType; intervalMs: number | null; minIntervalMs: number | null; maxIntervalMs: number | null }) {
+  async updateSchedule(id: string, revision: number, input: { name: string; scheduleType: ScheduleType; intervalMs: number | null; minIntervalMs: number | null; maxIntervalMs: number | null; replacementConfig?: unknown }) {
     const now = Date.now();
     const delay = input.scheduleType === "random" ? input.minIntervalMs! + Math.floor(Math.random() * (input.maxIntervalMs! - input.minIntervalMs! + 1)) : input.intervalMs!;
-    const result = await this.db.execute(
-      "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,next_run_at=CASE WHEN status='waiting' AND enabled=1 THEN ? ELSE NULL END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type IN ('COOKIE_REFRESH','LINK_HEALTH_CHECK') AND schedule_type<>'once' AND status IN ('waiting','paused') AND lease_owner IS NULL",
-      [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,now+delay,now,id,revision]);
-    return result.affectedRows === 1;
+    return this.db.transaction(async tx => {
+      const replacing = input.replacementConfig !== undefined;
+      // 更换链接才允许重新启动已结束的探测；旧执行流水保留，当前探测会话独立重建。
+      const result = replacing
+        ? await tx.execute(
+          "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,config_json=?,next_run_at=CASE WHEN status='paused' THEN NULL ELSE ? END,enabled=CASE WHEN status='paused' THEN 0 ELSE 1 END,status=CASE WHEN status='paused' THEN 'paused' ELSE 'waiting' END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type='LINK_HEALTH_CHECK' AND schedule_type<>'once' AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL",
+          [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,JSON.stringify(input.replacementConfig),now,now,id,revision])
+        : await tx.execute(
+          "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,next_run_at=CASE WHEN status='waiting' AND enabled=1 THEN ? ELSE NULL END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type IN ('COOKIE_REFRESH','LINK_HEALTH_CHECK') AND schedule_type<>'once' AND status IN ('waiting','paused') AND lease_owner IS NULL",
+          [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,now+delay,now,id,revision]);
+      if (result.affectedRows !== 1) return false;
+      if (replacing) await tx.execute("DELETE FROM link_probe_sessions WHERE task_id=?", [id]);
+      return true;
+    });
   }
   async delete(id: string, revision: number) {
     return this.db.transaction(async tx => {
       const result = await tx.execute(
-        "DELETE FROM scheduled_tasks WHERE id=? AND revision=? AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL AND type<>'CREDENTIAL_VIP_CHECK' AND id<>'credential-contribution-check'",
+        "DELETE FROM scheduled_tasks WHERE id=? AND revision=? AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL AND type NOT IN ('CREDENTIAL_VIP_CHECK','CREDENTIAL_GROWTH_SETTLEMENT') AND id NOT IN ('credential-contribution-check','credential-contribution-growth-settle')",
         [id,revision]);
       if (result.affectedRows !== 1) return false;
       await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [id]);
@@ -72,16 +82,23 @@ export class ScheduledTaskStore {
       [now + TASK_LEASE_MS, task.id, task.revision, task.lease_owner, now]);
     return changed.affectedRows === 1;
   }
-  async finish(task: TaskRow, result: TaskResult, now = Date.now()): Promise<boolean> {
+  async finish(task: TaskRow, result: TaskResult, at?: number): Promise<boolean> {
     return this.db.transaction(async tx => {
-      const terminal = result.terminal ?? (task.schedule_type === "once" ? result.success ? "completed" : "failed" : undefined);
-      const next = terminal ? null : now + (result.nextDelayMs ?? nextDelay(task));
-      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
-        [terminal ?? "waiting", terminal ? 0 : 1, next, terminal ? 1 : 0, now, task.id, task.revision, task.lease_owner, now]);
+      const guarded = !result.guard || await result.guard(tx);
+      const now = at ?? Date.now();
+      if (!guarded) result = { success: false, detail: { reason: "账号版本已变化，已忽略本次结果" }, nextDelayMs: 300000 };
+      const schedule = result.recurring ?? task;
+      const terminal = result.terminal ?? (schedule.schedule_type === "once" && !result.pause && result.nextDelayMs === undefined
+        ? result.success ? "completed" : "failed" : undefined);
+      const next = terminal || result.pause ? null : result.nextRunAt ?? now + (result.nextDelayMs ?? nextDelay(schedule));
+      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,config_json=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
+        [terminal ?? (result.pause ? "paused" : "waiting"), terminal || result.pause ? 0 : 1, next, terminal ? 1 : 0,
+          result.config === undefined ? task.config_json : JSON.stringify(result.config), schedule.schedule_type,
+          schedule.interval_ms, schedule.min_interval_ms, schedule.max_interval_ms, now, task.id, task.revision, task.lease_owner, now]);
       if (updated.affectedRows !== 1) return false;
-      if (result.commit) await result.commit(tx);
+      if (guarded && result.commit) await result.commit(tx);
       await tx.execute("UPDATE scheduled_task_runs SET outcome=?,finished_at=?,detail_json=? WHERE id=? AND outcome='running'",
-        [result.success ? "success" : "failure", now, JSON.stringify({ ...result.detail, taskRevision: task.revision }), task.lease_owner]);
+        [!guarded ? "interrupted" : result.success ? "success" : "failure", now, JSON.stringify({ ...result.detail, taskRevision: task.revision }), task.lease_owner]);
       return true;
     });
   }
@@ -95,6 +112,10 @@ export class ScheduledTaskStore {
   }
   async control(id: string, revision: number, action: "pause" | "resume" | "stop" | "run"): Promise<boolean> {
     const now = Date.now();
+    if (action === "pause" || action === "stop") {
+      const task = await this.read(id);
+      if (task?.type === "CREDENTIAL_GROWTH_SETTLEMENT") return false;
+    }
     const status = action === "pause" ? "paused" : action === "stop" ? "stopped" : "waiting";
     return this.db.transaction(async tx => {
       const result = await tx.execute("UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')",
@@ -106,6 +127,6 @@ export class ScheduledTaskStore {
   }
   async cleanRuns(now = Date.now()): Promise<void> {
     // 探测明细保留，普通日志保留 30 天；不清理进行中的记录。
-    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type IN ('COOKIE_REFRESH','CREDENTIAL_VIP_CHECK','CREDENTIAL_REWARD_SETTLEMENT'))", [now - 30 * 86400000]);
+    await this.db.execute("DELETE FROM scheduled_task_runs WHERE finished_at<? AND task_id IN (SELECT id FROM scheduled_tasks WHERE type IN ('COOKIE_REFRESH','CREDENTIAL_VIP_CHECK','CREDENTIAL_REWARD_SETTLEMENT','CREDENTIAL_GROWTH_SETTLEMENT'))", [now - 30 * 86400000]);
   }
 }

@@ -1,3 +1,4 @@
+import { countDeviceAccounts } from "./userDeviceStore";
 import { getAppDb } from "./appDb";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { registrationPolicy } from "../services/registrationGuardService";
@@ -10,12 +11,13 @@ const userColumns = "u.id AS userId,u.username,u.email,u.phone";
 export async function listUserDevices(userId:string, rawOffset:unknown, rawLimit:unknown) {
   const db=getAppDb(), {offset,limit}=normalizePagination(rawOffset,rawLimit);
   const total=await db.queryOne<{total:number}>("SELECT COUNT(*) AS total FROM user_device_relations WHERE user_id=?",[userId]);
-  const list=await db.query(`SELECT r.device_kind AS deviceKind,COALESCE(a.id,d.id,r.device_id) AS deviceId,${names} AS deviceName,
+  const list=await db.query<{deviceKind:DeviceMessageKind;fingerprint:string;[key:string]:unknown}>(`SELECT r.device_kind AS deviceKind,r.fingerprint,COALESCE(a.id,d.id,r.device_id) AS deviceId,${names} AS deviceName,
       r.first_seen_at AS firstSeenAt,r.last_seen_at AS lastSeenAt,r.last_login_at AS lastLoginAt,r.first_ip AS firstIp,r.last_ip AS lastIp,r.registered_here AS registeredHere,
       (SELECT COUNT(*) FROM user_device_relations x INNER JOIN users ux ON ux.id=x.user_id WHERE x.device_kind=r.device_kind AND x.fingerprint=r.fingerprint) AS accountCount,
       (SELECT COUNT(*) FROM device_registration_history h WHERE h.device_kind=r.device_kind AND h.fingerprint=r.fingerprint) AS registrationCount
     FROM user_device_relations r${deviceJoins} WHERE r.user_id=? ORDER BY r.last_seen_at DESC,r.device_kind,r.fingerprint LIMIT ? OFFSET ?`,[userId,limit,offset]);
-  return {...buildPaginatedList(list,total?.total,offset,limit),policy:registrationPolicy()};
+  const enriched=await Promise.all(list.map(async ({fingerprint,...r})=>({...r,historicalAccountCount:await countDeviceAccounts({kind:r.deviceKind,fingerprint},db)})));
+  return {...buildPaginatedList(enriched,total?.total,offset,limit),policy:registrationPolicy()};
 }
 export async function listRelatedUsers(userId:string,rawOffset:unknown,rawLimit:unknown) {
   const db=getAppDb(), {offset,limit}=normalizePagination(rawOffset,rawLimit);
@@ -36,5 +38,5 @@ export async function listDeviceUsers(kind:DeviceMessageKind,id:string,rawOffset
   const total=await db.queryOne<{total:number}>("SELECT COUNT(*) AS total"+where,[kind,device.fingerprint]);
   const history=await db.queryOne<{total:number}>("SELECT COUNT(*) AS total FROM device_registration_history WHERE device_kind=? AND fingerprint=?",[kind,device.fingerprint]);
   const list=await db.query(`SELECT ${userColumns},r.first_seen_at AS firstSeenAt,r.last_seen_at AS lastSeenAt,r.last_login_at AS lastLoginAt,r.registered_here AS registeredHere${where} ORDER BY r.last_seen_at DESC,u.id LIMIT ? OFFSET ?`,[kind,device.fingerprint,limit,offset]);
-  return {...buildPaginatedList(list,total?.total,offset,limit),registrationCount:Number(history?.total??0),policy:registrationPolicy()};
+  return {...buildPaginatedList(list,total?.total,offset,limit),registrationCount:Number(history?.total??0),historicalAccountCount:await countDeviceAccounts({kind,fingerprint:device.fingerprint},db),policy:registrationPolicy()};
 }

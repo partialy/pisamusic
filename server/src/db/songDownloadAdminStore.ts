@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { extraQuotaOperationKey, findExtraQuotaOperation } from "./extraQuotaLedgerStore";
 import type { PaginatedListData } from "../types/response";
 import { getBeijingPeriodKeys, listRecentBeijingDays, type BeijingPeriodKeys } from "../utils/beijingTime";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
@@ -5,6 +7,7 @@ import { getAppDb } from "./appDb";
 import type { DbTransaction } from "./core/types";
 import {
   adjustExtraQuotaInTx,
+  lockQuotaUser,
   computeQuotaSnapshot,
   listVipTiers,
   type QuotaStateRow,
@@ -85,6 +88,8 @@ export type QuotaOverrideSaveInput = {
   totalLimit: number | null;
   extraBalance?: number;
   extraDelta?: number;
+  actor?: string;
+  operationId?: string;
   resetDayUsed?: boolean;
   resetWeekUsed?: boolean;
   resetMonthUsed?: boolean;
@@ -549,6 +554,7 @@ async function upsertQuotaStateInTx(
   now: number,
   periods: BeijingPeriodKeys,
 ): Promise<void> {
+  await lockQuotaUser(tx, input.subjectType, input.subjectKey);
   const existing = await tx.queryOne<QuotaStateRow>(
     `SELECT * FROM song_download_quota_states WHERE subject_type = ? AND subject_key = ?${
       tx.dialect === "mysql" ? " FOR UPDATE" : ""
@@ -556,6 +562,8 @@ async function upsertQuotaStateInTx(
     [input.subjectType, input.subjectKey],
   );
 
+  const operationId = input.operationId ?? randomUUID();
+  if (input.operationId && await findExtraQuotaOperation(tx, extraQuotaOperationKey({subjectType:input.subjectType,subjectKey:input.subjectKey,sourceType:"admin_adjust",operationId}))) return;
   const currentDayUsed = input.resetDayUsed
     ? 0
     : existing && existing.day_key === periods.dayKey
@@ -634,6 +642,7 @@ async function upsertQuotaStateInTx(
         subjectKey: input.subjectKey,
         delta,
         sourceType: "admin_adjust",
+        actor: input.actor, batchId: operationId, operationId,
         remark: "管理员设置额外次数",
         nowMs: now,
       });
@@ -644,6 +653,7 @@ async function upsertQuotaStateInTx(
       subjectKey: input.subjectKey,
       delta: Math.trunc(input.extraDelta),
       sourceType: "admin_adjust",
+      actor: input.actor, batchId: operationId, operationId,
       remark: "管理员调整额外次数",
       nowMs: now,
     });
@@ -671,8 +681,9 @@ export async function batchUpsertQuotaStateOverride(
   const periods = getBeijingPeriodKeys(now);
 
   await db.transaction(async (tx) => {
-    for (const target of targets) {
-      await upsertQuotaStateInTx(tx, { ...patch, ...target }, now, periods);
+    const operationId = patch.operationId ?? randomUUID();
+    for (const target of [...targets].sort((a,b) => (a.subjectType+":"+a.subjectKey).localeCompare(b.subjectType+":"+b.subjectKey))) {
+      await upsertQuotaStateInTx(tx, { ...patch, ...target, operationId }, now, periods);
     }
   });
 

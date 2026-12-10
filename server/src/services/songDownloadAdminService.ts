@@ -1,3 +1,4 @@
+import { getDeviceQuotaOverride } from "../db/deviceDownloadQuotaStore";
 import { configManager } from "../config/configManager";
 import {
   batchUpsertQuotaStateOverride,
@@ -14,6 +15,7 @@ import {
   MAX_BATCH_LIMIT,
   MIN_BATCH_LIMIT,
   getDefaultQuotaLimits,
+  getDailyDownloadHardLimit,
   getGuestQuotaLimits,
   getRegisterGiftExtraCount,
   getStandardBatchLimit,
@@ -138,6 +140,9 @@ function parseQuotaOverrideFields(body: unknown) {
   }
   const extraBalance = parseExtraOptionalInt(obj.extraBalance, "extraBalance", 0, 100000000);
   const extraDelta = parseExtraOptionalInt(obj.extraDelta, "extraDelta", -100000000, 100000000);
+  if (extraBalance !== undefined && extraDelta !== undefined) throw new SongDownloadValidationError("不能同时设置余额和增减次数");
+  const operationId = obj.operationId;
+  if (operationId !== undefined && (typeof operationId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(operationId))) throw new SongDownloadValidationError("操作批次 ID 无效");
   return {
     obj,
     patch: {
@@ -148,6 +153,7 @@ function parseQuotaOverrideFields(body: unknown) {
       totalLimit: obj.overrideEnabled ? parseNullableLimit(obj.totalLimit, "totalLimit") : null,
       extraBalance,
       extraDelta,
+      operationId: operationId as string | undefined,
       resetDayUsed: obj.resetDayUsed === true,
       resetWeekUsed: obj.resetWeekUsed === true,
       resetMonthUsed: obj.resetMonthUsed === true,
@@ -160,15 +166,17 @@ export async function saveAdminSubjectQuotaOverride(
   subjectTypeRaw: unknown,
   subjectKeyRaw: unknown,
   body: unknown,
+  actor = "",
 ): Promise<AdminQuotaStateItem> {
   const subjectType = parseSubjectType(subjectTypeRaw);
   const subjectKey = parseSubjectKey(subjectKeyRaw);
   const { patch } = parseQuotaOverrideFields(body);
-  return upsertQuotaStateOverride({ subjectType, subjectKey, ...patch });
+  return upsertQuotaStateOverride({ subjectType, subjectKey, ...patch, actor });
 }
 
 export async function saveAdminBatchSubjectQuotaOverride(
   body: unknown,
+  actor = "",
 ): Promise<{ updatedCount: number }> {
   const { obj, patch } = parseQuotaOverrideFields(body);
   if (!Array.isArray(obj.targets) || obj.targets.length === 0 || obj.targets.length > 500) {
@@ -185,7 +193,7 @@ export async function saveAdminBatchSubjectQuotaOverride(
     const subjectKey = parseSubjectKey(item.subjectKey);
     deduped.set(`${subjectType}:${subjectKey}`, { subjectType, subjectKey });
   }
-  return batchUpsertQuotaStateOverride([...deduped.values()], patch);
+  return batchUpsertQuotaStateOverride([...deduped.values()], { ...patch, actor });
 }
 
 export function getAdminDefaultQuotaLimits(): QuotaLimits {
@@ -222,6 +230,8 @@ function parseBatchLimit(value: unknown, fieldName: string): number {
 export type AdminTierPoliciesPayload = {
   guest: QuotaLimits;
   standard: QuotaLimits;
+  device?: QuotaLimits | null;
+  dailyHardLimit: number;
   standardBatchLimit: number;
   registerGiftExtraCount: number;
   vipTiers: VipTierConfig[];
@@ -231,6 +241,8 @@ export async function getAdminTierPolicies(): Promise<AdminTierPoliciesPayload> 
   return {
     guest: getGuestQuotaLimits(),
     standard: getStandardQuotaLimits(),
+    device: getDeviceQuotaOverride(),
+    dailyHardLimit: getDailyDownloadHardLimit(),
     standardBatchLimit: getStandardBatchLimit(),
     registerGiftExtraCount: getRegisterGiftExtraCount(),
     vipTiers: await listVipTiers(),
@@ -266,6 +278,11 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     obj.standardBatchLimit === undefined
       ? getStandardBatchLimit()
       : parseBatchLimit(obj.standardBatchLimit, "standardBatchLimit");
+
+  const dailyHardLimit = obj.dailyHardLimit === undefined ? getDailyDownloadHardLimit() : obj.dailyHardLimit;
+  if (typeof dailyHardLimit !== "number" || !Number.isInteger(dailyHardLimit) || dailyHardLimit < 1 || dailyHardLimit > 1000000) {
+    throw new SongDownloadValidationError("单日下载上限必须是 1~1000000 的整数");
+  }
 
   const giftCount = Number(obj.registerGiftExtraCount ?? 0);
   if (!Number.isInteger(giftCount) || giftCount < 0 || giftCount > 1000000) {
@@ -321,7 +338,16 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     throw new SongDownloadValidationError("必须保留 VIP 1档 作为默认基础 VIP 档位");
   }
 
+  const rawDevice=obj.device;
+  let device=getDeviceQuotaOverride();
+  if(rawDevice===null) device=null;
+  else if(rawDevice!==undefined){
+    if(!rawDevice||typeof rawDevice!=="object"||Array.isArray(rawDevice)) throw new SongDownloadValidationError("device 配额配置不正确");
+    const d=rawDevice as Record<string,unknown>;
+    device={daily:parseNullableLimit(d.daily,"device.daily"),weekly:parseNullableLimit(d.weekly,"device.weekly"),monthly:parseNullableLimit(d.monthly,"device.monthly"),total:parseNullableLimit(d.total,"device.total")};
+  }
   await configManager.setMany([
+    {key:"songDownload.deviceQuotaLimits",value:device??{}},
     { key: "songDownload.guestDailyLimit", value: guestDaily === null ? -1 : guestDaily },
     { key: "songDownload.guestWeeklyLimit", value: guestWeekly === null ? -1 : guestWeekly },
     { key: "songDownload.guestMonthlyLimit", value: guestMonthly === null ? -1 : guestMonthly },
@@ -330,6 +356,7 @@ export async function saveAdminTierPolicies(body: unknown): Promise<AdminTierPol
     { key: "songDownload.standardWeeklyLimit", value: stdWeekly === null ? -1 : stdWeekly },
     { key: "songDownload.standardMonthlyLimit", value: stdMonthly === null ? -1 : stdMonthly },
     { key: "songDownload.standardTotalLimit", value: stdTotal === null ? -1 : stdTotal },
+    { key: "songDownload.dailyHardLimit", value: dailyHardLimit },
     { key: "songDownload.standardBatchLimit", value: standardBatchLimit },
     { key: "songDownload.vipBatchLimits", value: nextVipBatchLimits },
     { key: "songDownload.registerGiftExtraCount", value: giftCount },

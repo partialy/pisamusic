@@ -70,3 +70,40 @@ test("任务筛选、修改版本保护、删除关联历史及系统任务保�
     assert.equal((await store.page(0,20)).total,1);
   }finally{await db.close();}
 });
+test("更换探测链接原子重置会话、保留流水并重启终态任务", async () => {
+  const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
+  try {
+    raw.exec(SCHEDULED_TASK_SQL);
+    const store = new ScheduledTaskStore(db);
+    const initial = await store.create({ id: "probe", type: "LINK_HEALTH_CHECK", name: "探测", config: { mode: "url", urlEncrypted: "old" }, scheduleType: "fixed", intervalMs: 5000, enabled: true });
+    const claimed = (await store.claim())!;
+    const draft = {name:"探测",scheduleType:"fixed" as const,intervalMs:60000,minIntervalMs:null,maxIntervalMs:null};
+    const replacement = {...draft,replacementConfig:{mode:"url",source:"migu",urlEncrypted:"new"}};
+    assert.equal(await store.updateSchedule(initial.id,initial.revision,replacement),false);
+    assert.equal(await store.finish(claimed,{success:true,terminal:"completed",detail:{},commit:async tx=>{
+      await tx.execute("INSERT INTO link_probe_sessions(id,task_id,source,url_encrypted,success_count,failure_count,consecutive_failures,gaps_json) VALUES(?,?,?,?,?,?,?,?)",["probe","probe","migu","old",1,0,0,"[]"]);
+    }}),true);
+    const terminal=(await store.read(initial.id))!;
+    assert.equal(await store.updateSchedule(initial.id,terminal.revision,draft),false);
+    assert.equal(await store.updateSchedule(initial.id,terminal.revision,replacement),true);
+    const restarted=(await store.read(initial.id))!;
+    assert.equal(restarted.status,"waiting");
+    assert.equal(restarted.interval_ms,60000);
+    assert.deepEqual(JSON.parse(restarted.config_json),replacement.replacementConfig);
+    assert.equal(await db.queryOne("SELECT id FROM link_probe_sessions WHERE task_id=?",["probe"]),null);
+    assert.equal((await store.runs(initial.id,0,20)).total,1);
+    assert.equal(await store.updateSchedule(initial.id,terminal.revision,replacement),false);
+    assert.equal(await store.control(initial.id,restarted.revision,"pause"),true);
+    const paused=(await store.read(initial.id))!;
+    await db.execute("INSERT INTO link_probe_sessions(id,task_id,source,url_encrypted,success_count,failure_count,consecutive_failures,gaps_json) VALUES(?,?,?,?,?,?,?,?)",["probe","probe","migu","new",1,0,0,"[]"]);
+    assert.equal(await store.updateSchedule(initial.id,paused.revision,draft),true);
+    assert.ok(await db.queryOne("SELECT id FROM link_probe_sessions WHERE task_id=?",["probe"]));
+    assert.equal(await store.updateSchedule(initial.id,paused.revision+1,{...replacement,replacementConfig:{mode:"url",source:"migu",urlEncrypted:"newer"}}),true);
+    const changed=(await store.read(initial.id))!;
+    assert.equal(changed.status,"paused");
+    assert.equal(changed.enabled,0);
+    assert.equal(changed.next_run_at,null);
+    assert.equal(await db.queryOne("SELECT id FROM link_probe_sessions WHERE task_id=?",["probe"]),null);
+    assert.equal((await store.runs(initial.id,0,20)).total,1);
+  } finally { await db.close(); }
+});

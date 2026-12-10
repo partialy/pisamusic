@@ -121,6 +121,23 @@ data class AccountAuthResult(
     val user: AccountUser,
 )
 
+data class ContributorGrowth(
+    val level: Int = 1,
+    val levelName: String = "",
+    val growthValue: Double = 0.0,
+    val totalRequestCount: Long = 0,
+    val totalDownloadsEarned: Long = 0,
+    val currentLevelGrowth: Double = 0.0,
+    val nextLevelGrowth: Double? = null,
+    val nextLevel: Int? = null,
+    val remainingGrowth: Double = 0.0,
+    val progress: Double = 0.0,
+    val maxLevel: Int = 1,
+    val isMaxLevel: Boolean = false,
+    val lastSettledAt: Long? = null,
+    val recheckHour: Int? = null,
+)
+
 data class AccountUser(
     val id: String,
     val username: String,
@@ -140,6 +157,7 @@ data class AccountUser(
     val birthday: String? = null,
     val bio: String? = null,
     val usernameChangesRemainingToday: Int = 5,
+    val contributorGrowth: ContributorGrowth? = null,
 ) {
     val displayName: String
         get() = nickname.trim().ifBlank { username.trim() }

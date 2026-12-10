@@ -67,6 +67,8 @@
                     android:text="@string/dev_debug_loading_fullscreen" />
             </LinearLayout>
 
+            <include layout="@layout/include_dev_banner_preview" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -174,7 +174,8 @@
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { ref, watch } from "vue";
+import { useUserStore } from "@/store/user";
+import { ref, watch, nextTick } from "vue";
 import { NAlert, NButton, NEmpty, NIcon, NImage, NImageGroup, NModal, NSpin, NTag } from "naive-ui";
 import { ArrowLeft, RefreshCw } from "lucide-vue-next";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
@@ -192,7 +193,7 @@ const emit = defineEmits<{
 type FeedbackItem = Awaited<ReturnType<ElectronIpc["getFeedbackDetail"]>>;
 
 const PAGE_LIMIT = 20;
-const { markAllRead } = useFeedbackUnreadStore();
+const { markRead, sync, generation, current, applyConfirmed } = useFeedbackUnreadStore();
 const typeLabels = ref<Record<string, string>>({});
 
 const mode = ref<"list" | "detail">("list");
@@ -205,6 +206,21 @@ const detail = ref<FeedbackItem | null>(null);
 const detailLoading = ref(false);
 const detailError = ref("");
 let activeDetailId = "";
+let listRequest = 0;
+let detailRequest = 0;
+const userStore = useUserStore();
+watch(() => userStore.userInfo.id, () => {
+  activeDetailId = "";
+  listRequest++;
+  detailRequest++;
+  loading.value = false;
+  loadingMore.value = false;
+  hasMore.value = false;
+  items.value = [];
+  detail.value = null;
+  mode.value = "list";
+  if (props.show) emit("update:show", false);
+}, { flush: "sync" });
 
 watch(
   () => props.show,
@@ -213,10 +229,11 @@ watch(
       mode.value = "list";
       detail.value = null;
       detailError.value = "";
-      // 打开记录页即视为查看，清红点并异步标记已读
-      void markAllRead();
       void loadTypeLabels();
       void loadList(true);
+    } else {
+      activeDetailId = "";
+      detailRequest++;
     }
   },
   { immediate: true },
@@ -224,20 +241,26 @@ watch(
 
 async function loadList(reset: boolean) {
   if (reset) {
-    if (loading.value) return;
+    if (loading.value || loadingMore.value) return;
     loading.value = true;
     error.value = "";
   } else {
-    if (loadingMore.value || !hasMore.value) return;
+    if (loading.value || loadingMore.value || !hasMore.value) return;
     loadingMore.value = true;
   }
 
+  const expected = generation();
+  const request = ++listRequest;
+  if (reset) void sync(false, true);
   try {
     const offset = reset ? 0 : items.value.length;
     const res = await window.electronAPI.listFeedback({ offset, limit: PAGE_LIMIT });
-    items.value = reset ? res.list : [...items.value, ...res.list];
+    if (!current(expected) || request !== listRequest) return;
+    const rows = res.list.map(applyConfirmed);
+    items.value = reset ? rows : [...items.value, ...rows];
     hasMore.value = Boolean(res.hasMore);
   } catch (cause) {
+    if (!current(expected) || request !== listRequest) return;
     const message = getUserErrorMessage(cause);
     if (reset) {
       error.value = message;
@@ -245,31 +268,60 @@ async function loadList(reset: boolean) {
       window.$message?.error(message);
     }
   } finally {
-    loading.value = false;
-    loadingMore.value = false;
+    if (request === listRequest) {
+      loading.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
 async function openDetail(item: FeedbackItem) {
   mode.value = "detail";
   activeDetailId = item.id;
-  detail.value = item;
+  detail.value = applyConfirmed(item);
   detailError.value = "";
   detailLoading.value = true;
+  const expected = generation();
+  const request = ++detailRequest;
+  const isCurrentDetail = () => current(expected) && request === detailRequest && activeDetailId === item.id && mode.value === "detail" && props.show;
+  // 列表本身已包含完整回复，详情实际渲染后立即启动独立写回，不依赖弹窗存活。
+  await nextTick();
+  if (!isCurrentDetail()) return;
+  void confirmOpenedReply(item, expected);
   try {
     const fetched = await window.electronAPI.getFeedbackDetail(item.id);
-    if (activeDetailId === item.id) {
-      detail.value = fetched;
+    if (isCurrentDetail()) {
+      detail.value = applyConfirmed(fetched);
+      items.value = items.value.map(row => row.id === fetched.id ? applyConfirmed(fetched) : row);
+      if (fetched.replyRead) void sync(false, true);
+      if (fetched.repliedAt !== item.repliedAt && !fetched.replyRead) {
+        await nextTick();
+        if (isCurrentDetail()) {
+          void confirmOpenedReply(fetched, expected);
+        }
+      }
     }
   } catch (cause) {
-    if (activeDetailId === item.id) {
+    if (isCurrentDetail()) {
       detailError.value = getUserErrorMessage(cause);
     }
   } finally {
-    if (activeDetailId === item.id) {
+    if (isCurrentDetail()) {
       detailLoading.value = false;
     }
   }
+}
+
+async function confirmOpenedReply(item: FeedbackItem, expected: number) {
+  if (item.status !== "replied" || item.replyRead) return;
+  const confirmed = await markRead(item);
+  if (!current(expected)) return;
+  if (!confirmed) {
+    window.$message?.warning("回复已读同步失败，请重新打开记录重试");
+    return;
+  }
+  items.value = items.value.map(applyConfirmed);
+  if (detail.value?.id === item.id) detail.value = applyConfirmed(detail.value);
 }
 
 function retryDetail() {
@@ -281,6 +333,8 @@ function retryDetail() {
 }
 
 function backToList() {
+  detailRequest++;
+  activeDetailId = "";
   mode.value = "list";
   detailError.value = "";
 }

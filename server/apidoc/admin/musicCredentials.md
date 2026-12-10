@@ -24,7 +24,9 @@
 | GET | /:id/diagnostic | 返回 `data.lastResult`，当前凭据版本未测试时为 `null` |
 | POST | /:id/diagnostic | `{ "mode": "login" }` 检测登录，`{ "mode": "profile" }` 检测登录并读取用户信息 |
 | GET | /:id/diagnostic/response | `checkedAt` 为当前检测结果的时间戳，返回 `data.steps` 原始响应步骤 |
-| POST | /:id/refresh | 无，仅 kg/wy/qq 支持，返回 success/reason/taskId/taskRevision/runId（可选） |
+| POST | /:id/refresh | 无，仅 kg/wy/qq 支持，触发该账号的绑定任务，返回 success/reason/taskId/taskRevision/runId（可选） |
+| GET | /:id/refresh-task | 查询绑定任务、周期默认值和账号是否启用 |
+| PUT | /:id/refresh-task | 无任务时传 revision:null 创建；有任务时传 taskId、revision，可修改名称、固定/随机周期和 enabled |
 | GET | /:id/refresh-status | taskId、taskRevision、runId（可选） |
 | GET | /:id/refresh-history | offset、limit |
 | GET | /:id/refresh-history/:runId/response | 查看原始响应 |
@@ -32,16 +34,20 @@
 | GET | /settings | 无 |
 | PUT | /settings | kgMode、wyMode、qqMode、miguMode、fivesingMode、qianqianMode、wyOs、wyAppver |
 
-列表返回 `{list,total,offset,limit,hasMore}`；账号字段包括 id/source/name/enabled/status/priority/revision/submitted_by_user_id/account_fingerprint、冷却与时间字段和计数，不含 Cookie。用户投稿写入时默认 `enabled=0`，需管理员手动开启。编辑/替换成功返回新账号元数据；版本冲突 409，参数错误 400，服务端密钥或数据库异常 500（脱敏消息）。
+列表返回 `{list,total,offset,limit,hasMore}`；账号字段包括 id/source/name/enabled/status/priority/revision/submitted_by_user_id/account_fingerprint、冷却与时间字段和计数，不含 Cookie。用户投稿在确认有效且完成审核后自动启用并关联刷新任务。管理员已停用的投稿保留停用状态。编辑/替换成功返回新账号元数据；版本冲突 409，参数错误 400，服务端密钥或数据库异常 500（脱敏消息）。
+`request_count` 与 `success_count` 均表示真实回源 HTTP 200 且业务取链成功、媒体地址有效并通过已启用的探测的次数；失败、超时、其他状态码只更新独立失败计数与健康状态，不计入成功调用。缓存命中不增加凭据调用次数。旧记录读取以已有 `success_count` 为准，下一次回源同步旧计数列，不重算已结算贡献奖励。
+
 设置默认各音源调度模式均为 `round-robin`，wyOs=android，wyAppver=9.6.22；模式支持 `priority`。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
 
 已接入 KG/WY/QQ 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），Admin 自动查询本次任务执行结果；也可在账号刷新历史中查看手动及定时刷新记录。
+
+Admin 删除投稿账号为永久删除，释放账号指纹、清理待审核凭据和刷新任务；保留历史投稿、贡献统计及奖励流水（包括未结算奖励）。用户本人撤回投稿仍仅停用并保留身份绑定。
 
 ### 账号检测
 
 KG、WY、QQ 支持按账号检测，停用的账号也可测试。服务端读取该行现有凭据，通过签名网关查询本人。QQ 使用 music-service 的 `/qq/login/check_expired`、`/qq/user/get_vip_info` 和本人主页，主页资料不足时尝试读取本人歌单的创建者资料。KG 会员状态使用 `kg-service/user/vip/detail`，昵称和头像优先使用 `music-service/kg/user/info`，必要时兼容已提供 `/user/info` 的旧端点。WY 使用 `user/account` 与 `vip/info/v2`。检测不刷新 Cookie，不修改账号池启用状态、健康状态或取链统计。
 
-测试摘要返回 `mode`、`status`、`message`、`checkedAt`，以及可用时的 `httpStatus` 和 `profile`。`status` 支持 `valid`、`expired`、`invalid`、`partial`、`unavailable`。`profile` 只含 `accountId`、`nickname`、`avatarUrl`、`isVip`，无法确认的昵称、头像、会员状态为 `null`。源站异常及旧版 QQ 过期接口的歧义响应归为 `unavailable`。
+测试摘要返回 `mode`、`status`、`message`、`checkedAt`，以及可用时的 `httpStatus` 和 `profile`。`status` 支持 `valid`、`expired`、`invalid`、`partial`、`unavailable`。`profile` 只含 `accountId`、`nickname`、`avatarUrl`、`isVip`，无法确认的昵称、头像、会员状态为 `null`。无法匹配已知契约的响应和网络异常归为 `unavailable`。
 
 原始响应接口按检测时间关联最近记录。每步包含请求路径（无查询参数）、HTTP 状态、响应头和正文，连接失败时保留失败步骤。每步原始正文保存最多 64 KiB，超过时显示截断标记。原始响应复用凭据密钥加密，按账号、凭据版本和检测时间绑定，不进入摘要或普通日志。旧检测记录无原始响应时返回空数组，检测时间不匹配返回 `409`。
 
@@ -57,9 +63,11 @@ KG、WY、QQ 支持按账号检测，停用的账号也可测试。服务端读�
 
 QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际回源时按 qqMode 注入选中的完整 Cookie；其他 QQ 业务保持原有直连或客户端 Cookie。无可用托管账号时不注入 Cookie，由原 music-service 策略处理。
 
-刷新参考最新版 QQMusicApi（new/QQMusicApi/routes/user.js 的 /refresh 及 util/sign.js）。Server 直接向固定 HTTPS QQ 音乐登录端点发起 QQConnectLogin.LoginServer/QQLogin 请求，使用 uin 与 qm_keyst（缺失时使用 qqmusic_key），按原协议签名；不依赖额外 QQMusicApi 实例或 PM 网关签名。仅支持 QQ 登录，明确微信登录不支持刷新。业务成功并返回有效 musickey 后同时覆盖 qm_keyst 与 qqmusic_key，保留其他 Cookie 字段；忽略 Set-Cookie，失败保留原凭据。账号版本及任务租约保护沿用现有机制。
+QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务地址（地址应指向服务根或网关的 QQ 子路径），否则走系统音源网关的 /qq/login/refresh_credential。签名网关通过 X-Music-Credential 传显式凭证，直连通过 Cookie 传入。均绕过缓存。网关应转发刷新与过期检查路由并按账号传递凭证。
 
-旧配置不含 qqMode 时默认轮询，无需数据库迁移；旧客户端无需更新。真实账号刷新与取链仍需联调，不自动启用周期任务。
+刷新成功后核对账号，写回完整的 Credential 字段及取链所需的兼容别名。旧版 uin、qqmusic_key、qm_keyst 和 psrf_qq* 在请求时映射，缺少 refresh_key 仍可尝试。管理员可通过一次「立即刷新」完成旧 Cookie 迁移。QQ 默认按票据签发时间随机安排 48～70 小时后的刷新，并为实际到期预留重试时间。微信登录凭据暂不支持此刷新路径。
+
+过期检查支持网关明确的布尔字段及 QQMusicApi-py 0.9 的布尔信封。酷狗以会员详情实际返回的 HTTP 502 判定登录失效，网易以账号接口正文 code=301 判定。暂时网络异常保留原凭据。
 
 ### 配置异常
 
@@ -82,3 +90,17 @@ QQ 取链走既有 music-service POST /api/v1/lib/song/url 或 /quality，实际
 - POST /api/admin/music-credentials/reward-logs/preview，body: mode = today | yesterday | history。北京时间；结算、额度账本写入在同一事务实际执行后整体回滚。返回 list（含 alreadySettled）、date、totalAmount、hasMore、token、rewardsEnabled。每批最多 100 条。
 - POST /api/admin/music-credentials/reward-logs/backfill，body: mode = history，token 为刚获得的历史预览标识。只处理今日之前有历史调用统计或失败记录的未结算项；按现有结算逻辑与历史策略快照发放，历史保底没有快照时采用当前策略。奖励关闭时拒绝。确认时重新核算，标识变化整体回滚。正式额度流水与奖励记录原子提交，已结算不重复发放。
 - 无历史统计或失败记录的零调用日期不推断补发资格；今天仅支持测试，绝不真实提前结算。
+
+## 萤火成长值管理（V37）
+
+沿用本页 Admin 鉴权及响应信封。
+
+| Method | 路径 | 说明 |
+| --- | --- | --- |
+| GET | /growth-settings | 读取 levels、currentRatioBps、pendingRatioBps、pendingEffectiveDay、nextEffectiveDay、recheckHour |
+| PUT | /growth-settings | 保存 {ratioBps, levels}，levels 为 [{level,name,requiredGrowth}]；等级连续且一级门槛为零，其余严格递增；比例以万分之一计，10000 = 1:1，从北京时间次日生效 |
+| GET | /growth-overview | 投稿人数、累计请求数、已结算及待结算成长值 |
+| GET | /growth-logs | offset/limit，支持 userId、day、source、status（pending/settled） |
+| GET | /growth-audit | offset/limit，返回配置修改人、前后快照及时间 |
+
+配置、未来比例和审计同事务提交。历史日比例及历史已结算成长值不因配置修改而重算；等级根据当前门槛动态计算。GET /contributors 支持 sort=level/growth/requests/rewards 与 order=asc/desc，新增 level、growthValue、total_request_count 等字段。

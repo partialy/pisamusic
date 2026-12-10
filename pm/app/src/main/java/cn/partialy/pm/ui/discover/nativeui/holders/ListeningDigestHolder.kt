@@ -124,11 +124,12 @@ internal class ListeningDigestHolder(
                 else -> ContextCompat.getColor(ctx, R.color.discover_emerald_accent)
             }
             val label = when (source.lowercase(Locale.ROOT)) {
-                "wy" -> "云音乐"
-                "kg" -> "酷狗"
-                "cloud" -> "云盘"
-                "local" -> "本地"
-                else -> source
+                "wy" -> "WY"
+                "kg" -> "KG"
+                "cloud" -> "C"
+                "local" -> "L"
+                "kw" -> "KW"
+                else -> "—"
             }
             legendParts.add("$label $pct%")
             val seg = View(ctx).apply {

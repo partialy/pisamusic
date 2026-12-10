@@ -59,60 +59,10 @@
             android:paddingTop="4dp"
             android:paddingBottom="10dp">
 
-            <TextView
-                android:id="@+id/tabReverb"
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_dsp_chip_inactive"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="环境混响"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="12.5sp" />
-
-            <TextView
-                android:id="@+id/tabSpatial"
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_dsp_chip_inactive"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="空间音效"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="12.5sp" />
-
-            <TextView
-                android:id="@+id/tabTone"
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_dsp_chip_inactive"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="音色增强"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="12.5sp" />
-
-            <TextView
-                android:id="@+id/tabOutput"
-                android:layout_width="0dp"
-                android:layout_height="34dp"
-                android:layout_weight="1"
-                android:background="@drawable/bg_dsp_chip_inactive"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="输出保护"
-                android:textColor="@color/search_text_secondary"
-                android:textSize="12.5sp" />
+            <cn.partialy.pm.ui.widget.PmSegmentedControl
+                android:id="@+id/advancedSegments"
+                android:layout_width="match_parent"
+                android:layout_height="32dp" />
         </LinearLayout>
 
         <!-- 下方独立滚动区（范式二：滚离顶端 10-40dp 顶部羽化） -->
@@ -385,11 +335,11 @@
                             android:paddingHorizontal="18dp"
                             android:scrollbars="none">
 
-                            <LinearLayout
+                            <cn.partialy.pm.ui.widget.PmSegmentedControl
                                 android:id="@+id/spatialProtectChips"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal" />
+                                android:layout_height="36dp"
+                                 />
                         </HorizontalScrollView>
                     </LinearLayout>
 
@@ -510,11 +460,11 @@
                             android:paddingHorizontal="18dp"
                             android:scrollbars="none">
 
-                            <LinearLayout
+                            <cn.partialy.pm.ui.widget.PmSegmentedControl
                                 android:id="@+id/toneBassFreqChips"
                                 android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal" />
+                                android:layout_height="36dp"
+                                 />
                         </HorizontalScrollView>
                     </LinearLayout>
 

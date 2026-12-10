@@ -1,228 +1,183 @@
-// equalizerService.ts
-// Web Audio API 10段图示均衡器核心服务：管理音频节点拓扑、滤波器级联与平滑增益调节
-
-export const EQUALIZER_FREQUENCIES = [
-  31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000,
-] as const;
-
-export type EqualizerFrequencies = typeof EQUALIZER_FREQUENCIES;
-export const BAND_COUNT = EQUALIZER_FREQUENCIES.length; // 10
+// Web Audio 唯一音频图谱：PitchShift → DSP V2 或干声 → Analyser → Destination。
+import { audioAnalysisService } from "@/audioAnalysis/service";
+import pitchShiftWorkletUrl from "@/player/pitchShift.worklet.js?url&no-inline";
+import { DEFAULT_DSP_CONFIG, type DspSnapshot } from "./dspConfig";
+import { DspGraphController, type DspRuntimeStatus } from "./dspGraph";
+export { EQUALIZER_FREQUENCIES, BAND_COUNT } from "./dspConfig";
 
 class EqualizerService {
-  private static instance: EqualizerService;
-  private audioContext: AudioContext | null = null;
-  private preampNode: GainNode | null = null;
-  private filterNodes: BiquadFilterNode[] = [];
-  private analyserNode: AnalyserNode | null = null;
-  private frequencyBuffer: Uint8Array<ArrayBuffer> | null = null;
+  private audioContext:AudioContext|null=null;
+  private inputNode:GainNode|null=null;
+  private dryNode:GainNode|null=null;
+  private wetNode:GainNode|null=null;
+  private pitchNode:AudioWorkletNode|null=null;
+  private pitchInit:Promise<AudioWorkletNode|null>|null=null;
+  private pitchRevision=0;
+  private pitchConnected=false;
+  private pitchReadyAt=0;
+  private analyserNode:AnalyserNode|null=null;
+  private frequencyBuffer:Uint8Array<ArrayBuffer>|null=null;
+  private graph:DspGraphController|null=null;
+  private sources=new WeakMap<HTMLMediaElement,MediaElementAudioSourceNode>();
+  private activeMedia:HTMLMediaElement|null=null;
+  private activeSource:MediaElementAudioSourceNode|null=null;
+  private snapshot:DspSnapshot={revision:0,config:DEFAULT_DSP_CONFIG,abBypass:false};
+  private runtime:DspRuntimeStatus="not-attached";
+  private listeners=new Set<(status:DspRuntimeStatus)=>void>();
+  private readonly onSeeking=()=>this.resetBoundary();
 
-  // 当前激活状态与缓存增益 (dB)
-  private isEnabled: boolean = false;
-  private currentPreamp: number = 0; // -12 ~ +12 dB
-  private currentGains: number[] = new Array(BAND_COUNT).fill(0); // -12 ~ +12 dB
-
-  private constructor() {}
-
-  public static getInstance(): EqualizerService {
-    if (!EqualizerService.instance) {
-      EqualizerService.instance = new EqualizerService();
-    }
-    return EqualizerService.instance;
+  private setRuntime(status:DspRuntimeStatus){
+    if(this.runtime===status)return;
+    this.runtime=status;this.listeners.forEach(listener=>listener(status));
   }
-
-  /**
-   * 初始化 Web Audio 上下文与均衡器节点拓扑图谱
-   */
-  private initContext(): boolean {
-    if (this.audioContext && this.preampNode && this.filterNodes.length === BAND_COUNT && this.analyserNode) {
+  public subscribeRuntime(listener:(status:DspRuntimeStatus)=>void){
+    this.listeners.add(listener);listener(this.runtime);
+    return ()=>{this.listeners.delete(listener);};
+  }
+  public setSnapshot(snapshot:DspSnapshot){
+    this.snapshot=snapshot;
+    if(this.activeMedia)this.graph?.update(snapshot);
+  }
+  private initContext():boolean{
+    if(this.audioContext&&this.graph)return true;
+    try{
+      const AudioCtxClass=window.AudioContext||(window as any).webkitAudioContext;
+      if(!AudioCtxClass)return false;
+      const context:AudioContext=new AudioCtxClass();
+      this.audioContext=context;
+      this.inputNode=context.createGain();
+      this.dryNode=context.createGain();
+      this.wetNode=context.createGain();
+      const pitchOutput=context.createGain();
+      this.dryNode.gain.value=1;this.wetNode.gain.value=0;
+      this.inputNode.connect(this.dryNode);
+      this.dryNode.connect(pitchOutput);this.wetNode.connect(pitchOutput);
+      this.analyserNode=context.createAnalyser();
+      this.analyserNode.fftSize=512;this.analyserNode.smoothingTimeConstant=.78;
+      this.frequencyBuffer=new Uint8Array(this.analyserNode.frequencyBinCount);
+      this.analyserNode.connect(context.destination);
+      this.graph=new DspGraphController(context,pitchOutput,this.analyserNode,status=>this.setRuntime(status));
       return true;
-    }
-
-    try {
-      const AudioCtxClass = window.AudioContext || (window as any).webkitAudioContext;
-      if (!AudioCtxClass) {
-        return false;
-      }
-
-      this.audioContext = new AudioCtxClass();
-
-      // 1. 前级增益节点 (Preamp)
-      this.preampNode = this.audioContext.createGain();
-      this.preampNode.gain.value = 1.0; // 0 dB
-
-      // 2. 10 个频段滤波器 (BiquadFilterNode 级联)
-      this.filterNodes = EQUALIZER_FREQUENCIES.map((freq, index) => {
-        const filter = this.audioContext!.createBiquadFilter();
-        filter.frequency.value = freq;
-
-        if (index === 0) {
-          filter.type = "lowshelf";
-        } else if (index === BAND_COUNT - 1) {
-          filter.type = "highshelf";
-        } else {
-          filter.type = "peaking";
-          filter.Q.value = 1.414; // 标准 Q 值，平滑覆盖相邻频段
-        }
-        filter.gain.value = 0; // 初始 0 dB
-        return filter;
-      });
-
-      // 3. 频谱分析器节点 (用于全屏频谱仪视觉渲染)
-      this.analyserNode = this.audioContext.createAnalyser();
-      this.analyserNode.fftSize = 512;
-      this.analyserNode.smoothingTimeConstant = 0.78;
-      this.frequencyBuffer = new Uint8Array(this.analyserNode.frequencyBinCount);
-
-      // 4. 连接内部链条：
-      // Preamp -> Filter[0] -> Filter[1] -> ... -> Filter[9] -> Analyser -> destination
-      let prevNode: AudioNode = this.preampNode;
-      for (const filter of this.filterNodes) {
-        prevNode.connect(filter);
-        prevNode = filter;
-      }
-      prevNode.connect(this.analyserNode);
-      this.analyserNode.connect(this.audioContext.destination);
-
-      return true;
-    } catch (err) {
-      console.warn("[EqualizerService] 初始化 AudioContext 失败:", err);
+    }catch(error){
+      console.warn("[EqualizerService] 初始化 AudioContext 失败:",error);
+      this.setRuntime("error");
+      if(this.audioContext)void this.audioContext.close().catch(()=>{});
+      this.audioContext=null;this.graph=null;this.inputNode=null;this.dryNode=null;this.wetNode=null;
+      this.analyserNode=null;this.frequencyBuffer=null;
       return false;
     }
   }
-
-  /**
-   * 将 HTMLMediaElement (例如 Howler 内部的 <audio> 节点) 连接到均衡器图谱
-   */
-  public attach(mediaElement: HTMLMediaElement | null | undefined): void {
-    if (!mediaElement) return;
-    if ((mediaElement as any).__pisa_equalizer_connected) {
-      return;
-    }
-
-    if (!this.initContext()) return;
-    if (!this.audioContext || !this.preampNode) return;
-
-    try {
-      // 允许跨域音频分析 (Electron 特权协议或 CORS 响应)
-      if (!mediaElement.crossOrigin) {
-        mediaElement.crossOrigin = "anonymous";
-      }
-
-      const sourceNode = this.audioContext.createMediaElementSource(mediaElement);
-      sourceNode.connect(this.preampNode);
-
-      (mediaElement as any).__pisa_equalizer_connected = true;
-      (mediaElement as any).__pisa_analyser_connected = true;
-
-      // 挂载后立即同步当前的增益配置
-      this.applyCurrentGains();
-    } catch (err) {
-      console.warn("[EqualizerService] 挂载 AudioElement 失败:", err);
+  /** HTMLMediaElement 只创建一次 MediaElementSource；Howler 复用节点时重新接通。 */
+  public attach(mediaElement:HTMLMediaElement|null|undefined):void{
+    if(!mediaElement||this.activeMedia===mediaElement)return;
+    if(!this.initContext()||!this.audioContext||!this.inputNode)return;
+    this.releaseMedia();
+    try{
+      if(!mediaElement.crossOrigin)mediaElement.crossOrigin="anonymous";
+      let source=this.sources.get(mediaElement);
+      if(!source){source=this.audioContext.createMediaElementSource(mediaElement);this.sources.set(mediaElement,source);}
+      // 共享池曾释放到 Destination 的 source 重新接入时先移除旧直通。
+      source.disconnect();source.connect(this.inputNode);
+      this.activeMedia=mediaElement;this.activeSource=source;
+      (mediaElement as any).__pisa_equalizer_connected=true;
+      (mediaElement as any).__pisa_analyser_connected=true;
+      mediaElement.addEventListener("seeking",this.onSeeking);
+      this.graph?.update(this.snapshot);
+      audioAnalysisService.bind(this.audioContext, this.inputNode, mediaElement);
+    }catch(error){
+      console.warn("[EqualizerService] 挂载 AudioElement 失败:",error);
+      this.setRuntime("error");
     }
   }
-
-  /**
-   * 恢复可能处于 suspended 状态的 AudioContext (在用户交互或播放动作时调用)
-   */
-  public async resume(): Promise<void> {
-    if (this.audioContext && this.audioContext.state === "suspended") {
-      try {
-        await this.audioContext.resume();
-      } catch (err) {
-        console.warn("[EqualizerService] resume AudioContext 失败:", err);
-      }
+  public hasMediaSource(media:HTMLMediaElement|null|undefined):boolean{return Boolean(media&&this.sources.has(media));}
+  public resetBoundary(){
+    audioAnalysisService.resetBoundary();
+    this.pitchNode?.port.postMessage("reset");
+    this.graph?.resetBoundary(Boolean(this.activeMedia));
+  }
+  /** 切歌/销毁只释放旧输入与湿历史，保留 AudioContext 和可复用 source。 */
+  public releaseMedia(){
+    audioAnalysisService.unbind();
+    if(this.activeMedia){
+      this.activeMedia.removeEventListener("seeking",this.onSeeking);
+      (this.activeMedia as any).__pisa_equalizer_connected=false;
+      (this.activeMedia as any).__pisa_analyser_connected=false;
+    }
+    // Howler 的 HTML5 池会被评论语音等独立播放器复用；已创建 MediaElementSource
+    // 的元素不能回到原生路由，释放到池前改为 Destination 原声直通，避免静音/串音效。
+    if(this.activeSource)try{
+      this.activeSource.disconnect();
+      if(this.audioContext)this.activeSource.connect(this.audioContext.destination);
+    }catch{}
+    this.activeMedia=null;this.activeSource=null;
+    this.pitchNode?.port.postMessage("reset");
+    this.graph?.resetBoundary(false);
+    this.setRuntime("not-attached");
+  }
+  private ensurePitchNode():Promise<AudioWorkletNode|null>{
+    if(this.pitchNode)return Promise.resolve(this.pitchNode);
+    if(this.pitchInit)return this.pitchInit;
+    const context=this.audioContext;
+    if(!context?.audioWorklet||!this.inputNode||!this.wetNode)return Promise.resolve(null);
+    this.pitchInit=context.audioWorklet.addModule(pitchShiftWorkletUrl).then(()=>{
+      const node=new AudioWorkletNode(context,"pisa-pitch-shift",{
+        numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:"explicit",
+      });
+      this.pitchNode=node;
+      return node;
+    }).catch(error=>{console.warn("[EqualizerService] 变调处理器不可用",error);return null;})
+      .finally(()=>{this.pitchInit=null;});
+    return this.pitchInit;
+  }
+  private crossfadePitch(active:boolean){
+    const now=this.audioContext?.currentTime;
+    if(now===undefined||!this.dryNode||!this.wetNode)return;
+    for(const [gain,target] of [[this.dryNode.gain,active?0:1],[this.wetNode.gain,active?1:0]] as const){
+      gain.cancelScheduledValues(now);
+      gain.setTargetAtTime(target,now,.015);
     }
   }
-
-  /**
-   * 设置是否启用均衡器 (启用 / 旁路 Bypass)
-   */
-  public setEnabled(enabled: boolean): void {
-    this.isEnabled = enabled;
-    this.applyCurrentGains();
-  }
-
-  /**
-   * 设置前级增益 (-12 ~ +12 dB)
-   */
-  public setPreamp(preampDb: number): void {
-    this.currentPreamp = Math.max(-12, Math.min(12, preampDb));
-    this.applyPreampGain();
-  }
-
-  /**
-   * 设置单个频段增益 (-12 ~ +12 dB)
-   */
-  public setGain(index: number, gainDb: number): void {
-    if (index < 0 || index >= BAND_COUNT) return;
-    this.currentGains[index] = Math.max(-12, Math.min(12, gainDb));
-    this.applyBandGain(index);
-  }
-
-  /**
-   * 批量更新所有频段及前级增益
-   */
-  public setGains(gains: number[], preamp?: number): void {
-    for (let i = 0; i < BAND_COUNT; i++) {
-      if (typeof gains[i] === "number") {
-        this.currentGains[i] = Math.max(-12, Math.min(12, gains[i]));
-      }
+  /** 保留 V1 变调生命周期；DSP A/B 仅比较音效，不更改变速/变调。 */
+  public async setPitchRatio(ratio:number):Promise<boolean>{
+    const revision=++this.pitchRevision;
+    if(ratio===1){
+      this.crossfadePitch(false);
+      setTimeout(()=>{
+        if(revision!==this.pitchRevision||!this.pitchConnected||!this.pitchNode)return;
+        this.inputNode?.disconnect(this.pitchNode);
+        this.pitchNode.disconnect();
+        this.pitchConnected=false;
+      },120);
+      return true;
     }
-    if (typeof preamp === "number") {
-      this.currentPreamp = Math.max(-12, Math.min(12, preamp));
+    if(!this.initContext())return false;
+    const node=await this.ensurePitchNode();
+    if(revision!==this.pitchRevision)return false;
+    if(!node||!this.audioContext||!this.inputNode){this.crossfadePitch(false);return false;}
+    const parameter=node.parameters.get("ratio");
+    if(!parameter){this.crossfadePitch(false);return false;}
+    parameter.setTargetAtTime(ratio,this.audioContext.currentTime,.02);
+    if(!this.pitchConnected){
+      node.port.postMessage("reset");
+      this.inputNode.connect(node);
+      node.connect(this.wetNode!);
+      this.pitchConnected=true;
+      this.pitchReadyAt=Date.now()+100;
     }
-    this.applyCurrentGains();
+    const wait=Math.max(0,this.pitchReadyAt-Date.now());
+    if(wait>0)await new Promise<void>(resolve=>setTimeout(resolve,wait));
+    if(revision!==this.pitchRevision)return false;
+    this.crossfadePitch(true);
+    return true;
   }
-
-  /**
-   * 应用前级增益（平滑指数过渡，防止爆音）
-   */
-  private applyPreampGain(): void {
-    if (!this.audioContext || !this.preampNode) return;
-    const targetPreampDb = this.isEnabled ? this.currentPreamp : 0;
-    // 将 dB 转为线性放大系数: 10^(dB / 20)
-    const linearGain = Math.pow(10, targetPreampDb / 20);
-    const currentTime = this.audioContext.currentTime;
-    this.preampNode.gain.setTargetAtTime(linearGain, currentTime, 0.04);
+  public async resume():Promise<void>{
+    if(this.audioContext?.state==="suspended")try{await this.audioContext.resume();}
+    catch(error){console.warn("[EqualizerService] resume AudioContext 失败:",error);}
   }
-
-  /**
-   * 应用单个频段增益（平滑过渡）
-   */
-  private applyBandGain(index: number): void {
-    if (!this.audioContext || !this.filterNodes[index]) return;
-    const targetGain = this.isEnabled ? this.currentGains[index] : 0;
-    const currentTime = this.audioContext.currentTime;
-    this.filterNodes[index].gain.setTargetAtTime(targetGain, currentTime, 0.04);
+  public getFrequencyData():Uint8Array<ArrayBuffer>|null{
+    if(!this.analyserNode||!this.frequencyBuffer||!this.activeMedia)return null;
+    this.analyserNode.getByteFrequencyData(this.frequencyBuffer);return this.frequencyBuffer;
   }
-
-  /**
-   * 将当前全部状态同步到 Web Audio 节点
-   */
-  private applyCurrentGains(): void {
-    this.applyPreampGain();
-    for (let i = 0; i < BAND_COUNT; i++) {
-      this.applyBandGain(i);
-    }
-  }
-
-  /**
-   * 提取当前帧的频域能量数组 (0~255)
-   */
-  public getFrequencyData(): Uint8Array<ArrayBuffer> | null {
-    if (!this.analyserNode || !this.frequencyBuffer) {
-      return null;
-    }
-    this.analyserNode.getByteFrequencyData(this.frequencyBuffer);
-    return this.frequencyBuffer;
-  }
-
-  /**
-   * 判断分析器是否就绪且已连接有效音频节点
-   */
-  public isReady(): boolean {
-    return Boolean(this.analyserNode && this.frequencyBuffer);
-  }
+  public isReady():boolean{return Boolean(this.activeMedia&&this.analyserNode&&this.frequencyBuffer);}
 }
-
-export const equalizerService = EqualizerService.getInstance();
+export const equalizerService=new EqualizerService();

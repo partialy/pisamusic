@@ -256,6 +256,7 @@ data class SearchSongInfo(
                 kgMixSongId = mixSongId,
                 album = null,
                 artist = singerName,
+                artists = singers?.mapNotNull { ArtistRef.create(SongType.KG, it.id, it.name) }?.distinctBy { it.key }?.takeIf { it.isNotEmpty() },
                 coverUrl = image.orEmpty(),
                 lyric = null,
                 duration = duration,

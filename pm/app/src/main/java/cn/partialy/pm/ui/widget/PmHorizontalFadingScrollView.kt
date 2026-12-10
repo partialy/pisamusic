@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 /**
  * 支持横向硬件边缘羽化（溢出自动淡出、到达边界自动消失）且防外层 ViewPager2 拦截的水平滚动容器。
  */
-class PmHorizontalFadingScrollView @JvmOverloads constructor(
+open class PmHorizontalFadingScrollView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
     defStyleAttr: Int = 0,

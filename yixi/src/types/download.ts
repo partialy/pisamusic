@@ -26,6 +26,8 @@ export type SongDownloadQuotaSnapshot = {
   isGuest?: boolean;
   overrideEnabled: boolean;
   extraRemaining?: number;
+  dailyHardLimit?: SongDownloadQuotaDimension;
+  deviceQuota?: Record<"daily"|"weekly"|"monthly"|"total"|"dailyHardLimit", SongDownloadQuotaDimension>;
   daily: SongDownloadQuotaDimension;
   weekly: SongDownloadQuotaDimension;
   monthly: SongDownloadQuotaDimension;
@@ -37,6 +39,7 @@ export type SongDownloadQuotaAcquireResult = {
   batchId: string | null;
   chargedCount: number;
   requiredCount: number;
+  reason?: "DAILY_DOWNLOAD_LIMIT_EXCEEDED";
   quota: SongDownloadQuotaSnapshot;
 };
 export type DownloadEnqueueOptions = { identityRevision?: number };
@@ -47,7 +50,9 @@ export type DownloadEnqueueResult = {
   rejected: { index: number; message: string }[];
   quotaExceeded?: SongDownloadQuotaAcquireResult;
 };
+export type DownloadResolution = { actualSource: string; actualQualityKey: string; switched: boolean; downgraded: boolean };
 export type DownloadTaskSnapshot = {
+  downloadResolution?: DownloadResolution;
   taskId: string; fileId: string; source: string; songId: string; qualityKey: string; name: string;
   singer?: string; album?: string; cover?: string;
   status: DownloadTaskState; progress: number; receivedBytes: number; totalBytes: number;

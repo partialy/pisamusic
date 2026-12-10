@@ -1,9 +1,18 @@
 import { Router } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
-import { redeemCodeForUser, RedemptionValidationError } from "../services/redemptionService";
+import { redeemCodeForUser, getMyRedemptionHistory, RedemptionValidationError } from "../services/redemptionService";
 import { fail, ok } from "../types/response";
 
 export const redemptionRouter = Router();
+
+redemptionRouter.get("/history", requireUserJwt, async (req: UserAuthedRequest, res) => {
+  try {
+    const { userId } = getUserAuth(req);
+    return res.json(ok(await getMyRedemptionHistory(userId, req.query as Record<string, unknown>)));
+  } catch {
+    return res.status(500).json(fail("读取兑换记录失败", 500));
+  }
+});
 
 redemptionRouter.post("/redeem", requireUserJwt, async (req: UserAuthedRequest, res) => {
   try {

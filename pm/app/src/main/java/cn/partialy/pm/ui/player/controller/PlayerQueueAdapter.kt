@@ -1,25 +1,20 @@
 package cn.partialy.pm.ui.player.controller
 
-import android.graphics.Color
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.MotionEvent
-import android.widget.ImageButton
-import androidx.core.view.isVisible
-import cn.partialy.pm.player.queue.moveByKey
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.databinding.ItemSongListBinding
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.player.queue.moveByKey
 import cn.partialy.pm.player.songIdentityKey
-import cn.partialy.pm.ui.widget.SongSourceTagBinder
-import com.google.android.material.color.MaterialColors
+import cn.partialy.pm.ui.widget.SongListItemActions
+import cn.partialy.pm.ui.widget.SongListItemBinder
+import cn.partialy.pm.ui.widget.SongListItemOptions
+import cn.partialy.pm.ui.widget.SongListPlaybackState
 
 /**
  * 播放页底部队列列表适配器。
@@ -30,6 +25,7 @@ internal class PlayerQueueAdapter(
     private val onItemClick: (SongInfo) -> Unit,
     private val onRemoveClick: (SongInfo) -> Unit,
     private val readOnly: Boolean = false,
+    private val onLoveClick: ((SongInfo) -> Unit)? = null,
 ) : RecyclerView.Adapter<PlayerQueueAdapter.ViewHolder>() {
 
     var onStartDrag: ((RecyclerView.ViewHolder) -> Unit)? = null
@@ -37,6 +33,23 @@ internal class PlayerQueueAdapter(
     var sorting = false
         private set
     private var previewing = false
+    private var playing = false
+    private var favoriteKeys: Set<String> = emptySet()
+
+    fun updateFavorites(keys: Set<String>) {
+        if (favoriteKeys == keys) return
+        val changed = (favoriteKeys - keys) + (keys - favoriteKeys)
+        favoriteKeys = keys
+        songs.forEachIndexed { index, song ->
+            if (songIdentityKey(song) in changed) notifyItemChanged(index)
+        }
+    }
+
+    fun setPlaying(value: Boolean) {
+        if (playing == value) return
+        playing = value
+        currentPlayingKey?.let(::indexOfKey)?.takeIf { it >= 0 }?.let { notifyItemChanged(it) }
+    }
 
     fun setSortMode(value: Boolean) {
         if (sorting == value) return
@@ -84,96 +97,75 @@ internal class PlayerQueueAdapter(
             old[o].type == new[n].type && old[o].id == new[n].id
 
         override fun areContentsTheSame(o: Int, n: Int) =
-            old[o].name == new[n].name && old[o].artist == new[n].artist
+            old[o] == new[n]
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_playlist_song, parent, false)
-        return ViewHolder(view)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder =
+        ViewHolder(ItemSongListBinding.inflate(LayoutInflater.from(parent.context), parent, false))
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val song = songs[position]
         val isCurrent = songIdentityKey(song) == currentPlayingKey
-        holder.bind(song, isCurrent)
-        holder.removeButton.isVisible = !readOnly
-        holder.removeButton.setImageResource(if (sorting) R.drawable.ic_queue_drag_handle_24 else R.drawable.ic_close_24dp)
-        holder.removeButton.contentDescription = holder.itemView.context.getString(if (sorting) R.string.queue_drag_handle else R.string.removeSongFromList)
-        holder.removeButton.setOnClickListener {
-            if (!sorting && !readOnly) songAt(holder.bindingAdapterPosition)?.let(onRemoveClick)
-        }
-        holder.removeButton.setOnTouchListener(if (sorting && !readOnly) View.OnTouchListener { _, event ->
+        holder.bind(
+            song,
+            isCurrent,
+            playing && !readOnly,
+            songIdentityKey(song) in favoriteKeys,
+            showLove = !readOnly && !sorting && onLoveClick != null,
+            showRemove = !readOnly,
+            actions = SongListItemActions(
+                onClick = if (!sorting && !readOnly) {
+                    { songAt(holder.bindingAdapterPosition)?.let(onItemClick) }
+                } else null,
+                onLoveClick = if (!sorting && !readOnly && onLoveClick != null) {
+                    { songAt(holder.bindingAdapterPosition)?.let(onLoveClick) }
+                } else null,
+                onMoreClick = if (!sorting && !readOnly) {
+                    { songAt(holder.bindingAdapterPosition)?.let(onRemoveClick) }
+                } else null,
+            ),
+        )
+        val remove = holder.binding.btnMore
+        remove.setImageResource(if (sorting) R.drawable.ic_queue_drag_handle_24 else R.drawable.ic_close_24dp)
+        remove.contentDescription = holder.itemView.context.getString(
+            if (sorting) R.string.queue_drag_handle else R.string.removeSongFromList,
+        )
+        remove.isEnabled = !readOnly
+        remove.alpha = 1f
+        remove.setOnTouchListener(if (sorting && !readOnly) View.OnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 onStartDrag?.invoke(holder)
                 true
             } else false
         } else null)
-        holder.itemView.setOnClickListener {
-            val pos = holder.bindingAdapterPosition
-            if (!sorting && !readOnly) songAt(pos)?.let(onItemClick)
-        }
         val canLongPress = !readOnly && !sorting && onEnterSort != null
         holder.itemView.setOnLongClickListener(if (canLongPress) View.OnLongClickListener {
-            // A consumed View long-click already performs LONG_PRESS haptic feedback.
-            // Do not vibrate again manually: honor the system touch-feedback setting.
-            !sorting && songAt(holder.bindingAdapterPosition) != null &&
-                onEnterSort?.invoke() == true
+            !sorting && songAt(holder.bindingAdapterPosition) != null && onEnterSort?.invoke() == true
         } else null)
         holder.itemView.isLongClickable = canLongPress
     }
 
     override fun getItemCount() = songs.size
 
-    class ViewHolder(
-        view: View,
-    ) : RecyclerView.ViewHolder(view) {
-        private val lineText: TextView = view.findViewById(R.id.songLineText)
-        private val tagView: TextView = view.findViewById(R.id.songSourceTagTextView)
-        val removeButton: ImageButton = view.findViewById(R.id.removeFromPlayList)
+    class ViewHolder(val binding: ItemSongListBinding) : RecyclerView.ViewHolder(binding.root) {
+        private val binder = SongListItemBinder(binding)
 
-        fun bind(song: SongInfo, isCurrent: Boolean) {
-            val ctx = itemView.context
-            val separator = " - "
-            SongSourceTagBinder.bind(tagView, song.type)
-
-            if (isCurrent) {
-                itemView.setBackgroundColor(
-                    ContextCompat.getColor(ctx, R.color.playlist_now_playing_row_bg),
-                )
-                lineText.text = buildString {
-                    append(song.name)
-                    append(separator)
-                    append(song.artist)
-                }
-                lineText.setTextColor(ContextCompat.getColor(ctx, R.color.playlist_playing_text))
-            } else {
-                itemView.setBackgroundColor(Color.TRANSPARENT)
-                val onSurface = MaterialColors.getColor(
-                    itemView,
-                    com.google.android.material.R.attr.colorOnSurface,
-                    Color.BLACK,
-                )
-                val artistColor = ContextCompat.getColor(ctx, R.color.playlist_item_artist)
-                val ssb = SpannableStringBuilder().apply {
-                    append(song.name)
-                    setSpan(
-                        ForegroundColorSpan(onSurface),
-                        0,
-                        song.name.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                    append(separator)
-                    append(song.artist)
-                    setSpan(
-                        ForegroundColorSpan(artistColor),
-                        song.name.length,
-                        length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
-                lineText.text = ssb
-            }
+        fun bind(
+            song: SongInfo,
+            isCurrent: Boolean,
+            playing: Boolean,
+            liked: Boolean,
+            showLove: Boolean,
+            showRemove: Boolean,
+            actions: SongListItemActions,
+        ) {
+            binder.bind(
+                song = song,
+                liked = liked,
+                options = SongListItemOptions(showLove = showLove, showMore = showRemove),
+                playbackState = SongListPlaybackState(if (isCurrent) song else null, playing),
+                actions = actions,
+            )
         }
     }
 }

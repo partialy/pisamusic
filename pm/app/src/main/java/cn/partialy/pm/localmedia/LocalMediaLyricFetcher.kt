@@ -37,7 +37,7 @@ class LocalMediaLyricFetcher @Inject constructor(
         canCommit: () -> Boolean = { true }, onSaved: () -> Unit = {}): Boolean = withContext(Dispatchers.IO) {
         require(target.type == SongType.LOCAL && signature.isNotBlank())
         if (need == LocalMediaLyricNeed.NONE) return@withContext false
-        val raw = lyrics.fetchMatchCandidate(source) ?: return@withContext false
+        val raw = lyrics.fetchMatchCandidate(source, directOnly = true) ?: return@withContext false
         if (!LocalMediaResourcePolicy.validLyric(raw, need, target.durationMs)) return@withContext false
         val job = currentCoroutineContext()
         job.ensureActive()

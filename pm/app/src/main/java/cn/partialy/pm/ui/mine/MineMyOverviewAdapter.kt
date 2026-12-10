@@ -14,6 +14,7 @@ import coil.load
 class MineMyOverviewAdapter(
     private val onFavoriteSongsClick: () -> Unit,
     private val onFavoritePlaylistsClick: () -> Unit,
+    private val onFavoriteArtistsClick: () -> Unit = {},
     private val onLocalMusicClick: () -> Unit,
     private val onDownloadManagementClick: () -> Unit,
     private val onSettingsClick: () -> Unit,
@@ -22,6 +23,13 @@ class MineMyOverviewAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     private var localPlaylistEmpty = false
+    private var favoriteArtistCount = 0
+
+    fun setFavoriteArtistCount(count: Int) {
+        if (favoriteArtistCount == count) return
+        favoriteArtistCount = count
+        notifyItemChanged(FAVORITE_ARTISTS_POSITION)
+    }
 
     fun setLocalPlaylistEmpty(empty: Boolean) {
         if (localPlaylistEmpty == empty) return
@@ -31,7 +39,7 @@ class MineMyOverviewAdapter(
 
 
     override fun getItemViewType(position: Int): Int = when (position) {
-        FAVORITE_SONGS_POSITION, FAVORITE_PLAYLISTS_POSITION -> VIEW_TYPE_FAVORITES
+        FAVORITE_SONGS_POSITION, FAVORITE_PLAYLISTS_POSITION, FAVORITE_ARTISTS_POSITION -> VIEW_TYPE_FAVORITES
         LOCAL_MUSIC_POSITION -> VIEW_TYPE_LOCAL_MUSIC
         DOWNLOAD_MANAGEMENT_POSITION, SETTINGS_POSITION -> VIEW_TYPE_COVER_TITLE
         SECTION_POSITION -> VIEW_TYPE_SECTION
@@ -67,6 +75,14 @@ class MineMyOverviewAdapter(
                         titleRes = R.string.my_favorites,
                         onClick = onFavoriteSongsClick,
                     )
+                } else if (position == FAVORITE_ARTISTS_POSITION) {
+                    holder.bind(
+                        imageRes = R.drawable.mine_entry_favorite_songs,
+                        imageUrl = null,
+                        titleRes = R.string.my_favorite_artists,
+                        onClick = onFavoriteArtistsClick,
+                    )
+                    holder.setCount(favoriteArtistCount)
                 } else {
                     holder.bind(
                         imageRes = R.drawable.mine_entry_favorite_playlists,
@@ -104,6 +120,7 @@ class MineMyOverviewAdapter(
     private class FavoritesViewHolder(
         private val binding: ItemMineFavoritesRowBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
+        fun setCount(count: Int) { binding.titleTextView.text = binding.titleTextView.context.getString(R.string.my_favorite_artists) + " (" + count + ")" }
         fun bind(imageRes: Int, imageUrl: String?, titleRes: Int, onClick: () -> Unit) {
             if (imageUrl == null) {
                 binding.favoritesCoverImageView.load(imageRes) {
@@ -158,12 +175,13 @@ class MineMyOverviewAdapter(
     private companion object {
         private const val FAVORITE_SONGS_POSITION = 0
         private const val FAVORITE_PLAYLISTS_POSITION = 1
-        private const val LOCAL_MUSIC_POSITION = 2
-        private const val DOWNLOAD_MANAGEMENT_POSITION = 3
-        private const val SETTINGS_POSITION = 4
-        private const val SECTION_POSITION = 5
-        private const val EMPTY_POSITION = 6
-        private const val FIXED_ITEM_COUNT = 6
+        private const val FAVORITE_ARTISTS_POSITION = 2
+        private const val LOCAL_MUSIC_POSITION = 3
+        private const val DOWNLOAD_MANAGEMENT_POSITION = 4
+        private const val SETTINGS_POSITION = 5
+        private const val SECTION_POSITION = 6
+        private const val EMPTY_POSITION = 7
+        private const val FIXED_ITEM_COUNT = 7
 
         private const val VIEW_TYPE_FAVORITES = 1
         private const val VIEW_TYPE_LOCAL_MUSIC = 2

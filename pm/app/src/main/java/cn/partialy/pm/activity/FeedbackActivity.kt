@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -545,8 +544,9 @@ class FeedbackActivity : BaseActivity() {
             val image = ImageUploadController.prepare(
                 context = this,
                 fileBaseName = "image_${index + 1}",
-                maxLongEdge = MAX_IMAGE_LONG_EDGE,
-                source = ImageDecoder.createSource(contentResolver, uri),
+                policy = ImageUploadController.Policy.FEEDBACK,
+                maxBytes = maxImageBytes,
+                source = { ImageUploadController.sourceFromUri(this, uri) },
             )
             if (image.bytes.size > maxImageBytes) throw FeedbackImageTooLargeException()
             image
@@ -671,7 +671,6 @@ class FeedbackActivity : BaseActivity() {
 
     companion object {
         private const val MAX_PICK_IMAGES = 10
-        private const val MAX_IMAGE_LONG_EDGE = 1920
         private const val REMARK_MAX_LENGTH = 500
         private const val EXTRA_INITIAL_TYPE = "feedback_initial_type"
         private const val EXTRA_INITIAL_MESSAGE = "feedback_initial_message"

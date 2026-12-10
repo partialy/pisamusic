@@ -11,7 +11,11 @@ import { closeAppDatabase } from "./database";
 import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
 import { setupLogIpc } from "./ipc/logIpc";
+import { setupClientLogsIpc } from "./ipc/clientLogsIpc";
+import { startClientLogs,stopClientLogs,recordCrashSpool } from "./clientLogs/service";
+import { recordDiagnostic } from "./clientLogs/capture";
 import { setupMusicApiIpc } from "./ipc/musicIpc";
+import { setupArtistIpc } from "./ipc/artistIpc";
 import { setupPersistenceIpc } from "./ipc/persistenceIpc";
 import { setupSystemIpc } from "./ipc/systemIpc";
 import { setupDirectMessageIpc } from "./ipc/directMessageIpc";
@@ -35,6 +39,7 @@ import { setupDialogIpc } from "./ipc/dialogIpc";
 import { setupDebugIpc } from "./ipc/debugIpc";
 import { setupLocalLibraryIpc } from "./ipc/localLibraryIpc";
 import { setupCookieIpc } from "./ipc/cookieIpc";
+import { setupCredentialContributionIpc } from "./ipc/credentialContributionIpc";
 import { setupDownloadIpc } from "./ipc/downloadIpc";
 import { setupShortcutIpc } from "./ipc/shortcutIpc";
 import { setupShareIpc } from "./ipc/shareIpc";
@@ -68,6 +73,7 @@ import {
 import { setupUpdaterIpc, startUpdaterOnStartup } from "./updater/updaterService";
 import {
   closeMediaCache,
+  recordMediaPlaybackState,
   registerMediaCacheScheme,
   setupMediaCacheProtocol,
 } from "./mediaCache";
@@ -102,6 +108,8 @@ let startupSettled = false;
 let startupAgreementApproved = false;
 let startupBlocked = false;
 let postRevealServicesStarted = false;
+let onlineServicesStarted = false;
+let cookieRefreshTimer:ReturnType<typeof setInterval>|undefined;
 let startupPromptTimer: NodeJS.Timeout | null = null;
 let startupTimeoutTimer: NodeJS.Timeout | null = null;
 let startupAbortController: AbortController | null = null;
@@ -240,15 +248,19 @@ function setupAppIpc() {
   setupDiscoverIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
   setupLogIpc();
-  setupSystemIpc();
+  startClientLogs();
+  setupClientLogsIpc();
+  setupSystemIpc(startOnlineServices);
   setupDirectMessageIpc();
   setupMusicApiIpc();
+  setupArtistIpc();
   setupPersistenceIpc();
   setupUtilsIpc();
   setupDialogIpc();
   setupDebugIpc();
   setupLocalLibraryIpc();
   setupCookieIpc();
+  setupCredentialContributionIpc();
   setupDownloadIpc();
   setupShortcutIpc(() => mainWindow);
   setupShareIpc();
@@ -275,6 +287,7 @@ function setupPlayerStateBridge() {
   ipcMain.handle("player:commit-local-file", (_event, song) => commitLocalPlayback(song));
 
   ipcMain.on("player:set-playing", (_event, isPlaying: boolean) => {
+    if(!recordMediaPlaybackState(isPlaying===true))recordDiagnostic("playback_state",isPlaying===true?"playing":"stopped");
     playerTray.setPlaying(isPlaying);
     desktopLyric.updatePlaying(isPlaying);
   });
@@ -308,6 +321,7 @@ function resetStartupGate() {
   startupSettled = false;
   startupBlocked = false;
   postRevealServicesStarted = false;
+  onlineServicesStarted = false;
   const gate = new Promise<void>((resolve) => {
     resolveStartupGate = resolve;
   });
@@ -364,10 +378,23 @@ async function performStartupWithRecovery(signal: AbortSignal) {
 function startPostRevealServices() {
   if (postRevealServicesStarted) return;
   postRevealServicesStarted = true;
-  void startUpdaterOnStartup(() => mainWindow);
   startLocalLibrarySmartScan();
-  if (!getStartupServiceState().localMode) {
-    void refreshAllCookieAccounts({ onlyIfDue: true });
+  startOnlineServices();
+}
+
+function startOnlineServices() {
+  if (onlineServicesStarted || getStartupServiceState().localMode) return;
+  onlineServicesStarted = true;
+  void startUpdaterOnStartup(() => mainWindow);
+  {
+    void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    if (!cookieRefreshTimer) {
+    cookieRefreshTimer = setInterval(() => {
+      if (!getStartupServiceState().localMode) void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
+    }, 15 * 60 * 1000);
+    cookieRefreshTimer.unref();
+    app.once("before-quit", () => { if(cookieRefreshTimer)clearInterval(cookieRefreshTimer);cookieRefreshTimer=undefined; });
+    }
     startSyncOnStartup();
   }
 }
@@ -620,6 +647,7 @@ if (!hasSingleInstanceLock) {
     startupWindow?.destroy();
     desktopLyric?.destroy();
     playerTray?.destroy();
+    stopClientLogs();
     closeAppDatabase();
   });
 
@@ -632,7 +660,12 @@ if (!hasSingleInstanceLock) {
   });
 }
 
+app.on("render-process-gone", (_event, _contents, details) => {
+  if (details.reason !== "clean-exit" && details.reason !== "killed") recordCrashSpool("renderer_error");
+});
+
 process.on("uncaughtException", (error) => {
+  recordCrashSpool("main_error");
   logger.error("main uncaught exception", {
     message: error.message,
     stack: error.stack,
@@ -640,6 +673,7 @@ process.on("uncaughtException", (error) => {
 });
 
 process.on("unhandledRejection", (reason) => {
+  recordCrashSpool("main_error");
   logger.error("main unhandled rejection", {
     reason,
   });

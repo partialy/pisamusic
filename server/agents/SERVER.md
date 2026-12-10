@@ -51,7 +51,7 @@
 - 双端冷启动聚合接口：Android 使用 `POST /api/config/startup`，PC 桌面端使用 `POST /api/config/desktop-startup`（均加密，路由层统一通过 `routes/config.ts` 委托 `services/startupService.ts` 的 `executeAndroidStartup` / `executeDesktopStartup`，分别与 `routes/device.ts` 共用 `services/deviceReportService.ts` 的 `reportAndroidDevice` / `reportDesktopDevice`、与 `routes/auth.ts` 共用 `services/userTokenService.ts`），单次请求内完成 `-233` 停服判定、设备上报与日活登记、账号 Token 静默刷新（`none/refreshed/expired`）、未读专属消息与未读反馈回复拉取及 `bootstrap` / `update`（Android 为 `cfg.update`，桌面端为 `releases.desktop`）/ `agreement`（本地版本匹配时省略正文）/ `announcements` 聚合返回；旧版 `bootstrap`、`releases`、`agreement`、`device/report`、`device/desktop/report`、`messages/unread` 等接口继续保留兼容旧端与手动刷新场景。
 - 音源配置通过 `/api/admin/music-sources` 管理，存于 `runtime_configs` 的内部记录。启动聚合和 bootstrap 从同一份配置生成能力、路由及旧版兼容字段。酷我默认分别下发 W 原搜索与 WN music-service 搜索，两者统一走 WN 取链。音源地址支持任意有效的 HTTPS 地址（不再限制特定网关域名白名单）。能力矩阵仅控制**启用**、**试运行**与**下载**（`disabledCapabilities` 仅允许 `"download"`，历史非下载禁用项在读取时自动清理）；其余能力在 `enabled` 为真时固定下发（10 个支持在线歌单详情的音源均包含 `"share"`，`fivesing`/`joox` 不包含），供旧版客户端兼容消费。每个音源可配置试运行后缀 `trialLabel`。PM 音质由 `musicSources.qualities` 下发，后台可逐档配置显示名称和取值，覆盖值保存在音源配置的 `qualityOverrides`；`qualityDefaults` 将网易云拆分为 `wy-br` / `wy-level` 两行，补录档位以 `行键#序号`（如 `qq#2`、`wy-br#4`、`wy-level#10`）存储，按实际取值生成客户端键，未配置档位不下发，生效目录仍合并为 `qualities.wy`。未知档位排序仅支持精确取链。服务端保留取链接口类型、拒绝重复键、试听档取值和网盘默认取值固定。名称变动保留稳定键，取值变动下发新键，历史下载任务继续使用原键。协议见[启动配置](../apidoc/config/getBootstrap.md)。
 - 运行时策略管理与下载保护：服务端策略常量由 SQLite/MySQL `runtime_configs` 表（包含 `key`、`name` 中文说明、`value_json`、`updated_at`）与内存 `configManager` 单例统一维护，启动时优先初始化全表加载，提供 0 数据库 IO 高性能同步读取与原子批量提交。安装包与 PC 自动更新七牛私有下载链接 TTL 统一由 `storage.releaseDownloadUrlTtlSeconds` 维护（默认 300 秒），云盘播放/歌词签名 TTL 由 `storage.cloudMusicAssetUrlTtlSeconds` 维护（默认 3600 秒）；官网下载入口 `/api/config/download/*` 经由明显爬虫拦截中间件对脚本 UA（`python/`、`aiohttp/`、`curl/`、`wget/` 等）返回 403；下载相关入口共享 IP 滑动窗口限流中间件（默认 60 秒内 5 次），超限返回 429 与 `Retry-After`。网页版音乐使用独立可配置 IP 滑动窗口：`/api/web/music/url` 默认 5 分钟 10 次，`/search` 与 `/lyric` 共享默认 5 分钟 30 次；后台管理接口为 `GET/PATCH /api/admin/runtime-config` 与独立敏感密钥入口 `PUT /api/admin/runtime-config/secrets`（通用入口屏蔽 `adminVisible: false` / 专属 `owner` 项并对 `sensitive: true` 脱敏及应用 write-only sentinel）。
-- **配置存储边界与防死配置守卫**：遵循「L0 `.env`（部署/密钥/HTTP 请求体上限/统计留存） / L1 `runtime_configs`（服务端运行参数） / L2 `dynamic_configs`（客户端按 id 主动拉取的公开文档） / L3 实体配置表」分层，**禁止新增 `xxx_config` 单行表**、禁止同一语义双通道并行。`CONFIG_DEFINITIONS` 每条 key 必须带白名单域前缀且在 `server/src/` 存在真实 `configManager.get()` 读取点，**禁止在模块顶层同步调用 `configManager.get()`**（早于 `initialize()` 永不生效）；由 AST 守卫 `pnpm --dir server verify:config`（并挂在 `verify:sync` 前置）强校验。`readAppConfig()` 在事务外经 `services/appConfigCache.ts` 提供 single-flight + `generation` 防竞态 + 2 秒短 TTL + 不可变快照缓存（事务内自动绕过，`readAppConfigWithDb` 保持原始读），任何修改 `AppConfig` 组成表、维护恢复（`resumeBusiness`）、首次安装完成（`completeSetup`）或派生运行配置（经 `configManager.subscribe` 联动）的写路径必须同步失效缓存。
+- **配置存储边界与防死配置守卫**：遵循「L0 `.env`（部署/密钥/HTTP 请求体上限/统计留存） / L1 `runtime_configs`（服务端运行参数） / L2 `dynamic_configs`（客户端按 id 主动拉取的公开文档） / L3 实体配置表」分层，**禁止新增 `xxx_config` 单行表**、禁止同一语义双通道并行。`CONFIG_DEFINITIONS` 每条 key 必须带白名单域前缀且在 `server/src/` 存在真实 `RuntimeConfigManager.get()` 读取点，**禁止在模块顶层同步调用 `configManager.get()`**（早于 `initialize()` 永不生效）；由 `pnpm --dir server verify:config`（并挂在 `verify:sync` 前置）强校验。守卫通过 TypeScript 符号识别真实管理器及别名，递归展开静态注册数组，解析字符串常量、有限联合类型及拼接/模板键；无法确定的动态键或定义必须报错，不按文件或行号豁免。公共请求缓存 TTL 由类型化工厂显式注册，读取使用同一有限键集合；新增键须同时有定义和业务读取点。守卫自身回归执行 `pnpm --dir server test:config-guard`，脚本随 Git 跟踪，不依赖已编译产物。`readAppConfig()` 在事务外经 `services/appConfigCache.ts` 提供 single-flight + `generation` 防竞态 + 2 秒短 TTL + 不可变快照缓存（事务内自动绕过，`readAppConfigWithDb` 保持原始读），任何修改 `AppConfig` 组成表、维护恢复（`resumeBusiness`）、首次安装完成（`completeSetup`）或派生运行配置（经 `configManager.subscribe` 联动）的写路径必须同步失效缓存。
 
 ## 管理接口的后端职责
 
@@ -60,6 +60,7 @@
 - PC 发布与自动更新：`GET /api/admin/desktop-updates/assets` 按版本读取已有 PC 更新资产；`POST /api/admin/desktop-updates/activate` 支持传 `assetIds` 精准绑定 `latest.yml` / `.exe` / `.blockmap` 并同步修正关联 `file_records.version` 与 `win32/x64` 平台归属，`publishUpdate` / `updatePublishedUpdate` 同步维护 `releaseFileId` 版本一致性，EXE 复用同一 `file_records` 对象对外下载与自动更新。
 - 分享记录后台管理接口挂载在 `/api/admin/shares`，支持按 `type=song|playlist`、分享人关键词和 `valid=true|false|all` 分页筛选，并展示访问次数和最近更新时间；操作列可按现有 `/scan?type=music-share&uuid=<uuid>` 契约预览公开页或复制分享链接；单条分享只能通过 `PATCH /api/admin/shares/:uuid/invalid` 标记失效，必须保留 `share_records` 历史记录，不删除 `raw_json`，也不要改变 `GET /api/shares/public/:uuid` 的公开读取契约。
 - 一起听房间后台管理接口挂载在 `/api/admin/listen-together/*`，支持在线房间列表/详情、历史房间分页/详情以及在线房间安全解散（`POST /api/admin/listen-together/online/:recordId/dissolve`）；解散时向房间广播 `ROOM_DESTROYED`、清理成员映射和离线定时器，并在历史表记录 `admin_dissolved` 与操作管理员，不污染普通用户接口契约。
+- 听歌足迹 V2：Schema v40 增量扩展 listening_fragments / user_track_stats，封面可选且不改变计时口径；按片段结束时间更新，旧事件兼容、Admin listeningHistory 同步返回封面。旧版 Schema 指纹冻结，MySQL 5.7 DDL 支持续迁。
 - 用户管理模块：后台接口挂载在 `/api/admin/users*`，支持用户分页查询、资料编辑、详情统计和硬删除；详情统计读取 `user_sync_items` 中未删除的 `favorite_song`、`favorite_playlist`、`user_playlist` 以及 `user_track_stats` / `user_listening_stats` 听歌统计，详情表格数据通过 `/api/admin/users/:id/library` 按分类（含 `favoriteSongs`、`favoritePlaylists`、`userPlaylists`、`playlistTracks`、`listeningHistory`，支持 `status=active|deleted|all` 与 `playlistId` 过滤）分页加载，默认每页 30 条，并通过 `GET /api/admin/users/:id/sync-logs` 只读分页排查 `user_sync_change_log` 与 `syncLogFloor`；不要暴露 `password_hash`，不要把用户管理逻辑继续堆进通用 admin 大文件。
 - 反馈管理模块：反馈表单由 `dynamic_configs` 的 `feedback_form` 配置驱动（类型/专属提示、描述字数、图片数量与单张大小），服务端统一通过 `services/feedbackFormConfigService.ts` 校验与兜底，公开接口 `GET /api/config/feedback-form`，后台接口 `GET/PUT /api/admin/feedback-form`。新版客户端通过 `POST /api/feedback/v3` 提交，v2 与旧路径保持 multipart 兼容，记录保存在 `feedback` / `feedback_images` 表，用户图片按小文件策略直传，旧 multipart 经有界转发。图片反馈记录以 `/uploads/feedback/managed/*` 返回，历史本地图片可按[对象存储部署说明](../apidoc/storage/overview.md#部署与验证)迁移；提交、`GET /api/feedback`、`GET /api/feedback/:id`、`POST /api/feedback/replies/mark-read` 全部强制 User JWT，归属只按 `user_id`，设备字段仅用于排查。状态为 `pending` / `replied` / `processed`（`processed` 即“已关闭”，历史数据零迁移）。后台接口挂载在 `/api/admin/feedback*`，支持状态/类型/`hasReply`/关键词筛选、关闭与恢复（`replied` 只能由回复产生）、**一次性回复**（文字 + 回复图片 fileId，条件 UPDATE 防并发）、回复图片走小文件策略（`usageType='feedback-reply-image'`、≤9 张 / 单张 ≤10MB）。删除反馈同步清理两类附件。冷启动聚合按当前账号下发 `unreadFeedbackReplies`，客户端用 `mark-read` 消除红点。反馈持久化和查询统一放在独立 `feedbackStore.ts`，不要重新堆进通用 `configStore` 或 `admin.ts`。
 - 验证码记录模块：发送验证码（邮箱/短信）统一持久化到 SQLite 的 `verification_code_records` 表，记录通道（`email` / `phone`）、目标联系人、用途（`register` / `login` / `reset_password` / `profile_email` / `profile_phone`）、验证码、触发用户（若有）、触发设备 ID（`x-pm-device-id`）、客户端 IP、发送状态（`sent` / `verified` / `expired` / `failed`）及时间；验证成功时自动将对应记录流转为 `verified` 并记录 `verified_at`。后台管理接口为 `GET /api/admin/verification-codes` 与 `DELETE /api/admin/verification-codes/:id`，前端作为“验证码记录”置于左侧菜单用户管理下方，支持多维筛选与分页。
@@ -71,6 +72,8 @@
 - 实时通信模块：`server/src/realtime/` 使用 Socket.IO 绑定 HTTP server；一起听接口挂载 `/api/listen-together`，在线态以内存权威（`server/src/db/listenTogetherStore.ts`）、生命周期与成员历史写入 SQLite（`listen_together_room_records` / `listen_together_room_members` 表）；重启不恢复在线房间，只关闭遗留记录。人数上限读取动态配置 `listen_together_max_people`，仅 `/api/listen-together/config` 默认明文开放。创建房间接口默认不覆盖用户已有房间，客户端确认替换时才传 `replaceExisting=true` 由服务端先退出旧房间再创建。一起听房间队列不存服务端，`listen:queue` / `QUEUE_EVENT` 校验成员/房主/成员操作权限并按 DTO 白名单转发，不持久化队列。云盘 `cloud` 使用共享 UUID，各设备自行取链；歌曲规范化统一清空 URL、剔除本机路径，禁止 `local`，快照、增量和 ADD_AND_PLAY 复用同一校验。
 
 ## 接口文档与验证
+
+- 萤火贡献榜返回已登录用户可见的 TOP10，昵称继续脱敏，`avatarUrl` 复用账号公开头像解析 `publicAccountAvatarUrl`；不返回独立用户 ID、联系方式、凭据。头像配置不可用时回退系统默认头像。
 
 - [发现页配置](../apidoc/config/getDiscover.md)公开响应附带 `businessH5`。只有 URL 同源于配置的业务域名（未配置时使用官方站点）且路径属于 `/h5` 才启用业务标记，普通网页与本地模板沿用同一响应契约。
 
@@ -129,7 +132,7 @@
 - 酷狗自动换源策略由 `config/playbackSourcePolicy.ts` 管理（配置键 `songPlayback.sourceFallbackPolicy`，默认关闭），经 `systemConfigStore.ts` 注入 `/api/config/bootstrap` 的 `playbackSourceFallback` 字段，后台通过 `routes/adminSongPlayback.ts` 的 `GET/PUT /source-fallback-policy` 读写。
 - 号池巡检与奖励结算统一由 `services/musicCredentials/contributionJobs.ts` 的 `CREDENTIAL_VIP_CHECK`（`credential-contribution-check`）每日定点执行：入库后平时不主动校验、不因 `valid_until` 到期自动失效；仅在每日配置时间点（默认北京时间 `4:00`）依次巡检启用账号，有效按「比例 + 日保底 + 日上限」发放前一日次数，确定无效直接禁用通知，首次 `unknown` 保留启用并在 `retryMinutes`（默认 10 分钟）后复试一次，复试仍不健康则禁用通知并记录中文原因与上游明细。
 - KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。Admin 缓存管理的 `linkCache.kgDfid` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键；手动 DFID 改变则隔离缓存键。热点 Redis 通过环境变量 `MUSIC_LINK_REDIS_URL` 配置；首次迁移只在数据库缺失手动 DFID 时读取旧环境变量。
-- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。酷狗、汽水、咪咕和 5sing 复用 SQLite/MySQL `music_link_cache` 按键持久化，并在 JSON 中保存音源以便按各自 TTL 预热。旧记录按酷狗处理。有效期限制为 1～10080 分钟，长时效音源缺省 720 分钟，旧酷狗天数按分钟换算并截到上限。上游更早过期时优先，缓存独立于下载额度流水。
+- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。酷狗、汽水、咪咕和 5sing 复用 SQLite/MySQL `music_link_cache` 按键持久化，并在 JSON 中保存音源以便按各自 TTL 预热。旧记录按酷狗处理。有效期限制为 1～43200 分钟（30 天），长时效音源缺省 720 分钟，旧酷狗天数按分钟换算并截到上限。上游更早过期时优先，缓存独立于下载额度流水。
 - 缓存统计逐键累加请求与命中次数，保存在 SQLite/MySQL 的 `music_link_cache_stats`。通过 Admin 音源配置查询总体命中率和命中 Top 10，探测失败换新链接的请求计为未命中。
 - 下载 v2 先预检并保存批次任务，发放完整且探测可用的 URL 前在同一事务核验任务与权限、扣额度、保存实际档位。关闭 `linkCache.probeEnabled` 时，下载取链同时跳过完整音频与媒体可达性检测，直接发放提取到的链接并按规则扣次。发放记录持久，重取不重复扣。停用新版下载灰度只阻止新批次，已有任务保留原发放入口。
 
@@ -137,8 +140,9 @@
 
 - Schema v6 新增 `song_download_quota_states`、`song_download_batches`、`song_download_records` 三表；Schema v10（`songDownloadV10Migration.ts`）扩展 `users.vip_level`（默认 1，随 `PublicUser.vipLevel` 下发供客户端内部权益匹配，界面不展示等级名）、`song_download_quota_states.extra_balance`、`song_download_batches.regular_charged_count` / `extra_charged_count`，并新增 `song_download_vip_tiers`、`song_download_extra_logs`、`redemption_codes`、`redemption_logs` 四表，同步纳入 `runner.ts`、`songDownloadValidation.ts` 与 `operations/migrationEngine.ts` 复制/恢复校验。
 - 客户端路由 `/api/song-downloads/*`（`routes/songDownloads.ts` → `services/songDownloadService.ts` → `db/songDownloadStore.ts`）必须携带有效 `x-pm-device-token`（`401` 不降级）；已登录账号按 `user` 共享配额，未登录游客按 `device` 隔离并下发 `isGuest` / `extraRemaining`。四档优先级：`账号/设备独立覆盖 > 有效 VIP 等级档位(1..N) > 大众用户 > 游客设备`。
+- 下载换源 V3 由 `services/musicLinks/downloadFallback/` 归口，默认关闭，只处理 KG 普通在线下载；同档按 WY/KW/QQ/KG 优先级尝试，特殊档默认精确取链；策略和音质映射与播放独立，预检冻结策略，事务锁定首次授权资源；独立匹配缓存表随 Schema v39 增量建立。协议见 [歌曲下载](../apidoc/songDownloads/overview.md)。
 - 预检 `POST /api/song-downloads/v2/prepare` 不扣次，每次成功下载取链以独立发放 ID 扣次，在同一事务内按北京时间（`utils/beijingTime.ts`）复位过期日/周（周一 0 点）/月（1 号 0 点）计数器；先扣常规配额，不足部分从 `extra_balance` 抵扣（消耗的额外次数不计入日/周/月/总已用）。
-- 游客与大众档位默认配额、新注册赠送额外次数及单次批量下载上限由 `runtime_configs`（`songDownload.guest*Limit` 2/10/30/30、`songDownload.standard*Limit` 10/100/1000/-1、`songDownload.registerGiftExtraCount` 10、`songDownload.standardBatchLimit` 10、`songDownload.vipBatchLimits` `{"1":100}`）维护，并通过 `bootstrap.batchDownload` 下发客户端做本地批量下载校验（服务端预检同时校验批量上限）；VIP 档位 `1..N` 存 `song_download_vip_tiers`。管理端路由挂载 `/api/admin/song-downloads/*`（含 `/tier-policies`）、`/api/admin/users/vip/resolve|batch`（`db/adminUserStore.ts`，支持时间叠加与自动升档）及 `/api/admin/redemption-codes/*`（`db/redemptionStore.ts`）；客户端兑换挂载加密 `POST /api/redemption-codes/redeem`（IP 60 秒 20 次限流）。
+- 游客与大众档位默认配额、新注册赠送额外次数及单次批量下载上限由 `runtime_configs`（`songDownload.guest*Limit` 2/10/30/30、`songDownload.standard*Limit` 10/100/1000/-1、`songDownload.registerGiftExtraCount` 10、`songDownload.standardBatchLimit` 10、`songDownload.vipBatchLimits` `{"1":100}`）维护，并通过 `bootstrap.batchDownload` 下发客户端做本地批量下载校验（服务端预检同时校验批量上限）；VIP 档位 `1..N` 存 `song_download_vip_tiers`。管理端路由挂载 `/api/admin/song-downloads/*`（含 `/tier-policies`）、`/api/admin/users/vip/resolve|batch`（`db/adminUserStore.ts`，支持时间叠加与自动升档）及 `/api/admin/redemption-codes/*`（`db/redemptionStore.ts`）；客户端兑换挂载加密 `POST /api/redemption-codes/redeem`（IP 60 秒 20 次限流）。个人记录 `GET /api/redemption-codes/history` 仅使用 JWT userId，复用成功核销表及用户时间索引，标准分页与服务端脱敏，不改变数据库；H5 通过现有业务接口授权。
 - 每日签到模块（Schema v12，`db/checkinStore.ts` → `services/checkinService.ts` / `adminCheckinService.ts` → `routes/checkin.ts` / `adminCheckin.ts`）：配置存 `runtime_configs` 的 `checkin.config`（`adminVisible: false`），支持开关、同设备每日限签账号数及第 1~7 天连签循环阶梯奖励（`extra_quota` 复用 `adjustExtraQuotaInTx` 写入 `sourceType: "daily_checkin"`、`vip` 复用 `applyVipGrantInTx` 顺延叠加或 `both`）；客户端接口为加密 `GET /api/checkin/status`、`POST /api/checkin`（需用户 JWT + `x-pm-device-token` + IP 60 秒 20 次限流）与 `GET /api/checkin/history`（统一分页），管理端接口为 `/api/admin/checkin/config|stats|logs`。
 
 ## 用户级下载权限 (Schema v11)
@@ -166,10 +170,11 @@
 - 图片资产登记为 `file_records.usage_type='discover-image'`（七牛/R2 公开桶直传，前缀 `pisamusic/discover/{slot}/{uuid}.{ext}`，JPG/PNG/WebP 且 ≤10MB），受 `referenced_by` 删除保护；`PUT /api/admin/discover-layout` 保存后自动容错清理失去引用的旧图；`businessDomainReplaceService.ts` 的 `discover` 替换目标同步覆盖已持久化原生布局中的 `open_url` 动作。接口见 [GET /api/config/discover](../apidoc/config/getDiscover.md) 与 [Admin 发现页配置](../apidoc/admin/discoverLayout.md)。
 
 ### 音源凭据池基础（Schema v18）
+- 凭据调用次数只累计真实回源 HTTP 200 且业务取链成功、媒体 URL 校验及已启用探测成功的调用；失败仅更新独立失败次数与健康状态。缓存命中不计次，旧 `request_count` 读取按 `success_count` 兼容，下一次回源同步旧列。
 
 - KG/WY/QQ 托管凭据使用 music_source_credentials 与 music_source_credential_logs，SQLite 与 MySQL 5.7 Schema v18 同步升级，备份复制保留密文。
 - 独立部署密钥 MUSIC_CREDENTIALS_KEY 必须为 64 位十六进制；不得明文回退或写入日志，跨实例及恢复必须使用原密钥。
-- db/musicCredentialStore.ts 负责持久化、脱敏与 revision CAS；services/musicCredentials/ 负责 Cookie 原文校验、请求字段覆盖、加密及账号选择。Admin 管理入口为 /api/admin/music-credentials；KG/WY Server 取链直接请求对应子服务并注入托管账号，官网试听共享 resolveMusicLink。其他业务直连不变；旧客户端和旧酷我依赖待清理，刷新及定时任务待接入。
+- db/musicCredentialStore.ts 负责持久化、脱敏与 revision CAS；services/musicCredentials/ 负责 Cookie 原文校验、请求字段覆盖、加密及账号选择。Admin 管理入口为 /api/admin/music-credentials；KG/WY Server 取链直接请求对应子服务并注入托管账号，官网试听共享 resolveMusicLink。其他业务直连不变。KG/WY/QQ 刷新走账号绑定定时任务，详情见后文和接口文档。
 - Admin 凭据检测由 `services/musicCredentials/diagnosticUpstream.ts` 查询 KG/WY/QQ 本人登录状态及资料。KG 基础资料优先使用 music-service 的 `/kg/user/info`，QQ 使用 `/qq/` Python 直连。内部 `runtime_configs` 保存最近的脱敏摘要与独立加密的上游响应，绑定账号、凭据版本和检测时间，并随账号删除清除。原始响应仅由 Admin 检测结果接口读取。检测不参与取链计数、健康状态更新或投稿授权。
 - 上游若要求旧代理的 x-key，部署时配置 MUSIC_PROXY_UPSTREAM_KEY；该值只作为上游请求头发送，不下发客户端。托管媒体链接通过现有探测验证后共享缓存；无法匿名访问的链接不进入共享缓存。
 
@@ -190,7 +195,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Schema v28 为 `users` 增加性别、生日、个性签名和账号封禁字段，另预留 `display_name`。SQLite 和 MySQL 5.7 保留存量账号正常状态，MySQL 升级沿用版本账本和历史指纹。性别、生日及个性签名通过本人资料接口读写。
 - `userAccountPolicy.ts` 统一封禁规则，Admin 通过独立接口更新账号状态，登录、用户 JWT、启动聚合和 Socket 鉴权复用状态。应用中的实时连接在封禁后主动断开，数据不删除。见[账号契约](../../agents/CROSS_MODULE.md#账号权益与同步)。
 - 认证发送、注册、登录及验证码重置接口必须验证现有 Device Token；注册限制按平台与指纹统计独立历史，默认 2 个，由运行配置 auth.deviceRegistrationLimitEnabled / auth.deviceRegistrationMaxAccounts 控制。删除用户或设备不恢复历史额度，既有账号登录不扣额度。登录及启动/设备上报建立用户设备多对多关联。
-- Schema v22 新增账号防刷表，验证码发送采用持久化滑动窗口：用户、设备、IP、联系人任一维度 60 秒 1 次、30 分钟 5 次；供应商发送失败计次；验证码只保存带密钥摘要，错误尝试最多 5 次，原子消费。限流短期记录沿用每日维护任务清理，注册历史不清理。配置及代理链上线核对见 [账号防刷契约](../apidoc/user/authGuard.md)。
+- Schema v22 新增账号防刷表，验证码发送采用持久化滑动窗口：用户、设备、IP、联系人任一维度 60 秒 1 次、30 分钟 5 次；供应商发送失败计次；验证码只保存带密钥摘要，错误尝试最多 5 次，原子消费。消费时按发送流水 ID 回填用户和已验证设备，注册与回填同事务；不按联系人批量匹配历史记录。限流短期记录沿用每日维护任务清理，注册历史不清理。配置及代理链上线核对见 [账号防刷契约](../apidoc/user/authGuard.md)。
 
 - 取链日志 Schema v23 独立表 `music_link_logs`，播放、下载及官网取链开始插入、结束更新；并发合并使用共享操作诊断快照，身份与计次独立。`musicLinkLogs.retentionDays` 默认 7、范围 1~90；按小时分批自动清理，管理员可清理 N 天前或仅保留北京时间今天。日志详情仅 Admin JWT 可访问、no-store；媒体 URL 保留完整，响应仅保留白名单诊断字段，不记录认证凭据。`linkCache.probeEnabled` 默认 true，关闭仅跳过业务媒体可达性探测，仍保持可信 URL 校验、有效期及配额语义；独立健康探测不受影响。接口见 [取链日志](../apidoc/admin/musicLinkLogs.md)。
 
@@ -219,8 +224,34 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 号池奖励支持事务回滚式今日/昨日测试、历史未发放奖励预览与确认（每批 100 条），正式发放与额外配额流水原子落库；用户奖励历史仅返回自身已发放记录。MySQL 保存点走文本协议，定时任务保留脱敏错误码。见音源凭据接口文档。
 
-- 定时任务 CRUD：状态/类型服务端筛选，普通周期任务按 revision 编辑，非运行且无租约任务可事务删除及清理关联记录；当前号池巡检任务禁止删除。详见 apidoc/admin/scheduledTasks.md。
+- 定时任务 CRUD：状态/类型服务端筛选，普通周期任务按 revision 编辑。音源凭证按账号绑定唯一刷新任务，投稿确认有效后自动建任务；凭证停用、撤回或失效时同步暂停，删除凭证清理绑定任务与账号刷新历史。QQ 走 QQMusicApi-py，旧 Cookie 手动刷新迁移，默认 48～70 小时；KG/WY 保留刷新协议。酷狗会员详情原始 HTTP 502、网易账号业务码 301 判失效。详见 apidoc/admin/scheduledTasks.md。
 
 ## 播放器在线主题包 V2
 - Schema v34 新增主题分类、主题、版本；采用对象存储直传临时对象、Server 校验并复制至正式私有对象、file_records 引用保护。公开目录要求 catalogProtocol=2，统一响应，下载检查当前发布状态与版本兼容性后签发 60 秒链接；详见 apidoc/playerThemes.md。
 - 备份恢复兼容 v33 及更早版本缺少主题表，v34 及以上要求完整主题表；跨库复制沿用统一 Schema 表清单。专项测试 pnpm --dir server test:player-themes。
+
+## 永久下载次数流水（Schema v35）
+- 永久次数余额与业务流水必须在主库同一事务内提交；统一 appendExtraQuotaLog 写入 song_download_extra_logs 与 song_download_extra_log_meta（新流水主体内严格递增序号、稳定业务幂等键、变动前余额及管理员/批次）；旧流水只读兼容，未发生余额变动不记录。删除用户/设备先将剩余次数记为 subject_closed，再删除配额状态。
+- 取链授权在 getPreparedDownloadLink 中显式传入 tx 到配额扣减、权限/配置及网盘资产复核；失败回滚。不得将每次成功取链独立计次改成每任务仅计一次。
+- v35 同构增量建表，保留 v34 指纹，备份复制完整表；历史流水缺口只报告，不伪造补写。Admin 分页、汇总、详情、导出及余额对账详见 [永久次数流水](../apidoc/songDownloads/extraLedger.md)。普通诊断日志分库不在本期。
+
+## 用户权益发放 V1
+
+- Schema v36 主库两张业务审计表，保留 v34/v35 描述符。`services/benefitGrants/` 统一注册权益处理器；只支持 VIP、永久次数，通知禁用预留。`routes/adminUserBenefits.ts` 挂载在管理员用户路由，严格显式选择最多 500 人、必填原因、签名预览、requestId 幂等。
+- `BenefitGrantWorker` 独立持久化租约，逐用户事务内复用 VIP/永久次数业务函数、写成功记录与批次计数，失败回滚后记录错误，重试只处理失败；与现有定时任务清理隔离。数据库维护接入停止与恢复钩子；记录不随用户注销删除。`benefit_grant` 流水以 record ID 防重、batch ID 追溯。
+- 实库验收入口 `pnpm --dir server verify:benefits:mysql57`，仅显式本机测试连接，随机隔离库；v34→v35→v36 真实验证通过前不得认为可安全升级。接口见 [权益发放](../apidoc/admin/userBenefitGrants.md)。
+
+- 单账号单日下载硬上限使用 `songDownload.dailyHardLimit`（默认 100），复用下载流水索引计数；预检、取链前与扣次事务检查。MySQL 最终事务在任何一致性读取前锁定用户行，SQLite 使用原有写事务，不更改 Schema。详见[歌曲下载统计与配额](../apidoc/songDownloads/overview.md)。
+
+- 萤火活动配置 V2：独立 `runtime_configs.musicCredentials.firefly`，`fireflyActivitySettingsStore` 校验与渲染白名单变量，Admin 保存按 revision 冲突保护；`/api/music-credentials/v2/leaderboard` 服务端脱敏，V1 次数脱敏时返回空榜。`login/capabilities` 独立下发活动规则、授权正文及版本；授权会话记录实际同意版本。详见 apidoc/musicCredentials/fireflyActivity.md。
+
+- Schema v38 新增 user_device_audit_logs，认证成功与注册拒绝记录真实设备凭证身份、安装实例、IP、时间；同指纹设备上报串行，记录首次观测及实例/属性/IP 变化，不记录凭证或原始 Android ID。90 天清理，注册历史和关系不受影响；安装实例不用于直接释放注册名额或封禁。
+
+- 设备与账号下载周期配额同时约束常规下载，设备上限默认动态跟随当前有效账号/游客档位（含 VIP 与独立覆盖），Admin 可切换固定设备模式，设备累计使用量不随身份变化而重置；常规扣次取两主体可用额度的最小值；余额不足可用账号永久额外次数补足，额外不计入任一普通周期，仍受全局单日最大下载量（账号和设备各自累计）限制。历史设备 ID 按指纹归并，成功取链只记录一次，失败不扣次。关联账号数量仅用于审计。
+
+- 设备实例 V2：deviceInstanceStore / deviceLegacyBatchStore 及 v38 userDeviceAuditSchema 实施签名挑战、设备归属组与历史批次人工归属，deviceDownloadQuotaStore 按归属聚合；登录注册与旧设备 ID 契约保持。详情见 [设备实例 V2](../apidoc/device/deviceInstanceV2.md)。
+
+- 定时任务详情仅 Admin JWT/no-store 返回健康检测原始 URL，列表及日志仍脱敏；换链经 revision/租约保护事务更新加密配置并重置探测会话，保留执行流水；终态仅换链可重新启动，暂停保持暂停。
+- 2026-12-10 取链缓存 V2：`musicLinks/cache.ts` 实现本地 LRU/TTL 清理、条数与估算字节双限、动态配置及 Redis 业务软上限（近似准入，不修改全局 maxmemory）；Redis 正常 miss 不读本地、断连才兜底。`cacheAdmin.ts` 提供运行统计、分页明细与分层清理，旧全量接口兼容，详见 [缓存管理接口](../apidoc/admin/musicLinkCache.md)。多实例按 15 秒读取配置，不改变配额与取链权限。
+
+- Admin 原始记录诊断：`GET /api/admin/raw-records/:entity/:id`（见 [接口文档](../apidoc/admin/rawRecords.md)）。`services/rawRecord/` 注册用户、Android/PC 设备及验证码四类固定实体，`db/admin/rawRecordStore.ts` 按当前 SQLite/MySQL Schema 读取字段元数据并参数化查询单行；仅已分类字段参与 SQL 投影，密码哈希、验证码和未知列值禁止返回，扩展 JSON 安全过滤；不得扩展为任意 SQL/表名入口。管理员 JWT、Admin 加密、no-store；结构化运行日志记录 actor/entity/id/结果，不记录字段值。无数据库迁移。

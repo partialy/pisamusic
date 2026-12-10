@@ -7,6 +7,7 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.sync.SyncPrefs
 import dagger.hilt.android.qualifiers.ApplicationContext
 import cn.partialy.pm.utils.ServerDevicePrefs
+import cn.partialy.pm.utils.DeviceIdentityKey
 import cn.partialy.pm.util.DeviceInfoCollector
 import cn.partialy.pm.model.AccountEmailCodeResult
 import cn.partialy.pm.network.musicservice.MusicServiceSource
@@ -134,6 +135,7 @@ class ConfigManager @Inject constructor(
         val musicServiceSources: Set<String> = emptySet(),
         val musicSources: BootstrapMusicSources? = null,
         val batchDownloadPolicy: BatchDownloadPolicy = BatchDownloadPolicy.DEFAULT,
+        val downloadProtocolVersion: Int = 2,
         val userPermissions: BootstrapUserPermissions = BootstrapUserPermissions(),
         val nonVipQualityCount: Int = 1,
         val lowestQualityRouteEnabled: Boolean = false,
@@ -447,9 +449,13 @@ class ConfigManager @Inject constructor(
         bearerToken: String?,
     ): AndroidStartupResponse {
         val authorization = bearerToken?.trim()?.takeIf { it.isNotEmpty() }?.let { "Bearer $it" }
-        return systemCall("启动配置读取失败") {
-            systemApiService.androidStartup(authorization, request)
-        }
+        val initial = systemCall("启动配置读取失败") { systemApiService.androidStartup(authorization, request) }
+        val challenge = initial.data?.device?.identityChallenge
+        if (!initial.success || initial.code != 0 || challenge.isNullOrBlank()) return initial
+        val signed = request.copy(device = signDeviceReport(request.device, challenge))
+        val verified = systemCall("设备身份验证失败") { systemApiService.androidStartup(authorization, signed) }
+        if (verified.success && verified.code == 0) check(!verified.data.device.instanceId.isNullOrBlank()) { "设备身份验证未完成" }
+        return verified
     }
 
     private suspend fun applyStartupResponse(
@@ -587,6 +593,7 @@ class ConfigManager @Inject constructor(
                     MusicServiceSource.entries.map { it.platform }.toSet(),
                 ),
             batchDownloadPolicy = BatchDownloadPolicy.fromConfig(batchDownload),
+            downloadProtocolVersion = if (downloadProtocolVersion == 3) 3 else 2,
             userPermissions = userPermissions ?: BootstrapUserPermissions(),
             nonVipQualityCount = playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: 1,
             lowestQualityRouteEnabled = playbackQuality?.lowestQualityRouteEnabled ?: false,
@@ -621,9 +628,21 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
+    private fun signDeviceReport(body: DeviceReportRequest, challenge: String): DeviceReportRequest {
+        val installation = requireNotNull(body.installationId) { "设备实例标识不可用" }
+        return body.copy(identityChallenge = challenge, identitySignature = DeviceIdentityKey.sign(installation, challenge))
+    }
+
     suspend fun reportDevice(body: DeviceReportRequest): DeviceReportResult {
-        val response = systemCall("设备信息上报失败") { systemApiService.reportDevice(body) }
+        val token = appContext?.let { AccountSessionStore.read(it) }?.takeIf { it.loggedIn }?.token?.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+        var response = systemCall("设备信息上报失败") { systemApiService.reportDevice(body, token) }
         if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "设备信息上报失败" })
+        val challenge = response.data.identityChallenge
+        if (!challenge.isNullOrBlank()) {
+            response = systemCall("设备身份验证失败") { systemApiService.reportDevice(signDeviceReport(body, challenge), token) }
+            if (!response.success || response.code != 0) throw ApiException(response.code, response.msg.ifBlank { "设备身份验证失败" })
+            check(!response.data.instanceId.isNullOrBlank()) { "设备身份验证未完成" }
+        }
         return response.data
     }
 

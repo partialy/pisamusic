@@ -8,6 +8,12 @@ import type {
 
 import type { StorageUploadTicket } from "@/types/storageUpload";
 
+async function prepareSubmitCover(file: File): Promise<File> {
+  if (!file.size || file.size > 32 * 1024 * 1024) throw new Error("封面原图不能超过 32MiB");
+  const data = await window.electronAPI.compressCoverImage(await file.arrayBuffer());
+  return new File([data], "cover.webp", { type: "image/webp" });
+}
+
 export async function uploadCloudAsset(
   file: File,
   ticket: StorageUploadTicket,
@@ -79,7 +85,7 @@ export async function uploadCloudAsset(
   });
 }
 
-export async function createSubmitSession(files: {
+async function createSubmitSession(files: {
   audio: File;
   cover?: File | null;
   lyrics?: File | null;
@@ -109,7 +115,7 @@ export async function createSubmitSession(files: {
   return window.electronAPI.createCloudMusicSubmitSession(payload);
 }
 
-export async function uploadAndExtractSession(
+async function uploadAndExtractSession(
   session: CloudMusicUploadSession,
   files: {
     audio: File;
@@ -159,11 +165,23 @@ export async function uploadAndExtractSession(
   return track;
 }
 
+/** 压缩产物只生成一次，凭证声明与实际上传共用同一个 File。 */
+export async function createAndUploadSubmission(
+  files: { audio: File; cover?: File | null; lyrics?: File | null },
+  onProgress?: (phase: "prepare" | "audio" | "cover" | "lyrics" | "processing", percent: number) => void,
+): Promise<CloudMusicTrackDto> {
+  if (files.cover) onProgress?.("prepare", 0);
+  const prepared = { ...files, cover: files.cover ? await prepareSubmitCover(files.cover) : null };
+  const session = await createSubmitSession(prepared);
+  return uploadAndExtractSession(session, prepared, onProgress);
+}
+
 export async function replaceSubmitCover(
   uuid: string,
   file: File,
   onProgress?: (percent: number) => void,
 ): Promise<CloudMusicTrackDto> {
+  file = await prepareSubmitCover(file);
   const reserveInput: CloudMusicAssetReserveRequest = {
     fileName: file.name,
     fileSize: file.size,

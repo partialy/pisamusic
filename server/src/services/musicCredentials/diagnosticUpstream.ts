@@ -2,6 +2,7 @@ import type { BootstrapConfig } from "../../db/configStore";
 import { buildMusicCredentialBase, objectValue } from "../musicLinks/adapter";
 import { requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { parseCookie } from "./cookie";
+import { normalizedQqCookie, qqExpired, readQqIdentity } from "./qqCredential";
 import type { CredentialDiagnosticMode, CredentialDiagnosticProfile, CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
 import type { RefreshResponse } from "./refreshResponse";
 
@@ -123,7 +124,7 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
   if (!accountId || !(cookies.get("musickey") || cookies.get("qm_keyst") || cookies.get("qqmusic_key"))) return missing;
   if (webId && numericId(webId) !== accountId) return mismatched;
   const response = await read("qq/login/check_expired");
-  const { expired: expiredFlag } = qqData(response);
+  const expiredFlag = qqExpired(response.status, response.body);
   if (typeof expiredFlag !== "boolean") return unavailable(response);
   if (expiredFlag) return expired;
   if (mode === "login") return valid;
@@ -179,6 +180,7 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
   if (!accountId || !cookies.get("token")) return missing;
   const reply = await read("user/vip/detail");
   const body = objectValue(reply.body), data = objectValue(body.data);
+  if (reply.status === 502) return { ...expired, httpStatus: reply.status };
   if (!available(reply) || Number(body.status) !== 1 || Number(body.error_code ?? 0) !== 0) return unavailable(reply);
   const vipId = numericId(data.userid);
   if (vipId && vipId !== accountId) return mismatched;
@@ -276,6 +278,10 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
         || "",
     ));
     const base = source === "qq" ? qqServiceBase() : trustedBase(buildMusicCredentialBase(source, bootstrap));
+    if (source === "qq") {
+      try { readQqIdentity(cookie); cookie = normalizedQqCookie(cookie, true); }
+      catch { return missing; }
+    }
     const signal = options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000);
     const read: Read = async (path, query, service) => {
       const url = new URL(path, service ? musicServiceBase() : base);
@@ -284,7 +290,8 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
       const step: CredentialDiagnosticStep = { path: url.pathname, response: null };
       options.onStep?.(step);
       try {
-        return await requestProxyJson(url, signing, { cookie, signal, fetcher: options.fetcher, bypassCache: source !== "qq", sendUpstreamKey: source !== "qq" && !service,
+        return await requestProxyJson(url, signing, { cookie, signal, fetcher: options.fetcher, bypassCache: true, sendUpstreamKey: source !== "qq" && !service,
+          credentialHeader: source === "qq" ? "X-Music-Credential" : undefined,
           onResponse: options.onStep ? response => { step.response = storedResponse(response); } : undefined });
       } catch (error) {
         step.error = step.response ? "上游响应无法作为账号资料解析" : "未收到上游响应";

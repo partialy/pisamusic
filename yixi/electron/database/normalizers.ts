@@ -1,6 +1,7 @@
 import { normalizeCoverOriginal } from "../../src/utils/songCoverUrl";
 import { sanitizeMusicServiceExtra, isMusicServiceSource } from "../../src/musicQuality/musicSourceRuntime";
 import type { PlaylistSnapshot, PlaylistSource, TrackSnapshot } from "./types";
+import { sanitizeArtistRefs } from "../../src/types/artist";
 
 export function favoriteKey(source: string, id: string) {
   return `${source}:${id}`;
@@ -97,6 +98,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function normalizeTrackSnapshot(input: TrackSnapshot | Record<string, unknown>): TrackSnapshot {
   const id = toStringValue(input.id);
+  if (/^pc:(kg|wy):/.test(id)) throw new Error('私人云盘歌曲不支持持久化或同步');
   const source = toStringValue(input.source);
   if (!id || !source) {
     throw new Error("歌曲收藏需要 source 和 id");
@@ -143,6 +145,9 @@ export function normalizeTrackSnapshot(input: TrackSnapshot | Record<string, unk
 
   const filePath = toStringValue(input.filePath);
   if (filePath) track.filePath = filePath;
+
+  const artists = sanitizeArtistRefs(source, input.artists);
+  if (artists) track.artists = artists;
 
   return track;
 }

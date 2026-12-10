@@ -31,6 +31,7 @@ class MineMyTabFragment : Fragment() {
 
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
+    @Inject lateinit var favoriteArtistManager: cn.partialy.pm.utils.artist.FavoriteArtistManager
 
     private var _binding: FragmentMineMyTabBinding? = null
     private val binding get() = _binding!!
@@ -49,6 +50,7 @@ class MineMyTabFragment : Fragment() {
     private val overviewAdapter = MineMyOverviewAdapter(
         onFavoriteSongsClick = { LovedSongsPlaylistActivity.start(requireActivity()) },
         onFavoritePlaylistsClick = { FavoritePlaylistsActivity.start(requireActivity()) },
+        onFavoriteArtistsClick = { cn.partialy.pm.activity.FavoriteArtistsActivity.start(requireActivity()) },
         onLocalMusicClick = { LocalMusicActivity.start(requireActivity()) },
         onDownloadManagementClick = { DownloadManagementActivity.start(requireActivity()) },
         onSettingsClick = { SettingsActivity.start(requireActivity()) },
@@ -80,6 +82,9 @@ class MineMyTabFragment : Fragment() {
             isNestedScrollingEnabled = true
         }
 
+        viewLifecycleOwner.lifecycleScope.launch {
+            favoriteArtistManager.favorites.collectLatest { overviewAdapter.setFavoriteArtistCount(it.size) }
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             playlistCollectionManager.playlistsFlow.collectLatest { list ->
                 val localOnly = list.filter { it.type == CollectedPlaylistType.LOCAL }

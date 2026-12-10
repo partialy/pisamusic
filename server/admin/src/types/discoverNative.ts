@@ -3,9 +3,9 @@ import type { Announcement } from "./config";
 import type { SidebarBadgeRule } from "./sidebarMenu";
 
 export const DISCOVER_MODULE_IDS = [
-  "checkin_quota",
   "notice_strip",
   "admin_banner",
+  "firefly_top3",
   "listening_digest",
   "listen_together",
   "service_grid",
@@ -94,13 +94,6 @@ export type DiscoverModuleMeta = {
 };
 
 export const DISCOVER_MODULE_META: Record<DiscoverModuleId, DiscoverModuleMeta> = {
-  checkin_quota: {
-    id: "checkin_quota",
-    name: "顶部签到与配额",
-    kind: "native",
-    kindLabel: "原生组件",
-    description: "游客态引导登录；未签展开大卡；已签自动收缩为 40dp 紧凑条",
-  },
   notice_strip: {
     id: "notice_strip",
     name: "官方公告条",
@@ -114,6 +107,13 @@ export const DISCOVER_MODULE_META: Record<DiscoverModuleId, DiscoverModuleMeta> 
     kind: "admin",
     kindLabel: "Admin 内容",
     description: "支持胶囊、标题、副标题、语义渐变或图片背景、可选小图与自动轮播",
+  },
+  firefly_top3: {
+    id: "firefly_top3",
+    name: "萤火计划 Top 3",
+    kind: "native",
+    kindLabel: "原生组件",
+    description: "暖金领奖台展示贡献榜前三（与完整页一致），游客可见脱敏榜",
   },
   listening_digest: {
     id: "listening_digest",

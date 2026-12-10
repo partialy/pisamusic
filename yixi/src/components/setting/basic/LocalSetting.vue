@@ -1,9 +1,9 @@
 <template>
   <div class="settings-stack setting-con">
-    <SettingSection title="本地曲库" description="管理用于扫描本地音乐的目录。">
+    <SettingSection v-if="!section || section === 'storage'" title="本地曲库" description="管理用于扫描本地音乐的目录。">
     <div class="setting-item single-column scan-item">
       <div class="setting-info">
-        <div class="setting-title">本地扫描目录</div>
+        <div data-setting-id="scan-path" class="setting-title">本地扫描目录</div>
         <div class="setting-desc">最多添加 10 个本地音乐文件夹，修改后会自动重建本地曲库</div>
       </div>
       <div class="scan-list">
@@ -32,10 +32,10 @@
     </div>
 
     </SettingSection>
-    <SettingSection title="播放缓存" description="管理缓存位置、容量与清理。">
+    <SettingSection v-if="!section || section === 'storage'" title="播放缓存" description="管理缓存位置、容量与清理。">
     <div class="setting-item single-column">
       <div class="setting-info">
-        <div class="setting-title">缓存目录</div>
+        <div data-setting-id="cache-path" class="setting-title">缓存目录</div>
         <div class="setting-desc">{{ cacheDirectoryDescription }}</div>
       </div>
       <div class="path-input">
@@ -50,7 +50,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">缓存大小限制</div>
+        <div data-setting-id="cache-limit" class="setting-title">缓存大小限制</div>
         <div class="setting-desc">{{ cacheUsageDescription }}</div>
       </div>
       <div class="cache-actions">
@@ -74,17 +74,17 @@
     </div>
 
     </SettingSection>
-    <SettingSection title="请求缓存" description="减少搜索、歌单和推荐的重复网络请求">
+    <SettingSection v-if="!section || section === 'storage'" title="请求缓存" description="减少搜索、歌单和推荐的重复网络请求">
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">启用请求缓存</div>
+          <div data-setting-id="request-enabled" class="setting-title">启用请求缓存</div>
           <div class="setting-desc">{{ requestStatus ? (requestStatus.enabled ? '已启用' : '已停用') : '读取中' }}</div>
         </div>
         <n-switch :disabled="!requestStatus || requestBusy" :value="requestStatus?.localEnabled ?? false" @update:value="updateRequestCache" />
       </div>
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">请求缓存空间</div>
+          <div data-setting-id="request-space" class="setting-title">请求缓存空间</div>
           <div class="setting-desc">{{ requestStatus ? formatBytes(requestStatus.bytes) + ' / ' + requestStatus.entries + ' 条，累计命中 ' + requestStatus.hits + ' 次，过期兜底 ' + requestStatus.staleHits + ' 次' : '--' }}</div>
         </div>
         <n-select class="naming-select" v-model:value="requestClearScope" :options="requestClearOptions" :disabled="requestBusy" />
@@ -95,10 +95,10 @@
       </div>
     </SettingSection>
 
-    <SettingSection title="歌曲下载" description="设置下载位置、文件命名和歌词资产。">
+    <SettingSection v-if="!section || section === 'download'" title="歌曲下载" description="设置下载位置、文件命名和歌词资产。">
     <div class="setting-item single-column">
       <div class="setting-info">
-        <div class="setting-title">下载目录</div>
+        <div data-setting-id="download-path" class="setting-title">下载目录</div>
         <div class="setting-desc">设置下载歌曲的保存位置</div>
       </div>
       <div class="path-input">
@@ -113,7 +113,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">同时下载数量</div>
+        <div data-setting-id="download-concurrency" class="setting-title">同时下载数量</div>
         <div class="setting-desc">最多 1–5 个任务；新排队调度使用当前设置，已有任务保留入队时的文件配置</div>
       </div>
       <n-select class="naming-select" :value="settingStore.local.downloadConcurrency"
@@ -123,7 +123,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">歌曲命名方式</div>
+        <div data-setting-id="download-naming" class="setting-title">歌曲命名方式</div>
         <div class="setting-desc">下载或缓存歌曲时的文件命名规则</div>
       </div>
       <n-select
@@ -135,7 +135,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">写入歌曲标签</div>
+        <div data-setting-id="download-tags" class="setting-title">写入歌曲标签</div>
         <div class="setting-desc">写入歌名、歌手和专辑；关闭仍保留音源标记</div>
       </div>
       <n-switch :value="settingStore.local.embedDownloadTags" @update:value="settingStore.updateEmbedDownloadTags" />
@@ -143,7 +143,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">写入封面标签</div>
+        <div data-setting-id="download-cover" class="setting-title">写入封面标签</div>
         <div class="setting-desc">下载歌曲时将封面写入音频文件元数据</div>
       </div>
       <n-switch
@@ -153,7 +153,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">写入歌词标签</div>
+        <div data-setting-id="download-lyric" class="setting-title">写入歌词标签</div>
         <div class="setting-desc">写入标准逐行 LRC，逐字歌词自动转换；关闭保留文件既有歌词</div>
       </div>
       <n-switch
@@ -163,7 +163,7 @@
 
     <div class="setting-item">
       <div class="setting-info">
-        <div class="setting-title">下载歌词到同目录</div>
+        <div data-setting-id="download-sidecar" class="setting-title">下载歌词到同目录</div>
         <div class="setting-desc">逐字保存真实 KRC/YRC，缺失时回退 LRC；全部保存可用版本</div>
       </div>
       <n-select
@@ -184,6 +184,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useSettingStore, type SongNamingMode } from "@/store/settingStore";
 import electronAPI from "@/utils/electron";
 
+const props = defineProps<{ section?: "storage" | "download" }>();
 const settingStore = useSettingStore();
 const message = useMessage();
 const maxScanDirectories = 10;
@@ -212,6 +213,7 @@ async function clearRequestCache() {
   finally { requestBusy.value = false; }
 }
 let cacheStatusTimer: ReturnType<typeof setInterval> | null = null;
+let disposed = false;
 const effectiveCacheDirectory = computed(() =>
   cacheStatus.value?.directory || settingStore.local.cacheDirectory
 );
@@ -287,11 +289,13 @@ const handleSongNamingChange = (value: SongNamingMode) => {
 
 onMounted(async () => {
   await settingStore.initLocalSetting();
+  if (props.section === "download") return;
   await refreshCacheStatus();
-  cacheStatusTimer = setInterval(() => void refreshCacheStatus(), 5_000);
+  if (!disposed) cacheStatusTimer = setInterval(() => void refreshCacheStatus(), 5_000);
 });
 
 onUnmounted(() => {
+  disposed = true;
   if (cacheStatusTimer) clearInterval(cacheStatusTimer);
 });
 

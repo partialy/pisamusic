@@ -1,25 +1,24 @@
 package cn.partialy.pm.ui.feedback
 
 import android.app.Activity
-import android.app.Dialog
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.widget.ImageViewCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetFeedbackDetailBinding
-import cn.partialy.pm.ui.dialog.ImagePreviewDialog
-import cn.partialy.pm.ui.dialog.PmBottomSheet
-import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.feedback.FeedbackFormatters
 import cn.partialy.pm.feedback.FeedbackHistoryItemDto
 import cn.partialy.pm.model.FeedbackFormTypeOptionDto
+import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.ui.message.PmMessage
 import coil.load
-import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.imageview.ShapeableImageView
 import com.google.android.material.shape.ShapeAppearanceModel
@@ -38,26 +37,26 @@ object FeedbackDetailBottomSheet {
         sheet.setContentView(binding.root)
         PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
 
-
-
         val status = item.status
         val statusLabel = FeedbackFormatters.statusLabel(activity, status)
-        val statusColor = ContextCompat.getColor(activity, FeedbackFormatters.statusColorRes(status))
+        val statusColor = ContextCompat.getColor(activity, FeedbackHistoryAdapter.softStatusColorRes(status))
 
         binding.detailStatusPill.text = statusLabel
         binding.detailStatusPill.setTextColor(statusColor)
-        binding.detailStatusPill.setBackgroundResource(FeedbackFormatters.statusPillRes(status))
+        binding.detailStatusPill.setBackgroundResource(FeedbackHistoryAdapter.softStatusPillRes(status))
 
-        binding.detailStatusValueText.text = statusLabel
-        binding.detailStatusValueText.setTextColor(statusColor)
-
+        val tone = FeedbackHistoryAdapter.typeTone(item.feedbackType)
+        binding.detailTypeIconContainer.setBackgroundResource(tone.iconPillBgRes)
         binding.detailTypeIcon.setImageResource(FeedbackFormatters.typeIconRes(item.feedbackType))
+        ImageViewCompat.setImageTintList(
+            binding.detailTypeIcon,
+            ColorStateList.valueOf(ContextCompat.getColor(activity, tone.iconTintColorRes)),
+        )
         binding.detailTypeText.text = FeedbackFormatters.typeLabel(activity, item.feedbackType, typeOptions)
 
         binding.detailCreatedAtText.text = FeedbackFormatters.formatDetailTime(item.createdAt)
             .ifBlank { item.createdAt }
 
-        // 已回复优先展示回复时间，其余已关闭记录展示关闭时间
         val repliedTime = if (FeedbackFormatters.hasReply(item)) {
             FeedbackFormatters.formatDetailTime(item.repliedAt)
         } else {
@@ -88,12 +87,15 @@ object FeedbackDetailBottomSheet {
 
         binding.detailDescText.text = item.description
 
+        val attachmentUrls = item.images.orEmpty().mapNotNull { resolveImageUrl(it) }
+        binding.detailImagesLabel.isVisible = attachmentUrls.isNotEmpty()
         renderImages(
             activity = activity,
             container = binding.detailImagesContainer,
-            emptyView = binding.detailImagesEmptyText,
-            imageUrls = item.images.orEmpty().mapNotNull { resolveImageUrl(it) },
+            emptyView = null,
+            imageUrls = attachmentUrls,
         )
+        binding.detailImagesEmptyText.isVisible = false
 
         val hasReply = FeedbackFormatters.hasReply(item)
         binding.detailReplyContainer.isVisible = hasReply
@@ -136,7 +138,7 @@ object FeedbackDetailBottomSheet {
         container.isVisible = true
 
         val density = activity.resources.displayMetrics.density
-        val size = (76 * density + 0.5f).toInt()
+        val size = (74 * density + 0.5f).toInt()
         val gap = (10 * density + 0.5f).toInt()
 
         imageUrls.forEachIndexed { index, url ->

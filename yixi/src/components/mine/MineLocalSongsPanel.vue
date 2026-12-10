@@ -47,6 +47,10 @@
         :min-size="64"
         play-mode="append"
         removable
+        lyric-match-enabled
+        :is-lyric-matched="isLyricMatched"
+        @match-lyric="openLyricMatch"
+        @unmatch-lyric="unmatchLyric"
         show-footer
         show-header
         batch-enabled
@@ -54,11 +58,13 @@
         :batch-toolbar-target="batchToolbarTarget"
         :batch-refreshing="refreshing"
         :batch-disabled="busy"
+        :batch-media-match-enabled="matchEnabled"
         batch-context="local"
         batch-removable
         @batch-mode-change="isBatchMode = $event"
         @batch-preparing-change="batchPreparing = $event"
         @batch-refresh="refreshData(true)"
+        @batch-media-match="openMediaTasks"
         @scroll="emit('scroll', $event)"
         @scroll-to-top="emit('scrollToTop', $event)"
         @remove-song="prepareSongDelete([$event], 'local')"
@@ -67,6 +73,8 @@
       <n-empty v-else class="empty-state" description="暂无本地歌曲" />
     </div>
 
+    <LocalMediaTaskModal v-model:show="mediaTaskShow" :all-songs="mergedLocalSongs" :search-songs="currentSongs" :selected-songs="mediaSelected" @changed="onMediaChanged" />
+    <LocalLyricMatchModal v-model:show="lyricMatchShow" :target="lyricTarget" @saved="onLyricSaved" />
     <DownloadRecordDetail v-model:show="detailShown" :target="detailTarget" @changed="reloadDownloadData" />
     <DownloadDeleteConfirm
       v-model:show="deleteShown"
@@ -79,14 +87,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch,onMounted, onBeforeUnmount } from "vue";
 import { NAlert, NButton, NEmpty, NIcon } from "naive-ui";
-import { Play, RefreshCw, SquarePen } from "lucide-vue-next";
+import { Play, RefreshCw, Sparkles, SquarePen } from "lucide-vue-next";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import DownloadDeleteConfirm from "@/components/download/DownloadDeleteConfirm.vue";
 import DownloadRecordDetail from "@/components/download/DownloadRecordDetail.vue";
 import SongList from "@/components/list/SongList.vue";
+import { notifyLocalMediaChanged } from "@/lyricMatch/localMediaRevision";
+import LocalMediaTaskModal from "@/components/lyricMatch/LocalMediaTaskModal.vue";
+import LocalLyricMatchModal from "@/components/lyricMatch/LocalLyricMatchModal.vue";
+import { useLyricStore } from "@/store/lyricStore";
+import { useRuntimeConfigStore } from "@/store/runtimeConfig";
+import { resolveLyricMatchSources, normalizeLocalPath } from "@/lyricMatch/lyricMatchPolicy";
+import { onLibraryIdentityChanged } from "@/utils/libraryIdentity";
+import type { Song } from "@/types/song";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import { useLocalDownloadLibrary } from "@/composables/useLocalDownloadLibrary";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
@@ -122,6 +138,36 @@ const {
 } = useLocalDownloadLibrary({ poll: true });
 
 const searchKey = ref("");
+const lyricMatchShow=ref(false), lyricTarget=ref<Song|null>(null);
+const matchKeys=ref(new Set<string>()), matchPaths=ref(new Set<string>());
+const lyricStore=useLyricStore(), runtime=useRuntimeConfigStore();
+let keysRevision=0;
+async function refreshLyricKeys(){
+  const rev=++keysRevision;
+  try{const result=await window.electronAPI.listLocalLyricMatchKeys();if(rev!==keysRevision)return;
+    matchKeys.value=new Set(result.songKeys);matchPaths.value=new Set(result.filePaths.map(normalizeLocalPath));
+  }catch{/* retain last successful index */}
+}
+const stopLyricIdentity=onLibraryIdentityChanged(()=>{lyricMatchShow.value=false;lyricTarget.value=null;mediaTaskShow.value=false;void refreshLyricKeys();});
+onMounted(()=>void refreshLyricKeys());
+onBeforeUnmount(()=>{keysRevision++;stopLyricIdentity();});
+function isLyricMatched(song:Song){return matchKeys.value.has("local:"+song.id)||Boolean(song.filePath&&matchPaths.value.has(normalizeLocalPath(song.filePath)));}
+function openLyricMatch(song:Song){
+  if(runtime.localMode){window.$message.warning("联网后查找歌词");return;}
+  if(!resolveLyricMatchSources(runtime.bootstrapSnapshot,runtime.localMode).length){window.$message.warning("暂无可用歌词音源");return;}
+  lyricTarget.value=song;lyricMatchShow.value=true;
+}
+async function onLyricSaved(song:Song){await refreshLyricKeys();await lyricStore.reloadLocalSongLyric(song);}
+function unmatchLyric(song:Song){
+  window.$dialog.warning({title:"解除匹配？",content:"解除匹配后将恢复原本地歌词读取方式。",positiveText:"确认解除",negativeText:"取消",onPositiveClick:async()=>{
+    try{await window.electronAPI.removeLocalLyricMatch({id:song.id});await onLyricSaved(song);window.$message.success("已解除歌词匹配");}
+    catch{window.$message.error("解除匹配失败，请重试");return false;}
+  }});
+}
+const matchEnabled=ref(false),mediaTaskShow=ref(false),mediaSelected=ref<Song[]>([]);
+onMounted(()=>void window.electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
+function openMediaTasks(){mediaSelected.value=[...(songListRef.value?.getSelectedSongs()||[])];mediaTaskShow.value=true;}
+async function onMediaChanged(){notifyLocalMediaChanged();await refreshLyricKeys();await refreshData(true);const song=lyricStore.currentSong;if(song?.source==="local")await lyricStore.reloadLocalSongLyric(song);}
 const isBatchMode = ref(false);
 const batchPreparing = ref(false);
 const songListRef = ref<InstanceType<typeof SongList> | null>(null);
@@ -138,35 +184,48 @@ const currentSongs = computed(() => {
   );
 });
 
-const defaultActions = computed<SegmentedActionItem[]>(() => [
-  {
-    key: "playAll",
-    label: "播放全部",
-    icon: Play,
-    primary: true,
-    disabled: !currentSongs.value.length || busy.value,
-  },
-  {
-    key: "refresh",
-    label: "刷新",
-    icon: RefreshCw,
-    loading: refreshing.value,
-    spinIcon: true,
-    disabled: busy.value,
-  },
-  {
+const defaultActions = computed<SegmentedActionItem[]>(() => {
+  const items: SegmentedActionItem[] = [
+    {
+      key: "playAll",
+      label: "播放全部",
+      icon: Play,
+      primary: true,
+      disabled: !currentSongs.value.length || busy.value,
+    },
+    {
+      key: "refresh",
+      label: "刷新",
+      icon: RefreshCw,
+      loading: refreshing.value,
+      spinIcon: true,
+      disabled: busy.value,
+    },
+  ];
+  if (matchEnabled.value) {
+    items.push({
+      key: "mediaMatch",
+      label: "批量词图",
+      icon: Sparkles,
+      disabled: busy.value,
+    });
+  }
+  items.push({
     key: "batch",
     label: "多选",
     icon: SquarePen,
     disabled: busy.value || !mergedLocalSongs.value.length,
-  },
-]);
+  });
+  return items;
+});
 
 function handleDefaultAction(key: string, event: MouseEvent) {
   if (key === "playAll") {
     if (currentSongs.value.length) playbackCommands.playAll(currentSongs.value);
   } else if (key === "refresh") {
     void refreshData(true);
+  } else if (key === "mediaMatch") {
+    openMediaTasks();
   } else if (key === "batch") {
     if (busy.value || batchPreparing.value) return;
     batchMorph.captureOrigin(event);

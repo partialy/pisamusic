@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       "electron/mediaCache/**/*.test.ts",
       "src/utils/audioPlaybackPolicy.test.ts",
+      "src/utils/noSourceSkipGuard.test.ts",
     ],
     environment: "node",
   },

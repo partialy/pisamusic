@@ -292,6 +292,10 @@ export function canMusicSource(
   if (localMode && capability !== "favorite" && capability !== "playlist") {
     return false;
   }
+  if (capability === "accountLogin" && (source === "migu" || source === "fivesing" || source === "qianqian")) {
+    const cfg = bootstrap?.musicSources?.sources?.[source];
+    return cfg?.enabled === true && Array.isArray(cfg.capabilities) && cfg.capabilities.includes("accountLogin");
+  }
   if (!BUILT_IN_SOURCE_CAPABILITIES[source].has(capability)) {
     return false;
   }
@@ -340,7 +344,7 @@ export function canShareOnlineSong(
   source: string | null | undefined, id: string,
   bootstrap?: BootstrapConfigLike | null, localMode = false,
 ): boolean {
-  if (!isAllSongSource(source) || source === "local" || !id.trim() || localMode) return false;
+  if (!isAllSongSource(source) || source === "local" || !id.trim() || /^pc:(kg|wy):/.test(id) || localMode) return false;
   if (source === "cloud") return true;
   const matrix = bootstrap?.musicSources;
   if (matrix) return matrix.sources?.[source]?.enabled === true;

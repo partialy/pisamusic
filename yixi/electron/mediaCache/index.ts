@@ -1,4 +1,6 @@
 import { protocol } from "electron";
+import {isPersonalCloudSongId} from "../../src/types/personalCloud";
+import {resolvePersonalCloudUrl} from "../personalCloud/service";
 import { resolvePlayableUrl } from "../music/musicService";
 import { logger } from "../utils/logger";
 import type { MediaCacheTrack } from "./types";
@@ -44,12 +46,15 @@ export async function setupMediaCacheProtocol() {
 }
 
 export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
+  if(isPersonalCloudSongId(track.id)||isPersonalCloudSongId(track.urlParam)){manager?.cancelBackground();if(track.listenTogetherActive)throw new Error('私人云盘不支持一起听');return {url:await resolvePersonalCloudUrl(track.source,String(track.id))};}
   // Do not retry a failed policy/quality check via an unguarded origin URL.
-  if (track.source === "local" || track.source === "cloud") return { url: await resolvePlayableUrl(track) };
+  if (track.source === "local" || track.source === "cloud") {manager?.cancelBackground();return { url: await resolvePlayableUrl(track) };}
   if (!manager) await setupMediaCacheProtocol();
   if (!manager) throw new Error("在线媒体播放服务暂不可用");
   return manager.preparePlaybackUrl(track);
 }
+
+export function recordMediaPlaybackState(playing:boolean){return manager?.recordPlaybackState(playing)??false;}
 
 export function getMediaCacheStatus() {
   return manager ? manager.getStatus() : Promise.resolve(emptyStatus());

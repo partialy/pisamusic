@@ -1,0 +1,22 @@
+{
+  "base": {
+    "audio_name": "夜曲",
+    "author_name": "周杰伦",
+    "album_audio_id": 32029511,
+    "album_id": 958909
+  },
+  "audio_info": {
+    "hash": "16C8AB298231370293D16BCF9E5FF9B6",
+    "duration": 226873
+  },
+  "album_info": {
+    "album_name": "十一月的萧邦",
+    "cover": "http://imge.kugou.com/stdmusic/{size}/20250125/20250125121901851911.jpg"
+  },
+  "authors": [
+    {
+      "author_id": 3520,
+      "author_name": "周杰伦"
+    }
+  ]
+}

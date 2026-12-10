@@ -31,6 +31,7 @@ export interface Song {
   musicServiceExtra?: Record<string, string>;
   kgMixSongId?: string;
   showKuwoMusicServiceLabel?: boolean;
+  artists?: import("./artist").ArtistRef[];
 }
 
 export interface API {

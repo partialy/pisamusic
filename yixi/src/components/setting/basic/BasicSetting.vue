@@ -1,9 +1,9 @@
 <template>
   <div class="settings-stack setting-con">
-    <SettingSection title="主题与外观" description="设置应用主题与强调色。">
+    <SettingSection v-if="!section || section === 'appearance'" title="主题与外观" description="设置应用主题与强调色。">
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">主题模式</div>
+          <div data-setting-id="theme-mode" class="setting-title">主题模式</div>
           <div class="setting-desc">选择浅色、深色，或跟随系统外观。</div>
         </div>
         <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleThemeModeChange" />
@@ -11,7 +11,7 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">主题色</div>
+          <div data-setting-id="theme-accent" class="setting-title">主题色</div>
           <div class="setting-desc">用于按钮、进度条、选中态与 UI 主色。</div>
         </div>
         <div class="accent-setting">
@@ -24,7 +24,7 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">跟随歌曲自动换色</div>
+          <div data-setting-id="song-accent" class="setting-title">跟随歌曲自动换色</div>
           <div class="setting-desc">开启后，切歌时会根据封面自动更新主题强调色。</div>
         </div>
         <n-switch :value="themeStore.followSongAccent" @update:value="handleFollowSongAccentChange" />
@@ -32,7 +32,7 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">彩色进度条</div>
+          <div data-setting-id="color-progress" class="setting-title">彩色进度条</div>
           <div class="setting-desc">开启后，底部播放器进度条采用三色流光霓虹效果。</div>
         </div>
         <div class="colorful-progress-controls">
@@ -54,7 +54,7 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">logo动画</div>
+          <div data-setting-id="logo-animation" class="setting-title">logo动画</div>
           <div class="setting-desc">左上角Logo文字动画</div>
         </div>
         <n-switch :value="themeStore.logoAnimation" aria-label="logo动画"
@@ -63,7 +63,7 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">页面切换动画</div>
+          <div data-setting-id="page-animation" class="setting-title">页面切换动画</div>
           <div class="setting-desc">{{ currentPageTransitionMeta.description }}</div>
         </div>
         <n-select class="startup-animation-select" :value="themeStore.pageTransition"
@@ -72,7 +72,7 @@
 
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">启动动画</div>
+          <div data-setting-id="startup-animation" class="setting-title">启动动画</div>
           <div class="setting-desc">{{ currentStartupMeta.description }}（下次启动时生效）</div>
         </div>
         <n-select class="startup-animation-select" :value="themeStore.startupAnimation"
@@ -87,11 +87,11 @@
       </n-collapse>
 
     </SettingSection>
-    <SettingSection title="应用背景" description="选择背景颜色或图片，调节图片显示效果。">
+    <SettingSection v-if="!section || section === 'appearance'" title="应用背景" description="选择颜色、图片或焕新动态主题，调节显示效果。">
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">背景模式</div>
-          <div class="setting-desc">选择纯色/渐变色彩或自定义背景图片。</div>
+          <div data-setting-id="app-background" class="setting-title">背景模式</div>
+          <div class="setting-desc">选择纯色/渐变色彩、自定义图片或焕新全窗动态主题。</div>
         </div>
         <n-select class="background-mode-select" :value="themeStore.backgroundMode" :options="backgroundModeOptions"
           @update:value="handleBackgroundModeChange" />
@@ -101,7 +101,7 @@
       <template v-if="themeStore.backgroundMode === 'color'">
         <div class="setting-item">
           <div class="setting-info">
-            <div class="setting-title">自动设置背景</div>
+            <div data-setting-id="auto-background" class="setting-title">自动设置背景</div>
             <div class="setting-desc">开启后根据主题色自动生成应用背景渐变。</div>
           </div>
           <n-switch :value="themeStore.autoBackground" @update:value="handleAutoBackgroundChange" />
@@ -109,7 +109,7 @@
 
         <div class="setting-item">
           <div class="setting-info">
-            <div class="setting-title">渐变方向</div>
+            <div data-setting-id="gradient-direction" class="setting-title">渐变方向</div>
             <div class="setting-desc">控制侧栏与应用轨道背景的渐变方向。</div>
           </div>
           <n-select class="gradient-direction" :value="themeStore.gradientDirection" :options="gradientDirectionOptions"
@@ -118,7 +118,7 @@
 
         <div class="setting-item">
           <div class="setting-info">
-            <div class="setting-title">渐变颜色</div>
+            <div data-setting-id="gradient-color" class="setting-title">渐变颜色</div>
             <div class="setting-desc">关闭自动背景后可编辑，最多 5 个颜色。</div>
           </div>
           <div class="gradient-setting-controls">
@@ -133,10 +133,10 @@
       </template>
 
       <!-- 图片模式下的设置项 -->
-      <template v-else>
+      <template v-else-if="themeStore.backgroundMode === 'image'">
         <div class="setting-item image-setting-item">
           <div class="setting-info">
-            <div class="setting-title">当前图片</div>
+            <div data-setting-id="wallpaper-current" class="setting-title">当前图片</div>
             <div class="setting-desc">可选择自定义图片，建议4:3</div>
           </div>
           <div class="current-image-control">
@@ -157,7 +157,7 @@
 
         <div class="setting-item image-setting-item">
           <div class="setting-info">
-            <div class="setting-title">图片库</div>
+            <div data-setting-id="wallpaper-library" class="setting-title">图片库</div>
             <div class="setting-desc">管理与选用壁纸图片库</div>
           </div>
           <div class="gallery-control">
@@ -183,17 +183,17 @@
           </div>
         </div>
 
-        <div class="setting-item single-column blur-setting-item">
+        <div class="setting-item blur-setting-item">
           <div class="setting-info">
-            <div class="setting-title">背景模糊度</div>
+            <div data-setting-id="wallpaper-blur" class="setting-title">背景模糊度</div>
             <div class="setting-desc">调节背景图片的模糊程度（0-100）。</div>
           </div>
           <SettingAdjustment :value="themeStore.backgroundBlur" label="背景模糊度" @update:value="handleBlurChange" />
         </div>
 
-        <div class="setting-item single-column blur-setting-item">
+        <div class="setting-item blur-setting-item">
           <div class="setting-info">
-            <div class="setting-title">背景亮度</div>
+            <div data-setting-id="wallpaper-brightness" class="setting-title">背景亮度</div>
             <div class="setting-desc">调节背景图片的明暗程度（0-100%）。</div>
           </div>
           <SettingAdjustment :value="themeStore.backgroundBrightness" label="背景亮度"
@@ -201,26 +201,45 @@
         </div>
       </template>
 
+      <!-- 焕新模式下的设置项 -->
+      <RefreshedThemeSettingsPanel v-else />
+
     </SettingSection>
 
     <!-- 图片库 Modal -->
-    <AppImageCenterModal v-model:show="showImageCenterModal" :current-url="themeStore.backgroundImage"
+    <AppImageCenterModal v-if="!section || section === 'appearance'" v-model:show="showImageCenterModal" :current-url="themeStore.backgroundImage"
       @confirm="handleConfirmFromGallery" />
 
-    <SettingSection title="性能与能耗" description="管理后台省资源策略与低能耗模式。">
+    <SettingSection v-if="!section || section === 'appearance'" title="性能与能耗" description="管理后台省资源策略与低能耗模式。">
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">自动低能耗</div>
+          <div data-setting-id="low-power" class="setting-title">自动低能耗</div>
           <div class="setting-desc">最小化超过10分钟进入低能耗模式，节省资源，开启后app被最小化、关闭到托盘，10分钟后进入低能耗模式</div>
         </div>
         <n-switch :value="lowPowerStore.autoLowPowerOnMinimize" @update:value="handleAutoLowPowerChange" />
       </div>
-    </SettingSection>
-
-    <SettingSection title="窗口与退出" description="设置点击关闭按钮时的默认行为。">
       <div class="setting-item">
         <div class="setting-info">
-          <div class="setting-title">退出App时执行操作</div>
+          <div data-setting-id="perf-panel" class="setting-title">渲染性能监控面板</div>
+          <div class="setting-desc">在窗口右上角显示实时悬浮面板，查看渲染进程/GPU 进程 CPU 占用与各渲染器毫秒耗时排行。</div>
+        </div>
+        <n-switch :value="themeStore.perfPanelEnabled" @update:value="handlePerfPanelChange" />
+      </div>
+    </SettingSection>
+
+    <SettingSection v-if="!section || section === 'playback'" title="播放设置" description="管理播放失败后的自动处理。">
+      <div class="setting-item">
+        <div class="setting-info">
+          <div data-setting-id="skip-no-source" class="setting-title">无源自动下一曲</div>
+          <div class="setting-desc">全部可用音源取链失败时，自动尝试下一首；一起听和账号配额异常不跳过。</div>
+        </div>
+        <n-switch :value="settingStore.basic.autoSkipNoSource" @update:value="settingStore.updateAutoSkipNoSource" />
+      </div>
+    </SettingSection>
+    <SettingSection v-if="!section || section === 'appearance'" title="窗口与退出" description="设置点击关闭按钮时的默认行为。">
+      <div class="setting-item">
+        <div class="setting-info">
+          <div data-setting-id="close-action" class="setting-title">退出App时执行操作</div>
           <div class="setting-desc">非选择“每次询问”时，关闭按钮将直接执行对应操作而不再弹出确认框。</div>
         </div>
         <n-select class="close-action-select" :value="settingStore.basic.closeAppAction"
@@ -267,7 +286,9 @@ import { useLowPowerStore } from "@/store/lowPower";
 import { useSettingStore, type CloseAppAction } from "@/store/settingStore";
 import { useImageManager } from "@/composables/useImageManager";
 import AppImageCenterModal from "@/components/common/AppImageCenterModal.vue";
+import RefreshedThemeSettingsPanel from "@/components/theme/RefreshedThemeSettingsPanel.vue";
 
+defineProps<{ section?: "appearance" | "playback" }>();
 const themeStore = useThemeStore();
 const lowPowerStore = useLowPowerStore();
 const settingStore = useSettingStore();
@@ -290,6 +311,7 @@ const closeAppActionOptions: { label: string; value: CloseAppAction }[] = [
 const backgroundModeOptions = [
   { label: "颜色", value: "color" },
   { label: "图片", value: "image" },
+  { label: "焕新", value: "refreshed" },
 ];
 const gradientDirectionOptions = [
   { label: "自上而下", value: "to bottom" },
@@ -326,6 +348,10 @@ const handleFollowSongAccentChange = (value: boolean) => {
 
 const handleAutoLowPowerChange = (value: boolean) => {
   void lowPowerStore.setAutoLowPower(value);
+};
+
+const handlePerfPanelChange = (value: boolean) => {
+  void themeStore.setPerfPanelEnabled(value);
 };
 
 const colorfulProgressColorItems = computed<ColorGroupItem[]>(() =>
@@ -417,25 +443,24 @@ const handleSelectCustomImage = async () => {
     }
   } catch (error) {
     console.error("选择背景图片失败:", error);
-    fileInputRef.value?.click();
+    window.$message?.error("图片处理失败，请选择其他图片");
   }
 };
 
-const handleFileInputChange = (event: Event) => {
+const handleFileInputChange = async (event: Event) => {
   const target = event.target as HTMLInputElement;
   const file = target.files?.[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    const dataUrl = e.target?.result as string;
-    if (dataUrl) {
-      await themeStore.setCustomBackgroundImage(dataUrl);
-      await imageManager.addImage(dataUrl, file.name);
-      window.$message?.success("背景图片已更新");
-    }
-  };
-  reader.readAsDataURL(file);
   target.value = "";
+  if (!file) return;
+  try {
+    if (!window.electronAPI?.importBackgroundImage || !file.size || file.size > 32 * 1024 * 1024) throw new Error("图片无效或超过安全上限");
+    const url = await window.electronAPI.importBackgroundImage(await file.arrayBuffer());
+    await themeStore.setCustomBackgroundImage(url);
+    await imageManager.addImage(url, file.name);
+    window.$message?.success("背景图片已更新");
+  } catch {
+    window.$message?.error("图片处理失败，请选择其他图片");
+  }
 };
 </script>
 

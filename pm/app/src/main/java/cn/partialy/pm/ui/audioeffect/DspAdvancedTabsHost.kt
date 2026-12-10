@@ -1,5 +1,7 @@
 package cn.partialy.pm.ui.audioeffect
 
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Typeface
@@ -61,10 +63,16 @@ internal class DspAdvancedTabsHost(
         binding.toolbar.setNavigationOnClickListener { activity.finish() }
         binding.btnResetCurrentTab.setOnClickListener { resetCurrentTab() }
 
-        binding.tabReverb.setOnClickListener { switchTab(DspControlPage.REVERB) }
-        binding.tabSpatial.setOnClickListener { switchTab(DspControlPage.SPATIAL) }
-        binding.tabTone.setOnClickListener { switchTab(DspControlPage.TONE) }
-        binding.tabOutput.setOnClickListener { switchTab(DspControlPage.OUTPUT) }
+        binding.advancedSegments.setStyle(PmSegmentStyle.Standard)
+        binding.advancedSegments.submitItems(listOf(
+            PmSegmentItem(DspControlPage.REVERB.name, "环境混响"),
+            PmSegmentItem(DspControlPage.SPATIAL.name, "空间音效"),
+            PmSegmentItem(DspControlPage.TONE.name, "音色增强"),
+            PmSegmentItem(DspControlPage.OUTPUT.name, "输出保护"),
+        ), activeTab.name)
+        binding.advancedSegments.onItemSelected = { switchTab(DspControlPage.valueOf(it.id)) }
+        binding.spatialProtectChips.setStyle(PmSegmentStyle.Compact.copy(heightDp = 36f))
+        binding.toneBassFreqChips.setStyle(PmSegmentStyle.Compact.copy(heightDp = 36f))
 
         setupReverbControls()
         setupSpatialControls()
@@ -95,10 +103,7 @@ internal class DspAdvancedTabsHost(
         activeTab = normalizeTab(tab)
         binding.toolbar.title = activeTab.label
 
-        bindTabChip(binding.tabReverb, activeTab == DspControlPage.REVERB)
-        bindTabChip(binding.tabSpatial, activeTab == DspControlPage.SPATIAL)
-        bindTabChip(binding.tabTone, activeTab == DspControlPage.TONE)
-        bindTabChip(binding.tabOutput, activeTab == DspControlPage.OUTPUT)
+        binding.advancedSegments.setSelectedId(activeTab.name)
 
         binding.paneReverb.isVisible = activeTab == DspControlPage.REVERB
         binding.paneSpatial.isVisible = activeTab == DspControlPage.SPATIAL
@@ -108,16 +113,6 @@ internal class DspAdvancedTabsHost(
         binding.advScrollView.scrollTo(0, 0)
     }
 
-    private fun bindTabChip(view: TextView, active: Boolean) {
-        view.setBackgroundResource(if (active) R.drawable.bg_dsp_chip_active else R.drawable.bg_dsp_chip_inactive)
-        view.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
-        view.setTextColor(
-            ContextCompat.getColor(
-                activity,
-                if (active) R.color.settings_pill_brand_text else R.color.search_text_secondary,
-            ),
-        )
-    }
 
     private fun resetCurrentTab() {
         when (activeTab) {
@@ -364,19 +359,12 @@ internal class DspAdvancedTabsHost(
         binding.sliderSpatialRotation.setValue(sp.rotation, "${sp.rotation}%")
 
         binding.spatialProtectValue.text = if (sp.bassProtectHz <= 0) "关闭" else "${sp.bassProtectHz} Hz"
-        val container = binding.spatialProtectChips
-        container.removeAllViews()
-        PROTECT_HZ_OPTIONS.forEach { hz ->
-            container.addView(
-                DspUiFormatters.createChip(
-                    context = activity,
-                    text = if (hz == 0) "关闭" else "$hz Hz",
-                    active = sp.bassProtectHz == hz,
-                ) {
-                    manager.updateBassMonoProtectHz(hz)
-                    manager.flushPendingSave()
-                },
-            )
+        binding.spatialProtectChips.submitItems(PROTECT_HZ_OPTIONS.map {
+            PmSegmentItem(it.toString(), if (it == 0) "关闭" else "$it Hz")
+        }, sp.bassProtectHz.toString())
+        binding.spatialProtectChips.onItemSelected = { item ->
+            manager.updateBassMonoProtectHz(item.id.toInt())
+            manager.flushPendingSave()
         }
     }
 
@@ -412,19 +400,12 @@ internal class DspAdvancedTabsHost(
 
     private fun renderTone(tone: ToneConfig) {
         binding.toneBassFreqValue.text = "${tone.bassFrequencyHz} Hz"
-        val container = binding.toneBassFreqChips
-        container.removeAllViews()
-        BASS_FREQ_OPTIONS.forEach { hz ->
-            container.addView(
-                DspUiFormatters.createChip(
-                    context = activity,
-                    text = "$hz Hz",
-                    active = tone.bassFrequencyHz == hz,
-                ) {
-                    manager.updateTone { it.copy(bassFrequencyHz = hz) }
-                    manager.flushPendingSave()
-                },
-            )
+        binding.toneBassFreqChips.submitItems(BASS_FREQ_OPTIONS.map {
+            PmSegmentItem(it.toString(), "$it Hz")
+        }, tone.bassFrequencyHz.toString())
+        binding.toneBassFreqChips.onItemSelected = { item ->
+            manager.updateTone { it.copy(bassFrequencyHz = item.id.toInt()) }
+            manager.flushPendingSave()
         }
         binding.sliderToneBassPunch.setValue(tone.bassPunch, "${(tone.bassPunch / 10.0).roundToInt()}%")
         binding.sliderToneTransient.setValue(tone.transientAttack, "${(tone.transientAttack / 10.0).roundToInt()}%")

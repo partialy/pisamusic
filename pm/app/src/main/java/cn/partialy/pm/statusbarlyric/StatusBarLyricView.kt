@@ -1,5 +1,6 @@
 package cn.partialy.pm.statusbarlyric
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,314 +9,339 @@ import android.graphics.RectF
 import android.os.SystemClock
 import android.text.TextPaint
 import android.util.AttributeSet
+import android.util.TypedValue
 import android.view.View
-import cn.partialy.pm.lyric.LyricLine
 import cn.partialy.pm.ui.player.LyricAlignment
-import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterlude
-import cn.partialy.pm.ui.player.lyricstyle.KaraokeInterludeDots
+import cn.partialy.pm.ui.player.LyricDisplayStyle
+import cn.partialy.pm.ui.player.LyricPreviewSamples
+import cn.partialy.pm.ui.player.lyricstyle.*
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 class StatusBarLyricView @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0,
+    context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0,
 ) : View(context, attrs, defStyleAttr) {
-    private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(46, 30, 144, 255)
-    }
-    private val backgroundRect = RectF()
     private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.LEFT
         isFakeBoldText = true
     }
-    private var lyricText = ""
-    private var lyricLine: LyricLine? = null
-    private var positionMs: Long = 0L
-    private var useWordProgress = false
-    private var lineIndex = -1
-    private var displayProgress = 0f
-    private var sungColor = StatusBarLyricPrefs.DEFAULT.sungColorArgb
-    private var unsungColor = StatusBarLyricPrefs.DEFAULT.unsungColorArgb
-    private var fontSizeSp = StatusBarLyricPrefs.fontSizeSp(StatusBarLyricPrefs.DEFAULT.fontSizeLevel)
-    private var animationStartProgress = 0f
-    private var animationMaxProgress = 0f
-    private var animationDurationMs = 0L
-    private var animationStartAtMs = 0L
-    private var animationStopAtMs = 0L
-    private var animationRunning = false
-    private var boundsVisibleUntilMs = 0L
-    private val interludeDots = KaraokeInterludeDots()
-    private var activeInterlude: KaraokeInterlude? = null
-    private var interludeAnchorPosMs = 0L
-    private var interludeAnchorWallMs = 0L
-    private var interludeRunning = false
+    private val boundsPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(46, 30, 144, 255) }
+    private val boundsRect = RectF()
+    private val engine = KaraokeLyricLayoutEngine()
+    private val metricsRenderers = LyricEffectRendererRegistry(engine)
+    private val dots = KaraokeInterludeDots()
+    private val scheduler = StatusBarLyricFrameScheduler(this)
+    private var prefs = StatusBarLyricPrefs.DEFAULT
+    private var effects = StatusBarLyricEffectConfigRepository.DEFAULT
+    private var geometry: StatusBarLyricMetrics? = null
+    private var geometryHeight = -1
+    private var densityDpi = 0
+    private var fontScale = 0f
+    private var lastDrawnState: StatusBarLyricPlaybackState? = null
+    private var colors: StatusBarStyleColors? = null
+    private var displayStyle: LyricDisplayStyle? = null
+    private var systemAnimations = true
+    private var screenActive = true
+    private var provider: (() -> StatusBarLyricPlaybackState?)? = null
+    private var current: LineLayer? = null
+    private var outgoing: LineLayer? = null
+    private var transitionAt = 0L
+    private var lastDrawAt = 0L
+    private var boundsVisible = false
+    private val clearBounds = Runnable { boundsVisible = false; scheduler.request() }
 
-    fun bind(
-        config: StatusBarLyricConfig,
-        index: Int,
-        line: LyricLine,
-        positionMs: Long,
-        useWordProgress: Boolean,
-        lineProgress: Float,
-        elapsedMs: Long,
-        durationMs: Long,
+    /** 每个可见层持有自己的渲染器/Bitmap；离场层的歌词时钟冻结。 */
+    private class LineLayer(
+        var state: StatusBarLyricPlaybackState.Line,
+        val layout: EffectLineLayout,
+        var cameraX: Float,
+        val renderers: LyricEffectRendererRegistry,
+        val defaultRenderer: StatusBarDefaultLyricRenderer = StatusBarDefaultLyricRenderer(),
     ) {
-        val previousFontSize = fontSizeSp
-        activeInterlude = null
-        interludeRunning = false
-        lyricText = line.lineText
-        lyricLine = line
-        this.positionMs = positionMs
-        this.useWordProgress = useWordProgress
-        lineIndex = index
-        sungColor = config.sungColorArgb
-        unsungColor = config.unsungColorArgb
-        fontSizeSp = StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel)
-        paint.textSize = sp(fontSizeSp)
-        if (previousFontSize != fontSizeSp) requestLayout()
-
-        startBoundedLinearProgress(
-            initialProgress = lineProgress.coerceIn(0f, 1f),
-            elapsedMs = elapsedMs,
-            durationMs = durationMs,
-        )
+        fun release() { renderers.releaseAll(); defaultRenderer.release() }
     }
 
-    internal fun bindInterlude(
-        config: StatusBarLyricConfig,
-        interlude: KaraokeInterlude,
-        positionMs: Long,
-    ) {
-        val previousFontSize = fontSizeSp
-        activeInterlude = interlude
-        lyricText = ""
-        lyricLine = null
-        useWordProgress = false
-        animationRunning = false
-        sungColor = config.sungColorArgb
-        unsungColor = config.unsungColorArgb
-        fontSizeSp = StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel)
-        paint.textSize = sp(fontSizeSp)
-        interludeAnchorPosMs = positionMs
-        interludeAnchorWallMs = SystemClock.uptimeMillis()
-        interludeRunning = interlude.contains(positionMs)
-        if (previousFontSize != fontSizeSp) requestLayout()
-        if (interludeRunning) {
-            postInvalidateOnAnimation()
-        } else {
-            invalidate()
+    internal fun configure(
+        config: StatusBarLyricConfig, effectConfig: LyricEffectConfig, screenHeight: Int,
+        source: () -> StatusBarLyricPlaybackState?,
+    ): StatusBarLyricMetrics {
+        val animate = ValueAnimator.areAnimatorsEnabled()
+        val dm = resources.displayMetrics
+        val scale = resources.configuration.fontScale
+        val changed = prefs != config || effects != effectConfig || systemAnimations != animate ||
+            geometryHeight != screenHeight || densityDpi != dm.densityDpi || fontScale != scale
+        provider = source
+        if (!changed) geometry?.let { return it }
+        geometryHeight = screenHeight
+        densityDpi = dm.densityDpi
+        fontScale = scale
+        if (changed) clearLines()
+        prefs = config
+        effects = effectConfig
+        systemAnimations = animate
+        val resolved = StatusBarStyleColors.resolve(prefs, effects)
+        colors = resolved
+        displayStyle = LyricDisplayStyle.DEFAULT.copy(textSizeSp = StatusBarLyricPrefs.fontSizeSp(prefs.fontSizeLevel),
+            normalColorArgb = resolved.unsung, currentColorArgb = resolved.sung,
+            currentLineEnlarged = false, wordScaleEnabled = false, alignment = LyricAlignment.START)
+        paint.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+            StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel), resources.displayMetrics)
+        val density = resources.displayMetrics.density
+        val insets = if (!animate) LyricVisualInsets() else if (effects.styleId == LyricEffectStyleId.DEFAULT) {
+            LyricVisualInsets(1.5f * density, 0f)
+        } else metricsRenderers.get(effects.styleId).statusBarVisualInsets(effects, paint.textSize, density)
+        val metrics = StatusBarLyricMetrics.calculate(config.yDp, density, paint.ascent(), paint.descent(),
+            insets, animate && config.lineTransitionEnabled, screenHeight)
+        if (geometry != metrics) {
+            if (!changed) clearLines()
+            geometry = metrics
+            requestLayout()
         }
+        scheduler.setFps(effects.fps)
+        scheduler.request()
+        return metrics
     }
 
-    fun bindStaticPreview(config: StatusBarLyricConfig, text: String, progress: Float) {
-        val previousFontSize = fontSizeSp
-        activeInterlude = null
-        interludeRunning = false
-        lyricText = text
-        lyricLine = null
-        useWordProgress = false
-        lineIndex = PREVIEW_LINE_INDEX
-        sungColor = config.sungColorArgb
-        unsungColor = config.unsungColorArgb
-        fontSizeSp = StatusBarLyricPrefs.fontSizeSp(config.fontSizeLevel)
-        paint.textSize = sp(fontSizeSp)
-        displayProgress = progress.coerceIn(0f, 1f)
-        animationRunning = false
-        if (previousFontSize != fontSizeSp) requestLayout()
-        invalidate()
+    internal fun refresh(state: StatusBarLyricPlaybackState) {
+        val previous = lastDrawnState
+        val redraw = when {
+            previous == null || previous.epoch != state.epoch || previous.advancing != state.advancing -> true
+            previous is StatusBarLyricPlaybackState.Line && state is StatusBarLyricPlaybackState.Line ->
+                previous.current.index != state.current.index || previous.current.line !== state.current.line ||
+                    previous.wordMode != state.wordMode || (previous.positionMs != state.positionMs &&
+                    (current?.let { layer ->
+                        val end = motionEnd(layer, (width - paddingLeft - paddingRight).coerceAtLeast(0))
+                        previous.positionMs < end || state.positionMs < end
+                    } ?: true))
+            previous is StatusBarLyricPlaybackState.Interlude && state is StatusBarLyricPlaybackState.Interlude ->
+                previous.positionMs != state.positionMs || previous.interlude != state.interlude
+            else -> true
+        }
+        if (redraw) scheduler.request()
     }
 
-    fun showBounds(durationMs: Long = BOUNDS_VISIBLE_MS) {
-        boundsVisibleUntilMs = SystemClock.uptimeMillis() + durationMs.coerceAtLeast(0L)
-        invalidate()
+    internal fun setScreenActive(active: Boolean) {
+        if (screenActive != active) {
+            screenActive = active
+            clearLines()
+        }
+        updateScheduler()
+    }
+
+    fun showBounds(durationMs: Long = 2_000L) {
+        boundsVisible = true
+        removeCallbacks(clearBounds)
+        postDelayed(clearBounds, durationMs.coerceAtLeast(0L))
+        scheduler.request()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        paint.textSize = sp(fontSizeSp)
-        val desiredHeight = (paint.fontMetrics.run { descent - ascent } + dp(8f)).roundToInt()
-        val measuredWidth = MeasureSpec.getSize(widthMeasureSpec)
-        setMeasuredDimension(measuredWidth, resolveSize(desiredHeight, heightMeasureSpec))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec),
+            resolveSize(geometry?.height ?: 1, heightMeasureSpec))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateScheduler()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updateScheduler()
+    }
+
+    override fun onDetachedFromWindow() {
+        scheduler.setActive(false)
+        scheduler.cancel()
+        removeCallbacks(clearBounds)
+        clearLines()
+        engine.clearCache()
+        metricsRenderers.releaseAll()
+        provider = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun updateScheduler() {
+        scheduler.setActive(isAttachedToWindow && windowVisibility == VISIBLE && screenActive)
+    }
+
+    private fun clearLines() {
+        current?.release()
+        outgoing?.release()
+        current = null
+        outgoing = null
+        lastDrawAt = 0L
+        lastDrawnState = null
+    }
+
+    private fun clearOutgoing() {
+        outgoing?.release()
+        outgoing = null
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        updateAnimatedProgress()
-        drawBoundsIfNeeded(canvas)
-        val interlude = activeInterlude
-        if (interlude != null) {
-            drawInterludeDots(canvas, interlude)
+        val metrics = geometry ?: return
+        if (!screenActive) return
+        val state = provider?.invoke()
+        val now = SystemClock.uptimeMillis()
+        val viewport = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        if (boundsVisible) {
+            val d = resources.displayMetrics.density
+            boundsRect.set(d, metrics.textTop - 3f * d, width - d, metrics.textBottom + 3f * d)
+            canvas.drawRoundRect(boundsRect, 8f * d, 8f * d, boundsPaint)
+        }
+        if (viewport <= 0 || state == null) {
+            clearLines()
+            scheduler.afterDraw(false)
             return
         }
-        val maxTextWidth = (width - paddingLeft - paddingRight).coerceAtLeast(0)
-        if (maxTextWidth <= 0 || lyricText.isBlank()) return
-
-        paint.textSize = sp(fontSizeSp)
-        val textWidth = paint.measureText(lyricText)
-        val scrollX = calculateTextScrollX(textWidth, maxTextWidth)
-        val x = if (textWidth > maxTextWidth) {
-            paddingLeft - scrollX
-        } else {
-            paddingLeft + (maxTextWidth - textWidth) / 2f
-        }
-        val baseline = height / 2f - (paint.ascent() + paint.descent()) / 2f
-
-        val clipLeft = paddingLeft.toFloat()
-        val clipRight = (width - paddingRight).toFloat()
-        canvas.save()
-        canvas.clipRect(clipLeft, 0f, clipRight, height.toFloat())
-
-        paint.color = unsungColor
-        canvas.drawText(lyricText, x, baseline, paint)
-
-        val sungWidth = if (useWordProgress) {
-            calculateWordSungWidth()
-        } else {
-            textWidth * displayProgress
-        }
-        if (sungWidth > 0f) {
-            canvas.save()
-            canvas.clipRect(x, 0f, x + sungWidth, height.toFloat())
-            paint.color = sungColor
-            canvas.drawText(lyricText, x, baseline, paint)
-            canvas.restore()
-        }
-        canvas.restore()
-
-        if (animationRunning || isBoundsVisible()) postInvalidateOnAnimation()
-    }
-
-    override fun onDetachedFromWindow() {
-        animationRunning = false
-        activeInterlude = null
-        interludeRunning = false
-        super.onDetachedFromWindow()
-    }
-
-    private fun startBoundedLinearProgress(initialProgress: Float, elapsedMs: Long, durationMs: Long) {
-        val safeDuration = durationMs.coerceAtLeast(1L)
-        val windowMs = minOf(SYNC_WINDOW_MS, (safeDuration - elapsedMs).coerceAtLeast(0L))
-        val maxProgress = ((elapsedMs + windowMs).toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
-
-        displayProgress = initialProgress.coerceIn(0f, 1f)
-        animationStartProgress = displayProgress
-        animationMaxProgress = maxProgress.coerceAtLeast(animationStartProgress)
-        animationDurationMs = safeDuration
-        animationStartAtMs = SystemClock.uptimeMillis()
-        animationStopAtMs = animationStartAtMs + windowMs
-        animationRunning = windowMs > 0L && animationStartProgress < animationMaxProgress
-
-        if (!animationRunning) {
-            invalidate()
-            return
-        }
-        postInvalidateOnAnimation()
-    }
-
-    private fun updateAnimatedProgress() {
-        if (!animationRunning) return
-        if (useWordProgress) {
-            val elapsedWallMs = (SystemClock.uptimeMillis() - animationStartAtMs).coerceAtLeast(0L)
-            positionMs += elapsedWallMs
-            animationStartAtMs = SystemClock.uptimeMillis()
-            if (SystemClock.uptimeMillis() >= animationStopAtMs || positionMs >= (lyricLine?.endTime ?: positionMs)) {
-                animationRunning = false
+        val save = canvas.save()
+        canvas.clipRect(paddingLeft.toFloat(), 0f, (width - paddingRight).toFloat(), height.toFloat())
+        when (state) {
+            is StatusBarLyricPlaybackState.Interlude -> {
+                clearLines()
+                drawInterlude(canvas, state, metrics, viewport)
+                scheduler.afterDraw(state.advancing && systemAnimations,
+                    if (state.advancing && !systemAnimations) 100L else null)
             }
-            return
-        }
-        val elapsedWallMs = (SystemClock.uptimeMillis() - animationStartAtMs).coerceAtLeast(0L)
-        val advanced = elapsedWallMs.toFloat() / animationDurationMs.toFloat()
-        displayProgress = (animationStartProgress + advanced).coerceAtMost(animationMaxProgress)
-        if (displayProgress >= animationMaxProgress) {
-            animationRunning = false
-        }
-    }
-
-    private fun drawBoundsIfNeeded(canvas: Canvas) {
-        if (!isBoundsVisible()) return
-        val inset = dp(1f)
-        backgroundRect.set(inset, inset, width - inset, height - inset)
-        canvas.drawRoundRect(backgroundRect, dp(8f), dp(8f), backgroundPaint)
-    }
-
-    private fun isBoundsVisible(): Boolean = SystemClock.uptimeMillis() < boundsVisibleUntilMs
-
-    private fun drawInterludeDots(canvas: Canvas, interlude: KaraokeInterlude) {
-        val maxTextWidth = (width - paddingLeft - paddingRight).coerceAtLeast(0)
-        if (maxTextWidth <= 0 || height <= 0) return
-
-        val elapsedWallMs = (SystemClock.uptimeMillis() - interludeAnchorWallMs).coerceAtLeast(0L)
-        val livePosMs = (interludeAnchorPosMs + elapsedWallMs).coerceAtMost(interlude.endMs)
-        val visibility = interlude.visibility(livePosMs, animate = true)
-        if (visibility > 0.01f) {
-            paint.textSize = sp(fontSizeSp)
-            val dotRadius = (paint.textSize * 0.24f).coerceIn(dp(2.8f), dp(5.5f))
-            val dotStride = dotRadius * 3.6f
-            val centerX = paddingLeft + maxTextWidth / 2f
-            val centerY = height / 2f
-            interludeDots.draw(
-                canvas = canvas,
-                interlude = interlude,
-                positionMs = livePosMs,
-                visibility = visibility,
-                animate = true,
-                alignment = LyricAlignment.CENTER,
-                anchorX = centerX,
-                centerY = centerY,
-                density = resources.displayMetrics.density,
-                radiusPx = dotRadius,
-                stridePx = dotStride,
-                colorArgb = unsungColor,
-            )
-        }
-        if (livePosMs >= interlude.endMs) {
-            interludeRunning = false
-        }
-        if (interludeRunning || isBoundsVisible()) {
-            postInvalidateOnAnimation()
-        }
-    }
-
-    private fun calculateTextScrollX(textWidth: Float, maxTextWidth: Int): Float {
-        if (textWidth <= maxTextWidth) return 0f
-        val sungWidth = if (useWordProgress) {
-            calculateWordSungWidth()
-        } else {
-            textWidth * displayProgress
-        }
-        val maxScroll = textWidth - maxTextWidth
-        return (sungWidth - maxTextWidth * 0.55f).coerceIn(0f, maxScroll)
-    }
-
-    private fun calculateWordSungWidth(): Float {
-        val line = lyricLine ?: return 0f
-        var visibleChars = 0
-        var width = 0f
-        for (word in line.words) {
-            if (visibleChars >= lyricText.length) break
-            val text = word.word.take(lyricText.length - visibleChars)
-            if (text.isEmpty()) continue
-            val wordWidth = paint.measureText(text)
-            width += when {
-                positionMs >= word.endTime -> wordWidth
-                positionMs <= word.startTime -> 0f
-                else -> {
-                    val duration = (word.endTime - word.startTime).coerceAtLeast(1L)
-                    val elapsed = (positionMs - word.startTime).coerceIn(0L, duration)
-                    wordWidth * (elapsed.toFloat() / duration.toFloat())
-                }
+            is StatusBarLyricPlaybackState.Line -> {
+                drawLineState(canvas, state, metrics, viewport, now)
             }
-            visibleChars += text.length
         }
-        return width
+        canvas.restoreToCount(save)
+        lastDrawnState = state
     }
 
-    private fun dp(value: Float): Float = value * resources.displayMetrics.density
+    private fun drawLineState(canvas: Canvas, state: StatusBarLyricPlaybackState.Line,
+        metrics: StatusBarLyricMetrics, viewport: Int, now: Long) {
+        val previous = current
+        val dt = if (lastDrawAt == 0L) 0L else (now - lastDrawAt).coerceAtLeast(0L)
+        val sameLine = previous != null && previous.state.epoch == state.epoch &&
+            previous.state.current.index == state.current.index &&
+            previous.state.current.line === state.current.line && previous.state.wordMode == state.wordMode
+        if (!sameLine) {
+            val layout = engine.buildSingleLineEffectLayout(paint, state.current.line,
+                state.current.line.startTime + state.current.durationMs)
+            val wrap = previous != null && state.preview && previous.state.preview &&
+                previous.state.previewCycle + 1L == state.previewCycle &&
+                previous.state.current.index == LyricPreviewSamples.lines.lastIndex && state.current.index == 0
+            val natural = previous != null && prefs.lineTransitionEnabled && systemAnimations &&
+                StatusBarLineTransition.isNaturalAdvance(previous.state.current.index, state.current.index,
+                    previous.state.positionMs, state.positionMs, dt, state.speed, state.current.line.startTime,
+                    previous.state.epoch == state.epoch && previous.state.wordMode == state.wordMode, wrap)
+            clearOutgoing()
+            if (natural) {
+                outgoing = previous
+                transitionAt = now
+            } else {
+                previous?.release()
+            }
+            current = LineLayer(state, layout, 0f, LyricEffectRendererRegistry(engine)).also { next ->
+                next.cameraX = StatusBarLineTransition.cameraTarget(layout.totalLogicalWidth, viewport.toFloat(),
+                    if (natural) 0f else focusX(next))
+            }
+        } else {
+            previous.state = state
+        }
 
-    private fun sp(value: Float): Float = value * resources.displayMetrics.scaledDensity
+        val layer = current ?: return
+        val target = StatusBarLineTransition.cameraTarget(layer.layout.totalLogicalWidth,
+            viewport.toFloat(), focusX(layer))
+        layer.cameraX = if (systemAnimations) StatusBarLineTransition.smoothCamera(layer.cameraX, target, dt) else target
+        val elapsed = now - transitionAt
+        if (outgoing != null && elapsed >= StatusBarLineTransition.DURATION_MS) clearOutgoing()
+        val old = outgoing
+        if (old != null) {
+            val frame = StatusBarLineTransition.frame(elapsed)
+            drawLayer(canvas, old, metrics, viewport, frame.old)
+            drawLayer(canvas, layer, metrics, viewport, frame.new)
+        } else {
+            drawLayer(canvas, layer, metrics, viewport, null)
+        }
+        lastDrawAt = now
+        val progressMoving = state.advancing && state.positionMs >= state.current.line.startTime &&
+            state.positionMs < motionEnd(layer, viewport)
+        val cameraMoving = layer.cameraX != target
+        val continuous = progressMoving || cameraMoving || outgoing != null
+        val nextBoundary = if (state.positionMs < state.current.line.startTime) state.current.line.startTime else state.nextStartMs
+        val nextDelay = if (state.advancing && !continuous) nextBoundary?.let {
+            ((it - state.positionMs).coerceAtLeast(1L) / state.speed.coerceAtLeast(0.01f)).toLong()
+        } else null
+        scheduler.afterDraw(continuous, nextDelay)
+    }
 
-    private companion object {
-        private const val SYNC_WINDOW_MS = 1_000L
-        private const val BOUNDS_VISIBLE_MS = 2_000L
-        private const val PREVIEW_LINE_INDEX = -1
+    private fun motionEnd(layer: LineLayer, viewport: Int): Long {
+        val state = layer.state
+        val start = state.current.line.startTime
+        val end = start + state.current.durationMs
+        val last = layer.layout.glyphs.lastOrNull()
+        return StatusBarFrameDemand.endMs(effects, start, end, state.wordMode,
+            layer.layout.glyphs.size, last?.startTimeMs ?: start, last?.endTimeMs ?: end,
+            layer.layout.totalLogicalWidth > viewport, systemAnimations)
+    }
+
+    private fun focusX(layer: LineLayer): Float {
+        val state = layer.state
+        if (!state.wordMode) return layer.layout.totalLogicalWidth * state.current.progress
+        var x = 0f
+        for (run in layer.layout.runs) {
+            val progress = runProgress(run, state.positionMs)
+            if (progress <= 0f) return x
+            x = run.x + run.width * progress
+            if (progress < 1f) return x
+        }
+        return layer.layout.totalLogicalWidth
+    }
+
+    private fun drawLayer(canvas: Canvas, layer: LineLayer, metrics: StatusBarLyricMetrics,
+        viewport: Int, transform: StatusBarLineTransition.Layer?) {
+        if (transform?.alpha == 0f) return
+        val density = resources.displayMetrics.density
+        val save = if (transform != null) canvas.saveLayerAlpha(paddingLeft.toFloat(), 0f,
+            (width - paddingRight).toFloat(), height.toFloat(),
+            (transform.alpha * 255f).roundToInt()) else canvas.save()
+        if (transform != null) {
+            canvas.translate(0f, transform.offsetYDp * density)
+            canvas.scale(transform.scale, transform.scale, paddingLeft + viewport / 2f, metrics.baseline)
+        }
+        canvas.translate(paddingLeft + layer.cameraX, metrics.baseline)
+        paint.shader = null
+        paint.clearShadowLayer()
+        val state = layer.state
+        val colors = colors ?: StatusBarStyleColors.resolve(prefs, effects)
+        if (effects.styleId == LyricEffectStyleId.DEFAULT || !systemAnimations) {
+            layer.defaultRenderer.draw(canvas, layer.layout, paint, state.positionMs,
+                state.current.progress, state.wordMode, colors.sung, colors.unsung, density,
+                systemAnimations, typewriter = effects.styleId == LyricEffectStyleId.TYPEWRITER,
+                staticPalette = colors.staticPalette)
+        } else {
+            val displayStyle = displayStyle ?: LyricDisplayStyle.DEFAULT
+            val logicalWidth = ceil(maxOf(viewport.toFloat(), layer.layout.totalLogicalWidth) + 12f * density).toInt()
+            layer.renderers.get(effects.styleId).drawCurrentLine(canvas, LyricEffectRenderFrame(
+                line = state.current.line, layout = layer.layout, paint = paint,
+                displayStyle = displayStyle, effectConfig = effects, positionMs = state.positionMs,
+                elapsedMs = state.current.elapsedMs, durationMs = state.current.durationMs,
+                wordMode = state.wordMode, showProgress = true, centerBaseline = 0f,
+                maxTextWidth = viewport, viewWidth = logicalWidth, viewHeight = height,
+                paddingLeft = 0, paddingRight = 0, wrappedLineGapPx = 0f, density = density))
+        }
+        paint.shader = null
+        paint.clearShadowLayer()
+        canvas.restoreToCount(save)
+    }
+
+    private fun drawInterlude(canvas: Canvas, state: StatusBarLyricPlaybackState.Interlude,
+        metrics: StatusBarLyricMetrics, viewport: Int) {
+        val density = resources.displayMetrics.density
+        val visibility = state.interlude.visibility(state.positionMs, animate = systemAnimations)
+        if (visibility <= 0.01f) return
+        val radius = (paint.textSize * 0.24f).coerceIn(2.8f * density, 5.5f * density)
+        val colors = colors ?: StatusBarStyleColors.resolve(prefs, effects)
+        dots.draw(canvas, state.interlude, state.positionMs, visibility,
+            animate = systemAnimations, alignment = LyricAlignment.CENTER,
+            anchorX = paddingLeft + viewport / 2f, centerY = (metrics.textTop + metrics.textBottom) / 2f,
+            density = density, radiusPx = radius, stridePx = radius * 3.6f,
+            colorArgb = if (effects.styleId == LyricEffectStyleId.DEFAULT) colors.unsung else colors.sung)
     }
 }

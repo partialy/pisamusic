@@ -7,6 +7,9 @@ import {
   mergeUserInterval,
   readLevelConfig,
   readListeningSummaryState,
+  readUserFragmentsInRange,
+  readUserIntervalsInRange,
+  readUserTrackOverview,
   replaceLevelConfig,
   runListeningTransaction,
   upsertPlaySession,
@@ -15,9 +18,12 @@ import {
   type ListeningLevelRule,
   type ListeningSource,
   type ListeningTrackPage,
+  type ListeningTrackStat,
   type StoredListeningFragment,
 } from "../db/listeningStore";
+import { listRecentBeijingDays } from "../utils/beijingTime";
 import { normalizePagination } from "../utils/pagination";
+import { normalizeListeningCover } from './listeningCover';
 
 const SOURCES: readonly ListeningSource[] = ["kg", "wy", "kw", "cloud", "local"];
 const PLATFORMS = ["android", "desktop"] as const;
@@ -157,7 +163,9 @@ function normalizeFragment(auth: ListeningAuth, platform: "android" | "desktop",
     activeDurationMs,
     terminalReason,
   } satisfies Omit<StoredListeningFragment, "payloadJson">;
-  return { ...fragment, payloadJson: JSON.stringify(fragment) };
+  const coverUrl = normalizeListeningCover(source, raw.coverUrl);
+  const payload = coverUrl ? { ...fragment, coverUrl } : fragment;
+  return { ...payload, payloadJson: JSON.stringify(payload) };
 }
 
 function rejectedEventId(raw: unknown): string {
@@ -263,6 +271,203 @@ export async function getListeningTracks(userId: string, query: ListeningTrackQu
   const sort = query.sort === "playCount" || query.sort === "lastListenedAt" ? query.sort : "listenedMs";
   const { offset, limit } = normalizePagination(query.offset, query.limit, { defaultLimit: 20, maxLimit: 100 });
   return (await listTrackStats(userId, { source, sort, offset, limit }));
+}
+
+export type ListeningTimeSlotKey = "morning" | "afternoon" | "evening" | "late_night";
+
+export type ListeningInsights = {
+  days: 7 | 30;
+  summary: ListeningSummary;
+  overview: {
+    trackCount: number;
+    totalPlays: number;
+    totalCompleted: number;
+    completionRate: number;
+    topArtist: string | null;
+    topTrack: ListeningTrackStat | null;
+    periodTotalMs: number;
+    dailyAvgMinutes: number;
+  };
+  dailyTrend: Array<{
+    dayKey: string;
+    listenedMs: number;
+    minutes: number;
+  }>;
+  timeSlots: {
+    peakHour: number | null;
+    peakSlot: ListeningTimeSlotKey | null;
+    slots: Array<{
+      key: ListeningTimeSlotKey;
+      listenedMs: number;
+      minutes: number;
+      ratio: number;
+    }>;
+  };
+  platforms: {
+    androidMs: number;
+    desktopMs: number;
+    androidRatio: number;
+    desktopRatio: number;
+  };
+  sources: Array<{
+    source: ListeningSource;
+    listenedMs: number;
+    ratio: number;
+  }>;
+};
+
+const BEIJING_OFFSET_MS = 8 * 3600_000;
+const DAY_MS = 86_400_000;
+const INSIGHTS_HABIT_WINDOW_DAYS = 90;
+
+function beijingDayStartMs(dayKey: string): number {
+  const [y, m, d] = dayKey.split("-").map(Number);
+  return Date.UTC(y, m - 1, d) - BEIJING_OFFSET_MS;
+}
+
+function classifyBeijingHourSlot(hour: number): ListeningTimeSlotKey {
+  if (hour >= 5 && hour < 11) return "morning";
+  if (hour >= 11 && hour < 17) return "afternoon";
+  if (hour >= 17 && hour < 22) return "evening";
+  return "late_night";
+}
+
+export async function getListeningInsights(
+  userId: string,
+  days: 7 | 30 = 7,
+  nowMs: number = Date.now(),
+): Promise<ListeningInsights> {
+  const dayKeys = listRecentBeijingDays(days, nowMs);
+  const windowStartMs = beijingDayStartMs(dayKeys[0]!);
+  const windowEndMs = beijingDayStartMs(dayKeys[dayKeys.length - 1]!) + DAY_MS;
+  const habitSinceMs = nowMs - INSIGHTS_HABIT_WINDOW_DAYS * DAY_MS;
+
+  const [summary, overview, intervals, fragments] = await Promise.all([
+    getListeningSummary(userId),
+    readUserTrackOverview(userId),
+    readUserIntervalsInRange(userId, windowStartMs, windowEndMs),
+    readUserFragmentsInRange(userId, habitSinceMs),
+  ]);
+
+  // 1. 按北京时间自然日切分去重区间，构建近 7 / 30 天趋势
+  const dayBuckets = new Array<number>(dayKeys.length).fill(0);
+  for (const interval of intervals) {
+    const start = Math.max(interval.startMs, windowStartMs);
+    const end = Math.min(interval.endMs, windowEndMs);
+    if (end <= start) continue;
+    let cursor = start;
+    while (cursor < end) {
+      const idx = Math.floor((cursor - windowStartMs) / DAY_MS);
+      if (idx < 0 || idx >= dayBuckets.length) break;
+      const nextBoundary = windowStartMs + (idx + 1) * DAY_MS;
+      const sliceEnd = Math.min(end, nextBoundary);
+      dayBuckets[idx]! += sliceEnd - cursor;
+      cursor = sliceEnd;
+    }
+  }
+  const dailyTrend = dayKeys.map((dayKey, idx) => {
+    const listenedMs = dayBuckets[idx] ?? 0;
+    return {
+      dayKey,
+      listenedMs,
+      minutes: Math.round(listenedMs / 60_000),
+    };
+  });
+  const periodTotalMs = dailyTrend.reduce((sum, item) => sum + item.listenedMs, 0);
+  const dailyAvgMinutes = Math.round(periodTotalMs / (days * 60_000));
+
+  // 2. 时段偏好（4 档 + 峰值小时）与双端占比（Pisa Music手机端 / Pisa Music桌面端）
+  const slotMs: Record<ListeningTimeSlotKey, number> = {
+    morning: 0,
+    afternoon: 0,
+    evening: 0,
+    late_night: 0,
+  };
+  const hourMs = new Array<number>(24).fill(0);
+  let androidMs = 0;
+  let desktopMs = 0;
+
+  for (const frag of fragments) {
+    const dur = Math.max(0, frag.activeDurationMs);
+    if (dur <= 0) continue;
+    if (frag.platform === "desktop") desktopMs += dur;
+    else androidMs += dur;
+    const midMs = Math.floor((frag.startMs + frag.endMs) / 2);
+    const bjHour = new Date(midMs + BEIJING_OFFSET_MS).getUTCHours();
+    hourMs[bjHour]! += dur;
+    slotMs[classifyBeijingHourSlot(bjHour)] += dur;
+  }
+
+  const totalSlotMs = slotMs.morning + slotMs.afternoon + slotMs.evening + slotMs.late_night;
+  const slotOrder: ListeningTimeSlotKey[] = ["morning", "afternoon", "evening", "late_night"];
+  let peakSlot: ListeningTimeSlotKey | null = null;
+  let maxSlotVal = 0;
+  const slots = slotOrder.map((key) => {
+    const ms = slotMs[key];
+    if (ms > maxSlotVal) {
+      maxSlotVal = ms;
+      peakSlot = key;
+    }
+    return {
+      key,
+      listenedMs: ms,
+      minutes: Math.round(ms / 60_000),
+      ratio: totalSlotMs > 0 ? Number((ms / totalSlotMs).toFixed(4)) : 0,
+    };
+  });
+
+  let peakHour: number | null = null;
+  let maxHourVal = 0;
+  for (let h = 0; h < 24; h += 1) {
+    if (hourMs[h]! > maxHourVal) {
+      maxHourVal = hourMs[h]!;
+      peakHour = h;
+    }
+  }
+
+  const platformTotalMs = androidMs + desktopMs;
+  const androidRatio = platformTotalMs > 0 ? Number((androidMs / platformTotalMs).toFixed(4)) : 0;
+  const desktopRatio = platformTotalMs > 0 ? Number((1 - androidRatio).toFixed(4)) : 0;
+
+  // 3. 音源分布
+  const totalSourceMs = overview.sources.reduce((sum, item) => sum + item.listenedMs, 0);
+  const sources = overview.sources.map((item) => ({
+    source: item.source,
+    listenedMs: item.listenedMs,
+    ratio: totalSourceMs > 0 ? Number((item.listenedMs / totalSourceMs).toFixed(4)) : 0,
+  }));
+
+  const completionRate = overview.totalPlays > 0
+    ? Math.min(100, Math.round((overview.totalCompleted / overview.totalPlays) * 100))
+    : 0;
+
+  return {
+    days,
+    summary,
+    overview: {
+      trackCount: overview.trackCount,
+      totalPlays: overview.totalPlays,
+      totalCompleted: overview.totalCompleted,
+      completionRate,
+      topArtist: overview.topArtist,
+      topTrack: overview.topTrack,
+      periodTotalMs,
+      dailyAvgMinutes,
+    },
+    dailyTrend,
+    timeSlots: {
+      peakHour,
+      peakSlot,
+      slots,
+    },
+    platforms: {
+      androidMs,
+      desktopMs,
+      androidRatio,
+      desktopRatio,
+    },
+    sources,
+  };
 }
 
 export async function getListeningLevelConfig(): Promise<ListeningLevelConfig> {

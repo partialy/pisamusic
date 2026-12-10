@@ -39,7 +39,6 @@ import cn.partialy.pm.ui.widget.PmPageErrorView
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.PmStateMessageView
 import cn.partialy.pm.utils.SettingsPrefs
-import com.google.android.material.progressindicator.LinearProgressIndicator
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -66,8 +65,6 @@ class LogCenterActivity : BaseActivity() {
         get() = refreshedBinding?.errorStateView ?: checkNotNull(classicBinding).errorStateView
     private val storageText: TextView
         get() = refreshedBinding?.storageText ?: checkNotNull(classicBinding).storageText
-    private val storageProgress: LinearProgressIndicator
-        get() = refreshedBinding?.storageProgress ?: checkNotNull(classicBinding).storageProgress
     private val statsText: TextView
         get() = refreshedBinding?.statsText ?: checkNotNull(classicBinding).statsText
     private val traceSearchInput: EditText
@@ -142,6 +139,7 @@ class LogCenterActivity : BaseActivity() {
                 root = rb.root,
                 scroll = rb.logRecyclerView,
                 protectIme = true,
+                enableScrollGlass = false,
                 applyContentInsets = { topPx, bottomPx ->
                     rb.logCenterContent.updatePadding(top = topPx)
                     rb.bottomActionsBar.updatePadding(bottom = baseBottom + bottomPx)
@@ -347,14 +345,28 @@ class LogCenterActivity : BaseActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.uiState.collect { state ->
-                    val usedText = formatMiB(state.summary.totalStorageBytes)
-                    val limitText = formatMiB(state.summary.softLimitBytes)
+                    val totalBytes = state.summary.totalStorageBytes
+                    val softLimitBytes = state.summary.softLimitBytes
+                    val usedText = formatMiB(totalBytes)
+                    val limitText = formatMiB(softLimitBytes)
                     storageText.text = getString(R.string.log_center_storage_format, usedText, limitText)
-                    val pct = if (state.summary.softLimitBytes > 0L) {
-                        ((state.summary.totalStorageBytes * 100L) / state.summary.softLimitBytes).toInt().coerceIn(0, 100)
+                    val ratio = if (softLimitBytes > 0L) {
+                        (totalBytes.toDouble() / softLimitBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+                    } else 0f
+                    val pct = if (softLimitBytes > 0L) {
+                        ((totalBytes * 100L) / softLimitBytes).toInt().coerceIn(0, 100)
                     } else 0
-                    storageProgress.setProgress(pct, true)
-                    refreshedBinding?.storagePctText?.text = "$pct%"
+                    classicBinding?.storageProgress?.setProgress(pct, true)
+                    refreshedBinding?.storageRingView?.let { ring ->
+                        val ringColor = ContextCompat.getColor(
+                            this@LogCenterActivity,
+                            if (ratio >= 0.85f) R.color.settings_tone_rose_fg else R.color.personal_cloud_ring_progress,
+                        )
+                        ring.setProgressColor(ringColor)
+                        val displayRatio = if (totalBytes > 0L) ratio.coerceAtLeast(0.015f) else 0f
+                        val pctLabel = if (totalBytes > 0L && pct == 0) "<1%" else "$pct%"
+                        ring.setProgress(displayRatio, pctLabel, animate = true)
+                    }
                     statsText.text = getString(
                         R.string.log_center_stats_format,
                         state.summary.totalCount,

@@ -1,10 +1,14 @@
 import { BrowserWindow, ipcMain } from "electron";
+import {listQueueHistory,recordQueueHistory,clearQueueHistory,deleteQueueHistory,updateQueueHistoryPosition,type QueueHistoryInput} from "../database/queueHistory";
+import {listPersonalCloud,uploadPersonalCloud,personalCloudUploadEnabled,downloadPersonalCloud,deletePersonalCloud,deletePersonalCloudMany,getPersonalCloudUploadQueue,controlPersonalCloudUpload} from "../personalCloud/service";
 import { getAppDatabase } from "../database";
-import type { QueueSnapshot, TrackSnapshot } from "../database/appDatabase";
+import type { TrackSnapshot } from "../database/appDatabase";
 import { captureAccountLibrary, isCurrentLibrary } from "../account/accountLibraryContext";
 import { scheduleLibrarySync } from "../sync/syncService";
 import { createLocalTrackResolver, prepareLibraryTrack, prepareLibraryTracks } from "../localLibrary/localTrackAccess";
 import { setupAccountLibraryIpc } from "./accountLibraryIpc";
+import { setupLibraryBackupIpc } from "./libraryBackupIpc";
+import { setupStorageIpc } from "./storageIpc";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { assertPublicSetting } from "./publicSettingsPolicy";
@@ -14,13 +18,30 @@ import { decoratePlaylist, discardPlaylistCover } from "../playlistCover/coverUp
 
 let registered = false;
 
-type QueueSnapshotInput = Pick<QueueSnapshot, "currentIndex" | "queue">;
+type QueueSnapshotInput = QueueHistoryInput;
+function requireQueueHistoryRevision(revision: number) {
+  if (captureAccountLibrary().revision !== revision) throw new Error("账号已变化，请重试");
+}
 
 export function setupPersistenceIpc() {
   if (registered) return;
   registered = true;
   setupAccountLibraryIpc();
+  setupLibraryBackupIpc();
+  setupStorageIpc();
   setupPlaylistCoverIpc();
+  ipcMain.handle('library:queue-history:list',(_event,revision:number)=>{requireQueueHistoryRevision(revision);return listQueueHistory();});
+  ipcMain.handle('library:queue-history:clear',(_event,revision:number)=>{requireQueueHistoryRevision(revision);return clearQueueHistory();});
+  ipcMain.handle('library:queue-history:delete',(_event,id:string,revision:number)=>{requireQueueHistoryRevision(revision);return deleteQueueHistory(id);});
+  ipcMain.handle('library:queue-history:position',(_event,song:Pick<TrackSnapshot,"source"|"id">,position:number,revision:number)=>{requireQueueHistoryRevision(revision);updateQueueHistoryPosition(song,position);});
+  ipcMain.handle('personal-cloud:list',(_event,source,page)=>listPersonalCloud(source,page));
+  ipcMain.handle('personal-cloud:download',(_event,source,id)=>downloadPersonalCloud(source,id));
+  ipcMain.handle('personal-cloud:delete',(_event,source,id)=>deletePersonalCloud(source,id));
+  ipcMain.handle('personal-cloud:delete-many',(_event,source,ids)=>deletePersonalCloudMany(source,ids));
+  ipcMain.handle('personal-cloud:upload-queue',(_event,source)=>getPersonalCloudUploadQueue(source));
+  ipcMain.handle('personal-cloud:upload-control',(_event,source,id,action)=>controlPersonalCloudUpload(source,id,action));
+  ipcMain.handle('personal-cloud:upload-enabled',()=>personalCloudUploadEnabled());
+  ipcMain.handle('personal-cloud:upload',(_event,source)=>uploadPersonalCloud(source));
 
   ipcMain.handle("settings:get", (_event, key: string) => {
     assertPublicSetting(key);
@@ -71,8 +92,10 @@ export function setupPersistenceIpc() {
     return getAppDatabase().getQueueSnapshot();
   });
 
-  ipcMain.handle("library:queue-snapshot:save", (_event, snapshot: QueueSnapshotInput) => {
-    return getAppDatabase().saveQueueSnapshot(snapshot);
+  ipcMain.handle("library:queue-snapshot:save", (_event, snapshot: QueueSnapshotInput, revision?: number) => {
+    if(revision !== undefined) requireQueueHistoryRevision(revision);
+    if(snapshot.queue.some(s=>/^pc:(kg|wy):/.test(s.id)))return getAppDatabase().getQueueSnapshot();
+    const result=getAppDatabase().saveQueueSnapshot(snapshot);recordQueueHistory(snapshot);return result;
   });
 
   const scoped = (channel: string, write: boolean, work: (context: ReturnType<typeof captureAccountLibrary>, payload: any) => unknown) => {

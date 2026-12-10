@@ -16,6 +16,7 @@ type Props = {
   filter: AdminUserSyncLogFilter;
   onFilterChange: (next: AdminUserSyncLogFilter) => void;
   onPageChange: (offset: number) => void;
+  onPageSizeChange?: (limit: number) => void;
   onRefresh: () => void;
 };
 
@@ -40,6 +41,7 @@ export default function UserSyncLogsPanel({
   filter,
   onFilterChange,
   onPageChange,
+  onPageSizeChange,
   onRefresh,
 }: Props) {
   const columns: ColumnsType<AdminUserSyncLogItem> = [
@@ -206,7 +208,9 @@ export default function UserSyncLogsPanel({
           total: page.total,
           showTotal: (total) => `共 ${total} 条变更日志`,
           showQuickJumper: true,
-          onChange: (nextPage) => onPageChange((nextPage - 1) * page.limit),
+          showSizeChanger: Boolean(onPageSizeChange),
+          pageSizeOptions: [10,20,50,100],
+          onChange: (nextPage,size) => size!==page.limit&&onPageSizeChange?onPageSizeChange(size):onPageChange((nextPage-1)*page.limit),
         }}
       />
     </div>

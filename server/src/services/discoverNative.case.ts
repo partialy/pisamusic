@@ -43,7 +43,7 @@ test("SQLite Schema v30 迁移幂等与复制源校验通过", async () => {
       "SELECT MAX(version) AS version FROM schema_migrations",
     );
     assert.equal(Number(row?.version), SCHEMA_VERSION);
-    assert.equal(SCHEMA_VERSION, 30);
+    assert.ok(SCHEMA_VERSION >= 30);
 
     const cfgCols = raw
       .prepare("PRAGMA table_info(discover_native_config)")
@@ -249,4 +249,36 @@ test("业务域名批量替换覆盖已持久化的原生发现页 open_url 动�
   assert.ok(
     updated.serviceEntries[0]?.action.default.includes("https%3A%2F%2Fh5.new-domain.example%2Fh5%2Fredeem"),
   );
+});
+
+test("老配置中的 checkin_quota 静默移除，并自动补齐 firefly_top3 启用状态", async () => {
+  const { getAppDb } = await import("../db/appDb.js");
+  const legacy = createDefaultDiscoverNativeConfig();
+  const legacyModules = [
+    { id: "checkin_quota", enabled: true, sortOrder: 0 },
+    ...legacy.modules
+      .filter((m) => m.id !== "firefly_top3")
+      .map((m, idx) => ({ ...m, sortOrder: idx + 1 })),
+  ];
+  await getAppDb().execute(
+    "INSERT INTO discover_native_config(id, config_json, updated_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET config_json=excluded.config_json, updated_at=excluded.updated_at",
+    [JSON.stringify({ ...legacy, modules: legacyModules }), Date.now()],
+  );
+
+  const hydrated = await readPublicDiscoverNativeLayout();
+  assert.equal(hydrated.modules.some((m) => (m.id as string) === "checkin_quota"), false);
+  const firefly = hydrated.modules.find((m) => m.id === "firefly_top3");
+  assert.ok(firefly);
+  assert.equal(firefly.enabled, true);
+
+  // 保存时提交残留 checkin_quota 也不报错且会被自动过滤
+  const saved = await saveManagedDiscoverNativeLayout({
+    ...legacy,
+    modules: [
+      { id: "checkin_quota", enabled: true, sortOrder: 0 },
+      ...legacy.modules.map((m, i) => ({ ...m, enabled: m.id === "firefly_top3" ? false : m.enabled, sortOrder: i + 1 })),
+    ],
+  });
+  assert.equal(saved.modules.some((m) => (m.id as string) === "checkin_quota"), false);
+  assert.equal(saved.modules.find((m) => m.id === "firefly_top3")?.enabled, false);
 });

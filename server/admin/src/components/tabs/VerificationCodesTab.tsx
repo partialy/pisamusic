@@ -1,3 +1,7 @@
+import { DatabaseOutlined } from "@ant-design/icons";
+import { useRowContextMenu, menuDivider, copyRowValue } from "../../hooks/useRowContextMenu";
+import { useOpenRawRecord } from "../rawRecord/RawRecordProvider";
+import { useOpenDetail } from "../detail/detailContext";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Avatar,
@@ -197,6 +201,20 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
     activeFilter.status !== "all" ||
     Boolean(activeFilter.keyword);
 
+  const openRaw=useOpenRawRecord();
+  const openDetail=useOpenDetail();
+  const context=useRowContextMenu(items,`verification:${offset}:${limit}:${JSON.stringify(activeFilter)}`,loading,(record)=>[
+    {key:"raw",label:"原始数据",icon:<DatabaseOutlined/>,run:()=>openRaw({entity:"verification-code",id:record.id})},
+    {key:"user",label:"查看关联用户",icon:<UserOutlined/>,disabled:!record.userId,run:()=>record.userId&&openDetail({type:"user",id:record.userId})},
+    {key:"device",label:"查看关联设备（类型未记录）",icon:<MobileOutlined/>,disabled:true,run:()=>{}},
+    menuDivider("copy-separator"),
+    {key:"copy-id",label:"复制记录 ID",icon:<CopyOutlined/>,run:()=>copyRowValue(record.id)},
+    {key:"copy-target",label:"复制联系人",icon:<CopyOutlined/>,disabled:!record.target,run:()=>copyRowValue(record.target)},
+    {key:"copy-ip",label:"复制客户端 IP",icon:<CopyOutlined/>,disabled:!record.clientIp,run:()=>copyRowValue(record.clientIp)},
+    {key:"copy-device",label:"复制设备 ID",icon:<CopyOutlined/>,disabled:!record.deviceId,run:()=>copyRowValue(record.deviceId)},
+    menuDivider("danger-separator"),
+    {key:"delete",label:"删除验证码记录",icon:<DeleteOutlined/>,danger:true,disabled:deletingId!==null,run:()=>{context.modal.confirm({title:"确定删除此条验证码记录？",content:"删除后无法恢复",okText:"确定删除",cancelText:"取消",okButtonProps:{danger:true},onOk:()=>handleDelete(record)});}}
+  ]);
   const columns: ColumnsType<VerificationCodeRecord> = [
     {
       title: "目标联系人",
@@ -435,7 +453,9 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
             </div>
           </div>
 
+          {context.contextHolder}{context.menu}
           <Table<VerificationCodeRecord>
+            onRow={context.onRow}
             rowKey="id"
             columns={columns}
             dataSource={items}

@@ -1,0 +1,76 @@
+package cn.partialy.pm.ui.credentialcontribution
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import androidx.recyclerview.widget.ConcatAdapter
+import cn.partialy.pm.network.api.MusicContributionReward
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+
+internal class FireflyRewardsPage(
+    private val context: Context,
+    private val login: () -> Unit,
+    private val retry: () -> Unit,
+    private val loadMore: () -> Unit,
+    private val selectSource: (String) -> Unit,
+) {
+    private val ui = FireflyUi(context)
+    private val header = FireflyRowsAdapter()
+    private val adapter = FireflyRowsAdapter()
+    val view = ui.recycler(ConcatAdapter(header, adapter))
+
+    fun render(s: FireflyCenterState) {
+        if (s.user == null) {
+            header.submit(emptyList())
+            adapter.submit(listOf(FireflyRow("guest", Unit) { ui.state("登录后查看", actionText = "去登录", action = login) }))
+            return
+        }
+        header.submit(listOf(
+            FireflyRow("filter", s.rewardFilter, bind = { view ->
+                (view as PmSegmentedControl).setSelectedId(s.rewardFilter)
+            }) {
+                PmSegmentedControl(context).apply {
+                    setStyle(FireflySourceSegments.filterStyle)
+                    submitItems(listOf(PmSegmentItem("", "全部")) + FireflySourceSegments.items(), s.rewardFilter)
+                    onItemSelected = { selectSource(it.id) }
+                }
+            }
+        ))
+        val filtered = s.rewards.filter { s.rewardFilter.isBlank() || it.source == s.rewardFilter }
+        adapter.submit(buildList {
+            filtered.forEach { item -> add(FireflyRow("reward:" + item.credentialId + ":" + item.dayKey, item) { reward(item) }) }
+            when {
+                s.rewardsLoading -> add(FireflyRow("loading", Unit) { ui.loading() })
+                s.rewardsError -> add(FireflyRow("error", Unit) { ui.state("明细加载失败", true, "重试", retry) })
+                s.rewardsHasMore -> add(FireflyRow("more", filtered.isEmpty()) {
+                    ui.column().apply {
+                        addView(ui.action("加载更多", click = loadMore))
+                    }
+                })
+                filtered.isEmpty() -> add(FireflyRow("empty", Unit) { ui.state("暂无明细") })
+            }
+        })
+    }
+
+    private fun reward(item: MusicContributionReward): View = with(ui) {
+        row().apply {
+            minimumHeight = dp(72); setPadding(dp(2), dp(9), dp(2), dp(9))
+            addView(sourceTag(item.source))
+            addView(column().apply {
+                addView(text(item.dayKey, 14f, true))
+                addView(text("有效请求 ${number(item.eligibleCount)} 次", 12f, color = secondary))
+                date(item.updatedAt.takeIf { it > 0 } ?: item.createdAt).takeIf { it.isNotBlank() }?.let {
+                    addView(text("发放于 $it", 11f, color = secondary))
+                }
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(8) })
+            addView(column().apply {
+                gravity = Gravity.END
+                addView(text((if (item.amount > 0) "+" else "") + number(item.amount) + " 次", 17f, true,
+                    if (item.amount > 0) accent else secondary))
+                addView(text(decision(item.status), 11f, color = secondary))
+            })
+        }
+    }
+}

@@ -441,6 +441,8 @@ function normalizeQuotaSnapshot(raw: unknown): DownloadQuotaSnapshot {
     isGuest: Boolean(obj.isGuest),
     overrideEnabled: Boolean(obj.overrideEnabled),
     extraRemaining: typeof obj.extraRemaining === "number" && Number.isFinite(obj.extraRemaining) ? obj.extraRemaining : 0,
+    ...(obj.dailyHardLimit ? {dailyHardLimit:normalizeQuotaDimension(obj.dailyHardLimit)} : {}),
+    ...(obj.deviceQuota && typeof obj.deviceQuota==="object" && !Array.isArray(obj.deviceQuota) ? {deviceQuota:Object.fromEntries(["daily","weekly","monthly","total","dailyHardLimit"].map(k=>[k,normalizeQuotaDimension((obj.deviceQuota as Record<string,unknown>)[k])])) as NonNullable<DownloadQuotaSnapshot["deviceQuota"]>} : {}),
     daily: normalizeQuotaDimension(obj.daily),
     weekly: normalizeQuotaDimension(obj.weekly),
     monthly: normalizeQuotaDimension(obj.monthly),
@@ -463,7 +465,7 @@ function ensureProfileCacheListener() {
   });
 }
 
-/** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 yixi 桌面端 Promise）。 */
+/** 读取宿主提供的脱敏用户摘要（兼容 Android 同步串与 Pisa Music桌面端 Promise）。 */
 export async function getHostUserProfile(forceRefresh = false): Promise<HostUserProfile | null> {
   ensureProfileCacheListener();
   const bridge = getDataHostBridge();
@@ -535,7 +537,7 @@ async function invokeBridgeCallback(
   }
 }
 
-/** 通过宿主安全代理拉取当前下载配额（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
+/** 通过宿主安全代理拉取当前下载配额（兼容 Android 异步回调与 Pisa Music桌面端 Promise）。 */
 export async function fetchHostDownloadQuota(timeoutMs = 15_000): Promise<DownloadQuotaSnapshot> {
   return normalizeQuotaSnapshot(await requestHostSystemApi({
     method: "GET", path: "/api/song-downloads/quota", timeoutMs,
@@ -552,7 +554,7 @@ export class HostProxyError extends Error {
   }
 }
 
-/** 通过宿主通用加密代理请求受控系统 API（兼容 Android 异步回调与 yixi 桌面端 Promise）。 */
+/** 通过宿主通用加密代理请求受控系统 API（兼容 Android 异步回调与 Pisa Music桌面端 Promise）。 */
 export async function requestHostSystemApi<T = unknown>(options: {
   method: "GET" | "POST";
   path: string;

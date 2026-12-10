@@ -2,16 +2,21 @@ import type { AdminRouteKey } from "./adminRoutes";
 
 type InnerTab = { key: AdminRouteKey; value: string; label: string; sections: readonly string[] };
 export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>> = {
+  users: [
+    {key:"users",value:"users",label:"用户列表",sections:[]},
+    {key:"benefitGrants",value:"benefitGrants",label:"权益发放记录",sections:["benefit-grants"]},
+  ],
   appShareRecords: [
     { key: "appShareRecords", value: "records", label: "分享记录", sections: [] },
     { key: "appShare", value: "config", label: "App分享", sections: ["app-share-config"] },
   ],
   downloadQuota: [
-    { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "source-fallback", "download-tiers"] },
+    { key: "downloadQuota", value: "policy", label: "播放与下载配置", sections: ["guest-playback", "playback-quality", "source-fallback", "download-source-fallback", "download-quality-mapping", "download-tiers"] },
     { key: "downloadPermissions", value: "permissions", label: "下载权限", sections: ["download-permissions"] },
     { key: "songDownloads", value: "overview", label: "概览与排行", sections: ["song-download-overview"] },
     { key: "songDownloads", value: "records", label: "下载流水", sections: ["song-download-records"] },
     { key: "songDownloads", value: "quota", label: "配额用量明细", sections: ["song-download-quota"] },
+    { key: "extraQuotaLedger", value: "extraLedger", label: "永久次数流水", sections: ["extra-quota-ledger"] },
   ],
   businessPages: [
     { key: "businessPages", value: "pages", label: "业务页面", sections: ["business-domain", "business-nav"] },

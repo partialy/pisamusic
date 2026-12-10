@@ -1,4 +1,9 @@
 import type { ThemeRuntimeProfile } from "./types";
+import type {
+  RefreshedBackdropId,
+  RefreshedGlassMaterial,
+  RefreshedButtonMaterial,
+} from "./refreshed/types";
 
 export interface ApplyThemeRuntimeOptions {
   profile: ThemeRuntimeProfile;
@@ -10,6 +15,10 @@ export interface ApplyThemeRuntimeOptions {
   backgroundImage?: string;
   backgroundBlur?: number;
   backgroundBrightness?: number;
+  refreshedTint?: string;
+  refreshedBackdrop?: RefreshedBackdropId;
+  refreshedBarSurface?: RefreshedGlassMaterial;
+  refreshedBarButtonMaterial?: RefreshedButtonMaterial;
 }
 
 export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
@@ -25,6 +34,10 @@ export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
     backgroundImage,
     backgroundBlur = 0,
     backgroundBrightness = 100,
+    refreshedTint = "#38bdf8",
+    refreshedBackdrop = "rainy",
+    refreshedBarSurface = "frosted",
+    refreshedBarButtonMaterial = "frosted",
   } = options;
 
   // 1. 设置根标签数据属性
@@ -32,10 +45,20 @@ export function applyThemeRuntime(options: ApplyThemeRuntimeOptions): void {
   root.dataset.theme = profile.colorScheme;
   root.dataset.activeStyle = profile.activeStyle;
   root.dataset.imageTone = profile.imageTone;
+  if (profile.backgroundMode === "refreshed") {
+    root.dataset.refreshedTheme = refreshedBackdrop;
+    root.dataset.refreshedSurface = refreshedBarSurface;
+    root.dataset.refreshedBtnMat = refreshedBarButtonMaterial;
+  } else {
+    delete root.dataset.refreshedTheme;
+    delete root.dataset.refreshedSurface;
+    delete root.dataset.refreshedBtnMat;
+  }
 
   // 2. 品牌主色及按键交互变量
   root.style.setProperty("--color-primary", accentColor);
   root.style.setProperty("--color-text-primary", accentColor);
+  root.style.setProperty("--refreshed-tint", refreshedTint);
   root.style.setProperty(
     "--color-primary-hover",
     mixColor(accentColor, "#ffffff", 0.18)

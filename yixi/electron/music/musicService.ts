@@ -1,3 +1,9 @@
+import { getAppDatabase } from "../database";
+import { normalizeLyricPath } from "../localLibrary/localLyricMatchService";
+import { matchLyricsDirect } from "./native/operations";
+import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
+import { resolveLocalLyricPriority } from "../localLibrary/localLyricPriority";
+import { searchDirect } from "./native/operations";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
@@ -77,7 +83,6 @@ const MS_AUTO_ORDER: Record<TrialMusicSource, readonly (string | null)[]> = {
 };
 
 export async function searchMusic(params: MusicSearchParams) {
-  const endpoints = await getRuntimeEndpointsCached();
   const bootstrap = getCachedBootstrapSync();
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(params.source, "search", bootstrap, localMode)) {
@@ -86,6 +91,14 @@ export async function searchMusic(params: MusicSearchParams) {
 
   const page = Math.max(1, params.page ?? 1);
   const pageSize = params.pageSize ?? 20;
+  if (params.source === "kg" || params.source === "wy") {
+    try { return await searchDirect(params.source, params.keywords, page, pageSize); }
+    catch (e) {
+      if (params.preview || [401,403,429].includes(Number((e as {status?:number})?.status))) throw e;
+      /* Only ordinary interactive search may use the existing remote fallback. */
+    }
+  }
+  const endpoints = await getRuntimeEndpointsCached();
 
   switch (params.source) {
     case "kg":
@@ -109,7 +122,7 @@ export async function searchMusic(params: MusicSearchParams) {
       );
     case "kw": {
       if (params.searchRoute === "music-service") {
-        const items = await searchMusicService("kw", params.keywords, page, pageSize);
+        const items = await searchMusicService("kw", params.keywords, page, pageSize, params.preview);
         return {
           route: "music-service" as const,
           items,
@@ -143,7 +156,7 @@ export async function searchMusic(params: MusicSearchParams) {
         return searchQianqianWithEmptyProbe(params.keywords, page, pageSize);
       }
       const finite = params.source === "jamendo" || params.source === "joox";
-      const items = finite && page > 1 ? [] : await searchMusicService(params.source, params.keywords, page, pageSize);
+      const items = finite && page > 1 ? [] : await searchMusicService(params.source, params.keywords, page, pageSize, params.preview);
       return {
         route: "music-service" as const,
         items,
@@ -493,6 +506,7 @@ export async function getDynamicCover(params: DynamicCoverParams) {
 }
 
 export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?: (key: string) => void) {
+  if (String(track.id||'').startsWith('pc:') || String(track.urlParam||'').startsWith('pc:')) throw new Error('私人云盘必须使用专用播放入口');
   return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: true, onQuality });
 }
 
@@ -503,6 +517,7 @@ export async function resolveSingleSourcePlayableUrl(
     onQuality?: (key: string) => void;
   } = {},
 ) {
+  if (/^pc:(kg|wy):/.test(String(track.id||track.urlParam||''))) throw new Error('私人云盘必须使用专用播放入口');
   const onQuality = options.onQuality;
   const allowSameSourceFallback = options.allowSameSourceFallback !== false;
   if (track.source === "local") {
@@ -588,6 +603,7 @@ import { parseQQStructured, parseQQLegacy } from "../../src/utils/common/QQLyric
 const WY_PLAYBACK_REAL_IP = "116.25.146.177";
 
 export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricResult> {
+  if (/^pc:(kg|wy):/.test(String(params.id||params.hash||''))) return emptyLyrics();
   if (params.source === "local") {
     return fetchLocalLyrics(params.id || params.hash || "");
   }
@@ -599,6 +615,7 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (!canMusicSource(params.source, "lyrics", bootstrap, localMode)) {
     return emptyLyrics();
   }
+  if (params.preview && (params.source === "kg" || params.source === "wy")) return matchLyricsDirect(params.source, (params.source === "kg" ? params.hash || params.id : params.id || params.hash) || "");
   const endpoints = await getRuntimeEndpointsCached();
   const source = params.source;
   const id = params.hash || params.id || "";
@@ -643,6 +660,8 @@ async function fetchLocalLyrics(id: string): Promise<MusicLyricResult> {
         ? resolved.urlParam
         : "";
     if (!resolved.playable || !filePath) return emptyLyrics();
+    const manual = getAppDatabase().localLyricMatches.find("local:" + resolved.id, normalizeLyricPath(filePath));
+    return await resolveLocalLyricPriority<MusicLyricResult>(manual, async () => {
     const parsed = path.parse(filePath);
     for (const ext of LOCAL_SIDE_LYRIC_FORMATS) {
       const candidatePath = path.join(parsed.dir, `${parsed.name}.${ext}`);
@@ -657,7 +676,8 @@ async function fetchLocalLyrics(id: string): Promise<MusicLyricResult> {
         // 不存在或不可读时继续尝试下一个扩展名
       }
     }
-    return emptyLyrics();
+    return null;
+    }, () => readMatchedMedia(filePath).lyrics, emptyLyrics);
   } catch {
     return emptyLyrics();
   }

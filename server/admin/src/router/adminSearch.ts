@@ -1,15 +1,15 @@
 import { ADMIN_ROUTES, type AdminRouteKey } from "./adminRoutes";
 
 const initials: Record<AdminRouteKey, string> = {
-  dashboard: "ybp", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营",
-  userAssets: "yhzcytb", verificationCodes: "yzmjl", listeningLevels: "tgdj",
+  dashboard: "ybp", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营 批量权益 发放福利 权益记录", benefitGrants: "qyff 权益发放记录 批次 福利",
+  verificationCodes: "yzmjl", listeningLevels: "tgdj",
   downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl",
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",
   musicLinkLogs: "qlrz", playbackSourceTraces: "hyrz 换源日志 换源流程 自动换源", cloudMusic: "wpyy", files: "wjgl", shares: "fxgl",
   listenTogether: "yqtgl", update: "bbfb", announcements: "gggl", faqs: "cjwt",
   content: "nryxy", appShare: "appfx", sidebarMenus: "clcd", playerThemes: "bfqzt 播放器皮肤 主题包 上传 可视化搭配 星球星轨", businessPages: "ywym H5配置 H5配置管理 业务页面",
   redemptionCodes: "dhmgl", checkin: "qdgl", websiteRecords: "gwjl",
-  appShareRecords: "fxjl", songDownloads: "gqxz", feedback: "fkgl",
+  appShareRecords: "fxjl", songDownloads: "gqxz", extraQuotaLedger: "yjcsls 永久次数流水", feedback: "fkgl",
   faultReports: "gzgl", clientLogOverview: "rzgl 客户端日志 概览", clientDiagnosticLogs: "zdrz 诊断日志 播放 下载 搜索 网络 系统 webview",
   clientFaultDiagnostics: "gzzd 故障诊断 崩溃 换源", clientLogBatches: "sbjl 上报记录 批次", clientLogConfig: "rzpz 日志配置 策略 清理", systemBasics: "jcpz 应用基础", systemAvailability: "yykyx", systemEmail: "yjfw",
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
@@ -19,6 +19,7 @@ const initials: Record<AdminRouteKey, string> = {
 };
 
 const configTargets = [
+  { route: "users", section: "benefit-grants", title: "权益发放记录", aliases: "qyff 批量权益 发放福利 权益历史" },
   { route: "authConfig", section: "verification", title: "验证码", aliases: "yzm 验证码限流 发送频率" },
   { route: "authConfig", section: "auth", title: "认证与会话", aliases: "rzyhh 设备注册上限 登录 会话 token auth" },
   { route: "websiteRateLimit", section: "download_rate_limit", title: "下载限流", aliases: "xzxl 下载请求 IP 限流" },
@@ -29,6 +30,7 @@ const configTargets = [
   { route: "downloadQuota", section: "download-permissions", title: "下载权限", aliases: "xzqx 全局下载权限 用户下载权限 下载授权" },
   { route: "downloadQuota", section: "song-download-overview", title: "概览与排行", aliases: "gqxz 歌曲下载 下载统计 下载趋势 排行" },
   { route: "downloadQuota", section: "song-download-records", title: "下载流水", aliases: "xzls 歌曲下载 下载记录" },
+  { route: "downloadQuota", section: "extra-quota-ledger", title: "永久次数流水", aliases: "永久次数 额外次数 奖励 收支 账本 对账" },
   { route: "downloadQuota", section: "song-download-quota", title: "配额用量明细", aliases: "peylmx 下载用量 用户配额 设备配额" },
   { route: "systemStorage", section: "provider", title: "存储供应商", aliases: "R2 七牛 qiniu ccgys 大文件 小文件 公开桶 私有桶" },
   { route: "systemStorage", section: "links", title: "签名链接有效期", aliases: "qmljyxq ttl 时效 私有链接 安装包下载 音频签名" },
@@ -36,7 +38,9 @@ const configTargets = [
   { route: "downloadQuota", section: "guest-playback", title: "游客播放", aliases: "ykbf 试听 播放次数 游客总播放次数 耗尽提示 登录提示 guest guestTotalLimit guestLimitMessage" },
   { route: "downloadQuota", section: "playback-quality", title: "播放音质策略", aliases: "bfyz 音质 档位 最低档 网易云 realip nonVipQualityCount lowestQualityRouteEnabled wyRealIp" },
   { route: "downloadQuota", section: "source-fallback", title: "自动换源策略", aliases: "zdhy 换源 自动换源 酷狗 酷我 网易 QQ playbackSourceFallback" },
-  { route: "downloadQuota", section: "download-tiers", title: "下载配额策略", aliases: "xzpe 次数 批量下载 游客下载 单日配额 每日下载 每周下载 每月下载 注册赠送 VIP档位 quota registerGiftExtraCount vipBatchLimits" },
+  { route: "downloadQuota", section: "download-source-fallback", title: "下载自动换源策略", aliases: "xz zdhy KG WY KW QQ songDownload.sourceFallbackPolicy 下载换源" },
+  { route: "downloadQuota", section: "download-quality-mapping", title: "下载音质映射", aliases: "xzyzyp 音质档位 降级 songDownload.qualityMapping" },
+  { route: "downloadQuota", section: "download-tiers", title: "下载配额策略", aliases: "xzpe 次数 批量下载 游客下载 单日配额 每日下载 每周下载 每月下载 注册赠送 VIP档位 quota dailyHardLimit 单日下载上限 registerGiftExtraCount vipBatchLimits" },
   { route: "musicSources", section: "source-domains", title: "音源域名替换", aliases: "yyymth 服务地址 端点 endpoint" },
   { route: "musicCache", section: "cache-policy", title: "取链缓存策略", aliases: "qlhc TTL DFID 探测 缓存有效期" },
   { route: "systemBasics", section: "service-status", title: "服务开关与维护提示", aliases: "应用可用性 yykyx wh tx 停服 维护 服务开关 appAvailable unavailableReason" },

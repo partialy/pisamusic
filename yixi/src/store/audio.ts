@@ -8,9 +8,15 @@ import { GuestPlaybackQuotaError, presentGuestPlaybackQuota } from "@/composable
 import { getDynamicCover, getPlayableUrlByMusicApi, resolvePlayableTrackByMusicApi } from "@/utils/api/musicAPI";
 import electronAPI from "@/utils/electron";
 import { normalizeSong } from "@/utils/song";
+import {onLibraryIdentityChanged,captureLibraryRevision,isCurrentLibraryRevision} from "@/utils/libraryIdentity";
 import { useLibraryStore } from "./library";
+import { useSettingStore } from "./settingStore";
+import { NoSourceSkipGuard } from "@/utils/noSourceSkipGuard";
+import {reorderQueueItems} from "@/utils/queueReorder";
+import * as nextQueuePolicy from "@/utils/playNextQueue";
 import { useUserStore } from "./user";
 import { useSleepTimerStore } from "./sleepTimer";
+import { audioAnalysisService } from "@/audioAnalysis/service";
 import { useLowPowerStore } from "./lowPower";
 import { useEqualizerStore } from "./equalizerStore";
 import { useRuntimeConfigStore } from "./runtimeConfig";
@@ -39,6 +45,8 @@ import {
   normalizeQualityKeyForAccess,
 } from "@/musicQuality/musicQualityPolicy";
 import { audioAnalyser } from "@/utils/audioAnalyser";
+import {equalizerService} from "@/utils/equalizerService";
+import {resolvePlaybackTuning,type PlaybackTuningConfig} from "@/player/playbackTuning";
 
 
 // 定义重复播放模式的类型
@@ -90,6 +98,10 @@ type PlaybackBridge = {
 
 export const useAudioStore = defineStore("audio", () => {
   const libraryStore = useLibraryStore();
+  const settingStore = useSettingStore();
+  const noSourceGuard = new NoSourceSkipGuard();
+  let noSourceSkipRevision = 0;
+  const resetNoSourceGuard = () => { noSourceSkipRevision++; noSourceGuard.reset(); };
   const userStore = useUserStore();
   const lowPowerStore = useLowPowerStore();
   const equalizerStore = useEqualizerStore();
@@ -99,9 +111,15 @@ export const useAudioStore = defineStore("audio", () => {
   const player = ref<Howl | null>(null); // Howl音频播放器实例
   const currentSong = ref<Song | null>(null); // 当前播放的歌曲
   const playlist = ref<Song[]>([]); // 播放列表
-  const interCount = ref(0);
+  const playNextQueue = ref<Song[]>([]);
   const isPlaying = ref(false); // 是否正在播放
   const currentTime = ref(0); // 当前播放时间(秒)
+  const tuningRoomActive=ref(false);
+  const effectivePlaybackRate=ref(1);
+  const effectivePitchSemitones=ref(0);
+  const tuningError=ref(false);
+  let tuningRevision=0;
+  const tuningTarget=computed(()=>resolvePlaybackTuning(settingStore.playbackTuning,tuningRoomActive.value));
   const duration = ref(0); // 歌曲总时长(秒)
   const volume = ref(0.8); // 音量(0-1)
   const repeatMode = ref<RepeatMode>("all"); // 重复模式
@@ -143,6 +161,7 @@ export const useAudioStore = defineStore("audio", () => {
   let commentRevision = 0;
   let pendingPlaybackIntents = 0;
   const beginPlaybackIntent = () => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     pendingPlaybackIntents++;
     let ended = false;
@@ -214,7 +233,8 @@ export const useAudioStore = defineStore("audio", () => {
   // Actions (操作方法)
 
   const shouldAttachAudioAnalyser = (): boolean => {
-    return !lowPowerStore.active || equalizerStore.enabled;
+    const media = (player.value as any)?._sounds?.[0]?._node as HTMLAudioElement | undefined;
+    return equalizerService.hasMediaSource(media) || !lowPowerStore.active || (equalizerStore.enabled && !equalizerStore.abBypass) || tuningTarget.value.pitchSemitones !== 0;
   };
 
   const attachAudioAnalyserIfNeeded = (): void => {
@@ -225,6 +245,52 @@ export const useAudioStore = defineStore("audio", () => {
     }
     void audioAnalyser.resume();
   };
+
+  const applyPlaybackTuning=async()=>{
+    const revision=++tuningRevision;
+    const target=tuningTarget.value;
+    const instance=player.value?toRaw(player.value):null;
+    tuningError.value=false;
+    if(!instance||instance.state()!=="loaded"){
+      effectivePlaybackRate.value=1;
+      effectivePitchSemitones.value=0;
+      await equalizerService.setPitchRatio(1);
+      return;
+    }
+    try{
+      const element=(instance as any)?._sounds?.[0]?._node as HTMLAudioElement|undefined;
+      if(element)element.preservesPitch=true;
+      if(instance.rate()!==target.speed)instance.rate(target.speed);
+      effectivePlaybackRate.value=instance.rate();
+      currentTime.value=Number(instance.seek())||0;
+      if(target.pitchSemitones!==0)attachAudioAnalyserIfNeeded();
+      const attached=Boolean(element&&(element as any).__pisa_equalizer_connected);
+      const applied=await equalizerService.setPitchRatio(attached?target.pitchRatio:1);
+      if(target.pitchSemitones!==0&&!attached){
+        if(revision===tuningRevision){effectivePitchSemitones.value=0;tuningError.value=true;}
+        return;
+      }
+      if(revision!==tuningRevision||toRaw(player.value)!==instance)return;
+      effectivePitchSemitones.value=applied?target.pitchSemitones:0;
+      tuningError.value=!applied;
+    }catch(error){
+      if(revision!==tuningRevision)return;
+      tuningError.value=true;
+      effectivePitchSemitones.value=0;
+      console.warn("变速变调应用失败",error);
+      await equalizerService.setPitchRatio(1);
+    }
+  };
+  const setTuningRoomActive=(active:boolean)=>{
+    if(tuningRoomActive.value===active)return;
+    tuningRoomActive.value=active;
+  };
+  const updatePlaybackTuning=async(patch:Partial<PlaybackTuningConfig>)=>{
+    if(tuningRoomActive.value||playbackBridge?.onPlaybackFailureAutoSkip())return false;
+    await settingStore.updatePlaybackTuning(patch);
+    return true;
+  };
+  watch(tuningTarget,()=>{void applyPlaybackTuning();},{flush:"sync"});
 
   /**
    * 初始化音频播放器
@@ -249,9 +315,11 @@ export const useAudioStore = defineStore("audio", () => {
         if (commentTakeover) { instance.pause(); return; }
         pendingStart = false;
         failureSkipCount = 0;
+        resetNoSourceGuard();
         handlingPlaybackFailure = false;
         isPlaying.value = true;
         attachAudioAnalyserIfNeeded();
+        void applyPlaybackTuning();
         startProgressUpdate(); // 开始更新播放进度
         if (currentSong.value) {
           listeningPlaybackAdapter.active(currentSong.value, duration.value * 1000);
@@ -261,12 +329,16 @@ export const useAudioStore = defineStore("audio", () => {
         if (toRaw(player.value) !== instance || instance.playing()) return;
         isPlaying.value = false;
         stopProgressUpdate();
+        updateCurrentTime();
+        persistHistoryPosition(true);
         listeningPlaybackAdapter.paused(currentSong.value, duration.value * 1000);
       },
       onstop: () => {
         if (toRaw(player.value) !== instance) return;
         isPlaying.value = false;
         stopProgressUpdate();
+        updateCurrentTime();
+        persistHistoryPosition(true);
         listeningPlaybackAdapter.paused(currentSong.value, duration.value * 1000);
       },
       onend: () => { if (toRaw(player.value) === instance) handleTrackEnd(); }, // 歌曲结束时的处理
@@ -279,6 +351,7 @@ export const useAudioStore = defineStore("audio", () => {
               audioAnalyser.attach(audioElement);
             }
           }
+          void applyPlaybackTuning();
           duration.value = player.value.duration(); // 获取歌曲总时长
           initMediaSession();
           if (seekTo > 0) {
@@ -299,6 +372,7 @@ export const useAudioStore = defineStore("audio", () => {
       onseek: () => {
         if (toRaw(player.value) !== instance) return;
         updateCurrentTime();
+        persistHistoryPosition(true);
       }, // 跳转时的处理
       onloaderror: () => {
         if (toRaw(player.value) !== instance) return;
@@ -366,7 +440,9 @@ export const useAudioStore = defineStore("audio", () => {
    * 播放歌曲
    * @param song 要播放的歌曲(可选)
    */
-  const play = async (song?: Song | null): Promise<void> => {
+  const play = async (song?: Song | null, automaticNoSource = false, initialPosition = 0, canApply:()=>boolean=()=>true): Promise<void> => {
+    if(!canApply())return;
+    if (!automaticNoSource) resetNoSourceGuard();
     cancelCommentVoice();
     const requestGeneration = ++playRequestGeneration;
     let shouldSignalPlay = false;
@@ -380,7 +456,7 @@ export const useAudioStore = defineStore("audio", () => {
       }
       if (!song && currentSong.value) {
         const [resolved] = await resolvePlayableSongs([currentSong.value]);
-        if (requestGeneration !== playRequestGeneration) return;
+        if (requestGeneration !== playRequestGeneration || !canApply()) return;
         if (!isSongPlayable(resolved)) {
           window.$message?.info?.("当前歌曲在此设备不可播放");
           return;
@@ -388,7 +464,7 @@ export const useAudioStore = defineStore("audio", () => {
       }
       if (song) {
         [song] = await resolvePlayableSongs([song]);
-        if (requestGeneration !== playRequestGeneration) return;
+        if (requestGeneration !== playRequestGeneration || !canApply()) return;
         if (!isSongPlayable(song)) {
           window.$message?.info?.(song.source === "local" ? "本地文件不可用，请在来源设备播放" : "该歌曲不可播放");
           return;
@@ -412,13 +488,13 @@ export const useAudioStore = defineStore("audio", () => {
             excludedCandidates: [...failedFallbackCandidates],
           },
         );
-        if (requestGeneration !== playRequestGeneration) {
+        if (requestGeneration !== playRequestGeneration || !canApply()) {
           electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: resolvedTrack.url });
           return;
         }
         if (resolvedTrack.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源");
+          stopAfterNoAvailableSource(resolvedTrack.message || "该歌曲无可用源", song, resolvedTrack.originExhausted);
           return;
         }
         const effectiveKey = resolvedTrack.qualityKey;
@@ -440,7 +516,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (song.source === "local") {
           await electronAPI.commitLocalPlayback({ id: song.id, source: song.source, url: song.url });
-          if (requestGeneration !== playRequestGeneration) {
+          if (requestGeneration !== playRequestGeneration || !canApply()) {
             electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
             return;
           }
@@ -448,11 +524,11 @@ export const useAudioStore = defineStore("audio", () => {
         if (currentSong.value && (currentSong.value.id !== song.id || currentSong.value.source !== song.source)) {
           listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "manual_next");
         }
-        currentTime.value = 0;
+        currentTime.value = initialPosition;
         duration.value = 0;
         currentSong.value = song;
         recordPlayHistory(song);
-        initPlayer(song.url, { qualityKey: effectiveKey }); // 初始化播放器并加载歌曲
+        initPlayer(song.url, { qualityKey: effectiveKey, seek: initialPosition }); // 初始化播放器并加载歌曲
         // 先卸载旧播放器，再发布包含 main 预留 token 的瞬时 DTO；持久化仍走裁剪 DTO。
         electronAPI.changeCurrentSong({ ...normalizeSong(song), url: song.url });
         shouldSignalPlay = true;
@@ -474,7 +550,7 @@ export const useAudioStore = defineStore("audio", () => {
       }
     } catch (error) {
       if (song?.source === "local") electronAPI.releaseLocalPlayback({ id: song.id, source: song.source, url: song.url });
-      if (requestGeneration !== playRequestGeneration) return;
+      if (requestGeneration !== playRequestGeneration || !canApply()) return;
       loading.value = false;
       if (error instanceof GuestPlaybackQuotaError) {
         presentGuestPlaybackQuota(error.failure);
@@ -502,6 +578,7 @@ export const useAudioStore = defineStore("audio", () => {
 
   // 暂停播放
   const pause = (): void => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     playRequestGeneration++;
     pendingStart = false;
@@ -562,9 +639,10 @@ export const useAudioStore = defineStore("audio", () => {
    * @param autoPlay default = true
    */
   const switchPlayList = async (list: Song[], autoPlay: Boolean = true) => {
+    resetNoSourceGuard();
     list = (await resolvePlayableSongs(list)).filter(isSongPlayable);
     playlist.value = list;
-    interCount.value = 0;
+    playNextQueue.value = [];
     if (list.length && autoPlay) {
       await play(list[0]);
     }
@@ -574,13 +652,24 @@ export const useAudioStore = defineStore("audio", () => {
    * 移除歌曲
    * @param song
    */
+  const restoreQueueHistory = async (queue: Song[], current: Song, position: number, pending: Song[], canApply: () => boolean): Promise<boolean> => {
+    const resolved = (await resolvePlayableSongs(queue)).filter(isSongPlayable);
+    if (!canApply() || playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    const target = resolved.find(item => getSongQueueKey(item) === getSongQueueKey(current));
+    if (!target) return false;
+    const next = nextQueuePolicy.restorePlayNext(resolved,pending);
+    playlist.value = resolved;
+    playNextQueue.value = next;
+    await play(target,false,Number.isFinite(position)?Math.max(0,position):0,()=>canApply()&&!playbackBridge?.onPlaybackFailureAutoSkip());
+    return canApply() && currentSong.value !== null && getSongQueueKey(currentSong.value) === getSongQueueKey(target) && player.value !== null;
+  };
+  const reorderQueue = (from: number, to: number): boolean => {
+    if (playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    const list=reorderQueueItems(playlist.value,from,to);if(!list)return false;playlist.value=list;resetNoSourceGuard();return true;
+  };
   const removeFromPlaylist = (song: Song): void => {
     const songKey = getSongQueueKey(song);
-    const currentIndex = getCurrentIndex();
-    const removeIndex = playlist.value.findIndex((s) => getSongQueueKey(s) === songKey);
-    if (removeIndex > currentIndex && removeIndex <= currentIndex + interCount.value) {
-      interCount.value = Math.max(interCount.value - 1, 0);
-    }
+    removePlayNextItem(song);
     playlist.value = playlist.value.filter((s) => getSongQueueKey(s) !== songKey);
   };
 
@@ -589,40 +678,52 @@ export const useAudioStore = defineStore("audio", () => {
    * @param song
    */
   const nextPlay = (song: Song): void => {
-    if (!isSongPlayable(song)) return;
-    window.$message.success(`已添加到下一首播放`);
-    const currentIndex = getCurrentIndex();
-    const targetKey = getSongQueueKey(song);
-    const currentKey = currentSong.value ? getSongQueueKey(currentSong.value) : "";
-    if (targetKey === currentKey) return;
-
-    if (currentIndex === -1) {
-      if (!playlist.value.some((item) => getSongQueueKey(item) === targetKey)) {
-        playlist.value.push(song);
-      }
-      return;
+    if (playbackBridge?.onPlaybackFailureAutoSkip() || !isSongPlayable(song)) return;
+    const key = getSongQueueKey(song);
+    const pending = nextQueuePolicy.enqueuePlayNext(playNextQueue.value,song);
+    if (!pending) return;
+    if (!playlist.value.some(item => getSongQueueKey(item) === key)) {
+      playlist.value = [...playlist.value, song];
     }
+    playNextQueue.value = pending;
+    resetNoSourceGuard();
+    window.$message?.success?.("已添加到下一首播放");
+  };
 
-    const existingIndex = playlist.value.findIndex((item) => getSongQueueKey(item) === targetKey);
-    const queueStartIndex = currentIndex + 1;
-    const queueEndIndex = Math.min(currentIndex + interCount.value, playlist.value.length - 1);
-    if (existingIndex >= queueStartIndex && existingIndex <= queueEndIndex) {
-      return;
-    }
-
-    const nextPlaylist = playlist.value.filter((item) => getSongQueueKey(item) !== targetKey);
-    const currentIndexAfterRemove = nextPlaylist.findIndex((item) => getSongQueueKey(item) === currentKey);
-    const insertIndex = currentIndexAfterRemove + interCount.value + 1;
-    const normalizedInsertIndex = Math.min(insertIndex, nextPlaylist.length);
-    nextPlaylist.splice(normalizedInsertIndex, 0, song);
-    playlist.value = nextPlaylist;
-    interCount.value += 1;
+  const reorderPlayNext = (from: number, to: number): boolean => {
+    if (playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    const reordered = nextQueuePolicy.reorderPlayNext(playNextQueue.value, from, to);
+    if (!reordered) return false;
+    playNextQueue.value = reordered;
+    resetNoSourceGuard();
+    return true;
+  };
+  const removePlayNextItem = (song: Song): boolean => {
+    if (playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    const filtered = nextQueuePolicy.removePlayNext(playNextQueue.value,song);
+    if (filtered.length === playNextQueue.value.length) return false;
+    playNextQueue.value = filtered;
+    resetNoSourceGuard();
+    return true;
+  };
+  const clearPlayNext = (): boolean => {
+    if (playbackBridge?.onPlaybackFailureAutoSkip()) return false;
+    playNextQueue.value = nextQueuePolicy.clearPlayNext();
+    resetNoSourceGuard();
+    return true;
+  };
+  const consumePlayNext = (): Song | undefined => {
+    if (playbackBridge?.onPlaybackFailureAutoSkip()) return;
+    const {song,remaining} = nextQueuePolicy.consumePlayNext(playNextQueue.value);
+    if (song) playNextQueue.value = remaining;
+    return song;
   };
 
   /**
    * 销毁播放器实例
    */
   const reset = (): void => {
+    resetNoSourceGuard();
     cancelCommentVoice();
     playRequestGeneration++;
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "stop");
@@ -632,7 +733,7 @@ export const useAudioStore = defineStore("audio", () => {
     failedFallbackCandidates.clear();
     fallbackContinuationCount = 0;
     playlist.value = []; // 清空播放列表
-    interCount.value = 0;
+    playNextQueue.value = [];
     currentSong.value = null; // 清空当前歌曲
     currentTime.value = 0; // 重置当前播放时间
     duration.value = 0; // 重置歌曲总时长
@@ -645,9 +746,11 @@ export const useAudioStore = defineStore("audio", () => {
    */
   const next = (): void => {
     cancelCommentVoice();
+    const pending = consumePlayNext();
+    if (pending) { void play(pending); return; }
     if (!playlist.value.length) return;
     if (playlist.value.length === 1 || repeatMode.value === "single") {
-      play(playlist.value[0]);
+      play(currentSong.value ?? playlist.value[0]);
       return;
     }
     if (repeatMode.value == "none") {
@@ -661,23 +764,9 @@ export const useAudioStore = defineStore("audio", () => {
       }
     }
 
-    let nextIndex: number;
-    if (repeatMode.value === "random") {
-      if (interCount.value > 0) {
-        const currentIndex = getCurrentIndex();
-        nextIndex = (currentIndex + 1) % playlist.value.length;
-        interCount.value--;
-      } else {
-        nextIndex = getRandomIndex();
-      }
-    } else {
-      // 顺序播放模式下获取下一首索引
-      const currentIndex = getCurrentIndex();
-      nextIndex = (currentIndex + 1) % playlist.value.length;
-      if (interCount.value > 0) {
-        interCount.value--;
-      }
-    }
+    const nextIndex = repeatMode.value === "random"
+      ? getRandomIndex()
+      : (getCurrentIndex() + 1) % playlist.value.length;
     play(playlist.value[nextIndex]);
   };
 
@@ -738,7 +827,7 @@ export const useAudioStore = defineStore("audio", () => {
   const switchCurrentQuality = async (option: MusicQualityOption) => {
     cancelCommentVoice();
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || option.source !== song.source || !runtimeConfig.can(song.source, "quality")) {
+    if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || option.source !== song.source || !runtimeConfig.can(song.source, "quality")) {
       window.$message.warning("当前歌曲不支持切换音质");
       return false;
     }
@@ -837,13 +926,13 @@ export const useAudioStore = defineStore("audio", () => {
   const isCurrentPlaybackQualityAllowed = () => {
     if (isCurrentSongSwitchedActive()) return true;
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
+    if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || song.source === "cloud" || !player.value) return true;
     return isQualityKeyAllowed(song.source, currentEffectiveQualityKey.value, currentAccessLevel(), runtimeConfig.bootstrapSnapshot);
   };
 
   const recoverCurrentQuality = async (autoPlay: boolean) => {
     const song = currentSong.value;
-    if (!song || !isQualitySource(song.source) || song.source === "cloud" || policyRecoveryInFlight) return;
+    if (!song || /^pc:(kg|wy):/.test(song.id) || !isQualitySource(song.source) || song.source === "cloud" || policyRecoveryInFlight) return;
     const position = currentTime.value;
     const generation = ++playRequestGeneration;
     policyRecoveryInFlight = true;
@@ -902,10 +991,27 @@ export const useAudioStore = defineStore("audio", () => {
     }
   };
 
+  let lastHistoryPositionSave = 0;
+  const persistHistoryPosition = (force = false) => {
+    if (restoringState || playbackBridge?.onPlaybackFailureAutoSkip() || !currentSong.value ||
+        playlist.value.some(s => /^pc:(kg|wy):/.test(s.id)) ||
+        /^pc:(kg|wy):/.test(currentSong.value.id)) return;
+    const now = Date.now();
+    if (!force && now - lastHistoryPositionSave < 5000) return;
+    lastHistoryPositionSave = now;
+    const song = {source:currentSong.value.source,id:currentSong.value.id};
+    const position = currentTime.value;
+    void captureLibraryRevision().then(revision => {
+      if (!isCurrentLibraryRevision(revision) || playbackBridge?.onPlaybackFailureAutoSkip()) return;
+      return electronAPI.updateQueueHistoryPosition(song,position,revision);
+    }).catch(error=>console.warn("保存历史队列进度失败",error));
+  };
+
   // 更新当前播放时间
   const updateCurrentTime = (): void => {
     if (player.value) {
       currentTime.value = player.value.seek();
+      persistHistoryPosition();
       if (!loading.value && !policyRecoveryInFlight && !isCurrentPlaybackQualityAllowed()) void recoverCurrentQuality(isPlaying.value || pendingStart);
     }
   };
@@ -927,7 +1033,9 @@ export const useAudioStore = defineStore("audio", () => {
       return;
     }
 
-    if (repeatMode.value === "single") {
+    if (playNextQueue.value.length) {
+      next();
+    } else if (repeatMode.value === "single") {
       // 单曲循环模式下重新播放当前歌曲
       play(currentSong.value);
     } else if (repeatMode.value === "all" || repeatMode.value === "random") {
@@ -944,6 +1052,11 @@ export const useAudioStore = defineStore("audio", () => {
     cancelCommentVoice();
     pendingStart = false;
     stopProgressUpdate();
+    tuningRevision++;
+    effectivePlaybackRate.value=1;
+    effectivePitchSemitones.value=0;
+    void equalizerService.setPitchRatio(1);
+    equalizerService.releaseMedia();
     currentEffectiveQualityKey.value = undefined;
     if (player.value) {
       player.value.off(); // 移除所有事件监听
@@ -974,7 +1087,7 @@ export const useAudioStore = defineStore("audio", () => {
 
   // 监听状态变化并持久化到localStorage
   watch(
-    [volume, repeatMode, playlist, currentSong],
+    [volume, repeatMode, playlist, playNextQueue, currentSong],
     () => {
       saveState();
     },
@@ -984,7 +1097,7 @@ export const useAudioStore = defineStore("audio", () => {
   const fetchWYCover = async () => {
     if (lowPowerStore.active) return;
     const song = currentSong.value;
-    if (!song || song.source != "wy") return;
+    if (!song || song.source != "wy" || /^pc:(kg|wy):/.test(song.id)) return;
 
     try {
       const res: any = await getDynamicCover(song.id);
@@ -1001,10 +1114,14 @@ export const useAudioStore = defineStore("audio", () => {
   };
 
   watch(() => currentSong.value?.id, fetchWYCover);
+  watch(() => equalizerStore.enabled && !equalizerStore.abBypass, active => {
+    if (active && player.value) attachAudioAnalyserIfNeeded();
+  });
 
   watch(
     () => lowPowerStore.active,
     (isLowPower) => {
+      audioAnalysisService.setLowPower(isLowPower);
       if (isPlaying.value && player.value) {
         updateCurrentTime();
         startProgressUpdate();
@@ -1024,7 +1141,7 @@ export const useAudioStore = defineStore("audio", () => {
    * 将状态保存到localStorage
    */
   const saveState = (): void => {
-    if (restoringState) return;
+    if (restoringState || playbackBridge?.onPlaybackFailureAutoSkip() || playlist.value.some(s=>/^pc:(kg|wy):/.test(s.id)) || /^pc:(kg|wy):/.test(currentSong.value?.id||'')) return;
     const state = {
       volume: volume.value,
       repeatMode: repeatMode.value,
@@ -1037,10 +1154,18 @@ export const useAudioStore = defineStore("audio", () => {
       repeatMode: repeatMode.value,
       currentSongId: currentSong.value?.id,
     });
-    void libraryStore.saveQueueSnapshot(
-      getCurrentIndex(),
-      playlist.value.map(toPersistedSong)
-    );
+    const index = getCurrentIndex();
+    const queue = playlist.value.map(toPersistedSong);
+    const current = currentSong.value;
+    const details = {
+      currentSong: current ? { source: current.source, id: current.id } : undefined,
+      positionSeconds: currentTime.value,
+      playNextQueue: playNextQueue.value.map(toPersistedSong),
+    };
+    void captureLibraryRevision().then(revision => {
+      if (!isCurrentLibraryRevision(revision) || playbackBridge?.onPlaybackFailureAutoSkip()) return;
+      return libraryStore.saveQueueSnapshot(index, queue, details, revision);
+    }).catch(error => console.warn("保存队列快照失败", error));
   };
 
   const handlePlaybackFailure = (): void => {
@@ -1111,7 +1236,7 @@ export const useAudioStore = defineStore("audio", () => {
     showLimitedWarning("播放地址获取失败，已暂停播放");
   };
 
-  const stopAfterNoAvailableSource = (message = "该歌曲无可用源"): void => {
+  const stopAfterNoAvailableSource = (message = "该歌曲无可用源", failedSong?: Song, originExhausted = false): void => {
     listeningPlaybackAdapter.terminal(currentSong.value, duration.value * 1000, "error");
     failureSkipCount = 0;
     handlingPlaybackFailure = false;
@@ -1120,11 +1245,28 @@ export const useAudioStore = defineStore("audio", () => {
     destroyPlayer();
     electronAPI.isPlaying(false);
     showLimitedWarning(message);
+    if (!originExhausted || !failedSong || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) {
+      resetNoSourceGuard();
+      return;
+    }
+    const queue = playlist.value;
+    const keys = queue.map(getSongQueueKey);
+    const key = getSongQueueKey(failedSong);
+    const index = noSourceGuard.nextIndex(keys,key,repeatMode.value);
+    if (index < 0 && !playNextQueue.value.length) { showLimitedWarning("没有其他可用歌曲，已停止自动切歌"); return; }
+    const generation = playRequestGeneration;
+    const skipRevision = noSourceSkipRevision;
+    setTimeout(() => {
+      if (skipRevision !== noSourceSkipRevision || generation !== playRequestGeneration || pendingPlaybackIntents > 0 || queue !== playlist.value || !settingStore.basic.autoSkipNoSource || runtimeConfig.localMode || navigator.onLine === false || playbackBridge?.onPlaybackFailureAutoSkip()) return;
+      if (keys.length !== playlist.value.length || keys.some((key,i) => key !== getSongQueueKey(playlist.value[i]))) return;
+      const pending = consumePlayNext();
+      if(pending || index>=0)void play(pending ?? queue[index],true);
+    },300);
   };
 
   const tryFallbackContinuation = (): boolean => {
     const song = currentSong.value;
-    if (!song || song.source === "local" || song.source === "cloud") return false;
+    if (!song || /^pc:(kg|wy):/.test(song.id) || song.source === "local" || song.source === "cloud") return false;
     if (!isPlaybackSourceFallbackEnabledFor(song.source) && !isCurrentSongSwitchedActive()) {
       return false;
     }
@@ -1181,7 +1323,7 @@ export const useAudioStore = defineStore("audio", () => {
         }
         if (resolved.noAvailableSource) {
           activeSourceSwitch.value = null;
-          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源");
+          stopAfterNoAvailableSource(resolved.message || "该歌曲无可用源", song, resolved.originExhausted);
           return;
         }
         if (!resolved.url) {
@@ -1311,6 +1453,7 @@ export const useAudioStore = defineStore("audio", () => {
         electronAPI.getSetting<Pick<AudioStateSnapshot, "volume" | "repeatMode" | "currentSongId">>("audioState"),
         loadQualityPreference(),
         libraryStore.loadQueueSnapshot(),
+        settingStore.initPlaybackTuning(),
       ]);
       if (setting?.value) {
         volume.value = setting.value.volume ?? volume.value;
@@ -1351,7 +1494,7 @@ export const useAudioStore = defineStore("audio", () => {
   const toPersistedSong = (song: Song): Song => normalizeSong(song);
 
   const recordPlayHistory = (song: Song): void => {
-    void libraryStore.addPlayHistory(toPersistedSong(song));
+    if (!/^pc:(kg|wy):/.test(song.id)) void libraryStore.addPlayHistory(toPersistedSong(song));
   };
 
   const loadQualityPreference = async () => {
@@ -1412,6 +1555,7 @@ export const useAudioStore = defineStore("audio", () => {
     destroyPlayer();
     presentGuestPlaybackQuota(failure);
   });
+  onLibraryIdentityChanged(()=>{if(/^pc:(kg|wy):/.test(currentSong.value?.id||'')||playlist.value.some(s=>/^pc:(kg|wy):/.test(s.id)))reset();});
   // 初始化 - 加载保存的状态
   void loadState();
 
@@ -1421,6 +1565,7 @@ export const useAudioStore = defineStore("audio", () => {
     currentSong,
     origin,
     playlist,
+    playNextQueue,
     isPlaying,
     currentTime,
     duration,
@@ -1430,6 +1575,12 @@ export const useAudioStore = defineStore("audio", () => {
     qualityPreference,
     currentEffectiveQualityKey,
     activeSourceSwitch,
+    tuningRoomActive,
+    effectivePlaybackRate,
+    effectivePitchSemitones,
+    tuningError,
+    setTuningRoomActive,
+    updatePlaybackTuning,
 
     // Getters
     progress,
@@ -1441,6 +1592,9 @@ export const useAudioStore = defineStore("audio", () => {
     pause,
     togglePlay,
     nextPlay,
+    reorderPlayNext,
+    removePlayNextItem,
+    clearPlayNext,
     next,
     prev,
     seek,
@@ -1450,6 +1604,8 @@ export const useAudioStore = defineStore("audio", () => {
     setPlaylist,
     appendUniqueToPlaylist,
     switchPlayList,
+    reorderQueue,
+    restoreQueueHistory,
     switchCurrentQuality,
     getPreferredQualityKey,
     getDisplayQualityKey,

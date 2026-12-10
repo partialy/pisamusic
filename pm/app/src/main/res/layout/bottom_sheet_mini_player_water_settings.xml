@@ -115,83 +115,17 @@
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="12dp">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/tintModeGroup"
+                <HorizontalScrollView
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/tintIceBlue"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="冰蓝"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/tintMintSoda"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="薄荷"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/tintPeachFizz"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="蜜桃"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/tintFollowCover"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="封面"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/tintCustom"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="自定义"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:layout_height="44dp"
+                    android:fillViewport="true"
+                    android:scrollbars="none"
+                    android:overScrollMode="never">
+                    <cn.partialy.pm.ui.widget.PmSegmentedControl
+                        android:id="@+id/tintModeGroup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp" />
+                </HorizontalScrollView>
 
                 <LinearLayout
                     android:id="@+id/customColorRow"
@@ -512,78 +446,17 @@
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="12dp">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/fpsGroup"
+                <HorizontalScrollView
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fps30"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_fps_30"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fps60"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_fps_60"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fps90"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_fps_90"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fps120"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_fps_120"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/fpsUnlimited"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_fps_unlimited"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:layout_height="44dp"
+                    android:fillViewport="true"
+                    android:scrollbars="none"
+                    android:overScrollMode="never">
+                    <cn.partialy.pm.ui.widget.PmSegmentedControl
+                        android:id="@+id/fpsGroup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp" />
+                </HorizontalScrollView>
 
                 <TextView
                     android:layout_width="match_parent"
@@ -612,69 +485,17 @@
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="12dp">
 
-                <com.google.android.material.button.MaterialButtonToggleGroup
-                    android:id="@+id/autoRippleGroup"
+                <HorizontalScrollView
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:selectionRequired="true"
-                    app:singleSelection="true">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/autoRippleFast"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_auto_ripple_fast"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/autoRippleRecommended"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_auto_ripple_recommended"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/autoRippleSlow"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_auto_ripple_slow"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/autoRippleOff"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:paddingHorizontal="2dp"
-                        android:text="@string/mini_player_water_auto_ripple_off"
-                        android:textColor="@color/lyric_settings_segment_text"
-                        android:textSize="12sp"
-                        app:backgroundTint="@color/lyric_settings_segment_bg"
-                        app:rippleColor="@color/settings_row_value_faded_primary"
-                        app:strokeColor="@color/lyric_settings_segment_stroke" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
+                    android:layout_height="44dp"
+                    android:fillViewport="true"
+                    android:scrollbars="none"
+                    android:overScrollMode="never">
+                    <cn.partialy.pm.ui.widget.PmSegmentedControl
+                        android:id="@+id/autoRippleGroup"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp" />
+                </HorizontalScrollView>
 
                 <TextView
                     android:layout_width="match_parent"

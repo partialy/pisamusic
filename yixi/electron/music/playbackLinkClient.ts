@@ -8,6 +8,7 @@ export async function requestMusicProxy<T>(route: string, purpose: "play" | "dow
   query?: Record<string, string>;
   body?: unknown;
   signal?: AbortSignal;
+  preparedDownloadV3?: boolean;
 }) {
   const attempt = currentAuthAttempt();
   const account = getAccountSession();
@@ -22,7 +23,7 @@ export async function requestMusicProxy<T>(route: string, purpose: "play" | "dow
     }
   }
   const query = new URLSearchParams({ ...options.query, purpose });
-  const url = `/api/music/v2${route}?${query}`;
+  const url = options.preparedDownloadV3 && purpose==="download" ? "/api/song-downloads/v3/link" : `/api/music/v2${route}?${query}`;
   let token = getDesktopDeviceMessageToken()?.trim() || await refreshDesktopDeviceMessageToken();
   const send = () => {
     checkIdentity();

@@ -1,5 +1,8 @@
 package cn.partialy.pm.ui.player.lyricstyle
 
+import cn.partialy.pm.ui.widget.PmSegmentedControl
+import cn.partialy.pm.ui.widget.PmSegmentItem
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -20,6 +23,8 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import cn.partialy.pm.R
+import cn.partialy.pm.statusbarlyric.StatusBarLyricEffectConfigRepository
+import cn.partialy.pm.statusbarlyric.StatusBarLyricPrefs
 import cn.partialy.pm.activity.LyricColorPresetsActivity
 import cn.partialy.pm.databinding.BottomSheetLyricStyleParamsBinding
 import cn.partialy.pm.ui.message.PmMessage
@@ -29,8 +34,6 @@ import cn.partialy.pm.ui.widget.PmSwitch
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -38,6 +41,13 @@ import kotlin.math.roundToInt
  * 歌词特效专属参数二级 Sheet：
  * 复用歌词设置 Sheet 视觉壳层、实时预览、圆形色板、PmSwitch 与细滑轨 SeekBar。
  */
+internal interface LyricEffectConfigAccessor {
+    fun read(): LyricEffectConfig
+    fun update(defer: Boolean, transform: (LyricEffectConfig) -> LyricEffectConfig): LyricEffectConfig
+    fun resetStyle(styleId: LyricEffectStyleId): LyricEffectConfig
+    fun flush() {}
+}
+
 internal object LyricStyleParamsBottomSheet {
 
     fun show(
@@ -45,12 +55,27 @@ internal object LyricStyleParamsBottomSheet {
         styleId: LyricEffectStyleId,
         onChanged: () -> Unit,
         onDismissed: () -> Unit,
+        mode: LyricStyleParamsMode = LyricStyleParamsMode.PLAYER,
     ) {
-        if (!styleId.hasParameters) {
+        if (!styleId.hasParameters || (mode == LyricStyleParamsMode.STATUS_BAR && styleId !in LyricEffectStyleId.STATUS_BAR_STYLES)) {
             onDismissed()
             return
         }
 
+        val statusMode = mode == LyricStyleParamsMode.STATUS_BAR
+        val accessor: LyricEffectConfigAccessor = if (statusMode) object : LyricEffectConfigAccessor {
+            override fun read() = StatusBarLyricEffectConfigRepository.read(activity)
+            override fun update(defer: Boolean, transform: (LyricEffectConfig) -> LyricEffectConfig) =
+                StatusBarLyricEffectConfigRepository.update(activity, defer, transform)
+            override fun resetStyle(styleId: LyricEffectStyleId) = StatusBarLyricEffectConfigRepository.resetStyle(activity, styleId)
+            override fun flush() = StatusBarLyricEffectConfigRepository.flush(activity)
+        } else object : LyricEffectConfigAccessor {
+            override fun read() = LyricEffectConfigRepository.read(activity)
+            override fun update(defer: Boolean, transform: (LyricEffectConfig) -> LyricEffectConfig) =
+                LyricEffectConfigRepository.update(activity, transform)
+            override fun resetStyle(styleId: LyricEffectStyleId) = LyricEffectConfigRepository.resetStyle(activity, styleId)
+        }
+        var dragging = false
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val binding = BottomSheetLyricStyleParamsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
@@ -80,8 +105,16 @@ internal object LyricStyleParamsBottomSheet {
         val selectedStrokeColor = ContextCompat.getColor(activity, R.color.blue_selected)
 
         fun applyPreviewAndNotify(config: LyricEffectConfig) {
+            val previewStyle = LyricDisplayPrefs.readStyle(activity).let { style ->
+                if (!statusMode) style else {
+                    val prefs = StatusBarLyricPrefs.read(activity)
+                    style.copy(textSizeSp = StatusBarLyricPrefs.fontSizeSp(prefs.fontSizeLevel),
+                        normalColorArgb = prefs.unsungColorArgb, currentColorArgb = prefs.sungColorArgb,
+                        currentLineBold = true, currentLineEnlarged = false, wordScaleEnabled = false)
+                }
+            }
             preview.applyStyle(
-                style = LyricDisplayPrefs.readStyle(activity),
+                style = previewStyle,
                 useWordLyrics = LyricDisplayPrefs.isUseWordLyricEnabled(activity),
                 effectConfig = config,
             )
@@ -89,7 +122,7 @@ internal object LyricStyleParamsBottomSheet {
         }
 
         fun updateConfig(transform: (LyricEffectConfig) -> LyricEffectConfig) {
-            val updated = LyricEffectConfigRepository.update(activity, transform)
+            val updated = accessor.update(dragging, transform)
             applyPreviewAndNotify(updated)
         }
 
@@ -153,8 +186,11 @@ internal object LyricStyleParamsBottomSheet {
                         valueView.text = formatValue(progress)
                         if (fromUser) onStepChanged(progress)
                     }
-                    override fun onStartTrackingTouch(sb: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(sb: SeekBar?) = Unit
+                    override fun onStartTrackingTouch(sb: SeekBar?) { dragging = true }
+                    override fun onStopTrackingTouch(sb: SeekBar?) {
+                        dragging = false
+                        accessor.flush()
+                    }
                 })
             }
             container.addView(seekBar)
@@ -251,7 +287,8 @@ internal object LyricStyleParamsBottomSheet {
                 contentDescription = activity.getString(R.string.settings_lyric_color_presets_title)
                 setOnClickListener {
                     preview.setVisible(false)
-                    LyricColorPresetsActivity.start(activity, styleId = styleId, focusSlotKey = slotKey)
+                    accessor.flush()
+                    LyricColorPresetsActivity.start(activity, styleId = styleId, focusSlotKey = slotKey, sourceMode = mode.name)
                 }
             }
             rowWrapper.addView(presetBtn)
@@ -270,25 +307,19 @@ internal object LyricStyleParamsBottomSheet {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTextColor(colorOnSurfaceVariant)
             })
-            val group = MaterialButtonToggleGroup(dialog.context).apply {
+            val group = PmSegmentedControl(dialog.context).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    dp(44f),
                 ).apply { topMargin = dp(8f) }
-                isSingleSelection = true
-                isSelectionRequired = true
-            }
-            val valuesById = options.associate { (value, title) ->
-                val button = (dialog.layoutInflater.inflate(R.layout.item_lyric_settings_segment, group, false) as MaterialButton).apply {
-                    id = View.generateViewId()
-                    setText(title)
+                setStyle(PmSegmentStyle.Large)
+                submitItems(options.mapIndexed { index, (_, title) ->
+                    PmSegmentItem(index.toString(), context.getString(title))
+                }, options.indexOfFirst { it.first == selected }.toString())
+                onItemSelected = { item ->
+                    setSelectedId(item.id)
+                    options.getOrNull(item.id.toInt())?.first?.let(onSelected)
                 }
-                group.addView(button)
-                if (value == selected) group.check(button.id)
-                button.id to value
-            }
-            group.addOnButtonCheckedListener { _, id, checked ->
-                if (checked) valuesById[id]?.let(onSelected)
             }
             container.addView(group)
         }
@@ -307,7 +338,7 @@ internal object LyricStyleParamsBottomSheet {
         }
 
         fun rebuildControls() {
-            val config = LyricEffectConfigRepository.read(activity)
+            val config = accessor.read()
             val motionCard = binding.styleParamsMotionCard
             val colorCard = binding.styleParamsColorCard
             motionCard.removeAllViews()
@@ -350,7 +381,7 @@ internal object LyricStyleParamsBottomSheet {
                     addSliderRow(
                         container = motionCard,
                         titleRes = R.string.lyric_param_lift_offset,
-                        steps = 16,
+                        steps = if (statusMode) 8 else 16,
                         initialStep = (s.liftOffsetDp * 2f).roundToInt(),
                         formatValue = { step -> String.format(Locale.getDefault(), "%.1fdp", step * 0.5f) },
                     ) { step ->
@@ -378,7 +409,7 @@ internal object LyricStyleParamsBottomSheet {
 
                 LyricEffectStyleId.BOUNCE -> {
                     val s = config.bounce
-                    addSliderRow(
+                    if (!statusMode) addSliderRow(
                         container = motionCard,
                         titleRes = R.string.lyric_param_bounce_jump_height,
                         steps = 16 - 2,
@@ -477,7 +508,7 @@ internal object LyricStyleParamsBottomSheet {
 
                 LyricEffectStyleId.OCEAN -> {
                     val s = config.ocean
-                    addSliderRow(
+                    if (!statusMode) addSliderRow(
                         container = motionCard,
                         titleRes = R.string.lyric_param_ocean_jump_height,
                         steps = 24 - 4,
@@ -583,7 +614,7 @@ internal object LyricStyleParamsBottomSheet {
         }
 
         binding.styleParamsRestore.setOnClickListener {
-            LyricEffectConfigRepository.resetStyle(activity, styleId)
+            accessor.resetStyle(styleId)
             rebuildControls()
             PmMessage.success(activity, activity.getString(R.string.lyric_settings_style_params_restored, styleName))
         }
@@ -597,6 +628,7 @@ internal object LyricStyleParamsBottomSheet {
             }
 
             override fun onStop(owner: LifecycleOwner) {
+                accessor.flush()
                 preview.setVisible(false)
             }
 
@@ -632,6 +664,7 @@ internal object LyricStyleParamsBottomSheet {
         dialog.setOnDismissListener {
             if (!disposed) {
                 disposed = true
+                accessor.flush()
                 activity.lifecycle.removeObserver(observer)
                 preview.release()
                 onDismissed()

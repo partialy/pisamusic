@@ -21,6 +21,8 @@ import { migrateDatabase } from "./schema";
 import { sanitizeNetworkErrorInput } from "../faultReport/sanitizer";
 import { ListeningStore } from "../listening/listeningStore";
 import { PlaybackSourceTraceRepository } from "./playbackSourceTraceRepository";
+import { LocalLyricMatchRepository } from "./localLyricMatchRepository";
+import { FavoriteArtistRepository } from "./favoriteArtistRepository";
 import type {
   DownloadRecordInput,
   DownloadRecordItem,
@@ -84,6 +86,7 @@ export type {
 export class AppDatabase {
   private readonly db: DatabaseSync;
   public readonly listening: ListeningStore;
+  public readonly localLyricMatches: LocalLyricMatchRepository;
   public readonly downloads: DownloadRepository;
   public readonly syncState: SyncStateStore;
   public readonly playbackTraces: PlaybackSourceTraceRepository;
@@ -93,6 +96,7 @@ export class AppDatabase {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA foreign_keys = ON;");
     migrateDatabase(this.db);
+    this.localLyricMatches = new LocalLyricMatchRepository(this.db);
     this.listening = new ListeningStore(this.db);
     this.downloads = new DownloadRepository(this.db);
     this.syncState = new SyncStateStore(this.db);
@@ -129,6 +133,18 @@ export class AppDatabase {
       )
       .run(key, JSON.stringify(value), version, now);
     return this.getSetting(key);
+  }
+
+  runLocalMediaTransaction<T>(work:()=>T):T {
+    this.db.exec("SAVEPOINT local_media_work");
+    try{const result=work();this.db.exec("RELEASE local_media_work");return result;}
+    catch(error){this.db.exec("ROLLBACK TO local_media_work; RELEASE local_media_work");throw error;}
+  }
+
+  listMainSettings<T>(prefix: string): SettingRecord<T>[] {
+    if (!prefix.startsWith("main:")) throw new Error("仅支持 main 私有设置");
+    return (this.db.prepare("SELECT key,value_json,version,updated_at FROM settings WHERE substr(key,1,?) = ?").all(prefix.length,prefix) as SettingRow[])
+      .map(row=>({key:row.key,value:parseJson<T>(row.value_json,null as T),version:row.version,updatedAt:row.updated_at}));
   }
 
   deleteSetting(key: string) {
@@ -291,6 +307,7 @@ export class AppDatabase {
 
   /** 兼容 API 固定使用未关联区；新 IPC/sync 使用 main 捕获的显式 scope。 */
   accountLibrary(scope: LibraryScope) { return new AccountLibraryRepository(this.db, scope); }
+  favoriteArtists(accountId: string) { return new FavoriteArtistRepository(this.db, accountId); }
   private get unassociatedLibrary() { return this.accountLibrary({ accountId: "", deviceIdentity: "" }); }
   listFavoriteSongs() { return this.unassociatedLibrary.listFavoriteSongs(); }
   addFavoriteSong(track: TrackSnapshot, fromSync = false) { return this.unassociatedLibrary.addFavoriteSong(track, fromSync); }
@@ -635,6 +652,11 @@ export class AppDatabase {
       latestOccurredAt: toTimestamp(row.latest_at),
       lastReportedAt: toTimestamp(row.last_reported_at),
     };
+  }
+
+  listLegacyNetworkSummaries(){
+    const rows=this.db.prepare("SELECT client_log_id,request_scope,http_status,created_at,is_uploaded FROM network_error_records ORDER BY id ASC LIMIT 1000").all() as {client_log_id:string;request_scope:string;http_status:number|null;created_at:string;is_uploaded:number}[];
+    return rows.map(row=>({clientLogId:row.client_log_id,requestScope:row.request_scope,httpStatus:row.http_status,occurredAt:Date.parse(row.created_at),uploaded:row.is_uploaded===1}));
   }
 
   listPendingNetworkErrors(limit = 300): PendingNetworkErrorRecord[] {

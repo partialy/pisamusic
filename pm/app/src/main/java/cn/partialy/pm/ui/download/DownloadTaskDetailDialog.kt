@@ -151,7 +151,12 @@ object DownloadTaskDetailDialog {
         row(R.string.download_details_name, file.song.name, true)
         row(R.string.download_details_artist, file.song.artist, true)
         row(R.string.download_details_source, null, sourceTag = task.source)
-        row(R.string.download_details_quality, DownloadQualityLabelFormatter.format(activity, task.qualityKey))
+        row(if (task.actualDownloadQualityKey != null) R.string.download_details_requested_quality else R.string.download_details_quality, DownloadQualityLabelFormatter.format(activity, task.qualityKey))
+        task.actualDownloadSource?.let { row(R.string.download_details_actual_source, null, sourceTag = it) }
+        task.actualDownloadQualityKey?.let {
+            row(R.string.download_details_actual_quality, DownloadQualityLabelFormatter.format(activity, it))
+            row(R.string.download_details_downgraded, activity.getString(if (task.downloadDowngraded) R.string.download_details_yes else R.string.download_details_no))
+        }
         val displayedState = if (task.status == DownloadTaskStatus.COMPLETED) {
             when (file.availability) {
                 cn.partialy.pm.download.storage.DownloadArtifactAvailability.MISSING -> R.string.download_row_missing

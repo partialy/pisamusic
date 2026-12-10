@@ -1,8 +1,8 @@
 import { ipcMain } from "electron";
-import { openQqWebLogin, getQqWebLoginStatus, clearQqWebLogin } from "../cookie/qqWebLogin";
+import { openExtraWebLogin,getExtraWebLoginStatus,clearExtraWebLogin } from "../cookie/extraWebLogin";
+import { openQqWebLogin, loadQqWebLoginStatus, refreshQqWebLogin, clearQqWebLogin } from "../cookie/qqWebLogin";
 import {
   clearUserCookie,
-  contributeCookieAccount,
   listMyCookieContributions,
   withdrawCookieContribution,
   exportCookieJsonFiles,
@@ -29,10 +29,13 @@ export function setupCookieIpc() {
   if (registered) return;
   registered = true;
 
+  ipcMain.handle("cookie:extra-web-login", (_event,source:unknown) => openExtraWebLogin(source));
+  ipcMain.handle("cookie:extra-web-status", (_event,source:unknown) => getExtraWebLoginStatus(source));
+  ipcMain.handle("cookie:extra-web-clear", (_event,source:unknown) => clearExtraWebLogin(source));
   ipcMain.handle("cookie:qq-web-login", () => openQqWebLogin());
-  ipcMain.handle("cookie:qq-web-status", () => getQqWebLoginStatus());
+  ipcMain.handle("cookie:qq-web-status", () => loadQqWebLoginStatus());
+  ipcMain.handle("cookie:qq-web-refresh", () => refreshQqWebLogin());
   ipcMain.handle("cookie:qq-web-clear", () => clearQqWebLogin());
-  ipcMain.handle("cookie:contribute", (_event, source: CookieSource) => contributeCookieAccount(source));
   ipcMain.handle("cookie:contributions", (_event, offset:number) => listMyCookieContributions(offset));
   ipcMain.handle("cookie:withdraw-contribution", (_event, id:string,userId:string) => withdrawCookieContribution(id,userId));
   ipcMain.handle("cookie:get-cookie", (_event, source: CookieSource) => getUserCookie(source));

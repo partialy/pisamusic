@@ -1,24 +1,204 @@
 <template>
     <div class="play-sequence" :class="{ 'is-player-glass': variant === 'player' }">
         <div class="sequence-header">
-            <span class="header-text">{{ listenTogether.enabled ? "一起听队列" : "播放队列" }}</span>
+            <div class="header-left">
+                <span class="header-text">{{ listenTogether.enabled ? "一起听队列" : "播放队列" }}</span>
+                <n-button
+                    text
+                    circle
+                    class="history-icon-btn"
+                    :title="listenTogether.enabled ? '一起听中不可查看历史播放队列' : '历史播放队列'"
+                    :aria-label="listenTogether.enabled ? '一起听中不可查看历史播放队列' : '历史播放队列'"
+                    :disabled="listenTogether.enabled"
+                    @click="openHistory"
+                >
+                    <n-icon :size="18" class="history-icon" :component="History" />
+                </n-button>
+            </div>
             <n-button :title="listenTogether.enabled ? '一起听中不能清空队列' : '清空列表'" text circle
                 :disabled="listenTogether.enabled" @click="clearSequence">
                 <n-icon class="delete-icon" :component="DeleteIcon"></n-icon>
             </n-button>
-
         </div>
+
+        <div v-if="!listenTogether.enabled" class="queue-tabs">
+            <AppSegmentedControl
+                v-model="section"
+                label="播放队列视图切换"
+                :options="queueSectionOptions"
+                block
+                size="compact"
+                class="queue-segmented"
+            />
+        </div>
+
         <div class="sequence-toolbar">
             <div class="toolbar-left">
-                <span>共{{ currentList.length }}首</span>
-                <n-spin size="mini" spinning v-if="isLoading"></n-spin>
+                <span>共 {{ currentList.length }} 首</span>
+                <n-spin :size="14" v-if="isLoading"></n-spin>
             </div>
             <div class="toolbar-right">
+                <n-button
+                    v-if="!listenTogether.enabled && section === 'next'"
+                    text
+                    size="small"
+                    class="clear-next-btn"
+                    :disabled="!playNextQueue.length"
+                    @click="playbackCommands.clearPlayNext()"
+                >
+                    <template #icon><n-icon :size="14" :component="Trash2" /></template>
+                    清空插播
+                </n-button>
                 <n-button text circle title="搜索歌曲" @click="search">
                     <n-icon class="search-icon" :component="SearchIcon"></n-icon>
                 </n-button>
             </div>
         </div>
+
+        <AppModal v-model:show="historyVisible" title="历史播放队列" :icon="History" :width="660" :close-disabled="restoring">
+            <div class="history-modal-body">
+                <div class="history-toolbar">
+                    <div class="history-summary-meta">
+                        <span class="history-count-badge">共 {{ history.length }} 条</span>
+                        <span class="history-limit-tip">最多保留最近 100 个播放队列</span>
+                    </div>
+                    <n-button
+                        round
+                        size="small"
+                        type="error"
+                        secondary
+                        :disabled="!history.length || restoring"
+                        @click="confirmClearHistory"
+                    >
+                        <template #icon><Trash2 :size="14" /></template>
+                        清空全部
+                    </n-button>
+                </div>
+
+                <div v-if="history.length" class="history-list">
+                    <div
+                        v-for="item in history"
+                        :key="item.id"
+                        class="history-card"
+                        :class="{ 'is-expanded': expandedHistory === item.id }"
+                    >
+                        <div class="history-card-head">
+                            <button
+                                type="button"
+                                class="history-card-main"
+                                :aria-expanded="expandedHistory === item.id"
+                                @click="toggleHistoryExpand(item.id)"
+                            >
+                                <img
+                                    class="history-cover"
+                                    :src="getHistoryCover(item)"
+                                    alt=""
+                                    @error="onCoverError"
+                                />
+                                <div class="history-info">
+                                    <div class="history-title-row">
+                                        <strong class="history-title">{{ getHistoryPrimarySong(item)?.name || '播放队列' }}</strong>
+                                        <span v-if="getHistoryPrimarySong(item)?.singer" class="history-singer">
+                                            {{ getHistoryPrimarySong(item)?.singer }}
+                                        </span>
+                                    </div>
+                                    <div class="history-meta-row">
+                                        <span class="history-chip">共 {{ item.queue.length }} 首</span>
+                                        <span v-if="item.playNextQueue?.length" class="history-chip is-accent">
+                                            插播 {{ item.playNextQueue.length }} 首
+                                        </span>
+                                        <span class="history-meta-text">
+                                            <Clock3 :size="12" aria-hidden="true" />
+                                            {{ formatPosition(item.positionSeconds ?? 0) }}
+                                        </span>
+                                        <span class="history-meta-dot">·</span>
+                                        <span class="history-meta-text">{{ formatHistoryTime(item.updatedAt) }}</span>
+                                    </div>
+                                </div>
+                            </button>
+
+                            <div class="history-card-actions">
+                                <n-button
+                                    round
+                                    size="small"
+                                    type="primary"
+                                    :disabled="listenTogether.enabled || restoring"
+                                    @click="restoreHistory(item)"
+                                >
+                                    <template #icon><Play :size="14" /></template>
+                                    恢复
+                                </n-button>
+                                <n-button
+                                    circle
+                                    size="small"
+                                    quaternary
+                                    type="error"
+                                    title="删除此历史队列"
+                                    aria-label="删除此历史队列"
+                                    :disabled="restoring"
+                                    @click="confirmDeleteHistory(item.id)"
+                                >
+                                    <template #icon><Trash2 :size="15" /></template>
+                                </n-button>
+                                <n-button
+                                    circle
+                                    size="small"
+                                    quaternary
+                                    :title="expandedHistory === item.id ? '收起明细' : '展开明细'"
+                                    :aria-label="expandedHistory === item.id ? '收起明细' : '展开明细'"
+                                    @click="toggleHistoryExpand(item.id)"
+                                >
+                                    <template #icon>
+                                        <ChevronDown
+                                            :size="16"
+                                            class="expand-chevron"
+                                            :class="{ 'is-open': expandedHistory === item.id }"
+                                        />
+                                    </template>
+                                </n-button>
+                            </div>
+                        </div>
+
+                        <div v-if="expandedHistory === item.id" class="history-details">
+                            <template v-if="item.playNextQueue?.length">
+                                <div class="history-section-title">
+                                    <span>插播列表</span>
+                                    <span class="history-section-count">{{ item.playNextQueue.length }} 首</span>
+                                </div>
+                                <div class="history-track-list">
+                                    <div v-for="(song, i) in item.playNextQueue" :key="'next:' + i" class="history-track">
+                                        <span class="history-track-index">{{ i + 1 }}</span>
+                                        <span class="history-track-name">{{ song.name }}</span>
+                                        <span class="history-track-singer">{{ song.singer }}</span>
+                                    </div>
+                                </div>
+                            </template>
+
+                            <div class="history-section-title">
+                                <span>当前队列</span>
+                                <span class="history-section-count">{{ item.queue.length }} 首</span>
+                            </div>
+                            <div class="history-track-list">
+                                <div
+                                    v-for="(song, i) in item.queue"
+                                    :key="'main:' + i"
+                                    class="history-track"
+                                    :class="{ 'history-current': isHistoryCurrentTrack(item, song, i) }"
+                                >
+                                    <span class="history-track-index">{{ i + 1 }}</span>
+                                    <span class="history-track-name">{{ song.name }}</span>
+                                    <span class="history-track-singer">{{ song.singer }}</span>
+                                    <span v-if="isHistoryCurrentTrack(item, song, i)" class="history-current-badge">
+                                        上次播放
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <n-empty v-else class="history-empty" description="暂无历史播放队列" />
+            </div>
+        </AppModal>
 
         <Transition name="queue-search">
           <div v-show="showSearch" class="sequence-search-panel" :inert="!showSearch" :aria-hidden="!showSearch">
@@ -40,8 +220,10 @@
             <VirtList ref="virtListRef" :buffer="2" :start="startIndex" :min-size="64" :list="currentList"
                 :style="{ height: height + 'px' }" item-key="key">
                 <template #default="{ itemData, index }">
+                    <div :draggable="!listenTogether.enabled && !searchValue" @dragstart="startDrag($event,index)" @dragover.prevent @drop.prevent="dropQueue(index)" @dragend="dragIndex=-1">
                     <SequenceItem :item="itemData.song" :queue-item-id="itemData.queueItemId"
-                        :index="index" :active="itemData.key === activeItemKey" />
+                        :index="index" :active="itemData.key === activeItemKey" :play-next="!listenTogether.enabled && section === 'next'" />
+                    </div>
                 </template>
                 <template #empty>
                     <div class="sequence-empty">
@@ -61,15 +243,20 @@
 
 <script setup lang="ts">
 import { SearchIcon, DeleteIcon, LocateIcon } from '@/icons';
-import { ref, computed, nextTick, onMounted, h, useTemplateRef, onUnmounted } from 'vue';
-import { NInput, NFloatButton, NButton, NIcon } from 'naive-ui';
+import { ChevronDown, Clock3, History, Play, Trash2 } from 'lucide-vue-next';
+import { ref, computed, nextTick, onMounted, h, useTemplateRef, onUnmounted, watch } from 'vue';
+import { NInput, NFloatButton, NButton, NIcon, NEmpty, NSpin } from 'naive-ui';
 import { SequenceItem } from '.';
+import AppModal from '@/components/common/AppModal.vue';
+import AppSegmentedControl from '@/components/common/AppSegmentedControl.vue';
 import { VirtList } from 'vue-virt-list'
 import { useAudioStore, useListenTogetherStore } from '@/store';
 import { storeToRefs } from 'pinia';
 import type { Song } from '@/types/song';
+import { defaultSongCover, getSongCover } from '@/utils/common';
 import { fromListenTogetherSong } from '@/listenTogether/listenTogetherSong';
 import { usePlaybackCommands } from '@/listenTogether/playbackCommands';
+import {captureLibraryRevision,isCurrentLibraryRevision,onLibraryIdentityChanged} from '@/utils/libraryIdentity';
 
 const props = withDefaults(defineProps<{
     variant?: 'default' | 'player'
@@ -99,7 +286,114 @@ const searchInputThemeOverrides = computed(() =>
 const player = useAudioStore()
 const listenTogether = useListenTogetherStore()
 const playbackCommands = usePlaybackCommands()
-const { playlist, currentSong } = storeToRefs(player)
+const { playlist, currentSong, playNextQueue } = storeToRefs(player)
+const section=ref<'main'|'next'>('main')
+const queueSectionOptions = computed(() => [
+    { value: 'main' as const, label: '当前队列', badge: playlist.value.length },
+    { value: 'next' as const, label: '插播列表', badge: playNextQueue.value.length },
+])
+type QueueHistoryEntry = Awaited<ReturnType<typeof window.electronAPI.listQueueHistory>>[number];
+const historyVisible=ref(false),history=ref<QueueHistoryEntry[]>([]),dragIndex=ref(-1);
+const expandedHistory=ref(''), restoring=ref(false)
+let dragQueue:Song[]=[];
+let dragSection:'main'|'next'='main';
+const localList=computed(()=>section.value==='next'?playNextQueue.value:playlist.value);
+function startDrag(e:DragEvent,index:number){
+    if(listenTogether.enabled||searchValue.value){e.preventDefault();return;}
+    dragIndex.value=index;dragSection=section.value;dragQueue=localList.value.slice();
+    e.dataTransfer?.setData('text/plain','pisa-queue');
+}
+function dropQueue(index:number){
+    if(!listenTogether.enabled&&!searchValue.value&&dragSection===section.value&&dragIndex.value>=0&&dragQueue.length===localList.value.length&&dragQueue.every((song,i)=>song===localList.value[i])){
+        if(section.value==='next')playbackCommands.reorderPlayNext(dragIndex.value,index);
+        else playbackCommands.reorderQueue(dragIndex.value,index);
+    }
+    dragIndex.value=-1;
+}
+watch(()=>listenTogether.enabled,enabled=>{if(enabled){section.value='main';dragIndex.value=-1;}});
+watch(section,()=>{dragIndex.value=-1;});
+let historyRevision=-1;
+const stopHistoryIdentity=onLibraryIdentityChanged(()=>{history.value=[];historyVisible.value=false;historyRevision=-1;expandedHistory.value='';});
+onUnmounted(stopHistoryIdentity);
+async function openHistory(){
+    if(listenTogether.enabled)return;
+    try {
+        const rev=await captureLibraryRevision();
+        const list=await window.electronAPI.listQueueHistory(rev);
+        if(!isCurrentLibraryRevision(rev))return;
+        historyRevision=rev;history.value=list;historyVisible.value=true;expandedHistory.value='';
+    } catch {window.$message?.warning?.('加载历史队列失败，请重试');}
+}
+function toggleHistoryExpand(id:string){
+    expandedHistory.value = expandedHistory.value === id ? '' : id;
+}
+function getHistoryPrimarySong(item:QueueHistoryEntry){
+    if(item.currentSong){
+        const matched = item.queue.find(song => song.source === item.currentSong?.source && song.id === item.currentSong?.id);
+        if(matched) return matched;
+    }
+    return item.queue[item.currentIndex] || item.queue[0];
+}
+function getHistoryCover(item:QueueHistoryEntry){
+    const primary = getHistoryPrimarySong(item);
+    return primary ? getSongCover(primary as Song, 240) : defaultSongCover;
+}
+function onCoverError(event:Event){
+    const img = event.target as HTMLImageElement | null;
+    if(img && img.src !== defaultSongCover){
+        img.src = defaultSongCover;
+    }
+}
+function isHistoryCurrentTrack(item:QueueHistoryEntry, song:QueueHistoryEntry['queue'][number], index:number){
+    if(item.currentSong){
+        return song.source === item.currentSong.source && song.id === item.currentSong.id;
+    }
+    return index === item.currentIndex;
+}
+function formatHistoryTime(ts:number | string){
+    const date = new Date(ts);
+    const pad = (n:number) => String(n).padStart(2, '0');
+    const now = new Date();
+    const isSameYear = date.getFullYear() === now.getFullYear();
+    const datePart = isSameYear
+        ? `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+        : `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    return `${datePart} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+function confirmClearHistory(){
+    window.$dialog.create({title:'清空历史队列',content:'确定清空全部历史队列吗？',positiveText:'确定',negativeText:'取消',onPositiveClick:clearHistory});
+}
+async function clearHistory(){
+    const rev=historyRevision;if(!isCurrentLibraryRevision(rev))return;
+    try {await window.electronAPI.clearQueueHistory(rev);if(isCurrentLibraryRevision(rev))history.value=[];}
+    catch{window.$message?.warning?.('清空历史失败，请重试');}
+}
+function confirmDeleteHistory(id:string){
+    window.$dialog.create({title:'删除历史队列',content:'确定删除此历史队列吗？',positiveText:'确定',negativeText:'取消',onPositiveClick:()=>deleteHistory(id)});
+}
+async function deleteHistory(id:string){
+    const rev=historyRevision;if(!isCurrentLibraryRevision(rev))return;
+    try{await window.electronAPI.deleteQueueHistory(id,rev);if(isCurrentLibraryRevision(rev))history.value=history.value.filter(item=>item.id!==id);}
+    catch{window.$message?.warning?.('删除历史失败，请重试');}
+}
+function formatPosition(seconds:number){
+    const value=Math.max(0,Math.floor(seconds)||0);
+    return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');
+}
+async function restoreHistory(item:QueueHistoryEntry){
+    if(restoring.value||listenTogether.enabled||!isCurrentLibraryRevision(historyRevision))return;
+    const revision=historyRevision;
+    const songs=item.queue as Song[];
+    const current=item.currentSong?songs.find(song=>song.source===item.currentSong?.source&&song.id===item.currentSong?.id):songs[item.currentIndex];
+    if(!current)return;
+    restoring.value=true;
+    try {
+        const ok=await playbackCommands.restoreQueueHistory(songs,current,item.positionSeconds??0,(item.playNextQueue??[]) as Song[],()=>isCurrentLibraryRevision(revision));
+        if(ok&&isCurrentLibraryRevision(revision))historyVisible.value=false;
+        else window.$message?.warning?.('无法恢复历史队列');
+    } catch {window.$message?.warning?.('恢复历史队列失败，请重试');}
+    finally{restoring.value=false;}
+}
 
 type SequenceDisplayItem = {
     key: string;
@@ -115,7 +409,7 @@ const sourceList = computed<SequenceDisplayItem[]>(() => {
             song: fromListenTogetherSong(item.song),
         }))
     }
-    return playlist.value.map((song, index) => ({
+    return localList.value.map((song, index) => ({
         key: `${song.source}:${song.id}:${index}`,
         queueItemId: null,
         song,
@@ -132,6 +426,7 @@ const searchValue = ref('')
 const showSearch = ref(false)
 const activeItemKey = computed(() => {
     if (listenTogether.enabled) return listenTogether.queue.currentItemId
+    if(section.value==='next')return null
     const index = playlist.value.findIndex((song) =>
         song.source === currentSong.value?.source && song.id === currentSong.value?.id
     )
@@ -201,6 +496,7 @@ const renderCurrentWindow = () => {
 
 const locate = async () => {
     if (!currentSong.value) return
+    section.value='main'
     await nextTick()
     requestAnimationFrame(() => {
         virtListRef.value?.scrollToIndex(startIndex.value)
@@ -221,10 +517,300 @@ onUnmounted(() => observer.disconnect())
 </script>
 
 <style scoped lang="scss">
+.queue-tabs {
+    padding: 0 15px 6px;
+    flex-shrink: 0;
+}
+
+.history-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    color: var(--text-primary);
+}
+
+.history-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.history-summary-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.history-count-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.history-limit-tip {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.history-card {
+    border-radius: var(--radius-control);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    transition: border-color 180ms ease, background-color 180ms ease;
+
+    &:hover {
+        border-color: var(--border-strong);
+    }
+
+    &.is-expanded {
+        border-color: var(--border-row-selected);
+    }
+}
+
+.history-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+}
+
+.history-card-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+
+.history-cover {
+    width: 44px;
+    height: 44px;
+    border-radius: 10px;
+    object-fit: cover;
+    flex-shrink: 0;
+    background: var(--surface-input);
+    border: 1px solid var(--border-subtle);
+}
+
+.history-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.history-title-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+}
+
+.history-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-singer {
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.history-meta-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.history-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-input);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 500;
+
+    &.is-accent {
+        background: var(--surface-row-selected);
+        border-color: var(--border-row-selected);
+        color: var(--text-accent);
+        font-weight: 600;
+    }
+}
+
+.history-meta-text {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    color: var(--text-secondary);
+}
+
+.history-meta-dot {
+    color: var(--text-tertiary);
+}
+
+.history-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.expand-chevron {
+    transition: transform 200ms ease;
+
+    &.is-open {
+        transform: rotate(180deg);
+    }
+}
+
+.history-details {
+    margin: 0 12px 12px;
+    padding: 8px 10px;
+    max-height: 260px;
+    overflow-y: auto;
+    border-radius: calc(var(--radius-control) - 2px);
+    background: var(--surface-input);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.history-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 6px 2px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.history-section-count {
+    font-weight: 500;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+}
+
+.history-track-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.history-track {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    color: var(--text-primary);
+
+    &:hover {
+        background: var(--surface-row-hover);
+    }
+}
+
+.history-track-index {
+    width: 22px;
+    flex-shrink: 0;
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.history-track-name {
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-track-singer {
+    font-size: 12px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 1;
+}
+
+.history-current {
+    color: var(--text-accent);
+    background: var(--surface-row-playing);
+
+    .history-track-index,
+    .history-track-name {
+        color: var(--text-accent);
+        font-weight: 600;
+    }
+}
+
+.history-current-badge {
+    margin-left: auto;
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-row-selected);
+    color: var(--text-accent);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.history-empty {
+    padding: 32px 0;
+}
+
 .sequence-search-panel { flex: 0 0 auto; height: 44px; overflow: hidden; }
 .queue-search-enter-active, .queue-search-leave-active { transition: height 300ms ease, opacity 300ms ease, transform 300ms ease; }
 .queue-search-enter-from, .queue-search-leave-to { height: 0; opacity: 0; transform: translateY(-8px); }
-@media (prefers-reduced-motion: reduce) { .queue-search-enter-active, .queue-search-leave-active { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+    .queue-search-enter-active, .queue-search-leave-active, .expand-chevron { transition: none; }
+}
 
 .play-sequence {
     width: 100%;
@@ -235,18 +821,43 @@ onUnmounted(() => observer.disconnect())
     background: transparent;
 
     .sequence-header {
-        padding: 15px;
+        padding: 15px 15px 10px;
         width: 100%;
-        height: 50px;
+        height: 48px;
         flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: space-between;
 
-        .header-text {
-            font-weight: 600;
+        .header-left {
             display: flex;
             align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+
+        .header-text {
+            font-weight: 600;
+            font-size: 15px;
+            display: flex;
+            align-items: center;
+        }
+
+        .history-icon-btn {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            color: var(--text-secondary);
+            transition: background-color 180ms ease, color 180ms ease;
+
+            &:hover:not(:disabled) {
+                background: var(--surface-control-hover);
+                color: var(--text-accent);
+            }
+        }
+
+        .history-icon {
+            color: inherit;
         }
 
         .delete-icon {
@@ -262,24 +873,36 @@ onUnmounted(() => observer.disconnect())
     .sequence-toolbar {
         padding: 0 15px;
         width: 100%;
-        height: 40px;
+        height: 36px;
         flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: space-between;
 
         .toolbar-left {
-            font-size: 14px;
+            font-size: 13px;
+            color: var(--text-secondary);
             gap: 8px;
             display: flex;
             flex-direction: row;
+            align-items: center;
         }
 
         .toolbar-right {
             display: flex;
             align-items: center;
+            gap: 10px;
             cursor: pointer;
             -webkit-app-region: no-drag;
+
+            .clear-next-btn {
+                font-size: 12px;
+                color: var(--text-secondary);
+
+                &:hover:not(:disabled) {
+                    color: var(--text-accent);
+                }
+            }
 
             .search-icon {
                 color: var(--text-secondary);
@@ -358,20 +981,74 @@ onUnmounted(() => observer.disconnect())
 
     .sequence-header {
         border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        margin-bottom: 8px;
+
+        .history-icon-btn {
+            color: var(--queue-text-secondary);
+
+            &:hover:not(:disabled) {
+                background: rgba(255, 255, 255, 0.14);
+                color: var(--queue-text-primary);
+            }
+        }
 
         .delete-icon {
             color: var(--queue-text-secondary);
         }
     }
 
+    .queue-segmented {
+        background: rgba(255, 255, 255, 0.08);
+        border-color: rgba(255, 255, 255, 0.14);
+
+        :deep(.app-segmented-btn) {
+            color: var(--queue-text-secondary);
+
+            &:hover:not(:disabled):not(.selected) {
+                background: rgba(255, 255, 255, 0.09);
+                color: var(--queue-text-primary);
+            }
+
+            &.selected {
+                background: rgba(255, 255, 255, 0.2);
+                color: var(--queue-text-primary);
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+            }
+        }
+
+        :deep(.app-segmented-badge) {
+            background: rgba(255, 255, 255, 0.12);
+            color: var(--queue-text-secondary);
+        }
+
+        :deep(.app-segmented-btn.selected .app-segmented-badge) {
+            background: rgba(255, 255, 255, 0.22);
+            color: var(--queue-text-primary);
+        }
+    }
+
     .sequence-toolbar {
         color: var(--queue-text-secondary);
 
-        .toolbar-right .search-icon {
+        .toolbar-left {
             color: var(--queue-text-secondary);
+        }
 
-            &:hover {
-                color: var(--queue-text-primary);
+        .toolbar-right {
+            .clear-next-btn {
+                color: var(--queue-text-secondary);
+
+                &:hover:not(:disabled) {
+                    color: var(--queue-text-primary);
+                }
+            }
+
+            .search-icon {
+                color: var(--queue-text-secondary);
+
+                &:hover {
+                    color: var(--queue-text-primary);
+                }
             }
         }
     }

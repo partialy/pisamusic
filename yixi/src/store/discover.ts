@@ -1,10 +1,8 @@
 import { defineStore } from "pinia";
-import type { ListeningSummary, ListeningTrackStat } from "@/types/listening";
-import type { SongDownloadQuotaSnapshot } from "@/types/download";
+import type { ListeningSummary, ListeningTrackStat, ListeningInsights } from "@/types/listening";
 import type { Song } from "@/types/song";
 import {
   createDefaultDiscoverNativeLayout,
-  type CheckinStatus,
   type DiscoverHotKeyword,
   type DiscoverNativeLayout,
   type DiscoverServiceEntry,
@@ -59,10 +57,12 @@ export const useDiscoverStore = defineStore("discover", {
     loading: false,
     refreshing: false,
     initialized: false,
-    checkinStatus: null as CheckinStatus | null,
-    checkinSubmitting: false,
-    quota: null as SongDownloadQuotaSnapshot | null,
     listeningSummary: null as ListeningSummary | null,
+    listeningInsights: null as ListeningInsights | null,
+    listeningTrackCount: null as number | null,
+    listeningGeneration: 0,
+    pageGeneration: 0,
+    pageActive: false,
     listeningTracks: [] as ListeningTrackStat[],
     hotKeywords: [] as DiscoverHotKeyword[],
     newSongs: [] as DiscoverNewSongEntry[],
@@ -118,7 +118,11 @@ export const useDiscoverStore = defineStore("discover", {
       this.expandedFaqId = this.expandedFaqId === faqId ? null : faqId;
     },
 
+    enterPage() { this.pageActive = true; void this.loadListeningPart(false); },
+    leavePage() { this.pageActive = false; this.pageGeneration++; this.loading = false; this.refreshing = false; void this.loadListeningPart(false); },
+
     async loadAll(options?: { silent?: boolean }) {
+      const generation = ++this.pageGeneration;
       const silent = Boolean(options?.silent);
       if (silent) {
         this.refreshing = true;
@@ -127,19 +131,18 @@ export const useDiscoverStore = defineStore("discover", {
       }
       this.refreshBadgeClock();
 
-      const userStore = useUserStore();
       const runtime = useRuntimeConfigStore();
 
+      await this.loadLayoutPart(generation);
+      if (!this.pageActive || generation !== this.pageGeneration) return;
       await Promise.allSettled([
         this.loadDismissedBadges(),
-        this.loadLayoutPart(),
-        this.loadCheckinPart(),
-        this.loadQuotaPart(),
-        this.loadListeningPart(userStore.isLogin),
+        this.refreshAccountScoped(),
         this.loadHotKeywordsPart(runtime.can("kg", "search")),
         this.loadNewSongsPart(runtime.can("kg", "play"), runtime.can("wy", "play")),
       ]);
 
+      if (!this.pageActive || generation !== this.pageGeneration) return;
       this.initialized = true;
       this.loading = false;
       this.refreshing = false;
@@ -147,59 +150,49 @@ export const useDiscoverStore = defineStore("discover", {
 
     async refreshAccountScoped() {
       const userStore = useUserStore();
-      await Promise.allSettled([
-        this.loadCheckinPart(),
-        this.loadQuotaPart(),
-        this.loadListeningPart(userStore.isLogin),
-      ]);
+      await this.loadListeningPart(this.pageActive && userStore.isLogin && this.layout.modules.some(mod => mod.id === "listening_digest" && mod.enabled));
     },
 
-    async loadLayoutPart() {
+    async loadLayoutPart(generation: number) {
       try {
         const layout = await window.electronAPI.getDiscoverLayout();
+        if (generation !== this.pageGeneration || !this.pageActive) return;
         this.layout = layout;
         delete this.moduleErrors.layout;
       } catch (err) {
+        if (generation !== this.pageGeneration || !this.pageActive) return;
         this.moduleErrors.layout = "发现页布局加载失败";
         void reportError(err, { scope: "discover", action: "loadLayout" });
       }
     },
 
-    async loadCheckinPart() {
-      try {
-        this.checkinStatus = await window.electronAPI.getCheckinStatus();
-        delete this.moduleErrors.checkin;
-      } catch (err) {
-        this.moduleErrors.checkin = "签到状态加载失败";
-        void reportError(err, { scope: "discover", action: "loadCheckinStatus" });
-      }
-    },
-
-    async loadQuotaPart() {
-      try {
-        this.quota = await window.electronAPI.getSongDownloadQuota();
-        delete this.moduleErrors.quota;
-      } catch (err) {
-        this.moduleErrors.quota = "配额信息加载失败";
-        void reportError(err, { scope: "discover", action: "loadQuota" });
-      }
-    },
-
     async loadListeningPart(loggedIn: boolean) {
-      if (!loggedIn) {
-        this.listeningSummary = null;
-        this.listeningTracks = [];
-        return;
-      }
+      const generation = ++this.listeningGeneration;
+      this.listeningSummary = null;
+      this.listeningTracks = [];
+      this.listeningInsights = null;
+      this.listeningTrackCount = null;
+      delete this.moduleErrors.listening;
+      if (!loggedIn) return;
       try {
+        const insights = await window.electronAPI.getListeningInsights(7);
+        if (generation !== this.listeningGeneration) return;
+        if (insights) {
+          this.listeningInsights = insights;
+          this.listeningSummary = insights.summary;
+          this.listeningTrackCount = insights.overview.trackCount;
+          return;
+        }
         const [summary, tracks] = await Promise.all([
           window.electronAPI.getListeningSummary({ forceRefresh: false }),
-          window.electronAPI.getListeningTracks({ offset: 0, limit: 12 }),
+          window.electronAPI.getListeningTracks({ offset: 0, limit: 1 }),
         ]);
+        if (generation !== this.listeningGeneration) return;
         this.listeningSummary = summary;
-        this.listeningTracks = Array.isArray(tracks?.list) ? tracks.list : [];
-        delete this.moduleErrors.listening;
+        this.listeningTracks = tracks.list;
+        this.listeningTrackCount = tracks.total;
       } catch (err) {
+        if (generation !== this.listeningGeneration) return;
         this.moduleErrors.listening = "听歌足迹加载失败";
         void reportError(err, { scope: "discover", action: "loadListening" });
       }
@@ -255,26 +248,6 @@ export const useDiscoverStore = defineStore("discover", {
         if (i < kgList.length) merged.push(kgList[i]);
       }
       this.newSongs = merged;
-    },
-
-    async performCheckin() {
-      if (this.checkinSubmitting) return;
-      this.checkinSubmitting = true;
-      try {
-        const result = await window.electronAPI.submitCheckin();
-        await Promise.allSettled([this.loadCheckinPart(), this.loadQuotaPart()]);
-        const label = result.reward?.label || result.todayReward?.label;
-        const msg = label
-          ? `签到成功，已获得 ${label}`
-          : `签到成功！已连续签到 ${result.currentStreak} 天`;
-        window.$message?.success?.(msg);
-      } catch (err) {
-        const msg = err instanceof Error && err.message ? err.message : "签到失败，请稍后重试";
-        window.$message?.error?.(msg);
-        throw err;
-      } finally {
-        this.checkinSubmitting = false;
-      }
     },
   },
 });

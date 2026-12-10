@@ -121,6 +121,7 @@
 
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
+| 设备实例验签、Admin 拆分/合并及旧批次归属 | 多接口 | 详见契约 | 现有设备 / Admin 鉴权 | [设备实例 V2](./device/deviceInstanceV2.md) |
 | Android 设备信息上报与日活记录 | `POST` | `/api/device/report` | 无 (加密) | [./device/reportAndroidDevice.md](./device/reportAndroidDevice.md) |
 | 查询 Android 设备状态 | `GET` | `/api/device/:id` | 无 (加密) | [./device/getAndroidDeviceStatus.md](./device/getAndroidDeviceStatus.md) |
 | PC 桌面设备信息上报与日活记录 | `POST` | `/api/device/desktop/report` | 无 (加密) | [./device/reportDesktopDevice.md](./device/reportDesktopDevice.md) |
@@ -337,12 +338,14 @@
 | :--- | :--- | :--- | :--- |
 | 查询默认头像 | `GET` | `/api/admin/users/default-avatar` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
 | 默认头像 OSS 上传凭证 / 确认 | `POST` | `/api/admin/users/default-avatar/upload-token`、`/api/admin/users/default-avatar/complete` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
+| 查询原始数据库单行（只读安全快照） | `GET` | `/api/admin/raw-records/:entity/:id` | [./admin/rawRecords.md](./admin/rawRecords.md) |
 | 分页查询用户列表 | `GET` | `/api/admin/users` | [./admin/listUsers.md](./admin/listUsers.md) |
 | 获取用户详情与统计 | `GET` | `/api/admin/users/:id` | [./admin/getUserDetail.md](./admin/getUserDetail.md) |
 | 分页获取用户歌单/歌曲/听歌历史/墓碑数据 | `GET` | `/api/admin/users/:id/library` | [./admin/getUserLibrary.md](./admin/getUserLibrary.md) |
 | 分页查询用户同步变更日志 | `GET` | `/api/admin/users/:id/sync-logs` | [./admin/getUserSyncLogs.md](./admin/getUserSyncLogs.md) |
 | 更新用户资料与 VIP 权益 | `PUT` | `/api/admin/users/:id` | [./admin/updateUser.md](./admin/updateUser.md) |
-| 批量 VIP 用户查询与赋予 | `POST` | `/api/admin/users/vip/resolve` / `vip/batch` | [./admin/updateUser.md](./admin/updateUser.md) |
+| 批量 VIP 用户查询与赋予（兼容） | `POST` | `/api/admin/users/vip/resolve` / `vip/batch` | [./admin/updateUser.md](./admin/updateUser.md) |
+| 批量权益发放、预览、进度、历史与重试 | `GET/POST` | `/api/admin/users/benefits/*` | [./admin/userBenefitGrants.md](./admin/userBenefitGrants.md) |
 | 硬删除用户 | `DELETE` | `/api/admin/users/:id` | [./admin/deleteUser.md](./admin/deleteUser.md) |
 | 读取/保存全局默认下载权限开关与统计 | `GET/PUT` | `/api/admin/user-permissions/global` | [./admin/userPermissions.md](./admin/userPermissions.md) |
 | 分页查询账号下载权限列表 | `GET` | `/api/admin/user-permissions/users` | [./admin/userPermissions.md](./admin/userPermissions.md) |
@@ -351,7 +354,8 @@
 ### 13.8 验证码记录管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
-| 分页查询验证码记录列表 | `GET` | `/api/admin/verification-codes` | [./admin/listVerificationCodes.md](./admin/listVerificationCodes.md) |
+| 用户认证及设备审计日志（筛选、分页） | `GET` | `/api/admin/users/:id/auth-logs`、`/api/admin/device/:id/audit-logs`、`/api/admin/desktop-device/:id/audit-logs` | [账号防刷与设备审计](./user/authGuard.md) |
+| 分页查询验证码记录列表（含消费用户与设备关联） | `GET` | `/api/admin/verification-codes` | [./admin/listVerificationCodes.md](./admin/listVerificationCodes.md) |
 
 ### 13.9 反馈管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
@@ -436,6 +440,7 @@
 | 读取/保存默认下载配额（兼容游客） | `GET/PUT` | `/api/admin/song-downloads/default-quota` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 分页查询用户/设备配额状态 | `GET` | `/api/admin/song-downloads/quotas` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 | 批量设置多主体配额覆盖、额外次数与重置 | `PUT` | `/api/admin/song-downloads/quotas/batch` | [./songDownloads/overview.md](./songDownloads/overview.md) |
+| 永久次数流水、汇总、详情、导出及对账 | `GET` | `/api/admin/song-downloads/extra-logs/*` | [永久次数流水](./songDownloads/extraLedger.md) |
 | 读取/设置单个主体配额覆盖、额外次数与重置 | `GET/PUT` | `/api/admin/song-downloads/quotas/:subjectType/:subjectKey` | [./songDownloads/overview.md](./songDownloads/overview.md) |
 
 ### 13.18 兑换码管理
@@ -500,6 +505,7 @@
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
 | 核销兑换码 | `POST` | `/api/redemption-codes/redeem` | User Token (加密) | [./redemption/overview.md](./redemption/overview.md) |
+| 查询个人兑换记录 | `GET` | `/api/redemption-codes/history` | User Token (加密) | [./redemption/overview.md](./redemption/overview.md) |
 
 ---
 
@@ -515,6 +521,8 @@
 
 - [音源凭据接口登录](./admin/musicCredentialLogin.md)：KG/WY/QQ 独立登录会话、扫码及短信、授权后安全保存。
 
-- [萤火计划：独立授权投稿](./musicCredentials/login.md)
+- [萤火计划：独立授权投稿](./musicCredentials/login.md)；[贡献榜、成长值与奖励](./musicCredentials/contribute.md)：昵称脱敏、公开头像及个人奖励流水。
 
 - [播放器在线主题包 V2](./playerThemes.md)：公开目录、下载、Admin 分类和不可变版本管理。
+
+- [萤火计划活动配置 V2](./musicCredentials/fireflyActivity.md)：动态榜单、服务端脱敏、规则变量及授权版本。

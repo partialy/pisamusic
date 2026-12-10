@@ -1,3 +1,9 @@
+import {proveDeviceInstance,DeviceProofError,lockDeviceFamily} from "../db/deviceInstanceStore";
+import {getDeviceMessageJwtSecret} from "../middleware/deviceMessageToken";
+import { rememberDeviceDownloadIdentity } from "../db/deviceDownloadQuotaStore";
+import { authScopeKey, lockAuthScopes } from "../db/authGuardLockStore";
+import { getAppDb } from "../db/appDb";
+import { recordDeviceReportAudit } from "../db/userDeviceAuditStore";
 import { createHash, randomUUID } from "node:crypto";
 import type { Request } from "express";
 import { getClientIp } from "../middleware/clientIp";
@@ -18,6 +24,8 @@ export type DeviceReportResult = {
   lockEndTime: number | null;
   lastActiveAt: number;
   firstSeenAt: number;
+  identityChallenge?: string;
+  instanceId?: string;
 };
 
 export type AndroidDeviceReportResult = DeviceReportResult;
@@ -41,6 +49,12 @@ function mergeExtraJson(existingStr: string, patch: Record<string, unknown>): st
   return JSON.stringify({ ...base, ...patch });
 }
 
+function installationId(value:unknown):string|undefined {
+  return typeof value==="string" && /^[a-zA-Z0-9_-]{1,64}$/.test(value)?value:undefined;
+}
+function installTime(value:unknown):number|null {
+  return typeof value==="number" && Number.isSafeInteger(value) && value>0?value:null;
+}
 function asRecord(v: unknown): Record<string, unknown> {
   if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
   return {};
@@ -105,6 +119,9 @@ export async function reportAndroidDevice(
   if (certModel) extraPatch.certModel = certModel;
 
   const fp = androidDeviceFingerprint(androidId, model);
+  return getAppDb().transaction(async tx=>{
+  await lockDeviceFamily(tx,{kind:"android",fingerprint:fp});
+  await lockAuthScopes(tx,[authScopeKey("device-report","android:"+fp)]);
   const now = Date.now();
   const db = getDeviceDb();
 
@@ -164,6 +181,9 @@ export async function reportAndroidDevice(
     fingerprint: fp,
     appVersion,
     occurredAt: now,
+    ip, body, tx, installationId: installationId(body.installationId),
+    snapshot: {deviceName,brand,model,osVersion,sdkVersion:sdkT,appVersion,appVersionCode:appVcT,firstInstallTime:installTime(body.firstInstallTime),lastUpdateTime:installTime(body.lastUpdateTime),countryCode:cc,timezone:tz,locale:loc},
+  });
   });
 }
 
@@ -189,6 +209,9 @@ export async function reportDesktopDevice(
   }
 
   const fp = desktopDeviceFingerprint(clientId, hostname, platform, arch);
+  return getAppDb().transaction(async tx=>{
+  await lockDeviceFamily(tx,{kind:"desktop",fingerprint:fp});
+  await lockAuthScopes(tx,[authScopeKey("device-report","desktop:"+fp)]);
   const now = Date.now();
   const db = getDeviceDb();
   const extras = JSON.stringify(asRecord(body.extras));
@@ -237,6 +260,9 @@ export async function reportDesktopDevice(
     fingerprint: fp,
     appVersion,
     occurredAt: now,
+    ip, body, tx, installationId: installationId(body.installationId??clientId),
+    snapshot: {deviceName,hostname,osName,osVersion,platform,arch,appVersion},
+  });
   });
 }
 
@@ -246,6 +272,7 @@ async function finalizeDeviceReport(params: {
   fingerprint: string;
   appVersion: string;
   occurredAt: number;
+  ip:string; body:Record<string,unknown>; tx:import("../db/core/types").DbTransaction; installationId?:string; snapshot:Record<string,string|number|null>;
 }): Promise<DeviceReportResult> {
   const db = getDeviceDb();
   type OutRow = {
@@ -276,13 +303,17 @@ async function finalizeDeviceReport(params: {
     console.warn(`[analytics] recordDeviceDailyActivity (${params.deviceType}) failed:`, err);
   }
 
+  const identity={kind:params.deviceType,deviceId:out.id,fingerprint:params.fingerprint,installationId:params.installationId};
+  let proof:Awaited<ReturnType<typeof proveDeviceInstance>>;
+  try{proof=await proveDeviceInstance(params.tx,identity,params.body,getDeviceMessageJwtSecret(),params.ip);}catch(e){if(e instanceof DeviceProofError)throw new DeviceReportValidationError(e.message);throw e;}
+  const verified={...identity,instanceId:proof.instanceId,instanceVersion:proof.instanceVersion};
+  await rememberDeviceDownloadIdentity(params.tx,identity);
+  if(!proof.identityChallenge)await recordDeviceReportAudit(verified,params.ip,{...params.snapshot,verifiedInstanceId:proof.instanceId??null});
   return {
     id: out.id,
-    messageToken: issueDeviceMessageToken({
-      kind: params.deviceType,
-      deviceId: out.id,
-      fingerprint: params.fingerprint,
-    }),
+    messageToken: issueDeviceMessageToken(verified),
+    ...(proof.identityChallenge?{identityChallenge:proof.identityChallenge}:{}),
+    ...(proof.instanceId?{instanceId:proof.instanceId}:{}),
     locked: out.locked !== 0,
     lockEndTime: out.lock_end_time,
     lastActiveAt: out.last_active_at,

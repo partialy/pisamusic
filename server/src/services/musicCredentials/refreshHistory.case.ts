@@ -51,7 +51,7 @@ test("失败响应也可保存，包括非 JSON 响应及 QQ 失败", async () =
     onResponse:r=>received.push(r),fetcher:async()=>new Response("<html>error</html>",{status:200,headers:{"content-type":"text/html"}})
   }));
   assert.equal(received[0]?.body,"<html>error</html>");
-  await assert.rejects(refreshQqCookie("uin=12345; qm_keyst=example",{onResponse:r=>received.push(r),fetcher:async()=>new Response("denied",{status:403})}));
+  await assert.rejects(refreshQqCookie("uin=12345; qm_keyst=example",new URL("https://example.test/qq/"),undefined,{onResponse:r=>received.push(r),fetcher:async()=>new Response("denied",{status:403})}));
   assert.equal(received[1]?.status,403);
   assert.equal(received[1]?.body,"denied");
   const oversized = await captureRefreshResponse(new Response("x".repeat(2*1024*1024+1)));

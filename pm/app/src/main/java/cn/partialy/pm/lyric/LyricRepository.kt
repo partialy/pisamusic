@@ -34,12 +34,15 @@ class LyricRepository @Inject constructor(
     private val cloudMusicRepository: CloudMusicRepository,
     private val musicServiceRepository: MusicServiceRepository,
     private val downloadTaskRepository: DownloadTaskRepository,
+    private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
 ) {
+    private val remoteLoads = LyricRequestCoalescer<LyricContent>()
+
     suspend fun loadLyrics(song: SongInfo): LyricContent = withContext(Dispatchers.IO) {
         when {
             song.type == SongType.LOCAL -> loadLocalLyrics(song)
             !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS) -> if (song.type == SongType.QQ) readBestRemoteCache(song) ?: LyricContent.noLyrics() else LyricContent.noLyrics()
-            else -> loadRemoteLyrics(song)
+            else -> remoteLoads.run("${song.type}_${song.id}") { loadRemoteLyrics(song) }
         }
     }
 
@@ -194,9 +197,9 @@ class LyricRepository @Inject constructor(
         SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
         else -> null
     }
-    suspend fun fetchMatchCandidate(song: SongInfo): RawLyric? = withContext(Dispatchers.IO) {
+    suspend fun fetchMatchCandidate(song: SongInfo, directOnly: Boolean = false): RawLyric? = withContext(Dispatchers.IO) {
         if (song.type == SongType.LOCAL || !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS)) return@withContext null
-        val raw = requestRawLyrics(song) ?: return@withContext null
+        val raw = (if (directOnly) native.lyrics(song) else requestRawLyrics(song)) ?: return@withContext null
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         raw.takeIf { validMatch(it) != null }
     }

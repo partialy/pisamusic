@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_bottom_sheet"
@@ -8,60 +9,192 @@
 
     <include layout="@layout/include_pm_bottom_sheet_handle" />
 
+    <!-- 顶栏：标题 + 右上角 28dp 圆形关闭按钮 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="20dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
         android:paddingBottom="12dp">
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="每日签到记录"
-            android:textColor="@color/pm_dialog_title"
-            android:textSize="18sp"
+            android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:id="@+id/checkinHistoryTitle"
+            android:text="签到记录"
+            android:textColor="@color/mine_refreshed_text_primary"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/checkinHistorySummary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/home_mini_player_subtitle"
-            android:textSize="12.5sp" />
+        <ImageButton
+            android:id="@+id/checkinHistoryCloseButton"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="关闭"
+            android:padding="5dp"
+            android:src="@drawable/ic_close_24dp"
+            app:tint="@color/mine_refreshed_text_secondary" />
     </LinearLayout>
 
-    <View
+    <!-- 3 列 Emerald 单层汇总卡（当前连签 / 累计签到 / 永久额外配额） -->
+    <LinearLayout
+        android:id="@+id/checkinHistoryMetricsCard"
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginHorizontal="20dp"
-        android:background="@color/feedback_history_divider" />
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="18dp"
+        android:layout_marginBottom="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="12dp">
 
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/checkinHistoryMetricStreak"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="0 天"
+                android:textColor="@color/discover_emerald_accent"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:includeFontPadding="false"
+                android:text="当前连签"
+                android:textColor="@color/mine_refreshed_text_secondary"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/checkinHistoryDivider1"
+            android:layout_width="1dp"
+            android:layout_height="26dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/checkinHistoryMetricTotal"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="0 天"
+                android:textColor="@color/mine_refreshed_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:includeFontPadding="false"
+                android:text="累计签到"
+                android:textColor="@color/mine_refreshed_text_secondary"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+
+        <View
+            android:id="@+id/checkinHistoryDivider2"
+            android:layout_width="1dp"
+            android:layout_height="26dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/checkinHistoryMetricExtra"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="0 次"
+                android:textColor="@color/mine_refreshed_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:includeFontPadding="false"
+                android:text="永久额外配额"
+                android:textColor="@color/mine_refreshed_text_secondary"
+                android:textSize="10.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 列表主体：自适应高度 + 分页滚动 -->
     <FrameLayout
         android:tag="pm_sheet_body"
         android:layout_width="match_parent"
-        android:layout_height="300dp"
-        android:paddingHorizontal="20dp">
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:minHeight="240dp"
+        android:paddingHorizontal="18dp"
+        android:paddingBottom="14dp">
 
         <cn.partialy.pm.ui.widget.PmLoadingAnimationView
             android:id="@+id/checkinHistoryProgress"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
             android:layout_gravity="center"
-            android:layout_marginVertical="36dp"
             android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/checkinHistoryEmpty"
+        <LinearLayout
+            android:id="@+id/checkinHistoryEmptyWrap"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
             android:paddingVertical="36dp"
-            android:text="暂无签到记录"
-            android:textColor="@color/home_mini_player_subtitle"
-            android:textSize="13sp"
-            android:visibility="gone" />
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/checkinHistoryEmpty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:text="暂无签到记录"
+                android:textColor="@color/mine_refreshed_text_secondary"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/checkinHistoryRetryBtn"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:paddingHorizontal="16dp"
+                android:text="重新加载"
+                android:textColor="@color/discover_emerald_accent"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/checkinHistoryRecycler"
@@ -69,21 +202,7 @@
             android:layout_height="match_parent"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingVertical="6dp" />
+            android:paddingBottom="8dp" />
     </FrameLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="16dp">
-
-        <androidx.appcompat.widget.AppCompatTextView
-            android:id="@+id/checkinHistoryCloseButton"
-            style="@style/Widget.Pm.SheetButton.Secondary"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:text="关闭" />
-    </LinearLayout>
 
 </cn.partialy.pm.ui.widget.PmSheetLayout>

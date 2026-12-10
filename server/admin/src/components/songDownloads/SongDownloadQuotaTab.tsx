@@ -140,7 +140,7 @@ export default function SongDownloadQuotaTab({ filters, onFiltersChange, refresh
       width: 100,
       align: "right",
       render: (_v, r) => (
-        <span className="text-xs font-medium text-[var(--pisa-page-success)]">{r.extraRemaining ?? 0}</span>
+        <Link className="text-xs font-medium text-[var(--pisa-page-success)]" to={"/download-quota?tab=extraLedger&subjectType="+r.subjectType+"&subjectKey="+encodeURIComponent(r.subjectKey)}>{r.extraRemaining ?? 0}</Link>
       ),
     },
     { title: "每日", width: 160, render: (_v, r) => <span className="text-xs">{formatDim(r.daily)}</span> },

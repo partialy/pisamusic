@@ -1,5 +1,5 @@
 import { getUserErrorMessage } from "../utils/userErrorMessage";
-import { computed, onUnmounted, ref } from "vue";
+import { onUnmounted, ref } from "vue";
 import type { Song } from "@/types/song";
 import type { CloudMusicSummary } from "@/types/cloudMusic";
 import { toCloudSong } from "@/types/cloudMusic";
@@ -24,7 +24,8 @@ export function useCloudMusicList() {
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let summaryInFlight: Promise<void> | null = null;
 
-  const hasMore = computed(() => songs.value.length < total.value);
+  const hasMore = ref(false);
+  let nextOffset = 0;
 
   async function fetchSummary() {
     if (summaryInFlight) return summaryInFlight;
@@ -47,6 +48,8 @@ export function useCloudMusicList() {
     // 新搜索接管分页状态，旧请求的 finally 不再属于当前代次。
     loadingMore.value = false;
     errorMessage.value = null;
+    hasMore.value = false;
+    nextOffset = 0;
 
     try {
       const result = await searchCloudMusic({
@@ -57,9 +60,11 @@ export function useCloudMusicList() {
 
       if (currentToken !== searchToken) return;
 
-      const items = (result.items || []).map(toCloudSong);
+      const items = result.list.map(toCloudSong);
       songs.value = items;
-      total.value = result.total || 0;
+      total.value = result.total;
+      hasMore.value = result.hasMore;
+      nextOffset = result.offset + result.list.length;
     } catch (error) {
       if (currentToken !== searchToken) return;
       errorMessage.value = getUserErrorMessage(error);
@@ -73,12 +78,12 @@ export function useCloudMusicList() {
   }
 
   async function loadMore() {
-    if (loading.value || loadingMore.value || !hasMore.value) return;
+    if (debounceTimer || loading.value || loadingMore.value || !hasMore.value) return;
 
     loadingMore.value = true;
     const currentToken = searchToken;
     const currentKeyword = keyword.value;
-    const currentOffset = songs.value.length;
+    const currentOffset = nextOffset;
 
     try {
       const result = await searchCloudMusic({
@@ -89,12 +94,14 @@ export function useCloudMusicList() {
 
       if (currentToken !== searchToken) return;
 
-      const newSongs = (result.items || []).map(toCloudSong);
+      const newSongs = result.list.map(toCloudSong);
       const existingIds = new Set(songs.value.map((s) => s.id));
       const filtered = newSongs.filter((s) => !existingIds.has(s.id));
 
       songs.value = [...songs.value, ...filtered];
-      total.value = result.total || 0;
+      total.value = result.total;
+      hasMore.value = result.hasMore;
+      nextOffset = result.offset + result.list.length;
     } catch (error) {
       if (currentToken !== searchToken) return;
       console.error("加载更多云盘歌曲失败", error);

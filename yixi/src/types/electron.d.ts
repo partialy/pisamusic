@@ -2,6 +2,7 @@ import type { LibraryIdentity, UnassociatedPreview, LibraryImportResult } from "
 import type { AppShareResult } from "./appShare";
 import type {
   AccountUser,
+  ContributorGrowth,
   LoginPageNotice,
   PublicAccountSession as AccountSession,
 } from "./account";
@@ -559,6 +560,7 @@ type MusicSearchParams = {
   page?: number;
   pageSize?: number;
   searchRoute?: "legacy" | "music-service";
+  preview?: boolean;
 };
 
 type MusicSuggestParams = {
@@ -637,6 +639,7 @@ type MusicLyricParams = {
   id?: string;
   hash?: string;
   musicServiceExtra?: Record<string, string>;
+  preview?: boolean;
 };
 
 type MusicLyricResult = {
@@ -710,14 +713,14 @@ type CookieAutoRefreshState = {
   refreshing: boolean;
   lastAttemptAt: number;
   lastSucceeded: boolean | null;
-  lastFailedSources: CookieSource[];
+  lastFailedSources: (CookieSource | "qq")[];
 };
 
 type CookieBatchRefreshResult = {
   skipped: boolean;
   succeeded: boolean;
-  failedSources: CookieSource[];
-  results: CookieRefreshResult[];
+  failedSources: (CookieSource | "qq")[];
+  results: (CookieRefreshResult | import("./webMusicAccount").QqRefreshResult)[];
   state: CookieAutoRefreshState;
 };
 
@@ -827,8 +830,12 @@ type ElectronIpcApi = {
   executeWindowAction: (uri:string) => Promise<boolean>;
   getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   getDiscoverLayout: () => Promise<import("./discoverNative").DiscoverNativeLayout>;
+  redeemCode: (code: string) => Promise<import("./redemption").RedemptionResult>;
+  getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./redemption").RedemptionHistoryPage>;
+  getRedeemRule: () => Promise<string>;
   getCheckinStatus: () => Promise<import("./discoverNative").CheckinStatus>;
   submitCheckin: () => Promise<import("./discoverNative").CheckinSubmitResult>;
+  getExtraQuotaHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").ExtraQuotaHistoryPage>;
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./discoverNative").CheckinHistoryPage>;
   getSongDownloadQuota: () => Promise<import("./download").SongDownloadQuotaSnapshot>;
   getKgHotSearch: () => Promise<any>;
@@ -891,7 +898,7 @@ type ElectronIpcApi = {
   getBootstrapConfig: () => Promise<BootstrapConfig>;
   getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
-  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string }>;
+  refreshDesktopStartup?: (reconnect?: boolean) => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string; reason?: string }>;
   refreshUserPermissions?: () => Promise<BootstrapConfig | null>;
   onRuntimeConfigChanged?: (callback: () => void) => () => void;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;
@@ -900,12 +907,12 @@ type ElectronIpcApi = {
   markAnnouncementRead: (id: string) => Promise<AnnouncementReadResult>;
   getAboutInfo: () => Promise<AboutInfo>;
   getAppShare: () => Promise<AppShareResult>;
-  submitFeedback: (payload: FeedbackPayload) => Promise<{ id: string; createdAt: string }>;
+  submitFeedback: (payload: FeedbackPayload & {includeDiagnosticLogs?:boolean}) => Promise<{ id: string; createdAt: string;diagnosticStatus?:"not_requested"|"uploaded"|"empty"|"failed" }>;
   listFeedback: (payload?: { offset?: number; limit?: number }) => Promise<ClientFeedbackListResult>;
   getFeedbackDetail: (id: string) => Promise<ClientFeedbackItem>;
   getFeedbackFormConfig: () => Promise<FeedbackFormConfig>;
-  markFeedbackRepliesRead: (payload?: { all?: boolean; ids?: string[] }) => Promise<number>;
-  takeUnreadFeedbackReplies: (consume?: boolean) => Promise<UnreadFeedbackReplies | null>;
+  markFeedbackRepliesRead: (payload: { ids: string[] }) => Promise<number>;
+  takeUnreadFeedbackReplies: (consume?: boolean, fresh?: boolean) => Promise<UnreadFeedbackReplies | null>;
   getAccountSession: () => Promise<AccountSession>;
   uploadAccountAvatar: () => Promise<AccountAvatarUploadResult>;
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
@@ -979,13 +986,17 @@ type ElectronIpcApi = {
         isSwitched?: boolean;
         fromCache?: boolean;
       }
-    | { noAvailableSource: true; message: string }
+    | { noAvailableSource: true; originExhausted?: boolean; message: string }
     | import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure
   >;
   fetchLyrics: (payload: MusicLyricParams) => Promise<MusicLyricResult>;
-  qqOpenWebLogin: () => Promise<{ saved: boolean; hasCookie: boolean; userId: string }>;
-  qqWebLoginStatus: () => Promise<{ hasCookie: boolean; userId: string }>;
-  qqClearWebLogin: () => Promise<{ hasCookie: boolean; userId: string }>;
+  extraOpenWebLogin: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<{saved:boolean} & import("./webMusicAccount").WebMusicAccountStatus>;
+  extraWebLoginStatus: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<import("./webMusicAccount").WebMusicAccountStatus>;
+  extraClearWebLogin: (source: import("./webMusicAccount").ExtraWebMusicSource) => Promise<import("./webMusicAccount").WebMusicAccountStatus>;
+  qqOpenWebLogin: () => Promise<{ saved: boolean } & import("./webMusicAccount").QqWebStatus>;
+  qqWebLoginStatus: () => Promise<import("./webMusicAccount").QqWebStatus>;
+  qqRefreshWebLogin: () => Promise<import("./webMusicAccount").QqRefreshResult>;
+  qqClearWebLogin: () => Promise<import("./webMusicAccount").QqWebStatus>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
@@ -993,8 +1004,16 @@ type ElectronIpcApi = {
   kgStartQrLogin: () => Promise<KgQrLoginSnapshot>;
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
-  contributeCookieAccount: (source: CookieSource) => Promise<{decision?:string;credentialId?:string;submissionId?:string;message:string}>;
-  listMyCookieContributions: (offset:number) => Promise<{userId:string;list:{id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number}[];submissions:{submissionId:string;source:string;decision:string;reason?:string}[];rewards:{credential_id:string;source:string;day_key:string;eligible_count:number;ratio_bps:number;amount:number;status:string}[];hasMore:boolean;summary:{isContributor:boolean;activeAccountCount:number;totalDownloadsEarned:number}}>;
+  contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;
+  discoverContributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
+  contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
+  contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionSendSms: (id: string, phone: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionVerifySms: (id: string, code: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionCancel: (id: string) => Promise<import("./credentialContribution").ContributionSession | { canceled: boolean }>;
+  contributionRewards: (offset: number, source?: import("./credentialContribution").ContributionSource | "") => Promise<import("./credentialContribution").RewardPage>;
+  listMyCookieContributions: (offset: number) => Promise<import("./credentialContribution").ContributionMinePage>;
   withdrawCookieContribution: (id:string,userId:string) => Promise<{withdrawn:boolean}>;
   getCookieAccountProfile: (payload: { source: CookieSource }) => Promise<CookieAccountProfile>;
   refreshCookieAccount: (payload: { source: CookieSource }) => Promise<CookieRefreshResult>;
@@ -1042,6 +1061,13 @@ type ElectronIpcApi = {
   listDownloadedSongs: () => Promise<TrackSnapshot[]>;
 
   onRequestCacheStale: (callback: () => void) => () => void;
+  getLibraryBackupCounts: () => Promise<import("../settings/dataManagementTypes").LibraryBackupCounts & {identityRevision:number}>;
+  exportLibraryBackup: () => Promise<import("../settings/dataManagementTypes").LibraryBackupCounts|null>;
+  previewLibraryBackup: () => Promise<import("../settings/dataManagementTypes").LibraryBackupPreview|null>;
+  restoreLibraryBackup: (confirmationId:string) => Promise<import("../settings/dataManagementTypes").LibraryRestoreResult>;
+  clearLocalBackupLibrary: (revision:number) => Promise<boolean>;
+  getStorageBreakdown: () => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
+  clearStorageCategory: (category:import("../settings/dataManagementTypes").StorageCategory,revision:number) => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
   getRequestCacheStatus: () => Promise<{ localEnabled: boolean; enabled: boolean; bytes: number; entries: number; hits: number; misses: number; coalesced: number; staleHits: number }>;
   clearRequestCache: (operation?: string) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   setRequestCacheEnabled: (enabled: boolean) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
@@ -1058,6 +1084,8 @@ type ElectronIpcApi = {
   selectManagedPlaylistCover: () => Promise<import("./playlistCover").PlaylistCoverSelection | null>;
   savePlaylistEdit: (input: import("./playlistCover").PlaylistEditInput) => Promise<UserPlaylistItem>;
   retryPlaylistCover: (input: { playlistId: string; identityRevision: number }) => Promise<void>;
+  compressCoverImage: (data: ArrayBuffer) => Promise<ArrayBuffer>;
+  importBackgroundImage: (data: ArrayBuffer) => Promise<string>;
   selectBackgroundImage: () => Promise<string | null>;
   selectBackgroundImages: () => Promise<string[]>;
   deleteBackgroundImage: (fileUrl: string) => Promise<boolean>;
@@ -1069,8 +1097,20 @@ type ElectronIpcApi = {
   deleteSearchHistory: (id: number) => Promise<boolean>;
   addPlayHistory: (track: any) => Promise<PlayHistoryItem | null>;
   listPlayHistory: (limit?: number) => Promise<PlayHistoryItem[]>;
+  listPersonalCloud:(source:import('./personalCloud').PersonalCloudSource,page:number)=>Promise<import('./personalCloud').PersonalCloudPage>;
+  downloadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource,id:string)=>Promise<boolean>;
+  deletePersonalCloud:(source:import('./personalCloud').PersonalCloudSource,id:string)=>Promise<boolean>;
+  personalCloudUploadEnabled:()=>Promise<boolean>;
+  uploadPersonalCloud:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadQueue|null>;
+  deletePersonalCloudMany:(source:import('./personalCloud').PersonalCloudSource,ids:string[])=>Promise<import('./personalCloud').PersonalCloudDeleteResult>;
+  getPersonalCloudUploadQueue:(source:import('./personalCloud').PersonalCloudSource)=>Promise<import('./personalCloud').PersonalCloudUploadQueue|null>;
+  controlPersonalCloudUpload:(source:import('./personalCloud').PersonalCloudSource,id:string,action:import('./personalCloud').PersonalCloudUploadAction)=>Promise<import('./personalCloud').PersonalCloudUploadQueue>;
+  listQueueHistory:(revision:number)=>Promise<(QueueSnapshot & {id:string;currentSong?:{source:string;id:string};positionSeconds?:number;playNextQueue?:TrackSnapshot[]})[]>;
+  clearQueueHistory:(revision:number)=>Promise<boolean>;
+  deleteQueueHistory:(id:string,revision:number)=>Promise<boolean>;
+  updateQueueHistoryPosition:(song:{source:string;id:string},position:number,revision:number)=>Promise<void>;
   getQueueSnapshot: () => Promise<QueueSnapshot>;
-  saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[] }) => Promise<QueueSnapshot>;
+  saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[];currentSong?:{source:string;id:string};positionSeconds?:number;playNextQueue?:any[] },revision?:number) => Promise<QueueSnapshot>;
   listFavoriteSongs: () => Promise<FavoriteSongItem[]>;
   addFavoriteSong: (track: TrackSnapshot) => Promise<FavoriteSongItem | null>;
   ensureFavoriteSong: (track: TrackSnapshot) => Promise<{ added: boolean }>;
@@ -1116,9 +1156,21 @@ type ElectronIpcApi = {
     cloudSource: string;
     songs: TrackSnapshot[];
   }) => Promise<UserCloudSongItem[]>;
+  listLocalLyricMatchKeys: () => Promise<import("./localLyricMatch").LocalLyricMatchKeys>;
+  saveLocalLyricMatch: (input: import("./localLyricMatch").SaveLocalLyricMatchPayload) => Promise<{saved:boolean;songKey:string;filePathNorm:string}>;
+  removeLocalLyricMatch: (input: import("./localLyricMatch").LocalLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
+  localMediaMatchEnabled:()=>Promise<boolean>;
+  getMediaMatchTask:()=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  startMediaMatchTask:(input:import("./localMediaMatch").StartMediaMatchInput)=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  controlMediaMatchTask:(id:string,action:import("./localMediaMatch").MediaMatchAction)=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
+  getMediaMatchStorage:()=>Promise<import("./localMediaMatch").MediaMatchStorageStats>;
+  clearMediaMatchStorage:()=>Promise<import("./localMediaMatch").MediaMatchStorageStats>;
+  searchMediaMatchReview:(taskId:string,itemId:string,keyword:string)=>Promise<import("./localMediaMatch").MediaMatchCandidate[]>;
+  previewMediaMatchCandidate:(input:import("./localMediaMatch").MediaMatchCandidateRequest)=>Promise<import("./localMediaMatch").MediaMatchCandidatePreview>;
+  confirmMediaMatchCandidate:(input:import("./localMediaMatch").MediaMatchCandidateRequest&{lyrics:boolean;cover:boolean})=>Promise<import("./localMediaMatch").MediaMatchTaskSnapshot>;
   getLocalSongCover: (filePath: string) => Promise<string>;
   removeLocalSongFromList: (payload: {
     filePath?: string;
@@ -1152,10 +1204,38 @@ type ElectronIpcApi = {
 
   getColorFromUrl: (url: string) => Promise<string>;
   isDevelopmentRuntime: () => Promise<boolean>;
+  getProcessMetrics: () => Promise<{
+    sampledAt: number;
+    totalCpuPercent: number;
+    totalMemoryMB: number;
+    rendererCpuPercent: number;
+    gpuCpuPercent: number;
+    browserCpuPercent: number;
+    utilityCpuPercent: number;
+    rendererMemoryMB: number;
+    gpuMemoryMB: number;
+    browserMemoryMB: number;
+    utilityMemoryMB: number;
+    processes: Array<{
+      pid: number;
+      type: string;
+      name: string;
+      cpuPercent: number;
+      memoryMB: number;
+    }>;
+  }>;
   listNetworkErrors: (payload?: { page?: number; pageSize?: number }) => Promise<NetworkErrorRecordPage>;
   getNetworkErrorDetail: (id: number) => Promise<NetworkErrorRecordDetail | null>;
   exportNetworkErrors: (limit: 10 | 100) => Promise<NetworkErrorExportResult>;
   getFaultReportStats: () => Promise<DesktopFaultReportStats>;
+  getClientLogStats: (legacy?:boolean) => Promise<import("./clientLogs").ClientLogStats>;
+  listClientLogs: (query?:import("./clientLogs").ClientLogQuery) => Promise<import("./clientLogs").ClientLogPage>;
+  uploadClientLogs: () => Promise<import("./clientLogs").ClientLogUploadResult>;
+  clearClientLogs: (category?:import("./clientLogs").ClientLogCategory,legacy?:boolean) => Promise<import("./clientLogs").ClientLogStats>;
+  getClientLogDetail:(id:string,legacy?:boolean)=>Promise<import("./clientLogs").ClientLogRow|null>;
+  getClientLogTrace:(id:string,legacy?:boolean)=>Promise<import("./clientLogs").ClientLogPage>;
+  uploadClientLogTrace:(id:string)=>Promise<import("./clientLogs").ClientLogUploadResult>;
+  exportClientLogs: (format?:"json"|"zip",query?:import("./clientLogs").ClientLogQuery) => Promise<boolean>;
   submitPendingFaultReport: () => Promise<DesktopFaultReportSubmitResult>;
 
   getCloudMusicSummary: () => Promise<import("./cloudMusic").CloudMusicSummary>;
@@ -1195,7 +1275,8 @@ type ElectronIpcApi = {
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
   getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
-  getListeningTracks: (payload?: { offset?: number; limit?: number }) => Promise<import("./listening").ListeningTracksPage>;
+  getListeningInsights: (days?: 7 | 30) => Promise<import("./listening").ListeningInsights | null>;
+  getListeningTracks: (payload?: import("./listening").ListeningTrackQuery) => Promise<import("./listening").ListeningTracksPage>;
   onListeningSummaryUpdated?: (
     callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,
   ) => () => void;
@@ -1215,6 +1296,85 @@ type ElectronIpcApi = {
   onLowPowerStateChanged: (
     callback: (state: import("./lowPower").LowPowerState) => void,
   ) => () => void;
+
+  searchArtists: (payload: {
+    source: import("./artist").ArtistSource;
+    keyword: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./artist").ArtistSummary>>;
+  getArtistDetail: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistDetail>;
+  getArtistSongs: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    role?: import("./artist").ArtistRole;
+    sort?: import("./artist").ArtistSongSort;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./song").Song>>;
+  getArtistAvailableRoles: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<import("./artist").ArtistRole[]>;
+  getArtistAlbums: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./artist").ArtistAlbum>>;
+  getArtistBiography: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistBiography>;
+  getAlbumDetail: (payload: {
+    source: import("./artist").ArtistSource;
+    albumId: string;
+    fallback?: import("./artist").ArtistAlbum | null;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistAlbumDetail>;
+  getAlbumTracks: (payload: {
+    source: import("./artist").ArtistSource;
+    albumId: string;
+    nextKey?: string | null;
+    pageSize?: number;
+    forceRefresh?: boolean;
+  }) => Promise<import("./artist").ArtistPage<import("./song").Song>>;
+  resolveSongArtists: (song: {
+    source: string;
+    id: string;
+    singer: string;
+    kgMixSongId?: string;
+    artists?: import("./artist").ArtistRef[];
+  }) => Promise<import("./artist").ArtistRef[]>;
+  switchArtistSource: (payload: {
+    targetSource: import("./artist").ArtistSource;
+    artistName: string;
+  }) => Promise<import("./artist").ArtistSwitchResult>;
+  listFavoriteArtists: () => Promise<import("./artist").FavoriteArtistItem[]>;
+  containsFavoriteArtist: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<boolean>;
+  addFavoriteArtist: (
+    payload: import("./artist").ArtistRef,
+  ) => Promise<import("./artist").FavoriteArtistItem>;
+  removeFavoriteArtist: (payload: {
+    source: import("./artist").ArtistSource;
+    artistId: string;
+  }) => Promise<boolean>;
+  toggleFavoriteArtist: (payload: import("./artist").ArtistRef) => Promise<{
+    collected: boolean;
+    item: import("./artist").FavoriteArtistItem | null;
+  }>;
+  onFavoriteArtistsChanged: (callback: () => void) => () => void;
 };
 
 declare global {

@@ -28,6 +28,7 @@ const initialEndpoints: H5ApiEndpointRule[] = [
   { method: "POST", path: "/api/checkin", auth: "user", enabled: true },
   { method: "GET", path: "/api/checkin/history", auth: "user", enabled: true },
   { method: "POST", path: "/api/redemption-codes/redeem", auth: "user", enabled: true },
+  { method: "GET", path: "/api/redemption-codes/history", auth: "user", enabled: true },
   { method: "GET", path: "/api/song-downloads/quota", auth: "optional", enabled: true },
   { method: "GET", path: "/api/config/get", auth: "none", enabled: true, query: { id: ["gain_method", "redeem_rule"] } },
   { method: "GET", path: "/api/config/h5-music-sources", auth: "none", enabled: true },

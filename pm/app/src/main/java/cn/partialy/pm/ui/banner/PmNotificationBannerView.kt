@@ -1,0 +1,187 @@
+package cn.partialy.pm.ui.banner
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Outline
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewOutlineProvider
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.TextView
+import cn.partialy.pm.R
+import cn.partialy.pm.ui.widget.PmFeatheredGlassView
+import kotlin.math.abs
+
+internal class PmNotificationBannerView(context: Context) : FrameLayout(context) {
+    private val glass = PmFeatheredGlassView(context)
+    private val corner = dp(16).toFloat()
+    private val roundedOutline = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+            outline.setRoundRect(0, 0, view.width, view.height, corner)
+            outline.alpha = 1f
+        }
+    }
+    private val card = object : FrameLayout(context) {
+        // 磨砂是背景，不得参与 wrap_content 高度计算。
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val foreground = getChildAt(1)
+            measureChild(foreground, widthMeasureSpec, heightMeasureSpec)
+            setMeasuredDimension(
+                resolveSize(foreground.measuredWidth, widthMeasureSpec),
+                resolveSize(foreground.measuredHeight, heightMeasureSpec),
+            )
+            getChildAt(0).measure(
+                MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),
+            )
+        }
+    }.apply {
+        outlineProvider = roundedOutline
+        clipToOutline = true
+    }
+    private val content = android.view.LayoutInflater.from(context)
+        .inflate(R.layout.view_pm_notification_banner, card, false)
+    private val title = content.findViewById<TextView>(R.id.bannerTitle)
+    private val body = content.findViewById<TextView>(R.id.bannerContent)
+    private val badge = content.findViewById<TextView>(R.id.bannerBadge)
+    private var spec: BannerSpec? = null
+    var onActivate: (() -> Unit)? = null
+    var onSwipe: (() -> Unit)? = null
+    var onTouching: ((Boolean) -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    private var tracker: VelocityTracker? = null
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+    init {
+        clipChildren = false
+        clipToPadding = false
+        outlineProvider = roundedOutline
+        elevation = dp(9).toFloat()
+        addView(card, LayoutParams(-1, -2))
+        glass.apply {
+            featherEdge = PmFeatheredGlassView.FeatherEdge.NONE
+            edgeFeatherEnabled = false
+            frostedGlassEnabled = true
+            glassProgress = 1f
+        }
+        card.addView(glass, LayoutParams(-1, -1))
+        card.addView(content, LayoutParams(-1, -2))
+        isFocusable = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+
+    fun bind(value: BannerSpec, clickable: Boolean) {
+        spec = value
+        title.text = value.title
+        body.text = value.content
+        badge.visibility = if (value.badgeCount > 0) VISIBLE else GONE
+        badge.text = if (value.badgeCount > 99) "99+" else value.badgeCount.toString()
+        contentDescription = listOf(value.title, value.content, if (value.badgeCount > 0) value.badgeCount.toString() else "")
+            .filter { it.isNotEmpty() }.joinToString("，")
+        isClickable = clickable
+    }
+
+    fun bindBackdrop(source: FrameLayout, exclude: View) {
+        glass.bindBackdropSource(source, exclude)
+        glass.notifyBackdropChanged()
+    }
+
+    fun syncSamplingPosition() {
+        glass.samplingTranslationYOffset = translationY
+    }
+
+    fun setSamplingEnabled(enabled: Boolean) {
+        glass.frostedGlassEnabled = enabled
+        if (enabled) glass.notifyBackdropChanged()
+    }
+
+    fun release() {
+        tracker?.recycle()
+        tracker = null
+        animate().cancel()
+        glass.bindBackdropSource(null)
+        onActivate = null
+        onSwipe = null
+        onTouching = null
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        val value = spec ?: return false
+        if (!isEnabled) return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!isClickable && !value.swipeDismissible) return false
+                downX = event.rawX
+                downY = event.rawY
+                dragging = false
+                tracker?.recycle()
+                tracker = VelocityTracker.obtain().also { it.addMovement(event) }
+                onTouching?.invoke(true)
+                animate().cancel()
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                tracker?.addMovement(event)
+                val dy = event.rawY - downY
+                if (value.swipeDismissible && !dragging && dy < -touchSlop && abs(dy) > abs(event.rawX - downX)) {
+                    dragging = true
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                if (dragging) {
+                    translationY = dy.coerceAtMost(0f)
+                    syncSamplingPosition()
+                }
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                tracker?.addMovement(event)
+                tracker?.computeCurrentVelocity(1000)
+                val velocity = tracker?.yVelocity ?: 0f
+                tracker?.recycle()
+                tracker = null
+                val up = event.actionMasked == MotionEvent.ACTION_UP
+                val dismiss = up && dragging && (-translationY >= height * .35f || velocity < -dp(800))
+                val tap = up && !dragging && abs(event.rawX - downX) < touchSlop && abs(event.rawY - downY) < touchSlop
+                dragging = false
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (dismiss) onSwipe?.invoke()
+                else {
+                    if (ValueAnimator.areAnimatorsEnabled()) animate().translationY(0f).setDuration(180)
+                        .setUpdateListener { syncSamplingPosition() }.start()
+                    else { translationY = 0f; syncSamplingPosition() }
+                    onTouching?.invoke(false)
+                    if (tap && isClickable) performClick()
+                }
+                return true
+            }
+        }
+        return true
+    }
+
+    override fun performClick(): Boolean {
+        super.performClick()
+        onActivate?.invoke()
+        return true
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (spec?.swipeDismissible == true) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS)
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+        if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_DISMISS.id && spec?.swipeDismissible == true) {
+            onSwipe?.invoke()
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + .5f).toInt()
+}

@@ -11,6 +11,7 @@ import cn.partialy.pm.download.storage.*
 import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -120,12 +121,12 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     /** 原子发布排队任务，避免重复点击创建双份。 */
-    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null, destination: DownloadDestination? = null, confirmedMissing: Map<String, DownloadTask> = emptyMap()): DownloadTask? = synchronized(stateLock) {
+    fun enqueueTask(song: SongInfo, qualityKey: String, taskId: String? = null, serverBatchId: String? = null, destination: DownloadDestination? = null, confirmedMissing: Map<String, DownloadTask> = emptyMap(), downloadProtocolVersion: Int = 2): DownloadTask? = synchronized(stateLock) {
         if (!canEnqueue(song, qualityKey, confirmedMissing)) return@synchronized null
-        createTask(song, qualityKey, taskId, serverBatchId, destination)
+        createTask(song, qualityKey, taskId, serverBatchId, destination, downloadProtocolVersion)
     }
 
-    private fun createTask(song: SongInfo, qualityKey: String, taskId: String?, serverBatchId: String?, destination: DownloadDestination?): DownloadTask {
+    private fun createTask(song: SongInfo, qualityKey: String, taskId: String?, serverBatchId: String?, destination: DownloadDestination?, downloadProtocolVersion: Int): DownloadTask {
         val now = System.currentTimeMillis()
         val task = DownloadTask(
             id = taskId ?: UUID.randomUUID().toString(),
@@ -153,6 +154,7 @@ class DownloadTaskRepository @Inject constructor(
                 else -> null
             },
             serverDownloadBatchId = serverBatchId,
+            downloadProtocolVersion = downloadProtocolVersion,
             destinationSnapshotJson = destination?.encode(),
         )
         // 入队前先落盘，再发布状态。
@@ -242,6 +244,15 @@ class DownloadTaskRepository @Inject constructor(
         }
     }
 
+    /** 限额只暂停尚未取链的任务，已开始传输或本地保存不受影响。 */
+    fun pauseQueuedForDailyLimit(reason: String) = synchronized(stateLock) {
+        _tasks.value.filter { it.status == DownloadTaskStatus.QUEUED }.forEach { task ->
+            update(task.id, task.attemptGeneration) {
+                it.copy(status = DownloadTaskStatus.PAUSED, pauseReason = reason)
+            }
+        }
+    }
+
     fun requestPause(taskId: String): Boolean = synchronized(stateLock) {
         val task = find(taskId) ?: return@synchronized false
         if (!task.status.canPause) return@synchronized false
@@ -263,6 +274,28 @@ class DownloadTaskRepository @Inject constructor(
             if (!matches(taskId, generation) || task.status != DownloadTaskStatus.PREPARING) return
             commitDurableLocked(task, task.copy(serverDownloadBatchId = batchId))
         }
+    }
+
+    fun lockDownloadResolution(taskId: String, generation: Long, resource: cn.partialy.pm.download.ResolvedDownloadUrl): Boolean = synchronized(stateLock) {
+        val task = find(taskId) ?: return@synchronized false
+        if (!matches(taskId, generation) || task.status !in setOf(DownloadTaskStatus.PREPARING, DownloadTaskStatus.DOWNLOADING)) return@synchronized false
+        val identity = resource.resourceIdentity ?: return@synchronized false
+        if (task.downloadResourceIdentity != null && task.downloadResourceIdentity != identity) return@synchronized false
+        val first = task.downloadResourceIdentity == null
+        commitDurableLocked(task, task.copy(
+            actualDownloadSource = resource.actualSource,
+            actualDownloadSongId = resource.actualSongId,
+            actualDownloadQualityKey = resource.choice.toPlaybackQualityKey(),
+            downloadResourceIdentity = identity,
+            downloadDowngraded = resource.downgraded,
+            resumeEtag = if (first) null else task.resumeEtag,
+            resumeLastModified = if (first) null else task.resumeLastModified,
+            resumeTotalBytes = if (first) null else task.resumeTotalBytes,
+            resumeQualityKey = if (first) null else task.resumeQualityKey,
+            resumeResourceIdentity = if (first) null else task.resumeResourceIdentity,
+            resumeFileModified = if (first) null else task.resumeFileModified,
+        ))
+        true
     }
 
     fun updateQuality(taskId: String, qualityKey: String) {
@@ -299,26 +332,61 @@ class DownloadTaskRepository @Inject constructor(
         }
     }
 
-    fun markProcessing(taskId: String, targetPath: String) {
+    fun markProcessing(taskId: String, targetPath: String, correctedTargetPath: String? = null) {
+        val effectiveTarget = correctedTargetPath?.takeIf { it.isNotBlank() } ?: targetPath
         synchronized(stateLock) {
             val task = find(taskId) ?: return
             if (task.usesStaging) {
                 if (taskId in removingIds || taskId in removedIds ||
                     task.status != DownloadTaskStatus.DOWNLOADING || task.stagingPath != targetPath) return
-                // Record the completed-transfer boundary before the kernel promotes its audio.
-                commitDurableLocked(task, task.copy(status = DownloadTaskStatus.PROCESSING,
-                    progress = 100, metadataStatus = MetadataWriteStatus.PENDING))
+                val nextTarget = resolveValidatedExtensionCorrection(taskId, targetPath, effectiveTarget, usesStaging = true)
+                    ?: return
+                // Record the completed-transfer boundary (and any verified extension correction) atomically.
+                commitDurableLocked(task, task.copy(
+                    status = DownloadTaskStatus.PROCESSING,
+                    stagingPath = nextTarget.absolutePath,
+                    fileName = nextTarget.name,
+                    progress = 100,
+                    metadataStatus = MetadataWriteStatus.PENDING,
+                ))
                 return
             }
         }
+        val legacyNext = resolveValidatedExtensionCorrection(taskId, targetPath, effectiveTarget, usesStaging = false)
+            ?: File(targetPath)
         update(taskId) {
             it.copy(
                 status = DownloadTaskStatus.PROCESSING,
-                targetPath = if (it.usesStaging) it.targetPath else targetPath,
-                stagingPath = if (it.usesStaging) targetPath else it.stagingPath,
+                targetPath = if (it.usesStaging) it.targetPath else legacyNext.absolutePath,
+                stagingPath = if (it.usesStaging) legacyNext.absolutePath else it.stagingPath,
+                fileName = if (it.usesStaging) it.fileName else legacyNext.name,
                 progress = 100,
             )
         }
+    }
+
+    private fun resolveValidatedExtensionCorrection(
+        taskId: String,
+        originalPath: String,
+        effectivePath: String,
+        usesStaging: Boolean,
+    ): File? {
+        val original = File(originalPath)
+        val effective = File(effectivePath)
+        if (effective.absolutePath == original.absolutePath) return original
+        return runCatching {
+            val parent = requireNotNull(original.parentFile)
+            val validated = if (usesStaging) {
+                val ownedDir = DownloadStaging.requireOwnedDirectory(context, taskId, parent)
+                DownloadStorageNames.directChild(ownedDir, effective.name)
+            } else {
+                DownloadStorageNames.directChild(parent, effective.name)
+            }
+            require(validated.absolutePath == effective.absolutePath)
+            require(validated.nameWithoutExtension == original.nameWithoutExtension)
+            require(validated.extension.lowercase() in cn.partialy.pm.download.AudioContainerSniffer.CORRECTABLE_AUDIO_EXTENSIONS)
+            validated
+        }.getOrNull()
     }
 
     fun markCompleted(taskId: String, targetPath: String, sidecarPaths: List<String>) {
@@ -1179,6 +1247,12 @@ class DownloadTaskRepository @Inject constructor(
         put("pause_reason", pauseReason)
         put("music_service_extra", musicServiceExtra?.let { JSONObject(it).toString() })
         put("server_download_batch_id", serverDownloadBatchId)
+        put("download_protocol_version", downloadProtocolVersion)
+        put("actual_download_source", actualDownloadSource?.name)
+        put("actual_download_song_id", actualDownloadSongId)
+        put("actual_download_quality_key", actualDownloadQualityKey)
+        put("download_resource_identity", downloadResourceIdentity)
+        put("download_downgraded", if (downloadDowngraded) 1 else 0)
         put("destination_snapshot_json", destinationSnapshotJson)
         put("staging_path", stagingPath)
         put("staging_manifest_json", stagingManifestJson)
@@ -1231,6 +1305,12 @@ class DownloadTaskRepository @Inject constructor(
             resumeFileModified = getNullableLong("resume_file_modified"),
             pauseReason = getNullableString("pause_reason"),
             serverDownloadBatchId = getNullableString("server_download_batch_id"),
+            downloadProtocolVersion = getInt(getColumnIndexOrThrow("download_protocol_version")),
+            actualDownloadSource = getNullableString("actual_download_source")?.let { runCatching { SongType.valueOf(it) }.getOrNull() },
+            actualDownloadSongId = getNullableString("actual_download_song_id"),
+            actualDownloadQualityKey = getNullableString("actual_download_quality_key"),
+            downloadResourceIdentity = getNullableString("download_resource_identity"),
+            downloadDowngraded = getInt(getColumnIndexOrThrow("download_downgraded")) != 0,
             destinationSnapshotJson = getNullableString("destination_snapshot_json"),
             stagingPath = getNullableString("staging_path"),
             stagingManifestJson = getNullableString("staging_manifest_json"),

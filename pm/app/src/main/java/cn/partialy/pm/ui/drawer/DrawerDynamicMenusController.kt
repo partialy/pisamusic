@@ -52,6 +52,14 @@ class DrawerDynamicMenusController(
             defaultIconResId = R.drawable.ic_login_24,
         )
         applyBuiltinRow(
+            rowView = binding.drawerContributionRow,
+            iconView = binding.drawerContributionIcon,
+            titleView = binding.drawerContributionTitle,
+            item = state.findBuiltin(SidebarBuiltinKeys.FIREFLY),
+            defaultTitleResId = R.string.contribution_title,
+            defaultIconResId = R.drawable.ic_share_24,
+        )
+        applyBuiltinRow(
             rowView = binding.drawerLinkImportRow,
             iconView = binding.drawerLinkImportIcon,
             titleView = binding.drawerLinkImportTitle,

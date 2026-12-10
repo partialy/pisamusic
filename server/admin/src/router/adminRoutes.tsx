@@ -5,7 +5,7 @@ export type AdminRouteKey =
   | "apiDocs"
   | "tasks"
   | "users"
-  | "userAssets"
+  | "benefitGrants"
   | "verificationCodes"
   | "listeningLevels"
   | "downloadPermissions"
@@ -34,6 +34,7 @@ export type AdminRouteKey =
   | "websiteRecords"
   | "appShareRecords"
   | "songDownloads"
+  | "extraQuotaLedger"
   | "feedback"
   | "faultReports"
   | "systemBasics"
@@ -163,16 +164,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
-    key: "userAssets",
-    path: "/user-assets",
-    title: "用户资产与同步",
-    groupKey: "account_group",
-    subGroupKey: "account_identity",
-    groupTitle: GROUP_TITLE_MAP.account_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
-    hideGlobalActions: true,
-  },
-  {
     key: "devices",
     path: "/devices",
     title: "设备管理",
@@ -236,7 +227,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "musicCredentialPool",
     path: "/music-credential-pool",
-    title: "号池配置",
+    title: "萤火计划",
     groupKey: "content_group",
     subGroupKey: "content_assets",
     groupTitle: GROUP_TITLE_MAP.content_group,

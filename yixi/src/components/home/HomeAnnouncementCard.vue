@@ -65,19 +65,12 @@ import {
   normalizeAnnouncementContent,
   type Announcement,
 } from "./homeAnnouncement";
-import { reportAnnouncementRead } from "./announcementRead";
+import { confirmAnnouncementRead, loadAnnouncementReadState } from "./announcementRead";
 
 defineOptions({ name: "HomeAnnouncementCard" });
 
-type SettingRecord<T> = {
-  value: T;
-};
-
-const CONFIRMED_SETTING_KEY = "home-announcement-confirmed-ids";
-
 const loading = ref(false);
 const notices = ref<Announcement[]>([]);
-const confirmedIds = ref<string[]>([]);
 const detailNotice = ref<Announcement | null>(null);
 const detailVisible = ref(false);
 
@@ -86,11 +79,10 @@ const latestNotices = computed(() => notices.value.slice(0, 3));
 async function fetchNotices() {
   loading.value = true;
   try {
-    const [setting, list] = await Promise.all([
-      window.electronAPI.getSetting<string[]>(CONFIRMED_SETTING_KEY),
+    const [, list] = await Promise.all([
+      loadAnnouncementReadState(),
       window.electronAPI.getAnnouncements(),
     ]);
-    confirmedIds.value = normalizeConfirmedIds(setting);
     notices.value = Array.isArray(list)
       ? list.map((notice) => ({ ...notice, content: normalizeAnnouncementContent(notice.content) }))
       : [];
@@ -105,28 +97,15 @@ async function fetchNotices() {
   }
 }
 
-function normalizeConfirmedIds(setting: SettingRecord<string[]> | null) {
-  if (!Array.isArray(setting?.value)) return [];
-  return setting.value.filter((id) => typeof id === "string" && id.length > 0);
-}
-
-async function confirmNotice(notice: Announcement) {
-  reportAnnouncementRead(notice.id);
-  if (!notice.showEveryTime && !confirmedIds.value.includes(notice.id)) {
-    const nextConfirmedIds = [...confirmedIds.value, notice.id];
-    confirmedIds.value = nextConfirmedIds;
-    await window.electronAPI.setSetting(CONFIRMED_SETTING_KEY, nextConfirmedIds, 1);
-  }
-}
-
 function openNoticeDetail(notice: Announcement) {
   detailNotice.value = notice;
   detailVisible.value = true;
 }
 
 async function handleNoticeConfirmed(notice: Announcement) {
-  if (detailNotice.value?.id === notice.id) detailVisible.value = false;
-  await confirmNotice(notice);
+  if (await confirmAnnouncementRead(notice)) {
+    if (detailNotice.value?.id === notice.id) detailVisible.value = false;
+  } else showLimitedWarning("公告标记已读失败，请重试");
 }
 
 function clearDetailNotice() {

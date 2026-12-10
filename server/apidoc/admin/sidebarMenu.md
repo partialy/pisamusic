@@ -18,3 +18,5 @@
 横栏与宫格入口可分别按 item 配置 `badgeRule` 定时红点规则（`mode` / `period` / `startMinute` / `endMinute`），保存时会做全量校验；`scheduled` 表示周期起点显示、本周期点击后隐藏、下个周期自动重现，`always` 常显不消除。字段含义见 [GET /api/config/sidebar-menu](../config/getSidebarMenu.md)。
 
 横栏与宫格使用 action: { default: pm://action/open_page?page=discover, overrides?: { android?: string, desktop?: string } }（URI 值均为字符串）。Server 严格校验所有分支，Admin 通过统一编辑器生成协议，无需手填；旧动作字段不再接受。
+
+内置项新增 `firefly`（萤火计划），支持显隐、名称和图标覆盖。所有受控内置项、横栏与宫格可提交 `iconColor`（`#RRGGBB` 或空字符串），Server 校验并存入既有 JSON 配置，不需要数据库结构迁移。

@@ -33,19 +33,14 @@ export interface CloudMusicTrackDto {
 }
 
 export interface CloudMusicSearchResult {
-  source: "cloud";
-  items: CloudMusicTrackDto[];
+  list: CloudMusicTrackDto[];
+  hasMore: boolean;
   total: number;
   offset: number;
   limit: number;
 }
 
-export interface CloudMusicSubmissionHistoryResult {
-  items: CloudMusicTrackDto[];
-  total: number;
-  offset: number;
-  limit: number;
-}
+export type CloudMusicSubmissionHistoryResult = CloudMusicSearchResult;
 
 export interface CloudMusicResourceUrl {
   uuid: string;

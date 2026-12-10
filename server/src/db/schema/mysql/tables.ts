@@ -27,6 +27,7 @@ import { contributionTables } from '../contributionSchema';
 import { playbackSourceTracesTable } from '../playbackSourceTracesSchema';
 import { clientLogTables } from '../clientLogsSchema';
 import { playerThemeTables } from '../playerThemeSchema';
+import { extraQuotaLedgerMetaTable } from '../extraQuotaLedgerSchema';
 import { withUserAccountColumns } from '../userAccountMigration';
 import { withUserProfileV29Columns } from '../userAccountV29Migration';
 /** 受控显式5.7建表定义；默认值保留SQLite原SQL字面量供迁移校验使用。 */
@@ -37,4 +38,15 @@ export const MYSQL_TABLES_V30: readonly SchemaTable[] = [...MYSQL_TABLES_V29, ..
 export const MYSQL_TABLES_V31: readonly SchemaTable[] = [...MYSQL_TABLES_V30, ...contributionTables];
 export const MYSQL_TABLES_V32: readonly SchemaTable[] = [...MYSQL_TABLES_V31, playbackSourceTracesTable];
 export const MYSQL_TABLES_V33: readonly SchemaTable[] = [...MYSQL_TABLES_V32, ...clientLogTables];
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V33, ...playerThemeTables];
+export const MYSQL_TABLES_V34: readonly SchemaTable[] = [...MYSQL_TABLES_V33, ...playerThemeTables];
+import { userBenefitGrantTables } from '../userBenefitGrantSchema';
+export const MYSQL_TABLES_V35: readonly SchemaTable[] = [...MYSQL_TABLES_V34, extraQuotaLedgerMetaTable];
+export const MYSQL_TABLES_V36: readonly SchemaTable[] = [...MYSQL_TABLES_V35, ...userBenefitGrantTables];
+import { contributorGrowthTables } from '../contributorGrowthSchema';
+export const MYSQL_TABLES_V37: readonly SchemaTable[] = [...MYSQL_TABLES_V36, ...contributorGrowthTables];
+import { userDeviceAuditTables } from "../userDeviceAuditSchema";
+export const MYSQL_TABLES_V38: readonly SchemaTable[] = [...MYSQL_TABLES_V37, ...userDeviceAuditTables];
+import { downloadSourceMatchTable } from "../downloadSourceMatchSchema";
+export const MYSQL_TABLES_V39: readonly SchemaTable[] = [...MYSQL_TABLES_V38, downloadSourceMatchTable];
+import { withListeningCoverColumns } from '../listeningCoverMigration';
+export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V39.map(withListeningCoverColumns);

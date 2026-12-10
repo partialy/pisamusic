@@ -17,6 +17,7 @@ import { useDesktopLyricStore } from "./desktopLyric";
 import { useLowPowerStore } from "./lowPower";
 import { useSidebarMenuStore } from "./sidebarMenu";
 import { useDiscoverStore } from "./discover";
+import { useFavoriteArtistsStore } from "./favoriteArtists";
 export {
   useSettingStore,
   useCommonStore,
@@ -37,6 +38,7 @@ export {
   useEqualizerStore,
   useSidebarMenuStore,
   useDiscoverStore,
+  useFavoriteArtistsStore,
 };
 
 

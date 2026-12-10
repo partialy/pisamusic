@@ -35,7 +35,7 @@
       </label>
 
       <div class="form-field">
-        <span>图片 <small>选填，最多 {{ config.maxImages }} 张，单张不超过 {{ maxImageText }}</small></span>
+        <span>图片 <small>选填，最多 {{ config.maxImages }} 张，单张压缩后不超过 {{ maxImageText }}</small></span>
         <div class="image-list">
           <div v-for="item in images" :key="item.id" class="image-item">
             <img :src="item.previewUrl" :alt="item.file.name" />
@@ -68,6 +68,7 @@
         />
       </label>
 
+      <n-checkbox v-model:checked="includeDiagnosticLogs">同时上报最多 30 条脱敏诊断日志（选填，不包含搜索词、凭据及文件路径）</n-checkbox>
       <div class="dialog-actions">
         <n-button :disabled="submitting" @click="emit('update:show', false)">取消</n-button>
         <n-button type="primary" :loading="submitting" @click="submit">提交反馈</n-button>
@@ -79,7 +80,7 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { NButton, NInput, NModal, NSelect, type SelectOption } from "naive-ui";
+import { NButton, NCheckbox, NInput, NModal, NSelect, type SelectOption } from "naive-ui";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { formatFileSize } from "@/utils/formatFileSize";
@@ -139,6 +140,7 @@ const description = ref("");
 const remark = ref("");
 const images = ref<FeedbackImageItem[]>([]);
 const submitting = ref(false);
+const includeDiagnosticLogs=ref(false);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 const typeOptions = computed<SelectOption[]>(() =>
@@ -149,7 +151,7 @@ const typeHint = computed(
   () => config.value.types.find((item) => item.value === feedbackType.value)?.hint?.trim() || "",
 );
 
-const maxImageText = computed(() => formatFileSize(config.value.maxImageBytes));
+const maxImageText = computed(() => formatFileSize(Math.min(config.value.maxImageBytes, 1024 * 1024)));
 
 watch(
   () => props.show,
@@ -203,9 +205,9 @@ function handleFileChange(event: Event) {
       window.$message?.warning(`${file.name} 格式不支持`);
       continue;
     }
-    if (file.size > config.value.maxImageBytes) {
+    if (file.size > 32 * 1024 * 1024) {
       window.$message?.warning(
-        `${file.name} 超过 ${formatFileSize(config.value.maxImageBytes)}`,
+        `${file.name} 原图超过 32 MiB`,
       );
       continue;
     }
@@ -250,14 +252,16 @@ async function doSubmit() {
   }
   submitting.value = true;
   try {
-    await window.electronAPI.submitFeedback({
+    const result=await window.electronAPI.submitFeedback({
+      includeDiagnosticLogs:includeDiagnosticLogs.value,
       feedback_type: feedbackType.value,
       description: text,
       remark: remark.value.trim() || undefined,
       device: buildDeviceMeta(),
       images: await readImages(),
     });
-    window.$message?.success("反馈已提交");
+    if(result.diagnosticStatus==="failed")window.$message?.warning("反馈已提交，但诊断日志未能上报");
+    else window.$message?.success("反馈已提交");
     resetForm();
     emit("update:show", false);
   } catch (error) {
@@ -297,6 +301,7 @@ function resetForm() {
   feedbackType.value = config.value.types[0]?.value ?? "bug";
   description.value = "";
   remark.value = "";
+  includeDiagnosticLogs.value=false;
   images.value.forEach((image) => URL.revokeObjectURL(image.previewUrl));
   images.value = [];
 }

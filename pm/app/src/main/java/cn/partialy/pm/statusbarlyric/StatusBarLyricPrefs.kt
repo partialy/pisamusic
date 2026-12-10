@@ -12,6 +12,7 @@ data class StatusBarLyricConfig(
     val fontSizeLevel: Int,
     val sungColorArgb: Int,
     val unsungColorArgb: Int,
+    val lineTransitionEnabled: Boolean = true,
 )
 
 object StatusBarLyricPrefs {
@@ -24,6 +25,7 @@ object StatusBarLyricPrefs {
     private const val KEY_FONT_SIZE_LEVEL = "font_size_level"
     private const val KEY_SUNG_COLOR = "sung_color"
     private const val KEY_UNSUNG_COLOR = "unsung_color"
+    private const val KEY_LINE_TRANSITION = "line_transition_enabled"
 
     val DEFAULT = StatusBarLyricConfig(
         enabled = false,
@@ -48,6 +50,7 @@ object StatusBarLyricPrefs {
             fontSizeLevel = p.getInt(KEY_FONT_SIZE_LEVEL, DEFAULT.fontSizeLevel).coerceIn(0, 4),
             sungColorArgb = p.getInt(KEY_SUNG_COLOR, DEFAULT.sungColorArgb),
             unsungColorArgb = p.getInt(KEY_UNSUNG_COLOR, DEFAULT.unsungColorArgb),
+            lineTransitionEnabled = p.getBoolean(KEY_LINE_TRANSITION, true),
         )
     }
 
@@ -60,11 +63,12 @@ object StatusBarLyricPrefs {
             .putInt(KEY_FONT_SIZE_LEVEL, config.fontSizeLevel.coerceIn(0, 4))
             .putInt(KEY_SUNG_COLOR, config.sungColorArgb)
             .putInt(KEY_UNSUNG_COLOR, config.unsungColorArgb)
+            .putBoolean(KEY_LINE_TRANSITION, config.lineTransitionEnabled)
             .apply()
     }
 
     fun reset(context: Context) {
-        write(context, DEFAULT)
+        write(context, DEFAULT.copy(enabled = read(context).enabled))
     }
 
     fun isEnabled(context: Context): Boolean = read(context).enabled

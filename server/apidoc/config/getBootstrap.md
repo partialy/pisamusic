@@ -77,6 +77,7 @@
 | `endpoints.msBaseUrl` | `string`（可选） | PM music-service 的 HTTPS 基地址，可包含路径前缀。未配置时缺省或为空字符串 |
 | `musicService.enabledSources` | `string[]` | 已开启试运行的音源。仅支持 `kw`（酷我）、`qq`（QQ 音乐）、`soda`（汽水音乐）、`migu`（咪咕音乐），默认 `[]`。旧版响应可能省略整个 `musicService` |
 | `musicSources` | `object`（可选） | 生效的音源配置。旧客户端继续使用 `endpoints` 和 `musicService` |
+| `downloadProtocolVersion` | `number`（可选） | 为 `3` 表示支持独立下载换源 V3；缺失继续 V2，已预检任务保持原协议 |
 | `batchDownload.standardMax` | `number` | 注册用户单次批量下载上限（`1~5000`，默认 `10`），供客户端本地校验 |
 | `batchDownload.vipLevelMax` | `Record<string, number>` | VIP 各等级单次批量下载上限映射（如 `{"1": 100}`，范围 `1~5000`，未配置等级按不超过当前等级的最高档位回落，兜底 VIP 1） |
 | `userPermissions.downloadEnabled` | `boolean`（可选） | 当前身份下载权限。公开 `/api/config/bootstrap` 按全局默认开关返回；`startup`/`desktop-startup` 与 `/api/config/user-permissions` 按登录账号单独配置优先于全局开关返回。为 `false` 时覆盖全部音源（含 `cloud` 网盘）并从响应副本中移除 `download` 能力 |

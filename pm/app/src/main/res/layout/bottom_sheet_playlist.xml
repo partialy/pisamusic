@@ -14,44 +14,16 @@
         android:paddingTop="0dp"
         android:paddingBottom="8dp">
 
-        <LinearLayout
+        <cn.partialy.pm.ui.widget.PmSegmentedControl
             android:id="@+id/queueTabs"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
+            android:layout_width="wrap_content"
+            app:layout_constrainedWidth="true"
+            app:layout_constraintHorizontal_bias="0"
+            android:layout_height="32dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toStartOf="@id/searchPlaylistButton"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent">
-            <TextView
-                android:id="@+id/playingQueueTitle"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:maxLines="1"
-                android:ellipsize="end"
-                android:clickable="true"
-                android:focusable="true"
-                android:text="@string/playing_queue_title"
-                android:textColor="?attr/colorOnSurface"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-            <TextView
-                android:id="@+id/queueHistoryTitle"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:maxLines="1"
-                android:clickable="true"
-                android:focusable="true"
-                android:text="@string/queue_history_tab"
-                android:textColor="@color/text_secondary"
-                android:textSize="15sp" />
-        </LinearLayout>
+            app:layout_constraintTop_toTopOf="parent" />
 
         <ImageButton
             android:id="@+id/searchPlaylistButton"
@@ -92,34 +64,6 @@
             app:layout_constraintTop_toTopOf="parent"
             app:tint="?attr/colorOnSurface" />
     </androidx.constraintlayout.widget.ConstraintLayout>
-
-    <LinearLayout
-        android:id="@+id/queueToolbar"
-        android:layout_width="match_parent"
-        android:layout_height="36dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
-        <TextView
-            android:id="@+id/queueModeLabel"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:text="@string/queue_mode_order"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp" />
-        <TextView
-            android:id="@+id/queueLocateCurrent"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:clickable="true"
-            android:focusable="true"
-            android:text="@string/queue_locate"
-            android:textColor="@color/search_brand"
-            android:textSize="13sp" />
-    </LinearLayout>
 
     <FrameLayout
         android:id="@+id/searchBarLayout"
@@ -191,28 +135,11 @@
         </LinearLayout>
     </FrameLayout>
 
-    <FrameLayout
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/queuePager"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/playlistRecyclerView"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="16dp"
-            android:scrollbars="vertical" />
-
-        <cn.partialy.pm.ui.widget.PmStateMessageView
-            android:id="@+id/playlistEmptyText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="@string/playlist_empty_hint"
-            android:visibility="gone"
-            app:pmStateKind="listEmpty"
-            app:pmStateIllustrationSize="@dimen/pm_state_illustration_compact_size" />
-    </FrameLayout>
+        android:layout_weight="1"
+        android:saveEnabled="false" />
 
 </LinearLayout>

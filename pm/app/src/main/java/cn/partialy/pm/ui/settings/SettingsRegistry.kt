@@ -17,7 +17,7 @@ internal object SettingsRegistry {
     val regularHome = listOf(
         HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.settings_ic_playback, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music),
         HomeEntry(R.id.audioEffectsSettings, R.string.audio_effects_title, R.drawable.settings_ic_developer, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio, R.string.settings_group_music),
-        HomeEntry(R.id.lyricSettings, R.string.settings_status_bar_lyric_title, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
+        HomeEntry(R.id.lyricSettings, R.string.settings_lyrics_center, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
         HomeEntry(R.id.downloadSettings, R.string.settings_download_title, R.drawable.settings_ic_download_settings, R.drawable.ic_download_24, R.color.settings_home_icon_download, R.string.settings_group_music),
         HomeEntry(R.id.appearanceSettings, R.string.settings_appearance_title, R.drawable.settings_ic_theme, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance, R.string.settings_group_personal),
         HomeEntry(R.id.playerSettings, R.string.settings_player_title, R.drawable.settings_ic_playback, R.drawable.ic_settings_player_v2, R.color.settings_home_icon_player, R.string.settings_group_personal),
@@ -29,6 +29,7 @@ internal object SettingsRegistry {
         HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
         HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.settings_ic_app_share, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
+        HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
         HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_info_24, R.color.settings_home_icon_about, R.string.settings_group_support),
     )
     val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title, R.drawable.settings_ic_developer,
@@ -44,38 +45,45 @@ internal object SettingsRegistry {
                     (if (summary != 0) " " + context.getString(summary) else ""))
         }
         SettingsRegistry.visibleHome().forEach {
-            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词" else "")
+            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词 车载蓝牙歌词" else "")
+        }
+        cn.partialy.pm.permission.PmPermission.entries.forEach { permission ->
+            item(PermissionSettingsActivity::class.java, R.string.permission_settings_title, permission.name, permission.title, summary = permission.summary)
         }
         items += Entry(context.getString(R.string.audio_analysis_title), context.getString(R.string.settings_labs_title),
             destination = AudioAnalysisActivity::class.java, keywords = "PCM FFT BPM spectrum waveform beat rhythm")
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
+        items += Entry(context.getString(R.string.settings_bluetooth_lyrics), context.getString(R.string.settings_lyrics_center), destination = BluetoothLyricSettingsActivity::class.java, keywords = "AVRCP 车机 蓝牙 歌词")
+        items += Entry(context.getString(R.string.settings_status_bar_lyric_title), context.getString(R.string.settings_lyrics_center), destination = StatusBarLyricSettingsActivity::class.java, keywords = "悬浮歌词 桌面歌词")
+        items += Entry("歌词样式", context.getString(R.string.settings_lyrics_center), destination = LyricSettingsActivity::class.java, itemId = "style")
+        items += Entry("歌词颜色预设", context.getString(R.string.settings_lyrics_center), destination = LyricColorPresetsActivity::class.java)
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "auto_switch_list", R.string.settings_playback_switch, aliases = "自动切歌 播放列表 歌曲切换 播放切换")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "auto_next_no_source", R.string.settings_auto_next_no_source, summary = R.string.settings_auto_next_no_source_summary, aliases = "无源 换源 自动下一曲")
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "audio_coexistence", R.string.settings_audio_coexistence, aliases = "音频焦点 混音")
-        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_appearance", R.string.settings_player_appearance_title, summary = R.string.settings_player_appearance_summary, aliases = "播放器主题 播放页皮肤 动态流光 黑胶 气泡水 星球 冬日")
+        item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_appearance", R.string.settings_player_appearance_title, aliases = "播放器主题 播放页皮肤 背景 黑胶 按钮 动态流光 气泡水 星球 冬日")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_cover_linkage", R.string.settings_player_cover_linkage, summary = R.string.settings_player_cover_linkage_summary)
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "sleep_timer_config", R.string.settings_sleep_timer_config, aliases = "睡眠 定时 停止")
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "folder_access", R.string.settings_folder_access_title, summary = if (DownloadStorageRollout.enabled) R.string.download_storage_legacy_permission_summary else R.string.settings_folder_access_summary)
         if (DownloadStorageRollout.enabled) item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "storage_mode", R.string.download_storage_mode, summary = R.string.download_storage_mode_summary)
-        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "download_location", R.string.download_location, summary = R.string.settings_download_directory_summary, aliases = "保存路径 目录 文件夹")
+        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "download_location", R.string.download_location, aliases = "保存路径 目录 文件夹")
         if (DownloadStorageRollout.enabled) item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "probe_directory", R.string.download_storage_probe, summary = R.string.download_storage_probe_summary)
-        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "file_naming_rule", R.string.settings_file_naming_title, summary = R.string.settings_file_naming_summary)
+        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "file_naming_rule", R.string.settings_file_naming_title, aliases = "文件名 格式 命名")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.DOWNLOAD)) item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "download_quality_kg", R.string.settings_default_download_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.DOWNLOAD)) item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "download_quality_wy", R.string.settings_default_download_quality, "WY")
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "download_lyrics", R.string.settings_download_lyrics, summary = R.string.settings_download_lyrics_summary)
-        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_cover", R.string.settings_write_cover, summary = R.string.settings_write_cover_summary)
+        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_cover", R.string.settings_write_cover, aliases = "内嵌封面")
         item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_tags", R.string.settings_write_tag, summary = R.string.settings_write_tags_summary)
-        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, summary = R.string.settings_write_lyrics_summary)
+        item(DownloadSettingsActivity::class.java, R.string.settings_download_title, "write_lyrics", R.string.settings_write_lyric, aliases = "内嵌歌词")
         item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "theme_mode", R.string.settings_appearance_theme, aliases = "浅色 深色 跟随系统")
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "layout_mode", R.string.settings_appearance_layout_mode_title, summary = R.string.settings_appearance_layout_mode_summary)
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, summary = R.string.settings_appearance_splash_color_scheme_summary)
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, summary = R.string.settings_appearance_frosted_glass_summary, aliases = "毛玻璃 模糊")
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_appearance_bottom_nav_frosted_glass_title, summary = R.string.settings_appearance_bottom_nav_frosted_glass_summary)
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_edge_feather", R.string.settings_appearance_edge_feather_title, summary = R.string.settings_appearance_edge_feather_summary, aliases = "渐隐 渐变")
-        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_feather_height", R.string.settings_appearance_feather_height_title, summary = R.string.settings_appearance_feather_height_summary)
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "layout_mode", R.string.settings_appearance_layout_mode_title, aliases = "经典 焕新 布局")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "splash_color_scheme", R.string.settings_appearance_splash_color_scheme_title, aliases = "启动页 品牌 动效 配色")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_frosted_glass", R.string.settings_appearance_frosted_glass_title, aliases = "毛玻璃 模糊 顶栏")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "bottom_nav_frosted_glass", R.string.settings_appearance_bottom_nav_frosted_glass_title, aliases = "底栏 底部导航 磨砂")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_edge_feather", R.string.settings_appearance_edge_feather_title, aliases = "渐隐 渐变")
+        item(AppearanceSettingsActivity::class.java, R.string.settings_appearance_title, "header_feather_height", R.string.settings_appearance_feather_height_title, aliases = "羽化高度 程度")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_backdrop", R.string.settings_appearance_mini_player_backdrop_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_tint", R.string.settings_appearance_mini_player_tint_title)
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "mini_player_water_advanced", R.string.settings_appearance_mini_player_water_advanced_title, aliases = "波纹 气泡 渲染 帧率")

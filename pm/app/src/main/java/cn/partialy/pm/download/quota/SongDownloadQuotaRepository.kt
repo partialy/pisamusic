@@ -1,5 +1,8 @@
 package cn.partialy.pm.download.quota
 
+import android.content.Context
+import cn.partialy.pm.network.auth.AccountSessionStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -19,12 +22,14 @@ import javax.inject.Singleton
 class SongDownloadQuotaRepository @Inject constructor(
     private val api: SystemApiService,
     private val deviceRequest: DeviceBoundSystemRequest,
+    @ApplicationContext private val context: Context,
 ) {
     suspend fun acquire(
         clientBatchId: String,
         songs: List<SongInfo>,
         choice: DownloadQualityChoice,
         preparedTaskIds: List<String>,
+        protocol: Int = cn.partialy.pm.network.config.MusicSourceRuntime.downloadProtocolVersion(),
     ): SongDownloadAcquireData = withContext(Dispatchers.IO) {
         val qualityKey = choice.toPlaybackQualityKey()
         val items = songs.mapIndexed { index, song ->
@@ -50,7 +55,8 @@ class SongDownloadQuotaRepository @Inject constructor(
 
         val response = deviceRequest.execute { authHeader, deviceToken ->
             val result = try {
-                api.prepareMusicDownloads(authHeader, deviceToken, requestBody)
+                if (protocol == 3) api.prepareMusicDownloadsV3(authHeader, deviceToken, requestBody)
+                else api.prepareMusicDownloads(authHeader, deviceToken, requestBody)
             } catch (error: HttpException) {
                 if (error.code() == 403) {
                     val msg = error.response()?.errorBody()?.string()
@@ -71,6 +77,32 @@ class SongDownloadQuotaRepository @Inject constructor(
                 response.code,
                 response.msg.ifBlank { "校验下载配额失败" },
             )
+        }
+        response.data.copy(downloadProtocolVersion = protocol)
+    }
+
+    suspend fun getExtraQuotaHistory(
+        expectedUserId: String,
+        expectedGeneration: Long,
+        offset: Int = 0,
+        limit: Int = 20,
+    ): ExtraQuotaHistoryPage = withContext(Dispatchers.IO) {
+        fun verifyOwner() {
+            val session = AccountSessionStore.read(context)
+            check(session.loggedIn && session.user.id == expectedUserId &&
+                AccountSessionStore.libraryGeneration == expectedGeneration) { "账号已变更，请重新打开记录" }
+        }
+        verifyOwner()
+        val response = deviceRequest.execute { authHeader, deviceToken ->
+            verifyOwner()
+            if (authHeader.isNullOrBlank()) throw ConfigManager.ApiException(401, "请先登录")
+            val result = api.getExtraQuotaHistory(authHeader, deviceToken, offset.coerceAtLeast(0), limit.coerceIn(1, 100))
+            if (result.code == 401) throw ConfigManager.ApiException(401, result.msg)
+            result
+        }
+        verifyOwner()
+        if (!response.success || response.code != 0 || response.data == null) {
+            throw ConfigManager.ApiException(response.code, response.msg.ifBlank { "查询永久额外配额记录失败" })
         }
         response.data
     }

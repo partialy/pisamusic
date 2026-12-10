@@ -1,0 +1,262 @@
+package cn.partialy.pm.network.nativeapi
+
+import android.content.Context
+import cn.partialy.pm.lyric.LyricFormat
+import cn.partialy.pm.lyric.RawLyric
+import cn.partialy.pm.model.SearchSongResponse
+import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.cache.PublicCacheOperation
+import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.search.toSearchTrackRow
+import cn.partialy.pm.network.wy.WyCloudSearchResponse
+import cn.partialy.pm.network.wy.WySongDto
+import com.google.gson.GsonBuilder
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
+import java.net.URLEncoder
+import java.util.Base64
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.FormBody
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+internal class NativeSourceException(message: String, val status: Int? = null) : IOException(message)
+
+@Singleton
+class NativeMusicClient @Inject constructor(
+    @ApplicationContext context: Context,
+    private val cache: RequestCacheManager,
+) {
+    private val prefs = context.getSharedPreferences("native_music_device_v1", Context.MODE_PRIVATE)
+    private val device = prefs.getString("id", null)?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+        ?: NativeMusicCrypto.randomText(32, "0123456789abcdef").also { prefs.edit().putString("id", it).apply() }
+    private val mid = NativeMusicCrypto.mid(device)
+    internal val gson = GsonBuilder().disableHtmlEscaping().create()
+    private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+    private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
+
+    internal fun cookies(raw: String): Map<String, String> = raw.split(';', '\r', '\n').mapNotNull {
+        val s = it.trim(); val i = s.indexOf('=')
+        if (i <= 0) null else s.substring(0, i) to s.substring(i + 1)
+    }.toMap()
+    internal fun kgSession(raw: String): Map<String, String> {
+        val c = cookies(raw)
+        return mapOf("dfid" to (c["dfid"] ?: "-"), "mid" to (c["KUGOU_API_MID"] ?: mid),
+            "uuid" to (c["KUGOU_API_GUID"] ?: device), "token" to c["token"].orEmpty(), "userid" to (c["userid"] ?: "0"))
+    }
+    internal fun nowSec() = (System.currentTimeMillis() / 1000).toString()
+    internal fun execute(request: Request, uploading: Boolean = false, onCall: ((Call) -> Unit)? = null): ByteArray {
+        require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty()) { "不安全的音源地址" }
+        val call = (if (uploading) uploadHttp else http).newCall(request)
+        onCall?.invoke(call)
+        try {
+            call.execute().use { r ->
+                if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code)
+                if (r.header("ssa-code") != null) throw NativeSourceException("音源要求安全验证", 403)
+                val body = r.body ?: throw NativeSourceException("音源响应为空")
+                val source = body.source()
+                if (source.request(8L * 1024 * 1024 + 1)) throw NativeSourceException("音源响应过大")
+                return source.readByteArray()
+            }
+        } catch (e: NativeSourceException) { throw e }
+        catch (_: IOException) { throw NativeSourceException("音源网络请求失败", 502) }
+    }
+    internal fun json(bytes: ByteArray): JSONObject = try { JSONObject(bytes.toString(Charsets.UTF_8)) }
+        catch (_: Exception) { throw NativeSourceException("音源响应无效") }
+    internal fun request(url: HttpUrl, params: Map<String, String> = emptyMap(), body: RequestBody? = null,
+        headers: Map<String, String> = emptyMap(), method: String = if (body == null) "GET" else "POST"): Request {
+        val target = url.newBuilder().apply { params.forEach { (k,v) -> addQueryParameter(k,v) } }.build()
+        return Request.Builder().url(target).apply { headers.forEach { (k,v) -> header(k,v) } }
+            .method(method, body).build()
+    }
+    internal fun kg(path: String, params: Map<String, String>, cookie: String = "", host: String = "gateway.kugou.com",
+        route: String? = null, data: String? = null, clear: Boolean = false, onCall: ((Call)->Unit)? = null): JSONObject {
+        val c = kgSession(cookie); val t = nowSec()
+        val p = linkedMapOf<String,String>()
+        if (!clear) {
+            p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to "-",
+                "appid" to NativeMusicCrypto.KG_APP_ID.toString(), "clientver" to NativeMusicCrypto.KG_VERSION.toString(), "clienttime" to t))
+            if (c.getValue("token").isNotBlank()) { p["token"] = c.getValue("token"); p["userid"] = c.getValue("userid") }
+        }
+        p.putAll(params); p["signature"] = NativeMusicCrypto.kgSign(p, data?.toByteArray() ?: byteArrayOf())
+        val headers = mutableMapOf("User-Agent" to "PisaMusic", "kg-rc" to "1", "dfid" to c.getValue("dfid"),
+            "mid" to c.getValue("mid"), "clienttime" to (p["clienttime"] ?: t))
+        if (route != null) headers["x-router"] = route
+        return json(execute(request(("https://"+host+path).toHttpUrl(),p,data?.toRequestBody("application/json".toMediaType()),headers),onCall=onCall))
+    }
+    private fun enc(s:String) = URLEncoder.encode(s, "UTF-8").replace("+","%20")
+    internal fun wy(uri: String, data: Map<String, Any>, cookie: String = "", weapi: Boolean = false,
+        onCall: ((Call)->Unit)? = null): JSONObject {
+        val c = cookies(cookie); val csrf = c["__csrf"].orEmpty(); val now = System.currentTimeMillis()
+        val header = linkedMapOf("osver" to (c["osver"] ?: "Microsoft-Windows-10-Professional-build-19045-64bit"),
+            "deviceId" to (c["deviceId"] ?: device), "os" to (c["os"] ?: "pc"), "appver" to (c["appver"] ?: "3.1.17.204416"),
+            "versioncode" to "140", "buildver" to (now/1000).toString(), "resolution" to "1920x1080", "__csrf" to csrf,
+            "channel" to (c["channel"] ?: "netease"), "requestId" to (now.toString()+"_0001"))
+        listOf("MUSIC_U","MUSIC_A","NMTID").forEach { k -> c[k]?.takeIf { it.isNotBlank() }?.let { header[k] = it } }
+        val payload = LinkedHashMap<String,Any>(data).apply { put("e_r",false); if(weapi) put("csrf_token",csrf) else put("header",header) }
+        val form = if (weapi) NativeMusicCrypto.wyWeapi(gson.toJson(payload)) else NativeMusicCrypto.wyEapi(uri,gson.toJson(payload))
+        val body = FormBody.Builder().apply { form.forEach { (k,v)->add(k,v) } }.build()
+        val sent = if (weapi) c + ("__csrf" to csrf) else header
+        val url = (if (weapi) "https://music.163.com/weapi/" else "https://interfacepc.music.163.com/eapi/") + uri.removePrefix("/api/")
+        return json(execute(request(url.toHttpUrl(),body=body,headers=mapOf("Referer" to "https://music.163.com/",
+            "User-Agent" to "Mozilla/5.0", "Cookie" to sent.entries.joinToString("; ") { enc(it.key)+"="+enc(it.value) })),onCall=onCall))
+    }
+    internal fun kgOk(root: JSONObject): JSONObject {
+        val code=root.optInt("error_code",-1)
+        if (root.optInt("status",-1)!=1 || code!=0) throw NativeSourceException("酷狗请求失败 ($code)",code)
+        return root
+    }
+    internal fun wyOk(root: JSONObject): JSONObject {
+        val code=root.optInt("code",-1)
+        if (code!=200) throw NativeSourceException("网易云请求失败 ($code)",code)
+        return root
+    }
+    suspend fun searchKg(keyword:String,page:Int,limit:Int): SearchSongResponse =
+        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"native-v1|kg",listOf(keyword,page,limit),
+            {it.lists.isNotEmpty()},negative={it.total==0&&it.lists.isEmpty()}) {
+            withContext(Dispatchers.IO) {
+                val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
+                    "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1","dopicfull" to "1"),
+                    route="complexsearch.kugou.com")).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
+                require(r.optJSONArray("lists")!=null) { "酷狗搜索响应结构异常" }
+                gson.fromJson(r.toString(),SearchSongResponse::class.java)
+            }
+        }
+    suspend fun searchWy(keyword:String,page:Int,limit:Int): WyCloudSearchResponse =
+        cache.load<WyCloudSearchResponse>(PublicCacheOperation.SONG_SEARCH,"native-v1|wy",listOf(keyword,page,limit),
+            {it.result?.songs?.isNotEmpty()==true},negative={it.isConfirmedEmptySongSearch()}) {
+            withContext(Dispatchers.IO) {
+                val r=wyOk(wy("/api/cloudsearch/pc",mapOf("s" to keyword,"type" to 1,"limit" to limit,"offset" to (page-1)*limit,"total" to true)))
+                val result=r.optJSONObject("result") ?: throw NativeSourceException("网易云搜索响应结构异常")
+                val songs=result.optJSONArray("songs") ?: throw NativeSourceException("网易云搜索响应结构异常")
+                for(i in 0 until songs.length()) songs.optJSONObject(i)?.apply {
+                    if(!has("ar")) put("ar",optJSONArray("artists")); if(!has("al")) put("al",optJSONObject("album")); if(!has("dt"))put("dt",optLong("duration"))
+                }
+                gson.fromJson(r.toString(),WyCloudSearchResponse::class.java)
+            }
+        }
+    suspend fun exact(song:SongInfo):SongInfo? {
+        if(song.type==SongType.KG) {
+            val rows=searchKg(listOf(song.name,song.artist).filter(String::isNotBlank).joinToString(" "),1,20).lists
+            return rows.firstOrNull { row -> listOf(row.fileHash,row.hqFileHash,row.sqFileHash,row.resFileHash,row.superFileHash).any { it.equals(song.id,true) } }
+                ?.toSearchTrackRow()?.toSongInfo()?.copy(id=song.id)
+        }
+        if(song.type!=SongType.WY) return null
+        val id=song.id.toLongOrNull() ?: return null
+        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"native-v1|wy|detail",listOf(id),{it.id==id}) {
+            withContext(Dispatchers.IO) {
+                val r=wyOk(wy("/api/v3/song/detail",mapOf("c" to gson.toJson(listOf(mapOf("id" to id)))),weapi=true))
+                val songs=r.optJSONArray("songs") ?: throw NativeSourceException("网易云歌曲详情为空")
+                val item=(0 until songs.length()).mapNotNull { songs.optJSONObject(it) }.firstOrNull { it.optLong("id")==id }
+                    ?: throw NativeSourceException("未找到指定歌曲")
+                gson.fromJson(item.toString(),WySongDto::class.java)
+            }
+        }
+        return result.toSearchTrackRow()?.toSongInfo()
+    }
+    suspend fun lyrics(song:SongInfo): RawLyric? {
+        if(song.type!=SongType.KG&&song.type!=SongType.WY) return null
+        val r=cache.load<RawLyric>(PublicCacheOperation.LYRICS,"native-v1|"+song.type.name,listOf(song.id),
+            {it.text.isNotBlank()&&it.format!=LyricFormat.NONE}) { withContext(Dispatchers.IO) {
+                if(song.type==SongType.KG) {
+                    val q=kg("/v1/search",mapOf("album_audio_id" to (song.kgMixSongId ?: "0"),"appid" to NativeMusicCrypto.KG_APP_ID.toString(),
+                        "clientver" to NativeMusicCrypto.KG_VERSION.toString(),"duration" to (song.durationMs?:0L).toString(),"hash" to song.id,
+                        "keyword" to "","lrctxt" to "1","man" to "no"),host="lyrics.kugou.com",clear=true)
+                    if(q.optInt("status")!=200)throw NativeSourceException("酷狗歌词搜索失败")
+                    val c=q.optJSONArray("candidates")?.optJSONObject(0) ?: return@withContext RawLyric("",LyricFormat.NONE,"native_kg")
+                    val v=kg("/download",mapOf("ver" to "1","client" to "android","id" to c.optString("id"),
+                        "accesskey" to c.optString("accesskey"),"fmt" to "krc","charset" to "utf8"),host="lyrics.kugou.com")
+                    if(v.optInt("status")!=200)throw NativeSourceException("酷狗歌词下载失败")
+                    val content=v.optString("content");if(content.isBlank())return@withContext RawLyric("",LyricFormat.NONE,"native_kg")
+                    if(v.optInt("contenttype")==0) RawLyric(NativeMusicCrypto.decodeKrc(content),LyricFormat.KRC,"native_kg")
+                    else RawLyric(Base64.getDecoder().decode(content).toString(Charsets.UTF_8),LyricFormat.LRC,"native_kg")
+                } else {
+                    val v=wyOk(wy("/api/song/lyric/v1",mapOf("id" to song.id,"cp" to false,"tv" to 0,"lv" to 0,"rv" to 0,"kv" to 0,"yv" to 0,"ytv" to 0,"yrv" to 0)))
+                    fun field(k:String)=v.optJSONObject(k)?.optString("lyric")?.takeIf(String::isNotBlank)
+                    val y=field("yrc")
+                    if(y!=null) RawLyric(y,LyricFormat.YRC,"native_wy",field("ytlrc")?:field("tlyric"),field("yromalrc")?:field("romalrc"))
+                    else RawLyric(field("lrc").orEmpty(),LyricFormat.LRC,"native_wy",field("tlyric"),field("romalrc"))
+                }
+            } }
+        return r.takeIf { it.text.isNotBlank() }
+    }
+    internal fun kgCloud(path:String,data:Any,cookie:String,onCall:((Call)->Unit)?=null):JSONObject{
+        val c=kgSession(cookie);require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0"){"请先登录酷狗"}
+        val key=NativeMusicCrypto.randomText(6,"abcdefghijklmnopqrstuvwxyz0123456789");val t=nowSec()
+        val payload=NativeMusicCrypto.kgCloudEncrypt(gson.toJson(data),key)
+        val p=NativeMusicCrypto.kgCloudRsa(gson.toJson(linkedMapOf("aes" to key,"uid" to c.getValue("userid"),"token" to c.getValue("token"))))
+        val params=mapOf("clienttime" to t,"mid" to c.getValue("mid"),"key" to NativeMusicCrypto.kgParamsKey(t),
+            "clientver" to NativeMusicCrypto.KG_VERSION.toString(),"appid" to NativeMusicCrypto.KG_APP_ID.toString(),"p" to p)
+        val bytes=execute(request(("https://mcloudservice.kugou.com"+path).toHttpUrl(),params,payload.toRequestBody("application/octet-stream".toMediaType()),
+            mapOf("dfid" to c.getValue("dfid"),"mid" to c.getValue("mid"),"clienttime" to t)),onCall=onCall)
+        val decoded=try{JSONObject(NativeMusicCrypto.kgCloudDecrypt(bytes,key))}catch(_:Exception){json(bytes)}
+        return kgOk(decoded)
+    }
+    internal fun downloadMedia(source: String, url: String, expected: Long?, file: java.io.File, guard: () -> Unit) {
+        val allowed = if (source == "kg") listOf("kugou.com","kugou.net") else listOf("126.net","127.net","163.com")
+        val target = url.toHttpUrl()
+        require(target.username.isEmpty() && target.password.isEmpty() &&
+            allowed.any { target.host == it || target.host.endsWith("."+it) }) { "云盘下载地址不受信任" }
+        val limit = 512L * 1024 * 1024
+        require(expected == null || expected in 1..limit)
+        // Some authenticated upstream CDN links are HTTP-only. No cookie, account token or authorization is forwarded.
+        val client = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        guard()
+        client.newCall(Request.Builder().url(target).get().build()).execute().use { r ->
+            check(r.isSuccessful && r.code == 200) { "云盘文件下载失败" }
+            val body = requireNotNull(r.body)
+            check(body.contentType()?.let { it.type != "text" && it.subtype != "json" } != false) { "无效音频响应" }
+            val declared = body.contentLength()
+            require(declared <= limit)
+            var size = 0L
+            body.byteStream().use { input -> file.outputStream().use { output ->
+                val buffer = ByteArray(32768)
+                while (true) {
+                    guard()
+                    val count = input.read(buffer); if (count < 0) break
+                    size += count; require(size <= limit); output.write(buffer,0,count)
+                }
+            } }
+            guard()
+            check(size > 0 && (declared < 0 || size == declared) && (expected == null || size == expected)) { "下载文件不完整" }
+        }
+    }
+
+    internal fun cloud(source:String,path:String,params:Map<String,String>,cookie:String):JSONObject {
+        if(source=="kg") return when(path){
+            "user/cloud" -> kgCloud("/v1/get_list",mapOf("page" to params.getValue("page"),"pagesize" to params.getValue("pagesize"),"getkmr" to 1),cookie)
+            "user/cloud/url" -> {
+                val hash=params.getValue("hash").lowercase(java.util.Locale.ROOT)
+                kgOk(kg("/bsstrackercdngz/v2/query_musicclound_url",mapOf("hash" to hash,"ssa_flag" to "is_fromtrack","version" to "20102","ssl" to "0",
+                    "album_audio_id" to (params["album_audio_id"]?:"0"),"pid" to "20026","audio_id" to (params["audio_id"]?:"0"),"kv_id" to "2",
+                    "key" to NativeMusicCrypto.kgCloudKey(hash),"bucket" to "musicclound","name" to params["name"].orEmpty(),"with_res_tag" to "0"),cookie))
+            }
+            "user/cloud/del" -> {
+                val ids=params.getValue("fileid").split(",");val albums=params["album_audio_id"].orEmpty().split(",")
+                kgCloud("/v1/del_files",mapOf("data" to ids.mapIndexed { i,id -> mapOf("kv_id" to (id.toLongOrNull() ?: id),"album_audio_id" to (albums.getOrNull(i)?.toLongOrNull()?:0L)) }),cookie)
+            }
+            else -> error("不支持的酷狗云盘操作")
+        }
+        require(source=="wy"&&cookies(cookie)["MUSIC_U"]?.isNotBlank()==true){"请先登录网易云"}
+        return when(path){
+            "user/cloud" -> wyOk(wy("/api/v1/cloud/get",mapOf("limit" to params.getValue("limit").toInt(),"offset" to params.getValue("offset").toInt()),cookie,true))
+            "song/url" -> wyOk(wy("/api/song/enhance/player/url",mapOf("ids" to gson.toJson(listOf(params.getValue("id"))),"br" to params.getValue("br").toInt()),cookie))
+            "user/cloud/del" -> wyOk(wy("/api/cloud/del",mapOf("songIds" to listOf(params.getValue("id"))),cookie,true))
+            else -> error("不支持的网易云盘操作")
+        }
+    }
+}

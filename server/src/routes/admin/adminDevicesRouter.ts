@@ -1,3 +1,8 @@
+import {assignLegacyDeviceBatch,listLegacyDeviceBatches,listLegacyBatchOperations} from "../../db/deviceLegacyBatchStore";
+import {DeviceProofError,listDeviceInstances,reviewInstance,listDeviceGroupOperations} from "../../db/deviceInstanceStore";
+import { rememberDeviceDownloadIdentity, lockDeviceDownload } from "../../db/deviceDownloadQuotaStore";
+import { listUserDeviceAudit, AuditQueryError } from "../../db/userDeviceAuditStore";
+import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { listDeviceUsers } from '../../db/adminUserDeviceStore';
 import { Router } from "express";
 import { getDeviceDb } from "../../db/deviceInfoDb";
@@ -8,6 +13,48 @@ import { buildPaginatedList, normalizePagination } from "../../utils/pagination"
 export const adminDevicesRouter = Router();
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+for(const kind of ["android","desktop"] as const){
+  const path=kind==="android"?"/device/:id/instances":"/desktop-device/:id/instances";
+  adminDevicesRouter.get(path,async(req,res)=>{
+    if(!UUID_RE.test(String(req.params.id??"")))return res.status(404).json(fail("设备不存在",404));
+    try{const {offset,limit}=normalizePagination(req.query.offset,req.query.limit);return res.json(ok(await listDeviceInstances(kind,String(req.params.id??""),offset,limit)));}
+    catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+  adminDevicesRouter.get(path+"/operations",async(req,res)=>{
+    if(!UUID_RE.test(String(req.params.id??"")))return res.status(404).json(fail("设备不存在",404));
+    try{const {offset,limit}=normalizePagination(req.query.offset,req.query.limit);return res.json(ok(await listDeviceGroupOperations(kind,String(req.params.id??""),offset,limit)));}
+    catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+  adminDevicesRouter.get(path+"/legacy-batches",async(req,res)=>{
+    const id=String(req.params.id??"");
+    if(!UUID_RE.test(id))return res.status(404).json(fail("设备不存在",404));
+    try{const {offset,limit}=normalizePagination(req.query.offset,req.query.limit);return res.json(ok(await listLegacyDeviceBatches(kind,id,offset,limit)));}
+    catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+  adminDevicesRouter.get(path+"/legacy-batches/operations",async(req,res)=>{
+    const id=String(req.params.id??"");
+    if(!UUID_RE.test(id))return res.status(404).json(fail("设备不存在",404));
+    try{const {offset,limit}=normalizePagination(req.query.offset,req.query.limit);return res.json(ok(await listLegacyBatchOperations(kind,id,offset,limit)));}
+    catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+  adminDevicesRouter.post(path+"/legacy-batches/review",async(req,res)=>{
+    const id=String(req.params.id??"");
+    if(!UUID_RE.test(id))return res.status(404).json(fail("设备不存在",404));
+    const {batchId,instanceId,reason}=req.body??{};
+    if(typeof batchId!=="string"||(instanceId!==null&&typeof instanceId!=="string")||typeof reason!=="string")return res.status(400).json(fail("归属参数无效",400));
+    try{return res.json(ok(await assignLegacyDeviceBatch({kind,deviceId:id,batchId,instanceId,reason,actor:getAdminAuth(req).username})));}
+    catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+  adminDevicesRouter.post(path+"/review",async(req,res)=>{
+    if(!UUID_RE.test(String(req.params.id??"")))return res.status(404).json(fail("设备不存在",404));
+    const {instanceId,target,reason}=req.body??{};
+    if(typeof instanceId!=="string"||typeof target!=="string"||typeof reason!=="string"||target.length>64)return res.status(400).json(fail("核实参数无效",400));
+    try{return res.json(ok(await reviewInstance({kind,deviceId:String(req.params.id??""),instanceId,target,reason,actor:getAdminAuth(req).username})));}
+    catch(e){if(e instanceof DeviceProofError)return res.status(400).json(fail(e.message,400));throw e;}
+  });
+}
+
 
 type DeviceInfoRow = {
   id: string;
@@ -148,6 +195,14 @@ adminDevicesRouter.get("/device/list", async (req, res) => {
   }
 });
 
+adminDevicesRouter.get("/device/:id/audit-logs", async (req,res)=>{
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
+  try { return res.json(ok(await listUserDeviceAudit({kind:"android",deviceId:req.params.id},req.query.offset,req.query.limit,req.query))); } catch(e) { const status=e instanceof AuditQueryError?400:500; return res.status(status).json(fail(status===400&&e instanceof Error?e.message:"审计日志查询失败",status)); }
+});
+adminDevicesRouter.get("/desktop-device/:id/audit-logs", async (req,res)=>{
+  if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
+  try { return res.json(ok(await listUserDeviceAudit({kind:"desktop",deviceId:req.params.id},req.query.offset,req.query.limit,req.query))); } catch(e) { const status=e instanceof AuditQueryError?400:500; return res.status(status).json(fail(status===400&&e instanceof Error?e.message:"审计日志查询失败",status)); }
+});
 adminDevicesRouter.get("/device/:id/users", async (req,res)=>{
   if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
   const page=await listDeviceUsers("android",req.params.id,req.query.offset,req.query.limit);
@@ -205,10 +260,13 @@ adminDevicesRouter.delete("/device/:id", async (req, res) => {
   if (!UUID_RE.test(id)) return res.status(400).json(fail("Invalid device ID", 400));
   try {
     const db = getDeviceDb();
-    const existing = (await db.queryOne("SELECT id FROM device_info WHERE id = ?", [id])) as { id: string } | undefined;
+    const existing = await db.queryOne<{id:string;fingerprint:string}>("SELECT id,fingerprint FROM device_info WHERE id = ?", [id]);
     if (!existing) return res.status(404).json(fail("Device not found", 404));
     await db.transaction(async (tx) => {
-      await deleteSubjectQuotaState(tx, "device", `android:${id}`);
+      const identity={kind:"android" as const,deviceId:id,fingerprint:existing.fingerprint};
+      await lockDeviceDownload(tx,identity);
+      await rememberDeviceDownloadIdentity(tx,identity);
+      await deleteSubjectQuotaState(tx, "device", `android:${id}`, getAdminAuth(req).username);
       await tx.execute("DELETE FROM device_info WHERE id = ?", [id]);
     });
     return res.json(ok(null, "设备已删除"));
@@ -308,12 +366,13 @@ adminDevicesRouter.delete("/desktop-device/:id", async (req, res) => {
   if (!UUID_RE.test(id)) return res.status(400).json(fail("Invalid device ID", 400));
   try {
     const db = getDeviceDb();
-    const existing = (await db.queryOne("SELECT id FROM desktop_device_info WHERE id = ?", [id])) as
-      | { id: string }
-      | undefined;
+    const existing = await db.queryOne<{id:string;fingerprint:string}>("SELECT id,fingerprint FROM desktop_device_info WHERE id = ?", [id]);
     if (!existing) return res.status(404).json(fail("Device not found", 404));
     await db.transaction(async (tx) => {
-      await deleteSubjectQuotaState(tx, "device", `desktop:${id}`);
+      const identity={kind:"desktop" as const,deviceId:id,fingerprint:existing.fingerprint};
+      await lockDeviceDownload(tx,identity);
+      await rememberDeviceDownloadIdentity(tx,identity);
+      await deleteSubjectQuotaState(tx, "device", `desktop:${id}`, getAdminAuth(req).username);
       await tx.execute("DELETE FROM desktop_device_info WHERE id = ?", [id]);
     });
     return res.json(ok(null, "桌面设备已删除"));

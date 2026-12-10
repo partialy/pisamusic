@@ -15,17 +15,20 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { LyricLine, LyricWord } from "@/utils/common/LyricParser";
 import { EMPTY_LYRIC_TEXT, getLyricLineText, normalizePlaybackTimeToMs } from "@/utils/lyricLine";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const props = withDefaults(
   defineProps<{
     line: LyricLine | null;
     currentTime: number;
     isPlaying?: boolean;
+    playbackRate?:number;
     activeColor?: string;
     baseColor?: string;
   }>(),
   {
     isPlaying: false,
+    playbackRate:1,
     activeColor: "var(--color-primary)",
     baseColor: "var(--color-text-secondary)",
   }
@@ -53,7 +56,9 @@ const renderFrame = (now: number) => {
     return;
   }
   if (frameLimiter.shouldDraw(now)) {
-    animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs);
+    renderPerfMonitor.measure("bar-karaoke", "底栏逐字歌词", "lyric", () => {
+      animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs) * props.playbackRate;
+    });
   }
   rafId = requestAnimationFrame(renderFrame);
 };
@@ -68,8 +73,8 @@ const startAnimation = () => {
 };
 
 watch(
-  () => props.currentTime,
-  (time) => {
+  () => [props.currentTime,props.playbackRate] as const,
+  ([time]) => {
     anchorTimeMs = normalizePlaybackTimeToMs(time);
     animatedTimeMs.value = anchorTimeMs;
     anchorRafTimeMs = performance.now();

@@ -1,5 +1,6 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.ui.widget.PmSegmentStyle
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -112,13 +113,14 @@ class AudioEffectsActivity : BaseActivity() {
             if (!rendering) audioEffectsManager.setEnabled(checked)
         }
 
-        rb.abToggleButton.setOnClickListener {
+        rb.abToggleButton.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f))
+        rb.abToggleButton.onItemSelected = selection@{ item ->
             val enabled = audioEffectsManager.stateV2.value.config.enabled
             if (!enabled) {
                 PmMessage.info(this, "请先开启软件 DSP 音效总开关")
-                return@setOnClickListener
+                return@selection
             }
-            val nextBypass = !audioEffectsManager.configSource.snapshot().abBypass
+            val nextBypass = item.id == "original"
             audioEffectsManager.setAbBypass(nextBypass)
             renderRefreshed(rb, audioEffectsManager.stateV2.value, audioEffectsManager.runtimeStatus.value)
             PmMessage.info(this, if (nextBypass) "已切至 A/B 临时原声" else "已切回当前音效配置")
@@ -266,7 +268,7 @@ class AudioEffectsActivity : BaseActivity() {
     ) {
         val enabled = stateV2.config.enabled
         val abBypass = audioEffectsManager.configSource.snapshot().abBypass
-        DspUiFormatters.bindAbPill(rb.abToggleButton, rb.abToggleDot, rb.abToggleText, enabled, abBypass)
+        DspUiFormatters.bindAbSegments(rb.abToggleButton, enabled, abBypass)
         rb.runtimeStatusText.text = DspUiFormatters.formatRuntimeStatus(status, enabled, abBypass)
         val dotColor = when {
             !enabled -> ContextCompat.getColor(this, R.color.search_text_tertiary)

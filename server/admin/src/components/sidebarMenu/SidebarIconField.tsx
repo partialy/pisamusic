@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AutoComplete, Button, Form, Input, Progress, Radio, Space, type FormInstance } from "antd";
+import { AutoComplete, Button, ColorPicker, Form, Input, Progress, Radio, Space, type FormInstance } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 import { uploadSidebarMenuIcon } from "../../api/sidebarMenu";
 import { SIDEBAR_PRESET_ICON_OPTIONS, type SidebarBuiltinIconType } from "../../types/sidebarMenu";
@@ -17,6 +17,22 @@ type Props = {
   onMessageSuccess: (msg: string) => void;
   onMessageError: (msg: string) => void;
 };
+
+function SidebarIconColorPicker({ value = "", onChange }: { value?: string; onChange?: (value: string) => void }) {
+  return (
+    <Space wrap>
+      <ColorPicker
+        value={value || "#2196F3"}
+        disabledAlpha
+        showText={() => value || "自动配色"}
+        onChange={(color) => onChange?.(color.toHexString())}
+      />
+      <Button disabled={!value} onClick={() => onChange?.("")}>
+        恢复自动配色
+      </Button>
+    </Space>
+  );
+}
 
 async function validateImageFile(file: File): Promise<void> {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
@@ -83,6 +99,16 @@ export default function SidebarIconField({
           <Radio.Button value="svg">SVG 源码</Radio.Button>
           <Radio.Button value="preset">预置图标</Radio.Button>
         </Radio.Group>
+      </Form.Item>
+
+      <Form.Item
+        label="图标颜色"
+        name="iconColor"
+        hidden={iconType === "image" || iconType === "none"}
+        rules={[{ pattern: /^#[0-9a-f]{6}$/i, message: "图标颜色必须为 #RRGGBB 格式" }]}
+        extra="自动配色跟随客户端；SVG 仅影响未显式指定颜色的 currentColor。"
+      >
+        <SidebarIconColorPicker />
       </Form.Item>
 
       <Form.Item name="iconFileId" hidden>

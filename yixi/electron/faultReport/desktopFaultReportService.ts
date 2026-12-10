@@ -2,8 +2,11 @@ import { randomUUID } from "node:crypto";
 import os from "node:os";
 import { app } from "electron";
 import { getAppDatabase } from "../database";
+import {currentAuthAttempt} from "../account/accountIdentity";
+import {acknowledgeLegacyReport} from "../clientLogs/service";
 import {
   getDesktopDeviceClientId,
+  getAccountSession,
   submitDesktopFaultReport,
   submitPlaybackSourceTraces,
   type PlaybackSourceTraceUploadRequest,
@@ -35,6 +38,9 @@ export function getDesktopFaultReportStats(): DesktopFaultReportStats {
 }
 
 export async function submitPendingDesktopFaultReport(): Promise<DesktopFaultReportSubmitResult> {
+  const account=getAccountSession(),attempt=currentAuthAttempt();
+  if(!account.loggedIn||!account.token)throw new Error("请登录后上报故障日志");
+  const assertAccount=()=>{const now=getAccountSession();if(!now.loggedIn||currentAuthAttempt()!==attempt||now.user.id!==account.user.id||now.token!==account.token)throw new Error("账号状态已变化");};
   const database = getAppDatabase();
   const records = database.listPendingNetworkErrors(MAX_BATCH_SIZE);
   const traces = (() => {
@@ -65,8 +71,9 @@ export async function submitPendingDesktopFaultReport(): Promise<DesktopFaultRep
         environment: env,
         logs: records.map(toDesktopFaultReportLog),
       };
-      const result = await submitDesktopFaultReport(request);
-      database.markNetworkErrorsUploaded(records.map((record) => record.clientLogId));
+      assertAccount();const result = await submitDesktopFaultReport(request);
+      if(result.receivedCount!==records.length||result.acceptedCount+result.duplicateCount!==records.length)throw new Error("旧版故障上报确认数量不完整");
+      const ids=records.map(record=>record.clientLogId);database.markNetworkErrorsUploaded(ids);acknowledgeLegacyReport(ids,[]);
       reportId = result.reportId;
       acceptedCount = result.acceptedCount;
       duplicateCount = result.duplicateCount;
@@ -93,7 +100,7 @@ export async function submitPendingDesktopFaultReport(): Promise<DesktopFaultRep
       };
       for (let i = 0; i < traces.length; i += MAX_TRACE_CHUNK_SIZE) {
         const chunk = traces.slice(i, i + MAX_TRACE_CHUNK_SIZE);
-        await submitPlaybackSourceTraces(
+        assertAccount();const result=await submitPlaybackSourceTraces(
           {
             environment: traceEnv,
             traces: chunk.map((t) => ({
@@ -131,7 +138,8 @@ export async function submitPendingDesktopFaultReport(): Promise<DesktopFaultRep
           },
           deviceId,
         );
-        database.playbackTraces.markTracesUploaded(chunk.map((t) => t.traceId));
+        if(result.receivedCount!==chunk.length||result.acceptedCount+result.duplicateCount!==chunk.length)throw new Error("旧版换源上报确认数量不完整");
+        const ids=chunk.map(t=>t.traceId);database.playbackTraces.markTracesUploaded(ids);acknowledgeLegacyReport([],ids);
         uploadedTraceCount += chunk.length;
       }
     } catch (error) {

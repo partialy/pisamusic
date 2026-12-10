@@ -23,6 +23,7 @@ data class BootstrapConfigData(
     val musicService: BootstrapMusicService? = null,
     val musicSources: BootstrapMusicSources? = null,
     val batchDownload: BootstrapBatchDownloadConfig? = null,
+    val downloadProtocolVersion: Int? = null,
     val userPermissions: BootstrapUserPermissions? = null,
     val playbackQuality: BootstrapPlaybackQuality? = null,
     val playbackSourceFallback: BootstrapPlaybackSourceFallback? = null,

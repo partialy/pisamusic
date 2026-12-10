@@ -1,0 +1,18 @@
+.pisa-detail-frame {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.pisa-detail-tabs {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.pisa-detail-tabs > .ant-tabs-content-holder {
+  overflow: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.pisa-detail-tabs > .ant-tabs-content-holder > .ant-tabs-content {
+  min-width: 0;
+}

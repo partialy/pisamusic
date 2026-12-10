@@ -5,7 +5,7 @@
       <!-- 收起大屏播放器按钮 (圆角卡片胶囊风格) -->
       <button
         type="button"
-        class="ctrl-btn collapse-btn"
+        class="ctrl-btn collapse-btn mp-glass-btn"
         title="收起播放器"
         @click="commonStore.hidePlayer"
       >
@@ -15,7 +15,7 @@
       <!-- 收藏/取消收藏 -->
       <button
         type="button"
-        class="ctrl-btn"
+        class="ctrl-btn mp-glass-btn"
         :class="{ collected: isCollected }"
         :title="isCollected ? '已收藏' : '收藏'"
         :disabled="!canFavoriteCurrent"
@@ -31,7 +31,7 @@
       <!-- 添加到歌单 -->
       <button
         type="button"
-        class="ctrl-btn"
+        class="ctrl-btn mp-glass-btn"
         title="添加到歌单"
         :disabled="!canAddPlaylistCurrent"
         @click="addToPlaylistDialogRef?.open(currentSong || undefined)"
@@ -42,7 +42,7 @@
       <!-- 下载歌曲 -->
       <button
         type="button"
-        class="ctrl-btn"
+        class="ctrl-btn mp-glass-btn"
         title="下载歌曲"
         :disabled="!canDownloadCurrent"
         @click="songDownload.openDownloadDialog(currentSong || undefined)"
@@ -52,7 +52,7 @@
       <button
         ref="commentsButton"
         type="button"
-        class="ctrl-btn"
+        class="ctrl-btn mp-glass-btn"
         title="查看评论"
         aria-label="查看评论"
         :aria-expanded="commentsOpen"
@@ -73,7 +73,7 @@
           placement="top"
           @select="handleToggleMode"
         >
-          <button type="button" class="ctrl-btn mode-btn" :title="playModeTitle">
+          <button type="button" class="ctrl-btn mode-btn mp-glass-btn" :title="playModeTitle">
             <n-icon :size="19" :component="playModeIcon" />
           </button>
         </PlayModePicker>
@@ -81,7 +81,7 @@
         <!-- 上一首 -->
         <button
           type="button"
-          class="ctrl-btn round-btn prev-btn"
+          class="ctrl-btn round-btn prev-btn mp-glass-btn"
           title="上一首"
           :disabled="loading || switching"
           @click="playbackCommands.prev"
@@ -92,7 +92,7 @@
         <!-- 主播放 / 暂停按钮 -->
         <button
           type="button"
-          class="ctrl-btn main-play-btn"
+          class="ctrl-btn main-play-btn mp-glass-btn"
           :title="isPlaying ? '暂停' : '播放'"
           @click="playbackCommands.togglePlayPause"
         >
@@ -103,7 +103,7 @@
         <!-- 下一首 -->
         <button
           type="button"
-          class="ctrl-btn round-btn next-btn"
+          class="ctrl-btn round-btn next-btn mp-glass-btn"
           title="下一首"
           :disabled="loading || switching"
           @click="playbackCommands.next"
@@ -121,7 +121,14 @@
       <div class="progress-row">
         <span class="time-label current-time">{{ formatDuration(currentTime) }}</span>
         <div class="slider-wrapper">
+          <MainPlayerThemeProgress
+            v-if="themeStore.isMainPlayerRefreshed"
+            :current-time="currentTime"
+            :duration="duration"
+            @seek="handleSeek"
+          />
           <n-slider
+            v-else
             class="control-slider"
             :value="currentTime"
             :max="duration || 100"
@@ -148,7 +155,7 @@
       >
         <button
           type="button"
-          class="quality-pill"
+          class="quality-pill mp-glass-btn"
           :disabled="!qualityOptions.length"
           :title="currentQualityOption?.label || '选择音质'"
         >
@@ -159,7 +166,7 @@
       <!-- 2. 均衡器入口 -->
       <button
         type="button"
-        class="ctrl-btn eq-btn"
+        class="ctrl-btn eq-btn mp-glass-btn"
         :class="{ active: equalizerStore.enabled }"
         :title="equalizerStore.enabled ? '均衡器已开启' : '均衡器'"
         @click="equalizerStore.openModal"
@@ -171,10 +178,15 @@
         />
       </button>
 
+      <!-- 变速变调 -->
+      <button type="button" class="ctrl-btn tuning-btn mp-glass-btn" :class="{ 'tuning-active': tuningActive }" :title="tuningActive ? '变速变调已开启' : '变速变调'" aria-label="变速变调" @click="emit('toggleTuning')">
+        <n-icon :component="Gauge" :size="20" />
+      </button>
+
       <!-- 3. 桌面歌词开关 -->
       <button
         type="button"
-        class="ctrl-btn lyric-btn"
+        class="ctrl-btn lyric-btn mp-glass-btn"
         :class="{ active: desktop }"
         :title="desktop ? '桌面歌词已开启' : '开启桌面歌词'"
         @click="handleDesktopLyric"
@@ -197,7 +209,7 @@
         <template #trigger>
           <button
             type="button"
-            class="ctrl-btn volume-btn"
+            class="ctrl-btn volume-btn mp-glass-btn"
             title="音量调节"
             @click="toggleMuted"
             @wheel="handleWheel"
@@ -214,7 +226,7 @@
       <div class="playlist-badge-wrapper">
         <button
           type="button"
-          class="ctrl-btn playlist-btn"
+          class="ctrl-btn playlist-btn mp-glass-btn"
           title="播放列表"
           @click="showSequence = true"
         >
@@ -246,7 +258,7 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
 import { NPopover, NIcon, NDrawer, NSlider } from "naive-ui";
-import { FolderPlus, Download as DownloadIcon, MessageSquareText, Sliders as EqualizerIcon } from "lucide-vue-next";
+import { FolderPlus, Download as DownloadIcon, MessageSquareText, Gauge, Sliders as EqualizerIcon } from "lucide-vue-next";
 import {
   useCommonStore,
   useAudioStore,
@@ -281,6 +293,7 @@ import {
 import type { RepeatMode } from "@/store/audio";
 import PlaySequence from "./PlaySequence.vue";
 import DownloadSongDialog from "./DownloadSongDialog.vue";
+import MainPlayerThemeProgress from "./MainPlayerThemeProgress.vue";
 import { getQualityOption, getQualityOptionsForSong } from "@/utils/musicQuality";
 import { getQualityAccessLevel } from "@/musicQuality/musicQualityPolicy";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
@@ -298,13 +311,14 @@ const props = withDefaults(
   defineProps<{
     controlsActive?: boolean;
     commentsOpen?: boolean;
+    tuningActive?:boolean;
   }>(),
   {
     controlsActive: true,
   }
 );
 
-const emit = defineEmits<{ toggleComments: [] }>();
+const emit = defineEmits<{ toggleComments: []; toggleTuning:[] }>();
 const commentsButton = ref<HTMLButtonElement>();
 defineExpose({ focusComments: () => commentsButton.value?.focus({ preventScroll: true }) });
 
@@ -521,6 +535,7 @@ const toggleMuted = () => {
 </script>
 
 <style scoped lang="scss">
+.tuning-btn.tuning-active { color:var(--text-accent); border:1px solid var(--border-row-selected); background:var(--surface-control-active); }
 .control-panel {
   width: 100%;
   height: 84px;
@@ -799,8 +814,7 @@ const toggleMuted = () => {
       text-align: center;
       font-weight: 600;
       pointer-events: none;
-      backdrop-filter: blur(4px);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
     }
   }
 }

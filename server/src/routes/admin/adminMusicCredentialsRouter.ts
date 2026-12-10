@@ -1,3 +1,5 @@
+import { getFireflyActivitySettings, saveFireflyActivitySettings } from "../../services/musicCredentials/fireflyActivityService";
+import { getGrowthSettings, saveGrowthSettings, getGrowthOverview, getGrowthLogs, getGrowthAudit } from "../../services/musicCredentials/contributorGrowthAdminService";
 import { previewRewardBatch, grantHistoricalRewards } from "../../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../../db/appDb";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
@@ -12,7 +14,7 @@ import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContri
 import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, listAdminCredentials,
   replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
-import { queueCredentialRefresh, TaskAdminError } from "../../services/scheduledTasks/taskService";
+import { getCredentialRefreshTask, queueCredentialRefresh, saveCredentialRefreshTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
 
 
 import { loginCapabilities, getLoginConfig, saveLoginConfig, loginOwner, startLogin, getLogin, requestLoginSms, confirmLoginSms, commitLogin, cancelLogin } from "../../services/musicCredentials/loginSession";
@@ -28,7 +30,7 @@ function route(action: (req: Request) => Promise<unknown>) {
       const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
       const known = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
       console.warn("[music-credentials] 管理操作失败", { code: known });
-      if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies|scheduled_tasks|runtime_configs)\b/.test(error.message))) {
+      if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies|music_contributor_growth|music_credential_growth_daily_stats|music_contributor_growth_policies|music_contributor_growth_audit|scheduled_tasks|runtime_configs)\b/.test(error.message))) {
         return res.status(503).json(fail("音源凭据数据库结构未就绪，请检查 Schema 迁移状态", 503));
       }
       return res.status(500).json(fail("音源凭据操作失败，请检查服务端配置", 500));
@@ -47,6 +49,13 @@ adminMusicCredentialsRouter.post("/login/sessions/:id/commit", route(req => comm
 adminMusicCredentialsRouter.delete("/login/sessions/:id", route(async req => cancelLogin(owner(req),String(req.params.id))));
 adminMusicCredentialsRouter.get("/settings", route(() => getAdminCredentialSettings()));
 adminMusicCredentialsRouter.put("/settings", route(req => saveAdminCredentialSettings(req.body)));
+adminMusicCredentialsRouter.get("/growth-settings", route(() => getGrowthSettings()));
+adminMusicCredentialsRouter.put("/growth-settings", route(req => saveGrowthSettings(req.body,getAdminAuth(req).username)));
+adminMusicCredentialsRouter.get("/growth-overview", route(() => getGrowthOverview()));
+adminMusicCredentialsRouter.get("/growth-logs", route(req => getGrowthLogs(req.query)));
+adminMusicCredentialsRouter.get("/growth-audit", route(req => getGrowthAudit(req.query)));
+adminMusicCredentialsRouter.get("/activity-settings", route(() => getFireflyActivitySettings()));
+adminMusicCredentialsRouter.put("/activity-settings", route(req => saveFireflyActivitySettings(req.body)));
 adminMusicCredentialsRouter.get("/pool-settings", route(() => getContributionPolicy()));
 adminMusicCredentialsRouter.put("/pool-settings", route(req => saveContributionPolicy(req.body)));
 adminMusicCredentialsRouter.get("/submissions", route(req => pageContributionAdmin("submissions", req.query)));
@@ -73,6 +82,8 @@ adminMusicCredentialsRouter.get("/:id/diagnostic", route(req => getAdminCredenti
 adminMusicCredentialsRouter.get("/:id/diagnostic/response", route(req => getAdminCredentialDiagnosticResponse(String(req.params.id), req.query.checkedAt)));
 adminMusicCredentialsRouter.post("/:id/diagnostic", route(req => runAdminCredentialDiagnostic(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
+adminMusicCredentialsRouter.get("/:id/refresh-task", route(req => getCredentialRefreshTask(String(req.params.id))));
+adminMusicCredentialsRouter.put("/:id/refresh-task", route(req => saveCredentialRefreshTask(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.get("/:id/refresh-history", route(async req => {
   const offset = Math.max(0, Math.min(10000000, Math.floor(Number(req.query.offset) || 0)));
   const limit = Math.max(1, Math.min(100, Math.floor(Number(req.query.limit) || 20)));

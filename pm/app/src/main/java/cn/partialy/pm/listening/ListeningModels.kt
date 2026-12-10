@@ -7,6 +7,7 @@ data class ListeningTrack(
     val artist: String,
     val album: String?,
     val trackDurationMs: Long?,
+    val coverUrl: String? = null,
 )
 
 data class ListeningFragment(
@@ -22,6 +23,7 @@ data class ListeningFragment(
     val endedAtMs: Long,
     val activeDurationMs: Long,
     val terminalReason: String?,
+    val coverUrl: String? = null,
 )
 
 data class ListeningBatchRequest(
@@ -81,6 +83,7 @@ data class ListeningTrackStatDto(
     val completedCount: Int = 0,
     val firstListenedAt: Long = 0L,
     val lastListenedAt: Long = 0L,
+    val coverUrl: String? = null,
 )
 
 data class ListeningTracksPage(
@@ -96,6 +99,66 @@ data class ListeningTracksResponse(
     val code: Int = 0,
     val success: Boolean = true,
     val data: ListeningTracksPage? = null,
+)
+
+data class ListeningInsightsOverviewDto(
+    val trackCount: Int = 0,
+    val totalPlays: Int = 0,
+    val totalCompleted: Int = 0,
+    val completionRate: Int = 0,
+    val topArtist: String? = null,
+    val topTrack: ListeningTrackStatDto? = null,
+    val periodTotalMs: Long = 0L,
+    val dailyAvgMinutes: Int = 0,
+)
+
+data class ListeningDailyPointDto(
+    val dayKey: String = "",
+    val listenedMs: Long = 0L,
+    val minutes: Int = 0,
+)
+
+data class ListeningTimeSlotDto(
+    val key: String = "",
+    val listenedMs: Long = 0L,
+    val minutes: Int = 0,
+    val ratio: Double = 0.0,
+)
+
+data class ListeningTimeSlotsDto(
+    val peakHour: Int? = null,
+    val peakSlot: String? = null,
+    val slots: List<ListeningTimeSlotDto> = emptyList(),
+)
+
+data class ListeningPlatformStatsDto(
+    val androidMs: Long = 0L,
+    val desktopMs: Long = 0L,
+    val androidRatio: Double = 0.0,
+    val desktopRatio: Double = 0.0,
+)
+
+data class ListeningSourceShareDto(
+    val source: String = "",
+    val listenedMs: Long = 0L,
+    val ratio: Double = 0.0,
+)
+
+data class ListeningInsightsDto(
+    val days: Int = 7,
+    val summary: ListeningSummary? = null,
+    val overview: ListeningInsightsOverviewDto = ListeningInsightsOverviewDto(),
+    val dailyTrend: List<ListeningDailyPointDto> = emptyList(),
+    val timeSlots: ListeningTimeSlotsDto = ListeningTimeSlotsDto(),
+    val platforms: ListeningPlatformStatsDto = ListeningPlatformStatsDto(),
+    val sources: List<ListeningSourceShareDto> = emptyList(),
+)
+
+data class ListeningInsightsResponse(
+    val msg: String = "",
+    val code: Int = 0,
+    val success: Boolean = true,
+    val data: ListeningInsightsDto? = null,
 )
 
 data class ListeningCheckpoint(

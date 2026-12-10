@@ -106,6 +106,7 @@ class PlayerActivity : BaseDownloadActivity() {
             pages.accompanistLyrics.readPositionMs = ::currentPlaybackPositionMs
             pages.accompanistLyrics.onSeek = listenTogetherManager::requestSeek
             pages.setOnSourceSwitchClickListener { showSourceSwitchSheet() }
+            pages.setOnArtistClickListener { cn.partialy.pm.ui.artist.ArtistNavigator.openSong(this, it) }
 
             enableEdgeToEdgeSystemBars(lightStatusBarIcons = false, lightNavigationBarIcons = false)
             applyInsets()
@@ -114,6 +115,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 activity = this,
                 binding = binding,
                 musicController = musicController,
+                loveManager = loveManager,
                 listenTogetherManager = listenTogetherManager,
             ).apply { setup() }
 

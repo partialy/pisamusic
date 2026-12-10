@@ -8,7 +8,7 @@ export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
 export type SidebarGridPosition = "top" | "bottom";
 export type SidebarGridColumns = 4;
 export type SidebarSectionKind = "list" | "grid";
-export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme";
+export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme" | "firefly";
 
 /** item 级定时红点规则：红点显隐只依据本规则 + 当前时间，与入口业务内容无关。 */
 export type SidebarBadgeRule = {
@@ -64,6 +64,7 @@ export type SidebarBuiltinItem = {
   iconType: SidebarBuiltinIconType;
   iconFileId: string | null;
   iconValue: string;
+  iconColor?: string;
   iconUrl: string;
 };
 
@@ -75,6 +76,7 @@ export type SidebarMenuItem = {
   iconType: SidebarIconType;
   iconFileId: string | null;
   iconValue: string;
+  iconColor?: string;
   iconUrl: string;
   badgeType: SidebarBadgeType;
   badgeRule: SidebarBadgeRule;
@@ -117,6 +119,7 @@ export const SIDEBAR_BUILTIN_META: Array<{
   description: string;
 }> = [
   { key: "import_playlists", defaultName: "导入歌单", defaultIconKey: "login", description: "进入三方账号管理与导入歌单" },
+  { key: "firefly", defaultName: "萤火计划", defaultIconKey: "share", description: "进入萤火计划" },
   { key: "link_import", defaultName: "链接导入", defaultIconKey: "link", description: "弹窗粘贴网易云/酷狗歌单链接" },
   { key: "sleep_timer", defaultName: "定时关闭", defaultIconKey: "alarm", description: "设置/查看睡眠定时倒计时" },
   { key: "theme", defaultName: "主题外观", defaultIconKey: "theme", description: "切换浅色/深色/跟随系统主题" },

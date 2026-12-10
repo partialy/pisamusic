@@ -1,9 +1,10 @@
 <template>
   <SettingSection>
-    <LyricSettingRow title="歌词样式" :description="currentStyle.description">
+    <LyricSettingRow title="歌词样式" data-setting-id="player-style" :description="currentStyle.description">
       <n-select :value="setting.style" :options="styleOptions"
         @update:value="value => lyric.updateSetting({ style: value })" />
     </LyricSettingRow>
+    <LyricColorPresetManager data-setting-id="player-presets" :style-id="setting.style" :config="setting.styles[setting.style]" :defaults="defaultStyles[setting.style]" @apply="applyColors" />
     <n-collapse :key="setting.style" class="style-parameters">
       <n-collapse-item :title="`${currentStyle.label}参数`" :name="setting.style">
         <LyricStyleParams v-if="isPlayerEffectStyle(setting.style)"
@@ -46,17 +47,20 @@ import { Pipette } from "lucide-vue-next";
 import { useLyricStore } from "@/store/lyricStore";
 import { useThemeStore } from "@/store/theme";
 import { getDefaultDesktopLyricStyleSettings } from "@/desktopLyric/desktopLyricDefaults";
-import { isPlayerEffectStyle, PLAYER_LYRIC_STYLE_OPTIONS } from "@/lyricStyles/playerLyricConfig";
+import { getDefaultPlayerLyricStyles, isPlayerEffectStyle, PLAYER_LYRIC_STYLE_OPTIONS } from "@/lyricStyles/playerLyricConfig";
 import type { DesktopLyricStyleId, DesktopLyricStyleConfigMap } from "@/types/desktopLyric";
 import { extractDominantColorFromUrl } from "@/utils/imageColor";
 import SettingSection from "../SettingSection.vue";
 import LyricSettingRow from "./LyricSettingRow.vue";
 import LyricStyleParams from "./LyricStyleParams.vue";
+import LyricColorPresetManager from "./LyricColorPresetManager.vue";
 
 type ColorTarget = "textColor" | "highlightColor";
 const lyric = useLyricStore();
 const theme = useThemeStore();
 const { setting } = storeToRefs(lyric);
+const defaultStyles = getDefaultPlayerLyricStyles();
+function applyColors(patch: Record<string, string>) { lyric.updateStyleSetting(setting.value.style, patch); }
 const message = useMessage();
 const styleOptions = PLAYER_LYRIC_STYLE_OPTIONS.map(({ label, value }) => ({ label, value }));
 const currentStyle = computed(() => PLAYER_LYRIC_STYLE_OPTIONS.find(item => item.value === setting.value.style)!);

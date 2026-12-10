@@ -307,7 +307,7 @@
     <div v-else class="history-content">
       <div class="history-toolbar">
         <span class="history-summary-text">共提交 {{ historyTotal }} 篇投稿</span>
-        <n-button quaternary circle size="small" :loading="loadingHistory" title="刷新投稿记录" @click="loadHistory">
+        <n-button quaternary circle size="small" :loading="loadingHistory" title="刷新投稿记录" @click="loadHistory()">
           <template #icon><n-icon :component="RotateCw" /></template>
         </n-button>
       </div>
@@ -394,6 +394,7 @@
             </div>
           </div>
         </div>
+        <n-button v-if="historyHasMore" round :loading="loadingHistory" @click="loadHistory(true)">加载更多</n-button>
       </div>
     </div>
 
@@ -472,7 +473,7 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { storeToRefs } from "pinia";
 import { NButton, NIcon, NInput, NModal, useMessage } from "naive-ui";
@@ -492,14 +493,13 @@ import {
 import { useUserStore } from "@/store/user";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import {
-  createSubmitSession,
+  createAndUploadSubmission,
   getMySubmissions,
   removeSubmitCover,
   replaceSubmitCover,
   replaceSubmitLyrics,
   resubmitTrack,
   saveSubmitTrack,
-  uploadAndExtractSession,
 } from "@/utils/api/cloudSubmitAPI";
 import type { CloudMusicTrackDto } from "@/types/cloudMusic";
 import defaultCoverImg from "@/assets/images/default-cover.png";
@@ -535,10 +535,12 @@ const modalLyricsInputRef = ref<HTMLInputElement | null>(null);
 // 上传进度
 const isUploading = ref(false);
 const uploadPercent = ref(0);
-const uploadPhase = ref<"audio" | "cover" | "lyrics" | "processing" | "">("");
+const uploadPhase = ref<"prepare" | "audio" | "cover" | "lyrics" | "processing" | "">("");
 
 const uploadPhaseText = computed(() => {
   switch (uploadPhase.value) {
+    case "prepare":
+      return "正在处理封面图片";
     case "audio":
       return `正在上传音频文件 (${uploadPercent.value}%)`;
     case "cover":
@@ -573,6 +575,9 @@ const currentCoverUrl = computed(() => {
 // 投稿记录
 const historyItems = ref<CloudMusicTrackDto[]>([]);
 const historyTotal = ref(0);
+const historyHasMore = ref(false);
+let historyOffset = 0;
+let historyGeneration = 0;
 const loadingHistory = ref(false);
 
 // 重新提审弹窗
@@ -724,14 +729,7 @@ async function startUploadAndExtract() {
   uploadPhase.value = "audio";
 
   try {
-    const session = await createSubmitSession({
-      audio: audioFile.value,
-      cover: coverFile.value,
-      lyrics: lyricsFile.value,
-    });
-
-    const track = await uploadAndExtractSession(
-      session,
+    const track = await createAndUploadSubmission(
       {
         audio: audioFile.value,
         cover: coverFile.value,
@@ -853,17 +851,22 @@ function resetToSelect() {
 }
 
 // 加载投稿历史
-async function loadHistory() {
-  if (!isLogin.value) return;
+async function loadHistory(append = false) {
+  if (!isLogin.value || (append && (loadingHistory.value || !historyHasMore.value))) return;
+  const generation = ++historyGeneration, accountId = userStore.userInfo.id;
   loadingHistory.value = true;
+  if (!append) { historyOffset = 0; historyHasMore.value = false; }
   try {
-    const res = await getMySubmissions(0, 100);
-    historyItems.value = res.items || [];
-    historyTotal.value = res.total || 0;
+    const res = await getMySubmissions(historyOffset, 30);
+    if (generation !== historyGeneration || !isLogin.value || accountId !== userStore.userInfo.id) return;
+    historyItems.value = append ? [...new Map([...historyItems.value, ...res.list].map(item => [item.uuid, item])).values()] : res.list;
+    historyTotal.value = res.total;
+    historyOffset = res.offset + res.list.length;
+    historyHasMore.value = res.hasMore;
   } catch (err) {
-    console.error("加载投稿历史失败", err);
+    if (generation === historyGeneration) message.error(getUserErrorMessage(err));
   } finally {
-    loadingHistory.value = false;
+    if (generation === historyGeneration) loadingHistory.value = false;
   }
 }
 
@@ -962,6 +965,11 @@ watch(
   { immediate: true }
 );
 
+watch(() => [isLogin.value,userStore.userInfo.id], () => {
+  historyGeneration++; historyItems.value=[]; historyTotal.value=0; historyOffset=0; historyHasMore.value=false; loadingHistory.value=false;
+  if (isLogin.value && activeTab.value === "history") void loadHistory();
+});
+onUnmounted(() => { historyGeneration++; });
 onMounted(() => {
   if (isLogin.value) {
     void loadHistory();

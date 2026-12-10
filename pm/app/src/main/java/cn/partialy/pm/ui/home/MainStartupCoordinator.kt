@@ -60,6 +60,7 @@ class MainStartupCoordinator(
     private val isLocalMode: () -> Boolean,
     private val showUnreadAnnouncements: suspend (List<AnnouncementItem>?) -> Unit,
     private val onStartupReady: () -> Unit = {},
+    private val onStartupFinished: () -> Unit = {},
 ) {
     private var startupTriggered = false
     private var startupJob: Job? = null
@@ -101,7 +102,7 @@ class MainStartupCoordinator(
         startupJob = activity.lifecycleScope.launch {
             if (snapshot != null) {
                 applyAccountPayload(snapshot.account)
-                presentStartupSnapshot(snapshot, skipStartupNotices, onReady = onStartupReady)
+                presentStartupSnapshot(snapshot, skipStartupNotices, onReady = onStartupReady, onFinished = onStartupFinished)
                 return@launch
             }
             if (!isLocalMode() && !configManager.hasFreshBootstrapInProcess()) {
@@ -133,7 +134,7 @@ class MainStartupCoordinator(
                         restoredSnapshot.device.messageToken,
                     )
                     applyAccountPayload(restoredSnapshot.account)
-                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices, onReady = onStartupReady)
+                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices, onReady = onStartupReady, onFinished = onStartupFinished)
                     return@launch
                 }
             }
@@ -143,6 +144,7 @@ class MainStartupCoordinator(
             if (!checkAgreementOnStartup()) return@launch
             if (isLocalMode()) {
                 onStartupReady()
+                if (!activity.isFinishing && !activity.isDestroyed) onStartupFinished()
                 return@launch
             }
 
@@ -154,12 +156,14 @@ class MainStartupCoordinator(
                 directMessageCoordinator.checkAndShow(activity, DirectMessageCheckSource.STARTUP)
                 showUnreadAnnouncements(null)
             }
+            if (!activity.isFinishing && !activity.isDestroyed) onStartupFinished()
         }
     }
 
     fun refreshFromHome() {
         if (isLocalMode() || configManager.isLocalMode() || startupJob?.isActive == true) return
         startupJob = activity.lifecycleScope.launch {
+            val feedbackRevision = FeedbackUnreadStore.revision
             val requestedSession = AccountSessionStore.read(activity)
             val snapshot = try {
                 withContext(Dispatchers.IO) {
@@ -197,7 +201,7 @@ class MainStartupCoordinator(
                     AccountSessionStore.libraryGeneration
                 }
             }
-            presentStartupSnapshot(snapshot, skipStartupNotices = false) {
+            presentStartupSnapshot(snapshot, skipStartupNotices = false, feedbackRevision = feedbackRevision) {
                 accountGeneration == AccountSessionStore.libraryGeneration
             }
         }
@@ -207,15 +211,17 @@ class MainStartupCoordinator(
         snapshot: AndroidStartupData,
         skipStartupNotices: Boolean,
         onReady: () -> Unit = {},
+        onFinished: () -> Unit = {},
+        feedbackRevision: Long = FeedbackUnreadStore.revision,
         canShowDirectMessages: () -> Boolean = { true },
     ) {
-        // 未读回复只按当前登录账号下发，未登录时同步清空红点；
-        // 当前会话已弹窗并自动标服务端已读时，若热刷新返回 0 则保持会话内红点，直到进入记录页再清
-        val serverUnreadTotal = snapshot.unreadFeedbackReplies?.total ?: 0
+        // 热刷新旧快照不得覆盖刚确认的已读状态或另一个账号的红点。
         if (!AccountSessionStore.read(activity).loggedIn) {
             FeedbackUnreadStore.clear()
-        } else if (serverUnreadTotal > 0 || !feedbackReplyCoordinator.hasPresentedInProcess()) {
-            FeedbackUnreadStore.update(serverUnreadTotal)
+        } else if (canShowDirectMessages()) {
+            val unread = snapshot.unreadFeedbackReplies
+            FeedbackUnreadStore.replaceIfCurrent(feedbackRevision, unread?.total ?: 0,
+                unread?.items.orEmpty().map { it.id }.toSet())
         }
 
         if (snapshot.device.isCurrentlyLocked()) {
@@ -238,15 +244,15 @@ class MainStartupCoordinator(
                 directMessageCoordinator.showStartupMessages(activity, snapshot.unreadMessages)
             }
             if (!activity.isFinishing && !activity.isDestroyed) {
-                snapshot.unreadFeedbackReplies?.let { unreadReplies ->
-                    feedbackReplyCoordinator.presentIfNeeded(activity, unreadReplies) {
-                        FeedbackUnreadStore.clear()
+                snapshot.unreadFeedbackReplies?.takeIf { canShowDirectMessages() }?.let { unreadReplies ->
+                    feedbackReplyCoordinator.presentIfNeeded(activity, unreadReplies.copy(total = FeedbackUnreadStore.count)) {
                         FeedbackHistoryActivity.start(activity)
                     }
                 }
             }
             showUnreadAnnouncements(snapshot.announcements)
         }
+        if (!activity.isFinishing && !activity.isDestroyed) onFinished()
     }
 
     private fun applyAccountPayload(account: StartupAccountPayload) {

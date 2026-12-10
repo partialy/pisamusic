@@ -17,7 +17,9 @@ export class MusicLinkError extends Error {
 }
 
 export type MusicLinkResponse = { status: number; body: unknown; credentialId?: string;
-  contributionUsage?: import("../../db/musicContributionRewardStore").ContributionUsage };
+  contributionUsage?: import("../../db/musicContributionRewardStore").ContributionUsage;
+  /** 仅回源内部使用，最终校验前不得写入缓存或响应。 */
+  completeCredentialAttempt?: (success: boolean) => Promise<void> };
 export type MusicLinkEntry = MusicLinkResponse & {
   source?: LinkSource;
   mediaUrl: string;

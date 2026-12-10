@@ -3,6 +3,10 @@ package cn.partialy.pm.ui.player.lyricstyle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.intOrNull
 import kotlin.math.roundToInt
 
 enum class LyricEffectStyleId(val id: String) {
@@ -19,6 +23,8 @@ enum class LyricEffectStyleId(val id: String) {
     val hasParameters: Boolean get() = this != DEFAULT
 
     companion object {
+        val STATUS_BAR_STYLES: List<LyricEffectStyleId> = values().filter { it != ACCOMPANIST }
+
         fun fromId(raw: String?): LyricEffectStyleId =
             values().firstOrNull { it.id == raw } ?: DEFAULT
     }
@@ -207,11 +213,21 @@ data class LyricEffectConfig(
             coerceInputValues = true
         }
 
-        fun fromJson(json: String?): LyricEffectConfig {
-            if (json.isNullOrBlank()) return DEFAULT
+        fun fromJson(json: String?, defaultConfig: LyricEffectConfig = DEFAULT): LyricEffectConfig {
+            if (json.isNullOrBlank()) return defaultConfig
             return runCatching {
-                serializerJson.decodeFromString<LyricEffectConfig>(json).normalized()
-            }.getOrDefault(DEFAULT)
+                val input = serializerJson.parseToJsonElement(json) as JsonObject
+                val defaults = serializerJson.parseToJsonElement(defaultConfig.toJson()) as JsonObject
+                fun merge(base: JsonObject, overlay: JsonObject): JsonObject =
+                    JsonObject(base + overlay.mapValues { (key, value) ->
+                        val fallback = base[key]
+                        if (fallback is JsonObject && value is JsonObject) merge(fallback, value) else value
+                    })
+                val merged = merge(defaults, input)
+                val fps = runCatching { input["fps"]?.jsonPrimitive?.intOrNull }.getOrNull()
+                val safeFps = fps?.takeIf { it in LyricRenderFps.ALLOWED_VALUES } ?: defaultConfig.fps
+                serializerJson.decodeFromString<LyricEffectConfig>(JsonObject(merged + ("fps" to JsonPrimitive(safeFps))).toString()).normalized()
+            }.getOrDefault(defaultConfig)
         }
     }
 }

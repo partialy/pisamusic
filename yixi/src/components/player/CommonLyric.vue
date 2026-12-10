@@ -13,15 +13,15 @@
                 v-if="activeInterlude && activeInterlude.nextLineIndex === item.index"
                 class="lyric-interlude"
                 data-lyric-interlude
-                :style="getItemStyle()"
-                :elapsed-ms="currentTimeMs - activeInterlude.startMs"
+                :style="itemStyle"
+                :start-ms="activeInterlude.startMs"
                 :duration-ms="activeInterlude.endMs - activeInterlude.startMs"
                 :reduced-motion="reducedMotion" />
               <div
                 :data-lyric-index="item.index"
                 class="lyric-item"
                 :class="{ active: currentIndex === item.index }"
-                :style="getItemStyle()"
+                :style="itemStyle"
                 role="button"
                 tabindex="0"
                 :aria-label="`跳转至 ${formatDuration(item.time)}，${item.text}`"
@@ -37,7 +37,6 @@
                   :color="outroTextColor"
                   :font="effectFont"
                   :centered="lyricStore.setting.pureLyricMode"
-                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
                   :layout-revision="layoutRevision"
                   :reduced-motion="reducedMotion"
                   @layout="realignCurrentLine()" />
@@ -53,7 +52,6 @@
                   :text-color="effectTextColor"
                   :centered="lyricStore.setting.pureLyricMode"
                   :word-mode="useWordProgress"
-                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
                   :layout-revision="layoutRevision"
                   :reduced-motion="reducedMotion"
                   @layout="realignCurrentLine()" />
@@ -65,7 +63,6 @@
                   :config="lyricStore.setting.styles.default"
                   :font="effectFont"
                   :centered="lyricStore.setting.pureLyricMode"
-                  :time-ms="currentIndex === item.index ? currentTimeMs : 0"
                   :layout-revision="layoutRevision"
                   :reduced-motion="reducedMotion"
                   @layout="realignCurrentLine()" />
@@ -83,7 +80,6 @@
                     :font="effectFont"
                     :centered="lyricStore.setting.pureLyricMode"
                     :word-mode="useWordProgress"
-                    :time-ms="currentIndex === item.index ? currentTimeMs : 0"
                     :layout-revision="layoutRevision"
                     :reduced-motion="reducedMotion"
                     @layout="realignCurrentLine()" />
@@ -113,7 +109,7 @@ import {
 } from "@/utils/lyricLine";
 import { NScrollbar } from "naive-ui";
 import { storeToRefs } from "pinia";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import PlayerDefaultLyricLine from "./PlayerDefaultLyricLine.vue";
 import PlayerEffectLyricLine from "./PlayerEffectLyricLine.vue";
@@ -125,12 +121,14 @@ import { buildLyricOutroLine, type LyricOutroSpec } from "@/lyricStyles/lyricOut
 import { getPlayerStyleTextColor, isPlayerEffectStyle } from "@/lyricStyles/playerLyricConfig";
 import { getLyricStyleEffectPadding, type EffectFont } from "@/lyricStyles/lyricStyleEffects";
 import { LyricScrollCascade } from "@/lyricStyles/lyricScrollSpring";
+import { LYRIC_CLOCK_KEY, LyricClockBus } from "@/lyricStyles/lyricClockBus";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const playerStore = useAudioStore();
 const lyricStore = useLyricStore();
 const playbackCommands = usePlaybackCommands();
-const { currentTime, isPlaying } = storeToRefs(playerStore);
+const { currentTime, isPlaying, effectivePlaybackRate } = storeToRefs(playerStore);
 
 const cursorIn = ref(false);
 const userScroll = ref(false);
@@ -156,7 +154,10 @@ const readAudioTimeMs = () => {
   const seek = playerStore.player?.seek();
   return secondsToMs(typeof seek === "number" ? seek : currentTime.value);
 };
-const currentTimeMs = ref(secondsToMs(currentTime.value));
+const initialTimeMs = secondsToMs(currentTime.value);
+const clockBus = new LyricClockBus(initialTimeMs);
+provide(LYRIC_CLOCK_KEY, clockBus);
+
 const useWordProgress = computed(() => lyricStore.isKaraokeLyricEnabled);
 const effectStyle = computed(() => isPlayerEffectStyle(lyricStore.setting.style) ? lyricStore.setting.style : null);
 const effectTextColor = computed(() => getPlayerStyleTextColor(lyricStore.setting.style, lyricStore.setting.styles));
@@ -168,7 +169,16 @@ const effectFont = computed<EffectFont>(() => ({
   autoOutline: false,
 }));
 
-let anchorTimeMs = currentTimeMs.value;
+const itemStyle = computed(() => ({
+  fontSize: `${lyricStore.setting.lyricFontSize}px`,
+  fontWeight: lyricStore.setting.lyricFontWeight ? "bold" : "normal",
+  fontFamily: lyricStore.setting.lyricFont !== "follow" ? lyricStore.setting.lyricFont : "",
+  paddingInline: effectStyle.value
+    ? `min(${getLyricStyleEffectPadding(effectStyle.value, lyricStore.setting.styles[effectStyle.value], lyricStore.setting.lyricFontSize)}px, 12%)`
+    : undefined,
+}));
+
+let anchorTimeMs = initialTimeMs;
 let anchorRafTimeMs = 0;
 let rafId: number | null = null;
 
@@ -256,16 +266,37 @@ const interludes = computed(() => buildPlayerLyricInterludes(
   lyricStore.preferredLyrics,
   lyricStore.preferredLyricSource === "word",
 ));
-const activeInterlude = computed(() => interludes.value.find(
-  ({ startMs, endMs }) => currentTimeMs.value >= startMs && currentTimeMs.value < endMs,
-));
-const currentIndex = computed(() => {
-  if (activeInterlude.value) return -1;
-  if (outroSpec.value && currentTimeMs.value >= outroSpec.value.startTimeMs) {
-    return lyricStore.preferredLyrics.length;
+
+type ActiveInterlude = (typeof interludes.value)[number];
+const activeInterlude = ref<ActiveInterlude | undefined>(undefined);
+const currentIndex = ref(-1);
+
+const updateActiveTrackers = (timeMs: number) => {
+  const nextInterlude = interludes.value.find(
+    ({ startMs, endMs }) => timeMs >= startMs && timeMs < endMs,
+  );
+  if (
+    nextInterlude?.nextLineIndex !== activeInterlude.value?.nextLineIndex ||
+    nextInterlude?.startMs !== activeInterlude.value?.startMs ||
+    nextInterlude?.endMs !== activeInterlude.value?.endMs
+  ) {
+    activeInterlude.value = nextInterlude;
   }
-  return findLyricLineIndex(lyricStore.preferredLyrics, currentTimeMs.value);
-});
+
+  let nextIdx: number;
+  if (nextInterlude) {
+    nextIdx = -1;
+  } else if (outroSpec.value && timeMs >= outroSpec.value.startTimeMs) {
+    nextIdx = lyricStore.preferredLyrics.length;
+  } else {
+    nextIdx = findLyricLineIndex(lyricStore.preferredLyrics, timeMs);
+  }
+  if (nextIdx !== currentIndex.value) {
+    currentIndex.value = nextIdx;
+  }
+};
+
+updateActiveTrackers(initialTimeMs);
 
 const frameLimiter = new FrameRateLimiter(lyricStore.setting.fps);
 const scrollCascade = new LyricScrollCascade();
@@ -281,6 +312,10 @@ watch(
   },
 );
 
+watch([interludes, outroSpec], () => {
+  updateActiveTrackers(clockBus.getTimeMs());
+});
+
 const stopFrameLoop = () => {
   if (rafId !== null) cancelAnimationFrame(rafId);
   rafId = null;
@@ -291,11 +326,19 @@ const renderFrame = (now: number) => {
   rafId = null;
   if (document.hidden || reducedMotion.value || disposed) return;
 
-  if (isPlaying.value && frameLimiter.shouldDraw(now)) {
-    currentTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs);
-  }
-  if (scrollCascade.isActive) {
-    scrollCascade.step(now - (lastFrameAtMs ?? now));
+  const shouldStepClock = isPlaying.value && frameLimiter.shouldDraw(now);
+  const shouldStepScroll = scrollCascade.isActive;
+  if (shouldStepClock || shouldStepScroll) {
+    renderPerfMonitor.measure("mp-lyric", "主播放器歌词时钟与滚动", "lyric", () => {
+      if (shouldStepClock) {
+        const nextTimeMs = anchorTimeMs + (now - anchorRafTimeMs) * effectivePlaybackRate.value;
+        clockBus.emit(nextTimeMs);
+        updateActiveTrackers(nextTimeMs);
+      }
+      if (shouldStepScroll) {
+        scrollCascade.step(now - (lastFrameAtMs ?? now));
+      }
+    });
   }
   lastFrameAtMs = now;
   scheduleFrame();
@@ -313,18 +356,10 @@ const scheduleFrame = () => {
 
 const syncTimeAnchor = (timeMs = readAudioTimeMs()) => {
   anchorTimeMs = timeMs;
-  currentTimeMs.value = anchorTimeMs;
   anchorRafTimeMs = performance.now();
+  clockBus.emit(anchorTimeMs);
+  updateActiveTrackers(anchorTimeMs);
 };
-
-const getItemStyle = () => ({
-  fontSize: `${lyricStore.setting.lyricFontSize}px`,
-  fontWeight: lyricStore.setting.lyricFontWeight ? "bold" : "normal",
-  fontFamily: lyricStore.setting.lyricFont !== "follow" ? lyricStore.setting.lyricFont : "",
-  paddingInline: effectStyle.value
-    ? `min(${getLyricStyleEffectPadding(effectStyle.value, lyricStore.setting.styles[effectStyle.value], lyricStore.setting.lyricFontSize)}px, 12%)`
-    : undefined,
-});
 
 const getLineTextStyle = (index: number) => ({
   color: currentIndex.value === index
@@ -407,6 +442,7 @@ const handleMotionChange = () => {
 };
 
 watch([currentIndex, activeInterlude], () => realignCurrentLine(), { flush: "post" });
+watch(effectivePlaybackRate,()=>{syncTimeAnchor();scheduleFrame();});
 
 watch(
   currentTime,

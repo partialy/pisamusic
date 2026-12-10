@@ -2,7 +2,7 @@
   <div class="account-con">
     <section class="refresh-toolbar">
       <div class="refresh-summary">
-        <span class="refresh-title">KG/WY 凭证刷新策略</span>
+        <span class="refresh-title">三方账号凭证刷新策略</span>
         <span class="refresh-meta">{{ lastRefreshSummary }}</span>
       </div>
       <div class="refresh-controls">
@@ -23,7 +23,7 @@
           <template #icon>
             <n-icon :component="Refresh" />
           </template>
-          刷新 KG/WY
+          刷新全部
         </n-button>
       </div>
     </section>
@@ -71,7 +71,7 @@
           </template>
           刷新
         </n-button>
-        <n-button v-if="item.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">
+        <n-button secondary round @click="confirmContribution(item.source)">
           获取下载次数
         </n-button>
         <n-button type="error" secondary round :disabled="!item.loggedIn && !item.hasCookie" @click="logout(item.source)">
@@ -82,29 +82,15 @@
         </n-button>
       </div>
     </section>
-    <section v-if="qqLoginEnabled || qqStatus.hasCookie" class="account-card">
-      <div class="account-main">
-        <div class="account-avatar-wrap"><img class="account-avatar" :src="defaultAvatar" alt="" /><div class="source-mark" style="color:#18a058;font-weight:600">QQ</div></div>
-        <div class="account-info">
-          <div class="account-title-row"><div class="account-title">QQ音乐</div><n-tag size="tiny" round :bordered="false">{{ qqStatus.hasCookie ? "待校验" : "未登录" }}</n-tag></div>
-          <div class="account-name">{{ qqStatus.hasCookie ? "网页登录凭据已保存" : "暂未登录" }}</div>
-          <div class="account-meta">{{ qqStatus.hasCookie ? "个人歌单登录态待校验" : "使用 QQ 音乐官方网页登录" }}</div>
-        </div>
-      </div>
-      <div class="btn-group">
-        <n-button secondary round :disabled="!qqLoginEnabled" :loading="qqBusy" @click="loginQq"><template #icon><n-icon :component="LogInOutline" /></template>网页登录</n-button>
-        <n-button type="error" secondary round :disabled="!qqStatus.hasCookie || qqBusy" @click="logoutQq"><template #icon><n-icon :component="LogOutOutline" /></template>退出</n-button>
-      </div>
-    </section>
+    <WebMusicAccountCards :refreshing="refreshState.refreshing" :last-attempt-at="refreshState.lastAttemptAt" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, h, onMounted, onUnmounted, reactive, ref } from "vue";
-import { useRuntimeConfigStore } from "@/store";
+import { computed, h, onMounted, reactive } from "vue";
+import WebMusicAccountCards from "./WebMusicAccountCards.vue";
 import { useCookieContribution } from "@/composables/useCookieContribution";
-import { onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 import { LogInOutline, Refresh, LogOutOutline } from "@vicons/ionicons5";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
 import KGLogin from "./KGLogin.vue";
@@ -121,37 +107,9 @@ import {
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 
-const runtimeConfig = useRuntimeConfigStore();
 const {
-  contributionLoading,
   confirmContribution,
 } = useCookieContribution();
-const qqLoginEnabled = computed(() => runtimeConfig.can("qq", "accountLogin"));
-const qqStatus = ref({ hasCookie: false, userId: "" });
-const qqBusy = ref(false);
-let qqRevision = 0;
-async function loadQqStatus() {
-  const revision = ++qqRevision;
-  try { const status = await window.electronAPI.qqWebLoginStatus(); if (revision === qqRevision) qqStatus.value = status; } catch { /* Keep previous status on read failure. */ }
-}
-async function loginQq() {
-  if (qqBusy.value || !qqLoginEnabled.value) return;
-  qqBusy.value = true;
-  const revision = qqRevision;
-  try {
-    const result = await window.electronAPI.qqOpenWebLogin();
-    if (revision !== qqRevision) return;
-    qqStatus.value = result;
-    if (result.saved) window.$message.success("QQ 音乐凭据已安全保存，待校验");
-  } catch (error) { window.$message.error(getUserErrorMessage(error)); }
-  finally { qqBusy.value = false; }
-}
-async function logoutQq() {
-  try { qqStatus.value = await window.electronAPI.qqClearWebLogin(); window.$message.success("QQ 音乐登录凭据已清除"); }
-  catch (error) { window.$message.error(getUserErrorMessage(error)); }
-}
-const stopQqIdentity = onLibraryIdentityChanged(() => { qqStatus.value = { hasCookie: false, userId: "" }; void loadQqStatus(); });
-onUnmounted(stopQqIdentity);
 
 type AccountCard = {
   source: CookieSource;
@@ -306,11 +264,11 @@ async function handleRefreshAll() {
       if (entry.profile) applyProfile(entry.profile);
     }
     if (!res.results.length) {
-      window.$message.info("当前没有已保存的 KG/WY 账号 Cookie");
+      window.$message.info("当前没有可刷新的三方账号");
       return;
     }
     if (res.succeeded) {
-      window.$message.success("KG/WY 账号 Cookie 刷新成功");
+      window.$message.success("三方账号凭据刷新成功");
     } else {
       const failed = res.failedSources.map((s) => s.toUpperCase()).join(" / ");
       window.$message.warning(`部分账号刷新失败（${failed}），请检查或重新登录`);
@@ -353,7 +311,6 @@ function findAccount(source: CookieSource) {
 }
 
 onMounted(() => {
-  void loadQqStatus();
   void loadProfile("kg");
   void loadProfile("wy");
 });

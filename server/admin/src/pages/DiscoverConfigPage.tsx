@@ -53,7 +53,7 @@ export default function DiscoverConfigPage() {
             {workspace.dirty && <Tag color="warning">有未保存修改</Tag>}
           </div>
           <p className="pisa-page-desc">
-            编排 PM（Android）与 Yixi（桌面端）双端共用的原生发现页积木骨架，支持双端实时预览与热发布。
+            编排 Pisa Music手机端与 Pisa Music桌面端双端共用的原生发现页积木骨架，支持双端实时预览与热发布。
           </p>
         </div>
 

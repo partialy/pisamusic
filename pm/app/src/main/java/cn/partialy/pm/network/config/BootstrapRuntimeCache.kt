@@ -94,6 +94,7 @@ class BootstrapRuntimePrefs private constructor(
                     Gson().fromJson(it.toString(), BootstrapMusicSources::class.java)
                 },
                 batchDownload = batchDownload,
+                downloadProtocolVersion = root.optInt("downloadProtocolVersion", 2),
                 userPermissions = root.optJSONObject("userPermissions")?.let { obj ->
                     BootstrapUserPermissions(
                         downloadEnabled = obj.optBoolean("downloadEnabled", true),
@@ -140,6 +141,7 @@ class BootstrapRuntimePrefs private constructor(
                 put("musicService", JSONObject().put("enabledSources", JSONArray(it.enabledSources.orEmpty())))
             }
             data.musicSources?.let { put("musicSources", JSONObject(Gson().toJson(it))) }
+            put("downloadProtocolVersion", data.downloadProtocolVersion ?: 2)
             data.batchDownload?.let { batch ->
                 put(
                     "batchDownload",

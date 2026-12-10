@@ -1,3 +1,4 @@
+import {getDeviceDownloadQuota} from "../db/deviceDownloadQuotaStore";
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import type { PublicUser } from "../db/userStore";
 import {
@@ -124,6 +125,10 @@ export function parseSongDownloadRequest(params: SongDownloadCaller & { body: un
     userId: params.user?.id ?? null,
     deviceKind: params.deviceIdentity.kind,
     deviceId: params.deviceIdentity.deviceId,
+    deviceFingerprint: params.deviceIdentity.fingerprint,
+    deviceInstallationId:params.deviceIdentity.installationId,
+    deviceInstanceId:params.deviceIdentity.instanceId,
+    deviceInstanceVersion:params.deviceIdentity.instanceVersion,
     platform,
     clientIp: clipText(params.clientIp, 128),
     items,
@@ -135,5 +140,7 @@ export async function queryCurrentSongDownloadQuota(params: {
   user: PublicUser | null;
 }): Promise<SongDownloadQuotaSnapshot> {
   const subject = resolveSubject(params.deviceIdentity, params.user);
-  return getDownloadQuotaSnapshot(subject.subjectType, subject.subjectKey);
+  const quota=await getDownloadQuotaSnapshot(subject.subjectType, subject.subjectKey);
+  const deviceQuota=await getDeviceDownloadQuota(params.deviceIdentity,quota);
+  return {...quota,deviceQuota};
 }

@@ -7,11 +7,13 @@ import {
 } from "../../db/musicContributionStore";
 import { lockContributionUser, readContributorIdentity, syncContributorCounts } from "../../db/musicContributorStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
 import { settleContributionInTx } from "../../db/musicContributionRewardStore";
 import {
   beijingDay, DAY_MS, dayAt, nextDailyRunAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
 } from "../../db/system/credentialContributionPolicyStore";
 import type { TaskHandler } from "../scheduledTasks/types";
+import { ensureGrowthTask, syncGrowthTaskSchedule } from "./contributorGrowthJobs";
 import { CredentialContributeError } from "./contributeService";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
 import { encryptCredential } from "./secret";
@@ -51,6 +53,7 @@ async function findEarliestRetryAt(tx: DbTransaction): Promise<number | null> {
 }
 
 export async function ensureContributionTasks(db: DbClient) {
+  await ensureGrowthTask(db);
   const now = Date.now();
   const policy = await readContributionPolicy(db);
   const nextAt = nextDailyRunAt(now, policy.recheckHour);
@@ -78,6 +81,7 @@ export async function ensureContributionTasks(db: DbClient) {
 }
 
 export async function syncContributionTaskSchedule(tx: DbTransaction, policy: ContributionPolicy, now = Date.now()) {
+  await syncGrowthTaskSchedule(tx,policy,now);
   const task = await tx.queryOne<{ status: string }>("SELECT status FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK]);
   if (task && task.status !== "running") {
     if (policy.recheckEnabled) {
@@ -129,6 +133,7 @@ type PatrolApplyResult = {
 async function applyPatrolResult(
   tx: DbTransaction,
   credential: Credentials["row"],
+  cookie: string,
   check: ContributionCheck,
   policy: ContributionPolicy,
   now: number,
@@ -168,6 +173,7 @@ async function applyPatrolResult(
       detail: { ...(check.detail ?? {}), attempt, retried: options.isRetryOnly, disabled: false, finalAction: "kept_enabled" },
       now,
     });
+    await syncBoundRefreshTask(tx, credential, cookie, { create: state.check_status === "manual" });
     await syncContributorCounts(tx, userId, now, true);
     let rewarded = 0, granted = 0, rewardFailures = 0;
     if (policy.rewardsEnabled) {
@@ -229,6 +235,7 @@ async function applyPatrolResult(
     },
     now,
   });
+  await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
   await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, afterRetryUnknown);
   return { outcome: "disabled", rewarded: 0, granted: 0, rewardFailures: 0 };
@@ -306,7 +313,7 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
         check = await checkForCredential(credential, validator, signal);
       }
       detail.checked++;
-      const applied = await db.transaction(tx => applyPatrolResult(tx, row!, check, policy, Date.now(), { isManual, isRetryOnly }));
+      const applied = await db.transaction(tx => applyPatrolResult(tx, row!, credential?.cookie ?? "", check, policy, Date.now(), { isManual, isRetryOnly }));
       if (applied.outcome === "passed") {
         detail.passed++;
         detail.rewarded += applied.rewarded;
@@ -332,10 +339,7 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
       nextDelayMs,
       commit: async tx => {
         await tx.execute("DELETE FROM music_credential_validation_logs WHERE created_at<?", [finishNow - 90 * DAY_MS]);
-        await tx.execute(
-          "DELETE FROM music_credential_usage_events WHERE occurred_at<? AND EXISTS (SELECT 1 FROM music_credential_reward_logs r WHERE r.credential_id=music_credential_usage_events.credential_id AND r.day_key>=? AND r.day_key<? AND r.status IN ('granted','zero','skipped')) AND NOT EXISTS (SELECT 1 FROM music_credential_daily_stats d LEFT JOIN music_credential_reward_logs r ON r.credential_id=d.credential_id AND r.day_key=d.day_key WHERE d.credential_id=music_credential_usage_events.credential_id AND d.day_key<? AND (r.status IS NULL OR r.status='failed'))",
-          [dayAt(beijingDay(finishNow - 7 * DAY_MS), 0), "0000-00-00", beijingDay(finishNow - 7 * DAY_MS), beijingDay(finishNow - 7 * DAY_MS)],
-        );
+        // Usage event cleanup belongs to the independent growth task.
         if (!policy.recheckEnabled && nextMode === "patrol") {
           await tx.execute(
             "UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,config_json=?,updated_at=? WHERE id=?",
@@ -369,6 +373,7 @@ export function contributionRewardHandler(_db: DbClient): TaskHandler {
 async function applyManualRecheck(
   tx: DbTransaction,
   credential: Credentials["row"],
+  cookie: string,
   check: ContributionCheck,
   policy: ContributionPolicy,
   now: number,
@@ -397,6 +402,7 @@ async function applyManualRecheck(
       credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
       result: "passed", reason: check.reason, actor, detail: check.detail ?? null, now,
     });
+    await syncBoundRefreshTask(tx, { ...credential, enabled: 1 }, cookie, { create: true });
     await syncContributorCounts(tx, userId, now, true);
     return true;
   }
@@ -425,6 +431,7 @@ async function applyManualRecheck(
     credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
     result: check.status, reason: check.reason, actor, detail: check.detail ?? null, now,
   });
+  await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
   await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, false);
   return true;
@@ -440,7 +447,7 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
   if (state) {
     const check = result.accountId && contributionFingerprint(credential.row.source, credential.cookie, result.accountId) !== credential.row.account_fingerprint
       ? { status: "expired", reason: "当前凭据与已审核账号不一致", detail: result.detail } as const : result;
-    if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, check, policy, Date.now(), actor, resume))) {
+    if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, credential.cookie, check, policy, Date.now(), actor, resume))) {
       throw new CredentialContributeError("账号已撤回、手动停用或版本已变化", 409);
     }
     return check;

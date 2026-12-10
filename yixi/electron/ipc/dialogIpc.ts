@@ -1,11 +1,23 @@
 import { dialog, ipcMain } from "electron";
-import { copyFile, mkdir, unlink } from "fs/promises";
+import { mkdir, unlink, writeFile } from "fs/promises";
+import { randomUUID } from "node:crypto";
+import { compressImage, readImageSource, imagePolicies } from "../images/imageCompression";
 import path from "path";
 import { getAppDataPath } from "../core/appPaths";
+import { identityRevision } from "../account/accountIdentity";
 
 import { selectManagedPlaylistCover } from "../playlistCover/coverAssets";
 
 let registered = false;
+
+async function saveBackground(data: Buffer) {
+  const encoded = await compressImage(data, imagePolicies.background);
+  const bgDir = getAppDataPath("backgrounds");
+  await mkdir(bgDir, { recursive: true });
+  const targetPath = path.join(bgDir, "bg-" + randomUUID() + ".webp");
+  await writeFile(targetPath, encoded, { flag: "wx" });
+  return { targetPath, url: "file:///" + targetPath.replace(/\\/g, "/") };
+}
 
 export function setupDialogIpc() {
   if (registered) return;
@@ -21,6 +33,18 @@ export function setupDialogIpc() {
   });
 
   ipcMain.handle("dialog:select-playlist-cover", selectManagedPlaylistCover);
+  ipcMain.handle("image:compress-cover", async (_event, data: ArrayBuffer) => {
+    const revision = identityRevision();
+    if (!(data instanceof ArrayBuffer)) throw new Error("图片数据无效");
+    const bytes = await compressImage(Buffer.from(data), imagePolicies.cover);
+    if (identityRevision() !== revision) throw new Error("账号操作已过期");
+    return new Uint8Array(bytes).buffer;
+  });
+
+  ipcMain.handle("image:import-background", async (_event, data: ArrayBuffer) => {
+    if (!(data instanceof ArrayBuffer)) throw new Error("图片数据无效");
+    return (await saveBackground(Buffer.from(data))).url;
+  });
 
   ipcMain.handle("dialog:select-background-image", async () => {
     const result = await dialog.showOpenDialog({
@@ -35,13 +59,7 @@ export function setupDialogIpc() {
     });
     if (result.canceled || !result.filePaths.length) return null;
 
-    const sourcePath = result.filePaths[0];
-    const ext = path.extname(sourcePath).toLowerCase() || ".png";
-    const bgDir = getAppDataPath("backgrounds");
-    await mkdir(bgDir, { recursive: true });
-    const targetPath = path.join(bgDir, `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`);
-    await copyFile(sourcePath, targetPath);
-    return `file:///${targetPath.replace(/\\/g, "/")}`;
+    return (await saveBackground(await readImageSource(result.filePaths[0]))).url;
   });
 
   ipcMain.handle("dialog:select-background-images", async () => {
@@ -57,20 +75,16 @@ export function setupDialogIpc() {
     });
     if (result.canceled || !result.filePaths.length) return [];
 
-    const bgDir = getAppDataPath("backgrounds");
-    await mkdir(bgDir, { recursive: true });
-
-    const results: string[] = [];
-    for (const sourcePath of result.filePaths) {
-      const ext = path.extname(sourcePath).toLowerCase() || ".png";
-      const targetPath = path.join(
-        bgDir,
-        `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`
-      );
-      await copyFile(sourcePath, targetPath);
-      results.push(`file:///${targetPath.replace(/\\/g, "/")}`);
+    const results: Awaited<ReturnType<typeof saveBackground>>[] = [];
+    try {
+      for (const sourcePath of result.filePaths) {
+        results.push(await saveBackground(await readImageSource(sourcePath)));
+      }
+      return results.map(item => item.url);
+    } catch (error) {
+      await Promise.allSettled(results.map(item => unlink(item.targetPath)));
+      throw error;
     }
-    return results;
   });
 
   ipcMain.handle("dialog:delete-background-image", async (_event, fileUrl: string) => {

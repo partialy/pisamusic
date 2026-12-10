@@ -1,5 +1,7 @@
 import type { ListeningSource, ListeningSummary, ListeningTrackSnapshot } from "../../src/types/listening";
 
+import { normalizeListeningCover } from "../../src/utils/listeningCover";
+
 export const MAX_FRAGMENT_DURATION_MS = 15 * 60_000;
 export const CHECKPOINT_INTERVAL_MS = 60_000;
 export const FLUSH_INTERVAL_MS = 15 * 60_000;
@@ -79,6 +81,7 @@ export function normalizeListeningTrack(raw: unknown): ListeningTrackSnapshot | 
     artist,
     album,
     trackDurationMs,
+    coverUrl: normalizeListeningCover(rawSource, item.coverUrl),
   };
 }
 

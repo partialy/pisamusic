@@ -2,7 +2,7 @@
   <div class="settings-stack">
     <!-- 第一块：启用桌面歌词、歌词样式、各样式专属手风琴 -->
     <SettingSection>
-      <LyricSettingRow title="启用桌面歌词">
+      <LyricSettingRow title="启用桌面歌词" data-setting-id="desktop-enabled">
         <n-switch
           :value="visible"
           :loading="changingVisibility"
@@ -10,7 +10,7 @@
           @update:value="changeVisibility"
         />
       </LyricSettingRow>
-      <LyricSettingRow title="歌词样式" :description="currentStyleMeta.description">
+      <LyricSettingRow title="歌词样式" data-setting-id="desktop-style" :description="currentStyleMeta.description">
         <n-select
           :value="form.style"
           :options="styleSelectOptions"
@@ -18,7 +18,7 @@
         />
       </LyricSettingRow>
       <LyricSettingRow
-        title="副歌词显示"
+        title="副歌词显示" data-setting-id="desktop-secondary"
         description="翻译与音译共用主歌词下方槽位；缺少所选项时自动回退到可用项。"
       >
         <n-select
@@ -28,6 +28,7 @@
           @update:value="(value) => patchImmediately({ secondaryLyricMode: value })"
         />
       </LyricSettingRow>
+      <LyricColorPresetManager data-setting-id="desktop-presets" :style-id="form.style" :config="form.styles[form.style]" :defaults="defaults.styles[form.style]" @apply="patchStyleConfig(form.style, $event, true)" />
       <n-collapse :key="form.style" class="style-parameters">
         <n-collapse-item :title="`${currentStyleMeta.label}参数`" :name="form.style">
           <LyricStyleParams
@@ -43,7 +44,7 @@
     <!-- 第二块：通用设置 -->
     <SettingSection title="通用设置" description="所有歌词样式共用的窗口与文字基础设置。">
       <LyricSettingRow
-        title="锁定窗口"
+        title="锁定窗口" data-setting-id="desktop-lock"
         description="锁定后鼠标穿透；解锁后可以拖动窗口和使用控制栏。"
       >
         <n-switch
@@ -52,7 +53,7 @@
           @update:value="(value) => patchImmediately({ locked: value })"
         />
       </LyricSettingRow>
-      <LyricSettingRow title="覆盖任务栏" description="允许将歌词窗口拖到任务栏区域。">
+      <LyricSettingRow title="覆盖任务栏" data-setting-id="desktop-overlay" description="允许将歌词窗口拖到任务栏区域。">
         <n-switch
           :value="form.overlayTaskbar"
           aria-label="桌面歌词覆盖任务栏"
@@ -60,7 +61,7 @@
         />
       </LyricSettingRow>
       <LyricSettingRow
-        title="尺寸"
+        title="尺寸" data-setting-id="desktop-size"
         :description="`长 ${boundsLimits.minWidth}–${boundsLimits.maxWidth}px × 高 ${boundsLimits.minHeight}–${boundsLimits.maxHeight}px。`"
         wide
       >
@@ -84,7 +85,7 @@
           />
         </div>
       </LyricSettingRow>
-      <LyricSettingRow title="字体大小" description="范围 10–64px，可在悬浮窗中快捷微调。">
+      <LyricSettingRow title="字体大小" data-setting-id="desktop-font-size" description="范围 10–64px，可在悬浮窗中快捷微调。">
         <n-input-number
           :value="form.fontSize"
           :min="10"
@@ -92,14 +93,14 @@
           @update:value="(value) => queuePatch({ fontSize: value ?? defaults.fontSize })"
         />
       </LyricSettingRow>
-      <LyricSettingRow title="字体系列" description="未安装的字体由系统自动回退。">
+      <LyricSettingRow title="字体系列" data-setting-id="desktop-font-family" description="未安装的字体由系统自动回退。">
         <n-select
           :value="form.fontFamily"
           :options="fontOptions"
           @update:value="(value) => patchImmediately({ fontFamily: value })"
         />
       </LyricSettingRow>
-      <LyricSettingRow title="字体粗细" description="范围 100–900，600 为默认字重。">
+      <LyricSettingRow title="字体粗细" data-setting-id="desktop-font-weight" description="范围 100–900，600 为默认字重。">
         <n-input-number
           :value="form.fontWeight"
           :min="100"
@@ -108,7 +109,7 @@
           @update:value="(value) => queuePatch({ fontWeight: value ?? defaults.fontWeight })"
         />
       </LyricSettingRow>
-      <LyricSettingRow title="自动描边" description="在复杂或浅色桌面背景上增强文字辨识度。">
+      <LyricSettingRow title="自动描边" data-setting-id="desktop-outline" description="在复杂或浅色桌面背景上增强文字辨识度。">
         <n-switch
           :value="form.autoOutline"
           aria-label="桌面歌词自动描边"
@@ -116,7 +117,7 @@
         />
       </LyricSettingRow>
       <LyricSettingRow
-        title="渲染帧率"
+        title="渲染帧率" data-setting-id="desktop-fps"
         description="控制桌面歌词 Canvas 动画帧率；无限制将跑满显示器刷新率。"
       >
         <n-select
@@ -149,6 +150,7 @@ import type {
 } from "@/types/desktopLyric";
 import SettingSection from "../SettingSection.vue";
 import LyricStyleParams from "./LyricStyleParams.vue";
+import LyricColorPresetManager from "./LyricColorPresetManager.vue";
 import LyricSettingRow from "./LyricSettingRow.vue";
 import { getLyricFontOptions } from "./lyricSettingOptions";
 import { LYRIC_FPS_OPTIONS } from "@/utils/frameRateLimiter";

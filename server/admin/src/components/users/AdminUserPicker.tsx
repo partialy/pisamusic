@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type Key } from "react";
-import { Alert, Input, Space, Table, Tag, Typography } from "antd";
+import { Alert, Input, Space, Table, Tag, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { SearchOutlined } from "@ant-design/icons";
 import type { AdminUserListItem } from "../../types/config";
@@ -13,6 +13,7 @@ type AdminUserPickerProps = {
   selected: AdminUserListItem[];
   onChange: (users: AdminUserListItem[]) => void;
   refreshKey?: number;
+  maxSelection?:number;
 };
 
 /**
@@ -23,6 +24,7 @@ export default function AdminUserPicker({
   selected,
   onChange,
   refreshKey = 0,
+  maxSelection,
 }: AdminUserPickerProps) {
   const [keyword, setKeyword] = useState("");
   const [appliedKeyword, setAppliedKeyword] = useState("");
@@ -73,6 +75,7 @@ export default function AdminUserPicker({
     for (const user of pageRows) {
       if (user) next.set(user.id, user);
     }
+    if(maxSelection!==undefined&&next.size>maxSelection){message.warning("最多选择 "+maxSelection+" 位用户");return;}
     onChange([...next.values()]);
   };
 
@@ -140,6 +143,7 @@ export default function AdminUserPicker({
         rowSelection={{
           selectedRowKeys: selected.map((user) => user.id),
           preserveSelectedRowKeys: true,
+          getCheckboxProps:user=>({disabled:maxSelection!==undefined&&selected.length>=maxSelection&&!selectedMap.has(user.id)}),
           onChange: handleSelectionChange,
         }}
         pagination={{

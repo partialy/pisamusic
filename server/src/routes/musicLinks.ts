@@ -1,3 +1,4 @@
+import {DeviceProofError,DeviceDownloadReviewError} from "../db/deviceInstanceStore";
 import { MusicLinkTrace, safeLogText } from "../services/musicLinks/trace";
 import { extractMediaUrl } from "../services/musicLinks/service";
 import { Router, type Request, type Response } from "express";
@@ -78,10 +79,16 @@ function linkRoute(variant?: LinkVariant) {
       return res.status(result.status).json(result.body);
     } catch (error) {
       trace.error(error);
-      if (error instanceof GuestPlaybackQuotaError || error instanceof MusicDownloadQuotaError) { resultStatus='rejected'; failureMessage=error.message; trace.row.error_message=safeLogText(error.message); trace.row.error_stage='quota'; trace.row.error_code=error instanceof GuestPlaybackQuotaError ? error.data.reason : "DOWNLOAD_QUOTA_EXCEEDED"; }
+      if(error instanceof DeviceProofError||error instanceof DeviceDownloadReviewError){
+        const status=error instanceof DeviceProofError?401:403;
+        resultStatus="rejected";failureMessage=error.message;
+        trace.row.error_code=status===401?"DEVICE_IDENTITY_INVALID":"DEVICE_INSTANCE_REVIEW_REQUIRED";
+        return res.status(status).json({...fail(error.message,status),errorKey:trace.row.error_code});
+      }
+      if (error instanceof GuestPlaybackQuotaError || error instanceof MusicDownloadQuotaError) { resultStatus='rejected'; failureMessage=error.message; trace.row.error_message=safeLogText(error.message); trace.row.error_stage='quota'; trace.row.error_code=error instanceof GuestPlaybackQuotaError ? error.data.reason : (error.reason ?? "DOWNLOAD_QUOTA_EXCEEDED"); }
       else if (error instanceof MusicLinkError) { resultStatus=[400,401,403,404,409].includes(error.status)?'rejected':'failed'; failureMessage=error.message; }
       if (error instanceof GuestPlaybackQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.data });
-      if (error instanceof MusicDownloadQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: error.quota });
+      if (error instanceof MusicDownloadQuotaError) return res.status(error.status).json({ ...fail(error.message, error.status), data: { ...error.quota, ...(error.reason ? { reason: error.reason } : {}) } });
       if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
       const cloudStatus = objectValue(error).statusCode;
       if (req.params.source === "cloud" && (cloudStatus === 403 || cloudStatus === 404) && error instanceof Error) {

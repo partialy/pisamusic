@@ -16,7 +16,7 @@ test("QQ 个人检测走签名 Python 直连，资料兜底只读取本人歌单
   const result = await diagnoseCredential("qq", "profile", cookie, bootstrap, { fetcher: async (target, init) => {
     const path = new URL(String(target)).pathname;
     paths.push(path);
-    assert.equal(new Headers(init?.headers).get("Cookie"), cookie);
+    assert.match(new Headers(init?.headers).get("X-Music-Credential") ?? "", /musicid=123.*musickey=example-key/);
     assert.ok(new Headers(init?.headers).get("s"));
     assert.equal(init?.redirect, "manual");
     if (path.endsWith("/login/check_expired")) return Response.json({ code: 0, data: { expired: false } });
@@ -32,17 +32,23 @@ test("QQ 个人检测走签名 Python 直连，资料兜底只读取本人歌单
   assert.ok(!JSON.stringify(result).includes("private"));
 });
 
-test("QQ 旧版布尔响应与 KG 网关失败均不能判过期", async () => {
+test("已知 QQ 布尔信封、酷狗会员详情 502 与网易账号 301 正确判定登录态", async () => {
   const legacy = await diagnoseCredential("qq", "login", "uin=123; qm_keyst=example", bootstrap,
     { fetcher: async () => Response.json({ code: -1, data: null }) });
   assert.equal(legacy.status, "unavailable");
   const failed = await diagnoseCredential("kg", "login", "userid=123; token=example", bootstrap, { fetcher: async (target, init) => {
     assert.equal(new URL(String(target)).pathname, "/kg-service/user/vip/detail");
     assert.equal(new Headers(init?.headers).get("x-apicache-bypass"), "1");
-    return Response.json({}, { status: 502 });
+    return Response.json({ data: { errmsg: "params invalid" }, status: 0, error_code: 20017 }, { status: 502 });
   } });
-  assert.equal(failed.status, "unavailable");
+  assert.equal(failed.status, "expired");
   assert.equal(failed.httpStatus, 502);
+  const unavailable = await diagnoseCredential("kg", "login", "userid=123; token=example", bootstrap,
+    { fetcher: async () => { throw Error("transport"); } });
+  assert.equal(unavailable.status, "unavailable");
+  const wy = await diagnoseCredential("wy", "login", "MUSIC_U=example", bootstrap,
+    { fetcher: async () => Response.json({ code: 301 }) });
+  assert.equal(wy.status, "expired");
 });
 
 test("网易云资料检查使用已核对的本人 UID 查询会员期限", async () => {

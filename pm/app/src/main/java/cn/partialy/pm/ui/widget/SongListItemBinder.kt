@@ -25,7 +25,6 @@ import cn.partialy.pm.ui.local.LocalCoverViewBinding
 /** 歌曲行中可按页面需要隐藏或禁用的操作。 */
 data class SongListItemOptions(
     val showLove: Boolean = true,
-    val showDownload: Boolean = true,
     val showMore: Boolean = true,
     val enabled: Boolean = true,
     val showKuwoMusicServiceLabel: Boolean = false,
@@ -38,7 +37,6 @@ data class SongListItemActions(
     val onClick: ((SongInfo) -> Unit)? = null,
     val onLongClick: ((SongInfo) -> Unit)? = null,
     val onLoveClick: ((SongInfo) -> Unit)? = null,
-    val onDownloadClick: ((SongInfo) -> Unit)? = null,
     val onMoreClick: ((SongInfo) -> Unit)? = null,
     val onMoreAnchorClick: ((View, SongInfo) -> Unit)? = null,
 )
@@ -80,7 +78,6 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         val isCurrent = playbackState.isCurrent(song)
         val context = root.context
         val showLove = options.showLove && MusicSourceRuntime.can(song.type, MusicCapability.FAVORITE)
-        val showDownload = options.showDownload && MusicSourceRuntime.can(song.type, MusicCapability.DOWNLOAD)
 
         val playable = song.playable && MusicSourceRuntime.can(song.type, MusicCapability.PLAY)
 
@@ -119,7 +116,6 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         playingSpectrumView.setPlaybackState(isCurrent, playbackState.isPlaying)
 
         btnLove.visibility = if (showLove) View.VISIBLE else View.GONE
-        btnDownload.visibility = if (showDownload) View.VISIBLE else View.GONE
         btnMore.visibility = if (options.showMore) View.VISIBLE else View.GONE
         val normalActionTint = ContextCompat.getColorStateList(context, R.color.home_tab_unselected)
         btnLove.setImageResource(if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24)
@@ -128,7 +124,6 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
         } else {
             normalActionTint
         }
-        btnDownload.imageTintList = normalActionTint
         btnMore.imageTintList = normalActionTint
 
         root.alpha = if (options.enabled && playable) ENABLED_ALPHA else DISABLED_ALPHA
@@ -141,7 +136,6 @@ class SongListItemBinder(private val binding: ItemSongListBinding) {
             }
         } else null)
         bindAction(btnLove, song, options.enabled && showLove, actions.onLoveClick)
-        bindAction(btnDownload, song, options.enabled && showDownload, actions.onDownloadClick)
         if (actions.onMoreAnchorClick != null) {
             bindViewAction(btnMore, song, options.enabled && options.showMore, actions.onMoreAnchorClick)
         } else {

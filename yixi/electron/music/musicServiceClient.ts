@@ -13,9 +13,11 @@ import {
   type MusicServiceSource,
 } from "../../src/musicQuality/musicSourceRuntime";
 import { requestMusicProxy } from "./playbackLinkClient";
-import { mapQqSearchTrack, mapQqSearchPlaylist, unwrapQqSearchData } from "./qqSearchAdapter";
+import { mapQqSearchTrack, mapQqSearchPlaylist, unwrapQqSearchData, unwrapQqData, loadQqPlaylistPages } from "./qqSearchAdapter";
+import { parseMusicServicePlaylistLink } from "../../src/playlist/musicServicePlaylistLink";
+import { normalizeQqLyricXml } from "./qqLyricXml";
 
-import type { QQStructuredLyrics } from "../../src/utils/common/QQLyricParser";
+import { parseQQStructured, type QQStructuredLyrics } from "../../src/utils/common/QQLyricParser";
 
 const MUSIC_SERVICE_WIRE_SOURCES: Record<MusicServiceSource, string> = {
   kw: "kuwo",
@@ -67,6 +69,7 @@ export type CanonicalMusicServiceTrack = {
   playable: true;
   showKuwoMusicServiceLabel?: boolean;
   musicServiceExtra?: Record<string, string>;
+  artists?: import("../../src/types/artist").ArtistRef[];
 };
 
 export function fivesingSongFields(id: string): Record<string, string> | null {
@@ -103,6 +106,7 @@ export async function searchMusicService(
   keywords: string,
   page = 1,
   limit = 20,
+  preview = false,
 ): Promise<CanonicalMusicServiceTrack[]> {
   const trimmedKeyword = keywords.trim();
   if (!trimmedKeyword) return [];
@@ -112,7 +116,7 @@ export async function searchMusicService(
   }
 
   return publicRequestCache.load("songSearch", "music-service|" + source + "|" + baseUrl,
-    [trimmedKeyword, page, limit], (rows: CanonicalMusicServiceTrack[]) => rows.length > 0, async () => {
+    [trimmedKeyword, page, limit, preview], (rows: CanonicalMusicServiceTrack[]) => rows.length > 0, async () => {
     if (source === "qq") {
       const url = buildServiceUrl(baseUrl, "qq/search/search_by_type", {
         keyword: trimmedKeyword, search_type: 0, page, num: limit, highlight: "false",
@@ -147,7 +151,7 @@ export async function searchMusicService(
       throw new Error("music-service 歌曲数据格式无效");
     }
 
-    if (source === "fivesing") {
+    if (source === "fivesing" && !preview) {
       await resolveFivesingCovers(baseUrl, mapped);
     }
     return mapped.map((entry) => entry.track);
@@ -208,18 +212,28 @@ export async function getMusicServiceUrl(
 export async function getQQStructuredLyrics(id: string, songExtra?: Record<string,string>): Promise<QQStructuredLyrics | null> {
   const baseUrl = resolveMusicServiceBaseUrl("qq", "lyrics");
   if (!baseUrl || !id.trim()) return null;
-  try {
-    const response = await requestSignedGateway<MusicServiceResponse<QQStructuredLyrics>>(buildServiceUrl(baseUrl, "api/v1/lib/song/lyric/qq"), {
-      method:"POST",body:{platform:"qq",song:{id,source:"qq",extra:buildUrlRequestExtra("qq",id,songExtra)}},
-    });
-    if (response?.code === 404 || response?.code === 501) return null;
-    const data=unwrapMusicServiceData(response);
-    if(!data)throw new Error("QQ 歌词响应无效");
-    return data;
-  } catch(error) {
-    if ([404,501].includes((error as {status?:number})?.status??0)) return null;
-    throw error;
+  const extra = sanitizeMusicServiceExtra("qq", songExtra);
+  const rawId = id.trim();
+  let mid = extra?.songmid || rawId;
+  const validMid = (s: string) => /^[A-Za-z0-9]{1,32}$/.test(s) && !/^\d+$/.test(s);
+  const songType = extra?.song_type;
+  if (!validMid(mid)) {
+    if (!/^\d{1,20}$/.test(rawId)) return null;
+    const data = unwrapQqData(await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/song/query_song", { value: rawId, song_type: songType })));
+    const rows = Array.isArray(data.tracks) ? data.tracks : [];
+    const row = rows.find(value => value && String(value.id) === rawId);
+    mid = typeof row?.mid === "string" ? row.mid : "";
+    if (!validMid(mid)) return null;
   }
+  for (const format of ["qrc", "lrc"] as const) {
+    const data = unwrapQqData(await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/song/" + mid + "/lyric", {
+      qrc: format === "qrc" ? "true" : "false", trans: "true", roma: "true", song_type: songType,
+    })));
+    const [original, translation, romanization] = await Promise.all([data.lyric, data.trans, data.roma].map(normalizeQqLyricXml));
+    const result: QQStructuredLyrics = { format, original, translation, romanization };
+    try { parseQQStructured(result); return result; } catch { /* try line lyrics when word lyrics are absent */ }
+  }
+  return null;
 }
 export async function getMusicServiceLyrics(source: MusicServiceSource, id: string, songExtra?: Record<string, string>): Promise<string> {
   const baseUrl = resolveMusicServiceBaseUrl(source, "lyrics");
@@ -487,20 +501,42 @@ export async function searchMusicServicePlaylists(source: MusicServiceSource, ke
 
 }
 export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {
+  if (source === "qq") return (await getNativeQqPlaylist(id, "playlistTracks")).songs;
   return mapPlaylistTracks(source, await requestOnlinePlaylist<MusicServiceSong[]>(source, "playlistTracks", "tracks", { id }));
 }
 export async function parseMusicServicePlaylist(source: MusicServiceSource, link: string) {
+  if (source === "qq") {
+    const parsed = parseMusicServicePlaylistLink(link);
+    const id = parsed?.source === "qq" ? new URL(parsed.link).pathname.split("/").filter(Boolean).pop() : undefined;
+    if (!id) throw new Error("QQ 歌单链接无效");
+    return getNativeQqPlaylist(id, "playlistParse");
+  }
   const result = await requestOnlinePlaylist<MusicServiceParsedPlaylist>(source, "playlistParse", "parse", { link });
   const playlist = validPlaylistRows(source, result.playlist ? [result.playlist] : [])[0];
   if (!playlist || !result.songs) throw new Error("歌单解析响应无效");
   return { playlist, songs: mapPlaylistTracks(source, result.songs) };
+}
+async function getNativeQqPlaylist(id: string, capability: OnlinePlaylistCapability) {
+  if (!/^[1-9][0-9]{0,19}$/.test(id)) throw new Error("QQ 歌单编号无效");
+  const baseUrl = resolveMusicServiceBaseUrl("qq", capability);
+  if (!baseUrl) throw new Error("在线歌单能力未启用");
+  return loadQqPlaylistPages(id, async (page, num) => unwrapQqData(await requestSignedGateway<unknown>(
+    buildServiceUrl(baseUrl, "qq/songlist/" + id + "/detail", { page, num }),
+  )));
 }
 export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSource) {
   const baseUrl = resolveMusicServiceBaseUrl(source, "playlistRecommended");
   if (!baseUrl) throw new Error("Playlist capability unavailable");
   return publicRequestCache.load("recommended", "ms|" + source + "|" + baseUrl, [],
     (rows: MusicServicePlaylist[]) => rows.length > 0,
-    async () => validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended")), rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
+    async () => {
+      if (source === "qq") {
+        const data = unwrapQqData(await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/recommend/get_recommend_songlist", { page: 1, num: 20 })));
+        if (!Array.isArray(data.songlists)) throw new Error("QQ 推荐歌单响应无效");
+        return data.songlists.flatMap(row => { const mapped = mapQqSearchPlaylist(row); return mapped ? [mapped] : []; });
+      }
+      return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended"));
+    }, rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
 }
 export async function getMusicServicePlaylistCategories(source: MusicServiceSource) {
   const baseUrl = resolveMusicServiceBaseUrl(source, "playlistCategories");

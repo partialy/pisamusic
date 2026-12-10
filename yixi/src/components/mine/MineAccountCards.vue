@@ -81,7 +81,7 @@
             </template>
             刷新
           </n-button>
-          <n-button v-if="item.profile.hasCookie" secondary round :loading="contributionLoading[item.source]" @click="confirmContribution(item.source)">获取下载次数</n-button>
+          <n-button secondary round @click="confirmContribution(item.source)">获取下载次数</n-button>
           <n-button
             type="error"
             secondary
@@ -95,6 +95,7 @@
           </n-button>
         </div>
       </article>
+      <WebMusicAccountCards :refreshing="refreshState.refreshing" :last-attempt-at="refreshState.lastAttemptAt" compact />
     </div>
   </section>
 </template>
@@ -104,6 +105,7 @@ import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, reactive } from "vue";
 import { LogIn, LogOut, RefreshCw } from "lucide-vue-next";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
+import WebMusicAccountCards from "@/components/setting/account/WebMusicAccountCards.vue";
 import KGLogin from "@/components/setting/account/KGLogin.vue";
 import WYLogin from "@/components/setting/account/WYLogin.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
@@ -121,7 +123,6 @@ import {
 
 const mineLibrary = useMineLibraryStore();
 const {
-  contributionLoading,
   confirmContribution,
 } = useCookieContribution();
 const {
@@ -269,7 +270,7 @@ async function handleRefreshAll() {
     }
     if (res.succeeded) {
       for (const entry of res.results) {
-        syncAfterThirdPartyLogin(entry.source);
+        if (entry.source !== "qq") syncAfterThirdPartyLogin(entry.source);
       }
       window.$message.success("全部三方账号 Cookie 刷新成功");
     } else {

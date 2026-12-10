@@ -39,6 +39,13 @@ import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.ui.dialog.PlaylistActionBottomSheet
 import cn.partialy.pm.model.SearchTrackRow
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.supportsArtistProfile
+import cn.partialy.pm.ui.artist.ArtistRowAdapter
+import cn.partialy.pm.ui.artist.ArtistSearchViewModel
+import cn.partialy.pm.ui.widget.PmStateMessageView
+import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
@@ -56,6 +63,7 @@ import cn.partialy.pm.ui.search.adapter.SearchPlaylistAdapter
 import cn.partialy.pm.ui.search.adapter.SearchRecommendAdapter
 import cn.partialy.pm.ui.search.adapter.SearchResultsAdapter
 import cn.partialy.pm.ui.search.adapter.SuggestionsAdapter
+import cn.partialy.pm.ui.widget.PmCapsuleItem
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
@@ -78,6 +86,11 @@ class SearchActivity : BaseDownloadActivity() {
 
     private lateinit var binding: ActivitySearchBinding
     private val viewModel: SearchViewModel by viewModels()
+    private val artistSearch: ArtistSearchViewModel by viewModels()
+    private lateinit var artistResults: cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
+    private lateinit var artistEmpty: PmStateMessageView
+    private lateinit var artistAdapter: ArtistRowAdapter
+    private lateinit var artistDirectAdapter: ArtistRowAdapter
 
     @Inject
     lateinit var love: LoveManager
@@ -98,6 +111,7 @@ class SearchActivity : BaseDownloadActivity() {
     private var shouldRequestInitialSearchFocus = true
     private var suppressSearchTextWatcher = false
     private var isSearchFieldScrolledStyle = false
+    private var hasRenderedSourceCapsules = false
 
     private var statusBarTopPx: Int = 0
     private var headerBarHeightPx: Int = 0
@@ -110,7 +124,7 @@ class SearchActivity : BaseDownloadActivity() {
         }
     }
 
-    /** 0 单曲，1 歌单 */
+    /** 0 单曲，1 歌单，2 歌手 */
     private var searchResultCategory: Int = 0
     private lateinit var resultsPager: ViewPager2
     private lateinit var resultPages: List<FrameLayout>
@@ -128,6 +142,7 @@ class SearchActivity : BaseDownloadActivity() {
             if (searchScreenMode == SearchScreenMode.RESULTS && position == 1) {
                 viewModel.ensurePlaylistSearch(viewModel.currentSearchKeyword())
             }
+            if (position == 2 && searchScreenMode == SearchScreenMode.RESULTS) startArtistSearch()
             renderSearchScreen()
         }
     }
@@ -171,7 +186,9 @@ class SearchActivity : BaseDownloadActivity() {
             if (selected == null) {
                 PmMessage.warning(this, "当前音源不可搜索")
             } else {
-                viewModel.setSearchSource(selected)
+                if (requestedSource != null || selected != viewModel.searchSource.value) {
+                    viewModel.setSearchSource(selected, persist = false)
+                }
                 setSearchKeywordText(actionKeyword, triggerSuggestions = false)
                 performSearch(actionKeyword)
             }
@@ -374,7 +391,23 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun setupSearchResultTabs() = with(binding) {
-        resultPages = listOf(FrameLayout(this@SearchActivity), FrameLayout(this@SearchActivity))
+        resultPages = List(3) { FrameLayout(this@SearchActivity) }
+        artistAdapter = ArtistRowAdapter({ ArtistProfileActivity.start(this@SearchActivity, it) })
+        artistDirectAdapter = ArtistRowAdapter({ ArtistProfileActivity.start(this@SearchActivity, it) })
+        artistResults = cn.partialy.pm.ui.widget.PmTopFadingRecyclerView(this@SearchActivity).apply {
+            layoutManager = LinearLayoutManager(this@SearchActivity)
+            adapter = artistAdapter
+            clipToPadding = false
+            applyAppearanceFromPrefs()
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    if (dy > 0 && !recyclerView.canScrollVertically(1) && artistSearch.state.value.page.error == null) artistSearch.next()
+                }
+            })
+        }
+        artistEmpty = PmStateMessageView(this@SearchActivity).apply { visibility = View.GONE }
+        resultPages[2].addView(artistResults, FrameLayout.LayoutParams(-1,-1))
+        resultPages[2].addView(artistEmpty, FrameLayout.LayoutParams(-1,-2,Gravity.CENTER))
         fun mount(view: View, page: FrameLayout) {
             val params = view.layoutParams as FrameLayout.LayoutParams
             (view.parent as ViewGroup).removeView(view)
@@ -405,8 +438,8 @@ class SearchActivity : BaseDownloadActivity() {
         val density = resources.displayMetrics.density
         val strip = tabSearchSongContainer.parent as ViewGroup
         resultTabMotion = PmAnimatedTextTabs(
-            strip, listOf(tabSearchSongContainer, tabSearchPlaylistContainer),
-            listOf(tabSearchSong, tabSearchPlaylist),
+            strip, listOf(tabSearchSongContainer, tabSearchPlaylistContainer, tabSearchArtistContainer),
+            listOf(tabSearchSong, tabSearchPlaylist, tabSearchArtist),
             getColor(R.color.search_text_primary), getColor(R.color.search_text_tertiary),
             15f / 16.5f, (20 * density).roundToInt(), (3 * density).roundToInt(),
             strip.paddingBottom,
@@ -418,39 +451,91 @@ class SearchActivity : BaseDownloadActivity() {
         resultsPager.registerOnPageChangeCallback(resultPageCallback)
         tabSearchSongContainer.setOnClickListener { selectSearchResultCategory(0) }
         tabSearchPlaylistContainer.setOnClickListener { selectSearchResultCategory(1) }
+        tabSearchArtistContainer.setOnClickListener { selectSearchResultCategory(2) }
+        updateArtistAvailability()
+        lifecycleScope.launch { artistSearch.state.collect { renderArtistSearch() } }
     }
 
     private fun setupSourcePicker() {
         binding.searchSourceCard.setOnClickListener {
             showSourceDropdown()
         }
+        binding.searchSourceCapsuleStrip.onItemClick = { item ->
+            val source = viewModel.availableSearchSources().firstOrNull { it.name == item.id }
+            if (source != null) {
+                viewModel.setSearchSource(
+                    source,
+                    persist = true,
+                    reSearchIfKeywordPresent = searchScreenMode == SearchScreenMode.RESULTS,
+                )
+            }
+        }
+        renderSourceCapsuleStrip(
+            sources = viewModel.availableSources.value.orEmpty(),
+            selected = viewModel.searchSource.value,
+        )
+    }
+
+    private fun renderSourceCapsuleStrip(
+        sources: List<SearchSource>,
+        selected: SearchSource?,
+    ) {
+        binding.searchSourceCapsuleStrip.isVisible = sources.isNotEmpty()
+        if (sources.isEmpty()) return
+        val items = sources.map { source ->
+            PmCapsuleItem(
+                id = source.name,
+                label = SongSourceTagBinder.shortLabel(
+                    context = this,
+                    type = source.songType,
+                    showKuwoMusicServiceLabel = source.showsMusicServiceKuwoLabel,
+                ),
+                dotColor = SongSourceTagBinder.dotColor(this, source.songType),
+                contentDescription = getString(
+                    R.string.search_source_option_cd,
+                    searchSourceDisplayName(source),
+                ),
+            )
+        }
+        val animate = hasRenderedSourceCapsules
+        binding.searchSourceCapsuleStrip.submitItems(
+            items = items,
+            selectedId = selected?.name,
+            scrollToSelected = selected != null,
+            animateScroll = animate,
+        )
+        hasRenderedSourceCapsules = true
+    }
+
+    private fun searchSourceDisplayName(source: SearchSource): String = when (source) {
+        SearchSource.KW -> getString(R.string.search_source_kw_name)
+        SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
+        SearchSource.QQ -> getString(R.string.search_source_qq_name)
+        SearchSource.SODA -> getString(R.string.search_source_soda_name)
+        SearchSource.MIGU -> getString(R.string.search_source_migu_name)
+        SearchSource.QIANQIAN -> getString(R.string.search_source_qianqian_name)
+        SearchSource.FIVESING -> getString(R.string.search_source_fivesing_name)
+        SearchSource.BILIBILI -> getString(R.string.search_source_bilibili_name)
+        SearchSource.APPLE -> getString(R.string.search_source_apple_name)
+        SearchSource.JAMENDO -> getString(R.string.search_source_jamendo_name)
+        SearchSource.JOOX -> getString(R.string.search_source_joox_name)
+        SearchSource.KG, SearchSource.WY -> source.name
     }
 
     private fun showSourceDropdown() {
         viewModel.refreshSearchSources()
         val options = viewModel.availableSearchSources()
         if (options.isEmpty()) return
-        val current = viewModel.searchSource.value ?: SearchSource.KG
+        val current = viewModel.searchSource.value ?: options.first()
         val selectOptions = options.map { source ->
-            val sourceName = when (source) {
-                SearchSource.KW -> getString(R.string.search_source_kw_name)
-                SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
-                SearchSource.QQ -> getString(R.string.search_source_qq_name)
-                SearchSource.SODA -> getString(R.string.search_source_soda_name)
-                SearchSource.MIGU -> getString(R.string.search_source_migu_name)
-                SearchSource.QIANQIAN -> getString(R.string.search_source_qianqian_name)
-                SearchSource.FIVESING -> getString(R.string.search_source_fivesing_name)
-                SearchSource.BILIBILI -> getString(R.string.search_source_bilibili_name)
-                SearchSource.APPLE -> getString(R.string.search_source_apple_name)
-                SearchSource.JAMENDO -> getString(R.string.search_source_jamendo_name)
-                SearchSource.JOOX -> getString(R.string.search_source_joox_name)
-                SearchSource.KG, SearchSource.WY -> source.name
-            }
             PmAnchoredSelectOption(
                 value = source,
                 label = null,
                 bindLeadingTag = { tag -> bindSearchSourceTag(tag, source) },
-                contentDescription = getString(R.string.search_source_option_cd, sourceName),
+                contentDescription = getString(
+                    R.string.search_source_option_cd,
+                    searchSourceDisplayName(source),
+                ),
             )
         }
         val anchorWidthDp = (binding.searchSourceCard.width / resources.displayMetrics.density).toInt()
@@ -463,7 +548,7 @@ class SearchActivity : BaseDownloadActivity() {
             maxWidthDp = 148,
             horizontalAlign = PmAnchoredHorizontalAlign.END,
             topOffsetDp = 40,
-            onSelected = { source -> viewModel.setSearchSource(source) },
+            onSelected = { source -> viewModel.setSearchSource(source, persist = true) },
         )
     }
 
@@ -480,9 +565,7 @@ class SearchActivity : BaseDownloadActivity() {
             onItemClick = { row ->
                 addToListAndPlay(row)
             },
-            onDownloadClick = { row ->
-                onDownloadClick(row.toSongInfo())
-            },
+
             onMoreClick = { row ->
                 SongMoreMenu.show(
                     this,
@@ -499,7 +582,7 @@ class SearchActivity : BaseDownloadActivity() {
 
         binding.searchResultsRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@SearchActivity)
-            adapter = ConcatAdapter(searchResultsAdapter, songLoadMoreAdapter)
+            adapter = ConcatAdapter(artistDirectAdapter, searchResultsAdapter, songLoadMoreAdapter)
         }
         addScrollPagination(
             binding.searchResultsRecyclerView,
@@ -705,6 +788,13 @@ class SearchActivity : BaseDownloadActivity() {
             }
         }
 
+        viewModel.availableSources.observe(this) { sources ->
+            renderSourceCapsuleStrip(
+                sources = sources,
+                selected = viewModel.searchSource.value,
+            )
+        }
+
         viewModel.searchSource.observe(this) { source ->
             binding.searchResultsRecyclerView.scrollToPosition(0)
             binding.searchPlaylistRecyclerView.scrollToPosition(0)
@@ -714,6 +804,12 @@ class SearchActivity : BaseDownloadActivity() {
                 else R.string.search_field_hint,
             )
             if (source != null) bindSearchSourceTag(binding.searchSourceLabel, source)
+            renderSourceCapsuleStrip(
+                sources = viewModel.availableSources.value.orEmpty(),
+                selected = source,
+            )
+            updateArtistAvailability()
+            if (searchScreenMode == SearchScreenMode.RESULTS) startArtistSearch()
             if (searchScreenMode == SearchScreenMode.RESULTS && searchResultCategory == 1) {
                 binding.root.post {
                     if (searchScreenMode == SearchScreenMode.RESULTS && searchResultCategory == 1 && viewModel.searchSource.value == source) {
@@ -764,6 +860,7 @@ class SearchActivity : BaseDownloadActivity() {
             resultsPager.setCurrentItem(index, searchScreenMode == SearchScreenMode.RESULTS)
         } else {
             searchResultCategory = index
+            if (index == 2 && searchScreenMode == SearchScreenMode.RESULTS) startArtistSearch()
             if (index == 1 && searchScreenMode == SearchScreenMode.RESULTS) {
                 viewModel.ensurePlaylistSearch(viewModel.currentSearchKeyword())
             }
@@ -779,6 +876,7 @@ class SearchActivity : BaseDownloadActivity() {
             return
         }
         viewModel.search(trimmed)
+        artistSearch.start(viewModel.searchSource.value?.songType, trimmed)
         binding.searchResultsRecyclerView.scrollToPosition(0)
         binding.searchPlaylistRecyclerView.scrollToPosition(0)
         showSearchResults()
@@ -861,12 +959,13 @@ class SearchActivity : BaseDownloadActivity() {
 
         val inResults = searchScreenMode == SearchScreenMode.RESULTS
         val isPlaylist = searchResultCategory == 1
-        val initialLoading = inResults && if (isPlaylist) {
+        val isArtist = searchResultCategory == 2
+        val initialLoading = inResults && !isArtist && if (isPlaylist) {
             viewModel.isPlaylistLoading.value == true
         } else {
             viewModel.isLoading.value == true
         }
-        val fatalError = inResults && !initialLoading && if (isPlaylist) {
+        val fatalError = inResults && !isArtist && !initialLoading && if (isPlaylist) {
             viewModel.playlistSearchFailed.value == true && searchPlaylistAdapter.currentList.isEmpty()
         } else {
             viewModel.searchFailed.value == true && searchResultsAdapter.currentList.isEmpty()
@@ -892,6 +991,7 @@ class SearchActivity : BaseDownloadActivity() {
         binding.searchTrackEmptyView.isVisible = trackEmpty
         resultPageLoading[0].isVisible = inResults && isPlaylist && songLoading
         resultPageLoading[1].isVisible = inResults && !isPlaylist && (playlistLoading || !playlistRequested)
+        renderArtistSearch()
         val activePage = resultPages[searchResultCategory]
         listOf(binding.searchInitialLoading.root, binding.searchErrorView).forEach { view ->
             if (view.parent !== activePage) {
@@ -933,6 +1033,41 @@ class SearchActivity : BaseDownloadActivity() {
         syncHeaderChrome(notifyBackdrop = true)
     }
 
+    private fun updateArtistAvailability() {
+        if (!::resultsPager.isInitialized) return
+        val source = viewModel.searchSource.value?.songType
+        val supported = source?.supportsArtistProfile == true && MusicSourceRuntime.can(source, MusicCapability.SEARCH)
+        if (!supported && searchResultCategory == 2) {
+            resultsPager.setCurrentItem(0, false)
+            searchResultCategory = 0
+        }
+        binding.tabSearchArtistContainer.isVisible = supported
+        (resultsPager.adapter as? PmRetainedViewPagerAdapter)?.setVisiblePageCount(if (supported) 3 else 2)
+        if (!supported) artistSearch.start(null, "")
+    }
+
+    private fun startArtistSearch() {
+        val source = viewModel.searchSource.value?.songType
+        artistSearch.start(source, viewModel.currentSearchKeyword().ifBlank { binding.searchEditText.text.toString().trim() })
+    }
+
+    private fun renderArtistSearch() {
+        if (!::artistAdapter.isInitialized) return
+        val s = artistSearch.state.value
+        val inResults = searchScreenMode == SearchScreenMode.RESULTS
+        val currentSource = viewModel.searchSource.value?.songType
+        val matching = inResults && s.source == currentSource && s.keyword == viewModel.currentSearchKeyword()
+        val list = if (matching) s.page.items else emptyList()
+        artistAdapter.submitList(list)
+        artistDirectAdapter.submitList(if (matching) listOfNotNull(s.direct) else emptyList())
+        artistResults.updatePadding(bottom = listBottomPaddingPx)
+        resultPageLoading[2].isVisible = matching && s.page.loading && list.isEmpty()
+        artistEmpty.isVisible = matching && !s.page.loading && (list.isEmpty() || s.page.error != null)
+        artistEmpty.stateKind = if (s.page.error != null) PmStateKind.ERROR else PmStateKind.SEARCH_EMPTY
+        artistEmpty.text = if (s.page.error != null) "歌手加载失败，点击重试" else "暂无歌手"
+        artistEmpty.setOnClickListener { if (s.page.error != null) artistSearch.retry() }
+    }
+
     private fun retryCurrentSearch() {
         val keyword = viewModel.currentSearchKeyword().ifBlank {
             binding.searchEditText.text.toString().trim()
@@ -942,7 +1077,9 @@ class SearchActivity : BaseDownloadActivity() {
             return
         }
         searchScreenMode = SearchScreenMode.RESULTS
-        if (searchResultCategory == 1) {
+        if (searchResultCategory == 2) {
+            artistSearch.retry()
+        } else if (searchResultCategory == 1) {
             viewModel.loadMorePlaylistResults(fromButton = true)
         } else {
             viewModel.loadMoreResults(fromButton = true)

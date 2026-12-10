@@ -1,0 +1,849 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/footprintRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/mine_refreshed_canvas_bg">
+
+    <!-- 底层兄弟容器：供 PmFeatheredGlassView 实时模糊采样 -->
+    <FrameLayout
+        android:id="@+id/backdropContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/mine_refreshed_canvas_bg">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:id="@+id/footprintAmbientBackdrop"
+            android:layout_width="match_parent"
+            android:layout_height="290dp" />
+
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
+            android:id="@+id/footprintSwipeRefresh"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/footprintScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="never">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- 初次加载态 -->
+                    <FrameLayout
+                        android:id="@+id/footprintLoadingWrap"
+                        android:layout_width="match_parent"
+                        android:layout_height="260dp"
+                        android:visibility="gone">
+
+                        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:layout_gravity="center" />
+                    </FrameLayout>
+
+                    <!-- 游客 / 0 记录 / 失败占位态 -->
+                    <LinearLayout
+                        android:id="@+id/footprintStateWrap"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_horizontal"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="28dp"
+                        android:paddingTop="64dp"
+                        android:paddingBottom="40dp"
+                        android:visibility="gone">
+
+                        <FrameLayout
+                            android:id="@+id/footprintStateIconWrap"
+                            android:layout_width="64dp"
+                            android:layout_height="64dp">
+
+                            <ImageView
+                                android:layout_width="28dp"
+                                android:layout_height="28dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_splash_music_note"
+                                app:tint="@color/discover_violet_accent" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/footprintStateTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:text="登录同步你的听歌足迹"
+                            android:textColor="@color/mine_refreshed_text_primary"
+                            android:textSize="16.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/footprintStateDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:gravity="center"
+                            android:lineSpacingExtra="3dp"
+                            android:text="自动汇总Pisa Music手机端与Pisa Music桌面端听歌时长、趋势图谱、时段习惯与最爱循环曲目"
+                            android:textColor="@color/mine_refreshed_text_secondary"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/footprintStateActionBtn"
+                            android:layout_width="wrap_content"
+                            android:layout_height="42dp"
+                            android:layout_marginTop="18dp"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:paddingHorizontal="26dp"
+                            android:text="立即登录"
+                            android:textColor="#FFFFFF"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- 完整足迹主内容 -->
+                    <LinearLayout
+                        android:id="@+id/footprintContentWrap"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <!-- 1. Violet 听歌等级 & 总时长 Hero 卡 -->
+                        <LinearLayout
+                            android:id="@+id/footprintHeroCard"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:orientation="vertical"
+                            android:paddingStart="15dp"
+                            android:paddingTop="16dp"
+                            android:paddingEnd="15dp"
+                            android:paddingBottom="14dp">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="top"
+                                android:orientation="horizontal">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginEnd="8dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:includeFontPadding="false"
+                                        android:text="PM × Yixi 双端去重汇总"
+                                        android:textColor="@color/discover_violet_accent"
+                                        android:textSize="11sp"
+                                        android:textStyle="bold" />
+
+                                    <LinearLayout
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="5dp"
+                                        android:gravity="bottom"
+                                        android:orientation="horizontal">
+
+                                        <TextView
+                                            android:id="@+id/heroTotalMain"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:includeFontPadding="false"
+                                            android:text="0"
+                                            android:textColor="@color/mine_refreshed_text_primary"
+                                            android:textSize="32sp"
+                                            android:textStyle="bold" />
+
+                                        <TextView
+                                            android:id="@+id/heroTotalUnit"
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginStart="5dp"
+                                            android:layout_marginBottom="2dp"
+                                            android:includeFontPadding="false"
+                                            android:text="分钟"
+                                            android:textColor="@color/mine_refreshed_text_secondary"
+                                            android:textSize="12sp"
+                                            android:textStyle="bold" />
+                                    </LinearLayout>
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/heroLevelPill"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="5dp"
+                                    android:text="Lv.1"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <!-- 等级进度条 -->
+                            <FrameLayout
+                                android:id="@+id/heroLevelTrack"
+                                android:layout_width="match_parent"
+                                android:layout_height="6dp"
+                                android:layout_marginTop="12dp">
+
+                                <View
+                                    android:id="@+id/heroLevelFill"
+                                    android:layout_width="0dp"
+                                    android:layout_height="match_parent" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="5dp"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/heroLevelLeftMeta"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:textColor="@color/mine_refreshed_text_secondary"
+                                    android:textSize="10.5sp" />
+
+                                <TextView
+                                    android:id="@+id/heroLevelRightMeta"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:textColor="@color/discover_violet_accent"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <View
+                                android:id="@+id/heroMetricsDivider"
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:layout_marginTop="12dp" />
+
+                            <!-- 3 列核心指标 -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="11dp"
+                                android:orientation="horizontal">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/heroMetricTracks"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="0 首"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="14.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:includeFontPadding="false"
+                                        android:text="累计听过"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/heroMetricCompletion"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="0%"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="14.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:includeFontPadding="false"
+                                        android:text="平均完播率"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:id="@+id/heroMetricArtist"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="wrap_content"
+                                        android:ellipsize="end"
+                                        android:includeFontPadding="false"
+                                        android:maxLines="1"
+                                        android:text="--"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="14.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="3dp"
+                                        android:includeFontPadding="false"
+                                        android:text="最爱歌手"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- 2. 听歌时长趋势柱状图 -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="18dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/trendSectionBar"
+                                android:layout_width="3.5dp"
+                                android:layout_height="15dp" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:includeFontPadding="false"
+                                android:text="听歌时长趋势"
+                                android:textColor="@color/mine_refreshed_text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <LinearLayout
+                                android:id="@+id/trendRangeToggle"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:padding="3dp">
+
+                                <TextView
+                                    android:id="@+id/trendRange7Btn"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="4dp"
+                                    android:text="近 7 天"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/trendRange30Btn"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="2dp"
+                                    android:includeFontPadding="false"
+                                    android:paddingHorizontal="10dp"
+                                    android:paddingVertical="4dp"
+                                    android:text="近 30 天"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/trendSummaryText"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="8dp"
+                                android:layout_weight="1"
+                                android:textColor="@color/mine_refreshed_text_secondary"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/trendSelectedPill"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:includeFontPadding="false"
+                                android:paddingHorizontal="9dp"
+                                android:paddingVertical="3dp"
+                                android:textColor="@color/discover_violet_accent"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <cn.partialy.pm.ui.listening.ListeningTrendChartView
+                            android:id="@+id/trendChartView"
+                            android:layout_width="match_parent"
+                            android:layout_height="136dp"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="4dp" />
+
+                        <!-- 3. 听歌习惯双列卡（Sky 时段偏好 + Emerald 双端占比） -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="18dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/habitSectionBar"
+                                android:layout_width="3.5dp"
+                                android:layout_height="15dp" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:includeFontPadding="false"
+                                android:text="听歌习惯洞察"
+                                android:textColor="@color/mine_refreshed_text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <!-- 左卡：时段偏好 Sky -->
+                            <LinearLayout
+                                android:id="@+id/habitTimeCard"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="4.5dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:includeFontPadding="false"
+                                    android:text="听歌时段偏好"
+                                    android:textColor="@color/discover_sky_accent"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/habitTimePersona"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:includeFontPadding="false"
+                                    android:text="均衡听歌党"
+                                    android:textColor="@color/mine_refreshed_text_primary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/habitTimeSub"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:ellipsize="end"
+                                    android:maxLines="1"
+                                    android:text="暂未形成峰值时段"
+                                    android:textColor="@color/mine_refreshed_text_secondary"
+                                    android:textSize="10.5sp" />
+
+                                <LinearLayout
+                                    android:id="@+id/habitTimeSlotBars"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="48dp"
+                                    android:layout_marginTop="10dp"
+                                    android:gravity="bottom"
+                                    android:orientation="horizontal" />
+                            </LinearLayout>
+
+                            <!-- 右卡：双端占比 Emerald -->
+                            <LinearLayout
+                                android:id="@+id/habitDeviceCard"
+                                android:layout_width="0dp"
+                                android:layout_height="match_parent"
+                                android:layout_marginStart="4.5dp"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:padding="12dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:includeFontPadding="false"
+                                    android:text="多端陪伴占比"
+                                    android:textColor="@color/discover_emerald_accent"
+                                    android:textSize="10.5sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:id="@+id/habitDeviceTitle"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:includeFontPadding="false"
+                                    android:text="双端同步"
+                                    android:textColor="@color/mine_refreshed_text_primary"
+                                    android:textSize="14sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:text="重叠时段已自动去重"
+                                    android:textColor="@color/mine_refreshed_text_secondary"
+                                    android:textSize="10.5sp" />
+
+                                <LinearLayout
+                                    android:id="@+id/habitDeviceBar"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="8dp"
+                                    android:layout_marginTop="12dp"
+                                    android:orientation="horizontal" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="10dp"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Pisa Music手机端"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp" />
+
+                                    <TextView
+                                        android:id="@+id/habitDevicePmVal"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="0%"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="10.5sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="4dp"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Pisa Music桌面端"
+                                        android:textColor="@color/mine_refreshed_text_secondary"
+                                        android:textSize="10.5sp" />
+
+                                    <TextView
+                                        android:id="@+id/habitDeviceYixiVal"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="0%"
+                                        android:textColor="@color/mine_refreshed_text_primary"
+                                        android:textSize="10.5sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- 4. 音源分布条（无框直铺） -->
+                        <LinearLayout
+                            android:id="@+id/sourceDistSection"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="18dp"
+                            android:orientation="vertical">
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <View
+                                    android:id="@+id/sourceSectionBar"
+                                    android:layout_width="3.5dp"
+                                    android:layout_height="15dp" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:includeFontPadding="false"
+                                    android:text="音源分布"
+                                    android:textColor="@color/mine_refreshed_text_primary"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/footprintSourceBar"
+                                android:layout_width="match_parent"
+                                android:layout_height="7dp"
+                                android:layout_marginTop="10dp"
+                                android:orientation="horizontal" />
+
+                            <TextView
+                                android:id="@+id/footprintSourceLegend"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="7dp"
+                                android:lineSpacingExtra="3dp"
+                                android:textColor="@color/mine_refreshed_text_secondary"
+                                android:textSize="11sp" />
+                        </LinearLayout>
+
+                        <!-- 5. 常听曲目榜（无框直铺 + 排序 + 音源筛选） -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="18dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:id="@+id/tracksSectionBar"
+                                android:layout_width="3.5dp"
+                                android:layout_height="15dp" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="8dp"
+                                android:layout_weight="1"
+                                android:includeFontPadding="false"
+                                android:text="常听曲目榜"
+                                android:textColor="@color/mine_refreshed_text_primary"
+                                android:textSize="16sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tracksTotalText"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="共 0 首"
+                                android:textColor="@color/mine_refreshed_text_tertiary"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+
+                        <!-- 排序 Tab -->
+                        <LinearLayout
+                            android:id="@+id/tracksSortRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="10dp"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/sortDurationBtn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="16dp"
+                                android:paddingVertical="3dp"
+                                android:text="按时长"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/sortPlayCountBtn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="16dp"
+                                android:paddingVertical="3dp"
+                                android:text="按次数"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/sortRecentBtn"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:paddingVertical="3dp"
+                                android:text="最近常听"
+                                android:textSize="13sp" />
+                        </LinearLayout>
+
+                        <!-- 音源横向筛选胶囊 -->
+                        <HorizontalScrollView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:clipToPadding="false"
+                            android:paddingHorizontal="16dp"
+                            android:scrollbars="none">
+
+                            <LinearLayout
+                                android:id="@+id/tracksSourceChips"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal" />
+                        </HorizontalScrollView>
+
+                        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                            android:id="@+id/tracksLoadingIndicator"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginVertical="20dp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tracksEmptyHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center"
+                            android:paddingVertical="28dp"
+                            android:text="该音源下暂无听歌记录"
+                            android:textColor="@color/mine_refreshed_text_tertiary"
+                            android:textSize="12.5sp"
+                            android:visibility="gone" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/tracksRecycler"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:nestedScrollingEnabled="false"
+                            android:overScrollMode="never" />
+
+                        <TextView
+                            android:id="@+id/tracksLoadMoreBtn"
+                            android:layout_width="match_parent"
+                            android:layout_height="38dp"
+                            android:layout_marginHorizontal="16dp"
+                            android:layout_marginTop="10dp"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:text="加载更多常听曲目"
+                            android:textColor="@color/mine_refreshed_text_secondary"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+    </FrameLayout>
+
+    <!-- 中层范式一清透磨砂 + 底部羽化 -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/headerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="96dp" />
+
+    <!-- 顶层悬浮顶栏（二级浏览页：左返回 + 听歌足迹 + 右统计说明） -->
+    <LinearLayout
+        android:id="@+id/topChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/statusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="10dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_back_24"
+                app:tint="@color/mine_refreshed_text_primary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="听歌足迹"
+                android:textColor="@color/mine_refreshed_text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/infoButton"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="统计口径说明"
+                android:padding="9dp"
+                android:src="@drawable/ic_info_24"
+                app:tint="@color/mine_refreshed_text_primary" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- 底部独立悬浮 MiniPlayer -->
+    <include
+        android:id="@+id/homeMiniPlayer"
+        layout="@layout/home_mini_player"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/home_mini_player_height"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="@dimen/home_mini_player_bottom_margin" />
+</FrameLayout>

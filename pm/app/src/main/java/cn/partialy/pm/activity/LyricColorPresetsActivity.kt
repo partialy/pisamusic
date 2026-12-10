@@ -32,6 +32,7 @@ import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.player.lyricstyle.LyricStyleParamsMode
 import cn.partialy.pm.ui.player.lyricstyle.LyricColorPresetRegistry
 import cn.partialy.pm.ui.player.lyricstyle.LyricColorSlotSpec
 import cn.partialy.pm.ui.player.lyricstyle.LyricEffectStyleId
@@ -54,6 +55,7 @@ class LyricColorPresetsActivity : BaseActivity() {
     private lateinit var binding: ActivityLyricColorPresetsBinding
     private var styleId: LyricEffectStyleId = LyricEffectStyleId.DEFAULT
     private var focusSlotKey: String? = null
+    private var sourceMode = LyricStyleParamsMode.PLAYER
     private var hasFocusedInitialSlot = false
     private var isEditing = false
     private var moreMenu: PmAnchoredPopupHandle? = null
@@ -79,6 +81,7 @@ class LyricColorPresetsActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
 
         styleId = LyricEffectStyleId.fromId(intent.getStringExtra(EXTRA_STYLE_ID))
+        sourceMode = if (intent.getStringExtra(EXTRA_SOURCE_MODE) == LyricStyleParamsMode.STATUS_BAR.name) LyricStyleParamsMode.STATUS_BAR else LyricStyleParamsMode.PLAYER
         focusSlotKey = intent.getStringExtra(EXTRA_FOCUS_SLOT_KEY)?.takeIf { it.isNotBlank() }
 
         onBackPressedDispatcher.addCallback(this, editBackCallback)
@@ -189,7 +192,7 @@ class LyricColorPresetsActivity : BaseActivity() {
             cancelText = getString(R.string.cancel),
             confirmText = getString(R.string.lyric_color_manager_reset),
             onConfirm = {
-                LyricStyleColorPresetsRepository.resetPresetsForStyle(this, styleId)
+                LyricStyleColorPresetsRepository.resetPresetsForStyle(this, styleId, sourceMode)
                 renderGroups()
                 PmMessage.success(this, R.string.lyric_color_manager_reset_done)
             },
@@ -424,6 +427,7 @@ class LyricColorPresetsActivity : BaseActivity() {
     }
 
     companion object {
+        private const val EXTRA_SOURCE_MODE = "extra_source_mode"
         private const val EXTRA_STYLE_ID = "extra_style_id"
         private const val EXTRA_FOCUS_SLOT_KEY = "extra_focus_slot_key"
 
@@ -431,9 +435,11 @@ class LyricColorPresetsActivity : BaseActivity() {
             context: Context,
             styleId: LyricEffectStyleId = LyricEffectStyleId.DEFAULT,
             focusSlotKey: String? = null,
+            sourceMode: String = LyricStyleParamsMode.PLAYER.name,
         ) {
             val intent = Intent(context, LyricColorPresetsActivity::class.java).apply {
                 putExtra(EXTRA_STYLE_ID, styleId.id)
+                putExtra(EXTRA_SOURCE_MODE, sourceMode)
                 if (!focusSlotKey.isNullOrBlank()) {
                     putExtra(EXTRA_FOCUS_SLOT_KEY, focusSlotKey)
                 }

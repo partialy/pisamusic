@@ -12,12 +12,14 @@
         </div>
         <div class="profile-actions">
           <n-button type="primary" round @click="goEdit">编辑资料</n-button>
+          <n-button secondary round @click="router.push('/redeem')">兑换码中心</n-button>
           <n-button secondary round @click="openSecurityDialog('change-email')">修改邮箱</n-button>
           <n-button secondary round @click="openSecurityDialog('change-password')">修改密码</n-button>
           <n-button tertiary round @click="openSecurityDialog('reset-password')">重置密码</n-button>
         </div>
       </div>
 
+      <ContributorGrowthSummary v-if="userInfo.contributorGrowth" :growth="userInfo.contributorGrowth" :active="userInfo.isContributor === true" />
       <div class="profile-grid">
         <div class="info-item">
           <span>昵称</span>
@@ -81,6 +83,7 @@ import { NAvatar, NButton, NTag } from "naive-ui";
 import { storeToRefs } from "pinia";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
+import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
 import { useUserStore } from "@/store";
 import { accountGenderOptions, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";

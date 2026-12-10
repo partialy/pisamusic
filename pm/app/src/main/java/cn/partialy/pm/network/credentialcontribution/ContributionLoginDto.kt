@@ -13,6 +13,7 @@ data class ContributionLoginCapabilities(
     val sources: List<ContributionSourceCapability> = emptyList(),
     val consentVersion: String = "",
     val consentText: String = "",
+    val rulesText: String? = null,
 )
 
 data class ContributionSourceCapability(val source: String, val qr: Boolean = false, val sms: Boolean = false)

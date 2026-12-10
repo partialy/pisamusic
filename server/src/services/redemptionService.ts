@@ -5,6 +5,7 @@ import {
   listRedemptionBatches,
   listRedemptionCodes,
   listRedemptionLogs,
+  listMyRedemptionHistory,
   redeemCodeForUserTx,
   renameRedemptionBatch,
   setRedemptionCodeEnabled,
@@ -229,6 +230,10 @@ export async function getAdminRedemptionLogs(query: Record<string, unknown>) {
     offset: query.offset,
     limit: query.limit,
   });
+}
+
+export async function getMyRedemptionHistory(userId: string, query: Record<string, unknown>) {
+  return listMyRedemptionHistory(userId, query.offset, query.limit);
 }
 
 export async function redeemCodeForUser(userId: string, body: unknown) {

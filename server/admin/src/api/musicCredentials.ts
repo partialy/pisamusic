@@ -1,5 +1,6 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
+import type { TaskRow } from "./scheduledTasks";
 export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
 export type CredentialSettings = {
   kgMode: "round-robin" | "priority";
@@ -47,6 +48,16 @@ export const createCredential = (body: unknown) => request<CredentialRow>("", { 
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
 export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
+export type CredentialRefreshTask = {
+  task: TaskRow | null;
+  defaults: Pick<TaskRow, "schedule_type" | "interval_ms" | "min_interval_ms" | "max_interval_ms">;
+  credentialEnabled: boolean;
+};
+const credentialTaskPath = (id: string) => "/" + encodeURIComponent(id) + "/refresh-task";
+export const getCredentialRefreshTask = (id: string, signal?: AbortSignal) =>
+  request<CredentialRefreshTask>(credentialTaskPath(id), { signal });
+export const saveCredentialRefreshTask = (id: string, body: unknown) =>
+  request<TaskRow>(credentialTaskPath(id), { method: "PUT", body: JSON.stringify(body) });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
 export type CredentialDiagnosticMode = "login" | "profile";
@@ -83,6 +94,16 @@ export const getRefreshStatus = (id: string, ticket: RefreshTicket, signal?: Abo
 export const getRefreshResponse = (id: string, runId: string, signal?: AbortSignal) =>
   request<RefreshRawResponse>("/" + encodeURIComponent(id) + "/refresh-history/" + encodeURIComponent(runId) + "/response", {signal, cache:"no-store"});
 
+export type GrowthLevel={level:number;name:string;requiredGrowth:number};
+export type GrowthSettings={levels:GrowthLevel[];currentRatioBps:number;pendingRatioBps:number|null;pendingEffectiveDay:string|null;nextEffectiveDay:string;recheckHour:number};
+export type GrowthOverview={contributors:number;totalRequestCount:number;growthValue:number;pendingGrowthValue:number};
+export type GrowthLog={credential_id:string;user_id:string;display_name?:string;username?:string;source:string;day_key:string;request_count:number;ratio_bps:number;settled_count:number;settled_growth_units:number;settled_at:number|null};
+export type GrowthAudit={id:string;actor:string;before_json:string;after_json:string;created_at:number};
+export const getGrowthSettings=()=>request<GrowthSettings>("/growth-settings");
+export const saveGrowthSettings=(body:{ratioBps:number;levels:GrowthLevel[]})=>request<GrowthSettings>("/growth-settings",{method:"PUT",body:JSON.stringify(body)});
+export const getGrowthOverview=()=>request<GrowthOverview>("/growth-overview");
+export const getGrowthLogs=(q:URLSearchParams)=>request<PaginatedListData<GrowthLog>>("/growth-logs?"+q.toString());
+export const getGrowthAudit=(page:number)=>request<PaginatedListData<GrowthAudit>>("/growth-audit?offset="+((page-1)*20)+"&limit=20");
 export type PoolPolicy = {
   autoApprove: boolean; recheckEnabled: boolean; rewardsEnabled: boolean; autoSources: string[];
   recheckHour: number; retryMinutes: number;
@@ -97,6 +118,7 @@ export type PoolRecord = {
   day_key?: string; eligible_count?: number; ratio_bps?: number;
   amount?: number; status?: string; error_code?: string; created_at?: number; updated_at?: number;
   became_at?: number; account_count?: number; active_account_count?: number; total_downloads_earned?: number;
+  total_request_count?: number; growthValue?: number | null; level?: number | null;
 };
 export type ValidationLogDetail = PoolRecord & { detail?: Record<string, unknown> | null };
 export type PoolTaskRun = { id: string; task_id: string; started_at: number; finished_at: number | null; outcome: string; detail_json: string | null };
@@ -109,7 +131,7 @@ export const savePoolPolicy = (body: PoolPolicy) => request<PoolPolicy>("/pool-s
 export const getPoolRecords = (view: PoolView, query: URLSearchParams) => request<PaginatedListData<PoolRecord>>("/"+view+"?"+query.toString());
 export const getValidationLogDetail = (id: string) => request<ValidationLogDetail>("/validation-logs/" + encodeURIComponent(id));
 export const getPoolTasks = () => request<{ list: PoolTaskItem[] }>("/pool-tasks");
-export const runPoolTask = (kind: "check" | "settlement") => request<{ queued: boolean; message: string; taskId: string }>("/pool-tasks/" + kind + "/run", { method: "POST" });
+export const runPoolTask = (kind: "check" | "growth") => request<{ queued: boolean; message: string; taskId: string }>("/pool-tasks/" + kind + "/run", { method: "POST" });
 export const reviewPoolSubmission = (id: string, decision: "approved" | "rejected", reason: string) =>
   request<unknown>("/submissions/"+encodeURIComponent(id)+"/review",{method:"POST",body:JSON.stringify({decision,reason})});
 export const retryPoolReward = (id: string, day: string) =>
@@ -137,3 +159,10 @@ export type RewardBatchRow = PoolRecord & { alreadySettled: boolean };
 export type RewardBatch = { list: RewardBatchRow[]; hasMore: boolean; token: string; date: string | null; totalAmount: number; rewardsEnabled: boolean };
 export const previewPoolRewards = (mode: RewardBatchMode) => request<RewardBatch>("/reward-logs/preview", {method:"POST",body:JSON.stringify({mode})});
 export const grantHistoricalPoolRewards = (token: string) => request<RewardBatch>("/reward-logs/backfill", {method:"POST",body:JSON.stringify({mode:"history",token})});
+export type FireflyActivitySettings = {
+  revision:number; leaderboardEnabled:boolean; leaderboardLimit:number; maskNickname:boolean;
+  maskAvatar:boolean; maskRewardCount:boolean; includeHistorical:boolean; showRankGap:boolean;
+  rulesText:string; consentText:string; variables?:Record<string,string>;
+};
+export const getFireflyActivitySettings = () => request<FireflyActivitySettings>("/activity-settings");
+export const saveFireflyActivitySettings = (body:FireflyActivitySettings) => request<FireflyActivitySettings>("/activity-settings",{method:"PUT",body:JSON.stringify(body)});

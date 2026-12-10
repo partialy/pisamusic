@@ -1,0 +1,82 @@
+package cn.partialy.pm.ui.credentialcontribution
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.view.isVisible
+import cn.partialy.pm.R
+import cn.partialy.pm.model.AccountUser
+import cn.partialy.pm.network.api.MusicContributionSummary
+
+/** Account badges reuse their original shape; absence of growth preserves the old server presentation. */
+internal fun bindContributorBadge(view: TextView, user: AccountUser, loggedIn: Boolean, onPhoto: Boolean = false) {
+    view.isVisible = loggedIn && user.isContributor
+    val g = user.contributorGrowth
+    view.text = if (g == null) "投稿人" else "投稿人 · ${g.levelName.ifBlank { "萤火" }} Lv.${g.level}"
+    view.contentDescription = view.text
+    if (onPhoto) view.setTextColor(if (g == null) 0xFF8AE3FF.toInt() else 0xFFFFE6A0.toInt())
+    else {
+        view.setBackgroundResource(R.drawable.bg_firefly_self_pill)
+        view.setTextColor(androidx.core.content.ContextCompat.getColor(view.context, R.color.firefly_accent))
+    }
+}
+
+/** Shared by the Firefly center and both account-detail variants. */
+internal fun buildFireflyGrowthCard(
+    context: Context,
+    user: AccountUser,
+    summary: MusicContributionSummary? = null,
+    resolveAvatarUrl: (String) -> String?,
+): View = with(FireflyUi(context)) {
+    val g = summary?.contributorGrowth ?: user.contributorGrowth
+    val activeContributor = summary?.isContributor ?: user.isContributor
+    column().apply {
+        setBackgroundResource(R.drawable.bg_firefly_growth_card)
+        setPadding(dp(14), dp(14), dp(14), dp(14))
+        addView(row().apply {
+            addView(avatar(40, resolveAvatarUrl(user.avatarUrl.ifBlank { user.avatar })),
+                LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) })
+            addWeighted(column().apply {
+                addView(text("我的萤火进度", 16f, true))
+                if (activeContributor && g != null) addView(pill("${g.levelName.ifBlank { "萤火" }} Lv.${g.level}").apply {
+                    maxLines = 1
+                }, LinearLayout.LayoutParams(-2,-2).apply { topMargin = dp(2) })
+                val status = when {
+                    g == null && activeContributor -> "成长值暂未开放"
+                    g != null && !activeContributor -> "暂未生效"
+                    else -> null
+                }
+                if (status != null) addView(text(status, 12f, color = secondary))
+            })
+            val hour = summary?.recheckHour ?: g?.recheckHour
+            if (hour != null && hour in 0..23) addView(pill(String.format(java.util.Locale.ROOT, "%02d:00 结算", hour)),
+                LinearLayout.LayoutParams(-2,-2).apply { marginStart = dp(6) })
+        })
+        if (g != null) {
+            val fraction = if (g.isMaxLevel) 1f else (g.progress.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: 0.0).toFloat()
+            addView(row().apply {
+                background = round(color(R.color.firefly_stroke), 8)
+                if (fraction > 0f) addView(View(context).apply {
+                    background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                        intArrayOf(0xFFFBBF24.toInt(), 0xFFD97706.toInt())).apply { cornerRadius = dp(8).toFloat() }
+                }, LinearLayout.LayoutParams(0, -1, fraction))
+                if (fraction < 1f) addView(View(context), LinearLayout.LayoutParams(0, -1, 1f - fraction))
+                contentDescription = "成长进度 ${(fraction * 100).toInt()}%"
+            }, LinearLayout.LayoutParams(-1, dp(9)).apply { topMargin = dp(14) })
+            addView(row().apply {
+                addWeighted(text(if (g.isMaxLevel) "成长值 ${number(g.growthValue)} · 已达满级 Lv.${g.maxLevel}"
+                    else "成长值 ${number(g.growthValue)}" + (g.nextLevelGrowth?.let { " / " + number(it) } ?: ""), 11f, true, accent))
+                if (!g.isMaxLevel) addView(text("距 Lv.${g.nextLevel ?: g.level + 1} 还差 ${number(g.remainingGrowth)}", 11f, color = accent))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        }
+        val active = summary?.activeAccountCount
+        val total = summary?.totalDownloadsEarned ?: g?.totalDownloadsEarned
+        if (active != null || total != null) addView(row().apply {
+            if (active != null) addWeighted(text("有效账号 ${number(active)}", 11f, color = secondary))
+            if (total != null) addView(text("累计奖励 ${number(total)} 次", 11f, true, accent))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+    }
+}
