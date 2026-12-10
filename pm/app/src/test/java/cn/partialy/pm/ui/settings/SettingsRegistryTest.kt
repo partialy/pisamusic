@@ -14,7 +14,7 @@ class SettingsRegistryTest {
             R.id.downloadSettings, R.id.appearanceSettings, R.id.playerSettings,
             R.id.dataManagement, R.id.storageSettings, R.id.diagnosticsSettings, R.id.moreSettings,
             R.id.feedbackEntry, R.id.announcementEntry, R.id.checkUpdateEntry,
-            R.id.appShareEntry, R.id.aboutEntry
+            R.id.appShareEntry, R.id.permissionEntry, R.id.aboutEntry
         )
         assertEquals(expected, SettingsRegistry.regularHome.map { it.row })
         assertEquals(expected.size, expected.toSet().size)

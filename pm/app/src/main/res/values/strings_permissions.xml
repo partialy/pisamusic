@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_settings_title">权限查看</string>
+    <string name="permission_group_basic">基础权限</string>
+    <string name="permission_group_extra">扩展权限</string>
+    <string name="permission_group_info">说明</string>
+    <string name="permission_settings_summary">权限由系统统一管理。如需撤销已授权的权限，请前往系统设置。</string>
+    <string name="permission_notification">通知权限</string>
+    <string name="permission_notification_summary">用于接收 App 消息、下载进度等通知。</string>
+    <string name="permission_audio">音乐访问权限</string>
+    <string name="permission_audio_summary">用于扫描、导入和播放本地音乐。</string>
+    <string name="permission_files">文件访问权限</string>
+    <string name="permission_files_summary">用于旧式文件夹访问及直接读取音乐文件、外挂歌词。可通过系统文件选择器按需授权指定目录，无需开启所有文件访问。</string>
+    <string name="permission_bluetooth">附近设备权限</string>
+    <string name="permission_bluetooth_summary">用于车载蓝牙歌词读取已配对设备及判断媒体输出，不进行蓝牙扫描。</string>
+    <string name="permission_camera">相机权限</string>
+    <string name="permission_camera_summary">用于扫码及拍摄头像。</string>
+    <string name="permission_photos">照片访问权限</string>
+    <string name="permission_photos_summary">通过系统图片选择器选择头像、封面等，仅访问所选图片，无需额外授权整个图库。</string>
+    <string name="permission_overlay">悬浮窗权限</string>
+    <string name="permission_overlay_summary">用于显示状态栏歌词。</string>
+    <string name="permission_install">应用安装权限</string>
+    <string name="permission_install_summary">用于安装 PisaMusic 的 App 更新。</string>
+    <string name="permission_granted">已授权</string>
+    <string name="permission_not_granted">未授权</string>
+    <string name="permission_settings_required">前往设置</string>
+    <string name="permission_partial">部分授权</string>
+    <string name="permission_not_required">无需授权</string>
+    <string name="permission_unsupported">设备不支持</string>
+    <string name="permission_request_failed">无法打开权限授权，请前往系统设置。</string>
+    <string name="permission_guide_title">权限说明</string>
+    <string name="permission_guide_content">为提供完整的音乐体验，PisaMusic 需要通知及音乐访问权限。文件访问权限将在使用相关功能时申请，点击查看权限详情。</string>
+</resources>
