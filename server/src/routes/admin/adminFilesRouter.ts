@@ -1,8 +1,12 @@
-import { Router } from "express";
-import { listFileRecords, readFileRecordById } from "../../db/configStore";
+import { Router, type Response } from "express";
+import { readFileRecordById } from "../../db/configStore";
 import type { FileRecordUsageType } from "../../db/files/fileRecordStore";
-import { deleteManagedFileRecord } from "../../services/fileManagementService";
+import { deleteManagedFileRecord, executeFileBatchDeletion, FileBatchInputError, listAdminFileRecords,
+  previewFileBatchDeletion } from "../../services/fileManagementService";
+import { completeFileImageReplacement, FileImageCompressionError, prepareFileImageReplacement,
+  readFileImageCompressionSource } from "../../services/fileImageCompression";
 import { storageReadUrl } from "../../services/storage/objectStorage";
+import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { adminFileMigrationsRouter } from "./adminFileMigrationsRouter";
 import { fail, ok } from "../../types/response";
 
@@ -41,13 +45,14 @@ adminFilesRouter.get("/", async (req, res) => {
     const limit = Number(req.query.limit ?? 20);
     return res.json(
       ok(
-        await listFileRecords({
+        await listAdminFileRecords({
           status: status === "deleted" || status === "pending" || status === "all" ? status : "uploaded",
           usageType: normalizeUsageType(usageType),
           provider: provider === "r2" || provider === "qiniu" ? provider : undefined,
           platform,
           version,
           keyword,
+          sort: req.query.sort === "size-asc" || req.query.sort === "size-desc" ? req.query.sort : undefined,
           offset,
           limit,
         }),
@@ -56,6 +61,60 @@ adminFilesRouter.get("/", async (req, res) => {
   } catch (e) {
     const message = e instanceof Error ? e.message : "读取文件记录失败";
     return res.status(500).json(fail(message, 500));
+  }
+});
+
+adminFilesRouter.post("/batch-delete/preview", async (req, res) => {
+  try {
+    return res.json(ok({ items: await previewFileBatchDeletion(req.body) }));
+  } catch (error) {
+    return fileOperationError(res, error, "无法预检选中的文件");
+  }
+});
+
+adminFilesRouter.post("/batch-delete", async (req, res) => {
+  try {
+    return res.json(ok({ items: await executeFileBatchDeletion(req.body) }));
+  } catch (error) {
+    return fileOperationError(res, error, "批量删除失败");
+  }
+});
+
+function fileOperationError(res: Response, error: unknown, fallback: string) {
+  if (error instanceof FileBatchInputError) return res.status(400).json(fail(error.message, 400));
+  if (error instanceof FileImageCompressionError) return res.status(error.status).json(fail(error.message, error.status));
+  return res.status(503).json(fail(fallback, 503));
+}
+
+adminFilesRouter.get("/:id/compression/source", async (req, res) => {
+  try {
+    const source = await readFileImageCompressionSource(req.params.id);
+    return res.set({
+      "Cache-Control": "private, no-store",
+      "Content-Type": source.file.mimeType,
+      "X-Content-Type-Options": "nosniff",
+      "X-Image-Source-Version": source.version,
+      "X-Image-Target-Type": source.mimeType,
+      "X-Image-Target-Max-Bytes": String(source.maxBytes),
+    }).send(source.data);
+  } catch (error) {
+    return fileOperationError(res, error, "读取原图失败，请检查存储和图片格式");
+  }
+});
+
+adminFilesRouter.post("/:id/compression/upload-token", async (req, res) => {
+  try {
+    return res.json(ok(await prepareFileImageReplacement(req.params.id, "admin:" + getAdminAuth(req).username, req.body)));
+  } catch (error) {
+    return fileOperationError(res, error, "申请压缩图片上传凭证失败");
+  }
+});
+
+adminFilesRouter.post("/:id/compression/complete", async (req, res) => {
+  try {
+    return res.json(ok(await completeFileImageReplacement(req.params.id, "admin:" + getAdminAuth(req).username, req.body)));
+  } catch (error) {
+    return fileOperationError(res, error, "替换失败，请刷新并检查当前图片");
   }
 });
 

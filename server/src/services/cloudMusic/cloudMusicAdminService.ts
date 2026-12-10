@@ -361,28 +361,26 @@ export async function getAdminDetail(uuid: string): Promise<CloudMusicTrackDto |
 }
 
 export async function removeManualCover(uuid: string): Promise<CloudMusicTrackDto> {
-  const track = await readCloudMusicTrack(uuid);
-  if (!track || track.deletedAt !== null) throw new Error("网盘音乐曲目不存在");
-
-  const uploadedCover = track.assets.find((item) => item.kind === "cover-uploaded" && item.state === "uploaded" && item.isCurrent && item.deletedAt === null);
-  if (!uploadedCover) return await toCloudMusicTrackDto(track);
-
-  const file = await readFileRecordById(uploadedCover.fileRecordId);
-  if (file && file.status !== "deleted") {
-    await deleteCloudMusicAsset(file);
-  }
-
   const db = getAppDb();
-  const now = Date.now();
-  await db.transaction(async () => {
-    await db.execute(`UPDATE cloud_music_assets SET state = 'deleted', is_current = 0, deleted_at = ?, updated_at = ? WHERE id = ?`, [now, now, uploadedCover.id]);
-    await db.execute(`UPDATE file_records SET status = 'deleted', referenced_by = '[]', deleted_at = ? WHERE id = ?`, [now, uploadedCover.fileRecordId]);
-    await db.execute(`
+  await db.transaction(async tx => {
+    // 与文件管理的封面替换共用曲目锁，删除前读取当前资产。
+    await tx.execute("UPDATE cloud_music_tracks SET uuid=uuid WHERE uuid=?", [uuid]);
+    const track = await readCloudMusicTrack(uuid);
+    if (!track || track.deletedAt !== null) throw new Error("网盘音乐曲目不存在");
+    if (await tx.queryOne("SELECT uuid FROM cloud_music_deletions WHERE uuid=?", [uuid])) throw new Error("网盘音乐正在删除");
+    const cover = track.assets.find(item => item.kind === "cover-uploaded" && item.state === "uploaded" && item.isCurrent && item.deletedAt === null);
+    if (!cover) return;
+    const file = await readFileRecordById(cover.fileRecordId);
+    if (file && file.status !== "deleted") await deleteCloudMusicAsset(file);
+    const now = Date.now();
+    await tx.execute("UPDATE cloud_music_assets SET state='deleted',is_current=0,deleted_at=?,updated_at=? WHERE id=?", [now, now, cover.id]);
+    await tx.execute("UPDATE file_records SET status='deleted',referenced_by='[]',deleted_at=? WHERE id=?", [now, cover.fileRecordId]);
+    await tx.execute(`
       UPDATE cloud_music_assets
       SET is_current = 1, updated_at = ?
       WHERE track_uuid = ? AND kind = 'cover-extracted' AND state = 'uploaded' AND deleted_at IS NULL
     `, [now, uuid]);
-    await bumpCloudMusicCacheRevision(db);
+    await bumpCloudMusicCacheRevision(tx);
   });
 
   const updated = await readCloudMusicTrack(uuid);

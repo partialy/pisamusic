@@ -1,7 +1,7 @@
 import { imageSize } from "image-size";
 import { readStorageUploadAt } from "../../db/storageUploadStore";
 import type { StorageObject } from "./types";
-import { publicStorageUrl, storageProvider, storageTarget, statStorageObject } from "./objectStorage";
+import { publicStorageUrl, storageProvider, storageReadUrl, storageTarget, statStorageObject } from "./objectStorage";
 import { createStorageUpload, verifyStorageUpload } from "./storageUploads";
 
 export function preparePublicImageUpload(owner: string, context: string, objectKey: string, fileSize: number, mimeType: string) {
@@ -44,7 +44,17 @@ export function readImageInfo(data: Uint8Array) {
 }
 
 export async function readPublicObjectBytes(object: StorageObject, expectedSize: number) {
-  const response = await fetch(publicStorageUrl(object), { redirect: "error", signal: AbortSignal.timeout(15_000) });
+  return readImageBytes(publicStorageUrl(object), expectedSize);
+}
+
+export async function readStoredImageBytes(object: StorageObject, expectedSize: number) {
+  const url = await storageReadUrl(object, 60, true);
+  if (new URL(url).protocol !== "https:") throw new Error("图片存储需要 HTTPS");
+  return readImageBytes(url, expectedSize);
+}
+
+async function readImageBytes(url: string, expectedSize: number) {
+  const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15_000) });
   if (!response.ok || !response.body) throw new Error("读取图片失败");
   const reader = response.body.getReader();
   const data = Buffer.alloc(expectedSize);
