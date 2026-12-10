@@ -14,8 +14,8 @@ import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
 import cn.partialy.pm.action.MusicActionHandlers
 import cn.partialy.pm.action.PmActionBinding
-import cn.partialy.pm.activity.AccountProfileActivity
 import cn.partialy.pm.activity.CredentialContributionLoginActivity
+import cn.partialy.pm.activity.ListeningFootprintActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.PlayerActivity
@@ -267,11 +267,7 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
     }
 
     override fun onListeningDetailClick() {
-        if (!AccountSessionStore.read(requireContext()).loggedIn) {
-            LoginActivity.start(requireContext())
-            return
-        }
-        AccountProfileActivity.start(requireContext())
+        ListeningFootprintActivity.start(requireContext())
     }
 
     override fun onCreateListenTogetherRoom() {

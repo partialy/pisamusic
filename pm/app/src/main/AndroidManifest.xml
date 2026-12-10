@@ -459,6 +459,7 @@
         <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm" />
         <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" />
         <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm" />
+        <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm" />
         <activity android:name=".activity.ArtistSongBatchActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
     </application>
 
