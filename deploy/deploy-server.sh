@@ -197,14 +197,19 @@ start_server() {
 }
 
 wait_for_health() {
-  local i
-  for i in $(seq 1 30); do
-    if curl -sf -m 2 "$HEALTH_URL" | grep -q '"up"'; then
-      echo "    Health check passed on attempt $i."
+  local start="$SECONDS" timeout=60 attempt=0 remaining probe_timeout
+  while (( (remaining = timeout - (SECONDS - start)) > 0 )); do
+    attempt=$((attempt + 1))
+    probe_timeout=$((remaining < 2 ? remaining : 2))
+    if curl -sf -m "$probe_timeout" "$HEALTH_URL" | grep -q '"up"'; then
+      echo "    Health check passed on attempt $attempt."
       return 0
     fi
-    sleep 1
+    if (( SECONDS - start < timeout )); then
+      sleep 1
+    fi
   done
+  echo "    Health check timed out after ${timeout}s."
   return 1
 }
 
