@@ -1,12 +1,12 @@
 <template>
   <div class="btn-con">
-    <n-button circle quaternary class="side-btn" @click="playbackCommands.prev" :disabled="loading || switching">
+    <n-button circle quaternary class="side-btn refreshed-glass-btn" @click="playbackCommands.prev" :disabled="loading || switching">
       <template #icon>
         <n-icon class="icon" :component="PrevIcon" :color="sideIconColor" size="24px"></n-icon>
       </template>
     </n-button>
     <n-button
-      class="play-btn"
+      class="play-btn refreshed-glass-btn"
       circle
       tertiary
       @click="playbackCommands.togglePlayPause"
@@ -18,7 +18,7 @@
         <n-icon class="icon" v-else :component="PauseAnim" :color="sideIconColor" size="36px"></n-icon>
       </template>
     </n-button>
-    <n-button circle quaternary class="side-btn" @click="playbackCommands.next" :disabled="loading || switching">
+    <n-button circle quaternary class="side-btn refreshed-glass-btn" @click="playbackCommands.next" :disabled="loading || switching">
       <template #icon>
         <n-icon class="icon" :component="NextIcon" :color="sideIconColor" size="24px"></n-icon>
       </template>

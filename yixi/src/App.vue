@@ -3,6 +3,12 @@
     :theme="themeStore.naiveTheme"
     :theme-overrides="themeStore.naiveThemeOverrides">
     <div class="app-root-shell">
+      <!-- 焕新主题模式：全局光学 SVG 滤镜 + 整窗动态背景 + 业务区前景天气 -->
+      <RefreshedGlassFilterDefs v-if="!lowPowerStore.active && themeStore.isRefreshedMode" />
+      <RefreshedAppBackdrop v-if="!lowPowerStore.active && themeStore.isRefreshedMode" />
+      <RefreshedUpperWeather
+        v-if="!lowPowerStore.active && themeStore.isRefreshedMode && !showPlayer"
+      />
       <!-- 全屏覆盖背景层：铺满整个窗口（包含底部播放器 bar） -->
       <div
         v-if="!lowPowerStore.active && themeStore.backgroundMode === 'image' && themeStore.backgroundImage"
@@ -55,6 +61,15 @@ import { useRouter } from "vue-router";
 import PlayerBar from "./components/player/PlayerBar.vue";
 import GuestPlaybackQuotaModal from "./components/player/GuestPlaybackQuotaModal.vue";
 
+const RefreshedGlassFilterDefs = defineAsyncComponent(
+  () => import("./components/theme/RefreshedGlassFilterDefs.vue")
+);
+const RefreshedAppBackdrop = defineAsyncComponent(
+  () => import("./components/theme/RefreshedAppBackdrop.vue")
+);
+const RefreshedUpperWeather = defineAsyncComponent(
+  () => import("./components/theme/RefreshedUpperWeather.vue")
+);
 const MainPlayer = defineAsyncComponent(() => import("./components/player/MainPlayer.vue"));
 const EqualizerModal = defineAsyncComponent(() => import("./components/equalizer/EqualizerModal.vue"));
 const ArtistPickerModal = defineAsyncComponent(() => import("./components/artist/ArtistPickerModal.vue"));
