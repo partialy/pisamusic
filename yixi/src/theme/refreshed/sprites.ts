@@ -3,6 +3,7 @@
  */
 
 let cachedSnowSprites: HTMLCanvasElement[] | null = null;
+let cachedMainSnowSprites: HTMLCanvasElement[] | null = null;
 let cachedBtnLensDataUrl: string | null = null;
 let cachedBarLensDataUrl: string | null = null;
 
@@ -59,6 +60,94 @@ export function getSnowCrystalSprites(): HTMLCanvasElement[] {
   });
 
   return cachedSnowSprites;
+}
+
+/**
+ * 主播放器高精 64px 四变体树枝状雪晶贴图（含内六角晶盘、双层枝杈与尖端菱晶）
+ */
+export function getMainPlayerSnowSprites(): HTMLCanvasElement[] {
+  if (cachedMainSnowSprites) return cachedMainSnowSprites;
+  if (typeof document === "undefined") return [];
+
+  cachedMainSnowSprites = [0, 1, 2, 3].map((variant) => {
+    const s = 64;
+    const c = document.createElement("canvas");
+    c.width = s;
+    c.height = s;
+    const ctx = c.getContext("2d");
+    if (!ctx) return c;
+
+    ctx.translate(s / 2, s / 2);
+    const R = 25;
+
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, R + 5);
+    glow.addColorStop(0, "rgba(255, 255, 255, 0.45)");
+    glow.addColorStop(0.55, "rgba(186, 230, 255, 0.14)");
+    glow.addColorStop(1, "rgba(186, 230, 255, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, R + 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(242, 250, 255, 0.96)";
+    ctx.fillStyle = "rgba(230, 246, 255, 0.85)";
+    ctx.lineCap = "round";
+
+    ctx.beginPath();
+    const hexR = 5.5 + variant * 1.1;
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i;
+      if (i === 0) ctx.moveTo(Math.cos(a) * hexR, Math.sin(a) * hexR);
+      else ctx.lineTo(Math.cos(a) * hexR, Math.sin(a) * hexR);
+    }
+    ctx.closePath();
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((Math.PI / 3) * i);
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -R);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.3;
+      const b1 = R * (0.42 + variant * 0.03);
+      const l1 = 7.5 + (variant % 2) * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -b1);
+      ctx.lineTo(-l1 * 0.82, -b1 - l1 * 0.58);
+      ctx.moveTo(0, -b1);
+      ctx.lineTo(l1 * 0.82, -b1 - l1 * 0.58);
+      ctx.stroke();
+
+      ctx.lineWidth = 1.05;
+      const b2 = R * 0.72;
+      const l2 = 5.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -b2);
+      ctx.lineTo(-l2 * 0.8, -b2 - l2 * 0.62);
+      ctx.moveTo(0, -b2);
+      ctx.lineTo(l2 * 0.8, -b2 - l2 * 0.62);
+      ctx.stroke();
+
+      if (variant % 2 === 1) {
+        ctx.beginPath();
+        ctx.moveTo(0, -R - 2);
+        ctx.lineTo(2.4, -R + 1.2);
+        ctx.lineTo(0, -R + 4);
+        ctx.lineTo(-2.4, -R + 1.2);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    return c;
+  });
+
+  return cachedMainSnowSprites;
 }
 
 export function getLiquidButtonLensDataUrl(): string {
