@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import {
+  getListeningInsights,
   getListeningSummary,
   getListeningTracks,
   ingestListeningBatch,
@@ -73,6 +74,22 @@ listeningRouter.get("/summary", async (req: ListeningRequest, res) => {
     return res.json(ok((await getListeningSummary(getUserId(req)))));
   } catch (error) {
     handleError(res, error, "读取听歌汇总失败");
+    return undefined;
+  }
+});
+
+listeningRouter.get("/insights", async (req: ListeningRequest, res) => {
+  try {
+    const rawDays = req.query.days;
+    let days: 7 | 30 = 7;
+    if (rawDays !== undefined && rawDays !== null && rawDays !== "") {
+      if (rawDays === "7") days = 7;
+      else if (rawDays === "30") days = 30;
+      else throw new ListeningValidationError("days 仅支持 7 或 30");
+    }
+    return res.json(ok((await getListeningInsights(getUserId(req), days))));
+  } catch (error) {
+    handleError(res, error, "读取听歌足迹洞察失败");
     return undefined;
   }
 });

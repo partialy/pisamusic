@@ -208,6 +208,8 @@ export function createDefaultDiscoverNativeConfig(): DiscoverNativeStoredConfig 
   };
 }
 
+const DEPRECATED_DISCOVER_MODULE_IDS = new Set(["checkin_quota"]);
+
 function normalizeModulesInput(rawModules: unknown): DiscoverNativeModuleConfig[] {
   if (!Array.isArray(rawModules)) {
     throw new DiscoverNativeValidationError("模块列表格式不正确");
@@ -216,7 +218,9 @@ function normalizeModulesInput(rawModules: unknown): DiscoverNativeModuleConfig[
   const normalized: DiscoverNativeModuleConfig[] = [];
   rawModules.forEach((entry, index) => {
     const obj = requireObject(entry, "模块配置");
-    const id = cleanText(obj.id, "模块 ID", 40, true) as DiscoverModuleId;
+    const rawId = cleanText(obj.id, "模块 ID", 40, true);
+    if (DEPRECATED_DISCOVER_MODULE_IDS.has(rawId)) return;
+    const id = rawId as DiscoverModuleId;
     if (!DISCOVER_MODULE_IDS.includes(id)) {
       throw new DiscoverNativeValidationError(`不支持的模块 ID：${id}`);
     }
@@ -463,13 +467,19 @@ async function resolveStoredImageUrl(
 
 function hydrateModules(rawModules: unknown): DiscoverNativeModuleConfig[] {
   const byId = new Map<DiscoverModuleId, DiscoverNativeModuleConfig>();
+  let hadLegacyCheckin = false;
   if (Array.isArray(rawModules)) {
     rawModules.forEach((entry, idx) => {
       if (!entry || typeof entry !== "object") return;
-      const obj = entry as Partial<DiscoverNativeModuleConfig>;
-      if (obj.id && DISCOVER_MODULE_IDS.includes(obj.id) && !byId.has(obj.id)) {
-        byId.set(obj.id, {
-          id: obj.id,
+      const obj = entry as Partial<DiscoverNativeModuleConfig> & { id?: string };
+      if (obj.id && DEPRECATED_DISCOVER_MODULE_IDS.has(obj.id)) {
+        hadLegacyCheckin = true;
+        return;
+      }
+      if (obj.id && DISCOVER_MODULE_IDS.includes(obj.id as DiscoverModuleId) && !byId.has(obj.id as DiscoverModuleId)) {
+        const modId = obj.id as DiscoverModuleId;
+        byId.set(modId, {
+          id: modId,
           enabled: Boolean(obj.enabled),
           sortOrder: typeof obj.sortOrder === "number" && Number.isFinite(obj.sortOrder)
             ? Math.trunc(obj.sortOrder)
@@ -478,14 +488,19 @@ function hydrateModules(rawModules: unknown): DiscoverNativeModuleConfig[] {
       }
     });
   }
+  const ordered = [...byId.values()].sort((a, b) => a.sortOrder - b.sortOrder);
   for (const id of DISCOVER_MODULE_IDS) {
     if (!byId.has(id)) {
-      byId.set(id, { id, enabled: false, sortOrder: byId.size });
+      if (id === "firefly_top3" && hadLegacyCheckin) {
+        const bannerIdx = ordered.findIndex((m) => m.id === "admin_banner");
+        const insertAt = bannerIdx >= 0 ? bannerIdx + 1 : 0;
+        ordered.splice(insertAt, 0, { id, enabled: true, sortOrder: insertAt });
+      } else {
+        ordered.push({ id, enabled: false, sortOrder: ordered.length });
+      }
     }
   }
-  return [...byId.values()]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((m, idx) => ({ ...m, sortOrder: idx }));
+  return ordered.map((m, idx) => ({ ...m, sortOrder: idx }));
 }
 
 async function hydrateConfig(

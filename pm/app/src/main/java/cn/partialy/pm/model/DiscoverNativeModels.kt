@@ -3,9 +3,9 @@ package cn.partialy.pm.model
 import cn.partialy.pm.action.PmActionBinding
 
 object DiscoverModuleIds {
-    const val CHECKIN_QUOTA = "checkin_quota"
     const val NOTICE_STRIP = "notice_strip"
     const val ADMIN_BANNER = "admin_banner"
+    const val FIREFLY_TOP3 = "firefly_top3"
     const val LISTENING_DIGEST = "listening_digest"
     const val LISTEN_TOGETHER = "listen_together"
     const val SERVICE_GRID = "service_grid"
@@ -13,10 +13,12 @@ object DiscoverModuleIds {
     const val NEW_SONGS = "new_songs"
     const val FAQ_QUICK = "faq_quick"
 
+    private const val LEGACY_CHECKIN_QUOTA = "checkin_quota"
+
     val ALL: List<String> = listOf(
-        CHECKIN_QUOTA,
         NOTICE_STRIP,
         ADMIN_BANNER,
+        FIREFLY_TOP3,
         LISTENING_DIGEST,
         LISTEN_TOGETHER,
         SERVICE_GRID,
@@ -24,6 +26,8 @@ object DiscoverModuleIds {
         NEW_SONGS,
         FAQ_QUICK,
     )
+
+    internal fun isLegacyCheckin(id: String): Boolean = id == LEGACY_CHECKIN_QUOTA
 }
 
 data class DiscoverNativeModuleDto(
@@ -95,19 +99,29 @@ data class DiscoverNativeLayoutDto(
         val allowed = DiscoverModuleIds.ALL.toSet()
         val seen = LinkedHashSet<String>()
         val result = ArrayList<DiscoverNativeModuleDto>(DiscoverModuleIds.ALL.size)
+        var hadLegacyCheckin = false
         for (item in modules) {
+            if (DiscoverModuleIds.isLegacyCheckin(item.id)) {
+                hadLegacyCheckin = true
+                continue
+            }
             if (item.id in allowed && seen.add(item.id)) {
                 result.add(item)
             }
         }
+        val ordered = result.sortedBy { it.sortOrder }.toMutableList()
         for (id in DiscoverModuleIds.ALL) {
             if (seen.add(id)) {
-                result.add(DiscoverNativeModuleDto(id = id, enabled = false, sortOrder = result.size))
+                if (id == DiscoverModuleIds.FIREFLY_TOP3 && hadLegacyCheckin) {
+                    val bannerIdx = ordered.indexOfFirst { it.id == DiscoverModuleIds.ADMIN_BANNER }
+                    val insertAt = if (bannerIdx >= 0) bannerIdx + 1 else 0
+                    ordered.add(insertAt, DiscoverNativeModuleDto(id = id, enabled = true, sortOrder = insertAt))
+                } else {
+                    ordered.add(DiscoverNativeModuleDto(id = id, enabled = false, sortOrder = ordered.size))
+                }
             }
         }
-        val sortedModules = result
-            .sortedBy { it.sortOrder }
-            .mapIndexed { idx, mod -> mod.copy(sortOrder = idx) }
+        val sortedModules = ordered.mapIndexed { idx, mod -> mod.copy(sortOrder = idx) }
         val sortedBanners = banner.items
             .sortedBy { it.sortOrder }
             .mapIndexed { idx, item -> item.copy(sortOrder = idx) }
@@ -180,14 +194,6 @@ object DiscoverNativeDefaults {
                 tone = "sky",
                 icon = "spark",
                 action = PmActionBinding(default = "pm://action/open_page?page=third_party_accounts"),
-            ),
-            DiscoverServiceEntryDto(
-                id = "entry_contribution",
-                title = "萤火计划",
-                subtitle = "授权账号，参与贡献",
-                tone = "emerald",
-                icon = "spark",
-                action = PmActionBinding(default = "pm://action/open_page?page=credential_contribution"),
             ),
             DiscoverServiceEntryDto(
                 id = "entry_feedback",

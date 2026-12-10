@@ -19,6 +19,7 @@ import cn.partialy.pm.databinding.ItemDiscoverBannerSlideBinding
 import cn.partialy.pm.model.DiscoverBannerItemDto
 import cn.partialy.pm.ui.discover.nativeui.DiscoverBlockItem
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
+import cn.partialy.pm.ui.home.requestDisallowViewPager2InterceptOnHorizontalDrag
 import coil.load
 
 internal class BannerCarouselHolder(
@@ -50,6 +51,7 @@ internal class BannerCarouselHolder(
 
     init {
         binding.bannerPager.offscreenPageLimit = 1
+        (binding.bannerPager.getChildAt(0) as? RecyclerView)?.requestDisallowViewPager2InterceptOnHorizontalDrag()
         binding.bannerPager.registerOnPageChangeCallback(pageChangeCallback)
         binding.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {

@@ -20,7 +20,16 @@ export function maskContributorNickname(nickname: string | null): string {
   return chars.length < 2 ? "***" : chars.length === 2 ? chars[0] + "***" : chars[0] + "***" + chars.at(-1);
 }
 
-export async function readContributionLeaderboard(tx: DbTransaction, currentUserId: string, now = Date.now(), settings?: FireflySettings) {
+export type FireflyLeaderboardSelfSummary = {
+  isContributor: boolean;
+  rank: number | null;
+  level: number | null;
+  levelName: string | null;
+  totalDownloadsEarned: number;
+  gapToTop3: number | null;
+};
+
+export async function readContributionLeaderboard(tx: DbTransaction, currentUserId: string | null, now = Date.now(), settings?: FireflySettings) {
   const limit = settings?.leaderboardLimit ?? 10;
   if (settings && !settings.leaderboardEnabled) return {list:[],limit,updatedAt:now};
   const rows = await tx.query<{ user_id: string; display_name: string | null; avatar: string; avatar_key: string; updated_at: number; total_downloads_earned: number; active: number; growth_value_units: number | null }>(
@@ -54,7 +63,7 @@ export async function readContributionLeaderboard(tx: DbTransaction, currentUser
       level: level?.level ?? null,
       levelName: level?.levelName ?? null,
       totalDownloadsEarned: Number(row.total_downloads_earned),
-      isSelf: row.user_id === currentUserId,
+      isSelf: Boolean(currentUserId && row.user_id === currentUserId),
       };
     }),
     limit,
@@ -63,16 +72,63 @@ export async function readContributionLeaderboard(tx: DbTransaction, currentUser
 }
 
 /** V1 cannot represent masked counts; omit rows rather than leak counts. */
-export async function readFireflyLeaderboard(tx: DbTransaction, userId: string, version: 1 | 2) {
+export async function readFireflyLeaderboard(tx: DbTransaction, userId: string | null, version: 1 | 2) {
   const settings = await readFireflySettings(tx);
   const config = await fireflyPublicConfig(tx,settings);
   const result = await readContributionLeaderboard(tx,userId,Date.now(), version === 1 ? {...settings, leaderboardLimit:Math.min(10,settings.leaderboardLimit)} : settings);
   if (version === 1) return {...result, list:settings.maskRewardCount ? [] : result.list};
   const last = result.list.at(-1);
   let rankGap: number | null = null;
-  if (config.showRankGap && last?.rank === result.limit && !result.list.some(row=>row.isSelf)) {
-    const mine = await tx.queryOne<{total_downloads_earned:number}>("SELECT total_downloads_earned FROM music_contributors WHERE user_id=?", [userId]);
-    if (mine && Number(mine.total_downloads_earned) < last.totalDownloadsEarned) rankGap = last.totalDownloadsEarned - Number(mine.total_downloads_earned);
+  let selfSummary: FireflyLeaderboardSelfSummary | null = null;
+
+  if (userId) {
+    const selfRow = result.list.find((row) => row.isSelf);
+    const third = result.list.find((row) => row.rank === 3) ?? null;
+    if (selfRow) {
+      const gapToTop3 = !settings.maskRewardCount && selfRow.rank > 3 && third && third.totalDownloadsEarned > selfRow.totalDownloadsEarned
+        ? third.totalDownloadsEarned - selfRow.totalDownloadsEarned
+        : null;
+      selfSummary = {
+        isContributor: selfRow.isContributor,
+        rank: selfRow.rank,
+        level: selfRow.level,
+        levelName: selfRow.levelName,
+        totalDownloadsEarned: selfRow.totalDownloadsEarned,
+        gapToTop3,
+      };
+    } else {
+      const mine = await tx.queryOne<{ total_downloads_earned: number; active: number; growth_value_units: number | null }>(
+        `SELECT mc.total_downloads_earned, g.growth_value_units,
+          CASE WHEN EXISTS (SELECT 1 FROM music_credential_contributions c
+            JOIN music_source_credentials m ON m.id=c.credential_id
+            WHERE c.user_id=mc.user_id AND ${ACTIVE_CONTRIBUTION}) THEN 1 ELSE 0 END AS active
+         FROM music_contributors mc
+         LEFT JOIN music_contributor_growth g ON g.user_id=mc.user_id
+         WHERE mc.user_id=?`,
+        [userId],
+      );
+      const earned = mine ? Number(mine.total_downloads_earned) : 0;
+      if (config.showRankGap && last?.rank === result.limit && mine && earned < last.totalDownloadsEarned) {
+        rankGap = last.totalDownloadsEarned - earned;
+      }
+      const levels = mine ? await readGrowthLevels(tx) : [];
+      const active = mine ? Number(mine.active) === 1 : false;
+      const level = active && mine?.growth_value_units != null
+        ? resolveContributorLevel(growthInt(mine.growth_value_units), levels)
+        : null;
+      const gapToTop3 = !settings.maskRewardCount && third && third.totalDownloadsEarned > earned
+        ? third.totalDownloadsEarned - earned
+        : null;
+      selfSummary = {
+        isContributor: active,
+        rank: null,
+        level: level?.level ?? null,
+        levelName: level?.levelName ?? null,
+        totalDownloadsEarned: earned,
+        gapToTop3,
+      };
+    }
   }
-  return {...result, enabled:config.leaderboardEnabled, revision:config.revision, rankGap, list:result.list.map(row=>({...row, totalDownloadsEarned:settings.maskRewardCount && !row.isSelf ? null : row.totalDownloadsEarned, rewardDisplay:settings.maskRewardCount && !row.isSelf ? "****" : String(row.totalDownloadsEarned)}))};
+
+  return {...result, enabled:config.leaderboardEnabled, revision:config.revision, rankGap, selfSummary, list:result.list.map(row=>({...row, totalDownloadsEarned:settings.maskRewardCount && !row.isSelf ? null : row.totalDownloadsEarned, rewardDisplay:settings.maskRewardCount && !row.isSelf ? "****" : String(row.totalDownloadsEarned)}))};
 }

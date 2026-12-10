@@ -16,12 +16,15 @@ import cn.partialy.pm.model.DiscoverNativeLayoutDto
 import cn.partialy.pm.model.DiscoverNoticeDto
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.network.api.MusicContributionLeaderboard
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.checkin.CheckinRepository
 import cn.partialy.pm.network.checkin.CheckinStatusDto
+import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.cookie.MusicCredentialContributionRepository
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.repository.SystemRepository
 import cn.partialy.pm.network.wy.WyRepository
@@ -51,6 +54,7 @@ data class DiscoverNativeUiState(
     val checkinStatus: CheckinStatusDto? = null,
     val checkinSubmitting: Boolean = false,
     val quota: SongDownloadQuotaSnapshot? = null,
+    val fireflyLeaderboard: MusicContributionLeaderboard? = null,
     val listeningSummary: ListeningSummary? = null,
     val listeningTracks: List<ListeningTrackStatDto> = emptyList(),
     val hotKeywords: List<SearchHotItem> = emptyList(),
@@ -68,6 +72,8 @@ class DiscoverNativeViewModel @Inject constructor(
     private val discoverRepository: DiscoverNativeRepository,
     private val checkinRepository: CheckinRepository,
     private val quotaRepository: SongDownloadQuotaRepository,
+    private val contributionRepository: MusicCredentialContributionRepository,
+    private val configManager: ConfigManager,
     private val systemApi: SystemApiService,
     private val systemRepository: SystemRepository,
     private val kgRepository: KgRepository,
@@ -104,6 +110,19 @@ class DiscoverNativeViewModel @Inject constructor(
                 val quotaJob = async {
                     runCatching { quotaRepository.queryCurrentQuota() }
                 }
+                val fireflyJob = async {
+                    runCatching {
+                        contributionRepository.publicLeaderboard()?.let { lb ->
+                            lb.copy(
+                                list = lb.list.map { rank ->
+                                    rank.copy(
+                                        avatarUrl = rank.avatarUrl?.takeIf { it.isNotBlank() }?.let { configManager.resolveSystemUrl(it) },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
                 val listeningJob = async {
                     if (!session.loggedIn) {
                         Result.success(null to emptyList<ListeningTrackStatDto>())
@@ -139,6 +158,7 @@ class DiscoverNativeViewModel @Inject constructor(
                 val nextLayout = layoutJob.await().getOrNull()
                 val nextCheckin = checkinJob.await().getOrNull()
                 val nextQuota = quotaJob.await().getOrNull()
+                val nextFirefly = fireflyJob.await().getOrNull()
                 val nextListening = listeningJob.await().getOrNull()
                 val nextHot = hotJob.await().getOrNull()
                 val nextNewSongs = newSongsJob.await().getOrNull()
@@ -152,6 +172,7 @@ class DiscoverNativeViewModel @Inject constructor(
                         layout = finalLayout,
                         checkinStatus = nextCheckin ?: cur.checkinStatus,
                         quota = nextQuota ?: cur.quota,
+                        fireflyLeaderboard = nextFirefly ?: cur.fireflyLeaderboard,
                         listeningSummary = if (session.loggedIn) nextListening?.first ?: cur.listeningSummary else null,
                         listeningTracks = if (session.loggedIn) nextListening?.second ?: cur.listeningTracks else emptyList(),
                         hotKeywords = nextHot ?: cur.hotKeywords,

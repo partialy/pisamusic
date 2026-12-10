@@ -254,6 +254,125 @@ export async function readListeningSummaryState(userId: string): Promise<{ total
   return { totalMs: row?.total_ms ?? 0 };
 }
 
+export type ListeningIntervalRow = { startMs: number; endMs: number };
+
+export type ListeningFragmentInsightRow = {
+  platform: "android" | "desktop";
+  startMs: number;
+  endMs: number;
+  activeDurationMs: number;
+};
+
+export type ListeningTrackOverviewRow = {
+  trackCount: number;
+  totalPlays: number;
+  totalCompleted: number;
+  topArtist: string | null;
+  topTrack: ListeningTrackStat | null;
+  sources: Array<{ source: ListeningSource; listenedMs: number }>;
+};
+
+export async function readUserIntervalsInRange(
+  userId: string,
+  windowStartMs: number,
+  windowEndMs: number,
+): Promise<ListeningIntervalRow[]> {
+  const rows = (await db().query(
+    `SELECT start_ms, end_ms FROM user_listening_intervals
+     WHERE user_id = ? AND end_ms > ? AND start_ms < ?
+     ORDER BY start_ms ASC`,
+    [userId, windowStartMs, windowEndMs],
+  )) as Array<{ start_ms: number; end_ms: number }>;
+  return rows.map((row) => ({
+    startMs: Number(row.start_ms),
+    endMs: Number(row.end_ms),
+  }));
+}
+
+export async function readUserFragmentsInRange(
+  userId: string,
+  sinceMs: number,
+): Promise<ListeningFragmentInsightRow[]> {
+  const rows = (await db().query(
+    `SELECT platform, start_ms, end_ms, active_duration_ms FROM listening_fragments
+     WHERE user_id = ? AND end_ms >= ?`,
+    [userId, sinceMs],
+  )) as Array<{ platform: string; start_ms: number; end_ms: number; active_duration_ms: number }>;
+  return rows.map((row) => ({
+    platform: row.platform === "desktop" ? "desktop" : "android",
+    startMs: Number(row.start_ms),
+    endMs: Number(row.end_ms),
+    activeDurationMs: Number(row.active_duration_ms),
+  }));
+}
+
+export async function readUserTrackOverview(userId: string): Promise<ListeningTrackOverviewRow> {
+  const database = db();
+  const [aggRow, sourceRows, artistRow, topTrackRow] = await Promise.all([
+    database.queryOne(
+      `SELECT COUNT(*) AS track_count,
+              COALESCE(SUM(play_count), 0) AS total_plays,
+              COALESCE(SUM(completed_count), 0) AS total_completed
+       FROM user_track_stats
+       WHERE user_id = ?`,
+      [userId],
+    ) as Promise<{ track_count: number; total_plays: number; total_completed: number } | undefined>,
+    database.query(
+      `SELECT source, COALESCE(SUM(listened_ms), 0) AS listened_ms
+       FROM user_track_stats
+       WHERE user_id = ?
+       GROUP BY source
+       ORDER BY listened_ms DESC`,
+      [userId],
+    ) as Promise<Array<{ source: ListeningSource; listened_ms: number }>>,
+    database.queryOne(
+      `SELECT artist, COALESCE(SUM(listened_ms), 0) AS listened_ms
+       FROM user_track_stats
+       WHERE user_id = ? AND artist <> ''
+       GROUP BY artist
+       ORDER BY listened_ms DESC
+       LIMIT 1`,
+      [userId],
+    ) as Promise<{ artist: string; listened_ms: number } | undefined>,
+    database.queryOne(
+      `SELECT * FROM user_track_stats
+       WHERE user_id = ?
+       ORDER BY listened_ms DESC, last_listened_at DESC
+       LIMIT 1`,
+      [userId],
+    ) as Promise<{
+      source: ListeningSource; song_id: string; title: string; artist: string; album: string;
+      duration_ms: number | null; listened_ms: number; play_count: number; completed_count: number;
+      first_listened_at: number; last_listened_at: number;
+    } | undefined>,
+  ]);
+
+  return {
+    trackCount: Number(aggRow?.track_count ?? 0),
+    totalPlays: Number(aggRow?.total_plays ?? 0),
+    totalCompleted: Number(aggRow?.total_completed ?? 0),
+    topArtist: artistRow?.artist?.trim() ? artistRow.artist.trim() : null,
+    topTrack: topTrackRow
+      ? {
+          source: topTrackRow.source,
+          songId: topTrackRow.song_id,
+          title: topTrackRow.title,
+          artist: topTrackRow.artist,
+          album: topTrackRow.album,
+          durationMs: topTrackRow.duration_ms == null ? null : Number(topTrackRow.duration_ms),
+          listenedMs: Number(topTrackRow.listened_ms),
+          playCount: Number(topTrackRow.play_count),
+          completedCount: Number(topTrackRow.completed_count),
+          firstListenedAt: Number(topTrackRow.first_listened_at),
+          lastListenedAt: Number(topTrackRow.last_listened_at),
+        }
+      : null,
+    sources: sourceRows
+      .filter((r) => Number(r.listened_ms) > 0)
+      .map((r) => ({ source: r.source, listenedMs: Number(r.listened_ms) })),
+  };
+}
+
 export async function listTrackStats(
   userId: string,
   query: { source?: ListeningSource; sort: "listenedMs" | "playCount" | "lastListenedAt"; offset: number; limit: number },

@@ -1,7 +1,6 @@
 package cn.partialy.pm.ui.discover.nativeui
 
 import cn.partialy.pm.action.PmActionBinding
-import cn.partialy.pm.download.quota.SongDownloadQuotaSnapshot
 import cn.partialy.pm.listening.ListeningSummary
 import cn.partialy.pm.listening.ListeningTrackStatDto
 import cn.partialy.pm.model.DiscoverBannerConfigDto
@@ -9,20 +8,11 @@ import cn.partialy.pm.model.DiscoverFaqDto
 import cn.partialy.pm.model.DiscoverModuleIds
 import cn.partialy.pm.model.DiscoverNoticeDto
 import cn.partialy.pm.model.DiscoverServiceEntryDto
-import cn.partialy.pm.network.checkin.CheckinStatusDto
+import cn.partialy.pm.network.api.MusicContributionLeaderboard
 import cn.partialy.pm.ui.search.SearchHotItem
 
 sealed interface DiscoverBlockItem {
     val stableId: String
-
-    data class CheckinQuota(
-        val loggedIn: Boolean,
-        val status: CheckinStatusDto?,
-        val quota: SongDownloadQuotaSnapshot?,
-        val submitting: Boolean,
-    ) : DiscoverBlockItem {
-        override val stableId: String = DiscoverModuleIds.CHECKIN_QUOTA
-    }
 
     data class NoticeStrip(
         val notices: List<DiscoverNoticeDto>,
@@ -34,6 +24,13 @@ sealed interface DiscoverBlockItem {
         val banner: DiscoverBannerConfigDto,
     ) : DiscoverBlockItem {
         override val stableId: String = DiscoverModuleIds.ADMIN_BANNER
+    }
+
+    data class FireflyTop3(
+        val loggedIn: Boolean,
+        val leaderboard: MusicContributionLeaderboard?,
+    ) : DiscoverBlockItem {
+        override val stableId: String = DiscoverModuleIds.FIREFLY_TOP3
     }
 
     data class ListeningDigest(
@@ -83,19 +80,17 @@ sealed interface DiscoverBlockItem {
             for (mod in layout.modules) {
                 if (!mod.enabled) continue
                 when (mod.id) {
-                    DiscoverModuleIds.CHECKIN_QUOTA -> result.add(
-                        CheckinQuota(
-                            loggedIn = state.loggedIn,
-                            status = state.checkinStatus,
-                            quota = state.quota,
-                            submitting = state.checkinSubmitting,
-                        ),
-                    )
                     DiscoverModuleIds.NOTICE_STRIP -> if (layout.notices.isNotEmpty()) {
                         result.add(NoticeStrip(layout.notices))
                     }
                     DiscoverModuleIds.ADMIN_BANNER -> if (layout.banner.items.isNotEmpty()) {
                         result.add(AdminBanner(layout.banner))
+                    }
+                    DiscoverModuleIds.FIREFLY_TOP3 -> {
+                        val lb = state.fireflyLeaderboard
+                        if (lb == null || lb.enabled) {
+                            result.add(FireflyTop3(loggedIn = state.loggedIn, leaderboard = lb))
+                        }
                     }
                     DiscoverModuleIds.LISTENING_DIGEST -> result.add(
                         ListeningDigest(

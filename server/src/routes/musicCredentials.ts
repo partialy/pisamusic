@@ -1,8 +1,8 @@
 import { getUserRewardHistory } from "../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../db/appDb";
 import { readFireflyLeaderboard } from "../db/musicContributionLeaderboardStore";
-import { Router, type Response } from "express";
-import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
+import { Router, type Request, type Response } from "express";
+import { getUserAuth, requireUserJwt, tokenFromRequest, verifyUserToken, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { CredentialContributeError, contributeUserCredential, getUserContributions, precheckUserCredential,
   readUserCredentialSubmission, withdrawUserCredential } from "../services/musicCredentials/contributeService";
 import { CredentialKeyError } from "../services/musicCredentials/secret";
@@ -38,10 +38,40 @@ function route(handler: (req: UserAuthedRequest, res: Response) => Promise<unkno
   };
 }
 
+function optionalAuthRoute(handler: (req: Request, res: Response) => Promise<unknown>) {
+  return async (req: Request, res: Response) => {
+    try {
+      await handler(req, res);
+    } catch (error) {
+      if (error instanceof CredentialContributeError) {
+        return res.status(error.status).json(fail(error.message, error.code));
+      }
+      if (error instanceof CredentialKeyError) {
+        return res.status(503).json(fail(error.message, 503));
+      }
+      const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
+      const known = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
+      console.warn("[music-credentials] 查询贡献榜失败", { code: known });
+      if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table:/.test(error.message))) {
+        return res.status(503).json(fail("音源凭据服务暂未就绪，请稍后再试", 503));
+      }
+      return res.status(500).json(fail("查询贡献榜失败，请稍后重试", 500));
+    }
+  };
+}
+
+musicCredentialsRouter.get("/v2/leaderboard", optionalAuthRoute(async (req, res) => {
+  const rawToken = tokenFromRequest(req);
+  const user = rawToken ? await verifyUserToken(rawToken) : null;
+  if (rawToken && !user) {
+    return res.status(401).json(fail("账号登录已失效，请重新登录", 401));
+  }
+  return res.json(ok(await readFireflyLeaderboard(getAppDb(), user?.id ?? null, 2)));
+}));
+
 musicCredentialsRouter.use(requireUserJwt);
 musicCredentialsRouter.get("/leaderboard", route(async (req, res) =>
   res.json(ok(await readFireflyLeaderboard(getAppDb(), getUserAuth(req).userId, 1)))));
-musicCredentialsRouter.get("/v2/leaderboard", route(async (req,res) => res.json(ok(await readFireflyLeaderboard(getAppDb(),getUserAuth(req).userId,2)))));
 musicCredentialsRouter.get("/login/capabilities", route(async (_req,res) => res.json(ok(await contributionLogin.capabilities()))));
 musicCredentialsRouter.post("/login/sessions", route(async (req,res) => res.json(ok(await contributionLogin.start(getUserAuth(req).user,req.body)))));
 musicCredentialsRouter.get("/login/sessions/:id", route(async (req,res) => res.json(ok(await recoverContributionLogin(getUserAuth(req).user,String(req.params.id))))));
