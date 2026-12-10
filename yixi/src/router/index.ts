@@ -40,6 +40,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic - 我要投稿" },
       },
       {
+        path: "redeem",
+        name: "Redemption",
+        component: () => import("../views/redeem/RedeemView.vue"),
+        meta: { title: "PisaMusic - 兑换码中心" },
+      },
+      {
         path: "credential-contribution",
         name: "CredentialContribution",
         component: () => import("../views/credentialContribution/index.vue"),

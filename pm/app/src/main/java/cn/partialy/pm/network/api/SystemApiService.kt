@@ -362,6 +362,12 @@ interface SystemApiService {
         @Query("limit") limit: Int = 20,
     ): ListeningTracksResponse
 
+    @POST("api/redemption-codes/redeem")
+    suspend fun redeemCode(
+        @Header("Authorization") authorization: String,
+        @Body body: cn.partialy.pm.network.redemption.RedemptionRequest,
+    ): retrofit2.Response<cn.partialy.pm.network.redemption.RedemptionResponse>
+
     @GET("api/checkin/status")
     suspend fun getCheckinStatus(
         @Header("Authorization") authorization: String?,

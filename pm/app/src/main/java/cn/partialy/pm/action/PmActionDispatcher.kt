@@ -43,7 +43,8 @@ object PmActionDispatcher {
         "local_music" to { LocalMusicActivity.start(it.activity) },
         "playlist_management" to { PlaylistManagementActivity.start(it.activity) },
         "third_party_accounts" to { ThirdPartyAccountsActivity.start(it.activity) },
-        "credential_contribution" to { CredentialContributionLoginActivity.start(it.activity) }
+        "credential_contribution" to { CredentialContributionLoginActivity.start(it.activity) },
+        "redemption" to { RedemptionCodeActivity.start(it.activity) }
     )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
         "open_page" to { ctx, p -> (pages[p.getValue("page")] ?: unsupported())(ctx) },

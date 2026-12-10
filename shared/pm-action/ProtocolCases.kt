@@ -23,6 +23,7 @@ fun main(args: Array<String>) {
     check(PmActionProtocol.supports(PmActionProtocol.parse("pm://action/scan"), "android"))
     check(!PmActionProtocol.supports(PmActionProtocol.parse("pm://action/scan"), "desktop"))
     for (platform in listOf("android","desktop")) {
+        check(PmActionProtocol.supports(PmActionProtocol.parse("pm://action/open_page?page=redemption"), platform))
         for (uri in listOf("pm://action/search?keyword=music&source=kg", "pm://action/open_playlist?source=wy&id=1", "pm://action/playback_control?command=play", "pm://action/open_dialog?dialog=sleep_timer", "pm://action/open_dialog?dialog=link_import", "pm://action/open_dialog?dialog=theme")) {
             check(PmActionProtocol.supports(PmActionProtocol.parse(uri),platform))
         }
