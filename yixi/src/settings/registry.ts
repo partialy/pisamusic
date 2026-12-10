@@ -536,6 +536,126 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "scene": "player"
   },
   {
+    "id": "player-theme-mode",
+    "group": "lyric",
+    "title": "主播放器外观模式",
+    "keywords": ["主播放器", "焕新", "换新", "经典", "主题外观"],
+    "anchor": "player-theme-mode",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-presets",
+    "group": "lyric",
+    "title": "主播放器内置套装",
+    "keywords": ["主播放器", "冬日落雪", "听雨观窗", "深海气泡", "深空星轨", "套装"],
+    "anchor": "player-theme-presets",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-backdrop",
+    "group": "lyric",
+    "title": "主播放器背景氛围",
+    "keywords": ["主播放器", "极光", "夜景", "深海", "星云", "流光"],
+    "anchor": "player-theme-backdrop",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-particles",
+    "group": "lyric",
+    "title": "主播放器精细粒子层",
+    "keywords": ["主播放器", "雪花", "下雨", "玻璃水珠", "气泡", "星尘"],
+    "anchor": "player-theme-particles",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-progress",
+    "group": "lyric",
+    "title": "主播放器主题进度条",
+    "keywords": ["主播放器", "进度条", "浪花", "雪花", "气泡管", "星轨"],
+    "anchor": "player-theme-progress",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-planet-thumb",
+    "group": "lyric",
+    "title": "星轨天体滑块",
+    "keywords": ["主播放器", "土星", "新月", "太阳", "星辰", "彗星", "滑块"],
+    "anchor": "player-theme-planet-thumb",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-btn-mat",
+    "group": "lyric",
+    "title": "主播放器控制按钮玻璃材质",
+    "keywords": ["主播放器", "液态玻璃", "磨砂", "冰冻", "按钮材质"],
+    "anchor": "player-theme-btn-mat",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-tint",
+    "group": "lyric",
+    "title": "主播放器点睛配色",
+    "keywords": ["主播放器", "主题色", "配色", "波纹"],
+    "anchor": "player-theme-tint",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-fps",
+    "group": "lyric",
+    "title": "主播放器渲染帧率上限",
+    "keywords": ["主播放器", "120", "fps", "帧率", "性能"],
+    "anchor": "player-theme-fps",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-density",
+    "group": "lyric",
+    "title": "主播放器粒子密度",
+    "keywords": ["主播放器", "密度", "粒子"],
+    "anchor": "player-theme-density",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-speed",
+    "group": "lyric",
+    "title": "主播放器动画速率",
+    "keywords": ["主播放器", "速度", "速率", "动画"],
+    "anchor": "player-theme-speed",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-ripple",
+    "group": "lyric",
+    "title": "点击与拖曳背景波纹",
+    "keywords": ["主播放器", "波纹", "涟漪", "互动"],
+    "anchor": "player-theme-ripple",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-wind",
+    "group": "lyric",
+    "title": "鼠标风场与气泡推开",
+    "keywords": ["主播放器", "风场", "鼠标", "气泡"],
+    "anchor": "player-theme-wind",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-pause-freeze",
+    "group": "lyric",
+    "title": "主播放器暂停时冻结动效",
+    "keywords": ["主播放器", "暂停", "冻结", "省电"],
+    "anchor": "player-theme-pause-freeze",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-custom",
+    "group": "lyric",
+    "title": "主播放器个人自定义搭配",
+    "keywords": ["主播放器", "自定义", "套装", "保存"],
+    "anchor": "player-theme-custom",
+    "scene": "player"
+  },
+  {
     "id": "desktop-enabled",
     "group": "lyric",
     "title": "启用桌面歌词",
