@@ -26,12 +26,26 @@
         <n-message-provider>
           <n-modal-provider>
             <div v-if="!lowPowerStore.active" class="app-content-wrapper">
-              <router-view v-show="!showPlayer" v-slot="{ Component }">
-                <component :is="Component" />
-              </router-view>
+              <div
+                v-show="!mainStageHidden"
+                class="app-main-stage"
+                :class="{
+                  'is-stage-transitioning': stageTransitioning,
+                  'is-player-receded': stageReceded,
+                }"
+              >
+                <router-view v-slot="{ Component }">
+                  <component :is="Component" />
+                </router-view>
+                <PlayerBar class="player-bar"></PlayerBar>
+              </div>
               <StartupBrandSplash />
-              <PlayerBar v-show="!showPlayer" class="player-bar"></PlayerBar>
-              <Transition name="player-slide">
+              <Transition
+                name="player-slide"
+                @after-enter="handlePlayerAfterEnter"
+                @enter-cancelled="handlePlayerEnterCancelled"
+                @after-leave="handlePlayerAfterLeave"
+              >
                 <MainPlayer v-if="showPlayer" class="player" />
               </Transition>
               <EqualizerModal v-if="equalizerMounted" />
@@ -59,7 +73,7 @@ import {
   NMessageProvider,
   NButton,
 } from "naive-ui";
-import { defineAsyncComponent, h, onBeforeUnmount, ref, Transition, watch, watchEffect } from "vue";
+import { defineAsyncComponent, h, nextTick, onBeforeUnmount, ref, Transition, watch, watchEffect } from "vue";
 import { useRouter } from "vue-router";
 import PlayerBar from "./components/player/PlayerBar.vue";
 import GuestPlaybackQuotaModal from "./components/player/GuestPlaybackQuotaModal.vue";
@@ -168,6 +182,96 @@ const directMessageOnline = ref(false);
 commonStore.hidePlayer();
 
 const { showPlayer } = storeToRefs(commonStore);
+
+// 主界面与迷你播放器过渡状态机：
+// - 打开主播放器：主界面与底栏同步缩放到 0.95x，待主播放器滑入动画结束后再 display:none 隐藏；
+// - 关闭主播放器：先以 0.95x 恢复显示在底层，下一帧平滑放大回 1x，与主播放器滑出同步。
+const mainStageHidden = ref(false);
+const stageReceded = ref(false);
+const stageTransitioning = ref(false);
+let stageRaf1: number | null = null;
+let stageRaf2: number | null = null;
+let stageSettleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearStageTimers() {
+  if (stageRaf1 !== null) {
+    cancelAnimationFrame(stageRaf1);
+    stageRaf1 = null;
+  }
+  if (stageRaf2 !== null) {
+    cancelAnimationFrame(stageRaf2);
+    stageRaf2 = null;
+  }
+  if (stageSettleTimer !== null) {
+    clearTimeout(stageSettleTimer);
+    stageSettleTimer = null;
+  }
+}
+
+watch(showPlayer, (open) => {
+  clearStageTimers();
+  if (open) {
+    mainStageHidden.value = false;
+    stageTransitioning.value = true;
+    stageReceded.value = true;
+    // 兜底：若 reduced-motion 或异步首帧跳过动画事件，仍能按时隐藏主界面
+    stageSettleTimer = setTimeout(() => {
+      stageSettleTimer = null;
+      if (showPlayer.value) {
+        mainStageHidden.value = true;
+        stageTransitioning.value = false;
+      }
+    }, 700);
+  } else {
+    stageTransitioning.value = true;
+    stageReceded.value = true;
+    mainStageHidden.value = false;
+    void nextTick(() => {
+      stageRaf1 = requestAnimationFrame(() => {
+        stageRaf1 = null;
+        stageRaf2 = requestAnimationFrame(() => {
+          stageRaf2 = null;
+          if (!showPlayer.value) {
+            stageReceded.value = false;
+          }
+        });
+      });
+    });
+    stageSettleTimer = setTimeout(() => {
+      stageSettleTimer = null;
+      if (!showPlayer.value) {
+        stageReceded.value = false;
+        stageTransitioning.value = false;
+      }
+    }, 700);
+  }
+});
+
+function handlePlayerAfterEnter() {
+  clearStageTimers();
+  if (showPlayer.value) {
+    mainStageHidden.value = true;
+    stageTransitioning.value = false;
+  }
+}
+
+function handlePlayerEnterCancelled() {
+  clearStageTimers();
+  if (!showPlayer.value) {
+    mainStageHidden.value = false;
+    stageReceded.value = false;
+    stageTransitioning.value = false;
+  }
+}
+
+function handlePlayerAfterLeave() {
+  clearStageTimers();
+  if (!showPlayer.value) {
+    mainStageHidden.value = false;
+    stageReceded.value = false;
+    stageTransitioning.value = false;
+  }
+}
 
 function setupListeners() {
   const { currentSong } = storeToRefs(player);
@@ -487,6 +591,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("online", handleWindowOnline);
     handleWindowOnline = null;
   }
+  clearStageTimers();
   clearInterval(t);
 });
 </script>
@@ -531,6 +636,26 @@ onBeforeUnmount(() => {
   height: 100%;
 }
 
+.app-main-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  transform-origin: center center;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.app-main-stage.is-stage-transitioning {
+  will-change: transform, opacity;
+}
+
+.app-main-stage.is-player-receded {
+  transform: scale(0.95);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
 .player-bar {
   position: fixed;
   display: flex;
@@ -560,43 +685,22 @@ onBeforeUnmount(() => {
   }
 }
 
-@keyframes player-in {
-  0% {
-    scale: 1;
-    opacity: 1;
-  }
-
-  100% {
-    scale: 0.95;
-    opacity: 0;
-  }
-}
-
-@keyframes player-out {
-  0% {
-    scale: 0.95;
-    opacity: 0;
-  }
-
-  100% {
-    scale: 1;
-    opacity: 1;
-  }
-}
-
-.showPlayer {
-  animation: player-in 0.3s;
-}
-
-.hidePlayer {
-  animation: player-out 0.3s;
-}
-
 .player-slide-leave-active {
-  animation: slide-down 0.5s ease-in-out;
+  animation: slide-down 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .player-slide-enter-active {
-  animation: slide-up 0.5s ease-in-out;
+  animation: slide-up 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-main-stage {
+    transition: none;
+  }
+
+  .player-slide-leave-active,
+  .player-slide-enter-active {
+    animation: none;
+  }
 }
 </style>

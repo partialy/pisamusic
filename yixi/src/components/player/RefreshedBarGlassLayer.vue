@@ -27,11 +27,12 @@ let dirty = true;
 function resizeCanvas(): void {
   const el = canvasRef.value;
   if (!el) return;
-  const rect = el.getBoundingClientRect();
-  if (rect.width < 2 || rect.height < 2) return;
+  const w = el.clientWidth;
+  const h = el.clientHeight;
+  if (w < 2 || h < 2) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cssW = rect.width;
-  cssH = rect.height;
+  cssW = w;
+  cssH = h;
   el.width = Math.round(cssW * dpr);
   el.height = Math.round(cssH * dpr);
   ctx = el.getContext("2d");
