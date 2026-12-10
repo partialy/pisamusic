@@ -269,7 +269,7 @@
 
 ## 侧栏常用入口（2026-11-24）
 
-- `MainDrawerRevealLayout` / `activity_main.xml`：首页和「我的」共用右侧揭露侧栏，顶栏菜单位于搜索右侧。主页面固定圆角并左移缩小，底层侧栏居中缩放，按约 500ms 的贝塞尔曲线开合。侧栏内容为 `main_drawer_content.xml`，固定头像区含扫一扫胶囊，点击侧栏功能入口时立即收起，再执行功能动作。
+- `MainDrawerRevealLayout` / `activity_main.xml`：首页和「我的」共用右侧揭露侧栏，顶栏菜单位于搜索右侧。主页面固定圆角并左移缩小，底层侧栏居中缩放，按约 500ms 的贝塞尔曲线开合；焕新「我的」的 `profileHeroStage` / `mineSheetBody` 额外支持跟手左滑，`DrawerSwipeHitTest` 按 AppBar 可见范围和浮层遮挡判定起点，复用原进度状态机。侧栏内容为 `main_drawer_content.xml`，固定头像区含扫一扫胶囊，点击侧栏功能入口时立即收起，再执行功能动作。
 - `DrawerQuickActions` / `item_drawer_quick_action.xml`：在同一功能卡中依次提供主题外观、意见反馈、系统公告和检查更新，复用提供的侧栏图标、主题选项 Sheet、既有页面；右侧显示模式图标或当前版本，再显示设置页同款箭头。
 - 功能卡可垂直滚动，账号头固定；链接导入与定时关闭也保留同款箭头。MainActivity 创建/刷新/销毁快捷入口控制器，控制器先立即收起侧栏，再打开主题选择器。
 - `DrawerDynamicMenusController` / `item_drawer_dynamic_row.xml` / `item_drawer_grid_entry.xml` / `bg_sidebar_red_dot.xml`：在 `drawerFixedActionsContainer` 下方拼接动态横栏分段，并在功能列表上方或下方渲染随列表滚动的四列宫格，入口使用圆形图标底色和下方名称；`SidebarIconBinder` 支持远程图片、内联 SVG 与 `SidebarPresetIconRegistry` 预置图标；`FullscreenWebContentActivity` / `activity_fullscreen_web_content.xml` 提供无顶栏全屏 WebView 及安全区 CSS 注入。

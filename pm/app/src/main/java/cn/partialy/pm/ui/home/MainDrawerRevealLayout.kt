@@ -27,6 +27,8 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var canSwipeOpen: () -> Boolean = { false }
+    /** 额外起点区域，参数为 ACTION_DOWN 的屏幕坐标；不改变原顶栏手势。 */
+    var canSwipeOpenFromContent: (Float, Float) -> Boolean = { _, _ -> false }
     var onDrawerActiveChanged: (Boolean) -> Unit = {}
     var statusBarInsetTop: Int = 0
     var isDrawerActive: Boolean = false
@@ -117,9 +119,12 @@ class MainDrawerRevealLayout @JvmOverloads constructor(
                     ?.getInsets(WindowInsetsCompat.Type.systemGestures())
                 val insideGestureEdges = event.x >= (gestures?.left ?: 0) &&
                     event.x < width - (gestures?.right ?: 0)
-                val insideOpenArea = canSwipeOpen() && event.x >= width - openSwipeWidth &&
+                val insideHeaderArea = event.x >= width - openSwipeWidth &&
                     event.y >= statusBarInsetTop && event.y < statusBarInsetTop + headerHeight
-                if (insideGestureEdges && (isDrawerActive || insideOpenArea)) {
+                // 仅在合法手势起点判定一次；后续 MOVE 完全交给现有线性拖动状态机。
+                val eligible = insideGestureEdges && (isDrawerActive || (canSwipeOpen() &&
+                    (insideHeaderArea || canSwipeOpenFromContent(event.rawX, event.rawY))))
+                if (eligible) {
                     pointerId = event.getPointerId(0)
                     downX = event.x
                     downY = event.y

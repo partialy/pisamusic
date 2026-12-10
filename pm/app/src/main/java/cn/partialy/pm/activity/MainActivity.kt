@@ -72,6 +72,7 @@ import cn.partialy.pm.ui.home.refreshed.HomeRefreshedFragment
 import cn.partialy.pm.ui.mine.MineFragment
 import cn.partialy.pm.ui.mine.MinePageHost
 import cn.partialy.pm.ui.mine.MineRefreshedFragment
+import cn.partialy.pm.ui.home.drawerSwipeContains
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
@@ -694,6 +695,16 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private fun setupMainDrawer() {
         binding.root.canSwipeOpen = {
             currentTopLevelDestination == MainTopLevelDestination.HOME || isMineContentActive()
+        }
+        binding.root.canSwipeOpenFromContent = { x, y ->
+            if (!isMineContentActive() ||
+                binding.navigationBar.drawerSwipeContains(x, y) ||
+                binding.homeMiniPlayer.root.drawerSwipeContains(x, y)
+            ) false
+            else {
+                val mine = supportFragmentManager.findFragmentById(R.id.mineContainer) as? MinePageHost
+                mine?.canSwipeOpenDrawerAt(x, y) == true
+            }
         }
         binding.root.onDrawerActiveChanged = { active ->
             drawerBackCallback.isEnabled = active

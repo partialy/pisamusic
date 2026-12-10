@@ -56,6 +56,8 @@ import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
 import cn.partialy.pm.ui.dialog.LocalPlaylistCreateDialog
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
+import cn.partialy.pm.ui.home.DrawerSwipeHitPolicy
+import cn.partialy.pm.ui.home.drawerSwipeContains
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmSearchExpandController
@@ -226,6 +228,18 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
         super.onDestroyView()
         _binding = null
+    }
+
+    override fun canSwipeOpenDrawerAt(screenX: Float, screenY: Float): Boolean {
+        val b = _binding ?: return false
+        // AppBar 折叠及 parallax 改变真实可见范围；吸顶工具条覆盖处仍交给歌单交互。
+        return DrawerSwipeHitPolicy.acceptsMineRegion(
+            insideAppBar = b.mineAppBar.drawerSwipeContains(screenX, screenY),
+            insideHero = b.profileHeroStage.drawerSwipeContains(screenX, screenY),
+            insideCards = b.mineSheetBody.drawerSwipeContains(screenX, screenY),
+            insideTopChrome = b.topChrome.drawerSwipeContains(screenX, screenY),
+            insideStickyPlaylist = b.stickyPlaylistShell.drawerSwipeContains(screenX, screenY),
+        )
     }
 
     override fun refreshProfileBackground() {
