@@ -307,7 +307,7 @@
 - 首次用户协议状态统一写入 SQLite settings 的 `startup-user-agreement`，记录当前服务协议 `version`，协议版本变化时重新展示；不要使用 localStorage 或 electron-store 另存一份协议状态。启动页协议正文按纯文本保留换行。
 - 主窗口默认隐藏加载；renderer 完成关键初始化后通过 preload 暴露的 `startup:renderer-ready` 通知 main，再由 main 关闭启动页并显示主窗口。
 - main 进程启动阶段先完成第 0 层服务发现，再检查外层服务可用性、刷新 bootstrap 并上报 PC 设备；没网、服务不可用或 `appAvailable=false` 时才设置本地模式继续打开主窗口，renderer 只读取 `system:get-startup-service-state` 并用 `window.$notification` 提示。PC 设备封禁必须阻止进入。
-- 本地模式下右上角设置下拉需要显示“重新链接”，点击后通过 main 进程重启整个 App，重新走启动检查流程；不要改成单纯刷新 renderer。
+- 本地模式下右上角设置下拉显示“重新连接”，通过 main 进程单飞强制服务发现并重新执行 desktop-startup；成功后恢复在线配置、账号、同步等服务，不重启 App 或 renderer，也不调用播放状态恢复。失败保留本地模式和播放状态，可再次尝试；协议更新须正常启动确认，不允许借重连绕过。
 - PC 设备上报走 `/api/device/desktop/report`，服务端存储在 `desktop_device_info`，不要复用 Android 设备表。
 - PC 在线升级走 `electron-updater`，main 进程只能从 `serviceDiscovery` 快照和 bootstrap 的 `updater.desktop.feedBaseUrl` 组合候选 feed；候选必须逐个校验，非法 bootstrap feed 不得阻断有效 discovery fallback；开发模式、未打包运行不检查更新，本地模式仍允许检查更新以保留恢复通道。
 

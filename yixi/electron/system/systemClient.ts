@@ -20,7 +20,8 @@ import { logDebugRequest } from "../utils/requestDebug";
 import { decrypt, encrypt, randomFullKey } from "./encryption";
 import { signGatewayUrl } from "./gatewaySigner";
 import { mergeRequestHeaders } from "./requestHeaders";
-import { getServiceDiscoverySnapshot } from "./serviceDiscovery";
+import { getServiceDiscoverySnapshot, refreshServiceDiscovery } from "./serviceDiscovery";
+import { createStartupRefreshCoordinator } from "./startupRefreshCoordinator";
 import type {
   Announcement,
   AnnouncementReadResult,
@@ -99,7 +100,7 @@ let startupServiceState: StartupServiceState = {
 let skipNextIdentityPermissionRevision = -1;
 let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
-let startupRefreshInFlight: ReturnType<typeof refreshDesktopStartupFromUi> | null = null;
+const coordinateStartupRefresh = createStartupRefreshCoordinator();
 let announcementsInFlight: Promise<Announcement[]> | null = null;
 let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
 let aboutInfoInFlight: Promise<AboutInfo> | null = null;
@@ -204,31 +205,20 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
   return task;
 }
 
-export async function refreshDesktopStartupFromUi(): Promise<{
-  refreshed: boolean;
-  skipped?: boolean;
-  blocked?: boolean;
-  accountBanMessage?: string;
-}> {
-  if (startupServiceState.localMode) {
-    return { refreshed: false, skipped: true };
-  }
-  if (startupRefreshInFlight) return startupRefreshInFlight;
-  startupRefreshInFlight = (async () => {
-    try {
-      await executeDesktopStartup();
-      return { refreshed: true, accountBanMessage: startupServiceState.accountBanMessage };
-    } catch (error) {
-      if (error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError) {
-        onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
-        return { refreshed: false, blocked: true };
-      }
-      return { refreshed: false };
-    } finally {
-      startupRefreshInFlight = null;
-    }
-  })();
-  return startupRefreshInFlight;
+export function refreshDesktopStartupFromUi(reconnect = false) {
+  return coordinateStartupRefresh({
+    localMode: startupServiceState.localMode,
+    reconnect,
+    discover: () => refreshServiceDiscovery({ skipHealthProbe: false }),
+    startup: async (recovering) => {
+      await executeDesktopStartup(recovering
+        ? { signal: AbortSignal.timeout(10_000), requireAcceptedAgreement: true }
+        : {});
+      return startupServiceState.accountBanMessage;
+    },
+    isBlocked: (error) => error instanceof DesktopDeviceLockedError || error instanceof SystemServiceBlockedError,
+    onBlocked: (message) => onRuntimeServiceBlocked?.(message || "当前服务暂不可用"),
+  });
 }
 
 export class SystemServiceBlockedError extends Error {
@@ -310,7 +300,7 @@ export async function getBootstrap() {
 /**
  * 桌面端冷启动单次聚合请求：一次完成设备上报、配置下发、协议版本比对、账号静默刷新、公告与未读消息拉取。
  */
-export async function executeDesktopStartup(options: { signal?: AbortSignal } = {}): Promise<DesktopStartupResult> {
+export async function executeDesktopStartup(options: { signal?: AbortSignal; requireAcceptedAgreement?: boolean } = {}): Promise<DesktopStartupResult> {
   const revision = identityRevision();
   const attempt = currentAuthAttempt();
   const session = getAccountSession();
@@ -340,6 +330,11 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal } = 
   }
   if (isDesktopDeviceLocked(result.device)) {
     throw new DesktopDeviceLockedError(result.device);
+  }
+
+  if (options.signal?.aborted) throw options.signal.reason;
+  if (options.requireAcceptedAgreement && !result.agreement.acceptedUpToDate) {
+    throw new Error("用户协议已更新，请在方便时重新启动并确认协议；当前保持本地播放。");
   }
 
   const nextBootstrap: BootstrapConfig = result.userPermissions && !result.bootstrap.userPermissions

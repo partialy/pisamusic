@@ -108,6 +108,7 @@ let startupSettled = false;
 let startupAgreementApproved = false;
 let startupBlocked = false;
 let postRevealServicesStarted = false;
+let onlineServicesStarted = false;
 let cookieRefreshTimer:ReturnType<typeof setInterval>|undefined;
 let startupPromptTimer: NodeJS.Timeout | null = null;
 let startupTimeoutTimer: NodeJS.Timeout | null = null;
@@ -249,7 +250,7 @@ function setupAppIpc() {
   setupLogIpc();
   startClientLogs();
   setupClientLogsIpc();
-  setupSystemIpc();
+  setupSystemIpc(startOnlineServices);
   setupDirectMessageIpc();
   setupMusicApiIpc();
   setupArtistIpc();
@@ -320,6 +321,7 @@ function resetStartupGate() {
   startupSettled = false;
   startupBlocked = false;
   postRevealServicesStarted = false;
+  onlineServicesStarted = false;
   const gate = new Promise<void>((resolve) => {
     resolveStartupGate = resolve;
   });
@@ -376,9 +378,15 @@ async function performStartupWithRecovery(signal: AbortSignal) {
 function startPostRevealServices() {
   if (postRevealServicesStarted) return;
   postRevealServicesStarted = true;
-  void startUpdaterOnStartup(() => mainWindow);
   startLocalLibrarySmartScan();
-  if (!getStartupServiceState().localMode) {
+  startOnlineServices();
+}
+
+function startOnlineServices() {
+  if (onlineServicesStarted || getStartupServiceState().localMode) return;
+  onlineServicesStarted = true;
+  void startUpdaterOnStartup(() => mainWindow);
+  {
     void refreshAllCookieAccounts({ onlyIfDue: true }).catch(() => {});
     if (!cookieRefreshTimer) {
     cookieRefreshTimer = setInterval(() => {

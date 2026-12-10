@@ -44,7 +44,7 @@ import { currentAuthAttempt } from "../account/accountIdentity";
 
 let registered = false;
 
-export function setupSystemIpc() {
+export function setupSystemIpc(onReconnected: () => void = () => {}) {
   if (registered) return;
   registered = true;
 
@@ -66,13 +66,14 @@ export function setupSystemIpc() {
     return refreshUserPermissions();
   });
 
-  ipcMain.handle("system:refresh-desktop-startup", async () => {
-    const res = await refreshDesktopStartupFromUi();
+  ipcMain.handle("system:refresh-desktop-startup", async (_event, reconnect?: boolean) => {
+    const res = await refreshDesktopStartupFromUi(reconnect === true);
     if (res.refreshed) {
       const current = publicAccountSession();
       if (current.loggedIn) void getListeningManager().onAccountSessionReady(current.user.id);
       else getListeningManager().onAccountLogout();
       getDirectMessageManager().onAccountSessionChanged();
+      if (reconnect === true) onReconnected();
     }
     return res;
   });

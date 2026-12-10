@@ -175,7 +175,7 @@ import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
-import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore } from "@/store";
+import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore, useRuntimeConfigStore } from "@/store";
 import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
 import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
@@ -213,7 +213,9 @@ watch(() => userInfo.value.id, (id) => {
     void syncFeedbackUnread(false);
   }
 });
-const isLocalMode = ref(false);
+const runtimeConfig = useRuntimeConfigStore();
+const isLocalMode = computed(() => runtimeConfig.localMode);
+const reconnecting = ref(false);
 
 const openDevTools = () => {
   if(!development) return;
@@ -426,7 +428,8 @@ const settingOptions = computed(() => {
 
   if (isLocalMode.value) {
     options.push({
-      label: "重新链接",
+      label: reconnecting.value ? "正在重连…" : "重新连接",
+      disabled: reconnecting.value,
       props: {
         style: { color: "#18A058" },
       },
@@ -468,17 +471,38 @@ const handleSetting = (key: string) => {
   } else if (key == "exit") {
     electronAPI.reloadWindow();
   } else if (key == "reconnect") {
-    electronAPI.restartApp();
+    void reconnectOnline();
   }
 };
 
 
+async function reconnectOnline() {
+  if (reconnecting.value || !isLocalMode.value) return;
+  reconnecting.value = true;
+  try {
+    const res = await electronAPI.refreshDesktopStartup?.(true);
+    if (!res?.refreshed) {
+      window.$message.warning(res?.reason || "重连失败，已保持本地模式，可再次尝试");
+      return;
+    }
+    await runtimeConfig.refresh(false);
+    if (runtimeConfig.localMode) await runtimeConfig.refresh(false);
+    await Promise.allSettled([
+      electronAPI.getAccountSession().then(session => userStore.applySession(session)),
+      sidebarMenuStore.load(false),
+      syncFeedbackUnread(),
+    ]);
+    if (res.accountBanMessage) window.$message.error(res.accountBanMessage);
+    window.$message.success("已重新连接服务");
+  } catch {
+    window.$message.warning("重连未完成，请再次尝试");
+  } finally {
+    reconnecting.value = false;
+  }
+}
+
 onMounted(async () => {
-  const [startupServiceState, version] = await Promise.all([
-    electronAPI.getStartupServiceState?.(),
-    electronAPI.getAppVersion?.().catch(() => ""),
-  ]);
-  isLocalMode.value = Boolean(startupServiceState?.localMode);
+  const version = await electronAPI.getAppVersion?.().catch(() => "");
   if (version) appVersion.value = version;
   // const token = localStorage.getItem("token");
   // if (token) {

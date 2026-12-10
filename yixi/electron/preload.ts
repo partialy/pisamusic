@@ -310,7 +310,7 @@ const systemIpc = {
   getBootstrapConfig: () => ipcRenderer.invoke("system:get-bootstrap"),
   getLoginPageNotice: () => ipcRenderer.invoke("system:get-login-page-notice"),
   getStartupServiceState: () => ipcRenderer.invoke("system:get-startup-service-state"),
-  refreshDesktopStartup: () => ipcRenderer.invoke("system:refresh-desktop-startup"),
+  refreshDesktopStartup: (reconnect?: boolean) => ipcRenderer.invoke("system:refresh-desktop-startup", reconnect),
   refreshUserPermissions: () => ipcRenderer.invoke("system:refresh-user-permissions"),
   onRuntimeConfigChanged: (callback: () => void) => on("system:runtime-config-changed", callback),
   getRuntimeEndpoints: (fresh?: boolean) =>

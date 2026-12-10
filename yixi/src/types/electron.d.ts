@@ -897,7 +897,7 @@ type ElectronIpcApi = {
   getBootstrapConfig: () => Promise<BootstrapConfig>;
   getLoginPageNotice: () => Promise<LoginPageNotice | null>;
   getStartupServiceState: () => Promise<StartupServiceState>;
-  refreshDesktopStartup?: () => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string }>;
+  refreshDesktopStartup?: (reconnect?: boolean) => Promise<{ refreshed: boolean; skipped?: boolean; blocked?: boolean; accountBanMessage?: string; reason?: string }>;
   refreshUserPermissions?: () => Promise<BootstrapConfig | null>;
   onRuntimeConfigChanged?: (callback: () => void) => () => void;
   getRuntimeEndpoints: (fresh?: boolean) => Promise<BackServerConfig>;
