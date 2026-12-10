@@ -28,35 +28,62 @@
     </header>
 
     <div v-if="!collapsed" class="hud-body">
-      <!-- 1. Electron 进程 CPU & 内存 -->
+      <!-- 1. Electron 进程 CPU & 内存拆分 -->
       <section class="hud-section">
         <div class="sec-head">
-          <span>Electron 进程 CPU / 内存</span>
-          <span class="sec-meta">{{ procMetrics ? `${procMetrics.totalMemoryMB.toFixed(0)} MB` : "采样中..." }}</span>
+          <span>Electron 进程 CPU / 内存拆分</span>
+          <span class="sec-meta">{{ procMetrics ? `总 ${procMetrics.totalMemoryMB.toFixed(0)} MB` : "采样中..." }}</span>
         </div>
         <div v-if="procMetrics" class="proc-grid">
           <div class="proc-card">
-            <span class="proc-label">总 CPU</span>
-            <strong class="proc-val" :class="cpuLevelClass">{{ procMetrics.totalCpuPercent }}%</strong>
+            <span class="proc-label">总计</span>
+            <span class="proc-metrics">
+              <strong class="proc-val" :class="cpuLevelClass">{{ procMetrics.totalCpuPercent }}%</strong>
+              <em class="proc-mem">{{ procMetrics.totalMemoryMB.toFixed(0) }} MB</em>
+            </span>
           </div>
           <div class="proc-card">
-            <span class="proc-label">渲染进程 (JS)</span>
-            <strong class="proc-val">{{ procMetrics.rendererCpuPercent }}%</strong>
+            <span class="proc-label">渲染进程</span>
+            <span class="proc-metrics">
+              <strong class="proc-val">{{ procMetrics.rendererCpuPercent }}%</strong>
+              <em class="proc-mem" :class="{ warn: (procMetrics.rendererMemoryMB ?? 0) >= 450 }">
+                {{ (procMetrics.rendererMemoryMB ?? 0).toFixed(0) }} MB
+              </em>
+            </span>
           </div>
           <div class="proc-card">
-            <span class="proc-label">GPU 合成进程</span>
-            <strong class="proc-val" :class="{ warn: procMetrics.gpuCpuPercent >= 12 }">
-              {{ procMetrics.gpuCpuPercent }}%
-            </strong>
+            <span class="proc-label">GPU 进程</span>
+            <span class="proc-metrics">
+              <strong class="proc-val" :class="{ warn: procMetrics.gpuCpuPercent >= 12 }">
+                {{ procMetrics.gpuCpuPercent }}%
+              </strong>
+              <em class="proc-mem" :class="{ warn: (procMetrics.gpuMemoryMB ?? 0) >= 250 }">
+                {{ (procMetrics.gpuMemoryMB ?? 0).toFixed(0) }} MB
+              </em>
+            </span>
           </div>
           <div class="proc-card">
             <span class="proc-label">主进程 / 其它</span>
-            <strong class="proc-val">
-              {{ (procMetrics.browserCpuPercent + procMetrics.utilityCpuPercent).toFixed(1) }}%
-            </strong>
+            <span class="proc-metrics">
+              <strong class="proc-val">
+                {{ (procMetrics.browserCpuPercent + procMetrics.utilityCpuPercent).toFixed(1) }}%
+              </strong>
+              <em class="proc-mem">
+                {{ ((procMetrics.browserMemoryMB ?? 0) + (procMetrics.utilityMemoryMB ?? 0)).toFixed(0) }} MB
+              </em>
+            </span>
           </div>
         </div>
-        <div v-else class="hud-empty">等待主进程返回 CPU 指标...</div>
+        <div v-if="topProcesses.length" class="proc-top-list">
+          <div v-for="proc in topProcesses" :key="proc.pid" class="proc-top-row">
+            <span class="proc-top-name">{{ proc.type }} #{{ proc.pid }}</span>
+            <span class="proc-top-vals">
+              <span>{{ proc.cpuPercent.toFixed(1) }}%</span>
+              <b>{{ proc.memoryMB.toFixed(0) }} MB</b>
+            </span>
+          </div>
+        </div>
+        <div v-else-if="!procMetrics" class="hud-empty">等待主进程返回 CPU/内存指标...</div>
       </section>
 
       <!-- 2. 当前视口与 GPU 合成层提示 -->
@@ -178,6 +205,11 @@ const cpuLevelClass = computed(() => {
   return "ok";
 });
 
+const topProcesses = computed(() => {
+  const list = procMetrics.value?.processes ?? [];
+  return [...list].sort((a, b) => b.memoryMB - a.memoryMB).slice(0, 5);
+});
+
 let dragOffsetX = 0;
 let dragOffsetY = 0;
 let dragging = false;
@@ -231,8 +263,18 @@ async function copyReport() {
   if (procMetrics.value) {
     const p = procMetrics.value;
     lines.push(
-      `进程 CPU: 总 ${p.totalCpuPercent}% | 渲染 ${p.rendererCpuPercent}% | GPU ${p.gpuCpuPercent}% | 主进程 ${p.browserCpuPercent}% | 其它 ${p.utilityCpuPercent}% | 内存 ${p.totalMemoryMB} MB`
+      `进程 CPU: 总 ${p.totalCpuPercent}% | 渲染 ${p.rendererCpuPercent}% | GPU ${p.gpuCpuPercent}% | 主进程 ${p.browserCpuPercent}% | 其它 ${p.utilityCpuPercent}%`
     );
+    lines.push(
+      `进程内存: 总 ${p.totalMemoryMB} MB | 渲染 ${p.rendererMemoryMB ?? 0} MB | GPU ${p.gpuMemoryMB ?? 0} MB | 主进程 ${p.browserMemoryMB ?? 0} MB | 其它 ${p.utilityMemoryMB ?? 0} MB`
+    );
+    if (topProcesses.value.length) {
+      lines.push(
+        `Top 进程: ${topProcesses.value
+          .map((proc) => `${proc.type}#${proc.pid}(${proc.memoryMB}MB/${proc.cpuPercent}%)`)
+          .join(", ")}`
+      );
+    }
   }
   lines.push(`渲染器 JS 耗时排行 (总 ${renderSnap.value.totalMsPerSec} ms/s):`);
   for (const item of renderSnap.value.items) {
@@ -410,14 +452,20 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(148, 163, 184, 0.14);
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .proc-label {
-  font-size: 11px;
+  font-size: 10.5px;
   color: rgba(186, 206, 232, 0.78);
+}
+
+.proc-metrics {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .proc-val {
@@ -431,6 +479,53 @@ onBeforeUnmount(() => {
 
   &.hot {
     color: #f87171;
+  }
+}
+
+.proc-mem {
+  font-style: normal;
+  font-size: 11px;
+  color: rgba(148, 163, 184, 0.94);
+
+  &.warn {
+    color: #fbbf24;
+    font-weight: 600;
+  }
+}
+
+.proc-top-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(148, 163, 184, 0.10);
+}
+
+.proc-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: rgba(203, 213, 225, 0.86);
+}
+
+.proc-top-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.proc-top-vals {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+
+  b {
+    color: #bae6fd;
+    font-weight: 600;
   }
 }
 

@@ -1209,6 +1209,10 @@ type ElectronIpcApi = {
     gpuCpuPercent: number;
     browserCpuPercent: number;
     utilityCpuPercent: number;
+    rendererMemoryMB: number;
+    gpuMemoryMB: number;
+    browserMemoryMB: number;
+    utilityMemoryMB: number;
     processes: Array<{
       pid: number;
       type: string;
