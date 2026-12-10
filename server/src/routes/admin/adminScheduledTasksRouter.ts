@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { getAppDb } from "../../db/appDb";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
-import { createScheduledTask, updateScheduledTask, deleteScheduledTask, publicTask, readProbeUrl, TaskAdminError } from "../../services/scheduledTasks/taskService";
+import { controlScheduledTask, createScheduledTask, updateScheduledTask, deleteScheduledTask, publicTask, readProbeUrl, TaskAdminError } from "../../services/scheduledTasks/taskService";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import type { TaskStatus, TaskType } from "../../services/scheduledTasks/types";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
@@ -46,9 +46,5 @@ adminScheduledTasksRouter.get("/:id/runs", route(async req => {
 adminScheduledTasksRouter.post("/:id/control", route(async req => {
   const { revision, action } = req.body ?? {};
   if (!Number.isSafeInteger(revision) || !["pause","resume","stop","run"].includes(action)) throw new TaskAdminError("任务操作参数无效");
-  const store = new ScheduledTaskStore(getAppDb()), id = String(req.params.id);
-  if (!await store.control(id, revision, action)) throw new TaskAdminError("任务状态已变化，请重新加载", 409);
-  const task = await store.read(id);
-  if (!task) throw new TaskAdminError("任务已删除",409);
-  return publicTask(task);
+  return controlScheduledTask(String(req.params.id), revision, action);
 }));

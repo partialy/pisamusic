@@ -10,8 +10,8 @@
 | POST | /sessions/:id/sms/verify | {code:string} |
 | DELETE | /sessions/:id | 取消未提交会话；已进入校验或完成时返回当前结果 |
 
-会话响应 data={sessionId,source,method,state,expiresAt,qrImage?,result?,reason?}。result 复用现有投稿决策（submissionId、credentialId、decision、reason、enabled）。状态 READY/WAIT_SCAN/WAIT_CONFIRM/SMS_SENT/ACTION_REQUIRED/AUTHORIZED/VALIDATING/COMPLETED/EXPIRED/REJECTED/FAILED；取消返回 canceled:true。授权二维码是用户主动保存的短时敏感信息，不得分享。无 VIP/失效在 COMPLETED 的 decision 中表示，Pisa 登录失效才使用 401；关闭配置/限流等按现有错误包装处理。轮询间隔 2 秒；不传 Cookie、上游 URL、账户 ID、网关签名。成功自动提交，sessionId 作为 idempotencyKey。真实会员审核、身份及每日下载权益按现有号池策略，非扫码即到账。
+会话响应 data={sessionId,source,method,state,expiresAt,qrImage?,result?,reason?}。result 复用现有投稿决策（submissionId、credentialId、decision、reason、enabled，可选 refreshScheduled）。状态 READY/WAIT_SCAN/WAIT_CONFIRM/SMS_SENT/ACTION_REQUIRED/AUTHORIZED/VALIDATING/COMPLETED/EXPIRED/REJECTED/FAILED；取消返回 canceled:true。授权二维码是用户主动保存的短时敏感信息，不得分享。无 VIP/失效在 COMPLETED 的 decision 中表示，Pisa 登录失效才使用 401；关闭配置/限流等按现有错误包装处理。轮询间隔 2 秒；不传 Cookie、上游 URL、账户 ID、网关签名。成功自动提交，sessionId 作为 idempotencyKey。真实会员审核、身份及每日下载权益按现有号池策略，非扫码即到账。
 
-Admin 音源接口登录配置增加 clientContributionEnabled，默认关闭，按源保存于 runtime_configs；开启前核实平台授权条款、线上真实扫码及日志脱敏，短信另行验证。用户仅能看到可用能力，不见管理端配置或凭据。源地址变化或开关关闭后终止未提交授权。会话仅存在于单实例进程内存，使用粘性路由；未完成会话不能跨重启恢复，已入库的结果可用原 sessionId 查询。现有 /mine、/submissions/:id、/:id/withdraw 保持；旧 /contribute 和 /precheck 暂兼容发布版本及 Yixi，新 PM 已取消本机 Cookie 投稿。
+Admin 音源接口登录配置增加 clientContributionEnabled，默认关闭，按源保存于 runtime_configs；开启前核实平台授权条款、线上真实扫码及日志脱敏，短信另行验证。用户仅能看到可用能力，不见管理端配置或凭据。源地址变化或开关关闭后终止未提交授权。会话仅存在于单实例进程内存，使用粘性路由；未完成会话不能跨重启恢复，已入库的结果可用原 sessionId 查询。/mine 的账号行可返回 refresh_next_run_at（毫秒），客户端缺字段时仍可展示原复检状态。现有 /mine、/submissions/:id、/:id/withdraw 保持；旧 /contribute 和 /precheck 暂兼容发布版本及 Yixi，新 PM 已取消本机 Cookie 投稿。
 
 授权同意版本、通道记录于现有投稿校验日志，不存验证码、二维码、签名或原始响应。批准/待审凭据依现有服务端密文路径保存，撤回停止使用并擦除密文。客户端保存相册不申请全量媒体权限；不得把二维码或会话写入日志和客户端磁盘缓存。

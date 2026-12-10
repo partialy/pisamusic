@@ -584,6 +584,7 @@ data class MusicCredentialDecision(
     val credentialId: String? = null,
     val submissionId: String? = null,
     val enabled: Boolean = false,
+    val refreshScheduled: Boolean = false,
 )
 
 data class MusicContributionSelfSummary(
@@ -646,6 +647,7 @@ data class MusicContributionAccount(
     @com.google.gson.annotations.SerializedName("check_status") val checkStatus: String? = null,
     @com.google.gson.annotations.SerializedName("valid_until") val validUntil: Long? = null,
     @com.google.gson.annotations.SerializedName("next_check_at") val nextCheckAt: Long? = null,
+    @com.google.gson.annotations.SerializedName("refresh_next_run_at") val refreshNextRunAt: Long? = null,
     @com.google.gson.annotations.SerializedName("withdrawn_at") val withdrawnAt: Long? = null,
     val todayCount: Long = 0,
 )

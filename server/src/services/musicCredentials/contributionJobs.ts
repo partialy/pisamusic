@@ -7,6 +7,7 @@ import {
 } from "../../db/musicContributionStore";
 import { lockContributionUser, readContributorIdentity, syncContributorCounts } from "../../db/musicContributorStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
 import { settleContributionInTx } from "../../db/musicContributionRewardStore";
 import {
   beijingDay, DAY_MS, dayAt, nextDailyRunAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
@@ -132,6 +133,7 @@ type PatrolApplyResult = {
 async function applyPatrolResult(
   tx: DbTransaction,
   credential: Credentials["row"],
+  cookie: string,
   check: ContributionCheck,
   policy: ContributionPolicy,
   now: number,
@@ -171,6 +173,7 @@ async function applyPatrolResult(
       detail: { ...(check.detail ?? {}), attempt, retried: options.isRetryOnly, disabled: false, finalAction: "kept_enabled" },
       now,
     });
+    await syncBoundRefreshTask(tx, credential, cookie, { create: state.check_status === "manual" });
     await syncContributorCounts(tx, userId, now, true);
     let rewarded = 0, granted = 0, rewardFailures = 0;
     if (policy.rewardsEnabled) {
@@ -232,6 +235,7 @@ async function applyPatrolResult(
     },
     now,
   });
+  await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
   await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, afterRetryUnknown);
   return { outcome: "disabled", rewarded: 0, granted: 0, rewardFailures: 0 };
@@ -309,7 +313,7 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
         check = await checkForCredential(credential, validator, signal);
       }
       detail.checked++;
-      const applied = await db.transaction(tx => applyPatrolResult(tx, row!, check, policy, Date.now(), { isManual, isRetryOnly }));
+      const applied = await db.transaction(tx => applyPatrolResult(tx, row!, credential?.cookie ?? "", check, policy, Date.now(), { isManual, isRetryOnly }));
       if (applied.outcome === "passed") {
         detail.passed++;
         detail.rewarded += applied.rewarded;
@@ -369,6 +373,7 @@ export function contributionRewardHandler(_db: DbClient): TaskHandler {
 async function applyManualRecheck(
   tx: DbTransaction,
   credential: Credentials["row"],
+  cookie: string,
   check: ContributionCheck,
   policy: ContributionPolicy,
   now: number,
@@ -397,6 +402,7 @@ async function applyManualRecheck(
       credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
       result: "passed", reason: check.reason, actor, detail: check.detail ?? null, now,
     });
+    await syncBoundRefreshTask(tx, { ...credential, enabled: 1 }, cookie, { create: true });
     await syncContributorCounts(tx, userId, now, true);
     return true;
   }
@@ -425,6 +431,7 @@ async function applyManualRecheck(
     credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
     result: check.status, reason: check.reason, actor, detail: check.detail ?? null, now,
   });
+  await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
   await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, false);
   return true;
@@ -440,7 +447,7 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
   if (state) {
     const check = result.accountId && contributionFingerprint(credential.row.source, credential.cookie, result.accountId) !== credential.row.account_fingerprint
       ? { status: "expired", reason: "当前凭据与已审核账号不一致", detail: result.detail } as const : result;
-    if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, check, policy, Date.now(), actor, resume))) {
+    if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, credential.cookie, check, policy, Date.now(), actor, resume))) {
       throw new CredentialContributeError("账号已撤回、手动停用或版本已变化", 409);
     }
     return check;

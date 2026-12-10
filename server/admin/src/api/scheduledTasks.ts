@@ -2,7 +2,7 @@ import { fetchWithAuth, parseJson } from "./client";
 export interface TaskRow {
   id: string; name: string; type: "COOKIE_REFRESH" | "LINK_HEALTH_CHECK" | "CREDENTIAL_VIP_CHECK" | "CREDENTIAL_REWARD_SETTLEMENT" | "CREDENTIAL_GROWTH_SETTLEMENT"; status: string; enabled: number; revision: number;
   schedule_type: string; interval_ms: number | null; min_interval_ms: number | null; max_interval_ms: number | null;
-  next_run_at: number | null; last_run_at: number | null; config: Record<string, unknown>; lease_until?: number | null;
+  next_run_at: number | null; last_run_at: number | null; config: Record<string, unknown>; lease_until?: number | null; credentialBound?: boolean;
 }
 export interface TaskRun { id: string; started_at: number; finished_at: number | null; outcome: string; detail_json: string | null }
 export interface ProbeSession {

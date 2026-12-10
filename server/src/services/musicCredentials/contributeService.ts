@@ -15,6 +15,7 @@ import { checkWindow, contributionFingerprint, validateContribution, type Contri
 import { resolveCredentialFingerprint, validateContributedCookie } from "./fingerprint";
 import { decryptCredential, encryptCredential } from "./secret";
 import { isCredentialSource } from "./pool";
+import { boundRefreshTask, refreshResource } from "./credentialRefreshSchedule";
 
 export class CredentialContributeError extends Error {
   constructor(message: string, public readonly status = 400, public readonly code = status) {
@@ -55,7 +56,8 @@ function viewSubmission(row: SubmissionRow, enabled = false) {
 async function currentSubmissionView(tx: DbTransaction, row: SubmissionRow) {
   const enabled = row.decision === "approved" && !!row.credential_id && Boolean(await tx.queryOne(
     "SELECT m.id FROM music_source_credentials m JOIN music_credential_contributions c ON c.credential_id=m.id WHERE m.id=? AND m.enabled=1 AND m.status<>'invalid' AND c.review_status='approved' AND c.manual_disabled=0 AND c.withdrawn_at IS NULL", [row.credential_id]));
-  return viewSubmission(row, enabled);
+  const task = enabled && row.credential_id ? await boundRefreshTask(tx, row.credential_id) : null;
+  return { ...viewSubmission(row, enabled), refreshScheduled: Boolean(task?.enabled && task.next_run_at != null) };
 }
 
 function duplicate(): never {
@@ -172,7 +174,14 @@ export async function getUserContributions(userId: string, offsetValue: unknown,
   ]);
   const today = await db.query<Record<string, unknown>>("SELECT credential_id,request_count FROM music_credential_growth_daily_stats WHERE user_id=? AND day_key=?", [userId, beijingDay()]);
   const countById = new Map(today.map(value => [value.credential_id, Number(value.request_count)]));
-  const list = (accounts as Array<Record<string, unknown>>).map(row => ({ ...row, todayCount: countById.get(row.id) ?? 0 }));
+  const rows = accounts as Array<Record<string, unknown>>;
+  const refreshKeys = rows.map(row => refreshResource(String(row.id)));
+  const refreshTasks = refreshKeys.length
+    ? await db.query<{ resource_key: string; next_run_at: number | null }>(
+      "SELECT resource_key,next_run_at FROM scheduled_tasks WHERE enabled=1 AND resource_key IN (" + refreshKeys.map(() => "?").join(",") + ")", refreshKeys)
+    : [];
+  const taskByKey = new Map(refreshTasks.map(task => [task.resource_key, task.next_run_at]));
+  const list = rows.map(row => ({ ...row, todayCount: countById.get(row.id) ?? 0, refresh_next_run_at: taskByKey.get(refreshResource(String(row.id))) ?? null }));
   return { ...buildPaginatedList(list, Number(count?.total ?? 0), offset, limit), submissionsHasMore: offset + submissions.length < Number(submissionCount?.total??0), summary:{...summary,contributorGrowth:growth,todayContributionCount:today.reduce((n,r)=>n+Number(r.request_count),0),recheckHour:policy.recheckHour}, submissions: submissions.map(row => viewSubmission(row)), rewards };
 }
 

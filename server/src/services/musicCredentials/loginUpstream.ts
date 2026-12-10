@@ -1,4 +1,6 @@
 import { validateContributedCookie } from "./fingerprint";
+import { qqExpired, serializeQqCredential } from "./qqCredential";
+import { parseCookie } from "./cookie";
 import { signGatewayUrl, type GatewaySignConfig } from "../gatewaySigner";
 export class LoginUpstreamError extends Error {
     constructor(public readonly stage: string, public readonly reason: string, public readonly httpStatus?: number) {
@@ -38,8 +40,10 @@ export function captureSetCookies(s: UpstreamSession, lines: string[]) { for (co
 } }
 async function request(s: UpstreamSession, path: string, params: Record<string, string> = {}, post = false, fetcher: typeof fetch = fetch) {
     const url = new URL(path, s.base), headers: Record<string, string> = { "Cache-Control": "no-store", Accept: "application/json" };
-    if (s.jar.size)
-        headers.Cookie = cookieHeader(s);
+    if (s.jar.size) {
+        const credentialHeader = s.signing && s.source === "qq" && path === "login/check_expired" ? "X-Music-Credential" : "Cookie";
+        headers[credentialHeader] = cookieHeader(s);
+    }
     const json = post && s.source !== "qq";
     if (json)
         headers["Content-Type"] = "application/json";
@@ -116,13 +120,10 @@ function wyCookie(s: UpstreamSession, b: Record<string, any>) { if (typeof b.coo
         if (/^(MUSIC_[A-Za-z0-9_]+|__csrf|NMTID|WNMCID|WEVNSM|os|appver)$/.test(k) && !s.jar.has(k))
             pair(s, k, part.slice(at + 1).trim());
     } }
-export function qqCredential(s: UpstreamSession, v: unknown) { const c = obj(v), id = str(c.str_musicid) || str(c.musicid), key = str(c.musickey); if (!/^\d{1,30}$/.test(id) || !valid(key))
-    throw Error("credential"); const wx = key.startsWith("W_X"); s.jar.clear(); for (const k of ["openid", "refresh_token", "access_token", "expired_at", "unionid", "refresh_key", "musickeyCreateTime", "keyExpiresIn", "first_login", "bindAccountType", "needRefreshKeyIn", "encryptUin"]) {
-    const val = str(c[k]);
-    if (valid(val))
-        pair(s, k, encodeURIComponent(val));
-} for (const [k, val] of Object.entries({ musicid: id, str_musicid: id, musickey: key, qm_keyst: key, qqmusic_key: key, login_type: wx ? "2" : "1", [wx ? "wxuin" : "uin"]: id }))
-    pair(s, k, val); }
+export function qqCredential(s: UpstreamSession, value: unknown) {
+    const cookie = serializeQqCredential(value);
+    s.jar = new Map(parseCookie(cookie).map(({ name, value: field }) => [name, field]));
+}
 async function authorize(s: UpstreamSession, f?: typeof fetch) {
     validateContributedCookie(s.source, cookieHeader(s));
     if (s.source === "kg") {
@@ -140,7 +141,7 @@ async function authorize(s: UpstreamSession, f?: typeof fetch) {
     }
     else {
         const b = await request(s, "login/check_expired", {}, false, f);
-        if (b.code !== 0 || !(b.data === false || obj(b.data).expired === false))
+        if (qqExpired(200, b) !== false)
             throw Error("identity");
         s.account = s.jar.get("musicid");
     }

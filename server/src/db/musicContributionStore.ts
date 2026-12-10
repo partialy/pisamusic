@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { pauseBoundRefreshTask, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import type { DbTransaction } from "./core/types";
 import { lockContributionUser, syncContributorCounts } from "./musicContributorStore";
 import type { CredentialSource } from "../services/musicCredentials/pool";
@@ -88,6 +89,8 @@ export async function activateContribution(tx: DbTransaction, row: SubmissionRow
     await tx.execute("INSERT INTO music_credential_contributions (credential_id,user_id,source,review_status,review_mode,check_status,valid_until,next_check_at,checked_at,check_failures,manual_disabled,withdrawn_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
       [id, row.user_id, row.source, "approved", mode, check, validUntil, nextCheckAt, now, 0, 0, null, now]);
   }
+  if (check === "passed") await syncBoundRefreshTask(tx, { id, name: input.name, source: row.source, enabled: disabled ? 0 : 1, revision: (row.base_revision ?? 0) + 1 },
+    input.cookie, { create: true, newCredential: true });
   await syncContributorCounts(tx, row.user_id, now, true);
   return true;
 }
@@ -108,6 +111,7 @@ export async function withdrawContribution(tx: DbTransaction, userId: string, id
     await tx.execute("UPDATE music_credential_contributions SET valid_until=NULL,next_check_at=NULL,withdrawn_at=?,updated_at=? WHERE credential_id=?", [now, now, id]);
   }
   await tx.execute("UPDATE music_source_credentials SET enabled=0,cookie_encrypted='',revision=revision+1,updated_at=? WHERE id=?", [now, id]);
+  await pauseBoundRefreshTask(tx, id);
   await syncContributorCounts(tx, userId, now, false);
   return true;
 }

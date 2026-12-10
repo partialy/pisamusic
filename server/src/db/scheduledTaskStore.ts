@@ -82,16 +82,23 @@ export class ScheduledTaskStore {
       [now + TASK_LEASE_MS, task.id, task.revision, task.lease_owner, now]);
     return changed.affectedRows === 1;
   }
-  async finish(task: TaskRow, result: TaskResult, now = Date.now()): Promise<boolean> {
+  async finish(task: TaskRow, result: TaskResult, at?: number): Promise<boolean> {
     return this.db.transaction(async tx => {
-      const terminal = result.terminal ?? (task.schedule_type === "once" ? result.success ? "completed" : "failed" : undefined);
-      const next = terminal ? null : now + (result.nextDelayMs ?? nextDelay(task));
-      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
-        [terminal ?? "waiting", terminal ? 0 : 1, next, terminal ? 1 : 0, now, task.id, task.revision, task.lease_owner, now]);
+      const guarded = !result.guard || await result.guard(tx);
+      const now = at ?? Date.now();
+      if (!guarded) result = { success: false, detail: { reason: "账号版本已变化，已忽略本次结果" }, nextDelayMs: 300000 };
+      const schedule = result.recurring ?? task;
+      const terminal = result.terminal ?? (schedule.schedule_type === "once" && !result.pause && result.nextDelayMs === undefined
+        ? result.success ? "completed" : "failed" : undefined);
+      const next = terminal || result.pause ? null : result.nextRunAt ?? now + (result.nextDelayMs ?? nextDelay(schedule));
+      const updated = await tx.execute("UPDATE scheduled_tasks SET status=?,enabled=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,config_json=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,lease_owner=NULL,lease_until=NULL,updated_at=? WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'",
+        [terminal ?? (result.pause ? "paused" : "waiting"), terminal || result.pause ? 0 : 1, next, terminal ? 1 : 0,
+          result.config === undefined ? task.config_json : JSON.stringify(result.config), schedule.schedule_type,
+          schedule.interval_ms, schedule.min_interval_ms, schedule.max_interval_ms, now, task.id, task.revision, task.lease_owner, now]);
       if (updated.affectedRows !== 1) return false;
-      if (result.commit) await result.commit(tx);
+      if (guarded && result.commit) await result.commit(tx);
       await tx.execute("UPDATE scheduled_task_runs SET outcome=?,finished_at=?,detail_json=? WHERE id=? AND outcome='running'",
-        [result.success ? "success" : "failure", now, JSON.stringify({ ...result.detail, taskRevision: task.revision }), task.lease_owner]);
+        [!guarded ? "interrupted" : result.success ? "success" : "failure", now, JSON.stringify({ ...result.detail, taskRevision: task.revision }), task.lease_owner]);
       return true;
     });
   }

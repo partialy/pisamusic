@@ -1,8 +1,6 @@
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
-import { buildMusicCredentialBase } from "../musicLinks/adapter";
-import { refreshMusicCredential } from "./refresh";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
@@ -141,11 +139,6 @@ export async function saveAdminCredentialSettings(body: unknown) {
   try { config = validateCredentialSettings(body); } catch { throw new CredentialAdminError("账号池策略或网易云参数无效"); }
   await writeCredentialSettings(getAppDb(), config);
   return config;
-}
-
-export async function runAdminCredentialRefresh(id: string, signal?: AbortSignal) {
-  const { bootstrap } = await readAppConfig();
-  return refreshMusicCredential(getAppDb(), id, source => buildMusicCredentialBase(source, bootstrap), bootstrap.gatewaySign, { signal });
 }
 
 export async function getAdminCredentialDiagnostic(id: string) {

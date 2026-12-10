@@ -1,5 +1,6 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
+import type { TaskRow } from "./scheduledTasks";
 export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
 export type CredentialSettings = {
   kgMode: "round-robin" | "priority";
@@ -47,6 +48,16 @@ export const createCredential = (body: unknown) => request<CredentialRow>("", { 
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
 export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
+export type CredentialRefreshTask = {
+  task: TaskRow | null;
+  defaults: Pick<TaskRow, "schedule_type" | "interval_ms" | "min_interval_ms" | "max_interval_ms">;
+  credentialEnabled: boolean;
+};
+const credentialTaskPath = (id: string) => "/" + encodeURIComponent(id) + "/refresh-task";
+export const getCredentialRefreshTask = (id: string, signal?: AbortSignal) =>
+  request<CredentialRefreshTask>(credentialTaskPath(id), { signal });
+export const saveCredentialRefreshTask = (id: string, body: unknown) =>
+  request<TaskRow>(credentialTaskPath(id), { method: "PUT", body: JSON.stringify(body) });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
 export type CredentialDiagnosticMode = "login" | "profile";
