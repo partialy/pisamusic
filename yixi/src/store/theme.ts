@@ -46,6 +46,23 @@ import {
   normalizePageTransitionStyle,
   type PageTransitionStyle,
 } from "@/theme/pageTransitionOptions";
+import { createDefaultRefreshedSetting } from "@/theme/refreshed/presets";
+import {
+  applyBuiltinPresetToSetting,
+  applyCustomPresetToSetting,
+  deleteCustomPresetFromSetting,
+  normalizeDensity,
+  normalizeRefreshedSetting,
+  normalizeTargetFps,
+  patchRefreshedSlots,
+  saveCustomPresetToSetting,
+} from "@/theme/refreshed/configPolicy";
+import type {
+  RefreshedPresetId,
+  RefreshedTargetFps,
+  RefreshedThemeSetting,
+  RefreshedThemeSlots,
+} from "@/theme/refreshed/types";
 import type { GlobalTheme, GlobalThemeOverrides } from "naive-ui";
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
@@ -103,6 +120,7 @@ export type AppThemeSetting = {
   customBackgroundImage?: string;
   backgroundBlur?: number;
   backgroundBrightness?: number;
+  refreshed?: RefreshedThemeSetting;
 };
 
 const THEME_SETTING_KEY = "app-theme";
@@ -155,6 +173,8 @@ export const useThemeStore = defineStore("theme", () => {
   const backgroundBrightness = ref<number>(
     DEFAULT_THEME.backgroundBrightness ?? DEFAULT_BACKGROUND_BRIGHTNESS
   );
+  const refreshed = ref<RefreshedThemeSetting>(createDefaultRefreshedSetting());
+  const isRefreshedMode = computed(() => backgroundMode.value === "refreshed");
   const imageIsDark = ref(false);
   const imageAnalysis = ref<ImageColorAnalysis | null>(null);
   const systemDark = ref(false);
@@ -179,11 +199,16 @@ export const useThemeStore = defineStore("theme", () => {
     resolveNaiveTheme(runtimeProfile.value)
   );
 
+  const effectiveAccentColor = computed(() =>
+    backgroundMode.value === "refreshed"
+      ? normalizeHexColor(refreshed.value.tint, DEFAULT_ACCENT_COLOR)
+      : normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR)
+  );
+
   const naiveThemeOverrides = computed<GlobalThemeOverrides>(() => {
-    const color = normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR);
     return createNaiveThemeOverrides(
       runtimeProfile.value,
-      color,
+      effectiveAccentColor.value,
       getRuntimeGradientColors()
     );
   });
@@ -340,10 +365,95 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   async function setBackgroundMode(nextMode: BackgroundMode) {
-    backgroundMode.value = nextMode === "image" ? "image" : "color";
+    backgroundMode.value =
+      nextMode === "image" ? "image" : nextMode === "refreshed" ? "refreshed" : "color";
     if (backgroundMode.value === "image") {
       await refreshImageBrightness();
     }
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function applyRefreshedPreset(presetId: RefreshedPresetId) {
+    refreshed.value = applyBuiltinPresetToSetting(refreshed.value, presetId);
+    if (backgroundMode.value !== "refreshed") {
+      backgroundMode.value = "refreshed";
+    }
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function updateRefreshedSlots(patch: Partial<RefreshedThemeSlots>) {
+    refreshed.value = patchRefreshedSlots(refreshed.value, patch);
+    if (backgroundMode.value !== "refreshed") {
+      backgroundMode.value = "refreshed";
+    }
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function updateRefreshedOptions(
+    patch: Partial<
+      Pick<
+        RefreshedThemeSetting,
+        "upperWeatherEnabled" | "barClickRipple" | "pauseFreeze" | "density" | "targetFps"
+      >
+    >
+  ) {
+    refreshed.value = {
+      ...refreshed.value,
+      upperWeatherEnabled:
+        typeof patch.upperWeatherEnabled === "boolean"
+          ? patch.upperWeatherEnabled
+          : refreshed.value.upperWeatherEnabled,
+      barClickRipple:
+        typeof patch.barClickRipple === "boolean"
+          ? patch.barClickRipple
+          : refreshed.value.barClickRipple,
+      pauseFreeze:
+        typeof patch.pauseFreeze === "boolean"
+          ? patch.pauseFreeze
+          : refreshed.value.pauseFreeze,
+      density:
+        patch.density !== undefined
+          ? normalizeDensity(patch.density, refreshed.value.density)
+          : refreshed.value.density,
+      targetFps:
+        patch.targetFps !== undefined
+          ? normalizeTargetFps(patch.targetFps as RefreshedTargetFps, refreshed.value.targetFps)
+          : refreshed.value.targetFps,
+    };
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function saveCustomRefreshedPreset(name?: string) {
+    refreshed.value = saveCustomPresetToSetting(refreshed.value, name);
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function applyCustomRefreshedPreset(presetId: string) {
+    refreshed.value = applyCustomPresetToSetting(refreshed.value, presetId);
+    if (backgroundMode.value !== "refreshed") {
+      backgroundMode.value = "refreshed";
+    }
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function deleteCustomRefreshedPreset(presetId: string) {
+    refreshed.value = deleteCustomPresetFromSetting(refreshed.value, presetId);
+    applyRuntimeTheme();
+    await persist();
+  }
+
+  async function resetRefreshedSetting() {
+    const customPresets = refreshed.value.customPresets;
+    refreshed.value = {
+      ...createDefaultRefreshedSetting(),
+      customPresets,
+    };
     applyRuntimeTheme();
     await persist();
   }
@@ -413,7 +523,12 @@ export const useThemeStore = defineStore("theme", () => {
       ? theme.gradientDirection
       : DEFAULT_GRADIENT_DIRECTION;
     gradientColors.value = normalizeGradientColors(theme?.gradientColors);
-    backgroundMode.value = theme?.backgroundMode === "image" ? "image" : "color";
+    backgroundMode.value =
+      theme?.backgroundMode === "image"
+        ? "image"
+        : theme?.backgroundMode === "refreshed"
+          ? "refreshed"
+          : "color";
     backgroundImage.value =
       typeof theme?.backgroundImage === "string" && theme.backgroundImage
         ? theme.backgroundImage
@@ -430,6 +545,7 @@ export const useThemeStore = defineStore("theme", () => {
       typeof theme?.backgroundBrightness === "number"
         ? Math.max(0, Math.min(100, Math.round(theme.backgroundBrightness)))
         : DEFAULT_BACKGROUND_BRIGHTNESS;
+    refreshed.value = normalizeRefreshedSetting(theme?.refreshed);
     applyRuntimeTheme();
     if (backgroundMode.value === "image") {
       void refreshImageBrightness();
@@ -437,10 +553,10 @@ export const useThemeStore = defineStore("theme", () => {
   }
 
   function applyRuntimeTheme() {
-    const color = normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR);
+    const color = effectiveAccentColor.value;
     const bgResult = resolveColorBackground({
       autoBackground: autoBackground.value,
-      accentColor: color,
+      accentColor: normalizeHexColor(accentColor.value, DEFAULT_ACCENT_COLOR),
       customColors: gradientColors.value,
       direction: gradientDirection.value,
       colorScheme: resolvedColorScheme.value,
@@ -455,6 +571,10 @@ export const useThemeStore = defineStore("theme", () => {
       backgroundImage: backgroundImage.value,
       backgroundBlur: backgroundBlur.value,
       backgroundBrightness: backgroundBrightness.value,
+      refreshedTint: refreshed.value.tint,
+      refreshedBackdrop: refreshed.value.backdrop,
+      refreshedBarSurface: refreshed.value.barSurface,
+      refreshedBarButtonMaterial: refreshed.value.barButtonMaterial,
     });
   }
 
@@ -478,6 +598,7 @@ export const useThemeStore = defineStore("theme", () => {
       customBackgroundImage: customBackgroundImage.value,
       backgroundBlur: backgroundBlur.value,
       backgroundBrightness: backgroundBrightness.value,
+      refreshed: refreshed.value,
     }, 1);
   }
 
@@ -563,10 +684,20 @@ export const useThemeStore = defineStore("theme", () => {
     customBackgroundImage,
     backgroundBlur,
     backgroundBrightness,
+    refreshed,
+    isRefreshedMode,
+    effectiveAccentColor,
     imageIsDark,
     imageAnalysis,
     refreshImageBrightness,
     setBackgroundMode,
+    applyRefreshedPreset,
+    updateRefreshedSlots,
+    updateRefreshedOptions,
+    saveCustomRefreshedPreset,
+    applyCustomRefreshedPreset,
+    deleteCustomRefreshedPreset,
+    resetRefreshedSetting,
     setBackgroundImage,
     setCustomBackgroundImage,
     setBackgroundBlur,

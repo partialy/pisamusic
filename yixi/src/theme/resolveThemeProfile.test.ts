@@ -96,6 +96,23 @@ describe("resolveThemeProfile", () => {
     });
   });
 
+  it("resolves refreshed-dark with dark surfaceScheme while keeping user colorScheme intact", () => {
+    const profile = resolveThemeProfile({
+      mode: "light",
+      systemDark: false,
+      backgroundMode: "refreshed",
+      imageIsDark: false,
+    });
+
+    expect(profile).toEqual({
+      backgroundMode: "refreshed",
+      colorScheme: "light",
+      activeStyle: "refreshed-dark",
+      imageTone: "dark",
+      surfaceScheme: "dark",
+    });
+  });
+
   it("defaults to color backgroundMode when backgroundMode is omitted or null", () => {
     const profile = resolveThemeProfile({
       mode: "light",

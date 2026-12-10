@@ -161,7 +161,7 @@ watch(
       isDark: profile.surfaceScheme === "dark",
       surfaceScheme: profile.surfaceScheme,
       colorScheme: profile.colorScheme,
-      backgroundMode: profile.backgroundMode,
+      backgroundMode: profile.backgroundMode === "color" ? "color" : "image",
       imageTone: profile.imageTone,
       accentColor,
     });

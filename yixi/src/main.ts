@@ -6,6 +6,7 @@ import "./styles/appModal.css";
 import "./styles/batchToolbar.css";
 import "./styles/theme.color.css";
 import "./styles/theme.image.css";
+import "./styles/theme.refreshed.css";
 import "./anim.scss";
 import { createPinia } from "pinia";
 import router from "./router";
