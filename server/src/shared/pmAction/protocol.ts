@@ -27,7 +27,8 @@ export const schema = {
             "local_music": "本地音乐",
             "playlist_management": "歌单管理",
             "third_party_accounts": "第三方账号",
-            "credential_contribution": "萤火计划"
+            "credential_contribution": "萤火计划",
+            "redemption": "兑换码中心"
           },
           "label": "页面",
           "placeholder": "请选择页面"
@@ -53,6 +54,10 @@ export const schema = {
             "android"
           ],
           "credential_contribution": [
+            "android",
+            "desktop"
+          ],
+          "redemption": [
             "android",
             "desktop"
           ],
