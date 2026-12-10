@@ -193,3 +193,9 @@
 
 - [x] PM：萤火榜单 V2 `/api/music-credentials/v2/leaderboard`；保留 V1 404 回退，数量和脱敏由 Server 控制。
 - [x] PM / Yixi：`login/capabilities.rulesText` 独立展示活动规则，确认授权时校验最新版本。
+
+## 2026-12-10 Yixi 发现页对齐（代码已接入，待实机验收）
+
+- [x] 固定签到入口兼容新版布局、旧 `checkin_quota` 及默认布局；当月记录与七天奖励规则复用 `/api/checkin/status`，历史与永久流水分离。
+- [x] 萤火 `firefly_top3`：`/api/music-credentials/v2/leaderboard` 公开游客榜单，登录时读取 `selfSummary` 与 `gapToTop3`，不根据脱敏值反推；旧版游客不调用 V1，原中心登录及旧版回退保持。
+- [x] 听歌足迹：`GET /api/listening/insights?days=7|30`，`GET /api/listening/tracks?source=&sort=&offset=&limit=`，Yixi 详情及发现摘要同源；404 降级基础摘要，切换账号和筛选时废弃迟到响应。

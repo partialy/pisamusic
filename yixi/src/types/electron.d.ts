@@ -1275,7 +1275,8 @@ type ElectronIpcApi = {
 
   observeListeningPlayback: (observation: import("./listening").ListeningPlaybackObservation) => void;
   getListeningSummary: (options?: { forceRefresh?: boolean }) => Promise<import("./listening").ListeningSummary>;
-  getListeningTracks: (payload?: { offset?: number; limit?: number }) => Promise<import("./listening").ListeningTracksPage>;
+  getListeningInsights: (days?: 7 | 30) => Promise<import("./listening").ListeningInsights | null>;
+  getListeningTracks: (payload?: import("./listening").ListeningTrackQuery) => Promise<import("./listening").ListeningTracksPage>;
   onListeningSummaryUpdated?: (
     callback: (payload: { accountId: string; summary: import("./listening").ListeningSummary }) => void,
   ) => () => void;

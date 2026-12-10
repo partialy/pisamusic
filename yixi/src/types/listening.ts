@@ -60,3 +60,33 @@ export type ListeningBatchResult = {
   summary: ListeningSummary;
   serverTimeMs: number;
 };
+
+export type ListeningTrackQuery = {
+  offset?: number;
+  limit?: number;
+  source?: ListeningSource;
+  sort?: "listenedMs" | "playCount" | "lastListenedAt";
+};
+export type ListeningInsights = {
+  days: 7 | 30;
+  summary: ListeningSummary;
+  overview: {
+    trackCount: number; totalPlays: number; totalCompleted: number; completionRate: number;
+    topArtist: string | null; topTrack: ListeningTrackStat | null;
+    periodTotalMs: number; dailyAvgMinutes: number;
+  };
+  dailyTrend: Array<{dayKey: string; listenedMs: number; minutes: number}>;
+  timeSlots: {
+    peakHour: number | null;
+    peakSlot: string | null;
+    slots: Array<{key: string; listenedMs: number; minutes: number; ratio: number}>;
+  };
+  platforms: {androidMs:number; desktopMs:number; androidRatio:number; desktopRatio:number};
+  sources: Array<{source:ListeningSource; listenedMs:number; ratio:number}>;
+};
+export const LISTENING_SOURCE_LABELS: Record<string,string> = {
+  kg:"酷狗", wy:"网易云", kw:"酷我", cloud:"云盘", local:"本地",
+};
+export function listeningSourceLabel(source:string) {
+  return LISTENING_SOURCE_LABELS[source] ?? "其他音源";
+}

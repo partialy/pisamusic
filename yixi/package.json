@@ -23,6 +23,7 @@
     "test:request-cache": "vitest run --config vitest.request-cache.config.ts",
     "test:media-cache": "vitest run --config vitest.media-cache.config.ts",
     "test:listening": "vitest run --config vitest.listening.config.ts",
+    "test:discover": "vitest run --config vitest.discover.config.ts",
     "test:player-controls": "vitest run --config vitest.player-controls.config.ts",
     "test:direct-message": "vitest run --config vitest.direct-message.config.ts",
     "test:playlist-tracks": "vitest run --config vitest.playlist-tracks.config.ts",

@@ -46,6 +46,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic - 我要投稿" },
       },
       {
+        path: "discover/listening",
+        name: "ListeningFootprint",
+        component: () => import("../views/discover/ListeningFootprintView.vue"),
+        meta: { title: "PisaMusic - 听歌足迹" },
+      },
+      {
         path: "discover/checkin",
         name: "DiscoverCheckin",
         component: () => import("../views/discover/CheckinView.vue"),

@@ -24,7 +24,7 @@
             <div class="history-day">{{ item.checkinDay }}</div>
             <div class="history-meta">第 {{ item.cycleDay }} 天 · 连续 {{ item.streakDays }} 天</div>
           </div>
-          <div class="history-reward">{{ item.rewardLabel || `+${item.extraQuotaGranted ?? item.extraQuota ?? 0} 首配额` }}</div>
+          <div class="history-reward">{{ item.rewardLabel || [ (item.extraQuotaGranted ?? item.extraQuota ?? 0) > 0 ? `额外配额 +${item.extraQuotaGranted ?? item.extraQuota} 次` : "", (item.vipDaysGranted ?? item.vipDays ?? 0) > 0 ? `VIP +${item.vipDaysGranted ?? item.vipDays} 天` : "" ].filter(Boolean).join(" · ") || "签到奖励" }}</div>
         </div>
       </div>
 

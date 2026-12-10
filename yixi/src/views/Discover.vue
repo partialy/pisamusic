@@ -41,7 +41,9 @@
             v-else-if="mod.id === 'listening_digest'"
             :is-logged-in="userStore.isLogin"
             :summary="discoverStore.listeningSummary"
-            :tracks="discoverStore.listeningTracks" />
+            :tracks="discoverStore.listeningTracks"
+            :insights="discoverStore.listeningInsights"
+            :track-count="discoverStore.listeningTrackCount" />
 
           <DiscoverListenTogetherCard
             v-else-if="mod.id === 'listen_together'" />
@@ -111,18 +113,19 @@ function handleWindowFocus() {
 watch(
   () => [userStore.isLogin, userStore.userInfo?.id ?? ""],
   () => {
-    if (discoverStore.initialized) {
-      void discoverStore.refreshAccountScoped();
-    }
+    void discoverStore.refreshAccountScoped();
   },
+  { flush: "sync" },
 );
 
 onMounted(() => {
+  discoverStore.enterPage();
   window.addEventListener("focus", handleWindowFocus);
   void discoverStore.loadAll({ silent: discoverStore.initialized });
 });
 
 onBeforeUnmount(() => {
+  discoverStore.leavePage();
   window.removeEventListener("focus", handleWindowFocus);
 });
 </script>

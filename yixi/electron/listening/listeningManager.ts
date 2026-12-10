@@ -277,7 +277,8 @@ export class ListeningManager {
   }
 
   public async getCurrentSummary(options: { forceRefresh?: boolean } = {}): Promise<ListeningSummary> {
-    const accountId = this.currentAccountId || getAccountSession().user?.id || null;
+    const session = getAccountSession();
+    const accountId = session.loggedIn ? session.user.id : null;
     if (!accountId) {
       return defaultListeningSummary();
     }

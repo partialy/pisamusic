@@ -6,7 +6,7 @@
     <p v-else-if="!board">当前服务端暂不支持公开贡献榜，可进入萤火中心查看。</p>
     <p v-else-if="!board.list.length">暂无贡献榜记录</p>
     <div v-else class="top">
-      <div v-for="row in board.list.slice(0,3)" :key="row.rank" class="rank">
+      <div v-for="row in board.list.filter(row => row.rank <= 3)" :key="row.rank" class="rank">
         <span class="number">#{{ row.rank }}</span>
         <n-avatar round :size="32" :src="row.avatarUrl || undefined">{{ row.avatarUrl ? "" : "萤" }}</n-avatar>
         <div class="name"><strong>{{ row.displayName }}{{ row.isSelf ? "（我）" : "" }}</strong><small v-if="row.levelName">{{ row.levelName }}</small></div>
@@ -46,7 +46,7 @@ onBeforeUnmount(()=>{generation++;});
 <style scoped>
 .firefly{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--border-subtle);border-radius:var(--radius-control);background:var(--surface-card);color:var(--text-primary)}
 header,.rank,.self{display:flex;align-items:center;gap:10px;justify-content:space-between}
-.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
 .rank{padding:8px;border:1px solid var(--border-subtle);border-radius:var(--radius-control)}
 .number{font-weight:700;color:var(--text-accent)}
 .name{min-width:0;flex:1;display:flex;flex-direction:column}

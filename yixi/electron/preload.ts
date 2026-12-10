@@ -741,7 +741,8 @@ const listeningIpc = {
     ipcRenderer.send("listening:observe", cloneIpcPayload(observation)),
   getListeningSummary: (options?: { forceRefresh?: boolean }) =>
     ipcRenderer.invoke("listening:summary", cloneIpcPayload(options)),
-  getListeningTracks: (payload?: { offset?: number; limit?: number }) =>
+  getListeningInsights: (days?: 7 | 30) => ipcRenderer.invoke("listening:insights", days),
+  getListeningTracks: (payload?: import("../src/types/listening").ListeningTrackQuery) =>
     ipcRenderer.invoke("listening:tracks", cloneIpcPayload(payload ?? {})),
   onListeningSummaryUpdated: (
     callback: (payload: { accountId: string; summary: import("../src/types/listening").ListeningSummary }) => void,

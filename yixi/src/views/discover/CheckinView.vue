@@ -9,7 +9,7 @@
         <n-button v-else type="primary" :loading="submitting" :disabled="!status?.enabled || status.checkedInToday || loading" @click="checkin">{{ status?.checkedInToday ? "今日已签到" : "立即签到" }}</n-button>
       </header>
       <div class="rewards">
-        <button v-for="reward in status?.rewards ?? []" :key="reward.day" class="reward" :class="{done: user.isLogin && reward.day <= (status?.completedCycleDays ?? 0), today: reward.day === status?.nextCycleDay}" @click="detail = '第 '+reward.day+' 天 · '+rewardText(reward); rewardVisible = true">
+        <button v-for="reward in status?.rewards ?? []" :key="reward.day" class="reward" :class="{done: user.isLogin && reward.day <= (status?.completedCycleDays ?? 0), today: reward.day === (status?.checkedInToday ? status.completedCycleDays : status?.nextCycleDay)}" @click="detail = '第 '+reward.day+' 天 · '+rewardText(reward); rewardVisible = true">
           <span>第 {{ reward.day }} 天</span><strong>{{ rewardText(reward) }}</strong>
           <span v-if="user.isLogin && reward.day <= (status?.completedCycleDays ?? 0)">✓</span>
         </button>
@@ -28,7 +28,7 @@
       <p v-if="!user.isLogin">登录后查看个人签到记录。</p>
       <p v-else-if="status && !status.monthLogs">当前服务端仅提供近期记录。</p>
     </div>
-    <button class="panel balance" @click="user.isLogin ? ledgerVisible = true : openAccountLogin()">
+    <button class="panel balance" @click="openLedger">
       <span>永久额外配额</span><strong>{{ user.isLogin ? status?.extraRemaining ?? "—" : "—" }} 次 ›</strong>
     </button>
     <CheckinHistoryModal v-model:show="historyVisible" :rules-note="status?.rulesNote" :revision="revision" />
@@ -46,6 +46,7 @@ import type { CheckinStatus, CheckinRewardItem } from "@/types/discoverNative";
 import AppModal from "@/components/common/AppModal.vue";
 import CheckinHistoryModal from "@/components/discover/CheckinHistoryModal.vue";
 import ExtraQuotaHistoryModal from "@/components/discover/ExtraQuotaHistoryModal.vue";
+defineOptions({name:"CheckinView"});
 const router = useRouter();
 const user = useUserStore();
 const { openAccountLogin } = useAccountLoginDialog();
@@ -79,6 +80,11 @@ async function refresh() {
   } catch { if (ticket === request) error.value = "签到状态加载失败"; }
   finally { if (ticket === request) loading.value = false; }
 }
+function openLedger() {
+  if (!user.isLogin) { openAccountLogin(); return; }
+  ledgerVisible.value = true;
+  void refresh();
+}
 async function checkin() {
   if (!user.isLogin || submitting.value || !status.value?.enabled || status.value.checkedInToday) return;
   const ticket = generation;
@@ -90,6 +96,9 @@ async function checkin() {
     status.value = {...status.value!, checkedInToday: true, extraRemaining: result.extraRemaining};
     await refresh();
     if (ticket === generation) revision.value++;
+    if (ticket === generation && (result.reward?.vipDays ?? result.todayReward?.vipDays ?? 0) > 0) {
+      try { const session = await window.electronAPI.refreshAccountSession({forceNetwork:true}); if (ticket === generation) user.applySession(session); } catch { /* 个人权益稍后刷新 */ }
+    }
   } catch (err) { if (ticket === generation) window.$message?.error?.(err instanceof Error ? err.message : "签到失败"); }
   finally { if (ticket === generation) submitting.value = false; }
 }
