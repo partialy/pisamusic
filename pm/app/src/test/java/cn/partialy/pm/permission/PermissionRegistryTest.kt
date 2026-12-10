@@ -24,6 +24,13 @@ class PermissionRegistryTest {
         for (sdk in 30..36) assertTrue(PermissionRegistry.runtimePermissions(PmPermission.FILES, sdk).isEmpty())
     }
 
+    @Test fun nearbyDevicesIsOptionalAndRequiresRuntimePermissionFromAndroid12() {
+        assertFalse(PmPermission.BLUETOOTH in PermissionRegistry.firstLaunch)
+        for (sdk in 29..30) assertTrue(PermissionRegistry.runtimePermissions(PmPermission.BLUETOOTH, sdk).isEmpty())
+        for (sdk in 31..36) assertArrayEquals(arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+            PermissionRegistry.runtimePermissions(PmPermission.BLUETOOTH, sdk))
+    }
+
     @Test fun galleryPickerDoesNotRequireBroadPermission() {
         for (sdk in 29..36) assertTrue(PermissionRegistry.runtimePermissions(PmPermission.PHOTOS, sdk).isEmpty())
     }

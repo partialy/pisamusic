@@ -42,6 +42,7 @@ class MusicService : MediaLibraryService() {
     @Inject lateinit var serviceCoordinator: PlaybackServiceCoordinator
     @Inject lateinit var diagnostics: PlaybackDiagnosticRecorder
     @Inject lateinit var statusBarLyricOverlayController: StatusBarLyricOverlayController
+    @Inject lateinit var bluetoothLyricController: cn.partialy.pm.bluetoothlyric.BluetoothLyricController
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var attachedSession: MediaSession? = null
@@ -100,6 +101,7 @@ class MusicService : MediaLibraryService() {
             }
         }
         statusBarLyricOverlayController.start()
+        bluetoothLyricController.start()
     }
 
     /** 检查实际注册状态，而不是只比较本地引用。 */
@@ -187,6 +189,7 @@ class MusicService : MediaLibraryService() {
         observedPlayer?.removeListener(playerListener)
         observedPlayer = null
         serviceCoordinator.onServiceDestroyed(this)
+        bluetoothLyricController.stop()
         statusBarLyricOverlayController.stop()
         attachedSession?.let { session -> runCatching { removeSession(session) } }
         attachedSession = null

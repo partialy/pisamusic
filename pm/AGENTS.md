@@ -717,6 +717,10 @@
 - 规则 HTML 仅转为文本，不执行脚本；加载态复用品牌动画。配额弹窗、个人资料及 `open_page?page=redemption` 为原生入口。
 
 ## 权限管理与顶部通知卡片 V1（2026-12-10）
-- 权限统一使用 `permission/PermissionRegistry` / `PmPermissionManager` 查询，`PermissionRequestController` 串行申请；首次引导只申请通知、音乐访问，全文件访问、相机、悬浮窗、安装更新等按需由用户主动申请。照片选择器不扩大图库授权；已授权项只读，不在 App 内主动撤销。
+- 权限统一使用 `permission/PermissionRegistry` / `PmPermissionManager` 查询，`PermissionRequestController` 串行申请；首次引导只申请通知、音乐访问，全文件访问、相机、附近设备（车载蓝牙歌词）、悬浮窗、安装更新等按需由用户主动申请。照片选择器不扩大图库授权；已授权项只读，不在 App 内主动撤销。
 - `FirstLaunchPermissionCoordinator` 在启动阻塞检查和通知流程结束且 Main RESUMED、有窗口焦点后推进。V1 不可备份 AtomicFile 仅记录引导尝试和关闭，不记录真实授权。旧版升级缺少权限亦引导一次；拒绝不阻断在线播放或重复弹系统框，全部满足自动收起，上滑可永久关闭本轮引导。
 - 顶部通知统一使用 `ui/banner/PmNotificationBanner`（Activity 内按需挂载，与 PmMessage 互不替代）。16dp 无边框独立磨砂复用 PmFeatheredGlassView.NONE，卡片外触摸透传，队列去重、优先级与常驻挂起恢复，按前台可见时间计时；宿主销毁清理。不得为 App 内通知申请系统悬浮窗或新建后台服务。未来 App 消息复用 BannerSpec，业务已读状态不由卡片关闭事件自动变更。详见 [实施记录](docs/2026-12-10-pm-permission-banner-v1-plan.md)。
+## 车载蓝牙歌词 V1（2026-12-10）
+- 设置 → 歌词设置 → 车载蓝牙歌词；默认关闭。bluetoothlyric/ 独立负责指定设备/自动/手动激活、A2DP 路由、时间轴、限频及配置，MusicService 生命周期管理；不新增服务、不依赖状态栏歌词。
+- PlayerEngine 仅在现有 PlaybackIntentForwardingPlayer 外包装 BluetoothLyricSessionPlayer，使用原 Timeline、Tracks 和当前元数据进行 Session 视图覆盖，禁止为歌词修改真实 MediaItem、缓存键、播放队列或重建 Session。切歌、失去明确蓝牙路由、关闭时恢复原始元数据；旧系统不能确认路由则保守停止。
+- 设备 ID 仅本机保存，排除 Android 备份和迁移，不记录 MAC 或每句歌词。普通行更新默认 500ms 限频、边界调度；LRC 不猜测间奏。诊断明确仅确认媒体会话输出，实际车机必须手工验收。见 [实施计划](docs/player/2026-12-10-bluetooth-lyric-v1-plan.md)。

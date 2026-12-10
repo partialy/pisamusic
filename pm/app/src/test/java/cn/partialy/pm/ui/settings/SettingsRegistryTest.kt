@@ -22,9 +22,9 @@ class SettingsRegistryTest {
     }
 
     @Test
-    fun lyricHomeEntryUsesStatusBarTitleAndIcon() {
+    fun lyricHomeEntryUsesLyricsCenterTitleAndIcon() {
         val entry = SettingsRegistry.regularHome.single { it.row == R.id.lyricSettings }
-        assertEquals(R.string.settings_status_bar_lyric_title, entry.title)
+        assertEquals(R.string.settings_lyrics_center, entry.title)
         assertEquals(R.drawable.ic_status_bar_lyric_24, entry.classicIcon)
         assertEquals(R.drawable.ic_status_bar_lyric_24, entry.icon)
     }

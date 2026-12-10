@@ -34,6 +34,11 @@ object PmPermissionManager {
                 if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return PermissionStatus.UNSUPPORTED
                 hasRuntime(context, Manifest.permission.CAMERA)
             }
+            PmPermission.BLUETOOTH -> {
+                if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)) return PermissionStatus.UNSUPPORTED
+                if (Build.VERSION.SDK_INT < 31) return PermissionStatus.NOT_REQUIRED
+                hasRuntime(context, Manifest.permission.BLUETOOTH_CONNECT)
+            }
             PmPermission.PHOTOS -> {
                 // 系统选择器无需广泛图库权限；若系统已授予，则如实展示。
                 val image = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_IMAGES

@@ -17,7 +17,7 @@ internal object SettingsRegistry {
     val regularHome = listOf(
         HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.settings_ic_playback, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music),
         HomeEntry(R.id.audioEffectsSettings, R.string.audio_effects_title, R.drawable.settings_ic_developer, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio, R.string.settings_group_music),
-        HomeEntry(R.id.lyricSettings, R.string.settings_status_bar_lyric_title, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
+        HomeEntry(R.id.lyricSettings, R.string.settings_lyrics_center, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
         HomeEntry(R.id.downloadSettings, R.string.settings_download_title, R.drawable.settings_ic_download_settings, R.drawable.ic_download_24, R.color.settings_home_icon_download, R.string.settings_group_music),
         HomeEntry(R.id.appearanceSettings, R.string.settings_appearance_title, R.drawable.settings_ic_theme, R.drawable.ic_sider_theme_24, R.color.settings_home_icon_appearance, R.string.settings_group_personal),
         HomeEntry(R.id.playerSettings, R.string.settings_player_title, R.drawable.settings_ic_playback, R.drawable.ic_settings_player_v2, R.color.settings_home_icon_player, R.string.settings_group_personal),
@@ -45,7 +45,7 @@ internal object SettingsRegistry {
                     (if (summary != 0) " " + context.getString(summary) else ""))
         }
         SettingsRegistry.visibleHome().forEach {
-            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词" else "")
+            home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词 车载蓝牙歌词" else "")
         }
         cn.partialy.pm.permission.PmPermission.entries.forEach { permission ->
             item(PermissionSettingsActivity::class.java, R.string.permission_settings_title, permission.name, permission.title, summary = permission.summary)
@@ -53,6 +53,10 @@ internal object SettingsRegistry {
         items += Entry(context.getString(R.string.audio_analysis_title), context.getString(R.string.settings_labs_title),
             destination = AudioAnalysisActivity::class.java, keywords = "PCM FFT BPM spectrum waveform beat rhythm")
         items += Entry("NFC 音乐贴纸", context.getString(R.string.settings_labs_title), destination = cn.partialy.pm.nfc.ui.NfcCenterActivity::class.java, keywords = "碰一碰 写入标签")
+        items += Entry(context.getString(R.string.settings_bluetooth_lyrics), context.getString(R.string.settings_lyrics_center), destination = BluetoothLyricSettingsActivity::class.java, keywords = "AVRCP 车机 蓝牙 歌词")
+        items += Entry(context.getString(R.string.settings_status_bar_lyric_title), context.getString(R.string.settings_lyrics_center), destination = StatusBarLyricSettingsActivity::class.java, keywords = "悬浮歌词 桌面歌词")
+        items += Entry("歌词样式", context.getString(R.string.settings_lyrics_center), destination = LyricSettingsActivity::class.java, itemId = "style")
+        items += Entry("歌词颜色预设", context.getString(R.string.settings_lyrics_center), destination = LyricColorPresetsActivity::class.java)
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")

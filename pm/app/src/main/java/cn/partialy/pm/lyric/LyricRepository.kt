@@ -36,11 +36,13 @@ class LyricRepository @Inject constructor(
     private val downloadTaskRepository: DownloadTaskRepository,
     private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
 ) {
+    private val remoteLoads = LyricRequestCoalescer<LyricContent>()
+
     suspend fun loadLyrics(song: SongInfo): LyricContent = withContext(Dispatchers.IO) {
         when {
             song.type == SongType.LOCAL -> loadLocalLyrics(song)
             !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS) -> if (song.type == SongType.QQ) readBestRemoteCache(song) ?: LyricContent.noLyrics() else LyricContent.noLyrics()
-            else -> loadRemoteLyrics(song)
+            else -> remoteLoads.run("${song.type}_${song.id}") { loadRemoteLyrics(song) }
         }
     }
 

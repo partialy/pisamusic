@@ -11,6 +11,8 @@
     <string name="permission_audio_summary">用于扫描、导入和播放本地音乐。</string>
     <string name="permission_files">文件访问权限</string>
     <string name="permission_files_summary">用于旧式文件夹访问及直接读取音乐文件、外挂歌词。可通过系统文件选择器按需授权指定目录，无需开启所有文件访问。</string>
+    <string name="permission_bluetooth">附近设备权限</string>
+    <string name="permission_bluetooth_summary">用于车载蓝牙歌词读取已配对设备及判断媒体输出，不进行蓝牙扫描。</string>
     <string name="permission_camera">相机权限</string>
     <string name="permission_camera_summary">用于扫码及拍摄头像。</string>
     <string name="permission_photos">照片访问权限</string>

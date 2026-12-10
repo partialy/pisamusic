@@ -4,6 +4,8 @@
     package="cn.partialy.pm">
 
     <!-- Android 13及以上 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
@@ -59,6 +61,9 @@
         <activity android:name=".nfc.ui.NfcWriteActivity" android:exported="false" />
         <activity android:name=".nfc.ui.NfcCenterActivity" android:exported="false" />
         <activity android:name=".activity.PermissionSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.LyricSettingsActivity" android:exported="false" />
+        <activity android:name=".activity.BluetoothLyricSettingsActivity" android:exported="false" />
+        <activity android:name=".activity.BluetoothLyricDevicesActivity" android:exported="false" />
         <activity android:name=".activity.LabsSettingsActivity" android:exported="false" />
         <activity android:name=".activity.AudioAnalysisActivity" android:exported="false" />
         <activity android:name=".activity.LocalMediaMatchActivity" android:exported="false" />

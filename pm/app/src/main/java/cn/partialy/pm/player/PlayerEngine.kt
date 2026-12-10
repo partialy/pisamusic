@@ -459,11 +459,11 @@ class PlayerEngine(
         )
         // 会话 id 固定，不随播放器重建变化，避免系统侧把它当成新会话而丢失媒体卡片和续播状态；
         // 通知封面由 Media3 按 MediaMetadata.artworkUri 加载，不再依赖通知适配器单独取图。
-        val sessionPlayer = requireNotNull(externalControlPlayer)
+        val sessionPlayer = BluetoothLyricSessionPlayer(requireNotNull(externalControlPlayer))
         if (oldSession == null) {
             mediaSession = MediaLibrarySession.Builder(context, sessionPlayer, sessionCallback)
                 .setId(SESSION_ID)
-                .setBitmapLoader(DataSourceBitmapLoader(context))
+                .setBitmapLoader(androidx.media3.session.CacheBitmapLoader(DataSourceBitmapLoader(context)))
                 .setMediaButtonPreferences(buildMediaButtonPreferences())
                 .build()
         } else {
@@ -2765,6 +2765,10 @@ class PlayerEngine(
             }
         }
     }
+
+    /** 仅向当前会话代理发送展示数据，失效媒体项由代理拒绝。 */
+    internal fun updateBluetoothLyricOutput(output: cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput?): Boolean =
+        (mediaSession?.player as? BluetoothLyricSessionPlayer)?.updateOutput(output) ?: (output == null)
 
     /** 释放 ExoPlayer 和 MediaSession */
     fun release() {
