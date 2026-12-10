@@ -1,3 +1,4 @@
+import AdminDetailDrawerProvider from "../components/detail/AdminDetailDrawerProvider";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Badge, ConfigProvider, Drawer, Modal, theme } from "antd";
@@ -336,7 +337,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   return (
     <ConfigProvider locale={zhCN} componentSize="middle" theme={themeConfig}>
       {modalContextHolder}
-      <AdminLayoutContext.Provider value={layoutContextValue}>
+      <AdminLayoutContext.Provider value={layoutContextValue}><AdminDetailDrawerProvider>
         <div className="pisa-admin-shell" style={shellStyles}>
           {narrow ? (
             <Drawer
@@ -465,7 +466,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
             )}
           </div>
         </div>
-      </AdminLayoutContext.Provider>
+      </AdminDetailDrawerProvider></AdminLayoutContext.Provider>
     </ConfigProvider>
   );
 }

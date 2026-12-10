@@ -1,3 +1,4 @@
+import {recordFailedLogin} from "../services/userAuthAuditService";
 import { appendUserDeviceAudit } from "../db/userDeviceAuditStore";
 import { Router } from "express";
 import { getAppDb } from "../db/appDb";
@@ -32,7 +33,7 @@ import { getClientIp } from "../middleware/clientIp";
 import { deviceMessageIdentityFromRequest, type DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import { associateConsumedVerificationCode } from "../db/verificationCodeStore";
 import { assertCanRegister, registerUserWithDevice } from "../services/registrationGuardService";
-import { respondAuthGuardError } from "../services/authGuardError";
+import { respondAuthGuardError, AuthGuardError } from "../services/authGuardError";
 import { authScopeKey } from "../db/authGuardLockStore";
 import { upsertUserDeviceRelation } from "../db/userDeviceStore";
 import {
@@ -256,6 +257,7 @@ authRouter.post("/register", async (req, res) => {
 });
 
 authRouter.post("/login/password", async (req, res) => {
+  let auditUserId:string|undefined;
   try {
     if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
     const rawIdentifier = normalizeText(req.body.identifier, 254);
@@ -266,16 +268,20 @@ authRouter.post("/login/password", async (req, res) => {
     const password = typeof req.body.password === "string" ? req.body.password : "";
     if (!identifier || !password) return res.status(400).json(fail("请输入用户名/邮箱和密码", 400));
     const user = (await readUserByIdentifier(identifier));
+    auditUserId=user?.id;
     if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
+      await recordFailedLogin(req,getClientIp(req),auditUserId,"password","INVALID_CREDENTIALS");
       return res.status(401).json(fail("账号或密码错误", 401));
     }
     return res.json(ok(await loginResult(user,await requireAuthDevice(req),getClientIp(req)), "登录成功"));
   } catch (error) {
+    await recordFailedLogin(req,getClientIp(req),auditUserId,"password",error instanceof AccountBannedError?"ACCOUNT_BANNED":error instanceof AuthGuardError?error.errorKey:"AUTH_INTERNAL_ERROR");
     handleError(res, error, "登录失败");
   }
 });
 
 authRouter.post("/login/code", async (req, res) => {
+  let auditUserId:string|undefined,auditMethod="code";
   try {
     if (!isRecord(req.body)) return res.status(400).json(fail("请求体必须是对象", 400));
     const contact = readContact(req.body);
@@ -283,6 +289,7 @@ authRouter.post("/login/code", async (req, res) => {
     if ("error" in contact) return res.status(400).json(fail(contact.error, 400));
     if (!code) return res.status(400).json(fail("验证码不能为空", 400));
     const user = contact.channel === "email" ? (await readUserByEmail(contact.value)) : (await readUserByPhone(contact.value));
+    auditUserId=user?.id;auditMethod=contact.channel;
     const identity=await requireAuthDevice(req);
     const consume=()=>verifyContactCode(contact.channel,contact.value,"login",code,deviceKey(identity));
     if (user) {
@@ -292,7 +299,7 @@ authRouter.post("/login/code", async (req, res) => {
         await associateConsumedVerificationCode(recordId,user.id,identity.deviceId,tx);
         return true;
       });
-      if (!verified) return res.status(400).json(fail("验证码错误或已过期",400));
+      if (!verified) {await recordFailedLogin(req,getClientIp(req),auditUserId,auditMethod,"VERIFICATION_CODE_INVALID");return res.status(400).json(fail("验证码错误或已过期",400));}
       return res.json(ok(await loginResult(user,identity,getClientIp(req),contact.channel),"登录成功"));
     }
     const created=await registerUserWithDevice(identity,getClientIp(req),{
@@ -301,6 +308,7 @@ authRouter.post("/login/code", async (req, res) => {
     if (!created) return res.status(400).json(fail("验证码错误或已过期",400));
     return res.json(ok(await issueToken(created),"注册并登录成功"));
   } catch (error) {
+    await recordFailedLogin(req,getClientIp(req),auditUserId,auditMethod,error instanceof AccountBannedError?"ACCOUNT_BANNED":error instanceof AuthGuardError?error.errorKey:"AUTH_INTERNAL_ERROR");
     handleError(res, error, "登录失败");
   }
 });

@@ -6,7 +6,6 @@ export type AdminRouteKey =
   | "tasks"
   | "users"
   | "benefitGrants"
-  | "userAssets"
   | "verificationCodes"
   | "listeningLevels"
   | "downloadPermissions"
@@ -158,16 +157,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "users",
     path: "/users",
     title: "用户管理",
-    groupKey: "account_group",
-    subGroupKey: "account_identity",
-    groupTitle: GROUP_TITLE_MAP.account_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
-    hideGlobalActions: true,
-  },
-  {
-    key: "userAssets",
-    path: "/user-assets",
-    title: "用户资产与同步",
     groupKey: "account_group",
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,

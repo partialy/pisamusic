@@ -1,3 +1,4 @@
+import {useOpenDetail} from "../../components/detail/detailContext";
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { message } from "antd";
@@ -25,6 +26,7 @@ type UsersTabState = {
 
 export default function UserListPage() {
   const navigate = useNavigate();
+  const openDetail=useOpenDetail();
   const { themeColor, registerPageActions, getTabState, setTabState } = useAdminLayout();
   const savedState = getTabState<UsersTabState>("users");
 
@@ -137,7 +139,7 @@ export default function UserListPage() {
         onFilterChange={handleFilterChange}
         onPageChange={setOffset}
         onRefresh={() => void loadUsers()}
-        onView={(user) => navigate(`/user-assets?userId=${encodeURIComponent(user.id)}`)}
+        onView={(user) => openDetail({type:"user",id:user.id})}
         onEdit={setEditing}
         onChangeRestriction={setRestrictionUser}
         onDelete={(user) => void handleDelete(user)}

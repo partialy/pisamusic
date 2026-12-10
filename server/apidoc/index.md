@@ -353,7 +353,7 @@
 ### 13.8 验证码记录管理
 | 接口名称 | Method | 请求路径 | 接口文档链接 |
 | :--- | :--- | :--- | :--- |
-| 用户认证及设备审计日志 | `GET` | `/api/admin/users/:id/auth-logs`、`/api/admin/device/:id/audit-logs`、`/api/admin/desktop-device/:id/audit-logs` | [账号防刷与设备审计](./user/authGuard.md) |
+| 用户认证及设备审计日志（筛选、分页） | `GET` | `/api/admin/users/:id/auth-logs`、`/api/admin/device/:id/audit-logs`、`/api/admin/desktop-device/:id/audit-logs` | [账号防刷与设备审计](./user/authGuard.md) |
 | 分页查询验证码记录列表（含消费用户与设备关联） | `GET` | `/api/admin/verification-codes` | [./admin/listVerificationCodes.md](./admin/listVerificationCodes.md) |
 
 ### 13.9 反馈管理
