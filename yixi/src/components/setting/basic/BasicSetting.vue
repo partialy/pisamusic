@@ -183,7 +183,7 @@
           </div>
         </div>
 
-        <div class="setting-item single-column blur-setting-item">
+        <div class="setting-item blur-setting-item">
           <div class="setting-info">
             <div data-setting-id="wallpaper-blur" class="setting-title">背景模糊度</div>
             <div class="setting-desc">调节背景图片的模糊程度（0-100）。</div>
@@ -191,7 +191,7 @@
           <SettingAdjustment :value="themeStore.backgroundBlur" label="背景模糊度" @update:value="handleBlurChange" />
         </div>
 
-        <div class="setting-item single-column blur-setting-item">
+        <div class="setting-item blur-setting-item">
           <div class="setting-info">
             <div data-setting-id="wallpaper-brightness" class="setting-title">背景亮度</div>
             <div class="setting-desc">调节背景图片的明暗程度（0-100%）。</div>

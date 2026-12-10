@@ -48,7 +48,8 @@ button:disabled { opacity: .35; cursor: not-allowed; }
   height: 14px;
   border: 2px solid var(--text-accent);
   border-radius: 50%;
-  background: var(--surface-input);
+  background: var(--text-on-accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
 }
 .adjustment-track:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 5px; }
 

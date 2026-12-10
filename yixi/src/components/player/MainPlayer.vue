@@ -18,7 +18,7 @@
         <PlayerBackground v-else :config="lyricStore.setting.background" :album="coverUrl" :playing="isPlaying" />
 
         <Transition name="header" mode="default">
-            <div class="header-bar" v-show="isMouseActive || showThemeDrawer">
+            <div class="header-bar" v-show="isMouseActive">
                 <div class="header-drag-region"></div>
                 <div class="header-side">
                     <div
@@ -28,16 +28,6 @@
                         @click="toggleLyricVisibility"
                     >
                         <LyricIcon class="btn-icon" />
-                    </div>
-                    <div
-                        class="header-btn mp-glass-btn"
-                        :class="{ active: showThemeDrawer }"
-                        title="主播放器主题外观"
-                        @click="showThemeDrawer = !showThemeDrawer"
-                    >
-                        <n-icon :size="18" class="btn-icon">
-                            <Palette />
-                        </n-icon>
                     </div>
                 </div>
                 <div class="header-btns">
@@ -54,7 +44,6 @@
                 </div>
             </div>
         </Transition>
-        <MainPlayerThemeQuickDrawer v-model:show="showThemeDrawer" />
         <!-- cover & song info -->
         <div
             ref="infoContainer"
@@ -235,7 +224,7 @@ import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { NIcon, NButton } from 'naive-ui';
-import { Disc3, Palette, Settings } from 'lucide-vue-next';
+import { Disc3, Settings } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
 import { useAudioStore, useCommonStore, useLyricStore, useThemeStore } from '@/store';
 import { useRuntimeConfigStore } from '@/store/runtimeConfig';
@@ -249,7 +238,6 @@ import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
-import MainPlayerThemeQuickDrawer from './MainPlayerThemeQuickDrawer.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
 import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
@@ -266,7 +254,6 @@ const themeStore = useThemeStore()
 const runtimeConfig = useRuntimeConfigStore()
 const router = useRouter()
 
-const showThemeDrawer = ref(false);
 const themeStageRef = ref<InstanceType<typeof MainPlayerThemeStage> | null>(null);
 let stageDragging = false;
 let lastStageDragRipple = 0;
@@ -276,7 +263,7 @@ function isInteractivePlayerTarget(target: EventTarget | null): boolean {
     if (!el || typeof el.closest !== 'function') return false;
     return Boolean(
         el.closest(
-            'button, a, input, select, .header-bar, .control-panel, .lyric-side-actions, .player-comments, .mp-theme-quick-drawer, .glass-cover-card, .info-content, .player-lyric, .n-modal, .n-drawer, .n-popover'
+            'button, a, input, select, .header-bar, .control-panel, .lyric-side-actions, .player-comments, .glass-cover-card, .info-content, .player-lyric, .n-modal, .n-drawer, .n-popover'
         )
     );
 }
@@ -307,9 +294,6 @@ function handleStagePointerLeave() {
 }
 
 function handleStagePointerDown(e: PointerEvent) {
-    if (showThemeDrawer.value && !isInteractivePlayerTarget(e.target)) {
-        showThemeDrawer.value = false;
-    }
     if (!themeStore.isMainPlayerRefreshed || !themeStageRef.value) return;
     if (isInteractivePlayerTarget(e.target)) return;
     stageDragging = true;

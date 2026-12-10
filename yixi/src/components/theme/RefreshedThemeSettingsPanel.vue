@@ -131,7 +131,7 @@
       </div>
     </div>
 
-    <div class="setting-item single-column">
+    <div class="setting-item">
       <div class="setting-info">
         <div data-setting-id="refreshed-density" class="setting-title">雨雪粒子密度（{{ cfg.density }}%）</div>
         <div class="setting-desc">控制上方天气密度、积雪速率与渗水水珠频次（25%-125%）。</div>
@@ -356,9 +356,13 @@ function handleClearGlass() {
 </script>
 
 <style lang="scss" scoped>
+@use "../setting/settingLayout.scss";
+
 .refreshed-settings {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .preset-grid {
@@ -433,7 +437,8 @@ function handleClearGlass() {
 }
 
 .slot-select {
-  width: 210px;
+  width: 180px;
+  flex-shrink: 0;
 }
 
 .tint-controls {
@@ -441,6 +446,8 @@ function handleClearGlass() {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
 }
 
 .tint-swatch {

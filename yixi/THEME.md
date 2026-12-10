@@ -52,7 +52,7 @@
 - 支持 `classic`（复用现有封面流光/动态/图片背景）与 `refreshed`（默认「冬日落雪」）双模式独立切换；
 - 独立提供 4 套内置套装、6 个混搭槽位（背景氛围、三层精细粒子、主题进度条含雨天浪花与 6 种星轨天体滑块、真磨砂/真液态/真冰冻按钮材质与点睛配色）、点击/拖曳波纹、鼠标风场与独立 120 FPS 调度器（`mainPlayerFrameScheduler`）；
 - 光学玻璃按钮样式由 `src/styles/theme.main-player.css` 通过主播放器容器自身的 `[data-mp-btn-mat]` 驱动，不依赖且不侵入业务界面 `[data-bg-mode]` 语义 Token；
-- 主播放器顶栏左侧提供快捷外观抽屉面板（`MainPlayerThemeQuickDrawer.vue`），并与设置中心「歌词与播放器设置 → 主播放器 → 主题外观」及播放页设置弹窗共享同一配置组件。
+- 主播放器主题外观配置统一收纳在设置中心「歌词与播放器设置 → 主播放器 → 主题外观」及播放页右侧「播放页设置」弹窗中，共享同一左右布局配置组件 `MainPlayerThemeSettingsPanel.vue`。
 
 ---
 

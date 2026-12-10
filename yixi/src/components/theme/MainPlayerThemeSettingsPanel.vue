@@ -1,5 +1,5 @@
 <template>
-  <div class="mp-theme-settings" :class="{ 'is-compact': compact }">
+  <div class="mp-theme-settings">
     <!-- 1. 独立模式切换（经典 vs 焕新） -->
     <div class="setting-item">
       <div class="setting-info">
@@ -158,7 +158,7 @@
         </div>
       </div>
 
-      <div class="setting-item single-column">
+      <div class="setting-item">
         <div class="setting-info">
           <div data-setting-id="player-theme-density" class="setting-title">粒子密度（{{ cfg.density }}%）</div>
           <div class="setting-desc">调节雪花、雨丝、气泡与星尘的数量规模（20%-120%）。</div>
@@ -172,7 +172,7 @@
         />
       </div>
 
-      <div class="setting-item single-column">
+      <div class="setting-item">
         <div class="setting-info">
           <div data-setting-id="player-theme-speed" class="setting-title">动画速率（{{ (cfg.speed / 100).toFixed(1) }}x）</div>
           <div class="setting-desc">调节背景流动与粒子飘落/上升速度（30%-180%）。</div>
@@ -273,8 +273,6 @@ import type {
 } from "@/theme/refreshed/mainPlayerTypes";
 import type { RefreshedPresetId } from "@/theme/refreshed/types";
 
-withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
-
 const themeStore = useThemeStore();
 const cfg = computed(() => themeStore.mainPlayerTheme);
 
@@ -352,51 +350,21 @@ function handleReset() {
 </script>
 
 <style lang="scss" scoped>
+@use "../setting/settingLayout.scss";
+
 .mp-theme-settings {
   display: flex;
   flex-direction: column;
-}
-
-.mp-theme-settings.is-compact {
-  gap: 10px;
-
-  .setting-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  }
-
-  .setting-item.single-column {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .setting-title {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: rgba(255, 255, 255, 0.94);
-  }
-
-  .setting-desc {
-    font-size: 11px;
-    color: rgba(206, 222, 244, 0.7);
-    margin-top: 2px;
-  }
-
-  .slot-select {
-    width: 176px;
-  }
+  min-width: 0;
+  container-type: inline-size;
 }
 
 .mode-seg {
   display: inline-flex;
   padding: 3px;
   border-radius: 10px;
-  background: var(--surface-input, rgba(255, 255, 255, 0.08));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
   gap: 2px;
   flex-shrink: 0;
 }
@@ -406,14 +374,14 @@ function handleReset() {
   border-radius: 7px;
   border: none;
   background: transparent;
-  color: var(--text-secondary, rgba(220, 232, 248, 0.75));
+  color: var(--text-secondary);
   font-size: 12px;
   cursor: pointer;
   transition: background-color 0.18s ease, color 0.18s ease;
 
   &.active {
-    background: var(--surface-control-active, rgba(102, 179, 255, 0.28));
-    color: var(--text-primary, #ffffff);
+    background: var(--surface-control-active);
+    color: var(--text-primary);
     font-weight: 600;
   }
 }
@@ -421,7 +389,7 @@ function handleReset() {
 .preset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   margin-top: 4px;
 }
@@ -430,11 +398,11 @@ function handleReset() {
   position: relative;
   overflow: hidden;
   text-align: left;
-  padding: 10px 11px;
+  padding: 11px 12px;
   border-radius: 12px;
-  background: var(--surface-input, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
-  color: var(--text-primary, #ffffff);
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -442,7 +410,7 @@ function handleReset() {
   transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease;
 
   &:hover {
-    background: var(--surface-control-hover, rgba(255, 255, 255, 0.12));
+    background: var(--surface-control-hover);
   }
 
   &:active {
@@ -450,8 +418,8 @@ function handleReset() {
   }
 
   &.active {
-    border-color: var(--color-primary, #60a5fa);
-    background: var(--surface-control-active, rgba(102, 179, 255, 0.2));
+    border-color: var(--color-primary);
+    background: var(--surface-control-active);
   }
 }
 
@@ -480,36 +448,43 @@ function handleReset() {
 }
 
 .preset-name {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .preset-desc {
-  font-size: 11px;
-  color: var(--text-secondary, rgba(214, 228, 246, 0.72));
+  font-size: 11.5px;
+  color: var(--text-secondary);
 }
 
 .slot-select {
-  width: 210px;
+  width: 180px;
+  flex-shrink: 0;
 }
 
 .tint-controls {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex-wrap: wrap;
+  justify-content: flex-end;
+  flex-shrink: 0;
 }
 
 .tint-swatch {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
   transition: transform 0.16s ease, border-color 0.2s ease;
 
+  &:hover {
+    transform: scale(1.1);
+  }
+
   &.active {
-    border-color: #ffffff;
+    border-color: var(--text-primary);
     transform: scale(1.12);
   }
 }
@@ -518,23 +493,25 @@ function handleReset() {
   display: inline-flex;
   padding: 3px;
   border-radius: 10px;
-  background: var(--surface-input, rgba(255, 255, 255, 0.08));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
   gap: 2px;
+  flex-shrink: 0;
 }
 
 .fps-pill {
-  padding: 4px 9px;
+  padding: 4px 10px;
   border-radius: 7px;
   border: none;
   background: transparent;
-  color: var(--text-secondary, rgba(220, 232, 248, 0.74));
-  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-size: 12px;
   cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
 
   &.active {
-    background: var(--surface-control-active, rgba(102, 179, 255, 0.28));
-    color: var(--text-primary, #ffffff);
+    background: var(--surface-control-active);
+    color: var(--text-primary);
     font-weight: 600;
   }
 }
@@ -550,7 +527,7 @@ function handleReset() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
 }
 
@@ -566,13 +543,13 @@ function handleReset() {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  background: var(--surface-input, rgba(255, 255, 255, 0.08));
-  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.14));
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
   overflow: hidden;
 
   &.active {
-    border-color: var(--color-primary, #60a5fa);
-    background: var(--surface-control-active, rgba(102, 179, 255, 0.2));
+    border-color: var(--color-primary);
+    background: var(--surface-control-active);
   }
 }
 
@@ -583,7 +560,7 @@ function handleReset() {
   padding: 5px 10px;
   border: none;
   background: transparent;
-  color: var(--text-primary, #ffffff);
+  color: var(--text-primary);
   font-size: 12px;
   cursor: pointer;
 }
@@ -598,7 +575,7 @@ function handleReset() {
   padding: 4px 9px 4px 4px;
   border: none;
   background: transparent;
-  color: var(--text-tertiary, rgba(255, 255, 255, 0.55));
+  color: var(--text-tertiary);
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
