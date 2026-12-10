@@ -6,6 +6,7 @@
           <h2 class="header-title">发现</h2>
           <span class="header-sub">精选活动 · 每日签到 · 跨源趋势</span>
         </div>
+        <n-button size="small" secondary @click="$router.push('/redeem')">兑换码</n-button>
         <n-button
           size="small"
           secondary
