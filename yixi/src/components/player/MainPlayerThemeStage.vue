@@ -1,9 +1,8 @@
 <template>
   <div class="mp-theme-stage" aria-hidden="true">
     <canvas ref="bgCanvasRef" class="mp-stage-canvas mp-stage-bg" />
-    <canvas ref="midCanvasRef" class="mp-stage-canvas mp-stage-mid" />
     <div class="mp-stage-vignette" />
-    <canvas ref="fgCanvasRef" class="mp-stage-canvas mp-stage-fg" />
+    <canvas ref="particleCanvasRef" class="mp-stage-canvas mp-stage-particles" />
   </div>
 </template>
 
@@ -19,6 +18,10 @@ import {
 import { MainPlayerParticleEngine } from "@/theme/refreshed/mainPlayerParticleEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
+// 慢变化氛围背景独立降频至 30 FPS 并以 0.5x 分辨率渲染（拉伸更柔和且大幅降低 GPU 填充率）
+const BACKDROP_RENDER_INTERVAL_MS = 1000 / 30;
+const BACKDROP_SCALE = 0.5;
+
 const themeStore = useThemeStore();
 const audioStore = useAudioStore();
 const commonStore = useCommonStore();
@@ -27,42 +30,49 @@ const { isPlaying } = storeToRefs(audioStore);
 const { showPlayer } = storeToRefs(commonStore);
 
 const bgCanvasRef = ref<HTMLCanvasElement | null>(null);
-const midCanvasRef = ref<HTMLCanvasElement | null>(null);
-const fgCanvasRef = ref<HTMLCanvasElement | null>(null);
+const particleCanvasRef = ref<HTMLCanvasElement | null>(null);
 
 const backdropState = new MainPlayerBackdropState();
 const particleEngine = new MainPlayerParticleEngine();
 
 let bgCtx: CanvasRenderingContext2D | null = null;
-let midCtx: CanvasRenderingContext2D | null = null;
-let fgCtx: CanvasRenderingContext2D | null = null;
+let particleCtx: CanvasRenderingContext2D | null = null;
 let cssW = 0;
 let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
 let simTimeScaled = 0;
 
+let lastBackdropDrawMs = 0;
+let backdropDirty = true;
+let particlesDirty = true;
+let lastBackdropKey = "";
+let lastParticleKey = "";
+
 function resizeCanvases(): void {
-  const el = bgCanvasRef.value;
-  if (!el) return;
-  const rect = el.getBoundingClientRect();
+  const bgEl = bgCanvasRef.value;
+  const pEl = particleCanvasRef.value;
+  if (!bgEl || !pEl) return;
+  const rect = bgEl.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   cssW = rect.width;
   cssH = rect.height;
 
-  const list = [bgCanvasRef.value, midCanvasRef.value, fgCanvasRef.value];
-  const ctxs = list.map((canvas) => {
-    if (!canvas) return null;
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-    const context = canvas.getContext("2d");
-    context?.setTransform(dpr, 0, 0, dpr, 0, 0);
-    return context;
-  });
-  bgCtx = ctxs[0];
-  midCtx = ctxs[1];
-  fgCtx = ctxs[2];
+  // 背景画布使用 0.5x 逻辑分辨率，省下 75%+ GPU 像素填充与显存
+  bgEl.width = Math.max(2, Math.round(cssW * BACKDROP_SCALE));
+  bgEl.height = Math.max(2, Math.round(cssH * BACKDROP_SCALE));
+  bgCtx = bgEl.getContext("2d");
+  bgCtx?.setTransform(BACKDROP_SCALE, 0, 0, BACKDROP_SCALE, 0, 0);
+
+  // 合并为单张前景粒子/波纹画布，减少一张全屏 HiDPI 合成层
+  pEl.width = Math.round(cssW * dpr);
+  pEl.height = Math.round(cssH * dpr);
+  particleCtx = pEl.getContext("2d");
+  particleCtx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  backdropDirty = true;
+  particlesDirty = true;
 }
 
 function handlePointerMove(x: number, y: number, width: number): void {
@@ -77,6 +87,7 @@ function triggerRipple(x: number, y: number, light = false): void {
   const cfg = themeStore.mainPlayerTheme;
   if (!cfg.clickRipple) return;
   particleEngine.spawnRipple(x, y, cfg.backdrop, cfg.tint, light);
+  particlesDirty = true;
 }
 
 defineExpose({
@@ -93,6 +104,17 @@ watchEffect(() => {
     lowPowerStore.active || !themeStore.isMainPlayerRefreshed || !showPlayer.value
   );
   mainPlayerFrameScheduler.setActiveMotion(isPlaying.value || !cfg.pauseFreeze);
+
+  const bgKey = `${cfg.backdrop}:${cfg.tint}`;
+  if (bgKey !== lastBackdropKey) {
+    lastBackdropKey = bgKey;
+    backdropDirty = true;
+  }
+  const pKey = `${cfg.particles}:${cfg.density}`;
+  if (pKey !== lastParticleKey) {
+    lastParticleKey = pKey;
+    particlesDirty = true;
+  }
 });
 
 onMounted(() => {
@@ -103,18 +125,26 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvases);
 
-  unsubscribe = mainPlayerFrameScheduler.subscribe(({ dt, activeMotion }) => {
+  unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, activeMotion }) => {
     const cfg = themeStore.mainPlayerTheme;
     const speedRatio = cfg.speed / 100;
     if (activeMotion) {
       simTimeScaled += dt * speedRatio;
     }
 
-    renderPerfMonitor.measure("mp-backdrop", "主播放器背景画布", "main-player", () => {
-      backdropState.step(dt, cfg.backdrop, activeMotion, cssW, cssH);
-      if (bgCtx && cssW > 1 && cssH > 1) {
+    // 1. 背景层：30 FPS 降频 + 静止态短路跳过重绘
+    const shouldDrawBackdrop =
+      backdropDirty ||
+      (activeMotion && now - lastBackdropDrawMs >= BACKDROP_RENDER_INTERVAL_MS);
+    if (shouldDrawBackdrop && bgCtx && cssW > 1 && cssH > 1) {
+      const bgDt =
+        lastBackdropDrawMs > 0 ? Math.min(0.1, (now - lastBackdropDrawMs) / 1000) : dt;
+      lastBackdropDrawMs = now;
+      backdropDirty = false;
+      renderPerfMonitor.measure("mp-backdrop", "主播放器背景画布(30fps/0.5x)", "main-player", () => {
+        backdropState.step(bgDt, cfg.backdrop, activeMotion, cssW, cssH);
         renderMainPlayerBackdrop(
-          bgCtx,
+          bgCtx!,
           cssW,
           cssH,
           cfg.backdrop,
@@ -122,15 +152,19 @@ onMounted(() => {
           cfg.tint,
           backdropState
         );
-      }
-    });
+      });
+    }
 
-    renderPerfMonitor.measure("mp-particles", "主播放器粒子与波纹", "main-player", () => {
-      particleEngine.step(dt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
-      if (midCtx && fgCtx && cssW > 1 && cssH > 1) {
-        particleEngine.render(midCtx, fgCtx, cssW, cssH, simTimeScaled);
-      }
-    });
+    // 2. 粒子与波纹层：暂停冻结且无活跃波纹/配置变更时短路跳过重绘
+    const hasTransientFx =
+      particleEngine.activeRippleCount > 0 || particleEngine.activeShardCount > 0;
+    if ((activeMotion || hasTransientFx || particlesDirty) && particleCtx && cssW > 1 && cssH > 1) {
+      particlesDirty = false;
+      renderPerfMonitor.measure("mp-particles", "主播放器粒子与波纹", "main-player", () => {
+        particleEngine.step(dt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
+        particleEngine.render(particleCtx!, particleCtx!, cssW, cssH, simTimeScaled);
+      });
+    }
   });
 });
 
@@ -164,10 +198,6 @@ onBeforeUnmount(() => {
   z-index: 98;
 }
 
-.mp-stage-mid {
-  z-index: 98;
-}
-
 .mp-stage-vignette {
   position: absolute;
   inset: 0;
@@ -180,7 +210,7 @@ onBeforeUnmount(() => {
   );
 }
 
-.mp-stage-fg {
-  z-index: 100;
+.mp-stage-particles {
+  z-index: 99;
 }
 </style>

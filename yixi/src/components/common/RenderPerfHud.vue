@@ -153,8 +153,8 @@ const activeTargetFps = computed(() =>
 const activeSvgFilterHint = computed(() => {
   if (showPlayer.value && themeStore.isMainPlayerRefreshed) {
     const mat = themeStore.mainPlayerTheme.buttonMaterial;
-    if (mat === "frozen") return "SVG 冰晶滤镜 (feTurbulence)";
-    if (mat === "liquid") return "SVG 折射滤镜 (feDisplacement)";
+    if (mat === "frozen") return "CSS 冰晶毛玻璃 (零SVG滤镜)";
+    if (mat === "liquid") return "主控键液态折射 (轻量)";
     if (mat === "frosted") return "CSS 磨砂模糊 (backdrop-filter)";
     return "无 SVG 滤镜";
   }

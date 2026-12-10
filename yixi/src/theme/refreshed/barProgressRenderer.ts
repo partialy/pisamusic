@@ -125,10 +125,7 @@ export function renderRefreshedBarProgress(options: RenderBarProgressOptions): v
       sg.addColorStop(0.55, "rgba(232, 245, 255, 0.94)");
       sg.addColorStop(1, "rgba(182, 218, 248, 0.88)");
       ctx.fillStyle = sg;
-      ctx.shadowColor = "rgba(186, 230, 255, 0.55)";
-      ctx.shadowBlur = 6;
       ctx.fill();
-      ctx.shadowBlur = 0;
 
       ctx.beginPath();
       for (let i = 0; i < WEATHER_FIELD_BINS; i++) {
@@ -137,7 +134,10 @@ export function renderRefreshedBarProgress(options: RenderBarProgressOptions): v
         if (i === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.strokeStyle = "rgba(186, 230, 255, 0.44)";
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
       ctx.lineWidth = 1.1;
       ctx.stroke();
 

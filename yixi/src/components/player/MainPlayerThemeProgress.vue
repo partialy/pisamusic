@@ -17,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useThemeStore } from "@/store";
 import { mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import {
@@ -50,6 +50,7 @@ let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
 let lastSeekEmitTs = 0;
+let dirty = true;
 
 function resizeCanvas(): void {
   const el = canvasRef.value;
@@ -63,7 +64,22 @@ function resizeCanvas(): void {
   el.height = Math.round(cssH * dpr);
   ctx = el.getContext("2d");
   ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dirty = true;
 }
+
+watch(
+  () => [
+    displayTime.value,
+    props.duration,
+    dragging.value,
+    themeStore.mainPlayerTheme.progressStyle,
+    themeStore.mainPlayerTheme.planetThumb,
+    themeStore.mainPlayerTheme.tint,
+  ],
+  () => {
+    dirty = true;
+  }
+);
 
 function seekFromEvent(e: PointerEvent, force = false): void {
   const el = wrapRef.value;
@@ -124,8 +140,10 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = mainPlayerFrameScheduler.subscribe(({ dt, simTime }) => {
+  unsubscribe = mainPlayerFrameScheduler.subscribe(({ dt, simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
+    if (!activeMotion && !dirty && sparks.length === 0) return;
+    dirty = false;
     const dur = props.duration > 0 ? props.duration : 1;
     const cfg = themeStore.mainPlayerTheme;
     renderPerfMonitor.measure("mp-progress", "主播放器主题进度条", "main-player", () => {

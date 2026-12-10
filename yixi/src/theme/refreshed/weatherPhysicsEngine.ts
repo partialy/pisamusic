@@ -141,6 +141,14 @@ export class RefreshedWeatherPhysicsEngine {
   private staticGlassBeads: StaticGlassBead[] = [];
   private barRipples: BarRipple[] = [];
   private frostFerns: FrostFern[] = [];
+  private frostCacheCanvas: HTMLCanvasElement | null = null;
+  private frostCacheCtx: CanvasRenderingContext2D | null = null;
+  private frostCacheW = 0;
+  private frostCacheH = 0;
+  private frostCacheDpr = 0;
+  private frostCacheSum = -1;
+  private frostCacheDirty = true;
+  private frostLastBakeTime = -1;
   private rand: () => number;
 
   constructor(rng: () => number = Math.random) {
@@ -167,6 +175,10 @@ export class RefreshedWeatherPhysicsEngine {
 
   get hangingBeadCount(): number {
     return this.hangingBeads.length;
+  }
+
+  get hasActiveRipples(): boolean {
+    return this.barRipples.length > 0;
   }
 
   get averageSnowProgress(): number {
@@ -210,6 +222,7 @@ export class RefreshedWeatherPhysicsEngine {
       }
     }
     this.snowPuffs.length = 0;
+    this.frostCacheDirty = true;
   }
 
   clearRainGlass(): void {
@@ -256,6 +269,7 @@ export class RefreshedWeatherPhysicsEngine {
           );
         }
       }
+      this.frostCacheDirty = true;
     }
   }
 
@@ -381,30 +395,57 @@ export class RefreshedWeatherPhysicsEngine {
 
     if (this.currentEffect === "rain") {
       const slope = -0.14;
-      for (const p of this.upperRain) {
-        const px = p.x * w;
-        const py = p.y * h;
-        const dx = slope * p.len;
-        const dy = p.len;
-        const g = ctx.createLinearGradient(px - dx, py - dy, px, py);
-        g.addColorStop(0, "rgba(186, 230, 255, 0)");
-        g.addColorStop(0.75, `rgba(186, 230, 255, ${p.alpha * 0.72})`);
-        g.addColorStop(1, `rgba(240, 250, 255, ${p.alpha})`);
-        ctx.strokeStyle = g;
-        ctx.lineWidth = p.width;
-        ctx.lineCap = "round";
+      ctx.lineCap = "round";
+      const tiers: Array<{ maxDepth: number; color: string; width: number }> = [
+        { maxDepth: 0.35, color: "rgba(186, 230, 255, 0.22)", width: 0.85 },
+        { maxDepth: 0.72, color: "rgba(210, 240, 255, 0.34)", width: 1.15 },
+        { maxDepth: 1.01, color: "rgba(235, 249, 255, 0.48)", width: 1.5 },
+      ];
+      let minDepth = -0.01;
+      for (const tier of tiers) {
+        ctx.strokeStyle = tier.color;
+        ctx.lineWidth = tier.width;
         ctx.beginPath();
-        ctx.moveTo(px - dx, py - dy);
-        ctx.lineTo(px, py);
+        for (const p of this.upperRain) {
+          if (p.depth <= minDepth || p.depth > tier.maxDepth) continue;
+          const px = p.x * w;
+          const py = p.y * h;
+          const dx = slope * p.len;
+          const dy = p.len;
+          ctx.moveTo(px - dx, py - dy);
+          ctx.lineTo(px, py);
+        }
         ctx.stroke();
+        minDepth = tier.maxDepth;
       }
     } else if (this.currentEffect === "snow") {
       const sprites = getSnowCrystalSprites();
-      for (const p of this.upperSnow) {
-        const px = p.x * w;
-        const py = p.y * h;
-        const alpha = 0.72 * (0.35 + p.depth * 0.65);
-        if (p.depth > 0.7 && sprites.length > 0) {
+      // 远中景雪粒按 3 档透明度合批 fill()，大幅降低每帧 Canvas 调用数
+      const dotBuckets: Array<{ min: number; max: number; fill: string }> = [
+        { min: -0.01, max: 0.25, fill: "rgba(238, 248, 255, 0.30)" },
+        { min: 0.25, max: 0.5, fill: "rgba(238, 248, 255, 0.46)" },
+        { min: 0.5, max: 0.7, fill: "rgba(238, 248, 255, 0.62)" },
+      ];
+      for (const bucket of dotBuckets) {
+        ctx.fillStyle = bucket.fill;
+        ctx.beginPath();
+        for (const p of this.upperSnow) {
+          if (p.depth <= bucket.min || p.depth > bucket.max) continue;
+          const px = p.x * w;
+          const py = p.y * h;
+          const rad = p.size * 0.5;
+          ctx.moveTo(px + rad, py);
+          ctx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        ctx.fill();
+      }
+      // 前景六角雪晶使用离屏贴图绘制
+      if (sprites.length > 0) {
+        for (const p of this.upperSnow) {
+          if (p.depth <= 0.7) continue;
+          const px = p.x * w;
+          const py = p.y * h;
+          const alpha = 0.72 * (0.35 + p.depth * 0.65);
           ctx.save();
           ctx.globalAlpha = alpha;
           ctx.translate(px, py);
@@ -417,11 +458,6 @@ export class RefreshedWeatherPhysicsEngine {
             p.size
           );
           ctx.restore();
-        } else {
-          ctx.fillStyle = `rgba(238, 248, 255, ${alpha})`;
-          ctx.beginPath();
-          ctx.arc(px, py, p.size * 0.5, 0, Math.PI * 2);
-          ctx.fill();
         }
       }
     } else if (this.currentEffect === "bubbles") {
@@ -613,88 +649,165 @@ export class RefreshedWeatherPhysicsEngine {
     }
   }
 
-  private renderFrozenGlass(ctx: CanvasRenderingContext2D, w: number, _h: number, t: number): void {
-    let maxFreeze = 0;
-    for (let i = 0; i < WEATHER_FIELD_BINS; i++) {
-      if (this.frostDepth[i] > maxFreeze) maxFreeze = this.frostDepth[i];
-    }
-    if (maxFreeze <= 0.6) return;
+  private bakeFrozenGlassCache(w: number, h: number, maxFreeze: number): void {
+    if (typeof document === "undefined") return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const pw = Math.max(2, Math.round(w * dpr));
+    const ph = Math.max(2, Math.round(h * dpr));
 
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w, 0);
+    if (!this.frostCacheCanvas) {
+      this.frostCacheCanvas = document.createElement("canvas");
+    }
+    if (
+      this.frostCacheCanvas.width !== pw ||
+      this.frostCacheCanvas.height !== ph ||
+      this.frostCacheDpr !== dpr
+    ) {
+      this.frostCacheCanvas.width = pw;
+      this.frostCacheCanvas.height = ph;
+      this.frostCacheW = w;
+      this.frostCacheH = h;
+      this.frostCacheDpr = dpr;
+      this.frostCacheCtx = this.frostCacheCanvas.getContext("2d");
+    }
+    const c = this.frostCacheCtx;
+    if (!c) return;
+
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+
+    // 1. 结霜冰面轮廓与顶边冰缘
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(w, 0);
     for (let i = WEATHER_FIELD_BINS - 1; i >= 0; i--) {
-      ctx.lineTo((i / (WEATHER_FIELD_BINS - 1)) * w, this.frostDepth[i]);
+      c.lineTo((i / (WEATHER_FIELD_BINS - 1)) * w, this.frostDepth[i]);
     }
-    ctx.closePath();
+    c.closePath();
 
-    const iceFill = ctx.createLinearGradient(0, 0, 0, Math.max(14, maxFreeze + 8));
+    const iceFill = c.createLinearGradient(0, 0, 0, Math.max(14, maxFreeze + 8));
     iceFill.addColorStop(0, "rgba(205, 236, 255, 0.44)");
     iceFill.addColorStop(0.35, "rgba(155, 212, 255, 0.26)");
     iceFill.addColorStop(0.78, "rgba(125, 195, 255, 0.12)");
     iceFill.addColorStop(1, "rgba(186, 230, 255, 0)");
-    ctx.fillStyle = iceFill;
-    ctx.fill();
+    c.fillStyle = iceFill;
+    c.fill();
 
-    ctx.beginPath();
+    c.beginPath();
     for (let i = 0; i < WEATHER_FIELD_BINS; i++) {
       const x = (i / (WEATHER_FIELD_BINS - 1)) * w;
       const y = this.frostDepth[i];
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
     }
-    ctx.strokeStyle = "rgba(218, 244, 255, 0.42)";
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
+    c.strokeStyle = "rgba(218, 244, 255, 0.42)";
+    c.lineWidth = 1.2;
+    c.stroke();
 
-    const sillIce = ctx.createLinearGradient(0, 0, 0, 12);
+    const sillIce = c.createLinearGradient(0, 0, 0, 12);
     const rimAlpha = Math.min(1, maxFreeze / 28);
     sillIce.addColorStop(0, `rgba(240, 250, 255, ${0.56 * rimAlpha})`);
     sillIce.addColorStop(1, "rgba(200, 235, 255, 0)");
-    ctx.fillStyle = sillIce;
-    ctx.fillRect(0, 0, w, 12);
+    c.fillStyle = sillIce;
+    c.fillRect(0, 0, w, 12);
 
-    ctx.lineCap = "round";
-    for (const fern of this.frostFerns) {
-      const bin = Math.min(
-        WEATHER_FIELD_BINS - 1,
-        Math.max(0, Math.floor(fern.rootX * WEATHER_FIELD_BINS))
-      );
-      const localDepth = this.frostDepth[bin];
-      const progress = Math.max(0, Math.min(1, localDepth / fern.maxLen));
-      if (progress < 0.05) continue;
-
-      const rx = fern.rootX * w;
-      const shimmer = 0.72 + 0.28 * Math.sin(t * 2.2 + fern.glintPhase);
-      ctx.strokeStyle = `rgba(224, 246, 255, ${0.58 * shimmer * Math.min(1, progress * 1.4)})`;
-
-      for (const br of fern.branches) {
-        if (progress <= br.tStart) continue;
-        const segP = Math.min(1, (progress - br.tStart) / Math.max(0.01, br.tEnd - br.tStart));
-        const ex = br.x1 + (br.x2 - br.x1) * segP;
-        const ey = br.y1 + (br.y2 - br.y1) * segP;
-        ctx.lineWidth = br.lw;
-        ctx.beginPath();
-        ctx.moveTo(rx + br.x1, br.y1);
-        ctx.lineTo(rx + ex, ey);
-        ctx.stroke();
+    // 2. 将 44 株分叉冰枝窗花按线宽合并为 3 次 stroke() 批处理绘制（替代 ~1200 次独立 stroke）
+    c.lineCap = "round";
+    const widthTiers: Array<{ min: number; max: number; lw: number; stroke: string }> = [
+      { min: 1.05, max: 2.5, lw: 1.25, stroke: "rgba(228, 248, 255, 0.56)" },
+      { min: 0.72, max: 1.05, lw: 0.9, stroke: "rgba(224, 246, 255, 0.48)" },
+      { min: 0, max: 0.72, lw: 0.65, stroke: "rgba(218, 244, 255, 0.40)" },
+    ];
+    for (const tier of widthTiers) {
+      c.lineWidth = tier.lw;
+      c.strokeStyle = tier.stroke;
+      c.beginPath();
+      for (const fern of this.frostFerns) {
+        const bin = Math.min(
+          WEATHER_FIELD_BINS - 1,
+          Math.max(0, Math.floor(fern.rootX * WEATHER_FIELD_BINS))
+        );
+        const localDepth = this.frostDepth[bin];
+        const progress = Math.max(0, Math.min(1, localDepth / fern.maxLen));
+        if (progress < 0.05) continue;
+        const rx = fern.rootX * w;
+        for (const br of fern.branches) {
+          if (br.lw <= tier.min || br.lw > tier.max) continue;
+          if (progress <= br.tStart) continue;
+          const segP = Math.min(1, (progress - br.tStart) / Math.max(0.01, br.tEnd - br.tStart));
+          const ex = br.x1 + (br.x2 - br.x1) * segP;
+          const ey = br.y1 + (br.y2 - br.y1) * segP;
+          c.moveTo(rx + br.x1, br.y1);
+          c.lineTo(rx + ex, ey);
+        }
       }
+      c.stroke();
+    }
+  }
+
+  private renderFrozenGlass(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void {
+    let maxFreeze = 0;
+    let sumFreeze = 0;
+    for (let i = 0; i < WEATHER_FIELD_BINS; i++) {
+      const fd = this.frostDepth[i];
+      sumFreeze += fd;
+      if (fd > maxFreeze) maxFreeze = fd;
+    }
+    if (maxFreeze <= 0.6) return;
+
+    const sizeChanged = this.frostCacheW !== w || this.frostCacheH !== h;
+    const frostDelta = Math.abs(sumFreeze - this.frostCacheSum);
+    const bakeIntervalElapsed = this.frostLastBakeTime < 0 || t - this.frostLastBakeTime >= 0.14;
+    if (
+      !this.frostCacheCanvas ||
+      sizeChanged ||
+      this.frostCacheDirty ||
+      (frostDelta > 8 && bakeIntervalElapsed)
+    ) {
+      this.bakeFrozenGlassCache(w, h, maxFreeze);
+      this.frostCacheSum = sumFreeze;
+      this.frostCacheDirty = false;
+      this.frostLastBakeTime = t;
     }
 
+    if (this.frostCacheCanvas) {
+      ctx.drawImage(this.frostCacheCanvas, 0, 0, w, h);
+    }
+
+    // 仅少量闪烁冰晶点按 2 档亮度合批绘制
+    ctx.fillStyle = "rgba(255, 255, 255, 0.38)";
+    ctx.beginPath();
     for (let i = 0; i < 36; i++) {
       const ix = ((i * 97.3) % 100) / 100;
       const bin = Math.min(WEATHER_FIELD_BINS - 1, Math.floor(ix * WEATHER_FIELD_BINS));
       const fd = this.frostDepth[bin];
       if (fd < 8) continue;
-      const iy = (((i * 37.7) % 100) / 100) * (fd * 0.85);
       const gl = 0.2 + 0.8 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.1 + i * 1.7), 3);
-      ctx.fillStyle = `rgba(255, 255, 255, ${gl * 0.75})`;
-      ctx.beginPath();
-      ctx.arc(ix * w, iy, 0.9 + gl * 0.9, 0, Math.PI * 2);
-      ctx.fill();
+      if (gl >= 0.6) continue;
+      const iy = (((i * 37.7) % 100) / 100) * (fd * 0.85);
+      const rad = 0.9 + gl * 0.8;
+      const px = ix * w;
+      ctx.moveTo(px + rad, iy);
+      ctx.arc(px, iy, rad, 0, Math.PI * 2);
     }
-    ctx.restore();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+    ctx.beginPath();
+    for (let i = 0; i < 36; i++) {
+      const ix = ((i * 97.3) % 100) / 100;
+      const bin = Math.min(WEATHER_FIELD_BINS - 1, Math.floor(ix * WEATHER_FIELD_BINS));
+      const fd = this.frostDepth[bin];
+      if (fd < 8) continue;
+      const gl = 0.2 + 0.8 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.1 + i * 1.7), 3);
+      if (gl < 0.6) continue;
+      const iy = (((i * 37.7) % 100) / 100) * (fd * 0.85);
+      const rad = 1.0 + gl * 0.85;
+      const px = ix * w;
+      ctx.moveTo(px + rad, iy);
+      ctx.arc(px, iy, rad, 0, Math.PI * 2);
+    }
+    ctx.fill();
   }
 
   private stepRain(dt: number, upperWeatherEnabled: boolean): void {

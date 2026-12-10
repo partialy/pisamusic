@@ -937,8 +937,8 @@ onBeforeUnmount(() => {
                 rgba(255, 255, 255, 0.14) 100%
             );
             border: 1px solid rgba(255, 255, 255, 0.35);
-            backdrop-filter: blur(28px) saturate(160%);
-            -webkit-backdrop-filter: blur(28px) saturate(160%);
+            backdrop-filter: blur(18px) saturate(150%);
+            -webkit-backdrop-filter: blur(18px) saturate(150%);
             box-shadow:
                 0 20px 52px rgba(0, 0, 0, 0.38),
                 0 8px 20px rgba(0, 0, 0, 0.22),
@@ -957,21 +957,24 @@ onBeforeUnmount(() => {
                     inset 0 -1.5px 2px rgba(0, 0, 0, 0.15);
 
                 .glass-cover-glow {
-                    opacity: 0.65;
-                    filter: blur(24px);
+                    opacity: 0.72;
                 }
             }
 
             .glass-cover-glow {
                 position: absolute;
-                inset: 14px;
+                inset: 6px;
                 border-radius: var(--radius-control);
-                background: inherit;
-                filter: blur(18px);
+                background: radial-gradient(
+                    circle at 50% 50%,
+                    rgba(255, 255, 255, 0.24) 0%,
+                    rgba(186, 230, 255, 0.10) 48%,
+                    transparent 76%
+                );
                 opacity: 0.45;
                 z-index: 0;
                 pointer-events: none;
-                transition: opacity 0.45s ease, filter 0.45s ease;
+                transition: opacity 0.45s ease;
             }
 
             .glass-cover-frame {

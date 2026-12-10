@@ -2,6 +2,30 @@ import { getMainPlayerSnowSprites } from "./sprites";
 import type { MainPlayerBackdropId } from "./mainPlayerTypes";
 import type { RefreshedWeatherEffect } from "./types";
 
+let cachedBokehSnowSprite: HTMLCanvasElement | null = null;
+
+function getBokehSnowSprite(): HTMLCanvasElement | null {
+  if (cachedBokehSnowSprite) return cachedBokehSnowSprite;
+  if (typeof document === "undefined") return null;
+  const s = 32;
+  const c = document.createElement("canvas");
+  c.width = s;
+  c.height = s;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+  const half = s * 0.5;
+  const g = ctx.createRadialGradient(half, half, 0, half, half, half);
+  g.addColorStop(0, "rgba(232, 246, 255, 0.44)");
+  g.addColorStop(0.55, "rgba(196, 232, 255, 0.16)");
+  g.addColorStop(1, "rgba(196, 232, 255, 0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(half, half, half, 0, Math.PI * 2);
+  ctx.fill();
+  cachedBokehSnowSprite = c;
+  return cachedBokehSnowSprite;
+}
+
 interface SnowItem {
   x: number;
   y: number;
@@ -440,60 +464,89 @@ export class MainPlayerParticleEngine {
     simTime: number
   ): void {
     midCtx.clearRect(0, 0, w, h);
-    fgCtx.clearRect(0, 0, w, h);
+    if (fgCtx !== midCtx) {
+      fgCtx.clearRect(0, 0, w, h);
+    }
     if (w < 2 || h < 2) return;
 
     const snowSprites = getMainPlayerSnowSprites();
 
     if (this.effect === "snow") {
-      for (const p of this.snowItems) {
-        const px = p.x * w;
-        const py = p.y * h;
-        const target = p.depth > 0.74 ? fgCtx : midCtx;
-        if (p.depth < 0.38) {
-          const g = target.createRadialGradient(px, py, 0, px, py, p.size);
-          g.addColorStop(0, "rgba(232, 246, 255, 0.42)");
-          g.addColorStop(0.55, "rgba(196, 232, 255, 0.16)");
-          g.addColorStop(1, "rgba(196, 232, 255, 0)");
-          target.fillStyle = g;
-          target.beginPath();
-          target.arc(px, py, p.size, 0, Math.PI * 2);
-          target.fill();
-        } else if (p.depth < 0.74) {
-          const glint = 0.52 + 0.34 * Math.sin(simTime * 3.2 + p.glintPhase);
-          target.fillStyle = `rgba(238, 248, 255, ${glint})`;
-          target.beginPath();
-          target.arc(px, py, p.size * 0.38, 0, Math.PI * 2);
-          target.fill();
-        } else if (snowSprites.length > 0) {
+      // 1. 远景焦外柔斑：复用离屏 Bokeh 贴图（替代每雪花创建 RadialGradient）
+      const bokehSprite = getBokehSnowSprite();
+      if (bokehSprite) {
+        for (const p of this.snowItems) {
+          if (p.depth >= 0.38) continue;
+          const px = p.x * w;
+          const py = p.y * h;
+          midCtx.drawImage(bokehSprite, px - p.size, py - p.size, p.size * 2, p.size * 2);
+        }
+      }
+
+      // 2. 中景雪粒：按 3 档亮度合批 fill()
+      const midBuckets: Array<{ min: number; max: number; fill: string }> = [
+        { min: 0.38, max: 0.5, fill: "rgba(238, 248, 255, 0.42)" },
+        { min: 0.5, max: 0.62, fill: "rgba(238, 248, 255, 0.58)" },
+        { min: 0.62, max: 0.74, fill: "rgba(238, 248, 255, 0.74)" },
+      ];
+      for (const bucket of midBuckets) {
+        midCtx.fillStyle = bucket.fill;
+        midCtx.beginPath();
+        for (const p of this.snowItems) {
+          if (p.depth < bucket.min || p.depth >= bucket.max) continue;
+          const px = p.x * w;
+          const py = p.y * h;
+          const rad = p.size * 0.38;
+          midCtx.moveTo(px + rad, py);
+          midCtx.arc(px, py, rad, 0, Math.PI * 2);
+        }
+        midCtx.fill();
+      }
+
+      // 3. 前景六角雪晶：离屏树枝状雪晶贴图
+      if (snowSprites.length > 0) {
+        for (const p of this.snowItems) {
+          if (p.depth < 0.74) continue;
+          const px = p.x * w;
+          const py = p.y * h;
           const sp = snowSprites[p.sprite % snowSprites.length];
           const alpha = 0.62 + 0.36 * (0.5 + 0.5 * Math.sin(simTime * 2.8 + p.glintPhase));
-          target.save();
-          target.globalAlpha = alpha;
-          target.translate(px, py);
-          target.rotate(p.rot);
-          target.drawImage(sp, -p.size * 0.5, -p.size * 0.5, p.size, p.size);
-          target.restore();
+          fgCtx.save();
+          fgCtx.globalAlpha = alpha;
+          fgCtx.translate(px, py);
+          fgCtx.rotate(p.rot);
+          fgCtx.drawImage(sp, -p.size * 0.5, -p.size * 0.5, p.size, p.size);
+          fgCtx.restore();
         }
       }
     } else if (this.effect === "rain") {
       const windSlope = -0.16 + this.smoothWind * 0.22;
-      for (const p of this.rainItems) {
-        const px = p.x * w;
-        const py = p.y * h;
-        const target = p.depth > 0.75 ? fgCtx : midCtx;
-        const dx = windSlope * p.len;
-        const dy = p.len;
-        const g = target.createLinearGradient(px - dx, py - dy, px, py);
-        g.addColorStop(0, "rgba(186, 230, 255, 0)");
-        g.addColorStop(0.75, `rgba(186, 230, 255, ${p.alpha * 0.75})`);
-        g.addColorStop(1, `rgba(240, 250, 255, ${p.alpha * 1.25})`);
-        target.strokeStyle = g;
-        target.lineWidth = p.width;
+      const rainTiers: Array<{
+        min: number;
+        max: number;
+        color: string;
+        width: number;
+        target: CanvasRenderingContext2D;
+      }> = [
+        { min: -0.01, max: 0.38, color: "rgba(186, 230, 255, 0.20)", width: 0.75, target: midCtx },
+        { min: 0.38, max: 0.75, color: "rgba(210, 240, 255, 0.34)", width: 1.15, target: midCtx },
+        { min: 0.75, max: 1.01, color: "rgba(235, 249, 255, 0.50)", width: 1.55, target: fgCtx },
+      ];
+      for (const tier of rainTiers) {
+        const target = tier.target;
+        target.strokeStyle = tier.color;
+        target.lineWidth = tier.width;
         target.lineCap = "round";
         target.beginPath();
-        target.moveTo(px - dx, py - dy);
-        target.lineTo(px, py);
+        for (const p of this.rainItems) {
+          if (p.depth <= tier.min || p.depth > tier.max) continue;
+          const px = p.x * w;
+          const py = p.y * h;
+          const dx = windSlope * p.len;
+          const dy = p.len;
+          target.moveTo(px - dx, py - dy);
+          target.lineTo(px, py);
+        }
         target.stroke();
       }
       for (const sp of this.rainSplashes) {

@@ -10,10 +10,27 @@ export interface RefreshedFrameTick {
 export type RefreshedFrameListener = (tick: RefreshedFrameTick) => void;
 
 /**
+ * 严格帧间隔判定（包含 120 FPS，在 144Hz/240Hz 显示器上严格封顶，不溢出空跑）
+ */
+export function computeMinFrameIntervalMs(targetFps: RefreshedTargetFps): number {
+  const safeFps = Math.max(1, targetFps);
+  return (1000 / safeFps) * 0.96;
+}
+
+export function shouldDrawRefreshedFrame(
+  now: number,
+  lastDrawTs: number,
+  targetFps: RefreshedTargetFps
+): boolean {
+  if (lastDrawTs <= 0) return true;
+  return now - lastDrawTs >= computeMinFrameIntervalMs(targetFps);
+}
+
+/**
  * 焕新主题统一 120FPS 自适应 rAF 调度器：
  * - 单一 rAF 驱动全 App 背景、业务区前景天气、迷你底栏玻璃窗与进度条；
  * - 零订阅者或窗口不可见/主动挂起时完全停止 rAF，零后台空转；
- * - targetFps = 120 时走原生 rAF 不限频，90/60/30/20 按精确时间间隔节流。
+ * - 默认 120 FPS，且在 144Hz/240Hz 显示器上严格按帧间隔封顶，避免超额空跑。
  */
 export class RefreshedFrameScheduler {
   private listeners = new Set<RefreshedFrameListener>();
@@ -103,8 +120,7 @@ export class RefreshedFrameScheduler {
 
     this.rafId = window.requestAnimationFrame(this.loop);
 
-    const minInterval = this.targetFps >= 120 ? 0 : (1000 / this.targetFps) * 0.94;
-    if (minInterval > 0 && this.lastDrawTs > 0 && now - this.lastDrawTs < minInterval) {
+    if (!shouldDrawRefreshedFrame(now, this.lastDrawTs, this.targetFps)) {
       return;
     }
 

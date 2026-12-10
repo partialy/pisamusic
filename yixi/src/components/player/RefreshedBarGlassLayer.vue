@@ -8,7 +8,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useThemeStore } from "@/store";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
 import { sharedWeatherPhysics } from "@/theme/refreshed/weatherPhysicsEngine";
@@ -21,6 +21,7 @@ let cssW = 0;
 let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
+let dirty = true;
 
 function resizeCanvas(): void {
   const el = canvasRef.value;
@@ -34,14 +35,27 @@ function resizeCanvas(): void {
   el.height = Math.round(cssH * dpr);
   ctx = el.getContext("2d");
   ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dirty = true;
 }
 
 function triggerClickInteraction(xPx: number, yPx: number, barWidth: number): void {
   if (!themeStore.refreshed.barClickRipple) return;
   sharedWeatherPhysics.triggerGlassInteraction(xPx, yPx, barWidth);
+  dirty = true;
 }
 
 defineExpose({ triggerClickInteraction });
+
+watch(
+  () => [
+    themeStore.refreshed.weatherEffect,
+    themeStore.refreshed.density,
+    themeStore.refreshed.tint,
+  ],
+  () => {
+    dirty = true;
+  }
+);
 
 onMounted(() => {
   resizeCanvas();
@@ -51,8 +65,10 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime }) => {
+  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
+    if (!activeMotion && !dirty && !sharedWeatherPhysics.hasActiveRipples) return;
+    dirty = false;
     renderPerfMonitor.measure("bar-glass", "底栏玻璃窗渗水/结霜", "mini-bar", () => {
       sharedWeatherPhysics.renderBarGlassFx(ctx!, cssW, cssH, simTime, themeStore.refreshed.tint);
     });

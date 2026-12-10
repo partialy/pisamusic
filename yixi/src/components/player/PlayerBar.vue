@@ -51,7 +51,7 @@
               :style="barLyricStyle"
               :base-color="barTextColor"
               :active-color="barHighlightColor"
-              :is-playing="isPlaying" />
+              :is-playing="isPlaying && !commonStore.showPlayer" />
             <span v-else :key="currentLyricText" class="lyric text-line-1" :style="barLyricStyle" :title="currentLyricText">{{
               currentLyricText
             }}</span>

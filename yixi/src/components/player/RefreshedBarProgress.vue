@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useThemeStore } from "@/store";
 import { renderRefreshedBarProgress } from "@/theme/refreshed/barProgressRenderer";
 import { refreshedFrameScheduler } from "@/theme/refreshed/frameScheduler";
@@ -50,6 +50,7 @@ let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
 let lastSeekEmitTs = 0;
+let dirty = true;
 
 function resizeCanvas(): void {
   const el = canvasRef.value;
@@ -63,7 +64,23 @@ function resizeCanvas(): void {
   el.height = Math.round(cssH * dpr);
   ctx = el.getContext("2d");
   ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+  dirty = true;
 }
+
+watch(
+  () => [
+    displayTime.value,
+    props.duration,
+    hovering.value,
+    dragging.value,
+    themeStore.refreshed.progressStyle,
+    themeStore.refreshed.weatherEffect,
+    themeStore.refreshed.tint,
+  ],
+  () => {
+    dirty = true;
+  }
+);
 
 function calcPctFromEvent(e: PointerEvent): number {
   const el = wrapRef.value;
@@ -116,8 +133,12 @@ onMounted(() => {
   }
   window.addEventListener("resize", resizeCanvas);
 
-  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime }) => {
+  unsubscribe = refreshedFrameScheduler.subscribe(({ simTime, activeMotion }) => {
     if (!ctx || cssW < 2 || cssH < 2) return;
+    const hasTransient =
+      sharedWeatherPhysics.sillSplashes.length > 0 || sharedWeatherPhysics.snowPuffs.length > 0;
+    if (!activeMotion && !dirty && !hasTransient) return;
+    dirty = false;
     const dur = props.duration > 0 ? props.duration : 1;
     const pct = displayTime.value / dur;
     const cfg = themeStore.refreshed;
