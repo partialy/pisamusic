@@ -452,7 +452,7 @@
 
 ## 原生兑换码中心 V1（2026-12-10）
 
-- `bottom_sheet_redemption_code.xml` / `RedemptionCodeBottomSheet`：复用 PmBottomSheet、PmSheetLayout、原生描边输入框、胶囊按钮和品牌加载动画；输入框内粘贴/清空图标；说明独立 `RedemptionRulesBottomSheet` 复用公告长文本布局，记录入口预留；不展示个人信息。
+- `bottom_sheet_redemption_code.xml` / `RedemptionCodeBottomSheet`：复用 PmBottomSheet、PmSheetLayout、原生描边输入框、胶囊按钮和品牌加载动画；输入框内粘贴/清空图标；说明独立 `RedemptionRulesBottomSheet` 复用公告长文本布局，`RedemptionHistorySheet` / `bottom_sheet_redemption_history.xml` 使用同款容器、分页 RecyclerView 与加载状态，奖励与北京时间右对齐；不展示个人信息。
 - `SongDownloadQuotaDialog` 增加兑换码入口，保留登录引导和关闭操作。
 
 ## 顶部通知卡片与权限中心（2026-12-10）

@@ -44,6 +44,7 @@ object RedemptionCodeBottomSheet {
         var busy = false
         var submitJob: Job? = null
         var rules: BottomSheetDialog? = null
+        var history: BottomSheetDialog? = null
         var closed = false
 
         fun hideKeyboard() {
@@ -142,7 +143,12 @@ object RedemptionCodeBottomSheet {
             }
         }
         binding.redemptionHistory.setOnClickListener {
-            PmMessage.info(activity, R.string.redemption_history_reserved, dialog = sheet)
+            hideKeyboard()
+            val owner = repository.owner()
+            if (owner == null) LoginActivity.start(activity)
+            else if (history?.isShowing != true) {
+                history = RedemptionHistorySheet.show(activity, repository, owner) { history = null }
+            }
         }
         sheet.setContentView(binding.root)
         sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
@@ -156,6 +162,7 @@ object RedemptionCodeBottomSheet {
             closed = true
             submitJob?.cancel()
             rules?.dismiss()
+            history?.dismiss()
             PmMessage.unregister(sheet)
             activity.lifecycle.removeObserver(observer)
             if (active[activity] === sheet) active.remove(activity)

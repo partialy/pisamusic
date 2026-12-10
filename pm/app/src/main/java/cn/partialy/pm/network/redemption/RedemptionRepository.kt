@@ -16,6 +16,10 @@ data class RedemptionRequest(val code: String)
 data class RedemptionReward(val rewardType: String, val rewardAmount: Long)
 data class RedemptionResponse(val code: Int, val msg: String, val success: Boolean, val data: RedemptionReward?)
 
+data class RedemptionHistoryItem(val id: String, val code: String, val rewardType: String, val rewardAmount: Long, val createdAt: Long)
+data class RedemptionHistoryPage(val list: List<RedemptionHistoryItem>, val total: Int, val offset: Int, val limit: Int, val hasMore: Boolean)
+data class RedemptionHistoryResponse(val code: Int, val msg: String, val success: Boolean, val data: RedemptionHistoryPage?)
+
 object RedemptionCode {
     fun normalize(raw: String): String = raw.trim().uppercase(Locale.ROOT)
     fun valid(code: String): Boolean = Regex("^[A-Z0-9_-]{4,32}$").matches(code)
@@ -59,6 +63,22 @@ class RedemptionRepository @Inject constructor(
     suspend fun refreshAccount(expected: Owner) {
         session(expected)
         config.refreshAccountTokenSingleFlight(context, null, expected.id, expected.generation)
+    }
+
+    suspend fun getHistory(expected: Owner, offset: Int, limit: Int = 20): RedemptionHistoryPage = withContext(Dispatchers.IO) {
+        var token = session(expected).token
+        suspend fun send() = api.getRedemptionHistory("Bearer $token", offset.coerceAtLeast(0), limit.coerceIn(1, 100))
+        var response = send()
+        session(expected)
+        if (response.code() == 401 || response.body()?.code == 401) {
+            config.refreshAccountTokenSingleFlight(context, token, expected.id, expected.generation, clearOnAuthExpired = true)
+            token = session(expected).token
+            response = send()
+            session(expected)
+        }
+        val body = response.body()
+        if (response.isSuccessful && body?.success == true && body.code == 0 && body.data != null) body.data
+        else error(body?.msg?.takeIf { it.isNotBlank() } ?: "加载兑换记录失败")
     }
 
     suspend fun getRules(): String = withContext(Dispatchers.IO) {

@@ -130,7 +130,7 @@
             android:gravity="center"
             android:background="?attr/selectableItemBackground"
             android:text="@string/redemption_history_link"
-            android:textColor="@color/home_mini_player_subtitle"
+            android:textColor="?attr/colorPrimary"
             android:textSize="14sp" />
     </LinearLayout>
 </cn.partialy.pm.ui.widget.PmSheetLayout>

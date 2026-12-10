@@ -9,7 +9,16 @@
     <string name="redemption_rules_link">说明  &gt;</string>
     <string name="redemption_history_link">记录  &gt;</string>
     <string name="redemption_rules_title">兑换码使用说明</string>
-    <string name="redemption_history_reserved">兑换记录暂未开放</string>
+    <string name="redemption_history_title">兑换记录</string>
+    <string name="redemption_history_empty">暂无兑换记录</string>
+    <string name="redemption_history_error">加载兑换记录失败，点击重试</string>
+    <string name="redemption_history_total">共 %1$d 条</string>
+    <string name="redemption_history_more">加载更多</string>
+    <string name="redemption_history_end">没有更多记录了</string>
+    <string name="redemption_history_vip">VIP 时长</string>
+    <string name="redemption_history_quota">额外下载次数</string>
+    <string name="redemption_history_days">+%1$d 天</string>
+    <string name="redemption_history_times">+%1$d 次</string>
     <string name="redemption_clipboard_empty">剪贴板没有可用文本</string>
     <string name="redemption_invalid">兑换码须为 4–32 位字母、数字、下划线或短横线</string>
     <string name="redemption_login_required">请先登录，返回后可继续兑换</string>
