@@ -15,6 +15,7 @@
       <article><h2>动态包络与节拍时间轴</h2><AnalysisPlot label="能量包络与起音节拍" :values="envelope" :events="onsets" :beats="beats" kind="history" /><p class="hint">上方短线：起音 · 下方短线：节拍 · 最近 12 秒（采样时间）</p></article>
     </div>
     <article class="diagnostics"><h2>运行质量</h2><dl>
+      <div><dt>分析线程</dt><dd>{{ status?.backend === "worker" ? "Web Worker" : status?.backend === "renderer" ? "渲染线程（兼容）" : "—" }}</dd></div>
       <div><dt>采样率</dt><dd>{{ status?.rate || "—" }} Hz</dd></div>
       <div><dt>输入声道</dt><dd>{{ status?.channels || "—" }}</dd></div>
       <div><dt>PCM 丢失样本</dt><dd>{{ status?.dropped ?? 0 }}</dd></div>

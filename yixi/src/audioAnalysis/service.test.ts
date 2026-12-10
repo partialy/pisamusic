@@ -60,4 +60,43 @@ describe("采样生命周期", () => {
     expect(vi.getTimerCount()).toBe(0);
     s.unbind();
   });
+
+  it.each(["error", "timeout"])("bounds worker input, resets gaps and falls back on worker %s", failure => {
+    vi.useFakeTimers();
+    class FakeWorker {
+      static current: FakeWorker;
+      constructor() { FakeWorker.current = this; }
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onmessageerror: (() => void) | null = null;
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      reply() { this.onmessage?.({ data: { frame:null, history:[], frames:0, dropped:0, bufferSize:960, analysisMs:1 } } as MessageEvent); }
+    }
+    vi.stubGlobal("Worker", FakeWorker);
+    try {
+      const s = new AudioAnalysisService(), context = new FakeContext(), input = new FakeNode(), media = new FakeMedia();
+      s.bind(context as unknown as AudioContext, input as unknown as AudioNode, media as unknown as HTMLMediaElement);
+      let snapshot: AnalysisSnapshot | undefined;
+      const off = s.subscribe(x => snapshot = x);
+      const w = FakeWorker.current;
+      expect(snapshot?.status.backend).toBe("worker");
+      context.currentTime += .02; vi.advanceTimersByTime(20);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+      context.currentTime += .02; vi.advanceTimersByTime(20);
+      expect(w.postMessage).toHaveBeenCalledTimes(1);
+      w.reply();
+      context.currentTime += .02; vi.advanceTimersByTime(20);
+      expect(w.postMessage).toHaveBeenCalledTimes(2);
+      expect(w.postMessage.mock.calls[1][0].reset).toBe(true);
+      if (failure === "error") w.onerror?.(); else vi.advanceTimersByTime(750);
+      expect(w.terminate).toHaveBeenCalledTimes(1);
+      expect(snapshot?.status.backend).toBe("renderer");
+      expect(snapshot?.status.dropped).toBeGreaterThan(0);
+      for (let i = 0; i < 4; i++) { context.currentTime += .02; vi.advanceTimersByTime(20); }
+      expect(snapshot?.frame?.rms).toBeCloseTo(.25);
+      off(); w.reply(); s.unbind();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
 });
