@@ -1,4 +1,4 @@
-import { listUserDeviceAudit } from "../db/userDeviceAuditStore";
+import { listUserDeviceAudit, AuditQueryError } from "../db/userDeviceAuditStore";
 import { listUserDevices, listRelatedUsers } from '../db/adminUserDeviceStore';
 import { completeDefaultAvatar, createDefaultAvatarToken, defaultAccountAvatarUrl } from "../services/defaultAccountAvatarService";
 import { getAdminAuth } from "../middleware/requireAdminJwt";
@@ -251,7 +251,7 @@ adminUsersRouter.get("/:id", async (req, res) => {
 adminUsersRouter.get("/:id/auth-logs", async (req,res)=>{
   const id=normalizeUserId(req.params.id);
   if (!id.ok) return res.status(400).json(fail(id.msg,400));
-  return res.json(ok(await listUserDeviceAudit({userId:id.value},req.query.offset,req.query.limit)));
+  try { return res.json(ok(await listUserDeviceAudit({userId:id.value},req.query.offset,req.query.limit,req.query))); } catch(e) { const status=e instanceof AuditQueryError?400:500; return res.status(status).json(fail(status===400&&e instanceof Error?e.message:"审计日志查询失败",status)); }
 });
 
 adminUsersRouter.get("/:id/devices", async (req,res) => {
