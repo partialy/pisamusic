@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  CheckOutlined,
+  CrownFilled,
   DesktopOutlined,
   LeftOutlined,
   MobileOutlined,
@@ -21,7 +21,6 @@ type Props = {
 };
 
 type PreviewPlatform = "mobile" | "desktop";
-type PreviewCheckinState = "unsigned" | "signed" | "guest";
 
 const UTC8_OFFSET_MS = 8 * 60 * 60 * 1000;
 
@@ -68,7 +67,6 @@ function noticeBadgeStyle(tone: DiscoverNoticeTone): { bg: string; color: string
 
 export default function DiscoverNativePreview({ layout }: Props) {
   const [platform, setPlatform] = useState<PreviewPlatform>("mobile");
-  const [checkinState, setCheckinState] = useState<PreviewCheckinState>("unsigned");
   const [bannerIndex, setBannerIndex] = useState(0);
   const [bannerHovered, setBannerHovered] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
@@ -92,77 +90,50 @@ export default function DiscoverNativePreview({ layout }: Props) {
 
   const renderModule = (id: DiscoverNativeLayout["modules"][number]["id"]) => {
     switch (id) {
-      case "checkin_quota": {
-        if (checkinState === "guest") {
-          return (
-            <div
-              key={id}
-              className="flex items-center justify-between gap-2 rounded-2xl border p-3"
-              style={{
-                background: "linear-gradient(135deg, rgba(16,185,129,0.12), rgba(56,189,248,0.10))",
-                borderColor: "rgba(16,185,129,0.24)",
-              }}
-            >
-              <div className="min-w-0">
-                <div className="text-xs font-bold">登录开启每日签到</div>
-                <div className="text-[11px] opacity-75 truncate">签到领额外无损下载配额 · 云端同步歌单</div>
-              </div>
-              <span className="shrink-0 rounded-full bg-emerald-600 px-3 py-1 text-[11px] font-bold text-white">
-                去登录
-              </span>
-            </div>
-          );
-        }
-        if (checkinState === "signed") {
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setCheckinState("unsigned")}
-              className="flex h-10 w-full items-center justify-between rounded-xl border px-3 text-left"
-              style={{
-                background: "linear-gradient(135deg, rgba(16,185,129,0.14), rgba(16,185,129,0.06))",
-                borderColor: "rgba(16,185,129,0.26)",
-              }}
-            >
-              <span className="flex items-center gap-2 text-xs font-bold">
-                <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
-                  <CheckOutlined />
-                </span>
-                已签到 5 天
-              </span>
-              <span className="text-[11px] font-semibold text-emerald-600">查看记录 ›</span>
-            </button>
-          );
-        }
+      case "firefly_top3": {
+        const podium = [
+          { rank: 2, name: "星***火", lv: "Lv.8", score: "2,480", h: "h-16", bg: "linear-gradient(180deg,rgba(148,163,184,0.22),transparent)" },
+          { rank: 1, name: "雾***声", lv: "Lv.9", score: "3,920", h: "h-20", bg: "linear-gradient(180deg,rgba(251,191,36,0.28),transparent)" },
+          { rank: 3, name: "夏***风", lv: "Lv.7", score: "1,860", h: "h-14", bg: "linear-gradient(180deg,rgba(217,119,6,0.20),transparent)" },
+        ];
         return (
           <div
             key={id}
-            className="flex items-center justify-between gap-2 rounded-2xl border p-3"
+            className="rounded-2xl border p-3"
             style={{
-              background: "linear-gradient(135deg, rgba(16,185,129,0.16), rgba(5,150,105,0.08))",
-              borderColor: "rgba(16,185,129,0.26)",
+              background: "linear-gradient(135deg, #fffbf0 0%, #fff2d6 55%, #ffe8ba 100%)",
+              borderColor: "rgba(245,158,11,0.24)",
+              color: "#14171f",
             }}
           >
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold">每日签到领配额</span>
-                <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
-                  连签 4 天
+                <span className="text-xs font-extrabold">萤火计划</span>
+                <span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                  贡献榜 TOP 3
                 </span>
               </div>
-              <div className="text-[11px] opacity-75">今日剩余下载额度 12 / 20 次</div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-emerald-500/20">
-                <div className="h-full w-3/5 rounded-full bg-emerald-500" />
-              </div>
+              <span className="text-[11px] font-bold text-amber-800">完整榜单 ›</span>
             </div>
-            <button
-              type="button"
-              onClick={() => setCheckinState("signed")}
-              className="shrink-0 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white"
-            >
-              立即签到
-            </button>
+            <div className="grid grid-cols-3 items-end gap-1.5 text-center">
+              {podium.map((p) => (
+                <div key={p.rank} className="flex flex-col items-center">
+                  {p.rank === 1 && <CrownFilled className="mb-0.5 text-xs text-amber-500" />}
+                  <div
+                    className={`flex w-full flex-col items-center justify-center rounded-t-xl px-1 py-1.5 ${p.h}`}
+                    style={{ background: p.bg }}
+                  >
+                    <div className="truncate text-[11px] font-extrabold">{p.name}</div>
+                    <div className="text-[9px] font-bold text-amber-800">{p.lv}</div>
+                    <div className="text-xs font-black text-amber-900">{p.score}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex items-center justify-between border-t border-amber-500/20 pt-2 text-[10.5px]">
+              <span className="opacity-80">游客可见脱敏榜 · 点击进萤火计划</span>
+              <span className="rounded-full bg-amber-500 px-2.5 py-0.5 font-bold text-white">参与贡献</span>
+            </div>
           </div>
         );
       }
@@ -298,33 +269,31 @@ export default function DiscoverNativePreview({ layout }: Props) {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <div className="text-[10px] font-bold" style={{ color: violet.accent }}>
-                  {checkinState === "guest" ? "听歌足迹 · 登录后记录" : "本周听歌足迹 · 双端实时汇总"}
+                  本周听歌足迹 · 双端实时汇总
                 </div>
                 <div className="mt-1 flex items-baseline gap-1">
-                  <span className="text-xl font-black">{checkinState === "guest" ? "--" : "14.6"}</span>
+                  <span className="text-xl font-black">14.6</span>
                   <span className="text-[11px] opacity-70">小时 / 本周</span>
                 </div>
               </div>
               <span className="rounded-full bg-violet-500/15 px-2.5 py-1 text-[10px] font-bold text-violet-700">
-                {checkinState === "guest" ? "登录同步" : "详细报告 ›"}
+                详细报告 ›
               </span>
             </div>
-            {checkinState !== "guest" && (
-              <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-violet-500/15 pt-2 text-[11px]">
-                <div>
-                  <div className="font-bold">186 首</div>
-                  <div className="opacity-65">累计播放</div>
-                </div>
-                <div>
-                  <div className="truncate font-bold">出现又离开</div>
-                  <div className="opacity-65">最常循环</div>
-                </div>
-                <div>
-                  <div className="font-bold">梁博</div>
-                  <div className="opacity-65">偏爱歌手</div>
-                </div>
+            <div className="mt-2.5 grid grid-cols-3 gap-2 border-t border-violet-500/15 pt-2 text-[11px]">
+              <div>
+                <div className="font-bold">186 首</div>
+                <div className="opacity-65">累计播放</div>
               </div>
-            )}
+              <div>
+                <div className="truncate font-bold">出现又离开</div>
+                <div className="opacity-65">最常循环</div>
+              </div>
+              <div>
+                <div className="font-bold">梁博</div>
+                <div className="opacity-65">偏爱歌手</div>
+              </div>
+            </div>
           </div>
         );
       }
@@ -496,27 +465,16 @@ export default function DiscoverNativePreview({ layout }: Props) {
         />
       </div>
       <div className="pisa-panel-body space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs pisa-text-secondary">模拟签到态</span>
-          <Segmented
-            size="small"
-            value={checkinState}
-            onChange={(v) => setCheckinState(v as PreviewCheckinState)}
-            options={[
-              { label: "未签到", value: "unsigned" },
-              { label: "已签到 40px", value: "signed" },
-              { label: "游客", value: "guest" },
-            ]}
-          />
-        </div>
-
         <div
           className={`mx-auto rounded-2xl border border-[var(--pisa-page-line)] p-3.5 space-y-3 ${
             isDesktop ? "w-full" : "max-w-[360px]"
           }`}
         >
           <div className="flex items-center justify-between pb-1">
-            <span className="text-base font-extrabold">发现</span>
+            <div className="flex items-baseline gap-3">
+              <span className="text-base font-extrabold">发现</span>
+              {!isDesktop && <span className="text-xs font-semibold opacity-55">签到</span>}
+            </div>
             <Tag color="blue" style={{ marginInlineEnd: 0 }}>
               {activeModules.length} 个模块启用
             </Tag>

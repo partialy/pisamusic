@@ -6,9 +6,9 @@ import type { SidebarBadgeRule } from "./sidebarMenuStore";
 export const DISCOVER_NATIVE_SCHEMA_VERSION_PAYLOAD = 1 as const;
 
 export const DISCOVER_MODULE_IDS = [
-  "checkin_quota",
   "notice_strip",
   "admin_banner",
+  "firefly_top3",
   "listening_digest",
   "listen_together",
   "service_grid",
