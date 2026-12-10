@@ -464,4 +464,11 @@
 | 组件 | 主要文件 | 约定 |
 | --- | --- | --- |
 | App 内顶部通知卡片 | `ui/banner/PmNotificationBanner.kt`、`PmNotificationBannerHost.kt`、`PmNotificationBannerView.kt`、`view_pm_notification_banner.xml` | 16dp 圆角、无边框、9dp elevation 四周阴影，复用 PmFeatheredGlassView.NONE，独立于顶栏磨砂开关；状态栏安全区 + 8dp、左右 12dp；title/content/99+ 红点、常驻或定时、点击及上滑关闭、单卡队列/优先级/ID 去重；按 Activity 生命周期释放。 |
-| 权限查看 | `activity/PermissionSettingsActivity.kt`、`permission/`、`SettingsRegistry.kt` | 支持与关于内入口及设置搜索，复用 SubSettingsActivity 经典/焕新；显示真实状态，已授权只读，未授权点击申请，系统设置返回刷新；首次只申请通知和音乐。 |
+| 权限查看 | `activity/PermissionSettingsActivity.kt`、`permission/`、`SettingsRegistry.kt` | 支持与关于内入口及设置搜索，复用 SubSettingsActivity 经典/焕新；8 项权限与说明行补齐 `32dp` 柔雾语义图标，右侧状态按已授权翡翠绿、未授权/前往设置品牌蓝、部分授权琥珀橙、无需授权次要灰着色，点击申请返回刷新。 |
+
+## 本批 UI 焕新与图标对齐（2026-12-10）
+
+- **二级设置补图标与 `SubSettingsItem.Info` 语义着色**：`SubSettingsModels.kt` / `SubSettingsAdapter.kt` 为 `Info` 行扩展 `valueTextColorRes`；`LyricSettingsActivity` 拆分为「歌词样式与配色 / 外部歌词显示」两组并补齐 4 项图标、副标题、实时摘要与前 3 预设色点；`BluetoothLyricSettingsActivity` / `BluetoothLyricDevicesActivity` / `PermissionSettingsActivity` 全量补齐 `32dp` 柔雾语义图标（新增 `ic_bluetooth_24`、`ic_notifications_24`、`ic_car_24`、`ic_pip_overlay_24`、`ic_send_24`）。
+- **反馈记录与详情重构**：`FeedbackHistoryActivity` 按 `LayoutMode` 路由经典/焕新并热切；焕新版 `activity_feedback_history_refreshed.xml` + `item_feedback_history_refreshed.xml` 走范式二（淡蓝白顶底 + `PmSegmentedControl` 32dp 4 项状态筛选 + `PmTopFadingRecyclerView` + 42dp 柔雾语义图标/缩略图 + 未读红点 + 回复预览条）；`FeedbackDetailBottomSheet` / `bottom_sheet_feedback_detail.xml` 去重状态行并升级单层晴空蓝官方回复卡片。
+- **歌单收藏重构**：`FavoritePlaylistsActivity` 按 `LayoutMode` 路由经典/焕新并热切；焕新版 `activity_favorite_playlists_refreshed.xml` + `item_favorite_playlist_card_refreshed.xml` + `FavoritePlaylistGridAdapter` 对齐收藏歌手走范式二，接入动态音源 `PmSegmentedControl`（≤4 项等宽、>4 项 `PmHorizontalFadingScrollView` 自然宽可滚动）、`PmSearchExpandController` 页内 38dp 折叠搜索、`⋮` 锚点菜单（管理/导入）、3 列 14dp 圆角封面含右下角音源微标与底部悬浮 52dp MiniPlayer。
+- **分享 App Sheet 重构**：`AppShareBottomSheet` / `bottom_sheet_app_share.xml` 升级为单层淡蓝白渐变邀请卡 + 固定纯白圆角二维码 + 四态（就绪/加载/离线缓存/失败重试）提示条 + 底部 `44dp` 双胶囊操作栏（`更多分享` + 渐变主按钮 `复制分享链接`），保留身份隔离与离线缓存策略。

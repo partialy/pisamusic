@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/feedbackHistoryRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/search_page_bg"
+    android:fitsSystemWindows="false">
+
+    <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+        android:layout_width="match_parent"
+        android:layout_height="284dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/feedbackHistoryStatusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="16dp">
+
+            <ImageButton
+                android:id="@+id/feedbackHistoryBackButton"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/feedback_back"
+                android:src="@drawable/ic_back_24"
+                app:tint="@color/search_text_primary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/feedback_history_title"
+                android:textColor="@color/search_text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/feedbackHistoryCountText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="@color/search_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                tools:text="共 5 条" />
+        </LinearLayout>
+
+        <cn.partialy.pm.ui.widget.PmSegmentedControl
+            android:id="@+id/feedbackStatusSegment"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="2dp"
+            android:layout_marginBottom="10dp" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <cn.partialy.pm.ui.widget.PmTopFadingRecyclerView
+                android:id="@+id/feedbackHistoryRecyclerView"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:overScrollMode="ifContentScrolls"
+                android:paddingTop="2dp" />
+
+            <LinearLayout
+                android:id="@+id/feedbackHistoryLoadingContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                    android:layout_width="32dp"
+                    android:layout_height="32dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/feedbackHistoryEmptyContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="32dp"
+                android:visibility="gone">
+
+                <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                    android:layout_width="@dimen/pm_state_illustration_size"
+                    android:layout_height="@dimen/pm_state_illustration_size"
+                    app:pmStateKind="listEmpty" />
+
+                <TextView
+                    android:id="@+id/feedbackHistoryEmptyTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/feedback_history_empty"
+                    android:textColor="@color/search_text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center"
+                    android:text="@string/feedback_history_empty_desc"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/feedbackHistoryErrorContainer"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="32dp"
+                android:visibility="gone">
+
+                <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                    android:id="@+id/feedbackHistoryFailureIllustration"
+                    android:layout_width="@dimen/pm_state_illustration_size"
+                    android:layout_height="@dimen/pm_state_illustration_size"
+                    app:pmStateKind="error" />
+
+                <TextView
+                    android:id="@+id/feedbackHistoryErrorText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="@string/feedback_history_load_failed"
+                    android:textColor="@color/search_text_secondary"
+                    android:textSize="14sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/feedbackHistoryRetryButton"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/feedback_history_retry"
+                    app:cornerRadius="20dp" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

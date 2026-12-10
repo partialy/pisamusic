@@ -59,6 +59,7 @@ sealed interface SubSettingsItem {
         override val enabled: Boolean = true,
         @DrawableRes override val iconRes: Int = 0,
         override val iconTone: SettingsTone = SettingsTone.NEUTRAL,
+        @ColorRes val valueTextColorRes: Int = 0,
         val pathCode: CharSequence? = null,
     ) : SubSettingsItem
 
