@@ -131,6 +131,18 @@ export class PublicRequestCache {
     }
     this.maintain(this.database(), true);
   }
+  operationBytes(operation: Operation) {
+    const row = this.database().prepare("SELECT COALESCE(SUM(bytes),0) AS bytes FROM entries WHERE k LIKE ?").get(operation + "|%");
+    return Number(row?.bytes ?? 0);
+  }
+  clearNonLyric() {
+    this.generation++;
+    for (const [key, entry] of this.memory) if (!key.startsWith("lyrics|")) {
+      this.bytes -= Buffer.byteLength(entry.payload); this.memory.delete(key);
+    }
+    this.database().exec("DELETE FROM entries WHERE k NOT LIKE 'lyrics|%'");
+    this.maintain(this.database(), true);
+  }
   clearAll() { this.clear(); }
   private memory = new Map<string, Entry>();
   private bytes = 0;

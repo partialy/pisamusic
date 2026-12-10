@@ -42,6 +42,7 @@
     "test:image-compression": "vitest run --config vitest.image-compression.config.ts",
     "test:webhost": "vitest run --config vitest.webhost.config.ts",
     "test:firefly-sidebar": "vitest run --config vitest.firefly-sidebar.config.ts",
+    "test:settings-center": "vitest run --config vitest.settings-center.config.ts",
     "test:artist": "vitest run --config vitest.artist.config.ts"
   },
   "dependencies": {

@@ -252,4 +252,5 @@ export async function confirmMediaMatchCandidate(input:MediaMatchCandidateReques
  }finally{reviewing=false;}
 }
 export function getMediaMatchStorage(){assertEnabled();return matchedMediaStats();}
-export function clearMediaMatchStorage(){assertEnabled();if(runner||reviewing||starting||load(keyFor(captureAccountLibrary()))?.state==="paused")throw new Error("活动任务期间不可清理");return getAppDatabase().runLocalMediaTransaction(()=>clearAutoMatchedMedia());}
+export function clearMediaMatchStorage(){assertEnabled();return clearMediaMatchStorageForSettings();}
+export function clearMediaMatchStorageForSettings(){if(runner||reviewing||starting||load(keyFor(captureAccountLibrary()))?.state==="paused")throw new Error("活动任务期间不可清理");return getAppDatabase().runLocalMediaTransaction(()=>clearAutoMatchedMedia());}

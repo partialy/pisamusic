@@ -36,6 +36,8 @@ type AudioFileCandidate = {
 const LOCAL_SETTING_KEY = "local-setting";
 const AUDIO_EXTENSIONS = new Set([".mp3", ".flac", ".wav", ".ogg", ".aac", ".m4a"]);
 const coverCache = new Map<string, string>();
+export function embeddedCoverCacheBytes(){return [...coverCache.values()].reduce((n,cover)=>n+Buffer.byteLength(cover),0);}
+export function clearEmbeddedCoverCache(){coverCache.clear();}
 
 let scanPromise: Promise<LocalLibraryScanStatus> | null = null;
 let status: LocalLibraryScanStatus = {

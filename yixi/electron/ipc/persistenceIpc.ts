@@ -7,6 +7,8 @@ import { captureAccountLibrary, isCurrentLibrary } from "../account/accountLibra
 import { scheduleLibrarySync } from "../sync/syncService";
 import { createLocalTrackResolver, prepareLibraryTrack, prepareLibraryTracks } from "../localLibrary/localTrackAccess";
 import { setupAccountLibraryIpc } from "./accountLibraryIpc";
+import { setupLibraryBackupIpc } from "./libraryBackupIpc";
+import { setupStorageIpc } from "./storageIpc";
 import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { assertPublicSetting } from "./publicSettingsPolicy";
@@ -25,6 +27,8 @@ export function setupPersistenceIpc() {
   if (registered) return;
   registered = true;
   setupAccountLibraryIpc();
+  setupLibraryBackupIpc();
+  setupStorageIpc();
   setupPlaylistCoverIpc();
   ipcMain.handle('library:queue-history:list',(_event,revision:number)=>{requireQueueHistoryRevision(revision);return listQueueHistory();});
   ipcMain.handle('library:queue-history:clear',(_event,revision:number)=>{requireQueueHistoryRevision(revision);return clearQueueHistory();});

@@ -1058,6 +1058,13 @@ type ElectronIpcApi = {
   listDownloadedSongs: () => Promise<TrackSnapshot[]>;
 
   onRequestCacheStale: (callback: () => void) => () => void;
+  getLibraryBackupCounts: () => Promise<import("../settings/dataManagementTypes").LibraryBackupCounts & {identityRevision:number}>;
+  exportLibraryBackup: () => Promise<import("../settings/dataManagementTypes").LibraryBackupCounts|null>;
+  previewLibraryBackup: () => Promise<import("../settings/dataManagementTypes").LibraryBackupPreview|null>;
+  restoreLibraryBackup: (confirmationId:string) => Promise<import("../settings/dataManagementTypes").LibraryRestoreResult>;
+  clearLocalBackupLibrary: (revision:number) => Promise<boolean>;
+  getStorageBreakdown: () => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
+  clearStorageCategory: (category:import("../settings/dataManagementTypes").StorageCategory,revision:number) => Promise<import("../settings/dataManagementTypes").StorageSnapshot>;
   getRequestCacheStatus: () => Promise<{ localEnabled: boolean; enabled: boolean; bytes: number; entries: number; hits: number; misses: number; coalesced: number; staleHits: number }>;
   clearRequestCache: (operation?: string) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   setRequestCacheEnabled: (enabled: boolean) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
