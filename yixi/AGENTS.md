@@ -668,6 +668,12 @@
 
 - 设备实例 V2：electron/system/deviceInstanceIdentity.ts 在主进程使用 P-256 + Electron safeStorage，启动/重领挑战签名；不将密钥交给 renderer。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。
 
+## 独立音频分析 V1（2026-12-10）
+- `src/audioAnalysis/` 独立采样与第三方音频算法；从 equalizerService 输入总线只读旁路，优先 AudioWorklet，自动/手动降级 Analyser；不替换原播放页 SpectrumVisualizer。零订阅、暂停、低功耗和页面隐藏停采样；切歌/Seek 清空历史，拒绝旧代次。
+- `/audio-analysis-lab` 与 `src/components/audioAnalysis/AudioAnalysisLab.vue` 提供 Canvas 实验室；设置高级页入口，预留设置中心 V2 挂载，不持久化 PCM 与历史，不修改播放命令或 DSP 图谱。详见 [音频分析 V1](docs/audio-analysis-v1.md)。
+- 验证：test:audio-analysis、test:dsp、test:theme、build:t；实际歌曲及桌面音频设备仍需验收。
+- 音频分析核心使用固定版本 Meyda 5.6.3 + @audio/beat 3.2.0（MIT），默认 Worker 计算、Renderer 兼容后备，保留 PCM 旁路及订阅生命周期；禁止在 AudioWorklet 内执行重型 FFT/节拍算法或恢复自研核心算法。依赖许可随 public/third-party-licenses/audio-analysis.txt 分发。
+
 ## 原生兑换码中心 V1（2026-12-10）
 
 - `/redeem` 由 `redemptionClient` 经受控 IPC 调用现有系统加密接口，renderer 不接触 token/baseURL；校验账号代次，401 单次刷新，防重复提交。成功后刷新用户与配额状态，规则仅展示文本，沿用语义主题变量。

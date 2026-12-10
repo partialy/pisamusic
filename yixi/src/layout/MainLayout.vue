@@ -102,6 +102,7 @@ const NON_CACHED_VIEWS = [
   "404",
   "ArtistProfileView",
   "AlbumDetailView",
+  "AudioAnalysisLabView",
 ];
 
 function getPageScopeKey(targetRoute = route) {

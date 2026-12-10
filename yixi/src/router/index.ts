@@ -16,6 +16,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic" },
       },
       {
+        path: "audio-analysis-lab",
+        name: "AudioAnalysisLab",
+        component: () => import("../views/AudioAnalysisLabView.vue"),
+        meta: { title: "PisaMusic - 音频分析实验室" },
+      },
+      {
         path: "debugger",
         name: "Debugger",
         component: () => import("../views/debugger.vue"),

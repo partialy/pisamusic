@@ -16,6 +16,7 @@ import {reorderQueueItems} from "@/utils/queueReorder";
 import * as nextQueuePolicy from "@/utils/playNextQueue";
 import { useUserStore } from "./user";
 import { useSleepTimerStore } from "./sleepTimer";
+import { audioAnalysisService } from "@/audioAnalysis/service";
 import { useLowPowerStore } from "./lowPower";
 import { useEqualizerStore } from "./equalizerStore";
 import { useRuntimeConfigStore } from "./runtimeConfig";
@@ -1120,6 +1121,7 @@ export const useAudioStore = defineStore("audio", () => {
   watch(
     () => lowPowerStore.active,
     (isLowPower) => {
+      audioAnalysisService.setLowPower(isLowPower);
       if (isPlaying.value && player.value) {
         updateCurrentTime();
         startProgressUpdate();
