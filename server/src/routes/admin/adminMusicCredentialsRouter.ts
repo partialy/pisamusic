@@ -14,7 +14,7 @@ import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContri
 import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, listAdminCredentials,
   replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
-import { queueCredentialRefresh, TaskAdminError } from "../../services/scheduledTasks/taskService";
+import { getCredentialRefreshTask, queueCredentialRefresh, saveCredentialRefreshTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
 
 
 import { loginCapabilities, getLoginConfig, saveLoginConfig, loginOwner, startLogin, getLogin, requestLoginSms, confirmLoginSms, commitLogin, cancelLogin } from "../../services/musicCredentials/loginSession";
@@ -82,6 +82,8 @@ adminMusicCredentialsRouter.get("/:id/diagnostic", route(req => getAdminCredenti
 adminMusicCredentialsRouter.get("/:id/diagnostic/response", route(req => getAdminCredentialDiagnosticResponse(String(req.params.id), req.query.checkedAt)));
 adminMusicCredentialsRouter.post("/:id/diagnostic", route(req => runAdminCredentialDiagnostic(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.post("/:id/refresh", route(req => queueCredentialRefresh(String(req.params.id))));
+adminMusicCredentialsRouter.get("/:id/refresh-task", route(req => getCredentialRefreshTask(String(req.params.id))));
+adminMusicCredentialsRouter.put("/:id/refresh-task", route(req => saveCredentialRefreshTask(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.get("/:id/refresh-history", route(async req => {
   const offset = Math.max(0, Math.min(10000000, Math.floor(Number(req.query.offset) || 0)));
   const limit = Math.max(1, Math.min(100, Math.floor(Number(req.query.limit) || 20)));

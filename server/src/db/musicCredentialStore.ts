@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
+import { pauseBoundRefreshTask, refreshAccountExpression, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
@@ -176,7 +177,8 @@ export class MusicCredentialStore {
         await tx.execute("DELETE FROM music_credential_identities WHERE credential_id=?", [id]);
         await tx.execute("DELETE FROM music_credential_contributions WHERE credential_id=?", [id]);
       }
-      const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE resource_key=?", ["credential:" + id]);
+      const tasks = await tx.query<{ id: string }>("SELECT id FROM scheduled_tasks WHERE type='COOKIE_REFRESH' AND (resource_key=? OR "
+        + refreshAccountExpression(tx.dialect, "config_json") + "=?)", ["credential:" + id, id]);
       for (const task of tasks) {
         await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [task.id]);
         await tx.execute("DELETE FROM scheduled_tasks WHERE id=?", [task.id]);
@@ -205,19 +207,41 @@ export class MusicCredentialStore {
       if (row.submitted_by_user_id) {
         await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, id]);
       }
+      if (!refreshed) await syncBoundRefreshTask(tx, row, cookie, { newCredential: true });
       await log(tx, row, refreshed ? "refresh" : "edit", "success", now);
       return true;
     });
   }
 
-  async recordRefreshFailure(id: string, expectedRevision: number): Promise<void> {
-    const row = await this.read(id);
-    if (!row || row.revision !== expectedRevision) return;
-    const now = Date.now();
-    await this.db.transaction(async tx => {
-      const result = await tx.execute("UPDATE music_source_credentials SET last_error=?,updated_at=? WHERE id=? AND revision=?", ["refresh_failed", now, id, expectedRevision]);
-      if (result.affectedRows === 1) await log(tx, row, "refresh", "failure", now);
-    });
+  private refreshGuard(row: PublicCredential) {
+    return async (tx: DbTransaction) => Boolean(await tx.queryOne("SELECT id FROM music_source_credentials WHERE id=? AND revision=? AND enabled=1" + forUpdate(tx), [row.id, row.revision]));
+  }
+
+  prepareRefreshWrite(row: PublicCredential, cookie: string) {
+    const encrypted = encryptCredential(validateCookie(cookie), context(row.source, row.id));
+    return {
+      guard: this.refreshGuard(row),
+      commit: async (tx: DbTransaction) => {
+        const now = Date.now();
+        await tx.execute("UPDATE music_source_credentials SET cookie_encrypted=?,status='healthy',revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=? WHERE id=? AND revision=?",
+          [encrypted, now, now, row.id, row.revision]);
+        if (row.submitted_by_user_id) {
+          await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, row.id]);
+        }
+        await log(tx, row, "refresh", "success", now);
+      },
+    };
+  }
+
+  prepareRefreshFailure(row: PublicCredential) {
+    return {
+      guard: this.refreshGuard(row),
+      commit: async (tx: DbTransaction) => {
+        const now = Date.now();
+        await tx.execute("UPDATE music_source_credentials SET last_error=?,updated_at=? WHERE id=? AND revision=?", ["refresh_failed", now, row.id, row.revision]);
+        await log(tx, row, "refresh", "failure", now);
+      },
+    };
   }
 
   async recordAttempt(id: string, expectedRevision: number, outcome: "success" | "failure" | "invalid" | "cooldown"): Promise<void> {
@@ -244,6 +268,11 @@ export class MusicCredentialStore {
       if (row.submitted_by_user_id) {
         if (!input.enabled) await tx.execute("UPDATE music_credential_contributions SET manual_disabled=1,valid_until=NULL,next_check_at=NULL,updated_at=? WHERE credential_id=?", [now, id]);
         await syncContributorCounts(tx, row.submitted_by_user_id, now, false);
+      }
+      if (!input.enabled) await pauseBoundRefreshTask(tx, id);
+      else if (!row.enabled) {
+        const current = await tx.queryOne<{ cookie_encrypted: string }>("SELECT cookie_encrypted FROM music_source_credentials WHERE id=?", [id]);
+        if (current?.cookie_encrypted) await syncBoundRefreshTask(tx, { ...row, enabled: 1 }, decryptCredential(current.cookie_encrypted, context(row.source, id)));
       }
       await log(tx, row, "edit", "success", now);
       return true;

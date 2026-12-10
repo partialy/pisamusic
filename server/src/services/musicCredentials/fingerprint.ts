@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { parseCookie, validateCookie } from "./cookie";
 import type { CredentialSource } from "./pool";
+import { readQqIdentity } from "./qqCredential";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
@@ -49,10 +50,7 @@ export function validateContributedCookie(source: CredentialSource, rawCookie: s
   } else if (source === "wy") {
     if (!get("MUSIC_U")) throw new Error("网易云 Cookie 缺少 MUSIC_U");
   } else if (source === "qq") {
-    const loginType = get("login_type");
-    const uid = (loginType === "2" ? get("wxuin", "musicid", "uin", "userid") : get("uin", "musicid", "wxuin", "userid")).replace(/^o?0*/i, "");
-    const key = get("qm_keyst", "qqmusic_key", "musickey", "music_key");
-    if (!/^\d{1,30}$/.test(uid) || !key) throw new Error("QQ 音乐 Cookie 缺少登录凭据");
+    readQqIdentity(cookie);
   }
   return cookie;
 }
@@ -77,9 +75,7 @@ export function resolveCredentialFingerprint(
       return uid ? sha256(`kg:uid:${uid}`) : null;
     }
     case "qq": {
-      const loginType = get("login_type");
-      const uid = (loginType === "2" ? get("wxuin", "musicid", "uin", "userid") : get("uin", "musicid", "wxuin", "userid")).replace(/^o?0*/i, "");
-      return /^\d{1,30}$/.test(uid) ? sha256(`qq:uid:${uid}`) : null;
+      try { return sha256("qq:uid:" + readQqIdentity(rawCookie).id); } catch { return null; }
     }
     case "wy": {
       if (normalizedId && /^\d{1,20}$/.test(normalizedId)) return sha256(`wy:uid:${normalizedId}`);

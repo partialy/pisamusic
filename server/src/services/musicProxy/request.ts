@@ -22,7 +22,7 @@ export function buildProxyTarget(source: "kg" | "wy", base: URL, operation: Prox
 
 export type ProxyReply = MusicLinkResponse & { setCookies: string[] };
 export async function requestProxyJson(target: URL, signing: GatewaySignConfig, options: {
-  cookie?: string; signal?: AbortSignal; fetcher?: typeof fetch; method?: "GET" | "POST"; body?: string; sendUpstreamKey?: boolean; bypassCache?: boolean; onResponse?: (response: RefreshResponse) => void;
+  cookie?: string; credentialHeader?: "X-Music-Credential"; signal?: AbortSignal; fetcher?: typeof fetch; method?: "GET" | "POST"; body?: string; sendUpstreamKey?: boolean; bypassCache?: boolean; onResponse?: (response: RefreshResponse) => void;
 } = {}): Promise<ProxyReply> {
   const method = options.method ?? "GET";
   const bodyText = method === "POST" ? options.body ?? "" : "";
@@ -31,7 +31,7 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
   const key = options.sendUpstreamKey === false ? undefined : process.env.MUSIC_PROXY_UPSTREAM_KEY;
   try {
     const response = await (options.fetcher ?? fetch)(signed.url, {
-      method, body: bodyText || undefined, headers: { ...signed.headers, ...(bodyText ? { "content-type": "application/json" } : {}), ...(options.cookie ? { Cookie: options.cookie } : {}), ...(key ? { "x-key": key } : {}), ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}) },
+      method, body: bodyText || undefined, headers: { ...signed.headers, ...(bodyText ? { "content-type": "application/json" } : {}), ...(options.cookie ? { [options.credentialHeader ?? "Cookie"]: options.cookie } : {}), ...(options.credentialHeader ? { "Cache-Control": "no-store" } : {}), ...(key ? { "x-key": key } : {}), ...(options.bypassCache ? { "x-apicache-bypass": "1" } : {}) },
       redirect: "manual", signal,
     });
     if (options.onResponse) {

@@ -15,11 +15,17 @@ export interface TaskSpec {
 }
 export interface TaskResult {
   success: boolean; detail: Record<string, unknown>; terminal?: "completed" | "failed"; nextDelayMs?: number;
+  nextRunAt?: number;
+  pause?: boolean;
+  config?: unknown;
+  recurring?: Pick<TaskRow, "schedule_type" | "interval_ms" | "min_interval_ms" | "max_interval_ms">;
+  /** 凭证任务在处理任务行前按账号顺序锁定写回快照。 */
+  guard?: (tx: DbTransaction) => Promise<boolean>;
   /** 在租约写入成功后同事务提交业务状态。 */
   commit?: (tx: DbTransaction) => Promise<void>;
 }
 export type TaskHandler = (task: TaskRow, signal: AbortSignal) => Promise<TaskResult>;
-export function nextDelay(task: TaskRow): number {
+export function nextDelay(task: Pick<TaskRow, "schedule_type" | "interval_ms" | "min_interval_ms" | "max_interval_ms">): number {
   if (task.schedule_type === "random") {
     const min = Number(task.min_interval_ms), max = Number(task.max_interval_ms);
     return min + Math.floor(Math.random() * (max - min + 1));

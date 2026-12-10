@@ -1,4 +1,3 @@
-import type { TaskRow } from "../scheduledTasks/types";
 import type { DbClient } from "../../db/core/types";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
@@ -7,10 +6,9 @@ import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicPro
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
 import { isRefreshableCredentialSource } from "./pool";
 import type { RefreshResponse } from "./refreshResponse";
-import { refreshQqCookie } from "./qqRefresh";
+import { CredentialRefreshError, refreshQqCookie, retryAfterMs } from "./qqRefresh";
 type GatewayCredentialSource = "kg" | "wy";
 
-const refreshes = new Set<string>();
 function fields(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
@@ -80,34 +78,36 @@ export function refreshCookieFromReply(source: GatewayCredentialSource, original
   return mergeCookie(original, [{ name: "MUSIC_U", value: musicU }]);
 }
 
-export async function refreshMusicCredential(db: DbClient, id: string, targetFor: (source: GatewayCredentialSource) => URL,
-  signing: GatewaySignConfig | undefined, options: { signal?: AbortSignal; fetcher?: typeof fetch; fence?: TaskRow; onResponse?: (response: RefreshResponse) => void } = {}): Promise<{ success: boolean; reason: string }> {
-  if (refreshes.has(id)) return { success: false, reason: "账号刷新正在执行" };
-  refreshes.add(id);
-  const store = new MusicCredentialStore(db);
-  let revision: number | undefined;
-  try {
-    const secret = await store.readSecret(id);
-    if (!secret || !secret.row.enabled) return { success: false, reason: "账号不存在或已禁用" };
-    revision = secret.row.revision;
-    const source = secret.row.source;
-    if (!isRefreshableCredentialSource(source)) return { success: false, reason: "该音源暂不支持自动或手动刷新" };
-    let next: string;
-    if (source === "qq") next = await refreshQqCookie(secret.cookie, options);
-    else {
-      if (!signing?.secret) throw new Error("音源签名未配置");
-      const settings = await readCredentialSettings(db);
-      const { target, cookie } = buildCredentialRefreshRequest(source, secret.cookie, targetFor(source), settings);
-      const reply = await requestProxyJson(target, signing, { cookie, bypassCache: true, ...options });
-      next = refreshCookieFromReply(source, secret.cookie, reply);
-    }
-    if (options.signal?.aborted) return { success: false, reason: "刷新已取消" };
-    const saved = await store.replaceCookie(id, revision, next, true, options.fence);
-    return saved ? { success: true, reason: "刷新成功" } : { success: false, reason: "账号已修改，已丢弃旧刷新结果" };
-  } catch (error) {
-    if (revision !== undefined) await store.recordRefreshFailure(id, revision).catch(() => {});
-    const known = ["酷狗凭据缺少必要字段","酷狗未返回有效的同账号刷新凭据","网易云刷新失败","网易云未返回有效刷新凭据","QQ 登录凭据缺少 uin 或音乐密钥","暂不支持微信登录凭据刷新","QQ 刷新未返回有效密钥","QQ 刷新账号不一致","QQ 刷新请求失败","音源签名未配置","音源刷新请求失败","音源刷新响应不完整或异常跳转","音源响应格式无效"];
-    const reason = error instanceof Error && known.includes(error.message) ? error.message : "音源凭据刷新失败";
-    return { success: false, reason: reason + "，原凭据已保留" };
-  } finally { refreshes.delete(id); }
+type RefreshOptions = {
+  signal?: AbortSignal; fetcher?: typeof fetch; onResponse?: (response: RefreshResponse) => void;
+  qq?: { base: URL; signing?: GatewaySignConfig };
+};
+type RefreshInput = NonNullable<Awaited<ReturnType<MusicCredentialStore["readSecret"]>>>;
+
+export async function prepareCredentialRefresh(db: DbClient, secret: RefreshInput, targetFor: (source: GatewayCredentialSource) => URL,
+  signing: GatewaySignConfig | undefined, options: RefreshOptions) {
+  const source = secret.row.source;
+  if (!isRefreshableCredentialSource(source)) throw new CredentialRefreshError("该音源暂不支持刷新", "configuration");
+  if (source === "qq") {
+    if (!options.qq) throw new CredentialRefreshError("QQ 刷新服务未配置", "configuration");
+    return refreshQqCookie(secret.cookie, options.qq.base, options.qq.signing, options);
+  }
+  if (!signing?.secret) throw new CredentialRefreshError("音源签名未配置", "configuration");
+  const settings = await readCredentialSettings(db);
+  let request: ReturnType<typeof buildCredentialRefreshRequest>;
+  try { request = buildCredentialRefreshRequest(source, secret.cookie, targetFor(source), settings); }
+  catch (error) {
+    if (error instanceof Error && error.message === "酷狗凭据缺少必要字段") throw new CredentialRefreshError(error.message, "reauthorize");
+    throw new CredentialRefreshError("音源刷新地址配置无效", "configuration");
+  }
+  let captured: RefreshResponse | undefined;
+  const reply = await requestProxyJson(request.target, signing, { ...options, cookie: request.cookie, bypassCache: true,
+    onResponse: response => { captured = response; options.onResponse?.(response); } });
+  const body = fields(reply.body);
+  if (reply.status === 429) throw new CredentialRefreshError("音源刷新限流", "retry", retryAfterMs(captured?.headers["retry-after"]));
+  if (source === "kg" && Number(body.error_code) === 20017 || source === "wy" && Number(body.code) === 301) {
+    throw new CredentialRefreshError("音源刷新授权失效，请重新授权", "reauthorize");
+  }
+  if (reply.status >= 500) throw new CredentialRefreshError("音源刷新服务暂不可用", "uncertain");
+  return refreshCookieFromReply(source, secret.cookie, reply);
 }
