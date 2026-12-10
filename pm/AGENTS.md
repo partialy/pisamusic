@@ -710,3 +710,8 @@
 - 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
 
 - 设备实例 V2：DeviceIdentityKey 用 Android Keystore P-256；DeviceInfoCollector 上报公钥及安装 UUID，ConfigManager 对挑战签名并二次请求，401 复用单飞凭证刷新。协议见 [设备实例 V2](../server/apidoc/device/deviceInstanceV2.md)。
+
+## 原生兑换码中心 V1（2026-12-10）
+
+- `RedemptionCodeActivity` / `RedemptionRepository` 使用现有系统加密接口及账号身份校验；兑换码 trim/大写，防重复提交，401 单次刷新重试，成功后刷新账号和配额。游客登录回流保留输入，不自动消耗兑换码。
+- 规则 HTML 仅转为文本，不执行脚本；加载态复用品牌动画。配额弹窗、个人资料及 `open_page?page=redemption` 为原生入口。
