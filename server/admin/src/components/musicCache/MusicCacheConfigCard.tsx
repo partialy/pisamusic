@@ -131,6 +131,36 @@ export default function MusicCacheConfigCard({
           </div>
         </div>
 
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
+          <div className="space-y-1.5">
+            <div className="text-sm font-medium pisa-text-primary">本地内存缓存</div>
+            <Switch checked={current.memoryEnabled !== false} onChange={memoryEnabled => onChange({ ...current, memoryEnabled })} />
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-sm font-medium pisa-text-primary">最大条目数</div>
+            <InputNumber min={1} max={100000} precision={0} addonAfter="条" style={{ width: "100%" }} value={current.memoryMaxEntries ?? 3000}
+              disabled={current.memoryEnabled === false} onChange={memoryMaxEntries => memoryMaxEntries !== null && onChange({ ...current, memoryMaxEntries })} />
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-sm font-medium pisa-text-primary">估算容量上限</div>
+            <InputNumber min={1} max={512} precision={0} addonAfter="MiB" style={{ width: "100%" }} value={current.memoryMaxSizeMB ?? 32}
+              disabled={current.memoryEnabled === false} onChange={memoryMaxSizeMB => memoryMaxSizeMB !== null && onChange({ ...current, memoryMaxSizeMB })} />
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-sm font-medium pisa-text-primary">过期清理间隔</div>
+            <InputNumber min={1} max={3600} precision={0} addonAfter="秒" style={{ width: "100%" }} value={current.memoryCleanupIntervalSeconds ?? 60}
+              onChange={memoryCleanupIntervalSeconds => memoryCleanupIntervalSeconds !== null && onChange({ ...current, memoryCleanupIntervalSeconds })} />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="text-sm font-medium pisa-text-primary">Redis 业务键软上限</div>
+            <InputNumber min={0} max={50000} precision={0} addonAfter="键" style={{ width: "100%" }} value={current.redisSoftMaxEntries ?? 0}
+              onChange={redisSoftMaxEntries => redisSoftMaxEntries !== null && onChange({ ...current, redisSoftMaxEntries })} />
+          </div>
+          <Typography.Text type="secondary">0 表示不限制。达到软上限后暂缓写入新键，已有键可更新；不主动删除 Redis 键。多实例及采样期间可能短时超限。</Typography.Text>
+        </div>
+        <Typography.Text type="secondary" className="text-xs">容量按条数和估算字节双重限制，缩容立即淘汰，按 LRU + TTL 清理；Redis 优先读取，实例级容量仅展示。</Typography.Text>
         <div className="pisa-panel-grid-2">
           <div
             className="flex items-start justify-between gap-3 rounded-lg p-3"
