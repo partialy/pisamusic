@@ -38,8 +38,7 @@
       <div v-else-if="active === 'storage'" class="settings-stack"><div data-setting-id="storage-summary"><StorageSettings /></div><LocalSetting section="storage" /></div>
       <div v-else-if="active === 'shortcut'" data-setting-id="shortcut-bind"><ShortcutSetting /></div>
       <div v-else-if="active === 'lab'" class="settings-stack">
-        <SettingSection data-setting-id="analysis-slot" title="音频分析实验室" description="独立音频分析模块接入后开放。" />
-        <div data-setting-id="logs"><AdvanceSetting /></div>
+        <AdvanceSetting />
       </div>
       <div v-else class="settings-stack"><div data-setting-id="about"><AboutSetting /></div><div data-setting-id="announcements"><AnnouncementSetting /></div></div>
     </main>

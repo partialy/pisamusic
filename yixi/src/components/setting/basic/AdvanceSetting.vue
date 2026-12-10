@@ -1,7 +1,7 @@
 <template>
   <div class="settings-stack advance-setting">
-    <ClientLogSection />
-    <SettingSection title="音频分析实验室" description="查看当前歌曲实时波形、频谱、节拍与采样质量。">
+    <ClientLogSection data-setting-id="logs" />
+    <SettingSection data-setting-id="analysis-slot" title="音频分析实验室" description="查看当前歌曲实时波形、频谱、节拍与采样质量。">
       <template #actions><n-button secondary @click="$router.push('/audio-analysis-lab')">打开实验室</n-button></template>
     </SettingSection>
 

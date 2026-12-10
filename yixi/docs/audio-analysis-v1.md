@@ -11,7 +11,7 @@
 
 ## 页面与边界
 
-设置 → 高级设置 → 音频分析实验室（路由 /audio-analysis-lab）；可复用组件 src/components/audioAnalysis/AudioAnalysisLab.vue 供设置中心 V2 挂载。Canvas 按最新分析帧绘制，发布节流约 30Hz，无独立动画循环。
+设置 → 实验室 → 音频分析实验室（路由 /audio-analysis-lab）；设置中心 V2 注册表支持搜索并定位该入口，复用独立实验室页面与 src/components/audioAnalysis/AudioAnalysisLab.vue。Canvas 按最新分析帧绘制，发布节流约 30Hz，无独立动画循环。
 当前 V1 固定分析参数，未实现 PM 的可选三档重采样、媒体时钟偏移补偿及主题绑定协议；时间轴使用采样相对时间，传输延迟非设备端到端延迟。节拍基于第三方梳状滤波与动态规划跟踪，不保证复杂节奏或半倍/双倍速音乐识别准确。多声道分析使用首两声道。
 
 ## 验证
