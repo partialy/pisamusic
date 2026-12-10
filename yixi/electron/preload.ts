@@ -174,6 +174,13 @@ const settingsIpc = {
 };
 
 const mediaCacheIpc = {
+  getLibraryBackupCounts: () => ipcRenderer.invoke("library-backup:counts"),
+  exportLibraryBackup: () => ipcRenderer.invoke("library-backup:export"),
+  previewLibraryBackup: () => ipcRenderer.invoke("library-backup:preview"),
+  restoreLibraryBackup: (confirmationId: string) => ipcRenderer.invoke("library-backup:restore", confirmationId),
+  clearLocalBackupLibrary: (revision: number) => ipcRenderer.invoke("library-backup:clear", revision),
+  getStorageBreakdown: () => ipcRenderer.invoke("settings-storage:stats"),
+  clearStorageCategory: (category: string, revision: number) => ipcRenderer.invoke("settings-storage:clear", category, revision),
   onRequestCacheStale: (callback: () => void) => on("request-cache:stale", callback),
   getRequestCacheStatus: () => ipcRenderer.invoke("request-cache:status"),
   clearRequestCache: (operation?: string) => ipcRenderer.invoke("request-cache:clear", operation),
