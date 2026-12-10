@@ -504,6 +504,7 @@
 | 接口名称 | Method | 请求路径 | 鉴权要求 | 接口文档链接 |
 | :--- | :--- | :--- | :--- | :--- |
 | 核销兑换码 | `POST` | `/api/redemption-codes/redeem` | User Token (加密) | [./redemption/overview.md](./redemption/overview.md) |
+| 查询个人兑换记录 | `GET` | `/api/redemption-codes/history` | User Token (加密) | [./redemption/overview.md](./redemption/overview.md) |
 
 ---
 

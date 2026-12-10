@@ -37,6 +37,14 @@
 
 ---
 
+### 1.2 个人兑换记录
+
+- **Method / Path**: `GET /api/redemption-codes/history?offset=0&limit=20`
+- **认证**: User Token + 加密，仅 JWT 对应账号；忽略外部 userId。
+- **响应**: 标准分页 `data: { list, total, offset, limit, hasMore }`；list 元素为 `{ id, code, rewardType, rewardAmount, createdAt }`。code 已在服务端脱敏，createdAt 为毫秒时间戳。
+- 按 createdAt、id 倒序，仅成功兑换快照，不返回完整口令或账号资料。默认 20，最大 100 条；无记录返回空列表。
+- H5 通过宿主代理，已保存的白名单需由 Admin 显式放开该 GET 接口。
+
 ## 2. 管理后台接口 (`/api/admin/redemption-codes/*`，需 Admin JWT + 加密)
 
 | 接口 | Method | 说明 |

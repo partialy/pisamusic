@@ -626,6 +626,33 @@ export async function listRedemptionLogs(query: {
   );
 }
 
+/** 用户历史强制绑定账号，直接查询成功核销快照，不关联其他用户资料。 */
+export async function listMyRedemptionHistory(userId: string, rawOffset: unknown, rawLimit: unknown) {
+  if (!userId.trim()) throw new Error("缺少账号身份");
+  const db = getAppDb();
+  const { offset, limit } = normalizePagination(rawOffset, rawLimit);
+  const total = await db.queryOne<{ total: number }>(
+    "SELECT COUNT(*) AS total FROM redemption_logs WHERE user_id = ?", [userId],
+  );
+  const rows = await db.query<{ id: string; code: string; reward_type: string; reward_amount: number; created_at: number }>(
+    "SELECT id, code, reward_type, reward_amount, created_at FROM redemption_logs WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
+    [userId, limit, offset],
+  );
+  return buildPaginatedList(rows.map(row => ({
+    id: row.id,
+    code: maskRedemptionHistoryCode(row.code),
+    rewardType: row.reward_type === "vip" ? "vip" as const : "extra_downloads" as const,
+    rewardAmount: Number(row.reward_amount),
+    createdAt: Number(row.created_at),
+  })), total?.total, offset, limit);
+}
+
+/** 短码不暴露超过一半字符，长码保留首尾用于识别。 */
+export function maskRedemptionHistoryCode(code: string): string {
+  const visible = Math.min(4, Math.floor(code.length / 4));
+  return visible > 0 ? code.slice(0, visible) + "****" + code.slice(-visible) : "****";
+}
+
 export async function redeemCodeForUserTx(userId: string, rawCode: string): Promise<RedeemSuccessResult> {
   const db = getAppDb();
   const code = rawCode.trim().toUpperCase();
