@@ -3,5 +3,5 @@
 import AudioAnalysisLab from "@/components/audioAnalysis/AudioAnalysisLab.vue";
 </script>
 <style scoped>
-.lab-page { height:100%; min-height:0; overflow:auto; }
+.lab-page { flex:1 1 0%; width:100%; height:100%; min-width:0; min-height:0; overflow:auto; }
 </style>
