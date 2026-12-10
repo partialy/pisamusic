@@ -60,6 +60,7 @@ class MainStartupCoordinator(
     private val isLocalMode: () -> Boolean,
     private val showUnreadAnnouncements: suspend (List<AnnouncementItem>?) -> Unit,
     private val onStartupReady: () -> Unit = {},
+    private val onStartupFinished: () -> Unit = {},
 ) {
     private var startupTriggered = false
     private var startupJob: Job? = null
@@ -101,7 +102,7 @@ class MainStartupCoordinator(
         startupJob = activity.lifecycleScope.launch {
             if (snapshot != null) {
                 applyAccountPayload(snapshot.account)
-                presentStartupSnapshot(snapshot, skipStartupNotices, onReady = onStartupReady)
+                presentStartupSnapshot(snapshot, skipStartupNotices, onReady = onStartupReady, onFinished = onStartupFinished)
                 return@launch
             }
             if (!isLocalMode() && !configManager.hasFreshBootstrapInProcess()) {
@@ -133,7 +134,7 @@ class MainStartupCoordinator(
                         restoredSnapshot.device.messageToken,
                     )
                     applyAccountPayload(restoredSnapshot.account)
-                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices, onReady = onStartupReady)
+                    presentStartupSnapshot(restoredSnapshot, skipStartupNotices, onReady = onStartupReady, onFinished = onStartupFinished)
                     return@launch
                 }
             }
@@ -143,6 +144,7 @@ class MainStartupCoordinator(
             if (!checkAgreementOnStartup()) return@launch
             if (isLocalMode()) {
                 onStartupReady()
+                if (!activity.isFinishing && !activity.isDestroyed) onStartupFinished()
                 return@launch
             }
 
@@ -154,6 +156,7 @@ class MainStartupCoordinator(
                 directMessageCoordinator.checkAndShow(activity, DirectMessageCheckSource.STARTUP)
                 showUnreadAnnouncements(null)
             }
+            if (!activity.isFinishing && !activity.isDestroyed) onStartupFinished()
         }
     }
 
@@ -207,6 +210,7 @@ class MainStartupCoordinator(
         snapshot: AndroidStartupData,
         skipStartupNotices: Boolean,
         onReady: () -> Unit = {},
+        onFinished: () -> Unit = {},
         canShowDirectMessages: () -> Boolean = { true },
     ) {
         // 未读回复只按当前登录账号下发，未登录时同步清空红点；
@@ -247,6 +251,7 @@ class MainStartupCoordinator(
             }
             showUnreadAnnouncements(snapshot.announcements)
         }
+        if (!activity.isFinishing && !activity.isDestroyed) onFinished()
     }
 
     private fun applyAccountPayload(account: StartupAccountPayload) {

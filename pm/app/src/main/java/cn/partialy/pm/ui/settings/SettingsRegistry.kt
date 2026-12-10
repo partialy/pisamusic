@@ -29,6 +29,7 @@ internal object SettingsRegistry {
         HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
         HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.settings_ic_app_share, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
+        HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
         HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_info_24, R.color.settings_home_icon_about, R.string.settings_group_support),
     )
     val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title, R.drawable.settings_ic_developer,
@@ -45,6 +46,9 @@ internal object SettingsRegistry {
         }
         SettingsRegistry.visibleHome().forEach {
             home(it.row, it.title, if (it.row == R.id.lyricSettings) "悬浮歌词 桌面歌词 状态栏歌词" else "")
+        }
+        cn.partialy.pm.permission.PmPermission.entries.forEach { permission ->
+            item(PermissionSettingsActivity::class.java, R.string.permission_settings_title, permission.name, permission.title, summary = permission.summary)
         }
         items += Entry(context.getString(R.string.audio_analysis_title), context.getString(R.string.settings_labs_title),
             destination = AudioAnalysisActivity::class.java, keywords = "PCM FFT BPM spectrum waveform beat rhythm")

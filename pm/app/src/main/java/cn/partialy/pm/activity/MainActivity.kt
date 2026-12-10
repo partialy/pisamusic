@@ -148,6 +148,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private val baseBottomNavPadding by lazy { (resources.displayMetrics.density * 8).toInt() }
     private var homeMiniPlayerBinder: HomeMiniPlayerBinder? = null
     private var startupCoordinator: MainStartupCoordinator? = null
+    private val permissionGuide = cn.partialy.pm.permission.FirstLaunchPermissionCoordinator(this)
+    private var startupNoticesFinished = false
 
     private lateinit var drawerBackCallback: OnBackPressedCallback
 
@@ -173,6 +175,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     @OptIn(UnstableApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        startupNoticesFinished = savedInstanceState?.getBoolean(STATE_STARTUP_NOTICES_FINISHED) == true
         currentTopLevelDestination = MainTopLevelDestination.restore(
             savedInstanceState?.getString(STATE_TOP_LEVEL_DESTINATION),
         )
@@ -212,14 +215,20 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 nfcCoordinator.markInitialized()
                 if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) nfcCoordinator.consume(this)
             },
+            onStartupFinished = {
+                startupNoticesFinished = true
+                permissionGuide.markReady()
+            },
         ).also { coordinator ->
             coordinator.startIfNeeded(
                 savedInstanceState = savedInstanceState,
                 skipStartupNotices = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
-                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) || nfcCoordinator.hasPending(),
-                needsStartupReady = nfcCoordinator.hasPending(),
+                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) || nfcCoordinator.hasPending() || savedInstanceState != null,
+                needsStartupReady = nfcCoordinator.hasPending() || (savedInstanceState != null && !startupNoticesFinished),
             )
         }
+
+        if (startupNoticesFinished) permissionGuide.markReady()
 
         loveManager.preloadFromDiskAsync()
         playlistCollectionManager.preloadIndexFromDiskAsync()
@@ -254,6 +263,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString(STATE_TOP_LEVEL_DESTINATION, currentTopLevelDestination.savedValue)
+        outState.putBoolean(STATE_STARTUP_NOTICES_FINISHED, startupNoticesFinished)
         super.onSaveInstanceState(outState)
     }
 
@@ -652,7 +662,23 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         ViewCompat.requestApplyInsets(binding.root)
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        window.decorView.post { permissionGuide.refresh() }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) permissionGuide.refresh() else permissionGuide.pause()
+    }
+
+    override fun onPause() {
+        permissionGuide.pause()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        permissionGuide.release()
         bottomChromeController.release()
         drawerDynamicMenusController?.destroy()
         drawerDynamicMenusController = null
@@ -1097,6 +1123,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
 
     companion object {
         private const val STATE_TOP_LEVEL_DESTINATION = "main.top_level_destination"
+        private const val STATE_STARTUP_NOTICES_FINISHED = "main.startup_notices_finished"
         const val EXTRA_SETTINGS_ACTION = "cn.partialy.pm.extra.SETTINGS_ACTION"
         private const val EXTRA_LOCAL_MODE_REASON = "cn.partialy.pm.extra.LOCAL_MODE_REASON"
         private const val EXTRA_SCAN_LINK = "cn.partialy.pm.extra.SCAN_LINK"

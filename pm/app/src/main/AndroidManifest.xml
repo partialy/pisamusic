@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
     <!-- Android 11及以上：用户主动开启文件夹访问权限 -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
@@ -34,13 +34,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
-    <!-- 照片和视频权限 -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    
-    <!-- 音频文件权限 -->
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-
     <application
         android:name=".App"
         android:allowBackup="true"
@@ -65,6 +58,7 @@
         </activity>
         <activity android:name=".nfc.ui.NfcWriteActivity" android:exported="false" />
         <activity android:name=".nfc.ui.NfcCenterActivity" android:exported="false" />
+        <activity android:name=".activity.PermissionSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.LabsSettingsActivity" android:exported="false" />
         <activity android:name=".activity.AudioAnalysisActivity" android:exported="false" />
         <activity android:name=".activity.LocalMediaMatchActivity" android:exported="false" />

@@ -2,13 +2,10 @@ package cn.partialy.pm.activity
 
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.addCallback
@@ -197,18 +194,16 @@ class LocalMusicScanActivity : BaseActivity() {
             .setCancelButton(getString(R.string.local_music_scan_custom)) { openTreePicker() }
             .setConfirmButton(getString(if (settings) R.string.local_music_go_settings else R.string.local_music_allow_audio)) {
                 if (settings) {
-                    settingsLauncher.launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                    settingsLauncher.launch(cn.partialy.pm.permission.PermissionRegistry.appSettings(this))
                 } else permissionLauncher.launch(audioPermission())
             }
             .show()
     }
 
     private fun hasAudioPermission(): Boolean =
-        ContextCompat.checkSelfPermission(this, audioPermission()) == PackageManager.PERMISSION_GRANTED
+        cn.partialy.pm.permission.PmPermissionManager.hasAudio(this)
 
-    private fun audioPermission(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else Manifest.permission.READ_EXTERNAL_STORAGE
+    private fun audioPermission(): String = cn.partialy.pm.permission.PermissionRegistry.audioPermission()
 
     private fun openTreePicker() {
         try {

@@ -159,6 +159,7 @@ class SettingsActivity : BaseActivity() {
                 R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
                 R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)
                 R.id.appShareEntry -> AppShareBottomSheet.show(this)
+                R.id.permissionEntry -> openPage(PermissionSettingsActivity::class.java)
                 R.id.aboutEntry -> openPage(SettingAboutActivity::class.java)
                     R.id.devDebugEntry -> openPage(DevDebugActivity::class.java)
                 }
