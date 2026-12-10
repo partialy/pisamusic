@@ -22,3 +22,5 @@
 - Server 与 Admin 发布版本当前统一为 `1.1.0`。流水线分别安装 Server、Admin 和 H5 的锁定依赖，再执行 `pnpm --dir server build:release`。部署包包含 `dist/`、`web-admin/`、`web-h5/` 与静态官网 `frontend-html/`，排除测试程序和运行数据；升级与部署说明见 [发布说明](RELEASE_NOTES.md)。
 
 - 官网域名统计涉及后端 Schema v3、官网公共 PV 采集与 Admin「官网记录 → 域名统计」；实施与上线检查见 [改造记录](agents/WEBSITE_DOMAIN_ANALYTICS_IMPLEMENTATION_PLAN.md)，按本表加载受影响模块规范。
+
+- 用户认证失败审计仅使用已验证设备身份，按设备、用户、方式、错误原因 30 秒内仅保留首次事件，日志查询遵守主体路径约束与分页，保留 90 天；不记录密码、验证码、Token 或伪造设备标识。Admin 最近主动登录由成功登录审计计算，与含 Token 刷新的最近认证活动区分。

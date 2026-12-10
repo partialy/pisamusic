@@ -462,6 +462,7 @@ export type AdminUserLibraryItem = {
 };
 
 export type AdminUserDetail = AdminUserListItem & {
+  lastInteractiveLoginAt?: number | null;
   library?: never;
 };
 

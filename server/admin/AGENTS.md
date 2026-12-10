@@ -27,7 +27,7 @@
 - 主控制台采用 248 px 侧栏、48 px 顶栏和 40 px 工作标签栏，主内容区独立滚动，720 px 及以下使用侧滑导航。`src/layouts/AdminShellHeader.tsx` 保留面包屑、外观、刷新、导出及账号动作，`AdminLayout.tsx` 维持单个路由内容区及既有上传、发布队列入口。
 - 工作区以路由为标签身份，支持刷新、单个与批量关闭。`src/router/adminSearch.ts` 维护路由别名和配置分组定位，顶栏和侧栏共用 `Ctrl/Cmd+K` 搜索。认证配置、官网限流及基础配置的数据同步 Tab 通过 `section` 查询参数定位分组，旧运行策略链接按分组重定向。七牛和 R2 定位到独立对象存储页的供应商分组。
 - 音源配置、缓存管理和对象存储通过 `src/hooks/useAdminWorkspaceStore.ts` 在工作区内存保存基线与草稿。刷新与关闭经未保存确认，保存失败保留草稿。音源配置和缓存管理沿用服务端 revision 校验；对象存储沿用按变更字段 PATCH。
-- 用户与账号：账号治理（用户管理 `/users`、用户资产与同步 `/user-assets`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（播放与下载 `/download-quota`，内置播放与下载配置、下载权限、概览与排行、下载流水、配额用量明细五个同级 Tab）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
+- 用户与账号：账号治理（用户管理 `/users`、VIP 批量运营 `/vip-operations`、验证码记录 `/verification-codes`、听歌等级 `/listening-levels`）；权限与配额（播放与下载 `/download-quota`，内置播放与下载配置、下载权限、概览与排行、下载流水、配额用量明细五个同级 Tab）；设备与消息（设备管理 `/devices`、私信中心 `/messages`）。
 - 内容与资源：资源与文件（音源配置 `/music-sources`、缓存管理 `/music-cache`、网盘音乐 `/cloud-music`、文件管理 `/files`）；互动与治理（分享管理 `/shares`、一起听管理 `/listen-together`）。
 - 文件管理支持七牛和 R2 双向迁移。后台复制校验通过后自动切换，原仓副本默认保留。App 验证后可在迁移记录整批回滚，或单个、批量提交删原仓。批量操作只处理已切换且原仓仍保留的文件，跳过已取消等状态。详情抽屉用 Ant Design Image 展示图片，点击可查看大图。详见[文件迁移接口](../apidoc/admin/fileMigrations.md)。
 - 运营与增长：发布与内容（版本发布 `/updates`、公告管理 `/announcements`、内容与协议 `/content`）；客户端展示（侧栏菜单 `/sidebar-menus`、H5配置 `/business-pages`（业务页面、H5 请求代理两个 Tab）、发现页配置 `/discover-config`）；增长活动（兑换码管理 `/redemption-codes`、签到管理 `/checkin`）。
@@ -55,7 +55,7 @@
 - 版本发布（Android / PC）统一采用单上传按钮多选自动匹配 + 全局后台发布队列（`ReleasePublishQueueContext`，关闭弹窗或切换菜单不中断，支持查看任务进度、失败重试与列表联动刷新）：新建打开自动读取当前平台最新版本号递增预填（统一保留 `v` 前缀）；Android 优先匹配第一个 `.apk`（无 `.apk` 时兜底 `.aab`）；PC 强制匹配并暂存 `latest.yml`、`.exe` 和 `.blockmap`（缺项报错并暂存已选文件，选入 `latest.yml` 时解析其 `version` 忽略前导 `v` 比对，不一致时以 `v` 前缀格式绝对覆盖并提示检查）；点击保存入队后再并发直传所配置的对象存储供应商（七牛 / R2）并自动执行启用/发布。编辑模式支持通过 `GET /api/admin/desktop-updates/assets` 回显已有 PC 资产，仅重选对应槽位时覆盖替换。版本历史列表采用 `GET /api/admin/update-history` 分页与平台筛选，支持「导出记录」下载全部有效历史的 JSON 或 CSV。
 - 文件管理增加用户歌单封面（playlist-cover）用途/标签/引用展示，pending可筛选；封面有引用或未满七天宽限期时禁止删除，不强制清引用。文件管理允许删除被版本引用的对象；界面应反映接口返回的删除状态与引用清理结果。完整删除发布历史仅允许非当前版本，当前版本须先发布替代版本。
 - App 推广图标保存才切换引用，当前图标禁止删除；二维码地址仅允许本站 HTTPS `/app-share/`，不允许手填 code。
-- 「用户与账号 → 账号治理 → 用户资产与同步」（`/user-assets`，页面 `src/pages/users/UserAssetsPage.tsx`）按 `/api/admin/users/:id/library` 分页查看分类曲库，默认 30 条（支持 `favoriteSongs` / `favoritePlaylists` / `userPlaylists` / `playlistTracks` / `listeningHistory` 与 `active/deleted/all` 墓碑筛选），并通过 `UserSyncLogsPanel`（`/api/admin/users/:id/sync-logs`）只读排查同步变更日志与 `syncLogFloor`；不暴露密码 hash。系统 VIP 与第三方音乐账号分离，不支持永久 VIP；启用必须设置未来到期时间，关闭写入 `0 / NULL`。
+- 用户详情 Drawer 的「资产与同步」按 `/api/admin/users/:id/library` 分页查看分类曲库，默认 20 条（可切换 10/20/50/100）（支持 `favoriteSongs` / `favoritePlaylists` / `userPlaylists` / `playlistTracks` / `listeningHistory` 与 `active/deleted/all` 墓碑筛选），并通过 `UserSyncLogsPanel`（`/api/admin/users/:id/sync-logs`）只读排查同步变更日志与 `syncLogFloor`；不暴露密码 hash。系统 VIP 与第三方音乐账号分离，不支持永久 VIP；启用必须设置未来到期时间，关闭写入 `0 / NULL`。
 - “验证码记录”位于「用户与账号 → 账号治理」，支持多维筛选、分页和删除；保留 email / phone、用途与发送 / 验证 / 过期 / 失败状态语义。
 - 反馈管理使用 `pending`（进行中）/ `replied`（已回复）/ `processed`（已关闭）三态：`replied` 只能由一次性回复动作产生，`PATCH /status` 只接受 `pending` / `processed`；已回复记录不可恢复为进行中。详情支持回复文字 + 最多 9 张回复图（对象存储凭证、直传、登记，单张 10MB），关闭已回复记录前必须提示「用户不再收到回复提醒」。类型文案与筛选项读取「反馈表单配置」，未知类型回落原始值；列表不再展示联系方式，详情保留历史只读。故障页支持 Android `play_url`、PC `desktop_network` 与崩溃 `app_crash` 筛选、详情、JSON / ZIP 导出和级联删除。
 - 一起听后台支持在线 / 历史列表详情与在线房间安全解散，不影响普通用户接口契约。专属消息硬删除不提供客户端撤回语义；公告停用不删除历史及回执。
@@ -186,6 +186,8 @@
 
 - 设备与账号下载周期配额同时约束常规下载，设备上限默认动态跟随当前有效账号/游客档位（含 VIP 与独立覆盖），Admin 可切换固定设备模式，设备累计使用量不随身份变化而重置；常规扣次取两主体可用额度的最小值；余额不足可用账号永久额外次数补足，额外不计入任一普通周期，仍受全局单日最大下载量（账号和设备各自累计）限制。历史设备 ID 按指纹归并，成功取链只记录一次，失败不扣次。关联账号数量仅用于审计。
 
-- 设备详情审计区由 DeviceInstancePanel / DeviceLegacyBatchPanel 提供验签实例列表、人工拆分合并、历史批次归属和分页操作流水，核实原因必填；不自动按 IP 或账号拆分。
+- 设备详情的安装实例、历史批次 Tab 由 DeviceInstancePanel / DeviceLegacyBatchPanel 提供验签实例列表、人工拆分合并、历史批次归属和分页操作流水，核实原因必填；不自动按 IP 或账号拆分。
 
 - 缓存管理 V2（`/music-cache`）：MusicCacheRuntimeCard 展示本地容量、有效/过期、进程内存、Redis 实例/业务占用和分层计数；MusicCacheConfigCard 复用音源配置 revision 保存容量策略；明细走 offset/limit 分页，分层清理明确作用域与截断提示。Redis 全局配置只读。
+
+- 用户与设备详情统一由 AdminDetailDrawerProvider 管理单一右侧 Drawer，支持双向导航与返回，按 Tab 懒加载并使用服务端分页。原 /user-assets 路由已废弃，不提供重定向；曲库及同步日志归入用户详情。

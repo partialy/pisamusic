@@ -76,6 +76,7 @@ export type AdminUserLibraryItem = {
 };
 
 export type AdminUserDetail = AdminUserListItem & {
+  lastInteractiveLoginAt?: number | null;
   library?: never;
 };
 
@@ -323,7 +324,8 @@ export async function readAdminUserDetail(id: string): Promise<AdminUserDetail |
   const row = (await db.queryOne(`${userStatsSelect("WHERE u.id = ?")} LIMIT 1`, [id])) as UserStatsRow | undefined;
   if (!row) return null;
   const [enriched] = await attachContributorMeta(db, [mapUserRow(row)]);
-  return enriched ?? null;
+  const last=await db.queryOne<{created_at:number}>("SELECT created_at FROM user_device_audit_logs WHERE user_id=? AND event_type='login' AND created_at>=? ORDER BY created_at DESC,id DESC LIMIT 1",[id,Date.now()-90*86400000]);
+  return enriched?{...enriched,lastInteractiveLoginAt:last?Number(last.created_at):null}:null;
 }
 
 export async function listAdminUserLibraryItems(

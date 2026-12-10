@@ -275,11 +275,11 @@ export default function UserManagementTab({
         <Space size={4}>
           <Tooltip title="发放权益"><Button type="link" size="small" aria-label="发放权益" icon={<GiftOutlined/>} onClick={()=>onBenefit(record)}/></Tooltip>
           <Tooltip title="永久次数流水"><Button aria-label="永久次数流水" type="link" size="small" icon={<AccountBookOutlined/>} onClick={()=>navigate("/download-quota?tab=extraLedger&subjectType=user&subjectKey="+encodeURIComponent(record.id))}/></Tooltip>
-          <Tooltip title="资产与同步">
+          <Tooltip title="用户详情">
             <Button
               type="link"
               size="small"
-              aria-label="资产与同步"
+              aria-label="用户详情"
               icon={<EyeOutlined />}
               onClick={() => onView(record)}
             />

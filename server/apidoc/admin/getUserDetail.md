@@ -53,3 +53,5 @@
   "success": true
 }
 ```
+
+- lastInteractiveLoginAt：90 天保留期内最近一次主动登录成功的毫秒时间戳；无记录为 null。lastLoginAt 继续包含 Token 刷新，不改变既有客户端契约。

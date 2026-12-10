@@ -10,10 +10,11 @@ type Props = {
   page: AdminDirectMessagePage;
   loading: boolean;
   onPageChange: (offset: number) => void;
+  onPageSizeChange?: (limit: number) => void;
   onDelete: (id: string) => void;
 };
 
-export default function UserDirectMessagesPanel({ page, loading, onPageChange, onDelete }: Props) {
+export default function UserDirectMessagesPanel({ page, loading, onPageChange, onPageSizeChange, onDelete }: Props) {
   const columns: ColumnsType<AdminDirectMessageItem> = [
     {
       title: "正文",
@@ -110,7 +111,9 @@ export default function UserDirectMessagesPanel({ page, loading, onPageChange, o
         total: page.total,
         showTotal: (total) => `共 ${total} 条留言`,
         showQuickJumper: true,
-        onChange: (nextPage) => onPageChange((nextPage - 1) * page.limit),
+        showSizeChanger: Boolean(onPageSizeChange),
+        pageSizeOptions: [10,20,50,100],
+        onChange: (nextPage,size) => size!==page.limit&&onPageSizeChange?onPageSizeChange(size):onPageChange((nextPage-1)*page.limit),
       }}
     />
   );

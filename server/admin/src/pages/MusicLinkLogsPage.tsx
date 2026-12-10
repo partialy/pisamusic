@@ -1,3 +1,4 @@
+import {useOpenDetail} from "../components/detail/detailContext";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -67,6 +68,7 @@ const formatCount = (n: number | null | undefined) =>
 
 export default function MusicLinkLogsPage() {
   const navigate = useNavigate();
+  const openDetail=useOpenDetail();
   const { registerPageActions, getTabState, setTabState } = useAdminLayout();
   const savedState = getTabState<MusicLinkLogsTabState>("musicLinkLogs");
 
@@ -243,7 +245,7 @@ export default function MusicLinkLogsPage() {
               size="small"
               className="!p-0 !h-auto"
               onClick={() =>
-                navigate(`/user-assets?userId=${encodeURIComponent(r.user_id!)}`)
+                openDetail({type:"user",id:r.user_id!,tab:"assets"})
               }
             >
               {r.user_name || "账号"}

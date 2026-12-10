@@ -1,7 +1,7 @@
 import {assignLegacyDeviceBatch,listLegacyDeviceBatches,listLegacyBatchOperations} from "../../db/deviceLegacyBatchStore";
 import {DeviceProofError,listDeviceInstances,reviewInstance,listDeviceGroupOperations} from "../../db/deviceInstanceStore";
 import { rememberDeviceDownloadIdentity, lockDeviceDownload } from "../../db/deviceDownloadQuotaStore";
-import { listUserDeviceAudit } from "../../db/userDeviceAuditStore";
+import { listUserDeviceAudit, AuditQueryError } from "../../db/userDeviceAuditStore";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { listDeviceUsers } from '../../db/adminUserDeviceStore';
 import { Router } from "express";
@@ -197,11 +197,11 @@ adminDevicesRouter.get("/device/list", async (req, res) => {
 
 adminDevicesRouter.get("/device/:id/audit-logs", async (req,res)=>{
   if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
-  return res.json(ok(await listUserDeviceAudit({kind:"android",deviceId:req.params.id},req.query.offset,req.query.limit)));
+  try { return res.json(ok(await listUserDeviceAudit({kind:"android",deviceId:req.params.id},req.query.offset,req.query.limit,req.query))); } catch(e) { const status=e instanceof AuditQueryError?400:500; return res.status(status).json(fail(status===400&&e instanceof Error?e.message:"审计日志查询失败",status)); }
 });
 adminDevicesRouter.get("/desktop-device/:id/audit-logs", async (req,res)=>{
   if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
-  return res.json(ok(await listUserDeviceAudit({kind:"desktop",deviceId:req.params.id},req.query.offset,req.query.limit)));
+  try { return res.json(ok(await listUserDeviceAudit({kind:"desktop",deviceId:req.params.id},req.query.offset,req.query.limit,req.query))); } catch(e) { const status=e instanceof AuditQueryError?400:500; return res.status(status).json(fail(status===400&&e instanceof Error?e.message:"审计日志查询失败",status)); }
 });
 adminDevicesRouter.get("/device/:id/users", async (req,res)=>{
   if (!UUID_RE.test(req.params.id)) return res.status(404).json(fail("设备不存在",404));
