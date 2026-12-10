@@ -57,6 +57,7 @@ data class SongDownloadAcquireData(
     val batchId: String? = null,
     val chargedCount: Int = 0,
     val requiredCount: Int = 0,
+    val downloadProtocolVersion: Int = 2,
     val reason: String? = null,
     val quota: SongDownloadQuotaSnapshot = SongDownloadQuotaSnapshot(),
 )

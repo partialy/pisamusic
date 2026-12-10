@@ -160,6 +160,8 @@ object MusicSourceRuntime {
     fun wyRealIp(): String = stateProvider?.invoke()?.wyRealIp
         ?: cn.partialy.pm.network.cookie.WyCookieRepository.WY_LOGIN_REAL_IP
 
+    fun downloadProtocolVersion(): Int = stateProvider?.invoke()?.downloadProtocolVersion ?: 2
+
     fun playbackSourceFallback(): PlaybackSourcePolicySnapshot =
         stateProvider?.invoke()?.playbackSourceFallback ?: PlaybackSourcePolicySnapshot.DISABLED
 

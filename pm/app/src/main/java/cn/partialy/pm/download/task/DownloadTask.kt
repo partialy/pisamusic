@@ -68,6 +68,12 @@ data class DownloadTask(
     val finalSidecarRefsJson: String? = null,
     val saveError: String? = null,
     val rowRevision: Long = 0,
+    val downloadProtocolVersion: Int = 2,
+    val actualDownloadSource: SongType? = null,
+    val actualDownloadSongId: String? = null,
+    val actualDownloadQualityKey: String? = null,
+    val downloadResourceIdentity: String? = null,
+    val downloadDowngraded: Boolean = false,
 ) {
     val usesStaging: Boolean get() = destinationSnapshotJson != null
     val workPath: String? get() = if (usesStaging) stagingPath else targetPath

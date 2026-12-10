@@ -195,6 +195,7 @@
 
 ## 本地数据
 
+- 下载换源 V3：按启动配置 `downloadProtocolVersion` 协商预检与取链，任务持久化协议及实际资源身份（任务库 v8），仅详情显示实际音源标签与音质；传输按实际音源发请求，歌词、封面和标签仍使用原曲。旧任务继续 V2。共享规则见 [下载契约](../server/apidoc/songDownloads/overview.md)。
 - 下载任务以 `pm_download_tasks.db` 的 `download_tasks` 表为主存储，由 `DownloadTaskRepository` 管理；“我的 → 下载管理”分为下载中与已完成，支持搜索和批量删除。选择一并删除文件时，只删除任务精确记录的音频、`.part` 和同目录歌词文件；物理删除失败必须保留对应任务记录，便于用户重试。
 - 自建本地歌单及其歌曲关系以 `pm_local_music.db` SQLite 数据库为主存储，由 `LocalPlaylistDbStore` 管理。
 - 收藏歌曲以 `pm_local_music.db` 的 `favorite_songs` 表为主存储，由 `LoveManager` 管理；旧版 `loveList.json` 仅用于一次性读取迁移，ZIP 同名条目由权威数据即时生成，不再写备份镜像。

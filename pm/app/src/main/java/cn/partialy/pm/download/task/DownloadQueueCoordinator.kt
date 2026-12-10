@@ -247,7 +247,7 @@ class DownloadQueueCoordinator @Inject constructor(
 
                 for ((index, song) in pendingSongs.withIndex()) {
                     val key = "${song.type}:${song.id}"
-                    val task = repository.enqueueTask(song, qualityKey, taskIds[index], batchId, destination, missingEvidence)
+                    val task = repository.enqueueTask(song, qualityKey, taskIds[index], batchId, destination, missingEvidence, acquireResult.downloadProtocolVersion)
                     if (task == null) {
                         skipped += key
                     } else {
@@ -427,7 +427,7 @@ class DownloadQueueCoordinator @Inject constructor(
         val batchId = task.serverDownloadBatchId ?: run {
             // 旧本地任务首次恢复时重新预检，不使用旧协议或免扣授权。
             val newBatchId = java.util.UUID.randomUUID().toString()
-            val prepared = quotaRepository.acquire(newBatchId, listOf(request.song), request.choice, listOf(request.taskId))
+            val prepared = quotaRepository.acquire(newBatchId, listOf(request.song), request.choice, listOf(request.taskId), task.downloadProtocolVersion)
             if (!prepared.allowed) {
                 val hard = prepared.reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED
                 throw ConfigManager.ApiException(409, if (hard) DAILY_DOWNLOAD_LIMIT_MESSAGE else "下载配额不足",
@@ -438,7 +438,11 @@ class DownloadQueueCoordinator @Inject constructor(
             if (repository.find(request.taskId)?.serverDownloadBatchId != newBatchId) throw CancellationException("下载任务已变化")
             newBatchId
         }
-        return urlResolver.resolvePrepared(request.song, batchId, request.taskId)
+        return urlResolver.resolvePrepared(request.song, batchId, request.taskId, task.downloadProtocolVersion, task.qualityKey).also { resource ->
+            if (task.downloadProtocolVersion == 3 && !repository.lockDownloadResolution(task.id, request.generation, resource)) {
+                throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
+            }
+        }
     }
 
     private suspend fun execute(request: Request) {
@@ -470,7 +474,7 @@ class DownloadQueueCoordinator @Inject constructor(
             if (!repository.matches(request.taskId, request.generation) ||
                 repository.find(request.taskId)?.status != DownloadTaskStatus.PREPARING) return
             repository.withAttempt(request.taskId, request.generation) {
-                repository.updateQuality(request.taskId, resource.choice.toPlaybackQualityKey())
+                if (resource.resourceIdentity == null) repository.updateQuality(request.taskId, resource.choice.toPlaybackQualityKey())
             }
             logDownload(
                 taskId = request.taskId,
@@ -484,20 +488,20 @@ class DownloadQueueCoordinator @Inject constructor(
                     "extension" to resource.extension,
                 ),
             )
-            val identity = "${request.song.type}:${request.song.id}:${resource.choice.toPlaybackQualityKey()}"
+            val identity = resource.resourceIdentity ?: "${request.song.type}:${request.song.id}:${resource.choice.toPlaybackQualityKey()}"
             // 两个不同请求档位回退为同一真实档位时，共享文件也必须串行核查。
             identityLocks.getOrPut(identity) { Mutex() }.withLock {
                 currentCoroutineContext().ensureActive()
                 if (!repository.matches(request.taskId, request.generation) ||
                     repository.find(request.taskId)?.status != DownloadTaskStatus.PREPARING) return@withLock
                 val missing = confirmedMissing(request.song, resource.choice.toPlaybackQualityKey())
-                if (repository.discardResolvedDuplicate(request.taskId, request.generation, missing)) return@withLock
+                if (resource.resourceIdentity == null && repository.discardResolvedDuplicate(request.taskId, request.generation, missing)) return@withLock
                 val existing = repository.tasks.value.firstOrNull {
                     it.id != request.taskId && it.source == request.song.type && it.songId == request.song.id &&
                         it.qualityKey == resource.choice.toPlaybackQualityKey() && it.status == DownloadTaskStatus.COMPLETED &&
                         missing[it.id] != it
                 }
-                if (existing != null) {
+                if (existing != null && resource.resourceIdentity == null) {
                     // Never substitute another task's URI or private staging path. Retain a
                     // resumable record if the resolved duplicate cannot be safely adopted.
                     val current = repository.find(request.taskId) ?: return@withLock
@@ -599,7 +603,7 @@ class DownloadQueueCoordinator @Inject constructor(
     private suspend fun download(request: Request, resource: ResolvedDownloadUrl, target: File, lyrics: ResolvedDownloadLyrics) {
         val id = request.taskId
         currentCoroutineContext().ensureActive()
-        if (!resource.choice.canDownload(request.song.type)) {
+        if (!resource.choice.canDownload(resource.actualSource ?: request.song.type)) {
             throw DownloadResolutionException(DownloadFailureKind.ACCESS)
         }
         var kernelToken = "$id:${request.generation}:0"
@@ -620,7 +624,7 @@ class DownloadQueueCoordinator @Inject constructor(
                 repository.markDownloading(id)
                 val task = repository.find(id)!!
                 var stagedResult: FinishedStaging? = null
-                val identity = "${task.source}:${task.songId}:${task.qualityKey}"
+                val identity = currentResource.resourceIdentity ?: "${task.source}:${task.songId}:${task.qualityKey}"
                 val resumeInfo = if (task.resumeQualityKey == task.qualityKey && task.resumeResourceIdentity == identity) DownloadResumeInfo(task.resumeEtag, task.resumeLastModified, task.resumeTotalBytes ?: -1, task.downloadedBytes, task.resumeFileModified ?: -1) else null
                 logDownload(
                     taskId = id,
@@ -633,6 +637,7 @@ class DownloadQueueCoordinator @Inject constructor(
                     taskId = kernelToken, url = currentResource.url, fileName = target.name, songInfo = request.song,
                     resolvedLyrics = lyrics, targetDirectory = target.parentFile!!.absolutePath,
                     resumeInfo = resumeInfo,
+                    downloadSource = currentResource.actualSource ?: request.song.type,
                     callback = object : DownloadManager.DownloadCallback {
                         override fun beginProcessing(originalFile: File, effectiveFile: File): Boolean {
                             repository.withAttempt(id, request.generation) {
