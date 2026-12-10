@@ -2,7 +2,7 @@ import { Router } from "express";
 import { MusicSourcesValidationError } from "../../config/musicSources";
 import { MusicSourcesConflictError } from "../../db/system/musicSourcesStore";
 import { getAdminMusicSources, updateAdminMusicSources } from "../../services/musicSourcesService";
-import { clearMusicCache, deleteMusicCacheEntries, listMusicCacheEntries, MusicCacheRequestError } from "../../services/musicLinks/cacheAdmin";
+import { clearMusicCache, clearMusicCacheLayer, musicCacheRuntime, deleteMusicCacheEntries, listMusicCacheEntries, MusicCacheRequestError } from "../../services/musicLinks/cacheAdmin";
 import { getMusicLinkOverview } from "../../services/musicLinks/stats";
 import { fail, ok } from "../../types/response";
 
@@ -33,6 +33,26 @@ adminMusicSourcesRouter.get("/cache-entries", async (_req, res, next) => {
   try {
     res.json(ok(await listMusicCacheEntries()));
   } catch (error) {
+    next(error);
+  }
+});
+
+adminMusicSourcesRouter.get("/cache-runtime", async (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  try { res.json(ok(await musicCacheRuntime())); } catch (error) { next(error); }
+});
+adminMusicSourcesRouter.get("/cache-entries/v2", async (req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  const offset = Number(req.query.offset ?? 0), limit = Number(req.query.limit ?? 20);
+  const keyword = typeof req.query.keyword === "string" ? req.query.keyword.trim().slice(0, 200) : "";
+  const status = String(req.query.status ?? "all");
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 200 || !["all", "valid", "expired"].includes(status)) return res.status(400).json(fail("缓存分页参数无效", 400));
+  try { res.json(ok(await listMusicCacheEntries({ offset, limit, keyword, status }))); } catch (error) { next(error); }
+});
+adminMusicSourcesRouter.post("/cache-entries/clear-layer", async (req, res, next) => {
+  try { res.json(ok(await clearMusicCacheLayer(req.body?.layer), "缓存已清理")); }
+  catch (error) {
+    if (error instanceof MusicCacheRequestError) return res.status(400).json(fail(error.message, 400));
     next(error);
   }
 });

@@ -4,6 +4,8 @@ import type { DbTransaction } from "../db/core/types";
 import { describeMusicSources, migrateMusicLinkEnvironment, readStoredMusicSources, saveMusicSources } from "../db/system/musicSourcesStore";
 import { readAppConfigWithDb } from "../db/system/systemConfigStore";
 import { invalidateAppConfigCache } from "./appConfigCache";
+import { configureLocalMusicLinks } from "./musicLinks/cache";
+import { defaultMusicLinkCache } from "../config/musicSources";
 
 async function load(db: DbTransaction) {
   const { bootstrap } = await readAppConfigWithDb(db);
@@ -29,5 +31,6 @@ export async function updateAdminMusicSources(config: unknown, revision: unknown
     return saveMusicSources(db, config, revision, previous.config, previous.trustedEndpoints);
   });
   invalidateAppConfigCache();
+  configureLocalMusicLinks(result.config.linkCache ?? defaultMusicLinkCache());
   return result;
 }
