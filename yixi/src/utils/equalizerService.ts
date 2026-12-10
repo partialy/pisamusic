@@ -1,4 +1,5 @@
 // Web Audio 唯一音频图谱：PitchShift → DSP V2 或干声 → Analyser → Destination。
+import { audioAnalysisService } from "@/audioAnalysis/service";
 import pitchShiftWorkletUrl from "@/player/pitchShift.worklet.js?url&no-inline";
 import { DEFAULT_DSP_CONFIG, type DspSnapshot } from "./dspConfig";
 import { DspGraphController, type DspRuntimeStatus } from "./dspGraph";
@@ -82,6 +83,7 @@ class EqualizerService {
       (mediaElement as any).__pisa_analyser_connected=true;
       mediaElement.addEventListener("seeking",this.onSeeking);
       this.graph?.update(this.snapshot);
+      audioAnalysisService.bind(this.audioContext, this.inputNode, mediaElement);
     }catch(error){
       console.warn("[EqualizerService] 挂载 AudioElement 失败:",error);
       this.setRuntime("error");
@@ -89,11 +91,13 @@ class EqualizerService {
   }
   public hasMediaSource(media:HTMLMediaElement|null|undefined):boolean{return Boolean(media&&this.sources.has(media));}
   public resetBoundary(){
+    audioAnalysisService.resetBoundary();
     this.pitchNode?.port.postMessage("reset");
     this.graph?.resetBoundary(Boolean(this.activeMedia));
   }
   /** 切歌/销毁只释放旧输入与湿历史，保留 AudioContext 和可复用 source。 */
   public releaseMedia(){
+    audioAnalysisService.unbind();
     if(this.activeMedia){
       this.activeMedia.removeEventListener("seeking",this.onSeeking);
       (this.activeMedia as any).__pisa_equalizer_connected=false;
