@@ -12,6 +12,7 @@ import {
   type PlaybackSourceFallbackPolicy,
 } from "../api/songPlayback";
 import { fetchTierPolicies, saveTierPolicies } from "../api/songDownloads";
+import { fetchDownloadSourcePolicy, saveDownloadSourcePolicy, fetchDownloadQualityMapping, saveDownloadQualityMapping, type DownloadSourcePolicy, type DownloadQualityMappingConfig } from "../api/downloadSourcePolicy";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import type { AdminTierPoliciesPayload } from "../types/songDownloads";
 import { useAdminWorkspaceStore } from "./useAdminWorkspaceStore";
@@ -20,6 +21,8 @@ type Sections = {
   guest: GuestPlaybackPolicy;
   quality: PlaybackQualityPolicy;
   sourceFallback: PlaybackSourceFallbackPolicy;
+  downloadFallback: DownloadSourcePolicy;
+  downloadMapping: DownloadQualityMappingConfig;
   tiers: AdminTierPoliciesPayload;
 };
 type SectionKey = keyof Sections;
@@ -36,6 +39,8 @@ const endpoints: { [K in SectionKey]: { name: string; load: () => Promise<Sectio
   guest: { name: "游客播放策略", load: fetchGuestPlaybackPolicy, save: saveGuestPlaybackPolicy },
   quality: { name: "播放音质策略", load: fetchPlaybackQualityPolicy, save: savePlaybackQualityPolicy },
   sourceFallback: { name: "自动换源策略", load: fetchSourceFallbackPolicy, save: saveSourceFallbackPolicy },
+  downloadFallback: { name: "下载换源策略", load: fetchDownloadSourcePolicy, save: saveDownloadSourcePolicy },
+  downloadMapping: { name: "下载音质映射", load: fetchDownloadQualityMapping, save: saveDownloadQualityMapping },
   tiers: { name: "下载配额策略", load: fetchTierPolicies, save: saveTierPolicies },
 };
 const sectionKeys = Object.keys(endpoints) as SectionKey[];
@@ -50,6 +55,8 @@ export function useDownloadQuotaWorkspace() {
     guest: {},
     quality: {},
     sourceFallback: {},
+    downloadFallback: {},
+    downloadMapping: {},
     tiers: {},
   });
 
@@ -59,7 +66,7 @@ export function useDownloadQuotaWorkspace() {
     if (!update(next)) return false;
     setTabDirty(
       "downloadQuota",
-      isDirty(next.guest) || isDirty(next.quality) || isDirty(next.sourceFallback) || isDirty(next.tiers),
+      isDirty(next.guest) || isDirty(next.quality) || isDirty(next.sourceFallback) || isDirty(next.downloadFallback) || isDirty(next.downloadMapping) || isDirty(next.tiers),
     );
     return true;
   }, [read, setTabDirty, update]);
@@ -79,10 +86,12 @@ export function useDownloadQuotaWorkspace() {
   }, [publish, read]);
 
   useEffect(() => {
-    const { guest, quality, sourceFallback, tiers } = read();
+    const { guest, quality, sourceFallback, downloadFallback, downloadMapping, tiers } = read();
     if (!isDirty(guest)) void reload("guest");
     if (!isDirty(quality)) void reload("quality");
     if (!isDirty(sourceFallback)) void reload("sourceFallback");
+    if (!isDirty(downloadFallback)) void reload("downloadFallback");
+    if (!isDirty(downloadMapping)) void reload("downloadMapping");
     if (!isDirty(tiers)) void reload("tiers");
   }, [read, reload]);
 
@@ -121,6 +130,8 @@ export function useDownloadQuotaWorkspace() {
     guest: editor("guest"),
     quality: editor("quality"),
     sourceFallback: editor("sourceFallback"),
+    downloadFallback: editor("downloadFallback"),
+    downloadMapping: editor("downloadMapping"),
     tiers: editor("tiers"),
     refreshAll,
   };

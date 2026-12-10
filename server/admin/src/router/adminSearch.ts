@@ -38,6 +38,8 @@ const configTargets = [
   { route: "downloadQuota", section: "guest-playback", title: "游客播放", aliases: "ykbf 试听 播放次数 游客总播放次数 耗尽提示 登录提示 guest guestTotalLimit guestLimitMessage" },
   { route: "downloadQuota", section: "playback-quality", title: "播放音质策略", aliases: "bfyz 音质 档位 最低档 网易云 realip nonVipQualityCount lowestQualityRouteEnabled wyRealIp" },
   { route: "downloadQuota", section: "source-fallback", title: "自动换源策略", aliases: "zdhy 换源 自动换源 酷狗 酷我 网易 QQ playbackSourceFallback" },
+  { route: "downloadQuota", section: "download-source-fallback", title: "下载自动换源策略", aliases: "xz zdhy KG WY KW QQ songDownload.sourceFallbackPolicy 下载换源" },
+  { route: "downloadQuota", section: "download-quality-mapping", title: "下载音质映射", aliases: "xzyzyp 音质档位 降级 songDownload.qualityMapping" },
   { route: "downloadQuota", section: "download-tiers", title: "下载配额策略", aliases: "xzpe 次数 批量下载 游客下载 单日配额 每日下载 每周下载 每月下载 注册赠送 VIP档位 quota dailyHardLimit 单日下载上限 registerGiftExtraCount vipBatchLimits" },
   { route: "musicSources", section: "source-domains", title: "音源域名替换", aliases: "yyymth 服务地址 端点 endpoint" },
   { route: "musicCache", section: "cache-policy", title: "取链缓存策略", aliases: "qlhc TTL DFID 探测 缓存有效期" },
