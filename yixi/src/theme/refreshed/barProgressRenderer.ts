@@ -15,6 +15,22 @@ export interface RenderBarProgressOptions {
   physics: RefreshedWeatherPhysicsEngine;
 }
 
+/**
+ * 计算与已播放长度解耦的平滑高光中心坐标：
+ * 使用常量周期（% 1）再线性映射到当前轨道范围，避免因 tx 随播放进度递增导致的取模相位回跳抽搐。
+ */
+export function computeSmoothShimmerX(
+  simTime: number,
+  activeLen: number,
+  sweepRateHz = 0.36,
+  margin = 28
+): number {
+  const safeTime = Number.isFinite(simTime) && simTime >= 0 ? simTime : 0;
+  const phase = (safeTime * sweepRateHz) % 1;
+  const span = Math.max(120, activeLen);
+  return -margin + phase * (span + margin * 2);
+}
+
 function drawMiniWaveHead(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -215,13 +231,15 @@ export function renderRefreshedBarProgress(options: RenderBarProgressOptions): v
   ctx.fillStyle = g;
   ctx.fillRect(0, cy - thick * 0.5, tx, thick);
 
-  const sx = ((simTime * 165) % Math.max(40, tx + 40)) - 20;
-  const sg = ctx.createLinearGradient(sx - 24, 0, sx + 24, 0);
-  sg.addColorStop(0, "rgba(255, 255, 255, 0)");
-  sg.addColorStop(0.5, "rgba(255, 255, 255, 0.78)");
-  sg.addColorStop(1, "rgba(255, 255, 255, 0)");
-  ctx.fillStyle = sg;
-  ctx.fillRect(0, cy - thick * 0.5, tx, thick);
+  if (tx > 2) {
+    const sx = computeSmoothShimmerX(simTime, tx, 0.36, 28);
+    const sg = ctx.createLinearGradient(sx - 24, 0, sx + 24, 0);
+    sg.addColorStop(0, "rgba(255, 255, 255, 0)");
+    sg.addColorStop(0.5, "rgba(255, 255, 255, 0.78)");
+    sg.addColorStop(1, "rgba(255, 255, 255, 0)");
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, cy - thick * 0.5, tx, thick);
+  }
 
   // 5. 主题头部严格锚定在 (cx, cy)
   if (progressStyle === "rainy") {

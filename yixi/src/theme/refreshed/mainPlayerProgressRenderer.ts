@@ -1,3 +1,4 @@
+import { computeSmoothShimmerX } from "./barProgressRenderer";
 import { getMainPlayerSnowSprites } from "./sprites";
 import type { MainPlayerPlanetThumbShape } from "./mainPlayerTypes";
 import type { RefreshedProgressStyle } from "./types";
@@ -220,12 +221,15 @@ export function renderMainPlayerProgress(options: RenderMainPlayerProgressOption
     }
     ctx.stroke();
 
-    const shimmerX = pad + ((simTime * 150) % Math.max(24, tx - pad));
-    const sg = ctx.createRadialGradient(shimmerX, cy, 1, shimmerX, cy, 26);
-    sg.addColorStop(0, "rgba(255, 255, 255, 0.78)");
-    sg.addColorStop(1, "rgba(255, 255, 255, 0)");
-    ctx.fillStyle = sg;
-    ctx.fillRect(pad, cy - 3, Math.max(0, tx - pad), 6);
+    const activeLen = Math.max(0, tx - pad);
+    if (activeLen > 2) {
+      const shimmerX = pad + computeSmoothShimmerX(simTime, activeLen, 0.42, 26);
+      const sg = ctx.createRadialGradient(shimmerX, cy, 1, shimmerX, cy, 26);
+      sg.addColorStop(0, "rgba(255, 255, 255, 0.78)");
+      sg.addColorStop(1, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = sg;
+      ctx.fillRect(pad, cy - 3, activeLen, 6);
+    }
 
     // 立体动态浪花头部
     const scale = scrubbing ? 1.22 : 1.0;
@@ -310,8 +314,9 @@ export function renderMainPlayerProgress(options: RenderMainPlayerProgressOption
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+    const bubbleSpan = Math.max(120, tw);
     for (let i = 0; i < 8; i++) {
-      const bx = pad + ((i * 58 + simTime * 34) % Math.max(12, tx - pad));
+      const bx = pad + ((i * (bubbleSpan / 8) + simTime * 34) % bubbleSpan);
       ctx.beginPath();
       ctx.arc(bx, cy + Math.sin(simTime * 3.4 + i * 2) * 2.5, 1.3 + (i % 2) * 0.7, 0, Math.PI * 2);
       ctx.fill();
