@@ -1,3 +1,4 @@
+import {adminRawRecordsRouter,rawRecordNoStore} from "./adminRawRecords";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -82,6 +83,7 @@ adminRouter.post("/login", async (req, res) => {
 });
 
 // Admin JWT Authentication Guard for all subsequent routes
+adminRouter.use("/raw-records",rawRecordNoStore);
 adminRouter.use(requireAdminJwt);
 adminRouter.use("/storage/uploads", createStorageUploadsRouter(req => "admin:" + getAdminAuth(req).username));
 
@@ -113,6 +115,7 @@ adminRouter.use("/client-logs", adminClientLogsRouter);
 adminRouter.use("/music-credentials", adminMusicCredentialsRouter);
 adminRouter.use("/scheduled-tasks", adminScheduledTasksRouter);
 adminRouter.use("/users", adminUsersRouter);
+adminRouter.use("/raw-records", adminRawRecordsRouter);
 adminRouter.use("/user-permissions", adminUserPermissionsRouter);
 adminRouter.use("/verification-codes", adminVerificationCodesRouter);
 adminRouter.use("/website-records", adminWebsiteRecordsRouter);
