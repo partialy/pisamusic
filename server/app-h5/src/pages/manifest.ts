@@ -158,6 +158,7 @@ export const H5_PAGE_MANIFEST: H5PageManifestItem[] = [
     apiCalls: pageApiCalls(
       { method: "GET", path: "/api/config/get", query: { id: ["redeem_rule"] } },
       { method: "POST", path: "/api/redemption-codes/redeem" },
+      { method: "GET", path: "/api/redemption-codes/history" },
     ),
   },
   {

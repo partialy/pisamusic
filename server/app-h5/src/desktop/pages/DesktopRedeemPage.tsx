@@ -1,6 +1,7 @@
 import DesktopRedeemRules from "../components/DesktopRedeemRules";
 import { useRedeem } from "../../hooks/useRedeem";
 import DesktopPillButton from "../components/DesktopPillButton";
+import DesktopRedemptionHistoryModal from "../components/DesktopRedemptionHistoryModal";
 
 export default function DesktopRedeemPage() {
   const { code, setCode, rules, rulesLoading, submitting, message, redeem } = useRedeem();
@@ -16,6 +17,7 @@ export default function DesktopRedeemPage() {
         </DesktopPillButton>
         {message && <p role="status" className={`m-0 text-center text-[13px] ${message.success ? "text-success" : "text-danger"}`}>{message.text}</p>}
       </form>
+      <div className="flex justify-center"><DesktopRedemptionHistoryModal /></div>
       {rulesLoading ? <p className="text-center text-[13px]">正在加载…</p> : rules ? <DesktopRedeemRules html={rules} /> : null}
     </section>
   );
