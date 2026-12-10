@@ -46,7 +46,7 @@ export const SETTING_GROUPS = [
 ] as const;
 export type SettingGroup = typeof SETTING_GROUPS[number]["id"];
 export type LyricScene = "player" | "desktop" | "playerbar";
-export type SettingEntry = { id: string; group: SettingGroup; title: string; keywords: readonly string[]; anchor: string; scene?: LyricScene; visible?: "color" | "image" };
+export type SettingEntry = { id: string; group: SettingGroup; title: string; keywords: readonly string[]; anchor: string; scene?: LyricScene; visible?: "color" | "image" | "refreshed" };
 export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {id:"desktop-font-size",group:"lyric",title:"字体大小",keywords:["字号"],anchor:"desktop-font-size",scene:"desktop"},
   {id:"desktop-font-family",group:"lyric",title:"字体系列",keywords:["字体"],anchor:"desktop-font-family",scene:"desktop"},
@@ -184,6 +184,110 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "keywords": [],
     "anchor": "wallpaper-brightness",
     "visible": "image"
+  },
+  {
+    "id": "refreshed-presets",
+    "group": "appearance",
+    "title": "焕新主题套装",
+    "keywords": ["焕新", "换新", "下雪", "下雨", "气泡", "星轨"],
+    "anchor": "refreshed-presets",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-backdrop",
+    "group": "appearance",
+    "title": "整窗动态背景",
+    "keywords": ["焕新", "背景", "极光", "夜景"],
+    "anchor": "refreshed-backdrop",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-weather",
+    "group": "appearance",
+    "title": "玻璃窗天气特效",
+    "keywords": ["渗水", "积雪", "冰冻", "窗花", "雨", "雪"],
+    "anchor": "refreshed-weather",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-progress",
+    "group": "appearance",
+    "title": "迷你播放器进度条样式",
+    "keywords": ["浪花", "雪花", "进度条", "底栏"],
+    "anchor": "refreshed-progress",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-surface",
+    "group": "appearance",
+    "title": "底栏玻璃窗材质",
+    "keywords": ["磨砂", "液态玻璃", "冰冻", "玻璃窗"],
+    "anchor": "refreshed-surface",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-button-mat",
+    "group": "appearance",
+    "title": "底栏按钮玻璃材质",
+    "keywords": ["磨砂", "液态玻璃", "按钮"],
+    "anchor": "refreshed-button-mat",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-tint",
+    "group": "appearance",
+    "title": "点睛配色",
+    "keywords": ["焕新", "主题色", "高亮"],
+    "anchor": "refreshed-tint",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-fps",
+    "group": "appearance",
+    "title": "目标帧率上限",
+    "keywords": ["120", "帧率", "fps", "性能"],
+    "anchor": "refreshed-fps",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-density",
+    "group": "appearance",
+    "title": "雨雪粒子密度",
+    "keywords": ["粒子", "密度", "下雪", "下雨"],
+    "anchor": "refreshed-density",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-upper-weather",
+    "group": "appearance",
+    "title": "业务区前景落雨/飘雪",
+    "keywords": ["前景", "下雨", "下雪"],
+    "anchor": "refreshed-upper-weather",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-click-ripple",
+    "group": "appearance",
+    "title": "点击底栏玻璃互动",
+    "keywords": ["波纹", "水珠", "互动"],
+    "anchor": "refreshed-click-ripple",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-pause-freeze",
+    "group": "appearance",
+    "title": "暂停播放时冻结动效",
+    "keywords": ["冻结", "暂停", "省电"],
+    "anchor": "refreshed-pause-freeze",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-custom-presets",
+    "group": "appearance",
+    "title": "个人自定义搭配",
+    "keywords": ["自定义", "套装", "焕新"],
+    "anchor": "refreshed-custom-presets",
+    "visible": "refreshed"
   },
   {
     "id": "low-power",

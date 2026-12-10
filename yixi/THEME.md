@@ -6,16 +6,18 @@
 
 ## 1. 主题分类模型
 
-主题体系严格遵循 **两个大类（背景模式）** 与 **两个大类各自支持深浅子类（共四个子类）** 的架构划分：
+主题体系严格遵循 **三个大类（背景模式）** 与各自亮暗/通透子类的架构划分：
 
 ```
 主题 (Theme)
  ├── 背景模式：颜色 (backgroundCategory: "color")
  │    ├── 浅色子类 (subClass: "color-light")
  │    └── 深色子类 (subClass: "color-dark")
- └── 背景模式：图片 (backgroundCategory: "image")
-      ├── 亮色图片子类 (subClass: "image-light")
-      └── 暗色图片子类 (subClass: "image-dark")
+ ├── 背景模式：图片 (backgroundCategory: "image")
+ │    ├── 亮色图片子类 (subClass: "image-light")
+ │    └── 暗色图片子类 (subClass: "image-dark")
+ └── 背景模式：焕新 (backgroundCategory: "refreshed")
+      └── 焕新通透暗色子类 (subClass: "refreshed-dark"，全窗动态氛围 + 玻璃窗迷你播放器物理特效)
 ```
 
 ### 1.1 纯色模式 (`data-bg-mode="color"`)
@@ -37,6 +39,12 @@
 - **共用中性质感约束**：
   - **不脏染底色**：表面面板、卡片、列表行底色一律采用纯净中性半透明遮罩，**严禁使用壁纸提取的主色（accent）混洗（color-mix）面板底色**，保持高保真通透质感。
   - **主色仅作点睛**：壁纸分析提取的强调色（Accent Color）仅用于重要文字高亮（`--text-accent`）、选中指示条与当前播放动画等点睛交互。
+
+### 1.3 焕新模式 (`data-bg-mode="refreshed"`)
+焕新模式在底层挂载全窗动态氛围画布与业务区前景天气层，并将底部迷你播放器（`PlayerBar`）渲染为玻璃窗面板：
+- 样式由 `src/styles/theme.refreshed.css` 集中供给全部 32 个语义 Token，采用纯净中性深色毛玻璃表面（同样禁止 `color-mix` 或主色脏染底色）。
+- 根元素通过 `data-refreshed-surface`、`data-refreshed-btn-mat` 与 `--refreshed-tint` 驱动真磨砂、SVG 折射真液态玻璃、冰冻结霜材质与点睛色，业务组件保持零 `[data-bg-mode]` 分支。
+- 内置 4 套套装（听雨观窗、冬日落雪、深海气泡、深空星轨）并支持 6 槽位自由混搭与个人自定义搭配；默认目标帧率 120 FPS（支持 120/90/60/30/20 五档），在低功耗、进入全屏主播放器或窗口不可见时自动停绘。
 
 ---
 

@@ -87,11 +87,11 @@
       </n-collapse>
 
     </SettingSection>
-    <SettingSection v-if="!section || section === 'appearance'" title="应用背景" description="选择背景颜色或图片，调节图片显示效果。">
+    <SettingSection v-if="!section || section === 'appearance'" title="应用背景" description="选择颜色、图片或焕新动态主题，调节显示效果。">
       <div class="setting-item">
         <div class="setting-info">
           <div data-setting-id="app-background" class="setting-title">背景模式</div>
-          <div class="setting-desc">选择纯色/渐变色彩或自定义背景图片。</div>
+          <div class="setting-desc">选择纯色/渐变色彩、自定义图片或焕新全窗动态主题。</div>
         </div>
         <n-select class="background-mode-select" :value="themeStore.backgroundMode" :options="backgroundModeOptions"
           @update:value="handleBackgroundModeChange" />
@@ -133,7 +133,7 @@
       </template>
 
       <!-- 图片模式下的设置项 -->
-      <template v-else>
+      <template v-else-if="themeStore.backgroundMode === 'image'">
         <div class="setting-item image-setting-item">
           <div class="setting-info">
             <div data-setting-id="wallpaper-current" class="setting-title">当前图片</div>
@@ -200,6 +200,9 @@
             @update:value="handleBrightnessChange" />
         </div>
       </template>
+
+      <!-- 焕新模式下的设置项 -->
+      <RefreshedThemeSettingsPanel v-else />
 
     </SettingSection>
 
@@ -276,6 +279,7 @@ import { useLowPowerStore } from "@/store/lowPower";
 import { useSettingStore, type CloseAppAction } from "@/store/settingStore";
 import { useImageManager } from "@/composables/useImageManager";
 import AppImageCenterModal from "@/components/common/AppImageCenterModal.vue";
+import RefreshedThemeSettingsPanel from "@/components/theme/RefreshedThemeSettingsPanel.vue";
 
 defineProps<{ section?: "appearance" | "playback" }>();
 const themeStore = useThemeStore();
@@ -300,6 +304,7 @@ const closeAppActionOptions: { label: string; value: CloseAppAction }[] = [
 const backgroundModeOptions = [
   { label: "颜色", value: "color" },
   { label: "图片", value: "image" },
+  { label: "焕新", value: "refreshed" },
 ];
 const gradientDirectionOptions = [
   { label: "自上而下", value: "to bottom" },
