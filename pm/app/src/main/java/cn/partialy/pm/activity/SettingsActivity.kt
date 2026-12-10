@@ -147,7 +147,7 @@ class SettingsActivity : BaseActivity() {
                 when (entry.row) {
                 R.id.playbackSettings -> PlaybackSettingsActivity.start(this)
                 R.id.audioEffectsSettings -> AudioEffectsActivity.start(this)
-                R.id.lyricSettings -> StatusBarLyricSettingsActivity.start(this)
+                R.id.lyricSettings -> openPage(LyricSettingsActivity::class.java)
                 R.id.downloadSettings -> DownloadSettingsActivity.start(this)
                 R.id.appearanceSettings -> AppearanceSettingsActivity.start(this)
                 R.id.playerSettings -> PlayerSettingsActivity.start(this)
@@ -159,6 +159,7 @@ class SettingsActivity : BaseActivity() {
                 R.id.announcementEntry -> openPage(SettingAnnouncementsActivity::class.java)
                 R.id.checkUpdateEntry -> ManualUpdateChecker.check(this)
                 R.id.appShareEntry -> AppShareBottomSheet.show(this)
+                R.id.permissionEntry -> openPage(PermissionSettingsActivity::class.java)
                 R.id.aboutEntry -> openPage(SettingAboutActivity::class.java)
                     R.id.devDebugEntry -> openPage(DevDebugActivity::class.java)
                 }

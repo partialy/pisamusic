@@ -6,6 +6,8 @@ test("默认权限关闭，保留已知业务规则", () => {
   const policy = defaultH5ApiProxyPolicy();
   assert.equal(policy.enabled, false);
   assert.equal(policy.version, 0);
+  assert.deepEqual(policy.rules[0].endpoints.find(r => r.path === "/api/redemption-codes/history"),
+    { method: "GET", path: "/api/redemption-codes/history", auth: "user", enabled: true });
   assert.deepEqual(parseStoredH5ApiProxyPolicy(policy).rules[0].endpoints.find(r => r.path === "/api/config/get")?.query?.id, ["gain_method", "redeem_rule"]);
 });
 

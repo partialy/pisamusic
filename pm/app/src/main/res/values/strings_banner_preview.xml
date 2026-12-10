@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dev_banner_section">顶部通知卡片预览</string>
+    <string name="dev_banner_persistent">常驻通知</string>
+    <string name="dev_banner_timed">5 秒通知</string>
+    <string name="dev_banner_permission">权限说明</string>
+    <string name="dev_banner_queue">队列测试</string>
+    <string name="dev_banner_badge">更新角标</string>
+    <string name="dev_banner_dismiss">关闭卡片</string>
+    <string name="dev_banner_waiting">通知事件：等待预览操作…</string>
+    <string name="dev_banner_persistent_content">这是一条常驻测试通知，点击或上滑可关闭。</string>
+    <string name="dev_banner_timed_content">这是一条 5 秒后自动收起的测试通知。</string>
+    <string name="dev_banner_queue_content">队列测试：观察优先级、挂起恢复及自动关闭。</string>
+    <string name="dev_banner_event_title">通知事件</string>
+</resources>

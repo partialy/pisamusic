@@ -3,6 +3,7 @@ import UserAvatar from "../components/UserAvatar";
 import RedeemRules from "../components/RedeemRules";
 import { Button } from "@heroui/react";
 import { useRedeem } from "../hooks/useRedeem";
+import RedemptionHistorySheet from "../components/RedemptionHistorySheet";
 
 export default function RedeemPage() {
   const { code, setCode, rules, rulesLoading, submitting, message, redeem, avatarUrl, name } = useRedeem();
@@ -20,6 +21,7 @@ export default function RedeemPage() {
           </Button>
           {message && <p role="status" className={`m-0 text-center text-[13px] ${message.success ? "text-success" : "text-danger"}`}>{message.text}</p>}
         </form>
+        <div className="flex justify-center"><RedemptionHistorySheet /></div>
         {rulesLoading ? <p className="text-center text-[13px]">正在加载…</p> : rules ? <RedeemRules html={rules} /> : null}
       </div>
     </H5HeaderLayout>

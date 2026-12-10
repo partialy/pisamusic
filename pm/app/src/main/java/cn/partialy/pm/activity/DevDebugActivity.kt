@@ -55,6 +55,7 @@ class DevDebugActivity : BaseActivity() {
         val apiResultOutput: TextView = root.findViewById(R.id.apiResultOutput)
     }
     private var loadingPreviewJob: Job? = null
+    private var bannerPreview: cn.partialy.pm.ui.banner.BannerPreviewController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         mode = SettingsPrefs.getLayoutMode(this)
@@ -72,6 +73,7 @@ class DevDebugActivity : BaseActivity() {
 
         binding.btnPreviewLightLoading.setOnClickListener { previewLoading(fullscreen = false) }
         binding.btnPreviewFullscreenLoading.setOnClickListener { previewLoading(fullscreen = true) }
+        bannerPreview = cn.partialy.pm.ui.banner.BannerPreviewController(this, binding.root).also { it.bind(binding.root) }
 
         binding.btnShowKgStoreCookie.setOnClickListener {
             showCookieState(
@@ -101,6 +103,8 @@ class DevDebugActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        bannerPreview?.release()
+        bannerPreview = null
         header?.release()
         super.onDestroy()
     }

@@ -368,6 +368,13 @@ interface SystemApiService {
         @Body body: cn.partialy.pm.network.redemption.RedemptionRequest,
     ): retrofit2.Response<cn.partialy.pm.network.redemption.RedemptionResponse>
 
+    @GET("api/redemption-codes/history")
+    suspend fun getRedemptionHistory(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): retrofit2.Response<cn.partialy.pm.network.redemption.RedemptionHistoryResponse>
+
     @GET("api/checkin/status")
     suspend fun getCheckinStatus(
         @Header("Authorization") authorization: String?,

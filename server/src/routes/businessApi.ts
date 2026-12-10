@@ -12,6 +12,7 @@ const legacyMetadata: Record<string, { name: string; description: string }> = {
   "POST /api/checkin": { name: "每日签到", description: "提交当前账号的签到" },
   "GET /api/checkin/history": { name: "签到记录", description: "分页查询当前账号签到记录" },
   "POST /api/redemption-codes/redeem": { name: "兑换码核销", description: "使用兑换码领取奖励" },
+  "GET /api/redemption-codes/history": { name: "兑换记录", description: "分页查询当前账号兑换记录" },
   "GET /api/song-downloads/quota": { name: "下载配额", description: "查询当前设备或账号下载配额" },
   "GET /api/config/get": { name: "动态配置", description: "按授权的配置 ID 读取公开业务配置" },
   "GET /api/config/h5-music-sources": { name: "音质说明", description: "获取启用音源及音质名称" },

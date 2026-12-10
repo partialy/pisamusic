@@ -452,5 +452,12 @@
 
 ## 原生兑换码中心 V1（2026-12-10）
 
-- `activity_redemption_code.xml` / `RedemptionCodeActivity`：账号摘要、兑换输入、品牌加载动画、结果及安全规则说明；复用 Sheet 主次按钮和原生输入框。
+- `bottom_sheet_redemption_code.xml` / `RedemptionCodeBottomSheet`：复用 PmBottomSheet、PmSheetLayout、原生描边输入框、胶囊按钮和品牌加载动画；输入框内粘贴/清空图标；说明独立 `RedemptionRulesBottomSheet` 复用公告长文本布局，`RedemptionHistorySheet` / `bottom_sheet_redemption_history.xml` 使用同款容器、分页 RecyclerView 与加载状态，奖励与北京时间右对齐；不展示个人信息。
 - `SongDownloadQuotaDialog` 增加兑换码入口，保留登录引导和关闭操作。
+
+## 顶部通知卡片与权限中心（2026-12-10）
+- Debug 包设置底部「开发者调试」使用 `include_dev_banner_preview.xml` + `ui/banner/BannerPreviewController.kt`，支持常驻、5 秒、模拟权限、队列、角标及关闭；事件独立展示，不申请权限或改变真实通知。
+| 组件 | 主要文件 | 约定 |
+| --- | --- | --- |
+| App 内顶部通知卡片 | `ui/banner/PmNotificationBanner.kt`、`PmNotificationBannerHost.kt`、`PmNotificationBannerView.kt`、`view_pm_notification_banner.xml` | 16dp 圆角、无边框、9dp elevation 四周阴影，复用 PmFeatheredGlassView.NONE，独立于顶栏磨砂开关；状态栏安全区 + 8dp、左右 12dp；title/content/99+ 红点、常驻或定时、点击及上滑关闭、单卡队列/优先级/ID 去重；按 Activity 生命周期释放。 |
+| 权限查看 | `activity/PermissionSettingsActivity.kt`、`permission/`、`SettingsRegistry.kt` | 支持与关于内入口及设置搜索，复用 SubSettingsActivity 经典/焕新；显示真实状态，已授权只读，未授权点击申请，系统设置返回刷新；首次只申请通知和音乐。 |

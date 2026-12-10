@@ -345,6 +345,7 @@ const systemIpc = {
     ipcRenderer.invoke("system:take-unread-feedback-replies", consume),
   redeemCode: (code: string) => ipcRenderer.invoke("redemption:redeem", code),
   getRedeemRule: () => ipcRenderer.invoke("redemption:rule"),
+  getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => ipcRenderer.invoke("redemption:history", payload),
   getCheckinStatus: () => ipcRenderer.invoke("checkin:get-status"),
   submitCheckin: () => ipcRenderer.invoke("checkin:submit"),
   getCheckinHistory: (payload?: { offset?: number; limit?: number }) =>

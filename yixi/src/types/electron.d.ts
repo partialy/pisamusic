@@ -831,6 +831,7 @@ type ElectronIpcApi = {
   getDiscoverPage: () => Promise<import("./sidebarMenu").WebHostPrepareResult>;
   getDiscoverLayout: () => Promise<import("./discoverNative").DiscoverNativeLayout>;
   redeemCode: (code: string) => Promise<import("./redemption").RedemptionResult>;
+  getRedemptionHistory: (payload?: { offset?: number; limit?: number }) => Promise<import("./redemption").RedemptionHistoryPage>;
   getRedeemRule: () => Promise<string>;
   getCheckinStatus: () => Promise<import("./discoverNative").CheckinStatus>;
   submitCheckin: () => Promise<import("./discoverNative").CheckinSubmitResult>;

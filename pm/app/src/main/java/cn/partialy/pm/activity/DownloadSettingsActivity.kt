@@ -1,6 +1,5 @@
 package cn.partialy.pm.activity
 
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -337,19 +336,9 @@ class DownloadSettingsActivity : SubSettingsActivity() {
         }
     }
 
-    private fun legacyStoragePermissions() = arrayOf(
-        Manifest.permission.READ_EXTERNAL_STORAGE,
-        Manifest.permission.WRITE_EXTERNAL_STORAGE,
-    )
+    private fun legacyStoragePermissions() = cn.partialy.pm.permission.PermissionRegistry.legacyStoragePermissions()
 
-    private fun hasFolderAccessPermission(): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            legacyStoragePermissions().all { permission ->
-                ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
-            }
-        }
+    private fun hasFolderAccessPermission(): Boolean = cn.partialy.pm.permission.PmPermissionManager.hasFolderAccess(this)
 
     private fun changeFolderAccessPermission(checked: Boolean) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

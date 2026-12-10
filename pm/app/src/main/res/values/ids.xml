@@ -2,4 +2,5 @@
 <resources>
     <item name="tag_pm_anchored_popup" type="id" />
     <item name="tag_download_task_id" type="id" />
+    <item name="permissionEntry" type="id" />
 </resources>

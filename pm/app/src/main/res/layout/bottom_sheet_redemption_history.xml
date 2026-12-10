@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:orientation="vertical"
+    android:paddingTop="0dp">
+
+    <include layout="@layout/include_pm_bottom_sheet_handle" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="12dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/redemption_history_title"
+            android:textColor="@color/pm_dialog_title"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/redemptionHistorySummary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/home_mini_player_subtitle"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginHorizontal="20dp"
+        android:background="@color/feedback_history_divider" />
+
+    <FrameLayout
+        android:tag="pm_sheet_body"
+        android:layout_width="match_parent"
+        android:layout_height="360dp"
+        android:paddingHorizontal="20dp">
+
+        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+            android:id="@+id/redemptionHistoryProgress"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:layout_marginVertical="36dp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/redemptionHistoryEmpty"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:paddingVertical="36dp"
+            android:text="@string/redemption_history_empty"
+            android:textColor="@color/home_mini_player_subtitle"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/redemptionHistoryRecycler"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingVertical="6dp" />
+    </FrameLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="16dp">
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/redemptionHistoryCloseButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:text="关闭" />
+    </LinearLayout>
+
+</cn.partialy.pm.ui.widget.PmSheetLayout>

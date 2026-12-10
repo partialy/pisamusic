@@ -11,7 +11,7 @@ vi.mock("./systemClient", () => ({
   },
 }));
 vi.mock("../account/accountIdentity", () => ({ currentAuthAttempt: mocks.attempt }));
-import { redeemCode, getRedeemRule } from "./redemptionClient";
+import { redeemCode, getRedeemRule, getRedemptionHistory } from "./redemptionClient";
 const reward = { rewardType: "extra", rewardAmount: 10 };
 describe("redemption client", () => {
   beforeEach(() => {
@@ -43,6 +43,27 @@ describe("redemption client", () => {
     mocks.attempt.mockReturnValue(2);
     resolve({ code: 0, data: reward });
     await expect(first).rejects.toThrow();
+    expect(mocks.request).toHaveBeenCalledTimes(1);
+  });
+  it("loads the current account history with normalized pagination and one 401 retry", async () => {
+    const page = { list: [], total: 0, offset: 0, limit: 100, hasMore: false };
+    mocks.request.mockResolvedValueOnce({ code: 401 }).mockResolvedValueOnce({ code: 0, data: page });
+    mocks.refresh.mockImplementation(async () => {
+      mocks.session.mockReturnValue({ loggedIn: true, user: { id: "a" }, token: "new" });
+    });
+    expect(await getRedemptionHistory(-1, 500)).toEqual(page);
+    expect(mocks.request).toHaveBeenNthCalledWith(1, "/api/redemption-codes/history?offset=0&limit=100", { method: "GET", token: "old", recordFailure: false });
+    expect(mocks.request).toHaveBeenNthCalledWith(2, "/api/redemption-codes/history?offset=0&limit=100", { method: "GET", token: "new", recordFailure: false });
+  });
+  it("never returns another account's late history response", async () => {
+    let resolve!: (value: unknown) => void;
+    mocks.request.mockReturnValue(new Promise(r => { resolve = r; }));
+    const task = getRedemptionHistory();
+    mocks.attempt.mockReturnValue(2);
+    resolve({ code: 0, data: { list: [] } });
+    await expect(task).rejects.toThrow();
+    mocks.session.mockReturnValue({ loggedIn: false });
+    await expect(getRedemptionHistory()).rejects.toThrow();
     expect(mocks.request).toHaveBeenCalledTimes(1);
   });
   it("loads only the public html rule without credentials", async () => {
