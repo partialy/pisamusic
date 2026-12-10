@@ -87,7 +87,7 @@
 - 设备实例 V2：PM Keystore / Yixi OS 加密软件密钥执行 P-256 一次性挑战。旧设备 ID 兼容；下载按设备类型、指纹及 Server 归属组核算。新实例默认原共享组，拆分后未核实实例不发链；拆分、合并和历史批次归属保留审计，实例凭证版本变化触发 401 自动重领。[协议](../server/apidoc/device/deviceInstanceV2.md)。
 - 设备常规周期配额默认跟随当前认证主体生效档位（包括 VIP 升降级、账号独立覆盖、游客），后台可配置固定设备上限。设备用量按类型与指纹聚合全部账号/游客的常规扣次，切换身份不重置。实际常规余量取主体及设备日周月总有限余量最小值，永久次数仅从主体余额扣减且不占常规周期，仍受双主体单日硬上限。预检、查询、最终取链共用同一规则；取链事务按设备锁→账号锁顺序复核。
 - 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端预检同步校验批量上限。
-- 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。用户端兑换入口 `POST /api/redemption-codes/redeem` 已在服务端就绪，客户端 UI 入口预留后续通过 `/h5/#/redeem` 接入。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
+- 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。双端原生兑换码中心使用 `POST /api/redemption-codes/redeem` 和 `GET /api/config/get?id=redeem_rule`，统一 Action 为 `open_page?page=redemption`，H5 `/h5/#/redeem` 保留。兑换后刷新账号和配额；额外次数仍受单日硬上限限制。规则仅渲染安全文本。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
 
 ## 评论富媒体契约（2026-11-30）
 

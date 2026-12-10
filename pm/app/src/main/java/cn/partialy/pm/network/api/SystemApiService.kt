@@ -362,6 +362,12 @@ interface SystemApiService {
         @Query("limit") limit: Int = 20,
     ): ListeningTracksResponse
 
+    @POST("api/redemption-codes/redeem")
+    suspend fun redeemCode(
+        @Header("Authorization") authorization: String,
+        @Body body: cn.partialy.pm.network.redemption.RedemptionRequest,
+    ): retrofit2.Response<cn.partialy.pm.network.redemption.RedemptionResponse>
+
     @GET("api/checkin/status")
     suspend fun getCheckinStatus(
         @Header("Authorization") authorization: String?,
@@ -409,7 +415,7 @@ interface SystemApiService {
         @Header("Authorization") authorization: String? = null,
     ): CloudMusicEnvelope<CloudMusicSummaryDto>
 
-    @GET("api/cloud-music/search")
+    @GET("api/cloud-music/v2/search")
     suspend fun searchCloudMusic(
         @Query("keyword") keyword: String,
         @Query("offset") offset: Int,
@@ -468,7 +474,7 @@ interface SystemApiService {
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
-    @GET("api/cloud-music/submit/my-history")
+    @GET("api/cloud-music/v2/submit/my-history")
     suspend fun getCloudMusicSubmissionHistory(
         @Header("Authorization") authorization: String,
         @Query("offset") offset: Int,

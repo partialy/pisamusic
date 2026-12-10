@@ -144,7 +144,7 @@ class CloudMusicViewModel @Inject constructor(
                         items = merged,
                         total = page.total,
                         nextOffset = nextOffset,
-                        hasMore = page.items.isNotEmpty() && nextOffset < page.total,
+                        hasMore = page.hasMore,
                         loadingMore = false,
                         error = null,
                     )
@@ -196,7 +196,7 @@ class CloudMusicViewModel @Inject constructor(
                 latestUpdatedAt = summary?.latestUpdatedAt ?: currentState.latestUpdatedAt,
                 myContributions = summary?.myContributions ?: currentState.myContributions,
                 nextOffset = nextOffset,
-                hasMore = page.items.isNotEmpty() && nextOffset < page.total,
+                hasMore = page.hasMore,
                 initialLoading = false,
                 refreshing = false,
                 loadingMore = false,

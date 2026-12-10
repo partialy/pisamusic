@@ -13,6 +13,9 @@ for(const c of cases)test(c.uri,()=>{
 test('credential contribution is available on both clients',()=>{
  for(const platform of ['android','desktop']) assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=credential_contribution'),platform),true);
 });
+test('redemption is available on both clients',()=>{
+ for(const platform of ['android','desktop']) assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=redemption'),platform),true);
+});
 test('platform override',()=>{
  const binding=parseBinding({default:'pm://action/scan',overrides:{desktop:'pm://action/open_page?page=settings'}});
  assert.equal(selectAction(binding,'android'),'pm://action/scan');

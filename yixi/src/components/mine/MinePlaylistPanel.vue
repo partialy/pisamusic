@@ -96,7 +96,9 @@ import type { CommonPlaylist } from "@/types/song";
 import PlaylistEditDialog from "./PlaylistEditDialog.vue";
 import ThirdPartyPlaylistImportModal from "./ThirdPartyPlaylistImportModal.vue";
 import { usePlaylistManagement } from "@/composables/usePlaylistManagement";
-import { useMineLibraryStore } from "@/store";
+import { useMineLibraryStore, useSidebarMenuStore } from "@/store";
+import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
+import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import CreatePlaylistDialog from "@/components/mine/CreatePlaylistDialog.vue";
 import PlaylistCollect from "@/components/list/PlaylistCollect.vue";
 import BatchSegmentedActions, {
@@ -118,6 +120,8 @@ import { MUSIC_SERVICE_SOURCES, getSourceTagLabel, getSourceTagColor } from "@/m
 type PlaylistFilter = "all" | CommonPlaylist["source"];
 
 const store = useMineLibraryStore();
+const sidebarMenuStore = useSidebarMenuStore();
+const importBuiltin = computed(() => sidebarMenuStore.builtinItem("import_playlists"));
 const { accounts } = useCookieAccountStatus();
 const { confirmDelete } = usePlaylistManagement();
 const editDialogRef = ref<InstanceType<typeof PlaylistEditDialog> | null>(null);
@@ -216,13 +220,13 @@ const defaultActions = computed<SegmentedActionItem[]>(() => [
     icon: Plus,
     disabled: batchBusy.value,
   },
-  {
+  ...(sidebarMenuStore.showBuiltinEntry("import_playlists") ? [{
     key: "import",
-    label: "导入歌单",
-    icon: Download,
+    label: sidebarBuiltinLabel(importBuiltin.value, "导入歌单"),
+    icon: sidebarBuiltinIcon(importBuiltin.value, Download, 17),
     loading: store.candidatePulling,
     disabled: batchBusy.value || store.candidatePulling,
-  },
+  }] : []),
   {
     key: "batch",
     label: "多选",

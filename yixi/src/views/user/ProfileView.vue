@@ -12,6 +12,7 @@
         </div>
         <div class="profile-actions">
           <n-button type="primary" round @click="goEdit">编辑资料</n-button>
+          <n-button secondary round @click="router.push('/redeem')">兑换码中心</n-button>
           <n-button secondary round @click="openSecurityDialog('change-email')">修改邮箱</n-button>
           <n-button secondary round @click="openSecurityDialog('change-password')">修改密码</n-button>
           <n-button tertiary round @click="openSecurityDialog('reset-password')">重置密码</n-button>

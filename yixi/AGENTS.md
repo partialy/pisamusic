@@ -158,7 +158,7 @@
 - 歌曲收藏只能传递规范化后的 `Song` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizeSong()`，避免 Vue Proxy、嵌套响应式对象或运行时 `url` 字段进入收藏持久化。
 - 歌单收藏只能传递规范化后的 `CommonPlaylist` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizePlaylist()`，禁止把 Vue Proxy、原始接口对象、函数字段或裸 `id` 直接传入收藏链路。
 - 左侧固定菜单保持扁平结构：推荐、歌单、收藏、云盘、我的、设置、发现；不要恢复旧的自建歌单/收藏歌单侧栏区、独立的“本地与下载”侧栏入口或 Netease 分组入口。
-- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=3` 拉取并消费同一份后台配置（忽略移动端 `builtinItems`，PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动作；本地模式全部隐藏）：
+- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=3` 拉取并消费同一份后台配置（`builtinItems` 五项在对应 PC 入口消费：`firefly` 左侧栏、`import_playlists` 我的歌单、`link_import` / `theme` 顶栏设置下拉、`sleep_timer` 顶栏定时关闭；统一解析名称/图标/颜色/显隐。运行中的定时器保留取消入口；本地模式隐藏萤火及动态菜单，四项本地快捷功能回退默认配置。PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动态动作）：
   - `listSections` 由 `src/components/sidebar/SidebarDynamicSections.vue` 追加渲染在左侧 `n-menu` 下方，标题/分割线分隔、副标题紧跟标题后且不显示右箭头，已消除红点键（`${id}:${badgeVersion}`）持久化至 SQLite settings `sidebar-menu-dismissed-badges`。
   - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开宫格，按 `gridSection.columns` 排列，新版服务端统一下发四列，旧服务端仍可下发三列；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
 - **定时红点规则（2026-11-30）**：`src/utils/sidebarBadgeRule.ts` 是 item 级 `badgeRule` 的唯一判定入口，显隐只依据 `mode`（`off` / `always` / `scheduled`）+ `period`（`hourly` / `daily` / `weekly` / `monthly`）+ 周期内分钟窗口 + UTC+8 当前周期 + 本周期是否已点击，与入口承载的业务无关；横栏与宫格共用 `useSidebarMenuStore.shouldShowRedDot()` / `gridRedDotCount`。`scheduled` 从周期起点（整点 / 0 点 / 周一 0 点 / 1 号 0 点）显示，点击后按 `${id}:${badgeVersion}:${period}:${周期起点时间戳}` 写入消除键、本周期隐藏，跨周期键失效自动重现；写入时清理同一 item 旧键，复用 SQLite settings `sidebar-menu-dismissed-badges`，不新增持久化。`always` 恒显不受点击影响，`off` 回退旧 `${id}:${badgeVersion}` 的 `dot_once` 消除逻辑。store 内 `nowMs` 由 60 秒时钟及 `focus` / `visibilitychange` / `online` 事件刷新，`App.vue` 负责启停；不新增 IPC。字段说明见[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)。
@@ -673,3 +673,8 @@
 - `/audio-analysis-lab` 与 `src/components/audioAnalysis/AudioAnalysisLab.vue` 提供 Canvas 实验室；设置高级页入口，预留设置中心 V2 挂载，不持久化 PCM 与历史，不修改播放命令或 DSP 图谱。详见 [音频分析 V1](docs/audio-analysis-v1.md)。
 - 验证：test:audio-analysis、test:dsp、test:theme、build:t；实际歌曲及桌面音频设备仍需验收。
 - 音频分析核心使用固定版本 Meyda 5.6.3 + @audio/beat 3.2.0（MIT），默认 Worker 计算、Renderer 兼容后备，保留 PCM 旁路及订阅生命周期；禁止在 AudioWorklet 内执行重型 FFT/节拍算法或恢复自研核心算法。依赖许可随 public/third-party-licenses/audio-analysis.txt 分发。
+
+## 原生兑换码中心 V1（2026-12-10）
+
+- `/redeem` 由 `redemptionClient` 经受控 IPC 调用现有系统加密接口，renderer 不接触 token/baseURL；校验账号代次，401 单次刷新，防重复提交。成功后刷新用户与配额状态，规则仅展示文本，沿用语义主题变量。
+- 配额弹窗、个人资料、发现页及 `open_page?page=redemption` 接入原生页，保留 H5 兼容路径。

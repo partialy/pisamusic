@@ -16,6 +16,7 @@
       </p>
     </div>
     <template #footer>
+      <n-button v-if="!isLocalMode && !hardLimited" round secondary @click="emit('update:show', false); router.push('/redeem')">兑换码</n-button>
       <n-button
         v-if="!isLocalMode && !hardLimited"
         round

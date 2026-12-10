@@ -1,5 +1,10 @@
 [
   {
+    "uri": "pm://action/open_page?page=redemption",
+    "operation": "open_page",
+    "params": { "page": "redemption" }
+  },
+  {
     "uri": "pm://action/open_page?page=player",
     "operation": "open_page",
     "params": {

@@ -8,7 +8,7 @@
 
 ### 1. 云盘音乐搜索 & 投稿历史切换至 v2 统一分页接口
 
-- **状态**：`[ ] 待适配`
+- **状态**：`[x] 已全端完成`（2026-12-10，代码适配及自动测试通过；真实服务联调见集中验收检查表）
 - **背景与原因**：服务端已将分页响应结构统一为 `{ code, msg, success, data: { list: [], total, offset, limit, hasMore } }`。为保障现网旧版客户端兼容性，原 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history` 保持原结构（`items`）继续服务，新增 v2 接口供客户端后续版本逐步切换。
 - **接口对照**：
   1. **云盘公开搜索**
@@ -22,13 +22,13 @@
 
 - **涉及客户端与模块路径**：
   - **`pm/`（Android / Kotlin）**
-    - `[ ]` 云盘音乐搜索模块：
+    - `[x]` 云盘音乐搜索模块：
       - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`searchCloudMusic` 等）
       - 数据模型：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicModels.kt`（`CloudMusicSearchDto`：`items` 改为 `list`，新增 `hasMore`）
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/CloudMusicViewModel.kt`（可直接消费服务端 `hasMore`）
-    - `[ ]` 云盘投稿历史模块：
-      - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getMyCloudMusicSubmissions` 等）
+    - `[x]` 云盘投稿历史模块：
+      - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getCloudMusicSubmissionHistory`）
       - 数据模型：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionModels.kt`（`CloudMusicSubmissionHistoryDto`：`items` 改为 `list`，新增 `hasMore`）
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/submission/CloudMusicSubmissionViewModel.kt`
@@ -42,7 +42,7 @@
       - 类型定义：`yixi/src/types/cloudMusic.ts`（`CloudMusicSubmissionHistoryResult`：`items` 改为 `list`，新增 `hasMore`）
       - 页面组件：`yixi/src/views/cloud/CloudSubmitPlaceholderView.vue`
 
-- **清理计划**：待 `pm` 与 `yixi` 均切换至 v2 并覆盖历史版本后，再评估下线旧版 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history`。
+- **清理计划**：PM/Yixi 源码均已切换至 v2；待新版本覆盖历史版本后，再评估下线旧版 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history`。
 
 ---
 
@@ -95,14 +95,16 @@
 
 ---
 
-### 4. 下载配额弹窗适配（游客登录引导 & 额外次数）与客户端兑换入口预留
+### 4. 下载配额弹窗适配（游客登录引导 & 额外次数）与双端原生兑换码中心
 
-- **状态**：`[ ] 部分完成`（双端配额弹窗已适配，兑换入口待后续 `app-h5` 页面开发后接入）
+- **状态**：`[x] 代码已适配`（PM / Yixi 原生兑换入口及页面已接入，待实机业务验收）
 - **配额弹窗已适配 (`[x]`)**：
   - `pm/`：`pm/app/src/main/java/cn/partialy/pm/download/quota/SongDownloadQuotaModels.kt`、`pm/app/src/main/java/cn/partialy/pm/ui/dialog/SongDownloadQuotaDialog.kt`（解析并展示 `extraRemaining`，游客 `isGuest` 展示登录引导并支持点击「去登录」跳转 `LoginActivity`）
   - `yixi/`：`yixi/src/types/download.ts`、`yixi/src/utils/downloadQuotaFormat.ts`、`yixi/src/components/download/DownloadQuotaExceededModal.vue`（展示 `extraRemaining`，游客展示提示并通过 `useAccountLoginDialog` 拉起登录弹窗）
-- **客户端兑换码 UI 入口 (`[ ] 待后续实现`)**：
-  - 服务端已提供 `POST /api/redemption-codes/redeem`，并已在 `server/app-h5/` 预留 `/h5/#/redeem` 等骨架路由，待后续 H5 页面实装后在两端接入。
+- **客户端兑换码 UI 入口 (`[x] 已接入`)**：
+  - PM：`RedemptionCodeActivity` / `RedemptionRepository`，配额弹窗、个人资料及 Action 入口；Yixi：`/redeem` / `redemptionClient`，配额弹窗、个人资料、发现页及 Action 入口。
+  - 共用 `pm://action/open_page?page=redemption`，账号 JWT 兑换、401 单次刷新重试、成功后刷新账号和配额；游客登录返回后保留输入，由用户确认兑换。
+  - `GET /api/config/get?id=redeem_rule` 安全转为文本规则，不执行 HTML；保留 `/h5/#/redeem`，不新增服务端业务接口。
 
 ---
 

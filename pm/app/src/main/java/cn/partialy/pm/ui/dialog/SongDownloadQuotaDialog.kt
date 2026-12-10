@@ -5,6 +5,7 @@ import android.content.Context
 import android.view.Gravity
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.LoginActivity
+import cn.partialy.pm.activity.RedemptionCodeActivity
 import cn.partialy.pm.download.quota.SongDownloadQuotaSnapshot
 import cn.partialy.pm.download.quota.DAILY_DOWNLOAD_LIMIT_EXCEEDED
 
@@ -52,7 +53,8 @@ object SongDownloadQuotaDialog {
                 context = context,
                 title = "下载配额不足",
                 message = formatMessage(quota),
-                cancelText = context.getString(R.string.dialog_i_know),
+                cancelText = "使用兑换码",
+                onCancel = { RedemptionCodeActivity.start(context) },
                 confirmText = "去登录",
                 messageGravity = Gravity.START,
                 singleButton = false,
@@ -65,7 +67,9 @@ object SongDownloadQuotaDialog {
             message = formatMessage(quota),
             confirmText = context.getString(R.string.dialog_i_know),
             messageGravity = Gravity.START,
-            singleButton = true,
+            cancelText = "使用兑换码",
+            onCancel = { RedemptionCodeActivity.start(context) },
+            singleButton = quota.reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED,
         )
     }
 }

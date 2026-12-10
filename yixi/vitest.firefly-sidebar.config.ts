@@ -12,6 +12,7 @@ export default defineConfig({
       "electron/credentialContribution/leaderboardHelper.test.ts",
       "src/views/credentialContribution/fireflyRules.test.ts",
       "src/utils/sidebarIconColor.test.ts",
+      "src/utils/sidebarBuiltin.test.ts",
     ],
     environment: "node",
   },

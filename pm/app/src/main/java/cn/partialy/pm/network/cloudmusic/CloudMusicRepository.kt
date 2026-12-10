@@ -50,9 +50,10 @@ class CloudMusicRepository @Inject constructor(
             )
         }.requireData("搜索网盘音乐失败").let { dto ->
             CloudMusicPage(
-                items = dto.items.map(::toSongInfo),
+                items = dto.list.map(::toSongInfo),
                 total = dto.total.coerceAtLeast(0),
                 offset = dto.offset.coerceAtLeast(0),
+                hasMore = dto.hasMore,
             )
         }
 
@@ -159,6 +160,7 @@ data class CloudMusicPage(
     val items: List<SongInfo>,
     val total: Int,
     val offset: Int,
+    val hasMore: Boolean,
 )
 
 data class CloudMusicSignedResource(
