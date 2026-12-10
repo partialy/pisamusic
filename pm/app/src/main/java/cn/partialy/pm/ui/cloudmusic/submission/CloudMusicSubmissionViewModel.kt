@@ -465,15 +465,15 @@ class CloudMusicSubmissionViewModel @Inject constructor(
                 synchronizeAccount()
                 if (!isCurrent(token)) return@launch
                 val current = _state.value
-                val nextOffset = (page.offset + page.items.size).coerceAtLeast(offset)
+                val nextOffset = (page.offset + page.list.size).coerceAtLeast(offset)
                 _state.update {
                     it.copy(
-                        historyItems = (current.historyItems + page.items).distinctBy { item -> item.uuid },
+                        historyItems = (current.historyItems + page.list).distinctBy { item -> item.uuid },
                         historyTotal = page.total,
                         historyLoadingMore = false,
                         historyLoadMoreError = null,
                         historyNextOffset = nextOffset,
-                        historyHasMore = page.items.isNotEmpty() && nextOffset < page.total,
+                        historyHasMore = page.hasMore,
                     )
                 }
             } catch (error: Throwable) {
@@ -545,16 +545,16 @@ class CloudMusicSubmissionViewModel @Inject constructor(
                 val page = repository.getHistory(0, PAGE_SIZE)
                 synchronizeAccount()
                 if (!isCurrent(token)) return@launch
-                val nextOffset = page.offset + page.items.size
+                val nextOffset = page.offset + page.list.size
                 _state.update {
                     it.copy(
-                        historyItems = page.items.distinctBy { item -> item.uuid },
+                        historyItems = page.list.distinctBy { item -> item.uuid },
                         historyTotal = page.total,
                         historyLoading = false,
                         historyError = null,
                         historyRefreshError = null,
                         historyNextOffset = nextOffset,
-                        historyHasMore = page.items.isNotEmpty() && nextOffset < page.total,
+                        historyHasMore = page.hasMore,
                     )
                 }
             } catch (error: Throwable) {

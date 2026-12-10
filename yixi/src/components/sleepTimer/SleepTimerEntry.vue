@@ -1,16 +1,17 @@
 <template>
-  <div class="sleep-timer-entry-wrapper">
-    <n-tooltip trigger="hover" placement="bottom">
+  <div class="sleep-timer-entry-wrapper" :class="{ 'entry-hidden': !showEntry }">
+    <n-tooltip v-if="showEntry" trigger="hover" placement="bottom">
       <template #trigger>
         <!-- 定时进行中：胶囊形状按钮 (主色) -->
         <button
           v-if="sleepTimerStore.isActive"
           type="button"
+          :aria-label="entryLabel"
           class="sleep-timer-pill"
           :class="{ 'waiting-song': sleepTimerStore.isWaitingForSongEnd }"
           @click="openModal"
         >
-          <n-icon :component="SleepTimerIcon" :size="16" class="pill-icon" />
+          <n-icon v-if="builtin?.iconType !== 'none'" :component="entryIcon" :size="16" class="pill-icon" />
           <span class="pill-time">{{ sleepTimerStore.formattedRemaining }}</span>
         </button>
 
@@ -18,13 +19,15 @@
         <n-button
           v-else
           secondary
-          circle
+          :circle="builtin?.iconType !== 'none'"
+          :aria-label="entryLabel"
           class="sleep-timer-btn"
           @click="openModal"
         >
-          <template #icon>
-            <n-icon :component="SleepTimerIcon" class="icon" />
+          <template v-if="builtin?.iconType !== 'none'" #icon>
+            <n-icon :component="entryIcon" class="icon" />
           </template>
+          <span v-if="builtin?.iconType === 'none'">{{ entryLabel }}</span>
         </n-button>
       </template>
       <span>{{ tooltipText }}</span>
@@ -40,12 +43,21 @@ import { computed } from "vue";
 import { useActionDialogs } from "@/action/actionDialogs";
 import { NButton, NIcon, NTooltip } from "naive-ui";
 import { SleepTimerIcon } from "@/icons";
-import { useSleepTimerStore } from "@/store";
+import { useSleepTimerStore, useSidebarMenuStore } from "@/store";
+import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
+import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import SleepTimerModal from "./SleepTimerModal.vue";
 
 defineOptions({ name: "SleepTimerEntry" });
 
 const sleepTimerStore = useSleepTimerStore();
+const sidebarMenuStore = useSidebarMenuStore();
+const builtin = computed(() => sidebarMenuStore.builtinItem("sleep_timer"));
+const entryLabel = computed(() => sidebarBuiltinLabel(builtin.value, "定时关闭"));
+const entryIcon = computed(() => sidebarBuiltinIcon(builtin.value, SleepTimerIcon, 16));
+// 已运行的定时器必须保留查看/取消入口；空闲时才遵守远端隐藏配置。
+// Modal 不随入口卸载，独立 pm:// 动作仍可打开它。
+const showEntry = computed(() => sleepTimerStore.isActive || sidebarMenuStore.showBuiltinEntry("sleep_timer"));
 const { sleepTimerVisible: showModal } = useActionDialogs();
 
 const tooltipText = computed(() => {
@@ -55,7 +67,7 @@ const tooltipText = computed(() => {
   if (sleepTimerStore.enabled) {
     return `定时关闭中：剩余 ${sleepTimerStore.formattedRemainingFull}（点击查看）`;
   }
-  return "定时关闭";
+  return entryLabel.value;
 });
 
 function openModal() {
@@ -70,6 +82,8 @@ function openModal() {
   margin-right: 16px;
   -webkit-app-region: no-drag;
 }
+
+.entry-hidden { margin-right: 0; }
 
 .sleep-timer-btn {
   -webkit-app-region: no-drag;

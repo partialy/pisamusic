@@ -415,7 +415,7 @@ interface SystemApiService {
         @Header("Authorization") authorization: String? = null,
     ): CloudMusicEnvelope<CloudMusicSummaryDto>
 
-    @GET("api/cloud-music/search")
+    @GET("api/cloud-music/v2/search")
     suspend fun searchCloudMusic(
         @Query("keyword") keyword: String,
         @Query("offset") offset: Int,
@@ -474,7 +474,7 @@ interface SystemApiService {
         @Body body: CloudMusicSubmissionInput,
     ): CloudMusicEnvelope<CloudMusicTrackDto>
 
-    @GET("api/cloud-music/submit/my-history")
+    @GET("api/cloud-music/v2/submit/my-history")
     suspend fun getCloudMusicSubmissionHistory(
         @Header("Authorization") authorization: String,
         @Query("offset") offset: Int,

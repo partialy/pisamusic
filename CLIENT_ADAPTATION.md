@@ -8,7 +8,7 @@
 
 ### 1. 云盘音乐搜索 & 投稿历史切换至 v2 统一分页接口
 
-- **状态**：`[ ] 待适配`
+- **状态**：`[x] 已全端完成`（2026-12-10，代码适配及自动测试通过；真实服务联调见集中验收检查表）
 - **背景与原因**：服务端已将分页响应结构统一为 `{ code, msg, success, data: { list: [], total, offset, limit, hasMore } }`。为保障现网旧版客户端兼容性，原 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history` 保持原结构（`items`）继续服务，新增 v2 接口供客户端后续版本逐步切换。
 - **接口对照**：
   1. **云盘公开搜索**
@@ -22,13 +22,13 @@
 
 - **涉及客户端与模块路径**：
   - **`pm/`（Android / Kotlin）**
-    - `[ ]` 云盘音乐搜索模块：
+    - `[x]` 云盘音乐搜索模块：
       - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`searchCloudMusic` 等）
       - 数据模型：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicModels.kt`（`CloudMusicSearchDto`：`items` 改为 `list`，新增 `hasMore`）
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/CloudMusicViewModel.kt`（可直接消费服务端 `hasMore`）
-    - `[ ]` 云盘投稿历史模块：
-      - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getMyCloudMusicSubmissions` 等）
+    - `[x]` 云盘投稿历史模块：
+      - 接口定义：`pm/app/src/main/java/cn/partialy/pm/network/api/SystemApiService.kt`（`getCloudMusicSubmissionHistory`）
       - 数据模型：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionModels.kt`（`CloudMusicSubmissionHistoryDto`：`items` 改为 `list`，新增 `hasMore`）
       - 仓库层：`pm/app/src/main/java/cn/partialy/pm/network/cloudmusic/CloudMusicSubmissionRepository.kt`
       - 视图模型：`pm/app/src/main/java/cn/partialy/pm/ui/cloudmusic/submission/CloudMusicSubmissionViewModel.kt`
@@ -42,7 +42,7 @@
       - 类型定义：`yixi/src/types/cloudMusic.ts`（`CloudMusicSubmissionHistoryResult`：`items` 改为 `list`，新增 `hasMore`）
       - 页面组件：`yixi/src/views/cloud/CloudSubmitPlaceholderView.vue`
 
-- **清理计划**：待 `pm` 与 `yixi` 均切换至 v2 并覆盖历史版本后，再评估下线旧版 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history`。
+- **清理计划**：PM/Yixi 源码均已切换至 v2；待新版本覆盖历史版本后，再评估下线旧版 `/api/cloud-music/search` 与 `/api/cloud-music/submit/my-history`。
 
 ---
 
