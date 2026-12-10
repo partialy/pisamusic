@@ -2,7 +2,7 @@
 
 获取客户端关于页面展示的软件基本信息、官方站点、团队信息、版权声明，以及合并下发的联系方式（复用公告 v2 块模型）、服务协议与隐私政策。
 
-> 原独立接口 `/api/config/agreement`、`/api/config/service-agreement`、`/api/config/privacy-policy` 继续保留供官网 Web 端及启动协议检查使用；PM Android 端与 Yixi PC 端关于页统一消费本接口。
+> 原独立接口 `/api/config/agreement`、`/api/config/service-agreement`、`/api/config/privacy-policy` 继续保留供官网 Web 端及启动协议检查使用；Pisa Music手机端与 Pisa Music桌面端关于页统一消费本接口。
 
 - **请求方法**：`GET`
 - **请求路径**：`/api/config/about`

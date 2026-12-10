@@ -1,6 +1,6 @@
 # PM 通用分段器统一实施计划
 
-基线：dev 8c4b7164；仅 PM Android 原生 UI，不改变接口及页面级 Tab。
+基线：dev 8c4b7164；仅 Pisa Music手机端 原生 UI，不改变接口及页面级 Tab。
 
 1. 公共组件：Compact 28dp、Standard 32dp、Large 44dp 等宽样式；完善动态标签更新与窄屏适配，稳定 ID、业务单向状态、禁用及日夜主题。
 2. 播放器：歌词对齐、动态背景颜色、气泡水色调/帧率/波纹、Accompanist 对齐/位置、状态栏预设/自定义、主题工坊 choices 五处。

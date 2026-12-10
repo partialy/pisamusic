@@ -373,7 +373,7 @@ export async function getListeningInsights(
   const periodTotalMs = dailyTrend.reduce((sum, item) => sum + item.listenedMs, 0);
   const dailyAvgMinutes = Math.round(periodTotalMs / (days * 60_000));
 
-  // 2. 时段偏好（4 档 + 峰值小时）与双端占比（PM android / Yixi desktop）
+  // 2. 时段偏好（4 档 + 峰值小时）与双端占比（Pisa Music手机端 / Pisa Music桌面端）
   const slotMs: Record<ListeningTimeSlotKey, number> = {
     morning: 0,
     afternoon: 0,

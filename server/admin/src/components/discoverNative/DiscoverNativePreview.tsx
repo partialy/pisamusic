@@ -459,8 +459,8 @@ export default function DiscoverNativePreview({ layout }: Props) {
           value={platform}
           onChange={(v) => setPlatform(v as PreviewPlatform)}
           options={[
-            { label: "手机端 (PM)", value: "mobile", icon: <MobileOutlined /> },
-            { label: "桌面端 (Yixi)", value: "desktop", icon: <DesktopOutlined /> },
+            { label: "Pisa Music手机端", value: "mobile", icon: <MobileOutlined /> },
+            { label: "Pisa Music桌面端", value: "desktop", icon: <DesktopOutlined /> },
           ]}
         />
       </div>

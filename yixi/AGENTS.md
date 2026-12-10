@@ -171,7 +171,7 @@
 
 - `electron/system/systemClient.ts` 是桌面端访问外层 `server/` 的统一入口：bootstrap/runtime endpoints 默认只做内存缓存，只有缓存为空时才拉取；需要强制刷新时才调用 `refreshBootstrap()` 或带 `fresh=true` 的 `system:get-runtime-endpoints`。
 - `requestSystem()` 的账号鉴权统一使用 `RequestOptions.token` 或当前 `account-session` 自动注入；业务调用不得在 `headers` 中手写 `Authorization`。基础 Header 与调用方 Header 必须按名称大小写不敏感地合并，避免 Fetch 把 `authorization` / `Authorization` 拼成非法的逗号分隔 JWT。
-- system API 请求需要对齐手机端 PM 的加解密规则：main 侧统一添加 `x-pm-random`、`x-pm-enc-ver`，JSON 请求体使用 `{ isEnc, encData }` 信封，响应如果返回加密信封必须在 main 侧解密后再交给 renderer。
+- system API 请求需要对齐Pisa Music手机端 的加解密规则：main 侧统一添加 `x-pm-random`、`x-pm-enc-ver`，JSON 请求体使用 `{ isEnc, encData }` 信封，响应如果返回加密信封必须在 main 侧解密后再交给 renderer。
 - renderer 不要在页面、store 或 API 工具中直接向 `server` 获取 baseURL，也不要持有 AES 派生逻辑、网关签名密钥或真实音源端点；音源请求统一走 main 侧 `music:*` IPC。
 - 发现页为原生动态积木架构（签到固定独立入口，不依赖后台 `checkin_quota`，其余模块遵循布局）（`src/views/Discover.vue` + `src/components/discover/*` + `src/store/discover.ts`）：移除 `<webview>`，通过 `discover:get-layout` 请求 `/api/config/discover` 下发的 `nativeLayout` 并保留进程内存缓存与默认骨架兜底；补齐原生签到（`checkin:*`）、只读下载配额（`download:get-quota`）、听歌曲目统计（`listening:tracks`）与酷狗热搜（`music:kg-hot-search`）IPC；全部发现页组件严格使用 `THEME.md` 语义 CSS 变量，新歌播放全部走 `playbackCommands.ts`，右键与更多菜单复用 `ContextMenu.vue`。（旧 `discover:get-page` 仅作历史保留）。
 - 发现页「跨源新歌速递」与首页「推荐音乐」共用 `HomeSectionTitle`、`HomeSongGrid` 和歌曲卡片，沿用歌曲来源短标。发现页保留音源筛选、单击按当前筛选列表播放、播放全部及右键下载。

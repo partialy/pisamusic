@@ -218,7 +218,7 @@ object DiscoverNativeDefaults {
             DiscoverFaqDto(
                 id = "faq_default_3",
                 question = "一起听支持手机端与桌面端互通吗？",
-                answer = "支持 PM（Android）与 Yixi（桌面端）实时互通，创建房间后分享房号即可协同听歌。",
+                answer = "支持 Pisa Music手机端与 Pisa Music桌面端实时互通，创建房间后分享房号即可协同听歌。",
             ),
         ),
         faqMoreAction = null,

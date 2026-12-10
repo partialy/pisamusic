@@ -275,7 +275,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
             binding.footprintContentWrap.isVisible = false
             binding.footprintStateWrap.isVisible = true
             binding.footprintStateTitle.text = "登录同步你的听歌足迹"
-            binding.footprintStateDesc.text = "自动汇总手机（PM）与桌面端（Yixi）听歌时长、趋势图谱、时段习惯与最爱循环曲目"
+            binding.footprintStateDesc.text = "自动汇总Pisa Music手机端与Pisa Music桌面端听歌时长、趋势图谱、时段习惯与最爱循环曲目"
             binding.footprintStateActionBtn.text = "立即登录"
             binding.footprintStateActionBtn.setOnClickListener { LoginActivity.start(this) }
             return
@@ -658,7 +658,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
         PmMinimalDialog.show(
             context = this,
             title = "听歌足迹统计说明",
-            message = "1. 双端去重合并：自动汇总 PM 手机端与 Yixi 桌面端有效播放片段，多端同时播放的重叠时间段仅计入一次。\n\n" +
+            message = "1. 双端去重合并：自动汇总 Pisa Music手机端与 Pisa Music桌面端有效播放片段，多端同时播放的重叠时间段仅计入一次。\n\n" +
                 "2. 播放与完播判定：单次播放超过 30 秒（短曲目超过 50%）计入 1 次有效播放；完整播至自然结束计入完播。\n\n" +
                 "3. 等级规则：按累计有效听歌分钟数实时匹配服务端听歌等级区间。",
             messageGravity = Gravity.START,

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "@heroui/styles";
 
-/* 严格对齐 pm 客户端浅/深纯平色彩系统（全量静态色值，彻底避免旧 WebView 下 color-mix 退化为同色实心块） */
+/* 严格对齐 Pisa Music手机端浅/深纯平色彩系统（全量静态色值，彻底避免旧 WebView 下 color-mix 退化为同色实心块） */
 :root,
 .light,
 [data-theme="light"] {

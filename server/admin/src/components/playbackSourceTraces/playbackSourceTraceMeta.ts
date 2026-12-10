@@ -12,8 +12,8 @@ export const SOURCE_NAMES: Record<string, string> = {
 };
 
 export const PLATFORM_LABELS: Record<string, string> = {
-  android: "Android (PM)",
-  desktop: "PC (Yixi)",
+  android: "Pisa Music手机端",
+  desktop: "Pisa Music桌面端",
 };
 
 export const POLICY_MODE_LABELS: Record<string, string> = {

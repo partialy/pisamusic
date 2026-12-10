@@ -91,7 +91,7 @@
                             android:layout_marginTop="6dp"
                             android:gravity="center"
                             android:lineSpacingExtra="3dp"
-                            android:text="自动汇总手机（PM）与桌面端（Yixi）听歌时长、趋势图谱、时段习惯与最爱循环曲目"
+                            android:text="自动汇总Pisa Music手机端与Pisa Music桌面端听歌时长、趋势图谱、时段习惯与最爱循环曲目"
                             android:textColor="@color/mine_refreshed_text_secondary"
                             android:textSize="12.5sp" />
 
@@ -562,7 +562,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="PM 手机端"
+                                        android:text="Pisa Music手机端"
                                         android:textColor="@color/mine_refreshed_text_secondary"
                                         android:textSize="10.5sp" />
 
@@ -586,7 +586,7 @@
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
                                         android:layout_weight="1"
-                                        android:text="Yixi 桌面端"
+                                        android:text="Pisa Music桌面端"
                                         android:textColor="@color/mine_refreshed_text_secondary"
                                         android:textSize="10.5sp" />
 
