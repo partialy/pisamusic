@@ -35,6 +35,8 @@
             v-else-if="mod.id === 'admin_banner' && discoverStore.layout.banner.items.length > 0"
             :banner="discoverStore.layout.banner" />
 
+          <DiscoverFireflyTop3 v-else-if="mod.id === 'firefly_top3'" :refresh-key="refreshKey" />
+
           <DiscoverListeningDigest
             v-else-if="mod.id === 'listening_digest'"
             :is-logged-in="userStore.isLogin"
@@ -71,10 +73,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NButton, NSpin } from "naive-ui";
 import { RefreshCw } from "lucide-vue-next";
 import DiscoverBannerCarousel from "@/components/discover/DiscoverBannerCarousel.vue";
+import DiscoverFireflyTop3 from "@/components/discover/DiscoverFireflyTop3.vue";
 import DiscoverFaqQuick from "@/components/discover/DiscoverFaqQuick.vue";
 import DiscoverHotKeywords from "@/components/discover/DiscoverHotKeywords.vue";
 import DiscoverListeningDigest from "@/components/discover/DiscoverListeningDigest.vue";
@@ -95,7 +98,9 @@ const enabledModules = computed(() =>
     .sort((a, b) => a.sortOrder - b.sortOrder),
 );
 
+const refreshKey = ref(0);
 function handleRefresh() {
+  refreshKey.value++;
   void discoverStore.loadAll({ silent: discoverStore.initialized });
 }
 

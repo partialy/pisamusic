@@ -1005,6 +1005,7 @@ type ElectronIpcApi = {
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
   contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;
+  discoverContributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
   contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;

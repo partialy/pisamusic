@@ -5,6 +5,7 @@ export const DISCOVER_MODULE_IDS = [
   "notice_strip",
   "admin_banner",
   "listening_digest",
+  "firefly_top3",
   "listen_together",
   "service_grid",
   "hot_keywords",
@@ -151,7 +152,7 @@ export function createDefaultDiscoverNativeLayout(): DiscoverNativeLayout {
     updatedAt: 0,
     modules: DISCOVER_MODULE_IDS.map((id, index) => ({
       id,
-      enabled: true,
+      enabled: id !== "firefly_top3",
       sortOrder: index,
     })),
     notices: [],

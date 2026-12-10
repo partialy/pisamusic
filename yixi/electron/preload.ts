@@ -560,6 +560,7 @@ const cookieApiIpc = {
   qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
+  discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
   contributionStart: (input: import("../src/types/credentialContribution").ContributionStart) => ipcRenderer.invoke("contribution:start", cloneIpcPayload(input)),
   contributionStatus: (id: string) => ipcRenderer.invoke("contribution:status", id),

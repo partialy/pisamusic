@@ -77,6 +77,7 @@ export type ContributionLeaderboard = {
   enabled: boolean;
   revision: number;
   rankGap: number | null;
+  selfSummary?: { isContributor: boolean; rank: number | null; level: number | null; levelName: string | null; totalDownloadsEarned: number; gapToTop3: number | null } | null;
 };
 
 export type ContributionAccountItem = {
