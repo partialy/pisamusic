@@ -97,6 +97,7 @@ export type BootstrapConfig = {
   clientRequestCache?: ClientRequestCachePolicy;
   playbackQuality?: BootstrapPlaybackQuality;
   playbackSourceFallback?: BootstrapPlaybackSourceFallback;
+  downloadProtocolVersion?: number;
   version: string;
   updatedAt: number;
   endpoints: Record<string, string>;

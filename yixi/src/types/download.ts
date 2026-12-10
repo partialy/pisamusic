@@ -50,7 +50,9 @@ export type DownloadEnqueueResult = {
   rejected: { index: number; message: string }[];
   quotaExceeded?: SongDownloadQuotaAcquireResult;
 };
+export type DownloadResolution = { actualSource: string; actualQualityKey: string; switched: boolean; downgraded: boolean };
 export type DownloadTaskSnapshot = {
+  downloadResolution?: DownloadResolution;
   taskId: string; fileId: string; source: string; songId: string; qualityKey: string; name: string;
   singer?: string; album?: string; cover?: string;
   status: DownloadTaskState; progress: number; receivedBytes: number; totalBytes: number;

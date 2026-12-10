@@ -54,7 +54,7 @@ export function taskSnapshot(task: PersistedDownloadTask): DownloadTaskSnapshot 
   return { taskId,fileId,source,songId,qualityKey,name,status,progress,receivedBytes,totalBytes,speedBytesPerSecond,directory,filePath,error,createdAt,updatedAt,retryCount,pauseReason,generation,
     singer: typeof task.payload.singer === "string" ? task.payload.singer : "",
     album: typeof task.payload.album === "string" ? task.payload.album : "",
-    cover: typeof task.payload.cover === "string" ? task.payload.cover : "" };
+    cover: typeof task.payload.cover === "string" ? task.payload.cover : "", downloadResolution:task.downloadResolution };
 }
 export function initializeDownloadService() {
   return initialization ??= (async () => {
@@ -155,7 +155,7 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
         quotaExceeded: quotaResult,
       };
     }
-    for (const task of added) task.serverDownloadBatchId = serverDownloadBatchId;
+    for (const task of added) {task.serverDownloadBatchId = serverDownloadBatchId;task.downloadProtocolVersion=quotaResult.downloadProtocolVersion;}
   }
   repo().enqueue(added); schedule(); return result;
 }
@@ -217,7 +217,9 @@ export async function resumeDownload(taskId: string, retry = false) {
     if (existing) return taskSnapshot(existing);
     const newId=randomUUID(),now=new Date().toISOString();
     const fresh: PersistedDownloadTask={ ...task, taskId:newId,fileId:"",status:"queued",progress:0,receivedBytes:0,totalBytes:0,speedBytesPerSecond:0,
-      serverDownloadTaskId: task.serverDownloadBatchId ? task.serverDownloadTaskId ?? task.taskId : undefined,
+      serverDownloadBatchId:task.downloadProtocolVersion===3?undefined:task.serverDownloadBatchId,
+      serverDownloadTaskId: task.downloadProtocolVersion!==3 && task.serverDownloadBatchId ? task.serverDownloadTaskId ?? task.taskId : undefined,
+      downloadResolution:undefined,resourceIdentity:undefined,actualSongId:undefined,
       filePath:"",error:"",createdAt:now,updatedAt:now,retryCount:0,pauseReason:"",generation:0,partPath:managedPartPath(newId),extension:"",
       validator:"",validatorKind:"",transferComplete:false,retryAt:0,legacyId:null,candidateIdentity:"",candidateSize:0,assets:[],retainedCandidates:[],
     };
@@ -321,7 +323,7 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
           cover: typeof task.payload.cover === "string" ? task.payload.cover : "",
           durationMs: typeof task.payload.durationMs === "number" ? task.payload.durationMs : typeof task.payload.duration === "number" ? Math.round(task.payload.duration * 1000) : undefined,
           qualityKey: task.qualityKey, extra: task.payload.musicServiceExtra,
-        }], batchId);
+        }], batchId, task.downloadProtocolVersion??2);
         if (!prepared.allowed) {
           if (prepared.reason === "DAILY_DOWNLOAD_LIMIT_EXCEEDED") {
             throw new SystemPayloadError(409, "今日下载次数已达上限，请明日再试", { reason: prepared.reason });
@@ -331,6 +333,7 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
         if (run.controller.signal.aborted) throw run.controller.signal.reason;
         if (revision !== identityRevision()) throw new DownloadFailure("账号已变化，请重新确认下载");
         task.serverDownloadBatchId = batchId;
+        task.downloadProtocolVersion=prepared.downloadProtocolVersion;
         task.serverDownloadTaskId = task.taskId;
         checkpoint(task);
       }
@@ -339,6 +342,14 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
       if (!resolved.url) throw new DownloadFailure("播放地址为空",true);
       if (normalizeQualityKey(source, task.qualityKey) !== task.qualityKey) throw new DownloadFailure("取链期间音质权限已变化，请重新选择音质");
       if (run.controller.signal.aborted) throw run.controller.signal.reason;
+      if(task.downloadProtocolVersion===3){
+        if(!resolved.resourceIdentity || !resolved.actualSource || !resolved.actualSongId)throw new DownloadFailure("下载资源标识缺失");
+        if(task.resourceIdentity && task.resourceIdentity!==resolved.resourceIdentity)throw new DownloadFailure("下载资源已变化，请重新下载");
+        if(!task.resourceIdentity){task.validator="";task.validatorKind="";}
+        task.resourceIdentity=resolved.resourceIdentity; task.actualSongId=resolved.actualSongId;
+        task.downloadResolution={actualSource:resolved.actualSource,actualQualityKey:resolved.actualQualityKey,switched:!!resolved.switched,downgraded:!!resolved.downgraded};
+        checkpoint(task);
+      }
       task.extension = resolved.extension || task.extension;
       await withDiagnostic("download_transfer",{source:task.source},()=>transferDownload(task,resolved.url,run.controller.signal,()=>checkpoint(task)));
     }

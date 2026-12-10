@@ -9,6 +9,13 @@
         </div>
         <n-alert v-if="detail.file && !detail.stat.exists" type="warning" :bordered="false">{{ getUserErrorMessage(detail.stat.error) }}</n-alert>
         <dl class="detail-fields"><template v-for="field in fields" :key="field.label"><dt>{{ field.label }}</dt><dd><button class="copy-field" :title="'点击复制' + field.label" @click="copy(field.value)">{{ field.value }}</button></dd></template></dl>
+        <dl v-if="detail.task.downloadResolution" class="detail-fields resolution-fields">
+          <dt>原始音源</dt><dd><n-tag size="tiny" :color="{textColor:getSourceTagColor(detail.task.source),borderColor:getSourceTagColor(detail.task.source),color:'transparent'}">{{ getSourceTagLabel(detail.task.source) }}</n-tag></dd>
+          <dt>实际音源</dt><dd><n-tag size="tiny" :color="{textColor:getSourceTagColor(detail.task.downloadResolution.actualSource),borderColor:getSourceTagColor(detail.task.downloadResolution.actualSource),color:'transparent'}">{{ getSourceTagLabel(detail.task.downloadResolution.actualSource) }}</n-tag></dd>
+          <dt>实际音质</dt><dd>{{ qualityLabel(detail.task.downloadResolution.actualQualityKey) }}</dd>
+          <dt>下载方式</dt><dd>{{ detail.task.downloadResolution.switched ? '自动换源' : '原源下载' }}</dd>
+          <dt>音质降级</dt><dd>{{ detail.task.downloadResolution.downgraded ? '是' : '否' }}</dd>
+        </dl>
         <p class="detail-note">点击有效字段可复制。修复仅补缺，保留已有有效内容；播放占用时无法修复。</p>
         <n-alert v-if="repairMessage" :type="repairFailed ? 'error' : 'info'" :bordered="false">{{ repairMessage }}</n-alert>
       </template>
@@ -25,7 +32,8 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch, onBeforeUnmount } from "vue";
-import { NAlert, NButton, NEmpty, NIcon, NImage, NSpin } from "naive-ui";
+import { NAlert, NButton, NEmpty, NIcon, NImage, NSpin, NTag } from "naive-ui";
+import { getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 import { FolderOpen, Info, RefreshCw, Wrench } from "lucide-vue-next";
 import defaultCover from "@/assets/images/default-cover.png";
 import AppModal from "@/components/common/AppModal.vue";
@@ -50,7 +58,7 @@ const fields = computed(() => {
   const file = value.file;
   const fields = [
     ["歌曲", value.task.name], ["歌手", file?.payload.singer || value.task.singer], ["专辑", file?.payload.album || value.task.album],
-    ["音质", qualityLabel(value.task.qualityKey)], ["可信时长", file && file.durationMs > 0 ? `${(file.durationMs / 1000).toFixed(1)} 秒` : ""],
+    [value.task.downloadResolution ? "请求音质" : "音质", qualityLabel(value.task.qualityKey)], ["可信时长", file && file.durationMs > 0 ? `${(file.durationMs / 1000).toFixed(1)} 秒` : ""],
     ["文件大小", file ? formatBytes(value.stat.exists ? value.stat.size : file.size) : ""],
     ["完整路径", file?.filePath], ["下载目录", value.task.directory], ["创建时间", formatDate(value.task.createdAt)],
     ["完成时间", file ? formatDate(file.completedAt) : ""], ["更新时间", formatDate(value.task.updatedAt)],
