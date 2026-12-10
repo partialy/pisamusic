@@ -202,3 +202,28 @@ describe("contribution leaderboard V2/V1 fallback & normalization", () => {
     ).toBe("https://cdn.example.test/u/1.webp");
   });
 });
+
+describe("discover public leaderboard", () => {
+  const guest = {loggedIn:false, token:"", user:{id:""}};
+  const deps = (requestWithStatus: (path:string,token:string)=>Promise<LeaderboardHttpResult>) => ({
+    getSession:()=>guest, getAuthAttempt:()=>1, getApiBaseUrl:()=>"https://api.example.test", requestWithStatus
+  });
+  it("queries public V2 without token and strips private fields", async()=>{
+    const request = vi.fn(async (_path:string, token:string) => {
+      expect(token).toBe("");
+      return {httpStatus:200,body:{success:true,data:{list:[{rank:1,displayName:"***",rewardDisplay:"****",isSelf:true}],rankGap:5,selfSummary:{totalDownloadsEarned:3}}}};
+    });
+    const result = await fetchContributionLeaderboard(deps(request),true);
+    expect(result?.list[0]?.isSelf).toBe(false);
+    expect(result?.list[0]?.rewardDisplay).toBe("****");
+    expect(result?.selfSummary).toBeNull();
+    expect(result?.rankGap).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("does not call protected legacy endpoint for guests", async()=>{
+    const request=vi.fn(async()=>({httpStatus:404,body:{success:false}}));
+    expect(await fetchContributionLeaderboard(deps(request),true)).toBeNull();
+    expect(request).toHaveBeenCalledTimes(1);
+    await expect(fetchContributionLeaderboard(deps(request))).rejects.toThrow("请先登录");
+  });
+});

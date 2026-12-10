@@ -1,7 +1,7 @@
 import { ipcMain } from "electron";
 import { getListeningManager } from "../listening";
-import { fetchListeningTracks } from "../listening/listeningClient";
-import type { ListeningPlaybackObservation } from "../../src/types/listening";
+import { fetchListeningInsights, fetchListeningTracks } from "../listening/listeningClient";
+import type { ListeningPlaybackObservation, ListeningTrackQuery } from "../../src/types/listening";
 
 let registered = false;
 
@@ -22,7 +22,8 @@ export function setupListeningIpc() {
     return getListeningManager().getCurrentSummary(options);
   });
 
-  ipcMain.handle("listening:tracks", (_event, params?: { offset?: number; limit?: number }) => {
+  ipcMain.handle("listening:insights", (_event, days?: 7 | 30) => fetchListeningInsights(days));
+  ipcMain.handle("listening:tracks", (_event, params?: ListeningTrackQuery) => {
     return fetchListeningTracks(params);
   });
 }

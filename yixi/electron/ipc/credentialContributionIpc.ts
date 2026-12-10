@@ -8,6 +8,7 @@ export function setupCredentialContributionIpc() {
   registered = true;
   ipcMain.handle("contribution:capabilities", () => client.capabilities());
   ipcMain.handle("contribution:leaderboard", () => client.leaderboard());
+  ipcMain.handle("contribution:discover-leaderboard", () => client.leaderboard(true));
   ipcMain.handle("contribution:start", (_event, input: ContributionStart) => client.start(input));
   ipcMain.handle("contribution:status", (_event, id: string) => client.status(id));
   ipcMain.handle("contribution:sms-send", (_event, id: string, phone: string) => client.sendSms(id, phone));

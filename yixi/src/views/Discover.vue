@@ -6,6 +6,7 @@
           <h2 class="header-title">发现</h2>
           <span class="header-sub">精选活动 · 每日签到 · 跨源趋势</span>
         </div>
+        <n-button size="small" secondary @click="$router.push('/discover/checkin')">签到</n-button>
         <n-button size="small" secondary @click="$router.push('/redeem')">兑换码</n-button>
         <n-button
           size="small"
@@ -26,27 +27,23 @@
 
       <div v-else class="discover-blocks">
         <template v-for="mod in enabledModules" :key="mod.id">
-          <DiscoverCheckinBar
-            v-if="mod.id === 'checkin_quota'"
-            :is-logged-in="userStore.isLogin"
-            :status="discoverStore.checkinStatus"
-            :quota="discoverStore.quota"
-            :submitting="discoverStore.checkinSubmitting"
-            @checkin="handleCheckin" />
-
           <DiscoverNoticeStrip
-            v-else-if="mod.id === 'notice_strip' && discoverStore.layout.notices.length > 0"
+            v-if="mod.id === 'notice_strip' && discoverStore.layout.notices.length > 0"
             :notices="discoverStore.layout.notices" />
 
           <DiscoverBannerCarousel
             v-else-if="mod.id === 'admin_banner' && discoverStore.layout.banner.items.length > 0"
             :banner="discoverStore.layout.banner" />
 
+          <DiscoverFireflyTop3 v-else-if="mod.id === 'firefly_top3'" :refresh-key="refreshKey" />
+
           <DiscoverListeningDigest
             v-else-if="mod.id === 'listening_digest'"
             :is-logged-in="userStore.isLogin"
             :summary="discoverStore.listeningSummary"
-            :tracks="discoverStore.listeningTracks" />
+            :tracks="discoverStore.listeningTracks"
+            :insights="discoverStore.listeningInsights"
+            :track-count="discoverStore.listeningTrackCount" />
 
           <DiscoverListenTogetherCard
             v-else-if="mod.id === 'listen_together'" />
@@ -78,11 +75,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NButton, NSpin } from "naive-ui";
 import { RefreshCw } from "lucide-vue-next";
 import DiscoverBannerCarousel from "@/components/discover/DiscoverBannerCarousel.vue";
-import DiscoverCheckinBar from "@/components/discover/DiscoverCheckinBar.vue";
+import DiscoverFireflyTop3 from "@/components/discover/DiscoverFireflyTop3.vue";
 import DiscoverFaqQuick from "@/components/discover/DiscoverFaqQuick.vue";
 import DiscoverHotKeywords from "@/components/discover/DiscoverHotKeywords.vue";
 import DiscoverListeningDigest from "@/components/discover/DiscoverListeningDigest.vue";
@@ -103,14 +100,10 @@ const enabledModules = computed(() =>
     .sort((a, b) => a.sortOrder - b.sortOrder),
 );
 
+const refreshKey = ref(0);
 function handleRefresh() {
+  refreshKey.value++;
   void discoverStore.loadAll({ silent: discoverStore.initialized });
-}
-
-function handleCheckin() {
-  void discoverStore.performCheckin().catch(() => {
-    // 错误提示已在 store 内统一处理
-  });
 }
 
 function handleWindowFocus() {
@@ -120,18 +113,19 @@ function handleWindowFocus() {
 watch(
   () => [userStore.isLogin, userStore.userInfo?.id ?? ""],
   () => {
-    if (discoverStore.initialized) {
-      void discoverStore.refreshAccountScoped();
-    }
+    void discoverStore.refreshAccountScoped();
   },
+  { flush: "sync" },
 );
 
 onMounted(() => {
+  discoverStore.enterPage();
   window.addEventListener("focus", handleWindowFocus);
   void discoverStore.loadAll({ silent: discoverStore.initialized });
 });
 
 onBeforeUnmount(() => {
+  discoverStore.leavePage();
   window.removeEventListener("focus", handleWindowFocus);
 });
 </script>
@@ -159,12 +153,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
 }
 
 .header-title-wrap {
   display: flex;
   align-items: baseline;
+  flex: 1 1 200px;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
