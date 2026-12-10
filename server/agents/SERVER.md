@@ -131,7 +131,7 @@
 - 酷狗自动换源策略由 `config/playbackSourcePolicy.ts` 管理（配置键 `songPlayback.sourceFallbackPolicy`，默认关闭），经 `systemConfigStore.ts` 注入 `/api/config/bootstrap` 的 `playbackSourceFallback` 字段，后台通过 `routes/adminSongPlayback.ts` 的 `GET/PUT /source-fallback-policy` 读写。
 - 号池巡检与奖励结算统一由 `services/musicCredentials/contributionJobs.ts` 的 `CREDENTIAL_VIP_CHECK`（`credential-contribution-check`）每日定点执行：入库后平时不主动校验、不因 `valid_until` 到期自动失效；仅在每日配置时间点（默认北京时间 `4:00`）依次巡检启用账号，有效按「比例 + 日保底 + 日上限」发放前一日次数，确定无效直接禁用通知，首次 `unknown` 保留启用并在 `retryMinutes`（默认 10 分钟）后复试一次，复试仍不健康则禁用通知并记录中文原因与上游明细。
 - KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。Admin 缓存管理的 `linkCache.kgDfid` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键；手动 DFID 改变则隔离缓存键。热点 Redis 通过环境变量 `MUSIC_LINK_REDIS_URL` 配置；首次迁移只在数据库缺失手动 DFID 时读取旧环境变量。
-- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。酷狗、汽水、咪咕和 5sing 复用 SQLite/MySQL `music_link_cache` 按键持久化，并在 JSON 中保存音源以便按各自 TTL 预热。旧记录按酷狗处理。有效期限制为 1～10080 分钟，长时效音源缺省 720 分钟，旧酷狗天数按分钟换算并截到上限。上游更早过期时优先，缓存独立于下载额度流水。
+- 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。酷狗、汽水、咪咕和 5sing 复用 SQLite/MySQL `music_link_cache` 按键持久化，并在 JSON 中保存音源以便按各自 TTL 预热。旧记录按酷狗处理。有效期限制为 1～43200 分钟（30 天），长时效音源缺省 720 分钟，旧酷狗天数按分钟换算并截到上限。上游更早过期时优先，缓存独立于下载额度流水。
 - 缓存统计逐键累加请求与命中次数，保存在 SQLite/MySQL 的 `music_link_cache_stats`。通过 Admin 音源配置查询总体命中率和命中 Top 10，探测失败换新链接的请求计为未命中。
 - 下载 v2 先预检并保存批次任务，发放完整且探测可用的 URL 前在同一事务核验任务与权限、扣额度、保存实际档位。关闭 `linkCache.probeEnabled` 时，下载取链同时跳过完整音频与媒体可达性检测，直接发放提取到的链接并按规则扣次。发放记录持久，重取不重复扣。停用新版下载灰度只阻止新批次，已有任务保留原发放入口。
 
@@ -250,6 +250,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 设备实例 V2：deviceInstanceStore / deviceLegacyBatchStore 及 v38 userDeviceAuditSchema 实施签名挑战、设备归属组与历史批次人工归属，deviceDownloadQuotaStore 按归属聚合；登录注册与旧设备 ID 契约保持。详情见 [设备实例 V2](../apidoc/device/deviceInstanceV2.md)。
 
+- 定时任务详情仅 Admin JWT/no-store 返回健康检测原始 URL，列表及日志仍脱敏；换链经 revision/租约保护事务更新加密配置并重置探测会话，保留执行流水；终态仅换链可重新启动，暂停保持暂停。
 - 2026-12-10 取链缓存 V2：`musicLinks/cache.ts` 实现本地 LRU/TTL 清理、条数与估算字节双限、动态配置及 Redis 业务软上限（近似准入，不修改全局 maxmemory）；Redis 正常 miss 不读本地、断连才兜底。`cacheAdmin.ts` 提供运行统计、分页明细与分层清理，旧全量接口兼容，详见 [缓存管理接口](../apidoc/admin/musicLinkCache.md)。多实例按 15 秒读取配置，不改变配额与取链权限。
 
 - Admin 原始记录诊断：`GET /api/admin/raw-records/:entity/:id`（见 [接口文档](../apidoc/admin/rawRecords.md)）。`services/rawRecord/` 注册用户、Android/PC 设备及验证码四类固定实体，`db/admin/rawRecordStore.ts` 按当前 SQLite/MySQL Schema 读取字段元数据并参数化查询单行；仅已分类字段参与 SQL 投影，密码哈希、验证码和未知列值禁止返回，扩展 JSON 安全过滤；不得扩展为任意 SQL/表名入口。管理员 JWT、Admin 加密、no-store；结构化运行日志记录 actor/entity/id/结果，不记录字段值。无数据库迁移。

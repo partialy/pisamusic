@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { migrateMusicSources } from "../../config/musicSources";
+import { migrateMusicSources, MUSIC_LINK_CACHE_MAX_MINUTES } from "../../config/musicSources";
 import { initializeDatabase } from "../../db/appDb";
 import { writePersistentMusicLink } from "../../db/musicLinkCacheStore";
 import { migrateMusicLinkEnvironment, readStoredMusicSources, writeMusicSources } from "../../db/system/musicSourcesStore";
@@ -42,6 +42,11 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
     policy = (await readStoredMusicSources(db))!.linkCache!;
     assert.equal(policy.kgDfid, "test-dfid");
 
+    const config = (await readStoredMusicSources(db))!;
+    config.linkCache = { ...policy, sourceMinutes: { ...policy.sourceMinutes, migu: MUSIC_LINK_CACHE_MAX_MINUTES } };
+    await db.transaction(tx => writeMusicSources(tx, config));
+    assert.equal((await readStoredMusicSources(db))!.linkCache!.sourceMinutes.migu, 43200);
+
     const caller = {
       deviceIdentity: { kind: "android" as const, deviceId: "finalization-test", fingerprint: "test" },
       user: null, clientIp: "",
@@ -63,7 +68,8 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
     };
     await writePersistentMusicLink("legacy-kg", entry);
     await writePersistentMusicLink("expired-soda", { ...entry, source: "soda" });
-    await writePersistentMusicLink("valid-migu", { ...entry, source: "migu", fetchedAt: Date.now() - 60_000 });
+    await writePersistentMusicLink("valid-migu", { ...entry, source: "migu", fetchedAt: Date.now() - 8 * 24 * 60 * 60_000 });
+    await writePersistentMusicLink("expired-migu", { ...entry, source: "migu", fetchedAt: Date.now() - 30 * 24 * 60 * 60_000 });
     await service.warmPersistentMusicLinks();
     assert.deepEqual(snapshotLocalMusicLinks().map(item => item.key).sort(), ["legacy-kg", "valid-migu"]);
     const stub = t.mock.method(service, "resolveMusicLink", async () => ({

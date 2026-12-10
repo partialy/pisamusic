@@ -26,5 +26,5 @@ export const updateTask = (id:string, body:unknown) => request<TaskRow>("/"+enco
 export const deleteTask = (row:TaskRow) => request<{deleted:boolean;id:string}>("/"+encodeURIComponent(row.id),{method:"DELETE",body:JSON.stringify({revision:row.revision})});
 export const createTask = (body: unknown) => request<TaskRow>("", { method: "POST", body: JSON.stringify(body) });
 export const controlTask = (row: TaskRow, action: string) => request<TaskRow>("/" + encodeURIComponent(row.id) + "/control", {method:"POST", body:JSON.stringify({revision:row.revision,action})});
-export const getTaskDetail = (id: string) => request<{task: TaskRow; session: ProbeSession | null}>("/" + encodeURIComponent(id));
+export const getTaskDetail = (id: string) => request<{task: TaskRow; session: ProbeSession | null; probeUrl?: string | null}>("/" + encodeURIComponent(id));
 export const getTaskRuns = (id: string, page: number, size: number) => request<{list:TaskRun[];total:number}>("/" + encodeURIComponent(id) + "/runs?offset=" + (page-1)*size + "&limit=" + size);

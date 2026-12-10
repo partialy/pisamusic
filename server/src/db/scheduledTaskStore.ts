@@ -29,13 +29,23 @@ export class ScheduledTaskStore {
     const total = await this.db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM scheduled_tasks" + where, params);
     return { rows, total: Number(total?.total ?? 0) };
   }
-  async updateSchedule(id: string, revision: number, input: { name: string; scheduleType: ScheduleType; intervalMs: number | null; minIntervalMs: number | null; maxIntervalMs: number | null }) {
+  async updateSchedule(id: string, revision: number, input: { name: string; scheduleType: ScheduleType; intervalMs: number | null; minIntervalMs: number | null; maxIntervalMs: number | null; replacementConfig?: unknown }) {
     const now = Date.now();
     const delay = input.scheduleType === "random" ? input.minIntervalMs! + Math.floor(Math.random() * (input.maxIntervalMs! - input.minIntervalMs! + 1)) : input.intervalMs!;
-    const result = await this.db.execute(
-      "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,next_run_at=CASE WHEN status='waiting' AND enabled=1 THEN ? ELSE NULL END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type IN ('COOKIE_REFRESH','LINK_HEALTH_CHECK') AND schedule_type<>'once' AND status IN ('waiting','paused') AND lease_owner IS NULL",
-      [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,now+delay,now,id,revision]);
-    return result.affectedRows === 1;
+    return this.db.transaction(async tx => {
+      const replacing = input.replacementConfig !== undefined;
+      // 更换链接才允许重新启动已结束的探测；旧执行流水保留，当前探测会话独立重建。
+      const result = replacing
+        ? await tx.execute(
+          "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,config_json=?,next_run_at=CASE WHEN status='paused' THEN NULL ELSE ? END,enabled=CASE WHEN status='paused' THEN 0 ELSE 1 END,status=CASE WHEN status='paused' THEN 'paused' ELSE 'waiting' END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type='LINK_HEALTH_CHECK' AND schedule_type<>'once' AND status IN ('waiting','paused','completed','failed','stopped') AND lease_owner IS NULL",
+          [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,JSON.stringify(input.replacementConfig),now,now,id,revision])
+        : await tx.execute(
+          "UPDATE scheduled_tasks SET name=?,schedule_type=?,interval_ms=?,min_interval_ms=?,max_interval_ms=?,next_run_at=CASE WHEN status='waiting' AND enabled=1 THEN ? ELSE NULL END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND type IN ('COOKIE_REFRESH','LINK_HEALTH_CHECK') AND schedule_type<>'once' AND status IN ('waiting','paused') AND lease_owner IS NULL",
+          [input.name,input.scheduleType,input.intervalMs,input.minIntervalMs,input.maxIntervalMs,now+delay,now,id,revision]);
+      if (result.affectedRows !== 1) return false;
+      if (replacing) await tx.execute("DELETE FROM link_probe_sessions WHERE task_id=?", [id]);
+      return true;
+    });
   }
   async delete(id: string, revision: number) {
     return this.db.transaction(async tx => {

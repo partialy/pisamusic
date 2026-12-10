@@ -27,7 +27,7 @@ function intervalText(task: TaskRow) {
 const PAGE_SIZE = 20;
 
 export default function ScheduledTaskDetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const [detail, setDetail] = useState<{ task: TaskRow; session: ProbeSession | null }>();
+  const [detail, setDetail] = useState<{ task: TaskRow; session: ProbeSession | null; probeUrl?: string | null }>();
   const [detailError, setDetailError] = useState<string>();
   const [detailLoading, setDetailLoading] = useState(true);
   const [detailRevision, setDetailRevision] = useState(0);
@@ -82,7 +82,7 @@ export default function ScheduledTaskDetailDrawer({ id, onClose }: { id: string;
       </section>}
       {task?.type === "LINK_HEALTH_CHECK" && <section className="pisa-panel">
         <div className="pisa-panel-head"><h3 className="pisa-panel-title">链接健康检测</h3></div>
-        <div className="pisa-panel-body">{session ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
+        <div className="pisa-panel-body space-y-3"><Descriptions bordered size="small" column={1} items={[{key:"url",label:"原始音频链接",children:detail?.probeUrl?<Typography.Paragraph copyable className="!mb-0 break-all whitespace-pre-wrap">{detail.probeUrl}</Typography.Paragraph>:"尚未获取链接"}]}/>{session ? <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
           { key: "start", label: session.fetched_at ? "首次取链" : "首次检测", children: formatTaskDate(start ?? null) },
           { key: "ok", label: "最后成功", children: formatTaskDate(session.last_success_at) },
           { key: "bad", label: "当前失败区间起点", children: formatTaskDate(session.first_failed_at) },

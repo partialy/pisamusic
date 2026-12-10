@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { encryptCredential } from "../musicCredentials/secret";
+import { encryptCredential, decryptCredential } from "../musicCredentials/secret";
 import { isRefreshableCredentialSource } from "../musicCredentials/pool";
 import { parseLinkRequest } from "../musicLinks/adapter";
 import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
@@ -29,6 +29,16 @@ export function publicTask(row: TaskRow) {
   const { urlEncrypted, ...config } = JSON.parse(config_json);
   return { ...rest, config };
 }
+/** 仅任务详情和修改流程可读取当前实际探测的原始链接。 */
+export async function readProbeUrl(row: TaskRow): Promise<string | null> {
+  if (row.type !== "LINK_HEALTH_CHECK") return null;
+  const session = await getAppDb().queryOne<{ url_encrypted: string }>("SELECT url_encrypted FROM link_probe_sessions WHERE task_id=?", [row.id]);
+  if (session) return decryptCredential(session.url_encrypted, "link-probe:" + row.id);
+  const config = JSON.parse(row.config_json);
+  return config.mode === "url" && typeof config.urlEncrypted === "string"
+    ? decryptCredential(config.urlEncrypted, "probe-input:" + row.id) : null;
+}
+
 export async function createScheduledTask(input: unknown) {
   const data = obj(input), db = getAppDb(), id = randomUUID();
   const name = String(data.name ?? "").trim();
@@ -96,7 +106,7 @@ export async function updateScheduledTask(id: string, input: unknown) {
   if (!["COOKIE_REFRESH","LINK_HEALTH_CHECK"].includes(row.type) || row.schedule_type === "once") throw new TaskAdminError("该任务不支持修改周期");
   const name = String(data.name ?? "").trim();
   if (!name || name.length > 128) throw new TaskAdminError("任务名称无效");
-  const scheduleType = data.scheduleType;
+  const scheduleType = row.type === "LINK_HEALTH_CHECK" && data.scheduleType === undefined ? "fixed" : data.scheduleType;
   let intervalMs: number | null = null, minIntervalMs: number | null = null, maxIntervalMs: number | null = null;
   if (scheduleType === "random" && row.type === "COOKIE_REFRESH") {
     minIntervalMs = integer(data.minIntervalMs,3600000,30*86400000);
@@ -104,7 +114,17 @@ export async function updateScheduledTask(id: string, input: unknown) {
   } else if (scheduleType === "fixed") {
     intervalMs = integer(data.intervalMs,row.type === "COOKIE_REFRESH" ? 3600000 : 5000,row.type === "COOKIE_REFRESH" ? 30*86400000 : 86400000);
   } else throw new TaskAdminError("任务周期类型无效");
-  if (!await store.updateSchedule(id, Number(data.revision), {name,scheduleType,intervalMs,minIntervalMs,maxIntervalMs})) throw new TaskAdminError("仅可编辑未执行中的等待或暂停任务，请刷新",409);
+  let replacementConfig: unknown;
+  if (data.url !== undefined) {
+    if (row.type !== "LINK_HEALTH_CHECK" || typeof data.url !== "string") throw new TaskAdminError("仅链接健康检测任务支持修改媒体链接");
+    const url = data.url.trim(), config = JSON.parse(row.config_json);
+    const source = sourceValue(config.source);
+    if (!url || url.length > 8192 || !trustedMusicMediaUrl(url, source)) throw new TaskAdminError("媒体链接格式无效");
+    if (url !== await readProbeUrl(row)) {
+      replacementConfig = { source, mode: "url", urlEncrypted: encryptCredential(url, "probe-input:" + id) };
+    }
+  }
+  if (!await store.updateSchedule(id, Number(data.revision), {name,scheduleType,intervalMs,minIntervalMs,maxIntervalMs,replacementConfig})) throw new TaskAdminError("任务正在执行、状态已变化或已结束（结束的探测须更换链接），请刷新",409);
   const updated = await store.read(id);
   if (!updated) throw new TaskAdminError("任务已删除",409);
   return publicTask(updated);

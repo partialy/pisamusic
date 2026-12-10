@@ -8,7 +8,7 @@ import {
 } from "../../types/musicSources";
 
 const DEFAULT_MINUTES = 10;
-const MAX_MINUTES = 7 * 24 * 60;
+const MAX_MINUTES = 30 * 24 * 60;
 const DEFAULT_PERSISTENT_MINUTES = 12 * 60;
 const persistentSourceIds: readonly MusicSourceId[] = ["soda", "migu", "fivesing", "kg"];
 const cacheSourceIds: (MusicSourceId | "cloud")[] = [
@@ -243,7 +243,7 @@ export default function MusicCacheConfigCard({
         </div>
 
         <Typography.Text type="secondary" className="block text-xs">
-          各项有效期最多填写 {MAX_MINUTES} 分钟（7 天）。上游更早过期时以其为准，回填沿用原有效期。
+          各项有效期最多填写 {MAX_MINUTES} 分钟（30 天）。上游更早过期时以其为准，回填沿用原有效期。
         </Typography.Text>
       </div>
     </section>

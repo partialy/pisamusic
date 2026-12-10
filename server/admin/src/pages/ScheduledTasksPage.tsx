@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Modal, Select, Space, Table, Tag, Tooltip, message } from "antd";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, StopOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
-import { controlTask, createTask, deleteTask, updateTask, getTasks, type TaskRow } from "../api/scheduledTasks";
+import { controlTask, createTask, deleteTask, updateTask, getTaskDetail, getTasks, type TaskRow } from "../api/scheduledTasks";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 import ScheduledTaskCreateModal, { DEFAULT_TASK_DRAFT, taskPayload, type TaskDraft } from "../components/scheduledTasks/ScheduledTaskCreateModal";
@@ -119,9 +119,17 @@ export default function ScheduledTasksPage() {
     const current=read().edit;
     if(!current||read().saving||!update({saving:true}))return;
     setEdit({...current,draft,dirty:true,error:undefined});
-    try{await updateTask(current.row.id,schedulePayload(current.row,draft));setEdit();reloadList();void messageApi.success("任务已更新");}
+    try{await updateTask(current.row.id,schedulePayload(current.row,draft));setEdit();if(detailId===current.row.id)setDetailId(undefined);reloadList();void messageApi.success("任务已更新");}
     catch(e){setEdit({...current,draft,dirty:true,error:e instanceof Error?e.message:"更新失败"});}
     finally{update({saving:false});}
+  }
+  async function openEdit(row:TaskRow){
+    if(read().operation || !update({operation:{id:row.id,command:"edit"}}))return;
+    try{
+      const detail=await getTaskDetail(row.id);
+      setEdit({row:detail.task,draft:scheduleDraft(detail.task,detail.probeUrl),dirty:false});
+    }catch(e){void messageApi.error(e instanceof Error?e.message:"读取任务失败");}
+    finally{update({operation:undefined});}
   }
   const columns: ColumnsType<TaskRow> = [
     { title: "名称", dataIndex: "name", ellipsis: true, render: (name: string) => <Tooltip title={name}><span className="font-medium">{name}</span></Tooltip> },
@@ -135,13 +143,13 @@ export default function ScheduledTasksPage() {
       const growth = row.type === "CREDENTIAL_GROWTH_SETTLEMENT";
       const system = growth || row.type === "CREDENTIAL_VIP_CHECK" || row.id === "credential-contribution-check";
       const busy = row.status === "running" || row.lease_until != null;
-      const editable = !system && ["COOKIE_REFRESH","LINK_HEALTH_CHECK"].includes(row.type) && row.schedule_type !== "once" && ["waiting","paused"].includes(row.status) && !busy;
+      const editable = !system && ["COOKIE_REFRESH","LINK_HEALTH_CHECK"].includes(row.type) && row.schedule_type !== "once" && (["waiting","paused","running"].includes(row.status) || (row.type==="LINK_HEALTH_CHECK" && terminal));
       const pauseCommand = paused ? "resume" : "pause";
       const pending = (command: string) => operation?.id === row.id && operation.command === command;
       const disabled = Boolean(operation) || loading;
       return <Space size={4}>
         <Tooltip title="查看详情"><Button type="link" size="small" aria-label="查看详情" icon={<EyeOutlined />} onClick={() => setDetailId(row.id)} /></Tooltip>
-        {editable && <Tooltip title="编辑任务"><Button type="link" size="small" aria-label="编辑任务" icon={<EditOutlined/>} disabled={disabled || !!editor || !!edit} onClick={()=>setEdit({row,draft:scheduleDraft(row),dirty:false})}/></Tooltip>}
+        {editable && <Tooltip title={busy?"任务执行中，请先暂停并等待本次执行结束":"编辑任务"}><Button type="link" size="small" aria-label="编辑任务" icon={<EditOutlined/>} loading={pending("edit")} disabled={disabled || busy || !!editor || !!edit} onClick={()=>void openEdit(row)}/></Tooltip>}
         {!terminal && <>
           <Tooltip title="立即执行"><Button type="link" size="small" aria-label="立即执行" icon={<ThunderboltOutlined />} disabled={disabled || row.status === "running" || paused} loading={pending("run")} onClick={() => void action(row, "run")} /></Tooltip>
           {!growth && <Tooltip title={paused ? "恢复" : "暂停"}><Button type="link" size="small" aria-label={paused ? "恢复任务" : "暂停任务"} icon={paused ? <PlayCircleOutlined /> : <PauseCircleOutlined />} disabled={disabled} loading={pending(pauseCommand)} onClick={() => void action(row, pauseCommand)} /></Tooltip>}

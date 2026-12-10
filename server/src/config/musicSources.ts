@@ -67,7 +67,7 @@ export type MusicSourcesConfig = {
 };
 
 const MINUTES_PER_DAY = 24 * 60;
-export const MUSIC_LINK_CACHE_MAX_MINUTES = 7 * MINUTES_PER_DAY;
+export const MUSIC_LINK_CACHE_MAX_MINUTES = 30 * MINUTES_PER_DAY;
 export const PERSISTENT_MUSIC_LINK_DEFAULT_MINUTES = 12 * 60;
 
 export type MusicLinkCachePolicy = {

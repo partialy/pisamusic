@@ -1,13 +1,13 @@
 # 服务端定时任务
 
-所有接口使用 Admin JWT，响应采用统一 ok/fail 结构，禁止缓存。媒体链接加密持久化，查询不返回原链接及密文。
+所有接口使用 Admin JWT，响应采用统一 ok/fail 结构，禁止缓存。媒体链接加密持久化，仅 Admin 单任务详情返回原链接（probeUrl），列表和执行日志不返回原链接，任何接口均不返回密文。
 
 | Method | 路径（/api/admin/scheduled-tasks） | 参数 |
 |---|---|---|
 | GET | / | offset、limit、status（可选）、type（可选） |
 | POST | / | 见下方任务参数 |
-| GET | /:id | 无，返回 task、session |
-| PATCH | /:id | revision、name、scheduleType、intervalMs 或 minIntervalMs/maxIntervalMs |
+| GET | /:id | 无，返回 task、session、probeUrl（未取链为 null） |
+| PATCH | /:id | revision、name、scheduleType、intervalMs 或 minIntervalMs/maxIntervalMs、可选 url（仅链接健康检测） |
 | DELETE | /:id | revision |
 | GET | /:id/runs | offset、limit |
 | POST | /:id/control | revision、action（run/pause/resume/stop） |
@@ -30,7 +30,7 @@ Server 每秒扫描，默认每实例最多 3 个执行任务；任务租约 30 
 
 ## 编辑与删除
 
-支持状态、任务类型组合筛选，筛选后独立统计 total。PATCH 仅修改普通周期任务名称和周期，等待中按新周期重新计算下次执行；暂停任务保持暂停。保留原账号、链接配置和执行历史；单次、终态、持有租约及系统巡检任务不可编辑。启停通过原 control 接口。
+支持状态、任务类型组合筛选，筛选后独立统计 total。PATCH 支持普通周期任务名称和周期，等待中按新周期重新计算下次执行；暂停任务保持暂停。不修改链接时保留原账号、链接配置和执行历史。健康检测可替换为指定 HTTP(S) URL（保持原音源），原链接不变时不重置会话；更换时原子重建当前探测会话、重新计算有效时长，保留执行流水（以 taskRevision 区分）。终态探测仅在更换链接时可重新启动；暂停任务换链仍保持暂停。单次、持有租约及系统巡检任务不可编辑。启停通过原 control 接口。
 
 DELETE 按 revision 和租约原子校验，等待、暂停和终态的非系统巡检任务可删除，运行中不可删除；同时清除执行记录（包括关联 Cookie 刷新历史）和链接探测报告，释放任务资源键；不会删除账号或投稿奖励/下载配额。废弃的独立结算历史任务可删除。当前号池每日巡检任务不可删除，运行策略在号池配置中调整。删除后不可恢复。
 

@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import { getAppDb } from "../../db/appDb";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
-import { createScheduledTask, updateScheduledTask, deleteScheduledTask, publicTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
+import { createScheduledTask, updateScheduledTask, deleteScheduledTask, publicTask, readProbeUrl, TaskAdminError } from "../../services/scheduledTasks/taskService";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import type { TaskStatus, TaskType } from "../../services/scheduledTasks/types";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
@@ -36,7 +36,7 @@ adminScheduledTasksRouter.get("/:id", route(async req => {
   const task = await new ScheduledTaskStore(db).read(id);
   if (!task) throw new TaskAdminError("任务不存在", 404);
   const session = await db.queryOne("SELECT id,task_id,source,credential_id,song_id,quality,fetched_at,first_checked_at,last_success_at,first_failed_at,last_probe_at,completed_at,success_count,failure_count,consecutive_failures,end_reason,gaps_json FROM link_probe_sessions WHERE task_id=?", [id]);
-  return { task: publicTask(task), session };
+  return { task: publicTask(task), session, probeUrl: await readProbeUrl(task) };
 }));
 adminScheduledTasksRouter.get("/:id/runs", route(async req => {
   const { offset, limit } = paging(req);
