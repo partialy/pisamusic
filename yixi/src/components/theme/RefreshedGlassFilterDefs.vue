@@ -35,6 +35,29 @@
           yChannelSelector="G"
         />
       </filter>
+      <filter
+        id="yixi-refreshed-frost-lens"
+        x="-10%"
+        y="-10%"
+        width="120%"
+        height="120%"
+        color-interpolation-filters="sRGB"
+      >
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.16"
+          numOctaves="2"
+          seed="7"
+          result="iceNoise"
+        />
+        <feDisplacementMap
+          in="SourceGraphic"
+          in2="iceNoise"
+          scale="5"
+          xChannelSelector="R"
+          yChannelSelector="G"
+        />
+      </filter>
     </defs>
   </svg>
 </template>

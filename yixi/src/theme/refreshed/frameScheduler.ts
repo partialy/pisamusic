@@ -128,3 +128,4 @@ export class RefreshedFrameScheduler {
 }
 
 export const refreshedFrameScheduler = new RefreshedFrameScheduler();
+export const mainPlayerFrameScheduler = new RefreshedFrameScheduler();

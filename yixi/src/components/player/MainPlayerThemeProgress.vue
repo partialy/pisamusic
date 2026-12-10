@@ -1,0 +1,169 @@
+<template>
+  <div
+    ref="wrapRef"
+    class="mp-theme-progress-wrap"
+    role="slider"
+    aria-label="播放进度"
+    :aria-valuemin="0"
+    :aria-valuemax="Math.max(0, Math.round(duration))"
+    :aria-valuenow="Math.max(0, Math.round(displayTime))"
+    @pointerdown="handlePointerDown"
+    @pointermove="handlePointerMove"
+    @pointerup="handlePointerUp"
+    @pointercancel="handlePointerUp"
+  >
+    <canvas ref="canvasRef" class="mp-theme-progress-canvas" />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { useThemeStore } from "@/store";
+import { mainPlayerFrameScheduler } from "@/theme/refreshed/frameScheduler";
+import {
+  renderMainPlayerProgress,
+  type ScrubSpark,
+} from "@/theme/refreshed/mainPlayerProgressRenderer";
+
+const props = defineProps<{
+  currentTime: number;
+  duration: number;
+}>();
+
+const emit = defineEmits<{
+  (e: "seek", seconds: number): void;
+}>();
+
+const themeStore = useThemeStore();
+const wrapRef = ref<HTMLDivElement | null>(null);
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const dragging = ref(false);
+const dragTime = ref(0);
+
+const displayTime = computed(() => (dragging.value ? dragTime.value : props.currentTime));
+
+const sparks: ScrubSpark[] = [];
+let ctx: CanvasRenderingContext2D | null = null;
+let cssW = 0;
+let cssH = 0;
+let resizeObserver: ResizeObserver | null = null;
+let unsubscribe: (() => void) | null = null;
+let lastSeekEmitTs = 0;
+
+function resizeCanvas(): void {
+  const el = canvasRef.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  if (rect.width < 2 || rect.height < 2) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cssW = rect.width;
+  cssH = rect.height;
+  el.width = Math.round(cssW * dpr);
+  el.height = Math.round(cssH * dpr);
+  ctx = el.getContext("2d");
+  ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function seekFromEvent(e: PointerEvent, force = false): void {
+  const el = wrapRef.value;
+  if (!el || props.duration <= 0) return;
+  const rect = el.getBoundingClientRect();
+  const pad = 16;
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left - pad) / Math.max(1, rect.width - pad * 2)));
+  dragTime.value = pct * props.duration;
+
+  if (sparks.length < 56) {
+    const px = pad + pct * (rect.width - pad * 2);
+    const py = rect.height * 0.5;
+    for (let i = 0; i < 2; i++) {
+      sparks.push({
+        x: px + (Math.random() - 0.5) * 8,
+        y: py + (Math.random() - 0.5) * 6,
+        vx: (Math.random() - 0.5) * 38,
+        vy: -16 - Math.random() * 32,
+        r: 1.5 + Math.random() * 2.5,
+        age: 0,
+        maxAge: 0.5 + Math.random() * 0.35,
+      });
+    }
+  }
+
+  const now = performance.now();
+  if (force || now - lastSeekEmitTs >= 50) {
+    lastSeekEmitTs = now;
+    emit("seek", dragTime.value);
+  }
+}
+
+function handlePointerDown(e: PointerEvent): void {
+  const el = wrapRef.value;
+  if (!el || props.duration <= 0) return;
+  dragging.value = true;
+  el.setPointerCapture?.(e.pointerId);
+  seekFromEvent(e, true);
+}
+
+function handlePointerMove(e: PointerEvent): void {
+  if (!dragging.value) return;
+  seekFromEvent(e, false);
+}
+
+function handlePointerUp(e: PointerEvent): void {
+  if (!dragging.value) return;
+  dragging.value = false;
+  wrapRef.value?.releasePointerCapture?.(e.pointerId);
+  emit("seek", dragTime.value);
+}
+
+onMounted(() => {
+  resizeCanvas();
+  if (canvasRef.value && typeof ResizeObserver !== "undefined") {
+    resizeObserver = new ResizeObserver(resizeCanvas);
+    resizeObserver.observe(canvasRef.value);
+  }
+  window.addEventListener("resize", resizeCanvas);
+
+  unsubscribe = mainPlayerFrameScheduler.subscribe(({ dt, simTime }) => {
+    if (!ctx || cssW < 2 || cssH < 2) return;
+    const dur = props.duration > 0 ? props.duration : 1;
+    const cfg = themeStore.mainPlayerTheme;
+    renderMainPlayerProgress({
+      ctx,
+      w: cssW,
+      h: cssH,
+      pct: displayTime.value / dur,
+      simTime,
+      dt,
+      scrubbing: dragging.value,
+      progressStyle: cfg.progressStyle,
+      planetThumb: cfg.planetThumb,
+      tint: cfg.tint,
+      sparks,
+    });
+  });
+});
+
+onBeforeUnmount(() => {
+  unsubscribe?.();
+  unsubscribe = null;
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  window.removeEventListener("resize", resizeCanvas);
+});
+</script>
+
+<style scoped>
+.mp-theme-progress-wrap {
+  position: relative;
+  width: 100%;
+  height: 36px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.mp-theme-progress-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+</style>

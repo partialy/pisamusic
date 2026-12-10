@@ -3,8 +3,10 @@
     :theme="themeStore.naiveTheme"
     :theme-overrides="themeStore.naiveThemeOverrides">
     <div class="app-root-shell">
-      <!-- 焕新主题模式：全局光学 SVG 滤镜 + 整窗动态背景 + 业务区前景天气 -->
-      <RefreshedGlassFilterDefs v-if="!lowPowerStore.active && themeStore.isRefreshedMode" />
+      <!-- 焕新主题模式：全局光学 SVG 滤镜（业务界面或主播放器任一开启即挂载） -->
+      <RefreshedGlassFilterDefs
+        v-if="!lowPowerStore.active && (themeStore.isRefreshedMode || (showPlayer && themeStore.isMainPlayerRefreshed))"
+      />
       <RefreshedAppBackdrop v-if="!lowPowerStore.active && themeStore.isRefreshedMode" />
       <RefreshedUpperWeather
         v-if="!lowPowerStore.active && themeStore.isRefreshedMode && !showPlayer"
