@@ -46,7 +46,7 @@ export const SETTING_GROUPS = [
 ] as const;
 export type SettingGroup = typeof SETTING_GROUPS[number]["id"];
 export type LyricScene = "player" | "desktop" | "playerbar";
-export type SettingEntry = { id: string; group: SettingGroup; title: string; keywords: readonly string[]; anchor: string; scene?: LyricScene; visible?: "color" | "image" };
+export type SettingEntry = { id: string; group: SettingGroup; title: string; keywords: readonly string[]; anchor: string; scene?: LyricScene; visible?: "color" | "image" | "refreshed" };
 export const SETTING_REGISTRY: readonly SettingEntry[] = [
   {id:"desktop-font-size",group:"lyric",title:"字体大小",keywords:["字号"],anchor:"desktop-font-size",scene:"desktop"},
   {id:"desktop-font-family",group:"lyric",title:"字体系列",keywords:["字体"],anchor:"desktop-font-family",scene:"desktop"},
@@ -186,6 +186,126 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "visible": "image"
   },
   {
+    "id": "refreshed-presets",
+    "group": "appearance",
+    "title": "焕新主题套装",
+    "keywords": ["焕新", "换新", "下雪", "下雨", "气泡", "星轨"],
+    "anchor": "refreshed-presets",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-backdrop",
+    "group": "appearance",
+    "title": "整窗动态背景",
+    "keywords": ["焕新", "背景", "极光", "夜景"],
+    "anchor": "refreshed-backdrop",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-weather",
+    "group": "appearance",
+    "title": "玻璃窗天气特效",
+    "keywords": ["渗水", "积雪", "冰冻", "窗花", "雨", "雪"],
+    "anchor": "refreshed-weather",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-progress",
+    "group": "appearance",
+    "title": "迷你播放器进度条样式",
+    "keywords": ["浪花", "雪花", "进度条", "底栏"],
+    "anchor": "refreshed-progress",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-surface",
+    "group": "appearance",
+    "title": "底栏玻璃窗材质",
+    "keywords": ["磨砂", "液态玻璃", "冰冻", "玻璃窗"],
+    "anchor": "refreshed-surface",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-button-mat",
+    "group": "appearance",
+    "title": "底栏按钮玻璃材质",
+    "keywords": ["磨砂", "液态玻璃", "按钮"],
+    "anchor": "refreshed-button-mat",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-tint",
+    "group": "appearance",
+    "title": "点睛配色",
+    "keywords": ["焕新", "主题色", "高亮"],
+    "anchor": "refreshed-tint",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-fps",
+    "group": "appearance",
+    "title": "天气粒子帧率上限",
+    "keywords": ["120", "帧率", "fps", "性能", "天气"],
+    "anchor": "refreshed-fps",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-backdrop-fps",
+    "group": "appearance",
+    "title": "全窗动态背景帧率",
+    "keywords": ["背景", "帧率", "fps", "30", "性能"],
+    "anchor": "refreshed-backdrop-fps",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-bar-fx-fps",
+    "group": "appearance",
+    "title": "冰冻特效与底栏进度条帧率",
+    "keywords": ["冰冻", "结霜", "进度条", "底栏", "帧率", "fps", "60"],
+    "anchor": "refreshed-bar-fx-fps",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-density",
+    "group": "appearance",
+    "title": "雨雪粒子密度",
+    "keywords": ["粒子", "密度", "下雪", "下雨"],
+    "anchor": "refreshed-density",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-upper-weather",
+    "group": "appearance",
+    "title": "业务区前景落雨/飘雪",
+    "keywords": ["前景", "下雨", "下雪"],
+    "anchor": "refreshed-upper-weather",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-click-ripple",
+    "group": "appearance",
+    "title": "点击底栏玻璃互动",
+    "keywords": ["波纹", "水珠", "互动"],
+    "anchor": "refreshed-click-ripple",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-pause-freeze",
+    "group": "appearance",
+    "title": "暂停播放时冻结动效",
+    "keywords": ["冻结", "暂停", "省电"],
+    "anchor": "refreshed-pause-freeze",
+    "visible": "refreshed"
+  },
+  {
+    "id": "refreshed-custom-presets",
+    "group": "appearance",
+    "title": "个人自定义搭配",
+    "keywords": ["自定义", "套装", "焕新"],
+    "anchor": "refreshed-custom-presets",
+    "visible": "refreshed"
+  },
+  {
     "id": "low-power",
     "group": "appearance",
     "title": "自动低能耗",
@@ -194,6 +314,21 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
       "省电"
     ],
     "anchor": "low-power"
+  },
+  {
+    "id": "perf-panel",
+    "group": "appearance",
+    "title": "渲染性能监控面板",
+    "keywords": [
+      "性能",
+      "性能面板",
+      "CPU",
+      "GPU",
+      "FPS",
+      "渲染",
+      "卡顿"
+    ],
+    "anchor": "perf-panel"
   },
   {
     "id": "close-action",
@@ -429,6 +564,142 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
       "壁纸"
     ],
     "anchor": "player-background",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-mode",
+    "group": "lyric",
+    "title": "主播放器外观模式",
+    "keywords": ["主播放器", "焕新", "换新", "经典", "主题外观"],
+    "anchor": "player-theme-mode",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-presets",
+    "group": "lyric",
+    "title": "主播放器内置套装",
+    "keywords": ["主播放器", "冬日落雪", "听雨观窗", "深海气泡", "深空星轨", "套装"],
+    "anchor": "player-theme-presets",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-backdrop",
+    "group": "lyric",
+    "title": "主播放器背景氛围",
+    "keywords": ["主播放器", "极光", "夜景", "深海", "星云", "流光"],
+    "anchor": "player-theme-backdrop",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-particles",
+    "group": "lyric",
+    "title": "主播放器精细粒子层",
+    "keywords": ["主播放器", "雪花", "下雨", "玻璃水珠", "气泡", "星尘"],
+    "anchor": "player-theme-particles",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-progress",
+    "group": "lyric",
+    "title": "主播放器主题进度条",
+    "keywords": ["主播放器", "进度条", "浪花", "雪花", "气泡管", "星轨"],
+    "anchor": "player-theme-progress",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-planet-thumb",
+    "group": "lyric",
+    "title": "星轨天体滑块",
+    "keywords": ["主播放器", "土星", "新月", "太阳", "星辰", "彗星", "滑块"],
+    "anchor": "player-theme-planet-thumb",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-btn-mat",
+    "group": "lyric",
+    "title": "主播放器控制按钮玻璃材质",
+    "keywords": ["主播放器", "液态玻璃", "磨砂", "冰冻", "按钮材质"],
+    "anchor": "player-theme-btn-mat",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-tint",
+    "group": "lyric",
+    "title": "主播放器点睛配色",
+    "keywords": ["主播放器", "主题色", "配色", "波纹"],
+    "anchor": "player-theme-tint",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-fps",
+    "group": "lyric",
+    "title": "主播放器粒子与波纹帧率上限",
+    "keywords": ["主播放器", "120", "fps", "帧率", "性能", "粒子"],
+    "anchor": "player-theme-fps",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-backdrop-fps",
+    "group": "lyric",
+    "title": "主播放器背景画布帧率",
+    "keywords": ["主播放器", "背景", "fps", "帧率", "30", "性能"],
+    "anchor": "player-theme-backdrop-fps",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-progress-fps",
+    "group": "lyric",
+    "title": "主播放器主题进度条帧率",
+    "keywords": ["主播放器", "进度条", "fps", "帧率", "60", "性能"],
+    "anchor": "player-theme-progress-fps",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-density",
+    "group": "lyric",
+    "title": "主播放器粒子密度",
+    "keywords": ["主播放器", "密度", "粒子"],
+    "anchor": "player-theme-density",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-speed",
+    "group": "lyric",
+    "title": "主播放器动画速率",
+    "keywords": ["主播放器", "速度", "速率", "动画"],
+    "anchor": "player-theme-speed",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-ripple",
+    "group": "lyric",
+    "title": "点击与拖曳背景波纹",
+    "keywords": ["主播放器", "波纹", "涟漪", "互动"],
+    "anchor": "player-theme-ripple",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-wind",
+    "group": "lyric",
+    "title": "鼠标风场与气泡推开",
+    "keywords": ["主播放器", "风场", "鼠标", "气泡"],
+    "anchor": "player-theme-wind",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-pause-freeze",
+    "group": "lyric",
+    "title": "主播放器暂停时冻结动效",
+    "keywords": ["主播放器", "暂停", "冻结", "省电"],
+    "anchor": "player-theme-pause-freeze",
+    "scene": "player"
+  },
+  {
+    "id": "player-theme-custom",
+    "group": "lyric",
+    "title": "主播放器个人自定义搭配",
+    "keywords": ["主播放器", "自定义", "套装", "保存"],
+    "anchor": "player-theme-custom",
     "scene": "player"
   },
   {

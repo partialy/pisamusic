@@ -55,9 +55,11 @@ function getAllVueFiles(dir: string): string[] {
 describe("theme CSS contracts", () => {
   const colorCssPath = resolve(__dirname, "../styles/theme.color.css");
   const imageCssPath = resolve(__dirname, "../styles/theme.image.css");
+  const refreshedCssPath = resolve(__dirname, "../styles/theme.refreshed.css");
 
   const colorCss = readFileSync(colorCssPath, "utf-8");
   const imageCss = readFileSync(imageCssPath, "utf-8");
+  const refreshedCss = readFileSync(refreshedCssPath, "utf-8");
 
   it("defines all required semantic tokens in theme.color.css", () => {
     for (const token of REQUIRED_TOKENS) {
@@ -68,6 +70,20 @@ describe("theme CSS contracts", () => {
   it("defines all required semantic tokens in theme.image.css", () => {
     for (const token of REQUIRED_TOKENS) {
       expect(imageCss).toContain(token);
+    }
+  });
+
+  it("defines all required semantic tokens in theme.refreshed.css with neutral surfaces", () => {
+    for (const token of REQUIRED_TOKENS) {
+      expect(refreshedCss).toContain(token);
+    }
+    expect(refreshedCss).toContain('data-bg-mode="refreshed"');
+    expect(refreshedCss).not.toContain("color-mix(");
+    const surfaceLines = refreshedCss
+      .split("\n")
+      .filter((line) => line.trim().startsWith("--surface-"));
+    for (const line of surfaceLines) {
+      expect(line).not.toContain("var(--color-primary)");
     }
   });
 

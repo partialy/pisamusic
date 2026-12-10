@@ -15,6 +15,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import type { LyricLine, LyricWord } from "@/utils/common/LyricParser";
 import { EMPTY_LYRIC_TEXT, getLyricLineText, normalizePlaybackTimeToMs } from "@/utils/lyricLine";
 import { FrameRateLimiter } from "@/utils/frameRateLimiter";
+import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 const props = withDefaults(
   defineProps<{
@@ -55,7 +56,9 @@ const renderFrame = (now: number) => {
     return;
   }
   if (frameLimiter.shouldDraw(now)) {
-    animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs)*props.playbackRate;
+    renderPerfMonitor.measure("bar-karaoke", "底栏逐字歌词", "lyric", () => {
+      animatedTimeMs.value = anchorTimeMs + (now - anchorRafTimeMs) * props.playbackRate;
+    });
   }
   rafId = requestAnimationFrame(renderFrame);
 };

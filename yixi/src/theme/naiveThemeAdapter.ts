@@ -10,7 +10,7 @@ export function createNaiveThemeOverrides(
   accentColor: string,
   trackColors: string[]
 ): GlobalThemeOverrides {
-  const isImage = profile.backgroundMode === "image";
+  const isImage = profile.backgroundMode === "image" || profile.backgroundMode === "refreshed";
   const isDark = profile.surfaceScheme === "dark";
   const railColor = trackColors[0] || (isDark ? "#1e293b" : "#edf4ff");
 

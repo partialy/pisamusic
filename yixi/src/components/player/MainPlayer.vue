@@ -1,13 +1,28 @@
 <template>
-    <div class="player-layout" :class="{ 'with-comments': commentSong }">
-        <PlayerBackground :config="lyricStore.setting.background" :album="coverUrl" :playing="isPlaying" />
+    <div
+        class="player-layout"
+        :class="{
+            'with-comments': commentSong,
+            'mp-themed-root': themeStore.isMainPlayerRefreshed,
+        }"
+        :data-mp-btn-mat="themeStore.isMainPlayerRefreshed ? themeStore.mainPlayerTheme.buttonMaterial : undefined"
+        @pointermove="handleStagePointerMove"
+        @pointerleave="handleStagePointerLeave"
+        @pointerdown="handleStagePointerDown"
+        @pointerup="handleStagePointerUp"
+    >
+        <MainPlayerThemeStage
+            v-if="themeStore.isMainPlayerRefreshed"
+            ref="themeStageRef"
+        />
+        <PlayerBackground v-else :config="lyricStore.setting.background" :album="coverUrl" :playing="isPlaying" />
 
         <Transition name="header" mode="default">
             <div class="header-bar" v-show="isMouseActive">
                 <div class="header-drag-region"></div>
                 <div class="header-side">
                     <div
-                        class="header-btn"
+                        class="header-btn mp-glass-btn"
                         :class="{ active: showLyric }"
                         :title="showLyric ? '隐藏歌词' : '显示歌词'"
                         @click="toggleLyricVisibility"
@@ -16,14 +31,14 @@
                     </div>
                 </div>
                 <div class="header-btns">
-                    <div class="header-btn" @click="electronAPI.minimizeWindow" title="最小化">
+                    <div class="header-btn mp-glass-btn" @click="electronAPI.minimizeWindow" title="最小化">
                         <MiniWindowIcon class="btn-icon" />
                     </div>
-                    <div class="header-btn" @click="commonStore.togglePlayerFullscreen" :title="isFullscreen ? '退出全屏' : '全屏'">
+                    <div class="header-btn mp-glass-btn" @click="commonStore.togglePlayerFullscreen" :title="isFullscreen ? '退出全屏' : '全屏'">
                         <RestoreIcon v-if="isFullscreen" class="btn-icon" />
                         <ScaleIcon v-else class="btn-icon" />
                     </div>
-                    <div class="header-btn" @click="commonStore.hidePlayer" title="收起播放器">
+                    <div class="header-btn mp-glass-btn" @click="commonStore.hidePlayer" title="收起播放器">
                         <CloseIcon class="btn-icon" />
                     </div>
                 </div>
@@ -211,7 +226,7 @@ import { useRouter } from 'vue-router';
 import { NIcon, NButton } from 'naive-ui';
 import { Disc3, Settings } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
-import { useAudioStore, useCommonStore, useLyricStore } from '@/store';
+import { useAudioStore, useCommonStore, useLyricStore, useThemeStore } from '@/store';
 import { useRuntimeConfigStore } from '@/store/runtimeConfig';
 import { canOpenArtistForSong, openSongArtist } from '@/composables/useArtistNavigation';
 import AppModal from '@/components/common/AppModal.vue';
@@ -222,6 +237,7 @@ import { LyricIcon, CloseIcon, MiniWindowIcon, RestoreIcon, ScaleIcon } from '@/
 import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
+import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
 import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
@@ -234,8 +250,59 @@ const playerStore = useAudioStore()
 const { currentSong, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
+const themeStore = useThemeStore()
 const runtimeConfig = useRuntimeConfigStore()
 const router = useRouter()
+
+const themeStageRef = ref<InstanceType<typeof MainPlayerThemeStage> | null>(null);
+let stageDragging = false;
+let lastStageDragRipple = 0;
+
+function isInteractivePlayerTarget(target: EventTarget | null): boolean {
+    const el = target as HTMLElement | null;
+    if (!el || typeof el.closest !== 'function') return false;
+    return Boolean(
+        el.closest(
+            'button, a, input, select, .header-bar, .control-panel, .lyric-side-actions, .player-comments, .glass-cover-card, .info-content, .player-lyric, .n-modal, .n-drawer, .n-popover'
+        )
+    );
+}
+
+function handleStagePointerMove(e: PointerEvent) {
+    const btn = (e.target as HTMLElement | null)?.closest?.('.mp-glass-btn') as HTMLElement | null;
+    if (btn) {
+        const r = btn.getBoundingClientRect();
+        const mx = ((e.clientX - r.left) / Math.max(1, r.width)) * 100;
+        const my = ((e.clientY - r.top) / Math.max(1, r.height)) * 100;
+        btn.style.setProperty('--mx', `${mx.toFixed(1)}%`);
+        btn.style.setProperty('--my', `${my.toFixed(1)}%`);
+    }
+    if (!themeStore.isMainPlayerRefreshed || !themeStageRef.value) return;
+    themeStageRef.value.handlePointerMove(e.clientX, e.clientY, window.innerWidth);
+    if (stageDragging) {
+        const now = performance.now();
+        if (now - lastStageDragRipple > 80) {
+            lastStageDragRipple = now;
+            themeStageRef.value.triggerRipple(e.clientX, e.clientY, true);
+        }
+    }
+}
+
+function handleStagePointerLeave() {
+    stageDragging = false;
+    themeStageRef.value?.handlePointerLeave();
+}
+
+function handleStagePointerDown(e: PointerEvent) {
+    if (!themeStore.isMainPlayerRefreshed || !themeStageRef.value) return;
+    if (isInteractivePlayerTarget(e.target)) return;
+    stageDragging = true;
+    themeStageRef.value.triggerRipple(e.clientX, e.clientY, false);
+}
+
+function handleStagePointerUp() {
+    stageDragging = false;
+}
 
 const canViewCurrentArtist = computed(() => canOpenArtistForSong(currentSong.value))
 const currentArtistTooltip = computed(() => {
@@ -579,7 +646,7 @@ onBeforeUnmount(() => {
         bottom: 80px;
         left: 0;
         width: var(--comment-drawer-width);
-        z-index: 102;
+        z-index: 103;
     }
 
     .comments-slide-enter-active,
@@ -870,8 +937,8 @@ onBeforeUnmount(() => {
                 rgba(255, 255, 255, 0.14) 100%
             );
             border: 1px solid rgba(255, 255, 255, 0.35);
-            backdrop-filter: blur(28px) saturate(160%);
-            -webkit-backdrop-filter: blur(28px) saturate(160%);
+            backdrop-filter: blur(18px) saturate(150%);
+            -webkit-backdrop-filter: blur(18px) saturate(150%);
             box-shadow:
                 0 20px 52px rgba(0, 0, 0, 0.38),
                 0 8px 20px rgba(0, 0, 0, 0.22),
@@ -890,21 +957,24 @@ onBeforeUnmount(() => {
                     inset 0 -1.5px 2px rgba(0, 0, 0, 0.15);
 
                 .glass-cover-glow {
-                    opacity: 0.65;
-                    filter: blur(24px);
+                    opacity: 0.72;
                 }
             }
 
             .glass-cover-glow {
                 position: absolute;
-                inset: 14px;
+                inset: 6px;
                 border-radius: var(--radius-control);
-                background: inherit;
-                filter: blur(18px);
+                background: radial-gradient(
+                    circle at 50% 50%,
+                    rgba(255, 255, 255, 0.24) 0%,
+                    rgba(186, 230, 255, 0.10) 48%,
+                    transparent 76%
+                );
                 opacity: 0.45;
                 z-index: 0;
                 pointer-events: none;
-                transition: opacity 0.45s ease, filter 0.45s ease;
+                transition: opacity 0.45s ease;
             }
 
             .glass-cover-frame {

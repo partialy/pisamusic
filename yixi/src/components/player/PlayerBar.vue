@@ -1,6 +1,14 @@
 <template>
-  <div class="bar-container">
+  <div class="bar-container" @pointerdown="handleBarGlassPointerDown">
+    <RefreshedBarGlassLayer v-if="themeStore.isRefreshedMode" ref="barGlassLayerRef" />
+    <RefreshedBarProgress
+      v-if="themeStore.isRefreshedMode"
+      :current-time="currentTime"
+      :duration="duration"
+      @seek="handleSeek"
+    />
     <n-slider
+      v-else
       class="slider"
       :class="{
         'is-colorful': themeStore.colorfulProgressBar,
@@ -43,7 +51,7 @@
               :style="barLyricStyle"
               :base-color="barTextColor"
               :active-color="barHighlightColor"
-              :is-playing="isPlaying" />
+              :is-playing="isPlaying && !commonStore.showPlayer" />
             <span v-else :key="currentLyricText" class="lyric text-line-1" :style="barLyricStyle" :title="currentLyricText">{{
               currentLyricText
             }}</span>
@@ -56,7 +64,7 @@
       <n-button
         quaternary
         circle
-        class="middle-action"
+        class="middle-action refreshed-glass-btn"
         title="收藏"
         :disabled="!canFavoriteCurrent"
         @click="collect.collectSong(currentSong || undefined)">
@@ -71,7 +79,7 @@
       <n-button
         quaternary
         circle
-        class="middle-action"
+        class="middle-action refreshed-glass-btn"
         title="下载"
         :disabled="!canDownloadCurrent"
         @click="songDownload.openDownloadDialog(currentSong || undefined)">
@@ -106,13 +114,13 @@
         v-model="repeatMode"
         placement="top"
         @select="handleToggleMode">
-        <n-button quaternary circle>
+        <n-button quaternary circle class="refreshed-glass-btn">
           <template #icon>
             <n-icon :size="24" :component="playModeIcon"></n-icon>
           </template>
         </n-button>
       </PlayModePicker>
-      <n-button quaternary title="桌面歌词" circle @click="handleDesktopLyric">
+      <n-button quaternary title="桌面歌词" circle class="refreshed-glass-btn" @click="handleDesktopLyric">
         <template #icon>
           <n-icon
             :component="LyricIcon"
@@ -123,7 +131,7 @@
       <!-- 音量 -->
       <n-popover trigger="hover" style="padding: 0; border-radius: var(--radius-control)" arrow-point-to-center @wheel="handleWheel">
         <template #trigger>
-          <n-button quaternary circle @click="toggleMuted" @wheel="handleWheel">
+          <n-button quaternary circle class="refreshed-glass-btn" @click="toggleMuted" @wheel="handleWheel">
             <n-icon :size="24" :component="volumeIcon" class="icon"></n-icon>
           </n-button>
         </template>
@@ -133,7 +141,7 @@
       </n-popover>
       <!-- 播放列表 -->
       <div class="playlist-badge-wrapper">
-        <n-button quaternary circle @click="showSequence = true">
+        <n-button quaternary circle class="refreshed-glass-btn" @click="showSequence = true">
           <template #icon>
             <n-icon :component="PlayListIcon" :size="24"></n-icon>
           </template>
@@ -213,8 +221,11 @@ import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry.vue";
 import { useDesktopLyricStore } from "@/store/desktopLyric";
 import { useThemeStore } from "@/store/theme";
+import RefreshedBarGlassLayer from "./RefreshedBarGlassLayer.vue";
+import RefreshedBarProgress from "./RefreshedBarProgress.vue";
 const player = useAudioStore();
 const themeStore = useThemeStore();
+const barGlassLayerRef = ref<InstanceType<typeof RefreshedBarGlassLayer> | null>(null);
 const userStore = useUserStore();
 const runtimeConfig = useRuntimeConfigStore();
 const { openAccountLogin } = useAccountLoginDialog();
@@ -353,6 +364,22 @@ const showSequence = ref(false);
 const handleSeek = debounce((val: number) => {
   playbackCommands.seekSeconds(val);
 }, 50);
+
+const handleBarGlassPointerDown = (event: PointerEvent) => {
+  if (!themeStore.isRefreshedMode || !barGlassLayerRef.value) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.closest("button, .cover, .refreshed-bar-progress-wrap, .n-button, .n-popover")) {
+    return;
+  }
+  const container = event.currentTarget as HTMLElement | null;
+  if (!container) return;
+  const rect = container.getBoundingClientRect();
+  barGlassLayerRef.value.triggerClickInteraction(
+    event.clientX - rect.left,
+    event.clientY - rect.top,
+    rect.width
+  );
+};
 </script>
 
 <style lang="scss" scoped>
@@ -411,10 +438,12 @@ const handleSeek = debounce((val: number) => {
 }
 
 .bar-container {
+  position: relative;
   width: 100%;
   height: 80px;
   display: flex;
   align-items: center;
+  overflow: visible;
   color: var(--text-primary);
   background: var(--surface-player);
   border-top: 1px solid var(--border-player);
@@ -423,6 +452,8 @@ const handleSeek = debounce((val: number) => {
 
   .left,
   .right {
+    position: relative;
+    z-index: 4;
     width: 35%;
     height: 100%;
     overflow: hidden;
@@ -433,6 +464,8 @@ const handleSeek = debounce((val: number) => {
   }
 
   .middle {
+    position: relative;
+    z-index: 4;
     width: 30%;
     height: 100%;
     display: flex;

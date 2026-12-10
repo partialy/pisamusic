@@ -6,16 +6,18 @@
 
 ## 1. 主题分类模型
 
-主题体系严格遵循 **两个大类（背景模式）** 与 **两个大类各自支持深浅子类（共四个子类）** 的架构划分：
+主题体系严格遵循 **三个大类（背景模式）** 与各自亮暗/通透子类的架构划分：
 
 ```
 主题 (Theme)
  ├── 背景模式：颜色 (backgroundCategory: "color")
  │    ├── 浅色子类 (subClass: "color-light")
  │    └── 深色子类 (subClass: "color-dark")
- └── 背景模式：图片 (backgroundCategory: "image")
-      ├── 亮色图片子类 (subClass: "image-light")
-      └── 暗色图片子类 (subClass: "image-dark")
+ ├── 背景模式：图片 (backgroundCategory: "image")
+ │    ├── 亮色图片子类 (subClass: "image-light")
+ │    └── 暗色图片子类 (subClass: "image-dark")
+ └── 背景模式：焕新 (backgroundCategory: "refreshed")
+      └── 焕新通透暗色子类 (subClass: "refreshed-dark"，全窗动态氛围 + 玻璃窗迷你播放器物理特效)
 ```
 
 ### 1.1 纯色模式 (`data-bg-mode="color"`)
@@ -37,6 +39,20 @@
 - **共用中性质感约束**：
   - **不脏染底色**：表面面板、卡片、列表行底色一律采用纯净中性半透明遮罩，**严禁使用壁纸提取的主色（accent）混洗（color-mix）面板底色**，保持高保真通透质感。
   - **主色仅作点睛**：壁纸分析提取的强调色（Accent Color）仅用于重要文字高亮（`--text-accent`）、选中指示条与当前播放动画等点睛交互。
+
+### 1.3 焕新模式 (`data-bg-mode="refreshed"`)
+焕新模式在底层挂载全窗动态氛围画布与业务区前景天气层，并将底部迷你播放器（`PlayerBar`）渲染为玻璃窗面板：
+- 样式由 `src/styles/theme.refreshed.css` 集中供给全部 32 个语义 Token，采用纯净中性深色毛玻璃表面（同样禁止 `color-mix` 或主色脏染底色）。
+- 根元素通过 `data-refreshed-surface`、`data-refreshed-btn-mat` 与 `--refreshed-tint` 驱动真磨砂、SVG 折射真液态玻璃、冰冻结霜材质与点睛色，业务组件保持零 `[data-bg-mode]` 分支。
+- 内置 4 套套装（**冬日落雪**［默认］、听雨观窗、深海气泡、深空星轨）并支持 6 槽位自由混搭与个人自定义搭配；默认目标帧率 120 FPS（支持 120/90/60/30/20 五档），在低功耗、进入全屏主播放器或窗口不可见时自动停绘。
+- **新版本一次性默认迁移策略**：`refreshedDefaultMigrationVersion < 1` 时（新装及老版本首次升级），一次性切入焕新模式（默认套装为「冬日落雪」）；迁移完成后，用户自行切换回颜色/图片或自定义套装将被永久保留，不再覆盖。
+
+### 1.4 全屏主播放器独立焕新主题 (`MainPlayer`)
+全屏主播放器拥有完全独立于业务界面的外观配置（持久化于 `app-theme.mainPlayerTheme`）：
+- 支持 `classic`（复用现有封面流光/动态/图片背景）与 `refreshed`（默认「冬日落雪」）双模式独立切换；
+- 独立提供 4 套内置套装、6 个混搭槽位（背景氛围、三层精细粒子、主题进度条含雨天浪花与 6 种星轨天体滑块、真磨砂/真液态/真冰冻按钮材质与点睛配色）、点击/拖曳波纹、鼠标风场与独立 120 FPS 调度器（`mainPlayerFrameScheduler`）；
+- 光学玻璃按钮样式由 `src/styles/theme.main-player.css` 通过主播放器容器自身的 `[data-mp-btn-mat]` 驱动，不依赖且不侵入业务界面 `[data-bg-mode]` 语义 Token；
+- 主播放器主题外观配置统一收纳在设置中心「歌词与播放器设置 → 主播放器 → 主题外观」及播放页右侧「播放页设置」弹窗中，共享同一左右布局配置组件 `MainPlayerThemeSettingsPanel.vue`。
 
 ---
 

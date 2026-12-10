@@ -11,10 +11,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { LyricLine } from "@/utils/common/LyricParser";
 import type { PlayerLyricStyleConfigMap, PlayerLyricStyleId } from "@/lyricStyles/playerLyricConfig";
 import type { EffectFont } from "@/lyricStyles/lyricStyleEffects";
+import { LYRIC_CLOCK_KEY } from "@/lyricStyles/lyricClockBus";
 import {
   buildSecondaryWrappedLayout,
   computeMainLineProgress,
@@ -34,12 +35,13 @@ const props = defineProps<{
   font: EffectFont;
   centered: boolean;
   wordMode: boolean;
-  timeMs: number;
+  timeMs?: number;
   layoutRevision: number;
   reducedMotion: boolean;
 }>();
 
 const emit = defineEmits<{ layout: [] }>();
+const clockBus = inject(LYRIC_CLOCK_KEY, null);
 const rootRef = ref<HTMLElement>();
 const canvasRef = ref<HTMLCanvasElement>();
 const canvasReady = ref(false);
@@ -70,8 +72,17 @@ let secondaryLayout: SecondaryLyricLayout | undefined;
 let context: CanvasRenderingContext2D | null = null;
 let scratchCanvas: HTMLCanvasElement | null = null;
 let observer: ResizeObserver | undefined;
+let unsubscribeClock: (() => void) | null = null;
 let disposed = false;
 let lastWidth = -1;
+
+const releaseScratch = () => {
+  if (scratchCanvas) {
+    scratchCanvas.width = 0;
+    scratchCanvas.height = 0;
+    scratchCanvas = null;
+  }
+};
 
 const ensureScratchCanvas = (widthPx: number, heightPx: number): HTMLCanvasElement => {
   if (!scratchCanvas) {
@@ -84,10 +95,12 @@ const ensureScratchCanvas = (widthPx: number, heightPx: number): HTMLCanvasEleme
   return scratchCanvas;
 };
 
-const draw = () => {
+const resolveCurrentTimeMs = () => clockBus?.getTimeMs() ?? props.timeMs ?? 0;
+
+const draw = (timeMs = resolveCurrentTimeMs()) => {
   const canvas = canvasRef.value;
   if (!canvas || !context || !secondaryLayout || !props.active || props.reducedMotion) return;
-  const ratio = Math.min(window.devicePixelRatio || 1, 3);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const scratch = ensureScratchCanvas(canvas.width, canvas.height);
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, canvas.width, canvas.height);
@@ -97,8 +110,8 @@ const draw = () => {
     scratchCanvas: scratch,
     secondaryLayout,
     font: secondaryFont.value,
-    progress: computeMainLineProgress(props.line, props.endTimeMs, props.timeMs, props.wordMode),
-    elapsedMs: Math.max(0, props.timeMs - props.line.startTime),
+    progress: computeMainLineProgress(props.line, props.endTimeMs, timeMs, props.wordMode),
+    elapsedMs: Math.max(0, timeMs - props.line.startTime),
     wordMode: props.wordMode,
     viewportWidth: lastWidth,
     padding: padding.value,
@@ -106,13 +119,23 @@ const draw = () => {
   });
 };
 
+const syncClockSubscription = () => {
+  unsubscribeClock?.();
+  unsubscribeClock = null;
+  if (!disposed && clockBus && props.active && !props.reducedMotion) {
+    unsubscribeClock = clockBus.subscribe(draw);
+  }
+};
+
 const rebuild = () => {
   if (disposed) return;
+  syncClockSubscription();
   const canvas = canvasRef.value;
   if (!props.active || props.reducedMotion || !canvas || !rootRef.value) {
     canvasReady.value = false;
     context = null;
     secondaryLayout = undefined;
+    releaseScratch();
     return;
   }
   try {
@@ -139,7 +162,7 @@ const rebuild = () => {
   layoutHeight.value = secondaryLayout.layout.height;
   const width = lastWidth + padding.value * 2;
   const height = secondaryLayout.layout.height + padding.value * 2;
-  const ratio = Math.min(window.devicePixelRatio || 1, 3);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.ceil(width * ratio);
   canvas.height = Math.ceil(height * ratio);
   canvas.style.width = `${width}px`;
@@ -157,7 +180,13 @@ watch(
   rebuild,
   { deep: true, flush: "post" },
 );
-watch(() => [props.timeMs, props.wordMode, props.endTimeMs], draw, { flush: "post" });
+watch(
+  () => [props.timeMs, props.wordMode, props.endTimeMs],
+  () => {
+    if (!clockBus || typeof props.timeMs !== "number") draw();
+  },
+  { flush: "post" },
+);
 watch(
   () => props.active,
   (active) => {
@@ -177,10 +206,12 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true;
+  unsubscribeClock?.();
+  unsubscribeClock = null;
   observer?.disconnect();
   context = null;
   secondaryLayout = undefined;
-  scratchCanvas = null;
+  releaseScratch();
 });
 </script>
 

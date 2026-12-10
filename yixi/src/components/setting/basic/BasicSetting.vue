@@ -87,11 +87,11 @@
       </n-collapse>
 
     </SettingSection>
-    <SettingSection v-if="!section || section === 'appearance'" title="应用背景" description="选择背景颜色或图片，调节图片显示效果。">
+    <SettingSection v-if="!section || section === 'appearance'" title="应用背景" description="选择颜色、图片或焕新动态主题，调节显示效果。">
       <div class="setting-item">
         <div class="setting-info">
           <div data-setting-id="app-background" class="setting-title">背景模式</div>
-          <div class="setting-desc">选择纯色/渐变色彩或自定义背景图片。</div>
+          <div class="setting-desc">选择纯色/渐变色彩、自定义图片或焕新全窗动态主题。</div>
         </div>
         <n-select class="background-mode-select" :value="themeStore.backgroundMode" :options="backgroundModeOptions"
           @update:value="handleBackgroundModeChange" />
@@ -133,7 +133,7 @@
       </template>
 
       <!-- 图片模式下的设置项 -->
-      <template v-else>
+      <template v-else-if="themeStore.backgroundMode === 'image'">
         <div class="setting-item image-setting-item">
           <div class="setting-info">
             <div data-setting-id="wallpaper-current" class="setting-title">当前图片</div>
@@ -183,7 +183,7 @@
           </div>
         </div>
 
-        <div class="setting-item single-column blur-setting-item">
+        <div class="setting-item blur-setting-item">
           <div class="setting-info">
             <div data-setting-id="wallpaper-blur" class="setting-title">背景模糊度</div>
             <div class="setting-desc">调节背景图片的模糊程度（0-100）。</div>
@@ -191,7 +191,7 @@
           <SettingAdjustment :value="themeStore.backgroundBlur" label="背景模糊度" @update:value="handleBlurChange" />
         </div>
 
-        <div class="setting-item single-column blur-setting-item">
+        <div class="setting-item blur-setting-item">
           <div class="setting-info">
             <div data-setting-id="wallpaper-brightness" class="setting-title">背景亮度</div>
             <div class="setting-desc">调节背景图片的明暗程度（0-100%）。</div>
@@ -200,6 +200,9 @@
             @update:value="handleBrightnessChange" />
         </div>
       </template>
+
+      <!-- 焕新模式下的设置项 -->
+      <RefreshedThemeSettingsPanel v-else />
 
     </SettingSection>
 
@@ -214,6 +217,13 @@
           <div class="setting-desc">最小化超过10分钟进入低能耗模式，节省资源，开启后app被最小化、关闭到托盘，10分钟后进入低能耗模式</div>
         </div>
         <n-switch :value="lowPowerStore.autoLowPowerOnMinimize" @update:value="handleAutoLowPowerChange" />
+      </div>
+      <div class="setting-item">
+        <div class="setting-info">
+          <div data-setting-id="perf-panel" class="setting-title">渲染性能监控面板</div>
+          <div class="setting-desc">在窗口右上角显示实时悬浮面板，查看渲染进程/GPU 进程 CPU 占用与各渲染器毫秒耗时排行。</div>
+        </div>
+        <n-switch :value="themeStore.perfPanelEnabled" @update:value="handlePerfPanelChange" />
       </div>
     </SettingSection>
 
@@ -276,6 +286,7 @@ import { useLowPowerStore } from "@/store/lowPower";
 import { useSettingStore, type CloseAppAction } from "@/store/settingStore";
 import { useImageManager } from "@/composables/useImageManager";
 import AppImageCenterModal from "@/components/common/AppImageCenterModal.vue";
+import RefreshedThemeSettingsPanel from "@/components/theme/RefreshedThemeSettingsPanel.vue";
 
 defineProps<{ section?: "appearance" | "playback" }>();
 const themeStore = useThemeStore();
@@ -300,6 +311,7 @@ const closeAppActionOptions: { label: string; value: CloseAppAction }[] = [
 const backgroundModeOptions = [
   { label: "颜色", value: "color" },
   { label: "图片", value: "image" },
+  { label: "焕新", value: "refreshed" },
 ];
 const gradientDirectionOptions = [
   { label: "自上而下", value: "to bottom" },
@@ -336,6 +348,10 @@ const handleFollowSongAccentChange = (value: boolean) => {
 
 const handleAutoLowPowerChange = (value: boolean) => {
   void lowPowerStore.setAutoLowPower(value);
+};
+
+const handlePerfPanelChange = (value: boolean) => {
+  void themeStore.setPerfPanelEnabled(value);
 };
 
 const colorfulProgressColorItems = computed<ColorGroupItem[]>(() =>
