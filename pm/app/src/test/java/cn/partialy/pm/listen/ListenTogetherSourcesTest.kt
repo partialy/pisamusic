@@ -10,7 +10,7 @@ class ListenTogetherSourcesTest {
     private fun song(type: SongType) = SongInfo("native-id", type, "Song", "Artist", "", duration = 180)
 
     @Test fun allOnlineSourcesRoundTrip() {
-        val sources = SongType.entries.filter { it != SongType.LOCAL }
+        val sources = SongType.entries.filter { it != SongType.LOCAL && it != SongType.KGL }
         assertEquals(13, sources.size)
         sources.forEach { type ->
             val input = song(type)
@@ -25,8 +25,9 @@ class ListenTogetherSourcesTest {
 
     @Test fun unsupportedSourceAndDisabledSongAreRejected() {
         assertFalse(song(SongType.LOCAL).supportsListenTogether())
+        assertFalse(song(SongType.KGL).supportsListenTogether())
         assertFalse(song(SongType.QQ).copy(playable = false).supportsListenTogether())
-        listOf("local", "spotify", "unknown", "").forEach {
+        listOf("local", "kg-lite", "spotify", "unknown", "").forEach {
             assertNull(ListenTogetherSong(id = "id", source = it).toSongInfo())
         }
     }

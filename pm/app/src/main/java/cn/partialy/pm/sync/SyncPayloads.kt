@@ -6,6 +6,9 @@ import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.fromCanonicalSource
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
+import cn.partialy.pm.model.kglPlaybackFieldNames
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.miguPlaybackFieldNames
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.model.toCanonicalPlaylist
@@ -95,10 +98,13 @@ object SyncPayloads {
         val fallback = songKeyParts(itemKey)
         val id = payload.stringValue("id").ifBlank { fallback?.second.orEmpty() }
         if (id.isBlank()) return null
-        val source = payload.stringValue("source")
+        val rawSource = payload.stringValue("source")
             .ifBlank { fallback?.first.orEmpty() }
-            .ifBlank { "kg" }
-            .let { SongType.fromCanonicalSource(it).toCanonicalSource() }
+            .trim()
+            .lowercase()
+        val resolvedType = if (rawSource.isBlank()) SongType.KG else SongType.fromCanonicalSourceOrNull(rawSource)
+        val source = resolvedType?.toCanonicalSource() ?: rawSource
+        if (resolvedType == null) return null
         return CanonicalSong(
             id = id,
             source = source,
@@ -117,6 +123,9 @@ object SyncPayloads {
             playable = if (source == "local") false else payload.booleanValue("playable") ?: true,
             favoritedAt = payload.stringValue("favoritedAt").toDoubleOrNull()?.toLong()?.takeIf { it > 0 },
             musicServiceExtra = when (source) {
+                "kg-lite" -> payload.get("musicServiceExtra")?.takeIf { it.isJsonObject }?.asJsonObject?.let { fields ->
+                    kglPlaybackFieldNames.associateWith { fields.stringValue(it) }.kglPlaybackFields()
+                }
                 "migu" -> payload.get("musicServiceExtra")?.takeIf { it.isJsonObject }?.asJsonObject?.let { fields ->
                     miguPlaybackFieldNames.associateWith { fields.stringValue(it) }.miguPlaybackFields()
                 }
@@ -200,7 +209,8 @@ object SyncPayloads {
     private fun songKeyParts(key: String): Pair<String, String>? {
         val parts = key.split(":", limit = 2)
         if (parts.size != 2 || parts[1].isBlank()) return null
-        return SongType.fromCanonicalSource(parts[0]).toCanonicalSource() to parts[1]
+        val source = SongType.fromCanonicalSourceOrNull(parts[0])?.toCanonicalSource() ?: return null
+        return source to parts[1]
     }
 
     private fun playlistKeyParts(key: String): Pair<String, String>? {

@@ -93,7 +93,7 @@ class DownloadLyricResolver @Inject constructor(
             else if (raw.format == LyricFormat.KRC || raw.format == LyricFormat.YRC) DownloadLyricVariants(word = raw.toDownloadAsset())
             else DownloadLyricVariants(line = raw.toDownloadAsset())
         }
-        SongType.LOCAL, SongType.QIANQIAN, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO -> DownloadLyricVariants.EMPTY
+        SongType.LOCAL, SongType.KGL, SongType.QIANQIAN, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO -> DownloadLyricVariants.EMPTY
     }
 
     private suspend fun fetchCloudVariants(song: SongInfo): DownloadLyricVariants {

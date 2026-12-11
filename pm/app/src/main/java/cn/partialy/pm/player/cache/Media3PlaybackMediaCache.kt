@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.MediaSource
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.utils.SongCoverUrl
 import dagger.Binds
@@ -307,7 +308,7 @@ class Media3PlaybackMediaCache @Inject constructor(
 
     private fun mediaIdOf(song: SongInfo): String = "${song.type}_${song.id}"
 
-    private fun SongInfo.sourceName(): String = type.name.lowercase(Locale.ROOT)
+    private fun SongInfo.sourceName(): String = type.toCanonicalSource()
 
     private fun Media3CacheResourceSnapshot.toPlaybackEntry(
         identity: PlaybackCacheIdentity,

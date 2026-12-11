@@ -4,6 +4,8 @@ import android.content.Context
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
 import cn.partialy.pm.network.personalcloud.personalCloudPlaybackFields
@@ -71,7 +73,8 @@ data class PersistedSong(
 )
 
 fun PersistedSong.toSongInfo(): SongInfo {
-    val t = runCatching { SongType.valueOf(type) }.getOrDefault(SongType.LOCAL)
+    val t = SongType.fromCanonicalSourceOrNull(type)
+        ?: runCatching { SongType.valueOf(type) }.getOrDefault(SongType.LOCAL)
     return SongInfo(
         id = id,
         type = t,
@@ -83,8 +86,9 @@ fun PersistedSong.toSongInfo(): SongInfo {
         playable = playable,
         durationMs = durationMs,
         localSyncId = localSyncId,
-        kgMixSongId = kgMixSongId,
+        kgMixSongId = kgMixSongId?.takeIf { t == SongType.KG },
         musicServiceExtra = when (t) {
+            SongType.KGL -> musicServiceExtra?.kglPlaybackFields()
             SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
             SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
             SongType.KG, SongType.WY -> musicServiceExtra?.personalCloudPlaybackFields()

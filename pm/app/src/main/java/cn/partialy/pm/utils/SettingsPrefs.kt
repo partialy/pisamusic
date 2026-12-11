@@ -36,6 +36,7 @@ object SettingsPrefs {
     private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val KEY_SPLASH_COLOR_SCHEME = "splash_color_scheme"
     private const val KEY_PLAYBACK_QUALITY_KG = "playback_quality_kg"
+    private const val KEY_PLAYBACK_QUALITY_KGL = "playback_quality_kg_lite"
     private const val KEY_PLAYBACK_QUALITY_WY = "playback_quality_wy"
     private const val KEY_PLAYBACK_QUALITY_KW = "playback_quality_kw"
     private const val KEY_PLAYBACK_QUALITY_CLOUD = "playback_quality_cloud"
@@ -225,6 +226,7 @@ object SettingsPrefs {
 
     private fun playbackQualityPrefKey(type: SongType): String? = when (type) {
         SongType.KG -> KEY_PLAYBACK_QUALITY_KG
+        SongType.KGL -> KEY_PLAYBACK_QUALITY_KGL
         SongType.WY -> KEY_PLAYBACK_QUALITY_WY
         SongType.KW -> KEY_PLAYBACK_QUALITY_KW
         SongType.CLOUD -> KEY_PLAYBACK_QUALITY_CLOUD
@@ -256,7 +258,7 @@ object SettingsPrefs {
     private fun downloadQualityPrefKey(type: SongType): String? = when (type) {
         SongType.KG -> KEY_DOWNLOAD_QUALITY_KG
         SongType.WY -> KEY_DOWNLOAD_QUALITY_WY
-        SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> null
+        SongType.KGL, SongType.KW, SongType.CLOUD, SongType.LOCAL, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> null
     }
 
     fun getAudioCacheMaxMb(context: Context): Long {

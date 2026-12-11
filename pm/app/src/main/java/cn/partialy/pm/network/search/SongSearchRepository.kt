@@ -2,6 +2,7 @@ package cn.partialy.pm.network.search
 
 import cn.partialy.pm.model.*
 import cn.partialy.pm.network.config.*
+import cn.partialy.pm.network.repository.KgLiteRepository
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.network.kw.KwRepository
@@ -13,7 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 
 class SongSearchRepository @Inject constructor(
-    private val kg: KgRepository, private val wy: WyRepository, private val kw: KwRepository,
+    private val kg: KgRepository, private val kgLite: KgLiteRepository, private val wy: WyRepository, private val kw: KwRepository,
     private val music: MusicServiceRepository, private val config: ConfigManager,
     private val native: NativeMusicClient,
 ) {
@@ -46,6 +47,11 @@ class SongSearchRepository @Inject constructor(
             SearchSource.KG -> directOrRemote(directOnly, { native.searchKg(keyword, page, limit) },
                 { kg.searchSong(keyword, page, pagesize = limit).getOrThrow() }).let {
                 Page((if (preview) it.lists.take(limit) else it.lists).map { row -> row.toSearchTrackRow() }, it.lists.isNotEmpty())
+            }
+            SearchSource.KGL -> kgLite.searchSong(keyword, page, pagesize = limit).getOrThrow().let {
+                val rows = (if (preview) it.lists.take(limit) else it.lists).mapNotNull { row -> row.toKgLiteSearchTrackRow() }
+                val hasMore = rows.isNotEmpty() && (it.total <= 0 || page * limit < it.total)
+                Page(rows, hasMore)
             }
             SearchSource.WY -> directOrRemote(directOnly, { native.searchWy(keyword, page, limit).result?.songs.orEmpty() },
                 { wy.cloudSearch(keyword, limit, (page - 1) * limit).getOrThrow() }).let {

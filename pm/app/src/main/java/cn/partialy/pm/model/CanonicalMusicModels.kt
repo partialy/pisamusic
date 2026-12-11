@@ -69,6 +69,7 @@ data class CanonicalPlaylistTag(
 
 fun SongType.toCanonicalSource(): String = when (this) {
     SongType.KG -> "kg"
+    SongType.KGL -> "kg-lite"
     SongType.WY -> "wy"
     SongType.KW -> "kw"
     SongType.QQ -> "qq"
@@ -84,8 +85,11 @@ fun SongType.toCanonicalSource(): String = when (this) {
     SongType.LOCAL -> "local"
 }
 
-fun SongType.Companion.fromCanonicalSource(source: String): SongType =
-    when (source.trim().lowercase()) {
+/** 显式双向 wire 映射：未知源返回 null，避免误归类为 KG。 */
+fun SongType.Companion.fromCanonicalSourceOrNull(source: String?): SongType? =
+    when (source?.trim()?.lowercase()) {
+        "kg" -> SongType.KG
+        "kg-lite" -> SongType.KGL
         "wy" -> SongType.WY
         "kw" -> SongType.KW
         "qq" -> SongType.QQ
@@ -99,8 +103,11 @@ fun SongType.Companion.fromCanonicalSource(source: String): SongType =
         "joox" -> SongType.JOOX
         "cloud" -> SongType.CLOUD
         "local" -> SongType.LOCAL
-        else -> SongType.KG
+        else -> null
     }
+
+fun SongType.Companion.fromCanonicalSource(source: String): SongType =
+    fromCanonicalSourceOrNull(source) ?: SongType.KG
 
 fun CollectedPlaylistType.toCanonicalSource(): String =
     when (this) {
@@ -131,6 +138,7 @@ fun SongInfo.toCanonicalSong(): CanonicalSong =
         durationMs = durationMs,
         localSyncId = localSyncId,
         musicServiceExtra = when (type) {
+            SongType.KGL -> musicServiceExtra?.kglPlaybackFields()
             SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
             SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
             SongType.KG, SongType.WY -> musicServiceExtra?.personalCloudPlaybackFields()
@@ -152,7 +160,8 @@ fun CanonicalSong.toSongInfo(): SongInfo =
         playable = if (source == "local" && cn.partialy.pm.sync.LocalSyncTrackStore.isSyncId(id)) false else playable ?: true,
         durationMs = durationMs,
         localSyncId = localSyncId,
-        musicServiceExtra = when (source) {
+        musicServiceExtra = when (source.trim().lowercase()) {
+            "kg-lite" -> musicServiceExtra?.kglPlaybackFields()
             "qq" -> musicServiceExtra?.qqPlaybackFields()
             "migu" -> musicServiceExtra?.miguPlaybackFields()
             "kg", "wy" -> musicServiceExtra?.personalCloudPlaybackFields()
@@ -161,6 +170,17 @@ fun CanonicalSong.toSongInfo(): SongInfo =
         kgMixSongId = kgMixSongId?.takeIf { source == "kg" },
         artists = artists?.filter { it.key.source == SongType.fromCanonicalSource(source) }?.distinctBy { it.key },
     )
+
+internal val kglPlaybackFieldNames = setOf("album_id", "album_audio_id")
+private val kglPlaybackFieldValue = Regex("[a-zA-Z0-9_-]{1,64}")
+
+internal fun Map<String, String>.kglPlaybackFields(): Map<String, String>? =
+    entries.mapNotNull { (key, rawValue) ->
+        if (key !in kglPlaybackFieldNames) return@mapNotNull null
+        val cleaned = rawValue.trim()
+        if (cleaned.isEmpty() || !kglPlaybackFieldValue.matches(cleaned)) return@mapNotNull null
+        key to cleaned
+    }.toMap().takeIf { it.isNotEmpty() }
 
 internal val miguPlaybackFieldNames = setOf("content_id", "resource_type", "format_type", "copyright_id", "song_id", "album_id")
 private val miguPlaybackFieldValue = Regex("[a-zA-Z0-9_-]{1,191}")

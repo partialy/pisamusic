@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
@@ -87,7 +89,7 @@ class PlaybackCacheCatalog @Inject constructor(
     /** 播放前登记/刷新歌曲描述，保留已有缓存完整性快照。 */
     fun register(song: SongInfo, identity: PlaybackCacheIdentity) {
         require(song.type != SongType.LOCAL) { "local song must not enter playback cache catalog" }
-        require(identity.source == song.type.name.lowercase(Locale.ROOT)) {
+        require(identity.source == song.type.toCanonicalSource()) {
             "cache identity source does not match song type"
         }
         require(identity.songId == CacheIdentity.normalizeSongId(identity.source, song.id)) {
@@ -226,9 +228,10 @@ class PlaybackCacheCatalog @Inject constructor(
         val name = nullableString("name").orEmpty()
         if (source.isBlank() || sourceId.isBlank() || qualityKey.isBlank() || name.isBlank()) return null
 
-        val songType = runCatching {
-            SongType.valueOf(source.trim().uppercase(Locale.ROOT))
-        }.getOrNull()?.takeUnless { it == SongType.LOCAL } ?: return null
+        val songType = (SongType.fromCanonicalSourceOrNull(source)
+            ?: runCatching { SongType.valueOf(source.trim().uppercase(Locale.ROOT)) }.getOrNull())
+            ?.takeUnless { it == SongType.LOCAL }
+            ?: return null
         val identity = runCatching {
             CacheIdentity.create(source, sourceId, qualityKey)
         }.getOrNull() ?: return null

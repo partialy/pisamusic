@@ -148,6 +148,7 @@ object MusicQualityAccessPolicy {
      */
     fun defaultChoice(type: SongType): DownloadQualityChoice? = when (type) {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
+        SongType.KGL -> null
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.QQ -> DownloadQualityChoice.MusicService(SongType.QQ, MusicServicePlaybackQuality.STANDARD)
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
@@ -220,6 +221,7 @@ object MusicQualityAccessPolicy {
 
     private fun fallbackChoice(type: SongType): DownloadQualityChoice? = when (type) {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
+        SongType.KGL -> DownloadQualityChoice.KugouLite("128")
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.KW -> DownloadQualityChoice.Kuwo("standard")
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault

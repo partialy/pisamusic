@@ -67,6 +67,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var localLyricMatches: LocalLyricMatchRepository
     @Inject lateinit var localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository
     @Inject lateinit var songSearch: SongSearchRepository
+    @Inject lateinit var kgLiteRepository: cn.partialy.pm.network.repository.KgLiteRepository
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
@@ -151,6 +152,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 audioEffectsManager = audioEffectsManager,
                 sleepTimerManager = sleepTimerManager,
                 playlistCollectionManager = playlistCollectionManager,
+                kgLiteRepository = kgLiteRepository,
                 onClosePlayer = { finish() },
                 onOpenListenTogether = { listenTogetherController.showSheet() },
                 onOpenQueue = { queueController.open() },

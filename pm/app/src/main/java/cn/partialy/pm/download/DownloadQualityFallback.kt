@@ -27,6 +27,7 @@ private fun legacyQualityRank(choice: DownloadQualityChoice): Int = when (choice
     is DownloadQualityChoice.MusicService ->
         MusicServicePlaybackQuality.rank(choice.type, choice.quality)
     is DownloadQualityChoice.Kugou -> listOf("128", "320", "flac", "high", "viper_atmos", "viper_clear").indexOf(choice.quality)
+    is DownloadQualityChoice.KugouLite -> listOf("128", "320", "flac", "high", "viper_atmos", "viper_clear").indexOf(choice.quality)
     is DownloadQualityChoice.NeteaseBr -> when {
         choice.br <= 128_000 -> 0
         choice.br <= 320_000 -> 2

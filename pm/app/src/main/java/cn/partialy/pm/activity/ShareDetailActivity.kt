@@ -19,6 +19,7 @@ import cn.partialy.pm.model.CanonicalSong
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import cn.partialy.pm.model.toCollectedPlaylist
 import cn.partialy.pm.model.toSongInfo
 import cn.partialy.pm.network.config.MusicCapability
@@ -269,7 +270,8 @@ class ShareDetailActivity : BaseActivity() {
 
     private fun bindSourceTag(source: String) {
         binding.shareDetailInfoRow1.setText(R.string.region)
-        val type = runCatching { SongType.valueOf(source.trim().uppercase()) }.getOrNull()
+        val type = SongType.fromCanonicalSourceOrNull(source)
+            ?: runCatching { SongType.valueOf(source.trim().uppercase()) }.getOrNull()
         if (type == null) {
             SongSourceTagBinder.hide(binding.shareDetailSourceTag)
             return
@@ -373,7 +375,11 @@ class ShareDetailActivity : BaseActivity() {
     private fun bindPlaylistCover(source: String, cover: String, fallbackRes: Int = R.drawable.default_music_cover) {
         playlistCoverBinder?.dispose()
         playlistCoverBinder = PlaylistCoverRequestBinder(binding.shareDetailCover, fallbackRes).also {
-            it.bind(runCatching { SongType.valueOf(source.uppercase()) }.getOrNull(), cover)
+            it.bind(
+                SongType.fromCanonicalSourceOrNull(source)
+                    ?: runCatching { SongType.valueOf(source.uppercase()) }.getOrNull(),
+                cover,
+            )
         }
     }
 
@@ -438,6 +444,7 @@ class ShareDetailActivity : BaseActivity() {
     private fun sourceLabel(source: String): String =
         when (source.trim().lowercase()) {
             "kg" -> getString(R.string.search_source_kg)
+            "kg-lite" -> "酷狗概念版"
             "wy" -> getString(R.string.search_source_wy)
             "kw" -> getString(R.string.search_source_kw)
             "qq" -> getString(R.string.search_source_qq_name)

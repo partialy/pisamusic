@@ -12,6 +12,7 @@ import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.CollectedPlaylist
 import cn.partialy.pm.model.toCollectedPlaylist
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
 import cn.partialy.pm.ui.playlistdetail.PlaylistCoverRequestBinder
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 
@@ -88,7 +89,11 @@ object PlaylistActionBottomSheet {
                 root.findViewById<TextView>(R.id.songInfoArtistView).text = description
                 val coverView = root.findViewById<ImageView>(R.id.songInfoCoverView)
                 coverBinder = PlaylistCoverRequestBinder(coverView).also {
-                    it.bind(runCatching { SongType.valueOf(playlist.source.uppercase()) }.getOrNull(), playlist.cover)
+                    it.bind(
+                SongType.fromCanonicalSourceOrNull(playlist.source)
+                    ?: runCatching { SongType.valueOf(playlist.source.uppercase()) }.getOrNull(),
+                playlist.cover,
+            )
                 }
             },
             onDismiss = { coverBinder?.dispose() },

@@ -139,6 +139,7 @@ object SongSourceTagBinder {
     private fun label(context: android.content.Context, type: SongType): String = context.getString(
         when (type) {
             SongType.KG -> R.string.source_tag_kg
+            SongType.KGL -> R.string.source_tag_kgl
             SongType.KW -> R.string.source_tag_kw
             SongType.QQ -> R.string.source_tag_qq
             SongType.SODA -> R.string.source_tag_soda
@@ -156,7 +157,7 @@ object SongSourceTagBinder {
     )
 
     private fun SongType.isSingleLetterTag(): Boolean =
-        this != SongType.JAMENDO && this != SongType.JOOX
+        this != SongType.KGL && this != SongType.JAMENDO && this != SongType.JOOX
 
     private fun TextView.updateSize(width: Int, height: Int) {
         layoutParams = layoutParams.apply {
@@ -169,6 +170,7 @@ object SongSourceTagBinder {
         return when (surface) {
             Surface.LIST -> when (type) {
                 SongType.KG -> triple(ctx, R.color.song_tag_kg_border, R.color.song_tag_kg_fill, R.color.song_tag_kg_text)
+                SongType.KGL -> triple(ctx, R.color.song_tag_kgl_border, R.color.song_tag_kgl_fill, R.color.song_tag_kgl_text)
                 SongType.KW -> triple(ctx, R.color.song_tag_kw_border, R.color.song_tag_kw_fill, R.color.song_tag_kw_text)
                 SongType.QQ -> triple(ctx, R.color.song_tag_qq_border, R.color.song_tag_qq_fill, R.color.song_tag_qq_text)
                 SongType.SODA -> triple(ctx, R.color.song_tag_soda_border, R.color.song_tag_soda_fill, R.color.song_tag_soda_text)
@@ -185,6 +187,7 @@ object SongSourceTagBinder {
             }
             Surface.ON_DARK -> when (type) {
                 SongType.KG -> triple(ctx, R.color.song_tag_kg_border_dark, R.color.song_tag_kg_fill_dark, R.color.song_tag_kg_text_dark)
+                SongType.KGL -> triple(ctx, R.color.song_tag_kgl_border_dark, R.color.song_tag_kgl_fill_dark, R.color.song_tag_kgl_text_dark)
                 SongType.KW -> triple(ctx, R.color.song_tag_kw_border_dark, R.color.song_tag_kw_fill_dark, R.color.song_tag_kw_text_dark)
                 SongType.QQ -> triple(ctx, R.color.song_tag_qq_border_dark, R.color.song_tag_qq_fill_dark, R.color.song_tag_qq_text_dark)
                 SongType.SODA -> triple(ctx, R.color.song_tag_soda_border_dark, R.color.song_tag_soda_fill_dark, R.color.song_tag_soda_text_dark)

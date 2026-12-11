@@ -15,7 +15,7 @@ object NfcUiLauncher {
     internal const val EXTRA_TARGET_TITLE = "nfc_target_title"
     internal const val EXTRA_TARGET_SUBTITLE = "nfc_target_subtitle"
     fun songAction(song: SongInfo): NfcAction.PlaySong? {
-        if (song.isPersonalCloud || !song.availableForPlayback) return null
+        if (song.isPersonalCloud || !song.availableForPlayback || song.type == SongType.KGL) return null
         val action = NfcAction.PlaySong(song.type.toCanonicalSource(), song.id, song.name.takeIf { song.type == SongType.KW })
         return action.takeIf { runCatching { NfcActionProtocol.build(it) }.isSuccess }
     }

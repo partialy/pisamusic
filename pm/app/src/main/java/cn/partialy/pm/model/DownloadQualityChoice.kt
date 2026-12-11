@@ -12,6 +12,9 @@ import cn.partialy.pm.R
 sealed class DownloadQualityChoice {
     data class Kugou(val quality: String) : DownloadQualityChoice()
 
+    /** 酷狗概念版独立音质（wire: kg-lite:<quality>，V1 不开放下载）。 */
+    data class KugouLite(val quality: String) : DownloadQualityChoice()
+
     /** 网易 song/url（码率 br） */
     data class NeteaseBr(val br: Int) : DownloadQualityChoice()
 
@@ -36,12 +39,15 @@ data class DownloadQualityOption(
     val enabled: Boolean = true,
     @StringRes val badgeRes: Int? = null,
     val label: String? = null,
+    val badgeText: String? = null,
 ) {
     fun displayLabel(context: Context): String = label ?: context.getString(labelRes)
+    fun displayBadge(context: Context): String? = badgeText ?: badgeRes?.let { context.getString(it) }
 }
 
 fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
     is DownloadQualityChoice.Kugou -> "kg:$quality"
+    is DownloadQualityChoice.KugouLite -> "kg-lite:$quality"
     is DownloadQualityChoice.NeteaseBr -> "wy-br:$br"
     is DownloadQualityChoice.NeteaseLevel -> "wy-level:$level"
     is DownloadQualityChoice.Kuwo -> "kw:$quality"
@@ -51,6 +57,7 @@ fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
 
 fun DownloadQualityChoice.matchesSongType(type: SongType): Boolean = when (this) {
     is DownloadQualityChoice.Kugou -> type == SongType.KG
+    is DownloadQualityChoice.KugouLite -> type == SongType.KGL && qualityValuePattern.matches(quality)
     is DownloadQualityChoice.NeteaseBr,
     is DownloadQualityChoice.NeteaseLevel,
     -> type == SongType.WY
@@ -70,6 +77,7 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     if (!qualityValuePattern.matches(value)) return null
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
+        "kg-lite" -> DownloadQualityChoice.KugouLite(value)
         "kw" -> DownloadQualityChoice.Kuwo(value)
         "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox" -> {
             val type = SongType.fromCanonicalSource(prefix)
@@ -111,21 +119,33 @@ internal fun qualityOptionsForSongType(
         MusicServicePlaybackQuality.catalog(type)
             .map { DownloadQualityOption(it.labelRes, DownloadQualityChoice.MusicService(type, it)) }
             .filter { !forDownload || it.choice.canDownload(type) }
-    } else legacyQualityOptions(type)
+    } else legacyQualityOptions(type).filter { !forDownload || it.choice.canDownload(type) }
 }
 
-/** 历史已受理任务仍按稳定键解析，试听档始终不能下载。 */
+/** 历史已受理任务仍按稳定键解析，试听档和 V1 酷狗概念版始终不能下载。 */
 fun DownloadQualityChoice.canDownload(type: SongType): Boolean =
-    matchesSongType(type) && (this !is DownloadQualityChoice.MusicService ||
-        (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
+    matchesSongType(type) &&
+        this !is DownloadQualityChoice.KugouLite &&
+        (this !is DownloadQualityChoice.MusicService ||
+            (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
 
 private fun legacyQualityOptions(type: SongType): List<DownloadQualityOption> = when (type) {
     SongType.KG -> kgDownloadOptions
+    SongType.KGL -> kgLitePlaybackOptions
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
     else -> emptyList()
 }
+
+private val kgLitePlaybackOptions = listOf(
+    DownloadQualityOption(R.string.quality_kg_128, DownloadQualityChoice.KugouLite("128")),
+    DownloadQualityOption(R.string.quality_kg_320, DownloadQualityChoice.KugouLite("320")),
+    DownloadQualityOption(R.string.quality_kg_flac, DownloadQualityChoice.KugouLite("flac")),
+    DownloadQualityOption(R.string.quality_kg_high, DownloadQualityChoice.KugouLite("high")),
+    DownloadQualityOption(R.string.quality_kg_viper_atmos, DownloadQualityChoice.KugouLite("viper_atmos")),
+    DownloadQualityOption(R.string.quality_kg_viper_clear, DownloadQualityChoice.KugouLite("viper_clear")),
+)
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */
 private val kgDownloadOptions = listOf(

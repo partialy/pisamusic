@@ -8,6 +8,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.listen.ListenTogetherManager
 import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.cookie.WyCookieRepository
@@ -38,7 +39,9 @@ internal object MusicActionHandlers {
         fun musicService(): MusicServiceRepository
     }
     private fun deps(activity: Activity) = EntryPointAccessors.fromApplication(activity.applicationContext, Dependencies::class.java)
-    private fun type(source: String) = SongType.entries.firstOrNull { it.name.equals(source, true) }
+    private fun type(source: String) = SongType.entries.firstOrNull {
+        it.toCanonicalSource().equals(source.trim(), true) || it.name.equals(source.trim(), true)
+    }
         ?: throw PmActionException("INVALID_PARAMS", "未知音源")
     private fun requireCapability(source: String, capability: MusicCapability) {
         if (!MusicSourceRuntime.can(type(source), capability))

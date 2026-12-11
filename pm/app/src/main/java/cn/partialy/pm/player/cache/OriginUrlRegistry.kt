@@ -41,12 +41,28 @@ class OriginUrlRegistry private constructor(
             if (playUrlGetter.cacheQualityKey(descriptor.song, descriptor.qualityKey) != descriptor.qualityKey) {
                 throw IOException("音源地址已变更，请重新加载")
             }
-            playUrlGetter.getUrl(
+            val accountGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+            val resolved = playUrlGetter.getUrl(
                 descriptor.song,
                 descriptor.qualityChoice,
                 allowFallback = descriptor.allowSameSourceFallback &&
                     descriptor.qualityChoice !is DownloadQualityChoice.MusicService,
-            ).url
+            )
+            val rawQuality = descriptor.qualityKey.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
+            val effectiveKey = resolved.effectiveQualityKey
+            if (rawQuality == "auto" && !effectiveKey.isNullOrBlank()) {
+                val effectiveChoice = playbackQualityChoiceFromKey(effectiveKey)
+                val shouldRefresh = effectiveChoice == null ||
+                    !playUrlGetter.isPlaybackChoiceAllowed(descriptor.song.type, effectiveChoice)
+                throw cn.partialy.pm.network.api.PlaybackQualityChangedException(
+                    effectiveKey = effectiveKey,
+                    resolvedUrl = resolved.url,
+                    songKey = "${descriptor.song.type}_${descriptor.song.id}",
+                    accountGeneration = accountGeneration,
+                    shouldRefreshPolicy = shouldRefresh,
+                )
+            }
+            resolved.url
         },
         routeIdentity = { descriptor -> playUrlGetter.originRouteIdentity(descriptor.song) },
         nowMillis = System::currentTimeMillis,
