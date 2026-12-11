@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, Button, Descriptions, Divider, Modal, Progress, Radio, Space, Skeleton, Steps,
-  Table, Tag, Typography, Upload, Select, message,
+  Table, Tag, Typography, Upload, Select, Tabs, message,
 } from "antd";
 import {
   CloudUploadOutlined, DatabaseOutlined, DownloadOutlined,
@@ -15,6 +15,7 @@ import {
   type MigrationTask, type PreflightResult, type UploadedDatabase,
 } from "../api/databaseMigration";
 
+import DatabaseSchemaPanel from "../components/databaseSchema/DatabaseSchemaPanel";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 
@@ -51,7 +52,7 @@ type Workspace = {
   revision: number;
 };
 
-export default function DatabaseMigrationPage() {
+function DatabaseMigrationWorkflow() {
   const [messageApi, messageContext] = message.useMessage();
   const [modal, modalContext] = Modal.useModal();
   const { registerPageActions, refreshCurrentPage } = useAdminLayout();
@@ -426,4 +427,8 @@ export default function DatabaseMigrationPage() {
       <Text type="secondary" className="block text-xs">迁移覆盖服务端配置的另一种数据库，源库保留，外部资源不会自动复制。切换前请检查目标数据、资源路径与配置。</Text>
     </div>
   );
+}
+
+export default function DatabaseMigrationPage() {
+  return <div className="pisa-page"><header className="pisa-page-header"><div><h1 className="pisa-page-title">数据库管理</h1><p className="pisa-page-desc">版本与结构校验、完整备份及跨库迁移。</p></div></header><Tabs defaultActiveKey="schema" items={[{key:"schema",label:"版本与校验",children:<DatabaseSchemaPanel/>},{key:"migration",label:"数据迁移与备份",children:<DatabaseMigrationWorkflow/>}]}/></div>;
 }

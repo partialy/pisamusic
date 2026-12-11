@@ -495,7 +495,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   {
     key: "databaseMigration",
     path: "/database-migration",
-    title: "数据迁移",
+    title: "数据库管理",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
