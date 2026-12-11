@@ -18,6 +18,7 @@ type Props = {
 };
 
 function rowDisplayLabel(row: MusicQualityRowId): { text: string; title: string } {
+  if (row === "kg-lite") return { text: "KL", title: "酷狗概念版" };
   if (row === "wy-br") return { text: "WY1（数字取值）", title: "网易云音乐（数字取值，br 码率接口）" };
   if (row === "wy-level") return { text: "WY2（字母取值）", title: "网易云音乐（字母取值，level 等级接口）" };
   if (row === "cloud") return { text: "网盘", title: "网盘" };
