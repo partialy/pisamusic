@@ -124,3 +124,32 @@ test("QQ 个人账号登录随音源启用固定开放", () => {
   cfg.sources.qq.disabledCapabilities = ["accountLogin"];
   assert.throws(() => normalizeMusicSources(cfg, defaults(), []));
 });
+
+test("kg-lite 必须使用独立地址且禁止回退公共 music-service，旧配置默认关闭且仅开放三项能力", () => {
+  const cfg = defaults();
+  Reflect.deleteProperty(cfg.sources, "kg-lite");
+  restoreMusicSourceDefaults(cfg);
+  assert.deepEqual(cfg.sources["kg-lite"], { enabled: false, trial: true, disabledCapabilities: [] });
+  assert.equal(effectiveMusicSources(cfg).sources["kg-lite"].enabled, false);
+  assert.equal(effectiveMusicSources(cfg).sources["kg-lite"].serviceBaseUrl, undefined);
+  assert.deepEqual(effectiveMusicSources(cfg).sources["kg-lite"].capabilities, []);
+  assert.equal(projectLegacyMusicConfig(cfg).enabledSources.includes("kg-lite" as never), false);
+
+  // 未填独立地址不允许启用（即使公共 serviceBaseUrl 存在）
+  const enableWithoutUrl = structuredClone(cfg);
+  enableWithoutUrl.sources["kg-lite"].enabled = true;
+  assert.throws(() => normalizeMusicSources(enableWithoutUrl, cfg, []), /独立服务地址/);
+  assert.equal(effectiveMusicSources(enableWithoutUrl).sources["kg-lite"].enabled, false);
+
+  // 填写独立 HTTPS 地址后启用，仅开放 search/play/quality 且不可下载
+  const withUrl = structuredClone(cfg);
+  withUrl.sources["kg-lite"].enabled = true;
+  withUrl.sources["kg-lite"].serviceBaseUrl = `${gateway}/kg-lite-service/`;
+  const saved = normalizeMusicSources(withUrl, cfg, []);
+  const effective = effectiveMusicSources(saved);
+  assert.equal(effective.sources["kg-lite"].enabled, true);
+  assert.equal(effective.sources["kg-lite"].serviceBaseUrl, `${gateway}/kg-lite-service/`);
+  assert.deepEqual(effective.sources["kg-lite"].capabilities, ["search", "play", "quality"]);
+  assert.equal(effective.qualities["kg-lite"].every(tier => tier.downloadable === false), true);
+  assert.equal(projectLegacyMusicConfig(saved).enabledSources.includes("kg-lite" as never), false);
+});

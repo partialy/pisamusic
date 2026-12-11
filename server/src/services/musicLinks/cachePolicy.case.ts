@@ -67,3 +67,10 @@ test("配置支持 43200 分钟，拒绝超限，并兼容旧酷狗天数", () =
     ...oldConfig, linkCache: { ...oldConfig.linkCache, kgRefreshDays: 90 },
   }, previous).linkCache?.kgRefreshMinutes, limit);
 });
+
+test("kg-lite 仅使用短期缓存且支持独立 sourceMinutes 覆盖，不进入持久化集合", () => {
+  const policy = defaultMusicLinkCache();
+  assert.equal(musicLinkUsesPersistentCache("kg-lite"), false);
+  assert.equal(musicLinkTtl("kg-lite", policy), 10 * 60_000);
+  assert.equal(musicLinkTtl("kg-lite", { ...policy, sourceMinutes: { "kg-lite": 25 } }), 25 * 60_000);
+});
