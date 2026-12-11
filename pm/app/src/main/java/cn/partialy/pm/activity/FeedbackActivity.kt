@@ -29,7 +29,7 @@ import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.databinding.ActivityFeedbackRefreshedBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
-import cn.partialy.pm.logging.network.NetworkLogInterceptor
+import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
@@ -98,13 +98,13 @@ class FeedbackActivity : BaseActivity() {
     // 反馈提交只复用系统加密头和响应解密，账号凭证由下方显式附加。
     private val httpClient by lazy {
         OkHttpClient.Builder()
-            .addInterceptor(NetworkLogInterceptor(context = applicationContext, clientName = "feedback_api"))
+            .diagnostic("feedback_api", applicationContext)
             .addInterceptor(encryptionInterceptor)
             .build()
     }
     private val storageClient by lazy {
         OkHttpClient.Builder()
-            .addInterceptor(NetworkLogInterceptor(context = applicationContext, clientName = "feedback_storage"))
+            .diagnostic("feedback_storage", applicationContext)
             .followRedirects(false)
             .followSslRedirects(false)
             .build()

@@ -28,6 +28,7 @@ object SidebarIconBinder {
     private fun imageLoader(context: Context): ImageLoader {
         return svgImageLoader ?: synchronized(this) {
             svgImageLoader ?: ImageLoader.Builder(context.applicationContext)
+                .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
                 .components {
                     add(SvgDecoder.Factory())
                 }

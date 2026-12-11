@@ -8,6 +8,10 @@ import cn.partialy.pm.utils.AudioMediaScanner
 import cn.partialy.pm.utils.AudioMetadataEmbedder
 import okhttp3.Call
 import okhttp3.OkHttpClient
+import cn.partialy.pm.logging.network.diagnostic
+import cn.partialy.pm.logging.trace.LogTraceTag
+import cn.partialy.pm.logging.trace.RequestTraceContext
+import cn.partialy.pm.logging.trace.withDiagnosticTrace
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
@@ -60,7 +64,7 @@ data class DownloadResumeInfo(
  */
 object DownloadTransferKernel {
     private val executorService = Executors.newFixedThreadPool(3)
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder().diagnostic("download_transfer").build()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val activeCalls = ConcurrentHashMap<String, Call>()
     private val pausedTaskIds = ConcurrentHashMap.newKeySet<String>()
@@ -123,6 +127,7 @@ object DownloadTransferKernel {
         requestHeaders: Map<String, String>,
         callback: Callback,
     ) {
+        val diagnosticParent = RequestTraceContext.snapshot()
         executorService.execute {
             if (isCancelled(taskId)) {
                 finishCancelled(taskId, callback)
@@ -149,6 +154,7 @@ object DownloadTransferKernel {
                         downloadDir = downloadDir,
                         file = targetFile,
                         callback = callback,
+                        diagnosticParent = diagnosticParent,
                     )
                 } finally {
                     processingTaskIds.remove(taskId)
@@ -177,6 +183,7 @@ object DownloadTransferKernel {
         downloadDir: File,
         file: File,
         callback: Callback,
+        diagnosticParent: LogTraceTag?,
     ) {
         val expectedExt = getFileExtension(fileName).lowercase(Locale.ROOT)
         val partialFile = File(downloadDir, "$fileName.part")
@@ -224,7 +231,7 @@ object DownloadTransferKernel {
                 return
             }
 
-            val transferMeta = transfer(taskId, url, partialFile, expectedExt, requestHeaders, callback)
+            val transferMeta = transfer(taskId, url, partialFile, expectedExt, requestHeaders, callback, diagnosticParent)
             if (isCancelled(taskId)) throw DownloadCancelledException()
             if (taskId in pausedTaskIds) throw DownloadPausedException()
 
@@ -296,7 +303,7 @@ object DownloadTransferKernel {
                 var metadataWarning: String? = null
                 if (embedMetadata && isSupportedFormat(activeExt)) {
                     val coverSupported = activeExt in setOf("mp3", "flac", "m4a", "ogg")
-                    val cover = if (coverSupported) DownloadCoverFetcher.fetch(client, coverCandidates) else null
+                    val cover = if (coverSupported) DownloadCoverFetcher.fetch(client, coverCandidates, strict = false, diagnosticParent = diagnosticParent) else null
                     if (isCancelled(taskId)) throw DownloadCancelledException()
                     val coverMissing = coverSupported && coverCandidates.isNotEmpty() && (cover == null || cover.isEmpty())
                     val coverWarning = when {
@@ -403,6 +410,7 @@ object DownloadTransferKernel {
         expectedExt: String,
         requestHeaders: Map<String, String>,
         callback: Callback,
+        diagnosticParent: LogTraceTag?,
     ): TransferMeta {
         val saved = resumeInfoMap[id]
         val offset = if (part.isFile) part.length() else 0L
@@ -419,7 +427,7 @@ object DownloadTransferKernel {
             if (canResume && validator != null) {
                 builder.header("Range", "bytes=$offset-").header("If-Range", validator)
             }
-            val call = client.newCall(builder.build())
+            val call = client.newCall(builder.build().withDiagnosticTrace(diagnosticParent))
             activeCalls[id] = call
             try {
                 call.execute().use { response ->

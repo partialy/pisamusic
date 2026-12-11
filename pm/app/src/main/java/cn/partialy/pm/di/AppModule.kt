@@ -39,6 +39,7 @@ object AppModule {
     fun provideImageLoader(@ApplicationContext context: Context): ImageLoader {
         return ImageLoader.Builder(context)
             .crossfade(true)
+            .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
             .build()
     }
 }

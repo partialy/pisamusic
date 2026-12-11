@@ -82,6 +82,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
+import cn.partialy.pm.logging.network.diagnostic
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
@@ -90,7 +91,7 @@ class AccountProfileActivity : BaseActivity() {
     private lateinit var views: AccountProfileViews
     private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var refreshedView: RefreshedAccountProfileView? = null
-    private val avatarHttpClient = OkHttpClient()
+    private val avatarHttpClient = OkHttpClient.Builder().diagnostic("avatar_storage").build()
     private var avatarUpdateJob: Job? = null
     private var profileUpdateInProgress = false
     private var draftOwnerId: String? = null

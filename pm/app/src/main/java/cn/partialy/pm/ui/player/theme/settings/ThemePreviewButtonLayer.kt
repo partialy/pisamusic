@@ -53,7 +53,7 @@ internal class ThemePreviewButtonLayer(
         measure(View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(side, View.MeasureSpec.EXACTLY))
         layout(0, 0, side, side)
     } }
-    private val loader = ImageLoader.Builder(context.applicationContext).components { add(SvgDecoder.Factory()) }.build()
+    private val loader = ImageLoader.Builder(context.applicationContext).okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient).components { add(SvgDecoder.Factory()) }.build()
     private val disposables = mutableListOf<Disposable>()
     private val loaded = mutableMapOf<String, Drawable>()
     private var spec = ThemeButtonsSpec()

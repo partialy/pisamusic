@@ -1,6 +1,7 @@
 package cn.partialy.pm.player.source
 
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -55,9 +56,9 @@ class DefaultPlaybackSourceSearchGateway @Inject constructor(
         source: SongType,
         keyword: String,
         limit: Int,
-    ): List<PlaybackMatchCandidate> {
+    ): List<PlaybackMatchCandidate> = withPlaybackDiagnosticScope("source_search", source.name) {
         val runtime = configManager.getRuntimeBootstrapState()
-        val searchSource = resolveSearchSource(source, runtime) ?: return emptyList()
+        val searchSource = resolveSearchSource(source, runtime) ?: return@withPlaybackDiagnosticScope emptyList()
         val serviceRuntime = searchSource.musicServiceSource?.let {
             musicServiceRepository.runtimeFor(it, MusicCapability.SEARCH)
         }
@@ -70,7 +71,7 @@ class DefaultPlaybackSourceSearchGateway @Inject constructor(
             preview = true,
         )
         val routeId = routeFingerprint(source)
-        return page.rows.mapIndexed { index, row ->
+        page.rows.mapIndexed { index, row ->
             PlaybackMatchCandidate(
                 stableId = row.stableId,
                 source = row.source,
