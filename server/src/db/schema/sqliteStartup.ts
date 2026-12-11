@@ -1,8 +1,9 @@
 import type { DbClient } from "../core/types";
 import { DatabaseError } from "../core/types";
 import { DOWNLOAD_SOURCE_MATCH_SQL } from "./downloadSourceMatchSchema";
+import { upgradeSqliteFaqV2 } from './faqV2Migration';
 import { upgradeSqliteListeningCovers } from "./listeningCoverMigration";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39, schemaFingerprintV40 } from "./version";
 import { assertAppliedCurrent, assertNoUnresolvedMigrations, assertReadyMarker, assertVersionBounds, hasTrustedBaseline, readLatestLedger, recordVerifiedBaseline, startupValidationMode } from "./ledger";
 import { verifySqliteCatalog } from "./sqliteBaseline";
 import { assertReportPassed } from "./validator";
@@ -12,7 +13,8 @@ const incremental = [
   { version: 39, previousFingerprint: schemaFingerprintV38, fingerprint: schemaFingerprintV39, up: async (db: DbClient) => {
     for (const sql of DOWNLOAD_SOURCE_MATCH_SQL.split(";")) if (sql.trim()) await db.execute(sql);
   } },
-  { version: 40, previousFingerprint: schemaFingerprintV39, fingerprint: schemaFingerprint, up: upgradeSqliteListeningCovers },
+  { version: 40, previousFingerprint: schemaFingerprintV39, fingerprint: schemaFingerprintV40, up: upgradeSqliteListeningCovers },
+  { version: 41, previousFingerprint: schemaFingerprintV40, fingerprint: schemaFingerprint, up: upgradeSqliteFaqV2 },
 ];
 
 /** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */
