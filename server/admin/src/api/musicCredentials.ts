@@ -1,7 +1,7 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
 import type { TaskRow } from "./scheduledTasks";
-export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
+export type CredentialSource = "kg" | "kg-lite" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
 export type CredentialSettings = {
   kgMode: "round-robin" | "priority";
   wyMode: "round-robin" | "priority";
@@ -173,6 +173,36 @@ export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPat
 export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
 export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
 export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
+
+export type KgLiteLoginSettings = Pick<SourceLoginSettings, "baseUrl" | "sms">;
+export type KgLiteLoginStep = { path: string; status: number | null; setCookies: string[]; json: string | null; error?: string };
+export type KgLiteLoginSnapshot = {
+  sessionId: string;
+  method: "qr" | "sms";
+  state: "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "RESULT" | "EXPIRED" | "FAILED";
+  expiresAt: number;
+  steps: KgLiteLoginStep[];
+  cookie: string;
+  qrImage?: string;
+  canSave?: boolean;
+  accountHint?: string;
+};
+const kgLiteLoginPath = "/kg-lite/login";
+const kgLiteLoginSessionPath = (id: string) => kgLiteLoginPath + "/sessions/" + encodeURIComponent(id);
+export const getKgLiteLoginSettings = (signal?: AbortSignal) =>
+  request<KgLiteLoginSettings>(kgLiteLoginPath + "/settings", { signal, cache: "no-store" });
+export const saveKgLiteLoginSettings = (settings: KgLiteLoginSettings) =>
+  request<KgLiteLoginSettings>(kgLiteLoginPath + "/settings", { method: "PUT", body: JSON.stringify(settings), cache: "no-store" });
+export const startKgLiteLogin = (input: { method: "qr" } | { method: "sms"; phone: string }) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginPath + "/sessions", { method: "POST", body: JSON.stringify(input), cache: "no-store" });
+export const checkKgLiteLogin = (id: string, signal?: AbortSignal) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/qr/check", { method: "POST", signal, cache: "no-store" });
+export const verifyKgLiteLogin = (id: string, code: string) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/sms/verify", { method: "POST", body: JSON.stringify({ code }), cache: "no-store" });
+export const commitKgLiteLogin = (id: string, name: string, priority: number) =>
+  request<{ id: string }>(kgLiteLoginSessionPath(id) + "/commit", { method: "POST", body: JSON.stringify({ name, priority }), cache: "no-store" });
+export const cancelKgLiteLogin = (id: string) =>
+  request<{ canceled: boolean }>(kgLiteLoginSessionPath(id), { method: "DELETE", cache: "no-store" });
 
 export type RewardBatchMode = "today" | "yesterday" | "history";
 export type RewardBatchRow = PoolRecord & { alreadySettled: boolean };

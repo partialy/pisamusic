@@ -73,6 +73,7 @@ type MusicCredentialsTabState = {
 
 const SOURCE_OPTIONS: Array<{ label: string; value: CredentialSource }> = [
   { label: "酷狗音乐", value: "kg" },
+  { label: "酷狗概念版", value: "kg-lite" },
   { label: "网易云音乐", value: "wy" },
   { label: "QQ 音乐", value: "qq" },
   { label: "咪咕音乐", value: "migu" },
@@ -629,7 +630,7 @@ export default function MusicCredentialsPage() {
           setPage(1);
           setRows([]);
           setReload(v => v + 1);
-          msg.success("凭据已保存，请验证后启用");
+          msg.success(savedSource === "kg-lite" ? "概念版凭据已保存" : "凭据已保存，请验证后启用");
         }} />
       </div>
 
@@ -648,11 +649,12 @@ export default function MusicCredentialsPage() {
                 value={source}
                 onChange={(nextSource) => {
                   setSource(nextSource);
+                  if (nextSource === "kg-lite") setOrigin("all");
                   setPage(1);
                   setRows([]);
                 }}
               />
-              <Segmented<"all" | "contributed" | "admin">
+              {source !== "kg-lite" && <Segmented<"all" | "contributed" | "admin">
                 aria-label="筛选凭据来源"
                 options={[
                   { label: "全部", value: "all" },
@@ -665,14 +667,16 @@ export default function MusicCredentialsPage() {
                   setPage(1);
                   setRows([]);
                 }}
-              />
+              />}
             </div>
           </div>
 
           <Alert
             type="info"
             showIcon
-            message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；用户投稿凭据按号池策略自动或人工审核生效。"
+            message={source === "kg-lite"
+              ? "支持登录保存或手动录入多个概念版账号。Cookie 默认隐藏，可由管理员主动查看。"
+              : "凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看。用户投稿凭据按号池策略自动或人工审核生效。"}
           />
 
           <RawRecordTable<CredentialRow>
@@ -685,7 +689,7 @@ export default function MusicCredentialsPage() {
                 {key:"task",label:"刷新任务",run:()=>setRefreshTaskId(r.id)},
               ]:[]),
               ...(r.submitted_by_user_id?[{key:"recheck",label:"投稿会员重检",disabled:recheckingId===r.id,run:()=>void handleRecheckContribution(r)}]:[]),
-              {key:"history",label:"刷新历史",run:()=>openHistory(r)},
+              ...(r.source !== "kg-lite" ? [{key:"history",label:"刷新历史",run:()=>openHistory(r)}] : []),
             ]}
             rowKey="id"
             size="middle"
@@ -822,7 +826,7 @@ export default function MusicCredentialsPage() {
                         </Button>
                       </Tooltip>
                     ) : null}
-                    <Tooltip
+                    {r.source !== "kg-lite" && <Tooltip
                       title={
                         refreshableSources.has(r.source)
                           ? "立即刷新"
@@ -845,11 +849,11 @@ export default function MusicCredentialsPage() {
                         }
                         onClick={() => void startRefresh(r)}
                       />
-                    </Tooltip>
+                    </Tooltip>}
                     {refreshableSources.has(r.source) && (
                       <Button type="link" size="small" onClick={() => setRefreshTaskId(r.id)}>任务</Button>
                     )}
-                    <Tooltip title="刷新历史">
+                    {r.source !== "kg-lite" && <Tooltip title="刷新历史">
                       <Button
                         type="link"
                         size="small"
@@ -857,7 +861,7 @@ export default function MusicCredentialsPage() {
                         icon={<HistoryOutlined />}
                         onClick={() => openHistory(r)}
                       />
-                    </Tooltip>
+                    </Tooltip>}
                     <Tooltip title="查看 Cookie">
                       <Button
                         type="link"
@@ -1055,7 +1059,7 @@ export default function MusicCredentialsPage() {
             icon={<KeyOutlined style={{ color: "var(--pisa-shell-accent, #1677ff)" }} />}
             title={
               editor?.kind === "create"
-                ? "添加账号"
+                ? (source === "kg-lite" ? "添加酷狗概念版账号" : "添加账号")
                 : editor?.kind === "edit"
                   ? "编辑账号"
                   : "更换 Cookie"

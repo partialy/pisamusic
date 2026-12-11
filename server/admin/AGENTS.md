@@ -166,7 +166,9 @@
 - KG/WY/QQ 待审投稿支持「手动检查」，弹窗即时展示本次投稿凭据的登录状态、VIP 结果及脱敏上游响应。关闭弹窗后通过或拒绝，点击通过会重新校验。
 - `ScheduledTaskDetailDrawer.tsx` 映射 `CREDENTIAL_VIP_CHECK`（投稿凭据复检）与 `CREDENTIAL_REWARD_SETTLEMENT`（投稿下载次数结算）；`MusicCredentialsPage.tsx` 支持按来源（全部/用户投稿/管理员）筛选、展示投稿者/审核/会员校验/今日调用列及重检操作；`UserManagementTab.tsx` 在 VIP 列旁展示「投稿人」纯身份标签与累计奖励 Tooltip。
 
-音源凭据「接口登录」由 CredentialLoginPanel 管理，与「平台调度与客户端参数」并排等宽展示，窄屏上下排列；支持独立切换 KG/WY/QQ，直接获取二维码、短信登录、保存凭据及各源登录配置，无需打开 Modal。仅接收二维码图片、状态和脱敏账号，绝不读取登录原始凭据；原手填模式保留；配置保存在服务端数据库，保存或切换音源后结束当前旧会话，未保存配置需先保存或撤销。
+音源凭据「接口登录」由 CredentialLoginPanel 管理，与「平台调度与客户端参数」并排等宽展示，窄屏上下排列。酷狗音乐、酷狗概念版、网易云音乐、QQ 音乐共用音源切换栏和地址配置、扫码、短信、凭据保存表单，通过 `api/credentialLogin.ts` 对接各自接口。配置保存在服务端数据库，保存配置或切换音源时结束旧会话，未保存配置需先保存或撤销。
+
+- 「接口登录 → 酷狗概念版 → 查看原始响应」打开 `KgLiteLoginResponseModal`，按阶段展示 HTTP 状态、完整 `Set-Cookie`、原始 JSON 与会话 Cookie。界面只在当前登录会话内存展示，切换音源、取消、保存或本地会话超时会清除。保存后切到「托管账号 → 酷狗概念版」列表。见 [音源凭据接口登录](../apidoc/admin/musicCredentialLogin.md#酷狗概念版登录联调)。
 
 ## 客户端日志分区工作区（2026-12-07）
 

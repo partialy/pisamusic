@@ -1,45 +1,41 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Button, Divider, Input, InputNumber, Segmented, Skeleton, Space, Switch, Typography } from "antd";
+import KgLiteLoginResponseModal from "./KgLiteLoginResponseModal";
 import {
-  cancelSourceLogin,
-  commitSourceLogin,
-  getSourceLoginSettings,
-  saveSourceLoginSettings,
-  pollSourceLogin,
-  sendSourceLoginSms,
-  startSourceLogin,
-  verifySourceLoginSms,
-  type SourceLoginSettings,
-  type SourceLogin,
-  type LoginSource,
-} from "../../api/musicCredentials";
+  credentialLoginApi, type CredentialLoginResponse, type CredentialLoginSession, type CredentialLoginSource,
+} from "../../api/credentialLogin";
+import type { CredentialSource, SourceLoginSettings } from "../../api/musicCredentials";
 
 const labels: Record<string, string> = {
   READY: "请输入手机号", WAIT_SCAN: "等待扫码", WAIT_CONFIRM: "已扫码，请在手机确认",
   SMS_SENT: "验证码已发送", ACTION_REQUIRED: "需要官方额外验证，请改用扫码",
-  AUTHORIZED: "授权成功，确认保存", EXPIRED: "二维码已过期", REJECTED: "已拒绝授权",
+  AUTHORIZED: "授权成功，确认保存", EXPIRED: "登录会话已过期", REJECTED: "已拒绝授权",
   FAILED: "登录失败，请重新开始", SAVED: "已保存",
 };
-const titles = { kg: "酷狗音乐", wy: "网易云音乐", qq: "QQ 音乐" };
-const sourceOptions: { label: string; value: LoginSource }[] = [
+const titles = { kg: "酷狗音乐", "kg-lite": "酷狗概念版", wy: "网易云音乐", qq: "QQ 音乐" };
+const sourceOptions: { label: string; value: CredentialLoginSource }[] = [
   { label: titles.kg, value: "kg" },
+  { label: titles["kg-lite"], value: "kg-lite" },
   { label: titles.wy, value: "wy" },
   { label: titles.qq, value: "qq" },
 ];
 const pendingQr = (state?: string) => state === "WAIT_SCAN" || state === "WAIT_CONFIRM";
 
-export default function CredentialLoginPanel({ onSaved }: { onSaved: (source: LoginSource) => void }) {
-  const [source, setSource] = useState<LoginSource>("kg");
+export default function CredentialLoginPanel({ onSaved }: { onSaved: (source: CredentialSource) => void }) {
+  const [source, setSource] = useState<CredentialLoginSource>("kg");
   return <SourceLoginForm key={source} source={source} onSourceChange={setSource} onSaved={onSaved} />;
 }
 
 function SourceLoginForm({ source, onSourceChange, onSaved }: {
-  source: LoginSource;
-  onSourceChange: (source: LoginSource) => void;
-  onSaved: (source: LoginSource) => void;
+  source: CredentialLoginSource;
+  onSourceChange: (source: CredentialLoginSource) => void;
+  onSaved: (source: CredentialLoginSource) => void;
 }) {
+  const api = useMemo(() => credentialLoginApi(source), [source]);
   const [method, setMethod] = useState<"qr" | "sms">("qr");
-  const [session, setSession] = useState<SourceLogin>();
+  const [session, setSession] = useState<CredentialLoginSession>();
+  const [response, setResponse] = useState<CredentialLoginResponse>();
+  const [responseOpen, setResponseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [phone, setPhone] = useState("");
@@ -68,15 +64,15 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
       generation.current++;
       const id = current.current;
       current.current = undefined;
-      if (id) void cancelSourceLogin(id).catch(() => {});
+      if (id) void api.cancel(id).catch(() => {});
     };
-  }, []);
+  }, [api]);
 
   useEffect(() => {
     let active = true;
     setLoadingConfig(true);
     setErr("");
-    getSourceLoginSettings(source).then(next => {
+    api.getSettings().then(next => {
       if (!active) return;
       setConfig(next);
       setSavedConfig(next);
@@ -86,7 +82,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
       if (active) setLoadingConfig(false);
     });
     return () => { active = false; };
-  }, [source, configRevision]);
+  }, [api, configRevision]);
 
   useEffect(() => {
     if (!pendingQr(session?.state)) return;
@@ -94,6 +90,21 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [session?.sessionId, session?.state]);
+
+  useEffect(() => {
+    if (!session || !["WAIT_SCAN", "WAIT_CONFIRM", "SMS_SENT", "AUTHORIZED"].includes(session.state)) return;
+    const { sessionId, expiresAt } = session;
+    const timer = setTimeout(() => {
+      if (current.current !== sessionId) return;
+      generation.current++;
+      current.current = undefined;
+      setSession({ sessionId, expiresAt, state: "EXPIRED" });
+      setResponse(undefined);
+      setResponseOpen(false);
+      void api.cancel(sessionId).catch(() => {});
+    }, Math.max(0, expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [api, session]);
 
   async function run(action: () => Promise<void>) {
     if (inFlight.current) return;
@@ -110,42 +121,53 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
     }
   }
 
-  function update(next: SourceLogin) {
+  function update({ response: rawResponse, ...next }: CredentialLoginSession) {
     if (!alive.current) return;
     setNow(Date.now());
-    setSession(next);
+    setSession(previous => ({
+      ...next,
+      qrImage: next.qrImage ?? (previous?.sessionId === next.sessionId ? previous.qrImage : undefined),
+    }));
+    if (rawResponse) {
+      setResponse(previous => {
+        const steps = new Map(previous?.steps.map(step => [step.path, step]));
+        for (const step of rawResponse.steps) steps.set(step.path, step);
+        return { cookie: rawResponse.cookie, steps: [...steps.values()] };
+      });
+    }
     if (next.state === "AUTHORIZED") setName(n => n || (titles[source] + " " + (next.accountHint || "")).trim());
   }
 
-  function resetSession() {
+  function resetSession(keepPhone = false) {
     generation.current++;
     const id = current.current;
     current.current = undefined;
     setSession(undefined);
-    setPhone("");
+    if (!keepPhone) setPhone("");
     setCode("");
     setName("");
     setPriority(0);
+    setResponse(undefined);
+    setResponseOpen(false);
     return id;
   }
 
   async function cancel() {
     await run(async () => {
       const id = resetSession();
-      if (id) await cancelSourceLogin(id).catch(() => {});
+      if (id) await api.cancel(id).catch(() => {});
     });
   }
 
-  async function start() {
+  async function startLogin() {
     await run(async () => {
-      const old = resetSession();
-      const g = generation.current;
-      if (old) await cancelSourceLogin(old).catch(() => {});
-      const next = await startSourceLogin(source, method);
-      if (!alive.current || g !== generation.current) {
-        void cancelSourceLogin(next.sessionId).catch(() => {});
+      const next = method === "qr" ? await api.createQr() : await api.sendSms(phone);
+      if (!alive.current) {
+        void api.cancel(next.sessionId).catch(() => {});
         return;
       }
+      const old = resetSession(method === "sms");
+      if (old) void api.cancel(old).catch(() => {});
       current.current = next.sessionId;
       update(next);
     });
@@ -157,7 +179,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
-        const next = await pollSourceLogin(id, controller.signal);
+        const next = await api.poll(id, controller.signal);
         if (!controller.signal.aborted && alive.current && generation.current === g) {
           setErr("");
           update(next);
@@ -171,15 +193,14 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
     };
     timer = setTimeout(poll, 2000);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [session?.sessionId, session?.state, dirty]);
+  }, [api, session?.sessionId, session?.state, dirty]);
 
   async function saveConfig() {
     await run(async () => {
-      const next = await saveSourceLoginSettings(source, config);
+      const next = await api.saveSettings(config);
       if (!alive.current) return;
       const old = resetSession();
-      if (old) await cancelSourceLogin(old).catch(() => {});
-      if (!alive.current) return;
+      if (old) void api.cancel(old).catch(() => {});
       setConfig(next);
       setSavedConfig(next);
       if (!next.sms) setMethod("qr");
@@ -189,16 +210,28 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
   async function finish() {
     await run(async () => {
       if (!session) return;
-      await commitSourceLogin(session.sessionId, name.trim(), priority);
+      await api.commit(session.sessionId, name.trim(), priority);
       if (!alive.current) return;
-      resetSession();
+      const id = resetSession();
+      if (id) void api.cancel(id).catch(() => {});
       onSaved(source);
+    });
+  }
+
+  async function verifySms() {
+    await run(async () => {
+      if (!session) return;
+      const g = generation.current;
+      const next = await api.verifySms(session.sessionId, code);
+      if (!alive.current || g !== generation.current) return;
+      setCode("");
+      update(next);
     });
   }
 
   function changeMethod(next: "qr" | "sms") {
     const id = resetSession();
-    if (id) void cancelSourceLogin(id).catch(() => {});
+    if (id) void api.cancel(id).catch(() => {});
     setErr("");
     setMethod(next);
   }
@@ -213,7 +246,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
         </Space>
       </div>
       <div className="pisa-panel-body space-y-3">
-        <Segmented<LoginSource>
+        <Segmented<CredentialLoginSource>
           block aria-label="接口登录音源" options={sourceOptions} value={source}
           disabled={busy || dirty} onChange={onSourceChange}
         />
@@ -236,12 +269,12 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
                   onChange={sms => setConfig(v => ({ ...v, sms }))} />
                 启用手机号验证码登录
               </Space>
-              <Space size={8}>
+              {source !== "kg-lite" && <Space size={8}>
                 <Switch size="small" aria-label="开放客户端萤火计划投稿" checked={!!config.clientContributionEnabled}
                   disabled={busy || authorized || !config.baseUrl.trim()}
                   onChange={clientContributionEnabled => setConfig(v => ({ ...v, clientContributionEnabled }))} />
                 开放客户端萤火计划投稿
-              </Space>
+              </Space>}
             </div>
             {dirty && <Typography.Text type="warning" className="text-xs">保存或撤销后可切换音源、重新登录。</Typography.Text>}
           </div>
@@ -253,7 +286,10 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
             disabled={busy || authorized || dirty || !caps.qr}
             options={[{ label: "扫码登录", value: "qr" }, { label: "手机号验证码", value: "sms", disabled: !caps.sms }]}
             onChange={changeMethod} />
-          {session && <Button type="text" disabled={busy} onClick={() => void cancel()}>取消登录</Button>}
+          <Space size={4} wrap>
+            {!!response?.steps.length && <Button type="text" onClick={() => setResponseOpen(true)}>查看原始响应</Button>}
+            {session && <Button type="text" disabled={busy} onClick={() => void cancel()}>取消登录</Button>}
+          </Space>
         </div>
 
         {savedConfig && !caps.qr && <Alert type="warning" showIcon message="请先填写并保存登录服务 API 地址。" />}
@@ -269,35 +305,32 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
                 style={{ display: "block", objectFit: "contain", imageRendering: "pixelated" }} />
             </div>}
             <Button type="primary" loading={busy && !dirty} disabled={!caps.qr || dirty}
-              onClick={() => void start()}>{session ? "重新获取二维码" : "获取二维码"}</Button>
+              onClick={() => void startLogin()}>{session ? "重新获取二维码" : "获取二维码"}</Button>
           </div>
         )}
         {!authorized && method === "sms" && (
           <div className="space-y-2">
-            {(!session || !["READY", "SMS_SENT"].includes(session.state)) &&
-              <Button loading={busy} disabled={!caps.sms || dirty} onClick={() => void start()}>创建短信登录会话</Button>}
             <Space.Compact block>
-              <Input aria-label="手机号" placeholder="中国大陆手机号" value={phone} maxLength={11}
-                disabled={busy || session?.state !== "READY"} onChange={e => setPhone(e.target.value)} />
-              <Button disabled={dirty || session?.state !== "READY" || !/^1\d{10}$/.test(phone)}
-                loading={busy} onClick={() => void run(async () => {
-                  if (session) update(await sendSourceLoginSms(session.sessionId, phone));
-                })}>发送验证码</Button>
+              <Input type="tel" aria-label="手机号" placeholder="中国大陆手机号" autoComplete="off" value={phone} maxLength={11}
+                disabled={busy || dirty || !caps.sms || session?.state === "SMS_SENT"} onChange={e => setPhone(e.target.value)} />
+              <Button disabled={busy || dirty || !caps.sms || !/^1\d{10}$/.test(phone)}
+                loading={busy && !session && !dirty}
+                onClick={() => void startLogin()}>{session ? "重新发送验证码" : "发送验证码"}</Button>
             </Space.Compact>
-            <Space.Compact block>
-              <Input aria-label="短信验证码" placeholder="短信验证码" value={code} maxLength={8}
-                disabled={busy || session?.state !== "SMS_SENT"} onChange={e => setCode(e.target.value)} />
-              <Button type="primary" disabled={dirty || session?.state !== "SMS_SENT" || !/^\d{4,8}$/.test(code)}
-                loading={busy} onClick={() => void run(async () => {
-                  if (session) update(await verifySourceLoginSms(session.sessionId, code));
-                  setCode("");
-                })}>验证并登录</Button>
-            </Space.Compact>
+            {session?.state === "SMS_SENT" && <Space.Compact block>
+              <Input type="tel" aria-label="短信验证码" placeholder="短信验证码" autoComplete="one-time-code" value={code} maxLength={8}
+                disabled={busy || dirty} onChange={e => setCode(e.target.value)}
+                onPressEnter={() => { if (!busy && !dirty && /^\d{4,8}$/.test(code)) void verifySms(); }} />
+              <Button type="primary" disabled={dirty || !/^\d{4,8}$/.test(code)}
+                loading={busy} onClick={() => void verifySms()}>验证并登录</Button>
+            </Space.Compact>}
           </div>
         )}
         {authorized && (
           <div className="space-y-2">
-            <Alert type="success" showIcon message={"账号 " + (session?.accountHint || "") + " 已授权，保存后默认停用，验证通过后可启用。"} />
+            <Alert type="success" showIcon message={session?.accountHint
+              ? `账号 ${session.accountHint} 已授权，保存后默认停用。`
+              : "账号已授权，保存后默认停用。"} />
             <Input aria-label="凭据名称" value={name} maxLength={128} placeholder="凭据名称" disabled={busy} onChange={e => setName(e.target.value)} />
             <Space wrap>优先级 <InputNumber aria-label="优先级" min={0} max={100000} precision={0} value={priority}
               disabled={busy} onChange={v => setPriority(v ?? 0)} />
@@ -306,6 +339,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
           </div>
         )}
       </div>
+      {responseOpen && response && <KgLiteLoginResponseModal response={response} onClose={() => setResponseOpen(false)} />}
     </section>
   );
 }
