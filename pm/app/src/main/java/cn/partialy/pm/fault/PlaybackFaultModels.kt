@@ -22,6 +22,7 @@ data class PlaybackRequestTrace(
 data class ResolvedPlayUrl(
     val url: String,
     val trace: PlaybackRequestTrace? = null,
+    val effectiveQualityKey: String? = null,
 )
 
 data class PlaybackFaultLog(

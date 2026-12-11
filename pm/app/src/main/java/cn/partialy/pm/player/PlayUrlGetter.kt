@@ -10,16 +10,22 @@ import cn.partialy.pm.model.MusicServicePlaybackQuality
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.matchesSongType
+import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.model.pickKgStreamUrl
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.kw.pickUrl
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.api.KgLitePlayLinkRequest
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.api.MusicLinkPlayRequest
 import cn.partialy.pm.network.api.checkPlaybackHttp
+import cn.partialy.pm.network.api.normalizePlaybackQualityKeyForCompare
 import cn.partialy.pm.network.api.requirePlaybackBody
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import cn.partialy.pm.network.auth.DeviceBoundSystemRequest
 import cn.partialy.pm.network.auth.GuestPlaybackQuotaException
 import cn.partialy.pm.network.config.MusicCapability
@@ -55,6 +61,10 @@ class PlayUrlGetter @Inject constructor(
             return "personal-cloud-v1|${platform.sourceKey}|${cookieManager.snapshot(platform.sourceKey).fingerprint}"
         }
         val runtime = musicServiceRepository.currentRuntime()
+        if (song.type == SongType.KGL) {
+            val kgLiteUrl = MusicSourceRuntime.kgLiteServiceBaseUrl(runtime) ?: return null
+            return listOf("kg-lite", kgLiteUrl, "server-managed-v1").joinToString("|")
+        }
         val service = MusicServiceSource.forSongType(song.type)?.let { musicServiceRepository.runtimeFor(it) }
         val serviceUrl = service?.endpoints?.msBaseUrl
         if (runtime.musicSources == null) return serviceUrl
@@ -86,9 +96,12 @@ class PlayUrlGetter @Inject constructor(
     internal fun isPlaybackChoiceAllowed(type: SongType, choice: DownloadQualityChoice?): Boolean =
         cn.partialy.pm.model.MusicQualityAccessPolicy.isPlaybackChoiceAllowed(type, choice, access())
 
-    internal fun isPlaybackCacheKeyAllowed(song: SongInfo, key: String): Boolean =
-        key == cacheQualityKey(song, key) && isSourceEnabled(song.type) &&
-            isPlaybackChoiceAllowed(song.type, cn.partialy.pm.model.playbackQualityChoiceFromKey(key.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)))
+    internal fun isPlaybackCacheKeyAllowed(song: SongInfo, key: String): Boolean {
+        if (key != cacheQualityKey(song, key) || !isSourceEnabled(song.type)) return false
+        val rawQuality = key.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)
+        if (song.type == SongType.KGL && rawQuality == "auto") return true
+        return isPlaybackChoiceAllowed(song.type, playbackQualityChoiceFromKey(rawQuality))
+    }
 
     internal fun isSourceEnabled(type: SongType): Boolean =
         MusicSourceRuntime.can(type, MusicCapability.PLAY)
@@ -101,6 +114,9 @@ class PlayUrlGetter @Inject constructor(
         if (!songInfo.availableForPlayback || !isSourceEnabled(songInfo.type)) return ResolvedPlayUrl("error")
         if (songInfo.isPersonalCloud) return getPersonalCloudUrl(songInfo)
         val currentAccess = access()
+        if (songInfo.type == SongType.KGL) {
+            return resolveKgLiteUrl(songInfo, choice, allowFallback, currentAccess)
+        }
         if (!currentAccess.vipActive && songInfo.type !in setOf(SongType.LOCAL, SongType.CLOUD)) {
             val effective = cn.partialy.pm.model.MusicQualityAccessPolicy.allowedChoiceOrFallback(songInfo.type, choice, currentAccess)
                 ?: return ResolvedPlayUrl("error")
@@ -117,6 +133,7 @@ class PlayUrlGetter @Inject constructor(
         }
         return when (songInfo.type) {
             SongType.KG -> getKgUrl(songInfo)
+            SongType.KGL -> resolveKgLiteUrl(songInfo, choice = null, allowFallback = true, currentAccess = currentAccess)
             SongType.WY -> getWyUrl(songInfo)
             SongType.KW -> getKwUrl(songInfo)
             SongType.QQ -> getQqUrl(songInfo)
@@ -145,6 +162,9 @@ class PlayUrlGetter @Inject constructor(
         choice: DownloadQualityChoice,
         allowFallback: Boolean,
     ): ResolvedPlayUrl {
+        if (song.type == SongType.KGL) {
+            return resolveKgLiteUrl(song, choice, allowFallback, access())
+        }
         val selected = getUrlForChoice(song, choice)
         if (isValidUrl(selected.url) || !allowFallback || song.type in setOf(SongType.CLOUD, SongType.LOCAL)) return selected
         val currentAccess = access()
@@ -174,6 +194,7 @@ class PlayUrlGetter @Inject constructor(
         is DownloadQualityChoice.Kugou -> attempt(songInfo, choice.quality, "PlayUrlGetter.getUrlForChoice.KG") { diagnostic ->
             resolveKgPlayUrl(songInfo, choice.quality, diagnostic)
         }
+        is DownloadQualityChoice.KugouLite -> resolveKgLiteUrl(songInfo, choice, allowFallback = false, currentAccess = access())
         is DownloadQualityChoice.NeteaseBr -> attempt(songInfo, choice.br.toString(), "PlayUrlGetter.getUrlForChoice.WY.br") { diagnostic ->
             resolveWyPlayUrl(songInfo.id, diagnostic, bitrate = choice.br)
         }
@@ -216,6 +237,82 @@ class PlayUrlGetter @Inject constructor(
             return "buy"
         }
         return res.pickKgStreamUrl().orEmpty()
+    }
+
+    /**
+     * 酷狗概念版播放取链（V1 冻结契约）：
+     * - 仅单次 POST `/api/music/v2/kg-lite/song/url?purpose=play`，禁止本地多档重试循环；
+     * - 自动播放省略 quality 且 allowFallback=true；显式选档按调用方策略传 allowFallback；
+     * - 实际生效档位严格以响应头 `x-pm-playback-quality` 为准。
+     */
+    internal suspend fun resolveKgLiteUrl(
+        songInfo: SongInfo,
+        choice: DownloadQualityChoice?,
+        allowFallback: Boolean,
+        currentAccess: cn.partialy.pm.model.MusicQualityAccessState,
+    ): ResolvedPlayUrl {
+        if (choice != null && !choice.matchesSongType(SongType.KGL)) {
+            return if (allowFallback) resolveKgLiteUrl(songInfo, null, true, currentAccess) else ResolvedPlayUrl("error")
+        }
+        val requestedChoice: DownloadQualityChoice.KugouLite? = if (!currentAccess.vipActive) {
+            if (choice == null) {
+                null
+            } else {
+                val effective = cn.partialy.pm.model.MusicQualityAccessPolicy.allowedChoiceOrFallback(
+                    SongType.KGL, choice, currentAccess,
+                ) as? DownloadQualityChoice.KugouLite ?: return ResolvedPlayUrl("error")
+                if (choice != effective) {
+                    throw cn.partialy.pm.network.api.PlaybackQualityChangedException(
+                        effectiveKey = effective.toPlaybackQualityKey(),
+                        songKey = "${songInfo.type}_${songInfo.id}",
+                        accountGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration,
+                    )
+                }
+                effective
+            }
+        } else {
+            choice as? DownloadQualityChoice.KugouLite
+        }
+
+        val qualityLabel = requestedChoice?.quality ?: "auto"
+        val diagnostic = PlaybackTraceInterceptor.request("PlayUrlGetter.resolveKgLiteUrl")
+        val accountGeneration = cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration
+        var thrown: Throwable? = null
+        var resolvedEffectiveKey: String? = null
+        val url = try {
+            val result = KgLiteSinglePostResolver.execute(
+                songInfo = songInfo,
+                requestedChoice = requestedChoice,
+                allowFallback = allowFallback,
+                accountGeneration = accountGeneration,
+                isChoiceAllowed = { isPlaybackChoiceAllowed(SongType.KGL, it) },
+                callApi = { request ->
+                    deviceRequest.execute { authorization, token ->
+                        systemApi.getKgLitePlaybackLink(
+                            headers = playbackHeaders(authorization, token, diagnostic),
+                            body = request,
+                        )
+                    }
+                },
+            )
+            resolvedEffectiveKey = result.effectiveQualityKey
+            result.url
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            if (error is cn.partialy.pm.network.api.PlaybackQualityChangedException) {
+                traceRegistry.take(diagnostic.traceId)
+                check(accountGeneration == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { "账号状态已变更" }
+                throw error
+            }
+            GuestPlaybackQuotaException.parse(error)?.let { traceRegistry.take(diagnostic.traceId); throw it }
+            thrown = error
+            "error"
+        }
+        val trace = traceRegistry.take(diagnostic.traceId)
+        if (isValidUrl(url)) return ResolvedPlayUrl(url, trace, effectiveQualityKey = resolvedEffectiveKey)
+        faultRecorder.recordResolutionFailure(songInfo, qualityLabel, url, trace, "PlayUrlGetter.resolveKgLiteUrl", thrown)
+        return ResolvedPlayUrl(url.ifBlank { "error" }, trace, effectiveQualityKey = resolvedEffectiveKey)
     }
 
     private suspend fun getKwUrl(songInfo: SongInfo): ResolvedPlayUrl {
@@ -335,8 +432,13 @@ class PlayUrlGetter @Inject constructor(
             if (error is cn.partialy.pm.network.api.PlaybackQualityChangedException) {
                 traceRegistry.take(diagnostic.traceId)
                 check(accountGeneration == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration) { "账号状态已变更" }
-                throw cn.partialy.pm.network.api.PlaybackQualityChangedException(error.effectiveKey, error.resolvedUrl,
-                    "${songInfo.type}_${songInfo.id}", accountGeneration)
+                throw cn.partialy.pm.network.api.PlaybackQualityChangedException(
+                    effectiveKey = error.effectiveKey,
+                    resolvedUrl = error.resolvedUrl,
+                    songKey = "${songInfo.type}_${songInfo.id}",
+                    accountGeneration = accountGeneration,
+                    shouldRefreshPolicy = error.shouldRefreshPolicy,
+                )
             }
             GuestPlaybackQuotaException.parse(error)?.let { traceRegistry.take(diagnostic.traceId); throw it }
             thrown = error

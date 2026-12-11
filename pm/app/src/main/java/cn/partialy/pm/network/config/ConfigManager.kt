@@ -121,6 +121,7 @@ class ConfigManager @Inject constructor(
         val wySongUrl: String,
         val wySongUrlV1: String,
         val msBaseUrl: String = UNAVAILABLE_MUSIC_BASE,
+        val kgLiteBaseUrl: String = UNAVAILABLE_MUSIC_BASE,
     )
 
     data class RuntimeGatewaySign(
@@ -516,7 +517,16 @@ class ConfigManager @Inject constructor(
             if (localMode || runtimeGeneration != attemptGeneration) return
             val current = runtimeBootstrapState.value
             val nextSources = payload.musicSources ?: current.musicSources
+            val nextKgLiteBase = MusicSourceRuntime.serviceBaseUrl(
+                nextSources?.sources?.get("kg-lite")?.serviceBaseUrl,
+            ) ?: UNAVAILABLE_MUSIC_BASE
+            val nextEndpoints = current.endpoints.copy(kgLiteBaseUrl = nextKgLiteBase)
             runtimeBootstrapState.value = current.copy(
+                endpoints = nextEndpoints,
+                gatewayEndpointPrefixes = nextEndpoints.asUrlList()
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .toSet(),
                 userPermissions = nextPermissions,
                 musicSources = nextSources,
                 nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: current.nonVipQualityCount,
@@ -575,7 +585,10 @@ class ConfigManager @Inject constructor(
     }
 
     private fun BootstrapConfigData.toRuntimeBootstrapState(): RuntimeBootstrapState {
-        val endpoints = endpoints.toRuntimeEndpoints()
+        val kgLiteBase = MusicSourceRuntime.serviceBaseUrl(
+            musicSources?.sources?.get("kg-lite")?.serviceBaseUrl,
+        ) ?: UNAVAILABLE_MUSIC_BASE
+        val endpoints = endpoints.toRuntimeEndpoints(kgLiteBase)
         val sign = RuntimeGatewaySign(
             secret = gatewaySign.secret.ifBlank { DEFAULT_GATEWAY_SIGN.secret },
             asValue = gatewaySign.`as`.ifBlank { DEFAULT_GATEWAY_SIGN.asValue },
@@ -945,7 +958,9 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
-    private fun BootstrapEndpoints.toRuntimeEndpoints(): RuntimeEndpoints {
+    private fun BootstrapEndpoints.toRuntimeEndpoints(
+        kgLiteBase: String = UNAVAILABLE_MUSIC_BASE,
+    ): RuntimeEndpoints {
         val kgBase = normalizeBaseUrl(kgBaseUrl)
         val wyBase = normalizeBaseUrl(wyBaseUrl)
         val proxyBase = normalizeBaseUrl(proxyBaseUrl)
@@ -962,6 +977,7 @@ class ConfigManager @Inject constructor(
             wySongUrl = wySong,
             wySongUrlV1 = wySongV1,
             msBaseUrl = MusicSourceRuntime.serviceBaseUrl(msBaseUrl) ?: UNAVAILABLE_MUSIC_BASE,
+            kgLiteBaseUrl = kgLiteBase,
         )
     }
 
@@ -973,7 +989,10 @@ class ConfigManager @Inject constructor(
         kgSongUrl,
         wySongUrl,
         wySongUrlV1,
-    ) + listOfNotNull(msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE })
+    ) + listOfNotNull(
+        msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE },
+        kgLiteBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE },
+    )
 
     private fun runtimeTarget(
         urlSelector: (RuntimeEndpoints) -> String,

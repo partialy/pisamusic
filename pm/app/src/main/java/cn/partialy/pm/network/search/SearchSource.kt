@@ -7,6 +7,7 @@ import cn.partialy.pm.network.musicservice.MusicServiceSource
 
 internal enum class SearchSource(val songType: SongType, val musicServiceSource: MusicServiceSource? = null) {
     KG(SongType.KG),
+    KGL(SongType.KGL),
     WY(SongType.WY),
     KW(SongType.KW),
     KUWO_MUSIC_SERVICE(SongType.KW, MusicServiceSource.KUWO),

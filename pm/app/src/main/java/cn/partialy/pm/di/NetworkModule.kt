@@ -4,6 +4,7 @@ import android.content.Context
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.listen.ListenTogetherConfigApiService
 import cn.partialy.pm.network.api.KgApiService
+import cn.partialy.pm.network.api.KgLiteApiService
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.config.BootstrapRuntimeCache
 import cn.partialy.pm.network.config.BootstrapRuntimePrefs
@@ -227,6 +228,23 @@ object NetworkModule {
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(KgApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideKgLiteApiService(
+        okHttpClient: OkHttpClient,
+    ): KgLiteApiService {
+        val client = okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(RuntimeEndpointKind.KGL.placeholderBaseUrl)
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(KgLiteApiService::class.java)
     }
 
     @Provides

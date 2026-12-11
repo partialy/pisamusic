@@ -6,6 +6,7 @@ import {
   getDynamicCover,
   getHomeRecommendations,
   getKgDailyRecommend,
+  getKgLiteSongQualities,
   getKgHotSearch,
   getKgPlaylistTags,
   getPlaylistDetail,
@@ -85,6 +86,9 @@ export function setupMusicApiIpc() {
   );
   ipcMain.handle("music:dynamic-cover", (_event, params: DynamicCoverParams) =>
     getDynamicCover(params)
+  );
+  ipcMain.handle("music:kg-lite-song-qualities", (_event, params: import("../../src/types/kgLite").KgLiteSongQualitiesParams) =>
+    getKgLiteSongQualities(params)
   );
   ipcMain.handle("music:resolve-url", (_event, params: MusicUrlParams) => resolveMusicUrl(params));
   ipcMain.handle("music:resolve-playable-url", (_event, track: PlayableTrackPayload) => withDiagnosticTrace(async () => {

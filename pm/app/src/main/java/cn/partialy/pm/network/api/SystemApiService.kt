@@ -149,6 +149,20 @@ interface SystemApiService {
         @Query("quality") quality: String,
     ): Response<KgSongUrlResponse>
 
+    @POST("api/music/v2/kg-lite/song/url?purpose=play")
+    suspend fun getKgLitePlaybackLink(
+        @HeaderMap headers: Map<String, String>,
+        @Body body: KgLitePlayLinkRequest,
+    ): Response<JsonObject>
+
+    @GET("api/music/v2/kg-lite/song/qualities")
+    suspend fun getKgLiteSongQualities(
+        @HeaderMap headers: Map<String, String>,
+        @Query("hash") hash: String,
+        @Query("album_id") albumId: String? = null,
+        @Query("album_audio_id") albumAudioId: String? = null,
+    ): Response<KgLiteSongQualitiesResponse>
+
     @GET("api/music/v2/wy/song/url?purpose=play")
     suspend fun getWyPlaybackLink(
         @HeaderMap headers: Map<String, String>,

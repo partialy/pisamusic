@@ -46,7 +46,7 @@ export function normalizeMusicUrlParamsForCurrentAccount(
     quality: undefined, br: undefined, level: undefined,
   };
 
-  if (parsed?.kind === "kg" || parsed?.kind === "kw" || parsed?.kind === "ms") {
+  if (parsed?.kind === "kg" || parsed?.kind === "kg-lite" || parsed?.kind === "kw" || parsed?.kind === "ms") {
     result.quality = parsed.quality;
   } else if (parsed?.kind === "wy-level") {
     result.level = parsed.level;
@@ -76,7 +76,7 @@ export function normalizePlayableTrackForCurrentAccount<T extends PlayableTrackP
     quality: undefined, br: undefined, level: undefined,
   };
 
-  if (parsed?.kind === "kg" || parsed?.kind === "kw" || parsed?.kind === "ms") {
+  if (parsed?.kind === "kg" || parsed?.kind === "kg-lite" || parsed?.kind === "kw" || parsed?.kind === "ms") {
     result.quality = parsed.quality;
     result.br = undefined;
     result.level = undefined;

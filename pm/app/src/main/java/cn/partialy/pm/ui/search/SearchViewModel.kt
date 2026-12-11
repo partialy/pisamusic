@@ -409,6 +409,7 @@ class SearchViewModel @Inject constructor(
                     searchMusicService(service, keyword, isNewSearch)
                 } else when (source.songType) {
                     SongType.KG -> searchKg(keyword, isNewSearch)
+                    SongType.KGL -> searchKgLite(keyword, isNewSearch)
                     SongType.WY -> searchWy(keyword, isNewSearch)
                     SongType.KW -> searchLegacyKw(keyword, isNewSearch)
                     else -> error("未配置搜索音源：$source")
@@ -494,6 +495,15 @@ class SearchViewModel @Inject constructor(
         mergeRows(isNewSearch, result.rows)
         songPage++
         isLastPage = !result.hasMore
+        return true
+    }
+    private suspend fun searchKgLite(keyword: String, isNewSearch: Boolean): Boolean {
+        val result = songSearch.page(SearchSource.KGL, keyword, songPage, SEARCH_PAGE_SIZE)
+        val previous = if (isNewSearch || songPage == 1) emptyList() else _searchResults.value.orEmpty()
+        val merged = (previous + result.rows).distinctBy(SearchTrackRow::stableId)
+        _searchResults.value = merged
+        songPage++
+        isLastPage = !result.hasMore || (songPage > 2 && merged.size == previous.size)
         return true
     }
     private suspend fun searchWy(keyword: String, isNewSearch: Boolean): Boolean {

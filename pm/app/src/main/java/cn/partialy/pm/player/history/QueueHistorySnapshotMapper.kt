@@ -2,6 +2,7 @@ package cn.partialy.pm.player.history
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
 import cn.partialy.pm.network.personalcloud.personalCloudPlaybackFields
@@ -11,6 +12,7 @@ import cn.partialy.pm.player.toPersistedSong
 internal fun SongInfo.toHistorySong(): PersistedSong = toPersistedSong().copy(
     coverUrl = safeQueueCover(coverUrl).orEmpty(),
     musicServiceExtra = when (type) {
+        SongType.KGL -> musicServiceExtra?.kglPlaybackFields()
         SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
         SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
         SongType.KG, SongType.WY -> musicServiceExtra?.personalCloudPlaybackFields()

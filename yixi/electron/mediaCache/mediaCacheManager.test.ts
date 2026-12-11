@@ -14,7 +14,7 @@ vi.mock("../music/musicService",()=>({resolvePlayableUrl:async(track:any,onQuali
 vi.mock("../music/sourceFallback/types",()=>({isExplicitNoSourceError:()=>false,NoAvailableSourceError:Error}));
 vi.mock("../music/sourceFallback/singleton",()=>({getPlaybackSourceResolver:()=>({isFallbackEnabledFor:()=>false}),registerPlaybackSourcePhysicalCacheLookup:()=>{}}));
 vi.mock("../utils/logger",()=>({logger:{warn:vi.fn()}}));
-vi.mock("../../src/musicQuality/musicSourceRuntime",()=>({canMusicSource:()=>true,isAllSongSource:()=>true,musicServiceMediaHeaders:()=>({}),getMusicServiceBaseUrl:()=>"",isTrialMusicSource:()=>false}));
+vi.mock("../../src/musicQuality/musicSourceRuntime",()=>({canMusicSource:()=>true,isAllSongSource:()=>true,musicServiceMediaHeaders:()=>({}),getMusicServiceBaseUrl:()=>"",getKgLiteServiceBaseUrl:()=>"",isTrialMusicSource:()=>false}));
 import {MediaCacheManager} from "./mediaCacheManager";
 import {publishAccountIdentity} from "../account/accountIdentity";
 const audio=Uint8Array.from({length:320*1024},(_,i)=>i%251);

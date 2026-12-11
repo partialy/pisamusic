@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
+import cn.partialy.pm.ui.dialog.showKgLitePlaybackQualityPicker
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.LyricSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackTuningSheet
@@ -62,6 +63,7 @@ internal class PlayerControlsController(
     private val audioEffectsManager: AudioEffectsManager,
     private val sleepTimerManager: SleepTimerManager,
     private val playlistCollectionManager: PlaylistCollectionManager,
+    private val kgLiteRepository: cn.partialy.pm.network.repository.KgLiteRepository,
     private val onClosePlayer: () -> Unit,
     private val onOpenListenTogether: () -> Unit,
     private val onOpenQueue: () -> Unit,
@@ -325,21 +327,36 @@ internal class PlayerControlsController(
                 PmMessage.warning(activity, R.string.toast_playback_quality_no_options)
                 return@launch
             }
-            val currentQualityKey = if (song.type.isPlaybackTrial &&
+            val currentQualityKey = if ((song.type == SongType.KGL || song.type.isPlaybackTrial) &&
                 !(!access.vipActive && MusicSourceRuntime.lowestQualityRouteEnabled() &&
                     SettingsPrefs.getPlaybackQualityKey(activity, song.type)?.isNotBlank() == true)
             ) {
                 musicController.currentTrialQualityKey()
+                    ?.takeIf { it != "auto" }
+                    ?: displayPlaybackQualityChoice(activity, song.type, access)?.toPlaybackQualityKey()
             } else {
                 displayPlaybackQualityChoice(activity, song.type, access)?.toPlaybackQualityKey()
             }
-            val selected = showDownloadQualityPicker(
-                context = activity,
-                songSubtitle = activity.getString(R.string.common_song_subtitle, song.artist, song.name),
-                options = options,
-                selectedQualityKey = currentQualityKey,
-                song = song,
-            ) ?: return@launch
+            val selected = if (song.type == SongType.KGL) {
+                showKgLitePlaybackQualityPicker(
+                    context = activity,
+                    baseOptions = options,
+                    selectedQualityKey = currentQualityKey,
+                    isStillCurrentSong = {
+                        val active = musicController.currentSong.value
+                        active != null && active.id == song.id && active.type == song.type
+                    },
+                    loadQualities = { kgLiteRepository.fetchSongQualities(song) },
+                )
+            } else {
+                showDownloadQualityPicker(
+                    context = activity,
+                    songSubtitle = activity.getString(R.string.common_song_subtitle, song.artist, song.name),
+                    options = options,
+                    selectedQualityKey = currentQualityKey,
+                    song = song,
+                )
+            } ?: return@launch
 
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch

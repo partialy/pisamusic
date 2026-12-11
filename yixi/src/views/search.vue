@@ -152,7 +152,7 @@ const resultListRef = ref<HTMLElement | null>(null);
 useKeepAliveScroll(resultListRef);
 
 type SearchOriginKey = Exclude<OnlineMusicSource, "cloud"> | "kw:ms";
-type PlaylistOrigin = Exclude<SearchOriginKey, "kw:ms">;
+type PlaylistOrigin = Exclude<SearchOriginKey, "kw:ms" | "kg-lite">;
 type SearchType = "song" | "playlist" | "artist";
 type OriginOptionItem = {
   label: string;
@@ -183,6 +183,16 @@ const songOriginOptions = computed<OriginOptionItem[]>(() => {
       tag,
       color: getSourceTagColor("kg"),
       trialLabel: runtimeConfig.trialLabel("kg"),
+    });
+  }
+  if (runtimeConfig.can("kg-lite", "search")) {
+    const tag = getSourceTagLabel("kg-lite");
+    options.push({
+      value: "kg-lite",
+      label: tag,
+      tag,
+      color: getSourceTagColor("kg-lite"),
+      trialLabel: runtimeConfig.trialLabel("kg-lite"),
     });
   }
   if (runtimeConfig.can("wy", "search")) {
@@ -461,7 +471,25 @@ const runSongSearch = async (tab: SearchOriginKey, requestPage: number, append: 
     let resolvedPage = requestPage;
     let nextHasMore = false;
 
-    if (response?.route === "music-service") {
+    if (response?.route === "kg-lite" || tab === "kg-lite") {
+      const items = Array.isArray(response?.items) ? response.items : [];
+      incoming = items.map((item: any) => ({
+        id: String(item.id || ""),
+        source: "kg-lite" as const,
+        urlParam: String(item.urlParam || item.id || ""),
+        name: String(item.name || ""),
+        singer: String(item.singer || ""),
+        album: String(item.album || ""),
+        cover: String(item.cover || ""),
+        duration: Number(item.durationMs || item.duration || 0),
+        durationMs: Number(item.durationMs || item.duration || 0),
+        vip: Boolean(item.vip),
+        playable: true,
+        ...(item.musicServiceExtra ? { musicServiceExtra: item.musicServiceExtra } : {}),
+      }));
+      resolvedPage = typeof response?.nextPage === "number" ? response.nextPage : requestPage;
+      nextHasMore = Boolean(response?.hasMore) && incoming.length > 0;
+    } else if (response?.route === "music-service") {
       const items = Array.isArray(response.items) ? response.items : [];
       incoming = items.map((item: any) => ({
         id: String(item.id || ""),

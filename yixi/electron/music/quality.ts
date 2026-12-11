@@ -8,6 +8,7 @@ import {
 
 export type MusicQualityChoice =
   | { kind: "kg"; quality: string }
+  | { kind: "kg-lite"; quality: string }
   | { kind: "wy-br"; br: number }
   | { kind: "wy-level"; level: string }
   | { kind: "kw"; quality: string }
@@ -23,6 +24,8 @@ export function parseQualityKey(
   switch (option.kind) {
     case "kg":
       return option.quality ? { kind: "kg", quality: option.quality } : null;
+    case "kg-lite":
+      return option.quality ? { kind: "kg-lite", quality: option.quality } : null;
     case "kw":
       return option.quality ? { kind: "kw", quality: option.quality } : null;
     case "wy-br":
@@ -64,6 +67,8 @@ export function toSourceQualityParams(input: {
       return { quality: undefined };
     case "kg":
       return { quality: parsed?.kind === "kg" ? parsed.quality : input.quality };
+    case "kg-lite":
+      return { quality: parsed?.kind === "kg-lite" ? parsed.quality : input.quality };
     case "kw":
       return { quality: parsed?.kind === "kw" ? parsed.quality : input.quality };
     case "wy":

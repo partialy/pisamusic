@@ -56,7 +56,7 @@ object SongCoverUrl {
     fun getSongCover(type: SongType, coverUrl: String?, size: Int = SIZE_SMALL, fallback: String = ""): String =
         when (type) {
             SongType.LOCAL -> fallback
-            SongType.KG -> getKgImageUrl(coverUrl, size, fallback)
+            SongType.KG, SongType.KGL -> getKgImageUrl(coverUrl, size, fallback)
             SongType.WY -> getWyCoverSizeUrl(coverUrl, wySizeOf(size), fallback)
             SongType.KW -> getKuwoCoverUrl(coverUrl, size, fallback)
             SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> getRawRemoteCover(coverUrl).ifBlank { fallback }
@@ -68,7 +68,7 @@ object SongCoverUrl {
         val raw = coverUrl?.trim().orEmpty()
         if (raw.isBlank() || (!raw.startsWith("http://") && !raw.startsWith("https://"))) return fallback
         return when (source.trim().lowercase()) {
-            "kg" -> getKgImageUrl(raw, size, fallback)
+            "kg", "kg-lite" -> getKgImageUrl(raw, size, fallback)
             "wy" -> getWyCoverSizeUrl(raw, wySizeOf(size), fallback)
             "kw", "kuwo" -> getKuwoCoverUrl(raw, size, fallback)
             "local" -> fallback

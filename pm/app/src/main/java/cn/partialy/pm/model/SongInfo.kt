@@ -34,6 +34,7 @@ data class SongInfo(
 /** 歌曲音源与本机播放身份。 */
 enum class SongType {
     KG,
+    KGL,
     WY,
     KW,
     CLOUD,

@@ -252,10 +252,12 @@ class ListenTogetherApiException(
 ) : RuntimeException(message)
 
 private fun listenTogetherSource(source: String): SongType? =
-    SongType.entries.firstOrNull { it != SongType.LOCAL && it.toCanonicalSource().equals(source, ignoreCase = true) }
+    SongType.entries.firstOrNull {
+        it != SongType.LOCAL && it != SongType.KGL && it.toCanonicalSource().equals(source, ignoreCase = true)
+    }
 
 internal fun SongInfo.supportsListenTogether(): Boolean =
-    type != SongType.LOCAL && id.isNotBlank() && availableForPlayback
+    type != SongType.LOCAL && type != SongType.KGL && id.isNotBlank() && availableForPlayback
 
 internal fun ListenTogetherSong.supportsListenTogether(): Boolean =
     id.ifBlank { urlParam }.isNotBlank() && listenTogetherSource(source) != null

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getCachedBootstrapSync } from "../system/systemClient";
 import {
+  getKgLiteServiceBaseUrl,
   getMusicServiceBaseUrl,
   isTrialMusicSource,
 } from "../../src/musicQuality/musicSourceRuntime";
@@ -23,6 +24,9 @@ export function getMediaCacheIdentity(track: MediaCacheTrack) {
 
 function getMediaCacheRouteFingerprint(source: string): string {
   const bootstrap = getCachedBootstrapSync();
+  if (source === "kg-lite") {
+    return `kg-lite:${getKgLiteServiceBaseUrl(bootstrap) || ""}`;
+  }
   if (!bootstrap?.musicSources && source !== "kw") return "";
   if (source === "kw") {
     const base = getMusicServiceBaseUrl("kw", bootstrap) || "";

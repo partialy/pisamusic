@@ -128,6 +128,7 @@ export type PlayableUrlRequestOptions = {
   triggerReason?: "initial" | "cdn_recovery" | "resumption" | "restore" | "manual_revert_original";
   excludedCandidates?: string[];
   forceOriginalSource?: boolean;
+  allowFallback?: boolean;
 };
 
 export async function resolvePlayableTrackByMusicApi(
@@ -156,6 +157,7 @@ export async function resolvePlayableTrackByMusicApi(
       ? { excludedCandidates: [...options.excludedCandidates] }
       : {}),
     ...(options?.forceOriginalSource ? { forceOriginalSource: true } : {}),
+    ...(options?.allowFallback !== undefined ? { allowFallback: Boolean(options.allowFallback) } : {}),
     ...(rawSong.kgMixSongId ? { kgMixSongId: String(rawSong.kgMixSongId) } : {}),
     ...(musicServiceExtra ? { musicServiceExtra } : {}),
   };
@@ -196,10 +198,31 @@ export async function resolvePlayableTrackByMusicApi(
   }
 }
 
-export async function getPlayableUrlByMusicApi(song: Song, qualityKey?: string, onQuality?: (key?: string) => void) {
-  const resolved = await resolvePlayableTrackByMusicApi(song, qualityKey);
+export async function getPlayableUrlByMusicApi(
+  song: Song,
+  qualityKey?: string,
+  onQuality?: (key?: string) => void,
+  options?: PlayableUrlRequestOptions,
+) {
+  const resolved = await resolvePlayableTrackByMusicApi(song, qualityKey, options);
   onQuality?.(resolved.qualityKey);
   return resolved.url;
+}
+
+export async function getKgLiteSongQualities(
+  song: Pick<Song, "id" | "urlParam" | "musicServiceExtra">,
+): Promise<import("@/types/kgLite").KgLiteSongQualitiesDto> {
+  const raw = toRaw(song);
+  const hash = String(raw.urlParam || raw.id || "").trim();
+  const extra = sanitizeMusicServiceExtra("kg-lite", raw.musicServiceExtra);
+  const payload = {
+    hash,
+    ...(extra?.album_id ? { albumId: extra.album_id } : {}),
+    ...(extra?.album_audio_id ? { albumAudioId: extra.album_audio_id } : {}),
+  };
+  return invokeMusicApi("getKgLiteSongQualities", payload, () =>
+    window.electronAPI.getKgLiteSongQualities(payload),
+  );
 }
 
 export async function fetchLyricsByMusicApi(song: Song) {

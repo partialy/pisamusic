@@ -127,7 +127,7 @@ export class MediaCacheManager {
     const policy = await this.getPolicy();
     const fallbackResolver = getPlaybackSourceResolver();
 
-    if (!track.forceOriginalSource && fallbackResolver.isFallbackEnabledFor(track.source)) {
+    if (track.source !== "kg-lite" && !track.forceOriginalSource && fallbackResolver.isFallbackEnabledFor(track.source)) {
       const originId = String(track.urlParam || track.id || "").trim();
       if (!originId) throw new Error("歌曲 ID 不能为空");
       let originalQualityKey = track.qualityKey;
@@ -223,8 +223,9 @@ export class MediaCacheManager {
       if (revision !== identityRevision()) throw new Error("账号状态已变化");
       const requestedKey = track.qualityKey;
       if (requestedKey && normalizeQualityKeyForCompare(effectiveKey) !== normalizeQualityKeyForCompare(requestedKey)) {
+        const effectiveTrackAllowed = track.source === "kg-lite" && isPlaybackTrackAllowed({ ...track, qualityKey: effectiveKey });
         const expectedByPolicy = normalizePlayableTrackForCurrentAccount(track).qualityKey;
-        if (!expectedByPolicy || normalizeQualityKeyForCompare(expectedByPolicy) !== normalizeQualityKeyForCompare(effectiveKey)) {
+        if (!effectiveTrackAllowed && (!expectedByPolicy || normalizeQualityKeyForCompare(expectedByPolicy) !== normalizeQualityKeyForCompare(effectiveKey))) {
           await refreshUserPermissions();
         }
       }

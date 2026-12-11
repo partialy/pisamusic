@@ -72,6 +72,9 @@ class MediaItemFactory(
     private fun savedPlaybackQualityChoice(song: SongInfo): DownloadQualityChoice? {
         val savedKey = SettingsPrefs.getPlaybackQualityKey(context, song.type)
         val savedChoice = playbackQualityChoiceFromKey(savedKey)
+        if (song.type == SongType.KGL && savedChoice == null) {
+            return null
+        }
         val session = AccountSessionStore.read(context)
         val allowedChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(
             song.type,
@@ -182,14 +185,16 @@ class MediaItemFactory(
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
-            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
+            SongType.KG, SongType.KGL, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
                 if (forceOriginalSource && !playbackMediaCache.isPhysicalCacheReady(song, qualityKey)) {
                     val resolved = playUrlGetter.getUrl(song, choice, allowFallback = true)
                     if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {
                         val traceError = resolved.trace?.errorMessage?.takeIf { it.isNotBlank() }
                         throw IllegalStateException(traceError ?: "原音源播放地址获取失败")
                     }
-                    playbackMediaCache.bindResolvedOrigin(song, qualityKey, resolved.url)
+                    val bindKey = resolved.effectiveQualityKey?.let { playUrlGetter.cacheQualityKey(song, it) } ?: qualityKey
+                    playbackMediaCache.bindResolvedOrigin(song, bindKey, resolved.url)
+                    return playbackMediaCache.mediaItem(song, bindKey)
                 }
                 playbackMediaCache.mediaItem(song, qualityKey)
             }
@@ -220,11 +225,11 @@ class MediaItemFactory(
 
     internal fun isSourceEnabled(song: SongInfo): Boolean = playUrlGetter.isSourceEnabled(song.type)
 
-    /** 云盘、试运行音源和启用换源的歌曲先登记占位项，在实际播放时按需解析地址或复用缓存。 */
+    /** 云盘、概念版、试运行音源和启用换源的歌曲先登记占位项，在实际播放时按需解析地址或复用缓存。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type.isPlaybackTrial ||
-            shouldUseSourceFallback(song) || !isSourceEnabled(song)
+        return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type == SongType.KGL ||
+            song.type.isPlaybackTrial || shouldUseSourceFallback(song) || !isSourceEnabled(song)
         ) {
             createPlaceholderMediaItem(song)
         } else {
@@ -249,7 +254,9 @@ class MediaItemFactory(
         require(MusicQualityAccessPolicy.isPlaybackSelectionAllowed(song.type, choice, access)) { "当前音质仅下载" }
         val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: choice
         val qualityKey = playUrlGetter.cacheQualityKey(song, effectiveChoice.toPlaybackQualityKey())
-        if (effectiveChoice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
+        if (effectiveChoice is DownloadQualityChoice.MusicService || effectiveChoice is DownloadQualityChoice.KugouLite) {
+            playbackMediaCache.prepareOrigin(song, qualityKey)
+        }
         return playbackMediaCache.mediaItem(song, qualityKey)
     }
 

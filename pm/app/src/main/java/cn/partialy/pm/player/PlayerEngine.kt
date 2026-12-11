@@ -810,7 +810,9 @@ class PlayerEngine(
         mediaRefreshJob = engineScope.launch {
             try {
                 val item = withContext(Dispatchers.IO) {
-                    factory.refreshPlaybackPolicy(force = true)
+                    if (changed.shouldRefreshPolicy) {
+                        factory.refreshPlaybackPolicy(force = true)
+                    }
                     check(account == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration)
                     factory.createEffectiveMediaItem(song, changed.effectiveKey, changed.resolvedUrl)
                 }

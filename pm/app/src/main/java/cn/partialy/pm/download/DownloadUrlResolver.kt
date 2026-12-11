@@ -135,6 +135,7 @@ internal fun fallbackAudioExtension(choice: DownloadQualityChoice): String = whe
     }
     is DownloadQualityChoice.NeteaseBr -> if (choice.br > 320_000) "flac" else "mp3"
     is DownloadQualityChoice.Kugou -> if (downloadQualityRank(choice) >= 2) "flac" else "mp3"
+    is DownloadQualityChoice.KugouLite -> if (downloadQualityRank(choice) >= 2) "flac" else "mp3"
     is DownloadQualityChoice.Kuwo -> if (downloadQualityRank(choice) >= 2) "flac" else "mp3"
     is DownloadQualityChoice.MusicService -> when (choice.quality) {
         "master", "hires", "lossless" -> "flac"
