@@ -13,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayOutputStream
-import java.util.IdentityHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -29,24 +28,9 @@ class RefreshingOriginDataSourceTest {
         coverUrl = "",
     )
 
-    private val uriStrings = IdentityHashMap<Uri, String>()
-    private val unsafeInstance: Any by lazy {
-        Class.forName("sun.misc.Unsafe")
-            .getDeclaredField("theUnsafe")
-            .apply { isAccessible = true }
-            .get(null)!!
-    }
-    private val allocateInstanceMethod by lazy {
-        Class.forName("sun.misc.Unsafe").getMethod("allocateInstance", Class::class.java)
-    }
+    private fun testUri(raw: String): Uri = android.net.PlaybackTestUri(raw)
 
-    private fun testUri(raw: String): Uri {
-        val instance = allocateInstanceMethod.invoke(unsafeInstance, Uri.EMPTY.javaClass) as Uri
-        uriStrings[instance] = raw
-        return instance
-    }
-
-    private fun formatTestUri(uri: Uri): String = uriStrings[uri].orEmpty()
+    private fun formatTestUri(uri: Uri): String = uri.toString()
 
     @Test
     fun `in-stream resume recovers seamlessly from premature EOF and records expected length`() {
@@ -137,6 +121,7 @@ class RefreshingOriginDataSourceTest {
         val fakeUpstreamFactory = DataSource.Factory {
             object : DataSource {
                 private var emitted = 0
+                private var startPosition = 0L
                 private var uri: Uri? = null
 
                 override fun addTransferListener(transferListener: TransferListener) = Unit
@@ -144,6 +129,7 @@ class RefreshingOriginDataSourceTest {
                 override fun open(dataSpec: DataSpec): Long {
                     uri = dataSpec.uri
                     emitted = 0
+                    startPosition = dataSpec.position
                     return 4096L - dataSpec.position
                 }
 
@@ -156,7 +142,8 @@ class RefreshingOriginDataSourceTest {
 
                 override fun getUri(): Uri? = uri
                 override fun getResponseHeaders(): Map<String, List<String>> =
-                    mapOf("Content-Length" to listOf("4096"))
+                    if (startPosition == 0L) mapOf("Content-Length" to listOf("4096"))
+                    else mapOf("Content-Range" to listOf("bytes $startPosition-4095/4096"))
 
                 override fun close() = Unit
             }
