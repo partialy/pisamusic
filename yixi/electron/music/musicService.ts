@@ -13,6 +13,11 @@ import { captureAccountLibrary } from "../account/accountLibraryContext";
 import type { TrackSnapshot } from "../database/types";
 import { reserveLocalPlayback } from "../download/localPlaybackReservation";
 import { getGuestPlaybackQuota } from "./guestPlaybackQuota";
+import {
+  fetchKgLiteSongQualities,
+  resolveKgLitePlaybackUrl,
+  searchKgLiteSongs,
+} from "./kgLiteClient";
 import { requestPlaybackLink } from "./playbackLinkClient";
 import { resolveLocalTrack } from "../localLibrary/localTrackAccess";
 import {
@@ -91,6 +96,9 @@ export async function searchMusic(params: MusicSearchParams) {
 
   const page = Math.max(1, params.page ?? 1);
   const pageSize = params.pageSize ?? 20;
+  if (params.source === "kg-lite") {
+    return searchKgLiteSongs(params.keywords, page, pageSize);
+  }
   if (params.source === "kg" || params.source === "wy") {
     try { return await searchDirect(params.source, params.keywords, page, pageSize); }
     catch (e) {
@@ -221,6 +229,10 @@ export async function searchSuggest(params: MusicSuggestParams): Promise<string[
   });
 }
 
+export async function getKgLiteSongQualities(params: import("../../src/types/kgLite").KgLiteSongQualitiesParams) {
+  return fetchKgLiteSongQualities(params);
+}
+
 export async function resolveMusicUrl(params: MusicUrlParams) {
   const canonicalParams = normalizeMusicUrlParamsForCurrentAccount(params);
   return resolveCanonicalMusicUrl(canonicalParams);
@@ -241,6 +253,17 @@ async function resolveCanonicalMusicUrl(
   switch (params.source) {
     case "kg":
       return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" }, onQuality);
+    case "kg-lite": {
+      const url = await resolveKgLitePlaybackUrl({
+        id: params.id,
+        quality: quality?.quality,
+        allowFallback: params.allowFallback ?? allowSameSourceFallback,
+        durationMs: params.durationMs,
+        extra: sanitizeMusicServiceExtra("kg-lite", params.musicServiceExtra),
+        onQuality,
+      });
+      return { url };
+    }
     case "wy": {
       const configuredRealIp = bootstrap?.playbackQuality?.wyRealIp;
       const realIp = typeof configuredRealIp === "string" ? configuredRealIp.trim() : WY_PLAYBACK_REAL_IP;
@@ -507,7 +530,7 @@ export async function getDynamicCover(params: DynamicCoverParams) {
 
 export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?: (key: string) => void) {
   if (String(track.id||'').startsWith('pc:') || String(track.urlParam||'').startsWith('pc:')) throw new Error('私人云盘必须使用专用播放入口');
-  return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: true, onQuality });
+  return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: track.allowFallback !== false, onQuality });
 }
 
 export async function resolveSingleSourcePlayableUrl(
@@ -543,6 +566,12 @@ export async function resolveSingleSourcePlayableUrl(
   }
 
   const canonicalTrack = normalizePlayableTrackForCurrentAccount(track);
+  const durationMs =
+    typeof track.durationMs === "number" && Number.isFinite(track.durationMs) && track.durationMs > 0
+      ? Math.round(track.durationMs)
+      : typeof track.duration === "number" && Number.isFinite(track.duration) && track.duration > 0
+        ? Math.round(track.duration > 6000 ? track.duration : track.duration * 1000)
+        : undefined;
   const response: any = await resolveCanonicalMusicUrl({
     source: canonicalTrack.source as MusicSearchParams["source"],
     id,
@@ -550,12 +579,15 @@ export async function resolveSingleSourcePlayableUrl(
     quality: canonicalTrack.quality,
     br: canonicalTrack.br,
     level: canonicalTrack.level,
+    durationMs,
+    allowFallback: track.allowFallback ?? allowSameSourceFallback,
     musicServiceExtra: canonicalTrack.musicServiceExtra,
   }, onQuality, allowSameSourceFallback);
 
   switch (canonicalTrack.source) {
     case "cloud":
     case "kw":
+    case "kg-lite":
       return typeof response?.url === "string" ? response.url : "";
     case "kg":
       return firstString(response?.data?.url) || firstString(response?.data?.backupUrl)

@@ -8,7 +8,7 @@ const song: Song = { id: "opaque-id", source: "migu", urlParam: "opaque-id", nam
   album: "", cover: "", duration: 180000 };
 
 test("all implemented online sources can round trip a room song", () => {
-  for (const source of ALL_SONG_SOURCES.filter(source => source !== "local")) {
+  for (const source of ALL_SONG_SOURCES.filter(source => source !== "local" && source !== "kg-lite")) {
     const input: Song = { ...song, source };
     assert.equal(canShareSong(input), true);
     const output = fromListenTogetherSong(toListenTogetherSong(input));
@@ -18,10 +18,13 @@ test("all implemented online sources can round trip a room song", () => {
   }
 });
 
-test("local, disabled songs and unsupported Spotify remain rejected", () => {
+test("local, kg-lite V1, disabled songs and unsupported Spotify remain rejected", () => {
   assert.equal(canShareSong({ ...song, source: "local" }), false);
+  assert.equal(canShareSong({ ...song, source: "kg-lite" }), false);
   assert.equal(canShareSong({ ...song, playable: false }), false);
   assert.throws(() => toListenTogetherSong({ ...song, source: "local" }));
+  assert.throws(() => toListenTogetherSong({ ...song, source: "kg-lite" }));
+  assert.throws(() => fromListenTogetherSong({ ...toListenTogetherSong(song), source: "kg-lite" } as never));
   assert.throws(() => fromListenTogetherSong({ ...toListenTogetherSong(song), source: "spotify" } as never));
 });
 

@@ -39,6 +39,7 @@ export type BootstrapMusicSource = {
   trial: boolean;
   capabilities?: string[];
   serviceBaseUrl?: string | null;
+  endpointConfigured?: boolean;
   trialLabel?: string | null;
 };
 

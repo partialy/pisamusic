@@ -147,8 +147,11 @@
       <MusicQualityPicker
         :model-value="currentQualityKey"
         :options="qualityOptions"
+        :loading="qualityLoading"
+        :hint="qualityHint"
         :disabled="!qualityOptions.length"
         placement="top"
+        @update:show="handleQualityPickerShow"
         @update:model-value="handleSwitchQuality"
         @login-required="openAccountLogin"
         @unlock-required="openQualityUnlockFeedback"
@@ -301,6 +304,7 @@ import PlayModePicker from "./PlayModePicker.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
+import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry.vue";
 import { formatDuration, getColorFromUrl } from "@/utils/common";
@@ -419,7 +423,7 @@ const sequenceDrawerStyle = computed(() =>
   )
 );
 
-const qualityOptions = computed(() => {
+const baseQualityOptions = computed(() => {
   const song = currentSong.value;
   if (!song || !runtimeConfig.can(song.source, "quality")) return [];
   return getQualityOptionsForSong(
@@ -428,6 +432,12 @@ const qualityOptions = computed(() => {
     runtimeConfig.bootstrapSnapshot,
   );
 });
+const {
+  qualityOptions,
+  qualityLoading,
+  qualityHint,
+  handleQualityPickerShow,
+} = useKgLiteQualityPanel(currentSong, baseQualityOptions);
 const canFavoriteCurrent = computed(() => Boolean(
   currentSong.value
   && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "favorite")),

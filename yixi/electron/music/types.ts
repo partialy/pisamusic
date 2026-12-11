@@ -76,6 +76,8 @@ export type MusicUrlParams = {
   quality?: string;
   br?: number;
   level?: string;
+  durationMs?: number;
+  allowFallback?: boolean;
   musicServiceExtra?: Record<string, string>;
 };
 
@@ -115,5 +117,6 @@ export type PlayableTrackPayload = {
   triggerReason?: string;
   excludedCandidates?: string[];
   forceOriginalSource?: boolean;
+  allowFallback?: boolean;
   kgMixSongId?: string;
 };

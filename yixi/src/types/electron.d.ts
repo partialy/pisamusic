@@ -232,6 +232,7 @@ type BootstrapMusicSource = {
   trial: boolean;
   capabilities?: string[];
   serviceBaseUrl?: string | null;
+  endpointConfigured?: boolean;
   trialLabel?: string | null;
 };
 
@@ -955,6 +956,7 @@ type ElectronIpcApi = {
   getPlaylistDetail: <T = any>(payload: PlaylistDetailParams) => Promise<T>;
   getPlaylistTracks: <T = any>(payload: PlaylistTracksParams) => Promise<T>;
   getDynamicCover: <T = any>(payload: DynamicCoverParams) => Promise<T>;
+  getKgLiteSongQualities: (payload: import("./kgLite").KgLiteSongQualitiesParams) => Promise<import("./kgLite").KgLiteSongQualitiesDto>;
   resolveMusicUrl: <T = any>(payload: MusicUrlParams) => Promise<T>;
   onPlaybackQualityChanged: (callback: (change: { cacheKey: string; url: string; qualityKey: string }) => void) => () => void;
   onGuestPlaybackQuota: (callback: (failure: import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure & { cacheKey: string }) => void) => () => void;
@@ -976,6 +978,7 @@ type ElectronIpcApi = {
     triggerReason?: string;
     excludedCandidates?: string[];
     forceOriginalSource?: boolean;
+    allowFallback?: boolean;
     kgMixSongId?: string;
   }) => Promise<
     | {

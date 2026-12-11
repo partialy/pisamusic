@@ -13,6 +13,7 @@
   --color-primary-pressed: #1f78cc;
   --header-height: 60px;
   --color-source-cloud: #34d399;
+  --color-source-kg-lite: #a855f7;
 
   /* 语义化组件 Token 默认兜底 */
   --surface-input-hover: var(--surface-control-hover);

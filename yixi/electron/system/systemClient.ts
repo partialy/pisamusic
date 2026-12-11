@@ -45,6 +45,7 @@ import type {
 } from "./types";
 import type { DirectMessageUnreadPage } from "../../src/types/directMessage";
 import { createEmptySidebarMenuConfig, type PublicSidebarMenuConfig } from "../../src/types/sidebarMenu";
+import { sanitizeBootstrapForRenderer } from "../../src/musicQuality/musicSourceRuntime";
 import {
   registerTrustedH5OriginsFromAnnouncements,
   registerTrustedH5OriginsFromSidebarMenu,
@@ -156,7 +157,10 @@ export function isDownloadPermissionEnabled(): boolean {
 }
 
 export async function refreshUserPermissions(): Promise<BootstrapConfig | null> {
-  if (startupServiceState.localMode) return readBootstrapCacheFromDb();
+  if (startupServiceState.localMode) {
+    const cached = readBootstrapCacheFromDb();
+    return cached ? sanitizeBootstrapForRenderer(cached) : null;
+  }
   const requestedRevision = identityRevision();
   if (userPermissionsInFlight && userPermissionsInFlightRevision === requestedRevision) {
     return userPermissionsInFlight;
@@ -172,7 +176,8 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
       });
       const data = unwrapResponse(response);
       if (requestedRevision !== identityRevision()) {
-        return readBootstrapCacheFromDb();
+        const cached = readBootstrapCacheFromDb();
+        return cached ? sanitizeBootstrapForRenderer(cached) : null;
       }
       const current = readBootstrapCacheFromDb();
       if (!current) return null;
@@ -187,12 +192,13 @@ export async function refreshUserPermissions(): Promise<BootstrapConfig | null> 
         startupSnapshot.bootstrap = next;
       }
       notifyRuntimeConfigChanged();
-      return next;
+      return sanitizeBootstrapForRenderer(next);
     } catch (error) {
       if (error instanceof SystemServiceBlockedError) {
         onRuntimeServiceBlocked?.(error.message || "当前服务暂不可用");
       }
-      return readBootstrapCacheFromDb();
+      const cached = readBootstrapCacheFromDb();
+      return cached ? sanitizeBootstrapForRenderer(cached) : null;
     } finally {
       if (userPermissionsInFlight === task) {
         userPermissionsInFlight = null;
@@ -294,7 +300,7 @@ export async function refreshBootstrap() {
 }
 
 export async function getBootstrap() {
-  return ensureBootstrap();
+  return sanitizeBootstrapForRenderer(await ensureBootstrap());
 }
 
 /**

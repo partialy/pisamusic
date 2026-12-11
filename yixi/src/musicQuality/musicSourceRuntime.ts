@@ -1,5 +1,6 @@
 export type AllSongSource =
   | "kg"
+  | "kg-lite"
   | "wy"
   | "kw"
   | "cloud"
@@ -60,6 +61,7 @@ export type BootstrapMusicSource = {
   trial: boolean;
   capabilities?: string[];
   serviceBaseUrl?: string | null;
+  endpointConfigured?: boolean;
   trialLabel?: string | null;
 };
 
@@ -111,6 +113,7 @@ export type BootstrapConfigLike = {
 
 export const ALL_SONG_SOURCES: readonly AllSongSource[] = [
   "kg",
+  "kg-lite",
   "wy",
   "kw",
   "cloud",
@@ -144,7 +147,14 @@ export const MUSIC_SERVICE_SOURCES: readonly MusicServiceSource[] = [
 ];
 
 export const LISTEN_TOGETHER_ALLOWED_SOURCES: readonly OnlineMusicSource[] =
-  ALL_SONG_SOURCES.filter((source): source is OnlineMusicSource => source !== "local");
+  ALL_SONG_SOURCES.filter((source): source is OnlineMusicSource => source !== "local" && source !== "kg-lite");
+
+export const KG_LITE_EXTRA_KEYS = [
+  "album_id",
+  "album_audio_id",
+] as const;
+
+const KG_LITE_EXTRA_VALUE_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export const MIGU_EXTRA_KEYS = [
   "content_id",
@@ -162,6 +172,7 @@ export const MUSIC_SOURCE_TAG_META: Record<
   { shortLabel: string; label: string; color: string }
 > = {
   kg: { shortLabel: "K", label: "酷狗", color: "#2897ff" },
+  "kg-lite": { shortLabel: "KL", label: "酷狗概念版", color: "var(--color-source-kg-lite)" },
   wy: { shortLabel: "Y", label: "网易云", color: "#F56C6C" },
   kw: { shortLabel: "W", label: "酷我", color: "#E6A23C" },
   cloud: { shortLabel: "C", label: "云盘", color: "var(--color-source-cloud)" },
@@ -215,6 +226,9 @@ const KG_WY_CAPABILITIES = new Set<MusicCapability>([
   "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
   "playlistCategories", "playlistCategory",
 ]);
+const KG_LITE_CAPABILITIES = new Set<MusicCapability>([
+  "search", "play", "quality",
+]);
 const KW_CAPABILITIES = new Set<MusicCapability>([
   "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
   "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended",
@@ -251,6 +265,7 @@ const CLOUD_CAPABILITIES = new Set<MusicCapability>(["play", "download", "favori
 
 const BUILT_IN_SOURCE_CAPABILITIES: Record<AllSongSource, ReadonlySet<MusicCapability>> = {
   kg: KG_WY_CAPABILITIES,
+  "kg-lite": KG_LITE_CAPABILITIES,
   wy: KG_WY_CAPABILITIES,
   kw: KW_CAPABILITIES,
   cloud: CLOUD_CAPABILITIES,
@@ -300,6 +315,15 @@ export function canMusicSource(
     return false;
   }
   const matrix = bootstrap?.musicSources;
+  if (source === "kg-lite") {
+    const cfg = matrix?.sources?.["kg-lite"];
+    if (!cfg?.enabled) return false;
+    const hasEndpoint = typeof cfg.endpointConfigured === "boolean"
+      ? cfg.endpointConfigured
+      : Boolean(getKgLiteServiceBaseUrl(bootstrap));
+    if (!hasEndpoint) return false;
+    return Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
+  }
   if (source === "kw" && KW_REQUIRES_SERVICE_BASE_URL.has(capability) &&
     !getMusicServiceBaseUrl("kw", bootstrap)) {
     return false;
@@ -344,7 +368,7 @@ export function canShareOnlineSong(
   source: string | null | undefined, id: string,
   bootstrap?: BootstrapConfigLike | null, localMode = false,
 ): boolean {
-  if (!isAllSongSource(source) || source === "local" || !id.trim() || /^pc:(kg|wy):/.test(id) || localMode) return false;
+  if (!isAllSongSource(source) || source === "local" || source === "kg-lite" || !id.trim() || /^pc:(kg|wy):/.test(id) || localMode) return false;
   if (source === "cloud") return true;
   const matrix = bootstrap?.musicSources;
   if (matrix) return matrix.sources?.[source]?.enabled === true;
@@ -400,10 +424,44 @@ export function normalizeMusicServiceBaseUrl(raw: string | null | undefined): st
   }
 }
 
+/** 仅读取 bootstrap.musicSources.sources["kg-lite"].serviceBaseUrl，严禁回退 msBaseUrl 或 kgBaseUrl。 */
+export function getKgLiteServiceBaseUrl(
+  bootstrap?: BootstrapConfigLike | null,
+): string | null {
+  const raw = bootstrap?.musicSources?.sources?.["kg-lite"]?.serviceBaseUrl;
+  return normalizeMusicServiceBaseUrl(raw);
+}
+
+/** 剥离下发给 Renderer 的 kg-lite 真实上游地址，由 Main 先行校验可用性。 */
+export function sanitizeBootstrapForRenderer<T extends BootstrapConfigLike>(bootstrap: T): T {
+  const kgLite = bootstrap?.musicSources?.sources?.["kg-lite"];
+  if (!kgLite || !bootstrap.musicSources?.sources) return bootstrap;
+  const validUrl = normalizeMusicServiceBaseUrl(kgLite.serviceBaseUrl);
+  const endpointConfigured = typeof kgLite.endpointConfigured === "boolean"
+    ? kgLite.endpointConfigured
+    : Boolean(validUrl);
+  const { serviceBaseUrl: _stripped, ...rest } = kgLite;
+  return {
+    ...bootstrap,
+    musicSources: {
+      ...bootstrap.musicSources,
+      sources: {
+        ...bootstrap.musicSources.sources,
+        "kg-lite": {
+          ...rest,
+          enabled: Boolean(kgLite.enabled && endpointConfigured),
+          endpointConfigured,
+        },
+      },
+    },
+  };
+}
+
 export function getMusicServiceBaseUrl(
   source: string,
   bootstrap?: BootstrapConfigLike | null,
 ): string | null {
+  if (source === "kg-lite") return getKgLiteServiceBaseUrl(bootstrap);
   const matrixUrl = bootstrap?.musicSources?.sources?.[source]?.serviceBaseUrl;
   const normalizedMatrix = normalizeMusicServiceBaseUrl(matrixUrl);
   if (normalizedMatrix) return normalizedMatrix;
@@ -426,6 +484,20 @@ export function sanitizeMusicServiceExtra(
   }
   const record = extra as Record<string, unknown>;
   const cleaned: Record<string, string> = {};
+  if (source === "kg-lite") {
+    for (const key of KG_LITE_EXTRA_KEYS) {
+      const raw = record[key];
+      const value = typeof raw === "string"
+        ? raw.trim()
+        : typeof raw === "number" && Number.isSafeInteger(raw)
+          ? String(raw)
+          : "";
+      if (value && KG_LITE_EXTRA_VALUE_PATTERN.test(value)) {
+        cleaned[key] = value;
+      }
+    }
+    return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+  }
   if (source === "qq") {
     for (const key of ["songmid", "media_mid", "album_mid", "song_id", "song_type"]) {
       const raw = record[key];

@@ -849,14 +849,19 @@ export const useAudioStore = defineStore("audio", () => {
     const previousUrl = song.url;
     loading.value = true;
     try {
-      const routedNonVip = runtimeConfig.lowestQualityRouteEnabled && access !== "vip" && option.source !== "cloud";
+      const routedNonVip = runtimeConfig.lowestQualityRouteEnabled && access !== "vip" && option.source !== "cloud" && option.source !== "kg-lite";
       if (routedNonVip && currentEffectiveQualityKey.value === getPreferredQualityKey(option.source)) {
         await setPreferredQualityKey(option.source, option.key);
         window.$message.success(`已切换到 ${option.shortLabel}`);
         return true;
       }
       let effectiveKey: string | undefined;
-      const nextUrl = await getPlayableUrlByMusicApi(song, option.key, key => { effectiveKey = key; });
+      const nextUrl = await getPlayableUrlByMusicApi(
+        song,
+        option.key,
+        key => { effectiveKey = key; },
+        option.source === "kg-lite" ? { allowFallback: false } : undefined,
+      );
       if (requestGeneration !== playRequestGeneration) return false;
       if (!nextUrl) throw new Error("play url is empty");
       if (routedNonVip || effectiveKey === option.key) await setPreferredQualityKey(option.source, option.key);
