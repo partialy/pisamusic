@@ -66,7 +66,6 @@ import { initializeDatabase } from "./db/appDb";
 import { setupRouter } from "./routes/setup";
 import { installationGate } from "./middleware/installation";
 import { initializeInstallation, isInstallationReady } from "./services/setupService";
-import { validateDatabaseSwitch } from "./operations/startup";
 import { bindOperationDatabase, readOperationState, registerQuiesceHook, registerResumeHook } from "./operations/maintenance";
 import { maintenanceMode } from "./middleware/maintenanceMode";
 
@@ -389,7 +388,7 @@ finishLoadingServer();
 
 async function bootstrap(): Promise<void> {
   const db = await initializeDatabase({ startupStep });
-  await startupStep("校验数据库启动准入", () => validateDatabaseSwitch(db));
+  // initializeDatabase 已完成版本、复制标记及结构准入，不重复校验。
   await startupStep("检查首次安装状态", initializeInstallation);
   await startupStep("读取数据库维护状态", () => bindOperationDatabase(db));
   const benefitWorker = new BenefitGrantWorker(db);

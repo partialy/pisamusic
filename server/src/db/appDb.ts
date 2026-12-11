@@ -33,6 +33,10 @@ import { createDatabase, readDatabaseConfig } from "./core/createDatabase";
 import { SqliteClient } from "./core/sqliteClient";
 import { prepareDatabaseSchema, initializeSqliteSchemaMetadata } from "./schema/runner";
 import type { StartupStep } from "../operations/startupProgress";
+import { prepareSqliteStartup } from "./schema/sqliteStartup";
+import { sqliteExpectedFingerprint } from "./schema/sqliteBaseline";
+import { invalidateBaseline, readLatestLedger } from "./schema/ledger";
+import { SCHEMA_VERSION } from "./schema/version";
 
 function getDbPath(): string {
   const configuredPath = String(process.env.PISA_APP_DB_PATH ?? "").trim();
@@ -825,15 +829,24 @@ export async function initializeDatabase(options: { readOnlyStartup?: boolean; s
       return new DatabaseSync(config.path);
     });
     try {
-      step("SQLite 启用 WAL 和外键约束", () => raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;"));
-      const incompleteTransfer = step("SQLite 检查数据库是否复制完成", () => {
-        const hasInstallation = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='app_installation'").get();
-        const installation = hasInstallation ? raw.prepare("SELECT transfer_status FROM app_installation WHERE id=1").get() as { transfer_status: string } | undefined : undefined;
-        return Boolean(hasInstallation) && (!installation || installation.transfer_status !== "ready");
-      });
-      if (!options.readOnlyStartup && !incompleteTransfer) initSchema(raw, step);
-      client = new SqliteClient(raw);
-      if (!incompleteTransfer) await step("SQLite 校验结构与迁移账本", () => initializeSqliteSchemaMetadata(client));
+      step("SQLite 启用 WAL 和外键约束", () => raw.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;"));
+      const sqlite = new SqliteClient(raw);
+      try {
+        await step("SQLite 数据库版本及启动准入", () => sqlite.withSchemaLock(locked => prepareSqliteStartup(locked, sqliteExpectedFingerprint(CREATE_SQL, APP_SHARE_TRACKING_SQL), async () => {
+          initSchema(raw, step);
+          await step("SQLite 校验结构与迁移账本", () => initializeSqliteSchemaMetadata(locked));
+        }, options.readOnlyStartup)));
+      } catch (error) {
+        if (!options.readOnlyStartup) {
+          // 校验失败不得在下次 FAST 启动时复用旧基线。升级本身已由写事务回滚。
+          await sqlite.withSchemaLock(async locked => {
+            const row=await readLatestLedger(locked);
+            if (Number(row?.version)===SCHEMA_VERSION) await invalidateBaseline(locked,row);
+          }).catch(() => undefined);
+        }
+        throw error;
+      }
+      client = sqlite;
     } catch (error) { raw.close(); throw error; }
   } else {
     client = await step("连接 MySQL", () => createDatabase(config));
