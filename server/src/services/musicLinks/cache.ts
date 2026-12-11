@@ -279,6 +279,14 @@ export function deleteLocalMusicLinks(keys: readonly string[]): number {
   return removed;
 }
 
+export function deleteLocalMusicLinksBySource(source: string): number {
+  let removed = 0;
+  for (const [key, value] of local) {
+    if (value.entry.source === source && deleteLocal(key)) removed += 1;
+  }
+  return removed;
+}
+
 export function clearLocalMusicLinks(): number {
   const size = local.size;
   local.clear();

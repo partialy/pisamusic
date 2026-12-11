@@ -48,7 +48,7 @@ function planKey(caller: SongDownloadCaller, batchId: string, protocol: 2|3 = 2)
 }
 
 function supports(source: string): source is LinkSource {
-  return source !== "apple" && LINK_SOURCES.some(id => id === source);
+  return source !== "apple" && source !== "kg-lite" && LINK_SOURCES.some(id => id === source);
 }
 
 async function checkPermission(caller: SongDownloadCaller, tx?: DbTransaction) {

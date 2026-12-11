@@ -21,6 +21,8 @@ import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } fro
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse, scrubQqBody, scrubQqMediaUrl } from "./qq";
+import { extractKgLiteMediaUrl, resolveKgLiteDfid } from "./kgLite";
+import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { fullMusicMediaUrl } from "./fullMedia";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
@@ -41,6 +43,7 @@ function firstUrl(value: unknown): string | undefined {
 }
 
 export function extractMediaUrl(source: LinkSource, body: unknown): string | undefined {
+  if (source === "kg-lite") return extractKgLiteMediaUrl(body);
   const result = responseRecord(body);
   if (source === "kg") {
     if (Number(result.error_code ?? 0) !== 0) return;
@@ -367,6 +370,19 @@ export async function resolveFreshMusicLink(request: MusicLinkRequest, credentia
   const source = request.source;
   if (source === "cloud" || !bootstrap.musicSources?.sources[source].capabilities.includes("play")) throw new MusicLinkError(403, "音源暂不可取链");
   if (!bootstrap.gatewaySign?.secret) throw new MusicLinkError(503, "音源签名未配置");
+  if (source === "kg-lite") {
+    const target = buildMusicLinkTarget({ ...request, value: request.value || "128" }, bootstrap);
+    const dfid = await resolveKgLiteDfid(bootstrap, bootstrap.gatewaySign);
+    const reply = await requestProxyJson(target.url, bootstrap.gatewaySign, {
+      method: "GET",
+      cookie: `dfid=${dfid}`,
+      bypassCache: true,
+    });
+    const clean = publicProxyBody(reply.body);
+    const url = reply.status >= 200 && reply.status < 300 ? extractKgLiteMediaUrl(clean) : undefined;
+    if (!url || !trustedMusicMediaUrl(url, source)) throw new MusicLinkError(502, "没有可用的媒体链接");
+    return { url, credentialId: undefined };
+  }
   const policy = config?.linkCache ?? defaultMusicLinkCache();
   const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
   const effectiveRequest = source === "qq" ? await enrichQqRequest(request, bootstrap, bootstrap.gatewaySign) : request;
