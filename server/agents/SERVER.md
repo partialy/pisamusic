@@ -20,6 +20,7 @@
 - 自动部署流水线：主用 Gitee Go（[`.workflow/deploy-server.yml`](../../.workflow/deploy-server.yml)），同时保留 GitHub Actions（[`.github/workflows/deploy-server.yml`](../../.github/workflows/deploy-server.yml)）作兼容备用；两者共享部署脚本 [`deploy/deploy-server.sh`](../../deploy/deploy-server.sh)，监听 `main` 分支 `server/**` 改动并增量部署至宝塔 `/www/wwwroot/node/pm-server`。
 - 启动构建产物：`pnpm --dir server start`
 - 启动默认输出 `[bootstrap-server]` 阶段日志和耗时，从模块加载一直到 HTTP 端口监听。SQLite 单列打开连接、WAL、旧数据兼容和迁移账本等阶段；异步阶段每等候 5 秒报告一次。同步 SQLite 操作期间可通过最近一条「开始」日志定位阻塞。阶段失败时输出名称与异常并以非零状态退出。
+- Redis 客户端在配置取链 Redis 地址时加载，七牛与 R2 SDK 在首次执行签名、对象操作等需要 SDK 的业务时加载。
 - 默认端口：`53380`
 - 官网双端发布接口：`/api/config/releases` 返回 Android 与 PC 当前发布信息；`/api/config/check-update` 保留为 Android 旧更新接口。
 
@@ -264,5 +265,6 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 业务 Schema 保持 V40。MySQL 升级入口按版本注册在 `db/schema/mysqlMigrationRegistry.ts`，历史指纹保存在 `version.ts`；保留旧 DDL 意图、失败续迁和任务账本。
 - `schema_migrations` 增加可空可信基线元数据。FAST 仅校验当前版本、可信指纹、未完成迁移及复制标记，FULL 每次进行结构检查；首次接入或版本变化必须先完整验证。SQLite V39/V40 逐版本执行，早期历史库按旧基线兼容。
+- MySQL 常规启动的完整校验批量读取结构目录，保留旧准入对指定表的精确字段要求。生成列比较兼容 MySQL 5.7 将 `列 IS NULL` 回显为 `ISNULL(列)`。
 - MySQL 迁移绑定专用连接与 GET_LOCK，SQLite 写事务覆盖迁移和账本；复制目标不继承源库可信标记。诊断不得自动修复或修改版本。
 - 详见 [Schema V2](../apidoc/databaseMigration/schema.md)。当前真实 MySQL 5.7 与跨库恢复仍需隔离实库验收，禁止仅凭模拟测试直接上线。
