@@ -94,6 +94,7 @@ export function resolveCredentialFingerprint(
       const auth = get("5sing_auth");
       return sha256(auth ? `fivesing:auth:${auth}` : `fivesing:raw:${canonical}`);
     }
+    case "yt": return null;
     case "qianqian": {
       const uid = get("uid", "userid", "passport_uid") || normalizedId;
       if (uid) return sha256(`qianqian:uid:${uid}`);

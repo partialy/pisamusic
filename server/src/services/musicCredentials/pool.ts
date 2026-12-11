@@ -1,4 +1,4 @@
-export const CREDENTIAL_SOURCES = ["kg", "wy", "qq", "migu", "fivesing", "qianqian"] as const;
+export const CREDENTIAL_SOURCES = ["kg", "wy", "qq", "migu", "fivesing", "qianqian", "yt"] as const;
 export const REFRESHABLE_CREDENTIAL_SOURCES = ["kg", "wy", "qq"] as const;
 export type CredentialSource = (typeof CREDENTIAL_SOURCES)[number];
 export type RefreshableCredentialSource = (typeof REFRESHABLE_CREDENTIAL_SOURCES)[number];

@@ -14,7 +14,7 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
   realIp?: unknown;
   extra?: unknown;
 } = {}): MusicLinkRequest {
-  const idPattern = source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : source === "joox" ? /^[A-Za-z0-9_+\/-]{1,189}={0,2}$/ : source === "jamendo" ? /^\d{1,19}$/ : OPAQUE_ID;
+  const idPattern = source === "yt" ? /^[A-Za-z0-9_-]{11}$/ : source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : source === "joox" ? /^[A-Za-z0-9_+\/-]{1,189}={0,2}$/ : source === "jamendo" ? /^\d{1,19}$/ : OPAQUE_ID;
   const qualityPattern = variant === "br" ? /^[1-9]\d{0,9}$/ : /^[a-z0-9_]{1,32}$/;
   const mayOmitQuality = source !== "kg" && source !== "wy";
   const validId = typeof id === "string" && (
@@ -22,7 +22,7 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
   );
   const validQuality = (typeof value === "string" && qualityPattern.test(value) && (source !== "qq" || QQ_QUALITY_PRESET_MAP.has(value)))
     || (mayOmitQuality && (value === undefined || value === ""));
-  if (!validId || !validQuality ||
+  if (!validId || !validQuality || (source === "yt" && value !== undefined && value !== "" && value !== "standard") ||
       (options.realIp !== undefined && options.realIp !== "" && (source !== "wy" || !validWyRealIp(options.realIp)))) {
     throw new MusicLinkError(400, "歌曲标识或音质参数无效");
   }

@@ -38,6 +38,7 @@ function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<ty
     case "migu": return settings.miguMode;
     case "fivesing": return settings.fivesingMode;
     case "qianqian": return settings.qianqianMode;
+    case "yt": return "priority";
   }
 }
 

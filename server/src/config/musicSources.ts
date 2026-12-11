@@ -5,7 +5,7 @@ import {
   type MusicQualityOverrides, type MusicQualityTier,
 } from "./musicQualityCatalog";
 
-const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox"] as const;
+const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "yt"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
 export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES, "cloud"] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
@@ -27,6 +27,7 @@ export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapa
   spotify: [],
   jamendo: ["search", "play", "quality", "download", "favorite", "playlist", "share", "playlistTracks", "playlistParse"],
   joox: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist"],
+  yt: ["search", "play"],
   cloud: ["play", "download"],
 };
 
@@ -194,7 +195,7 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
   const qualities = effectiveMusicQualityCatalog(config.qualityOverrides);
   const sources = sourceMap(id => {
     const source = config.sources[id];
-    const usesService = id !== "kg" && id !== "wy" && id !== "cloud";
+    const usesService = id !== "kg" && id !== "wy" && id !== "cloud" && id !== "yt";
     const serviceBaseUrl = usesService ? source.serviceBaseUrl || config.serviceBaseUrl : undefined;
     const onlyService = usesService && id !== "kw";
     const enabled = source.enabled && (!onlyService || Boolean(serviceBaseUrl));
@@ -369,6 +370,9 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
       if ((id === "kg" || id === "wy") && source.serviceBaseUrl) {
         throw new MusicSourcesValidationError(`${id} 请配置现有适配器端点`);
       }
+      if (id === "yt" && source.serviceBaseUrl) {
+        throw new MusicSourcesValidationError("YouTube 音源地址由 Server 部署配置管理");
+      }
       let trialLabel = previous.sources[id].trialLabel;
       if (source.trialLabel !== undefined) {
         if (typeof source.trialLabel !== "string" || source.trialLabel.trim().length > MUSIC_TRIAL_LABEL_MAX_LENGTH ||
@@ -436,7 +440,7 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
 export function validateMusicSourceRoutes(config: MusicSourcesConfig): void {
   for (const id of MANAGED_SERVICE_SOURCES) {
     if (!config.sources[id].enabled) continue;
-    if (id === "kw") continue;
+    if (id === "kw" || id === "yt") continue;
     if (!(config.sources[id].serviceBaseUrl || config.serviceBaseUrl)) {
       throw new MusicSourcesValidationError(`${id} 启用 music-service 路由前请填写服务地址`);
     }
