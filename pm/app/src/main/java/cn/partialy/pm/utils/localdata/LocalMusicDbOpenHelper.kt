@@ -14,6 +14,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         createSyncTables(db)
         createThirdPartyLoginTables(db)
         createCachedPlaybackTables(db)
+        createPlaybackAliasTable(db)
         createPlaybackFaultTables(db)
         createPlaybackDiagnosticTables(db)
         createLocalSongTables(db)
@@ -88,6 +89,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             addColumnIfMissing(db, "listening_active_checkpoint", "cover_url", "TEXT")
             addColumnIfMissing(db, "listening_pending_fragments", "cover_url", "TEXT")
         }
+        if (oldVersion < 29) createPlaybackAliasTable(db)
     }
 
     private fun createLocalPlaylistTables(db: SQLiteDatabase) {
@@ -382,6 +384,20 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_cached_playback_status_access ON cached_playback_records(status, last_accessed_at DESC)")
     }
 
+    private fun createPlaybackAliasTable(db: SQLiteDatabase) {
+        db.execSQL("""CREATE TABLE IF NOT EXISTS playback_cache_aliases (
+            origin_cache_key TEXT NOT NULL,
+            actual_cache_key TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY(origin_cache_key, actual_cache_key)
+        )""")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_playback_alias_actual ON playback_cache_aliases(actual_cache_key)")
+        db.execSQL("""CREATE TRIGGER IF NOT EXISTS trg_playback_cache_alias_delete
+            AFTER DELETE ON cached_playback_records BEGIN
+            DELETE FROM playback_cache_aliases WHERE actual_cache_key = OLD.cache_key;
+            END""")
+    }
+
     private fun createPlaybackFaultTables(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -568,7 +584,7 @@ internal class LocalMusicDbOpenHelper(context: Context, databaseName: String = D
             sharedInstance ?: LocalMusicDbOpenHelper(context.applicationContext).also { sharedInstance = it }
         }
         const val DB_NAME = "pm_local_music.db"
-        private const val DB_VERSION = 28
+        private const val DB_VERSION = 29
     }
 
     /** V21：将音频等级与本地歌词标记持久化到 local_songs，迁移旧表数据后删除无用旧表 local_music_audio_profiles。 */

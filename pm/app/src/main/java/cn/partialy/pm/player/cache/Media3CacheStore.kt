@@ -137,7 +137,9 @@ class Media3CacheStore @Inject constructor(
     fun mediaSourceFactory(registry: OriginUrlRegistry): MediaSource.Factory {
         val cache = cacheResource.get()
         val upstreamFactory = createValidatedOriginFactory(cache, registry)
-        val cacheDataSourceFactory = CacheDataSource.Factory()
+        val cacheDataSourceFactory: (String) -> DataSource = { key ->
+            val descriptor = registry.descriptor(key)
+            CacheDataSource.Factory()
             .setCache(cache)
             .setCacheWriteDataSinkFactory(
                 CacheDataSink.Factory()
@@ -146,6 +148,16 @@ class Media3CacheStore @Inject constructor(
             )
             .setUpstreamDataSourceFactory(upstreamFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            .setEventListener(object : CacheDataSource.EventListener {
+                override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
+                    if (cachedBytesRead > 0) PlaybackCacheDiagnostics.record(applicationContext,
+                        "media_cache_range_hit","实际读取本地缓存分片",descriptor?.song,descriptor?.qualityKey,key,cachedBytesRead)
+                }
+                override fun onCacheIgnored(reason: Int) {
+                    PlaybackCacheDiagnostics.record(applicationContext,"media_cache_invalid","本次读取跳过缓存（原因码 $reason）",descriptor?.song,descriptor?.qualityKey,key)
+                }
+            }).createDataSource()
+        }
         val directDataSourceFactory = DefaultDataSource.Factory(applicationContext)
         val routingDataSourceFactory = DataSource.Factory {
             PlaybackRoutingDataSource(
@@ -256,7 +268,7 @@ class Media3CacheStore @Inject constructor(
 /** 逻辑在线 URI 进入缓存链路，本地 content/file URI 直接读取。 */
 @UnstableApi
 private class PlaybackRoutingDataSource(
-    private val cacheDataSourceFactory: DataSource.Factory,
+    private val cacheDataSourceFactory: (String) -> DataSource,
     private val directDataSourceFactory: DataSource.Factory,
     private val context: Context,
     private val registry: OriginUrlRegistry,
@@ -272,14 +284,10 @@ private class PlaybackRoutingDataSource(
 
     override fun open(dataSpec: DataSpec): Long {
         close()
-        val factory = if (LogicalMediaUri.parse(dataSpec.uri.toString()) != null) {
-            cacheDataSourceFactory
-        } else {
-            directDataSourceFactory
-        }
+        val cacheKey = LogicalMediaUri.parse(dataSpec.uri.toString())
         return try {
             val uri = dataSpec.uri
-            LogicalMediaUri.parse(uri.toString())?.let(registry::requireAllowed)
+            cacheKey?.let(registry::requireAllowed)
             val reference = when (uri.scheme) {
                 "content" -> uri.toString()
                 "file", null -> uri.path?.takeIf { it.startsWith("/") }
@@ -292,7 +300,7 @@ private class PlaybackRoutingDataSource(
                     throw IOException("文件修复尚未恢复")
                 }
             }
-            val delegate = factory.createDataSource()
+            val delegate = if (cacheKey != null) cacheDataSourceFactory(cacheKey) else directDataSourceFactory.createDataSource()
             transferListeners.forEach(delegate::addTransferListener)
             activeDelegate = delegate
             delegate.open(dataSpec)
