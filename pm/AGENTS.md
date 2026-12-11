@@ -744,3 +744,8 @@
 - `DiscoverNativeFragment` 使用「发现 / 签到 / FAQ」三页。常见问题摘要的「全部」打开 FAQ Tab，带 `sourceFaqId` 的摘要直接打开原生详情。
 - `ui/discover/qa/` 提供搜索、详情、提问与本人历史，详情 Sheet 展示答案、评论和楼中楼，输入栏固定在底部。行内 `ActionBinding` 走已有分发器，兑换码 Sheet 关闭后恢复问答。
 - `network/qa/` 复用系统加密请求与账号会话。内容、评论权限及分页契约见 [FAQ V2](../server/apidoc/faq/overview.md#原生问答接口)。
+
+## 播放物理缓存优先 V2（2026-12-11）
+- `MediaItemFactory` 通过 `PlaybackCacheFirstSelector` 在换源/取链前检查原源当前音质完整物理缓存，再检查同源实际音质与允许的历史换源映射；仅自动音质允许查询旧版同源音质目录，不以试听缓存替代整曲。`PlayerEngine` 激活已准备的队列媒体项时仅做本地缓存复核，未命中保留当前有效 MediaItem。强制原源、一起听、排除候选、音质授权、路由指纹及音源能力继续生效。完整性由 Media3 Span 实时复核，部分/丢失缓存不作为完整命中。
+- 本地库 v29 新增 `playback_cache_aliases`，保存请求缓存键和实际物理键，不保存 URL，不依赖换源匹配 TTL；每个请求键最多 32 条历史映射，物理目录删除触发映射清理。旧索引不搬迁、不删除；无法还原的历史换源映射仍沿用现有匹配缓存及正常网络回退。路由变化不绕过原资源身份校验。
+- `CacheManagementActivity` 歌曲缓存新增查看入口，`PlaybackCacheSongsActivity` 原生列表支持本地分页、歌曲/歌手/专辑/音源/ID 搜索、完整/部分筛选、详情及缓存键复制；以 Media3 快照复核状态和字节数，不读取源站 URL，不请求封面/元数据网络接口。诊断通过 `PlaybackCacheDiagnostics` 记录 `media_cache_hit`、`media_cache_miss`、`media_cache_alias_hit`、`media_cache_range_hit`、`media_cache_invalid`；分片事件由 Media3 实际读取回调产生，保留音源、音质、缓存键摘要和实际读取字节。

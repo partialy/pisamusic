@@ -286,7 +286,7 @@ class PlaybackSourceResolver internal constructor(
         }
 
         // 先尝试已验证映射对应的完整物理缓存（零网络复用，按规则顺序优先检查）
-        val physicalHit = findPhysicalCacheHit(song, rule, access)
+        val physicalHit = findPhysicalCacheHit(song, rule, access, request.excludedCandidates)
         collector?.recordPhysicalCacheCheck(physicalHit)
         if (physicalHit != null) {
             collector?.markSkipReason("physical_cache_hit")
@@ -515,6 +515,7 @@ class PlaybackSourceResolver internal constructor(
         originSong: SongInfo,
         rule: PlaybackSourceFallbackRuleSnapshot,
         access: MusicQualityAccessState,
+        excludedCandidates: Set<String>,
     ): PhysicalCacheHit? {
         val lookup = physicalCacheLookup ?: return null
         val paramsFp = rule.matchParamsFingerprint()
@@ -530,6 +531,7 @@ class PlaybackSourceResolver internal constructor(
             if (target !in allowedTargets || !searchGateway.canSearchAndPlay(target)) continue
             val entry = mappings.firstOrNull { it.targetSource == target } ?: continue
             val candidateSong = entry.toCandidate()?.toSongInfo() ?: continue
+            if ("${candidateSong.type.toCanonicalSource()}_${candidateSong.id}" in excludedCandidates) continue
             val qualityChoice = entry.actualQualityKey
                 ?.substringBefore("|ms=")
                 ?.let(::playbackQualityChoiceFromKey)

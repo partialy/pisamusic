@@ -37,6 +37,12 @@ interface PlaybackMediaCache {
 
     fun isPhysicalCacheReady(actualSong: SongInfo, actualQualityKey: String): Boolean = false
 
+    fun rememberPlaybackMapping(origin: SongInfo, requestedKey: String, actual: SongInfo, actualKey: String) {}
+    fun cachedMappings(origin: SongInfo, requestedKey: String): List<PlaybackCacheCatalogCandidate> = emptyList()
+    fun cachedSongVariants(song: SongInfo): List<PlaybackCacheCatalogCandidate> = emptyList()
+    fun queryCachedSongs(keyword: String, offset: Int, limit: Int, status: PlaybackCacheStatus? = null): PlaybackCacheQueryPage =
+        PlaybackCacheQueryPage(emptyList(), offset, false)
+
     fun switchedMediaInfoOf(mediaItem: MediaItem): PlaybackSwitchedMediaInfo? = null
 
     /** 确认指定档位的源站地址，复用进程内短期地址注册表。 */
