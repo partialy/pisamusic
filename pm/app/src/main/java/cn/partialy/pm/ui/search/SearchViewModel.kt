@@ -11,6 +11,8 @@ import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.logging.trace.LogTrace
+import cn.partialy.pm.logging.trace.diagnosticScope
+import cn.partialy.pm.logging.trace.TraceContext
 import cn.partialy.pm.model.HotSearchInfo
 import cn.partialy.pm.model.SearchPlaylistInfo
 import cn.partialy.pm.model.SearchPlaylistResponse
@@ -280,6 +282,11 @@ class SearchViewModel @Inject constructor(
         )
     }
 
+    private var songDiagnosticTrace: TraceContext? = null
+    private var songDiagnosticAccount: String? = null
+    private var playlistDiagnosticTrace: TraceContext? = null
+    private var playlistDiagnosticAccount: String? = null
+
     fun getSuggestions(keyword: String) {
         suggestionJob?.cancel()
         suggestionJob = null
@@ -304,7 +311,7 @@ class SearchViewModel @Inject constructor(
             source = "KG",
             accountScope = accountScope,
         )
-        suggestionJob = viewModelScope.launch {
+        suggestionJob = viewModelScope.launch(diagnosticScope(sugTrace, LogCategory.SEARCH, "KG", accountScope)) {
             try {
                 val result = kgRepository.getLinkKeyword(keyword)
                 val dur = (System.currentTimeMillis() - sugStartMs).coerceAtLeast(0L)
@@ -377,9 +384,11 @@ class SearchViewModel @Inject constructor(
         _isLoadingMore.value = !firstLoad
         val generation = searchGeneration
         val targetPage = songPage
-        val trace = LogTrace.newTrace("search_$generation")
-        val startAtMs = System.currentTimeMillis()
         val accountScope = PmLoggerRuntime.currentAccountScope(getApplication())
+        val trace = if (isNewSearch || songDiagnosticTrace == null || songDiagnosticAccount != accountScope) {
+            LogTrace.newTrace("search_$generation").also { songDiagnosticTrace = it; songDiagnosticAccount = accountScope }
+        } else LogTrace.childSpan(requireNotNull(songDiagnosticTrace))
+        val startAtMs = System.currentTimeMillis()
         pmLogger.info(
             category = LogCategory.SEARCH,
             eventName = if (isNewSearch) "search_submit" else "page_load",
@@ -394,7 +403,7 @@ class SearchViewModel @Inject constructor(
             source = source.name,
             accountScope = accountScope,
         )
-        searchJob = viewModelScope.launch {
+        searchJob = viewModelScope.launch(diagnosticScope(trace, LogCategory.SEARCH, source.name, accountScope)) {
             try {
                 pmLogger.info(
                     category = LogCategory.SEARCH,
@@ -627,7 +636,12 @@ class SearchViewModel @Inject constructor(
         _isPlaylistLoading.value = firstLoad
         _isPlaylistLoadingMore.value = !firstLoad
         val generation = playlistSearchGeneration
-        playlistSearchJob = viewModelScope.launch {
+        val accountScope = PmLoggerRuntime.currentAccountScope(getApplication())
+        val trace = if (isNewSearch || playlistDiagnosticTrace == null || playlistDiagnosticAccount != accountScope) {
+            LogTrace.newTrace().also { playlistDiagnosticTrace = it; playlistDiagnosticAccount = accountScope }
+        } else LogTrace.childSpan(requireNotNull(playlistDiagnosticTrace))
+        playlistSearchJob = viewModelScope.launch(diagnosticScope(trace, LogCategory.SEARCH, source.name, accountScope)) {
+            pmLogger.info(LogCategory.SEARCH, "playlist_search_start", trace = trace, source = source.name, accountScope = accountScope)
             try {
                 val pageSize = SEARCH_PAGE_SIZE
                 val result = when (source) {
@@ -668,17 +682,21 @@ class SearchViewModel @Inject constructor(
                     playlistLastPage = response.lists.isEmpty() ||
                         (playlistTotal > 0 && newList.size >= playlistTotal)
                     _playlistSearchFailed.value = false
+                    pmLogger.info(LogCategory.SEARCH, "playlist_search_success", trace = trace, source = source.name, accountScope = accountScope)
                 }
                 result.onFailure {
                     playlistSearchError = it
                     _playlistSearchFailed.value = true
+                    pmLogger.warn(LogCategory.SEARCH, "playlist_search_failed", trace = trace, source = source.name, accountScope = accountScope, throwable = it)
                 }
             } catch (cancelled: CancellationException) {
+                pmLogger.info(LogCategory.SEARCH, "playlist_search_cancelled", trace = trace, source = source.name, accountScope = accountScope)
                 throw cancelled
             } catch (error: Exception) {
                 ensureActive()
                 playlistSearchError = error
                 _playlistSearchFailed.value = true
+                pmLogger.warn(LogCategory.SEARCH, "playlist_search_failed", trace = trace, source = source.name, accountScope = accountScope, throwable = error)
             } finally {
                 if (generation == playlistSearchGeneration) {
                     playlistMoreLoading = false

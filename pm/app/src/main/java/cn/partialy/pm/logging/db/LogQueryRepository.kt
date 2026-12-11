@@ -193,6 +193,23 @@ class LogQueryRepository @Inject constructor(
             .sortedBy { it.occurredAt }
     }
 
+    /** Exhaust the retained trace by stable cursor rather than silently copying only the first page. */
+    fun queryFullTrace(traceId: String): List<UnifiedLogItem> {
+        if (traceId.isBlank()) return emptyList()
+        val rows = mutableListOf<UnifiedLogItem>()
+        var cursor: UnifiedLogItem? = null
+        while (true) {
+            val page = queryPage(traceId = traceId.trim(), limit = 100,
+                beforeOccurredAt = cursor?.occurredAt, beforeStableKey = cursor?.stableKey)
+            if (page.isEmpty()) break
+            rows += page
+            val next = page.last()
+            if (next.stableKey == cursor?.stableKey || page.size < 100) break
+            cursor = next
+        }
+        return rows.sortedWith(compareBy<UnifiedLogItem> { it.occurredAt }.thenBy { it.stableKey })
+    }
+
     fun clearLogs(category: LogCategory? = null, olderThanMs: Long? = null): Boolean {
         val latch = CountDownLatch(1)
         val enqueued = dispatcher.enqueueMaintenance("clear_logs") {
@@ -312,7 +329,8 @@ class LogQueryRepository @Inject constructor(
         val where = if (clauses.isEmpty()) "" else "WHERE ${clauses.joinToString(" AND ")}"
         val sql = """
             SELECT event_id, trace_id, span_id, session_id, occurred_at, category, level, event_name,
-                   outcome, source, duration_ms, error_code, message, payload_json
+                   outcome, source, duration_ms, error_code, message, payload_json,
+                   parent_span_id, account_scope, elapsed_ms, app_version, schema_version
             FROM log_events
             $where
             ORDER BY occurred_at DESC, ('1:' || event_id) DESC
@@ -341,7 +359,13 @@ class LogQueryRepository @Inject constructor(
                             "eventId" to eventId,
                             "traceId" to tId,
                             "spanId" to spanId,
+                            "parentSpanId" to (if (c.isNull(14)) null else c.getString(14)),
                             "sessionId" to sessionId,
+                            "accountScope" to c.getString(15),
+                            "occurredAt" to occurredAt,
+                            "elapsedMs" to c.getLong(16),
+                            "appVersion" to c.getString(17),
+                            "schemaVersion" to c.getInt(18),
                             "category" to cat.wireName,
                             "level" to lvl.wireName,
                             "eventName" to eventName,

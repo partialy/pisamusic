@@ -6,6 +6,10 @@ import cn.partialy.pm.logging.trace.LogTraceTag
 import cn.partialy.pm.logging.writer.LogBatchSink
 import cn.partialy.pm.logging.writer.LogDispatcher
 import okhttp3.OkHttpClient
+import okhttp3.MediaType.Companion.toMediaType
+import cn.partialy.pm.logging.trace.traced
+import cn.partialy.pm.logging.trace.diagnosticScope
+import kotlinx.coroutines.launch
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -138,5 +142,136 @@ class NetworkLogInterceptorTest {
         } finally {
             dispatcher.shutdown()
         }
+    }
+
+    @Test
+    fun failureDetailsAreBoundedAndRedacted() {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
+        val (logger, dispatcher) = createLogger(recorded)
+        try {
+            val json = """{"code":500,"message":"upstream unavailable","data":{"token":"privateABC","result":"privateXYZ"}}"""
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                        .code(chain.request().url.queryParameter("page")!!.toInt()).message("test")
+                        .header("Set-Cookie", "privateCookie")
+                        .body(json.toResponseBody("application/json".toMediaType())).build()
+                }.build()
+            for (code in listOf(200, 429, 500)) {
+                val request = Request.Builder().url("https://example.com/qq/search?page=$code&token=privateToken")
+                    .header("res-dec", "1").header("Authorization", "Bearer privateAuth").build()
+                client.newCall(request).execute().use { assertEquals(json, it.body!!.string()) }
+            }
+            dispatcher.flush(2000)
+            assertEquals(3, recorded.size)
+            assertEquals("http_business_failed", recorded[0].eventName)
+            for (event in recorded) {
+                val payload = event.payloadJson
+                assertTrue(payload.contains("request_headers"))
+                assertTrue(payload.contains("res-dec"))
+                assertTrue(payload.contains("response_body"))
+                assertTrue(payload.contains("business_code"))
+                assertFalse(payload.contains("privateABC"))
+                assertFalse(payload.contains("privateXYZ"))
+                assertFalse(payload.contains("privateCookie"))
+                assertFalse(payload.contains("privateToken"))
+                assertFalse(payload.contains("privateAuth"))
+            }
+        } finally { dispatcher.shutdown() }
+    }
+
+    @Test
+    fun sourceSpecificSuccessAndPrivateFailure() {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
+        val (logger, dispatcher) = createLogger(recorded)
+        try {
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    val path = chain.request().url.encodedPath
+                    val json = when {
+                        path.contains("wy-service") -> """{"code":200}"""
+                        path.contains("kg-service") -> """{"status":1,"error_code":0}"""
+                        path.contains("qq") -> """{"code":0}"""
+                        else -> """{"success":false,"message":"privateMessage","data":"privateBody"}"""
+                    }
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                        .code(200).message("OK").body(json.toResponseBody("application/json".toMediaType())).build()
+                }.build()
+            for (path in listOf("wy-service/search", "kg-service/search", "qq/search", "auth/login")) {
+                client.newCall(Request.Builder().url("https://example.com/$path").build()).execute().close()
+            }
+            dispatcher.flush(2000)
+            assertEquals(4, recorded.size)
+            recorded.take(3).forEach {
+                assertEquals("http_ok", it.outcome)
+                assertFalse(it.payloadJson.contains("request_headers"))
+                assertFalse(it.payloadJson.contains("response_body"))
+            }
+            assertEquals("http_business_failed", recorded.last().eventName)
+            assertFalse(recorded.last().payloadJson.contains("privateMessage"))
+            assertFalse(recorded.last().payloadJson.contains("privateBody"))
+        } finally { dispatcher.shutdown() }
+    }
+
+    @Test
+    fun timeoutDnsCancellationAreDistinct() {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
+        val (logger, dispatcher) = createLogger(recorded)
+        try {
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    when (chain.request().url.queryParameter("page")) {
+                        "1" -> throw java.net.UnknownHostException("dns")
+                        "2" -> throw java.net.SocketTimeoutException("timeout")
+                        else -> { chain.call().cancel(); throw IOException("Canceled") }
+                    }
+                }.build()
+            for (i in 1..3) {
+                runCatching { client.newCall(Request.Builder().url("https://example.com/qq/search?page=$i").build()).execute() }
+            }
+            dispatcher.flush(2000)
+            assertEquals(3, recorded.size)
+            assertTrue(recorded[0].payloadJson.contains("dns"))
+            assertEquals("timeout", recorded[1].outcome)
+            assertEquals("http_cancelled", recorded[2].eventName)
+        } finally { dispatcher.shutdown() }
+    }
+
+    @Test
+    fun concurrentTraceIsolation() = kotlinx.coroutines.runBlocking {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
+        val (logger, dispatcher) = createLogger(recorded)
+        try {
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                        .code(200).message("OK").body("""{"code":0}""".toResponseBody("application/json".toMediaType())).build()
+                }.build().traced()
+            val roots = (1..8).map { LogTrace.newTrace() }
+            kotlinx.coroutines.coroutineScope {
+                roots.forEachIndexed { index, root ->
+                    launch(kotlinx.coroutines.Dispatchers.Default + diagnosticScope(root, LogCategory.SEARCH, accountScope = "account$index")) {
+                        repeat(2) {
+                            kotlinx.coroutines.yield()
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                client.newCall(Request.Builder().url("https://example.com/qq/search").build()).execute().close()
+                            }
+                        }
+                    }
+                }
+            }
+            dispatcher.flush(2000)
+            assertEquals(16, recorded.size)
+            roots.forEachIndexed { index, root ->
+                val events = recorded.filter { it.traceId == root.traceId }
+                assertEquals(2, events.size)
+                assertEquals(2, events.map { it.spanId }.distinct().size)
+                assertTrue(events.all { it.parentSpanId == root.spanId && it.accountScope == "account$index" })
+            }
+        } finally { dispatcher.shutdown() }
     }
 }

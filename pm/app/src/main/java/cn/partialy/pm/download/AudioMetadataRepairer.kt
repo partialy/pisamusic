@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import cn.partialy.pm.logging.network.diagnostic
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 
@@ -43,7 +44,7 @@ class AudioMetadataRepairer @Inject constructor(
     private val musicController: MusicController,
 ) {
     private val repairLock = Mutex()
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder().diagnostic("download_metadata").build()
     private val index = LocalMediaIndexDbStore(context)
 
     suspend fun repairSelected(taskIds: Set<String>): AudioRepairSummary = repairLock.withLock {

@@ -12,7 +12,7 @@ import org.junit.Test
 class QaContentParserTest {
 
     @Test
-    fun `normalizeBlocks sorts by sort ascending, clamps end_wrap to 0..3, and preserves inline action`() {
+    fun `normalizeBlocks sorts by sort ascending, clamps end_wrap to zero through three, and preserves inline action`() {
         val sampleImgUrl = listOf("https:", "", "img.local", "redeem.png").joinToString("/")
         val actionJson = JsonParser.parseString("""{"default":"pm://action/open_page?page=redemption"}""")
         val blocks = QaContentParser.normalizeBlocks(

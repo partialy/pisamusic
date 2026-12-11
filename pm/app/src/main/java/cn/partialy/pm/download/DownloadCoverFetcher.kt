@@ -2,6 +2,9 @@ package cn.partialy.pm.download
 
 import android.graphics.BitmapFactory
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.logging.trace.LogTraceTag
+import cn.partialy.pm.logging.trace.RequestTraceContext
+import cn.partialy.pm.logging.trace.withDiagnosticTrace
 import cn.partialy.pm.ui.playlistdetail.requestablePlaylistCoverCandidates
 import java.io.ByteArrayOutputStream
 import java.net.URI
@@ -25,6 +28,7 @@ object DownloadCoverFetcher {
 
     /** 严格模式将限流及网络失败交给批量任务，旧下载行为不变。 */
     internal fun fetch(client: OkHttpClient, candidates: List<String>, strict: Boolean,
+        diagnosticParent: LogTraceTag? = RequestTraceContext.snapshot(),
         checkpoint: () -> Unit = {}): ByteArray? {
         var lastIo: IOException? = null
         for (url in candidates) {
@@ -34,7 +38,7 @@ object DownloadCoverFetcher {
                     .url(url)
                     .header("User-Agent", USER_AGENT)
                 coverRefererFor(url)?.let { reqBuilder.header("Referer", it) }
-                client.newCall(reqBuilder.build()).execute().use response@{ response ->
+                client.newCall(reqBuilder.build().withDiagnosticTrace(diagnosticParent)).execute().use response@{ response ->
                     if (strict && response.code == 429) throw CoverRateLimitException(response.header("Retry-After"))
                     if (strict && response.code in 500..599) throw IOException("封面服务暂不可用")
                     if (!response.isSuccessful) return@response null
