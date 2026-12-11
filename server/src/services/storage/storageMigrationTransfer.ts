@@ -4,11 +4,10 @@ import { mkdir, mkdtemp, open, readdir, rmdir, stat as fileStat, unlink } from "
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { GetObjectCommand, PutObjectCommand, UploadPartCommand } from "@aws-sdk/client-s3";
 import { buildUrl, uploadQiniuMigrationFile } from "../qiniuReleaseFiles";
 import { isPublicStorageObject, qiniuSpace, statStorageObject, storageReadUrl } from "./objectStorage";
 import {
-  abortR2Multipart, completeR2Multipart, r2Client, r2Coordinates, r2MultipartPartSize, r2Status,
+  abortR2Multipart, completeR2Multipart, r2Client, r2Coordinates, r2MultipartPartSize, r2Sdk, r2Status,
   R2_MULTIPART_THRESHOLD, startR2Multipart,
 } from "./r2Storage";
 import type { StorageObject, StorageStat } from "./types";
@@ -44,6 +43,7 @@ export function sameMigrationStat(stat: StorageStat | null, size: number, mimeTy
 
 async function readStorageBytes(object: StorageObject, signal: AbortSignal): Promise<Readable> {
   if (object.provider === "r2") {
+    const { GetObjectCommand } = r2Sdk();
     const { Body } = await r2Client().send(new GetObjectCommand(r2Coordinates(object)), { abortSignal: signal });
     if (Body instanceof Readable) return Body;
     throw new Error("R2 对象无法读取");
@@ -87,6 +87,7 @@ async function writeMigrationFile(object: StorageObject, stat: StorageStat, path
     return uploadQiniuMigrationFile({ bucket: object.bucket, key: object.objectKey, fileSize, mimeType }, qiniuSpace(object), path);
   }
   const location = r2Coordinates(object);
+  const { PutObjectCommand, UploadPartCommand } = r2Sdk();
   if (fileSize < R2_MULTIPART_THRESHOLD) {
     const body = createReadStream(path);
     try {

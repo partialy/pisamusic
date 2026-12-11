@@ -1,9 +1,4 @@
-import {
-  AbortMultipartUploadCommand, CompleteMultipartUploadCommand, CreateMultipartUploadCommand,
-  DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListPartsCommand,
-  PutObjectCommand, S3Client, UploadPartCommand,
-} from "@aws-sdk/client-s3";
-import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { S3Client } from "@aws-sdk/client-s3";
 import { r2Bucket, r2Credentials, r2PublicOrigin, storageEnv } from "../../config/storageEnvironment";
 import { assertPisaObjectKey, type StorageObject } from "./types";
 
@@ -11,10 +6,19 @@ export const R2_UPLOAD_TTL_SECONDS = 15 * 60;
 export const R2_MULTIPART_THRESHOLD = 64 * 1024 * 1024;
 const MIN_PART_SIZE = 16 * 1024 * 1024;
 
+export function r2Sdk(): typeof import("@aws-sdk/client-s3") {
+  return require("@aws-sdk/client-s3");
+}
+
+function r2Presigner(): typeof import("@aws-sdk/s3-request-presigner") {
+  return require("@aws-sdk/s3-request-presigner");
+}
+
 let client: S3Client | undefined;
 export function r2Client(): S3Client {
   if (!client) {
     const { endpoint, ...credentials } = r2Credentials();
+    const { S3Client } = r2Sdk();
     client = new S3Client({
       endpoint, credentials, region: "auto", forcePathStyle: true,
       requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED", maxAttempts: 3,
@@ -42,10 +46,14 @@ export function r2PublicUrl(object: StorageObject): string {
 }
 
 export function signR2Read(object: StorageObject, expiresIn: number): Promise<string> {
+  const { GetObjectCommand } = r2Sdk();
+  const { getSignedUrl } = r2Presigner();
   return getSignedUrl(r2Client(), new GetObjectCommand(r2Coordinates(object)), { expiresIn });
 }
 
 export async function signR2Put(object: StorageObject, mimeType: string) {
+  const { PutObjectCommand } = r2Sdk();
+  const { getSignedUrl } = r2Presigner();
   const headers = { "Content-Type": mimeType, "If-None-Match": "*" };
   const uploadUrl = await getSignedUrl(r2Client(), new PutObjectCommand({
     ...r2Coordinates(object), ContentType: mimeType, IfNoneMatch: "*",
@@ -54,16 +62,19 @@ export async function signR2Put(object: StorageObject, mimeType: string) {
 }
 
 export async function statR2Object(object: StorageObject) {
+  const { HeadObjectCommand } = r2Sdk();
   const { ContentLength, ContentType, ETag } = await r2Client().send(new HeadObjectCommand(r2Coordinates(object)));
   if (ContentLength === undefined || !ContentType || !ETag) throw new Error("R2 对象元信息不完整");
   return { bucket: object.bucket, key: object.objectKey, fileSize: ContentLength, mimeType: ContentType.toLowerCase(), hash: ETag.replace(/^"|"$/g, "") };
 }
 
 export async function deleteR2Object(object: StorageObject): Promise<void> {
+  const { DeleteObjectCommand } = r2Sdk();
   await r2Client().send(new DeleteObjectCommand(r2Coordinates(object)));
 }
 
 export async function putR2Buffer(object: StorageObject, mimeType: string, data: Buffer) {
+  const { PutObjectCommand } = r2Sdk();
   await r2Client().send(new PutObjectCommand({
     ...r2Coordinates(object), ContentType: mimeType, Body: data, ContentLength: data.length, IfNoneMatch: "*",
   }));
@@ -75,12 +86,15 @@ export function r2MultipartPartSize(fileSize: number): number {
 }
 
 export async function startR2Multipart(object: StorageObject, mimeType: string): Promise<string> {
+  const { CreateMultipartUploadCommand } = r2Sdk();
   const { UploadId } = await r2Client().send(new CreateMultipartUploadCommand({ ...r2Coordinates(object), ContentType: mimeType }));
   if (!UploadId) throw new Error("R2 未返回分片上传编号");
   return UploadId;
 }
 
 export function signR2Part(object: StorageObject, uploadId: string, partNumber: number): Promise<string> {
+  const { UploadPartCommand } = r2Sdk();
+  const { getSignedUrl } = r2Presigner();
   return getSignedUrl(r2Client(), new UploadPartCommand({
     ...r2Coordinates(object), UploadId: uploadId, PartNumber: partNumber,
   }), { expiresIn: R2_UPLOAD_TTL_SECONDS });
@@ -92,6 +106,7 @@ export function r2Status(error: unknown): number | undefined {
 
 export async function completeR2Multipart(object: StorageObject, uploadId: string, fileSize: number, partSize: number): Promise<void> {
   const input = { ...r2Coordinates(object), UploadId: uploadId };
+  const { ListPartsCommand, CompleteMultipartUploadCommand } = r2Sdk();
   const parts: { ETag: string; PartNumber: number; Size: number }[] = [];
   try {
     let marker: string | undefined;
@@ -121,6 +136,7 @@ export async function completeR2Multipart(object: StorageObject, uploadId: strin
 }
 
 export async function abortR2Multipart(object: StorageObject, uploadId: string): Promise<void> {
+  const { AbortMultipartUploadCommand } = r2Sdk();
   try {
     await r2Client().send(new AbortMultipartUploadCommand({ ...r2Coordinates(object), UploadId: uploadId }));
   } catch (error) {
