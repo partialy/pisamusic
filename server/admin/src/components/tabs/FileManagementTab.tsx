@@ -21,7 +21,7 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import type { FileRecordInfo } from "../../types/config";
-import { canCompressFile, formatFileSize, fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
+import { canCompressFile, formatFileSize, isImageCompressionBackup, fileUsageText as usageText, fileAssetTypeText as assetTypeText } from "../../utils/fileRecords";
 import FileAvatarOwner from "../modals/FileAvatarOwner";
 export { formatFileSize } from "../../utils/fileRecords";
 
@@ -160,6 +160,7 @@ export default function FileManagementTab({
           <Text strong ellipsis className="block max-w-[250px]" title={record.fileName}>
             {record.fileName || "-"}
           </Text>
+          {isImageCompressionBackup(record) && <Tag>压缩前原图</Tag>}
           <Tooltip title={record.objectKey}>
             <Text type="secondary" className="pisa-mono block truncate max-w-[250px]">
               {record.objectKey || "-"}
@@ -265,8 +266,9 @@ export default function FileManagementTab({
       width: 106,
       align: "right",
       render: (_, record) => {
+        const compressionBackup = isImageCompressionBackup(record);
         const faqReferenced = record.usageType === "faq-image" && record.referencedBy.length > 0;
-        const themeProtected = record.usageType === "player-theme";
+        const themeProtected = record.usageType === "player-theme" && !compressionBackup;
         const deleteDisabled = record.status === "deleted" || deletingId === record.id || faqReferenced || themeProtected;
         const deleteTooltip =
           record.status === "deleted"
@@ -274,8 +276,9 @@ export default function FileManagementTab({
             : themeProtected ? "主题历史版本资源不可直接删除" : faqReferenced
               ? "已引用的常见问题图片不可删除"
               : "删除对象存储文件与记录";
-        const deleteDesc =
-          record.usageType === "cloud-music" && record.referencedBy.length
+        const deleteDesc = compressionBackup
+          ? "删除压缩前的原图，正在使用的压缩图将继续保留。"
+          : record.usageType === "cloud-music" && record.referencedBy.length
             ? "删除关联文件将删除整首网盘曲目及其资产。"
             : record.usageType === "faq-image"
             ? "已引用的常见问题图片不可删除；未引用图片将回收。"

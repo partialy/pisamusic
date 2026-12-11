@@ -40,11 +40,11 @@ App 分享图标返回 `usageType="app-share-icon"`、`assetType="image"`。`ref
 | --- | --- |
 | `POST /api/admin/files/batch-delete/preview` | `{ ids }`，最多 40 个 ID，返回 `items`，包含文件名、大小、可删除状态及受保护原因。 |
 | `POST /api/admin/files/batch-delete` | `{ ids, confirm: true }`，删除前复核保护条件，返回逐项结果。当前发布、当前头像、仍受保护的引用和关联曲目的网盘资产等保留原状。 |
-| `GET /api/admin/files/:id/compression/source` | 返回图片二进制，响应头提供 `X-Image-Source-Version`、`X-Image-Target-Type` 和 `X-Image-Target-Max-Bytes`，用于浏览器压缩预览。 |
-| `POST /api/admin/files/:id/compression/upload-token` | `{ version, fileSize, mimeType }`，验证源版本与新图大小，返回小文件对象存储上传会话。 |
-| `POST /api/admin/files/:id/compression/complete` | `{ version, sessionId }`，验证实物后事务内登记新文件并切换原引用，返回新文件记录。原图或引用变化时重新拉取预览。 |
+| `GET /api/admin/files/:id/compression/source` | 返回图片二进制。响应头提供 `X-Image-Source-Version`、`X-Image-Target-Type`（默认输出类型）、`X-Image-Target-Max-Bytes`、`X-Image-Target-Max-Edge` 和 `X-Image-Multiple-Frames`。 |
+| `POST /api/admin/files/:id/compression/upload-token` | `{ version, fileSize, mimeType }`，验证源版本和输出参数，返回与原图同仓的上传会话。 |
+| `POST /api/admin/files/:id/compression/complete` | `{ version, sessionId }`，验证实物后在事务内更新原文件记录及相关业务信息。原文件 ID 保持一致，备份记录 ID 为 `sessionId`。原图存储位置、版本或相关业务信息变化时重新预览。 |
 
-压缩支持可核实的当前用户头像、受管歌单封面、网盘当前封面。源图支持静态 JPG、PNG、WebP，最大 32 MiB。目标长边最多 1024px，体积小于原图并符合各用途限额，歌单输出 JPEG，头像和网盘封面输出 WebP。歌单保持资源 ID 并写入新增同步版本。原图保留为文件记录，保留期内禁止从文件管理删除。
+各用途的已上传图片均可进入压缩，源图最大 32 MiB、长边不超过 16384px、总像素不超过 3200 万，并须可被浏览器解码。默认 WebP 质量 90%，可选 JPEG、质量 1–100 和长边上限。可能包含动画或多帧的图片需确认转为静态图。结果须比原图小并满足用途限额。原图登记为「压缩前原图」，可立即手动删除，旧对象存储直链随之失效。
 
 ### 成功响应
 
