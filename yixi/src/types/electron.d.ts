@@ -1075,6 +1075,7 @@ type ElectronIpcApi = {
   clearRequestCache: (operation?: string) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   setRequestCacheEnabled: (enabled: boolean) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   getMediaCacheStatus: () => Promise<MediaCacheStatusValue>;
+  listMediaCacheSongs: (keyword:string,offset:number,limit:number)=>Promise<{total:number;list:{cacheKey:string;source:string;songId:string;qualityKey:string;name:string;singer:string;album:string;status:"ready"|"partial";cachedBytes:number;totalBytes:number;hitCount:number;lastAccessedAt:string}[]}>;
   refreshMediaCachePolicy: () => Promise<MediaCacheStatusValue>;
   clearMediaCache: () => Promise<MediaCacheStatusValue>;
 

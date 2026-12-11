@@ -3,6 +3,7 @@ import { ipcMain, BrowserWindow } from "electron";
 import {
   clearMediaCache,
   getMediaCacheStatus,
+  listMediaCacheSongs,
   refreshMediaCachePolicy,
 } from "../mediaCache";
 
@@ -30,6 +31,7 @@ export function setupMediaCacheIpc() {
     return publicRequestCache.setEnabled(enabled);
   });
   ipcMain.handle("media-cache:status", () => getMediaCacheStatus());
+  ipcMain.handle("media-cache:list", (_event,keyword:string,offset:number,limit:number)=>listMediaCacheSongs(keyword,offset,limit));
   ipcMain.handle("media-cache:refresh-policy", () => refreshMediaCachePolicy());
   ipcMain.handle("media-cache:clear", () => clearMediaCache());
 }

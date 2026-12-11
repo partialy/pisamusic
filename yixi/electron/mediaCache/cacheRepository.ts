@@ -90,6 +90,25 @@ export class MediaCacheRepository {
     return this.getEntry(input.cacheKey);
   }
 
+  saveSongInfo(cacheKey:string, track:{name?:string;singer?:string;album?:string}) {
+    this.db.prepare("INSERT INTO media_cache_song_info(cache_key,name,singer,album) VALUES(?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET name=COALESCE(NULLIF(excluded.name,''),name),singer=COALESCE(NULLIF(excluded.singer,''),singer),album=COALESCE(NULLIF(excluded.album,''),album)").run(cacheKey,String(track.name??"").slice(0,512),String(track.singer??"").slice(0,512),String(track.album??"").slice(0,512));
+  }
+  listSongs(keyword:string,offset:number,limit:number) {
+    const q=keyword.trim().slice(0,200).toLowerCase();
+    const where="e.cached_bytes>0 AND (?='' OR instr(lower(e.song_id||' '||e.source||' '||COALESCE(i.name,'')||' '||COALESCE(i.singer,'')||' '||COALESCE(i.album,'')),?)>0)";
+    const from=" FROM media_cache_entries e LEFT JOIN media_cache_song_info i ON e.cache_key=i.cache_key WHERE "+where;
+    const total=Number((this.db.prepare("SELECT count(*) AS n"+from).get(q,q) as {n:number}).n);
+    const rows=this.db.prepare("SELECT e.*,COALESCE(i.name,'') AS name,COALESCE(i.singer,'') AS singer,COALESCE(i.album,'') AS album"+from+" ORDER BY e.last_accessed_at DESC,e.cache_key LIMIT ? OFFSET ?").all(q,q,limit,offset) as (EntryRow & {name:string;singer:string;album:string})[];
+    return {total,list:rows.map(r=>({...mapEntry(r),name:r.name,singer:r.singer,album:r.album}))};
+  }
+  saveAlias(originKey:string,actualKey:string) {
+    this.db.prepare("INSERT INTO media_cache_aliases(origin_key,actual_key) VALUES(?,?) ON CONFLICT(origin_key) DO UPDATE SET actual_key=excluded.actual_key").run(originKey,actualKey);
+  }
+  getAlias(originKey:string):MediaCacheEntry|null {
+    const row=this.db.prepare("SELECT actual_key FROM media_cache_aliases WHERE origin_key=?").get(originKey) as {actual_key:string}|undefined;
+    return row?this.getEntry(row.actual_key):null;
+  }
+
   getEntry(cacheKey: string): MediaCacheEntry | null {
     const row = this.db.prepare(
       `SELECT cache_key, source, song_id, quality_key, total_bytes, cached_bytes,
@@ -310,6 +329,14 @@ export class MediaCacheRepository {
         FOREIGN KEY(cache_key) REFERENCES media_cache_entries(cache_key) ON DELETE CASCADE
       );
 
+      CREATE TABLE IF NOT EXISTS media_cache_song_info (
+        cache_key TEXT PRIMARY KEY REFERENCES media_cache_entries(cache_key) ON DELETE CASCADE,
+        name TEXT NOT NULL DEFAULT '', singer TEXT NOT NULL DEFAULT '', album TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE IF NOT EXISTS media_cache_aliases (
+        origin_key TEXT PRIMARY KEY,
+        actual_key TEXT NOT NULL REFERENCES media_cache_entries(cache_key) ON DELETE CASCADE
+      );
       CREATE INDEX IF NOT EXISTS idx_media_cache_entries_lru
         ON media_cache_entries(last_accessed_at ASC, created_at ASC);
       CREATE INDEX IF NOT EXISTS idx_media_cache_segments_range

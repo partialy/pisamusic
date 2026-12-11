@@ -54,6 +54,7 @@
         <div class="setting-desc">{{ cacheUsageDescription }}</div>
       </div>
       <div class="cache-actions">
+        <n-button secondary @click="showCacheSongs=true">查看缓存歌曲</n-button>
         <n-input-number
           class="size-input"
           :value="settingStore.local.cacheLimitGb"
@@ -73,6 +74,7 @@
       </div>
     </div>
 
+    <MediaCacheSongsModal v-model:show="showCacheSongs"/>
     </SettingSection>
     <SettingSection v-if="!section || section === 'storage'" title="请求缓存" description="减少搜索、歌单和推荐的重复网络请求">
       <div class="setting-item">
@@ -179,6 +181,8 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SettingSection from "../SettingSection.vue";
+import MediaCacheSongsModal from "./MediaCacheSongsModal.vue";
+const showCacheSongs=ref(false);
 import { NButton, NInput, NInputNumber, NPopconfirm, NSelect, NSwitch, useMessage } from "naive-ui";
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useSettingStore, type SongNamingMode } from "@/store/settingStore";

@@ -3,6 +3,8 @@ import { rm, stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { net, BrowserWindow } from "electron";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
+import { diagnosticErrorDetails } from "../clientLogs/searchDetails";
 import { getGuestPlaybackQuota } from "../music/guestPlaybackQuota";
 import { refreshUserPermissions, getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { isPlaybackTrackAllowed, normalizePlayableTrackForCurrentAccount } from "../music/qualityAccess";
@@ -126,6 +128,33 @@ export class MediaCacheManager {
     const revision = identityRevision();
     const policy = await this.getPolicy();
     const fallbackResolver = getPlaybackSourceResolver();
+    // Original complete physical cache always precedes any source matching or link request.
+    let original:MediaCacheTrack|undefined;
+    try {original=normalizePlayableTrackForCurrentAccount(track);}catch{/* source policy may permit fallback */}
+    const originalKey=original?.qualityKey?createMediaCacheKey(original):undefined;
+    if(policy.enabled && original && originalKey && !track.excludedCandidates?.includes(original.source+"_"+getMediaCacheIdentity(original).songId) && await this.isPhysicalCacheReady(original)){
+      this.checkGeneration(generation);
+      const descriptor:MediaCacheDescriptor={revision,cacheKey:originalKey,track:original,originUrl:"",originResolvedAt:0};
+      this.requireAllowed(descriptor);
+      this.repository.saveSongInfo(originalKey,original);
+      this.registerDescriptor(descriptor);
+      recordDiagnostic("media_cache_hit","ok",{source:original.source,cacheKey:originalKey,qualityKey:original.qualityKey});
+      return {url:`pisacache://media/${originalKey}`,qualityKey:original.qualityKey,fromCache:true};
+    }
+    if(policy.enabled && original && originalKey){
+      const alias=this.repository.getAlias(originalKey);
+      if(alias?.source===original.source && alias.songId===getMediaCacheIdentity(original).songId && !track.excludedCandidates?.includes(alias.source+"_"+alias.songId)){
+        const actual={...original,qualityKey:alias.qualityKey,quality:undefined,br:undefined,level:undefined};
+        if(createMediaCacheKey(actual)===alias.cacheKey&&await this.isPhysicalCacheReady(actual)){
+          this.checkGeneration(generation);
+          const descriptor:MediaCacheDescriptor={revision,cacheKey:alias.cacheKey,track:actual,originUrl:"",originResolvedAt:0};
+          this.requireAllowed(descriptor);this.repository.saveSongInfo(alias.cacheKey,actual);this.registerDescriptor(descriptor);
+          recordDiagnostic("media_cache_hit","ok",{source:actual.source,cacheKey:alias.cacheKey,qualityKey:actual.qualityKey});
+          return {url:`pisacache://media/${alias.cacheKey}`,qualityKey:alias.qualityKey,fromCache:true};
+        }
+      }
+    }
+    if(policy.enabled)recordDiagnostic("media_cache_miss","ok",{source:track.source,cacheKey:originalKey,qualityKey:original?.qualityKey});
 
     if (track.source !== "kg-lite" && !track.forceOriginalSource && fallbackResolver.isFallbackEnabledFor(track.source)) {
       const originId = String(track.urlParam || track.id || "").trim();
@@ -152,6 +181,17 @@ export class MediaCacheManager {
             : typeof track.duration === "number" && track.duration > 0
               ? Math.round(track.duration * 1000)
               : null;
+      const alias=policy.enabled&&originalKey&&!track.listenTogetherActive&&!isListenTogetherSocketConnected()?this.repository.getAlias(originalKey):null;
+      if(alias&&fallbackResolver.isCachedFallbackTargetAllowed(track.source,alias.source)&&!track.excludedCandidates?.includes(alias.source+"_"+alias.songId)){
+        const actual={...track,source:alias.source as PlayableMusicSource,id:alias.songId,urlParam:alias.songId,qualityKey:alias.qualityKey,musicServiceExtra:undefined};
+        if(createMediaCacheKey(actual)===alias.cacheKey&&await this.isPhysicalCacheReady(actual)){
+          this.checkGeneration(generation);
+          const descriptor:MediaCacheDescriptor={revision,cacheKey:alias.cacheKey,track:actual,originUrl:"",originResolvedAt:0};
+          this.requireAllowed(descriptor);this.registerDescriptor(descriptor);
+          recordDiagnostic("media_cache_hit","ok",{source:actual.source,switched:true,cacheKey:alias.cacheKey,qualityKey:actual.qualityKey});
+          return {url:`pisacache://media/${alias.cacheKey}`,qualityKey:alias.qualityKey,actualSource:alias.source,actualSongId:alias.songId,isSwitched:true,fromCache:true};
+        }
+      }
       const resolved = await fallbackResolver.resolve({
         song: {
           id: originId,
@@ -196,9 +236,12 @@ export class MediaCacheManager {
       this.checkGeneration(generation);this.requireAllowed(descriptor);
       if (policy.enabled) {
         this.repository.upsertEntry({ cacheKey: actualCacheKey, ...getMediaCacheIdentity(actualTrack) });
+        this.repository.saveSongInfo(actualCacheKey,actualTrack);
+        if(originalKey&&originalKey!==actualCacheKey)this.repository.saveAlias(originalKey,actualCacheKey);
       }
       this.checkGeneration(generation);
       this.registerDescriptor(descriptor);
+      if(resolved.fromPhysicalCache)recordDiagnostic("media_cache_hit","ok",{source:actualTrack.source,switched:resolved.isSwitched,cacheKey:actualCacheKey,qualityKey:actualTrack.qualityKey});
       return {
         url: `pisacache://media/${actualCacheKey}`,
         qualityKey: actualTrack.qualityKey,
@@ -213,7 +256,7 @@ export class MediaCacheManager {
     let cacheKey = createMediaCacheKey(track);
     let originUrl = "";
     // Auto keys are never persisted: the returned quality identifies the actual request.
-    if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track) || !await this.tryServeLocal(cacheKey, null, true)) {
+    {
       let effectiveKey = "";
       const unavailable = () => new NoAvailableSourceError("该歌曲无可用源", [{source:track.source,candidateId:track.urlParam || track.id,stage:"resolve_url",outcome:"invalid_url",durationMs:0}]);
       try { originUrl = await resolvePlayableUrl(track, key => { effectiveKey = key; }); }
@@ -237,7 +280,11 @@ export class MediaCacheManager {
     if (revision !== identityRevision() || !isPlaybackTrackAllowed(track)) throw new Error("播放音质策略已变化");
     const descriptor: MediaCacheDescriptor = { revision, cacheKey, track: { ...track }, originUrl, originResolvedAt: originUrl ? Date.now() : 0 };
     this.checkGeneration(generation);this.requireAllowed(descriptor);
-    if (policy.enabled) this.repository.upsertEntry({ cacheKey, ...getMediaCacheIdentity(track) });
+    if (policy.enabled) {
+      this.repository.upsertEntry({ cacheKey, ...getMediaCacheIdentity(track) });
+      this.repository.saveSongInfo(cacheKey,track);
+      if(originalKey&&originalKey!==cacheKey)this.repository.saveAlias(originalKey,cacheKey);
+    }
     this.checkGeneration(generation);
     this.registerDescriptor(descriptor);
     return { url: `pisacache://media/${cacheKey}`, qualityKey: track.qualityKey };
@@ -265,7 +312,7 @@ export class MediaCacheManager {
     return withCapturedDiagnosticContext(descriptor?.diagnostic,async()=>{
       const finish=beginDiagnostic("media_cache_request",{source:descriptor?.track.source});
       try{const response=await this.handleRequestInternal(request);finish(response.ok?"ok":response.status===410?"cancelled":"failed",{status:response.status});return response;}
-      catch(error){finish("failed");throw error;}
+      catch(error){finish("failed",diagnosticErrorDetails(error));throw error;}
     });
   }
   private async handleRequestInternal(request: Request): Promise<Response> {
@@ -296,7 +343,10 @@ export class MediaCacheManager {
 
       const localResponse = policy.enabled ? await this.tryServeLocal(cacheKey, range, request.method === "HEAD", descriptor) : null;
       if (localResponse) {
-        if (request.method === "GET") this.scheduleFullCache(descriptor);
+        if (request.method === "GET") {
+          recordDiagnostic("media_cache_range_hit","ok",{source:descriptor.track.source,cacheKey,qualityKey:descriptor.track.qualityKey});
+          this.scheduleFullCache(descriptor);
+        }
         return localResponse;
       }
       if (request.method === "GET") this.fullCache.cancel(); // prioritize foreground seek/miss
@@ -384,9 +434,32 @@ export class MediaCacheManager {
     this.repository.close();
   }
 
+  private cacheMetadataBackfilled=false;
+  listSongs(keyword:string,offset:number,limit:number){
+    if(!this.cacheMetadataBackfilled){
+      // Best-effort offline enrichment for old index entries. No metadata network requests.
+      try{
+        const history=getAppDatabase().listPlayHistory(500);
+        const byId=new Map<string,{name:string;singer:string;album:string}>();
+        for(const row of history){
+          const info={name:row.title,singer:row.artist,album:row.album};
+          for(const id of [row.trackId,row.payload.urlParam]){
+            if(id==null)continue;const key=row.source+"|"+String(id);
+            if(!byId.has(key))byId.set(key,info);
+          }
+        }
+        for(const entry of this.repository.listEvictionCandidates()){
+          const info=byId.get(entry.source+"|"+entry.songId);
+          if(info)this.repository.saveSongInfo(entry.cacheKey,info);
+        }
+        this.cacheMetadataBackfilled=true;
+      }catch{/* Metadata is optional, cache index remains available. */}
+    }
+    return this.repository.listSongs(keyword,offset,limit);
+  }
   async isPhysicalCacheReady(track: MediaCacheTrack): Promise<boolean> {
     const policy = await this.getPolicy();
-    if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track)) return false;
+    if (!policy.enabled || !track.qualityKey || !isPlaybackTrackAllowed(track) || !canMusicSource(track.source,"play",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode))) return false;
     const cacheKey = createMediaCacheKey(track);
     const entry = this.repository.getEntry(cacheKey);
     if (!entry || entry.status !== "ready" || entry.totalBytes <= 0) return false;
@@ -464,7 +537,7 @@ export class MediaCacheManager {
       }
       if(healCache)this.scheduleFullCache(descriptor);
       finish("ok");return this.guardStream(response.body,descriptor);
-      }catch(error){finish(signal.aborted||playbackSignal.aborted?"cancelled":"failed");throw error;}
+      }catch(error){finish(signal.aborted||playbackSignal.aborted?"cancelled":"failed",diagnosticErrorDetails(error));throw error;}
     }),2,AbortSignal.any([playbackSignal,...(transferSignal?[transferSignal]:[])]));
   }
 
@@ -556,12 +629,12 @@ export class MediaCacheManager {
     signal?.throwIfAborted();
     const headers = new Headers(musicServiceMediaHeaders(descriptor.track.source, originUrl));
     if (requestedRange) headers.set("range", formatByteRange(requestedRange));
-    return net.fetch(originUrl, {
+    return diagnosticFetch(originUrl, {
       method,
       headers,
       redirect: "follow",
       signal,
-    });
+    }, (url,options)=>net.fetch(url,options), true);
   }
 
   private async getOriginUrl(descriptor: MediaCacheDescriptor) {
@@ -718,7 +791,7 @@ export class MediaCacheManager {
           if(whole)break;
         }
         finish(this.repository.getEntry(descriptor.cacheKey)?.status==="ready"?"ok":"unavailable");
-      }catch(error){finish(signal.aborted?"cancelled":"failed");throw error;}finally{clearInterval(watchdog);}
+      }catch(error){finish(signal.aborted?"cancelled":"failed",diagnosticErrorDetails(error));throw error;}finally{clearInterval(watchdog);}
     }));
   }
 

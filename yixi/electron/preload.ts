@@ -186,6 +186,7 @@ const mediaCacheIpc = {
   clearRequestCache: (operation?: string) => ipcRenderer.invoke("request-cache:clear", operation),
   setRequestCacheEnabled: (enabled: boolean) => ipcRenderer.invoke("request-cache:enabled", enabled),
   getMediaCacheStatus: () => ipcRenderer.invoke("media-cache:status"),
+  listMediaCacheSongs: (keyword:string,offset:number,limit:number)=>ipcRenderer.invoke("media-cache:list",keyword,offset,limit),
   refreshMediaCachePolicy: () => ipcRenderer.invoke("media-cache:refresh-policy"),
   clearMediaCache: () => ipcRenderer.invoke("media-cache:clear"),
 };
