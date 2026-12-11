@@ -1,7 +1,8 @@
 import type { PersistedDownloadTask } from "../database/downloadTypes";
 import { requestMusicProxy } from "../music/playbackLinkClient";
+import { extractKgLiteMediaUrl } from "../music/kgLiteClient";
 import { getCachedBootstrapSync } from "../system/systemClient";
-import { normalizeQualityKeyForAccess } from "../../src/musicQuality/musicQualityPolicy";
+import { getQualityOption, normalizeQualityKeyForAccess } from "../../src/musicQuality/musicQualityPolicy";
 import type { OnlineMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 import { inferAudioExtension, normalizeSource, safeAudioExtension } from "./downloadAssets";
 import { DownloadFailure } from "./downloadTransfer";
@@ -71,17 +72,22 @@ async function resolvePreparedTask(
   const raw = response.payload;
   const actualQualityKey = response.headers.get("x-pm-download-quality");
   if (!raw || !actualQualityKey) throw new DownloadFailure("Server 未发放下载链接");
-  const nested = raw.data as { url?: unknown; backupUrl?: unknown } | undefined;
+  const nested = raw.data as { url?: unknown; backupUrl?: unknown; extName?: string } | undefined;
   const item = source === "wy" && Array.isArray(raw.data)
     ? raw.data.find(entry => entry && typeof entry.url === "string" && entry.url.trim()) as { url: string; type?: string } | undefined
     : undefined;
-  const url = source === "kg" ? firstString(nested?.url) || firstString(nested?.backupUrl) || firstString(raw.url) || firstString(raw.backupUrl)
+  const url = source === "kg-lite" ? extractKgLiteMediaUrl(raw)
+    : source === "kg" ? firstString(nested?.url) || firstString(nested?.backupUrl) || firstString(raw.url) || firstString(raw.backupUrl)
     : source === "wy" ? item?.url
     : source === "cloud" ? firstString(raw.url) : firstString(raw.data);
   if (!url) throw new DownloadFailure("Server 未返回完整音频");
+  if (source === "kg-lite" && getQualityOption(actualQualityKey)?.source !== source) {
+    throw new DownloadFailure("Server 返回的酷狗概念版下载音质无效");
+  }
+  const upstreamExtension = source === "kg-lite" ? raw.extName ?? nested?.extName : raw.extName;
   return {
     url, actualQualityKey,
-    extension: safeAudioExtension(item?.type ?? raw.extName ?? raw.format)
+    extension: safeAudioExtension(item?.type ?? upstreamExtension ?? raw.format)
       || (source === "bilibili" ? "m4a" : inferAudioExtension(url, null, actualQualityKey, source)),
   };
 }

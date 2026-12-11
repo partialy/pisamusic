@@ -1,8 +1,9 @@
 # AGENTS.md
 
-## 酷狗概念版 V1
+## 酷狗概念版
 
 - 搜索与播放器支持 `kg-lite`，资源使用 `KL` 标签和独立缓存键。`electron/music/kgLiteClient.ts` 承接独立搜索和按需音质，播放通过 `playbackLinkClient.ts` 调用系统取链代理并使用实际生效档位。协议见 [播放代理](../server/apidoc/music/playbackProxy.md)。
+- 下载、歌词和歌曲分享受 `kg-lite` 能力矩阵控制。下载复用现有队列与配额预检，保留 `album_id`、`album_audio_id` 和时长，详情显示实际档位。分享沿用歌曲分享协议，保留 `kg-lite`、原始 FileHash、专辑标识和 `durationMs`。在线歌词以 FileHash 匿名复用标准酷狗 KRC/LRC 接口，使用概念版独立缓存键，下载歌词和内嵌歌词沿用现有处理。
 
 ## 规范导航与服务发现文档维护
 

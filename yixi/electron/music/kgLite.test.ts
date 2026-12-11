@@ -163,6 +163,17 @@ describe("kg-lite source runtime & renderer bootstrap sanitization", () => {
     expect(canMusicSource("kg-lite", "search", noUrl)).toBe(false);
   });
 
+  it("enables download, lyrics and song sharing through the source capability matrix", () => {
+    const configured = makeBootstrap({ capabilities: ["search", "play", "quality", "download", "lyrics", "share"] });
+    const renderer = sanitizeBootstrapForRenderer(configured);
+    expect(canMusicSource("kg-lite", "download", renderer)).toBe(true);
+    expect(canMusicSource("kg-lite", "lyrics", renderer)).toBe(true);
+    expect(canShareOnlineSong("kg-lite", SAMPLE_HASH, renderer)).toBe(true);
+    expect(canShareOnlineSong("kg-lite", "invalid-hash", renderer)).toBe(false);
+    expect(canMusicSource("kg-lite", "playlist", renderer)).toBe(false);
+    expect(LISTEN_TOGETHER_ALLOWED_SOURCES).not.toContain("kg-lite");
+  });
+
   it("whitelists only album_id and album_audio_id in musicServiceExtra", () => {
     expect(sanitizeMusicServiceExtra("kg-lite", {
       album_id: "960327",
@@ -264,10 +275,12 @@ describe("kg-lite search parsing and direct gateway request", () => {
 });
 
 describe("kg-lite quality catalog, 4-state panel mapper and on-demand fetch", () => {
-  it("disables download across all 6 kg-lite tiers and parses quality keys", () => {
+  it("supports downloading the six fixed kg-lite tiers and parses their quality keys", () => {
     expect(KG_LITE_CATALOG).toHaveLength(6);
-    expect(KG_LITE_CATALOG.every((opt) => !canQualityOptionDownload("kg-lite", opt))).toBe(true);
-    expect(getVisibleQualityOptions("kg-lite", "vip", mockState.bootstrap, true)).toEqual([]);
+    expect(KG_LITE_CATALOG.every((opt) => canQualityOptionDownload("kg-lite", opt))).toBe(true);
+    expect(getVisibleQualityOptions("kg-lite", "vip", mockState.bootstrap, true).map(option => option.key))
+      .toEqual(KG_LITE_CATALOG.map(option => option.key));
+    expect(parseQualityKey("kg-lite:unknown", mockState.bootstrap)).toBeNull();
     expect(parseQualityKey("kg-lite:flac", mockState.bootstrap)).toEqual({ kind: "kg-lite", quality: "flac" });
     expect(toSourceQualityParams({ source: "kg-lite", qualityKey: "kg-lite:viper_clear" }, mockState.bootstrap))
       .toEqual({ quality: "viper_clear" });

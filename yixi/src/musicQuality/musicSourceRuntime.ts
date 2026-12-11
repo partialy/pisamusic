@@ -227,7 +227,7 @@ const KG_WY_CAPABILITIES = new Set<MusicCapability>([
   "playlistCategories", "playlistCategory",
 ]);
 const KG_LITE_CAPABILITIES = new Set<MusicCapability>([
-  "search", "play", "quality",
+  "search", "play", "quality", "download", "lyrics", "share",
 ]);
 const KW_CAPABILITIES = new Set<MusicCapability>([
   "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
@@ -363,12 +363,13 @@ export function canMusicSource(
   }
 }
 
-/** The old share capability continues to govern existing playlist sharing only. */
+/** 现有音源的歌曲分享沿用启用状态，酷狗概念版需明确下发分享能力。 */
 export function canShareOnlineSong(
   source: string | null | undefined, id: string,
   bootstrap?: BootstrapConfigLike | null, localMode = false,
 ): boolean {
-  if (!isAllSongSource(source) || source === "local" || source === "kg-lite" || !id.trim() || /^pc:(kg|wy):/.test(id) || localMode) return false;
+  if (!isAllSongSource(source) || source === "local" || !id.trim() || /^pc:(kg|wy):/.test(id) || localMode) return false;
+  if (source === "kg-lite") return /^[a-f0-9]{32}$/i.test(id.trim()) && canMusicSource(source, "share", bootstrap, localMode);
   if (source === "cloud") return true;
   const matrix = bootstrap?.musicSources;
   if (matrix) return matrix.sources?.[source]?.enabled === true;

@@ -351,6 +351,17 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
         task.resourceIdentity=resolved.resourceIdentity; task.actualSongId=resolved.actualSongId;
         task.downloadResolution={actualSource:resolved.actualSource,actualQualityKey:resolved.actualQualityKey,switched:!!resolved.switched,downgraded:!!resolved.downgraded};
         checkpoint(task);
+      } else if (source === "kg-lite") {
+        if (task.downloadResolution && task.downloadResolution.actualQualityKey !== resolved.actualQualityKey) {
+          throw new DownloadFailure("下载音质已变化，请重新下载");
+        }
+        task.downloadResolution = {
+          actualSource: source,
+          actualQualityKey: resolved.actualQualityKey,
+          switched: false,
+          downgraded: resolved.actualQualityKey !== task.qualityKey,
+        };
+        checkpoint(task);
       }
       task.extension = resolved.extension || task.extension;
       await withDiagnostic("download_transfer",{source:task.source},()=>transferDownload(task,resolved.url,run.controller.signal,()=>checkpoint(task)));
@@ -431,7 +442,8 @@ async function finalizeOwned(task: PersistedDownloadTask) {
     finally { candidate.release(); }
   }
   try {
-    const assets=await processDownloadAssets(task.filePath,downloadCacheRoot(),task.taskId,task.payload,task.qualityKey,task.configuration,{
+    const assetQualityKey = task.source === "kg-lite" ? task.downloadResolution?.actualQualityKey ?? task.qualityKey : task.qualityKey;
+    const assets=await processDownloadAssets(task.filePath,downloadCacheRoot(),task.taskId,task.payload,assetQualityKey,task.configuration,{
       assets: task.assets,
       record: asset => { task.assets.push(asset); checkpoint(task); },
     });

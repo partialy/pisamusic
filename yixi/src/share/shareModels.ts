@@ -37,7 +37,7 @@ export type ShareCreateResult = {
 
 export type SongSharePayload = Pick<
   Song,
-  "id" | "source" | "urlParam" | "name" | "singer" | "album" | "cover" | "coverSize" | "duration" | "vip" | "musicServiceExtra"
+  "id" | "source" | "urlParam" | "name" | "singer" | "album" | "cover" | "coverSize" | "duration" | "durationMs" | "vip" | "musicServiceExtra"
 >;
 
 export type PlaylistSharePayload = Pick<
@@ -51,6 +51,7 @@ export type MediaDetailRoutePayload =
 
 export function toSongSharePayload(input: Song | Record<string, unknown>): SongSharePayload {
   const song = normalizeSong(input as Record<string, unknown>);
+  const durationMs = song.durationMs || song.duration;
   return {
     id: song.id,
     source: song.source,
@@ -61,6 +62,7 @@ export function toSongSharePayload(input: Song | Record<string, unknown>): SongS
     cover: safeRemoteCover(song.cover),
     coverSize: normalizeCoverSize(song.coverSize),
     duration: song.duration,
+    ...(song.source === "kg-lite" && durationMs > 0 ? { durationMs } : {}),
     vip: song.vip,
     musicServiceExtra: sanitizeMusicServiceExtra(song.source, song.musicServiceExtra),
   };
@@ -87,6 +89,9 @@ export function toPlaylistSharePayload(
 export function songFromSharePayload(input: Record<string, unknown>): Song {
   return normalizeSong({
     ...input,
+    ...(input.source === "kg-lite" && typeof input.durationMs === "number" && Number.isFinite(input.durationMs) && input.durationMs > 0
+      ? { duration: input.durationMs }
+      : {}),
     cover: safeRemoteCover(input.cover),
   });
 }

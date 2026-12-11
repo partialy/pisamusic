@@ -651,9 +651,10 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (params.preview && (params.source === "kg" || params.source === "wy")) return matchLyricsDirect(params.source, (params.source === "kg" ? params.hash || params.id : params.id || params.hash) || "");
   const endpoints = await getRuntimeEndpointsCached();
   const source = params.source;
-  const id = params.hash || params.id || "";
+  const id = (source === "kg-lite" ? params.id || params.hash : params.hash || params.id) || "";
   if (!id) return emptyLyrics();
-  const namespace = source === "kg" ? endpoints.kgServer : source === "wy" ? endpoints.wyServer :
+  if (source === "kg-lite" && !/^[a-f0-9]{32}$/i.test(id)) return emptyLyrics();
+  const namespace = source === "kg" || source === "kg-lite" ? endpoints.kgServer : source === "wy" ? endpoints.wyServer :
     isMusicServiceSource(source) ? resolveMusicServiceBaseUrl(source, "lyrics") : null;
   if (!namespace) return emptyLyrics();
   const extra = isMusicServiceSource(source) ? sanitizeMusicServiceExtra(source, params.musicServiceExtra) : undefined;
@@ -662,7 +663,8 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
     result => Boolean(result.krc?.trim() || result.lrc?.trim()), async () => {
     switch (params.source) {
       case "kg":
-        return fetchKgLyrics(params.hash || params.id || "");
+      case "kg-lite":
+        return fetchKgLyrics(id, endpoints.kgServer, source === "kg-lite");
       case "wy":
         return fetchWyLyrics(params.id || params.hash || "");
       case "qq": {
@@ -734,12 +736,12 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
   }
 }
 
-async function fetchKgLyrics(hash: string): Promise<MusicLyricResult> {
-  if (!hash) return emptyLyrics();
-  const endpoints = await getRuntimeEndpointsCached();
+async function fetchKgLyrics(hash: string, baseUrl: string, anonymous: boolean): Promise<MusicLyricResult> {
+  const options = anonymous ? { anonymous } : undefined;
   const searchResult: any = await requestMusicGateway(
     "kg",
-    buildUrl(endpoints.kgServer, "/search/lyric", { hash })
+    buildUrl(baseUrl, "/search/lyric", { hash }),
+    options,
   );
   const candidate = searchResult?.candidates?.[0];
   if (!candidate?.id || !candidate?.accesskey) {
@@ -749,21 +751,23 @@ async function fetchKgLyrics(hash: string): Promise<MusicLyricResult> {
   const [krcResult, lrcResult]: any[] = await Promise.all([
     requestMusicGateway(
       "kg",
-      buildUrl(endpoints.kgServer, "/lyric", {
+      buildUrl(baseUrl, "/lyric", {
         id: candidate.id,
         accesskey: candidate.accesskey,
         decode: "true",
         fmt: "krc",
-      })
+      }),
+      options,
     ).catch(() => null),
     requestMusicGateway(
       "kg",
-      buildUrl(endpoints.kgServer, "/lyric", {
+      buildUrl(baseUrl, "/lyric", {
         id: candidate.id,
         accesskey: candidate.accesskey,
         decode: "true",
         fmt: "lrc",
-      })
+      }),
+      options,
     ).catch(() => null),
   ]);
 

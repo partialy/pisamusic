@@ -314,7 +314,7 @@ export const useLyricStore = defineStore("lyric", {
 
 function getWordLyricFormat(source: Song["source"], rawLyric: string): WordLyricFormat {
   if (!rawLyric.trim()) return null;
-  if (source === "kg") return "krc";
+  if (source === "kg" || source === "kg-lite") return "krc";
   if (source === "wy") return "yrc";
   if (source === "cloud" || source === "local") return /^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric) ? "yrc" : "krc";
   if (/^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric)) return "yrc";
@@ -337,7 +337,7 @@ async function fetchSongLyric(song: Song): Promise<LyricPayload> {
     if (song.source !== "local" && !runtimeConfig.can(song.source, "lyrics")) {
       return emptyLyric();
     }
-    return fetchLyricsByMusicApi(song);
+    return await fetchLyricsByMusicApi(song);
   } catch (error: any) {
     void electronAPI.reportError(error, {
       scope: "lyric",

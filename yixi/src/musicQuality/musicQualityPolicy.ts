@@ -47,12 +47,12 @@ export const KG_VIP_CATALOG: MusicQualityOption[] = [
 ];
 
 export const KG_LITE_CATALOG: MusicQualityOption[] = [
-  { key: "kg-lite:128", source: "kg-lite", label: "128 kbps MP3", shortLabel: "128", kind: "kg-lite", quality: "128", rank: 0, downloadable: false },
-  { key: "kg-lite:320", source: "kg-lite", label: "320 kbps MP3", shortLabel: "320", kind: "kg-lite", quality: "320", rank: 1, downloadable: false },
-  { key: "kg-lite:flac", source: "kg-lite", label: "FLAC", shortLabel: "FLAC", kind: "kg-lite", quality: "flac", rank: 2, downloadable: false },
-  { key: "kg-lite:high", source: "kg-lite", label: "无损 (high)", shortLabel: "HQ", kind: "kg-lite", quality: "high", rank: 3, downloadable: false },
-  { key: "kg-lite:viper_atmos", source: "kg-lite", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg-lite", quality: "viper_atmos", rank: 4, downloadable: false },
-  { key: "kg-lite:viper_clear", source: "kg-lite", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg-lite", quality: "viper_clear", rank: 5, downloadable: false },
+  { key: "kg-lite:128", source: "kg-lite", label: "128 kbps MP3", shortLabel: "128", kind: "kg-lite", quality: "128", rank: 0, downloadable: true },
+  { key: "kg-lite:320", source: "kg-lite", label: "320 kbps MP3", shortLabel: "320", kind: "kg-lite", quality: "320", rank: 1, downloadable: true },
+  { key: "kg-lite:flac", source: "kg-lite", label: "FLAC", shortLabel: "FLAC", kind: "kg-lite", quality: "flac", rank: 2, downloadable: true },
+  { key: "kg-lite:high", source: "kg-lite", label: "无损 (high)", shortLabel: "HQ", kind: "kg-lite", quality: "high", rank: 3, downloadable: true },
+  { key: "kg-lite:viper_atmos", source: "kg-lite", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg-lite", quality: "viper_atmos", rank: 4, downloadable: true },
+  { key: "kg-lite:viper_clear", source: "kg-lite", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg-lite", quality: "viper_clear", rank: 5, downloadable: true },
 ];
 
 export const WY_VIP_CATALOG: MusicQualityOption[] = [
@@ -201,7 +201,8 @@ export function parseDynamicQualityOption(
     return { key, source: "kg", label, shortLabel, kind: "kg", quality: rawValue, rank, downloadable: override?.downloadable ?? true };
   }
   if (prefix === "kg-lite") {
-    return { key, source: "kg-lite", label, shortLabel, kind: "kg-lite", quality: rawValue, rank, downloadable: false };
+    if (existing?.source !== "kg-lite") return null;
+    return { ...existing, label, shortLabel, rank, downloadable: override?.downloadable ?? existing.downloadable };
   }
   if (prefix === "kw") {
     return { key, source: "kw", label, shortLabel, kind: "kw", quality: rawValue, rank, downloadable: override?.downloadable ?? true };
@@ -229,7 +230,7 @@ export function parseDynamicQualityOption(
 
 export function canQualityOptionDownload(source: QualitySource, option: MusicQualityOption): boolean {
   if (option.source !== source) return false;
-  if (source === "apple" || source === "kg-lite") return false;
+  if (source === "apple") return false;
   if (option.kind === "ms" && option.quality === "preview") return false;
   return option.downloadable !== false;
 }
