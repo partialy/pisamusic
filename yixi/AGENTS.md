@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## 酷狗概念版 V1
+
+- 搜索与播放器支持 `kg-lite`，资源使用 `KL` 标签和独立缓存键。`electron/music/kgLiteClient.ts` 承接独立搜索和按需音质，播放通过 `playbackLinkClient.ts` 调用系统取链代理并使用实际生效档位。协议见 [播放代理](../server/apidoc/music/playbackProxy.md)。
+
 ## 规范导航与服务发现文档维护
 
 - 前端改动运行对应构建；视觉或交互改动检查 Electron 窗口。纯文档调整只检查链接、内容与差异。

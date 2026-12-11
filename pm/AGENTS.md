@@ -1,5 +1,9 @@
 # AGENTS.md
 
+## 酷狗概念版 V1
+
+- 搜索以 `KG_LITE` 独立显示 `KL` 标签。`network/repository/KgLiteRepository.kt` 请求专用服务；`player/KgLiteSinglePostResolver.kt` 使用系统取链代理单次提交，按响应头确认生效音质。播放缓存与标准酷狗隔离，音质面板按需读取四态，支持能力和字段见 [播放代理](../server/apidoc/music/playbackProxy.md)。
+
 ## 规范导航与 UI 复用
 
 - 本文件只维护手机端实现规则；PC、Admin、Server 规范见[根模块索引](../AGENTS.md)。

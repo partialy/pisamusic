@@ -41,7 +41,10 @@ export function createWorkerHttp(options:{
       await assertControl(epoch);
       admitted=true;
       await options.refreshConfig();
-      const parsed=parseLinkRequest(request.source,request.id,request.value,request.variant,{realIp:request.realIp,extra:request.extra});
+      const parsed=parseLinkRequest(request.source,request.id,request.value,request.variant,{
+        realIp:request.realIp,extra:request.extra,allowFallback:request.allowFallback,durationMs:request.durationMs,
+      });
+      if(parsed.source==="kg-lite")parsed.kgLiteVip=request.kgLiteVip===true;
       if(Date.now()>=deadline)throw new MusicLinkError(504,"内部取链请求已超时");
       trace=new MusicLinkTrace(parsed.source,purpose,"");
       const result=req.path.endsWith("/fresh")?await freshExecute(parsed,typeof credentialId==="string"?credentialId:undefined):await execute(parsed,purpose,trace,contribution&&typeof contribution==="object"?{durationMs:typeof contribution.durationMs==="number"?contribution.durationMs:null}:undefined);

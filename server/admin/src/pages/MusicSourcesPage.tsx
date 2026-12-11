@@ -285,12 +285,18 @@ export default function MusicSourcesPage() {
                         {id !== "kg" && id !== "wy" && id !== "yt" ? (
                           <div className="space-y-1">
                             <div className="text-xs font-medium pisa-text-secondary">
-                              music-service 地址覆盖
+                              {id === "kg-lite"
+                                ? "酷狗概念版独立服务地址（不继承公共地址）"
+                                : "music-service 地址覆盖"}
                             </div>
                             <Input
                               allowClear
                               value={draft.sources[id].serviceBaseUrl ?? ""}
-                              placeholder={draft.serviceBaseUrl || "继承公共地址"}
+                              placeholder={
+                                id === "kg-lite"
+                                  ? "https://gateway.partialy.cn/kg-lite-service/（必填后才可启用）"
+                                  : draft.serviceBaseUrl || "继承公共地址"
+                              }
                               className="pisa-mono"
                               onChange={(event) =>
                                 updateSource(id, {
@@ -361,11 +367,18 @@ export default function MusicSourcesPage() {
                 columns={[
                   {
                     title: "音源",
-                    width: 112,
+                    width: 136,
                     render: (_, id) => (
-                      <span className="font-medium pisa-text-primary">
-                        {musicSourceNames[id]}
-                      </span>
+                      <Space size={6}>
+                        <span className="font-medium pisa-text-primary">
+                          {musicSourceNames[id]}
+                        </span>
+                        {id === "kg-lite" ? (
+                          <Tag color="#A855F7" style={{ marginInlineEnd: 0 }}>
+                            KL
+                          </Tag>
+                        ) : null}
+                      </Space>
                     ),
                   },
                   {
@@ -433,7 +446,7 @@ export default function MusicSourcesPage() {
                     align: "center",
                     render: (_, id) =>
                       renderSupportStatus(
-                        baseline.supported[id].includes("play"),
+                        id !== "kg-lite" && baseline.supported[id].includes("play"),
                       ),
                   },
                   {
@@ -442,7 +455,7 @@ export default function MusicSourcesPage() {
                     align: "center",
                     render: (_, id) =>
                       renderSupportStatus(
-                        baseline.supported[id].includes("play"),
+                        id !== "kg-lite" && baseline.supported[id].includes("play"),
                       ),
                   },
                   ...readonlyCapabilityKeys.map((capability) => ({
@@ -472,12 +485,18 @@ export default function MusicSourcesPage() {
                             ? draft.legacyEndpoints[
                                 id === "kg" ? "kgBaseUrl" : "wyBaseUrl"
                               ]
-                            : draft.sources[id].serviceBaseUrl ||
-                              draft.serviceBaseUrl;
+                            : id === "kg-lite"
+                              ? draft.sources[id].serviceBaseUrl || ""
+                              : draft.sources[id].serviceBaseUrl ||
+                                draft.serviceBaseUrl;
                       return val ? (
                         <span className="pisa-mono pisa-text-secondary" title={val}>
                           {val}
                         </span>
+                      ) : id === "kg-lite" ? (
+                        <Typography.Text type="warning" className="text-xs">
+                          未配置独立地址
+                        </Typography.Text>
                       ) : (
                         <span className="pisa-text-tertiary">—</span>
                       );

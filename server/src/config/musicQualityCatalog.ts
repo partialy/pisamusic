@@ -13,10 +13,15 @@ export type MusicQualityOverrides = Record<string, Partial<Pick<MusicQualityTier
 type MusicQualitySource = MusicSourceId | "cloud";
 
 export const MUSIC_QUALITY_ROW_IDS = [
-  "kg", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
+  "kg", "kg-lite", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
   "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "yt", "cloud",
 ] as const;
 export type MusicQualityCatalogRowId = typeof MUSIC_QUALITY_ROW_IDS[number];
+
+export const KG_LITE_QUALITY_VALUES = [
+  "128", "320", "flac", "high", "viper_atmos", "viper_clear",
+] as const;
+export const KG_LITE_QUALITY_VALUE_SET: ReadonlySet<string> = new Set(KG_LITE_QUALITY_VALUES);
 
 const MAX_QUALITY_SLOTS = 32;
 
@@ -43,6 +48,11 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
     tier("kg:128", "标准", 0), tier("kg:320", "高品质", 1),
     tier("kg:flac", "FLAC 无损", 2), tier("kg:high", "无损", 3),
     tier("kg:viper_atmos", "蝰蛇全景声", 4), tier("kg:viper_clear", "蝰蛇超清音质", 5),
+  ],
+  "kg-lite": [
+    tier("kg-lite:128", "标准", 0, false), tier("kg-lite:320", "高品质", 1, false),
+    tier("kg-lite:flac", "FLAC 无损", 2, false), tier("kg-lite:high", "Hi-Res 无损", 3, false),
+    tier("kg-lite:viper_atmos", "蝰蛇全景声", 4, false), tier("kg-lite:viper_clear", "蝰蛇超清音质", 5, false),
   ],
   wy: [...WY_BR_TIERS, ...WY_LEVEL_TIERS],
   kw: [
@@ -76,11 +86,13 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
 };
 
 export function isMusicQualityValueEditable(entry: MusicQualityTier): boolean {
-  return entry.key !== "cloud:default" && entry.key !== "yt:standard" && entry.value !== "preview";
+  return entry.key !== "cloud:default" && entry.key !== "yt:standard" &&
+    entry.value !== "preview" && !entry.key.startsWith("kg-lite:");
 }
 
 const MUSIC_QUALITY_CATALOG_ROWS: Record<MusicQualityCatalogRowId, readonly MusicQualityTier[]> = {
   kg: MUSIC_QUALITY_CATALOG.kg,
+  "kg-lite": MUSIC_QUALITY_CATALOG["kg-lite"],
   "wy-br": WY_BR_TIERS,
   "wy-level": WY_LEVEL_TIERS,
   kw: MUSIC_QUALITY_CATALOG.kw,

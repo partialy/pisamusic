@@ -41,6 +41,7 @@ test("隔离 Redis 与真实 HTTP：注册、鉴权、轮询、暂停排空、�
   const addresses=new Map<string,string>();
   let unblock:(()=>void)|undefined;
   let blocked=false,executions=0,localCalls=0;
+  let receivedKgLite: MusicLinkRequest | undefined;
   const request:MusicLinkRequest={source:"kg",id:"a".repeat(32),variant:"quality",value:"high"};
   const key="b".repeat(64);
   try{
@@ -50,9 +51,13 @@ test("隔离 Redis 与真实 HTTP：注册、鉴权、轮询、暂停排空、�
     const gate=await publishControl(false);
     for(const [id,ip] of [["w1","10.0.0.2"],["w2","10.0.0.3"]]){
       const worker=createWorkerHttp({id,masterIp:"127.0.0.1",refreshConfig:async()=>{},flush:async()=>{},
-        execute:async(_request,_purpose,trace)=>{
+        execute:async(request,_purpose,trace)=>{
           executions++;trace?.add("upstream",{status:200});
           if(blocked)await new Promise<void>(resolve=>{unblock=resolve;});
+          if(request.source==="kg-lite"){
+            receivedKgLite=request;
+            return {status:200,body:{node:id},effectiveQuality:"kg-lite:flac"};
+          }
           return {status:200,body:{node:id}};
         },fresh:async()=>({url:"https://example.test/"+id,credentialId:undefined})});
       const server=worker.app.listen(0,"127.0.0.1");await once(server,"listening");
@@ -85,6 +90,16 @@ test("隔离 Redis 与真实 HTTP：注册、鉴权、轮询、暂停排空、�
     await resolveMusicLink(request,"play",trace);
     assert.match(trace.remoteSnapshot().trace_json||"",/node_dispatch/);
     assert.match(trace.remoteSnapshot().trace_json||"",/upstream/);
+    const kgLiteRequest:MusicLinkRequest={
+      source:"kg-lite",id:"b".repeat(32),variant:"quality",value:"flac",
+      allowFallback:false,durationMs:182000,extra:{album_id:"123"},kgLiteVip:true,
+    };
+    const kgLite = await resolveMusicLink(kgLiteRequest);
+    assert.equal(kgLite.effectiveQuality,"kg-lite:flac");
+    assert.equal(receivedKgLite?.kgLiteVip,true);
+    assert.equal(receivedKgLite?.allowFallback,false);
+    assert.equal(receivedKgLite?.durationMs,182000);
+    assert.deepEqual(receivedKgLite?.extra,kgLiteRequest.extra);
     assert.match((await resolveFreshMusicLink(request)).url,/example.test\/w[12]/);
     workers[1].setReady(false);assert.equal((await probe(cfg.workers[1]))?.online,false);
     assert.equal((chooseNode() as {id:string}).id,"w1");

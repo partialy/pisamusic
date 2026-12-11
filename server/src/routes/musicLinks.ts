@@ -8,6 +8,7 @@ import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
 import { getPreparedDownloadLink, MusicDownloadQuotaError } from "../services/musicLinks/downloads";
 import { GuestPlaybackQuotaError, resolvePlaybackWithQuota } from "../services/songPlaybackService";
 import { resolveMusicLink } from "../services/musicLinks/service";
+import { queryKgLiteQualities } from "../services/musicLinks/kgLitePrivilege";
 import { isPlaybackVip, normalizePlaybackQuality } from "../services/musicLinks/playbackQualityPolicy";
 import { getPlaybackQualityPolicy } from "../config/playbackQualityPolicy";
 import { LINK_SOURCES, MusicLinkError, type LinkSource, type LinkVariant } from "../services/musicLinks/types";
@@ -51,6 +52,7 @@ function linkRoute(variant?: LinkVariant) {
       trace.add('account',{vip:isPlaybackVip(identity.user),loggedIn:Boolean(identity.user)});
       if (purpose === "download" && source === "yt") throw new MusicLinkError(403, "YouTube 音源不支持下载");
       if (purpose === "download") {
+        if (source === "kg-lite") throw new MusicLinkError(403, "酷狗概念版暂不支持下载");
         trace.setStage('download_plan');
         const result = await getPreparedDownloadLink({ ...identity, clientIp: getClientIp(req) }, source, req.body, () => res.destroyed, trace);
         resultStatus='success';
@@ -61,16 +63,32 @@ function linkRoute(variant?: LinkVariant) {
       const quality = variant ?? (source === "wy" ? "br" : "quality");
       trace.setStage('request');
       const request = parseLinkRequest(source, wire[source === "kg" ? "hash" : "id"], wire[quality], quality, {
-        realIp: wire.realIP, extra: wire.extra,
+        realIp: wire.realIP,
+        extra: wire.extra,
+        allowFallback: wire.allowFallback,
+        durationMs: wire.durationMs,
       });
       const requestedKey = request.value ? (source === "wy" ? "wy-" + quality : source) + ":" + request.value : null;
       trace.song(request.id, requestedKey);
       trace.setStage('quality');
+      const vip = isPlaybackVip(identity.user);
+      if (source === "kg-lite") {
+        trace.setStage('quota');
+        const result = await resolvePlaybackWithQuota(
+          identity,
+          source,
+          () => resolveMusicLink({ ...request, kgLiteVip: vip }, "play", trace),
+          trace,
+        );
+        resultStatus = result.status >= 200 && result.status < 300 && Boolean(extractMediaUrl(source, result.body)) ? 'success' : 'failed';
+        const effectiveQuality = result.effectiveQuality;
+        if (effectiveQuality) res.set("x-pm-playback-quality", effectiveQuality);
+        return res.status(result.status).json(result.body);
+      }
       const { bootstrap } = await readAppConfig();
       const effective = source === "yt"
         ? { request, quality: "yt:standard", routedToLowest: false }
-        : normalizePlaybackQuality(request, isPlaybackVip(identity.user),
-        getPlaybackQualityPolicy(), bootstrap.musicSources?.qualities[source]);
+        : normalizePlaybackQuality(request, vip, getPlaybackQualityPolicy(), bootstrap.musicSources?.qualities[source]);
       if (effective.routedToLowest) {
         trace.add("quality_route", { mode: "lowest", requested: requestedKey, effective: effective.quality ?? null });
       }
@@ -121,6 +139,31 @@ musicLinksRouter.get("/kw/song/search", async (req, res) => {
     const result = await searchKuwoLegacy(req.query.keywords, Number(req.query.offset ?? 0), Number(req.query.limit ?? 20));
     res.json(ok(result));
   } catch (error) {
+    if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
+    throw error;
+  }
+});
+
+musicLinksRouter.get("/kg-lite/song/qualities", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const identity = await resolveDeviceCaller(req, res);
+    if (!identity) return;
+    const result = await queryKgLiteQualities(
+      {
+        hash: req.query.hash,
+        album_id: req.query.album_id,
+        album_audio_id: req.query.album_audio_id,
+      },
+      isPlaybackVip(identity.user),
+    );
+    return res.json(ok(result));
+  } catch (error) {
+    if (error instanceof DeviceProofError || error instanceof DeviceDownloadReviewError) {
+      const status = error instanceof DeviceProofError ? 401 : 403;
+      const errorKey = status === 401 ? "DEVICE_IDENTITY_INVALID" : "DEVICE_INSTANCE_REVIEW_REQUIRED";
+      return res.status(status).json({ ...fail(error.message, status), errorKey });
+    }
     if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
     throw error;
   }

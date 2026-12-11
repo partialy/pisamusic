@@ -1,5 +1,9 @@
 # Server 后端规范
 
+## 酷狗概念版 V1
+
+- `config/musicSources.ts` 管理 `kg-lite` 独立地址和能力。按需查音质由 `services/musicLinks/kgLitePrivilege.ts` 处理，普通与多机取链由 `executor.ts` 分派到 `kgLite.ts`。主机校验设备、账号与配额，节点按已确认的权益执行，保留实际音质。协议见 [播放代理](../apidoc/music/playbackProxy.md#酷狗概念版kg-litev1-独立协议)。
+
 适用于 `server/src/`、后端脚本、SQLite、配置、存储、实时通信和接口文档维护；纯 Admin 或官网页面任务无需读取。继承[根通用规范](../../AGENTS.md)与 [Server 入口](../AGENTS.md)。本文命令及源码路径均相对仓库根目录。
 
 - Node.js / TypeScript 后端集中在 `server/`，不要移回 `pm/server` 或 `yixi`。

@@ -1,6 +1,9 @@
 import { validWyRealIp } from "../../config/playbackQualityPolicy";
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildProxyTarget } from "../musicProxy/request";
+import {
+  buildKgLiteLinkTarget, isValidKgLiteHash, isValidKgLiteQualityValue, parseOptionalDurationMs, sanitizeKgLiteExtra,
+} from "./kgLite";
 import { buildQqLinkTarget, isValidQqSongId, isValidQqSongMid, QQ_QUALITY_PRESET_MAP, sanitizeQqExtra } from "./qq";
 import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
 
@@ -13,19 +16,32 @@ export const objectValue = (value: unknown): Record<string, unknown> =>
 export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown, variant: LinkVariant, options: {
   realIp?: unknown;
   extra?: unknown;
+  allowFallback?: unknown;
+  durationMs?: unknown;
 } = {}): MusicLinkRequest {
   const idPattern = source === "yt" ? /^[A-Za-z0-9_-]{11}$/ : source === "kg" ? /^[a-f0-9]{32}$/i : source === "wy" ? /^\d{1,19}$/ : source === "joox" ? /^[A-Za-z0-9_+\/-]{1,189}={0,2}$/ : source === "jamendo" ? /^\d{1,19}$/ : OPAQUE_ID;
   const qualityPattern = variant === "br" ? /^[1-9]\d{0,9}$/ : /^[a-z0-9_]{1,32}$/;
   const mayOmitQuality = source !== "kg" && source !== "wy";
   const validId = typeof id === "string" && (
-    source === "qq" ? (isValidQqSongMid(id) || isValidQqSongId(id)) : idPattern.test(id)
+    source === "qq"
+      ? (isValidQqSongMid(id) || isValidQqSongId(id))
+      : source === "kg-lite"
+        ? isValidKgLiteHash(id)
+        : idPattern.test(id)
   );
-  const validQuality = (typeof value === "string" && qualityPattern.test(value) && (source !== "qq" || QQ_QUALITY_PRESET_MAP.has(value)))
-    || (mayOmitQuality && (value === undefined || value === ""));
+  const validQuality = (
+    typeof value === "string" && qualityPattern.test(value)
+    && (source !== "qq" || QQ_QUALITY_PRESET_MAP.has(value))
+    && (source !== "kg-lite" || isValidKgLiteQualityValue(value))
+  ) || (mayOmitQuality && (value === undefined || value === ""));
   if (!validId || !validQuality || (source === "yt" && value !== undefined && value !== "" && value !== "standard") ||
       (options.realIp !== undefined && options.realIp !== "" && (source !== "wy" || !validWyRealIp(options.realIp)))) {
     throw new MusicLinkError(400, "歌曲标识或音质参数无效");
   }
+  if (options.allowFallback !== undefined && typeof options.allowFallback !== "boolean") {
+    throw new MusicLinkError(400, "音质降级参数无效");
+  }
+  const durationMs = source === "kg-lite" ? parseOptionalDurationMs(options.durationMs) : undefined;
   const extra = objectValue(options.extra);
   let picked: Record<string, string> | undefined;
   if (source === "migu") {
@@ -37,12 +53,16 @@ export function parseLinkRequest(source: LinkSource, id: unknown, value: unknown
     if (Object.keys(miguPicked).length) picked = miguPicked;
   } else if (source === "qq") {
     picked = sanitizeQqExtra(extra);
+  } else if (source === "kg-lite") {
+    picked = sanitizeKgLiteExtra(extra);
   }
   return {
-    source, variant, id: source === "kg" ? id.toLowerCase() : id,
+    source, variant, id: source === "kg" || source === "kg-lite" ? id.toLowerCase() : id,
     value: typeof value === "string" ? value : "",
     realIp: typeof options.realIp === "string" ? options.realIp : undefined,
     extra: picked,
+    ...(typeof options.allowFallback === "boolean" ? { allowFallback: options.allowFallback } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
   };
 }
 
@@ -88,6 +108,7 @@ export function buildMusicLinkTarget(request: MusicLinkRequest, bootstrap: Boots
   const { source, variant, value, id } = request;
   if (source === "cloud") throw new MusicLinkError(400, "网盘使用内部签名");
   if (source === "qq") return buildQqLinkTarget(request, bootstrap);
+  if (source === "kg-lite") return buildKgLiteLinkTarget(request, bootstrap);
   const legacy = source === "kg" || source === "wy";
   const location = legacy
     ? bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"]

@@ -13,6 +13,7 @@ import { buildKgRegistrationTarget, buildMusicLinkTarget, objectValue } from "./
 import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
 import { resolveYoutubeLink } from "../youtube/source";
+import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { isCredentialSource } from "../musicCredentials/pool";
 import {
   configureLocalMusicLinks, recordCacheTier, combineMusicLinkRequests, populateLocalMusicLink, readHotMusicLink, removeHotMusicLink,
@@ -20,6 +21,7 @@ import {
 } from "./cache";
 import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
+import { extractKgLiteMediaUrl, resolveKgLiteDfid, resolveKgLitePlaybackLink } from "./kgLite";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse, scrubQqBody, scrubQqMediaUrl } from "./qq";
 import { fullMusicMediaUrl } from "./fullMedia";
@@ -42,6 +44,7 @@ function firstUrl(value: unknown): string | undefined {
 }
 
 export function extractMediaUrl(source: LinkSource, body: unknown): string | undefined {
+  if (source === "kg-lite") return extractKgLiteMediaUrl(body);
   const result = responseRecord(body);
   if (source === "kg") {
     if (Number(result.error_code ?? 0) !== 0) return;
@@ -184,6 +187,10 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
   probed?: boolean;
   assetVersion?: string;
 }> {
+  if (request.source === "kg-lite") {
+    if (purpose !== "play") throw new MusicLinkError(403, "酷狗概念版暂不支持下载");
+    return resolveKgLitePlaybackLink(request, request.kgLiteVip === true, trace);
+  }
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const source = request.source;
   if (!bootstrap.musicSources?.sources[source].capabilities.includes(purpose)) {
@@ -374,6 +381,19 @@ export async function executeFreshMusicLink(request: MusicLinkRequest, credentia
   const source = request.source;
   if (source === "cloud" || !bootstrap.musicSources?.sources[source].capabilities.includes("play")) throw new MusicLinkError(403, "音源暂不可取链");
   if (!bootstrap.gatewaySign?.secret) throw new MusicLinkError(503, "音源签名未配置");
+  if (source === "kg-lite") {
+    const target = buildMusicLinkTarget({ ...request, value: request.value || "128" }, bootstrap);
+    const dfid = await resolveKgLiteDfid(bootstrap, bootstrap.gatewaySign);
+    const reply = await requestProxyJson(target.url, bootstrap.gatewaySign, {
+      method: "GET",
+      cookie: `dfid=${dfid}`,
+      bypassCache: true,
+    });
+    const clean = publicProxyBody(reply.body);
+    const url = reply.status >= 200 && reply.status < 300 ? extractKgLiteMediaUrl(clean) : undefined;
+    if (!url || !trustedMusicMediaUrl(url, source)) throw new MusicLinkError(502, "没有可用的媒体链接");
+    return { url, credentialId: undefined };
+  }
   const policy = config?.linkCache ?? defaultMusicLinkCache();
   const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
   const effectiveRequest = source === "qq" ? await enrichQqRequest(request, bootstrap, bootstrap.gatewaySign) : request;
