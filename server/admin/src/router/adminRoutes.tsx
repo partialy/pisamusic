@@ -54,6 +54,7 @@ export type AdminRouteKey =
   | "websiteRateLimit"
   | "systemSync"
   | "systemRequestCache"
+  | "systemNodes"
   | "systemStorage"
   | "databaseMigration"
   | "clientLogOverview"
@@ -486,6 +487,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "systemStorage",
     path: "/system/storage",
     title: "对象存储",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
+    key: "systemNodes",
+    path: "/system/nodes",
+    title: "节点管理",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,

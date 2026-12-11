@@ -7,6 +7,7 @@ const path = require("node:path");
 const ts = require("typescript");
 
 const ALLOWED_DOMAIN_PREFIXES = new Set([
+  "nodes",
   "system", "security", "auth", "http", "sync", "storage", "songDownload",
   "songPlayback", "musicLinkLogs", "clientLogging", "clientRequestCache",
   "userPermission", "analytics", "listening", "listenTogether", "announcement",

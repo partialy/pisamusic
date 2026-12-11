@@ -75,6 +75,7 @@ const eventNames: Record<string, string> = {
   quota: "配额校验",
   cache_lookup: "缓存查询",
   operation: "共享任务",
+  node_dispatch: "取链执行节点",
   refresh_lock: "刷新锁等待",
   upstream: "上游回源",
   credential: "凭据尝试",
