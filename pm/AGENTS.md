@@ -613,7 +613,7 @@
 - 网络诊断统一使用 HttpFailureDetails、NetworkLogInterceptor 和 DiagnosticClient；失败才保存有界脱敏详情，成功只存摘要。公开 API 允许结构化技术字段，私有接口及媒体禁止保存正文。保留 res-dec: 1，不修改签名协议。系统持久诊断位于 AES 外层，现有日志上报策略与 8 KiB 限额不变。
 - 业务协程使用 diagnosticScope 或 withPlaybackDiagnosticScope；OkHttp Call 创建时固定账号、TraceId、独立 SpanId 和 parentSpanId，禁止普通 ThreadLocal 或全局可变 Trace 跨协程。独立执行器必须传不可变 LogTraceTag；公共请求缓存的合并请求只归属实际发起者。
 - LogDetailBottomSheet 支持复制当前 JSON/完整 Trace JSON 数组和 Trace ID，时间线点击切换，复制不关闭，Android 13+ 不重复弹提示。
-- P0/P1 合并边界见事件字典 V2 章节：PlaybackSourceResolver 根协程和 Media3 origin factory 接入待 P0 合并；本分支只提供适配器，不修改播放缓存与缓存 Schema。五个 media_cache_* 事件由 P0 负责触发。
+- P0/P1 已合并：MediaItemFactory 准备媒体项建立诊断根链路，PlaybackSourceResolver 的独立协程继承不可变 Trace 上下文，OriginUrlRegistry 在业务层捕获诊断 Tag，RefreshingOriginDataSource 使用该 Tag 关联真实 CDN 请求和源站地址刷新；缓存读取回调使用显式 Tag，切号后不复用旧账号 Trace。五个 media_cache_* 事件仍由物理缓存模块触发。
 
 ### 播放队列历史与排序
 - 统一使用 QueuePanelController；主队列与插播队列分别排序，拖拽提交时校验 queueRevision，主队列通过 Media3 moveMediaItem 保留播放状态。

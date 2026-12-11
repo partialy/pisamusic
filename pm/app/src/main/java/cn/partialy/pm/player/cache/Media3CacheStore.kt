@@ -151,10 +151,10 @@ class Media3CacheStore @Inject constructor(
             .setEventListener(object : CacheDataSource.EventListener {
                 override fun onCachedBytesRead(cacheSizeBytes: Long, cachedBytesRead: Long) {
                     if (cachedBytesRead > 0) PlaybackCacheDiagnostics.record(applicationContext,
-                        "media_cache_range_hit","实际读取本地缓存分片",descriptor?.song,descriptor?.qualityKey,key,cachedBytesRead)
+                        "media_cache_range_hit","实际读取本地缓存分片",descriptor?.song,descriptor?.qualityKey,key,cachedBytesRead,parent=descriptor?.diagnosticTag)
                 }
                 override fun onCacheIgnored(reason: Int) {
-                    PlaybackCacheDiagnostics.record(applicationContext,"media_cache_invalid","本次读取跳过缓存（原因码 $reason）",descriptor?.song,descriptor?.qualityKey,key)
+                    PlaybackCacheDiagnostics.record(applicationContext,"media_cache_invalid","本次读取跳过缓存（原因码 $reason）",descriptor?.song,descriptor?.qualityKey,key,parent=descriptor?.diagnosticTag)
                 }
             }).createDataSource()
         }

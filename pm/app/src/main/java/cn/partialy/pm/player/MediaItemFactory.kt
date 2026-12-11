@@ -128,7 +128,9 @@ class MediaItemFactory(
         currentCoroutineContext().ensureActive()
         val loadingId = if (showLoading) playbackSourceStateStore.beginLoading(keyOf(song)) else null
         return try {
-            createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource)
+            cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("prepare_media", song.type.name) {
+                createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource)
+            }
         } finally {
             loadingId?.let(playbackSourceStateStore::endLoading)
         }

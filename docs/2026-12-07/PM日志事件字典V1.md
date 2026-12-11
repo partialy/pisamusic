@@ -42,14 +42,14 @@
 | 同上 | http_failed / http_body_failed / http_cancelled | 连接/读取失败及主动取消，timeout 与 cancelled 分离；error_type、error_message、failure_stage |
 | search | playlist_search_start / playlist_search_success / playlist_search_failed / playlist_search_cancelled | 歌单搜索/分页 Trace |
 | playback | playback_diagnostic_url_resolve / playback_diagnostic_source_search | 播放取链与换源搜索边界，outcome=started/success/failed/cancelled |
-| playback | media_cdn_response / media_cdn_failed | Media3 HTTP DataSource 独立适配器，待 P0 在 origin factory 接入；不记媒体 URL 凭证及正文 |
-| playback | media_cache_hit / media_cache_miss / media_cache_range_hit / media_cache_alias_hit / media_cache_invalid | P0 负责触发，V2 通用事件库可直接承载；本分支不实现缓存业务 |
+| playback | media_cdn_response / media_cdn_failed | Media3 HTTP DataSource 独立适配器，已接入 RefreshingOriginDataSource 的真实源站 delegate；不记媒体 URL 凭证及正文 |
+| playback | media_cache_hit / media_cache_miss / media_cache_range_hit / media_cache_alias_hit / media_cache_invalid | P0 物理缓存模块触发，V2 通用事件库承载；实际分片读取事件关联业务层捕获的 Trace |
 
-### P0 合并接入点
+### P0/P1 合并接入（已实施）
 
-1. PlaybackSourceResolver 的 inFlightScope.async 内以 withPlaybackDiagnosticScope("resolve", source) 包裹一次实际解析，包括换源搜索及取链；若另建协程，显式继承 RequestTraceContext。现有 PlayUrlGetter 与 DefaultPlaybackSourceSearchGateway 已接入，根层接入后可自动共享 Trace。
-2. RefreshingOriginDataSource.Factory 的 HTTP origin DataSource.Factory 使用 Media3DiagnosticDataSource.factory(delegate, parentTag) 包装；在业务层捕获不可变 parentTag，不能在 Media3 工作线程从普通 ThreadLocal 推断业务身份。适配器不改缓存命中、Range、DataSpec、EOF 或重试行为；P0 决定实际接入位置。
-3. 物理缓存事件由 P0 发射，复用 PmLogger、TraceContext、accountScope；不要新增独立日志表或重复上报。
+1. MediaItemFactory 的媒体项准备过程建立 Trace，PlaybackSourceResolver 的 inFlightScope.async 显式继承 RequestTraceContext，并以 withPlaybackDiagnosticScope("resolve", source) 包裹实际解析，换源搜索及取链共享链路。
+2. OriginUrlRegistry 在注册描述符时捕获不可变 parentTag；RefreshingOriginDataSource 在打开逻辑媒体时固定 Tag，在实际 HTTP delegate 创建和取链/刷新协程中显式传递。切号不复用旧账号 Trace。适配器不改变 Range、DataSpec、EOF 或重试规则。
+3. 物理缓存事件复用 PmLogger、TraceContext、accountScope；实际分片读取回调从描述符取 Tag，不另建日志表。未携带业务 Trace 的独立请求使用独立 Trace，不伪造关联。
 
 ### 日志详情
 

@@ -43,6 +43,15 @@ class Media3DiagnosticDataSource private constructor(
         try { delegate.read(buffer, offset, length).also { if (it > 0) bytes += it } }
         catch (e: IOException) { emit("read", e); throw e }
 
+    // Java default interface methods are not forwarded reliably by Kotlin delegation.
+    // Range validation must see the actual origin response headers and URI.
+    override fun getResponseHeaders(): Map<String, List<String>> = delegate.responseHeaders
+
+    override fun getUri(): android.net.Uri? = delegate.uri
+
+    override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) =
+        delegate.addTransferListener(transferListener)
+
     override fun close() {
         try { delegate.close(); emit("close", null) }
         catch (e: IOException) { emit("close", e); throw e }

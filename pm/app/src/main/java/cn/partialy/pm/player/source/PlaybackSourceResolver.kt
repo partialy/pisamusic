@@ -166,9 +166,12 @@ class PlaybackSourceResolver internal constructor(
             return existing.await()
         }
 
-        val deferred = inFlightScope.async {
+        val parent = kotlin.coroutines.coroutineContext[cn.partialy.pm.logging.trace.RequestTraceContext]
+        val deferred = inFlightScope.async(parent ?: kotlin.coroutines.EmptyCoroutineContext) {
             try {
-                resolveInternal(request)
+                cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("resolve", song.type.name) {
+                    resolveInternal(request)
+                }
             } finally {
                 inFlight.remove(key)
             }
