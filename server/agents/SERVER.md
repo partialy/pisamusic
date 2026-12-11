@@ -19,6 +19,7 @@
 - 全量构建：`pnpm --dir server build:all`，依次构建服务端与管理后台；生产发布全量构建：`pnpm --dir server build:release`。管理后台产物输出到 `server/web-admin/`（为忽略的构建产物，不要提交）。官网使用纯静态 `server/frontend-html/`，无需构建。
 - 自动部署流水线：主用 Gitee Go（[`.workflow/deploy-server.yml`](../../.workflow/deploy-server.yml)），同时保留 GitHub Actions（[`.github/workflows/deploy-server.yml`](../../.github/workflows/deploy-server.yml)）作兼容备用；两者共享部署脚本 [`deploy/deploy-server.sh`](../../deploy/deploy-server.sh)，监听 `main` 分支 `server/**` 改动并增量部署至宝塔 `/www/wwwroot/node/pm-server`。
 - 启动构建产物：`pnpm --dir server start`
+- 启动默认输出 `[bootstrap-server]` 阶段日志和耗时，从模块加载一直到 HTTP 端口监听。SQLite 单列打开连接、WAL、旧数据兼容和迁移账本等阶段；异步阶段每等候 5 秒报告一次。同步 SQLite 操作期间可通过最近一条「开始」日志定位阻塞。阶段失败时输出名称与异常并以非零状态退出。
 - 默认端口：`53380`
 - 官网双端发布接口：`/api/config/releases` 返回 Android 与 PC 当前发布信息；`/api/config/check-update` 保留为 Android 旧更新接口。
 
@@ -33,7 +34,7 @@
 - 旧 `release_files` / `desktop_update_assets` 表已废弃，启动时会删除；发布安装包、PC 自动更新 `latest.yml` / EXE / blockmap 都直接读写 `file_records`，不要恢复旧表或旧表迁移逻辑。
 - 文件管理允许删除被历史、当前 Android / PC 发布版本或 active PC 自动更新引用的七牛对象；删除时必须按记录的供应商删除对象，把本地记录标记为 `deleted`，同步清理 `update_history.release_file_id`、`file_records.referenced_by`、当前发布下载地址和 active 自动更新引用，不要物理删除数据库记录。
 - 文件管理全局按文件大小排序，在数据库排序后分页。批量删除先预检、确认后再复核，保护当前发行、活跃自动更新、已引用的头像与相关网盘曲目等，复用单条物理删除和逻辑清理。头像归属优先读 `owner_user_id`，缺失时仅认原对象 Key 与当前用户头像均匹配的记录。
-- 受管头像、歌单封面、网盘封面压缩由 Admin 拉取原图、浏览器预览并直传。Server 上传会话绑定管理员和原图版本，按用户或曲目锁与文件锁复核、原子交换引用。歌单保留资源 ID，同时写入同步快照及增量日志；网盘更新封面资产与缓存版本。旧对象至少保留七天，可在文件管理核对后清理。
+- 文件管理按文件类型判断各用途的图片，Admin 在浏览器预览并直传至原供应商和桶。Server 校验实物、锁定文件及业务归属，原子更新当前文件的存储位置和图片元数据，保持现有文件 ID。用户头像更新对象 Key，歌单封面保持资源 ID 并写入同步快照及增量日志，网盘封面刷新缓存版本。原对象登记为无引用的压缩备份，立即允许管理员手动删除；普通歌单封面的生命周期仍遵循原回收规则。
 - 发布历史的完整删除仅允许非当前版本：`update_history` 使用 `deleted_at` 逻辑删除，Android 同步删除关联安装包，PC 同步删除该版本安装包、`latest.yml` 和 blockmap；远端对象实际删除，`file_records` 保留并标记为 `deleted`。当前 Android / PC 版本必须先发布替代版本后才能删除。
 - 网盘音乐（`source: "cloud"`）独立存储与分发，曲库记录与资产分别登记在 SQLite 的 `cloud_music_tracks` 和 `cloud_music_assets` 表，物理文件登记在 `file_records`（`usage_type='cloud-music'`，支持所有者关联）。管理端 `/api/admin/cloud-music/*` 由浏览器本地解析音频标签、内嵌封面与内嵌歌词并直传对象存储，服务端 `complete` 按实际供应商核验对象并接收前端解析的规格与元数据直接入库；客户端用户投稿 `/api/cloud-music/submit/*` 使用对象元数据核验及 `music-metadata` 流式解析。公开检索与详情入口为 `/api/cloud-music/*`，音频签发私有 URL，默认 1 小时。禁用后拒绝新的播放和下载取链，已发签名自然到期。封面和歌词的新对象公开读取，历史私有对象继续签名；后台管理支持批量上传队列、状态流转、审核、试听与临时文件一键清理。网盘音乐不参与第三方音乐源聚合。
 - 用户投稿确认以七牛 `stat` 核对对象大小。服务端优先通过七牛源站读取，并以实际流字节数校验完整性。封面按图片文件头同步七牛对象及文件记录的 MIME，歌词确认只登记资产，内容留给后台审核。

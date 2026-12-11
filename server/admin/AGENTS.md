@@ -55,7 +55,7 @@
 - 版本发布（Android / PC）统一采用单上传按钮多选自动匹配 + 全局后台发布队列（`ReleasePublishQueueContext`，关闭弹窗或切换菜单不中断，支持查看任务进度、失败重试与列表联动刷新）：新建打开自动读取当前平台最新版本号递增预填（统一保留 `v` 前缀）；Android 优先匹配第一个 `.apk`（无 `.apk` 时兜底 `.aab`）；PC 强制匹配并暂存 `latest.yml`、`.exe` 和 `.blockmap`（缺项报错并暂存已选文件，选入 `latest.yml` 时解析其 `version` 忽略前导 `v` 比对，不一致时以 `v` 前缀格式绝对覆盖并提示检查）；点击保存入队后再并发直传所配置的对象存储供应商（七牛 / R2）并自动执行启用/发布。编辑模式支持通过 `GET /api/admin/desktop-updates/assets` 回显已有 PC 资产，仅重选对应槽位时覆盖替换。版本历史列表采用 `GET /api/admin/update-history` 分页与平台筛选，支持「导出记录」下载全部有效历史的 JSON 或 CSV。
 - 文件管理增加用户歌单封面（playlist-cover）用途/标签/引用展示，pending可筛选；封面有引用或未满七天宽限期时禁止删除，不强制清引用。文件管理允许删除被版本引用的对象；界面应反映接口返回的删除状态与引用清理结果。完整删除发布历史仅允许非当前版本，当前版本须先发布替代版本。
 - 文件管理支持按大小服务端分页排序、跨供应商勾选批量删除和二次确认。预检和执行返回逐项结果，关联曲目的网盘文件等受保护项需在相应业务页面处理。头像归属列与详情复用用户详情抽屉。
-- 文件管理支持当前用户头像、受管歌单封面和网盘当前封面的压缩预览与确认替换。浏览器保比例压缩，统一对象存储上传客户端负责直传；Server 校验原引用与实物后切换并保留原图。
+- 文件管理按实际文件类型为各用途的已上传图片提供压缩预览与确认替换。默认 WebP、质量 90%，可选 JPEG、调质量和长边上限；格式和质量记在当前浏览器。原图在列表标记「压缩前原图」，成功后可立即单条或批量删除。
 - App 推广图标保存才切换引用，当前图标禁止删除；二维码地址仅允许本站 HTTPS `/app-share/`，不允许手填 code。
 - 用户详情 Drawer 的「资产与同步」按 `/api/admin/users/:id/library` 分页查看分类曲库，默认 20 条（可切换 10/20/50/100）（支持 `favoriteSongs` / `favoritePlaylists` / `userPlaylists` / `playlistTracks` / `listeningHistory` 与 `active/deleted/all` 墓碑筛选），并通过 `UserSyncLogsPanel`（`/api/admin/users/:id/sync-logs`）只读排查同步变更日志与 `syncLogFloor`；不暴露密码 hash。系统 VIP 与第三方音乐账号分离，不支持永久 VIP；启用必须设置未来到期时间，关闭写入 `0 / NULL`。
 - “验证码记录”位于「用户与账号 → 账号治理」，支持多维筛选、分页和删除；保留 email / phone、用途与发送 / 验证 / 过期 / 失败状态语义。
@@ -102,6 +102,7 @@
 - 详见 [迁移接口与安全流程](../apidoc/databaseMigration/overview.md)。实际 MySQL 5.7 数据迁移须独立验收，不能只依赖前端构建成功。
 
 - 「内容与资源 → 资源与文件 → 音源凭据」（/music-credentials）管理 KG/WY/QQ/咪咕/5sing/千千托管账号、完整 Cookie 写入、旧 JSON 导入、列表外置启用开关、删除（含关联定时任务清理）、优先级和平台参数；列表不返回凭据明文，仅 KG/WY/QQ 支持刷新。API 见 [音源凭据](../apidoc/admin/musicCredentials.md)。已接入托管取链及刷新队列；概览 → 定时任务（/scheduled-tasks）提供刷新计划和链接探测，详见 [任务 API](../apidoc/admin/scheduledTasks.md)。
+- YouTube Music 在音源凭据页支持导入、替换与登录检测 `browser.json`，只显示状态与文件名。启用开关在音源能力矩阵，微服务地址通过 Server 部署环境变量配置。见 [YouTube 音源](../apidoc/music/youtube.md)。
 - KG/WY/QQ 账号行的「检测」弹窗读取当前凭据版本的上次结果。底部「立即测试」校验登录状态，「测试用户信息」同时显示可用的昵称、头像和音源 VIP，「关闭」退出弹窗。停用的账号也可检测，检测结果不改变账号池状态。
 - 音源凭据页「一键创建任务」遍历 KG/WY/QQ 的启用凭据，服务端实时确认登录有效后补建缺失任务。新任务默认随机 KG 20～26 天、WY 30～170 天、QQ 40～70 小时。已有任务保留其周期，批量结果显示创建、失效及暂无法确认等数量。
 - Cookie 刷新任务支持最长 180 天。任务弹窗中的「25 天」「175 天」分别将 600、4200 复制到剪贴板，保留当前表单字段和周期类型。
@@ -113,7 +114,7 @@
 
 - 「播放与下载」页面的「播放音质策略」支持设置非会员可用档位（`1~5` 档，其中 `5` 为不锁定）、全局最低档播放路由开关（`lowestQualityRouteEnabled`，全音源生效，`cloud`/`spotify` 除外，VIP 与下载不受影响）及网易云统一 `wyRealIp`（默认 `116.25.146.177`，可留空）。
 - 「播放与下载」页面独立保存游客播放次数和提示文案（支持 `{limit}`），不影响现有下载策略表单；API `/api/admin/song-playback/policy`。
-- 「播放与下载」页面包含「酷狗自动换源策略」卡片（`PlaybackSourceFallbackSection`），支持总开关、`fallback` / `prefer` 模式及候选音源（`kw` / `wy` / `qq`）排序与增删；API `GET/PUT /api/admin/song-playback/source-fallback-policy`。
+- 「播放与下载配置」左侧为「播放换源策略」（`PlaybackSourceFallbackSection`），右侧为「下载换源策略」，窄屏上下排列。「下载音质映射」在下方独占一行。两套策略独立保存；播放换源 API 为 `GET/PUT /api/admin/song-playback/source-fallback-policy`。
 - 「号池配置」页面的「运行策略」配置每日定点巡检时间（默认 4:00）、异常复试等待（默认 10 分钟）、奖励比例、每账号日保底（`dailyMin`）与日上限（`dailyCap`）；「任务记录」只展示统一的「号池每日巡检与奖励结算」任务，执行明细与校验日志均为中文呈现。
 
 - 「运营与增长 → 发布与内容 → 常见问题」管理 FAQ 文字/图文、排序、显隐、编辑版本与安全预览；图片直传三阶段和取消回收复用 file_records，文件管理支持 faq-image 且引用中禁止删除。H5 业务页面 FAQ 的查看接口使用既有 Manifest 快捷授权。
