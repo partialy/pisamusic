@@ -89,12 +89,32 @@ export function localMusicLinkRuntime() {
 const active = new Map<string, { work: Promise<unknown>; trace?: LinkOperationTrace }>();
 type MusicLinkRedis = ReturnType<typeof import("redis").createClient>;
 let redis: MusicLinkRedis | undefined;
-let lastRedisError = 0;
-
-function redisUnavailable() {
-  if (Date.now() - lastRedisError < 60_000) return;
-  lastRedisError = Date.now();
-  console.warn("[music-link] Redis 不可用",process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker"?"多机模式停止回源":"单机模式使用本地缓存");
+const lastRedisErrors = new Map<string,number>();
+export function classifyMusicLinkRedisError(error:unknown,phase:string):string{
+  const e=error as {name?:string;code?:string;message?:string}|undefined;
+  const value=[e?.name,e?.code,e?.message].join(" ");
+  if(/WRONGPASS|NOAUTH|AUTH failed|invalid username-password|wrong number of arguments for ['"]?auth|AUTH.*password|authentication/i.test(value))return "认证失败";
+  if(/NOPERM|permission denied/i.test(value))return "权限不足";
+  if(/timeout|timed out|ETIMEDOUT|超时|超过 700 ms/i.test(value))return phase==="连接"?"连接超时":"命令超时";
+  if(/ECONNREFUSED/i.test(value))return "连接被拒绝";
+  if(/ENOTFOUND|EAI_AGAIN/i.test(value))return "DNS 解析失败";
+  if(/ECONNRESET|socket closed|EPIPE|connection closed/i.test(value))return "连接中断";
+  if(/OOM|out of memory/i.test(value))return "Redis 内存不足";
+  if(/READONLY/i.test(value))return "Redis 只读";
+  if(/invalid url|invalid protocol|ERR_INVALID_URL/i.test(value))return "连接配置错误";
+  if(/unknown command/i.test(value))return "命令不受支持";
+  if(/CLUSTERDOWN|LOADING|BUSY|MASTERDOWN/i.test(value))return "Redis 服务未就绪";
+  return phase==="执行命令"?"命令执行失败":phase==="创建客户端"?"客户端初始化失败":"连接失败";
+}
+function redisUnavailable(error?: unknown, phase = "连接") {
+  const category=classifyMusicLinkRedisError(error,phase);
+  const key=phase+":"+category;
+  const now=Date.now();
+  if(now-(lastRedisErrors.get(key)??0)<60_000)return;
+  lastRedisErrors.set(key,now);
+  const raw=error instanceof Error?error.message:"";
+  const reason=raw.replace(/rediss?:\/\/[^\s]+/gi,"[Redis URL]").replace(/[\r\n]+/g," ").slice(0,240);
+  console.warn(`[music-link] Redis ${category}`,process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker"?"多机模式停止回源":"单机模式使用本地缓存",`阶段=${phase}`,reason||"未知原因");
 }
 
 export function startMusicLinkCache(): void {
@@ -108,13 +128,14 @@ export function startMusicLinkCache(): void {
       commandsQueueMaxLength: 256,
       socket: { connectTimeout: 1500 },
     });
-  } catch {
-    redisUnavailable();
+  } catch (error) {
+    redisUnavailable(error, "创建客户端");
     return;
   }
-  client.on("error", redisUnavailable);
+  client.on("error", error => redisUnavailable(error, "连接"));
+  client.on("ready", () => { lastRedisErrors.clear(); console.info("[music-link] Redis 已连接"); });
   redis = client;
-  void client.connect().catch(redisUnavailable);
+  void client.connect().catch(error => redisUnavailable(error, "连接"));
 }
 
 export function stopMusicLinkCache(): void {
@@ -136,16 +157,16 @@ async function redisCommand<T>(run: (client: MusicLinkRedis) => Promise<T>): Pro
   const timedOut = new Promise<undefined>(resolve => {
     timer = setTimeout(() => {
       metrics.redisTimeouts++;
-      redisUnavailable();
+      redisUnavailable(new Error("命令超过 700 ms"), "命令超时");
       resolve(undefined);
     }, 700);
     timer.unref();
   });
   try {
     return await Promise.race([run(client), timedOut]);
-  } catch {
+  } catch (error) {
     metrics.redisErrors++;
-    redisUnavailable();
+    redisUnavailable(error, "执行命令");
     return;
   } finally {
     metrics.redisLastLatencyMs = Date.now() - started;
