@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {openSqliteClient} from "../db/core/sqliteClient";
+import { upgradeSqliteFaqV2 } from "../db/schema/faqV2Migration";
 import {FAQ_SQL} from "../db/schema/faqSchema";
 import {createFaqBatch} from "./faqService";
 import {readFaq} from "../db/faqStore";
@@ -11,6 +12,7 @@ const draft=(overrides:Record<string,unknown>={})=>({id:randomUUID(),title:"问�
 async function fixture(){
   const db=openSqliteClient(":memory:");
   for(const sql of FAQ_SQL.split(";").filter(s=>s.trim()))await db.execute(sql);
+  await db.transaction(upgradeSqliteFaqV2);
   return db;
 }
 test("批量逐条提交，失败不影响其他条目，正文安全清洗",async()=>{
