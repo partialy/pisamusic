@@ -27,3 +27,5 @@
 - 用户认证失败审计仅使用已验证设备身份，按设备、用户、方式、错误原因 30 秒内仅保留首次事件，日志查询遵守主体路径约束与分页，保留 90 天；不记录密码、验证码、Token 或伪造设备标识。Admin 最近主动登录由成功登录审计计算，与含 Token 刷新的最近认证活动区分。
 
 - 数据库升级与版本校验 V2：沿用现有版本账本，FAST/FULL、CLI 和 Admin 检查入口见 [Schema V2](apidoc/databaseMigration/schema.md)。
+
+- 功能分离部署 V1：主机/从机内网 HTTP 注册与取链调度，参见 [节点管理](apidoc/admin/nodes.md)。

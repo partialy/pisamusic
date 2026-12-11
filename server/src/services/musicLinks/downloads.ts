@@ -1,3 +1,4 @@
+import { RemoteMusicLinkUncertainError } from "./types";
 import { deviceRegularRemaining,lockDeviceDownload,rememberDeviceDownloadIdentity } from "../../db/deviceDownloadQuotaStore";
 import { createHash, randomUUID } from "node:crypto";
 import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
@@ -212,7 +213,7 @@ export async function getPreparedDownloadLink(
     let finalizing=false;
     try {
       trace?.setStage("download_attempt"); trace?.effective(candidate.key); trace?.add("download_attempt",{quality:candidate.key,source:candidate.request.source,matchScore:candidate.matchScore??null});
-      const result = await resolveMusicLink(candidate.request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined);
+      const result = await resolveMusicLink(candidate.request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined, deadline);
       if (result.status < 200 || result.status >= 300) continue;
       const extractedUrl = extractMediaUrl(source, result.body);
       const url = (probeEnabled || Boolean(fallback)) ? fullMusicMediaUrl(source, result.body, extractedUrl, task.item.durationMs) : extractedUrl;
@@ -280,7 +281,7 @@ export async function getPreparedDownloadLink(
       if(typeof chosen!=="string")trace?.add("download_result",{originSource,actualSource:source,actualQuality:quality,switched:source!==originSource,policyRevision:task.fallback?.policyRevision??null});
       return { ...result, quality, ...(normalized?{download:normalized}:{}) };
     } catch (error) {
-      if (finalizing || (error instanceof MusicLinkError && (error.status===499 || (!fallback && [400,401,403,409].includes(error.status))))) throw error;
+      if (error instanceof RemoteMusicLinkUncertainError || finalizing || (error instanceof MusicLinkError && (error.status===499 || (!fallback && [400,401,403,409].includes(error.status))))) throw error;
       if (!(error instanceof MusicLinkError)) throw error;
       trace?.error(error); trace?.add("fallback",{quality:candidate.key,reason:"attempt_failed"});
       lastError = fallback && [400,401,403,409].includes(error.status) ? new MusicLinkError(502,"候选音源暂不可下载") : error;

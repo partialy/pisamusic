@@ -15,7 +15,7 @@ const initials: Record<AdminRouteKey, string> = {
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
   systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
   decryptTool: "jmjmgj", scheduledTasks: "dsrw cron", dynamicConfig: "dtpz",
-  runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemRequestCache: "qqhc cache", systemStorage: "dxcc OSS", databaseMigration: "sjqy sjkgl 数据迁移 数据库版本 完整结构校验 schema migration 备份",
+  runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemRequestCache: "qqhc cache", systemNodes: "jdgl 主机 从机 多机 部署 心跳", systemStorage: "dxcc OSS", databaseMigration: "sjqy sjkgl 数据迁移 数据库版本 完整结构校验 schema migration 备份",
 };
 
 const configTargets = [
