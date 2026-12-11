@@ -1,9 +1,11 @@
+import { finishLoadingServer, startupStep } from "./operations/startupProgress";
 import { playlistCoverRouter } from "./routes/playlistCovers";
 import { startSyncCleanup } from "./services/syncCleanup";
 import "dotenv/config";
 import { appShareRouter } from "./routes/appShare";
 import cors from "cors";
 import express from "express";
+import { once } from "node:events";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -383,12 +385,13 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 
 const httpServer = createServer(app);
 httpServer.once("close", stopMusicLinkCache);
+finishLoadingServer();
 
 async function bootstrap(): Promise<void> {
-  const db = await initializeDatabase();
-  await validateDatabaseSwitch(db);
-  await initializeInstallation();
-  await bindOperationDatabase(db);
+  const db = await initializeDatabase({ startupStep });
+  await startupStep("校验数据库启动准入", () => validateDatabaseSwitch(db));
+  await startupStep("检查首次安装状态", initializeInstallation);
+  await startupStep("读取数据库维护状态", () => bindOperationDatabase(db));
   const benefitWorker = new BenefitGrantWorker(db);
   registerQuiesceHook(() => benefitWorker.stop());
   httpServer.once("close", () => { void benefitWorker.stop(); });
@@ -401,41 +404,53 @@ async function bootstrap(): Promise<void> {
   httpServer.once("close", () => { void scheduler.stop(); });
   const resumeBusiness = async () => {
     if (!await isInstallationReady()) throw new Error("数据库未就绪，禁止恢复业务");
-    await configManager.initialize();
-    await migrateMusicLinkConfig();
+    await startupStep("加载运行配置", () => configManager.initialize());
+    await startupStep("检查音乐取链配置迁移", migrateMusicLinkConfig);
     invalidateAppConfigCache();
-    await closeStaleActiveRoomRecords(Date.now());
-    setPlaintextPaths(await loadPlaintextPaths());
-    await ensureContributionTasks(db);
-    scheduler.start();
-    benefitWorker.start();
-    startFaqImageCleanup();
-    startFileMigrationWorker();
-    void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
+    await startupStep("关闭上次进程遗留的一起听房间", () => closeStaleActiveRoomRecords(Date.now()));
+    await startupStep("加载加密白名单", async () => setPlaintextPaths(await loadPlaintextPaths()));
+    await startupStep("初始化贡献定时任务", () => ensureContributionTasks(db));
+    startupStep("启动业务后台任务", () => {
+      scheduler.start();
+      benefitWorker.start();
+      startFaqImageCleanup();
+      startFileMigrationWorker();
+      void warmPersistentMusicLinks().catch(() => console.warn("[music-link] 启动预热失败"));
+    });
   };
   registerResumeHook(resumeBusiness);
-  if (!readOperationState().maintenance && await isInstallationReady()) await resumeBusiness();
-  else setPlaintextPaths([...new Set([...DEFAULT_PLAINTEXT_PATHS, ...MANDATORY_PLAINTEXT_PATHS])]);
-  startSyncCleanup();
-  startMusicLinkCache();
-  startMusicLinkCleanup();
-  startMusicLinkStatsFlusher();
-  startMusicLinkLogCleanup();
-  httpServer.once("close", stopMusicLinkLogCleanup);
-  startPlaybackSourceTraceCleanup();
-  httpServer.once("close", stopPlaybackSourceTraceCleanup);
-  startClientLogCleanup();
-  httpServer.once("close", stopClientLogCleanup);
-  const io = initRealtimeServer(httpServer);
+  const maintenance = readOperationState().maintenance;
+  if (!maintenance && await startupStep("确认业务已安装", isInstallationReady)) {
+    await resumeBusiness();
+  } else {
+    console.info(`[bootstrap-server] ${maintenance ? "维护模式" : "待首次安装"}，启用基础服务`);
+    setPlaintextPaths([...new Set([...DEFAULT_PLAINTEXT_PATHS, ...MANDATORY_PLAINTEXT_PATHS])]);
+  }
+  startupStep("启动缓存与清理任务", () => {
+    startSyncCleanup();
+    startMusicLinkCache();
+    startMusicLinkCleanup();
+    startMusicLinkStatsFlusher();
+    startMusicLinkLogCleanup();
+    httpServer.once("close", stopMusicLinkLogCleanup);
+    startPlaybackSourceTraceCleanup();
+    httpServer.once("close", stopPlaybackSourceTraceCleanup);
+    startClientLogCleanup();
+    httpServer.once("close", stopClientLogCleanup);
+  });
+  const io = startupStep("初始化实时通信", () => initRealtimeServer(httpServer));
   registerQuiesceHook(async () => { io.disconnectSockets(true); });
-  httpServer.listen(port, () => {
-  // eslint-disable-next-line no-console
-  console.log(`[bootstrap-server] listening on http://localhost:${port}`);
-});
-
+  await startupStep("绑定 HTTP 监听端口", async () => {
+    httpServer.listen(port);
+    await once(httpServer, "listening");
+  });
+  const address = httpServer.address();
+  const listeningPort = typeof address === "object" && address ? address.port : port;
+  console.info(`[bootstrap-server] listening on http://localhost:${listeningPort}，启动总耗时 ${Math.round(process.uptime() * 1000)} ms`);
 }
 
 void bootstrap().catch((error: unknown) => {
   console.error("[bootstrap-server] startup failed:", error);
   process.exitCode = 1;
+  process.stderr.write("", () => process.exit(1));
 });
