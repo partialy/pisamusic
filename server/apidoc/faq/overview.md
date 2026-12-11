@@ -1,10 +1,10 @@
 # 常见问题（FAQ）
 
-Admin：运营与增长 → 发布与内容 → 常见问题；H5 入口 `/h5/#/docs`，图文详情 `/docs/:id`。PM/Yixi 复用 [H5 宿主 API 代理](../config/h5ApiProxy.md)，不新增原生接口。Schema v21 新增 `faq_items`（SQLite/MySQL 5.7），图片复用 `file_records`。
+Admin 入口为「运营与增长 → 发布与内容 → 常见问题」。Schema v41 在 SQLite 与 MySQL 5.7 同步增加 V2 内容、私有提问与讨论。旧 H5 `/h5/#/docs` 继续走 [H5 宿主 API 代理](../config/h5ApiProxy.md)，原生客户端接入 `/api/client/qa`。图片复用 `file_records`。
 
-## 公开接口
+## 旧版 H5 公开接口
 
-两条接口经 BusinessApiRegistry 登记为 auth=none（无需 User/Device Token），仍遵循现有系统加密协议。仅可读取 visible=1，响应 Cache-Control: no-store。
+两条接口经 BusinessApiRegistry 登记为 auth=none（无需 User/Device Token），仍遵循现有系统加密协议。仅可读取 `scope=all`、`status=published` 且 `visible=1` 的内容，响应 `Cache-Control: no-store`。
 
 | Method | 路径 | 参数/返回 |
 | --- | --- | --- |
@@ -19,12 +19,70 @@ Admin：运营与增长 → 发布与内容 → 常见问题；H5 入口 `/h5/#/
 
 URL 仅下发时动态水合，不落库。未知、隐藏 ID 返回404；非法参数400；异常超限413。公开列表每项最多40KiB，详情最多768KiB，明文完整响应最大1MiB，留足宿主2MiB wire 加密开销。
 
-## Admin 接口（JWT + 现有 AES-GCM）
+## V2 内容块
+
+`content` 是按 `sort` 升序排列的数组，1–60 块，JSON 不超过 512 KiB。同序号按提交顺序保留。客户端按普通字符串渲染文字，动作由已配置的行内块触发。
+
+| 字段 | 文字块 `type=text` | 图片块 `type=image` |
+| --- | --- | --- |
+| `sort` | 整数 | 整数 |
+| `end_wrap` | 0–3，默认 0 | 0–3，默认 1 |
+| `content` | 1–5000 字的纯文本 | 读取时返回动态水合的公网 HTTPS URL |
+| `color` | 可选，`neutral/primary/info/success/warning/danger` 或十六进制颜色 | — |
+| `bold` / `italic` | 可选布尔值 | — |
+| `action` | 可选 `ActionBinding` 或 `null`，校验默认动作与平台覆盖 | — |
+| `fileId` / `alt` | — | UUID，说明可选且最多 200 字 |
+
+`plain_text` 来自文字块和图片说明，`answer_summary` 留空时自动取前 200 字。Admin 保存时以 `fileId` 管理图片，水合 URL 不入库。历史记录保留原 `answer_html`、`blocks_json` 和图片引用，回填 V2 块与摘要，`answered_at` 取原 `updated_at`。超过 V2 容量的历史答案在原生展示能容纳的段落与全部图片，全文仍保存在历史字段并可由旧入口读取。
+
+## 原生问答接口
+
+前缀 `/api/client/qa`，沿用默认系统加密，列表响应采用 `{list,total,offset,limit,hasMore}`，默认每页 20、最多 50。历史与写操作使用账号 JWT。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/list` | 游客可读。按 `sortOrder ASC, answeredAt DESC, id ASC` 排序。`keyword` 最多 100 字，按字面匹配标题和派生正文 |
+| GET | `/items/:id` | 游客可读。返回列表项字段以及 `answer`（摘要）、`content`、`status` |
+| GET | `/items/:id/comments` | 主评论分页，按时间和 ID 倒序。附最早两条回复、`replyCount` 与 `hasMoreReplies` |
+| GET | `/comments/:commentId/replies` | 按主楼 ID 分页读取，按时间和 ID 正序 |
+| POST | `/questions` | `{requestId,title,description?}`，标题 1–200 字，描述最多 2000 字。返回本人提问 |
+| GET | `/my-questions` | 本人提问分页，按提问时间与 ID 倒序 |
+| GET | `/my-questions/:id` | 本人提问详情，其他账号读取返回 404 |
+| POST | `/items/:id/comments` | `{requestId,content,rootCommentId?,replyToCommentId?}`，文字 1–500 字。回复同一问题下的可见评论，会归到对应主楼 |
+
+列表单项为 `{id,title,isOfficial,askerName,commentCount,permission,sortOrder,askedAt,answeredAt,updatedAt}`。官方条目的 `askedAt` 可为 `null`。公开问答和评论只接受已公开条目，撤下后返回 404。`readonly` 的评论与回复读取返回空分页，发表评论返回 403。
+
+评论字段为 `id,faqId,rootCommentId,replyToCommentId,replyToNickname,authorNickname,isOfficial,hidden,content,createdAt,updatedAt`，主楼追加 `replies,replyCount,hasMoreReplies`。隐藏评论保留楼层位置，`hidden=true`、正文为「该评论已隐藏」；`commentCount` 只统计可见主评与回复。`replyCount` 包含占位回复。游客可读讨论，用户昵称由当前账号会话提供。请求 ID 为 1–64 字，按账号去重；提问和评论各自限流。
+
+本人提问字段为 `{id,title,description,status,privateReply,publicFaqId,publicAvailable,askedAt,answeredAt,updatedAt}`。状态为 `pending/replied/published/unpublished`。撤下保留原提问和答复，`publicAvailable` 随公开条目变化。
+
+## Admin V2 接口
+
+前缀 `/api/admin/faqs`，使用管理员 JWT 和现有加密。公开稿使用 `{id,title,content,answerSummary?,askerName?,status,permission,sortOrder,expectedUpdatedAt?}`，状态为 `published/hidden`，评论权限为 `commentable/readonly`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/` | FAQ 列表。支持关键字、状态、评论权限和分页 |
+| GET | `/:id` | V2 编辑详情，带水合图片地址 |
+| POST / PUT | `/` 或 `/:id` | 创建或更新 FAQ，编辑提交 `expectedUpdatedAt` |
+| PATCH | `/:id/status` | `{status,expectedUpdatedAt}`，同步关联提问公开状态 |
+| DELETE | `/:id` | `{expectedUpdatedAt}`。关联用户提问或存在评论时返回 409，可改用撤下 |
+| GET | `/questions` | 按 `status,keyword,offset,limit` 查询用户原文 |
+| GET | `/questions/:id` | 用户原文、私有答复、可关联的公开稿及预留的 `draftFaqId` |
+| POST | `/questions/:id/reply` | `{privateReply,expectedUpdatedAt}`，仅保存私有答复 |
+| POST | `/questions/:id/publish` | `{privateReply?,publicFaq,expectedUpdatedAt}`，首次公开需要已有答复或提交答复。已关联稿需填写 `publicFaq.expectedUpdatedAt`，更新公开稿保留原私有答复 |
+| POST | `/questions/:id/unpublish` | `{expectedUpdatedAt,expectedFaqUpdatedAt?}`，保留原条目 ID、评论和私有答复 |
+| GET | `/:id/comments` | 评论审核分页，返回隐藏前正文。传 `rootCommentId` 时分页读取楼内回复 |
+| PATCH | `/comments/:commentId/status` | `{status:"visible"|"hidden"}` |
+
+预期版本与当前版本不一致返回 409。私有答复、公开内容和关联状态的发布写入同一事务。发现页旧摘要导入可继续使用 `format=legacy` 读取旧版数据。
+
+## Admin 旧版兼容接口
 
 | Method | 路径（前缀 /api/admin/faqs） | 参数/说明 |
 | --- | --- | --- |
 | GET | / | offset/limit（最大100）、keyword、type=all/text/article、visible=all/true/false；列表含 summary/visible/createdAt/updatedAt |
-| GET | /:id | 完整编辑内容与水合图片 |
+| GET | /:id?format=legacy | 旧版编辑内容与水合图片 |
 | POST | / | 创建，body: id,title,type,answerHtml,content,visible,sortOrder |
 | POST | /batch | 文字问题批量创建/核对，items（1~5条）、可选 verifyOnlyIds |
 | PUT | /:id | 同创建字段，另加 expectedUpdatedAt |
@@ -101,5 +159,8 @@ Admin 常见问题页新增「批量添加」（最多5条）及「文件导入�
 先完成 Server v21 升级与 Admin 发布，再构建 H5。Admin 的 Server 接口 Manifest 自动枚举两条 FAQ 业务接口，页面 Manifest v2 的 docs 声明公共导航与两条 FAQ 请求。正式 HTTPS 业务域名保存后，进入「业务页面 → 常见问题 → 查看接口 → 一键放开」；检查代理总开关与域名开关已启用。无自动授权、无通配符放开。Admin H5 iframe 使用模拟数据，不发真实 FAQ 业务请求；FAQ 管理编辑/预览展示真实内容。
 
 ## 验证范围
+
+- `pnpm --dir server test:faq-v2` 执行真实本地加密 HTTP、SQLite v40 升级、MySQL 5.7 DDL 与中断恢复模拟，以及旧 FAQ、批量录入和图片引用回归。
+- `pnpm --dir server/admin test:faq-v2` 验证编辑稿序列化、图片清理、内容排序和平台动作预览。
 
 新增定向测试覆盖安全 HTML、分页搜索、隐藏过滤、接口清单、SQLite 图片引用事务与回收 lease。真实 MySQL 5.7、七牛直传及 PM/Yixi 真机联调仍需在测试环境验收；不要对生产数据执行破坏性测试。

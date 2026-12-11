@@ -103,7 +103,7 @@
 
 - 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
 
-- FAQ（Schema v21）：H5 `/docs` 复用通用宿主代理，Server 注册 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail`（auth=none），Admin 页面清单快捷授权；公开仅可见内容，详情 ID 用 query，图片七牛公开 URL 动态水合。协议见 [FAQ 接口](../server/apidoc/faq/overview.md)。无需 PM/Yixi 专用改动。
+- FAQ V2（Schema v41）由 `/api/client/qa` 提供原生列表、结构化答案、私有提问历史、主评论及楼中楼。客户端沿用系统加密、账号鉴权及 `ActionBinding`，遵循 `permission`、占位评论和图片 URL 运行时水合协议。H5 `/docs` 仍经 `/api/v1/biss/faq/*` 读取已公开 `scope=all` 条目。详见 [FAQ V2 接口](../server/apidoc/faq/overview.md)，客户端切换见[待适配清单](../CLIENT_ADAPTATION.md)。
 
 - QQ 歌词专用接口 POST /api/v1/lib/song/lyric/qq 仅接受 qq 音源，保留原通用接口。结构化 data 为 format（qrc/lrc）、original、romanization、translation；PM/Yixi 各自独立解析，统一毫秒绝对字块时间，副轨缺失为空，现有副歌词对齐与显示设置复用。上线先升级 Music Service Go + Node，再升级双端；旧服务 404/501 时保守解析混合逐字 LRC，仅展示原文，不猜测音译与翻译。
 

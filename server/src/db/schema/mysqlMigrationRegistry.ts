@@ -28,7 +28,7 @@ import { upgradeMysqlUserPermissions } from "./userPermissionMigration";
 import { upgradeMysqlWebsiteAnalytics } from "./websiteAnalyticsMigration";
 
 import { DatabaseError, DbClient } from "../core/types";
-import { MYSQL_TABLES, MYSQL_TABLES_V28, MYSQL_TABLES_V29 } from "./mysql/tables";
+import { MYSQL_TABLES_V40, MYSQL_TABLES_V28, MYSQL_TABLES_V29 } from "./mysql/tables";
 import { upgradeMysqlUserAccount } from "./userAccountMigration";
 import { upgradeMysqlUserProfileV29 } from "./userAccountV29Migration";
 import { upgradeMysqlDiscoverNative, upgradeMysqlTables } from "./discoverNativeMigration";
@@ -43,11 +43,13 @@ import { contributorGrowthTables } from './contributorGrowthSchema';
 import { migrateContributorGrowth } from './contributorGrowthMigration';
 import { userDeviceAuditTables } from "./userDeviceAuditSchema";
 import { downloadSourceMatchTable } from "./downloadSourceMatchSchema";
+import { upgradeMysqlFaqV2 } from './faqV2Migration';
 import { upgradeMysqlListeningCovers } from './listeningCoverMigration';
 
 import {
   SCHEMA_VERSION,
   schemaFingerprintV39,
+  schemaFingerprintV40,
   schemaFingerprintV38,
   schemaFingerprintV37,
   schemaFingerprintV36,
@@ -237,7 +239,11 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 40, up: async (row) => {
       if (Number(row.version) === 39 && row.fingerprint !== schemaFingerprintV39) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v39 Schema 指纹不匹配");
-      await upgradeMysqlListeningCovers(client,schemaFingerprint,validateRecoveryTable,MYSQL_TABLES);
+      await upgradeMysqlListeningCovers(client,schemaFingerprintV40,validateRecoveryTable,MYSQL_TABLES_V40);
+    } },
+    { version: 41, up: async (row) => {
+      if (Number(row.version) === 40 && row.fingerprint !== schemaFingerprintV40) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v40 Schema 指纹不匹配");
+      await upgradeMysqlFaqV2(client, schemaFingerprint, validateRecoveryTable);
     } },
   ];
 }

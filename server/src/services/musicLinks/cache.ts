@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createClient } from "redis";
 import type { LinkOperationTrace } from "./trace";
 import type { MusicLinkEntry } from "./types";
 import type { MusicLinkCachePolicy } from "../../config/musicSources";
@@ -84,7 +83,8 @@ export function localMusicLinkRuntime() {
     instance: process.pid, process: process.memoryUsage(), counters: { ...metrics } };
 }
 const active = new Map<string, { work: Promise<unknown>; trace?: LinkOperationTrace }>();
-let redis: ReturnType<typeof createClient> | undefined;
+type MusicLinkRedis = ReturnType<typeof import("redis").createClient>;
+let redis: MusicLinkRedis | undefined;
 let lastRedisError = 0;
 
 function redisUnavailable() {
@@ -95,8 +95,9 @@ function redisUnavailable() {
 
 export function startMusicLinkCache(): void {
   if (redis || !process.env.MUSIC_LINK_REDIS_URL) return;
-  let client: ReturnType<typeof createClient>;
+  let client: MusicLinkRedis;
   try {
+    const { createClient }: typeof import("redis") = require("redis");
     client = createClient({
       url: process.env.MUSIC_LINK_REDIS_URL,
       disableOfflineQueue: true,
@@ -122,7 +123,7 @@ export function stopMusicLinkCache(): void {
   cleanupTimer = undefined;
 }
 
-async function redisCommand<T>(run: (client: ReturnType<typeof createClient>) => Promise<T>): Promise<T | undefined> {
+async function redisCommand<T>(run: (client: MusicLinkRedis) => Promise<T>): Promise<T | undefined> {
   const client = redis;
   if (!client?.isReady) return;
   const started = Date.now();

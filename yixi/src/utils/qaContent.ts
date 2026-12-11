@@ -154,7 +154,7 @@ export function isRouteLeavingDesktopAction(action?: ActionBinding | null): bool
     if (!isDesktopActionSupportedUri(uri)) return false;
     const parsed = parseAction(uri);
     if (parsed.operation === "open_page") {
-      return !["player", "login", "discover"].includes(parsed.params.page);
+      return !["player", "login", "discover", "redemption"].includes(parsed.params.page);
     }
     return parsed.operation === "search" || parsed.operation === "open_playlist" || parsed.operation === "check_update";
   } catch {

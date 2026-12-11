@@ -1,48 +1,12 @@
 <template>
   <main class="firefly-page">
     <header class="firefly-header">
-      <div class="header-title-wrap">
-        <div class="title-line">
-          <span class="firefly-glow" aria-hidden="true" />
-          <h1>萤火计划</h1>
-        </div>
-        <p>独立授权投稿，审核通过后按规则每日结算成长值与额外下载次数，不影响个人音乐账号。</p>
+      <div class="title-line">
+        <span class="firefly-title-icon"><FireflyMenuIcon :size="24" fallback-on-none /></span>
+        <h1>萤火计划</h1>
       </div>
-
       <div class="header-actions">
-        <n-button
-          v-if="user.isLogin"
-          secondary
-          @click="showRulesModal = true"
-        >
-          <template #icon><n-icon :component="BookOpen" /></template>
-          活动规则
-        </n-button>
-        <n-button
-          v-if="user.isLogin"
-          secondary
-          :loading="refreshing"
-          @click="refreshAll"
-        >
-          <template #icon><n-icon :component="RefreshCw" /></template>
-          刷新
-        </n-button>
-        <n-button
-          v-if="user.isLogin"
-          type="warning"
-          @click="openParticipate()"
-        >
-          <template #icon><n-icon :component="Sparkles" /></template>
-          参与萤火贡献
-        </n-button>
-        <n-button
-          v-else
-          type="primary"
-          @click="login.openAccountLogin()"
-        >
-          <template #icon><n-icon :component="LogIn" /></template>
-          登录后参与
-        </n-button>
+        <BatchSegmentedActions :actions="headerActions" always-show-label aria-label="萤火计划操作" @action="handleHeaderAction" />
       </div>
     </header>
 
@@ -51,21 +15,11 @@
     </n-alert>
 
     <!-- 三栏导航（当 enabled === false 或旧 Server 不可用时隐藏贡献榜并平滑切至「我的投稿」） -->
-    <nav class="firefly-tabs" role="tablist" aria-label="萤火计划栏目">
-      <button
-        v-for="tab in visibleTabs"
-        :key="tab.key"
-        type="button"
-        role="tab"
-        class="tab-btn"
-        :class="{ 'is-active': activeTab === tab.key }"
-        :aria-selected="activeTab === tab.key"
-        @click="activeTab = tab.key"
-      >
-        <n-icon :component="tab.icon" :size="16" />
-        <span>{{ tab.label }}</span>
-      </button>
-    </nav>
+    <n-tabs v-model:value="activeTab" type="segment" animated class="firefly-tabs">
+      <n-tab v-for="tab in visibleTabs" :key="tab.key" :name="tab.key">
+        <span class="firefly-tab-label"><n-icon :component="tab.icon" :size="16" />{{ tab.label }}</span>
+      </n-tab>
+    </n-tabs>
 
     <section class="firefly-body">
       <FireflyLeaderboardTab
@@ -133,7 +87,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch, type Component } from "vue";
-import { NAlert, NButton, NIcon } from "naive-ui";
+import { NAlert, NIcon, NTab, NTabs } from "naive-ui";
 import { Award, BookOpen, Gift, ListChecks, LogIn, RefreshCw, Sparkles } from "lucide-vue-next";
 import { useUserStore } from "@/store/user";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
@@ -148,6 +102,8 @@ import type {
   ContributionSource,
   ContributionSubmissionItem,
 } from "@/types/credentialContribution";
+import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
+import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import FireflyLeaderboardTab from "./FireflyLeaderboardTab.vue";
 import FireflyMyContributionsTab from "./FireflyMyContributionsTab.vue";
 import FireflyRewardsTab from "./FireflyRewardsTab.vue";
@@ -168,6 +124,20 @@ const api = window.electronAPI;
 const activeTab = ref<FireflyTabKey>("leaderboard");
 const refreshing = ref(false);
 const globalError = ref("");
+const headerActions = computed<SegmentedActionItem[]>(() => user.isLogin ? [
+  { key: "rules", label: "活动规则", icon: BookOpen },
+  { key: "refresh", label: "刷新", icon: RefreshCw, loading: refreshing.value, spinIcon: true },
+  { key: "participate", label: "参与萤火贡献", icon: Sparkles, primary: true },
+] : [{ key: "login", label: "登录后参与", icon: LogIn, primary: true }]);
+function handleHeaderAction(key: string) {
+  switch (key) {
+    case "rules": showRulesModal.value = true; break;
+    case "refresh": void refreshAll(); break;
+    case "participate": openParticipate(); break;
+    case "login": login.openAccountLogin(); break;
+  }
+}
+
 
 const capabilities = ref<ContributionCapabilities>();
 
@@ -517,6 +487,7 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .firefly-page {
+  box-sizing: border-box;
   width: min(980px, 100%);
   margin: 0 auto;
   padding: 24px 24px 36px;
@@ -528,93 +499,31 @@ onBeforeUnmount(() => {
 
 .firefly-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 14px;
-}
-
-.header-title-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 320px;
-
-  p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--text-secondary);
-  }
 }
 
 .title-line {
   display: flex;
   align-items: center;
   gap: 10px;
-
-  h1 {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
+  flex: 1 0 auto;
+  h1 { margin: 0; font-size: 24px; font-weight: 700; color: var(--text-primary); }
 }
-
-.firefly-glow {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #fbbf24, #d97706);
-  box-shadow: 0 0 12px rgba(245, 158, 11, 0.7);
-  flex-shrink: 0;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.firefly-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px;
+.firefly-title-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
   border-radius: var(--radius-control);
-  border: 1px solid var(--border-subtle);
   background: var(--surface-card);
-  align-self: flex-start;
+  color: var(--text-accent);
 }
-
-.tab-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease;
-
-  &:hover {
-    background: var(--surface-row-hover);
-    color: var(--text-primary);
-  }
-
-  &.is-active {
-    background: rgba(245, 158, 11, 0.16);
-    color: #d97706;
-    font-weight: 600;
-  }
-}
+.header-actions { min-width: 0; max-width: 100%; overflow-x: auto; }
+.firefly-tabs { width: fit-content; max-width: 100%; overflow-x: auto; }
+.firefly-tab-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 .firefly-body {
   display: flex;

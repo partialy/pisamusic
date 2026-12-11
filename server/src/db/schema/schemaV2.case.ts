@@ -31,7 +31,7 @@ test("SQLite fresh baseline and FAST use only three read queries",async()=>{
     assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
   }finally{await db.close();}
 });
-test("SQLite V38 to V40 records V39 and V40 and rejects incomplete copy",async()=>{
+test("SQLite V38 to V41 records pending versions and rejects incomplete copy",async()=>{
   const {db,boot}=await fixture();
   try{
     await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
@@ -40,7 +40,7 @@ test("SQLite V38 to V40 records V39 and V40 and rejects incomplete copy",async()
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -87,10 +87,11 @@ test("MySQL registry runs only pending versions and stops on failure",async()=>{
   let row:MigrationRow={version:38,fingerprint:"old",status:"applied"};
   const calls:number[]=[];
   const db={dialect:"mysql",queryOne:async()=>row} as unknown as DbClient;
-  const registry=[39,40].map(version=>({version,up:async()=>{calls.push(version);row={version,fingerprint:"new",status:"applied"};}}));
-  await runMysqlMigrations(db,row,registry);assert.deepEqual(calls,[39,40]);
+  const pending=Array.from({length:SCHEMA_VERSION-38},(_,i)=>39+i);
+  const registry=pending.map(version=>({version,up:async()=>{calls.push(version);row={version,fingerprint:"new",status:"applied"};}}));
+  await runMysqlMigrations(db,row,registry);assert.deepEqual(calls,pending);
   calls.length=0;row={version:38,fingerprint:"old",status:"applied"};
-  await assert.rejects(runMysqlMigrations(db,row,[{version:39,up:async()=>{calls.push(39);throw Error("DDL failed");}},registry[1]]));
+  await assert.rejects(runMysqlMigrations(db,row,[{version:39,up:async()=>{calls.push(39);throw Error("DDL failed");}},...registry.slice(1)]));
   assert.deepEqual(calls,[39]);
   await assert.rejects(runMysqlMigrations(db,row,[registry[0]]),(e:{code?:string})=>e.code==="DB_SCHEMA_MIGRATION_MISSING");
 });
@@ -158,17 +159,62 @@ test("MySQL batch catalog catches wrong defaults, generated expression, and addi
     return cols.map((column,i)=>({tableName:table.name,name:m[1],column,refTable:m[3],refColumn:refs[i],position:i+1,deleteRule:/ON DELETE (NO ACTION|RESTRICT|CASCADE|SET NULL)/i.exec(ddl)?.[1]??"RESTRICT",updateRule:/ON UPDATE (NO ACTION|RESTRICT|CASCADE|SET NULL)/i.exec(ddl)?.[1]??"RESTRICT"}));
   }));
   const tables=mysqlValidationDefinitions.map(table=>({name:table.name,engine:"InnoDB"}));
-  const db={dialect:"mysql",query:async(sql:string)=>sql.includes("KEY_COLUMN_USAGE")?foreign:sql.includes("INFORMATION_SCHEMA.COLUMNS")?columns:sql.includes("INFORMATION_SCHEMA.STATISTICS")?indexes:tables} as unknown as DbClient;
+  let catalogQueries = 0;
+  const db = {
+    dialect: "mysql",
+    query: async (sql: string) => {
+      if (sql.includes("TABLE_NAME='schema_migrations'")) return ["validation_revision", "verified_at", "verified_fingerprint"].map(name => ({ name }));
+      assert.match(sql, /INFORMATION_SCHEMA\.(?:KEY_COLUMN_USAGE|COLUMNS|STATISTICS|TABLES) /);
+      assert.ok(!sql.includes("TABLE_NAME=?"), "启动不应再逐表扫描");
+      catalogQueries++;
+      return sql.includes("KEY_COLUMN_USAGE") ? foreign : sql.includes("INFORMATION_SCHEMA.COLUMNS") ? columns : sql.includes("INFORMATION_SCHEMA.STATISTICS") ? indexes : tables;
+    },
+  } as unknown as DbClient;
+  const currentKind = columns.find(c => c.tableName === "cloud_music_assets" && c.name === "current_kind")!;
+  currentKind.generation = "(case when ((`is_current` = 1) and isnull(`deleted_at`)) then `kind` else NULL end)";
+  const openUser = columns.find(c => c.tableName === "listen_together_room_members" && c.name === "open_user_id")!;
+  openUser.generation = "(case when isnull(`left_at`) then `user_id` else NULL end)";
   const healthy=await verifyMysqlCatalog(db);
   assert.deepEqual(healthy.issues.filter(i=>i.severity==="error"),[]);
+
+  const client = new MysqlClient({type:"MYSQL",host:"127.0.0.1",port:1,user:"fixture",password:"",database:"fixture",connectionLimit:1,connectTimeout:100});
+  const writes: string[] = [];
+  client.withSchemaLock = async (_timeout, work) => work({
+    ...db,
+    queryOne: async (sql: string) => {
+      if (sql.includes("VERSION()")) return {version:"5.7.39"};
+      if (sql.includes("SELECT * FROM schema_migrations")) return {version:SCHEMA_VERSION,fingerprint:schemaFingerprint,status:"applied"};
+      if (sql.includes("app_installation")) return {transfer_status:"ready"};
+      if (sql.includes("status <>")) return null;
+      throw Error("unexpected query " + sql);
+    },
+    execute: async (sql: string) => { writes.push(sql); return { affectedRows: 1 }; },
+  } as DbClient);
+  catalogQueries = 0;
+  try {
+    await prepareDatabaseSchema(client);
+    assert.equal(catalogQueries, 4);
+    assert.equal(writes.length, 1);
+    assert.match(writes[0], /^UPDATE schema_migrations SET validation_revision=\?/);
+
+    columns.push({tableName:"users",name:"unexpected_nullable",type:"BIGINT",nullable:"YES",extra:"",generation:"",defaultValue:null});
+    await assert.rejects(prepareDatabaseSchema(client), /users\.unexpected_nullable/);
+    assert.equal(writes.length, 1);
+    columns.pop();
+  } finally { await client.close(); }
   const defaultCol=columns.find(c=>c.tableName==="users"&&c.name==="username_change_count")!;
   defaultCol.defaultValue="999";
   const generated=columns.find(c=>c.tableName==="users"&&c.name==="username_lower")!;
   generated.generation="CASE WHEN username IS NOT NULL THEN UPPER(username) ELSE NULL END";
+  currentKind.generation = currentKind.generation.replace("isnull(`deleted_at`)", "`deleted_at` is not null");
+  openUser.extra = "VIRTUAL GENERATED";
   indexes.push({tableName:"users",name:"ux_bad",column:"display_name",position:1,nonUnique:0,prefix:null});
+  indexes.push({tableName:"site_visit_records",name:"ux_site_visit_day_visitor",column:"id",position:1,nonUnique:1,prefix:null});
   const report=await verifyMysqlCatalog(db);
   assert.ok(!report.passed);
   for(const code of ["DEFAULT_MISMATCH","GENERATED_MISMATCH","EXTRA_UNIQUE_INDEX"])assert.ok(report.issues.some(i=>i.code===code),code);
+  for (const col of [currentKind, openUser]) assert.ok(report.issues.some(i => i.table === col.tableName && i.object === col.name && i.code === "GENERATED_MISMATCH"));
+  assert.ok(report.issues.some(i => i.object === "ux_site_visit_day_visitor" && i.severity === "error"));
 });
 
 test("SQLite historical V28 baseline is upgraded without fabricating historical records",async()=>{

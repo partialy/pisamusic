@@ -45,7 +45,7 @@
         </div>
 
         <div class="header-actions">
-          <n-button size="small" secondary @click="router.push('/redeem')">兑换码</n-button>
+          <n-button size="small" secondary @click="openRedemptionDialog()">兑换码</n-button>
           <n-button
             size="small"
             secondary
@@ -141,6 +141,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { NButton, NSpin } from "naive-ui";
 import { RefreshCw } from "lucide-vue-next";
 import DiscoverBannerCarousel from "@/components/discover/DiscoverBannerCarousel.vue";
@@ -168,6 +169,7 @@ const TAB_ORDER: readonly QaDiscoverTab[] = ["feed", "checkin", "faq"];
 
 const route = useRoute();
 const router = useRouter();
+const { openRedemptionDialog } = useRedemptionDialog();
 const discoverStore = useDiscoverStore();
 const qaStore = useQaStore();
 const userStore = useUserStore();

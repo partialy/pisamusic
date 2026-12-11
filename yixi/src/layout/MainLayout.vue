@@ -32,6 +32,7 @@
     </n-space>
     <AppAnnouncementAutoPopup />
     <MediaDetailDialog />
+    <RedemptionCodeModal />
   </div>
 </template>
 
@@ -46,15 +47,15 @@ import {
   Home,
   ListMusic,
   Settings,
-  Sparkles,
   UserRound,
   Wrench,
 } from "lucide-vue-next";
 import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
+import RedemptionCodeModal from "@/views/redeem/RedemptionCodeModal.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
 import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
-import SidebarDynamicIcon from "@/components/sidebar/SidebarDynamicIcon.vue";
+import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
@@ -315,21 +316,9 @@ function renderMenuIcon(icon: Component, color?: string) {
 }
 
 function renderFireflyMenuIcon(builtin: typeof sidebarMenuStore.fireflyBuiltinItem) {
-  if (builtin && builtin.iconType !== "default") {
-    if (builtin.iconType === "none") return undefined;
-    const iconType = builtin.iconType;
-    const iconValue = builtin.iconValue;
-    const iconColor = builtin.iconColor;
-    return () =>
-      h(SidebarDynamicIcon, {
-        iconType,
-        iconValue,
-        iconColor,
-        size: 18,
-      });
-  }
-  return renderMenuIcon(Sparkles, builtin?.iconColor || undefined);
+  return builtin?.iconType === "none" ? undefined : () => h(FireflyMenuIcon);
 }
+
 </script>
 
 <style lang="scss" scoped>

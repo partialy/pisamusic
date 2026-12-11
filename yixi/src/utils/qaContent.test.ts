@@ -42,7 +42,7 @@ describe("qaContent V2 blocks & normalization", () => {
     if (blocks[1].type === "text") {
       expect(blocks[1].action?.default).toBe("pm://action/open_page?page=redemption");
       expect(shouldUnderlineQaAction(blocks[1].action)).toBe(true);
-      expect(isRouteLeavingDesktopAction(blocks[1].action)).toBe(true);
+      expect(isRouteLeavingDesktopAction(blocks[1].action)).toBe(false);
     }
     expect(blocks[2].end_wrap).toBe(3);
     expect(blocks[3].type).toBe("image");
@@ -91,6 +91,7 @@ describe("qaContent V2 blocks & normalization", () => {
       expect(overridden.action).toBeTruthy();
       expect(overridden.unsupportedAction).toBeUndefined();
       expect(shouldUnderlineQaAction(overridden.action)).toBe(true);
+      expect(isRouteLeavingDesktopAction(overridden.action)).toBe(true);
     }
     if (copyBlock.type === "text") {
       expect(isCopyQaAction(copyBlock.action)).toBe(true);

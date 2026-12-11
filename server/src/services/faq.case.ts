@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { openSqliteClient } from "../db/core/sqliteClient";
+import { upgradeSqliteFaqV2 } from "../db/schema/faqV2Migration";
 import { FAQ_SQL } from "../db/schema/faqSchema";
 import { MYSQL_TABLES, SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV20 } from "../db/schema/runner";
 import { faqTables } from "../db/schema/mysql/faqItems";
 import { listFaqs,writeFaq,readFaq } from "../db/faqStore";
+import { convertLegacyFaq, normalizeFaqV2Blocks } from "./faqV2Content";
+import { buildAction } from "../shared/pmAction/protocol";
 import { cleanFaqHtml,normalizeFaq,imageIds } from "./faqContent";
 import { parseFaqQuery } from "./faqQuery";
 import { reserveFaqImage,confirmFaqImage,readFaqUpload,reconcileFaqImages,requestFaqImageDeletion,discardFaqImages,faqImageCandidates,claimFaqImageDeletion,finishFaqImageDeletion,lockFaqImage } from "../db/files/faqImageStore";
@@ -19,6 +22,22 @@ test("HTML 清洗、实体解析、恶意链接及图片标签",()=>{
   assert.throws(()=>cleanFaqHtml("<script>bad</script>"));
   assert.throws(()=>cleanFaqHtml("<div>".repeat(40)+"a"+"</div>".repeat(40)));
 });
+test("V2 块校验保留文字间距和动作，规范排序及默认换行", () => {
+  const fileId = randomUUID();
+  const binding = { default: buildAction("open_page", { page: "redemption" }) };
+  const text = { type: "text", sort: 0, content: " 兑换入口 ", action: binding };
+  const blocks = normalizeFaqV2Blocks([{ type: "image", fileId, content: "https://example.test/t", sort: 4 }, text]);
+  assert.deepEqual(blocks, [
+    { ...text, end_wrap: 0 },
+    { type: "image", fileId, alt: "", sort: 4, end_wrap: 1 },
+  ]);
+  assert.throws(() => normalizeFaqV2Blocks([{ ...text, end_wrap: 4 }]), /换行/);
+  assert.throws(() => normalizeFaqV2Blocks([{ ...text, color: "invalid" }]), /颜色/);
+  assert.throws(() => normalizeFaqV2Blocks([{ ...text, action: { default: "javascript:alert(1)" } }]), /动作不合法/);
+  const compacted = convertLegacyFaq("<p>一段</p>".repeat(65), null);
+  assert.deepEqual(compacted.map(block => block.content), [Array(65).fill("一段").join("\n")]);
+});
+
 test("内容判别、查询参数与业务 Manifest",()=>{
   const id=randomUUID(),fileId=randomUUID();
   const item=normalizeFaq(id,{title:"图文",type:"article",visible:true,sortOrder:0,content:{schemaVersion:1,blocks:[{type:"image",fileId,alt:"说明",url:"https://bad.example"}]}});
@@ -39,6 +58,7 @@ test("SQLite 分页、正文搜索、隐藏过滤与字面通配符",async()=>{
   const db=openSqliteClient(":memory:");
   try{
     for(const sql of FAQ_SQL.split(";").filter(x=>x.trim()))await db.execute(sql);
+    await db.transaction(upgradeSqliteFaqV2);
     for(let i=0;i<24;i++){
       const id=randomUUID(),item=normalizeFaq(id,{title:"问题"+i,type:"text",answerHtml:i===0?"<p>下载 100%_成功</p>":"<p>说明 ABC</p>",visible:i!==23,sortOrder:i});
       await db.transaction(tx=>writeFaq(tx,item,null));
