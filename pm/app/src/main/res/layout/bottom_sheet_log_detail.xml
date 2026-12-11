@@ -81,8 +81,18 @@
                 android:lineSpacingExtra="3dp"
                 android:padding="12dp"
                 android:textColor="@color/search_text_primary"
-                android:textIsSelectable="true"
+                android:textIsSelectable="false"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/detailSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:textColor="@color/search_text_primary"
+                android:textIsSelectable="true"
+                android:textSize="12.5sp"
+                android:visibility="gone" />
 
             <TextView
                 android:layout_width="match_parent"
@@ -143,6 +153,15 @@
                 android:layout_weight="1"
                 android:text="@string/log_center_copy_json" />
         </LinearLayout>
+
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/copyFullTraceButton"
+            style="@style/Widget.Pm.SheetButton.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/log_center_copy_full_trace"
+            android:visibility="gone" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/uploadTraceButton"
