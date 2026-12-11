@@ -602,10 +602,18 @@
 
 - 新增独立 SQLite 数据库 `pm_logs.db`（`logging/db/LogDbOpenHelper.kt` V1，WAL + `foreign_keys=ON`）与统一异步批写引擎（`logging/PmLogger.kt` + `LogDispatcher.kt` 2048 有界队列 / 256 高优保留 / 50 条或 1s 批写），严格 best-effort 不阻塞主线程与音视频回调；崩溃通过 `CrashSpool` 原子落盘并在下次启动幂等导入。
 - 既有四张诊断表（`playback_fault_logs`、`playback_fault_state`、`playback_diagnostic_events`、`playback_source_traces`）由 `LegacyLogMigrator` 在后台按主键分批幂等迁移至 `pm_logs.db` 并保持原 DTO 与接口兼容，业务主库旧表本版本保留只读（下个独立版本再删表）。`backup_rules.xml` 与 `data_extraction_rules.xml` 已排除日志库与应急目录。
-- 隐私与访客边界：`LogSanitizer` / `LogFieldPolicy` 强制脱敏凭据、签名、搜索原词、本地路径与非法 JSON，不保存正文；未登录访客仅本地采集查看、导出与清理，严禁自动或手动上报；已登录事件按本地不透明 `account_scope` 隔离，切号/登出立即取消未发批次并清空自动上报未来窗口。
+- 隐私与访客边界：`LogSanitizer` / `LogFieldPolicy` 强制脱敏凭据、签名、搜索原词、本地路径与非法 JSON，不保存未经脱敏的正文；未登录访客仅本地采集查看、导出与清理，严禁自动或手动上报；已登录事件按本地不透明 `account_scope` 隔离，切号/登出立即取消未发批次并清空自动上报未来窗口。
 - 全链路埋点覆盖搜索（`SearchActivity`/`SearchViewModel`/`SongSearchRepository`/`KgRepository`/`KugouCookieRepository`，不记原词）、全量 OkHttp 客户端（`NetworkLogInterceptor` 含 `FeedbackActivity` 独立 client，自动跳过 `/api/client-logs`、`/api/fault-reports`、`/api/playback-source-traces` 防递归）、下载与播放链路。
 - 入口整合在「设置 → 日志与诊断」与独立 `LogCenterActivity`（按 `SettingsPrefs.LayoutMode` 双轨路由经典与方案 A 无框直铺焕新布局 `activity_log_center_refreshed.xml` / `item_log_entry_refreshed.xml`，Keyset 分页、分类/等级/Trace 筛选、基于 `PmSheetLayout` 固定底栏的 `LogDetailBottomSheet` 链路详情、单链路上报、SAF ZIP 导出与分类清理）；`FeedbackActivity` 新增默认关闭的「附带近期脱敏诊断日志」开关，仅关联脱敏批次 `batchId` 且失败不阻塞反馈提交。
 - `BootstrapConfigData.loggingPolicy` 随启动配置持久化至 `BootstrapRuntimePrefs` 并映射到 `ConfigManager.RuntimeBootstrapState`，由 `App.kt` 订阅并原子更新 `LogPolicyStore`（强制钳制编译期硬上限、正式包禁止持久 DEBUG），同步驱动 `LogUploadScheduler`（WorkManager 周期 + 15s 防抖错误触发，严格校验过期时间、未来事件窗口与 UTC 每日条数/流量预算）。事件字典见 `../docs/2026-12-07/PM日志事件字典V1.md`。
+
+
+### PM Logger V2（2026-12-11）
+
+- 网络诊断统一使用 HttpFailureDetails、NetworkLogInterceptor 和 DiagnosticClient；失败才保存有界脱敏详情，成功只存摘要。公开 API 允许结构化技术字段，私有接口及媒体禁止保存正文。保留 res-dec: 1，不修改签名协议。系统持久诊断位于 AES 外层，现有日志上报策略与 8 KiB 限额不变。
+- 业务协程使用 diagnosticScope 或 withPlaybackDiagnosticScope；OkHttp Call 创建时固定账号、TraceId、独立 SpanId 和 parentSpanId，禁止普通 ThreadLocal 或全局可变 Trace 跨协程。独立执行器必须传不可变 LogTraceTag；公共请求缓存的合并请求只归属实际发起者。
+- LogDetailBottomSheet 支持复制当前 JSON/完整 Trace JSON 数组和 Trace ID，时间线点击切换，复制不关闭，Android 13+ 不重复弹提示。
+- P0/P1 合并边界见事件字典 V2 章节：PlaybackSourceResolver 根协程和 Media3 origin factory 接入待 P0 合并；本分支只提供适配器，不修改播放缓存与缓存 Schema。五个 media_cache_* 事件由 P0 负责触发。
 
 ### 播放队列历史与排序
 - 统一使用 QueuePanelController；主队列与插播队列分别排序，拖拽提交时校验 queueRevision，主队列通过 Media3 moveMediaItem 保留播放状态。
