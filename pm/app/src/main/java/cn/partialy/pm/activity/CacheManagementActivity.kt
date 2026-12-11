@@ -265,6 +265,22 @@ class CacheManagementActivity : BaseActivity() {
 
         songRow.btnClean.setOnClickListener { confirmCleanSongCache() }
         songRow.btnManage.setOnClickListener { showSongCacheLimitDialog() }
+        (songRow.btnManage.parent as? LinearLayout)?.let { parent ->
+            val button = TextView(this).apply {
+                text = "查看缓存"
+                setTextColor(songRow.btnManage.textColors)
+                textSize = 12f
+                gravity = android.view.Gravity.CENTER
+                setPadding(songRow.btnManage.paddingLeft, 0, songRow.btnManage.paddingRight, 0)
+                background = songRow.btnManage.background?.constantState?.newDrawable()?.mutate()
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { startActivity(Intent(this@CacheManagementActivity, PlaybackCacheSongsActivity::class.java)) }
+            }
+            val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, songRow.btnManage.layoutParams.height)
+            params.marginStart = (8 * resources.displayMetrics.density).toInt()
+            parent.addView(button, params)
+        }
         lyricRow.btnClean.setOnClickListener { confirmCleanLyricCache() }
         downloadedRow.btnClean.setOnClickListener { confirmCleanDownloaded() }
         downloadedRow.btnClean.visibility = View.VISIBLE

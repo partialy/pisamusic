@@ -254,6 +254,12 @@
             android:theme="@style/Theme.Pm" />
 
         <activity
+            android:name=".activity.PlaybackCacheSongsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.Pm" />
+
+        <activity
             android:name=".activity.SongCommentsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm" />
