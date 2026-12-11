@@ -1,7 +1,8 @@
+import RawRecordTable from "../table/RawRecordTable";
 import {useOpenDetail} from "../detail/detailContext";
 
 import { useEffect, useState } from "react";
-import { Alert, Button, DatePicker, Select, Table, Space, Tag, Typography } from "antd";
+import { Alert, Button, DatePicker, Select, Space, Tag, Typography } from "antd";
 import { fetchWithAuth } from "../../api/client";
 import type { PaginatedListData } from "../../types/config";
 import { formatTimestamp } from "../../utils/date";
@@ -36,7 +37,7 @@ export default function UserDeviceAuditPanel({path,userOnly=false}:{path:string;
       <Button onClick={()=>setRevision(v=>v+1)}>刷新</Button>
     </Space>
     {error&&<Alert type="error" message={error} showIcon/>}
-    <Table<Row> bordered size="small" rowKey="id" loading={loading} dataSource={page?.list??[]} scroll={{x:760}} columns={[
+    <RawRecordTable<Row> rawEntity="device-audit"  bordered size="small" rowKey="id" loading={loading} dataSource={page?.list??[]} scroll={{x:760}} columns={[
       {title:"时间",dataIndex:"createdAt",render:(v:number)=>formatTimestamp(v)},
       {title:"事件",dataIndex:"eventType",render:(v:string,r:Row)=><Space direction="vertical" size={0}><Tag color={(v==="registration_denied"||v==="login_failed")?"red":v==="installation_observed"?"orange":"default"}>{events[v]??"其他事件"}</Tag>{r.errorCode&&<Typography.Text type="secondary" copyable>{r.errorCode}</Typography.Text>}</Space>},
       {title:"认证方式",dataIndex:"authMethod",render:(v:string|null)=>v?methods[v]??"其他":"-"},

@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -6,7 +7,6 @@ import {
   Input,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from "antd";
@@ -246,7 +246,7 @@ export default function CheckinLogsTab({ filters, onFiltersChange, refreshVersio
         </div>
 
         {logError && <Alert type="error" showIcon message={logError} action={<Button size="small" onClick={() => void loadLogs()}>重试记录</Button>} />}
-        <Table
+        <RawRecordTable rawEntity="checkin-log"
           rowKey="id"
           size="middle"
           bordered

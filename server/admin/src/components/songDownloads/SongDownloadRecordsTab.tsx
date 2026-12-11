@@ -1,5 +1,6 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState } from "react";
-import { Alert, Button, DatePicker, Input, Select, Space, Table, Tag, Tooltip } from "antd";
+import { Alert, Button, DatePicker, Input, Select, Space, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { EyeOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -202,7 +203,7 @@ export default function SongDownloadRecordsTab({ filters, onFiltersChange, refre
         <p className="m-0 text-xs pisa-text-secondary">日期筛选按北京时间。每条记录对应一首下载歌曲。</p>
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => setRetry((value) => value + 1)}>重试</Button>} />}
 
-        <Table
+        <RawRecordTable rawEntity="song-download" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setDetailRecord(r)}]}
           rowKey="id"
           size="middle"
           bordered

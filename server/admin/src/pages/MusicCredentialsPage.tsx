@@ -13,7 +13,6 @@ import {
   Skeleton,
   Space,
   Switch,
-  Table,
   Tag,
   Tooltip,
   Upload,
@@ -33,6 +32,7 @@ import {
   UploadOutlined,
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../constants/theme";
+import RawRecordTable from "../components/table/RawRecordTable";
 import { ModalTitle } from "../components/ui/ModalTitle";
 import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagnosticModal";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
@@ -675,7 +675,18 @@ export default function MusicCredentialsPage() {
             message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；用户投稿凭据按号池策略自动或人工审核生效。"
           />
 
-          <Table<CredentialRow>
+          <RawRecordTable<CredentialRow>
+            rawEntity="music-credential"
+            rawActions={r=>[
+              {key:"edit",label:"编辑账号",run:()=>open({kind:"edit",row:r})},
+              ...(refreshableSources.has(r.source)?[
+                {key:"diagnostic",label:"检测",run:()=>setDiagnostic(r)},
+                {key:"refresh",label:"立即刷新",disabled:!r.enabled||!!pending||!!submittingRefresh,run:()=>void startRefresh(r)},
+                {key:"task",label:"刷新任务",run:()=>setRefreshTaskId(r.id)},
+              ]:[]),
+              ...(r.submitted_by_user_id?[{key:"recheck",label:"投稿会员重检",disabled:recheckingId===r.id,run:()=>void handleRecheckContribution(r)}]:[]),
+              {key:"history",label:"刷新历史",run:()=>openHistory(r)},
+            ]}
             rowKey="id"
             size="middle"
             bordered
@@ -915,7 +926,9 @@ export default function MusicCredentialsPage() {
           </Space>
         }
       >
-        <Table<RefreshRun>
+        <RawRecordTable<RefreshRun>
+          rawEntity="scheduled-task-run"
+          rawActions={r=>[{key:"response",label:"查看原始响应",disabled:!history||!r.hasResponse,run:()=>{if(history)setView({row:history,runId:r.id});}}]}
           size="small"
           bordered
           rowKey="id"

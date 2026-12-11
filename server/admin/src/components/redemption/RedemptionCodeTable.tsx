@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -8,7 +9,6 @@ import {
   Select,
   Space,
   Switch,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -602,7 +602,7 @@ export default function RedemptionCodeTable({
       )}
 
       {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void loadRows()}>重试</Button>} />}
-      <Table
+      <RawRecordTable rawEntity="redemption-code"
         rowKey="id"
         size="small"
         bordered

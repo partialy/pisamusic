@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState, useRef } from "react";
 import { Alert, Button, DatePicker, Descriptions, Drawer, Input, Select, Space, Statistic, Table, Tag, Tooltip, message } from "antd";
 import { EyeOutlined, DownloadOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -111,7 +112,7 @@ export default function ExtraQuotaLedgerTab(){
         </Space>
         {summary?.bySource.length ? <Space wrap>{summary.bySource.map(r=><Tag key={r.sourceType}>{labels[r.sourceType]??"其他来源"}：+{r.income} / -{r.expense}</Tag>)}</Space>:null}
         {error&&<Alert type="error" showIcon message={error}/>}
-        <Table<LedgerItem> size="middle" bordered rowKey="id" columns={cols} dataSource={data?.list??[]} loading={loading} scroll={{x:1010}} pagination={{current:page,pageSize:PAGE,total:data?.total??0,showSizeChanger:false,onChange:p=>update({page:p})}}/>
+        <RawRecordTable<LedgerItem> rawEntity="extra-quota-log" rawActions={r=>[{key:"detail",label:"查看流水详情",run:()=>setDetailId(r.id)}]} size="middle" bordered rowKey="id" columns={cols} dataSource={data?.list??[]} loading={loading} scroll={{x:1010}} pagination={{current:page,pageSize:PAGE,total:data?.total??0,showSizeChanger:false,onChange:p=>update({page:p})}}/>
       </div></section>
     <Drawer title="永久次数流水详情" open={!!detailId} onClose={()=>setDetailId("")} width="min(100vw, 640px)">
       {detailError?<Alert type="error" message={detailError}/>:!detail?<p>加载中…</p>:<Descriptions bordered column={1} size="small" items={[

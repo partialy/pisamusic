@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState } from "react";
 import {
   Avatar,
@@ -7,7 +8,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -400,7 +400,7 @@ export default function ShareManagementTab({
             </div>
           </div>
 
-          <Table<AdminShareListItem>
+          <RawRecordTable<AdminShareListItem> rawEntity="share" rawActions={r=>[{key:"link",label:"复制分享链接",run:()=>void copyShareLink(r)}]}
             rowKey="uuid"
             columns={columns}
             dataSource={items}

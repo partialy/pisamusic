@@ -1,5 +1,6 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Input, Segmented, Select, Skeleton, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, DatePicker, Input, Segmented, Select, Skeleton, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { EyeOutlined, ReloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -333,10 +334,10 @@ export default function WebsiteRecordsTab({ themeColor }: { themeColor: string }
               </p>
               {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void loadRecords()}>重试</Button>} />}
               {view === "visit" ? (
-                <Table<AdminWebsiteVisitListItem> rowKey="id" columns={visitColumns} dataSource={visitItems}
+                <RawRecordTable<AdminWebsiteVisitListItem> rawEntity="website-visit" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setDetail({type:"visit",id:r.id})}]} rowKey="id" columns={visitColumns} dataSource={visitItems}
                   loading={loading} size="middle" scroll={{ x: 1200 }} bordered pagination={pagination} />
               ) : (
-                <Table<AdminWebsiteDownloadListItem> rowKey="id" columns={downloadColumns} dataSource={downloadItems}
+                <RawRecordTable<AdminWebsiteDownloadListItem> rawEntity="website-download" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setDetail({type:"download",id:r.id})}]} rowKey="id" columns={downloadColumns} dataSource={downloadItems}
                   loading={loading} size="middle" scroll={{ x: 1100 }} bordered pagination={pagination} />
               )}
             </>

@@ -1,5 +1,6 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Modal, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Modal, Space, Tag, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { NotificationOutlined } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
@@ -128,7 +129,7 @@ export default function AnnouncementReadListModal({ announcement, open, onClose 
     >
       <div className={MODAL_BODY_SCROLL_CLASS}>
         {error && <Alert type="error" showIcon message={error} />}
-        <Table
+        <RawRecordTable rawEntity="announcement-read"
           rowKey="id"
           columns={columns}
           dataSource={page?.list ?? []}
