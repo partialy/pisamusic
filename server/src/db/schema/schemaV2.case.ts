@@ -31,7 +31,7 @@ test("SQLite fresh baseline and FAST use only three read queries",async()=>{
     assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
   }finally{await db.close();}
 });
-test("SQLite V38 to V40 records V39 and V40 and rejects incomplete copy",async()=>{
+test("SQLite V38 to V41 records pending versions and rejects incomplete copy",async()=>{
   const {db,boot}=await fixture();
   try{
     await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
@@ -40,7 +40,7 @@ test("SQLite V38 to V40 records V39 and V40 and rejects incomplete copy",async()
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -87,10 +87,11 @@ test("MySQL registry runs only pending versions and stops on failure",async()=>{
   let row:MigrationRow={version:38,fingerprint:"old",status:"applied"};
   const calls:number[]=[];
   const db={dialect:"mysql",queryOne:async()=>row} as unknown as DbClient;
-  const registry=[39,40].map(version=>({version,up:async()=>{calls.push(version);row={version,fingerprint:"new",status:"applied"};}}));
-  await runMysqlMigrations(db,row,registry);assert.deepEqual(calls,[39,40]);
+  const pending=Array.from({length:SCHEMA_VERSION-38},(_,i)=>39+i);
+  const registry=pending.map(version=>({version,up:async()=>{calls.push(version);row={version,fingerprint:"new",status:"applied"};}}));
+  await runMysqlMigrations(db,row,registry);assert.deepEqual(calls,pending);
   calls.length=0;row={version:38,fingerprint:"old",status:"applied"};
-  await assert.rejects(runMysqlMigrations(db,row,[{version:39,up:async()=>{calls.push(39);throw Error("DDL failed");}},registry[1]]));
+  await assert.rejects(runMysqlMigrations(db,row,[{version:39,up:async()=>{calls.push(39);throw Error("DDL failed");}},...registry.slice(1)]));
   assert.deepEqual(calls,[39]);
   await assert.rejects(runMysqlMigrations(db,row,[registry[0]]),(e:{code?:string})=>e.code==="DB_SCHEMA_MIGRATION_MISSING");
 });

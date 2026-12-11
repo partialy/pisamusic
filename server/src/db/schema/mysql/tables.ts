@@ -7,6 +7,7 @@ import { fileMigrationTables } from '../fileMigrations';
 import { musicLinkLogsTable } from './musicLinkLogs';
 import { authGuardTables } from './authGuard';
 import { faqTables } from './faqItems';
+import { qaTables, withFaqV2Columns } from './faqV2';
 import { musicLinkCacheTable } from './musicLinkCache';
 import { musicLinkCacheStatsTable } from './musicLinkCacheStats';
 import { musicLinkCacheStatsHourlyTable } from './musicLinkCacheStatsHourly';
@@ -49,4 +50,5 @@ export const MYSQL_TABLES_V38: readonly SchemaTable[] = [...MYSQL_TABLES_V37, ..
 import { downloadSourceMatchTable } from "../downloadSourceMatchSchema";
 export const MYSQL_TABLES_V39: readonly SchemaTable[] = [...MYSQL_TABLES_V38, downloadSourceMatchTable];
 import { withListeningCoverColumns } from '../listeningCoverMigration';
-export const MYSQL_TABLES: readonly SchemaTable[] = MYSQL_TABLES_V39.map(withListeningCoverColumns);
+export const MYSQL_TABLES_V40: readonly SchemaTable[] = MYSQL_TABLES_V39.map(withListeningCoverColumns);
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V40.map(table => withFaqV2Columns(table)), ...qaTables];

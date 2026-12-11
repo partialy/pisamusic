@@ -38,6 +38,7 @@
     "db:verify": "node dist/operations/schemaCli.js verify",
     "db:migrate": "node dist/operations/schemaCli.js migrate",
     "test:schema-v2:mysql57": "pnpm build && node dist/db/schema/schemaV2Mysql57.case.js",
+    "test:faq-v2": "pnpm build && node --test dist/routes/clientQa.case.js dist/db/schema/faqV2Migration.case.js dist/services/faq.case.js dist/services/faqBatch.case.js",
     "test:schema-v2": "pnpm build && node --test dist/db/schema/schemaV2.case.js",
     "start": "node dist/index.js"
   },
