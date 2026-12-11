@@ -268,3 +268,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - MySQL 常规启动的完整校验批量读取结构目录，保留旧准入对指定表的精确字段要求。生成列比较兼容 MySQL 5.7 将 `列 IS NULL` 回显为 `ISNULL(列)`。
 - MySQL 迁移绑定专用连接与 GET_LOCK，SQLite 写事务覆盖迁移和账本；复制目标不继承源库可信标记。诊断不得自动修复或修改版本。
 - 详见 [Schema V2](../apidoc/databaseMigration/schema.md)。当前真实 MySQL 5.7 与跨库恢复仍需隔离实库验收，禁止仅凭模拟测试直接上线。
+
+- 功能分离部署 V1：入口按 SERVER_ROLE 分离，worker 禁止业务路由、定时任务和 Schema 迁移；共享 MySQL 与 Redis，主机统一鉴权、配额及调度。详见 [节点管理](../apidoc/admin/nodes.md)。

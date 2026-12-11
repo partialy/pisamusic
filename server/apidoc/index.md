@@ -529,3 +529,5 @@
 - [萤火计划活动配置 V2](./musicCredentials/fireflyActivity.md)：动态榜单、服务端脱敏、规则变量及授权版本。
 
 - [数据库升级与版本校验 V2](databaseMigration/schema.md)：Admin 版本状态、迁移记录与只读校验报告。
+
+- [节点管理与功能分离部署 V1](admin/nodes.md)

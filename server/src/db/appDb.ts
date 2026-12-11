@@ -850,7 +850,7 @@ export async function initializeDatabase(options: { readOnlyStartup?: boolean; s
     } catch (error) { raw.close(); throw error; }
   } else {
     client = await step("连接 MySQL", () => createDatabase(config));
-    try { await step("MySQL 校验及升级表结构", () => prepareDatabaseSchema(client)); } catch (error) { await client.close(); throw error; }
+    try { await step("MySQL 校验及升级表结构", async () => { if(options.readOnlyStartup){ const {validateDatabaseSwitch}=await import("../operations/startup.js");await validateDatabaseSwitch(client); } else await prepareDatabaseSchema(client); }); } catch (error) { await client.close(); throw error; }
   }
   singleton = scopedClient(client);
   return singleton;

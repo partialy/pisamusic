@@ -19,6 +19,7 @@ export type ConfigGroup =
   | "auth"
   | "verification"
   | "analytics"
+  | "nodes"
   | "http"
   | "sync"
   | "fault_reports"

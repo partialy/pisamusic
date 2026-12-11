@@ -203,3 +203,5 @@
 - 主表格行级右键菜单按需使用 `src/hooks/useRowContextMenu.ts` 与 `components/table/RowContextMenu.tsx`，仅绑定真实数据行；保留操作列、既有勾选及二次确认。`components/rawRecord/RawRecordProvider.tsx` 统一原始数据抽屉，使用 `api/rawRecords.ts` 查询四类白名单实体，支持字段/JSON、搜索、复制、刷新。严禁从列表 DTO 伪造原始字段或在前端接收敏感原值，关闭时清除快照，不持久化。
 
 - 数据库管理沿用 `/database-migration`，新增「版本与校验」Tab，显示代码/数据库版本、可信基线、启动耗时及版本记录分页、详情 Drawer、只读完整校验任务和报告导出。原数据迁移与备份流程保留。接口见 [Schema V2](../apidoc/databaseMigration/schema.md)。
+
+- 应用基础 → 节点管理（/system/nodes）：从机主动注册、主机独占接管、心跳开关与间隔及超时设置，保存后动态生效。参见 [节点管理](../apidoc/admin/nodes.md)。

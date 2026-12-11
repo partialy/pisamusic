@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { SqliteClient } from "../../db/core/sqliteClient";
 import { MUSIC_CREDENTIAL_SQL } from "../../db/schema/musicCredentialSchema";
 import { CONTRIBUTION_SQL } from "../../db/schema/contributionSchema";
+import { SCHEDULED_TASK_SQL } from "../../db/schema/scheduledTaskSchema";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import { fetchManagedMusicLink } from "./managedLink";
@@ -18,6 +19,7 @@ test("托管取链轮询、Cookie 参数覆盖、权限拒绝不切换及匿名�
   try {
     raw.exec(MUSIC_CREDENTIAL_SQL);
     raw.exec(CONTRIBUTION_SQL);
+    raw.exec(SCHEDULED_TASK_SQL);
     raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
     const store = new MusicCredentialStore(db);
     const a = await store.create({ source: "wy", name: "主账号", cookie: "MUSIC_U=a=b; os=pc; other=", priority: 1 });
@@ -65,6 +67,7 @@ test("QQ 取链使用独立账号池与签名 GET，104003 不误判账号失效
   try {
     raw.exec(MUSIC_CREDENTIAL_SQL);
     raw.exec(CONTRIBUTION_SQL);
+    raw.exec(SCHEDULED_TASK_SQL);
     raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
     raw.prepare("INSERT INTO runtime_configs VALUES (?,?,?,?)").run("bootstrap.musicCredentialSettings", "旧配置", JSON.stringify({kgMode:"round-robin",wyMode:"round-robin",wyOs:"android",wyAppver:"9.6.22"}), Date.now());
     const store = new MusicCredentialStore(db);
@@ -140,6 +143,7 @@ test("酷狗托管取链与匿名回退均带 timestamp 和 x-apicache-bypass", 
   try {
     raw.exec(MUSIC_CREDENTIAL_SQL);
     raw.exec(CONTRIBUTION_SQL);
+    raw.exec(SCHEDULED_TASK_SQL);
     raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
     const store = new MusicCredentialStore(db);
     const id = await store.create({ source: "kg", name: "酷狗账号", cookie: "token=t1; userid=100", priority: 1 });
@@ -174,6 +178,7 @@ test("凭据调用只统计有效 HTTP 200，历史失败次数不再混入，�
   try {
     raw.exec(MUSIC_CREDENTIAL_SQL);
     raw.exec(CONTRIBUTION_SQL);
+    raw.exec(SCHEDULED_TASK_SQL);
     raw.exec("CREATE TABLE runtime_configs (`key` TEXT PRIMARY KEY,name TEXT,value_json TEXT,updated_at INTEGER)");
     const store = new MusicCredentialStore(db);
     const id = await store.create({source:"wy",name:"统计测试",cookie:"MUSIC_U=test"});

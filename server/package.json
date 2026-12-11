@@ -17,6 +17,7 @@
     "test:direct-messages": "pnpm build && node --test dist/services/directMessageService.spec.js",
     "test:player-themes": "pnpm build && node --test dist/services/playerThemes/themePackageValidation.case.js",
     "test:runtime-config": "pnpm build && node --test dist/config/runtimeConfigP0.spec.js",
+    "test:nodes": "pnpm build && node --test dist/bootstrap/startup.case.js dist/services/nodes/config.case.js dist/services/nodes/integration.case.js dist/services/musicLinks/cacheRedisRuntime.case.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "dev-all": "concurrently --kill-others --names server,admin,h5 \"pnpm dev\" \"pnpm --dir admin dev --strictPort\" \"pnpm --dir app-h5 dev --strictPort\"",
     "build": "tsc -p tsconfig.json",

@@ -22,13 +22,15 @@ export async function readPersistentMusicLink(key: string): Promise<MusicLinkEnt
   return decode(row);
 }
 
-export async function writePersistentMusicLink(key: string, entry: MusicLinkEntry): Promise<void> {
+export async function writePersistentMusicLink(key: string, entry: MusicLinkEntry, validate?:()=>Promise<void>): Promise<void> {
   const db = getAppDb();
   const values = [key, JSON.stringify(entry), entry.fetchedAt, Date.now()];
-  await db.execute(db.dialect === "mysql"
+  const sql=db.dialect === "mysql"
     ? "INSERT INTO music_link_cache (cache_key,response_json,fetched_at,accessed_at) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE response_json=VALUES(response_json),fetched_at=VALUES(fetched_at),accessed_at=VALUES(accessed_at)"
-    : "INSERT INTO music_link_cache (cache_key,response_json,fetched_at,accessed_at) VALUES (?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET response_json=excluded.response_json,fetched_at=excluded.fetched_at,accessed_at=excluded.accessed_at",
-  values);
+    : "INSERT INTO music_link_cache (cache_key,response_json,fetched_at,accessed_at) VALUES (?,?,?,?) ON CONFLICT(cache_key) DO UPDATE SET response_json=excluded.response_json,fetched_at=excluded.fetched_at,accessed_at=excluded.accessed_at";
+  if(validate && (process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker")){
+    await db.transaction(async tx=>{await validate();await tx.execute(sql,values);await validate();});
+  }else await db.execute(sql,values);
 }
 
 export async function removePersistentMusicLink(key: string, entry: MusicLinkEntry): Promise<void> {
