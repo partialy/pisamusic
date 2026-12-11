@@ -13,13 +13,13 @@ object DownloadQualityLabelFormatter {
     }
 
     private fun legacyLabel(context: Context, key: String): String = when (key) {
-        "wy-br:128000", "kg:128", "wy-level:standard", "kw:standard", "qq:standard" -> "128"
+        "wy-br:128000", "kg:128", "kg-lite:128", "wy-level:standard", "kw:standard", "qq:standard" -> "128"
         "wy-br:192000", "wy-level:higher" -> "192"
-        "wy-br:320000", "kg:320", "wy-level:exhigh", "kw:exhigh", "qq:high" -> "320"
-        "kg:flac" -> "FLAC"
-        "kg:high" -> "HIGH"
-        "kg:viper_atmos" -> "ATMOS"
-        "kg:viper_clear" -> "CLEAR"
+        "wy-br:320000", "kg:320", "kg-lite:320", "wy-level:exhigh", "kw:exhigh", "qq:high" -> "320"
+        "kg:flac", "kg-lite:flac" -> "FLAC"
+        "kg:high", "kg-lite:high" -> "HIGH"
+        "kg:viper_atmos", "kg-lite:viper_atmos" -> "ATMOS"
+        "kg:viper_clear", "kg-lite:viper_clear" -> "CLEAR"
         "wy-level:lossless", "kw:lossless", "qq:lossless" -> "LOSSLESS"
         "wy-level:hires" -> "HI-RES"
         "wy-level:jyeffect" -> "SURROUND"

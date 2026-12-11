@@ -192,7 +192,7 @@ class LyricRepository @Inject constructor(
     }
 
     private suspend fun requestRawLyrics(song: SongInfo): RawLyric? = when (song.type) {
-        SongType.KG -> kgRepository.getBestLyric(song.id).getOrThrow()
+        SongType.KG, SongType.KGL -> kgRepository.getBestLyric(song.id).getOrThrow()
         SongType.WY -> song.id.toLongOrNull()?.let { wyRepository.getBestLyric(it).getOrThrow() }
         SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
         else -> null

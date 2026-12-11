@@ -20,6 +20,7 @@ import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.fromCanonicalSourceOrNull
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.toCollectedPlaylist
 import cn.partialy.pm.model.toSongInfo
 import cn.partialy.pm.network.config.MusicCapability
@@ -205,14 +206,17 @@ class ShareDetailActivity : BaseActivity() {
         binding.shareDetailToolbarTitle.setText(R.string.share_detail_song_title)
         binding.shareDetailPrimaryButton.setText(R.string.share_detail_play)
         binding.shareDetailSecondaryButton.setText(R.string.share_detail_favorite)
+        binding.shareDetailSecondaryButton.isVisible = song?.type != SongType.KGL
         binding.shareDetailPrimaryButton.setIconResource(R.drawable.ic_play_anim_24)
         binding.shareDetailSecondaryButton.setIconResource(R.drawable.ic_love_24)
         SongSourceTagBinder.hide(binding.shareDetailSourceTag)
         binding.shareDetailInfoRow1.text = infoLine(getString(R.string.singer), artist)
         binding.shareDetailInfoRow2.text = infoLine(getString(R.string.share_detail_album), album)
-        binding.shareDetailInfoRow3.text = infoLine(getString(R.string.share_detail_duration), formatDuration(duration))
+        binding.shareDetailInfoRow3.text = infoLine(getString(R.string.share_detail_duration), formatDuration(duration, song?.durationMs))
         binding.shareDetailPrimaryButton.setOnClickListener {
-            if (song == null || song.type == SongType.LOCAL) {
+            if (song == null || song.type == SongType.LOCAL ||
+                (song.type == SongType.KGL && !MusicSourceRuntime.can(song.type, MusicCapability.PLAY))
+            ) {
                 PmMessage.warning(this@ShareDetailActivity, getString(R.string.share_detail_song_unplayable))
                 return@setOnClickListener
             }
@@ -252,6 +256,7 @@ class ShareDetailActivity : BaseActivity() {
         binding.shareDetailToolbarTitle.setText(R.string.share_detail_playlist_title)
         binding.shareDetailPrimaryButton.setText(R.string.share_detail_open_playlist)
         binding.shareDetailPrimaryButton.setIconResource(R.drawable.ic_playlist_24)
+        binding.shareDetailSecondaryButton.isVisible = true
         bindSourceTag(source)
         binding.shareDetailInfoRow2.text = infoLine(getString(R.string.share_detail_song_count), songCount.takeIf { it > 0 }?.toString().orEmpty())
         binding.shareDetailInfoRow3.text = infoLine(info3Label, info3)
@@ -394,6 +399,8 @@ class ShareDetailActivity : BaseActivity() {
         val name = rawString("name").ifBlank { title }
         val singer = rawString("singer").ifBlank { description }
         if (id.isBlank() || source.isBlank() || name.isBlank()) return null
+        val isKgLite = SongType.fromCanonicalSourceOrNull(source) == SongType.KGL
+        val durationMs = rawNumber("durationMs").takeIf { isKgLite && it.isFinite() && it > 0.0 }?.toLong()
         return CanonicalSong(
             id = id,
             source = source,
@@ -402,9 +409,16 @@ class ShareDetailActivity : BaseActivity() {
             singer = singer,
             album = rawString("album"),
             cover = SongCoverUrl.getRawRemoteCover(rawString("cover").ifBlank { coverUrl }),
-            duration = rawNumber("duration").toInt(),
+            duration = durationMs?.div(1000L)?.toInt() ?: rawNumber("duration").toInt(),
+            durationMs = durationMs,
+            musicServiceExtra = if (isKgLite) rawKgLitePlaybackFields() else null,
         )
     }
+
+    private fun SharePublicData.rawKgLitePlaybackFields(): Map<String, String>? =
+        (rawJson["musicServiceExtra"] as? Map<*, *>)?.mapNotNull { (key, value) ->
+            if (key is String && value is String) key to value else null
+        }?.toMap()?.kglPlaybackFields()
 
     private fun SharePublicData.toCanonicalPlaylistOrNull(): CanonicalPlaylist? {
         val id = rawString("id").ifBlank { sourceId }
@@ -434,10 +448,10 @@ class ShareDetailActivity : BaseActivity() {
     private fun infoLine(label: String, value: String): String =
         "$label  ${value.ifBlank { getString(R.string.account_profile_value_placeholder) }}"
 
-    private fun formatDuration(value: Double): String {
+    private fun formatDuration(value: Double, durationMs: Long?): String {
         val raw = value.toLong()
-        if (raw <= 0L) return ""
-        val seconds = if (raw > 10_000L) raw / 1000L else raw
+        val seconds = durationMs?.takeIf { it > 0L }?.div(1000L) ?: if (raw > 10_000L) raw / 1000L else raw
+        if (seconds <= 0L) return ""
         return "%02d:%02d".format(seconds / 60L, seconds % 60L)
     }
 

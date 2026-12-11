@@ -74,13 +74,16 @@ class DownloadUrlResolver @Inject constructor(
         }
         val actual = playbackQualityChoiceFromKey(response.headers()["x-pm-download-quality"])
             ?: throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+        if (song.type == SongType.KGL && !actual.canDownload(song.type)) {
+            throw DownloadResolutionException(DownloadFailureKind.ACCESS)
+        }
         val data = body.get("data")
         val nested = data?.takeIf { it.isJsonObject }?.asJsonObject
         val wy = data?.takeIf { song.type == SongType.WY && it.isJsonArray }?.asJsonArray
             ?.asSequence()?.filter { it.isJsonObject }?.map { it.asJsonObject }
             ?.firstOrNull { !it.get("url").firstUrl().isNullOrBlank() }
         val raw = when (song.type) {
-            SongType.KG -> nested?.get("url").firstUrl() ?: nested?.get("backupUrl").firstUrl()
+            SongType.KG, SongType.KGL -> nested?.get("url").firstUrl() ?: nested?.get("backupUrl").firstUrl()
                 ?: body.get("url").firstUrl() ?: body.get("backupUrl").firstUrl()
             SongType.WY -> wy?.get("url").firstUrl()
             SongType.CLOUD -> body.get("url").firstUrl()
@@ -90,7 +93,8 @@ class DownloadUrlResolver @Inject constructor(
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) {
             throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
         }
-        val reported = wy?.get("type").firstUrl() ?: body.get("extName").firstUrl() ?: body.get("format").firstUrl()
+        val reported = wy?.get("type").firstUrl() ?: body.get("extName").firstUrl()
+            ?: nested?.get("extName").firstUrl() ?: body.get("format").firstUrl()
         val extension = resolveAudioExtension(reported, url, actual)
         return ResolvedDownloadUrl(url.toString(), actual, extension)
     }

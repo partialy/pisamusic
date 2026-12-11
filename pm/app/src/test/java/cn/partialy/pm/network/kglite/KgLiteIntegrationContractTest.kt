@@ -43,6 +43,7 @@ import cn.partialy.pm.player.cache.CacheIdentity
 import cn.partialy.pm.player.history.toHistorySong
 import cn.partialy.pm.player.toPersistedSong
 import cn.partialy.pm.player.toSongInfo
+import cn.partialy.pm.share.toShareCreateRequest
 import cn.partialy.pm.sync.SyncPayloads
 import com.google.gson.Gson
 import com.google.gson.JsonObject
@@ -146,7 +147,7 @@ class KgLiteIntegrationContractTest {
     }
 
     @Test
-    fun `enabled kg-lite only opens search play quality and denies v3 capabilities`() {
+    fun `enabled kg-lite opens download lyrics and song sharing while keeping unsupported operations disabled`() {
         val enabledState = bootstrapState(
             musicSources = BootstrapMusicSources(
                 sources = mapOf(
@@ -164,13 +165,17 @@ class KgLiteIntegrationContractTest {
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SEARCH, enabledState))
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAY, enabledState))
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.QUALITY, enabledState))
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.DOWNLOAD, enabledState))
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.LYRICS, enabledState))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.DOWNLOAD, enabledState))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.LYRICS, enabledState))
         assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.FAVORITE, enabledState))
         assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAYLIST, enabledState))
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SHARE, enabledState))
-        assertFalse(MusicSourceRuntime.canShareSong(SongType.KGL, "8909E1809908CD8E3BF6CF85D98B93F0", enabledState))
-        assertFalse(DownloadQualityChoice.KugouLite("128").canDownload(SongType.KGL))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SHARE, enabledState))
+        val hash = "8909E1809908CD8E3BF6CF85D98B93F0"
+        assertTrue(MusicSourceRuntime.canShareSong(SongType.KGL, hash, enabledState))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.KGL, hash, enabledState, localMode = true))
+        assertFalse(MusicSourceRuntime.canShareSong(SongType.KGL, "invalid-hash", enabledState))
+        assertTrue(DownloadQualityChoice.KugouLite("128").canDownload(SongType.KGL))
+        assertFalse(DownloadQualityChoice.KugouLite("preview").canDownload(SongType.KGL))
     }
 
     @Test
@@ -402,6 +407,7 @@ class KgLiteIntegrationContractTest {
         val base = qualityOptionsForSongType(SongType.KGL, forDownload = false, configured = tiers)
         assertEquals(4, base.size)
         assertTrue(qualityOptionsForSongType(SongType.KGL, forDownload = true, configured = tiers).isEmpty())
+        assertEquals(base, qualityOptionsForSongType(SongType.KGL, forDownload = true, configured = tiers.map { it.copy(downloadable = true) }))
 
         val payload = KgLiteSongQualitiesPayload(
             songId = "8909E1809908CD8E3BF6CF85D98B93F0",
@@ -456,6 +462,10 @@ class KgLiteIntegrationContractTest {
         val canonical = song.toCanonicalSong()
         assertEquals("kg-lite", canonical.source)
         assertEquals(mapOf("album_id" to "960399", "album_audio_id" to "32042828"), canonical.musicServiceExtra)
+        val share = gson.toJsonTree(canonical.copy(durationMs = null).toShareCreateRequest().rawJson).asJsonObject
+        assertEquals("kg-lite", share.get("source").asString)
+        assertEquals(223_000L, share.get("durationMs").asLong)
+        assertEquals("32042828", share.getAsJsonObject("musicServiceExtra").get("album_audio_id").asString)
         val restoredCanonical = canonical.toSongInfo()
         assertEquals(SongType.KGL, restoredCanonical.type)
         assertEquals(mapOf("album_id" to "960399", "album_audio_id" to "32042828"), restoredCanonical.musicServiceExtra)

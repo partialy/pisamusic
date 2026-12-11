@@ -327,7 +327,7 @@ class DownloadQueueCoordinator @Inject constructor(
         val queued = repository.requeue(task.id, missing) ?: return false
         val song = SongInfo(
             task.songId, task.source, task.title, task.artist, task.coverUrl, album = task.album,
-            musicServiceExtra = task.musicServiceExtra,
+            musicServiceExtra = task.musicServiceExtra, durationMs = task.durationMs,
         )
         val request = Request(task.id, song, choice, queued.attemptGeneration, exactQuality = true)
         requests[task.id] = request
@@ -372,7 +372,7 @@ class DownloadQueueCoordinator @Inject constructor(
             val choice = playbackQualityChoiceFromKey(missing.qualityKey) ?: return@withContext false
             if (!choice.canDownload(missing.source) || !MusicSourceRuntime.can(missing.source, MusicCapability.DOWNLOAD)) return@withContext false
             val song = SongInfo(missing.songId, missing.source, missing.title, missing.artist, missing.coverUrl,
-                album = missing.album, musicServiceExtra = missing.musicServiceExtra)
+                album = missing.album, musicServiceExtra = missing.musicServiceExtra, durationMs = missing.durationMs)
             val destination = DownloadPathManager.getDestination(context)
             check(DownloadDirectoryProbe.run(DownloadStorageRegistry(context).backend(destination), context).usable)
             val evidence = confirmedMissing(song, missing.qualityKey)

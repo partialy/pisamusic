@@ -25,8 +25,10 @@ object MusicSourceRuntime {
         MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY,
     )
     private val kglCapabilities = setOf(
-        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY,
+        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
+        MusicCapability.LYRICS, MusicCapability.SHARE,
     )
+    private val kglFileHash = Regex("[0-9a-fA-F]{32}")
     private val kwCapabilities = setOf(
         MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
         MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
@@ -141,12 +143,13 @@ object MusicSourceRuntime {
         }
     }
 
-    /** Song sharing is implemented locally; the old SHARE flag still belongs to playlist sharing. */
+    /** 歌曲分享沿用已支持音源，酷狗概念版通过服务端能力开关启用。 */
     fun canShareSong(type: SongType, id: String): Boolean =
         canShareSong(type, id, stateProvider?.invoke(), localProvider?.invoke() == true)
 
     internal fun canShareSong(type: SongType, id: String, state: ConfigManager.RuntimeBootstrapState?, localMode: Boolean = false): Boolean {
-        if (type == SongType.LOCAL || type == SongType.KGL || id.isBlank() || localMode) return false
+        if (type == SongType.LOCAL || id.isBlank() || localMode) return false
+        if (type == SongType.KGL) return kglFileHash.matches(id) && can(type, MusicCapability.SHARE, state, localMode)
         if (type == SongType.CLOUD) return true
         val matrix = state?.musicSources
         if (matrix != null) return matrix.sources?.get(type.toCanonicalSource())?.enabled == true

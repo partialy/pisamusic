@@ -12,7 +12,7 @@ import cn.partialy.pm.R
 sealed class DownloadQualityChoice {
     data class Kugou(val quality: String) : DownloadQualityChoice()
 
-    /** 酷狗概念版独立音质（wire: kg-lite:<quality>，V1 不开放下载）。 */
+    /** 酷狗概念版独立音质（wire: kg-lite:<quality>）。 */
     data class KugouLite(val quality: String) : DownloadQualityChoice()
 
     /** 网易 song/url（码率 br） */
@@ -57,7 +57,7 @@ fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
 
 fun DownloadQualityChoice.matchesSongType(type: SongType): Boolean = when (this) {
     is DownloadQualityChoice.Kugou -> type == SongType.KG
-    is DownloadQualityChoice.KugouLite -> type == SongType.KGL && qualityValuePattern.matches(quality)
+    is DownloadQualityChoice.KugouLite -> type == SongType.KGL && this in kgLiteQualityChoices
     is DownloadQualityChoice.NeteaseBr,
     is DownloadQualityChoice.NeteaseLevel,
     -> type == SongType.WY
@@ -77,7 +77,7 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     if (!qualityValuePattern.matches(value)) return null
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
-        "kg-lite" -> DownloadQualityChoice.KugouLite(value)
+        "kg-lite" -> DownloadQualityChoice.KugouLite(value).takeIf { it in kgLiteQualityChoices }
         "kw" -> DownloadQualityChoice.Kuwo(value)
         "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox" -> {
             val type = SongType.fromCanonicalSource(prefix)
@@ -122,10 +122,9 @@ internal fun qualityOptionsForSongType(
     } else legacyQualityOptions(type).filter { !forDownload || it.choice.canDownload(type) }
 }
 
-/** 历史已受理任务仍按稳定键解析，试听档和 V1 酷狗概念版始终不能下载。 */
+/** 历史已受理任务仍按稳定键解析，试听档不可下载。 */
 fun DownloadQualityChoice.canDownload(type: SongType): Boolean =
     matchesSongType(type) &&
-        this !is DownloadQualityChoice.KugouLite &&
         (this !is DownloadQualityChoice.MusicService ||
             (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
 
@@ -146,6 +145,7 @@ private val kgLitePlaybackOptions = listOf(
     DownloadQualityOption(R.string.quality_kg_viper_atmos, DownloadQualityChoice.KugouLite("viper_atmos")),
     DownloadQualityOption(R.string.quality_kg_viper_clear, DownloadQualityChoice.KugouLite("viper_clear")),
 )
+private val kgLiteQualityChoices = kgLitePlaybackOptions.map { it.choice }.toSet()
 
 /** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */
 private val kgDownloadOptions = listOf(

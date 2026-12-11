@@ -74,6 +74,7 @@ data class DownloadTask(
     val actualDownloadQualityKey: String? = null,
     val downloadResourceIdentity: String? = null,
     val downloadDowngraded: Boolean = false,
+    val durationMs: Long? = null,
 ) {
     val usesStaging: Boolean get() = destinationSnapshotJson != null
     val workPath: String? get() = if (usesStaging) stagingPath else targetPath

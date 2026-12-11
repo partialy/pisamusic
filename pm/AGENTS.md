@@ -1,8 +1,10 @@
 # AGENTS.md
 
-## 酷狗概念版 V1
+## 酷狗概念版
 
 - 搜索以 `KG_LITE` 独立显示 `KL` 标签。`network/repository/KgLiteRepository.kt` 请求专用服务；`player/KgLiteSinglePostResolver.kt` 使用系统取链代理单次提交，按响应头确认生效音质。播放缓存与标准酷狗隔离，音质面板按需读取四态，支持能力和字段见 [播放代理](../server/apidoc/music/playbackProxy.md)。
+- 下载按 Bootstrap 能力和可下载音质目录开放，`download/DownloadUrlResolver.kt` 复用预检与取链协议。下载任务库 V9 保留时长，复用现有扩展字段保存 `album_id`、`album_audio_id`，恢复或重新预检时一起传给 Server。
+- 歌曲分享沿用 Pisa Music 扫码入口。`share/ShareModels.kt` 和 `activity/ShareDetailActivity.kt` 保留 `kg-lite`、曲目时长及专辑标识。播放歌词、下载逐字词和逐行词均按概念版 FileHash 复用标准酷狗歌词接口，本地缓存按歌曲源隔离。
 
 ## 规范导航与 UI 复用
 
