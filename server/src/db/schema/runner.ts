@@ -61,6 +61,21 @@ const ledgerSql = `CREATE TABLE schema_migrations (
  error_code VARCHAR(64) NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin ROW_FORMAT=DYNAMIC`;
 interface MigrationRow { version: number; fingerprint: string; status: string }
+// 保留旧启动校验对这些表的精确字段集合要求。
+const mysqlExactColumnTables = new Set([
+  ...fileMigrationTableNames, ...listeningCoverTables, ...authGuardTableNames,
+  ...faqTableNames, ...songPlaybackTableNames, ...scheduledTaskTableNames,
+  ...musicCredentialTableNames, ...discoverNativeTableNames,
+  ...[...contributionTables, ...contributorGrowthTables, ...userDeviceAuditTables,
+    ...userBenefitGrantTables, ...playerThemeTables, ...clientLogTables,
+    playbackSourceTracesTable, downloadSourceMatchTable, extraQuotaLedgerMetaTable].map(table => table.name),
+  STORAGE_UPLOAD_TABLE, CLOUD_DELETION_TABLE, "music_link_logs",
+  "users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records",
+  "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches",
+  "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs",
+  "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs",
+  "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly",
+]);
 async function assertMysqlVersion(client: DbClient): Promise<void> {
   const version = await client.queryOne<{ version: string }>("SELECT VERSION() AS version");
   if (!version?.version.startsWith("5.7.")) throw new DatabaseError("DB_VERSION", "当前方案仅允许 MySQL 5.7");
@@ -80,13 +95,9 @@ export async function assertSchemaCurrent(client: DbClient, allowIncompleteTrans
   if (!row || Number(row.version) !== SCHEMA_VERSION || row.status !== "applied") {
     throw new DatabaseError("DB_SCHEMA_NOT_READY", "MySQL Schema 未完成初始化或版本不匹配");
   }
-  for (const table of [...MYSQL_TABLES.filter(table => fileMigrationTableNames.includes(table.name)), ...contributionTables, ...contributorGrowthTables, ...userDeviceAuditTables, playbackSourceTracesTable, downloadSourceMatchTable]) {
+  for (const table of MYSQL_TABLES.filter(table => mysqlExactColumnTables.has(table.name))) {
     await validateRecoveryTable(client, table.name, table.createSql);
   }
-  for (const table of MYSQL_TABLES.filter(table => userBenefitGrantTables.some(t => t.name === table.name) || table.name === extraQuotaLedgerMetaTable.name || playerThemeTables.some(t => t.name === table.name) || clientLogTables.some(t => t.name === table.name) || table.name === STORAGE_UPLOAD_TABLE || table.name === CLOUD_DELETION_TABLE || table.name === 'music_link_logs' || authGuardTableNames.includes(table.name) || faqTableNames.includes(table.name) || songPlaybackTableNames.includes(table.name) || scheduledTaskTableNames.includes(table.name) || musicCredentialTableNames.includes(table.name) || (discoverNativeTableNames as readonly string[]).includes(table.name) || ["users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records", "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches", "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs", "sidebar_menu_config", "sidebar_menu_icon_uploads", "user_permissions", "user_checkin_states", "user_checkin_logs", "music_link_cache", "music_link_cache_stats", "music_download_plans", "music_link_cache_stats_hourly"].includes(table.name))) {
-    await validateRecoveryTable(client, table.name, table.createSql);
-  }
-  for (const table of MYSQL_TABLES.filter(table => listeningCoverTables.includes(table.name))) await validateRecoveryTable(client, table.name, table.createSql);
   await validatePlaylistCoverSchema(client);
   await validateSongDownloadSchema(client);
   const legacyUvIndex = await client.queryOne("SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='site_visit_records' AND INDEX_NAME='ux_site_visit_day_visitor'");
@@ -268,12 +279,13 @@ export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: s
     // 先阻断历史异常，再允许执行后续版本；仅当前未完成版本可进入原续迁逻辑。
     if(latest && await locked.queryOne("SELECT version FROM schema_migrations WHERE version < ? AND (status IS NULL OR status <> 'applied') LIMIT 1",[latest.version])) throw new DatabaseError("DB_SCHEMA_NOT_READY","历史版本账本存在未完成迁移");
     await invalidateBaseline(locked, latest);
-    await prepareMysqlSchema(locked, transferTaskId);
+    const current = latest?.status === "applied" && Number(latest.version) === SCHEMA_VERSION;
+    if (!current || transferTaskId) await prepareMysqlSchema(locked, transferTaskId);
     if (!transferTaskId) {
       await assertReadyMarker(locked);
-      assertAppliedCurrent(await readLatestLedger(locked));
+      assertAppliedCurrent(current ? latest : await readLatestLedger(locked));
       await assertNoUnresolvedMigrations(locked);
-      const report = await verifyMysqlCatalog(locked);
+      const report = await verifyMysqlCatalog(locked, mysqlExactColumnTables);
       assertReportPassed(report);
       await recordVerifiedBaseline(locked, mysqlExpectedFingerprint);
       recordSchemaAdmission({mode:"FULL",dialect:"mysql",durationMs:Date.now()-admissionStart,at:Date.now()});
@@ -303,7 +315,7 @@ async function prepareMysqlSchema(client: DbClient, transferTaskId?: string): Pr
   const tables = await client.query<{ name: string }>("SELECT TABLE_NAME AS name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE()");
   if (!tables.length) {
     await initializeSchema(client, "standalone-initialization", transferTaskId);
-    await assertSchemaCurrent(client, Boolean(transferTaskId));
+    if (transferTaskId) await assertSchemaCurrent(client, true);
   }
   else {
     const hasLedger = tables.some(table=>table.name === "schema_migrations");
@@ -336,6 +348,6 @@ async function prepareMysqlSchema(client: DbClient, transferTaskId?: string): Pr
     }
     if (row?.status === "applied" && Number(row.version) === 1) row = await client.queryOne<MigrationRow>("SELECT version,fingerprint,status FROM schema_migrations ORDER BY version DESC LIMIT 1");
     await runMysqlMigrations(client, row, mysqlMigrationRegistry(client, validateRecoveryTable));
-    await assertSchemaCurrent(client, Boolean(transferTaskId));
+    if (transferTaskId) await assertSchemaCurrent(client, true);
   }
 }

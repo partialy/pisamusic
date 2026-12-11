@@ -264,5 +264,6 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 业务 Schema 保持 V40。MySQL 升级入口按版本注册在 `db/schema/mysqlMigrationRegistry.ts`，历史指纹保存在 `version.ts`；保留旧 DDL 意图、失败续迁和任务账本。
 - `schema_migrations` 增加可空可信基线元数据。FAST 仅校验当前版本、可信指纹、未完成迁移及复制标记，FULL 每次进行结构检查；首次接入或版本变化必须先完整验证。SQLite V39/V40 逐版本执行，早期历史库按旧基线兼容。
+- MySQL 常规启动的完整校验批量读取结构目录，保留旧准入对指定表的精确字段要求。生成列比较兼容 MySQL 5.7 将 `列 IS NULL` 回显为 `ISNULL(列)`。
 - MySQL 迁移绑定专用连接与 GET_LOCK，SQLite 写事务覆盖迁移和账本；复制目标不继承源库可信标记。诊断不得自动修复或修改版本。
 - 详见 [Schema V2](../apidoc/databaseMigration/schema.md)。当前真实 MySQL 5.7 与跨库恢复仍需隔离实库验收，禁止仅凭模拟测试直接上线。

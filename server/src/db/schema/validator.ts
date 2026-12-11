@@ -39,10 +39,14 @@ export function mysqlExpectedDefault(definition:string):string|null{
   if(value===undefined||/^NULL$/i.test(value))return null;
   return value.startsWith("'")?value.slice(1,-1).replace(/''/g,"'"):value;
 }
-/** 受控生成列均为 CASE + 简单 AND 比较；兼容 5.7 自动加的引号、字符集和冗余括号。 */
-export function normalizeGeneratedExpression(value:string):string{
-  const tokens=value.match(/(?:_[a-zA-Z0-9]+)?'(?:''|\\.|[^'])*'|[a-zA-Z_][a-zA-Z_0-9]*|<>|!=|[=<>]|\d+|[^\s()`]/g)??[];
-  return tokens.map(t=>/^(?:_[a-zA-Z0-9]+)?'/.test(t)?t.replace(/^_[a-zA-Z0-9]+(?=')/,""):t.toLowerCase().replace(/^!=$/,"<>")).join(" ");
+/** 兼容 MySQL 5.7 在目录中将简单的列 IS NULL 回显为 ISNULL(列)。 */
+export function normalizeGeneratedExpression(value: string): string {
+  const tokens = value.matchAll(/(?:_[a-z0-9]+)?'(?:''|\\.|[^'])*'|\bisnull\s*\(\s*(`?[a-z_][a-z_0-9]*`?)\s*\)|`(?:``|[^`])*`|[a-z_][a-z_0-9]*|<>|!=|[=<>]|\d+|[^\s()`]/gi);
+  return [...tokens].map(([token, nullColumn]) => {
+    if (nullColumn) return nullColumn.replace(/^`|`$/g, "").toLowerCase() + " is null";
+    if (/^(?:_[a-z0-9]+)?'/i.test(token)) return token.replace(/^_[a-z0-9]+(?=')/i, "");
+    return token.toLowerCase().replace(/^`|`$/g, "").replace(/^!=$/, "<>");
+  }).join(" ");
 }
 
 const archiveDefinitions:SchemaTable[]=MYSQL_ARCHIVE_TABLES.map(archive=>({
@@ -59,7 +63,7 @@ export interface SchemaIssue { table: string; object: string; code: string; deta
 export interface SchemaReport { passed: boolean; checkedTables: number; issues: SchemaIssue[]; durationMs: number }
 
 /** 批量读取结构元数据；不读业务行，不将默认值、生成表达式回传给 Admin。 */
-export async function verifyMysqlCatalog(db: DbClient): Promise<SchemaReport> {
+export async function verifyMysqlCatalog(db: DbClient, exactColumnTables?: ReadonlySet<string>): Promise<SchemaReport> {
   const start = Date.now();
   const tables = await db.query<{ name: string; engine: string }>("SELECT TABLE_NAME AS name,ENGINE AS engine FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'");
   const columns = await db.query<Column>("SELECT TABLE_NAME AS tableName,COLUMN_NAME AS name,COLUMN_TYPE AS type,IS_NULLABLE AS nullable,EXTRA AS extra,COLUMN_DEFAULT AS defaultValue,GENERATION_EXPRESSION AS generation FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE()");
@@ -84,7 +88,10 @@ export async function verifyMysqlCatalog(db: DbClient): Promise<SchemaReport> {
       const generated=/GENERATED\s+ALWAYS\s+AS\s*\((.*)\)\s+(STORED|VIRTUAL)\b/is.exec(definition);
       if (!!generated!==/generated/i.test(c.extra)||(generated&&(!new RegExp(generated[2],"i").test(c.extra)||normalizeGeneratedExpression(c.generation??"")!==normalizeGeneratedExpression(generated[1])))) add(table.name,col.name,"GENERATED_MISMATCH","生成列类型或表达式不匹配");
     }
-    for (const c of cols.filter(x => !table.columns.some(col => col.name === x.name))) add(table.name, c.name, "EXTRA_COLUMN", "存在额外字段", c.nullable==="NO"&&c.defaultValue==null&&!/auto_increment|generated/i.test(c.extra)?"error":"warning");
+    for (const c of cols.filter(x => !table.columns.some(col => col.name === x.name))) {
+      const required = c.nullable === "NO" && c.defaultValue == null && !/auto_increment|generated/i.test(c.extra);
+      add(table.name, c.name, "EXTRA_COLUMN", "存在额外字段", required || exactColumnTables?.has(table.name) ? "error" : "warning");
+    }
     const expectedIndexes = [{ name: "PRIMARY", columns: [...table.primaryKey], unique: true },
       ...[...table.createSql.matchAll(/(UNIQUE KEY|KEY)\s+`([^`]+)`\s*\(([^)]+)\)/g)].map(m => ({ name: m[2], columns: fields(m[3]), unique: m[1] === "UNIQUE KEY" }))];
     for (const idx of expectedIndexes) {
@@ -93,6 +100,9 @@ export async function verifyMysqlCatalog(db: DbClient): Promise<SchemaReport> {
     }
     for(const idx of new Set(indexes.filter(i=>i.tableName===table.name&&Number(i.nonUnique)===0).map(i=>i.name))) {
       if(!expectedIndexes.some(i=>i.name===idx)) add(table.name,idx,"EXTRA_UNIQUE_INDEX","存在未登记的唯一约束，可能阻止业务写入");
+    }
+    if (table.name === "site_visit_records" && indexes.some(i => i.tableName === table.name && i.name === "ux_site_visit_day_visitor" && Number(i.nonUnique) !== 0)) {
+      add(table.name, "ux_site_visit_day_visitor", "INDEX_MISMATCH", "旧 UV 索引尚未移除");
     }
     const expectedForeignNames=new Set<string>();
     for (const ddl of table.foreignSql) {
