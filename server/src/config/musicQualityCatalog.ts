@@ -14,7 +14,7 @@ type MusicQualitySource = MusicSourceId | "cloud";
 
 export const MUSIC_QUALITY_ROW_IDS = [
   "kg", "kg-lite", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
-  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "yt", "cloud",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud",
 ] as const;
 export type MusicQualityCatalogRowId = typeof MUSIC_QUALITY_ROW_IDS[number];
 
@@ -81,13 +81,11 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
   spotify: [],
   jamendo: [tier("jamendo:standard", "标准", 0)],
   joox: [tier("joox:standard", "标准", 0)],
-  yt: [tier("yt:standard", "标准", 0, false)],
   cloud: [tier("cloud:default", "默认", 0)],
 };
 
 export function isMusicQualityValueEditable(entry: MusicQualityTier): boolean {
-  return entry.key !== "cloud:default" && entry.key !== "yt:standard" &&
-    entry.value !== "preview" && !entry.key.startsWith("kg-lite:");
+  return entry.key !== "cloud:default" && entry.value !== "preview" && !entry.key.startsWith("kg-lite:");
 }
 
 const MUSIC_QUALITY_CATALOG_ROWS: Record<MusicQualityCatalogRowId, readonly MusicQualityTier[]> = {
@@ -106,7 +104,6 @@ const MUSIC_QUALITY_CATALOG_ROWS: Record<MusicQualityCatalogRowId, readonly Musi
   spotify: MUSIC_QUALITY_CATALOG.spotify,
   jamendo: MUSIC_QUALITY_CATALOG.jamendo,
   joox: MUSIC_QUALITY_CATALOG.joox,
-  yt: MUSIC_QUALITY_CATALOG.yt,
   cloud: MUSIC_QUALITY_CATALOG.cloud,
 };
 

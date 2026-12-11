@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import CredentialRefreshTaskDialog from "../components/musicCredentials/CredentialRefreshTaskDialog";
 import {
   Alert,
@@ -78,7 +78,6 @@ const SOURCE_OPTIONS: Array<{ label: string; value: CredentialSource }> = [
   { label: "咪咕音乐", value: "migu" },
   { label: "5sing", value: "fivesing" },
   { label: "千千音乐", value: "qianqian" },
-  { label: "YouTube Music", value: "yt" },
 ];
 
 const statusLabels: Record<string, string> = {
@@ -131,9 +130,6 @@ export default function MusicCredentialsPage() {
   const [editor, setEditor] = useState<Editor>();
   const [legacy, setLegacy] = useState<unknown>();
   const [legacyName, setLegacyName] = useState("");
-  const [browserFile, setBrowserFile] = useState<{ name: string; contents: string }>();
-  const fileReadVersion = useRef(0);
-  const browserEditor = editor?.kind === "create" ? source === "yt" : editor?.row.source === "yt";
   const [form] = Form.useForm<Fields>();
   const [msg, context] = message.useMessage();
   const [pending, setPending] = useState<{ row: CredentialRow; ticket: RefreshTicket }>();
@@ -389,42 +385,20 @@ export default function MusicCredentialsPage() {
   }
 
   function open(next: Editor) {
-    ++fileReadVersion.current;
-    setBrowserFile(undefined);
     setLegacy(undefined);
     setLegacyName("");
     setEditor(next);
   }
 
   function close() {
-    ++fileReadVersion.current;
-    setBrowserFile(undefined);
     form.resetFields();
     setLegacy(undefined);
     setLegacyName("");
     setEditor(undefined);
   }
 
-  async function readBrowserFile(file: File) {
-    const version = ++fileReadVersion.current;
-    setBrowserFile(undefined);
-    try {
-      if (file.size > 32 * 1024) throw new Error();
-      const contents = await file.text();
-      const parsed = JSON.parse(contents.replace(/^\uFEFF/, ""));
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error();
-      if (version === fileReadVersion.current) setBrowserFile({ name: file.name, contents });
-    } catch {
-      if (version === fileReadVersion.current) msg.error("请选择有效的 browser.json 文件（不超过 32 KiB）");
-    }
-  }
-
   async function submit() {
     if (!editor || saving) return;
-    if (browserEditor && editor.kind !== "edit" && !browserFile) {
-      msg.error("请先选择 browser.json");
-      return;
-    }
     let values: Fields;
     try {
       values = await form.validateFields();
@@ -438,7 +412,7 @@ export default function MusicCredentialsPage() {
           source,
           name: values.name,
           priority: values.priority,
-          ...(browserEditor ? { browserJson: browserFile?.contents } : legacy === undefined ? { cookie: values.cookie } : { legacy }),
+          ...(legacy === undefined ? { cookie: values.cookie } : { legacy }),
         });
       } else if (editor.kind === "edit") {
         await updateCredential(editor.row.id, {
@@ -450,7 +424,7 @@ export default function MusicCredentialsPage() {
       } else {
         await replaceCredentialCookie(editor.row.id, {
           revision: editor.row.revision,
-          ...(browserEditor ? { browserJson: browserFile?.contents } : { cookie: values.cookie }),
+          cookie: values.cookie,
         });
       }
       msg.success("保存成功");
@@ -819,7 +793,7 @@ export default function MusicCredentialsPage() {
                         onClick={() => open({ kind: "edit", row: r })}
                       />
                     </Tooltip>
-                    {(refreshableSources.has(r.source) || r.source === "yt") && (
+                    {refreshableSources.has(r.source) && (
                       <Tooltip title="检测">
                         <Button type="link" size="small" aria-label="检测" icon={<ExperimentOutlined />} onClick={() => setDiagnostic(r)} />
                       </Tooltip>
@@ -873,7 +847,7 @@ export default function MusicCredentialsPage() {
                         onClick={() => openHistory(r)}
                       />
                     </Tooltip>
-                    {r.source !== "yt" && <Tooltip title="查看 Cookie">
+                    <Tooltip title="查看 Cookie">
                       <Button
                         type="link"
                         size="small"
@@ -881,12 +855,12 @@ export default function MusicCredentialsPage() {
                         icon={<EyeOutlined />}
                         onClick={() => setView({ row: r })}
                       />
-                    </Tooltip>}
-                    <Tooltip title={r.source === "yt" ? "替换 browser.json" : "更换 Cookie"}>
+                    </Tooltip>
+                    <Tooltip title="更换 Cookie">
                       <Button
                         type="link"
                         size="small"
-                        aria-label={r.source === "yt" ? "替换 browser.json" : "更换 Cookie"}
+                        aria-label="更换 Cookie"
                         icon={<KeyOutlined />}
                         onClick={() => open({ kind: "cookie", row: r })}
                       />
@@ -919,10 +893,7 @@ export default function MusicCredentialsPage() {
       </section>
 
       {refreshTaskId && <CredentialRefreshTaskDialog key={refreshTaskId} credentialId={refreshTaskId} onClose={() => setRefreshTaskId(undefined)} />}
-      {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => {
-        if (diagnostic.source === "yt") triggerReload();
-        setDiagnostic(undefined);
-      }} />}
+      {diagnostic && <CredentialDiagnosticModal key={diagnostic.id} row={diagnostic} onClose={() => setDiagnostic(undefined)} />}
 
       <Modal
         open={!!history}
@@ -1071,10 +1042,10 @@ export default function MusicCredentialsPage() {
             icon={<KeyOutlined style={{ color: "var(--pisa-shell-accent, #1677ff)" }} />}
             title={
               editor?.kind === "create"
-                ? browserEditor ? "导入 browser.json" : "添加账号"
+                ? "添加账号"
                 : editor?.kind === "edit"
                   ? "编辑账号"
-                  : browserEditor ? "替换 browser.json" : "更换 Cookie"
+                  : "更换 Cookie"
             }
           />
         }
@@ -1108,21 +1079,7 @@ export default function MusicCredentialsPage() {
               </Form.Item>
             </>
           ) : null}
-          {editor?.kind !== "edit" && browserEditor ? (
-            <Form.Item label="浏览器凭据文件" required extra="保存前会检测登录状态。仅显示文件名。">
-              <Space wrap>
-                <Upload
-                  accept=".json,application/json"
-                  showUploadList={false}
-                  disabled={saving}
-                  beforeUpload={(file) => { void readBrowserFile(file); return Upload.LIST_IGNORE; }}
-                >
-                  <Button icon={<UploadOutlined />}>选择 browser.json</Button>
-                </Upload>
-                {browserFile && <span className="pisa-mono text-xs">{browserFile.name}</span>}
-              </Space>
-            </Form.Item>
-          ) : editor?.kind !== "edit" ? (
+          {editor?.kind !== "edit" ? (
             <>
               {editor?.kind === "create" ? (
                 <Space className="mb-3">

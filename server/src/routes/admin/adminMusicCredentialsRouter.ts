@@ -110,10 +110,7 @@ adminMusicCredentialsRouter.get("/:id/refresh-status", route(async req => {
 
 /** 管理员主动查看自己维护的凭据；继承 adminRouter 的 JWT 校验和 no-store。 */
 adminMusicCredentialsRouter.get("/:id/cookie", route(async req => {
-  const store = new MusicCredentialStore(getAppDb());
-  const id = String(req.params.id);
-  if ((await store.read(id))?.source === "yt") throw new CredentialAdminError("YouTube 凭据只支持替换和检测", 403);
-  const result = await store.readSecret(id);
+  const result = await new MusicCredentialStore(getAppDb()).readSecret(String(req.params.id));
   if (!result) throw new CredentialAdminError("账号不存在", 404);
   return { cookie: result.cookie };
 }));

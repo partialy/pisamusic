@@ -11,6 +11,25 @@ const defaults = () => migrateMusicSources({
   msBaseUrl: `${gateway}/music-service/`,
 }, { enabledSources: ["kw", "soda"] });
 
+test("读取旧配置时移除下线音源并保留现有音源和缓存设置", () => {
+  const config = defaults();
+  config.sources["kg-lite"] = {
+    enabled: true, trial: false, disabledCapabilities: [], serviceBaseUrl: `${gateway}/kg-lite/`,
+  };
+  Object.assign(config.sources, { yt: { enabled: true, trial: false, disabledCapabilities: [] } });
+  config.qualityOverrides = { "yt:standard": { label: "旧档位" } };
+  const expectedCache = { ...config.linkCache!.sourceMinutes, "kg-lite": 23 };
+  Object.assign(config.linkCache!.sourceMinutes, expectedCache, { yt: 18 });
+
+  restoreMusicSourceDefaults(config);
+  assert.equal(Object.hasOwn(config.sources, "yt"), false);
+  assert.equal(Object.hasOwn(config.qualityOverrides, "yt:standard"), false);
+  assert.deepEqual(config.linkCache?.sourceMinutes, expectedCache);
+  assert.equal(effectiveMusicSources(config).sources["kg-lite"].enabled, true);
+  assert.equal(effectiveMusicSources(config).sources.soda.enabled, true);
+  assert.doesNotThrow(() => normalizeMusicSources(config, config));
+});
+
 test("没有酷我试运行标记时仍下发两个搜索入口，统一通过 WN 取链", () => {
   const config = migrateMusicSources({ msBaseUrl: `${gateway}/music-service/` }, { enabledSources: ["soda"] });
   assert.deepEqual(projectLegacyMusicConfig(config).enabledSources, ["kw", "soda"]);

@@ -13,7 +13,7 @@ const DEFAULT_PERSISTENT_MINUTES = 12 * 60;
 const persistentSourceIds: readonly MusicSourceId[] = ["soda", "migu", "fivesing", "kg"];
 const cacheSourceIds: (MusicSourceId | "cloud")[] = [
   "cloud",
-  ...musicSourceIds.filter((id) => id !== "kg" && id !== "cloud" && id !== "yt"),
+  ...musicSourceIds.filter((id) => id !== "kg" && id !== "cloud"),
 ];
 
 function sourceLabel(id: MusicSourceId | "cloud") {

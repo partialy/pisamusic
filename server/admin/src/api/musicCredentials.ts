@@ -1,7 +1,7 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
 import type { TaskRow } from "./scheduledTasks";
-export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian" | "yt";
+export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
 export type CredentialSettings = {
   kgMode: "round-robin" | "priority";
   wyMode: "round-robin" | "priority";

@@ -210,8 +210,3 @@
 - [x] 萤火 `firefly_top3`：`/api/music-credentials/v2/leaderboard` 公开游客榜单，登录时读取 `selfSummary` 与 `gapToTop3`，不根据脱敏值反推；旧版游客不调用 V1，原中心登录及旧版回退保持。
 - [x] 听歌足迹封面 V2：V1 接口新增可选 coverUrl，Server、Pisa Music手机端和 Pisa Music桌面端同步适配；缺省/旧响应正常降级，不需切换路由。
 - [x] 听歌足迹：`GET /api/listening/insights?days=7|30`，`GET /api/listening/tracks?source=&sort=&offset=&limit=`，Yixi 详情及发现摘要同源；404 降级基础摘要，切换账号和筛选时废弃迟到响应。
-
-
-### YouTube Music 搜索与播放取链
-
-- [ ] Pisa Music手机端与桌面端待接入 `yt` 搜索和取链。接口见 [YouTube 音源](server/apidoc/music/youtube.md)，本次未修改双端实现。

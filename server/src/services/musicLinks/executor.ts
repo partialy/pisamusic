@@ -12,7 +12,6 @@ import { createPublicPlayUrl, getPublicAudioFile } from "../cloudMusic/cloudMusi
 import { buildKgRegistrationTarget, buildMusicLinkTarget, objectValue } from "./adapter";
 import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
-import { resolveYoutubeLink } from "../youtube/source";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { isCredentialSource } from "../musicCredentials/pool";
 import {
@@ -196,7 +195,6 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
   if (!bootstrap.musicSources?.sources[source].capabilities.includes(purpose)) {
     throw new MusicLinkError(403, "音源暂不支持此用途");
   }
-  if (source === "yt") return resolveYoutubeLink(request.id);
   const audioFile = source === "cloud" ? await getPublicAudioFile(request.id) : undefined;
   const policy = config?.linkCache ?? defaultMusicLinkCache();
   const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;

@@ -36,7 +36,7 @@ function optionalId(value: unknown) {
 
 function payload(body: unknown) {
   const input = bodyRecord(body);
-  if (!isCredentialSource(input.source) || input.source === "yt") throw new CredentialContributeError("暂不支持该音源投稿");
+  if (!isCredentialSource(input.source)) throw new CredentialContributeError("暂不支持该音源投稿");
   if (typeof input.cookie !== "string" || !input.cookie.trim() || Buffer.byteLength(input.cookie) > 16384) {
     throw new CredentialContributeError("账号凭据为空或超过大小限制");
   }

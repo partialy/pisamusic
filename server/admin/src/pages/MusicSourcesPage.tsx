@@ -282,7 +282,7 @@ export default function MusicSourcesPage() {
                             />
                           </div>
                         ))}
-                        {id !== "kg" && id !== "wy" && id !== "yt" ? (
+                        {id !== "kg" && id !== "wy" ? (
                           <div className="space-y-1">
                             <div className="text-xs font-medium pisa-text-secondary">
                               {id === "kg-lite"
@@ -477,7 +477,6 @@ export default function MusicSourcesPage() {
                     title: "服务地址",
                     ellipsis: true,
                     render: (_, id) => {
-                      if (id === "yt") return <span className="pisa-text-tertiary">服务端部署配置</span>;
                       const val =
                         id === "cloud"
                           ? ""
