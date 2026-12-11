@@ -4,6 +4,7 @@ import { readCredentialSettings } from "../../db/system/musicCredentialSettingsS
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
+import { mergeKugouLoginCookies } from "./loginUpstream";
 import { isRefreshableCredentialSource } from "./pool";
 import type { RefreshResponse } from "./refreshResponse";
 import { CredentialRefreshError, refreshQqCookie, retryAfterMs } from "./qqRefresh";
@@ -18,7 +19,7 @@ function scalar(value: unknown): string {
 function validCredential(value: string): boolean {
   return !!value && value !== "null" && value !== "undefined";
 }
-function kugouRefreshFields(token: string, userid: string, vipType: string, vipToken: string): CookiePair[] {
+function kugouRefreshRequestFields(token: string, userid: string, vipType: string, vipToken: string): CookiePair[] {
   return [
     { name: "KUGOU_API_PLATFORM", value: "undefined" },
     { name: "token", value: token },
@@ -43,7 +44,7 @@ export function buildCredentialRefreshRequest(source: GatewayCredentialSource, o
     query.set("res-dec", "1");
     query.set("timestamp", String(now));
     // 与 PM 的 buildSyntheticCookie 相同，仅刷新请求使用合成 Cookie；持久化仍保留完整原始字段。
-    cookie = kugouRefreshFields(token, userid, parsed.get("vip_type") ?? "0", parsed.get("vip_token") ?? "")
+    cookie = kugouRefreshRequestFields(token, userid, parsed.get("vip_type") ?? "0", parsed.get("vip_token") ?? "")
       .map(item => item.name + "=" + item.value).join("; ");
   } else {
     query.set("timestamp", String(now));
@@ -57,12 +58,31 @@ export function refreshCookieFromReply(source: GatewayCredentialSource, original
   if (reply.status < 200 || reply.status >= 300) throw new Error("音源刷新请求失败");
   const body = fields(reply.body);
   if (source === "kg") {
-    const data = fields(body.data);
-    const token = scalar(data.token), userid = scalar(data.userid);
-    const previousUid = new Map(parseCookie(original).map(item => [item.name, item.value])).get("userid")?.trim();
-    if (Number(body.status) !== 1 || !validCredential(token) || !validCredential(userid) || userid !== previousUid)
+    const originalCookies = parseCookie(original);
+    const previousUid = originalCookies.find(item => item.name === "userid")?.value.trim();
+    const loggedInUid = scalar(fields(body.data).userid ?? body.userid);
+    const changes = mergeKugouLoginCookies({ jar: new Map() }, body, reply.setCookies);
+    const token = changes.get("token"), userid = changes.get("userid");
+    if (Number(body.status) !== 1 || Number(body.error_code ?? 0) !== 0 || !token || !validCredential(token) ||
+        !userid || !validCredential(userid) || userid !== previousUid || (loggedInUid && loggedInUid !== userid))
       throw new Error("酷狗未返回有效的同账号刷新凭据");
-    return mergeCookie(original, kugouRefreshFields(token, userid, scalar(data.vip_type), scalar(data.vip_token)));
+
+    // 刷新请求使用的默认平台不能覆盖账号原有真实设备值。
+    const currentPlatform = originalCookies.find(item => item.name === "KUGOU_API_PLATFORM")?.value;
+    const updatedPlatform = changes.get("KUGOU_API_PLATFORM");
+    if (currentPlatform && validCredential(currentPlatform) && typeof updatedPlatform === "string" && !validCredential(updatedPlatform)) {
+      changes.delete("KUGOU_API_PLATFORM");
+    }
+    const replacements: CookiePair[] = [];
+    const deleted = new Set<string>();
+    for (const [name, value] of changes) {
+      if (value === null) deleted.add(name);
+      else replacements.push({ name, value });
+    }
+    const cookie = mergeCookie(original, replacements);
+    return deleted.size
+      ? parseCookie(cookie).filter(({ name }) => !deleted.has(name)).map(({ name, value }) => name + "=" + value).join("; ")
+      : cookie;
   }
   if (Number(body.code) !== 200) throw new Error("网易云刷新失败");
   // PM 只从响应正文 cookie 提取 MUSIC_U；其余响应字段与 Set-Cookie 不参与更新。

@@ -3,7 +3,8 @@ import type { LoginSource } from "../../services/musicCredentials/loginUpstream"
 
 export type LoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
 export const loginSources = ["kg", "wy", "qq"] as const;
-const key = (source: LoginSource) => "musicCredentials.login." + source;
+type LoginSettingsSource = LoginSource | "kg-lite";
+const key = (source: LoginSettingsSource) => "musicCredentials.login." + source;
 export function validateLoginSettings(input: unknown): LoginSettings {
   const value = input as Partial<LoginSettings> | null;
   if (!value || typeof value.baseUrl !== "string" || typeof value.sms !== "boolean" || value.baseUrl.length > 2048)
@@ -23,11 +24,11 @@ export function validateLoginSettings(input: unknown): LoginSettings {
   if (!url.pathname.endsWith("/")) url.pathname += "/";
   return { baseUrl: url.href, sms: value.sms, ...(value.clientContributionEnabled !== undefined ? { clientContributionEnabled: value.clientContributionEnabled } : {}) };
 }
-export async function readLoginSettings(db: DbTransaction, source: LoginSource): Promise<LoginSettings> {
+export async function readLoginSettings(db: DbTransaction, source: LoginSettingsSource): Promise<LoginSettings> {
   const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key`=?", [key(source)]);
   return row ? validateLoginSettings(JSON.parse(row.value_json)) : { baseUrl: "", sms: false };
 }
-export async function writeLoginSettings(db: DbTransaction, source: LoginSource, input: unknown): Promise<LoginSettings> {
+export async function writeLoginSettings(db: DbTransaction, source: LoginSettingsSource, input: unknown): Promise<LoginSettings> {
   const settings = validateLoginSettings(input);
   if (settings.baseUrl && settings.clientContributionEnabled === undefined) {
     if ((await readLoginSettings(db,source)).clientContributionEnabled === true) settings.clientContributionEnabled = true;

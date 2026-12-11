@@ -8,7 +8,7 @@ import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { neteaseRequestCookie, parseCookie } from "./cookie";
-import { CredentialPool, type CredentialSource } from "./pool";
+import { CredentialPool, type ManagedCredentialSource } from "./pool";
 import { nextSharedCredentialIndex } from "../musicLinks/cache";
 
 export type ManagedLinkOptions = {
@@ -27,11 +27,11 @@ const SENSITIVE_COOKIE_KEYS = new Set([
   "migu_music_sid", "5sing_auth", "access_token",
 ]);
 
-function isMusicServiceSource(source: CredentialSource): boolean {
+function isMusicServiceSource(source: ManagedCredentialSource): boolean {
   return source !== "kg" && source !== "wy";
 }
 
-function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<typeof readCredentialSettings>>) {
+function modeForSource(source: ManagedCredentialSource, settings: Awaited<ReturnType<typeof readCredentialSettings>>) {
   switch (source) {
     case "kg": return settings.kgMode;
     case "wy": return settings.wyMode;
@@ -42,7 +42,7 @@ function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<ty
   }
 }
 
-function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: ManagedLinkOptions): AttemptOutcome {
+function outcome(source: ManagedCredentialSource, reply: MusicLinkResponse, options?: ManagedLinkOptions): AttemptOutcome {
   // 仅明确认证失败/限流才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
   const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
   if (source === "wy" && Number(body.code) === 301) return "invalid";
@@ -64,7 +64,7 @@ function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: M
   return media ? "success" : "failure";
 }
 
-export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
+export async function fetchManagedMusicLink(db: DbClient, source: ManagedCredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
   const options: ManagedLinkOptions = typeof bodyOrOptions === "string" ? { body: bodyOrOptions } : (bodyOrOptions ?? {});
   const store = new MusicCredentialStore(db);
   const [settings, rows, contributions] = await Promise.all([readCredentialSettings(db), store.list(source),

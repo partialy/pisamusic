@@ -8,6 +8,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
 import { fail, ok } from "../../types/response";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
+import { adminKgLiteLoginRouter } from "./adminKgLiteLoginRouter";
 import { CredentialContributeError, decideContributionSubmission } from "../../services/musicCredentials/contributeService";
 import { runSubmissionDiagnostic } from "../../services/musicCredentials/submissionDiagnostic";
 import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContributionAdmin, recheckContributionByAdmin,
@@ -21,6 +22,7 @@ import { backfillCredentialRefreshTasks, getCredentialRefreshTask, queueCredenti
 import { loginCapabilities, getLoginConfig, saveLoginConfig, loginOwner, startLogin, getLogin, requestLoginSms, confirmLoginSms, commitLogin, cancelLogin } from "../../services/musicCredentials/loginSession";
 export const adminMusicCredentialsRouter = Router();
 adminMusicCredentialsRouter.use((_req, res, next) => { res.set("Cache-Control", "private, no-store"); next(); });
+adminMusicCredentialsRouter.use("/kg-lite/login", adminKgLiteLoginRouter);
 function route(action: (req: Request) => Promise<unknown>) {
   return async (req: Request, res: Response, _next: NextFunction) => {
     try { return res.json(ok(await action(req))); }

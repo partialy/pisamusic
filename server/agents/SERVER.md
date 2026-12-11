@@ -3,6 +3,7 @@
 ## 酷狗概念版
 
 - `config/musicSources.ts` 管理 `kg-lite` 独立地址和能力。按需查音质由 `services/musicLinks/kgLitePrivilege.ts` 处理，普通与多机取链由 `executor.ts` 分派到 `kgLite.ts`。主机校验设备、账号与配额，节点负责上游取链并返回实际音质。下载复用 V2/V3 的预检及扣次，续传固定已发放的档位，播放与下载缓存按用途隔离。协议见 [播放与下载取链](../apidoc/music/playbackProxy.md#酷狗概念版kg-lite独立协议)。
+- 概念版扫码与手机号登录由 `routes/admin/adminKgLiteLoginRouter.ts` 和 `services/musicCredentials/kgLiteLoginDiagnostic.ts` 管理。独立上游和 Admin 会话，弹窗保留各阶段完整响应。授权后显式提交，复用 `MusicCredentialStore` 加密保存全部有效请求 Cookie，按 `kg-lite + userid` 去重并支持多账号管理。只有 Cookie 写入凭据记录，联调原文保留在弹窗内存。见 [音源登录接口](../apidoc/admin/musicCredentialLogin.md)。
 
 适用于 `server/src/`、后端脚本、SQLite、配置、存储、实时通信和接口文档维护；纯 Admin 或官网页面任务无需读取。继承[根通用规范](../../AGENTS.md)与 [Server 入口](../AGENTS.md)。本文命令及源码路径均相对仓库根目录。
 
@@ -219,7 +220,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 仅在 `musicLinks/service.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务（`CREDENTIAL_VIP_CHECK` / `CREDENTIAL_REWARD_SETTLEMENT`）结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
 - 用户接口见 [投稿接口](../apidoc/musicCredentials/contribute.md)，管理端新增 `/pool-settings`、`submissions`、`validation-logs/:id`、`reward-logs`、`contributors`、`pool-tasks/:kind/run` 与凭据 `origin` 筛选及 `adminUserStore` 投稿人汇总，见 [凭据管理](../apidoc/admin/musicCredentials.md)。
 
-音源凭据接口登录使用 musicCredentials/loginUpstream.ts 与 loginSession.ts，Admin 登录弹窗按音源持久化独立私有端点及短信开关，临时内存会话固定创建时的端点、JWT 绑定与 Cookie 隔离；禁止代理原始响应。部署使用单实例或粘性会话，短信默认关闭。
+音源凭据接口登录使用 musicCredentials/loginUpstream.ts 与 loginSession.ts，Admin 登录弹窗按音源持久化独立私有端点及短信开关，临时会话固定创建时的端点与 JWT，Cookie 按会话隔离。普通酷狗保存各环节全部有效 Cookie，刷新时保留旧字段并合并有效更新。部署使用单实例或粘性会话，短信默认关闭。
 
 ## 客户端诊断日志与策略下发（Schema v33，2026-12-07）
 

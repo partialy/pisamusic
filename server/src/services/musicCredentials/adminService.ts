@@ -5,7 +5,8 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
 import { validateCookie } from "./cookie";
-import { isCredentialSource, type CredentialSource } from "./pool";
+import { resolveCredentialFingerprint, validateKgLiteCookie } from "./fingerprint";
+import { isStoredCredentialSource, type CredentialSource } from "./pool";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
 
@@ -17,7 +18,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 function source(value: unknown): CredentialSource {
-  if (!isCredentialSource(value)) throw new CredentialAdminError("不支持的托管音源");
+  if (!isStoredCredentialSource(value)) throw new CredentialAdminError("不支持的托管音源");
   return value;
 }
 function revision(value: unknown): number {
@@ -35,6 +36,34 @@ function priority(value: unknown): number {
 function cookie(value: unknown): string {
   if (typeof value !== "string") throw new CredentialAdminError("Cookie 格式无效");
   try { return validateCookie(value); } catch { throw new CredentialAdminError("Cookie 格式无效"); }
+}
+function credentialCookie(source: CredentialSource, value: unknown) {
+  const raw = cookie(value);
+  if (source !== "kg-lite") return raw;
+  try { return validateKgLiteCookie(raw); }
+  catch (error) { throw new CredentialAdminError(error instanceof Error ? error.message : "酷狗概念版 Cookie 无效"); }
+}
+
+async function createCredential(store: MusicCredentialStore, input: Parameters<MusicCredentialStore["create"]>[0]) {
+  try { return await store.create(input); }
+  catch (error) {
+    if (error instanceof Error && error.message === "LOGIN_DUPLICATE") {
+      throw new CredentialAdminError("该音源下已保存这个账号，可在列表中替换 Cookie", 409);
+    }
+    throw error;
+  }
+}
+
+export async function saveAdminLoginCredential(source: CredentialSource, rawCookie: string, accountId: string, body: unknown) {
+  const input = record(body);
+  const raw = credentialCookie(source, rawCookie);
+  const accountFingerprint = resolveCredentialFingerprint(source, raw, accountId);
+  if (!accountFingerprint) throw new CredentialAdminError("账号识别失败");
+  const id = await createCredential(new MusicCredentialStore(getAppDb()), {
+    source, cookie: raw, name: name(input.name), priority: priority(input.priority ?? 0),
+    accountFingerprint, rejectDuplicate: true, enabled: false,
+  });
+  return { id };
 }
 export function legacyCookie(value: unknown): string {
   const data = record(value);
@@ -109,8 +138,9 @@ export async function listAdminCredentials(rawSource: unknown, offset: unknown, 
 export async function createAdminCredential(body: unknown) {
   const input = record(body);
   const store = new MusicCredentialStore(getAppDb());
-  const id = await store.create({ source: source(input.source), name: name(input.name),
-    cookie: input.legacy === undefined ? cookie(input.cookie) : legacyCookie(input.legacy),
+  const platform = source(input.source);
+  const id = await createCredential(store, { source: platform, name: name(input.name),
+    cookie: credentialCookie(platform, input.legacy === undefined ? input.cookie : legacyCookie(input.legacy)),
     priority: input.priority === undefined ? 0 : priority(input.priority) });
   return store.read(id);
 }
@@ -127,7 +157,16 @@ export async function replaceAdminCredentialCookie(id: string, body: unknown) {
   const account = await store.read(id), expected = revision(input.revision);
   if (!account || account.revision !== expected) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
   if (account.submitted_by_user_id) throw new CredentialAdminError("投稿账号请由本人更新凭据", 409);
-  if (!await store.replaceCookie(id, expected, cookie(input.cookie))) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+  try {
+    if (!await store.replaceCookie(id, expected, credentialCookie(account.source, input.cookie))) {
+      throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === "LOGIN_ACCOUNT_MISMATCH") {
+      throw new CredentialAdminError("新 Cookie 的账号与当前记录不同，请新增账号", 409);
+    }
+    throw error;
+  }
   return store.read(id);
 }
 export async function deleteAdminCredential(id: string) {

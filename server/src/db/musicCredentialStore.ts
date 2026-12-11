@@ -2,11 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
 import { pauseBoundRefreshTask, refreshAccountExpression, refreshResource, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
-import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
+import { resolveCredentialFingerprint, validateKgLiteCookie } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
 import type { TaskRow } from "../services/scheduledTasks/types";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "../services/musicCredentials/diagnosticTypes";
-import { isCredentialSource, REFRESHABLE_CREDENTIAL_SOURCES, type CredentialSource, type CredentialStatus,
+import { isStoredCredentialSource, REFRESHABLE_CREDENTIAL_SOURCES, type CredentialSource, type CredentialStatus,
   type RefreshableCredentialSource } from "../services/musicCredentials/pool";
 
 interface CredentialRow {
@@ -32,7 +32,7 @@ async function log(tx: DbTransaction, row: { id: string; source: CredentialSourc
     [randomUUID(), row.id, row.source, event, result, null, now]);
 }
 function validSource(source: string): asserts source is CredentialSource {
-  if (!isCredentialSource(source)) throw new Error("不支持的托管音源");
+  if (!isStoredCredentialSource(source)) throw new Error("不支持的托管音源");
 }
 function validName(name: string) {
   if (!name.trim() || [...name].length > 128) throw new Error("账号名称无效");
@@ -52,7 +52,7 @@ export class MusicCredentialStore {
 
   async read(id: string): Promise<PublicCredential | null> {
     const row = await this.db.queryOne<PublicCredential>("SELECT " + fields + " FROM music_source_credentials WHERE id=?", [id]);
-    return row && isCredentialSource(row.source) ? row : null;
+    return row && isStoredCredentialSource(row.source) ? row : null;
   }
 
   listUnscheduledRefreshAccounts(after: string, limit: number) {
@@ -68,7 +68,7 @@ export class MusicCredentialStore {
   /** 仅内部代理和指定凭据维护流程调用，不能直接返回给管理路由。 */
   async readSecret(id: string): Promise<{ row: PublicCredential; cookie: string } | null> {
     const found = await this.db.queryOne<CredentialRow>("SELECT * FROM music_source_credentials WHERE id=?", [id]);
-    if (!found || !isCredentialSource(found.source)) return null;
+    if (!found || !isStoredCredentialSource(found.source)) return null;
     const { cookie_encrypted, ...row } = found;
     if (!cookie_encrypted) return null;
     return { row: { ...row, request_count: row.success_count }, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
@@ -79,7 +79,7 @@ export class MusicCredentialStore {
       "SELECT c.source,c.revision,r.value_json FROM music_source_credentials c LEFT JOIN runtime_configs r ON r.`key`=? WHERE c.id=?",
       [diagnosticKey(id), id],
     );
-    if (!row || !isCredentialSource(row.source)) return null;
+    if (!row || !isStoredCredentialSource(row.source)) return null;
     const saved = row.value_json ? JSON.parse(row.value_json) as StoredDiagnostic : null;
     return { source: row.source, current: saved?.revision === row.revision ? saved : null };
   }
@@ -131,10 +131,14 @@ export class MusicCredentialStore {
     const id = randomUUID(), now = Date.now(), name = validName(input.name);
     const priority = validPriority(input.priority ?? 0);
     const enabled = input.enabled === false ? 0 : 1;
-    const encrypted = encryptCredential(validateCookie(input.cookie), context(input.source, id));
-    const fingerprint = input.accountFingerprint ?? resolveCredentialFingerprint(input.source, input.cookie);
+    const lite = input.source === "kg-lite";
+    const cookie = lite ? validateKgLiteCookie(input.cookie) : validateCookie(input.cookie);
+    const encrypted = encryptCredential(cookie, context(input.source, id));
+    const fingerprint = (lite ? undefined : input.accountFingerprint) ?? resolveCredentialFingerprint(input.source, cookie);
     await this.db.transaction(async tx => {
-      if (input.rejectDuplicate && fingerprint) {
+      if ((lite || input.rejectDuplicate) && fingerprint) {
+        // 概念版的创建包含登录和手填两条入口，同账号查重在 MySQL 使用同一把事务锁。
+        if (lite && tx.dialect === "mysql") await tx.queryOne("SELECT id FROM app_settings WHERE id=1 FOR UPDATE", []);
         const existing = await tx.queryOne<{id:string}>("SELECT id FROM music_source_credentials WHERE source=? AND account_fingerprint=? LIMIT 1" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [input.source,fingerprint]);
         if (existing) throw new Error("LOGIN_DUPLICATE");
       }
@@ -209,7 +213,11 @@ export class MusicCredentialStore {
   async replaceCookie(id: string, expectedRevision: number, cookie: string, refreshed = false, fence?: TaskRow): Promise<boolean> {
     const row = await this.read(id);
     if (!row || row.revision !== expectedRevision) return false;
-    const encrypted = encryptCredential(validateCookie(cookie), context(row.source, id)), now = Date.now();
+    const checked = row.source === "kg-lite" ? validateKgLiteCookie(cookie) : validateCookie(cookie);
+    if (row.source === "kg-lite" && resolveCredentialFingerprint(row.source, checked) !== row.account_fingerprint) {
+      throw new Error("LOGIN_ACCOUNT_MISMATCH");
+    }
+    const encrypted = encryptCredential(checked, context(row.source, id)), now = Date.now();
     return this.db.transaction(async tx => {
       if (fence && !await tx.queryOne("SELECT id FROM scheduled_tasks WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [fence.id, fence.revision, fence.lease_owner, Date.now()])) return false;
       const result = await tx.execute(
