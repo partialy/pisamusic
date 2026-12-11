@@ -2,6 +2,7 @@ import type { Router, RouteLocationRaw } from "vue-router";
 import { useThemeStore } from "@/store/theme";
 import { useCommonStore } from "@/store/commonStore";
 import { useUserStore } from "@/store/user";
+import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
@@ -20,7 +21,6 @@ const pageRoutes: Record<string, RouteLocationRaw> = {
   about: "/about", download_settings: {path:"/setting",query:{tab:"download"}},
   search: "/search", library: "/mine", local_music: "/local-download",
   credential_contribution: "/credential-contribution",
-  redemption: "/redeem",
 };
 const supported: ReadonlySet<Operation> = new Set(["open_page","open_dialog","open_url","copy_text","show_message","open_login","share_app","check_update","join_room","open_share","set_theme","search","open_playlist","playback_control"]);
 
@@ -28,7 +28,7 @@ export function supportsDesktopAction(uri:string):boolean {
   try {
     const a=parseAction(uri);
     if(!supported.has(a.operation)||!supportsPlatform(a,"desktop"))return false;
-    if(a.operation==="open_page")return ["player","profile","login"].includes(a.params.page)||Object.prototype.hasOwnProperty.call(pageRoutes,a.params.page);
+    if(a.operation==="open_page")return ["player","profile","login","redemption"].includes(a.params.page)||Object.prototype.hasOwnProperty.call(pageRoutes,a.params.page);
     if(a.operation==="open_dialog")return ["feedback","sleep_timer","link_import","theme"].includes(a.params.dialog);
     return true;
   }catch{return false;}
@@ -42,6 +42,7 @@ export async function executeDesktopAction(uri:string,router:Router,options?:{me
   dispatcher.register("open_page",async action=>{
     if(action.operation!=="open_page")return;
     const page=action.params.page;
+    if(page==="redemption"){useRedemptionDialog().openRedemptionDialog();return;}
     if(page==="player"){useCommonStore().openPlayer();return;}
     if(page==="login"){login();return;}
     if(page==="profile"){if(useUserStore().isLogin)await push("/user/profile");else login();return;}

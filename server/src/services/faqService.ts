@@ -1,12 +1,13 @@
 import { getAppDb } from "../db/appDb";
-import { listFaqs,mapFaq,readFaq,writeFaq,type FaqRow } from "../db/faqStore";
+import { changeFaqStatus, faqHasComments, legacyPublicFaq, listFaqs, mapFaq, readFaq, writeFaq, type FaqRow } from "../db/faqStore";
 import type { DbClient, DbTransaction } from "../db/core/types";
 import { readFaqImageForDisplay,reconcileFaqImages } from "../db/files/faqImageStore";
 import { readStorageProvider } from "./storage/types";
 import { faqImageUrl } from "./faqImageService";
-import { FaqError,expectedVersion,faqId,faqObject,imageIds,normalizeFaq,sizeOf,type FaqContent,type FaqInput } from "./faqContent";
+import { FaqError,faqId,faqObject,imageIds,normalizeFaq,sizeOf,type FaqContent,type FaqInput } from "./faqContent";
 import { parseFaqQuery } from "./faqQuery";
 import { ok } from "../types/response";
+import { checkFaqVersion, normalizeStatus } from "./qaContentService";
 
 function publicListItem(row:FaqRow){
   return {id:row.id,title:row.title,type:row.type,answerHtml:row.type==="text"?row.answer_html:"",sortOrder:Number(row.sort_order),updatedAt:Number(row.updated_at)};
@@ -23,9 +24,9 @@ async function publicDetail(row:FaqRow,tx:DbTransaction){
   const result={id:mapped.id,title:mapped.title,type:mapped.type,answerHtml:mapped.answerHtml,content:await hydrate(mapped.content,mapped.id,tx),updatedAt:mapped.updatedAt};
   requireBudget(result,768*1024);return result;
 }
-export async function publicFaqList(raw:unknown){
+export async function publicFaqList(raw:unknown,db:DbClient=getAppDb()){
   const query=parseFaqQuery(raw);
-  const result=await getAppDb().transaction(async tx=>{
+  const result=await db.transaction(async tx=>{
     const page=await listFaqs(query,tx);
     return {...page,list:page.list.map(publicListItem)};
   });
@@ -34,23 +35,24 @@ export async function publicFaqList(raw:unknown){
 export async function adminFaqList(raw:unknown){
   const q=parseFaqQuery(raw,true);
   return getAppDb().transaction(async tx=>{
-    const page=await listFaqs(q,tx);
-    return {...page,list:page.list.map(row=>({id:row.id,title:row.title,type:row.type,summary:row.plain_text.slice(0,200),visible:Number(row.visible)===1,sortOrder:Number(row.sort_order),createdAt:Number(row.created_at),updatedAt:Number(row.updated_at)}))};
+    const page=await listFaqs({...q, summaryOnly:true},tx);
+    return {...page,list:page.list.map(row=>({
+      id:row.id,title:row.title,type:row.type,summary:row.answer_summary,visible:Number(row.visible)===1,
+      sortOrder:Number(row.sort_order),createdAt:Number(row.created_at),updatedAt:Number(row.updated_at),
+      status:row.status, permission:row.permission, askerName:row.asker_name, isOfficial:row.asker_user_id===null,
+      scope:row.scope, sourceQuestionId:row.source_question_id, askedAt:row.asked_at===null ? null : Number(row.asked_at),
+      answeredAt:Number(row.answered_at),
+    }))};
   });
 }
-export async function getPublicFaq(raw:unknown){
+export async function getPublicFaq(raw:unknown,db:DbClient=getAppDb()){
   const q=faqObject(raw);if(Object.keys(q).length!==1||!Object.hasOwn(q,"id"))throw new FaqError("详情参数不合法");
   const id=faqId(q.id);
-  return getAppDb().transaction(async tx=>{const row=await readFaq(id,tx);if(!row||Number(row.visible)!==1)throw new FaqError("常见问题不存在或已隐藏",404);return publicDetail(row,tx);});
+  return db.transaction(async tx=>{const row=await readFaq(id,tx);if(!row||!legacyPublicFaq(row))throw new FaqError("常见问题不存在或已隐藏",404);return publicDetail(row,tx);});
 }
 export async function getAdminFaq(rawId:unknown){
   const id=faqId(rawId);
   return getAppDb().transaction(async tx=>{const row=await readFaq(id,tx);if(!row)throw new FaqError("常见问题不存在",404);const item=mapFaq(row);return {...item,content:await hydrate(item.content,id,tx)};});
-}
-function checkVersion(row:FaqRow|null,version:unknown):FaqRow{
-  if(!row)throw new FaqError("常见问题不存在",404);
-  if(Number(row.updated_at)!==expectedVersion(version))throw new FaqError("问题已被更新，请重新加载后操作",409);
-  return row;
 }
 async function persistFaq(tx:DbTransaction,input:FaqInput,current:FaqRow|null){
   const id=input.id;
@@ -68,24 +70,33 @@ export async function saveFaq(raw:unknown,rawId?:unknown){
   return getAppDb().transaction(async tx=>{
     const current=await readFaq(id,tx,true);
     if(creating&&current)throw new FaqError("问题标识已存在",409);
-    if(!creating)checkVersion(current,body.expectedUpdatedAt);
+    if (!creating) {
+      checkFaqVersion(current,body.expectedUpdatedAt);
+      if (current?.source_question_id) throw new FaqError("请使用新版编辑器修改用户问答", 409);
+    }
     return persistFaq(tx,input,current);
   });
 }
-export async function setFaqVisible(rawId:unknown,raw:unknown){
-  const id=faqId(rawId),body=faqObject(raw);
-  if(typeof body.visible!=="boolean")throw new FaqError("显示状态不合法");
-  return getAppDb().transaction(async tx=>{
-    const row=checkVersion(await readFaq(id,tx,true),body.expectedUpdatedAt);
-    const updatedAt=Math.max(Date.now(),Number(row.updated_at)+1);
-    await tx.execute("UPDATE faq_items SET visible=?,updated_at=? WHERE id=?",[body.visible?1:0,updatedAt,id]);
-    return {id,visible:body.visible,updatedAt};
+export function setFaqStatus(rawId: unknown, raw: unknown, db: DbClient = getAppDb()) {
+  const id = faqId(rawId), body = faqObject(raw);
+  const status = normalizeStatus(body.status);
+  return db.transaction(async tx => {
+    const row = checkFaqVersion(await readFaq(id, tx, true), body.expectedUpdatedAt);
+    const updatedAt = await changeFaqStatus(tx, row, status);
+    return { id, visible: status === "published", status, updatedAt };
   });
 }
-export async function removeFaq(rawId:unknown,raw:unknown){
+
+export function setFaqVisible(rawId: unknown, raw: unknown) {
+  const body = faqObject(raw);
+  if (typeof body.visible !== "boolean") throw new FaqError("显示状态不合法");
+  return setFaqStatus(rawId, { ...body, status: body.visible ? "published" : "hidden" });
+}
+export async function removeFaq(rawId:unknown,raw:unknown,db:DbClient=getAppDb()){
   const id=faqId(rawId),body=faqObject(raw);
-  return getAppDb().transaction(async tx=>{
-    const row=checkVersion(await readFaq(id,tx,true),body.expectedUpdatedAt);
+  return db.transaction(async tx=>{
+    const row=checkFaqVersion(await readFaq(id,tx,true),body.expectedUpdatedAt);
+    if (row.source_question_id || await faqHasComments(tx,id)) throw new FaqError("该问题关联用户提问或评论，请改用撤下",409);
     await reconcileFaqImages(tx,id,imageIds(mapFaq(row).content),[]);
     await tx.execute("DELETE FROM faq_items WHERE id=?",[id]);return {id};
   });

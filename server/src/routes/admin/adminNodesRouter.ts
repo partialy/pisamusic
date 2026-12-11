@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { view,saveSettings,probe,settings } from "../../services/nodes/registry";
+import { takeoverMaster } from "../../services/nodes/drain";
+import { role } from "../../services/nodes/config";
+import { ok,fail } from "../../types/response";
+export const adminNodesRouter=Router();
+adminNodesRouter.use((_req,res,next)=>{res.set("Cache-Control","no-store");if(role()!=="master"){res.status(409).json(fail("请使用 master 模式",409));return;}next();});
+adminNodesRouter.get("/",(_req,res)=>res.json(ok(view())));
+adminNodesRouter.put("/",async(req,res)=>{try{await saveSettings(req.body);res.json(ok(view()));}catch(e){res.status(409).json(fail(e instanceof Error?e.message:"保存失败",409));}});
+adminNodesRouter.post("/local/takeover",async(_req,res)=>{try{await takeoverMaster();res.json(ok(view()));}catch(e){res.status(409).json(fail(e instanceof Error?e.message:"接管失败",409));}});
+adminNodesRouter.post("/:id/test",async(req,res)=>{const node=settings().workers.find(n=>n.id===req.params.id);if(!node){res.status(404).json(fail("节点不存在",404));return;}res.json(ok(await probe(node)));});

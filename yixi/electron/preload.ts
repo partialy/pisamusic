@@ -758,6 +758,23 @@ const playerControlsIpc = {
   ) => on("player-controls:visibility", callback),
 };
 
+const qaIpc = {
+  getQaPublicList: (query?: import("../src/types/qa").QaListQuery) =>
+    ipcRenderer.invoke("qa:list", cloneIpcPayload(query ?? {})),
+  getQaItemDetail: (id: string) => ipcRenderer.invoke("qa:detail", id),
+  getQaItemComments: (id: string, query?: import("../src/types/qa").QaPageQuery) =>
+    ipcRenderer.invoke("qa:comments", cloneIpcPayload({ id, ...(query ?? {}) })),
+  getQaCommentReplies: (commentId: string, query?: import("../src/types/qa").QaPageQuery) =>
+    ipcRenderer.invoke("qa:replies", cloneIpcPayload({ commentId, ...(query ?? {}) })),
+  submitQaQuestion: (input: import("../src/types/qa").QaSubmitQuestionInput) =>
+    ipcRenderer.invoke("qa:submit-question", cloneIpcPayload(input)),
+  getMyQaQuestions: (query?: import("../src/types/qa").QaPageQuery) =>
+    ipcRenderer.invoke("qa:my-questions", cloneIpcPayload(query ?? {})),
+  getMyQaQuestionDetail: (id: string) => ipcRenderer.invoke("qa:my-question-detail", id),
+  postQaComment: (id: string, input: import("../src/types/qa").QaPostCommentInput) =>
+    ipcRenderer.invoke("qa:post-comment", cloneIpcPayload({ id, input })),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
   ...windowIpc,
   ...startupIpc,
@@ -765,6 +782,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...logIpc,
   ...desktopLyricIpc,
   ...systemIpc,
+  ...qaIpc,
   ...accountIpc,
   ...directMessageIpc,
   ...syncIpc,

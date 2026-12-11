@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { Readable } from "node:stream";
-import * as qiniu from "qiniu";
 import { configManager } from "../config/configManager";
 import type { DesktopUpdateAssetType, ReleasePlatform } from "../db/configStore";
 
@@ -117,8 +116,18 @@ function normalizeDomain(domain: string): string {
   return value.replace(/\/+$/, "");
 }
 
-function getMac(): qiniu.auth.digest.Mac {
-  return new qiniu.auth.digest.Mac(requireEnv("QINIU_ACCESS_KEY"), requireEnv("QINIU_SECRET_KEY"));
+function qiniuSdk(): typeof import("qiniu") {
+  return require("qiniu");
+}
+
+function getMac() {
+  const { Mac } = qiniuSdk().auth.digest;
+  return new Mac(requireEnv("QINIU_ACCESS_KEY"), requireEnv("QINIU_SECRET_KEY"));
+}
+
+function getBucketManager() {
+  const { rs, conf } = qiniuSdk();
+  return new rs.BucketManager(getMac(), new conf.Config({ useHttpsDomain: true }));
 }
 
 function getUploadUrl(): string {
@@ -140,7 +149,8 @@ export function createFixedQiniuUploadToken(input: FixedQiniuUploadTokenInput, s
   const publicImage = space === "public-image" && ["image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp"].includes(mime);
   const publicCloudText = space === "public-image" && input.key.startsWith("pisamusic/cloud-music/") &&
     (mime === "text/plain" || mime === "application/octet-stream");
-  const putPolicy = new qiniu.rs.PutPolicy({
+  const { PutPolicy } = qiniuSdk().rs;
+  const putPolicy = new PutPolicy({
     ...(publicImage ? { mimeLimit: mime, detectMime: 1 } : {}),
     ...(publicCloudText ? { mimeLimit: "text/plain;application/octet-stream" } : {}),
     scope: `${input.bucket}:${input.key}`,
@@ -255,7 +265,8 @@ export function createAccountAvatarUploadToken(input: AccountAvatarUploadTokenIn
   validateAccountAvatarFile(input.fileName, input.fileSize, input.mimeType);
   const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
   const key = buildAccountAvatarObjectKey(input);
-  const putPolicy = new qiniu.rs.PutPolicy({
+  const { PutPolicy } = qiniuSdk().rs;
+  const putPolicy = new PutPolicy({
     scope: `${bucket}:${key}`,
     insertOnly: 1,
     expires: TOKEN_TTL_SECONDS,
@@ -317,7 +328,7 @@ function isQiniuNotFoundError(error: unknown): boolean {
 }
 
 export async function deleteQiniuObject(bucket: string, key: string): Promise<void> {
-  const bucketManager = new qiniu.rs.BucketManager(getMac(), new qiniu.conf.Config({ useHttpsDomain: true }));
+  const bucketManager = getBucketManager();
   try {
     const result = await bucketManager.delete(bucket, key);
     const statusCode = result.resp.statusCode;
@@ -336,7 +347,7 @@ export async function statQiniuObject(bucket: string, key: string): Promise<Qini
 
 export async function updateQiniuObjectMimeType(bucket: string, key: string, mimeType: string, space: QiniuSpace = "release"): Promise<void> {
   if (bucket !== getSpaceConfig(space).bucket) throw new Error("七牛空间与服务端配置不一致");
-  const bucketManager = new qiniu.rs.BucketManager(getMac(), new qiniu.conf.Config({ useHttpsDomain: true }));
+  const bucketManager = getBucketManager();
   const result = await bucketManager.changeMime(bucket, key, mimeType);
   if (result.resp.statusCode !== 200) throw new Error(`七牛更新文件类型失败：HTTP ${result.resp.statusCode}`);
 }
@@ -345,7 +356,7 @@ export async function statQiniuObjectInSpace(space: QiniuSpace, bucket: string, 
   if (!key.trim()) throw new Error("七牛对象 Key 不能为空");
   const config = getSpaceConfig(space);
   if (bucket !== config.bucket) throw new Error("七牛空间与服务端配置不一致");
-  const bucketManager = new qiniu.rs.BucketManager(getMac(), new qiniu.conf.Config({ useHttpsDomain: true }));
+  const bucketManager = getBucketManager();
   const result = await bucketManager.stat(bucket, key);
   if (result.resp.statusCode !== 200) {
     throw Object.assign(new Error(`七牛对象核验失败：HTTP ${result.resp.statusCode}`), { statusCode: result.resp.statusCode });
@@ -362,6 +373,7 @@ export async function statQiniuObjectInSpace(space: QiniuSpace, bucket: string, 
 export async function uploadQiniuBuffer(input: FixedQiniuUploadTokenInput & { data: Buffer }, space: QiniuSpace = "release"): Promise<QiniuObjectStat> {
   if (input.data.byteLength !== input.fileSize) throw new Error("待上传文件大小与声明不一致");
   const token = createFixedQiniuUploadToken(input, space);
+  const qiniu = qiniuSdk();
   const uploader = new qiniu.form_up.FormUploader(new qiniu.conf.Config({ useHttpsDomain: true }));
   const putExtra = new qiniu.form_up.PutExtra(undefined, undefined, input.mimeType);
   const result = await uploader.putStream(token.uploadToken, input.key, Readable.from(input.data), putExtra);
@@ -371,6 +383,7 @@ export async function uploadQiniuBuffer(input: FixedQiniuUploadTokenInput & { da
 
 export async function uploadQiniuMigrationFile(input: FixedQiniuUploadTokenInput, space: QiniuSpace, path: string) {
   const token = createFixedQiniuUploadToken(input, space);
+  const qiniu = qiniuSdk();
   const config = new qiniu.conf.Config({ useHttpsDomain: true });
   const result = input.fileSize >= 16 * 1024 * 1024
     ? await new qiniu.resume_up.ResumeUploader(config).putFileV2(
@@ -405,7 +418,7 @@ export function createPrivateQiniuDownloadUrlForBucket(bucket: string, key: stri
 
 function signQiniuDownloadUrl(baseUrl: string, key: string, ttlSeconds: number): string {
   const deadline = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const bucketManager = new qiniu.rs.BucketManager(getMac(), new qiniu.conf.Config({ useHttpsDomain: true }));
+  const bucketManager = getBucketManager();
   return bucketManager.privateDownloadUrl(baseUrl, key, deadline);
 }
 
@@ -417,7 +430,8 @@ export function createReleaseDownloadUrl(key: string, ttlSeconds?: number): stri
 export function createPlaylistCoverUploadToken(input: { userId: string; playlistId: string; uploadId: string; editGeneration: string; fileName: string; fileSize: number }): QiniuUploadTokenInfo {
   const { bucket, domain, cdnDomain } = getSpaceConfig("public-image");
   const key = `pisamusic/playlist-covers/${encodeURIComponent(input.userId)}/${encodeURIComponent(input.playlistId)}/${input.uploadId}-${encodeURIComponent(input.editGeneration)}${getExtension(input.fileName)}`;
-  const policy = new qiniu.rs.PutPolicy({ scope: `${bucket}:${key}`, insertOnly: 1, expires: TOKEN_TTL_SECONDS,
+  const { PutPolicy } = qiniuSdk().rs;
+  const policy = new PutPolicy({ scope: `${bucket}:${key}`, insertOnly: 1, expires: TOKEN_TTL_SECONDS,
     fsizeLimit: input.fileSize, mimeLimit: "image/jpeg;image/png;image/webp", detectMime: 1,
     returnBody: '{"key":"$(key)","hash":"$(etag)","fsize":$(fsize),"bucket":"$(bucket)"}' });
   return { provider: PROVIDER, uploadToken: policy.uploadToken(getMac()), uploadUrl: getUploadUrl(), key, bucket,

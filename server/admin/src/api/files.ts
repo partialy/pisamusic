@@ -22,18 +22,21 @@ export const deleteFiles = (ids: string[]) => post<{ items: BatchDeleteItem[] }>
 
 const imagePath = (id: string) => "/" + encodeURIComponent(id) + "/compression";
 
+export type CompressionMimeType = "image/webp" | "image/jpeg";
+
 export async function readCompressionSource(id: string, signal: AbortSignal): Promise<{
-  image: Blob; version: string; mimeType: "image/jpeg" | "image/webp"; maxBytes: number;
+  image: Blob; version: string; maxBytes: number; maxEdge: number; mayHaveMultipleFrames: boolean;
 }> {
   const response = await fetchWithAuth(base + imagePath(id) + "/source", { signal, cache: "no-store" });
   if (!response.ok) throw new Error((await parseJson<never>(response)).msg || "读取原图失败");
   const version = response.headers.get("X-Image-Source-Version");
-  const mimeType = response.headers.get("X-Image-Target-Type");
   const maxBytes = Number(response.headers.get("X-Image-Target-Max-Bytes"));
-  if (!version || (mimeType !== "image/jpeg" && mimeType !== "image/webp") || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+  const maxEdge = Number(response.headers.get("X-Image-Target-Max-Edge"));
+  if (!version || !Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !Number.isSafeInteger(maxEdge) || maxEdge <= 0) {
     throw new Error("无法读取图片压缩配置");
   }
-  return { image: await response.blob(), version, mimeType, maxBytes };
+  return { image: await response.blob(), version, maxBytes, maxEdge,
+    mayHaveMultipleFrames: response.headers.get("X-Image-Multiple-Frames") === "true" };
 }
 
 export const prepareCompressionUpload = (id: string, version: string, file: File) =>

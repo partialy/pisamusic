@@ -383,4 +383,12 @@ class DiscoverFeedSubFragment : Fragment(), DiscoverBlockCallbacks {
     override fun onToggleFaq(faqId: String) {
         viewModel.toggleFaq(faqId)
     }
+
+    override fun onViewAllFaqClick() {
+        (parentFragment as? DiscoverTabHost)?.selectTab(DiscoverNativeFragment.TAB_FAQ, true)
+    }
+
+    override fun onOpenFaqDetailClick(sourceFaqId: String) {
+        (parentFragment as? DiscoverTabHost)?.openFaqDetail(sourceFaqId)
+    }
 }

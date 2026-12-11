@@ -38,6 +38,7 @@ export default function FaqImportModal({ open, onCancel, onImport }: Props) {
         keyword: nextKeyword.trim(),
         type: "all",
         visible: "all",
+        format: "legacy",
       });
       setRows(page.list);
       setTotal(page.total);

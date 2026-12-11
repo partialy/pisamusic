@@ -24,6 +24,8 @@ KG 回源时由 Server 请求 `register/dev` 注册并复用 dfid；Admin 手动
 
 ## 酷狗概念版（`kg-lite`）V1 独立协议
 
+- 多机部署下，主机校验账号、设备和播放配额，再把取链交给选定节点。节点按主机确认的播放权益执行降档，保留请求的时长、降档开关和专辑标识。
+
 - **独立服务地址与能力**：由 Admin「音源配置」独立配置 `musicSources.sources["kg-lite"].serviceBaseUrl`，严禁回退公共 `msBaseUrl`。V1 仅开放 `search` / `play` / `quality`，`purpose=download` 及下载预检均返回 `403`。
 - **单次降档编排**：客户端对 `kg-lite` 禁用本地多档重试循环，由 Server 在单次游客/账号配额事务内按允许档位从高到低依次尝试，命中首个有效完整音频后按**实际生效档位**写入短期热缓存（仅内存/Redis，不进入 `music_link_cache` 持久化）并回填响应头 `x-pm-playback-quality: kg-lite:<实际档位>`。
 - **静默降档与试听拦截**：校验 `HTTP 2xx && status===1 && priv_status===1` 且 `error_code`/`errcode` 缺失或为 `0`；识别上游缺失高档时静默回落 128（`bitRate<=192000` 或 `is_hash_backup=1`），`allowFallback=false` 直接拒绝 `403`，`allowFallback=true` 采纳并按实际档位缓存。存在 `is_preview`/`free_part`/`fail_process` 购买阻断/`hash_offset` 或 `timeLength * 1000 < durationMs * 0.7` 时拒绝。遇 `errcode=20028`、`error_code=35104`（忽略 `quality_degradable=1`）、`error_code=20010`、`status=3`、`musicpack_advance=1` 或 `429/503` 立即终止降档。

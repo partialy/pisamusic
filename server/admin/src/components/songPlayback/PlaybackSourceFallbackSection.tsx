@@ -211,7 +211,7 @@ export default function PlaybackSourceFallbackSection({
     <section className="pisa-panel">
       <div className="pisa-panel-head">
         <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="pisa-panel-title">自动换源策略</h2>
+          <h3 className="pisa-panel-title">播放换源策略</h3>
           {draft && <Tag style={{ marginInlineEnd: 0 }}>版本 v{draft.revision}</Tag>}
           {rule && (
             <Tag color={rule.enabled ? "processing" : "default"} style={{ marginInlineEnd: 0 }}>
@@ -219,7 +219,7 @@ export default function PlaybackSourceFallbackSection({
             </Tag>
           )}
         </div>
-        <Space size={8}>
+        <Space size={8} wrap>
           <Button
             icon={<FileSearchOutlined />}
             onClick={() => navigate("/playback-source-traces")}
@@ -285,7 +285,7 @@ export default function PlaybackSourceFallbackSection({
               disabled={!draft || loading || saving}
               style={{ maxWidth: 880 }}
             >
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
                 <Form.Item
                   name="enabled"
                   label="启用自动换源"
@@ -409,7 +409,7 @@ export default function PlaybackSourceFallbackSection({
                 </div>
               </Form.Item>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
                 <Form.Item
                   name="minMatchScorePercent"
                   label="最低匹配分数"

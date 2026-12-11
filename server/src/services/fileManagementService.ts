@@ -18,13 +18,13 @@ import {
   type UpdateHistoryDeletionPlan,
 } from "../db/configStore";
 import { deleteCloudMusic } from "./cloudMusicService";
-import { deleteStorageObject } from "./storage/objectStorage";
+import { deleteStorageObject, deleteStorageObjectAtLocation } from "./storage/objectStorage";
 import { getAppDb } from "../db/appDb";
-import { findFileRecordDeleteBlockers, listFileRecords, type FileRecordListQuery } from "../db/files/fileRecordStore";
-import { hasActiveFileMigration } from "../db/files/fileMigrationStore";
-import { coverResourceForFile } from "../db/playlistCoverCleanupStore";
+import { deleteFileRecordAndCleanupReferencesWithDb, findFileRecordDeleteBlockers, listFileRecords, readFileRecordByIdWithDb, type FileRecordListQuery } from "../db/files/fileRecordStore";
+import { hasActiveFileMigration, lockFileRecord, protectStorageDelete } from "../db/files/fileMigrationStore";
 import { COVER_GRACE_MS } from "../db/playlistCoverStore";
-import { fileAvatarOwnerId } from "../db/files/fileImageReferences";
+import { fileAvatarOwnerId, isImageCompressionBackup, isStoredImage } from "../db/files/fileImageReferences";
+import { invalidateAppConfigCache } from "./appConfigCache";
 
 type DeleteObject = (bucket: string, key: string) => Promise<void>;
 
@@ -45,15 +45,6 @@ export async function listAdminFileRecords(query: FileRecordListQuery) {
     } };
     return { ...file, avatarOwner: null, defaultAvatar: isProtectedDefaultAvatar(file.id) };
   }) };
-}
-
-function isCompressionBackup(file: FileRecordInfo): boolean {
-  return typeof file.ownerSnapshot.compressionReplacedBy === "string" &&
-    Number.isSafeInteger(file.ownerSnapshot.compressionReplacedAt);
-}
-
-function isCompressionBackupProtected(file: FileRecordInfo): boolean {
-  return isCompressionBackup(file) && Date.now() - Number(file.ownerSnapshot.compressionReplacedAt) < COVER_GRACE_MS;
 }
 
 async function isAvatarInUse(file: FileRecordInfo) {
@@ -82,9 +73,9 @@ async function batchDeleteBlocker(file: FileRecordInfo): Promise<string | null> 
   const db = getAppDb();
   if (file.status === "pending") return "待上传或正在回收的文件请单独处理";
   if (await hasActiveFileMigration(db, file.id)) return "文件正在迁移";
-  if (isCompressionBackupProtected(file)) return "原图仍在压缩替换后的保留期";
   const release = await findFileRecordDeleteBlockers(file.id);
   if (release.length) return release.join("、") + "仍在使用";
+  if (isImageCompressionBackup(file)) return file.referencedBy.length ? "原图仍被引用，无法删除" : null;
   if (file.usageType === "player-theme") return "请在播放器主题管理中处理";
   if (file.usageType === "cloud-music" &&
       await db.queryOne("SELECT id FROM cloud_music_assets WHERE file_record_id=?", [file.id])) return "该文件关联曲目，请在网盘音乐中处理";
@@ -93,7 +84,7 @@ async function batchDeleteBlocker(file: FileRecordInfo): Promise<string | null> 
     if (await isAvatarInUse(file)) return "当前用户头像仍在使用";
   }
   if (file.usageType === "app-share-icon" && (await readAppShareConfig()).iconFileId === file.id) return "当前 App 分享图标仍在使用";
-  if (file.usageType === "playlist-cover" && !isCompressionBackup(file) &&
+  if (file.usageType === "playlist-cover" &&
       (file.referencedBy.length || Date.now() - Number(file.createdAt) < COVER_GRACE_MS)) {
     return "歌单封面仍被引用或尚在回收保护期";
   }
@@ -152,6 +143,23 @@ export async function previewManagedUpdateHistoryDeletion(historyId: string): Pr
   return prepared.plan;
 }
 
+async function deleteManagedImage(file: FileRecordInfo) {
+  const deleted = await getAppDb().transaction(async tx => {
+    await lockFileRecord(tx, file.id);
+    const current = await readFileRecordByIdWithDb(tx, file.id);
+    if (!current || current.provider !== file.provider || current.bucket !== file.bucket || current.objectKey !== file.objectKey) {
+      throw new Error("图片已更新，请刷新文件列表后重试");
+    }
+    if (isImageCompressionBackup(current) && current.referencedBy.length) throw new Error("原图仍被引用，无法删除");
+    if (current.status === "deleted") return current;
+    await protectStorageDelete(tx, current);
+    await deleteStorageObjectAtLocation(current);
+    return deleteFileRecordAndCleanupReferencesWithDb(tx, current.id);
+  });
+  invalidateAppConfigCache();
+  return deleted;
+}
+
 export async function deleteManagedFileRecord(id: string, options?: { batch: boolean }): Promise<FileRecordInfo> {
   const file = (await readFileRecordById(id));
   if (!file) throw new Error("文件记录不存在");
@@ -161,19 +169,17 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
     if (blocker) throw new FileBatchBlockedError(blocker);
   }
 
+  if (isImageCompressionBackup(file)) return deleteManagedImage(file);
   if (file.usageType === "player-theme") throw new Error("主题版本资源须通过播放器主题管理，不可直接删除");
   if (file.usageType === "faq-image") return deleteFaqImageFile(id);
-  if (isCompressionBackupProtected(file)) throw new Error("原图仍在压缩替换后的保留期");
-  if (file.usageType === "playlist-cover" &&
-      (!isCompressionBackup(file) || await coverResourceForFile(id))) return deletePlaylistCoverFile(id);
+  if (file.usageType === "playlist-cover") return deletePlaylistCoverFile(id);
 
   if (file.usageType === "app-share-icon") {
     if ((await readAppShareConfig()).iconFileId === id) throw new Error("当前 App 分享图标不能删除，请先更换图标");
     if (deletingAppShareIcons.has(id)) throw new Error("图标正在删除，请稍后重试");
     deletingAppShareIcons.add(id);
     try {
-      if (file.status !== "deleted") await deleteStorageObject(file);
-      return (await deleteFileRecordAndCleanupReferences(id));
+      return await deleteManagedImage(file);
     } finally { deletingAppShareIcons.delete(id); }
   }
   if (file.usageType === "sidebar-menu-icon") {
@@ -181,8 +187,7 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
     if (deletingSidebarMenuIcons.has(id)) throw new Error("图标正在删除，请稍后重试");
     deletingSidebarMenuIcons.add(id);
     try {
-      if (file.status !== "deleted") await deleteStorageObject(file);
-      return await deleteFileRecordAndCleanupReferences(id);
+      return await deleteManagedImage(file);
     } finally {
       deletingSidebarMenuIcons.delete(id);
     }
@@ -192,8 +197,7 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
     if (deletingDiscoverImages.has(id)) throw new Error("图片正在删除，请稍后重试");
     deletingDiscoverImages.add(id);
     try {
-      if (file.status !== "deleted") await deleteStorageObject(file);
-      return await deleteFileRecordAndCleanupReferences(id);
+      return await deleteManagedImage(file);
     } finally {
       deletingDiscoverImages.delete(id);
     }
@@ -220,6 +224,7 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
     }
   }
 
+  if (isStoredImage(file)) return deleteManagedImage(file);
   if (file.status !== "deleted") {
     await deleteStorageObject(file);
   }

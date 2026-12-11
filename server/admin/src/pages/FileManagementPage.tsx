@@ -157,7 +157,7 @@ export default function FileManagementPage() {
         onChanged={() => {
           setSelectedFileRecord(null);
           setCompressionFile(undefined);
-          void message.success("图片替换成功，原图已保留");
+          void message.success("图片替换成功，可立即删除列表中的「压缩前原图」");
           void loadFiles();
         }} />}
     </>

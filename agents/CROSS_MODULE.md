@@ -22,6 +22,7 @@
 - 同步接口：`/api/sync/changes` 通过账号 token 拉取/推送增量，DTO 以 PC 端 `Song` / `CommonPlaylist` 字段为准；旧同步码创建、加入、重置和解绑设备接口已移除。
 - 歌单同步扩展统一使用 `sortOrder?:number|null`、`coverResource?:{resourceId:string}|null`、`coverPreset?:string|null`；缺字段保留、null清除，基础字段仍覆盖，delete不合并。排序同位按外层权威version再trackKey；封面类型切换显式清互斥字段，旧端仍读取cover。服务端在同步同一用户事务内校验资源本人归属、ready状态与对象可引用性，将cover规范化为权威公共URL并更新共享引用；失败整批回滚。
 - 用户歌单封面使用 `/api/playlist-covers/upload-token`、`/complete`、`/:resourceId`，仅本人JWT访问。会话绑定用户/歌单/编辑代次，真实JPG/PNG/WebP不超过5MiB，完成先核验对象和图像信息，只产生资源、不提前改歌单。`file_records`为唯一对象账本，资源/引用见Server Schema v5；最后解除引用或未引用完成满七天且上传Token过期后才认领回收。deleting不可重新引用，失败留账重试；Admin删除与账号硬删除不得绕过引用和保护期。接口DTO见[封面契约](../server/apidoc/playlistCovers/overview.md)。
+- Admin 压缩受管歌单封面时保持文件 ID 和封面资源 ID，并通过歌单快照和增量同步发布新 URL。切换成功后原对象仅作为压缩备份，可由管理员立即删除。
 - LOCAL仅同步自建歌单安全占位：source=local，id为deviceScopeUuid:localSongUuid，urlParam=id，itemKey为playlistId|local:id；私有播放ID与文件映射留客户端，不传真实绝对路径/盘符路径/UNC/URI/歌词/Token/临时链接；公开元信息允许普通斜杠或反斜杠（如AC/DC），不得要求改写名称。新LOCAL发送可选durationMs（非负有限毫秒），消费端优先它并显式转换本机单位；duration仅保留旧字段兼容，不猜或改变在线旧payload的duration单位。白名单及长度见[推送契约](../server/apidoc/sync/pushSyncChanges.md#歌单扩展与-local-占位p1)。
 - PC schema 9 和 PM V15 起使用账号复合歌单/收藏关系，旧无归属数据保留在未关联区；登录不自动 seed 全库，显式确认导入创建新 UUID 账号歌单副本并保留原件。账号 pending 长期分区保留；favorite_playlist.favoritedAt 与 favorite_song 同为可选关系毫秒时间，不因旧端缺字段重置已知时间。
 - 两端用户封面均先保留私有本地图再排队上传（PC main 私有 settings、PM V16 私有队列表），公共 payload 不含本机位置。上传完成沿该代次最近真实用户文档编辑时钟发送引用，不以上传完成时刻压过远端新编辑；同设备空图回声保留 fallback，其他设备权威新默认图撤销旧代次。失效资源允许从本地图重传或恢复默认，云对象只由 Server 生命周期回收。
@@ -102,7 +103,8 @@
 
 - 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
 
-- FAQ（Schema v21）：H5 `/docs` 复用通用宿主代理，Server 注册 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail`（auth=none），Admin 页面清单快捷授权；公开仅可见内容，详情 ID 用 query，图片七牛公开 URL 动态水合。协议见 [FAQ 接口](../server/apidoc/faq/overview.md)。无需 PM/Yixi 专用改动。
+- FAQ V2（Schema v41）由 `/api/client/qa` 提供原生列表、结构化答案、私有提问历史、主评论及楼中楼。客户端沿用系统加密、账号鉴权及 `ActionBinding`，遵循 `permission`、占位评论和图片 URL 运行时水合协议。H5 `/docs` 仍经 `/api/v1/biss/faq/*` 读取已公开 `scope=all` 条目。详见 [FAQ V2 接口](../server/apidoc/faq/overview.md)，客户端切换见[待适配清单](../CLIENT_ADAPTATION.md)。
+- 酷狗概念版 V1 使用 `kg-lite` 协议键、`KL` 展示标签，默认关闭。服务地址、DFID、取链及媒体缓存独立于标准酷狗，当前开放搜索、播放和按需音质。客户端只提交一次取链请求，按 `x-pm-playback-quality` 记录实际档位。详见 [播放代理](../server/apidoc/music/playbackProxy.md)。
 
 - QQ 歌词专用接口 POST /api/v1/lib/song/lyric/qq 仅接受 qq 音源，保留原通用接口。结构化 data 为 format（qrc/lrc）、original、romanization、translation；PM/Yixi 各自独立解析，统一毫秒绝对字块时间，副轨缺失为空，现有副歌词对齐与显示设置复用。上线先升级 Music Service Go + Node，再升级双端；旧服务 404/501 时保守解析混合逐字 LRC，仅展示原文，不猜测音译与翻译。
 

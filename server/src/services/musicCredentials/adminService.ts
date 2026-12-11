@@ -8,6 +8,9 @@ import { validateCookie } from "./cookie";
 import { isCredentialSource, type CredentialSource } from "./pool";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
+import { MusicLinkError } from "../musicLinks/types";
+import { normalizeYoutubeBrowserCredential } from "../youtube/browserCredential";
+import { validateYoutubeCredential, YoutubeServiceError } from "../youtube/client";
 
 export class CredentialAdminError extends Error {
   constructor(message: string, public readonly status = 400) { super(message); }
@@ -36,6 +39,19 @@ function cookie(value: unknown): string {
   if (typeof value !== "string") throw new CredentialAdminError("Cookie 格式无效");
   try { return validateCookie(value); } catch { throw new CredentialAdminError("Cookie 格式无效"); }
 }
+async function checkedBrowserJson(value: unknown) {
+  if (typeof value !== "string") throw new CredentialAdminError("请选择 browser.json 文件");
+  let normalized: string;
+  try { normalized = normalizeYoutubeBrowserCredential(value); }
+  catch (error) { throw new CredentialAdminError(error instanceof Error ? error.message : "browser.json 格式无效"); }
+  try { await validateYoutubeCredential(normalized); }
+  catch (error) {
+    if (error instanceof MusicLinkError) throw new CredentialAdminError(error.message, error.status);
+    throw error;
+  }
+  return { normalized, checkedAt: Date.now() };
+}
+
 export function legacyCookie(value: unknown): string {
   const data = record(value);
   if (!Array.isArray(data.cookies) || !data.cookies.length) throw new CredentialAdminError("旧版 Cookie 文件格式无效");
@@ -109,9 +125,12 @@ export async function listAdminCredentials(rawSource: unknown, offset: unknown, 
 export async function createAdminCredential(body: unknown) {
   const input = record(body);
   const store = new MusicCredentialStore(getAppDb());
-  const id = await store.create({ source: source(input.source), name: name(input.name),
-    cookie: input.legacy === undefined ? cookie(input.cookie) : legacyCookie(input.legacy),
-    priority: input.priority === undefined ? 0 : priority(input.priority) });
+  const credentialSource = source(input.source), credentialName = name(input.name);
+  const credentialPriority = input.priority === undefined ? 0 : priority(input.priority);
+  const browser = credentialSource === "yt" ? await checkedBrowserJson(input.browserJson) : undefined;
+  const id = await store.create({ source: credentialSource, name: credentialName,
+    cookie: browser?.normalized ?? (input.legacy === undefined ? cookie(input.cookie) : legacyCookie(input.legacy)),
+    priority: credentialPriority, browserVerifiedAt: browser?.checkedAt });
   return store.read(id);
 }
 export async function updateAdminCredential(id: string, body: unknown) {
@@ -124,8 +143,13 @@ export async function updateAdminCredential(id: string, body: unknown) {
 export async function replaceAdminCredentialCookie(id: string, body: unknown) {
   const input = record(body);
   const store = new MusicCredentialStore(getAppDb());
-  if ((await store.read(id))?.submitted_by_user_id) throw new CredentialAdminError("投稿账号请由本人更新凭据", 409);
-  if (!await store.replaceCookie(id, revision(input.revision), cookie(input.cookie))) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+  const account = await store.read(id), expected = revision(input.revision);
+  if (!account || account.revision !== expected) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+  if (account.submitted_by_user_id) throw new CredentialAdminError("投稿账号请由本人更新凭据", 409);
+  const browser = account.source === "yt" ? await checkedBrowserJson(input.browserJson) : undefined;
+  if (!await store.replaceCookie(id, expected, browser?.normalized ?? cookie(input.cookie), false, undefined, browser?.checkedAt)) {
+    throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+  }
   return store.read(id);
 }
 export async function deleteAdminCredential(id: string) {
@@ -144,7 +168,7 @@ export async function saveAdminCredentialSettings(body: unknown) {
 export async function getAdminCredentialDiagnostic(id: string) {
   const saved = await new MusicCredentialStore(getAppDb()).readDiagnostic(id);
   if (!saved) throw new CredentialAdminError("账号不存在", 404);
-  if (!isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
+  if (saved.source !== "yt" && !isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
   return { lastResult: saved.lastResult };
 }
 
@@ -164,6 +188,22 @@ export async function runAdminCredentialDiagnostic(id: string, body: unknown) {
   const credential = await store.readSecret(id);
   if (!credential) throw new CredentialAdminError("账号不存在", 404);
   const { row, cookie } = credential;
+  if (row.source === "yt") {
+    if (mode !== "login") throw new CredentialAdminError("YouTube 只支持登录状态检测");
+    let result: CredentialDiagnosticResult;
+    try {
+      await validateYoutubeCredential(cookie);
+      result = { mode, status: "valid", message: "YouTube 登录状态有效", checkedAt: Date.now(), httpStatus: 200 };
+    } catch (error) {
+      if (!(error instanceof MusicLinkError)) throw error;
+      result = {
+        mode, status: error instanceof YoutubeServiceError && error.code === "CREDENTIAL_INVALID" ? "expired" : "unavailable",
+        message: error.message, checkedAt: Date.now(),
+      };
+    }
+    if (!await store.saveDiagnostic(id, row.revision, result)) throw new CredentialAdminError("账号已修改或删除，请重新检测", 409);
+    return result;
+  }
   if (!isDiagnosticSource(row.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
   const { bootstrap } = await readAppConfig();
   const steps: CredentialDiagnosticStep[] = [];

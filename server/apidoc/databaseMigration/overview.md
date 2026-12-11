@@ -88,3 +88,7 @@ UV/下载 domain 与 `site_page_view_records` 随全量复制保留；旧 v2 源
 ## 歌单封面资源 v5
 
 Schema v5包含`playlist_cover_resources`（上传会话与资源生命周期）和`playlist_cover_refs`，自动按file_records→资源→引用的外键顺序复制，反序清空；完整复制保留pending、引用、未引用时间、删除认领/错误及编辑代次，MySQL一致性备份自动纳入两表。历史v1～v4复制/恢复允许缺少封面表并补空，新v5备份要求两表齐全；旧版本默认值规则不变。目标v4先按v5账本升级，字段/索引/外键验证失败阻断启动。恢复只复制数据库，不重传或删除七牛对象；两套数据库不得同时启用维护清理。
+
+## 版本与结构校验 V2
+
+启动准入、版本记录、完整校验与 CLI 见 [Schema V2](schema.md)。

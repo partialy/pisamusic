@@ -86,6 +86,7 @@
                     android:id="@+id/tabCheckinContainer"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
+                    android:layout_marginEnd="18dp"
                     android:clickable="true"
                     android:clipChildren="false"
                     android:clipToPadding="false"
@@ -111,6 +112,25 @@
                         android:layout_marginTop="11dp"
                         android:background="@drawable/bg_sidebar_red_dot"
                         android:visibility="gone" />
+                </FrameLayout>
+
+                <FrameLayout
+                    android:id="@+id/tabFaqContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <TextView
+                        android:id="@+id/tabFaqLabel"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center_vertical"
+                        android:includeFontPadding="false"
+                        android:paddingBottom="4dp"
+                        android:text="FAQ"
+                        android:textColor="@color/mine_refreshed_text_tertiary"
+                        android:textSize="20sp" />
                 </FrameLayout>
             </LinearLayout>
 

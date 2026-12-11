@@ -27,6 +27,7 @@ const AuthConfigPage = lazy(() => import("./pages/system/AuthConfigPage"));
 const WebsiteRateLimitPage = lazy(() => import("./pages/system/WebsiteRateLimitPage"));
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
+const NodeManagementPage = lazy(() => import("./pages/system/NodeManagementPage"));
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
 const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
@@ -180,6 +181,7 @@ export default function App() {
               <Route path="/system/basic" element={<SystemBasicsPage />} />
               {LEGACY_ADMIN_PAGE_TABS.map(legacy => <Route key={legacy.path} path={legacy.path} element={<LegacyAdminPageRedirect legacy={legacy} />} />)}
               <Route path="/system/gateway" element={<SystemGatewayToolsPage />} />
+              <Route path="/system/nodes" element={<NodeManagementPage />} />
               <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />

@@ -1,5 +1,5 @@
 <template>
-  <AppModal :show="show" title="兑换记录" :width="500" @update:show="emit('update:show', $event)">
+  <AppModal :show="show" title="兑换记录" :icon="History" :width="500" @update:show="emit('update:show', $event)" @after-leave="handleAfterLeave">
     <div class="history-body" @scroll.passive="onScroll">
       <p class="history-summary" v-if="total !== null">共 {{ total }} 条</p>
       <div v-for="item in items" :key="item.id" class="history-row">
@@ -25,12 +25,13 @@
 <script setup lang="ts">
 import { ref, watch, onBeforeUnmount } from "vue";
 import { NButton, NSpin } from "naive-ui";
+import { History } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import { useUserStore } from "@/store";
 import type { RedemptionHistoryItem } from "@/types/redemption";
 
 const props = defineProps<{ show: boolean }>();
-const emit = defineEmits<{ "update:show": [value: boolean] }>();
+const emit = defineEmits<{ "update:show": [value: boolean]; afterLeave: [] }>();
 const user = useUserStore();
 const items = ref<RedemptionHistoryItem[]>([]);
 const total = ref<number | null>(null);
@@ -74,7 +75,14 @@ function onScroll(event: Event) {
   const el = event.currentTarget as HTMLElement;
   if (!error.value && el.scrollHeight - el.scrollTop - el.clientHeight < 48) void load();
 }
-watch(() => props.show, visible => { reset(); if (visible) void load(); }, { immediate: true });
+function handleAfterLeave() {
+  if (!props.show) reset();
+  emit("afterLeave");
+}
+watch(() => props.show, visible => {
+  if (visible) { reset(); void load(); }
+  else generation++;
+}, { immediate: true });
 watch(() => [user.isLogin, user.userInfo.id], () => { reset(); emit("update:show", false); }, { flush: "sync" });
 onBeforeUnmount(reset);
 </script>

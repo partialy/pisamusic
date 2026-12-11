@@ -1,5 +1,9 @@
 # Server 后端规范
 
+## 酷狗概念版 V1
+
+- `config/musicSources.ts` 管理 `kg-lite` 独立地址和能力。按需查音质由 `services/musicLinks/kgLitePrivilege.ts` 处理，普通与多机取链由 `executor.ts` 分派到 `kgLite.ts`。主机校验设备、账号与配额，节点按已确认的权益执行，保留实际音质。协议见 [播放代理](../apidoc/music/playbackProxy.md#酷狗概念版kg-litev1-独立协议)。
+
 适用于 `server/src/`、后端脚本、SQLite、配置、存储、实时通信和接口文档维护；纯 Admin 或官网页面任务无需读取。继承[根通用规范](../../AGENTS.md)与 [Server 入口](../AGENTS.md)。本文命令及源码路径均相对仓库根目录。
 
 - Node.js / TypeScript 后端集中在 `server/`，不要移回 `pm/server` 或 `yixi`。
@@ -19,6 +23,8 @@
 - 全量构建：`pnpm --dir server build:all`，依次构建服务端与管理后台；生产发布全量构建：`pnpm --dir server build:release`。管理后台产物输出到 `server/web-admin/`（为忽略的构建产物，不要提交）。官网使用纯静态 `server/frontend-html/`，无需构建。
 - 自动部署流水线：主用 Gitee Go（[`.workflow/deploy-server.yml`](../../.workflow/deploy-server.yml)），同时保留 GitHub Actions（[`.github/workflows/deploy-server.yml`](../../.github/workflows/deploy-server.yml)）作兼容备用；两者共享部署脚本 [`deploy/deploy-server.sh`](../../deploy/deploy-server.sh)，监听 `main` 分支 `server/**` 改动并增量部署至宝塔 `/www/wwwroot/node/pm-server`。
 - 启动构建产物：`pnpm --dir server start`
+- 启动默认输出 `[bootstrap-server]` 阶段日志和耗时，从模块加载一直到 HTTP 端口监听。SQLite 单列打开连接、WAL、旧数据兼容和迁移账本等阶段；异步阶段每等候 5 秒报告一次。同步 SQLite 操作期间可通过最近一条「开始」日志定位阻塞。阶段失败时输出名称与异常并以非零状态退出。
+- Redis 客户端在配置取链 Redis 地址时加载，七牛与 R2 SDK 在首次执行签名、对象操作等需要 SDK 的业务时加载。
 - 默认端口：`53380`
 - 官网双端发布接口：`/api/config/releases` 返回 Android 与 PC 当前发布信息；`/api/config/check-update` 保留为 Android 旧更新接口。
 
@@ -33,7 +39,7 @@
 - 旧 `release_files` / `desktop_update_assets` 表已废弃，启动时会删除；发布安装包、PC 自动更新 `latest.yml` / EXE / blockmap 都直接读写 `file_records`，不要恢复旧表或旧表迁移逻辑。
 - 文件管理允许删除被历史、当前 Android / PC 发布版本或 active PC 自动更新引用的七牛对象；删除时必须按记录的供应商删除对象，把本地记录标记为 `deleted`，同步清理 `update_history.release_file_id`、`file_records.referenced_by`、当前发布下载地址和 active 自动更新引用，不要物理删除数据库记录。
 - 文件管理全局按文件大小排序，在数据库排序后分页。批量删除先预检、确认后再复核，保护当前发行、活跃自动更新、已引用的头像与相关网盘曲目等，复用单条物理删除和逻辑清理。头像归属优先读 `owner_user_id`，缺失时仅认原对象 Key 与当前用户头像均匹配的记录。
-- 受管头像、歌单封面、网盘封面压缩由 Admin 拉取原图、浏览器预览并直传。Server 上传会话绑定管理员和原图版本，按用户或曲目锁与文件锁复核、原子交换引用。歌单保留资源 ID，同时写入同步快照及增量日志；网盘更新封面资产与缓存版本。旧对象至少保留七天，可在文件管理核对后清理。
+- 文件管理按文件类型判断各用途的图片，Admin 在浏览器预览并直传至原供应商和桶。Server 校验实物、锁定文件及业务归属，原子更新当前文件的存储位置和图片元数据，保持现有文件 ID。用户头像更新对象 Key，歌单封面保持资源 ID 并写入同步快照及增量日志，网盘封面刷新缓存版本。原对象登记为无引用的压缩备份，立即允许管理员手动删除；普通歌单封面的生命周期仍遵循原回收规则。
 - 发布历史的完整删除仅允许非当前版本：`update_history` 使用 `deleted_at` 逻辑删除，Android 同步删除关联安装包，PC 同步删除该版本安装包、`latest.yml` 和 blockmap；远端对象实际删除，`file_records` 保留并标记为 `deleted`。当前 Android / PC 版本必须先发布替代版本后才能删除。
 - 网盘音乐（`source: "cloud"`）独立存储与分发，曲库记录与资产分别登记在 SQLite 的 `cloud_music_tracks` 和 `cloud_music_assets` 表，物理文件登记在 `file_records`（`usage_type='cloud-music'`，支持所有者关联）。管理端 `/api/admin/cloud-music/*` 由浏览器本地解析音频标签、内嵌封面与内嵌歌词并直传对象存储，服务端 `complete` 按实际供应商核验对象并接收前端解析的规格与元数据直接入库；客户端用户投稿 `/api/cloud-music/submit/*` 使用对象元数据核验及 `music-metadata` 流式解析。公开检索与详情入口为 `/api/cloud-music/*`，音频签发私有 URL，默认 1 小时。禁用后拒绝新的播放和下载取链，已发签名自然到期。封面和歌词的新对象公开读取，历史私有对象继续签名；后台管理支持批量上传队列、状态流转、审核、试听与临时文件一键清理。网盘音乐不参与第三方音乐源聚合。
 - 用户投稿确认以七牛 `stat` 核对对象大小。服务端优先通过七牛源站读取，并以实际流字节数校验完整性。封面按图片文件头同步七牛对象及文件记录的 MIME，歌词确认只登记资产，内容留给后台审核。
@@ -188,7 +194,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - Schema v20：新增游客播放用量与预占表，SQLite/MySQL 同步，默认每设备累计 5 次成功取链（含缓存命中）；预占有效期 120 秒，失败释放。策略独立于下载，Admin `/api/admin/song-playback/policy` 动态配置。详见 [播放计次](../apidoc/music/playbackProxy.md#游客播放计次)。
 
-- FAQ：Schema v21 新增 `faq_items`，保留 v20 游客播放历史指纹；`routes/businessFaq.ts` 通过 BusinessApiRegistry 登记 list/detail，公开仅可读可见记录，分页/搜索、HTML 白名单和响应预算由 Server 校验。`faqImageStore.ts` 使用 file_records 预占及引用锁，`faqImageService.ts` 定期回收，维护模式暂停，禁止绕过专用生命周期删除已引用图片。详见 [FAQ](../apidoc/faq/overview.md)。
+- FAQ V2 使用 Schema v41。`faqV2Migration.ts` 保留 v40 指纹和旧 HTML/图文，回填 V2 内容并创建 `qa_user_questions`、`qa_comments`。`routes/clientQa.ts` 使用默认加密，写入限流且要求登录。`qaQuestionService.ts` 执行私有答复、公开与撤下事务。`qaCommentService.ts` 归一主楼、脱敏隐藏评论并检查条目权限。旧 BusinessApiRegistry 仅读取 `scope=all` 的已公开条目。图片生命周期继续由 `faqImageStore.ts`、`faqImageService.ts` 和 `file_records` 管理。详见 [FAQ](../apidoc/faq/overview.md)。
 
 - FAQ 批量创建 `POST /api/admin/faqs/batch`：仅文字问题，每批1~5条、明文 JSON ≤512KiB，复用 normalizeFaq 与独立事务，返回逐项结果。相同 UUID/内容幂等，冲突不覆盖；verifyOnlyIds 仅核对待确认记录，未找到返回单项404，禁止自动恢复删除记录。详见 [FAQ](../apidoc/faq/overview.md#批量添加与-markdown-导入)。
 
@@ -258,3 +264,13 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 2026-12-10 取链缓存 V2：`musicLinks/cache.ts` 实现本地 LRU/TTL 清理、条数与估算字节双限、动态配置及 Redis 业务软上限（近似准入，不修改全局 maxmemory）；Redis 正常 miss 不读本地、断连才兜底。`cacheAdmin.ts` 提供运行统计、分页明细与分层清理，旧全量接口兼容，详见 [缓存管理接口](../apidoc/admin/musicLinkCache.md)。多实例按 15 秒读取配置，不改变配额与取链权限。
 
 - Admin 原始记录诊断：`GET /api/admin/raw-records/:entity/:id`（见 [接口文档](../apidoc/admin/rawRecords.md)）。`services/rawRecord/` 注册用户、Android/PC 设备及验证码四类固定实体，`db/admin/rawRecordStore.ts` 按当前 SQLite/MySQL Schema 读取字段元数据并参数化查询单行；仅已分类字段参与 SQL 投影，密码哈希、验证码和未知列值禁止返回，扩展 JSON 安全过滤；不得扩展为任意 SQL/表名入口。管理员 JWT、Admin 加密、no-store；结构化运行日志记录 actor/entity/id/结果，不记录字段值。无数据库迁移。
+
+## 数据库迁移引擎 V2（2026-12-11）
+
+- 业务 Schema 保持 V40。MySQL 升级入口按版本注册在 `db/schema/mysqlMigrationRegistry.ts`，历史指纹保存在 `version.ts`；保留旧 DDL 意图、失败续迁和任务账本。
+- `schema_migrations` 增加可空可信基线元数据。FAST 仅校验当前版本、可信指纹、未完成迁移及复制标记，FULL 每次进行结构检查；首次接入或版本变化必须先完整验证。SQLite V39/V40 逐版本执行，早期历史库按旧基线兼容。
+- MySQL 常规启动的完整校验批量读取结构目录，保留旧准入对指定表的精确字段要求。生成列比较兼容 MySQL 5.7 将 `列 IS NULL` 回显为 `ISNULL(列)`。
+- MySQL 迁移绑定专用连接与 GET_LOCK，SQLite 写事务覆盖迁移和账本；复制目标不继承源库可信标记。诊断不得自动修复或修改版本。
+- 详见 [Schema V2](../apidoc/databaseMigration/schema.md)。当前真实 MySQL 5.7 与跨库恢复仍需隔离实库验收，禁止仅凭模拟测试直接上线。
+
+- 功能分离部署 V1：入口按 SERVER_ROLE 分离，worker 禁止业务路由、定时任务和 Schema 迁移；共享 MySQL 与 Redis，主机统一鉴权、配额及调度。详见 [节点管理](../apidoc/admin/nodes.md)。

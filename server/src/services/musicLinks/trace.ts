@@ -146,6 +146,20 @@ export class MusicLinkTrace {
     this.truncated ||= op.truncated;
     if (op.errorStage) { this.stage=op.errorStage; this.failureCode=op.errorCode; }
   }
+  remoteSnapshot(): LinkLogRow {
+    return {...this.row,trace_json:boundedJson({events:this.events,truncated:this.truncated}),error_stage:this.stage,error_code:this.failureCode};
+  }
+  mergeRemote(row: LinkLogRow) {
+    this.row.operation_id=row.operation_id;this.row.cache_key=row.cache_key;this.row.cache_hit=row.cache_hit;this.row.cache_status=row.cache_status;
+    this.row.media_url=row.media_url;this.row.response_json=row.response_json;
+    if(row.error_stage)this.setStage(row.error_stage);
+    this.failureCode=row.error_code;
+    try {
+      const decoded=JSON.parse(row.trace_json||"{}");
+      if(Array.isArray(decoded.events))for(const event of decoded.events.slice(0,MAX_EVENTS))if(typeof event.type==="string"&&event.data&&typeof event.data==="object")this.add(event.type,event.data);
+      this.truncated ||= Boolean(decoded.truncated);
+    }catch {}
+  }
   captureResponse(body: unknown, req?: string) { this.row.response_json=boundedResponseEnvelope(body, req); }
   error(error: unknown) {
     this.row.error_message=error instanceof MusicLinkError ? safeLogText(error.message) : "取链处理异常";

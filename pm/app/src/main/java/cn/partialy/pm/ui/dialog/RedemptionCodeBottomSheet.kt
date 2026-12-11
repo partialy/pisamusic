@@ -32,9 +32,15 @@ import kotlinx.coroutines.launch
 object RedemptionCodeBottomSheet {
     private val active = mutableMapOf<ComponentActivity, BottomSheetDialog>()
 
-    fun show(context: Context) {
-        val activity = findActivity(context) ?: return
-        if (activity.isFinishing || activity.isDestroyed || active[activity]?.isShowing == true) return
+    fun show(context: Context, onDismiss: (() -> Unit)? = null) {
+        val activity = findActivity(context) ?: run {
+            onDismiss?.invoke()
+            return
+        }
+        if (activity.isFinishing || activity.isDestroyed || active[activity]?.isShowing == true) {
+            onDismiss?.invoke()
+            return
+        }
         val repository = EntryPointAccessors.fromApplication(
             activity.applicationContext, Dependencies::class.java,
         ).redemptionRepository()
@@ -166,6 +172,7 @@ object RedemptionCodeBottomSheet {
             PmMessage.unregister(sheet)
             activity.lifecycle.removeObserver(observer)
             if (active[activity] === sheet) active.remove(activity)
+            onDismiss?.invoke()
         }
         active[activity] = sheet
         binding.root.requestFocus()

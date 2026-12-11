@@ -51,5 +51,50 @@ export class MysqlClient implements DbClient {
     } catch (error) { active = false; try { await connection.rollback(); } catch { connection.destroy(); } throw error; }
     finally { active = false; connection.release(); }
   }
+  /** DDL 会隐式提交；升级锁独立于事务，始终绑定专用物理连接。 */
+  async withSchemaLock<T>(timeoutMs: number, work: (client: DbClient) => Promise<T>): Promise<T> {
+    this.outside();
+    const connection = await this.connection();
+    let locked = false, usable = true, active = true, inTransaction = false;
+    const lockName = "CONCAT(\x27pisa-schema:\x27, LEFT(SHA2(DATABASE(),256),48))";
+    const session = this.session(connection, () => active && !inTransaction);
+    try {
+      usable = false;
+      const result = await session.queryOne<{ acquired: number }>("SELECT GET_LOCK(" + lockName + ", ?) AS acquired", [Math.ceil(timeoutMs / 1000)]);
+      usable = true;
+      if (Number(result?.acquired) !== 1) throw new DatabaseError("DB_SCHEMA_LOCK_TIMEOUT", "获取数据库升级锁失败或超时");
+      locked = true;
+      const scoped: DbClient = {
+        ...session,
+        transaction: async <R>(fn: (tx: DbTransaction) => Promise<R>): Promise<R> => {
+          if (!active || inTransaction) throw new DatabaseError("DB_TRANSACTION_SCOPE", "升级事务上下文无效");
+          inTransaction = true;
+          let txActive = true;
+          try {
+            await connection.beginTransaction();
+            const value = await fn(this.session(connection, () => active && txActive));
+            txActive = false;
+            await connection.commit();
+            return value;
+          } catch (error) {
+            txActive = false;
+            try { await connection.rollback(); } catch { usable = false; active = false; }
+            throw error;
+          } finally { txActive = false; inTransaction = false; }
+        },
+        close: async () => { throw new DatabaseError("DB_TRANSACTION_SCOPE", "升级会话由锁管理器释放"); },
+      };
+      return await work(scoped);
+    } finally {
+      active = false;
+      if (locked && usable) {
+        try {
+          const release = await this.session(connection, () => true).queryOne<{ released: number }>("SELECT RELEASE_LOCK(" + lockName + ") AS released");
+          if (Number(release?.released) !== 1) usable = false;
+        } catch { usable = false; }
+      }
+      if (usable) connection.release(); else connection.destroy();
+    }
+  }
   async close(): Promise<void> { this.outside(); await this.pool.end(); }
 }

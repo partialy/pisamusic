@@ -48,8 +48,10 @@ export default function DownloadQuotaPage() {
         <div id="admin-config-guest-playback"><GuestPlaybackPolicySection editor={guest} /></div>
         <div id="admin-config-playback-quality"><PlaybackQualityPolicySection editor={quality} /></div>
       </div>
-      <div id="admin-config-source-fallback"><PlaybackSourceFallbackSection editor={sourceFallback} /></div>
-      <div id="admin-config-download-source-fallback"><DownloadSourceFallbackSection editor={downloadFallback}/></div>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,25rem),1fr))] items-start gap-4">
+        <div id="admin-config-source-fallback"><PlaybackSourceFallbackSection editor={sourceFallback} /></div>
+        <div id="admin-config-download-source-fallback"><DownloadSourceFallbackSection editor={downloadFallback} /></div>
+      </div>
       <div id="admin-config-download-quality-mapping"><DownloadQualityMappingSection editor={downloadMapping}/></div>
       <div id="admin-config-download-tiers">
         {tiers.error && <Alert type="error" showIcon message={tiers.error} className="mb-3"

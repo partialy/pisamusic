@@ -59,7 +59,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
 
   const checkedAt = result?.checkedAt;
   useEffect(() => {
-    if (checkedAt === undefined) return;
+    if (row.source === "yt" || checkedAt === undefined) return;
     const request = new AbortController();
     getCredentialDiagnosticResponse(row.id, checkedAt, request.signal)
       .then((data) => { if (!request.signal.aborted) setRaw({ checkedAt, steps: data.steps, error: "" }); })
@@ -67,7 +67,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
         if (!request.signal.aborted) setRaw({ checkedAt, steps: [], error: err instanceof Error ? err.message : "读取上游原始响应失败" });
       });
     return () => request.abort();
-  }, [row.id, checkedAt]);
+  }, [row.id, row.source, checkedAt]);
 
   async function test(mode: CredentialDiagnosticMode) {
     if (loading || activeTest.current) return;
@@ -97,7 +97,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
         <Button key="login" type="primary" loading={testing === "login"} disabled={loading || testing === "profile"} onClick={() => void test("login")}>
           立即测试
         </Button>,
-        <Button key="profile" loading={testing === "profile"} disabled={loading || testing === "login"} onClick={() => void test("profile")}>
+        row.source !== "yt" && <Button key="profile" loading={testing === "profile"} disabled={loading || testing === "login"} onClick={() => void test("profile")}>
           测试用户信息
         </Button>,
         <Button key="close" onClick={onClose}>关闭</Button>,
@@ -124,7 +124,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
             )}
           </Descriptions>
         ) : !error && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无检测结果" />}
-        {result && (
+        {result && row.source !== "yt" && (
           <section className="space-y-2" aria-label="上游原始响应">
             <h3 className="font-semibold">上游原始响应</h3>
             {!raw || raw.checkedAt !== checkedAt ? <Skeleton active paragraph={{ rows: 1 }} /> : raw.error ? (

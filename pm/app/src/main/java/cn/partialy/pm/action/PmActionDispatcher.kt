@@ -25,7 +25,12 @@ import cn.partialy.pm.ui.message.PmMessage
 
 /** Only trusted native callers may use this entry point. Web host authorization is separate. */
 object PmActionDispatcher {
-    data class Context(val activity: Activity, val openScan: (() -> Unit)? = (activity as? MainActivity)?.let { it::startDrawerQrScan }, val openDiscover: (() -> Unit)? = null)
+    data class Context(
+        val activity: Activity,
+        val openScan: (() -> Unit)? = (activity as? MainActivity)?.let { it::startDrawerQrScan },
+        val openDiscover: (() -> Unit)? = null,
+        val onOverlayDismiss: (() -> Unit)? = null,
+    )
     private val pages: Map<String, (Context) -> Unit> = mapOf(
         "player" to { PlayerActivity.start(it.activity) },
         "discover" to { it.openDiscover?.invoke() ?: MainActivity.openDiscover(it.activity) },
@@ -44,7 +49,7 @@ object PmActionDispatcher {
         "playlist_management" to { PlaylistManagementActivity.start(it.activity) },
         "third_party_accounts" to { ThirdPartyAccountsActivity.start(it.activity) },
         "credential_contribution" to { CredentialContributionLoginActivity.start(it.activity) },
-        "redemption" to { cn.partialy.pm.ui.dialog.RedemptionCodeBottomSheet.show(it.activity) }
+        "redemption" to { cn.partialy.pm.ui.dialog.RedemptionCodeBottomSheet.show(it.activity, it.onOverlayDismiss) }
     )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
         "open_page" to { ctx, p -> (pages[p.getValue("page")] ?: unsupported())(ctx) },

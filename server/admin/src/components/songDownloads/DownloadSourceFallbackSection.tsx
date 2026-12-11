@@ -27,8 +27,8 @@ export default function DownloadSourceFallbackSection({ editor }: { editor: Down
     ["negativeCacheTtlSec", "未匹配缓存（秒）", 0, 3600, 1],
   ] as const;
   return <section className="pisa-panel">
-    <div className="pisa-panel-header"><h3 className="pisa-panel-title">下载自动换源策略</h3>
-      <Space><Button icon={<ReloadOutlined />} disabled={disabled} onClick={() => void reload()}>刷新</Button>
+    <div className="pisa-panel-head"><h3 className="pisa-panel-title">下载换源策略</h3>
+      <Space wrap><Button icon={<ReloadOutlined />} disabled={disabled} onClick={() => void reload()}>刷新</Button>
       <Button type="primary" icon={<SaveOutlined />} disabled={!draft || !dirty || disabled || !!(rule?.enabled && rule.sources.length < 2)} loading={saving} onClick={() => draft && void save(draft)}>保存</Button></Space>
     </div>
     <div className="pisa-panel-body">

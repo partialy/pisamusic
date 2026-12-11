@@ -1,5 +1,6 @@
 import {adminRawRecordsRouter,rawRecordNoStore} from "./adminRawRecords";
 import { Router } from "express";
+import { adminNodesRouter } from "./admin/adminNodesRouter";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { configManager } from "../config/configManager";
@@ -88,6 +89,7 @@ adminRouter.use(requireAdminJwt);
 adminRouter.use("/storage/uploads", createStorageUploadsRouter(req => "admin:" + getAdminAuth(req).username));
 
 // Modular Sub-Routers
+adminRouter.use("/nodes", adminNodesRouter);
 adminRouter.use("/database-migration", adminDatabaseMigrationRouter);
 adminRouter.use("/app-share", adminAppShareRouter);
 adminRouter.use("/app-share-records", adminAppShareRecordsRouter);

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { validateCookie } from "../services/musicCredentials/cookie";
+import { normalizeYoutubeBrowserCredential } from "../services/youtube/browserCredential";
 import { pauseBoundRefreshTask, refreshAccountExpression, refreshResource, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import { resolveCredentialFingerprint } from "../services/musicCredentials/fingerprint";
 import { decryptCredential, encryptCredential } from "../services/musicCredentials/secret";
@@ -105,8 +106,14 @@ export class MusicCredentialStore {
     }
     return this.db.transaction(async tx => {
       const lock = tx.dialect === "mysql" ? " FOR UPDATE" : "";
-      const row = await tx.queryOne<{ revision: number }>("SELECT revision FROM music_source_credentials WHERE id=?" + lock, [id]);
+      const row = await tx.queryOne<{ revision: number; source: CredentialSource }>("SELECT revision,source FROM music_source_credentials WHERE id=?" + lock, [id]);
       if (!row || row.revision !== expectedRevision) return false;
+      if (row.source === "yt") {
+        const status = result.status === "valid" ? "healthy" : result.status === "expired" || result.status === "invalid" ? "invalid" : null;
+        await tx.execute("UPDATE music_source_credentials SET status=COALESCE(?,status),last_checked_at=?,last_error=?,updated_at=? WHERE id=? AND revision=?",
+          [status, result.checkedAt, result.status === "valid" ? null : result.status, Date.now(), id, expectedRevision]);
+        await log(tx, { id, source: row.source }, "check", result.status === "valid" ? "success" : "failure", result.checkedAt);
+      }
       const upsert = tx.dialect === "mysql"
         ? " ON DUPLICATE KEY UPDATE value_json=VALUES(value_json),updated_at=VALUES(updated_at)"
         : " ON CONFLICT(`key`) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at";
@@ -125,21 +132,24 @@ export class MusicCredentialStore {
     submittedByUserId?: string | null;
     accountFingerprint?: string | null;
     rejectDuplicate?: boolean;
+    browserVerifiedAt?: number;
   }): Promise<string> {
     validSource(input.source);
     const id = randomUUID(), now = Date.now(), name = validName(input.name);
     const priority = validPriority(input.priority ?? 0);
     const enabled = input.enabled === false ? 0 : 1;
-    const encrypted = encryptCredential(validateCookie(input.cookie), context(input.source, id));
-    const fingerprint = input.accountFingerprint ?? resolveCredentialFingerprint(input.source, input.cookie);
+    const browser = input.source === "yt";
+    const verifiedAt = browser ? input.browserVerifiedAt : undefined;
+    const encrypted = encryptCredential(browser ? normalizeYoutubeBrowserCredential(input.cookie) : validateCookie(input.cookie), context(input.source, id));
+    const fingerprint = browser ? null : input.accountFingerprint ?? resolveCredentialFingerprint(input.source, input.cookie);
     await this.db.transaction(async tx => {
       if (input.rejectDuplicate && fingerprint) {
         const existing = await tx.queryOne<{id:string}>("SELECT id FROM music_source_credentials WHERE source=? AND account_fingerprint=? LIMIT 1" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [input.source,fingerprint]);
         if (existing) throw new Error("LOGIN_DUPLICATE");
       }
       await tx.execute(
-        "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        [id, input.source, name, encrypted, enabled, "pending", priority, 1, 0, 0, 0, now, now, input.submittedByUserId ?? null, fingerprint],
+        "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint,last_checked_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        [id, input.source, name, encrypted, enabled, verifiedAt ? "healthy" : "pending", priority, 1, 0, 0, 0, now, now, input.submittedByUserId ?? null, fingerprint, verifiedAt ?? null],
       );
       await log(tx, { id, source: input.source }, "create", "success", now);
     });
@@ -205,15 +215,17 @@ export class MusicCredentialStore {
   }
 
   /** 人工保存及后台刷新使用同一个 CAS，陈旧请求永远不能覆盖新凭据。 */
-  async replaceCookie(id: string, expectedRevision: number, cookie: string, refreshed = false, fence?: TaskRow): Promise<boolean> {
+  async replaceCookie(id: string, expectedRevision: number, cookie: string, refreshed = false, fence?: TaskRow, browserVerifiedAt?: number): Promise<boolean> {
     const row = await this.read(id);
     if (!row || row.revision !== expectedRevision) return false;
-    const encrypted = encryptCredential(validateCookie(cookie), context(row.source, id)), now = Date.now();
+    const browser = row.source === "yt";
+    const verifiedAt = browser ? browserVerifiedAt : undefined;
+    const encrypted = encryptCredential(browser ? normalizeYoutubeBrowserCredential(cookie) : validateCookie(cookie), context(row.source, id)), now = Date.now();
     return this.db.transaction(async tx => {
       if (fence && !await tx.queryOne("SELECT id FROM scheduled_tasks WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [fence.id, fence.revision, fence.lease_owner, Date.now()])) return false;
       const result = await tx.execute(
-        "UPDATE music_source_credentials SET cookie_encrypted=?,status=?,revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=CASE WHEN ?=1 THEN ? ELSE last_refresh_at END WHERE id=? AND revision=?",
-        [encrypted, refreshed ? "healthy" : "pending", now, refreshed ? 1 : 0, now, id, expectedRevision]);
+        "UPDATE music_source_credentials SET cookie_encrypted=?,status=?,revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=CASE WHEN ?=1 THEN ? ELSE last_refresh_at END,last_checked_at=COALESCE(?,last_checked_at) WHERE id=? AND revision=?",
+        [encrypted, refreshed || verifiedAt ? "healthy" : "pending", now, refreshed ? 1 : 0, now, verifiedAt ?? null, id, expectedRevision]);
       if (result.affectedRows !== 1) return false;
       if (row.submitted_by_user_id) {
         await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, id]);

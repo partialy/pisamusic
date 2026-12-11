@@ -138,7 +138,7 @@ export default function MusicCacheEntryCard({
       cancelText: "取消",
       content: (
         <div className="space-y-1 text-sm">
-          <div>将同时清空当前进程内存、Redis 共享层与数据库持久层缓存。其他 Server 实例的本地副本可能仍保留至 TTL 到期。</div>
+          <div>将清空内存、Redis 共享层与数据库持久层缓存。多机模式会先暂停并排空取链任务；若从机无法确认排空，将拒绝清理。</div>
           <div>
             清空后所有取链请求会重新回源取链，可能短时增加上游压力；统计数据不受影响。
           </div>

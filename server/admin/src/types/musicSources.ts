@@ -1,14 +1,14 @@
-export const musicSourceIds = ["kg", "kg-lite", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud"] as const;
+export const musicSourceIds = ["kg", "kg-lite", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "yt", "cloud"] as const;
 export type MusicSourceId = typeof musicSourceIds[number];
 
 export const musicSourceNames: Record<MusicSourceId, string> = {
   kg: "酷狗", "kg-lite": "酷狗概念版", wy: "网易云音乐", kw: "酷我", qq: "QQ 音乐", soda: "汽水音乐", migu: "咪咕音乐",
-  qianqian: "千千音乐", fivesing: "5sing", bilibili: "哔哩哔哩", apple: "Apple Music", spotify: "Spotify", jamendo: "Jamendo", joox: "JOOX", cloud: "网盘",
+  qianqian: "千千音乐", fivesing: "5sing", bilibili: "哔哩哔哩", apple: "Apple Music", spotify: "Spotify", jamendo: "Jamendo", joox: "JOOX", yt: "YouTube Music", cloud: "网盘",
 };
 
 export const downloadSourceOptions = [
   { value: "all", label: "全部音源" },
-  ...musicSourceIds.filter(value => value !== "apple" && value !== "spotify" && value !== "kg-lite")
+  ...musicSourceIds.filter(value => value !== "apple" && value !== "spotify" && value !== "kg-lite" && value !== "yt")
     .map(value => ({ value, label: musicSourceNames[value] })),
 ];
 export const musicEndpointKeys = [
@@ -38,7 +38,7 @@ export type MusicSourceConfig = {
 export type MusicQualitySourceId = MusicSourceId | "cloud";
 export const musicQualityRowIds = [
   "kg", "kg-lite", "wy-br", "wy-level", "kw", "qq", "soda", "migu",
-  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "cloud",
+  "qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox", "yt", "cloud",
 ] as const;
 export type MusicQualityRowId = typeof musicQualityRowIds[number];
 export type MusicQualityOverride = { label?: string; value?: string };

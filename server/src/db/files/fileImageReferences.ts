@@ -7,6 +7,36 @@ export type ImageReference = { kind: "avatar"; userId: string } |
   { kind: "playlist"; userId: string; resourceId: string } |
   { kind: "cloud"; assetId: string; trackId: string };
 
+const imageExtension = /\.(?:avif|bmp|cur|gif|heic|heif|ico|jpe?g|jxl|jp2|png|svg|tiff?|webp)$/i;
+
+export function isStoredImage(file: Pick<FileRecordInfo, "mimeType" | "fileName">) {
+  const mime = file.mimeType.toLowerCase();
+  return mime.startsWith("image/") || ((!mime || mime === "application/octet-stream") && imageExtension.test(file.fileName));
+}
+
+export function isImageCompressionBackup(file: FileRecordInfo): boolean {
+  return typeof file.ownerSnapshot.compressionReplacedBy === "string" &&
+    Number.isSafeInteger(file.ownerSnapshot.compressionReplacedAt);
+}
+
+export async function switchCompressedImage(tx: DbTransaction, oldFile: FileRecordInfo,
+  image: Pick<FileRecordInfo, "provider" | "bucket" | "objectKey" | "hash" | "fileName" | "mimeType" | "fileSize">,
+  backupId: string, now: number) {
+  const changed = await tx.execute(
+    `UPDATE file_records SET provider=?,bucket=?,object_key=?,hash=?,file_name=?,mime_type=?,file_size=?
+     WHERE id=? AND status='uploaded' AND deleted_at IS NULL`,
+    [image.provider, image.bucket, image.objectKey, image.hash, image.fileName, image.mimeType, image.fileSize, oldFile.id]);
+  if (!changed.affectedRows) throw new Error("原图已变化，请重新压缩");
+  await tx.execute(
+    `INSERT INTO file_records (id,usage_type,owner_type,owner_user_id,owner_snapshot_json,platform,version,asset_type,
+      provider,bucket,object_key,hash,file_name,mime_type,file_size,download_url,status,referenced_by,created_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'','uploaded','[]',?)`,
+    [backupId, oldFile.usageType, oldFile.ownerType, oldFile.ownerUserId, JSON.stringify({
+      compressionReplacedBy: oldFile.id, compressionReplacedAt: now,
+    }), oldFile.platform, oldFile.version, oldFile.assetType, oldFile.provider, oldFile.bucket, oldFile.objectKey,
+    oldFile.hash, oldFile.fileName, oldFile.mimeType, oldFile.fileSize, now]);
+}
+
 export function fileAvatarOwnerId(file: FileRecordInfo): string | undefined {
   return file.ownerUserId ?? /^pisamusic\/account-avatars\/([^/]+)\//.exec(file.objectKey)?.[1];
 }
@@ -54,7 +84,7 @@ async function updatePlaylistCoverSync(tx: DbTransaction, target: Extract<ImageR
   const auth = { userId: target.userId, deviceId: "server:image-compression" };
   const entries: SyncChange[] = rows.map((row, index) => ({
     itemType: row.item_type, itemKey: row.item_key, action: "upsert", payload: payloads[index],
-    opId: `cover-compression:${newFile.id}:${index}`, version: last - rows.length + index + 1,
+    opId: `cover-compression:${newFile.id}:${last - rows.length + index + 1}`, version: last - rows.length + index + 1,
     deviceId: auth.deviceId, clientUpdatedAt: row.client_updated_at, serverUpdatedAt: now,
   }));
   await insertItems(tx, auth, entries);

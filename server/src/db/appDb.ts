@@ -32,6 +32,11 @@ import { type DbClient, type DbTransaction } from "./core/types";
 import { createDatabase, readDatabaseConfig } from "./core/createDatabase";
 import { SqliteClient } from "./core/sqliteClient";
 import { prepareDatabaseSchema, initializeSqliteSchemaMetadata } from "./schema/runner";
+import type { StartupStep } from "../operations/startupProgress";
+import { prepareSqliteStartup } from "./schema/sqliteStartup";
+import { sqliteExpectedFingerprint } from "./schema/sqliteBaseline";
+import { invalidateBaseline, readLatestLedger } from "./schema/ledger";
+import { SCHEMA_VERSION } from "./schema/version";
 
 function getDbPath(): string {
   const configuredPath = String(process.env.PISA_APP_DB_PATH ?? "").trim();
@@ -775,19 +780,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_listen_room_member_open
 ON listen_together_room_members(room_record_id, user_id) WHERE left_at IS NULL;
 ` + PLAYLIST_COVER_SQL + SONG_DOWNLOAD_SQL + SIDEBAR_MENU_SQL + DISCOVER_NATIVE_SQL + CONTRIBUTION_SQL + PLAYBACK_SOURCE_TRACES_SQL + CLIENT_LOGS_SQL + USER_PERMISSION_SQL + CHECKIN_SQL + MUSIC_LINK_CACHE_SQL + MUSIC_CREDENTIAL_SQL + SCHEDULED_TASK_SQL + SONG_PLAYBACK_SQL + PLAYER_THEME_SQL + EXTRA_QUOTA_LEDGER_SQL + USER_BENEFIT_GRANT_SQL + CONTRIBUTOR_GROWTH_SQL + FAQ_SQL + AUTH_GUARD_SQL + USER_DEVICE_AUDIT_SQL + MUSIC_LINK_LOGS_SQL + DOWNLOAD_SOURCE_MATCH_SQL + SQLITE_STORAGE_UPLOAD_SQL.join(";\n") + ";" + SQLITE_FILE_MIGRATION_SQL;
 
-export function initSchema(db: DatabaseSync) {
-  runPreSchemaMigrations(db);
-  // 历史表保留给离线迁移与审计，不在启动时删除用户数据。
-  db.exec(CREATE_SQL);
-  db.exec(APP_SHARE_TRACKING_SQL);
-  db.exec(`
-    INSERT OR IGNORE INTO listening_level_config(id, version, updated_at) VALUES (1, 1, 0);
-    INSERT OR IGNORE INTO listening_level_rules(level, min_minutes, max_minutes, created_at, updated_at)
-    VALUES (1, 0, NULL, 0, 0);
-    INSERT OR IGNORE INTO song_download_vip_tiers(level, name, daily_limit, weekly_limit, monthly_limit, total_limit, updated_at)
-    VALUES (1, 'VIP 1档', NULL, NULL, NULL, NULL, 0);
-  `);
-  runPostSchemaMigrations(db);
+const runDirectly: StartupStep = (_name, work) => work();
+
+export function initSchema(db: DatabaseSync, step = runDirectly) {
+  step("SQLite 补齐旧表字段", () => runPreSchemaMigrations(db));
+  step("SQLite 创建表、索引和默认数据", () => {
+    // 历史表保留给离线迁移与审计，不在启动时删除用户数据。
+    db.exec(CREATE_SQL);
+    db.exec(APP_SHARE_TRACKING_SQL);
+    db.exec(`
+      INSERT OR IGNORE INTO listening_level_config(id, version, updated_at) VALUES (1, 1, 0);
+      INSERT OR IGNORE INTO listening_level_rules(level, min_minutes, max_minutes, created_at, updated_at)
+      VALUES (1, 0, NULL, 0, 0);
+      INSERT OR IGNORE INTO song_download_vip_tiers(level, name, daily_limit, weekly_limit, monthly_limit, total_limit, updated_at)
+      VALUES (1, 'VIP 1档', NULL, NULL, NULL, NULL, 0);
+    `);
+  });
+  step("SQLite 兼容旧业务数据", () => runPostSchemaMigrations(db, step));
 }
 
 let singleton: DbClient | null = null;
@@ -809,25 +818,39 @@ function scopedClient(client: DbClient): DbClient {
     close: () => client.close(),
   };
 }
-export async function initializeDatabase(options: { readOnlyStartup?: boolean } = {}): Promise<DbClient> {
+export async function initializeDatabase(options: { readOnlyStartup?: boolean; startupStep?: StartupStep } = {}): Promise<DbClient> {
   if (singleton) return singleton;
-  const config = readDatabaseConfig();
+  const step = options.startupStep ?? runDirectly;
+  const config = step("读取数据库启动配置", readDatabaseConfig);
   let client: DbClient;
   if (config.type === "SQLITE") {
-    fs.mkdirSync(path.dirname(config.path), { recursive: true });
-    const raw = new DatabaseSync(config.path);
+    const raw = step("打开 SQLite 数据库", () => {
+      fs.mkdirSync(path.dirname(config.path), { recursive: true });
+      return new DatabaseSync(config.path);
+    });
     try {
-      raw.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
-      const hasInstallation = raw.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='app_installation'").get();
-      const installation = hasInstallation ? raw.prepare("SELECT transfer_status FROM app_installation WHERE id=1").get() as { transfer_status: string } | undefined : undefined;
-      const incompleteTransfer = Boolean(hasInstallation) && (!installation || installation.transfer_status !== "ready");
-      if (!options.readOnlyStartup && !incompleteTransfer) initSchema(raw);
-      client = new SqliteClient(raw);
-      if (!incompleteTransfer) await initializeSqliteSchemaMetadata(client);
+      step("SQLite 启用 WAL 和外键约束", () => raw.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;"));
+      const sqlite = new SqliteClient(raw);
+      try {
+        await step("SQLite 数据库版本及启动准入", () => sqlite.withSchemaLock(locked => prepareSqliteStartup(locked, sqliteExpectedFingerprint(CREATE_SQL, APP_SHARE_TRACKING_SQL), async () => {
+          initSchema(raw, step);
+          await step("SQLite 校验结构与迁移账本", () => initializeSqliteSchemaMetadata(locked));
+        }, options.readOnlyStartup)));
+      } catch (error) {
+        if (!options.readOnlyStartup) {
+          // 校验失败不得在下次 FAST 启动时复用旧基线。升级本身已由写事务回滚。
+          await sqlite.withSchemaLock(async locked => {
+            const row=await readLatestLedger(locked);
+            if (Number(row?.version)===SCHEMA_VERSION) await invalidateBaseline(locked,row);
+          }).catch(() => undefined);
+        }
+        throw error;
+      }
+      client = sqlite;
     } catch (error) { raw.close(); throw error; }
   } else {
-    client = await createDatabase(config);
-    try { await prepareDatabaseSchema(client); } catch (error) { await client.close(); throw error; }
+    client = await step("连接 MySQL", () => createDatabase(config));
+    try { await step("MySQL 校验及升级表结构", async () => { if(options.readOnlyStartup){ const {validateDatabaseSwitch}=await import("../operations/startup.js");await validateDatabaseSwitch(client); } else await prepareDatabaseSchema(client); }); } catch (error) { await client.close(); throw error; }
   }
   singleton = scopedClient(client);
   return singleton;

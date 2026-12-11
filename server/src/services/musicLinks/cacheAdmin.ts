@@ -1,3 +1,4 @@
+import { withCacheMutation } from "../nodes/drain";
 import { clearPersistentMusicLinks, deletePersistentMusicLinks } from "../../db/musicLinkCacheStore";
 import { readMusicLinkStatsMeta } from "../../db/musicLinkStatsStore";
 import {
@@ -119,19 +120,27 @@ function normalizeKeys(raw: unknown): string[] {
 /** 三层同时失效：进程内存、Redis 共享层、数据库持久层，避免删除后立即被旧值填回。 */
 export async function deleteMusicCacheEntries(rawKeys: unknown) {
   const keys = normalizeKeys(rawKeys);
-  const memory = deleteLocalMusicLinks(keys);
-  const shared = await deleteSharedMusicLinks(keys);
-  const persistent = await deletePersistentMusicLinks(keys);
-  invalidateSharedSummary();
-  return { requested: keys.length, memory, shared, persistent };
+  return withCacheMutation(async()=>{
+    const memory=deleteLocalMusicLinks(keys);
+    const persistent=await deletePersistentMusicLinks(keys);
+    const shared=await deleteSharedMusicLinks(keys);
+    invalidateSharedSummary();
+    return {requested:keys.length,memory,shared,persistent};
+  });
 }
 
 export async function clearMusicCache() {
-  const memory = clearLocalMusicLinks();
-  const shared = await clearSharedMusicLinks();
-  const persistent = await clearPersistentMusicLinks();
-  invalidateSharedSummary();
-  return { memory, shared: shared.deleted, sharedTruncated: shared.truncated, persistent };
+  return withCacheMutation(async()=>{
+    const memory=clearLocalMusicLinks();
+    const persistent=await clearPersistentMusicLinks();
+    let shared=await clearSharedMusicLinks(),deleted=shared.deleted;
+    if(process.env.SERVER_ROLE==="master"){
+      for(let i=0;shared.truncated&&i<20;i++){shared=await clearSharedMusicLinks();deleted+=shared.deleted;}
+      if(shared.truncated)throw new MusicCacheRequestError("共享缓存未全部清理，请重试");
+    }
+    invalidateSharedSummary();
+    return {memory,shared:deleted,sharedTruncated:shared.truncated,persistent};
+  });
 }
 
 /** 单层操作不删除持久记录；共享层正常未命中仍不会回退旧本地值。 */
@@ -142,9 +151,11 @@ export async function clearMusicCacheLayer(layer: unknown) {
     if (!sharedMusicCacheReady()) throw new MusicCacheRequestError("Redis 当前未连接");
     // 当前实例同时清除兜底副本，避免断连后读到旧值；其他实例仍可能保留。
     clearLocalMusicLinks();
-    const result = await clearSharedMusicLinks();
-    invalidateSharedSummary();
-    return { removed: result.deleted, truncated: result.truncated };
+    return withCacheMutation(async()=>{
+      const result=await clearSharedMusicLinks();
+      invalidateSharedSummary();
+      return {removed:result.deleted,truncated:result.truncated};
+    });
   }
   throw new MusicCacheRequestError("无效缓存层");
 }
