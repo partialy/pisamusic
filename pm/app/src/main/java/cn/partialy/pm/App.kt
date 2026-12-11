@@ -27,7 +27,11 @@ import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
 @HiltAndroidApp
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
+
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
+        .build()
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -73,7 +77,7 @@ class App : Application() {
             SettingsPrefs.toNightMode(SettingsPrefs.getThemeMode(this)),
         )
         GlobalExceptionHandler.init(this, BuildConfig.DEBUG)
-        PmLoggerRuntime.bind(pmLogger)
+        PmLoggerRuntime.bind(pmLogger, this)
         bindLoggingPolicyRuntime()
         legacyLogMigrator.startAsync()
         logRetentionManager.scheduleMaintenance()

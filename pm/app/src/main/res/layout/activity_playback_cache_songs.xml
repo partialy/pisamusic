@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/home_page_bg">
+    <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+        android:id="@+id/cacheBackdrop" android:layout_width="match_parent" android:layout_height="284dp"
+        android:visibility="gone"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical">
+        <View android:id="@+id/cacheStatusSpacer" android:layout_width="match_parent" android:layout_height="0dp"/>
+        <com.google.android.material.appbar.MaterialToolbar
+            android:id="@+id/cacheToolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize"
+            android:background="@android:color/transparent" app:navigationIcon="@drawable/ic_back_24"
+            app:title="本地播放缓存"/>
+        <TextView android:id="@+id/cacheSummary" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp" android:paddingVertical="8dp" android:textColor="@color/search_text_secondary" android:textSize="13sp"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+            android:gravity="center_vertical" android:paddingHorizontal="16dp">
+            <com.google.android.material.textfield.TextInputLayout android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                app:endIconMode="clear_text">
+                <com.google.android.material.textfield.TextInputEditText android:id="@+id/cacheKeyword"
+                    android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:hint="歌曲、歌手、专辑、音源或 ID" android:inputType="text" android:imeOptions="actionSearch"
+                    android:maxLines="1" android:maxLength="200" android:textSize="14sp"/>
+            </com.google.android.material.textfield.TextInputLayout>
+            <TextView android:id="@+id/cacheRefresh" android:layout_width="wrap_content" android:layout_height="40dp"
+                android:layout_marginStart="8dp" android:paddingHorizontal="14dp" android:gravity="center"
+                android:text="刷新" android:textColor="@color/search_text_primary" android:background="@drawable/bg_settings_pill_btn_muted"
+                android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+        <cn.partialy.pm.ui.widget.PmSegmentedControl android:id="@+id/cacheFilter"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginHorizontal="16dp"
+            android:layout_marginVertical="10dp"/>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <androidx.recyclerview.widget.RecyclerView android:id="@+id/cacheList"
+                android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false"
+                android:paddingHorizontal="12dp" android:paddingBottom="8dp"/>
+            <TextView android:id="@+id/cacheEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:layout_gravity="center" android:textColor="@color/search_text_secondary" android:text="没有缓存记录" android:visibility="gone"/>
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView android:id="@+id/cacheLoading"
+                android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center" android:visibility="gone"/>
+        </FrameLayout>
+        <LinearLayout android:id="@+id/cacheFooter" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center" android:padding="8dp">
+            <TextView android:id="@+id/cacheMore" android:layout_width="match_parent" android:layout_height="40dp"
+                android:gravity="center" android:background="@drawable/bg_settings_pill_btn_muted"
+                android:text="加载更多" android:textColor="@color/search_text_primary" android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1760,6 +1760,15 @@ class PlayerEngine(
                             forceOriginalSource = isForceOriginalSource(expectedKey),
                         )
                     }
+                } else if (!expectedPlayer.isPlaying || expectedPlayer.currentMediaItemIndex != index) {
+                    // Previously prepared queue routes may now have a better complete physical cache.
+                    // Probe only local data; a miss preserves the existing MediaItem/short-lived URL.
+                    val previousKey = expectedPlayer.getMediaItemAt(index).localConfiguration?.customCacheKey
+                    val forceOriginal = isForceOriginalSource(expectedKey)
+                    withContext(Dispatchers.IO) {
+                        factory.findCachedMediaItem(expectedSong, forceOriginal = forceOriginal)
+                            ?.takeIf { it.localConfiguration?.customCacheKey != previousKey }
+                    }
                 } else {
                     null
                 }

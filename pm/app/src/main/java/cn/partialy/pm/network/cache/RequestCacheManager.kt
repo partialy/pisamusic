@@ -231,7 +231,7 @@ class RequestCacheManager internal constructor(
             val startedGeneration = generation
             val writeId = ++flightSequence
             if (!refreshInProgress) latestWrite[key] = writeId
-            scope.async(start = CoroutineStart.LAZY) {
+            scope.async(context = kotlin.coroutines.coroutineContext[cn.partialy.pm.logging.trace.RequestTraceContext] ?: kotlin.coroutines.EmptyCoroutineContext, start = CoroutineStart.LAZY) {
                 try {
                     val result = loader()
                     val positive = runCatching { valid(result) }.getOrDefault(false)

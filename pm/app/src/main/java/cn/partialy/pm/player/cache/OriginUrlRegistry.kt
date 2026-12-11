@@ -20,6 +20,7 @@ data class OriginUrlDescriptor(
     val qualityKey: String,
     val qualityChoice: DownloadQualityChoice? = playbackQualityChoiceFromKey(qualityKey.substringBefore(MUSIC_SERVICE_CACHE_SEPARATOR)),
     val allowSameSourceFallback: Boolean = true,
+    val diagnosticTag: cn.partialy.pm.logging.trace.LogTraceTag? = null,
 )
 
 /**
@@ -87,7 +88,19 @@ class OriginUrlRegistry private constructor(
 
     fun register(cacheKey: String, descriptor: OriginUrlDescriptor) {
         require(cacheKey.isNotBlank()) { "cacheKey must not be blank" }
-        descriptors[cacheKey] = descriptor
+        val account = cn.partialy.pm.logging.PmLoggerRuntime.currentAccountScopeOrGuest()
+        val captured = descriptor.diagnosticTag ?: cn.partialy.pm.logging.trace.RequestTraceContext.snapshot()
+        descriptors.compute(cacheKey) { _, previous ->
+            val tag = captured?.takeIf { it.accountScope == account }
+                ?: previous?.diagnosticTag?.takeIf { it.accountScope == account }
+                ?: cn.partialy.pm.logging.trace.LogTraceTag(
+                    cn.partialy.pm.logging.trace.LogTrace.newTrace(),
+                    cn.partialy.pm.logging.LogCategory.PLAYBACK,
+                    source = descriptor.song.type.name,
+                    accountScope = account,
+                )
+            descriptor.copy(diagnosticTag = tag)
+        }
     }
 
     fun descriptor(cacheKey: String): OriginUrlDescriptor? = descriptors[cacheKey]

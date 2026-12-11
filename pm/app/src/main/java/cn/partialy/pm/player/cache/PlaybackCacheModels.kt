@@ -25,6 +25,12 @@ data class PlaybackCacheEntry(
     val status: PlaybackCacheStatus,
 )
 
+data class PlaybackCacheQueryPage(
+    val rows: List<PlaybackCacheCatalogCandidate>,
+    val nextOffset: Int,
+    val hasMore: Boolean,
+)
+
 /** 播放缓存模块对外提供的聚合快照。 */
 data class PlaybackCacheSnapshot(
     val usedBytes: Long,

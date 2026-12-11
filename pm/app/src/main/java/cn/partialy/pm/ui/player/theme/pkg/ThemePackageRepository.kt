@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import cn.partialy.pm.logging.network.diagnostic
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
@@ -174,7 +175,7 @@ class ThemePackageRepository private constructor(
         rootDir = File(appContext.filesDir, ThemePackageStore.ROOT_DIR_REL),
     )
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
+    private val httpClient: OkHttpClient = OkHttpClient.Builder().diagnostic("theme_package")
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)

@@ -2,6 +2,7 @@ package cn.partialy.pm.network
 
 import cn.partialy.pm.logging.network.NetworkLogEventListenerFactory
 import cn.partialy.pm.logging.network.NetworkLogInterceptor
+import cn.partialy.pm.logging.trace.withDiagnosticTrace
 import cn.partialy.pm.network.gateway.GatewaySignRuntime
 import cn.partialy.pm.network.gateway.GatewaySigner
 import cn.partialy.pm.network.config.ConfigManager
@@ -202,7 +203,7 @@ object CookieRequest {
         for ((k, v) in extraHeaders) {
             if (k.isNotBlank() && v.isNotBlank()) reqBuilder.header(k, v)
         }
-        val call = httpClient.newCall(reqBuilder.build())
+        val call = httpClient.newCall(reqBuilder.build().withDiagnosticTrace())
         onCallCreated?.invoke(call)
         call.execute().use { response ->
             val bodyStr = response.body?.string().orEmpty()

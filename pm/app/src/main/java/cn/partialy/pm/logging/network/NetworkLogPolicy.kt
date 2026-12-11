@@ -26,7 +26,7 @@ object NetworkLogPolicy {
     fun isStreamingMedia(contentType: MediaType?): Boolean {
         if (contentType == null) return false
         val type = contentType.type.lowercase()
-        if (type == "audio" || type == "video") return true
+        if (type == "audio" || type == "video" || type == "image") return true
         val subtype = contentType.subtype.lowercase()
         return type == "application" && (subtype == "octet-stream" || subtype.contains("mpegurl") || subtype.contains("dash"))
     }

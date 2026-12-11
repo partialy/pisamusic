@@ -21,6 +21,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import cn.partialy.pm.logging.network.diagnostic
+import cn.partialy.pm.logging.trace.withDiagnosticTrace
 import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.HttpUrl
@@ -44,7 +46,7 @@ class NativeMusicClient @Inject constructor(
         ?: NativeMusicCrypto.randomText(32, "0123456789abcdef").also { prefs.edit().putString("id", it).apply() }
     private val mid = NativeMusicCrypto.mid(device)
     internal val gson = GsonBuilder().disableHtmlEscaping().create()
-    private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
+    private val http = OkHttpClient.Builder().diagnostic("native_music", context).callTimeout(12, TimeUnit.SECONDS)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
@@ -61,7 +63,7 @@ class NativeMusicClient @Inject constructor(
     internal fun nowSec() = (System.currentTimeMillis() / 1000).toString()
     internal fun execute(request: Request, uploading: Boolean = false, onCall: ((Call) -> Unit)? = null): ByteArray {
         require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty()) { "不安全的音源地址" }
-        val call = (if (uploading) uploadHttp else http).newCall(request)
+        val call = (if (uploading) uploadHttp else http).newCall(request.withDiagnosticTrace())
         onCall?.invoke(call)
         try {
             call.execute().use { r ->

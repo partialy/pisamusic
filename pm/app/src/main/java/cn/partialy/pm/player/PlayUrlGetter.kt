@@ -3,6 +3,7 @@ package cn.partialy.pm.player
 import cn.partialy.pm.fault.PlaybackDiagnosticRequest
 import cn.partialy.pm.fault.PlaybackFaultRecorder
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
+import cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope
 import cn.partialy.pm.fault.PlaybackTraceRegistry
 import cn.partialy.pm.fault.ResolvedPlayUrl
 import cn.partialy.pm.model.DownloadQualityChoice
@@ -110,7 +111,11 @@ class PlayUrlGetter @Inject constructor(
         songInfo: SongInfo,
         choice: DownloadQualityChoice? = null,
         allowFallback: Boolean = true,
-    ): ResolvedPlayUrl {
+    ): ResolvedPlayUrl = withPlaybackDiagnosticScope("url_resolve", songInfo.type.name, isFailure = { it.url == "error" }) {
+        getUrlInternal(songInfo, choice, allowFallback)
+    }
+
+    private suspend fun getUrlInternal(songInfo: SongInfo, choice: DownloadQualityChoice?, allowFallback: Boolean): ResolvedPlayUrl {
         if (!songInfo.availableForPlayback || !isSourceEnabled(songInfo.type)) return ResolvedPlayUrl("error")
         if (songInfo.isPersonalCloud) return getPersonalCloudUrl(songInfo)
         val currentAccess = access()
