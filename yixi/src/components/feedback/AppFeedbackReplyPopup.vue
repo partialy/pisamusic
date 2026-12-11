@@ -1,9 +1,8 @@
 <template>
-  <n-modal
+  <AppModal
     :show="visible"
-    preset="card"
     title="反馈回复"
-    class="feedback-reply-popup"
+    :width="420"
     :mask-closable="false"
     :closable="false"
     @update:show="handleUpdateShow">
@@ -11,17 +10,16 @@
       您的反馈已收到回复（共 {{ unreadCount }} 条未读），是否立即查看？
     </p>
     <template #footer>
-      <div class="popup-actions">
-        <n-button @click="handleClose">关闭</n-button>
-        <n-button type="primary" @click="handleView">查看</n-button>
-      </div>
+      <n-button @click="handleClose">关闭</n-button>
+      <n-button type="primary" @click="handleView">查看</n-button>
     </template>
-  </n-modal>
+  </AppModal>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NButton, NModal } from "naive-ui";
+import { NButton } from "naive-ui";
+import AppModal from "@/components/common/AppModal.vue";
 import { storeToRefs } from "pinia";
 import { useUserStore } from "@/store";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
@@ -114,11 +112,6 @@ watch(hotRefreshVersion, () => {
 </script>
 
 <style scoped lang="scss">
-.feedback-reply-popup {
-  width: min(420px, calc(100vw - 48px));
-  border-radius: var(--radius-control);
-}
-
 .reply-summary {
   margin: 0;
   font-size: 14px;
@@ -126,9 +119,4 @@ watch(hotRefreshVersion, () => {
   color: var(--text-primary);
 }
 
-.popup-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
 </style>
