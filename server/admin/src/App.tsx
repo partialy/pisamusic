@@ -18,6 +18,7 @@ import { CloudMusicPlayerProvider } from "./state/CloudMusicPlayerContext";
 import LoginPage from "./components/LoginPage";
 
 const DashboardTab = lazy(() => import("./components/tabs/DashboardTab"));
+const InterfaceManagementPage = lazy(() => import("./pages/InterfaceManagementPage"));
 const ApiDocsPage = lazy(() => import("./pages/ApiDocsPage"));
 const WebsiteRecordsTab = lazy(() => import("./components/tabs/WebsiteRecordsTab"));
 const CloudMusicManagementTab = lazy(() => import("./components/tabs/CloudMusicManagementTab"));
@@ -135,6 +136,7 @@ export default function App() {
             >
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardRoute />} />
+              <Route path="/interface-management" element={<InterfaceManagementPage />} />
               <Route path="/api-docs" element={<ApiDocsPage />} />
               <Route path="/tasks" element={<TaskCenterPage />} />
 

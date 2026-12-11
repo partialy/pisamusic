@@ -15,6 +15,7 @@ import {
 } from "./playbackSourcePolicy";
 import { createDefaultDownloadSourcePolicy, parseStoredDownloadSourcePolicy, validateStoredDownloadSourcePolicy } from "./downloadSourcePolicy";
 import { createDefaultDownloadQualityMappingConfig, parseStoredDownloadQualityMappingConfig, validateStoredDownloadQualityMappingConfig } from "./downloadQualityMapping";
+import { INTERFACE_MANAGEMENT_URL_KEY, normalizeInterfaceManagementUrl } from "./interfaceManagement";
 import { validateStorageSelection } from "./storageEnvironment";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
@@ -50,6 +51,15 @@ function parseStringList(val: unknown, def: string[] = []): string[] {
 
 export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   ...REQUEST_CACHE_DEFINITIONS,
+  {
+    key: INTERFACE_MANAGEMENT_URL_KEY, group: "http", groupLabel: "接口管理",
+    label: "接口管理面板地址", type: "string", defaultValue: "",
+    adminVisible: false, owner: "interface-management",
+    validate: v => {
+      try { normalizeInterfaceManagementUrl(v); return null; }
+      catch { return "请输入不含认证信息、查询参数或锚点的 HTTP/HTTPS 地址"; }
+    },
+  },
   { key:"nodes.deployment",group:"nodes",groupLabel:"节点管理",label:"节点部署",type:"json",defaultValue:nodeDefaults() as unknown as ConfigJsonValue,owner:"nodes",adminVisible:false,parse:v=>parseNodeSettings(v) as unknown as ConfigJsonValue },
   {
     key: "sync.lwwEnabled", group: "sync", groupLabel: "账号同步",

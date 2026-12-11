@@ -1,7 +1,7 @@
 import { ADMIN_ROUTES, type AdminRouteKey } from "./adminRoutes";
 
 const initials: Record<AdminRouteKey, string> = {
-  dashboard: "ybp", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营 批量权益 发放福利 权益记录", benefitGrants: "qyff 权益发放记录 批次 福利",
+  dashboard: "ybp", interfaceManagement: "jkgl music-service 接口网关 接口面板", apiDocs: "jkwd", tasks: "rwzx", users: "yhgl VIP pjyy sx 私信 会员运营 批量权益 发放福利 权益记录", benefitGrants: "qyff 权益发放记录 批次 福利",
   verificationCodes: "yzmjl", listeningLevels: "tgdj",
   downloadPermissions: "xzqx", downloadQuota: "bfyxz", devices: "sbgl",
   musicSources: "yypz", musicCredentials: "yypj", musicCredentialPool: "hp pz", musicCache: "hcgl",

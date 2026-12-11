@@ -2,6 +2,7 @@ import { LEGACY_ADMIN_PAGE_TABS, legacyRuntimeConfigTarget } from "./adminPageTa
 
 export type AdminRouteKey =
   | "dashboard"
+  | "interfaceManagement"
   | "apiDocs"
   | "tasks"
   | "users"
@@ -149,6 +150,7 @@ export const ADMIN_SUBGROUP_KEYS: AdminSubGroupKey[] = [
 
 export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "dashboard", path: "/dashboard", title: "仪表盘", hideGlobalActions: true },
+  { key: "interfaceManagement", path: "/interface-management", title: "接口管理", hideGlobalActions: true },
   { key: "apiDocs", path: "/api-docs", title: "接口文档", hideGlobalActions: true },
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
   { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },

@@ -44,6 +44,7 @@ const sections = ADMIN_GROUP_KEYS.map((group) => ({
 const standalone = ADMIN_ROUTES.filter((route) => !route.groupKey);
 const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = {
   dashboard: DashboardOutlined,
+  interfaceManagement: AppstoreOutlined,
   apiDocs: ApiOutlined,
   tasks: CloudUploadOutlined,
   scheduledTasks: ClockCircleOutlined,

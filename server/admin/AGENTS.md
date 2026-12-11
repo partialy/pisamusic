@@ -25,7 +25,7 @@
 
 - 「系统与安全 → 应用基础 → 对象存储」（`/system/storage`）分别设置新上传的大文件、小文件供应商，并分组保存签名链接有效期和上传大小上限。沿用运行配置接口，七项字段的唯一编辑入口是对象存储页。文件管理提供跳转，旧运行策略链接按分组重定向。发布、云盘及后台图片复用 `utils/storageUpload.ts` 直传。PC 同批更新文件一次申请凭证，文件配齐并校验 latest.yml 后再激活。文件管理按实际供应商筛选，新旧对象混合展示。
 
-- 菜单采用「业务分组 → 可折叠子组 → 页面」，概览包含仪表盘、接口文档和任务中心。`src/layouts/AdminSidebar.tsx` 从 `src/router/adminRoutes.tsx` 生成菜单，星标常用保存在当前浏览器。新增页面同步路由元数据与 `src/App.tsx` 的路由挂载。
+- 菜单采用「业务分组 → 可折叠子组 → 页面」，概览包含仪表盘、接口管理、接口文档和任务中心。`src/layouts/AdminSidebar.tsx` 从 `src/router/adminRoutes.tsx` 生成菜单，星标常用保存在当前浏览器。新增页面同步路由元数据与 `src/App.tsx` 的路由挂载。
 - 主控制台采用 248 px 侧栏、48 px 顶栏和 40 px 工作标签栏，主内容区独立滚动，720 px 及以下使用侧滑导航。`src/layouts/AdminShellHeader.tsx` 保留面包屑、外观、刷新、导出及账号动作，`AdminLayout.tsx` 维持单个路由内容区及既有上传、发布队列入口。
 - 工作区以路由为标签身份，支持刷新、单个与批量关闭。`src/router/adminSearch.ts` 维护路由别名和配置分组定位，顶栏和侧栏共用 `Ctrl/Cmd+K` 搜索。认证配置、官网限流及基础配置的数据同步 Tab 通过 `section` 查询参数定位分组，旧运行策略链接按分组重定向。七牛和 R2 定位到独立对象存储页的供应商分组。
 - 音源配置、缓存管理和对象存储通过 `src/hooks/useAdminWorkspaceStore.ts` 在工作区内存保存基线与草稿。刷新与关闭经未保存确认，保存失败保留草稿。音源配置和缓存管理沿用服务端 revision 校验；对象存储沿用按变更字段 PATCH。
@@ -208,3 +208,5 @@
 - 应用基础 → 节点管理（/system/nodes）：从机主动注册、主机独占接管、心跳开关与间隔及超时设置，保存后动态生效。参见 [节点管理](../apidoc/admin/nodes.md)。
 
 - 原始记录 V2：普通数据库单行表格优先复用 `components/table/RawRecordTable.tsx`，使用已登记实体和真实 rowKey，复用既有业务回调，不重复实现菜单或从 DTO 拼装原始数据。已覆盖反馈、故障、公告/已读、文件、版本、网盘、歌曲分享、签到、下载及永久次数流水、兑换码/兑换流水、权益批次/明细、私信、官网访问/下载、推广及明细、定时任务/执行、FAQ/用户提问、取链及客户端日志/上报/审计、用户设备审计、音源凭据账号及刷新历史。原始数据 Provider 必须覆盖用户/设备详情侧栏。聚合、配置、运行时、复合主键及非表格列表另行适配；危险操作继续使用原操作列及确认。
+
+- 「概览 → 接口管理」（/interface-management）在独立工作标签中 iframe 嵌入 music-service 管理面板，地址由管理员手动保存到 Server 的专属运行配置，支持修改、清除、复制地址及刷新。使用独立受信任 Origin，HTTPS 后台不允许 HTTP iframe；不转发 Pisa 登录凭证。music-service 与其反代须配置父级 Origin 白名单，管理 API 的网关鉴权仍由其自身部署保障。详见 [接口管理](../apidoc/admin/interfaceManagement.md)。
