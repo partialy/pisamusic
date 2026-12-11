@@ -20,7 +20,7 @@ import {
 } from "./cache";
 import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
 import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
-import { extractKgLiteMediaUrl, resolveKgLiteDfid, resolveKgLitePlaybackLink } from "./kgLite";
+import { extractKgLiteMediaUrl, resolveKgLiteDfid, resolveKgLiteLink } from "./kgLite";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse, scrubQqBody, scrubQqMediaUrl } from "./qq";
 import { fullMusicMediaUrl } from "./fullMedia";
@@ -187,8 +187,7 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
   assetVersion?: string;
 }> {
   if (request.source === "kg-lite") {
-    if (purpose !== "play") throw new MusicLinkError(403, "酷狗概念版暂不支持下载");
-    return resolveKgLitePlaybackLink(request, request.kgLiteVip === true, trace);
+    return resolveKgLiteLink(request, request.kgLiteVip === true, trace, { purpose });
   }
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const source = request.source;

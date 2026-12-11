@@ -50,9 +50,9 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
     tier("kg:viper_atmos", "蝰蛇全景声", 4), tier("kg:viper_clear", "蝰蛇超清音质", 5),
   ],
   "kg-lite": [
-    tier("kg-lite:128", "标准", 0, false), tier("kg-lite:320", "高品质", 1, false),
-    tier("kg-lite:flac", "FLAC 无损", 2, false), tier("kg-lite:high", "Hi-Res 无损", 3, false),
-    tier("kg-lite:viper_atmos", "蝰蛇全景声", 4, false), tier("kg-lite:viper_clear", "蝰蛇超清音质", 5, false),
+    tier("kg-lite:128", "标准", 0), tier("kg-lite:320", "高品质", 1),
+    tier("kg-lite:flac", "FLAC 无损", 2), tier("kg-lite:high", "Hi-Res 无损", 3),
+    tier("kg-lite:viper_atmos", "蝰蛇全景声", 4), tier("kg-lite:viper_clear", "蝰蛇超清音质", 5),
   ],
   wy: [...WY_BR_TIERS, ...WY_LEVEL_TIERS],
   kw: [

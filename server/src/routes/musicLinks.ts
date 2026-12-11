@@ -50,7 +50,6 @@ function linkRoute(variant?: LinkVariant) {
       trace.identify(identity.user?.id??null,identity.deviceIdentity.deviceId,identity.deviceIdentity.kind);
       trace.add('account',{vip:isPlaybackVip(identity.user),loggedIn:Boolean(identity.user)});
       if (purpose === "download") {
-        if (source === "kg-lite") throw new MusicLinkError(403, "酷狗概念版暂不支持下载");
         trace.setStage('download_plan');
         const result = await getPreparedDownloadLink({ ...identity, clientIp: getClientIp(req) }, source, req.body, () => res.destroyed, trace);
         resultStatus='success';

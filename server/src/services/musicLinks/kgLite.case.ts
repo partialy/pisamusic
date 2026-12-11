@@ -12,7 +12,8 @@ import { saveAppConfigSections } from "../../db/system/systemConfigStore";
 import { invalidateAppConfigCache } from "../appConfigCache";
 import { parseLinkRequest } from "./adapter";
 import { clearLocalMusicLinks, snapshotLocalMusicLinks } from "./cache";
-import { prepareMusicDownloads } from "./downloads";
+import { getPreparedDownloadLink, prepareMusicDownloads } from "./downloads";
+import { queryCurrentSongDownloadQuota } from "../songDownloadService";
 import { fullMusicMediaUrl } from "./fullMedia";
 import {
   bumpKgLiteRuntimeRevision,
@@ -22,7 +23,7 @@ import {
   isKgLiteFullMedia,
   planKgLiteCandidates,
   resolveKgLiteAllowedTiers,
-  resolveKgLitePlaybackLink,
+  resolveKgLiteLink,
 } from "./kgLite";
 import { clearKgLitePrivilegeCacheForTests, mapKgLitePrivilegeResponse, queryKgLiteQualities } from "./kgLitePrivilege";
 import { clearKgDfidMemoryCache, resolveKgDfid } from "./kgRegistration";
@@ -188,7 +189,7 @@ test("kg-lite /privilege/lite 原始与派生冲突修正为 locked，四态映�
   assert.deepEqual(planKgLiteCandidates("flac", false, catalog).candidates.map(t => t.value), ["flac"]);
 });
 
-test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存隔离与禁下载", async () => {
+test("kg-lite 独立取链、权限缓存及下载预检、降档和续传", async () => {
   const filename = path.resolve("data", `kg-lite-test-${randomUUID()}.db`);
   process.env.DB_TYPE = "SQLITE";
   process.env.PISA_APP_DB_PATH = filename;
@@ -241,6 +242,9 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
           const body = quality === "128" ? FIXTURE_FREE_128 : FIXTURE_STATUS_2_REJECT;
           return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
         }
+        if (hash === VIP_HASH.toLowerCase()) {
+          return new Response(JSON.stringify(FIXTURE_PAID_REJECT), { status: 200 });
+        }
         return new Response(JSON.stringify(FIXTURE_HASH_NOT_FOUND_35104), { status: 502, headers: { "content-type": "application/json" } });
       }
       if (url.includes("/privilege/lite")) {
@@ -251,7 +255,7 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
 
     // 2a. allowFallback=false 拒绝静默回落 128
     await assert.rejects(
-      resolveKgLitePlaybackLink(
+      resolveKgLiteLink(
         { source: "kg-lite", variant: "quality", id: FREE_HASH.toLowerCase(), value: "320", allowFallback: false, extra: { album_audio_id: "615188888" } },
         true,
         undefined,
@@ -265,7 +269,7 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
 
     // 2b. allowFallback=true 直接采纳静默回落 128 并按实际档位写缓存，不二次请求 128
     const beforeCalls = calls.length;
-    const silentRes = await resolveKgLitePlaybackLink(
+    const silentRes = await resolveKgLiteLink(
       { source: "kg-lite", variant: "quality", id: FREE_HASH.toLowerCase(), value: "320", allowFallback: true, durationMs: 198_000, extra: { album_audio_id: "615188888" } },
       true,
       undefined,
@@ -279,7 +283,7 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
 
     // 2c. 随后请求 128 直接命中刚才按实际档位写入的热缓存
     const hitBefore = calls.length;
-    const cached128 = await resolveKgLitePlaybackLink(
+    const cached128 = await resolveKgLiteLink(
       { source: "kg-lite", variant: "quality", id: FREE_HASH.toLowerCase(), value: "128", allowFallback: false, extra: { album_audio_id: "615188888" } },
       true,
       undefined,
@@ -290,7 +294,7 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
 
     // 2d. 320 status=2 拒绝后自动降档到 128 成功
     const degradeBefore = calls.length;
-    const degraded = await resolveKgLitePlaybackLink(
+    const degraded = await resolveKgLiteLink(
       { source: "kg-lite", variant: "quality", id: SAMPLE_HASH.toLowerCase(), value: "320", allowFallback: true, extra: { album_id: "13087085", album_audio_id: "123457420" } },
       true,
       undefined,
@@ -302,7 +306,7 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
     // 2e. 35104 (含 quality_degradable=1) 立即终止，不降档
     const notFoundBefore = calls.length;
     await assert.rejects(
-      resolveKgLitePlaybackLink(
+      resolveKgLiteLink(
         { source: "kg-lite", variant: "quality", id: "0".repeat(32), value: "320", allowFallback: true },
         true,
         undefined,
@@ -326,20 +330,50 @@ test("kg-lite 独立地址、DFID 隔离、Cookie 传参、降档编排、缓存
     await queryKgLiteQualities({ hash: SAMPLE_HASH, album_id: "13087085", album_audio_id: "123457420" }, true, { fetcher, now: 1_015_000 });
     assert.equal(calls.length - privBefore, 2);
 
-    // 4. 下载预检拒绝 kg-lite
-    const caller = {
-      deviceIdentity: { kind: "android" as const, deviceId: "kg-lite-dev", fingerprint: "kg-lite-fp" },
-      user: null,
-      clientIp: "127.0.0.1",
-    };
-    await assert.rejects(
-      prepareMusicDownloads(caller, {
-        clientBatchId: "batch-kg-lite-1",
-        platform: "android",
-        items: [{ taskId: "task-kg-lite-1", source: "kg-lite", songId: SAMPLE_HASH.toLowerCase(), name: "K.265", singer: "Mozart", album: "", cover: "", qualityKey: "kg-lite:128" }],
-      }),
-      /不支持下载/,
-    );
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = fetcher;
+    try {
+      for (const protocol of [2, 3] as const) {
+        const caller = {
+          deviceIdentity: { kind: "android" as const, deviceId: `kg-lite-dev-${protocol}`, fingerprint: `kg-lite-fp-${protocol}` },
+          user: null,
+          clientIp: "127.0.0.1",
+        };
+        const request = { clientBatchId: "batch-kg-lite-1", taskId: "task-kg-lite-1" };
+        const item = {
+          taskId: request.taskId, source: "kg-lite", songId: FREE_HASH, name: "稻香", singer: "周杰伦",
+          qualityKey: "kg-lite:320", durationMs: 198_000, extra: { album_audio_id: "615188888" },
+        };
+        const prepare = { clientBatchId: request.clientBatchId, platform: "android", items: [item] };
+        const getLink = (body = request) => getPreparedDownloadLink(
+          caller, protocol === 2 ? "kg-lite" : null, body, undefined, undefined, protocol,
+        );
+        const restricted = { ...request, clientBatchId: "batch-kg-lite-paid" };
+        assert.equal((await prepareMusicDownloads(caller, {
+          ...prepare, clientBatchId: restricted.clientBatchId, items: [{ ...item, songId: VIP_HASH }],
+        }, protocol)).chargedCount, 0);
+        await assert.rejects(getLink(restricted));
+        assert.equal((await queryCurrentSongDownloadQuota(caller)).daily.used, 0);
+
+        bumpKgLiteRuntimeRevision();
+        assert.equal((await prepareMusicDownloads(caller, prepare, protocol)).chargedCount, 0);
+        const first = await getLink();
+        assert.equal(first.quality, "kg-lite:128");
+        const originUrl = new URL(calls.at(-1)!.url);
+        assert.equal(originUrl.searchParams.get("quality"), "320");
+        assert.equal(originUrl.searchParams.get("album_audio_id"), "615188888");
+        assert.equal(first.download?.downgraded, protocol === 3 ? true : undefined);
+
+        bumpKgLiteRuntimeRevision();
+        const second = await getLink();
+        assert.equal(second.quality, "kg-lite:128");
+        assert.equal(new URL(calls.at(-1)!.url).searchParams.get("quality"), "128");
+        assert.equal(second.download?.resourceIdentity, first.download?.resourceIdentity);
+        assert.equal((await queryCurrentSongDownloadQuota(caller)).daily.used, 2);
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   } finally {
     await db.close();
     rmSync(filename, { force: true });

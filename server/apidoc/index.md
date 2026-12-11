@@ -82,7 +82,7 @@
 | 获取启动配置与服务网关 | `GET` | `/api/config/bootstrap` | 无 (明文) | [./config/getBootstrap.md](./config/getBootstrap.md) |
 | 酷我 W 单曲搜索 | GET | `/api/music/v2/kw/song/search` | 系统加密 | [酷我搜索](./music/kuwoSearch.md) |
 | 在线音源播放与下载取链代理 | `GET / POST` | `/api/music/v2/{source}/song/url`、`/api/music/v2/wy/song/url/v1` | 设备凭证、可选 User Token (加密) | [取链代理](./music/playbackProxy.md) |
-| 酷狗概念版按需音质权限查询 | `GET` | `/api/music/v2/kg-lite/song/qualities` | 设备凭证、可选 User Token (加密) | [酷狗概念版 V1 协议](./music/playbackProxy.md#酷狗概念版kg-litev1-独立协议) |
+| 酷狗概念版按需音质权限查询 | `GET` | `/api/music/v2/kg-lite/song/qualities` | 设备凭证、可选 User Token (加密) | [酷狗概念版协议](./music/playbackProxy.md#酷狗概念版kg-lite独立协议) |
 | 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
 | 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
 | 获取双端最新发布信息 | `GET` | `/api/config/releases` | 无 (明文) | [./config/getReleases.md](./config/getReleases.md) |

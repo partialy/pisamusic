@@ -104,7 +104,7 @@
 - 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
 
 - FAQ V2（Schema v41）由 `/api/client/qa` 提供原生列表、结构化答案、私有提问历史、主评论及楼中楼。客户端沿用系统加密、账号鉴权及 `ActionBinding`，遵循 `permission`、占位评论和图片 URL 运行时水合协议。H5 `/docs` 仍经 `/api/v1/biss/faq/*` 读取已公开 `scope=all` 条目。详见 [FAQ V2 接口](../server/apidoc/faq/overview.md)，客户端切换见[待适配清单](../CLIENT_ADAPTATION.md)。
-- 酷狗概念版 V1 使用 `kg-lite` 协议键、`KL` 展示标签，默认关闭。服务地址、DFID、取链及媒体缓存独立于标准酷狗，当前开放搜索、播放和按需音质。客户端只提交一次取链请求，按 `x-pm-playback-quality` 记录实际档位。详见 [播放代理](../server/apidoc/music/playbackProxy.md)。
+- 酷狗概念版使用 `kg-lite` 协议键和 `KL` 展示标签，默认关闭。服务地址、DFID、取链及媒体缓存独立于标准酷狗。下载走既有 V2/V3 预检及发放，按实际档位保存和续传。单曲分享沿用 `/api/shares` 并保留原音源、FileHash、时长及专辑标识。播放和下载歌词以原始 FileHash 复用标准酷狗 KRC/LRC 请求。详见 [取链代理](../server/apidoc/music/playbackProxy.md) 与 [单曲分享](../server/apidoc/shares/createShare.md)。
 
 - QQ 歌词专用接口 POST /api/v1/lib/song/lyric/qq 仅接受 qq 音源，保留原通用接口。结构化 data 为 format（qrc/lrc）、original、romanization、translation；PM/Yixi 各自独立解析，统一毫秒绝对字块时间，副轨缺失为空，现有副歌词对齐与显示设置复用。上线先升级 Music Service Go + Node，再升级双端；旧服务 404/501 时保守解析混合逐字 LRC，仅展示原文，不猜测音译与翻译。
 

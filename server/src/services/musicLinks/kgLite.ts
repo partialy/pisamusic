@@ -20,7 +20,7 @@ import { clearKgDfidMemoryCache, resolveKgDfid } from "./kgRegistration";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
-import { MusicLinkError, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
+import { MusicLinkError, type LinkPurpose, type MusicLinkEntry, type MusicLinkRequest, type MusicLinkResponse } from "./types";
 
 export * from "./kgLiteProtocol";
 
@@ -51,9 +51,10 @@ function kgLiteLinkCacheKey(
   extra: Record<string, string> | undefined,
   signing: GatewaySignConfig,
   revision: number,
+  purpose: LinkPurpose,
 ): string {
   return createHash("sha256").update(JSON.stringify([
-    "kg-lite", "v1", revision, baseUrl, hash.toLowerCase(), qualityValue,
+    "kg-lite", purpose === "play" ? "v1" : "download-v1", revision, baseUrl, hash.toLowerCase(), qualityValue,
     extra?.album_id ?? "", extra?.album_audio_id ?? "", signing.as, signing.secret,
   ])).digest("hex");
 }
@@ -81,15 +82,17 @@ async function probeKgLiteEntry(entry: MusicLinkEntry, enabled: boolean, op: Lin
   return status === "skipped" || (typeof status === "number" && status >= 200 && status < 300);
 }
 
-export async function resolveKgLitePlaybackLink(
+export async function resolveKgLiteLink(
   request: MusicLinkRequest,
   vip: boolean,
   trace?: MusicLinkTrace,
-  options?: { fetcher?: typeof fetch },
+  options?: { fetcher?: typeof fetch; purpose?: LinkPurpose },
 ): Promise<MusicLinkResponse & { probed?: boolean }> {
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
-  if (!bootstrap.musicSources?.sources["kg-lite"]?.capabilities.includes("play")) {
-    throw new MusicLinkError(403, "酷狗概念版暂不支持播放");
+  const purpose = options?.purpose ?? "play";
+  const downloading = purpose === "download";
+  if (!bootstrap.musicSources?.sources["kg-lite"]?.capabilities.includes(purpose)) {
+    throw new MusicLinkError(403, downloading ? "酷狗概念版暂不支持下载" : "酷狗概念版暂不支持播放");
   }
   const signing = bootstrap.gatewaySign;
   if (!signing?.secret) throw new MusicLinkError(503, "音源签名未配置");
@@ -100,7 +103,12 @@ export async function resolveKgLitePlaybackLink(
   const probeEnabled = policy.probeEnabled !== false;
   const allowFallback = request.allowFallback !== false;
 
-  const allowed = resolveKgLiteAllowedTiers(vip, getPlaybackQualityPolicy(), bootstrap.musicSources.qualities["kg-lite"]);
+  const catalog = bootstrap.musicSources.qualities["kg-lite"];
+  const allowed = downloading ? catalog.filter(tier => tier.downloadable)
+    : resolveKgLiteAllowedTiers(vip, getPlaybackQualityPolicy(), catalog);
+  if (downloading && !allowed.some(tier => tier.value === request.value)) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
   const allowedValues = new Set(allowed.map(tier => tier.value));
   const { candidates, routedToLowest } = planKgLiteCandidates(request.value, allowFallback, allowed);
   if (routedToLowest) {
@@ -119,7 +127,7 @@ export async function resolveKgLitePlaybackLink(
       throw new MusicLinkError(503, "酷狗概念版配置已更新，请重试");
     }
     const candidateReq: MusicLinkRequest = { ...request, value: tier.value };
-    const cacheKey = kgLiteLinkCacheKey(base.href, request.id, tier.value, request.extra, signing, revision);
+    const cacheKey = kgLiteLinkCacheKey(base.href, request.id, tier.value, request.extra, signing, revision, purpose);
     const op = new LinkOperationTrace();
     trace?.setStage("cache_lookup");
     op.add("probe_policy", { enabled: probeEnabled });
@@ -181,7 +189,7 @@ export async function resolveKgLitePlaybackLink(
           op.errorCode = "KG_LITE_NOT_FULL_MEDIA";
           return {
             ok: false as const,
-            failure: { stopFallback: !allowFallback, status: 502, code: "KG_LITE_NOT_FULL_MEDIA", message: "酷狗概念版未返回完整可播音频" },
+            failure: { stopFallback: downloading || !allowFallback, status: 502, code: "KG_LITE_NOT_FULL_MEDIA", message: "酷狗概念版未返回完整音频" },
             response: { status: 502, body: cleanBody },
             hit: false,
           };
@@ -223,7 +231,7 @@ export async function resolveKgLitePlaybackLink(
         if (remainingMusicLinkTtl(entry, ttl) <= 0) {
           throw new MusicLinkError(502, "音源返回的链接已过期");
         }
-        const shouldProbe = Boolean(cached);
+        const shouldProbe = downloading || Boolean(cached);
         if (shouldProbe && !await probeKgLiteEntry(entry, probeEnabled, op)) {
           throw new MusicLinkError(502, "音源未返回可访问的链接");
         }
@@ -233,7 +241,7 @@ export async function resolveKgLitePlaybackLink(
         }
         const writeKey = actualValue === tier.value
           ? cacheKey
-          : kgLiteLinkCacheKey(base.href, request.id, actualValue, request.extra, signing, revision);
+          : kgLiteLinkCacheKey(base.href, request.id, actualValue, request.extra, signing, revision, purpose);
         await writeHotMusicLink(writeKey, entry, remainingMusicLinkTtl(entry, ttl));
         op.add("cache_write", { status: "attempted", persistent: false, quality: actualKey });
         op.url = mediaUrl;

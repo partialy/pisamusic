@@ -16,7 +16,7 @@ export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
 const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
 export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapability[]> = {
   kg: [...stable, "playlistCategories", "playlistCategory"],
-  "kg-lite": ["search", "play", "quality"],
+  "kg-lite": ["search", "play", "quality", "download", "lyrics", "share"],
   wy: [...stable, "playlistCategories", "playlistCategory"],
   kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended"],
   qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"],
@@ -204,7 +204,9 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
       // 酷狗概念版必须使用独立地址，禁止回退公共 music-service 地址。
       const serviceBaseUrl = source.serviceBaseUrl?.trim() || undefined;
       const enabled = source.enabled && Boolean(serviceBaseUrl);
-      const capabilities = enabled ? [...MUSIC_SOURCE_CAPABILITIES[id]] : [];
+      const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(
+        capability => !source.disabledCapabilities.includes(capability),
+      ) : [];
       return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl };
     }
     const usesService = id !== "kg" && id !== "wy" && id !== "cloud";
