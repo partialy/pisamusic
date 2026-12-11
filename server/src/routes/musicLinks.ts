@@ -14,6 +14,7 @@ import { LINK_SOURCES, MusicLinkError, type LinkSource, type LinkVariant } from 
 import { fail, ok } from "../types/response";
 import { readAppConfig } from "../db/configStore";
 import { searchKuwoLegacy } from "../services/musicProxy/kuwoSearch";
+import { searchYoutubeSongs } from "../services/youtube/source";
 
 export const musicLinksRouter = Router();
 
@@ -48,6 +49,7 @@ function linkRoute(variant?: LinkVariant) {
       if (!identity) { resultStatus='rejected'; failureMessage='身份校验未通过'; return; }
       trace.identify(identity.user?.id??null,identity.deviceIdentity.deviceId,identity.deviceIdentity.kind);
       trace.add('account',{vip:isPlaybackVip(identity.user),loggedIn:Boolean(identity.user)});
+      if (purpose === "download" && source === "yt") throw new MusicLinkError(403, "YouTube 音源不支持下载");
       if (purpose === "download") {
         trace.setStage('download_plan');
         const result = await getPreparedDownloadLink({ ...identity, clientIp: getClientIp(req) }, source, req.body, () => res.destroyed, trace);
@@ -65,7 +67,9 @@ function linkRoute(variant?: LinkVariant) {
       trace.song(request.id, requestedKey);
       trace.setStage('quality');
       const { bootstrap } = await readAppConfig();
-      const effective = normalizePlaybackQuality(request, isPlaybackVip(identity.user),
+      const effective = source === "yt"
+        ? { request, quality: "yt:standard", routedToLowest: false }
+        : normalizePlaybackQuality(request, isPlaybackVip(identity.user),
         getPlaybackQualityPolicy(), bootstrap.musicSources?.qualities[source]);
       if (effective.routedToLowest) {
         trace.add("quality_route", { mode: "lowest", requested: requestedKey, effective: effective.quality ?? null });
@@ -118,6 +122,19 @@ musicLinksRouter.get("/kw/song/search", async (req, res) => {
     res.json(ok(result));
   } catch (error) {
     if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
+    throw error;
+  }
+});
+
+musicLinksRouter.get("/yt/song/search", async (req, res) => {
+  try {
+    const { bootstrap } = await readAppConfig();
+    if (!bootstrap.musicSources?.sources.yt.capabilities.includes("search")) {
+      throw new MusicLinkError(403, "YouTube 搜索未启用");
+    }
+    res.json(ok(await searchYoutubeSongs(req.query.keyword, req.query.offset, req.query.limit)));
+  } catch (error) {
+    if (error instanceof MusicLinkError) { res.status(error.status).json(fail(error.message, error.status)); return; }
     throw error;
   }
 });

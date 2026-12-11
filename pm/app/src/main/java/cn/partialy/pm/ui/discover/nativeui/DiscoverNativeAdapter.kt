@@ -50,6 +50,8 @@ internal interface DiscoverBlockCallbacks {
     fun onToggleNewSongLove(song: SongInfo)
     fun onNewSongMoreClick(song: SongInfo)
     fun onToggleFaq(faqId: String)
+    fun onViewAllFaqClick()
+    fun onOpenFaqDetailClick(sourceFaqId: String)
 }
 
 internal class DiscoverNativeAdapter(
@@ -122,7 +124,8 @@ internal class DiscoverNativeAdapter(
             TYPE_FAQ -> FaqQuickHolder(
                 ItemDiscoverFaqBinding.inflate(inflater, parent, false),
                 onToggleFaq = callbacks::onToggleFaq,
-                onViewAllClick = callbacks::onActionClick,
+                onViewAllClick = callbacks::onViewAllFaqClick,
+                onOpenFaqClick = callbacks::onOpenFaqDetailClick,
             )
             else -> error("Unsupported viewType=$viewType")
         }

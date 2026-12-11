@@ -9,6 +9,7 @@ import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { neteaseRequestCookie, parseCookie } from "./cookie";
 import { CredentialPool, type CredentialSource } from "./pool";
+import { nextSharedCredentialIndex } from "../musicLinks/cache";
 
 export type ManagedLinkOptions = {
   method?: "GET" | "POST";
@@ -38,6 +39,7 @@ function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<ty
     case "migu": return settings.miguMode;
     case "fivesing": return settings.fivesingMode;
     case "qianqian": return settings.qianqianMode;
+    case "yt": return "priority";
   }
 }
 
@@ -76,7 +78,12 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     id: row.id, source: row.source, enabled: Boolean(row.enabled) && eligible(contributionByCredential.get(row.id), Date.now()), status: row.status,
     priority: Number(row.priority), cooldownUntil: row.cooldown_until === null ? null : Number(row.cooldown_until),
   })), mode);
-  const candidates = credentialId ? available.filter(item => item.id === credentialId) : available;
+  let candidates = credentialId ? available.filter(item => item.id === credentialId) : available;
+  if(!credentialId && mode==="round-robin" && candidates.length>1 && (process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker")){
+    const ordered=[...candidates].sort((a,b)=>a.priority-b.priority||a.id.localeCompare(b.id));
+    const index=await nextSharedCredentialIndex(source,ordered.length);
+    candidates=[...ordered.slice(index),...ordered.slice(0,index)];
+  }
   if (credentialId && !candidates.length) throw new MusicLinkError(409, "指定凭据不可用");
   const makeCookie = (raw?: string) => source === "wy"
     ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver

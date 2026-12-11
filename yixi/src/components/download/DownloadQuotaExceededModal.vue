@@ -4,7 +4,7 @@
     :title="hardLimited ? '单日下载上限' : '下载配额不足'"
     :icon="AlertTriangle"
     :width="400"
-    @update:show="emit('update:show', $event)">
+    @update:show="emit('update:show', $event)" @after-leave="handleAfterLeave">
     <div class="quota-body">
       <p class="quota-lead">{{ hardLimited ? "本次下载超过单日上限，剩余下载次数不受影响。" : "下载配额不足，当前剩余：" }}</p>
       <ul class="quota-lines">
@@ -16,7 +16,7 @@
       </p>
     </div>
     <template #footer>
-      <n-button v-if="!isLocalMode && !hardLimited" round secondary @click="emit('update:show', false); router.push('/redeem')">兑换码</n-button>
+      <n-button v-if="!isLocalMode && !hardLimited" round secondary @click="handleRedeem()">兑换码</n-button>
       <n-button
         v-if="!isLocalMode && !hardLimited"
         round
@@ -41,6 +41,7 @@ import { useRouter } from "vue-router";
 import { NButton } from "naive-ui";
 import { AlertTriangle } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
+import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import type { SongDownloadQuotaAcquireResult } from "@/types/download";
 import { formatQuotaExceededLines } from "@/utils/downloadQuotaFormat";
@@ -56,6 +57,17 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const { openRedemptionDialog } = useRedemptionDialog();
+let redeemPending = false;
+function handleRedeem() {
+  redeemPending = true;
+  emit("update:show", false);
+}
+function handleAfterLeave() {
+  if (!redeemPending) return;
+  redeemPending = false;
+  openRedemptionDialog();
+}
 const { openAccountLogin } = useAccountLoginDialog();
 const isLocalMode = ref(false);
 const navigatingH5 = ref(false);

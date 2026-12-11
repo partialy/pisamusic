@@ -1,0 +1,72 @@
+import type { DbClient } from "../core/types";
+import { DatabaseError } from "../core/types";
+import { DOWNLOAD_SOURCE_MATCH_SQL } from "./downloadSourceMatchSchema";
+import { upgradeSqliteFaqV2 } from './faqV2Migration';
+import { upgradeSqliteListeningCovers } from "./listeningCoverMigration";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39, schemaFingerprintV40 } from "./version";
+import { assertAppliedCurrent, assertNoUnresolvedMigrations, assertReadyMarker, assertVersionBounds, hasTrustedBaseline, readLatestLedger, recordVerifiedBaseline, startupValidationMode } from "./ledger";
+import { verifySqliteCatalog } from "./sqliteBaseline";
+import { assertReportPassed } from "./validator";
+import { recordSchemaAdmission } from "./admissionTelemetry";
+
+const incremental = [
+  { version: 39, previousFingerprint: schemaFingerprintV38, fingerprint: schemaFingerprintV39, up: async (db: DbClient) => {
+    for (const sql of DOWNLOAD_SOURCE_MATCH_SQL.split(";")) if (sql.trim()) await db.execute(sql);
+  } },
+  { version: 40, previousFingerprint: schemaFingerprintV39, fingerprint: schemaFingerprintV40, up: upgradeSqliteListeningCovers },
+  { version: 41, previousFingerprint: schemaFingerprintV40, fingerprint: schemaFingerprint, up: upgradeSqliteFaqV2 },
+];
+
+/** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */
+export async function prepareSqliteStartup(db: DbClient, expectedFingerprint: string, legacyBootstrap: () => Promise<void>, readOnly = false): Promise<void> {
+  const admissionStart = Date.now();
+  const mode = startupValidationMode();
+  let row = await readLatestLedger(db);
+  assertVersionBounds(row);
+  if (row?.status && row.status !== "applied") throw new DatabaseError("DB_SCHEMA_NOT_READY", "SQLite 迁移账本存在未完成状态");
+  if (row && Number(row.version) === SCHEMA_VERSION) {
+    assertAppliedCurrent(row);
+    await assertReadyMarker(db);
+    await assertNoUnresolvedMigrations(db);
+    if (mode === "FAST" && hasTrustedBaseline(row, expectedFingerprint)) {
+      recordSchemaAdmission({mode:"FAST",dialect:"sqlite",durationMs:Date.now()-admissionStart,at:Date.now()});
+      console.info("[schema] SQLite V" + SCHEMA_VERSION + " 可信基线有效，FAST 跳过历史迁移及完整校验");
+      return;
+    }
+  } else {
+    if (readOnly) throw new DatabaseError("DB_SCHEMA_NOT_READY", "只读启动禁止升级数据库");
+    const installation = await db.queryOne("SELECT name FROM sqlite_master WHERE type='table' AND name='app_installation'");
+    if (installation) await assertReadyMarker(db);
+    if (row) await assertNoUnresolvedMigrations(db);
+    if (row && Number(row.version) >= 38) {
+      for (let version = Number(row.version)+1; version <= SCHEMA_VERSION; version++) {
+        const migration = incremental.find(item => item.version===version);
+        if (!migration) throw new DatabaseError("DB_SCHEMA_MIGRATION_MISSING", "缺少 SQLite v" + version + " 升级脚本");
+        if (row.fingerprint!==migration.previousFingerprint) throw new DatabaseError("DB_SCHEMA_FINGERPRINT_MISMATCH", "SQLite 前置版本指纹不匹配");
+        const start=Date.now();
+        console.info("[schema] SQLite 开始升级 V" + (version-1) + " -> V" + version);
+        await migration.up(db);
+        await db.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at,completed_at) VALUES(?,?,'applied',?,?)", [version,migration.fingerprint,start,Date.now()]);
+        row=await readLatestLedger(db);
+        if (!row || Number(row.version)!==version) throw new DatabaseError("DB_SCHEMA_NOT_READY","SQLite 迁移未登记完成");
+        console.info("[schema] SQLite V" + version + " 升级完成");
+      }
+    } else {
+      // 旧 SQLite 账本可能只有跳跃式基线，保留历史兼容，不伪造逐版本流水。
+      if (!row) {
+        const tables=await db.query<{name:string}>("SELECT name FROM sqlite_master WHERE type=\x27table\x27 AND name NOT LIKE \x27sqlite_%\x27");
+        const business=tables.filter(t=>t.name!=="schema_migrations"&&t.name!=="app_installation");
+        if (business.length&&!business.some(t=>["device_info","app_settings","users"].includes(t.name))) throw new DatabaseError("DB_SCHEMA_RECOVERY","无法识别的历史 SQLite 数据库，禁止自动认领");
+      }
+      console.info("[schema] SQLite 建库或历史兼容基线");
+      await legacyBootstrap();
+    }
+  }
+  assertAppliedCurrent(await readLatestLedger(db));
+  await assertReadyMarker(db);
+  const report=await verifySqliteCatalog(db);
+  assertReportPassed(report);
+  if (!readOnly) await recordVerifiedBaseline(db,expectedFingerprint);
+  recordSchemaAdmission({mode:"FULL",dialect:"sqlite",durationMs:Date.now()-admissionStart,at:Date.now()});
+  console.info("[schema] SQLite V" + SCHEMA_VERSION + " 完整校验通过（" + report.durationMs + " ms）");
+}

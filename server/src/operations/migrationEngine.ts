@@ -5,7 +5,9 @@ import { createDatabase, readDatabaseConfig } from "../db/core/createDatabase";
 import { getAppDb } from "../db/appDb";
 import type { DbClient } from "../db/core/types";
 import { prepareDatabaseSchema } from "../db/schema/runner";
-import { markTransferReady, readInstallation } from "../db/installationStore";
+import { readInstallation } from "../db/installationStore";
+import { finalizeVerifiedTransfer } from "../db/schema/transferFinalization";
+import { activeSchemaVerification } from "./schemaVerificationTasks";
 import { enterMaintenance, exitMaintenance, readOperationState } from "./maintenance";
 import { activeTask, getTask, newTask, saveTask, type MigrationTask } from "./migrationTasks";
 import { safeError } from "./mysqlTarget";
@@ -45,7 +47,7 @@ export async function preflight(source:Source,_retryTaskId?:string):Promise<Pref
   return {passed:checks.every(c=>c.ok),checks,tables,totalRows:tables.filter(t=>t.name!=="schema_migrations").reduce((n,t)=>n+t.count,0),target:targetInfo};
 }
 export function startMigration(source:Source,_retryTaskId?:string,options:MigrationOptions={}):MigrationTask{
-  if(activeTask())throw new Error("已有复制任务正在运行");
+  if(activeTask()||activeSchemaVerification())throw new Error("已有复制或结构校验任务正在运行");
   if(options.confirmOverwrite!==true)throw new Error("需明确确认目标已停止写入并允许完整覆盖");
   if(options.mode!=="sync"&&options.mode!=="switch")throw new Error("请选择同步副本或准备切库");
   const identity=configIdentity(standbyConfig());
@@ -73,7 +75,7 @@ async function runMigration(task:MigrationTask):Promise<void>{
     saveTask(task,"IMPORTING","以源库为准完整替换目标业务数据");
     await replaceFromSnapshot(source,target,task);
     if(await hashFile(sourcePath({sourceType:"snapshot",sourceId:snapshot.id}))!==snapshot.sha256)throw new Error("源备份摘要变化，保持目标不可切换");
-    await markTransferReady(target);task.targetUsable=true;
+    await finalizeVerifiedTransfer(target,task.id);task.targetUsable=true;
     if(task.mode==="switch")saveTask(task,"READY_TO_SWITCH","目标全量校验通过，保持维护；修改 DB_TYPE 后重启");
     else{await exitMaintenance();saveTask(task,"COMPLETED","副本同步完成，源库恢复；源库后续写入会使副本过时");}
   }finally{source?.close();await target?.close();if(fs.existsSync(work))fs.unlinkSync(work);}
@@ -88,13 +90,14 @@ export async function cancelMaintenance():Promise<void>{
 
 /** 离线恢复：先停止目标服务，不要求本机旧迁移完成记录。 */
 export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Promise<void>{
-  if(!confirm||activeTask())throw new Error("请确认停止目标服务且无复制任务运行");
+  if(!confirm||activeTask()||activeSchemaVerification())throw new Error("请确认停止目标服务且无复制任务运行");
   const backup=getSnapshot(snapshotId),file=sourcePath({sourceType:"snapshot",sourceId:snapshotId});
   if(await hashFile(file)!==backup.sha256)throw new Error("备份摘要不匹配，禁止恢复");
   const source=new DatabaseSync(file,{readOnly:true});let target:DbClient|undefined;
   try{
     // 先独立确认备份可恢复，再连接目标；备份里的半成品绝不能因恢复操作升级为 ready。
     const { MYSQL_TABLES, SCHEMA_VERSION } = await import("../db/schema/runner.js");
+    const versionSupported = (version: number | undefined, min=1) => Number.isSafeInteger(version) && version! >= min && version! <= SCHEMA_VERSION;
     const { fileMigrationTableNames } = await import("../db/schema/fileMigrations.js");
     const { contributionTableNames } = await import("../db/schema/contributionSchema.js");
     const { clientLogTableNames } = await import("../db/schema/clientLogsSchema.js");
@@ -111,27 +114,27 @@ export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Pro
       if (names.has("schema_migrations")) {
         const ledger = source.prepare("SELECT version,status FROM schema_migrations ORDER BY version DESC LIMIT 1").get();
         version = Number(ledger?.version);
-        if (!ledger || ledger.status!=="applied" || ![1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version)) throw new Error("备份 Schema 账本未完成或版本不支持，禁止恢复");
+        if (!ledger || ledger.status!=="applied" || !versionSupported(version,1)) throw new Error("备份 Schema 账本未完成或版本不支持，禁止恢复");
       }
       if (names.has("app_installation")) {
         const markers = source.prepare("SELECT id,transfer_status FROM app_installation").all();
         if (markers.length!==1 || Number(markers[0]?.id)!==1 || markers[0]?.transfer_status!=="ready") throw new Error("备份包含未完成复制或缺失安装标记，禁止恢复");
-        if (![2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!)) throw new Error("带安装标记的备份缺少当前完整 Schema 账本，禁止恢复");
+        if (!versionSupported(version,2)) throw new Error("带安装标记的备份缺少当前完整 Schema 账本，禁止恢复");
       } else if ((version ?? 0)>=20) throw new Error("v20 及以上版本备份缺失安装标记，禁止恢复");
-      if ([3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!) && !names.has("site_page_view_records")) throw new Error("v3 及以上备份缺少 PV 事件表，禁止恢复");
-      if ([5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!) && (!names.has("playlist_cover_resources") || !names.has("playlist_cover_refs"))) throw new Error("v5 及以上备份缺少封面资源表，禁止恢复");
-      if ([6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!) && (!names.has("song_download_quota_states") || !names.has("song_download_batches") || !names.has("song_download_records"))) throw new Error("v6 及以上备份缺少歌曲下载统计与配额表，禁止恢复");
-      if ([8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!) && (!names.has("sidebar_menu_config") || !names.has("sidebar_menu_icon_uploads"))) throw new Error("v8 及以上备份缺少侧栏菜单配置表，禁止恢复");
-      if ([9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!)) {
+      if (versionSupported(version,3) && !names.has("site_page_view_records")) throw new Error("v3 及以上备份缺少 PV 事件表，禁止恢复");
+      if (versionSupported(version,5) && (!names.has("playlist_cover_resources") || !names.has("playlist_cover_refs"))) throw new Error("v5 及以上备份缺少封面资源表，禁止恢复");
+      if (versionSupported(version,6) && (!names.has("song_download_quota_states") || !names.has("song_download_batches") || !names.has("song_download_records"))) throw new Error("v6 及以上备份缺少歌曲下载统计与配额表，禁止恢复");
+      if (versionSupported(version,8) && (!names.has("sidebar_menu_config") || !names.has("sidebar_menu_icon_uploads"))) throw new Error("v8 及以上备份缺少侧栏菜单配置表，禁止恢复");
+      if (versionSupported(version,9)) {
         const announcementColumns = tables.find((table) => table.name === "announcements")?.columns ?? [];
         if (!["announcement_version", "delivery_json"].every((column) => announcementColumns.includes(column))) {
           throw new Error("v9 及以上备份缺少公告投放字段，禁止恢复");
         }
       }
-      if ([10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!) && (!names.has("song_download_vip_tiers") || !names.has("song_download_extra_logs") || !names.has("redemption_codes") || !names.has("redemption_logs"))) {
+      if (versionSupported(version,10) && (!names.has("song_download_vip_tiers") || !names.has("song_download_extra_logs") || !names.has("redemption_codes") || !names.has("redemption_logs"))) {
         throw new Error("v10 及以上备份缺少下载等级、额外次数或兑换码表，禁止恢复");
       }
-      if ([11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,SCHEMA_VERSION].includes(version!) && !names.has("user_permissions")) {
+      if (versionSupported(version,11) && !names.has("user_permissions")) {
         throw new Error("v11 及以上备份缺少用户权限表，禁止恢复");
       }
       if ((version ?? 0) >= 12 && (!names.has("user_checkin_states") || !names.has("user_checkin_logs"))) {
@@ -168,11 +171,13 @@ export async function restoreTargetBackup(snapshotId:string,confirm:boolean):Pro
       if ((version ?? 0) >= 35 && !names.has("song_download_extra_log_meta")) throw new Error("v35 备份缺少永久次数流水元数据，禁止恢复");
       if ((version ?? 0) >= 36 && (!names.has("user_benefit_grant_batches") || !names.has("user_benefit_grant_records"))) throw new Error("v36 备份缺少权益发放账本，禁止恢复");
       if ((version ?? 0) >= 38 && (!names.has("user_device_audit_logs")||!names.has("device_account_history")||!names.has("device_download_identities")||!names.has("device_verified_instances")||!names.has("device_proof_consumed")||!names.has("device_instance_batches")||!names.has("device_instance_accounts")||!names.has("device_legacy_batch_assignments")||!names.has("device_legacy_batch_operations")||!names.has("device_group_reviews")||!names.has("device_group_operations"))) throw new Error("v38 备份缺少设备审计日志，禁止恢复");
+      if ((version ?? 0) >= 37 && !names.has("music_contributor_growth")) throw new Error("v37 备份缺少投稿成长账本，禁止恢复");
+      if ((version ?? 0) >= 39 && !names.has("download_source_match_cache")) throw new Error("v39 备份缺少下载换源匹配表，禁止恢复");
+      if ((version ?? 0) >= 40 && (!tables.find(t=>t.name==="listening_fragments")?.columns.includes("cover_url") || !["cover_url","cover_updated_at"].every(c=>tables.find(t=>t.name==="user_track_stats")?.columns.includes(c)))) throw new Error("v40 备份缺少听歌封面字段，禁止恢复");
       // 无标记的旧备份仅兼容完整业务结构，账本可缺省或为已应用 v1；归档容器允许补空。
     }
-    target=await createDatabase(standbyConfig());await inspectTarget(target);await prepareDatabaseSchema(target,"backup-restore");await ensureSqliteArchives(target);
     const task=newTask({sourceType:"snapshot",sourceId:snapshotId});
-    try{await replaceFromSnapshot(source,target,task);await markTransferReady(target);task.targetUsable=true;saveTask(task,"COMPLETED","目标备份恢复并校验成功");}
+    try{target=await createDatabase(standbyConfig());await inspectTarget(target);await prepareDatabaseSchema(target,task.id);await ensureSqliteArchives(target);await replaceFromSnapshot(source,target,task);await finalizeVerifiedTransfer(target,task.id);task.targetUsable=true;saveTask(task,"COMPLETED","目标备份恢复并校验成功");}
     catch(error){task.error=safeError(error);saveTask(task,"FAILED","恢复失败，目标保持不可切换");throw error;}
   }finally{source.close();await target?.close();}
 }

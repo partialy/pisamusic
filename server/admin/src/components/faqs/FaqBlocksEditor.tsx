@@ -1,143 +1,118 @@
-import { Button, Card, Empty, Image, Input, Space, Tooltip, Upload } from "antd";
-import {
-  ArrowDownOutlined,
-  ArrowUpOutlined,
-  DeleteOutlined,
-  PlusOutlined,
-  UploadOutlined,
-} from "@ant-design/icons";
-import type { FaqBlock } from "../../types/faq";
+
+import { useRef } from "react";
+import { Button, Card, Image, Input, Select, Space, Switch, Upload } from "antd";
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, HolderOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
+import type { QaBlock } from "../../types/faq";
+import { ActionBindingField } from "../pmAction/ActionBindingField";
 
 type Props = {
-  blocks: FaqBlock[];
+  blocks: QaBlock[];
   disabled: boolean;
-  onChange: (blocks: FaqBlock[]) => void;
+  onChange: (blocks: QaBlock[]) => void;
   onUpload: (file: File) => Promise<void>;
 };
 
-export function FaqBlocksEditor({ blocks, disabled, onChange, onUpload }: Props) {
-  const update = (index: number, block: FaqBlock) => {
-    onChange(blocks.map((item, idx) => (idx === index ? block : item)));
-  };
+const colors = [
+  { value: "neutral", label: "正文" }, { value: "primary", label: "主色" },
+  { value: "info", label: "信息" }, { value: "success", label: "成功" },
+  { value: "warning", label: "警告" }, { value: "danger", label: "危险" },
+  { value: "custom", label: "自定义颜色" },
+];
 
-  function move(index: number, delta: number) {
+export function FaqBlocksEditor({ blocks, disabled, onChange, onUpload }: Props) {
+  const dragging = useRef<number | null>(null);
+  const update = (index: number, value: QaBlock) => onChange(blocks.map((block, i) => i === index ? value : block));
+
+  function move(from: number, to: number) {
+    if (disabled || from === to || to < 0 || to >= blocks.length || !blocks[from]) return;
     const next = [...blocks];
-    [next[index], next[index + delta]] = [next[index + delta], next[index]];
+    const [block] = next.splice(from, 1);
+    next.splice(to, 0, block);
     onChange(next);
   }
 
   return (
-    <div className="space-y-3">
-      {blocks.length === 0 ? (
-        <div
-          className="rounded-lg border py-6"
-          style={{
-            borderColor: "var(--pisa-page-line)",
-            background: "var(--pisa-page-subtle)",
+    <fieldset disabled={disabled} className="min-w-0 space-y-3">
+      <legend className="mb-2 font-medium">答案内容</legend>
+      {blocks.map((block, index) => (
+        <Card
+          key={index}
+          size="small"
+          title={block.type === "text" ? "文字块" : "图片"}
+          onDragOver={event => { if (dragging.current !== null) event.preventDefault(); }}
+          onDrop={event => {
+            if (dragging.current === null) return;
+            event.preventDefault();
+            move(dragging.current, index);
+            dragging.current = null;
           }}
+          extra={
+            <Space size={4}>
+              <span
+                title="拖动排序"
+                draggable={!disabled}
+                className="cursor-grab pisa-text-secondary"
+                onDragStart={event => { dragging.current = index; event.dataTransfer.setData("text/plain", String(index)); }}
+                onDragEnd={() => { dragging.current = null; }}
+              ><HolderOutlined /></span>
+              <Button size="small" aria-label="上移内容块" icon={<ArrowUpOutlined />}
+                disabled={disabled || index === 0} onClick={() => move(index, index - 1)} />
+              <Button size="small" aria-label="下移内容块" icon={<ArrowDownOutlined />}
+                disabled={disabled || index === blocks.length - 1} onClick={() => move(index, index + 1)} />
+              <Button size="small" danger aria-label="删除内容块" icon={<DeleteOutlined />}
+                disabled={disabled} onClick={() => onChange(blocks.filter((_, i) => i !== index))} />
+            </Space>
+          }
         >
-          <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="尚未添加图文块，请点击下方按钮新增文字段或上传图片" />
-        </div>
-      ) : (
-        blocks.map((block, index) => (
-          <Card
-            key={index}
-            size="small"
-            title={`${index + 1} · ${block.type === "html" ? "文字段" : "图片"}`}
-            extra={(
-              <Space size={4}>
-                <Tooltip title="上移">
-                  <Button
-                    size="small"
-                    icon={<ArrowUpOutlined />}
-                    aria-label="上移内容块"
-                    disabled={disabled || index === 0}
-                    onClick={() => move(index, -1)}
-                  />
-                </Tooltip>
-                <Tooltip title="下移">
-                  <Button
-                    size="small"
-                    icon={<ArrowDownOutlined />}
-                    aria-label="下移内容块"
-                    disabled={disabled || index === blocks.length - 1}
-                    onClick={() => move(index, 1)}
-                  />
-                </Tooltip>
-                <Tooltip title="删除该块">
-                  <Button
-                    size="small"
-                    danger
-                    icon={<DeleteOutlined />}
-                    aria-label="删除内容块"
-                    disabled={disabled}
-                    onClick={() => onChange(blocks.filter((_, idx) => idx !== index))}
-                  />
-                </Tooltip>
-              </Space>
-            )}
-          >
-            {block.type === "html" ? (
-              <Input.TextArea
-                disabled={disabled}
-                value={block.html}
-                rows={4}
-                maxLength={10000}
-                showCount
-                className="pisa-mono"
-                placeholder="输入 HTML 正文"
-                onChange={(e) => update(index, { ...block, html: e.target.value })}
-              />
+          <div className="space-y-3">
+            {block.type === "text" ? (
+              <>
+                <Input.TextArea
+                  aria-label="文字内容" value={block.content} rows={3} maxLength={5000} showCount disabled={disabled}
+                  placeholder="输入答复或行内动作文字" onChange={event => update(index, { ...block, content: event.target.value })}
+                />
+                <Space wrap>
+                  <label className="text-xs">颜色</label>
+                  <Select aria-label="文字颜色" value={block.color?.startsWith("#") ? "custom" : block.color ?? "neutral"}
+                    disabled={disabled} options={colors} style={{ width: 122 }}
+                    onChange={value => update(index, { ...block, color: value === "custom" ? "#333333" : value })} />
+                  {block.color?.startsWith("#") && (
+                    <Input aria-label="十六进制颜色" value={block.color} maxLength={7} style={{ width: 95 }}
+                      disabled={disabled} onChange={event => update(index, { ...block, color: "#" + event.target.value.replace(/^#/, "") })} />
+                  )}
+                  <label className="text-xs">加粗 <Switch size="small" aria-label="加粗" checked={block.bold}
+                    disabled={disabled} onChange={bold => update(index, { ...block, bold })} /></label>
+                  <label className="text-xs">斜体 <Switch size="small" aria-label="斜体" checked={block.italic}
+                    disabled={disabled} onChange={italic => update(index, { ...block, italic })} /></label>
+                </Space>
+                <div><ActionBindingField value={block.action} onChange={action => update(index, { ...block, action })} /></div>
+              </>
             ) : (
               <div className="flex flex-wrap items-start gap-3">
-                {block.url && (
-                  <Image
-                    width={112}
-                    src={block.url}
-                    alt={block.alt}
-                    className="rounded-md object-cover"
-                    style={{ border: "1px solid var(--pisa-page-line)" }}
-                  />
-                )}
-                <div className="min-w-[180px] flex-1 space-y-1">
-                  <span className="block text-xs pisa-text-secondary">图片说明（可选）</span>
-                  <Input
-                    maxLength={200}
-                    disabled={disabled}
-                    value={block.alt}
-                    placeholder="填写图片说明或替代文本"
-                    onChange={(e) => update(index, { ...block, alt: e.target.value })}
-                  />
-                </div>
+                {block.content && <Image width={112} src={block.content} alt={block.alt} />}
+                <Input aria-label="图片说明" className="min-w-[155px] flex-1" maxLength={200} value={block.alt}
+                  placeholder="图片说明（可选）" disabled={disabled}
+                  onChange={event => update(index, { ...block, alt: event.target.value })} />
               </div>
             )}
-          </Card>
-        ))
-      )}
-
-      <div className="flex flex-wrap items-center gap-2">
-        <Button
-          disabled={disabled || blocks.length >= 50}
-          icon={<PlusOutlined />}
-          onClick={() => onChange([...blocks, { type: "html", html: "" }])}
-        >
-          新增文字段
-        </Button>
-        <Upload
-          showUploadList={false}
-          accept="image/jpeg,image/png,image/webp"
-          disabled={disabled || blocks.length >= 50}
-          beforeUpload={(file) => {
-            void onUpload(file);
-            return false;
-          }}
-        >
-          <Button disabled={disabled || blocks.length >= 50} icon={<UploadOutlined />}>
-            上传图片
-          </Button>
+            <Space size={6}>
+              <label className="text-xs">末尾换行</label>
+              <Select<number> aria-label="末尾换行" size="small" value={block.end_wrap} disabled={disabled}
+                options={[0, 1, 2, 3].map(value => ({ value, label: value ? value + " 行" : "不换行" }))}
+                onChange={end_wrap => update(index, { ...block, end_wrap })} />
+            </Space>
+          </div>
+        </Card>
+      ))}
+      <Space wrap>
+        <Button disabled={disabled || blocks.length >= 60} icon={<PlusOutlined />}
+          onClick={() => onChange([...blocks, { type: "text", content: "", sort: blocks.length, end_wrap: 0 }])}>添加文字</Button>
+        <Upload showUploadList={false} accept="image/jpeg,image/png,image/webp" disabled={disabled || blocks.length >= 60}
+          beforeUpload={file => { void onUpload(file); return false; }}>
+          <Button disabled={disabled || blocks.length >= 60} icon={<UploadOutlined />}>上传图片</Button>
         </Upload>
-        <span className="text-xs pisa-text-tertiary">最多 50 块；单张图片不超过 10 MB</span>
-      </div>
-    </div>
+        <span className="pisa-text-tertiary text-xs">最多 60 个内容块</span>
+      </Space>
+    </fieldset>
   );
 }

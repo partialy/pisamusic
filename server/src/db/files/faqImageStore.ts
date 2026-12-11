@@ -83,7 +83,7 @@ export async function requestFaqImageDeletion(id:string,db:DbClient=getAppDb()){
 export async function faqImageCandidates(now=Date.now(),db:DbClient=getAppDb()){
   // SQL 筛出到期账本，逐行认领仍会重新核验引用、期限和 lease。
   const number=(key:string)=>"CAST(COALESCE(JSON_EXTRACT(owner_snapshot_json,'$.faqImage."+key+"'),0) AS DECIMAL(20,0))";
-  const rows=await db.query<{id:string}>("SELECT id FROM file_records WHERE usage_type='faq-image' AND status<>'deleted' AND (referenced_by='' OR referenced_by='[]') AND JSON_VALID(owner_snapshot_json) AND ((status='pending' AND "+number("tokenExpiresAt")+"<=? AND "+number("nextAttemptAt")+"<=? AND "+number("leaseUntil")+"<=?) OR (status='uploaded' AND "+number("confirmedAt")+"<=?)) ORDER BY created_at,id LIMIT 50",[now-GRACE,now,now,now-DRAFT_TTL]);
+  const rows=await db.query<{id:string}>("SELECT id FROM file_records WHERE usage_type='faq-image' AND status<>'deleted' AND (referenced_by='' OR referenced_by='[]') AND JSON_VALID(owner_snapshot_json) AND JSON_EXTRACT(owner_snapshot_json,'$.faqImage') IS NOT NULL AND ((status='pending' AND "+number("tokenExpiresAt")+"<=? AND "+number("nextAttemptAt")+"<=? AND "+number("leaseUntil")+"<=?) OR (status='uploaded' AND "+number("confirmedAt")+"<=?)) ORDER BY created_at,id LIMIT 50",[now-GRACE,now,now,now-DRAFT_TTL]);
   return rows.map(r=>r.id);
 }
 export async function claimFaqImageDeletion(id:string,now=Date.now(),db:DbClient=getAppDb()){

@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { AsyncLocalStorage } from "node:async_hooks";
+const refreshLease = new AsyncLocalStorage<{key:string;token:string;lost:()=>boolean}>();
+import { MusicLinkError } from "./types";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createClient } from "redis";
 import type { LinkOperationTrace } from "./trace";
 import type { MusicLinkEntry } from "./types";
 import type { MusicLinkCachePolicy } from "../../config/musicSources";
 
 const PREFIX = "pisa:music-links:v1:";
 const LOCK_MS = 20_000;
+const RENEW_IF_CURRENT = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE',KEYS[1],ARGV[2]) else return 0 end";
 const REMOVE_IF_CURRENT = "if redis.call('GET',KEYS[1]) == ARGV[1] then return redis.call('DEL',KEYS[1]) else return 0 end";
 type HotEntry = { entry: MusicLinkEntry; until: number; bytes: number };
 
@@ -63,7 +66,7 @@ export function configureLocalMusicLinks(policy: MusicLinkCachePolicy): void {
   const nextSeconds = policy.memoryCleanupIntervalSeconds ?? 60;
   const nextEntries = policy.memoryMaxEntries ?? 3000;
   const nextBytes = (policy.memoryMaxSizeMB ?? 32) * 1024 * 1024;
-  const nextEnabled = policy.memoryEnabled !== false;
+  const nextEnabled = policy.memoryEnabled !== false && process.env.SERVER_ROLE!=="master" && process.env.SERVER_ROLE!=="worker";
   const changed = enabled !== nextEnabled || maxEntries !== nextEntries || maxBytes !== nextBytes;
   enabled = nextEnabled; maxEntries = nextEntries; maxBytes = nextBytes;
   if (!cleanupTimer || cleanupSeconds !== nextSeconds) {
@@ -84,19 +87,21 @@ export function localMusicLinkRuntime() {
     instance: process.pid, process: process.memoryUsage(), counters: { ...metrics } };
 }
 const active = new Map<string, { work: Promise<unknown>; trace?: LinkOperationTrace }>();
-let redis: ReturnType<typeof createClient> | undefined;
+type MusicLinkRedis = ReturnType<typeof import("redis").createClient>;
+let redis: MusicLinkRedis | undefined;
 let lastRedisError = 0;
 
 function redisUnavailable() {
   if (Date.now() - lastRedisError < 60_000) return;
   lastRedisError = Date.now();
-  console.warn("[music-link] Redis 不可用，启用本地缓存");
+  console.warn("[music-link] Redis 不可用",process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker"?"多机模式停止回源":"单机模式使用本地缓存");
 }
 
 export function startMusicLinkCache(): void {
   if (redis || !process.env.MUSIC_LINK_REDIS_URL) return;
-  let client: ReturnType<typeof createClient>;
+  let client: MusicLinkRedis;
   try {
+    const { createClient }: typeof import("redis") = require("redis");
     client = createClient({
       url: process.env.MUSIC_LINK_REDIS_URL,
       disableOfflineQueue: true,
@@ -122,7 +127,7 @@ export function stopMusicLinkCache(): void {
   cleanupTimer = undefined;
 }
 
-async function redisCommand<T>(run: (client: ReturnType<typeof createClient>) => Promise<T>): Promise<T | undefined> {
+async function redisCommand<T>(run: (client: MusicLinkRedis) => Promise<T>): Promise<T | undefined> {
   const client = redis;
   if (!client?.isReady) return;
   const started = Date.now();
@@ -148,6 +153,14 @@ async function redisCommand<T>(run: (client: ReturnType<typeof createClient>) =>
   }
 }
 
+export async function nextSharedCredentialIndex(source:string, size:number):Promise<number>{
+  const value=await redisCommand(client=>client.incr("pisa:music-links:credential-cursor:v1:"+source));
+  if(typeof value!=="number")throw new MusicLinkError(503,"共享凭据轮询暂不可用");
+  return (value-1)%size;
+}
+export async function writeSharedControlValue(key:string,value:string):Promise<void>{
+  if(await redisCommand(client=>client.set(key,value))!=="OK")throw new MusicLinkError(503,"共享 Redis 控制状态写入失败");
+}
 export function readSharedCacheValue(key: string) {
   return redisCommand(client => client.get(key));
 }
@@ -159,7 +172,7 @@ export async function writeSharedCacheValue(key: string, value: string, ttlMs: n
 }
 
 export function populateLocalMusicLink(key: string, entry: MusicLinkEntry, ttlMs: number): void {
-  if (!enabled || ttlMs <= 0) return;
+  if (!enabled || ttlMs <= 0 || process.env.SERVER_ROLE==="master" || process.env.SERVER_ROLE==="worker") return;
   deleteLocal(key);
   // 序列化字节数是预算估算，不等同于 V8 对象真实堆占用。
   const bytes = Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(entry)) + 128;
@@ -180,6 +193,7 @@ export async function readHotMusicLink(key: string, onHit?: (tier: "redis" | "me
   }
   // Redis 正常返回未命中包括其他实例已失效的情况。
   if (remote === null) return;
+  if(process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker") throw new MusicLinkError(503,"共享 Redis 不可用");
   const cached = local.get(key);
   if (cached && cached.until > Date.now()) {
     local.delete(key); local.set(key, cached); // LRU，不延长 TTL
@@ -190,8 +204,19 @@ export async function readHotMusicLink(key: string, onHit?: (tier: "redis" | "me
 
 export async function writeHotMusicLink(key: string, entry: MusicLinkEntry, ttlMs: number): Promise<void> {
   if (ttlMs <= 0) return;
+  await assertMusicLinkRefreshLease();
   populateLocalMusicLink(key, entry, ttlMs);
   const value = JSON.stringify(entry);
+  const lease=refreshLease.getStore();
+  if(lease && (process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker")){
+    // Lua 同时校验所有权并写入，避免过期持有者覆盖新缓存。
+    refreshRedisAdmission();
+    const full=redisSoftMaxEntries>0 && redisAdmissionCount!==undefined && redisAdmissionCount>=redisSoftMaxEntries;
+    const result=await redisCommand(client=>client.eval("if redis.call('GET',KEYS[1])~=ARGV[1] then return -1 end local exists=redis.call('EXISTS',KEYS[2]) if ARGV[4]=='1' and exists==0 then return 0 end redis.call('SET',KEYS[2],ARGV[2],'PX',ARGV[3]) if exists==0 then return 2 end return 1",{keys:[lease.key,PREFIX+key],arguments:[lease.token,value,String(ttlMs),full?"1":"0"]}));
+    if(result===1||result===2){if(result===2&&redisAdmissionCount!==undefined)redisAdmissionCount++;metrics.redisWrites++;return;}
+    if(result===0){metrics.redisAdmissionSkipped++;return;}
+    metrics.redisWriteFailures++;throw new MusicLinkError(503,"共享缓存刷新锁失效或 Redis 不可用");
+  }
   if (!redisSoftMaxEntries || !redis?.isReady) {
     await writeSharedCacheValue(PREFIX + key, value, ttlMs);
     return;
@@ -241,6 +266,11 @@ export async function combineMusicLinkRequests<T>(key: string, action: () => Pro
   }
 }
 
+export async function assertMusicLinkRefreshLease():Promise<void>{
+  const lease=refreshLease.getStore();
+  if(!lease || (process.env.SERVER_ROLE!=="master"&&process.env.SERVER_ROLE!=="worker"))return;
+  if(lease.lost()||await readSharedCacheValue(lease.key)!==lease.token)throw new MusicLinkError(503,"取链刷新锁已失效");
+}
 export async function withMusicLinkRefreshLock<T>(key: string, action: () => Promise<T>): Promise<T> {
   const lockKey = PREFIX + "lock:" + key;
   const token = randomUUID();
@@ -249,17 +279,30 @@ export async function withMusicLinkRefreshLock<T>(key: string, action: () => Pro
     const locked = await redisCommand(client => client.set(lockKey, token, {
       condition: "NX", expiration: { type: "PX", value: LOCK_MS },
     }));
-    if (locked === undefined) return action();
+    if (locked === undefined) {
+      if(process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker") throw new MusicLinkError(503,"共享 Redis 不可用");
+      return action();
+    }
     if (locked === "OK") {
+      let lost=false, renewing=false;
+      const renew=setInterval(async()=>{
+        if(renewing||lost)return;renewing=true;
+        try{const result=await redisCommand(client=>client.eval(RENEW_IF_CURRENT,{keys:[lockKey],arguments:[token,String(LOCK_MS)]}));if(Number(result)!==1)lost=true;}
+        finally{renewing=false;}
+      },Math.floor(LOCK_MS/3));
+      renew.unref();
       try {
-        return await action();
+        const result=await refreshLease.run({key:lockKey,token,lost:()=>lost},action);
+        if(lost&&(process.env.SERVER_ROLE==="master"||process.env.SERVER_ROLE==="worker"))throw new MusicLinkError(503,"取链刷新锁已失效");
+        return result;
       } finally {
+        clearInterval(renew);
         await redisCommand(client => client.eval(REMOVE_IF_CURRENT, { keys: [lockKey], arguments: [token] }));
       }
     }
     await sleep(100);
   } while (Date.now() < deadline);
-  throw new Error("取链正在刷新");
+  throw new MusicLinkError(503,"取链正在刷新");
 }
 
 export type LocalMusicLinkSnapshot = { key: string; entry: MusicLinkEntry; until: number };
@@ -295,6 +338,7 @@ async function deleteSharedKeys(keys: readonly string[]): Promise<number> {
   for (let index = 0; index < keys.length; index += 200) {
     const chunk = keys.slice(index, index + 200).map(key => PREFIX + key);
     const count = await redisCommand(client => client.del(chunk));
+    if(count===undefined && process.env.SERVER_ROLE==="master")throw new MusicLinkError(503,"共享 Redis 删除失败");
     deleted += Number(count ?? 0);
   }
   if (deleted > 0 && redisAdmissionCount !== undefined) redisAdmissionCount = Math.max(0, redisAdmissionCount - deleted);
@@ -334,18 +378,23 @@ export async function countSharedMusicLinkKeys(maxKeys: number): Promise<{ keys:
 
 /** 清空共享层缓存，返回删除数量；未配置 Redis 时返回 0。 */
 export async function clearSharedMusicLinks(maxKeys = 20000): Promise<{ deleted: number; truncated: boolean }> {
-  if (!redis?.isReady) return { deleted: 0, truncated: false };
+  if (!redis?.isReady) {
+    if(process.env.SERVER_ROLE==="master")throw new MusicLinkError(503,"共享 Redis 不可用");
+    return {deleted:0,truncated:false};
+  }
   let deleted = 0;
   let cursor = "0";
   let rounds = 0;
   let truncated = false;
   do {
     const page = await redisCommand(client => client.scan(cursor, { MATCH: PREFIX + "*", COUNT: 500 }));
+    if (!page && process.env.SERVER_ROLE==="master")throw new MusicLinkError(503,"共享 Redis 扫描失败");
     if (!page) { if (redisAdmissionCount !== undefined) redisAdmissionCount = Math.max(0, redisAdmissionCount - deleted); return { deleted, truncated: true }; }
     cursor = page.cursor;
     const keys = page.keys.filter(key => /^[a-f0-9]{64}$/.test(key.slice(PREFIX.length)));
     if (keys.length) {
       const count = await redisCommand(client => client.del(keys));
+      if(count===undefined && process.env.SERVER_ROLE==="master")throw new MusicLinkError(503,"共享 Redis 清理失败");
       deleted += Number(count ?? 0);
     }
     rounds += 1;

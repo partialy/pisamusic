@@ -1,3 +1,4 @@
+import { defaults as nodeDefaults,parseSettings as parseNodeSettings } from "../services/nodes/config";
 import { REQUEST_CACHE_DEFINITIONS } from "./clientRequestCachePolicy";
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
 import {
@@ -49,6 +50,7 @@ function parseStringList(val: unknown, def: string[] = []): string[] {
 
 export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   ...REQUEST_CACHE_DEFINITIONS,
+  { key:"nodes.deployment",group:"nodes",groupLabel:"节点管理",label:"节点部署",type:"json",defaultValue:nodeDefaults() as unknown as ConfigJsonValue,owner:"nodes",adminVisible:false,parse:v=>parseNodeSettings(v) as unknown as ConfigJsonValue },
   {
     key: "sync.lwwEnabled", group: "sync", groupLabel: "账号同步",
     label: "同步时间冲突保护", description: "忽略早于已有状态的设备操作",

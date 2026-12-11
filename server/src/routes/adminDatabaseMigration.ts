@@ -7,8 +7,11 @@ import { cancelMaintenance,preflight,startMigration } from "../operations/migrat
 import { databaseUpload,finishUpload,reserveUpload } from "../operations/uploadService";
 import { safeError } from "../operations/mysqlTarget";
 import { cleanupOperationFiles } from "../operations/retention";
+import { adminDatabaseSchemaRouter } from "./adminDatabaseSchema";
+import { activeSchemaVerification } from "../operations/schemaVerificationTasks";
 
 export const adminDatabaseMigrationRouter=Router();
+adminDatabaseMigrationRouter.use("/schema",adminDatabaseSchemaRouter);
 const action=(handler:RequestHandler):RequestHandler=>async(req,res,next)=>{
   res.setHeader("Cache-Control","no-store");
   try{await handler(req,res,next);}catch(e){if(!res.headersSent)res.status(422).json(fail(safeError(e),422));else next(e);}
@@ -32,7 +35,7 @@ adminDatabaseMigrationRouter.post("/uploads",action(async(req,res)=>{
 }));
 adminDatabaseMigrationRouter.post("/tasks",action(async(req,res)=>{
   if(req.body?.confirm!==true || req.body?.confirmOverwrite!==true){res.status(400).json(fail("需确认维护模式、目标停写和完整覆盖",400));return;}
-  if(activeTask()){res.status(409).json(fail("已有迁移任务正在执行",409));return;}
+  if(activeTask()||activeSchemaVerification()){res.status(409).json(fail("已有迁移或结构校验任务正在执行",409));return;}
   res.status(202).json(ok(startMigration(parseSource(req.body),req.body?.retryTaskId,{mode:req.body?.mode,confirmOverwrite:req.body?.confirmOverwrite})));
 }));
 adminDatabaseMigrationRouter.get("/tasks",action(async(_req,res)=>{res.json(ok(listTasks()));}));

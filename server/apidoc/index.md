@@ -81,6 +81,7 @@
 | PC 桌面端冷启动聚合初始化 | `POST` | `/api/config/desktop-startup` | 可选 User Token (加密) | [./config/desktopStartup.md](./config/desktopStartup.md) |
 | 获取启动配置与服务网关 | `GET` | `/api/config/bootstrap` | 无 (明文) | [./config/getBootstrap.md](./config/getBootstrap.md) |
 | 酷我 W 单曲搜索 | GET | `/api/music/v2/kw/song/search` | 系统加密 | [酷我搜索](./music/kuwoSearch.md) |
+| YouTube Music 单曲搜索及取链 | GET / POST | `/api/music/v2/yt/song/search`、`/api/music/v2/yt/song/url` | 取链需设备凭证 | [YouTube 音源](./music/youtube.md) |
 | 在线音源播放与下载取链代理 | `GET / POST` | `/api/music/v2/{source}/song/url`、`/api/music/v2/wy/song/url/v1` | 设备凭证、可选 User Token (加密) | [取链代理](./music/playbackProxy.md) |
 | 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
 | 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
@@ -526,3 +527,7 @@
 - [播放器在线主题包 V2](./playerThemes.md)：公开目录、下载、Admin 分类和不可变版本管理。
 
 - [萤火计划活动配置 V2](./musicCredentials/fireflyActivity.md)：动态榜单、服务端脱敏、规则变量及授权版本。
+
+- [数据库升级与版本校验 V2](databaseMigration/schema.md)：Admin 版本状态、迁移记录与只读校验报告。
+
+- [节点管理与功能分离部署 V1](admin/nodes.md)

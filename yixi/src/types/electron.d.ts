@@ -1378,6 +1378,29 @@ type ElectronIpcApi = {
     item: import("./artist").FavoriteArtistItem | null;
   }>;
   onFavoriteArtistsChanged: (callback: () => void) => () => void;
+  getQaPublicList: (
+    query?: import("./qa").QaListQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaPublicListItem>>;
+  getQaItemDetail: (id: string) => Promise<import("./qa").QaDetailItem>;
+  getQaItemComments: (
+    id: string,
+    query?: import("./qa").QaPageQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaCommentItem>>;
+  getQaCommentReplies: (
+    commentId: string,
+    query?: import("./qa").QaPageQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaReplyItem>>;
+  submitQaQuestion: (
+    input: import("./qa").QaSubmitQuestionInput,
+  ) => Promise<import("./qa").QaMyQuestionItem>;
+  getMyQaQuestions: (
+    query?: import("./qa").QaPageQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaMyQuestionItem>>;
+  getMyQaQuestionDetail: (id: string) => Promise<import("./qa").QaMyQuestionItem>;
+  postQaComment: (
+    id: string,
+    input: import("./qa").QaPostCommentInput,
+  ) => Promise<import("./qa").QaPostCommentResult>;
 };
 
 declare global {

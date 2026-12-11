@@ -91,11 +91,15 @@ adminFilesRouter.get("/:id/compression/source", async (req, res) => {
     const source = await readFileImageCompressionSource(req.params.id);
     return res.set({
       "Cache-Control": "private, no-store",
-      "Content-Type": source.file.mimeType,
+      "Content-Type": source.image.mimeType,
+      "Content-Disposition": "attachment",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
       "X-Content-Type-Options": "nosniff",
       "X-Image-Source-Version": source.version,
-      "X-Image-Target-Type": source.mimeType,
+      "X-Image-Target-Type": "image/webp",
       "X-Image-Target-Max-Bytes": String(source.maxBytes),
+      "X-Image-Target-Max-Edge": String(source.maxEdge),
+      "X-Image-Multiple-Frames": String(source.mayHaveMultipleFrames),
     }).send(source.data);
   } catch (error) {
     return fileOperationError(res, error, "读取原图失败，请检查存储和图片格式");

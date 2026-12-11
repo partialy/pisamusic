@@ -7,12 +7,16 @@ export function formatFileSize(size: number): string {
   return mb >= 1 ? `${mb.toFixed(mb >= 10 ? 1 : 2)} MB` : `${(size / 1024).toFixed(1)} KB`;
 }
 
+export function isImageCompressionBackup(file: FileRecordInfo): boolean {
+  return typeof file.ownerSnapshot?.compressionReplacedBy === "string" &&
+    Number.isSafeInteger(file.ownerSnapshot.compressionReplacedAt);
+}
+
 export function canCompressFile(file: FileRecordInfo): boolean {
-  if (file.status !== "uploaded" || file.ownerSnapshot?.compressionReplacedBy ||
-      !["image/jpeg", "image/png", "image/webp"].includes(file.mimeType)) return false;
-  if (file.usageType === "account-avatar") return Boolean(file.avatarOwner?.current);
-  if (file.usageType === "playlist-cover") return Boolean(file.ownerUserId);
-  return file.usageType === "cloud-music" && ["cover-uploaded", "cover-extracted"].includes(file.assetType);
+  const mime = file.mimeType.toLowerCase();
+  const isLegacyImage = (!mime || mime === "application/octet-stream") &&
+    /\.(?:avif|bmp|cur|gif|heic|heif|ico|jpe?g|jxl|jp2|png|svg|tiff?|webp)$/i.test(file.fileName);
+  return file.status === "uploaded" && !isImageCompressionBackup(file) && (mime.startsWith("image/") || isLegacyImage);
 }
 
 export function fileProviderName(provider: FileRecordInfo["provider"]): string {
