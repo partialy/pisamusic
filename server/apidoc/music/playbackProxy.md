@@ -7,7 +7,9 @@
 | `GET /api/music/v2/kg/song/url` | `purpose=play`、`hash`、`quality` |
 | `GET /api/music/v2/wy/song/url` | `purpose=play`、`id`、`br` |
 | `GET /api/music/v2/wy/song/url/v1` | `purpose=play`、`id`、`level` |
-| `POST /api/music/v2/:source/song/url` | `purpose=play`，加密请求体含 `id`、可选 `quality`、咪咕可选 `extra` |
+| `POST /api/music/v2/kg-lite/song/url` | `purpose=play`，加密请求体含 `id`（32 位 FileHash）、可选 `quality`（`128`/`320`/`flac`/`high`/`viper_atmos`/`viper_clear`）、可选 `allowFallback`（默认 `true`）、可选 `durationMs`（正整数毫秒）、可选 `extra`（`{ album_id?, album_audio_id? }`）；`purpose=download` 返回 `403` |
+| `GET /api/music/v2/kg-lite/song/qualities` | 按需音质权限查询：`hash`（必填，32 位 hex）、可选 `album_id`、`album_audio_id`；返回四态标准化 DTO |
+| `POST /api/music/v2/:source/song/url` | `purpose=play`，加密请求体含 `id`、可选 `quality`、咪咕/QQ 可选 `extra` |
 | `POST /api/music/v2/:source/song/url` | `purpose=download`，加密请求体含 `clientBatchId`、`taskId` |
 
 Android、PC 所有支持播放/下载的音源统一走 Server 代理，不再下发灰度开关，不保留客户端直领取链回退。
@@ -19,6 +21,14 @@ WY 统一由服务端按 `playbackQuality.wyRealIp`（默认 `116.25.146.177`，
 酷狗、汽水、咪咕和 5sing 的取链结果保存在 `music_link_cache`。新配置默认缓存 720 分钟，Admin「缓存管理」可按分钟设置至 43200 分钟。已有酷狗天数会换算为分钟，最长按 43200 分钟处理。缓存有效期受上游过期时间约束；热点层可通过 `MUSIC_LINK_REDIS_URL` 启用 Redis，否则使用内存。
 
 KG 回源时由 Server 请求 `register/dev` 注册并复用 dfid；Admin 手动填写的 `kgDfid` 优先于自动注册，留空则恢复自动注册。注册失败时本次取链失败，下载不扣次，客户端无需提供 dfid。
+
+## 酷狗概念版（`kg-lite`）V1 独立协议
+
+- **独立服务地址与能力**：由 Admin「音源配置」独立配置 `musicSources.sources["kg-lite"].serviceBaseUrl`，严禁回退公共 `msBaseUrl`。V1 仅开放 `search` / `play` / `quality`，`purpose=download` 及下载预检均返回 `403`。
+- **单次降档编排**：客户端对 `kg-lite` 禁用本地多档重试循环，由 Server 在单次游客/账号配额事务内按允许档位从高到低依次尝试，命中首个有效完整音频后按**实际生效档位**写入短期热缓存（仅内存/Redis，不进入 `music_link_cache` 持久化）并回填响应头 `x-pm-playback-quality: kg-lite:<实际档位>`。
+- **静默降档与试听拦截**：校验 `HTTP 2xx && status===1 && priv_status===1` 且 `error_code`/`errcode` 缺失或为 `0`；识别上游缺失高档时静默回落 128（`bitRate<=192000` 或 `is_hash_backup=1`），`allowFallback=false` 直接拒绝 `403`，`allowFallback=true` 采纳并按实际档位缓存。存在 `is_preview`/`free_part`/`fail_process` 购买阻断/`hash_offset` 或 `timeLength * 1000 < durationMs * 0.7` 时拒绝。遇 `errcode=20028`、`error_code=35104`（忽略 `quality_degradable=1`）、`error_code=20010`、`status=3`、`musicpack_advance=1` 或 `429/503` 立即终止降档。
+- **DFID 隔离与上游缓存绕过**：`kg-lite` 独立注册 `/register/dev` 并存入 `runtime_configs` 的 `internal.musicLinks.kgRegistration.kg-lite`（不与标准 KG 互相覆盖），向上游发起 `/song/url` 与 `/privilege/lite` 均以 `Cookie: dfid=<注册值>` 传递并附加 `x-apicache-bypass: 1`。Admin 修改 `kg-lite` 开关或地址后自动刷新运行版本号、清理旧缓存并拒绝晚到在途回填。
+- **按需音质权限查询（`GET /api/music/v2/kg-lite/song/qualities`）**：仅在客户端打开音质面板时按需调用，需有效 `x-pm-device-token` 与可选 `Authorization`，60 秒按端点版本与账号权限隔离缓存。响应 `data` 为 `{ songId, qualities: [{ key, value, label, rank, state, exists, obtainable, needVip, requireVipType, freeListen, rawStatus, failProcess, bitrate?, extName?, size? }] }`；`state` 严格以原始 `status`/`fail_process` 修正上游误报并与 PisaMusic 播放权限取交集，取值为 `available` / `locked` / `missing` / `unknown`。
 
 ## 游客播放计次
 
