@@ -55,8 +55,18 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: "discover/checkin",
         name: "DiscoverCheckin",
-        component: () => import("../views/discover/CheckinView.vue"),
-        meta: { title: "PisaMusic - 签到" },
+        redirect: { path: "/discover", query: { tab: "checkin" } },
+      },
+      {
+        path: "discover/qa",
+        name: "DiscoverQa",
+        redirect: (to) => ({
+          path: "/discover",
+          query: {
+            tab: "faq",
+            ...(typeof to.query.id === "string" && to.query.id ? { qaId: to.query.id } : {}),
+          },
+        }),
       },
       {
         path: "redeem",

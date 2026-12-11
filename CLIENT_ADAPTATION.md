@@ -8,11 +8,11 @@
 
 ### FAQ V2 原生问答
 
-- **状态** `[ ] 手机端和桌面端待适配`。Server 和 Admin 使用 Schema v41，客户端协议见 [FAQ V2](server/apidoc/faq/overview.md#原生问答接口)。
-- **Pisa Music手机端** `pm/app/src/main/java/cn/partialy/pm/ui/discover/nativeui/` 接入 Q&A Tab，系统请求层接入 `/api/client/qa`。
-- **Pisa Music桌面端** `yixi/src/views/Discover.vue` 接入 Q&A 入口，Electron 系统请求层接入 `/api/client/qa`。
-- 双端按 `sort` 渲染答案，`end_wrap` 为块末尾换行数，文本块动作沿用现有 `ActionBinding`。问答详情 Sheet 展示答案、楼中楼和固定评论输入栏。按 `permission` 控制评论区，私人历史按账号隔离。
-- 旧 H5 `/docs` 和 `/api/v1/biss/faq/*` 按已公开的 `scope=all` 继续服务，等待新版原生入口切换。
+- **状态** `[x] 双端代码已适配`（2026-12-11，实机与真实账号联调待验收）。Server 和 Admin 使用 Schema v41，客户端协议见 [FAQ V2](server/apidoc/faq/overview.md#原生问答接口)。
+- **Pisa Music手机端** `ui/discover/nativeui/DiscoverNativeFragment.kt` 接入 FAQ Tab，`ui/discover/qa/` 承接原生 Sheet，`network/qa/QaRepository.kt` 调用 `/api/client/qa`。
+- **Pisa Music桌面端** `yixi/src/views/Discover.vue` 接入 FAQ 分段，`yixi/src/components/discover/Qa*Drawer.vue` 提供详情、提问和历史，`yixi/electron/system/qaClient.ts` 调用 `/api/client/qa`。
+- 双端按 `sort` 和 `end_wrap` 渲染答案，行内动作沿用 `ActionBinding`。详情显示楼中楼和固定评论输入栏，按 `permission` 控制评论区，私人历史按账号隔离。
+- 旧 H5 `/docs` 和 `/api/v1/biss/faq/*` 继续服务已公开的 `scope=all` 条目，待双端新版发布后下线。
 
 ### 1. 云盘音乐搜索 & 投稿历史切换至 v2 统一分页接口
 

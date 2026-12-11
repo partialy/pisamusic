@@ -26,6 +26,7 @@ import {
   tryAttachDiscoverWebview,
   tryHandleDiscoverDidAttach,
 } from "./ipc/discoverIpc";
+import { setupQaIpc } from "./ipc/qaIpc";
 import { setupWebHostIpc } from "./ipc/webHostIpc";
 import {
   initWebHostGuestSession,
@@ -246,6 +247,7 @@ function setupAppIpc() {
   initSystemRuntimeHooks({ onBlocked: handleRuntimeServiceBlocked });
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
+  setupQaIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
   setupLogIpc();
   startClientLogs();
