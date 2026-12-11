@@ -1,0 +1,49 @@
+# 数据库升级与版本校验 V2
+
+## 启动准入
+
+业务 Schema 当前 V40，迁移引擎 V2。原 `schema_migrations` 账本保留，新增可空 `validation_revision`、`verified_at`、`verified_fingerprint` 元数据。已有账本必须通过结构检查后建立可信基线。FAST 只检查最新版本、指纹、可信标记、迁移异常与安装复制标记。FULL 每次执行结构检查。FAST 无法发现已建立基线后发生的全部人工结构漂移。
+
+MySQL 通过专用连接级锁执行注册表迁移；每个旧迁移处理器继续管理自己的 DDL 意图和中断账本。SQLite 以 BEGIN IMMEDIATE 保证升级及账本原子性；V38→V39→V40 按独立脚本执行，早期 SQLite 旧账本使用历史兼容基线，不伪造逐版本记录。目标复制不继承源库可信标记，恢复后首次启动重新验证。禁止手工改版本号。
+
+## 部署参数与 CLI
+
+```dotenv
+DB_STARTUP_VALIDATION=FAST
+DB_MIGRATION_LOCK_TIMEOUT_MS=30000
+```
+
+在 Server 目录构建后执行：
+
+- `pnpm db:version`：当前库与代码版本、可信基线状态。
+- `pnpm db:verify`：只读 JSON 结构诊断，发现错误以非零状态退出。
+- `pnpm db:migrate --confirm-stopped`：显式维护命令；先备份、停止目标库其他业务实例。不要在生产运行期间执行。
+
+SQLite 只读 CLI 不创建空库。MySQL 5.7 真实验收仍需专用隔离测试连接。完整验证不读取业务行、不自动修复。
+
+## Admin API
+
+统一前缀 `/api/admin/database-migration/schema`，Admin JWT、现有加密协议、no-store。原数据库迁移 API 保持。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | /status | 当前方言、代码及数据库版本、可信状态、待升级版本、启动模式和耗时 |
+| GET | /versions | 代码支持的版本名称 |
+| GET | /history?offset=0&limit=20 | 账本分页，返回 list/total/offset/limit/hasMore |
+| GET | /history/:version | 单版本详情 |
+| POST | /verify | 创建只读校验任务（202；维护、迁移或重复校验返回 409） |
+| GET | /verify/latest | 最近一次任务（没有任务返回 task:null），页面刷新后恢复查看 |
+| GET | /verify/:id | 校验任务状态与报告 |
+| GET | /verify/:id/report | 完成后的 JSON 报告 |
+
+校验任务进程内保存最近最多 30 项，重启后不保留。任务状态 running/completed/failed；completed 表示诊断完成，是否通过看 report.passed。报告仅包含 Schema 对象、差异类型、严重程度与耗时，不含数据库记录或凭据。Admin 不提供任意 SQL、强制修改版本、自动修复或跳过失败迁移的入口。
+
+## 验收
+
+`pnpm test:schema-v2` 覆盖 SQLite 内存隔离库、MySQL 注册表与模拟 FAST 连接。真实 MySQL 5.7 DDL、生产存量结构和端到端跨库复制/备份恢复必须独立验证后才能上线。
+
+## 校验规则修订 2
+
+MySQL 批量校验包含默认值、自增属性、生成列及表达式、额外唯一约束和外键、归档及安装元数据表；SQLite 额外比较表达式索引及部分索引定义，拒绝未登记的唯一约束。诊断结果不回传实际默认值和表达式。校验规则修订变更强制已有可信基线重新执行 FULL。复制/恢复在目标库独立结构校验和任务标记核对通过前保持 incomplete；成功后仍由目标正常启动建立可信基线。Admin 可重新加载当前进程内最近一次校验报告，异常报告不会自动修改账本，但应明确提示管理员使用 FULL 重新验证。
+
+真实 MySQL 5.7 验收：设置显式本机 PISA_MYSQL_TEST_URL 后执行 pnpm test:schema-v2:mysql57。脚本随机创建隔离库并清理本次创建的库，不读取 URL 指定的业务库；覆盖并发空库初始化、FAST、V28 至当前版本及复制完成标记。本机未配置该测试 URL 时不执行。
