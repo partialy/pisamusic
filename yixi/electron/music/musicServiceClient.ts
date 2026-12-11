@@ -419,7 +419,7 @@ function normalizeRemoteCover(raw: string | null | undefined): string {
 
 function unwrapMusicServiceData<T>(response: MusicServiceResponse<T> | null | undefined): T | null {
   if (!response || response.code !== 0 || response.success !== true) {
-    throw new Error(`music-service 请求失败（${response?.code ?? "响应格式无效"}）`);
+    throw Object.assign(new Error(response?.msg || `music-service 请求失败（${response?.code ?? "响应格式无效"}）`), { code: response?.code });
   }
   return response.data ?? null;
 }

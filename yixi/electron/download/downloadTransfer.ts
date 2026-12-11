@@ -1,4 +1,5 @@
 import { lstat, mkdir, open, stat, unlink } from "node:fs/promises";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import path from "node:path";
 import { parseFile } from "music-metadata";
 import { getAppDataPath } from "../core/appPaths";
@@ -66,7 +67,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
       ...musicServiceMediaHeaders(task.downloadResolution?.actualSource??task.source, url),
     };
     if (offset) { headers.Range = `bytes=${offset}-`; headers["If-Range"] = task.validator; }
-    const request = () => fetch(url, { headers, signal });
+    const request = () => diagnosticFetch(url, { headers, signal }, fetch, true);
     let response = await request();
     let current = validator(response.headers);
     const range = response.headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);

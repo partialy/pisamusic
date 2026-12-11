@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { dialog } from "electron";
 import { nativeCloudRequest,nativeCloudUpload } from "../music/native/client";
 import { prepareNativeDevice } from "../music/native/identity";
@@ -118,7 +119,7 @@ export async function downloadPersonalCloud(source:PersonalCloudSource,id:string
  let created=false;
  try{
   if(link.size>limit)throw new Error("云盘文件过大");
-  const res=await fetch(u,{redirect:"error",signal:AbortSignal.timeout(300000)});
+  const res=await diagnosticFetch(String(u),{redirect:"error",signal:AbortSignal.timeout(300000)},fetch,true);
   if(res.status!==200||!res.body||/^(text\/|application\/json)/i.test(res.headers.get("content-type")||""))throw new Error("无效音频响应");
   const declared=Number(res.headers.get("content-length")||0);if(declared>limit)throw new Error("云盘文件过大");
   const file=await open(temporary,"wx");created=true;let bytes=0;

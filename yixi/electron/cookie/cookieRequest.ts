@@ -1,4 +1,6 @@
 import { signGatewayUrl } from "../system/gatewaySigner";
+import { beginDiagnostic, captureSearchHttp } from "../clientLogs/capture";
+import { diagnosticErrorDetails, isExplicitSearchFailure } from "../clientLogs/searchDetails";
 import { getGatewaySignConfigCached } from "../system/systemClient";
 import { decrypt } from "../system/encryption";
 import { logDebugRequest } from "../utils/requestDebug";
@@ -47,27 +49,39 @@ export async function requestSignedGatewayWithCookie<T>(
     headers: requestHeaders,
     body: options.body,
   });
-  const response = await fetch(signed.url, {
-    method,
-    headers: requestHeaders,
-    body: typeof body === 'string' ? body || undefined : new Uint8Array(body),
-    ...(options.privateRequest ? {redirect:'error' as const,signal:AbortSignal.timeout(options.rawBody?180000:30000)} : {}),
-  });
-  const raw = await response.text();
-  const mergedCookie = mergeCookieHeaders(currentCookie, getSetCookieLines(response));
-  if (!response.ok) {
-    throw Object.assign(
-      new Error(`${response.status} ${response.statusText || "gateway request failed"}${raw && !options.privateRequest ? `: ${raw}` : ""}`),
-      { status: response.status },
-    );
+  const path = new URL(rawUrl).pathname;
+  const finish = beginDiagnostic("network_gateway");
+  let status: number | undefined;
+  let diagnosticResponse: unknown;
+  let responseHeaders: Headers | undefined;
+  try {
+    const response = await fetch(signed.url, {
+      method,
+      headers: requestHeaders,
+      body: typeof body === 'string' ? body || undefined : new Uint8Array(body),
+      ...(options.privateRequest ? {redirect:'error' as const,signal:AbortSignal.timeout(options.rawBody?180000:30000)} : {}),
+    });
+    status = response.status;
+    responseHeaders = response.headers;
+    const raw = await response.text();
+    diagnosticResponse = raw;
+    const mergedCookie = mergeCookieHeaders(currentCookie, getSetCookieLines(response));
+    if (!response.ok) {
+      try { diagnosticResponse = parseGatewayResponseRaw(response, raw); } catch { diagnosticResponse = raw; }
+      throw Object.assign(
+        new Error(`${response.status} ${response.statusText || "gateway request failed"}${raw && !options.privateRequest ? `: ${raw}` : ""}`),
+        { status: response.status },
+      );
+    }
+    const data = parseGatewayResponseRaw<T>(response, raw);
+    diagnosticResponse = data;
+    const failed = isExplicitSearchFailure(data);
+    finish(failed?"failed":"ok",{status,...captureSearchHttp(method,path,status,data),httpFailure:{url:rawUrl,method,headers:requestHeaders,body:options.body,responseHeaders,response:data,privateBody:options.privateRequest}});
+    return {code:status,ok:response.ok,data,raw,cookieHeaderForNextRequest:mergedCookie};
+  } catch (error) {
+    finish("failed",{...diagnosticErrorDetails(error),status,...captureSearchHttp(method,path,status,diagnosticResponse,error),httpFailure:{url:rawUrl,method,headers:requestHeaders,body:options.body,responseHeaders,response:diagnosticResponse,privateBody:options.privateRequest}});
+    throw error;
   }
-  return {
-    code: response.status,
-    ok: response.ok,
-    data: parseGatewayResponseRaw<T>(response, raw),
-    raw,
-    cookieHeaderForNextRequest: mergedCookie,
-  };
 }
 
 export function buildUrl(

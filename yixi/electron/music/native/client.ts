@@ -1,5 +1,8 @@
 import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgCloudRsa,wyEapi,wyWeapi,decodeKrc,newDeviceId,KG_APP_ID,KG_VERSION,md5 } from "./protocol";
 import { createHash } from "node:crypto";
+import { beginDiagnostic, captureSearchHttp } from "../../clientLogs/capture";
+import { diagnosticErrorDetails, isExplicitSearchFailure } from "../../clientLogs/searchDetails";
+import { readHttpFailureBody } from "../../clientLogs/diagnosticFetch";
 import { createReadStream } from "node:fs";
 import { open,stat } from "node:fs/promises";
 import { basename,extname } from "node:path";
@@ -9,19 +12,33 @@ let device=newDeviceId();
 let mid=kgMid(device);
 export function configureNativeDevice(id:string){if(/^[a-f0-9]{32}$/.test(id)){device=id;mid=kgMid(id);}}
 export function parseNativeCookie(cookie:string){return Object.fromEntries(cookie.split(/[;\r\n]+/).map(v=>v.trim()).filter(v=>v.indexOf("=")>0).map(v=>[v.slice(0,v.indexOf("=")),v.slice(v.indexOf("=")+1)]));}
-const apiError=(message:string,status?:number)=>Object.assign(new Error(message),{status});
+const apiError=(message:string,status?:number,httpStatus:number|null=null)=>Object.assign(new Error(message),{status,httpStatus});
 async function response(url:URL,options:RequestInit={},timeout=12000){
  if(url.protocol!=="https:"||url.username||url.password)throw apiError("不安全的音源地址");
  try{
   const r=await fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(timeout)});
-  if(!r.ok)throw apiError("音源请求失败",r.status);
-  if(r.headers.has("ssa-code"))throw apiError("音源要求安全验证",403);
+  if(!r.ok)throw Object.assign(apiError("音源请求失败",r.status,r.status),{diagnosticResponse:await readHttpFailureBody(r),diagnosticHeaders:r.headers});
+  if(r.headers.has("ssa-code"))throw apiError("音源要求安全验证",403,r.status);
   return r;
  }catch(e){if(e instanceof Error&&"status" in e)throw e;throw apiError("音源网络请求失败",502);}
 }
 async function json(url:URL,options:RequestInit={}):Promise<any>{
- const r=await response(url,options);
- try{return await r.json();}catch{throw apiError("音源响应无效");}
+ const method=options.method??"GET";
+ const finish=beginDiagnostic("network_gateway");
+ let r:Response|undefined;
+ try{
+  r=await response(url,options);
+  let parsed;
+  const raw=await r.text();
+  try{parsed=JSON.parse(raw);}catch{throw Object.assign(apiError("音源响应无效"),{diagnosticResponse:raw.slice(0,4096)});}
+  const failed=isExplicitSearchFailure(parsed);
+  finish(failed?"failed":"ok",{status:r.status,...captureSearchHttp(method,url.pathname,r.status,parsed),httpFailure:{url:url.toString(),method,headers:options.headers,body:options.body,responseHeaders:r.headers,response:parsed}});
+  return parsed;
+ }catch(error){
+  const status=r?.status??(error as {httpStatus?:number|null})?.httpStatus;
+  finish("failed",{...diagnosticErrorDetails(error),status,...captureSearchHttp(method,url.pathname,status,undefined,error),httpFailure:{url:url.toString(),method,headers:options.headers,body:options.body,responseHeaders:r?.headers??(error as {diagnosticHeaders?:Headers})?.diagnosticHeaders,response:(error as {diagnosticResponse?:unknown})?.diagnosticResponse}});
+  throw error;
+ }
 }
 function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||mid};}
 async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false){

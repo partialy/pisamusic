@@ -1,4 +1,5 @@
 import { beginDiagnostic,withDiagnosticTrace,withDiagnostic } from "../clientLogs/capture";
+import { diagnosticErrorDetails } from "../clientLogs/searchDetails";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
@@ -299,6 +300,7 @@ function execute(task: PersistedDownloadTask, run: Active) {return withDiagnosti
 async function executeTraced(task: PersistedDownloadTask, run: Active) {
   const executionRevision=identityRevision();
   const finishDiagnostic=beginDiagnostic("download_task",{source:task.source});
+  let diagnosticFailure: unknown;
   // 超时只终止网络阶段，PROCESSING 始终等待其安全结束。
   const timeout=setTimeout(() => { if (task.status !== "processing") run.controller.abort(new DownloadFailure("下载网络超时",true)); }, 15*60*1000);
   try {
@@ -357,6 +359,7 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
     task.status="processing"; task.pauseReason=""; task.speedBytesPerSecond=0; checkpoint(task);
     await withDiagnostic("download_assets",{source:task.source},()=>finalize(task));
   } catch (error) {
+    diagnosticFailure=error;
     const latest=repo().task(task.taskId);
     if (!latest || latest.generation !== task.generation) return;
     const message=error instanceof Error ? error.message : String(error);
@@ -385,7 +388,7 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
       else task.status="failed";
     }
     task.speedBytesPerSecond=0; task.receivedBytes=await readPartSize(task.taskId); checkpoint(task);
-  } finally { clearTimeout(timeout); finishDiagnostic(task.status==="completed"?"ok":task.status==="cancelled"?"cancelled":task.status==="paused"?"paused":task.status==="queued"?"queued":"failed"); }
+  } finally { clearTimeout(timeout); finishDiagnostic(task.status==="completed"?"ok":task.status==="cancelled"?"cancelled":task.status==="paused"?"paused":task.status==="queued"?"queued":"failed",diagnosticFailure===undefined?{}:diagnosticErrorDetails(diagnosticFailure)); }
 }
 async function finalize(task: PersistedDownloadTask) {
   const partLease=await acquireFileLock(managedPartPath(task.taskId),`processing:${task.taskId}`);

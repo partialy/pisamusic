@@ -20,7 +20,7 @@ function count(value: unknown): number | undefined {
 
 export function unwrapQqSearchData(response: unknown, field: "song" | "songlist"): unknown[] {
   const envelope = record(response);
-  if (envelope.code !== 0) throw new Error(text(envelope.msg) || "QQ 搜索请求失败");
+  if (envelope.code !== 0) throw Object.assign(new Error(text(envelope.msg) || "QQ 搜索请求失败"), { code: envelope.code });
   const rows = record(envelope.data)[field];
   if (!Array.isArray(rows)) throw new Error("QQ 搜索响应格式无效");
   return rows;

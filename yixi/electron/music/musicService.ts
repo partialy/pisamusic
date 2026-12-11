@@ -1,4 +1,5 @@
 import { getAppDatabase } from "../database";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { normalizeLyricPath } from "../localLibrary/localLyricMatchService";
 import { matchLyricsDirect } from "./native/operations";
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
@@ -722,7 +723,7 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
     let text = lyricsInfo.text;
     if (text === undefined) {
       if (!lyricsInfo.url) return emptyLyrics();
-      const response = await fetch(lyricsInfo.url);
+      const response = await diagnosticFetch(lyricsInfo.url);
       if (!response.ok) return emptyLyrics();
       text = await response.text();
     }

@@ -1,4 +1,5 @@
 import { app } from "electron";
+import { diagnosticFetch } from "../../clientLogs/diagnosticFetch";
 import { getAppDatabase } from "../../database";
 import { logger } from "../../utils/logger";
 import { DISCOVERY_DOCUMENT_URL } from "./config";
@@ -25,7 +26,7 @@ function createResolveInput() {
 function createDependencies(minimumConfigVersion: number) {
   return {
     fetchRemoteDocument: async () => {
-      const response = await fetch(DISCOVERY_DOCUMENT_URL, {
+      const response = await diagnosticFetch(DISCOVERY_DOCUMENT_URL, {
         method: "GET",
         cache: "no-store",
         redirect: "error",
@@ -47,7 +48,7 @@ function createDependencies(minimumConfigVersion: number) {
     },
     probeHealth: async (url: string) => {
       try {
-        const response = await fetch(url, {
+        const response = await diagnosticFetch(url, {
           method: "GET",
           cache: "no-store",
           redirect: "error",
