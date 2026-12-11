@@ -1,3 +1,4 @@
+import RawRecordTable from "../../components/table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -409,7 +410,7 @@ export default function ClientLogConfigPage() {
         title="操作审计记录"
         extra={<Button icon={<ReloadOutlined />} onClick={() => void loadAudits()}>刷新</Button>}
       >
-        <Table
+        <RawRecordTable rawEntity="client-log-audit"
           rowKey="id"
           size="middle"
           bordered

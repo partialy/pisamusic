@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useState } from "react";
 import {
   Button,
@@ -6,7 +7,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -263,7 +263,7 @@ export default function AnnouncementsTab({
               options={[{ value: "any", label: "不限状态" }, { value: "enabled", label: "已启用" }, { value: "disabled", label: "已停用" }]}
               onChange={(status) => onListChange({ ...list, status, page: 1 })} />
           </div>
-          <Table
+          <RawRecordTable rawEntity="announcement" rawActions={r=>[{key:"preview",label:"预览公告",run:()=>setPreviewAnnouncement(r)},{key:"edit",label:"编辑公告",disabled,run:()=>onEdit(r)},{key:"read",label:"已读记录",run:()=>setReadAnnouncement(r)}]}
             rowKey="id"
             columns={columns}
             dataSource={filtered}

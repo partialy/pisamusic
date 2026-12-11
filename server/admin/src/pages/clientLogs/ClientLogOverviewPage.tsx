@@ -1,5 +1,6 @@
+import RawRecordTable from "../../components/table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Card, Col, Row, Segmented, Statistic, Table, Tag, message } from "antd";
+import { Alert, Card, Col, Row, Segmented, Statistic, Tag, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs from "dayjs";
 import { fetchClientLogOverview } from "../../api/clientLogs";
@@ -106,7 +107,7 @@ export default function ClientLogOverviewPage() {
       </Card>
 
       <Card variant="borderless" className={adminCardClasses} title="最近上报批次">
-        <Table
+        <RawRecordTable rawEntity="client-log-batch"
           rowKey="batch_id"
           size="middle"
           bordered

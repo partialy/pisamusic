@@ -1,6 +1,7 @@
+import RawRecordTable from "../table/RawRecordTable";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Select, Space, Table, Tag, message } from "antd";
+import { Alert, Button, Input, Select, Space, Tag, message } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import { getFaqQuestion, listFaqQuestions } from "../../api/faqs";
@@ -88,7 +89,7 @@ export function FaqQuestionsWorkspace({ active, refresh, onPublishedChange, onDi
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void reload()}>刷新</Button>
         </Space>
         {error && <Alert type="error" showIcon message={error} />}
-        <Table<QaQuestion> rowKey="id" size="middle" scroll={{ x: 650 }} loading={loading} columns={columns}
+        <RawRecordTable<QaQuestion> rawEntity="qa-question" rawActions={r=>[{key:"detail",label:"处理问题",disabled:Boolean(opening),run:()=>void open(r)}]} rowKey="id" size="middle" scroll={{ x: 650 }} loading={loading} columns={columns}
           dataSource={page?.list ?? []} locale={{ emptyText: "暂无用户提问" }} pagination={{
             current: Math.floor(filters.offset / filters.limit) + 1, pageSize: filters.limit, total: page?.total ?? 0,
             showSizeChanger: true, onChange: (page, limit) => setFilters(previous => ({ ...previous, offset: (page - 1) * limit, limit })),

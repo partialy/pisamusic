@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState } from "react";
 import {
   Avatar,
@@ -9,7 +10,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -320,7 +320,7 @@ export default function FeedbackManagementTab({
         </div>
 
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={onRefresh}>重试</Button>} />}
-        <Table<AdminFeedbackListItem>
+        <RawRecordTable<AdminFeedbackListItem> rawEntity="feedback" rawActions={r=>[{key:"detail",label:"查看详情",disabled:busy,run:()=>onView(r)}]}
           rowKey="id"
           columns={columns}
           dataSource={items}

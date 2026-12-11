@@ -1,5 +1,6 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Tag, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { getTaskDetail, getTaskRuns, type TaskRow, type TaskRun, type ProbeSession } from "../../api/scheduledTasks";
 import { formatRefreshInterval } from "./CredentialRefreshScheduleFields";
@@ -107,7 +108,7 @@ export default function ScheduledTaskDetailDrawer({ id, onClose, taskActions, ac
         <div className="pisa-panel-head"><h3 className="pisa-panel-title">执行记录</h3><Button size="small" onClick={() => setRunRevision(v => v + 1)}>刷新记录</Button></div>
         <div className="pisa-panel-body space-y-3">
           {runError && <Alert type="error" showIcon message={runError} action={<Button size="small" onClick={() => setRunRevision(v => v + 1)}>重试</Button>} />}
-          <Table<TaskRun> rowKey="id" size="small" bordered loading={runLoading} dataSource={runs} scroll={{ x: 650 }}
+          <RawRecordTable<TaskRun> rawEntity="scheduled-task-run"  rowKey="id" size="small" bordered loading={runLoading} dataSource={runs} scroll={{ x: 650 }}
             pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, onChange: setPage }}
             columns={[
               { title: "执行时间", dataIndex: "started_at", width: 165, render: formatTaskDate },

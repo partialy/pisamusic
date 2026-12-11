@@ -64,3 +64,39 @@ test("MySQL 5.7 查询契约：元数据作用域、生成列、参数化及精�
  assert.match(calls[1]!.sql,/CAST\(`sync_version` AS CHAR\)/);assert.doesNotMatch(calls[1]!.sql,/password_hash|future_secret/);
  assert.deepEqual(calls[1]!.params,["u1"]);assert.equal(result.fields.find(f=>f.name==="sync_version")?.value,"9007199254740993");
 });
+
+test("V2 非 id 主键和敏感 JSON 不进入 SQL 投影",async()=>{
+ const db=openSqliteClient(":memory:");
+ try{
+  await db.execute("CREATE TABLE app_share_visits(event_id TEXT PRIMARY KEY,share_record_id TEXT,code TEXT,received_at INTEGER,user_agent TEXT,future_secret TEXT)");
+  await db.execute("INSERT INTO app_share_visits VALUES(?,?,?,?,?,?)",["evt-1","share-1","private-code",123,"private-agent","private-future"]);
+  const record=await queryRawRecord(db,"app-share-visit","evt-1");
+  assert.ok(record);assert.equal(record.primaryKey,"event_id");
+  assert.equal(record.fields.find(f=>f.name==="share_record_id")?.value,"share-1");
+  for(const name of ["code","user_agent","future_secret"]){
+   const field:import("../../types/rawRecord").RawField=record.fields.find(f=>f.name===name)!;
+   assert.equal(field.visibility,"hidden");assert.equal("value" in field,false);
+  }
+  let sql="";const spy:DbTransaction={dialect:"sqlite",query:db.query.bind(db),execute:db.execute.bind(db),queryOne:async<T>(statement:string,params=[])=>{sql=statement;return db.queryOne<T>(statement,params);}};
+  await readRawRow(spy,"app-share-visit","evt-1",await readRawColumns(db,"app-share-visit"));
+  assert.match(sql,/WHERE `event_id`=\?/);assert.doesNotMatch(sql,/private|user_agent|future_secret|`code`|SELECT \*/i);
+ }finally{await db.close();}
+});
+
+test("音源凭据仅返回安全账号元数据，不查询加密 Cookie 或账号指纹",async()=>{
+ const db=openSqliteClient(":memory:");
+ try{
+  await db.execute("CREATE TABLE music_source_credentials(id TEXT PRIMARY KEY,source TEXT,name TEXT,cookie_encrypted TEXT,account_fingerprint TEXT,request_count INTEGER)");
+  await db.execute("INSERT INTO music_source_credentials VALUES(?,?,?,?,?,?)",["demo-account","kg","测试账号","synthetic-encrypted","synthetic-fingerprint",7]);
+  const row=await queryRawRecord(db,"music-credential","demo-account");
+  assert.ok(row);
+  assert.equal(row.fields.find(f=>f.name==="request_count")?.value,7);
+  for(const name of ["cookie_encrypted","account_fingerprint"]){
+   const field:import("../../types/rawRecord").RawField=row.fields.find(f=>f.name===name)!;
+   assert.equal(field.visibility,"hidden");assert.equal("value" in field,false);
+  }
+  let sql="";const spy:DbTransaction={dialect:"sqlite",query:db.query.bind(db),execute:db.execute.bind(db),queryOne:async<T>(statement:string,params=[])=>{sql=statement;return db.queryOne<T>(statement,params);}};
+  await readRawRow(spy,"music-credential","demo-account",await readRawColumns(db,"music-credential"));
+  assert.doesNotMatch(sql,/cookie_encrypted|account_fingerprint|SELECT \*/i);
+ }finally{await db.close();}
+});

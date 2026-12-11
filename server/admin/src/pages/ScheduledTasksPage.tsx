@@ -1,5 +1,6 @@
+import RawRecordTable from "../components/table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Modal, Select, Space, Table, Tag, Tooltip, message } from "antd";
+import { Alert, Button, Modal, Select, Space, Tag, Tooltip, message } from "antd";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PauseCircleOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, StopOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import { controlTask, createTask, deleteTask, updateTask, getTaskDetail, getTasks, type TaskRow } from "../api/scheduledTasks";
@@ -177,7 +178,7 @@ export default function ScheduledTasksPage() {
           <Tag>共 {total} 个任务</Tag>
         </Space></div>
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={reloadList}>重试</Button>} />}
-        <Table<TaskRow> rowKey="id" dataSource={rows} loading={loading} bordered size="middle" columns={columns} scroll={{ x: 900 }}
+        <RawRecordTable<TaskRow> rawEntity="scheduled-task" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setDetailId(r.id)}]} rowKey="id" dataSource={rows} loading={loading} bordered size="middle" columns={columns} scroll={{ x: 900 }}
           pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, showTotal: n => "共 " + n + " 个任务", onChange: page => update({ page }) }} />
       </div>
     </section>

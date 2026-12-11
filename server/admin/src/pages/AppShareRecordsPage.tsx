@@ -1,5 +1,6 @@
+import RawRecordTable from "../components/table/RawRecordTable";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, DatePicker, Input, Modal, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from "antd";
+import { Alert, Button, DatePicker, Input, Modal, Select, Space, Switch, Tag, Tooltip, Typography, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { CopyOutlined, DownloadOutlined, EyeOutlined, ReloadOutlined, StopOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -274,7 +275,7 @@ export default function AppShareRecordsPage() {
         <div className="pisa-panel-head"><h2 className="pisa-panel-title">链接列表</h2></div>
         <div className="pisa-panel-body space-y-3">
           {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} />}
-          <Table<ShareRecord>
+          <RawRecordTable<ShareRecord> rawEntity="app-share" rawActions={r=>[{key:"detail",label:"查看分享详情",run:()=>setDetailId(r.id)},{key:"link",label:"复制分享链接",run:()=>void copyLink(r.url)}]}
             rowKey="id"
             loading={loading}
             dataSource={rows ?? []}

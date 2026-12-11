@@ -21,7 +21,7 @@ export async function queryRawRecord(db:DbTransaction,entity:RawEntity,id:string
   const safe=sanitizeField(c.name,value);
   return {...base,...safe,...(exact&&safe.visibility==="visible"?{valueEncoding:"decimal-string" as const}:{}),displayValue:safe.visibility==="visible"?displayField(c.name,safe.value):undefined};
  });
- return {entity,table:registry[entity].table,primaryKey:"id",id,dialect:db.dialect,queriedAt:Date.now(),fields};
+ return {entity,table:registry[entity].table,primaryKey:registry[entity].primaryKey??"id",id,dialect:db.dialect,queriedAt:Date.now(),fields};
 }
 export function auditRawRecord(actor:string,entity:string,id:string,result:string){
  console.info(JSON.stringify({event:"admin.raw_record.read",actor,entity,id,at:Date.now(),result}));

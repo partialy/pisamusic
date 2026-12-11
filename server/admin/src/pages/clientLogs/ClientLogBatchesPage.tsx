@@ -1,5 +1,6 @@
+import RawRecordTable from "../../components/table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Input, Select, Space, Table, Tag, message } from "antd";
+import { Button, Card, Input, Select, Space, Tag, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -127,7 +128,7 @@ export default function ClientLogBatchesPage() {
         </Button>
       </Space>
 
-      <Table
+      <RawRecordTable rawEntity="client-log-batch"
         rowKey="batch_id"
         size="middle"
         bordered

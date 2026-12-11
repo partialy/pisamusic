@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import {
   Alert,
   Badge,
@@ -7,7 +8,6 @@ import {
   Progress,
   Segmented,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -320,7 +320,7 @@ export default function UpdateTab({
             }
           />
         )}
-        <Table<UpdateHistoryItem>
+        <RawRecordTable<UpdateHistoryItem> rawEntity="update-history" rawActions={r=>[{key:"edit",label:"编辑版本",run:()=>onEdit(r)}]}
           rowKey="id"
           loading={loading}
           columns={columns}

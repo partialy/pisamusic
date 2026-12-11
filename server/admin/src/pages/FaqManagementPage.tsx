@@ -1,5 +1,6 @@
+import RawRecordTable from "../components/table/RawRecordTable";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tabs, Tag, Tooltip, Typography, message } from "antd";
+import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Switch, Tabs, Tag, Tooltip, Typography, message } from "antd";
 import {
   CommentOutlined,
   DeleteOutlined,
@@ -662,7 +663,7 @@ export default function FaqManagementPage() {
             </div>
           </div>
 
-          <Table<FaqSummary>
+          <RawRecordTable<FaqSummary> rawEntity="faq" rawActions={r=>[{key:"preview",label:"预览问题",run:()=>void openDetail(r,"preview")}]}
             rowKey="id"
             size="middle"
             bordered

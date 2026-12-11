@@ -1,5 +1,6 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Input, Select, Space, Table, Tag, Tooltip, message } from "antd";
+import { Button, Card, Input, Select, Space, Tag, Tooltip, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DownloadOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -210,7 +211,7 @@ export default function ClientLogEventsPanel({ category }: Props) {
         </Button>
       </Space>
 
-      <Table
+      <RawRecordTable rawEntity="client-log-event" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setSelected(r)}]}
         rowKey="id"
         size="middle"
         bordered

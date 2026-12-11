@@ -1,3 +1,4 @@
+import RawRecordTable from "../components/table/RawRecordTable";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -536,7 +537,7 @@ export default function RedemptionCodesPage() {
                     </Button>
                   </div>
                   {logError && <Alert type="error" showIcon message={logError} action={<Button size="small" onClick={() => void loadLogs()}>重试</Button>} />}
-                  <Table
+                  <RawRecordTable rawEntity="redemption-log"
                     rowKey="id"
                     size="middle"
                     bordered

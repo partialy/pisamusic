@@ -1,4 +1,5 @@
-import { Button, Popconfirm, Table, Tag, Tooltip, Typography } from "antd";
+import RawRecordTable from "../table/RawRecordTable";
+import { Button, Popconfirm, Tag, Tooltip, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DeleteOutlined } from "@ant-design/icons";
 import type { AdminDirectMessageItem, AdminDirectMessagePage } from "../../types/config";
@@ -97,7 +98,7 @@ export default function UserDirectMessagesPanel({ page, loading, onPageChange, o
   ];
 
   return (
-    <Table<AdminDirectMessageItem>
+    <RawRecordTable<AdminDirectMessageItem> rawEntity="direct-message"
       rowKey="id"
       columns={columns}
       dataSource={page.list}

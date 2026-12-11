@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -6,7 +7,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -447,7 +447,7 @@ export default function FileManagementTab({
             </div>
           </div>
 
-          <Table<FileRecordInfo>
+          <RawRecordTable<FileRecordInfo> rawEntity="file" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>onView(r)}]}
             rowKey="id"
             rowSelection={{
               selectedRowKeys: selectedIds,
