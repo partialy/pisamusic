@@ -7,7 +7,7 @@
           <span class="header-sub">精选活动 · 每日签到 · 跨源趋势</span>
         </div>
         <n-button size="small" secondary @click="$router.push('/discover/checkin')">签到</n-button>
-        <n-button size="small" secondary @click="$router.push('/redeem')">兑换码</n-button>
+        <n-button size="small" secondary @click="openRedemptionDialog()">兑换码</n-button>
         <n-button
           size="small"
           secondary
@@ -75,6 +75,7 @@
 </template>
 
 <script setup lang="ts">
+import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { NButton, NSpin } from "naive-ui";
 import { RefreshCw } from "lucide-vue-next";
@@ -91,6 +92,7 @@ import { useDiscoverStore, useUserStore } from "@/store";
 
 defineOptions({ name: "Discover" });
 
+const { openRedemptionDialog } = useRedemptionDialog();
 const discoverStore = useDiscoverStore();
 const userStore = useUserStore();
 
