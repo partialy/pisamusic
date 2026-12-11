@@ -19,4 +19,6 @@ data class LogTraceTag(
     val context: TraceContext,
     val category: LogCategory,
     val internalRequest: Boolean = false,
+    val source: String? = null,
+    val accountScope: String? = null,
 )
