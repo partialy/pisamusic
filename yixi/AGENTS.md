@@ -692,3 +692,11 @@
 - 听歌足迹封面：可选 coverUrl 经 renderer/main 归一化及 track_json/fragment_json 保存上报，旧队列无键兼容；常听榜及洞察最常听歌曲使用安全公开封面或首字占位，统一 KG/WY/KW/C/L 标签。
 - `/discover/listening`（`ListeningFootprintView.vue` + `ListeningInsightsPanel.vue`）和发现摘要使用 `listening:insights`，7/30 天趋势按北京时间去重；时段及设备占比为近 90 天，音源分布为累计曲目统计，旧服务端缺少洞察时只展示基础摘要，不以有限曲目样本冒充总体分布。常听曲目用 `listening:tracks` 的音源、排序、offset/limit；采集与上报协议保持不变。
 - 签到、足迹独立页面不进入 KeepAlive；发现页离开时清空私有摘要，身份、分页或筛选变更以请求代次拒绝迟到响应。界面复用 AppModal 与语义主题 Token。回归：`pnpm --dir yixi test:discover` 8 项、`test:listening` 5 项、`test:firefly-sidebar` 31 项、`test:theme` 43 项及 renderer/main 类型检查、`pnpm --dir yixi build` 通过；实际设备和真实账号验收另行执行。
+
+
+## 萤火计划 UI 与原生兑换码 Modal V2（2026-12-11）
+
+- 萤火计划标题移除副文案，侧栏及标题复用 `FireflyMenuIcon.vue`，标题使用 44px 语义背景、24px 图标；动态 SVG 继续经 `SidebarDynamicIcon` 处理。右侧使用 `BatchSegmentedActions` 的常驻文字模式，主操作高亮；栏目使用 `NTabs type="segment" animated` + `NTab`，保留榜单降级与现有业务。
+- 兑换入口统一 `useRedemptionDialog`，MainLayout 常驻 `RedemptionCodeModal`；旧 /redeem 导航由守卫消费（冷启动回首页），协议仍支持 open_page?page=redemption。配额弹窗退出动画完成后打开兑换码。
+- 主表单仅保留输入、清空/粘贴、提交、说明和记录；独立 AppModal 之间通过 afterLeave 串行切换，保留输入，游客登录后不自动提交。兑换提交锁定关闭与重复动作；账号变化及关闭以代次隔离迟到响应，普通 token 刷新不视为切换账号。兑换成功但权益刷新失败不得报成兑换失败。
+- 说明按需加载安全文本；历史保留分页、奖励和时间右对齐。验证：test:redemption、test:firefly-sidebar、test:theme 及 renderer/main 类型检查。
