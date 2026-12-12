@@ -72,6 +72,7 @@ sealed interface CommentRow {
 }
 
 class SongCommentAdapter(
+    private val showReplyTotal: Boolean = false,
     private val onVoice: (SongComment) -> Unit = {},
     private val onToggleReplies: (SongComment) -> Unit = {},
     private val onLoadMoreReplies: (SongComment) -> Unit = {},
@@ -88,6 +89,7 @@ class SongCommentAdapter(
         return when (viewType) {
             VIEW_TYPE_THREAD -> ThreadHolder(
                 binding = ItemSongCommentThreadBinding.inflate(inflater, parent, false),
+                showReplyTotal = showReplyTotal,
                 onVoice = onVoice,
                 onToggleReplies = onToggleReplies,
                 onLoadMoreReplies = onLoadMoreReplies,
@@ -141,6 +143,7 @@ class SongCommentAdapter(
 
     private class ThreadHolder(
         private val binding: ItemSongCommentThreadBinding,
+        private val showReplyTotal: Boolean,
         private val onVoice: (SongComment) -> Unit,
         private val onToggleReplies: (SongComment) -> Unit,
         private val onLoadMoreReplies: (SongComment) -> Unit,
@@ -337,10 +340,10 @@ class SongCommentAdapter(
             binding.repliesSlot.isVisible = row.showRepliesEntry
             if (!row.showRepliesEntry) return
 
-            if (!row.repliesExpanded && row.replies.isEmpty()) {
+            if (!row.repliesExpanded) {
                 binding.expandTrigger.isVisible = true
                 binding.repliesBox.isVisible = false
-                val label = if (parent.inlineReplies != null) R.string.song_comment_replies_total_hint
+                val label = if (showReplyTotal) R.string.song_comment_replies_total_hint
                     else R.string.song_comment_expand_replies
                 binding.expandTriggerText.text = context.getString(label, parent.replyCount)
                 binding.expandTrigger.setOnClickListener { onToggleReplies(parent) }
@@ -396,20 +399,15 @@ class SongCommentAdapter(
             }
 
             val canLoadMore = !row.repliesLoading && row.repliesHasMore && row.repliesError == null
-            binding.loadMoreRepliesBtn.isVisible = !row.repliesExpanded || canLoadMore
-            if (row.repliesExpanded) {
-                binding.loadMoreRepliesText.setText(R.string.song_comment_more_replies_short)
-                binding.loadMoreRepliesBtn.setOnClickListener { onLoadMoreReplies(parent) }
-            } else {
-                binding.loadMoreRepliesText.text = context.getString(R.string.song_comment_replies_total_hint, parent.replyCount)
-                binding.loadMoreRepliesBtn.setOnClickListener { onToggleReplies(parent) }
-            }
+            binding.loadMoreRepliesBtn.isVisible = canLoadMore
+            binding.loadMoreRepliesText.setText(R.string.song_comment_more_replies_short)
+            binding.loadMoreRepliesBtn.setOnClickListener { onLoadMoreReplies(parent) }
 
             binding.repliesCountHint.isVisible = row.repliesExpanded && !row.repliesHasMore &&
                 !row.repliesLoading && row.repliesError == null && replies.isNotEmpty()
             if (binding.repliesCountHint.isVisible) {
-                binding.repliesCountHint.text = if (parent.inlineReplies != null && replies.size < parent.replyCount) {
-                    context.getString(R.string.song_comment_replies_preview_hint, replies.size, parent.replyCount)
+                binding.repliesCountHint.text = if (showReplyTotal && replies.size < parent.replyCount) {
+                    context.getString(R.string.song_comment_replies_visible_count, replies.size, parent.replyCount)
                 } else {
                     context.getString(R.string.song_comment_replies_total_hint, parent.replyCount)
                 }

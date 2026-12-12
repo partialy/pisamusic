@@ -27,7 +27,6 @@ private fun avatar(value: String): String = when {
 
 private fun mapQqComment(row: JsonObject, isReply: Boolean): SongComment? {
     val id = commentId(row.string("cmid")) ?: return null
-    val replies = if (isReply) null else listOfNotNull(row.objects("sub_comments").firstNotNullOfOrNull(::mapQqPreview))
     val target = if (isReply) row.objects("replied_comments").firstOrNull() else null
     return SongComment(
         id = id,
@@ -36,30 +35,10 @@ private fun mapQqComment(row: JsonObject, isReply: Boolean): SongComment? {
         content = row.string("content"),
         time = timestamp(row.number("pub_time")),
         likes = row.number("praise_num"),
-        replyCount = maxOf(row.number("reply_cnt"), replies.orEmpty().size.toLong()),
+        replyCount = if (isReply) 0 else row.number("reply_cnt"),
         specialId = "",
         replyTo = target?.string("Nick")?.takeIf { it.isNotBlank() },
         authorId = commentId(row.string("encrypt_uin")),
-        replyToAuthorId = target?.string("EncryptUin")?.let(::commentId),
-        replyToCommentId = target?.string("CmId")?.let(::commentId),
-        inlineReplies = replies,
-    )
-}
-
-private fun mapQqPreview(row: JsonObject): SongComment? {
-    val id = commentId(row.string("CmId")) ?: return null
-    val target = row.obj("ParentComment")
-    return SongComment(
-        id = id,
-        author = row.string("Nick"),
-        avatar = avatar(row.string("Avatar")),
-        content = row.string("Content"),
-        time = timestamp(row.number("PubTime")),
-        likes = row.number("PraiseNum"),
-        replyCount = 0,
-        specialId = "",
-        replyTo = target?.string("Nick")?.takeIf { it.isNotBlank() },
-        authorId = commentId(row.string("EncryptUin")),
         replyToAuthorId = target?.string("EncryptUin")?.let(::commentId),
         replyToCommentId = target?.string("CmId")?.let(::commentId),
     )

@@ -23,6 +23,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivitySongCommentsBinding
 import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.comment.CommentIdentityUnavailable
@@ -30,6 +32,7 @@ import cn.partialy.pm.network.comment.CommentSong
 import cn.partialy.pm.network.comment.CommentSort
 import cn.partialy.pm.network.comment.SongComment
 import cn.partialy.pm.network.comment.SongCommentRepository
+import cn.partialy.pm.network.qq.QqApiException
 import cn.partialy.pm.network.qq.qqPlaybackExtra
 import cn.partialy.pm.player.CommentVoicePlayer
 import cn.partialy.pm.player.CommentVoiceSnapshot
@@ -47,6 +50,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import retrofit2.HttpException
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -125,6 +129,7 @@ class SongCommentsActivity : BaseActivity() {
             syncHeaderChrome(notifyBackdrop = true)
         }
         adapter = SongCommentAdapter(
+            showReplyTotal = song.source == SongType.QQ,
             onVoice = { voice?.toggle(it) },
             onToggleReplies = { toggleReplies(it) },
             onLoadMoreReplies = { parent ->
@@ -367,7 +372,27 @@ class SongCommentsActivity : BaseActivity() {
                 feed.hasMore = false
             } catch (error: Exception) {
                 feed.failure = error
-                feed.error = R.string.song_comment_failed
+                val httpStatus = (error as? HttpException)?.code()
+                feed.error = if (parent != null && song.source == SongType.QQ && httpStatus == 404) {
+                    R.string.song_comment_qq_replies_unavailable
+                } else R.string.song_comment_failed
+                if (parent != null) {
+                    PmLoggerRuntime.getOrNull()?.warn(
+                        category = LogCategory.NETWORK,
+                        eventName = "comment_replies_failed",
+                        message = "歌曲楼中楼加载失败",
+                        fields = buildMap {
+                            put("page", feed.page)
+                            if (song.source == SongType.QQ) put("path", "/qq/song/{id}/comments/replies")
+                            put("error_type", error.javaClass.simpleName)
+                            httpStatus?.let { put("status", it) }
+                            (error as? QqApiException)?.apiCode?.let { put("business_code", it) }
+                        },
+                        outcome = "failed",
+                        source = song.source.name,
+                        accountScope = PmLoggerRuntime.currentAccountScopeOrGuest(),
+                    )
+                }
             } finally {
                 feed.loading = false
                 if (parent == null && feed === main && feed.page == 2) pendingScrollToTop = true
@@ -404,11 +429,6 @@ class SongCommentsActivity : BaseActivity() {
                 val showRepliesEntry = comment.replyCount > 0 && !(song.source == SongType.KG && comment.specialId.isEmpty())
                 val isExpanded = comment.id in expanded
                 val replyFeed = if (isExpanded) replies[comment.id] else null
-                val visibleReplies = if (replyFeed == null || replyFeed.page == 1) {
-                    comment.inlineReplies.orEmpty().take(1)
-                } else {
-                    replyFeed.comments.values.toList()
-                }
                 add(
                     CommentRow.Thread(
                         comment = comment,
@@ -416,7 +436,7 @@ class SongCommentsActivity : BaseActivity() {
                         voice = voice?.snapshotFor(comment) ?: CommentVoiceSnapshot(durationMs = comment.durationMs ?: 0L),
                         showRepliesEntry = showRepliesEntry,
                         repliesExpanded = isExpanded,
-                        replies = visibleReplies,
+                        replies = replyFeed?.comments?.values?.toList().orEmpty(),
                         repliesLoading = replyFeed?.loading == true,
                         repliesHasMore = replyFeed?.hasMore == true,
                         repliesError = replyFeed?.error?.let(::getString),

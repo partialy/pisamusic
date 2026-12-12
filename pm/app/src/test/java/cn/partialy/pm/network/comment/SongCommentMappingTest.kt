@@ -35,7 +35,7 @@ class SongCommentMappingTest {
         assertEquals("新昵称", CommentTextFormatter.parseReplyContent(nested.content, false, null).replyTo)
     }
 
-    @Test fun qqUsesTotalCommentCountAndExactSequenceWithEmbeddedReplies() {
+    @Test fun qqUsesTotalCommentCountAndExactSequence() {
         val raw = JsonParser.parseString("""{"has_more":1,"total":5,"total_cm_num":40,"comments":[
             {"cmid":"1!root*","encrypt_uin":"owner-key","seq_no":"1704087653449784065","pub_time":1704087653,"reply_cnt":23,
              "sub_comments":[{"CmId":"1!reply*","EncryptUin":"reply-key","Content":"回复正文","PubTime":0,
@@ -48,9 +48,6 @@ class SongCommentMappingTest {
         val parent = page.items.single()
         assertEquals("1704087653000", parent.time)
         assertEquals(23L, parent.replyCount)
-        val reply = parent.inlineReplies!!.single()
-        assertEquals("", reply.time)
-        assertTrue(reply.isReplyToThreadOwner(parent))
     }
 
     @Test fun qqThreadUsesReturnedHasMoreAndReplyTargetEvenWhenCountsDiffer() {

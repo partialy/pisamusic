@@ -17,7 +17,8 @@
     <string name="song_comment_collapse_short">收起</string>
     <string name="song_comment_empty_replies">暂无回复</string>
     <string name="song_comment_replies_total_hint">共 %1$d 条回复</string>
-    <string name="song_comment_replies_preview_hint">已展示 %1$d 条，共 %2$d 条回复</string>
+    <string name="song_comment_replies_visible_count">已展示 %1$d 条，共 %2$d 条回复</string>
+    <string name="song_comment_qq_replies_unavailable">QQ 回复接口暂不可用，点击重试</string>
     <string name="song_comment_anonymous">匿名用户</string>
     <string name="song_comment_likes">%1$d 赞</string>
     <string name="song_comment_op_badge">楼主</string>

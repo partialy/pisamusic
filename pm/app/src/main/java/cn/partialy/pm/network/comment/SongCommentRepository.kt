@@ -51,7 +51,6 @@ data class SongComment(
     val authorId: String? = null,
     val replyToAuthorId: String? = null,
     val replyToCommentId: String? = null,
-    val inlineReplies: List<SongComment>? = null,
 )
 
 internal fun SongComment.isByThreadOwner(parent: SongComment): Boolean = authorId != null && authorId == parent.authorId
@@ -128,10 +127,9 @@ class SongCommentRepository @Inject constructor(
             }
         return requestCache.load<CommentPage>(
             if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
-            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, 2),
+            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, if (source == SongType.QQ) 3 else 2),
             { result -> result.items.isNotEmpty() && result.items.all { item ->
-                item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?') &&
-                    item.inlineReplies.orEmpty().none { it.avatar.contains('?') }
+                item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?')
             } },
         ) { readLive(source, id, sort, page, cursor, parent) }
     }
