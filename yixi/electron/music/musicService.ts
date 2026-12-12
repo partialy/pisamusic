@@ -632,6 +632,7 @@ async function resolveTrialMusicUrl(
 }
 
 import { parseQQStructured, parseQQLegacy } from "../../src/utils/common/QQLyricParser";
+import { normalizeQqLyricXml } from "./qqLyricXml";
 
 const WY_PLAYBACK_REAL_IP = "116.25.146.177";
 
@@ -728,6 +729,9 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
       const response = await diagnosticFetch(lyricsInfo.url);
       if (!response.ok) return emptyLyrics();
       text = await response.text();
+    }
+    if (/^\s*<(?:\?xml\b|QrcInfos?\b|Lyric_|LyricContent\b)/i.test(text)) {
+      text = await normalizeQqLyricXml(text) || text;
     }
     if (lyricsInfo.format === "krc" || lyricsInfo.format === "yrc") return { krc: text, lrc: "" };
     return { krc: "", lrc: text };

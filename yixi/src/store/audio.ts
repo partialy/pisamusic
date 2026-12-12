@@ -110,6 +110,7 @@ export const useAudioStore = defineStore("audio", () => {
   // State (状态)
   const player = ref<Howl | null>(null); // Howl音频播放器实例
   const currentSong = ref<Song | null>(null); // 当前播放的歌曲
+  const playbackRound = ref(0);
   const playlist = ref<Song[]>([]); // 播放列表
   const playNextQueue = ref<Song[]>([]);
   const isPlaying = ref(false); // 是否正在播放
@@ -303,6 +304,7 @@ export const useAudioStore = defineStore("audio", () => {
 
     const autoPlay = options.autoPlay ?? true;
     const seekTo = Math.max(0, options.seek ?? 0);
+    let trackEnded = false;
 
     pendingStart = autoPlay;
     const instance = new Howl({
@@ -313,6 +315,10 @@ export const useAudioStore = defineStore("audio", () => {
       onplay: () => {
         if (toRaw(player.value) !== instance) return;
         if (commentTakeover) { instance.pause(); return; }
+        if (trackEnded) {
+          trackEnded = false;
+          playbackRound.value++;
+        }
         pendingStart = false;
         failureSkipCount = 0;
         resetNoSourceGuard();
@@ -341,7 +347,11 @@ export const useAudioStore = defineStore("audio", () => {
         persistHistoryPosition(true);
         listeningPlaybackAdapter.paused(currentSong.value, duration.value * 1000);
       },
-      onend: () => { if (toRaw(player.value) === instance) handleTrackEnd(); }, // 歌曲结束时的处理
+      onend: () => {
+        if (toRaw(player.value) !== instance) return;
+        trackEnded = true;
+        handleTrackEnd();
+      },
       onload: () => {
         if (toRaw(player.value) !== instance) return;
         if (player.value) {
@@ -527,6 +537,7 @@ export const useAudioStore = defineStore("audio", () => {
         currentTime.value = initialPosition;
         duration.value = 0;
         currentSong.value = song;
+        playbackRound.value++;
         recordPlayHistory(song);
         initPlayer(song.url, { qualityKey: effectiveKey, seek: initialPosition }); // 初始化播放器并加载歌曲
         // 先卸载旧播放器，再发布包含 main 预留 token 的瞬时 DTO；持久化仍走裁剪 DTO。
@@ -1568,6 +1579,7 @@ export const useAudioStore = defineStore("audio", () => {
     // State
     player,
     currentSong,
+    playbackRound,
     origin,
     playlist,
     playNextQueue,

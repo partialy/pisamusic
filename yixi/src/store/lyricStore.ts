@@ -5,6 +5,7 @@ import { defineStore } from "pinia";
 import type { Song } from "@/types/song";
 import { fetchLyricsByMusicApi } from "@/utils/api/musicAPI";
 import { LyricParser, type LyricLine, type SecondaryLyricMode } from "@/utils/common/LyricParser";
+import { parsePlaybackWordLyrics, type PlaybackLyricParser } from "@/utils/common/playbackLyricParser";
 import electronAPI from "@/utils/electron";
 import { useRuntimeConfigStore } from "./runtimeConfig";
 import { getDefaultLyricSetting, normalizeLyricSetting, type LyricSetting } from "@/utils/lyricSettings";
@@ -16,7 +17,7 @@ import {
   normalizePlaybackTimeToMs,
 } from "@/utils/lyricLine";
 
-type WordLyricFormat = "krc" | "yrc" | null;
+type WordLyricFormat = "krc" | "yrc" | "qrc" | null;
 
 type LyricPayload = {
   krc: string;
@@ -69,6 +70,9 @@ export const useLyricStore = defineStore("lyric", {
     lyricLoading: false,
     lyricLoaded: false,
     lyricRequestRevision: 0,
+    playbackLyricRevision: 0,
+    playbackLyricParser: "default" as PlaybackLyricParser,
+    rawLyricPayload: null as LyricPayload | null,
     currentSong: null as Song | null,
     setting: getDefaultLyricSetting(),
   }),
@@ -153,15 +157,28 @@ export const useLyricStore = defineStore("lyric", {
     },
   },
   actions: {
+    setPlaybackSong(song: Song | null, newRound: boolean) {
+      const key = song && buildLyricKey(song);
+      const keyChanged = key !== (this.currentSong && buildLyricKey(this.currentSong));
+      this.currentSong = song;
+      if (!newRound && !keyChanged) return;
+
+      const previous = keyChanged ? null : this.rawLyricPayload;
+      this.resetLyricData();
+      if (song && key && previous) {
+        this.currentId = song.id;
+        this.currentLyricKey = key;
+        this.receiveLyricPayload(song, previous);
+      }
+    },
     async initLyric() {
       if (!this.currentSong) {
-        this.resetLyricData();
         return;
       }
 
       const song = this.currentSong;
       const lyricKey = buildLyricKey(song);
-      if (lyricKey === this.currentLyricKey && this.lyricLoaded) return;
+      if (lyricKey === this.currentLyricKey && (this.lyricLoaded || this.lyricLoading)) return;
 
       this.currentId = song.id;
       this.currentLyricKey = lyricKey;
@@ -173,7 +190,7 @@ export const useLyricStore = defineStore("lyric", {
         return;
       }
 
-      this.applyLyricPayload(song, lyric);
+      this.receiveLyricPayload(song, lyric);
       this.lyricLoading = false;
     },
 
@@ -187,13 +204,36 @@ export const useLyricStore = defineStore("lyric", {
       if (revision !== this.lyricRequestRevision || !this.currentSong || buildLyricKey(this.currentSong) !== key) return;
       this.currentId = song.id;
       this.currentLyricKey = key;
-      this.applyLyricPayload(song, lyric);
+      this.receiveLyricPayload(song, lyric);
       this.lyricLoading = false;
     },
-    applyLyricPayload(song: Song, lyric: LyricPayload) {
-      const wordFormat = getWordLyricFormat(song.source, lyric.krc);
-      let wordLyrics = parseWordLyrics(lyric.krc, wordFormat);
-      let lineLyrics = lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [];
+    receiveLyricPayload(song: Song, lyric: LyricPayload) {
+      this.rawLyricPayload = lyric;
+      if (!this.applyLyricPayload(song, lyric, this.playbackLyricParser)) {
+        this.playbackLyricParser = "default";
+        this.applyLyricPayload(song, lyric, "default");
+      }
+    },
+    selectPlaybackLyricParser(parser: PlaybackLyricParser, revision: number) {
+      if (revision !== this.playbackLyricRevision || !this.currentSong) return false;
+      if (parser === this.playbackLyricParser) return true;
+      if (!this.rawLyricPayload || !this.applyLyricPayload(this.currentSong, this.rawLyricPayload, parser)) return false;
+      this.playbackLyricParser = parser;
+      return true;
+    },
+    applyLyricPayload(song: Song, lyric: LyricPayload, parser: PlaybackLyricParser) {
+      const defaultWordFormat = getWordLyricFormat(song.source, lyric.krc);
+      const wordFormat = parser === "default" ? defaultWordFormat
+        : parser === "kg" ? "krc" : parser === "wy" ? "yrc" : "qrc";
+      let wordLyrics = parser === "default" ? parseWordLyrics(lyric.krc, defaultWordFormat)
+        : parsePlaybackWordLyrics(parser, lyric.krc, lyric.lrc, song.source === "qq");
+      if (parser !== "default" && !wordLyrics.length) return false;
+      let lineLyrics = parser === "default"
+        ? (lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [])
+        : wordLyrics.map(line => ({
+          ...line,
+          words: [{ startTime: line.startTime, endTime: line.endTime, word: getLyricLineText(line) }],
+        }));
 
       if (lyric.tlyric || lyric.romalrc || lyric.ytlrc || lyric.yromalrc) {
         const yrcTrans = lyric.ytlrc || lyric.tlyric || "";
@@ -238,6 +278,7 @@ export const useLyricStore = defineStore("lyric", {
       this.AMWordLyrics = LyricParser.toAmLyric(wordLyrics, mode);
       this.AMLineLyrics = LyricParser.toAmLyric(lineLyrics, mode);
       this.lyricLoaded = true;
+      return true;
     },
     cycleSecondaryLyricMode() {
       const modes = this.availableSecondaryLyricModes;
@@ -259,6 +300,9 @@ export const useLyricStore = defineStore("lyric", {
     },
     resetLyricData() {
       this.lyricRequestRevision++;
+      this.playbackLyricRevision++;
+      this.playbackLyricParser = "default";
+      this.rawLyricPayload = null;
       this.rawWordLyric = "";
       this.rawLineLyric = "";
       this.wordLyricFormat = null;
@@ -312,7 +356,7 @@ export const useLyricStore = defineStore("lyric", {
   },
 });
 
-function getWordLyricFormat(source: Song["source"], rawLyric: string): WordLyricFormat {
+function getWordLyricFormat(source: Song["source"], rawLyric: string): Exclude<WordLyricFormat, "qrc"> {
   if (!rawLyric.trim()) return null;
   if (source === "kg" || source === "kg-lite") return "krc";
   if (source === "wy") return "yrc";
@@ -322,7 +366,7 @@ function getWordLyricFormat(source: Song["source"], rawLyric: string): WordLyric
   return null;
 }
 
-function parseWordLyrics(rawLyric: string, format: WordLyricFormat) {
+function parseWordLyrics(rawLyric: string, format: Exclude<WordLyricFormat, "qrc">) {
   if (!rawLyric || !format) return [];
   return format === "yrc" ? LyricParser.parseYrc(rawLyric) : LyricParser.parseKrc(rawLyric);
 }

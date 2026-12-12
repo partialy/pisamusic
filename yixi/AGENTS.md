@@ -417,6 +417,7 @@
 - 主播放界面使用文档全屏，按钮状态随 `fullscreenchange` 同步。进入后提示 F11，F11 退出全屏并保留歌词页。右上角关闭与底部收起共用 `commonStore.hidePlayer()`，等退出全屏再返回主界面；隐藏歌词也退出全屏。
 - 主播放界面（`MainPlayer.vue`）在右侧垂直居中位置配备毛玻璃圆形齿轮按钮（`Settings` 图标），随鼠标活动状态（`isMouseActive`）平滑淡入淡出，点击唤起紧凑型歌词设置弹窗（`LyricSettingModal.vue`）。
 - `LyricSetting.vue` 按“主播放器 / 桌面歌词 / 底栏歌词”切换。主播放器设置由 `setting/lyric/MainPlayerSettings.vue` 组合歌词样式、通用文字/排版、背景；外层连续展示，`LyricSettingModal.vue` 在 720px `AppModal` 中按“歌词样式 / 通用设置 / 背景”切换，默认打开歌词样式。样式选择器下以手风琴展示当前样式专属参数。字段、文案、适用条件、字体列表、图片库、取色与控件范围只维护一份；复用 `SettingSection`、`LyricSettingRow` 与 `SettingAdjustment`，不得复制表单或保存监听。弹窗无 footer，关闭动画结束前保留内容。
+- 主播放器「歌词设置」下方的扳手按钮「解析器」用 `LyricParserModal.vue` 复用 `AppModal`。`lyricStore` 用当前原文尝试酷狗 KRC、网易 YRC、QQ QRC，逐行字段中的逐字文本也参与解析，失败保留现有结果。切歌和重新播放重置到默认并作废旧请求；切换音质、暂停、拖进度保留当前选择。选择随歌词 Store 更新悬浮及底栏歌词，仅存于当次播放内存。
 - `src/utils/lyricSettings.ts` 统一 `LyricSetting`、默认值与归一规则。主播放器所有设置沿用 localStorage `pisa-lyric-setting`，通过 `lyricStore.updateSetting(patch)` 立即保存；不是 SQLite `lyric-setting`。旧字段按默认值合并，损坏 JSON 回退默认并报告错误；主播放器设置与应用背景、桌面歌词持久化独立。
 - `LyricSetting.style` 固定为 `default / amlyric / typewriter / ink / bounce / spotlight / neon / ocean`，分别为现有普通歌词、AMLyric、打字机逐现、水墨流光、律动弹跳、聚光灯聚焦、流彩星尘霓虹、海浪翻滚；不接入桌面 `particle`。`styles` 独立保存八款参数，`updateStyleSetting` 深合并单款字段、`resetStyleSetting` 仅重置当前款；桌面和主播放器仅共用参数类型/默认值/范围与 `LyricStyleParams.vue` 表单，持久化值互不影响。旧 `useAMLyric` 和顶层颜色/AM 动效仅作为迁移输入，已有用户保留选择和参数，新用户初始选择仍为 AMLyric。
 - 字号 12–60px、整体文字透明度 0.01–1、垂直位置 0–1；八款共用字体、加粗、基础阴影、透明度、水平居中及 top/center/bottom 对齐锚点，专属光晕由样式颜色参数控制。默认款独立设置普通/当前行色；AMLyric 独立设置基准色、弹簧、行放大、背景行模糊及隐藏已唱行；悬停时间适用于默认和六款新样式。切换样式保留各自偏好。

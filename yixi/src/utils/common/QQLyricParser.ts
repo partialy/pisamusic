@@ -4,7 +4,7 @@ const maxSize = 2 * 1024 * 1024, maxTime = 86_400_000;
 const time = (s: string) => { const n = Number(s); return Number.isSafeInteger(n) && n >= 0 && n <= maxTime ? n : null; };
 const rows = (raw: string) => raw.replace(/^\uFEFF/, "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
 const text = (line: LyricLine) => line.words.map(w => w.word).join("");
-function qrc(raw: string): LyricLine[] {
+function qrc(raw: string, requireTimedWord = false): LyricLine[] {
   const result: LyricLine[] = [];
   for (const line of rows(raw)) {
     const h = /^\[(\d+),(\d+)\]/.exec(line);
@@ -18,6 +18,7 @@ function qrc(raw: string): LyricLine[] {
       cursor = m.index! + m[0].length;
       if (value && ws !== null && wd !== null && ws+wd <= maxTime) words.push({word:value,startTime:ws,endTime:ws+wd});
     }
+    if (requireTimedWord && !words.some(w => w.word.trim())) continue;
     const tail = body.slice(cursor);
     if (tail.trim()) {
       const ws = words[words.length-1]?.endTime ?? start;
@@ -26,6 +27,14 @@ function qrc(raw: string): LyricLine[] {
     if (words.some(w=>w.word.trim())) result.push({words,startTime:start,endTime:words.reduce((end,w)=>Math.max(end,w.endTime),start+duration)});
   }
   return result.sort((a,b)=>a.startTime-b.startTime);
+}
+
+export function parseQrcWordLyrics(raw: string): LyricLine[] {
+  if (raw.length > maxSize) return [];
+  const lines = qrc(raw, true);
+  if (lines.length) return lines;
+  const legacy = legacyLines(raw);
+  return legacy.some(line => line.words.length > 1) ? legacy : [];
 }
 function stamp(m: RegExpMatchArray): number | null {
   const min=time(m[1]), sec=time(m[2]), ms=Number((m[3]??"").padEnd(3,"0"));

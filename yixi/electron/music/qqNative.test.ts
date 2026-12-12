@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadQqPlaylistPages, mapQqSearchTrack } from "./qqSearchAdapter";
 import { normalizeQqLyricXml } from "./qqLyricXml";
 import { parseQQStructured } from "../../src/utils/common/QQLyricParser";
+import { parsePlaybackWordLyrics, type PlaybackLyricParser } from "../../src/utils/common/playbackLyricParser";
 import { getAllowedPlaybackOptions, getVisibleQualityOptions } from "../../src/musicQuality/musicQualityPolicy";
 const song = (mid: string) => ({ mid, name: mid, id: 12, type: 0, file: { media_mid: "MEDIA123" }, album: { mid: "ALBUM123" }, interval: 2 });
 
@@ -26,6 +27,19 @@ describe("QQ native protocol", () => {
     expect(original).toContain("A&B");
     expect(parseQQStructured({format:"qrc",original,romanization:"",translation:"[00:01.000]translated"}).tlyric).toBe("[00:01.000]translated");
     expect(await normalizeQqLyricXml('<!DOCTYPE root [<!ENTITY x SYSTEM "file:///test">]><root/>')).toBe("");
+  });
+  it("reparses a mislabeled line payload with the selected word parser", () => {
+    const cases: Array<[Exclude<PlaybackLyricParser, "default">, string]> = [
+      ["kg", "[1000,600]<0,200,0>A<200,400,0>B"],
+      ["wy", "[1000,600](1000,200,0)A(1200,400,0)B"],
+      ["qq", "[1000,600]A(1000,200)B(1200,400)"],
+    ];
+    for (const [parser, text] of cases) {
+      const [line] = parsePlaybackWordLyrics(parser, "", text, false);
+      expect(line.words.map(word => [word.word, word.startTime])).toEqual([["A", 1000], ["B", 1200]]);
+    }
+    expect(parsePlaybackWordLyrics("qq", "", cases[0][1], false)).toEqual([]);
+    expect(parsePlaybackWordLyrics("qq", "", "[00:01.000]Plain LRC", false)).toEqual([]);
   });
   it("keeps default standard and accepts the configured 17 QQ tiers without enabling absent tiers", () => {
     const keys = ["aac_48","aac_96","ogg_96","standard","aac_192","ogg_192","high","ogg_320","ultra","lossless","master","dts_x","atmos","atmos_51","atmos_71","dolby","nac"];

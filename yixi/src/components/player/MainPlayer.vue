@@ -190,11 +190,23 @@
                         <Settings />
                     </n-icon>
                 </div>
+                <button
+                    v-if="currentSong"
+                    type="button"
+                    class="lyric-side-btn"
+                    :class="{ 'is-active': lyricStore.playbackLyricParser !== 'default' }"
+                    title="解析器"
+                    aria-label="解析器"
+                    @click="showLyricParserModal = true"
+                >
+                    <n-icon :size="20" class="btn-icon" :component="Wrench" />
+                </button>
             </div>
         </Transition>
 
         <!-- 歌词设置弹窗 -->
         <LyricSettingModal v-model:show="showLyricSettingModal" />
+        <LyricParserModal v-model:show="showLyricParserModal" />
         <PlaybackTuningModal v-model:show="showPlaybackTuningModal" />
 
         <!-- 换源播放说明与回源弹窗 -->
@@ -224,7 +236,7 @@ import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { NIcon, NButton } from 'naive-ui';
-import { Disc3, Settings } from 'lucide-vue-next';
+import { Disc3, Settings, Wrench } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
 import { useAudioStore, useCommonStore, useLyricStore, useThemeStore } from '@/store';
 import { useRuntimeConfigStore } from '@/store/runtimeConfig';
@@ -239,6 +251,7 @@ import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
+import LyricParserModal from './LyricParserModal.vue';
 import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
@@ -358,6 +371,7 @@ const showLyric = ref(true);
 const isFullscreen = ref(false);
 let fullscreenHint: MessageHandle | undefined;
 const showLyricSettingModal = ref(false);
+const showLyricParserModal = ref(false);
 const showPlaybackTuningModal=ref(false);
 const tuningSettings=useSettingStore();
 const tuningActive=computed(()=>tuningSettings.playbackTuning.enabled&&!playerStore.tuningRoomActive);
@@ -487,7 +501,7 @@ const handleCoverError = (event: Event) => {
 const isMouseActive = ref(true);
 
 const updateMouseActive = (active: boolean) => {
-    if (showLyricSettingModal.value || showPlaybackTuningModal.value || commentSong.value) {
+    if (showLyricSettingModal.value || showLyricParserModal.value || showPlaybackTuningModal.value || commentSong.value) {
         isMouseActive.value = true;
         return;
     }
@@ -495,8 +509,8 @@ const updateMouseActive = (active: boolean) => {
     isMouseActive.value = active;
 };
 
-watch([showLyricSettingModal,showPlaybackTuningModal], ([lyricOpen,tuningOpen]) => {
-    const open=lyricOpen||tuningOpen;
+watch([showLyricSettingModal, showLyricParserModal, showPlaybackTuningModal], ([lyricOpen, parserOpen, tuningOpen]) => {
+    const open = lyricOpen || parserOpen || tuningOpen;
     if (open) {
         isMouseActive.value = true;
     }

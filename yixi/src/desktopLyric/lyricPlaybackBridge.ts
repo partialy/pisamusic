@@ -28,14 +28,14 @@ export function setupLyricPlaybackBridge(): () => void {
     }
     loadTimer = setTimeout(() => {
       loadTimer = null;
-      lyric.currentSong = player.currentSong;
       void lyric.initLyric();
     }, LYRIC_LOAD_DEBOUNCE_MS);
   };
 
   const stopSongWatch = watch(
-    () => player.currentSong,
-    () => {
+    [() => player.currentSong, () => player.playbackRound],
+    ([song, round], previous) => {
+      lyric.setPlaybackSong(song, round !== previous?.[1]);
       scheduleLoadLyric();
     },
     { immediate: true, deep: true },
