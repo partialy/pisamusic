@@ -4,7 +4,69 @@ import { normalizeQqLyricXml } from "./qqLyricXml";
 import { parseQQStructured } from "../../src/utils/common/QQLyricParser";
 import { parsePlaybackWordLyrics, type PlaybackLyricParser } from "../../src/utils/common/playbackLyricParser";
 import { getAllowedPlaybackOptions, getVisibleQualityOptions } from "../../src/musicQuality/musicQualityPolicy";
+import { mapComments, mapQqCommentPage } from "./songCommentMappers";
+import { isByThreadOwner, isReplyToThreadOwner, parseReplyContent } from "../../src/utils/commentFormatter";
 const song = (mid: string) => ({ mid, name: mid, id: 12, type: 0, file: { media_mid: "MEDIA123" }, album: { mid: "ALBUM123" }, interval: 2 });
+
+describe("song comments", () => {
+  it("matches a WY thread owner by IDs when names change or collide", () => {
+    const [parent] = mapComments([{ commentId: 100, user: { userId: 101, nickname: "新昵称" } }], false, true);
+    const [reply] = mapComments([{ commentId: 102, user: { userId: 103, nickname: "新昵称" }, content: "同意",
+      beReplied: [{ beRepliedCommentId: 100, user: { userId: 101, nickname: "旧昵称" } }] }], false, false);
+    expect(isByThreadOwner(reply, parent)).toBe(false);
+    expect(isReplyToThreadOwner(reply, parent)).toBe(true);
+    expect(parseReplyContent(reply.content, isReplyToThreadOwner(reply, parent), reply.replyTo)).toEqual({ body: "同意", replyTo: null });
+    expect(isByThreadOwner({ ...reply, authorId: "101", author: "旧昵称" }, parent)).toBe(true);
+    const other = { ...reply, replyToCommentId: "104", replyToAuthorId: "103", replyTo: "新昵称" };
+    expect(parseReplyContent(other.content, isReplyToThreadOwner(other, parent), other.replyTo).replyTo).toBe("新昵称");
+  });
+
+  it("distinguishes KG direct and nested replies using pid, tid and puser_id", () => {
+    const [parent] = mapComments([{ id: 100, user_id: 101, user_name: "新昵称" }], true, true);
+    const [direct, nested] = mapComments([
+      { id: 102, tid: 100, pid: 0, puser_id: "101", user_id: 103, content: "同意//@旧昵称:原评论" },
+      { id: 104, tid: 100, pid: 102, puser_id: "103", user_id: 101, content: "谢谢//@新昵称:其他人的评论" },
+    ], true, false);
+    expect(isReplyToThreadOwner({ ...direct, replyToAuthorId: null }, parent)).toBe(true);
+    expect(parseReplyContent(direct.content, isReplyToThreadOwner(direct, parent))).toEqual({ body: "同意", replyTo: null });
+    expect(isByThreadOwner(nested, parent)).toBe(true);
+    expect(parseReplyContent(nested.content, isReplyToThreadOwner(nested, parent))).toEqual({ body: "谢谢", replyTo: "新昵称" });
+  });
+
+  it("keeps QQ's exact cursor, full total, and embedded reply metadata", () => {
+    const cursor = "1704087653449784065";
+    const data = { has_more: 1, total: 5, total_cm_num: 40, comments: [{
+      cmid: "1!root*", encrypt_uin: "owner-key", seq_no: cursor, pub_time: 1704087653, reply_cnt: 23,
+      sub_comments: [{ CmId: "1!reply*", EncryptUin: "reply-key", Content: "回复正文", PubTime: 0,
+        ParentComment: { CmId: "1!root*", Nick: "旧昵称" } }, { CmId: "1!other*" }],
+    }] };
+    const page = mapQqCommentPage(data);
+    expect(page).toMatchObject({ total: 40, hasMore: true, cursor });
+    expect(mapQqCommentPage(data, cursor)).toMatchObject({ hasMore: false, cursor: undefined });
+    const [parent] = page.items;
+    expect(parent).toMatchObject({ id: "1!root*", time: "1704087653000", replyCount: 23 });
+    expect(parent.inlineReplies).toHaveLength(1);
+    const [reply] = parent.inlineReplies ?? [];
+    expect(reply.time).toBe("");
+    expect(isReplyToThreadOwner(reply, parent)).toBe(true);
+  });
+
+  it("uses QQ thread targets, retains the full cursor and ends on HasMore even when totals differ", () => {
+    const cursor = "1704087653449784065123";
+    const row = {
+      cmid: "1!reply*", encrypt_uin: "owner", seq_no: cursor, pub_time: 1704087653, content: "谢谢",
+      replied_comments: [{ CmId: "1!other*", Nick: "同名", EncryptUin: "other" }],
+    };
+    const data = { comments: [row, row], total: 96, total_cm_num: 0, has_more: 1 };
+    const page = mapQqCommentPage(data, undefined, true);
+    expect(page).toMatchObject({ total: 96, hasMore: true, cursor });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      authorId: "owner", replyTo: "同名", replyToAuthorId: "other", replyToCommentId: "1!other*", time: "1704087653000",
+    });
+    expect(mapQqCommentPage({ ...data, has_more: 0 }, undefined, true)).toMatchObject({ hasMore: false, cursor: undefined });
+  });
+});
 
 describe("QQ native protocol", () => {
   it("maps playback metadata and duration", () => {

@@ -27,7 +27,7 @@
           <strong>评论</strong>
           <span v-if="total !== null" class="count-num">{{ totalLabel }}</span>
         </div>
-        <div v-if="source === 'wy'" class="sort-options" aria-label="评论排序">
+        <div v-if="source !== 'kg'" class="sort-options" aria-label="评论排序">
           <button v-for="item in sorts" :key="item.id" type="button" :aria-pressed="sort === item.id" @click="selectSort(item.id)">
             {{ item.label }}
           </button>
@@ -42,53 +42,56 @@
           :voice-elapsed-sec="voice.elapsedFor(comment)"
           @voice="voice.toggle(comment)"
         >
-          <template v-if="comment.replyCount && (source === 'wy' || comment.specialId)">
-            <div class="replies-slot">
-              <button v-if="!expanded.has(comment.id)" class="expand-trigger" type="button" @click="toggleReplies(comment)">
-                <span class="expand-lead-line" />
-                <span>展开 {{ comment.replyCount }} 条回复</span>
-                <ChevronDown :size="14" aria-hidden="true" />
-              </button>
-              <div v-else class="replies-box">
-                <SongCommentItem
-                  v-for="reply in replyFeeds.get(comment.id)?.items"
-                  :key="reply.id"
-                  :comment="reply"
-                  :parent-author="comment.author"
-                  :is-reply="true"
-                />
-                <p v-if="replyFeeds.get(comment.id)?.loading" class="status compact">加载中…</p>
-                <p v-else-if="replyFeeds.get(comment.id)?.error" class="status compact error" @click="loadReplies(comment)">
-                  {{ replyFeeds.get(comment.id)?.error }}
-                </p>
-                <p v-else-if="!replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.items.length" class="status compact">
-                  暂无回复
-                </p>
-                <div class="reply-actions">
-                  <button
-                    v-if="replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.error"
-                    class="reply-action-btn"
-                    type="button"
-                    :disabled="replyFeeds.get(comment.id)?.loading"
-                    @click="loadReplies(comment)"
-                  >
+          <div
+            v-if="comment.replyCount && (source !== 'kg' || comment.specialId)"
+            class="replies-slot"
+            :class="{ 'replies-box': expanded.has(comment.id) || comment.inlineReplies?.length }"
+          >
+            <SongCommentItem
+              v-for="reply in visibleReplies(comment)"
+              :key="reply.id"
+              :comment="reply"
+              :parent-comment="comment"
+              :is-reply="true"
+            />
+            <button v-if="!expanded.has(comment.id)" class="expand-trigger" type="button" @click="toggleReplies(comment)">
+              <span class="expand-lead-line" />
+              <span>{{ source === 'qq' ? '共' : '展开' }} {{ comment.replyCount }} 条回复</span>
+              <ChevronDown :size="14" aria-hidden="true" />
+            </button>
+            <template v-else>
+              <p v-if="replyFeeds.get(comment.id)?.error" class="status compact">{{ replyFeeds.get(comment.id)?.error }}</p>
+              <p v-else-if="!replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.items.length" class="status compact">
+                暂无回复
+              </p>
+              <div class="reply-actions">
+                <button
+                  v-if="replyFeeds.get(comment.id)?.hasMore"
+                  class="reply-action-btn"
+                  type="button"
+                  :disabled="replyFeeds.get(comment.id)?.loading"
+                  @click="loadReplies(comment)"
+                >
+                  <span v-if="replyFeeds.get(comment.id)?.loading">加载中…</span>
+                  <span v-else-if="replyFeeds.get(comment.id)?.error">重试</span>
+                  <template v-else>
                     <span>展开更多回复</span>
                     <ChevronDown :size="13" aria-hidden="true" />
-                  </button>
-                  <span v-else class="reply-count-hint">共 {{ comment.replyCount }} 条回复</span>
-                  <button class="reply-action-btn muted" type="button" @click="toggleReplies(comment)">
-                    <span>收起</span>
-                    <ChevronUp :size="13" aria-hidden="true" />
-                  </button>
-                </div>
+                  </template>
+                </button>
+                <span v-else class="reply-count-hint">{{ replyCountHint(comment) }}</span>
+                <button class="reply-action-btn muted" type="button" @click="toggleReplies(comment)">
+                  <span>收起</span>
+                  <ChevronUp :size="13" aria-hidden="true" />
+                </button>
               </div>
-            </div>
-          </template>
+            </template>
+          </div>
         </SongCommentItem>
         <button v-if="main.hasMore && !unavailable" class="text-button load-more" type="button" :disabled="main.loading" @click="load(main)">
           {{ main.loading ? '加载中…' : main.error || '加载更多评论' }}
         </button>
-        <p v-else-if="unavailable" class="status">暂时无法确定这首酷狗歌曲的评论</p>
+        <p v-else-if="unavailable" class="status">暂时无法确定这首歌曲的评论</p>
         <p v-else-if="!main.items.length" class="status">暂无评论</p>
       </div>
     </div>
@@ -103,7 +106,7 @@ import { X, ChevronDown, ChevronUp } from "lucide-vue-next";
 import electronAPI from "@/utils/electron";
 import { getSongCoverUrl } from "@/utils/songCoverUrl";
 import type { Song } from "@/types/song";
-import type { CommentSort, CommentSource, SongComment } from "@/types/songComments";
+import { isSongCommentSource, type CommentSort, type CommentSource, type SongComment } from "@/types/songComments";
 import SongCommentItem from "./SongCommentItem.vue";
 import { useCommentVoice } from "@/composables/useCommentVoice";
 import { formatCommentLikes } from "@/utils/commentFormatter";
@@ -121,24 +124,24 @@ const createFeed = (): Feed => ({ items: [], page: 1, hasMore: true, loading: fa
 const props = defineProps<{ song: Song }>();
 const voice = useCommentVoice(props.song.source + ":" + props.song.id);
 const emit = defineEmits<{ close: [] }>();
-const sorts: { id: CommentSort; label: string }[] = [
-  { id: "recommend", label: "推荐" }, { id: "hot", label: "最热" }, { id: "latest", label: "最新" },
-];
-const source: CommentSource = props.song.source === "wy" ? "wy" : "kg";
+const source: CommentSource = isSongCommentSource(props.song.source) ? props.song.source : "kg";
+const sorts: { id: CommentSort; label: string }[] = [{ id: "hot", label: "最热" }, { id: "latest", label: "最新" }];
+if (source === "wy") sorts.unshift({ id: "recommend", label: "推荐" });
 const cover = computed(() => getSongCoverUrl(props.song));
 const coverFailed = ref(false);
 const closeButton = ref<HTMLButtonElement>();
 const scrollArea = ref<HTMLDivElement>();
 const songBanner = ref<HTMLDivElement>();
 const scrolled = ref(false);
-const sort = ref<CommentSort>("recommend");
+const sort = ref<CommentSort>(source === "qq" ? "hot" : "recommend");
 const main = ref<Feed>(createFeed());
 const replyFeeds = reactive(new Map<string, Feed>());
 const expanded = reactive(new Set<string>());
 const total = ref<number | null>(null);
 const unavailable = ref(false);
 const idPattern = /^[1-9][0-9]{0,18}$/;
-let songId = source === "wy" ? props.song.id : props.song.kgMixSongId ?? "";
+let songId = source === "kg" ? props.song.kgMixSongId ?? ""
+  : source === "qq" ? props.song.musicServiceExtra?.song_id ?? props.song.id : props.song.id;
 let revision = 0;
 
 const miniSongTitle = computed(() => [props.song.name, props.song.singer].filter(Boolean).join(" · "));
@@ -153,6 +156,11 @@ async function load(feed: Feed, parent?: SongComment) {
     if (source === "kg" && !idPattern.test(songId)) {
       songId = await electronAPI.resolveKgCommentId({
         id: props.song.id, playRef: props.song.urlParam, title: props.song.name, artist: props.song.singer,
+      }) ?? "";
+    } else if (source === "qq" && !idPattern.test(songId)) {
+      const extra = props.song.musicServiceExtra;
+      songId = await electronAPI.resolveQqCommentId({
+        id: props.song.id, songId: extra?.song_id, songMid: extra?.songmid, songType: extra?.song_type,
       }) ?? "";
     }
     if (revision !== requestRevision) return;
@@ -170,8 +178,9 @@ async function load(feed: Feed, parent?: SongComment) {
     feed.items = [...combined.values()];
     feed.hasMore = result.hasMore;
     feed.cursor = result.cursor;
-    feed.page++;
     if (!parent) total.value = result.total;
+    else if (source === "qq" && feed.page === 1 && result.total > 0) parent.replyCount = result.total;
+    feed.page++;
   } catch (error) {
     if (revision === requestRevision) feed.error = getUserErrorMessage(error);
   } finally {
@@ -197,6 +206,17 @@ function loadReplies(comment: SongComment) {
   if (!replyFeeds.has(comment.id)) replyFeeds.set(comment.id, createFeed());
   const feed = replyFeeds.get(comment.id);
   if (feed) void load(feed, comment);
+}
+
+function visibleReplies(comment: SongComment) {
+  const feed = replyFeeds.get(comment.id);
+  return expanded.has(comment.id) && feed && feed.page > 1 ? feed.items : comment.inlineReplies;
+}
+
+function replyCountHint(comment: SongComment) {
+  const shown = replyFeeds.get(comment.id)?.items.length ?? 0;
+  const total = `共 ${comment.replyCount} 条回复`;
+  return source === "qq" && shown < comment.replyCount ? `已展示 ${shown} 条，${total}` : total;
 }
 
 function toggleReplies(comment: SongComment) {
@@ -390,5 +410,4 @@ onBeforeUnmount(() => { revision++; voice.release(); });
 .load-more { width: 100%; }
 .status { color: var(--comment-muted); text-align: center; margin: 12px 0; font-size: 13px; }
 .status.compact { margin: 6px 0; font-size: 12px; }
-.status.error { color: #7dd3fc; cursor: pointer; }
 </style>

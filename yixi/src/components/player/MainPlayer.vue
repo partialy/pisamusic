@@ -258,6 +258,7 @@ import LyricParserModal from './LyricParserModal.vue';
 import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
+import { isSongCommentSource } from '@/types/songComments';
 import type { Song } from '@/types/song';
 import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
@@ -394,7 +395,7 @@ function toggleComments() {
         return;
     }
     const song = currentSong.value;
-    if (song?.source !== 'kg' && song?.source !== 'wy') return;
+    if (!song || !isSongCommentSource(song.source)) return;
     isMouseActive.value = true;
     commentInstance.value++;
     commentSong.value = { ...song };
