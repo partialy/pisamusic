@@ -1,14 +1,26 @@
 import { publicRequestCache } from "../../requestCache/cacheManager";
 import { projectPublicGatewayPayload } from "../../requestCache/publicGatewayPayload";
-import { nativeSearchRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail } from "./client";
+import { nativeSearchRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,type KgHotSearchResponse } from "./client";
 import { prepareNativeDevice } from "./identity";
 
-export async function searchDirect(source:"kg"|"wy",keyword:string,page:number,limit:number){
+export async function hotSearchDirect(suffix = "fixed", guard = () => {}): Promise<KgHotSearchResponse> {
+ prepareNativeDevice();
+ return publicRequestCache.load("hotSearch","kg|native-v1|hot-search|"+suffix,[],
+  (r:KgHotSearchResponse)=>r.data.list.some(group=>group.keywords.length>0),
+  async()=>{const result=await nativeKgHotSearch();guard();return result;});
+}
+
+export async function searchSuggestDirect(keyword: string, suffix = "fixed", guard = () => {}): Promise<string[]> {
+ prepareNativeDevice();
+ return publicRequestCache.load("suggest","kg|native-v1|suggest|"+suffix,[keyword],(labels: string[])=>labels.length>0,async()=>{const labels=await nativeKgSuggest(keyword);guard();return labels;});
+}
+
+export async function searchDirect(source:"kg"|"wy",keyword:string,page:number,limit:number,suffix="fixed",guard=()=>{}){
  prepareNativeDevice();
  const rows=(r:any)=>source==="kg"?r?.data?.lists:r?.result?.songs;
  const count=(r:any)=>source==="kg"?r?.data?.total:r?.result?.songCount;
- return publicRequestCache.load<any>("songSearch","native-v1|"+source,[keyword,page,limit],
-  r=>Array.isArray(rows(r))&&rows(r).length>0,()=>nativeSearchRaw(source,keyword,page,limit),
+ return publicRequestCache.load<any>("songSearch",source+"|native-v1|"+suffix,[keyword,page,limit],
+  r=>Array.isArray(rows(r))&&rows(r).length>0,async()=>{const result=await nativeSearchRaw(source,keyword,page,limit);guard();return result;},
   r=>projectPublicGatewayPayload(r,source,"songSearch"),true,false,
   r=>count(r)===0&&Array.isArray(rows(r))&&rows(r).length===0);
 }

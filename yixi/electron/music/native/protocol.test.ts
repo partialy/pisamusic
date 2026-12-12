@@ -1,6 +1,7 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {kgSign,wyEapi,wyWeapi,kgCloudEncrypt,kgCloudDecrypt,decodeKrc} from "./protocol";
-import {nativeSearchRaw,nativeCloudRequest} from "./client";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch} from "./client";
+import {musicApiRouteTicket,resolveMusicApiRoute,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
  afterEach(()=>vi.unstubAllGlobals());
@@ -23,6 +24,67 @@ describe("KG/WY native protocol",()=>{
   fetch.mockImplementationOnce(async()=>new Response("",{status:429}));
   await expect(nativeSearchRaw("kg","test",1,20)).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(2);
+ });
+ it("requests KG official search tips only and never retries via proxy",async()=>{
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify({status:1,error_code:0,data:[{LableName:"",RecordDatas:[{HintInfo:"晴天"},{HintInfo:" 晴天 "},{HintInfo:"晴天 周杰伦"}]},{LableName:"专辑",RecordDatas:[{HintInfo:"ignored"}]}]}),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  expect(await nativeKgSuggest("晴")).toEqual(["晴天","晴天 周杰伦"]);
+  const [url,options]=fetch.mock.calls[0];
+  expect(url.origin).toBe("https://gateway.kugou.com");
+  expect(url.pathname).toBe("/v2/getSearchTip");
+  expect(url.searchParams.get("keyword")).toBe("晴");
+  expect(url.searchParams.has("signature")).toBe(true);
+  expect(new Headers(options.headers).get("x-router")).toBe("searchtip.kugou.com");
+  fetch.mockImplementationOnce(async()=>new Response("",{status:429}));
+  await expect(nativeKgSuggest("晴")).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(2);
+ });
+ it("requests official KG hot_tab, parses errcode, never retries through a proxy",async()=>{
+  const body={status:1,errcode:0,data:{timestamp:1796541635,list:[{name:"热搜榜",keywords:[{keyword:" 白日梦醒 ",reason:" 推荐 "},{keyword:"一眼万年"},{keyword:" "}]}]}};
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(body),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  const result=await nativeKgHotSearch();
+  expect(result.data).toEqual({timestamp:1796541635,list:[{name:"热搜榜",keywords:[{keyword:"白日梦醒",reason:"推荐"},{keyword:"一眼万年",reason:""}]}]});
+  const [url,options]=fetch.mock.calls[0];
+  expect(url.origin).toBe("https://gateway.kugou.com");
+  expect(url.pathname).toBe("/api/v3/search/hot_tab");
+  expect(url.searchParams.get("navid")).toBe("1");
+  expect(url.searchParams.get("plat")).toBe("2");
+  expect(url.searchParams.has("signature")).toBe(true);
+  expect(new Headers(options.headers).get("x-router")).toBe("msearch.kugou.com");
+  expect(new Headers(options.headers).has("cookie")).toBe(false);
+  fetch.mockImplementationOnce(async()=>new Response("",{status:429}));
+  await expect(nativeKgHotSearch()).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(parseKgHotSearch({status:1,error_code:0,data:{info:[{keyword:"晴天"}]}}).data.list[0].keywords[0].keyword).toBe("晴天");
+  expect(parseKgHotSearch({status:1,errcode:0,data:{list:[]}}).data.list).toEqual([]);
+  expect(()=>parseKgHotSearch({status:1,errcode:0,data:{}})).toThrow();
+  expect(()=>parseKgHotSearch({status:0,errcode:403,data:{list:[]}})).toThrow();
+ });
+ it("routes migrated operations only and retains server and personal-cloud boundaries",()=>{
+  const normal=musicApiRouteTicket();
+  const proxy=musicApiRouteTicket({apiRouteMode:"proxy",apiRouteRevision:1});
+  expect(resolveMusicApiRoute(normal,"kg","suggest")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","suggest")).toBe("proxy");
+  expect(resolveMusicApiRoute(normal,"kg","hotSearch")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","hotSearch")).toBe("proxy");
+  expect(resolveMusicApiRoute(normal,"wy","hotSearch")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg","hotRank")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"wy","songSearch")).toBe("direct-with-search-fallback");
+  expect(resolveMusicApiRoute(proxy,"wy","songSearch")).toBe("proxy");
+  expect(resolveMusicApiRoute(proxy,"kg","songSearch",true)).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"qq","songSearch")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg","comments")).toBe("legacy");
+  expect(resolveMusicApiRoute(proxy,"kg","personalCloud")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"wy","match")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","playbackLink")).toBe("server");
+  expect(resolveMusicApiRoute(normal,"qq","downloadLink")).toBe("server");
+  expect(routeCacheSuffix(normal)).not.toBe(routeCacheSuffix(proxy));
+  expect(routeCacheSuffix(normal)).not.toBe(routeCacheSuffix(musicApiRouteTicket({apiRouteMode:"direct",apiRouteRevision:2})));
+  expect([401,403,429,400].every(status=>!canFallbackSearch({status}))).toBe(true);
+  expect(canFallbackSearch({status:502})).toBe(true);
+  expect(canFallbackSearch({name:"AbortError"})).toBe(false);
+  expect(parseKgSuggest({status:1,error_code:0,data:{lists:[{SongName:"晴天"}]}})).toEqual(["晴天"]);
  });
  it("requires personal session for cloud list",async()=>{
   const fetch=vi.fn();vi.stubGlobal("fetch",fetch);

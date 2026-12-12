@@ -243,6 +243,8 @@ type BootstrapKuwoRoutes = {
 };
 
 type BootstrapMusicSources = {
+  apiRouteMode?: "direct" | "proxy";
+  apiRouteRevision?: number;
   sources?: Record<string, BootstrapMusicSource>;
   kuwo?: BootstrapKuwoRoutes | null;
   qualities?: Record<string, BootstrapMusicQuality[]>;

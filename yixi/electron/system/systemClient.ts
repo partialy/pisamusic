@@ -102,6 +102,19 @@ let startupServiceState: StartupServiceState = {
 let skipNextIdentityPermissionRevision = -1;
 let userPermissionsInFlight: Promise<BootstrapConfig | null> | null = null;
 let userPermissionsInFlightRevision = -1;
+let musicRouteRefreshAt = -Infinity;
+let musicRouteRefreshTask: Promise<unknown> | null = null;
+
+// Reuse the authenticated/guest permissions refresh; do not poll for every keystroke.
+export async function refreshMusicApiRouteIfDue() {
+  if (startupServiceState.localMode) return;
+  if (musicRouteRefreshTask) { await musicRouteRefreshTask; return; }
+  if (Date.now() - musicRouteRefreshAt < 30_000) return;
+  musicRouteRefreshAt = Date.now();
+  const task = refreshUserPermissions();
+  musicRouteRefreshTask = task;
+  try { await task; } finally { if (musicRouteRefreshTask === task) musicRouteRefreshTask = null; }
+}
 const coordinateStartupRefresh = createStartupRefreshCoordinator();
 let announcementsInFlight: Promise<Announcement[]> | null = null;
 let cachedAboutInfo: { data: AboutInfo; fetchedAt: number } | null = null;
@@ -266,6 +279,7 @@ function readBootstrapCacheFromDb(): BootstrapConfig | null {
 
 function persistBootstrapCache(bootstrap: BootstrapConfig) {
   cachedBootstrap = bootstrap;
+  if (bootstrap.musicSources) musicRouteRefreshAt = Date.now();
   publicRequestCache.configure(bootstrap.clientRequestCache);
   try {
     getAppDatabase().setSetting(BOOTSTRAP_CACHE_KEY, bootstrap, 1);

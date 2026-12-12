@@ -720,3 +720,9 @@
 ## 播放物理缓存优先与查询（2026-12-11）
 - 在线曲目播放入口先验证原源完整物理缓存，再检查持久化已播放映射的完整缓存（同源实际音质/换源）；命中直接注册 pisacache 描述符，不发起取链或搜索。保留当前账号音质授权、音源能力、路由指纹、一起听、强制原源及排除候选的约束，损坏/缺失/不完整缓存继续原网络回退流程。
 - media-cache-index.db 增加元数据与已播放映射表，随物理缓存删除自动级联。存储设置提供分页本地缓存列表（歌曲、歌手、专辑、音源、ID 搜索），旧记录尽力通过本地播放历史补齐，不联网。诊断中心记录完整缓存命中、原源未命中及分片命中，支持复制选中事件和整条 Trace。
+
+- 2026-12-12：KG 搜索联想由 electron/music/native/operations.ts 归口，仅调用官方 /v2/getSearchTip（searchtip.kugou.com 路由）；匿名签名、公共缓存 kg|native-v1|suggest、失败不代理兜底；普通歌曲搜索策略不变。
+
+- 音乐接口路由 V2：electron/music/native/routePolicy.ts 与 musicService.ts 归口已迁移请求，systemClient 复用权限刷新（在线按需、30 秒节流）；模式/版本隔离缓存、拒收旧代次响应，记录 music_api_route。KG/WY 普通搜索及 KG 联想支持 Admin 应急代理；本地词图、本人云盘、Server 取链不变。
+
+- KG 搜索热词：nativeKgHotSearch /api/v3/search/hot_tab，getKgHotSearch 统一服务发现页；正常仅官方匿名直连，应急代理恢复旧路径，hotSearch 缓存按模式版本隔离。
