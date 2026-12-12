@@ -280,3 +280,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Admin 原始记录 V2：扩充业务记录白名单至 35 类实体，支持已登记的单列主键 id、uuid、event_id、batch_id；所有主键和值仍参数化、表名与列名由固定注册表控制。未安全分类的 JSON、凭据、签名链接等不参与 SELECT 投影，仅显示字段名称；无数据库迁移。详见 [原始记录接口](../apidoc/admin/rawRecords.md)。
 
 - 接口管理面板地址保存在 runtime_configs 的 interfaceManagement.url 专属配置项中，仅管理员 GET/PUT /api/admin/interface-management/config 可读写；不进入通用配置或客户端下发，不发起服务端代理请求。
+
+- 后台登录审计：Schema V42，独立 admin_login_audit_logs；所有进入主动登录处理器的成功/失败/内部异常记录客户端及对端 IP、UA、结果和耗时，不保存凭据。写入失败不发放令牌，保留90天，见 [系统日志](../apidoc/admin/systemLogs.md)。

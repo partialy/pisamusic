@@ -215,3 +215,5 @@
 - 「概览 → 接口管理」（/interface-management）在独立工作标签中 iframe 嵌入 music-service 管理面板，地址由管理员手动保存到 Server 的专属运行配置，支持修改、清除、复制地址及刷新。使用独立受信任 Origin，HTTPS 后台不允许 HTTP iframe；不转发 Pisa 登录凭证。music-service 与其反代须配置父级 Origin 白名单，管理 API 的网关鉴权仍由其自身部署保障。详见 [接口管理](../apidoc/admin/interfaceManagement.md)。
 
 - 播放路由策略只保留最低档播放路由与 WY realIP；旧 nonVipQualityCount 固定 5，仅用于兼容旧版客户端。
+
+- 系统与安全 → 系统日志（/system/logs），使用 AdminTabbedPage 扩展，首个「登录日志」Tab 支持账号/IP/结果/日期筛选、分页、详情抽屉、右键原始数据。只读。

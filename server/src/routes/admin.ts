@@ -1,13 +1,9 @@
+import { adminLoginRouter } from "./admin/adminLoginRouter";
+import { adminSystemLogsRouter } from "./admin/adminSystemLogsRouter";
 import {adminRawRecordsRouter,rawRecordNoStore} from "./adminRawRecords";
 import { Router } from "express";
 import { adminNodesRouter } from "./admin/adminNodesRouter";
-import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
-import { configManager } from "../config/configManager";
-import { readInstallation } from "../db/installationStore";
-import { readAdminUser } from "../db/configStore";
-import { getAdminAuth, getAdminJwtSecret, requireAdminJwt } from "../middleware/requireAdminJwt";
-import { fail, ok } from "../types/response";
+import { getAdminAuth, requireAdminJwt } from "../middleware/requireAdminJwt";
 
 import { adminAppShareRouter } from "./adminAppShare";
 import { adminAppShareRecordsRouter } from "./adminAppShareRecords";
@@ -53,36 +49,8 @@ import { adminWebsiteRecordsRouter } from "./adminWebsiteRecords";
 
 export const adminRouter = Router();
 
-export const DEFAULT_ADMIN_JWT_TTL_SECONDS = 7 * 24 * 60 * 60;
-
-export function getAdminJwtTtlSeconds(): number {
-  return configManager.get("auth.adminJwtTtlSeconds", DEFAULT_ADMIN_JWT_TTL_SECONDS);
-}
-
-// Public Login Endpoint
-adminRouter.post("/login", async (req, res) => {
-  try {
-    const body = req.body as Record<string, unknown>;
-    const username = String(body?.username ?? "").trim();
-    const password = String(body?.password ?? "");
-    if (!username || !password) return res.status(400).json(fail("用户名和密码不能为空", 400));
-
-    const auth = await readAdminUser(username);
-    if (!auth || !bcrypt.compareSync(password, auth.passwordHash)) {
-      return res.status(401).json(fail("用户名或密码错误", 401));
-    }
-
-    const token = jwt.sign(
-      { sub: username, installationId: (await readInstallation())?.installation_id },
-      getAdminJwtSecret(),
-      { expiresIn: getAdminJwtTtlSeconds() },
-    );
-    return res.json(ok({ token, username }, "登录成功"));
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "登录失败";
-    return res.status(500).json(fail(message, 500));
-  }
-});
+export { DEFAULT_ADMIN_JWT_TTL_SECONDS, getAdminJwtTtlSeconds } from "../services/adminLoginService";
+adminRouter.use("/login",adminLoginRouter);
 
 // Admin JWT Authentication Guard for all subsequent routes
 adminRouter.use("/raw-records",rawRecordNoStore);
@@ -90,6 +58,7 @@ adminRouter.use(requireAdminJwt);
 adminRouter.use("/storage/uploads", createStorageUploadsRouter(req => "admin:" + getAdminAuth(req).username));
 
 // Modular Sub-Routers
+adminRouter.use("/system-logs",adminSystemLogsRouter);
 adminRouter.use("/nodes", adminNodesRouter);
 adminRouter.use("/database-migration", adminDatabaseMigrationRouter);
 adminRouter.use("/app-share", adminAppShareRouter);

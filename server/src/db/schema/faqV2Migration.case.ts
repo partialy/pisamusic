@@ -15,7 +15,7 @@ import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline
 import { MYSQL_TABLES, MYSQL_TABLES_V40 } from "./mysql/tables";
 import { faqV2Columns, qaTables, withFaqV2Columns } from "./mysql/faqV2";
 import type { SchemaTable } from "./types";
-import { schemaFingerprint, schemaFingerprintV40 } from "./version";
+import { schemaFingerprintV41 as schemaFingerprint, schemaFingerprintV40, SCHEMA_VERSION } from "./version";
 import { readLatestLedger } from "./ledger";
 
 test("SQLite v40 -> v41：旧文字与图文原样保留，迁移到可读取的结构化答案", async () => {
@@ -24,6 +24,7 @@ test("SQLite v40 -> v41：旧文字与图文原样保留，迁移到可读取的
   try {
     initSchema(raw);
     await initializeSqliteSchemaMetadata(db);
+    await db.execute("DROP TABLE admin_login_audit_logs");
     await db.execute("DROP TABLE qa_comments");
     await db.execute("DROP TABLE qa_user_questions");
     await db.execute("DROP INDEX idx_faq_items_status_sort");
@@ -41,7 +42,7 @@ test("SQLite v40 -> v41：旧文字与图文原样保留，迁移到可读取的
     const boot = () => db.withSchemaLock(tx => prepareSqliteStartup(tx, fingerprint, async () => { throw Error("不能走历史基线"); }));
     await boot();
     await boot();
-    assert.equal((await readLatestLedger(db))?.version, 41);
+    assert.equal((await readLatestLedger(db))?.version, SCHEMA_VERSION);
     assert.equal((await verifySqliteCatalog(db)).passed, true);
     const migratedText = (await readFaq(textId, db))!;
     assert.equal(migratedText.answer_html, text);

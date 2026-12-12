@@ -70,7 +70,7 @@ const mysqlExactColumnTables = new Set([
   ...[...contributionTables, ...contributorGrowthTables, ...userDeviceAuditTables,
     ...userBenefitGrantTables, ...playerThemeTables, ...clientLogTables,
     playbackSourceTracesTable, downloadSourceMatchTable, extraQuotaLedgerMetaTable].map(table => table.name),
-  STORAGE_UPLOAD_TABLE, CLOUD_DELETION_TABLE, "music_link_logs",
+  STORAGE_UPLOAD_TABLE, CLOUD_DELETION_TABLE, "music_link_logs", "admin_login_audit_logs",
   "users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records",
   "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches",
   "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs",

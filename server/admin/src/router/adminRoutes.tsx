@@ -51,6 +51,7 @@ export type AdminRouteKey =
   | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
+  | "systemLogs"
   | "authConfig"
   | "websiteRateLimit"
   | "systemSync"
@@ -529,6 +530,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "systemGateway",
     path: "/system/gateway",
     title: "网关与端点",
+    groupKey: "system_group",
+    subGroupKey: "system_gateway",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
+  },
+  {
+    key: "systemLogs",
+    path: "/system/logs",
+    title: "系统日志",
     groupKey: "system_group",
     subGroupKey: "system_gateway",
     groupTitle: GROUP_TITLE_MAP.system_group,

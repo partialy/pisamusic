@@ -532,3 +532,5 @@
 - [数据库升级与版本校验 V2](databaseMigration/schema.md)：Admin 版本状态、迁移记录与只读校验报告。
 
 - [节点管理与功能分离部署 V1](admin/nodes.md)
+
+- [后台登录审计与系统日志](./admin/systemLogs.md)：GET /api/admin/system-logs/login。
