@@ -37,6 +37,24 @@ class ServiceDiscoveryResolverTest {
     }
 
     @Test
+    fun `asset URLs preserve version query without relaxing API path validation`() = runBlocking {
+        val manager = manager(
+            remoteRaw = documentJson(version = 2, origins = origin("remote", 10)),
+            healthCheck = { true },
+        )
+        manager.refresh()
+
+        val path = "/static/account-avatars/default.jpg"
+        val versioned = "$path?v=123e4567-e89b-12d3-a456-426614174000"
+        assertEquals("https://remote.example.com$versioned", manager.resolveAssetUrl(versioned))
+        assertEquals("https://remote.example.com$path", manager.resolveAssetUrl(path))
+        assertTrue(runCatching { manager.resolveApiUrl(versioned) }.exceptionOrNull() is IllegalArgumentException)
+        for (invalid in listOf("//evil.example.com/a?v=1", "/\\evil.example.com/a?v=1", "$path#fragment", "relative.jpg?v=1", "https://evil.example.com/a?v=1")) {
+            assertTrue(invalid, runCatching { manager.resolveAssetUrl(invalid) }.exceptionOrNull() is IllegalArgumentException)
+        }
+    }
+
+    @Test
     fun `higher cache wins over lower remote without being overwritten`() = runBlocking {
         val cachedRaw = documentJson(version = 3, origins = origin("cached", 10))
         val cache = FakeCache(CachedDiscoveryDocument(cachedRaw, 3))

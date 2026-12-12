@@ -1,21 +1,17 @@
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
-import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
+import { canMusicSource, sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
 import { getRuntimeEndpointsCached, requestSignedGateway } from "../system/systemClient";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
 import { getUserCookie } from "../cookie/cookieService";
 import { parseCookieHeader } from "../cookie/cookieStore";
-import { normalizeCommentMediaUrl } from "../../src/utils/commentMedia";
-import type { CommentImage, CommentPage, CommentRequest, KgCommentIdentity, SongComment } from "../../src/types/songComments";
+import type { CommentPage, CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
+import { resolveMusicServiceBaseUrl } from "./musicServiceClient";
+import { unwrapQqData } from "./qqSearchAdapter";
+import { count, idPattern, mapComments, mapQqCommentPage, numericIdentity, qqCursorPattern, qqIdentity, record, rows, scalar } from "./songCommentMappers";
 
 const pageSize = 20;
 const sortTypes = { recommend: 1, hot: 2, latest: 3 } as const;
-const idPattern = /^[1-9][0-9]{0,18}$/;
-const record = (value: unknown): Record<string, unknown> =>
-  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
-const rows = (value: unknown) => Array.isArray(value) ? value.map(record) : [];
-const scalar = (value: unknown) => typeof value === "string" || typeof value === "number" ? String(value) : "";
-const count = (value: unknown) => Math.max(0, Number(scalar(value)) || 0);
 
 async function request(base: string, route: string, params: Record<string, string | number | undefined>, wyMain = false) {
   const url = new URL(route, base.endsWith("/") ? base : base + "/");
@@ -47,27 +43,68 @@ export async function resolveKgCommentId(song: KgCommentIdentity): Promise<strin
   return ids.length === 1 ? ids[0] : null;
 }
 
+export async function resolveQqCommentId(song: QqCommentIdentity): Promise<string | null> {
+  if (!song || typeof song.id !== "string") return null;
+  const base = resolveMusicServiceBaseUrl("qq", "play");
+  if (!base) throw new Error("QQ 音乐暂不可用");
+  const extra = sanitizeMusicServiceExtra("qq", { song_id: song.songId, songmid: song.songMid, song_type: song.songType });
+  const numeric = numericIdentity(extra?.song_id) ?? numericIdentity(song.id);
+  if (numeric) return numeric;
+  const mid = [extra?.songmid, song.id].find(value => value && /^[A-Za-z0-9]{1,32}$/.test(value) && !/^\d+$/.test(value));
+  if (!mid) return null;
+  const result = unwrapQqData(await request(base, "qq/song/query_song", { value: mid, song_type: extra?.song_type }));
+  const ids = new Set(rows(result.tracks).filter(track => track.mid === mid).map(track => numericIdentity(track.id)).filter(Boolean));
+  return ids.size === 1 ? [...ids][0] ?? null : null;
+}
+
+function validCommentParent({ source, parent }: CommentRequest): boolean {
+  if (parent === undefined) return true;
+  if (!parent || typeof parent.id !== "string") return false;
+  if (source === "qq") return Boolean(qqIdentity(parent.id));
+  return idPattern.test(parent.id) && (source !== "kg" ||
+    (typeof parent.specialId === "string" && idPattern.test(parent.specialId)));
+}
+
 export async function listSongComments(input: CommentRequest): Promise<CommentPage> {
-  if (!input || (input.source !== "kg" && input.source !== "wy") ||
+  if (!input || (input.source !== "kg" && input.source !== "wy" && input.source !== "qq") ||
       typeof input.songId !== "string" || !idPattern.test(input.songId) ||
       !Number.isSafeInteger(input.page) || input.page < 1 || !Object.hasOwn(sortTypes, input.sort) ||
-      (input.cursor !== undefined && (typeof input.cursor !== "string" || !idPattern.test(input.cursor))) ||
-      (input.parent && (typeof input.parent.id !== "string" || !idPattern.test(input.parent.id) ||
-        (input.source === "kg" && (typeof input.parent.specialId !== "string" || !idPattern.test(input.parent.specialId)))))) {
+      (input.cursor !== undefined && (typeof input.cursor !== "string" ||
+        !(input.source === "qq" ? qqCursorPattern : idPattern).test(input.cursor))) ||
+      (input.source === "qq" && (input.sort === "recommend" || (input.page > 1 && !input.cursor))) ||
+      !validCommentParent(input)) {
     throw new Error("评论参数无效");
   }
 
   const { source, songId, parent, page, cursor, sort } = input;
   const { kgServer, wyServer } = await getRuntimeEndpointsCached();
-  const loader = () => readLiveComments(input, kgServer, wyServer);
+  const qqServer = source === "qq" ? resolveMusicServiceBaseUrl("qq", "play") : null;
+  if (source === "qq" && !qqServer) throw new Error("QQ 音乐暂不可用");
+  const loader = () => qqServer ? readQqComments(input, qqServer) : readLiveComments(input, kgServer, wyServer);
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(source, "play", getCachedBootstrapSync(), localMode) ||
       (source === "wy" && !parent && sort === "recommend")) return loader();
-  const namespace = (localMode ? "local" : "online") + "|" + source + "|" + (source === "kg" ? kgServer : wyServer);
+  const namespace = (localMode ? "local" : "online") + "|" + source + "|" + (qqServer ?? (source === "kg" ? kgServer : wyServer));
   return publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
-    [songId, sort, page, cursor, parent?.id, parent?.specialId],
-    result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length && !item.avatar.includes("?")),
+    [songId, sort, page, cursor, parent?.id, parent?.specialId, source === "qq" ? 4 : 2],
+    result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length &&
+      !item.avatar.includes("?")),
     loader);
+}
+
+async function readQqComments({ songId, sort, page, cursor, parent }: CommentRequest, base: string): Promise<CommentPage> {
+  const action = parent ? "replies" : sort === "hot" ? "hot" : "new";
+  const result = await request(base, `qq/song/${songId}/comments/${action}`, {
+    ...(parent ? { root_cm_id: parent.id } : { biz_type: 1 }),
+    page_num: page, page_size: pageSize, last_comment_seq_no: cursor,
+  }).catch((error: unknown) => {
+    if (parent && error instanceof Error && "status" in error && error.status === 404) {
+      throw Object.assign(new Error("QQ 回复接口暂不可用，请重试"), { status: error.status, cause: error });
+    }
+    throw error;
+  });
+  const data = unwrapQqData(result);
+  return mapQqCommentPage(data, cursor, Boolean(parent));
 }
 
 async function readLiveComments(input: CommentRequest, kgServer: string, wyServer: string): Promise<CommentPage> {
@@ -97,49 +134,4 @@ async function readLiveComments(input: CommentRequest, kgServer: string, wyServe
     hasMore: !!items.length && data.hasMore === true && (!needsCursor || idPattern.test(nextCursor) && nextCursor !== cursor),
     cursor: needsCursor && idPattern.test(nextCursor) ? nextCursor : undefined,
   };
-}
-
-function positive(value: unknown): number | undefined {
-  const n = Number(scalar(value));
-  return Number.isSafeInteger(Math.round(n)) && n > 0 ? Math.round(n) : undefined;
-}
-
-function mediaFields(row: Record<string, unknown>, kg: boolean, main: boolean): Pick<SongComment, "images" | "audioUrl" | "durationMs" | "transcript"> {
-  const empty = { images: null, audioUrl: null, durationMs: null, transcript: null };
-  if (!main) return empty;
-  if (kg) {
-    const images = rows(row.images).flatMap((image): CommentImage[] => {
-      const url = normalizeCommentMediaUrl(scalar(image.url), "image");
-      return url ? [{ url, width: positive(image.width), height: positive(image.height) }] : [];
-    });
-    return { ...empty, images: images.length ? images : null };
-  }
-  const resource = record(row.contentResource);
-  if (scalar(resource.resourceType) !== "1014") return empty;
-  const audioUrl = normalizeCommentMediaUrl(scalar(resource.url), "voice");
-  const ext = record(row.voiceExt);
-  const seconds = Number(scalar(resource.duration));
-  return { ...empty, audioUrl, durationMs: positive(row.voiceDurationMillSecond) ?? positive(seconds * 1000) ?? null,
-    transcript: ext.asrFinished === true && typeof ext.asrText === "string" && ext.asrText.trim() ? ext.asrText : null };
-}
-
-export function mapComments(value: unknown, kg: boolean, main: boolean): SongComment[] {
-  return rows(value).map((row) => {
-    const user = record(row.user);
-    const avatar = scalar(kg ? row.user_pic : user.avatarUrl);
-    const firstBeReplied = !kg && !main ? rows(row.beReplied)[0] : undefined;
-    const replyTo = firstBeReplied ? scalar(record(firstBeReplied.user).nickname).trim() || null : null;
-    return {
-      id: scalar(kg ? row.id : row.commentId),
-      author: scalar(kg ? row.user_name : user.nickname),
-      avatar: /^https?:\/\//i.test(avatar) ? avatar : "",
-      content: scalar(row.content),
-      time: scalar(kg ? row.addtime : row.time),
-      likes: count(kg ? record(row.like).count : row.likedCount),
-      replyCount: count(kg ? row.reply_num : record(row.showFloorComment).replyCount),
-      specialId: scalar(row.special_child_id),
-      replyTo,
-      ...mediaFields(row, kg, main),
-    };
-  }).filter((item) => idPattern.test(item.id));
 }

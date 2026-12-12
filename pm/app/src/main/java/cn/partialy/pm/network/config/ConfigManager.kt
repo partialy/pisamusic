@@ -198,6 +198,7 @@ class ConfigManager @Inject constructor(
 
     fun beginOnlineStartup() = synchronized(runtimeStateLock) {
         runtimeGeneration++
+        lastMusicApiRouteRefreshAt = -30_000L
         localMode = false
         startupBootstrapActive = true
         processFreshBootstrapCompleted = false
@@ -306,7 +307,7 @@ class ConfigManager @Inject constructor(
             }
         }
         if (!value.startsWith('/')) return null
-        return runCatching { serviceDiscoveryManager.resolveApiUrl(value) }.getOrNull()
+        return runCatching { serviceDiscoveryManager.resolveAssetUrl(value) }.getOrNull()
     }
 
     suspend fun refreshBootstrapConfig() = bootstrapMutex.withLock {
@@ -476,6 +477,27 @@ class ConfigManager @Inject constructor(
     }
 
     private val playbackPolicyRefreshMutex = Mutex()
+    @Volatile private var lastMusicApiRouteRefreshAt = -30_000L
+
+    internal fun musicApiRouteTicket(): MusicApiRouteTicket =
+        MusicApiRoutePolicy.ticket(getRuntimeBootstrapState().musicSources)
+
+    internal fun requireMusicApiRouteCurrent(ticket: MusicApiRouteTicket) {
+        if (ticket != musicApiRouteTicket()) throw CancellationException("音乐接口路由已切换")
+    }
+
+    internal suspend fun refreshMusicApiRouteIfDue() {
+        if (localMode || !isRuntimeAvailable()) return
+        if (!playbackPolicyRefreshMutex.isLocked && SystemClock.elapsedRealtime() - lastMusicApiRouteRefreshAt < 30_000L) return
+        playbackPolicyRefreshMutex.withLock {
+            if (localMode || !isRuntimeAvailable() || SystemClock.elapsedRealtime() - lastMusicApiRouteRefreshAt < 30_000L) return@withLock
+            lastMusicApiRouteRefreshAt = SystemClock.elapsedRealtime()
+            try {
+                refreshUserPermissionsLocked(cn.partialy.pm.network.auth.TokenManager.getToken(), guardAccount = true)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Keep last valid route on refresh failure. */ }
+        }
+    }
     private val accountRefreshMutex = Mutex()
     private val deviceReportMutex = Mutex()
     @Volatile
@@ -498,7 +520,7 @@ class ConfigManager @Inject constructor(
         }
     }
 
-    private suspend fun refreshUserPermissionsLocked(bearerToken: String?) {
+    private suspend fun refreshUserPermissionsLocked(bearerToken: String?, guardAccount: Boolean = false) {
         if (localMode || !isRuntimeAvailable()) return
         val attemptGeneration = synchronized(runtimeStateLock) {
             if (localMode || !isRuntimeAvailable()) return
@@ -511,12 +533,14 @@ class ConfigManager @Inject constructor(
         if (!response.success || response.code != 0 || response.data == null) {
             throw ApiException(response.code, response.msg.ifBlank { "用户权限读取失败" })
         }
+        if (guardAccount && bearerToken != cn.partialy.pm.network.auth.TokenManager.getToken()) return
         val payload = response.data
         val nextPermissions = BootstrapUserPermissions(downloadEnabled = payload.downloadEnabled)
         synchronized(runtimeStateLock) {
             if (localMode || runtimeGeneration != attemptGeneration) return
             val current = runtimeBootstrapState.value
             val nextSources = payload.musicSources ?: current.musicSources
+            if (payload.musicSources != null) lastMusicApiRouteRefreshAt = SystemClock.elapsedRealtime()
             val nextKgLiteBase = MusicSourceRuntime.serviceBaseUrl(
                 nextSources?.sources?.get("kg-lite")?.serviceBaseUrl,
             ) ?: UNAVAILABLE_MUSIC_BASE
@@ -574,6 +598,7 @@ class ConfigManager @Inject constructor(
             synchronized(runtimeStateLock) {
                 if (!localMode && runtimeGeneration == attemptGeneration) {
                     runtimeBootstrapState.value = nextState
+                    lastMusicApiRouteRefreshAt = SystemClock.elapsedRealtime()
                     processFreshBootstrapCompleted = true
                     startupBootstrapActive = false
                     bootstrapRuntimeCache.saveBootstrap(bootstrapData)

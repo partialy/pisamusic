@@ -63,6 +63,8 @@ export type QqQualityPreset = {
 };
 
 export type MusicSourcesConfig = {
+  apiRouteMode?: "direct" | "proxy";
+  apiRouteRevision?: number;
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, MusicSourceConfig>;

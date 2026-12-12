@@ -68,12 +68,15 @@ import {
   normalizeMainPlayerDensity,
   normalizeMainPlayerSpeed,
   normalizeMainPlayerThemeSetting,
+  normalizeRainySeaDropScale,
+  normalizeRainySeaWindAngle,
   patchMainPlayerSlots,
   saveMainPlayerCustomPreset,
 } from "@/theme/refreshed/mainPlayerPolicy";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 import type {
   MainPlayerAppearanceMode,
+  MainPlayerPresetId,
   MainPlayerThemeSetting,
   MainPlayerThemeSlots,
 } from "@/theme/refreshed/mainPlayerTypes";
@@ -507,7 +510,7 @@ export const useThemeStore = defineStore("theme", () => {
     await persist();
   }
 
-  async function applyMainPlayerPreset(presetId: RefreshedPresetId) {
+  async function applyMainPlayerPreset(presetId: MainPlayerPresetId) {
     mainPlayerTheme.value = applyMainPlayerBuiltinPreset(mainPlayerTheme.value, presetId);
     await persist();
   }
@@ -529,6 +532,11 @@ export const useThemeStore = defineStore("theme", () => {
         | "clickRipple"
         | "mouseField"
         | "pauseFreeze"
+        | "rainySeaLightningEnabled"
+        | "rainySeaWindEnabled"
+        | "rainySeaWindAngleDeg"
+        | "rainySeaDropScale"
+        | "rainySeaForegroundRain"
       >
     >
   ) {
@@ -572,6 +580,32 @@ export const useThemeStore = defineStore("theme", () => {
         typeof patch.pauseFreeze === "boolean"
           ? patch.pauseFreeze
           : mainPlayerTheme.value.pauseFreeze,
+      rainySeaLightningEnabled:
+        typeof patch.rainySeaLightningEnabled === "boolean"
+          ? patch.rainySeaLightningEnabled
+          : mainPlayerTheme.value.rainySeaLightningEnabled,
+      rainySeaWindEnabled:
+        typeof patch.rainySeaWindEnabled === "boolean"
+          ? patch.rainySeaWindEnabled
+          : mainPlayerTheme.value.rainySeaWindEnabled,
+      rainySeaWindAngleDeg:
+        patch.rainySeaWindAngleDeg !== undefined
+          ? normalizeRainySeaWindAngle(
+              patch.rainySeaWindAngleDeg,
+              mainPlayerTheme.value.rainySeaWindAngleDeg
+            )
+          : mainPlayerTheme.value.rainySeaWindAngleDeg,
+      rainySeaDropScale:
+        patch.rainySeaDropScale !== undefined
+          ? normalizeRainySeaDropScale(
+              patch.rainySeaDropScale,
+              mainPlayerTheme.value.rainySeaDropScale
+            )
+          : mainPlayerTheme.value.rainySeaDropScale,
+      rainySeaForegroundRain:
+        typeof patch.rainySeaForegroundRain === "boolean"
+          ? patch.rainySeaForegroundRain
+          : mainPlayerTheme.value.rainySeaForegroundRain,
     };
     await persist();
   }

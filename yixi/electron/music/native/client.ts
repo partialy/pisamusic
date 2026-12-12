@@ -56,6 +56,38 @@ async function wy(uri:string,data:Record<string,unknown>,cookie="",mode:"eapi"|"
 }
 function kgOk(r:any){if(r?.status!==1||r?.error_code!==0)throw apiError("酷狗请求失败（"+String(r?.error_code??"未知")+")");return r;}
 function wyOk(r:any){if(r?.code!==200)throw apiError("网易云请求失败（"+String(r?.code??"未知")+")");return r;}
+export type KgHotSearchResponse = {status: 1; errcode: 0; data: {timestamp: number; list: {name: string; keywords: {keyword: string; reason: string}[]}[]}};
+export function parseKgHotSearch(raw: any): KgHotSearchResponse {
+ const code=raw?.errcode ?? raw?.error_code;
+ if(raw?.status!==1 || code!==0) throw apiError("酷狗热搜请求失败",typeof code==="number"?code:undefined);
+ const rows=[raw?.data?.info,raw?.data?.list,raw?.info].find(Array.isArray) as any[]|undefined;
+ if(!rows) throw apiError("酷狗热搜响应结构异常");
+ const text=(value:unknown)=>typeof value==="string"?value:"";
+ const list=rows.flatMap(group=>{
+  if(!group||typeof group!=="object"||Array.isArray(group))return [];
+  const keywords=(Array.isArray(group.keywords)?group.keywords:[group]).flatMap((item:any)=>{
+   const keyword=(text(item?.keyword).trim()||text(item?.name).trim());
+   return keyword?[{keyword,reason:text(item?.reason).trim()}]:[];
+  });
+  return keywords.length?[{name:text(group.name),keywords}]:[];
+ });
+ if(rows.length&&!list.length)throw apiError("酷狗热搜响应结构异常");
+ return {status:1,errcode:0,data:{timestamp:typeof raw?.data?.timestamp==="number"&&Number.isFinite(raw.data.timestamp)?raw.data.timestamp:0,list}};
+}
+export async function nativeKgHotSearch(): Promise<KgHotSearchResponse> {
+ return parseKgHotSearch(await kg("/api/v3/search/hot_tab",{navid:1,plat:2},"","gateway.kugou.com","msearch.kugou.com"));
+}
+export async function nativeKgSuggest(keyword: string): Promise<string[]> {
+ return parseKgSuggest(await kg("/v2/getSearchTip",{keyword,AlbumTipCount:10,CorrectTipCount:10,MVTipCount:10,MusicTipCount:10,radiotip:1},"","gateway.kugou.com","searchtip.kugou.com"));
+}
+export function parseKgSuggest(raw: any): string[] {
+ const data=kgOk(raw).data;
+ if (!Array.isArray(data) && !Array.isArray(data?.lists)) throw apiError("酷狗搜索联想响应结构异常");
+ const labels: unknown[] = Array.isArray(data)
+  ? data.filter(group=>!(typeof group?.LableName==="string" && group.LableName.trim())).flatMap(group=>Array.isArray(group?.RecordDatas)?group.RecordDatas.map((item:any)=>item?.HintInfo):[])
+  : data.lists.map((song:any)=>typeof song?.SongName==="string"?song.SongName+(typeof song.songname_suffix==="string"?song.songname_suffix.trim():""):"");
+ return [...new Set(labels.filter((label):label is string=>typeof label==="string").map(label=>label.trim()).filter(Boolean))];
+}
 export async function nativeSearchRaw(source:Source,keyword:string,page:number,limit:number){
  if(source==="kg"){
   const r=kgOk(await kg("/v2/search/song",{keyword,page,pagesize:limit,platform:"AndroidFilter",iscorrection:1,privilegefilter:0,area_code:1,dopicfull:1},"","gateway.kugou.com","complexsearch.kugou.com"));

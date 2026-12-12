@@ -53,7 +53,7 @@
       <div class="setting-item">
         <div class="setting-info">
           <div data-setting-id="player-theme-backdrop" class="setting-title">背景氛围</div>
-          <div class="setting-desc">选择雪夜极光、雨窗夜景、深海光束、深空星云或封面流光。</div>
+          <div class="setting-desc">选择雪夜极光、雨窗夜景、暗夜雨海、深海光束、深空星云或封面流光。</div>
         </div>
         <n-select
           class="slot-select"
@@ -62,6 +62,84 @@
           @update:value="(v) => handleSlotChange({ backdrop: v })"
         />
       </div>
+
+      <!-- 3.5 暗夜雨海专属参数 -->
+      <template v-if="cfg.backdrop === 'rainy-sea'">
+        <div class="setting-item">
+          <div class="setting-info">
+            <div data-setting-id="player-theme-rainy-sea-lightning" class="setting-title">云间闪电</div>
+            <div class="setting-desc">积雨云内部随机双闪弥散光晕与海面倒影（约 6–18 秒）。</div>
+          </div>
+          <div class="action-row">
+            <n-button size="small" secondary @click="handleTriggerRainySeaLightning">
+              触发一次
+            </n-button>
+            <n-switch
+              :value="cfg.rainySeaLightningEnabled"
+              @update:value="(v) => handleOptionChange({ rainySeaLightningEnabled: v })"
+            />
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <div data-setting-id="player-theme-rainy-sea-wind" class="setting-title">自然风力</div>
+            <div class="setting-desc">开启后风向同步驱动雨幕倾角、云层漂移与海面涌浪；关闭时雨线垂直下落。</div>
+          </div>
+          <n-switch
+            :value="cfg.rainySeaWindEnabled"
+            @update:value="(v) => handleOptionChange({ rainySeaWindEnabled: v })"
+          />
+        </div>
+
+        <div class="setting-item" :class="{ 'is-disabled': !cfg.rainySeaWindEnabled }">
+          <div class="setting-info">
+            <div data-setting-id="player-theme-rainy-sea-wind-angle" class="setting-title">
+              风向与倾角（{{ cfg.rainySeaWindAngleDeg > 0 ? `+${cfg.rainySeaWindAngleDeg}` : cfg.rainySeaWindAngleDeg }}°）
+            </div>
+            <div class="setting-desc">调节雨丝倾斜角度（-28° ~ +28°），关闭自然风力时禁用。</div>
+          </div>
+          <div class="rainy-sea-slider-box">
+            <n-slider
+              :value="cfg.rainySeaWindAngleDeg"
+              :min="-28"
+              :max="28"
+              :step="1"
+              :disabled="!cfg.rainySeaWindEnabled"
+              @update:value="(v) => handleOptionChange({ rainySeaWindAngleDeg: v })"
+            />
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <div data-setting-id="player-theme-rainy-sea-drop-scale" class="setting-title">
+              雨滴大小（{{ cfg.rainySeaDropScale.toFixed(2) }}x）
+            </div>
+            <div class="setting-desc">同步缩放雨线粗细长度与水面椭圆波纹扩散半径（0.5x ~ 2.0x）。</div>
+          </div>
+          <div class="rainy-sea-slider-box">
+            <n-slider
+              :value="cfg.rainySeaDropScale"
+              :min="0.5"
+              :max="2.0"
+              :step="0.05"
+              @update:value="(v) => handleOptionChange({ rainySeaDropScale: v })"
+            />
+          </div>
+        </div>
+
+        <div class="setting-item">
+          <div class="setting-info">
+            <div data-setting-id="player-theme-rainy-sea-fg" class="setting-title">歌词前景雨丝</div>
+            <div class="setting-desc">在歌词上方叠加少量低透明度高速近景雨丝，增强空间纵深感。</div>
+          </div>
+          <n-switch
+            :value="cfg.rainySeaForegroundRain"
+            @update:value="(v) => handleOptionChange({ rainySeaForegroundRain: v })"
+          />
+        </div>
+      </template>
 
       <div class="setting-item">
         <div class="setting-info">
@@ -254,7 +332,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { NButton, NSelect, NSwitch } from "naive-ui";
+import { NButton, NSelect, NSlider, NSwitch } from "naive-ui";
 import AppColorPicker from "@/components/common/AppColorPicker.vue";
 import SettingAdjustment from "@/components/setting/SettingAdjustment.vue";
 import { useThemeStore } from "@/store/theme";
@@ -266,12 +344,13 @@ import {
   REFRESHED_TARGET_FPS_OPTIONS,
   REFRESHED_TINT_SWATCHES,
 } from "@/theme/refreshed/presets";
+import { triggerRainySeaLightning } from "@/theme/refreshed/rainySeaEngine";
 import type {
   MainPlayerAppearanceMode,
+  MainPlayerPresetId,
   MainPlayerThemeSetting,
   MainPlayerThemeSlots,
 } from "@/theme/refreshed/mainPlayerTypes";
-import type { RefreshedPresetId } from "@/theme/refreshed/types";
 
 const themeStore = useThemeStore();
 const cfg = computed(() => themeStore.mainPlayerTheme);
@@ -279,6 +358,7 @@ const cfg = computed(() => themeStore.mainPlayerTheme);
 const backdropOptions = [
   { label: "冬日雪夜极光", value: "winter" },
   { label: "听雨夜景光斑", value: "rainy" },
+  { label: "暗夜雨海", value: "rainy-sea" },
   { label: "深海焦散光束", value: "water" },
   { label: "深空星云流星", value: "planet" },
   { label: "经典封面流光", value: "classic" },
@@ -313,8 +393,12 @@ function handleModeChange(mode: MainPlayerAppearanceMode) {
   void themeStore.setMainPlayerThemeMode(mode);
 }
 
-function handleApplyPreset(id: RefreshedPresetId) {
+function handleApplyPreset(id: MainPlayerPresetId) {
   void themeStore.applyMainPlayerPreset(id);
+}
+
+function handleTriggerRainySeaLightning() {
+  triggerRainySeaLightning();
 }
 
 function handleSlotChange(patch: Partial<MainPlayerThemeSlots>) {
@@ -333,6 +417,11 @@ function handleOptionChange(
       | "clickRipple"
       | "mouseField"
       | "pauseFreeze"
+      | "rainySeaLightningEnabled"
+      | "rainySeaWindEnabled"
+      | "rainySeaWindAngleDeg"
+      | "rainySeaDropScale"
+      | "rainySeaForegroundRain"
     >
   >
 ) {
@@ -467,6 +556,15 @@ function handleReset() {
 .slot-select {
   width: 180px;
   flex-shrink: 0;
+}
+
+.rainy-sea-slider-box {
+  width: 180px;
+  flex-shrink: 0;
+}
+
+.setting-item.is-disabled {
+  opacity: 0.48;
 }
 
 .tint-controls {

@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "thumbnailAsset": "assets/preview.webp",
+  "id": "rainy-sea",
+  "name": "暗夜雨海",
+  "description": "雷云闪电 · 透视暗海 · 三层景深雨幕与波纹",
+  "categoryId": "season",
+  "badgeText": "内置",
+  "metaNote": "写实雨夜",
+  "source": "builtin",
+  "version": 1,
+  "minEngineVersion": 1,
+  "minAppVersionCode": 1,
+  "defaultPresetId": "default",
+  "surfaceTone": "dark",
+  "config": {
+    "background": {
+      "rendererId": "rainy-sea",
+      "colors": ["#050911", "#0B1422", "#132033", "#020408"],
+      "scrimAlpha": 0.08,
+      "rainySeaLightningEnabled": true,
+      "rainySeaWindEnabled": true,
+      "rainySeaWindAngleDeg": 10,
+      "rainySeaDropScale": 1.0,
+      "rainySeaForegroundRain": true
+    },
+    "particles": {
+      "preset": "rain",
+      "density": 50,
+      "speed": 1.0,
+      "wind": 0.0
+    },
+    "coverStage": {
+      "type": "classic-disc",
+      "vinylFrame": "none"
+    },
+    "progress": {
+      "rendererId": "water",
+      "particleColor": "#8EC5FF",
+      "particleSubColor": "#4776B0",
+      "orbColor": "#E6F4FF"
+    },
+    "buttons": {
+      "shell": "frosted",
+      "scope": "lower",
+      "iconPack": "pm",
+      "iconTint": "#E6F2FF",
+      "shellTint": "#8EC5FF"
+    },
+    "surfaceTone": "dark"
+  },
+  "presets": [
+    {
+      "id": "default",
+      "name": "深海夜雨",
+      "tag": "默认",
+      "parameters": {
+        "density": 50,
+        "speed": 1.0,
+        "lightningEnabled": true,
+        "windEnabled": true,
+        "windAngle": 10,
+        "dropScale": 1.0,
+        "foregroundRain": true
+      }
+    }
+  ],
+  "parameterSchema": {
+    "parameters": [
+      {
+        "key": "density",
+        "label": "粒子密度",
+        "type": "int",
+        "defaultValue": 50,
+        "min": 0,
+        "max": 75,
+        "step": 1
+      },
+      {
+        "key": "speed",
+        "label": "动效速率",
+        "type": "float",
+        "defaultValue": 1.0,
+        "min": 0.4,
+        "max": 2.0,
+        "step": 0.05
+      },
+      {
+        "key": "lightningEnabled",
+        "label": "云间闪电",
+        "type": "boolean",
+        "defaultValue": true
+      },
+      {
+        "key": "windEnabled",
+        "label": "自然风力",
+        "type": "boolean",
+        "defaultValue": true
+      },
+      {
+        "key": "windAngle",
+        "label": "风向与倾角",
+        "type": "int",
+        "defaultValue": 10,
+        "min": -28,
+        "max": 28,
+        "step": 1
+      },
+      {
+        "key": "dropScale",
+        "label": "雨滴大小",
+        "type": "float",
+        "defaultValue": 1.0,
+        "min": 0.5,
+        "max": 2.0,
+        "step": 0.05
+      },
+      {
+        "key": "foregroundRain",
+        "label": "歌词前景雨丝",
+        "type": "boolean",
+        "defaultValue": true
+      }
+    ]
+  }
+}

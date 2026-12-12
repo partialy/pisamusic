@@ -78,6 +78,9 @@ class ServiceDiscoveryManager(
 
     fun resolveApiUrl(path: String): String = resolveAgainstOrigin(current.get().origin.apiBaseUrl, path)
 
+    fun resolveAssetUrl(path: String): String =
+        resolveAgainstOrigin(current.get().origin.apiBaseUrl, path, allowQuery = true)
+
     fun currentRealtimeBaseUrl(): String = current.get().origin.realtimeBaseUrl
 
     /**
@@ -318,12 +321,12 @@ class ServiceDiscoveryManager(
             )
         }
 
-        private fun resolveAgainstOrigin(rawOrigin: String, path: String): String {
+        private fun resolveAgainstOrigin(rawOrigin: String, path: String, allowQuery: Boolean = false): String {
             require(
                 path.startsWith('/') &&
                     !path.startsWith("//") &&
                     '\\' !in path &&
-                    '?' !in path &&
+                    (allowQuery || '?' !in path) &&
                     '#' !in path,
             ) { "服务路径必须是根相对路径: $path" }
             val origin = requireNotNull(rawOrigin.toHttpUrlOrNull()) { "非法服务 origin" }

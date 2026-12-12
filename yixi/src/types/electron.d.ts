@@ -243,6 +243,8 @@ type BootstrapKuwoRoutes = {
 };
 
 type BootstrapMusicSources = {
+  apiRouteMode?: "direct" | "proxy";
+  apiRouteRevision?: number;
   sources?: Record<string, BootstrapMusicSource>;
   kuwo?: BootstrapKuwoRoutes | null;
   qualities?: Record<string, BootstrapMusicQuality[]>;
@@ -949,6 +951,7 @@ type ElectronIpcApi = {
   getTopSongs: <T = any>(payload: TopSongsParams) => Promise<T>;
   listSongComments: (payload: import("./songComments").CommentRequest) => Promise<import("./songComments").CommentPage>;
   resolveKgCommentId: (payload: import("./songComments").KgCommentIdentity) => Promise<string | null>;
+  resolveQqCommentId: (payload: import("./songComments").QqCommentIdentity) => Promise<string | null>;
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;
   getWyPersonalizedNewSongs: <T = any>(payload?: WyPersonalizedNewSongParams) => Promise<T>;
   getKgDailyRecommend: <T = any>(platform?: string) => Promise<T>;

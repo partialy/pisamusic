@@ -123,7 +123,8 @@
 - 本地音乐、收藏和歌单详情、各独立搜索页的迷你播放器悬浮在列表上方。列表底部预留卡片高度、底部间距与导航栏安全区，滚动时内容可以穿过卡片两侧。本地音乐的云盘编辑页隐藏卡片，只保留列表常规间距和安全区。
 
 - 播放器原下载位使用侧栏反馈矢量图标打开「查看评论」，原歌词设置位改为固定四列的 `PlayerActionGrid`，顶栏右上使用独立分享入口。宫格沿用现有收藏、一起听、添加、定时关闭、下载、音效、音质、详情、分享和歌词动作。变调保留占位，状态栏歌词格直接打开对应设置页。
-- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 请求 KG/WY 签名网关（网易楼中楼补充解析 `beReplied[0].user.nickname` 作为 `replyTo`）。页面采用纯原生重构：歌曲信息卡片右侧展示 `KG` / `WY` 标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 统一通过 `CommentTextFormatter` 过滤楼主并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
+- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 请求 KG/WY/QQ 签名网关，QQ 展示热评、最新评论和可分页的楼中楼。页面采用纯原生重构：歌曲信息卡片右侧展示音源标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 由作者 ID 判断 `楼主` 徽章，通过回复目标的用户 ID 或评论 ID 判断是否省略称呼，再由 `CommentTextFormatter` 解析正文并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
+- QQ 评论使用歌曲数字 ID，历史 MID 通过 `query_song` 精确匹配补齐。热评和最新评论按页码及字符串 `seq_no` 续页，楼中楼收起时只显示展开入口，点击「共 X 条回复」按主评 `cmid` 请求独立分页，沿用 `COMMENT_REPLIES` 缓存，以 `has_more` 和有效续页游标判断结束。加载失败时写入 comment_replies_failed 网络日志，记录页码及可用的 HTTP 状态或业务码。字段见[评论契约](../agents/CROSS_MODULE.md#歌曲评论契约)。
 
 - 通用歌曲、歌单及播放器缺图统一使用 `R.drawable.default_music_cover`，`drawable-nodpi` 为白天草地披萨、`drawable-night-nodpi` 为黑夜窗台披萨，跟随 App 深浅色配置自动选择；只作为展示兜底，不写入歌曲/歌单数据，不替换用户已选模板、自定义封面、收藏特色图或品牌/头像图标。
 - 播放页切歌请求不清空当前封面或 CD；新图成功后同步替换，720/480/240/原地址候选失败期间保留当前画面，全部失败或元数据无封面时才展示主题兜底。封面请求的开始、成功、错误与回退均受代次/释放守卫保护，背景加载期间也保留旧画面，避免短暂闪现 App 图标。
@@ -760,3 +761,9 @@
 - `MediaItemFactory` 通过 `PlaybackCacheFirstSelector` 在换源/取链前检查原源当前音质完整物理缓存，再检查同源实际音质与允许的历史换源映射；仅自动音质允许查询旧版同源音质目录，不以试听缓存替代整曲。`PlayerEngine` 激活已准备的队列媒体项时仅做本地缓存复核，未命中保留当前有效 MediaItem。强制原源、一起听、排除候选、音质授权、路由指纹及音源能力继续生效。完整性由 Media3 Span 实时复核，部分/丢失缓存不作为完整命中。
 - 本地库 v29 新增 `playback_cache_aliases`，保存请求缓存键和实际物理键，不保存 URL，不依赖换源匹配 TTL；每个请求键最多 32 条历史映射，物理目录删除触发映射清理。旧索引不搬迁、不删除；无法还原的历史换源映射仍沿用现有匹配缓存及正常网络回退。路由变化不绕过原资源身份校验。
 - `CacheManagementActivity` 歌曲缓存新增查看入口，`PlaybackCacheSongsActivity` 原生列表支持本地分页、歌曲/歌手/专辑/音源/ID 搜索、完整/部分筛选、详情及缓存键复制；以 Media3 快照复核状态和字节数，不读取源站 URL，不请求封面/元数据网络接口。诊断通过 `PlaybackCacheDiagnostics` 记录 `media_cache_hit`、`media_cache_miss`、`media_cache_alias_hit`、`media_cache_range_hit`、`media_cache_invalid`；分片事件由 Media3 实际读取回调产生，保留音源、音质、缓存键摘要和实际读取字节。
+
+- 2026-12-12：KG 搜索联想仅走 NativeMusicClient /v2/getSearchTip（searchtip.kugou.com 路由），使用匿名原生签名与独立公共缓存命名空间 kg|native-v1|suggest；失败不回退网关，普通歌曲搜索策略不变。
+
+- 音乐接口路由 V2：MusicApiRoutePolicy 统一 Source/Operation/Mode，ConfigManager 在线交互按需 30 秒刷新权限配置，旧版本缺字段默认直连；KG/WY 普通搜索与 KG 联想支持应急代理，正常模式只有普通搜索允许故障兜底。缓存按路由代次隔离并拒收迟到结果，记录 music_api_route；本地批量词图、个人云盘、Server 取链不变。
+
+- KG 搜索热词：NativeMusicClient.hotSearchKg /api/v3/search/hot_tab，KgRepository.getHotSongs 统一服务搜索页与发现页；正常仅官方匿名直连，应急代理恢复旧路径，HOT_SEARCH 缓存按模式版本隔离。

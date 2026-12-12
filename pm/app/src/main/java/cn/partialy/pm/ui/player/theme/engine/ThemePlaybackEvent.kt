@@ -51,4 +51,9 @@ sealed class ThemePlaybackEvent {
         val songKey: String,
         val palette: ThemeCoverPalette,
     ) : ThemePlaybackEvent()
+
+    /**
+     * 手动触发一次云间闪电（用于暗夜雨海设置面板与实时预览测试按钮）。
+     */
+    data object TriggerLightning : ThemePlaybackEvent()
 }

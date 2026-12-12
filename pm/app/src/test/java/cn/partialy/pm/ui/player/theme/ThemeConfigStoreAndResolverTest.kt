@@ -66,7 +66,12 @@ class ThemeConfigStoreAndResolverTest {
         val themes = catalog.loadAll()
 
         assertEquals(
-            listOf(ThemeIds.THEME_WINTER_SNOW, ThemeIds.THEME_SPARKLING_WATER, ThemeIds.THEME_PLANET),
+            listOf(
+                ThemeIds.THEME_WINTER_SNOW,
+                ThemeIds.THEME_SPARKLING_WATER,
+                ThemeIds.THEME_PLANET,
+                ThemeIds.THEME_RAINY_SEA,
+            ),
             themes.map { it.id },
         )
 

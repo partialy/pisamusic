@@ -121,6 +121,8 @@
             class="player-lyric"
             :class="{ 'is-centered': isLyricCentered }"
         />
+        <!-- 暗夜雨海：歌词上方轻量前景近景雨丝（关闭时零开销） -->
+        <MainPlayerRainySeaForeground v-if="showRainySeaForeground" />
         <Transition name="comments-slide">
             <SongCommentsDrawer v-if="commentSong" :key="commentInstance" class="player-comments" :song="commentSong" @close="closeComments" />
         </Transition>
@@ -250,11 +252,13 @@ import electronAPI from '@/utils/electron';
 import { useSongCoverUrl } from '@/composables/useSongCoverUrl';
 import PlayerBackground from './PlayerBackground.vue';
 import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
+import MainPlayerRainySeaForeground from './MainPlayerRainySeaForeground.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
 import LyricParserModal from './LyricParserModal.vue';
 import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
+import { isSongCommentSource } from '@/types/songComments';
 import type { Song } from '@/types/song';
 import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
@@ -268,6 +272,12 @@ const runtimeConfig = useRuntimeConfigStore()
 const router = useRouter()
 
 const themeStageRef = ref<InstanceType<typeof MainPlayerThemeStage> | null>(null);
+const showRainySeaForeground = computed(
+    () =>
+        themeStore.isMainPlayerRefreshed &&
+        themeStore.mainPlayerTheme.backdrop === 'rainy-sea' &&
+        themeStore.mainPlayerTheme.rainySeaForegroundRain
+);
 let stageDragging = false;
 let lastStageDragRipple = 0;
 
@@ -385,7 +395,7 @@ function toggleComments() {
         return;
     }
     const song = currentSong.value;
-    if (song?.source !== 'kg' && song?.source !== 'wy') return;
+    if (!song || !isSongCommentSource(song.source)) return;
     isMouseActive.value = true;
     commentInstance.value++;
     commentSong.value = { ...song };

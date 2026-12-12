@@ -8,14 +8,14 @@ const eventDefs={
  media_cache_hit:{category:"playback",message:"完整物理缓存命中"},media_cache_miss:{category:"playback",message:"原源完整物理缓存未命中"},media_cache_range_hit:{category:"playback",message:"本地缓存分片命中"},
  media_cache_request:{category:"playback",message:"媒体缓存读取"},media_cache_fill:{category:"playback",message:"媒体后台缓存"},media_cache_recover:{category:"playback",message:"音频断流自愈"},download_transfer:{category:"download",message:"下载传输"},download_assets:{category:"download",message:"下载后处理"},
  source_match:{category:"source_match",message:"跨音源匹配"},search_songs:{category:"search",message:"搜索歌曲"},
- search_playlists:{category:"search",message:"搜索歌单"},search_suggest:{category:"search",message:"搜索联想"},
+ search_playlists:{category:"search",message:"搜索歌单"},search_suggest:{category:"search",message:"搜索联想"},music_api_route:{category:"search",message:"音乐接口路由"},
  download_task:{category:"download",message:"下载任务"},network_system:{category:"network",message:"系统请求"},
- network_gateway:{category:"network",message:"网关请求"},renderer_error:{category:"crash",message:"渲染进程异常"},
+ network_gateway:{category:"network",message:"网关请求"},comment_replies:{category:"network",message:"歌曲楼中楼加载"},renderer_error:{category:"crash",message:"渲染进程异常"},
  main_error:{category:"crash",message:"主进程异常"},main_start:{category:"system",message:"主进程启动"},
 } as const;
 type EventName=keyof typeof eventDefs;
 type Outcome="ok"|"failed"|"paused"|"cancelled"|"queued"|"playing"|"stopped"|"unavailable";
-type Details=SearchHttpDetails & {source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown};
+type Details=SearchHttpDetails & {source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;apiRoute?:unknown;routeOperation?:unknown;routeReason?:unknown};
 type Sink={scope:()=>string;write:(scope:string,event:ClientLogEvent)=>void};
 let sink:Sink|undefined;
 export type DiagnosticTraceContext=Readonly<{traceId:string;scope:string;search?:{lastHttp?:SearchHttpDetails;lastRequest?:HttpFailureInput}}>;
@@ -38,10 +38,17 @@ export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Det
  const source=typeof details.source==="string"&&SOURCES.has(details.source.toLowerCase())?details.source.toLowerCase():null;
  const status=safeNumber(details.status),count=safeNumber(details.count);
  const extra=safeSearchDetails(details);
+ const routeFields=name==="music_api_route"?{
+  routeMode:details.routeMode==="direct"||details.routeMode==="proxy"?details.routeMode:undefined,
+  apiRoute:typeof details.apiRoute==="string"&&["direct","proxy","direct-with-search-fallback","legacy","server"].includes(details.apiRoute)?details.apiRoute:undefined,
+  routeOperation:details.routeOperation==="songSearch"||details.routeOperation==="suggest"||details.routeOperation==="hotSearch"?details.routeOperation:undefined,
+  routeReason:details.routeReason==="search-fallback"?details.routeReason:undefined,
+ }:{};
+
  const failure=outcome==="failed"&&details.httpFailure?boundedHttpFailure(details.httpFailure):{};
  const cacheFields=name.startsWith("media_cache_")?{cacheKey:typeof details.cacheKey==="string"&&/^[a-f0-9]{64}$/.test(details.cacheKey)?details.cacheKey.slice(0,16):undefined,qualityKey:typeof details.qualityKey==="string"&&/^[a-z0-9:_-]{1,48}$/i.test(details.qualityKey)?details.qualityKey:undefined}:{};
  const errorCode=outcome==="failed"?(status!==null&&(status<200||status>=300)?"HTTP_"+status:extra.businessCode!==undefined&&![0,200].includes(extra.businessCode)?"BUSINESS_"+extra.businessCode:extra.errorMessage?"OPERATION_FAILED":null):null;
- return {eventId:randomUUID(),traceId,spanId:randomUUID(),parentSpanId:null,sessionId,occurredAt:Date.now(),elapsedMs:Date.now()-started,category:def.category as ClientLogCategory,level,eventName:name,outcome,source,durationMs:safeNumber(durationMs),errorCode,message:def.message,payloadJson:JSON.stringify({...status!==null?{status}:{},...count!==null?{count}:{},...typeof details.switched==="boolean"?{switched:details.switched}:{},...typeof details.legacyLogId==="string"&&/^[0-9a-f-]{36}$/i.test(details.legacyLogId)?{legacyLogId:details.legacyLogId}:{},...extra,...cacheFields,...failure}),schemaVersion:1};
+ return {eventId:randomUUID(),traceId,spanId:randomUUID(),parentSpanId:null,sessionId,occurredAt:Date.now(),elapsedMs:Date.now()-started,category:def.category as ClientLogCategory,level,eventName:name,outcome,source,durationMs:safeNumber(durationMs),errorCode,message:def.message,payloadJson:JSON.stringify({...status!==null?{status}:{},...count!==null?{count}:{},...typeof details.switched==="boolean"?{switched:details.switched}:{},...typeof details.legacyLogId==="string"&&/^[0-9a-f-]{36}$/i.test(details.legacyLogId)?{legacyLogId:details.legacyLogId}:{},...extra,...routeFields,...cacheFields,...failure}),schemaVersion:1};
 }
 /** 捕获身份与操作起始时间，结束时不读取新登录账号。仅接受固定事件、枚举及数值。 */
 export function beginDiagnostic(name:EventName,details:Details={}) {

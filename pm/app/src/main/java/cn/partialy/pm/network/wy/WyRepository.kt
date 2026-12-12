@@ -33,11 +33,12 @@ class WyRepository @Inject constructor(
         keywords: String,
         limit: Int? = null,
         offset: Int? = null,
+        routeCacheSuffix: String = "legacy",
     ): Result<List<WySongDto>> {
         return try {
             check(MusicSourceRuntime.can(SongType.WY, MusicCapability.SEARCH))
             val body = requestCache.load<WyCloudSearchResponse>(
-                PublicCacheOperation.SONG_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                PublicCacheOperation.SONG_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + routeCacheSuffix,
                 listOf(keywords, limit, offset), { it.code == 200 && it.result?.songs?.isNotEmpty() == true },
                 negative = { it.isConfirmedEmptySongSearch() }
             ) {

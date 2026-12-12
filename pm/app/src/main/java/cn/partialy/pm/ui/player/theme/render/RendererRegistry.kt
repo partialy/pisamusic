@@ -8,6 +8,9 @@ import cn.partialy.pm.ui.player.theme.render.particle.IceShatterOverlayRenderer
 import cn.partialy.pm.ui.player.theme.render.particle.ParticleFieldRenderer
 import cn.partialy.pm.ui.player.theme.render.progress.ParticleTrailProgressRenderer
 import cn.partialy.pm.ui.player.theme.themes.planet.CosmicBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaEffectRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaForegroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.water.UnderwaterBackgroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.winter.WinterBackgroundRenderer
 import java.util.concurrent.ConcurrentHashMap
@@ -53,6 +56,12 @@ class RendererRegistry {
 
     fun createEffect(plan: ResolvedThemePlan): EffectRenderer? {
         val preset = plan.particles.presetId
+        if (plan.background.rendererId.equals(ThemeIds.BG_RAINY_SEA, ignoreCase = true) &&
+            (preset == ParticlePresetId.RAIN || preset == ParticlePresetId.NONE)
+        ) {
+            val factory = effectFactories[ThemeIds.BG_RAINY_SEA]
+            if (factory != null) return runCatching { factory(plan) }.getOrNull()
+        }
         if (preset == ParticlePresetId.NONE || plan.particles.density <= 0) return null
         val factory = effectFactories[preset.id] ?: effectFactories[KEY_PARTICLE_FIELD] ?: return null
         return runCatching { factory(plan) }.getOrNull()
@@ -66,6 +75,12 @@ class RendererRegistry {
     }
 
     fun createForeground(plan: ResolvedThemePlan): ForegroundRenderer? {
+        if (plan.background.rendererId.equals(ThemeIds.BG_RAINY_SEA, ignoreCase = true) &&
+            plan.background.rainySeaForegroundRain
+        ) {
+            val factory = foregroundFactories[ThemeIds.BG_RAINY_SEA]
+            if (factory != null) return runCatching { factory(plan) }.getOrNull()
+        }
         if (plan.buttons.shellStyle != ButtonShellStyle.FROZEN &&
             plan.particles.presetId != ParticlePresetId.SNOW
         ) {
@@ -80,7 +95,7 @@ class RendererRegistry {
         const val KEY_ICE_SHATTER = "ice-shatter"
 
         /**
-         * 构建挂载全部 V1 内置受信任渲染器的注册表实例。
+         * 构建挂载全部内置受信任渲染器的注册表实例。
          */
         fun createDefault(): RendererRegistry = RendererRegistry().apply {
             // 背景渲染器
@@ -90,9 +105,11 @@ class RendererRegistry {
             registerBackground(ThemeIds.BG_UNDERWATER) { UnderwaterBackgroundRenderer() }
             registerBackground(ThemeIds.BG_COSMIC) { CosmicBackgroundRenderer() }
             registerBackground(ThemeIds.BG_WINTER) { WinterBackgroundRenderer() }
+            registerBackground(ThemeIds.BG_RAINY_SEA) { RainySeaBackgroundRenderer() }
 
-            // 通用粒子渲染器（气泡 / 雪花 / 落叶 / 细雨 / 星尘）
+            // 通用粒子渲染器（气泡 / 雪花 / 落叶 / 细雨 / 星尘）与暗夜雨海专属雨幕波纹
             registerEffect(KEY_PARTICLE_FIELD) { ParticleFieldRenderer(it.particles.presetId) }
+            registerEffect(ThemeIds.BG_RAINY_SEA) { RainySeaEffectRenderer() }
 
             // 风格化进度条渲染器（气泡水 / 星球 / 冬日）
             registerProgress(ThemeIds.PROGRESS_WATER) { ParticleTrailProgressRenderer(ThemeIds.PROGRESS_WATER) }
@@ -100,8 +117,9 @@ class RendererRegistry {
             registerProgress(ThemeIds.PROGRESS_WINTER) { ParticleTrailProgressRenderer(ThemeIds.PROGRESS_WINTER) }
             registerProgress(ThemeIds.PROGRESS_STYLIZED) { ParticleTrailProgressRenderer(it.progress.rendererId) }
 
-            // 前景轻特效渲染器（碎冰粒子 + 默认方封积雪脊）
+            // 前景轻特效渲染器（碎冰粒子 + 默认方封积雪脊 / 暗夜雨海近景雨丝）
             registerForeground(KEY_ICE_SHATTER) { IceShatterOverlayRenderer() }
+            registerForeground(ThemeIds.BG_RAINY_SEA) { RainySeaForegroundRenderer() }
         }
 
         /**

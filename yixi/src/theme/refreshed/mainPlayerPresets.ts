@@ -1,5 +1,4 @@
-import type { MainPlayerBuiltinPreset, MainPlayerThemeSetting } from "./mainPlayerTypes";
-import type { RefreshedPresetId } from "./types";
+import type { MainPlayerBuiltinPreset, MainPlayerPresetId, MainPlayerThemeSetting } from "./mainPlayerTypes";
 
 export const MAIN_PLAYER_BUILTIN_PRESETS: readonly MainPlayerBuiltinPreset[] = [
   {
@@ -23,6 +22,17 @@ export const MAIN_PLAYER_BUILTIN_PRESETS: readonly MainPlayerBuiltinPreset[] = [
     planetThumb: "saturn",
     buttonMaterial: "frosted",
     tint: "#7dd3fc",
+  },
+  {
+    id: "rainy-sea",
+    name: "暗夜雨海",
+    description: "雷云闪电 · 透视暗海 · 三层景深雨幕与波纹",
+    backdrop: "rainy-sea",
+    particles: "none",
+    progressStyle: "rainy",
+    planetThumb: "saturn",
+    buttonMaterial: "frosted",
+    tint: "#8ec5ff",
   },
   {
     id: "water",
@@ -57,7 +67,7 @@ export const MAIN_PLAYER_PLANET_THUMB_OPTIONS = [
   { label: "晶体星核", value: "nebula" },
 ] as const;
 
-export const DEFAULT_MAIN_PLAYER_PRESET_ID: RefreshedPresetId = "winter";
+export const DEFAULT_MAIN_PLAYER_PRESET_ID: MainPlayerPresetId = "winter";
 
 export function getMainPlayerBuiltinPreset(
   id: string | null | undefined
@@ -85,6 +95,11 @@ export function createDefaultMainPlayerThemeSetting(): MainPlayerThemeSetting {
     clickRipple: true,
     mouseField: true,
     pauseFreeze: true,
+    rainySeaLightningEnabled: true,
+    rainySeaWindEnabled: true,
+    rainySeaWindAngleDeg: 10,
+    rainySeaDropScale: 1.0,
+    rainySeaForegroundRain: true,
     customPresets: [],
   };
 }

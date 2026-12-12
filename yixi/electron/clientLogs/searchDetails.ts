@@ -12,7 +12,7 @@ export function safeBusinessCode(value: unknown): number | undefined {
 }
 export function searchRoute(path: unknown): string | undefined {
   if (typeof path !== "string" || path.length > 128 || !/^\/[a-zA-Z0-9_/-]+$/.test(path)) return;
-  if (/\/(?:search(?:_by_type|\/search_by_type|\/suggest|\/song)?|cloudsearch(?:\/pc)?)$/i.test(path)) return path;
+  if (/\/(?:search(?:_by_type|\/search_by_type|\/suggest|\/song)?|getSearchTip|hot_tab|search\/hot|cloudsearch(?:\/pc)?)$/i.test(path)) return path;
 }
 export type SearchHttpDetails = {
   method?: unknown; requestPath?: unknown; status?: unknown; businessCode?: unknown;

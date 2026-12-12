@@ -174,3 +174,26 @@ test("kg-lite 使用独立地址，默认关闭，下载可单独停用", () => 
   assert.deepEqual(effectiveMusicSources(saved).sources["kg-lite"].capabilities, ["search", "play", "quality", "lyrics", "share"]);
   assert.equal(projectLegacyMusicConfig(saved).enabledSources.includes("kg-lite" as never), false);
 });
+
+test("客户端音乐路由默认直连，旧配置保存不丢失代理模式，版本只随模式变化", () => {
+  const previous = defaults();
+  assert.equal(effectiveMusicSources(previous).apiRouteMode, "direct");
+  const old = structuredClone(previous);
+  delete old.apiRouteMode;
+  delete old.apiRouteRevision;
+  assert.equal(restoreMusicSourceDefaults(old).apiRouteMode, "direct");
+  const proxy = normalizeMusicSources({ ...previous, apiRouteMode: "proxy", apiRouteRevision: 999 }, previous);
+  assert.equal(proxy.apiRouteMode, "proxy");
+  assert.equal(proxy.apiRouteRevision, 1);
+  assert.equal(effectiveMusicSources(proxy).apiRouteMode, "proxy");
+  const legacyEditor = structuredClone(proxy);
+  delete legacyEditor.apiRouteMode;
+  delete legacyEditor.apiRouteRevision;
+  const saved = normalizeMusicSources(legacyEditor, proxy);
+  assert.equal(saved.apiRouteMode, "proxy");
+  assert.equal(saved.apiRouteRevision, 1);
+  const direct = normalizeMusicSources({ ...proxy, apiRouteMode: "direct" }, proxy);
+  assert.equal(direct.apiRouteRevision, 2);
+  assert.deepEqual(direct.sources, proxy.sources);
+  assert.throws(() => normalizeMusicSources({ ...previous, apiRouteMode: "invalid" }, previous));
+});

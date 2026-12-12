@@ -73,14 +73,19 @@ class ThemeSettingsHelpersTest {
     }
 
     @Test
-    fun storeDefinitionsMapAllThreeBuiltinsWithExpectedCategoriesAndStatuses() {
+    fun storeDefinitionsMapAllBuiltinsWithExpectedCategoriesAndStatuses() {
         val builtins = BuiltinThemeCatalog.fallbackBuiltins()
         val storeItems = RefreshedStorePaneController.fromDefinitions(builtins)
 
-        assertEquals(3, storeItems.size)
+        assertEquals(4, storeItems.size)
         assertTrue(storeItems.all { it.status == StoreThemeInstallStatus.BUILTIN })
         assertEquals(
-            listOf(ThemeIds.THEME_WINTER_SNOW, ThemeIds.THEME_SPARKLING_WATER, ThemeIds.THEME_PLANET),
+            listOf(
+                ThemeIds.THEME_WINTER_SNOW,
+                ThemeIds.THEME_SPARKLING_WATER,
+                ThemeIds.THEME_PLANET,
+                ThemeIds.THEME_RAINY_SEA,
+            ),
             storeItems.map { it.id },
         )
     }

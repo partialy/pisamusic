@@ -178,6 +178,21 @@ object ThemeResolver {
         normalizedParams["scrimAlpha"]?.asFloatOrNull()?.let { scrimAlpha ->
             background = background.copy(scrimAlpha = scrimAlpha).normalized()
         }
+        normalizedParams["lightningEnabled"]?.asBoolOrNull()?.let { enabled ->
+            background = background.copy(rainySeaLightningEnabled = enabled).normalized()
+        }
+        normalizedParams["windEnabled"]?.asBoolOrNull()?.let { enabled ->
+            background = background.copy(rainySeaWindEnabled = enabled).normalized()
+        }
+        normalizedParams["windAngle"]?.asIntOrNull()?.let { deg ->
+            background = background.copy(rainySeaWindAngleDeg = deg).normalized()
+        }
+        normalizedParams["dropScale"]?.asFloatOrNull()?.let { scale ->
+            background = background.copy(rainySeaDropScale = scale).normalized()
+        }
+        normalizedParams["foregroundRain"]?.asBoolOrNull()?.let { enabled ->
+            background = background.copy(rainySeaForegroundRain = enabled).normalized()
+        }
 
         val supportsLinkage = coverStage.stageType.allowsCoverLinkage
         return ResolvedThemePlan(
