@@ -15,7 +15,11 @@ import cn.partialy.pm.network.api.MusicContributionSummary
 internal fun bindContributorBadge(view: TextView, user: AccountUser, loggedIn: Boolean, onPhoto: Boolean = false) {
     view.isVisible = loggedIn && user.isContributor
     val g = user.contributorGrowth
-    view.text = if (g == null) "投稿人" else "投稿人 · ${g.levelName.ifBlank { "萤火" }} Lv.${g.level}"
+    view.text = when {
+        g == null -> "投稿人"
+        onPhoto -> "萤火 Lv.${g.level}"
+        else -> "投稿人 · ${g.levelName.ifBlank { "萤火" }} Lv.${g.level}"
+    }
     view.contentDescription = view.text
     if (onPhoto) view.setTextColor(if (g == null) 0xFF8AE3FF.toInt() else 0xFFFFE6A0.toInt())
     else {
