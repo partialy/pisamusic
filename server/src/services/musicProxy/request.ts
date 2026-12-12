@@ -6,7 +6,7 @@ import type { CredentialSource } from "../musicCredentials/pool";
 export type ProxyOperation = "link" | "link-v1" | "refresh" | "register" | "privilege-lite";
 const paths: Record<"kg" | "kg-lite" | "wy", Partial<Record<ProxyOperation, string>>> = {
   kg: { link: "song/url", refresh: "login/token", register: "register/dev" },
-  "kg-lite": { link: "song/url", register: "register/dev", "privilege-lite": "privilege/lite" },
+  "kg-lite": { link: "song/url", refresh: "login/token", register: "register/dev", "privilege-lite": "privilege/lite" },
   wy: { link: "song/url", "link-v1": "song/url/v1", refresh: "login/refresh" },
 };
 export function buildProxyTarget(source: "kg" | "kg-lite" | "wy", base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {

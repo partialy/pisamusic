@@ -187,7 +187,7 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
   assetVersion?: string;
 }> {
   if (request.source === "kg-lite") {
-    return resolveKgLiteLink(request, request.kgLiteVip === true, trace, { purpose });
+    return resolveKgLiteLink(request, request.kgLiteVip === true, trace, { purpose, contribution });
   }
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const source = request.source;
@@ -381,15 +381,16 @@ export async function executeFreshMusicLink(request: MusicLinkRequest, credentia
   if (source === "kg-lite") {
     const target = buildMusicLinkTarget({ ...request, value: request.value || "128" }, bootstrap);
     const dfid = await resolveKgLiteDfid(bootstrap, bootstrap.gatewaySign);
-    const reply = await requestProxyJson(target.url, bootstrap.gatewaySign, {
-      method: "GET",
-      cookie: `dfid=${dfid}`,
-      bypassCache: true,
-    });
-    const clean = publicProxyBody(reply.body);
-    const url = reply.status >= 200 && reply.status < 300 ? extractKgLiteMediaUrl(clean) : undefined;
-    if (!url || !trustedMusicMediaUrl(url, source)) throw new MusicLinkError(502, "没有可用的媒体链接");
-    return { url, credentialId: undefined };
+    const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, bootstrap.gatewaySign, undefined, credentialId,
+      { method: "GET", kgLiteDfid: dfid, deferSuccess: true });
+    let success = false;
+    try {
+      const clean = publicProxyBody(reply.body);
+      const url = reply.status === 200 ? extractKgLiteMediaUrl(clean) : undefined;
+      if (!url || !trustedMusicMediaUrl(url, source)) throw new MusicLinkError(502, "没有可用的媒体链接");
+      success = true;
+      return { url, credentialId: reply.credentialId };
+    } finally { await reply.completeCredentialAttempt?.(success); }
   }
   const policy = config?.linkCache ?? defaultMusicLinkCache();
   const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;

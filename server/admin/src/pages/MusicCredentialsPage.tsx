@@ -105,7 +105,7 @@ const modes = [
   { label: "轮询", value: "round-robin" },
   { label: "优先级", value: "priority" },
 ];
-const refreshableSources = new Set<CredentialSource>(["kg", "wy", "qq"]);
+const refreshableSources = new Set<CredentialSource>(["kg", "kg-lite", "wy", "qq"]);
 
 function formatDateTime(value: number | null) {
   return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
@@ -566,6 +566,10 @@ export default function MusicCredentialsPage() {
                       onChange={(v) => setSettings({ ...settings, kgMode: v })}
                     />
                   </Form.Item>
+                  <Form.Item label="KL 账号调度">
+                    <Select options={modes} value={settings.kgLiteMode ?? settings.kgMode}
+                      onChange={(v) => setSettings({ ...settings, kgLiteMode: v })} />
+                  </Form.Item>
                   <Form.Item label="网易云账号调度">
                     <Select
                       options={modes}
@@ -649,12 +653,11 @@ export default function MusicCredentialsPage() {
                 value={source}
                 onChange={(nextSource) => {
                   setSource(nextSource);
-                  if (nextSource === "kg-lite") setOrigin("all");
                   setPage(1);
                   setRows([]);
                 }}
               />
-              {source !== "kg-lite" && <Segmented<"all" | "contributed" | "admin">
+              <Segmented<"all" | "contributed" | "admin">
                 aria-label="筛选凭据来源"
                 options={[
                   { label: "全部", value: "all" },
@@ -667,7 +670,7 @@ export default function MusicCredentialsPage() {
                   setPage(1);
                   setRows([]);
                 }}
-              />}
+              />
             </div>
           </div>
 
@@ -689,7 +692,7 @@ export default function MusicCredentialsPage() {
                 {key:"task",label:"刷新任务",run:()=>setRefreshTaskId(r.id)},
               ]:[]),
               ...(r.submitted_by_user_id?[{key:"recheck",label:"投稿会员重检",disabled:recheckingId===r.id,run:()=>void handleRecheckContribution(r)}]:[]),
-              ...(r.source !== "kg-lite" ? [{key:"history",label:"刷新历史",run:()=>openHistory(r)}] : []),
+              {key:"history",label:"刷新历史",run:()=>openHistory(r)},
             ]}
             rowKey="id"
             size="middle"
@@ -826,7 +829,7 @@ export default function MusicCredentialsPage() {
                         </Button>
                       </Tooltip>
                     ) : null}
-                    {r.source !== "kg-lite" && <Tooltip
+                    <Tooltip
                       title={
                         refreshableSources.has(r.source)
                           ? "立即刷新"
@@ -849,11 +852,11 @@ export default function MusicCredentialsPage() {
                         }
                         onClick={() => void startRefresh(r)}
                       />
-                    </Tooltip>}
+                    </Tooltip>
                     {refreshableSources.has(r.source) && (
                       <Button type="link" size="small" onClick={() => setRefreshTaskId(r.id)}>任务</Button>
                     )}
-                    {r.source !== "kg-lite" && <Tooltip title="刷新历史">
+                    <Tooltip title="刷新历史">
                       <Button
                         type="link"
                         size="small"
@@ -861,7 +864,7 @@ export default function MusicCredentialsPage() {
                         icon={<HistoryOutlined />}
                         onClick={() => openHistory(r)}
                       />
-                    </Tooltip>}
+                    </Tooltip>
                     <Tooltip title="查看 Cookie">
                       <Button
                         type="link"

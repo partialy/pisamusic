@@ -20,7 +20,7 @@ object ContributionQrAlbumSaver {
         return requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)) { "二维码解析失败" }
     }
     suspend fun save(context: Context, image: String, source: String, expiresAt: Long) = withContext(Dispatchers.IO) {
-        require(source in setOf("kg","wy","qq") && expiresAt > System.currentTimeMillis()) { "二维码已过期" }
+        require(source in setOf("kg","kg-lite","wy","qq") && expiresAt > System.currentTimeMillis()) { "二维码已过期" }
         val bitmap=decode(image)
         val resolver=context.contentResolver
         val values=ContentValues().apply {

@@ -1,6 +1,6 @@
 import type { ContributorGrowth } from "./account";
 
-export type ContributionSource = "kg" | "wy" | "qq";
+export type ContributionSource = "kg" | "kg-lite" | "wy" | "qq";
 export type ContributionMethod = "qr" | "sms";
 
 export type ContributionCapabilities = {

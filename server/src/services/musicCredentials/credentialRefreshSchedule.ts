@@ -31,7 +31,7 @@ export function refreshAccountExpression(dialect: DbTransaction["dialect"], colu
   return dialect === "mysql" ? "JSON_UNQUOTE(" + extract + ")" : extract;
 }
 export function defaultRefreshSchedule(source: CredentialSource): RefreshSchedule {
-  const [min, max] = source === "kg" ? [20 * 24, 26 * 24] : source === "wy" ? [30 * 24, 170 * 24] : [40, 70];
+  const [min, max] = (source === "kg" || source === "kg-lite") ? [20 * 24, 26 * 24] : source === "wy" ? [30 * 24, 170 * 24] : [40, 70];
   return { schedule_type: "random", interval_ms: null, min_interval_ms: min * hour, max_interval_ms: max * hour };
 }
 

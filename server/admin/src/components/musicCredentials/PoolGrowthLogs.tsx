@@ -17,7 +17,7 @@ export default function PoolGrowthLogs({version}:{version:number}) {
     <Space wrap style={{marginBottom:12}}>
       <Input.Search allowClear placeholder="用户编号" onSearch={v=>{setUser(v);setPage(1);}}/>
       <Input.Search allowClear placeholder="YYYY-MM-DD" onSearch={v=>{setDay(v);setPage(1);}}/>
-      <Select allowClear placeholder="音源" style={{width:120}} value={source} onChange={v=>{setSource(v);setPage(1);}} options={[{value:"kg",label:"酷狗"},{value:"wy",label:"网易云"},{value:"qq",label:"QQ 音乐"}]}/>
+      <Select allowClear placeholder="音源" style={{width:120}} value={source} onChange={v=>{setSource(v);setPage(1);}} options={[{value:"kg-lite",label:"KL"},{value:"kg",label:"酷狗"},{value:"wy",label:"网易云"},{value:"qq",label:"QQ 音乐"}]}/>
       <Select allowClear placeholder="结算状态" style={{width:130}} value={status} onChange={v=>{setStatus(v);setPage(1);}} options={[{value:"settled",label:"已结算"},{value:"pending",label:"待结算"}]}/>
       <Button onClick={()=>setRev(v=>v+1)}>刷新</Button>
     </Space>

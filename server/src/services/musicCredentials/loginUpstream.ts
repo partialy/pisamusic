@@ -8,7 +8,7 @@ export class LoginUpstreamError extends Error {
         super("音源登录服务 " + stage + "：" + reason + (httpStatus ? "（HTTP " + httpStatus + "）" : ""));
     }
 }
-export type LoginSource = "kg" | "wy" | "qq";
+export type LoginSource = "kg" | "wy" | "qq" | "kg-lite";
 export type LoginState = "READY" | "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "ACTION_REQUIRED" | "AUTHORIZED" | "EXPIRED" | "REJECTED" | "FAILED" | "SAVED";
 export type UpstreamSession = {
     source: LoginSource;
@@ -133,7 +133,7 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
         throw new LoginUpstreamError(path, res.status === 401 || res.status === 403 ? "上游拒绝访问，请检查网关签名或权限" : "上游请求失败", res.status);
     }
     const setCookies = res.headers.getSetCookie();
-    if (s.source !== "kg") captureSetCookies(s, setCookies, false);
+    if (s.source !== "kg" && s.source !== "kg-lite") captureSetCookies(s, setCookies, false);
     const reader = res.body?.getReader();
     if (!reader)
         throw new LoginUpstreamError(path, "响应为空");
@@ -153,7 +153,27 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
     let body;
     try { body = obj(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
     catch { throw new LoginUpstreamError(path, "响应不是有效 JSON，请检查 API 地址"); }
-    if (s.source === "kg") {
+    if (s.source === "kg-lite") {
+        const data = obj(body.data);
+        const terminal = Number(body.error_code ?? 0) === 0 &&
+            (path === "login/cellphone" && Number(body.status) === 1 ||
+             path === "login/qr/check" && Number(data.status ?? body.status) === 4 &&
+             (data.status === undefined || body.status === undefined || Number(body.status) === 1));
+        // Never authorize from a token left in a previous (non-terminal) response.
+        if (terminal) {
+            const fresh = { jar: new Map<string, string>() };
+            mergeKugouLoginCookies(fresh, body, setCookies);
+            validateContributedCookie("kg-lite", cookieHeader(fresh));
+            const uid = str(data.userid ?? body.userid);
+            if (uid && uid !== fresh.jar.get("userid")) throw Error("identity");
+            mergeKugouLoginCookies(s, body, setCookies);
+            if (fresh.jar.get("userid") !== s.jar.get("userid")) throw Error("identity");
+            validateContributedCookie("kg-lite", cookieHeader(s));
+        } else {
+            mergeKugouResponseCookies(s, body, setCookies, false);
+        }
+        if (Buffer.byteLength(cookieHeader(s)) > 16384) throw Error("cookie limit");
+    } else if (s.source === "kg") {
         const terminal = Number(body.status) === 1 && Number(body.error_code ?? 0) === 0 &&
             (path === "login/cellphone" || (path === "login/qr/check" && Number(obj(body.data).status) === 4));
         mergeKugouResponseCookies(s, body, setCookies, terminal);
@@ -163,7 +183,13 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
 function image(v: unknown) { const t = str(v); if (!/^data:image\/(png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(t) || t.length > 350000)
     throw Error("invalid QR"); return t; }
 export async function createQr(s: UpstreamSession, f?: typeof fetch) {
-    if (s.source === "qq") {
+    if (s.source === "kg-lite") {
+        const b = await request(s, "login/qr/key", {}, false, f);
+        s.key = str(obj(b.data).qrcode ?? b.qrcode ?? b.key);
+        if (!s.key || s.key.length > 2048) throw Error("key");
+        const c = await request(s, "login/qr/create", { key: s.key, qrimg: "true" }, false, f);
+        s.image = image(obj(c.data).base64 ?? c.qrbase64);
+    } else if (s.source === "qq") {
         const b = await request(s, "login/qrcode/qq", {}, false, f);
         if (b.code !== 0)
             throw Error("qr");
@@ -202,7 +228,15 @@ export function qqCredential(s: UpstreamSession, value: unknown) {
 }
 async function authorize(s: UpstreamSession, f?: typeof fetch) {
     validateContributedCookie(s.source, cookieHeader(s));
-    if (s.source === "kg") {
+    if (s.source === "kg-lite") {
+        // The terminal response has already proven a fresh, internally consistent authorization.
+        // Confirm the identity on the independent KL endpoint, not the KG endpoint.
+        const expected = s.jar.get("userid");
+        const b = await request(s, "user/vip/detail", {}, false, f);
+        const id = str(obj(b.data).userid);
+        if (Number(b.status) !== 1 || Number(b.error_code ?? 0) !== 0 || !id || id !== expected || id !== s.jar.get("userid")) throw Error("identity");
+        s.account = id;
+    } else if (s.source === "kg") {
         const expected = s.jar.get("userid");
         const b = await request(s, "user/vip/detail", {}, false, f), id = str(obj(b.data).userid);
         if (b.status !== 1 || Number(b.error_code ?? 0) !== 0 || !id || id !== expected || id !== s.jar.get("userid"))
@@ -231,7 +265,14 @@ export async function pollQr(s: UpstreamSession, f?: typeof fetch) {
     if (!s.key)
         throw Error("key");
     const b = s.source === "qq" ? await request(s, "login/qrcode/qq/status", { identifier: s.key }, false, f) : await request(s, "login/qr/check", { key: s.key }, false, f), d = obj(b.data);
-    if (s.source === "kg") {
+    if (s.source === "kg-lite") {
+        const nested = d.status, outer = b.status;
+        if (Number(b.error_code ?? 0) !== 0 ||
+            (nested !== undefined && outer !== undefined && Number(outer) !== 1)) throw Error("status");
+        const status = Number(nested ?? outer);
+        if (status === 4) await authorize(s, f);
+        else s.state = ({ 0: "EXPIRED", 1: "WAIT_SCAN", 2: "WAIT_CONFIRM" } as Record<number, LoginState>)[status] || "FAILED";
+    } else if (s.source === "kg") {
         if (Number(b.status) !== 1 || Number(b.error_code ?? 0) !== 0)
             throw Error("status");
         if (Number(d.status) === 4) {
@@ -261,10 +302,10 @@ export async function pollQr(s: UpstreamSession, f?: typeof fetch) {
             s.state = ({ 1: "WAIT_SCAN", 2: "WAIT_CONFIRM", 3: "EXPIRED", 4: "REJECTED" } as Record<number, LoginState>)[d.event] || "FAILED";
     }
 }
-export async function sendSms(s: UpstreamSession, phone: string, f?: typeof fetch) { const b = await request(s, s.source === "qq" ? "login/phone/authcode" : "captcha/sent", s.source === "kg" ? { mobile: phone } : s.source === "wy" ? { phone, ctcode: "86" } : { phone, country_code: "86" }, true, f), d = obj(b.data); const sent = s.source === "kg" ? b.status === 1 : s.source === "wy" ? b.code === 200 : b.code === 0 && d.event === 0; s.state = sent ? "SMS_SENT" : s.source === "qq" && d.event === 1 ? "ACTION_REQUIRED" : "FAILED"; if (sent)
+export async function sendSms(s: UpstreamSession, phone: string, f?: typeof fetch) { const b = await request(s, s.source === "qq" ? "login/phone/authcode" : "captcha/sent", (s.source === "kg" || s.source === "kg-lite") ? { mobile: phone } : s.source === "wy" ? { phone, ctcode: "86" } : { phone, country_code: "86" }, true, f), d = obj(b.data); const sent = (s.source === "kg" || s.source === "kg-lite") ? Number(b.status) === 1 && Number(b.error_code ?? 0) === 0 : s.source === "wy" ? b.code === 200 : b.code === 0 && d.event === 0; s.state = sent ? "SMS_SENT" : s.source === "qq" && d.event === 1 ? "ACTION_REQUIRED" : "FAILED"; if (sent)
     s.phone = phone; }
 export async function verifySms(s: UpstreamSession, code: string, f?: typeof fetch) { if (!s.phone)
-    throw Error("phone"); const b = await request(s, s.source === "qq" ? "login/phone/authorize" : "login/cellphone", s.source === "kg" ? { mobile: s.phone, code } : s.source === "wy" ? { phone: s.phone, countrycode: "86", captcha: code } : { phone: s.phone, auth_code: code }, true, f); if (s.source === "kg" && Number(b.status) === 1 && Number(b.error_code ?? 0) === 0) {
+    throw Error("phone"); const b = await request(s, s.source === "qq" ? "login/phone/authorize" : "login/cellphone", (s.source === "kg" || s.source === "kg-lite") ? { mobile: s.phone, code } : s.source === "wy" ? { phone: s.phone, countrycode: "86", captcha: code } : { phone: s.phone, auth_code: code }, true, f); if ((s.source === "kg" || s.source === "kg-lite") && Number(b.status) === 1 && Number(b.error_code ?? 0) === 0) {
     const uid = str(obj(b.data).userid ?? b.userid);
     if (uid && uid !== s.jar.get("userid")) throw Error("identity");
 }

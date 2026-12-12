@@ -3,12 +3,13 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readContribution, type ContributionRow } from "../../db/musicContributionStore";
 import { readCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
+import { extractKgLiteMediaUrl } from "../musicLinks/kgLiteProtocol";
 import { parseQqLinkResponse } from "../musicLinks/qq";
 import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { neteaseRequestCookie, parseCookie } from "./cookie";
-import { CredentialPool, type ManagedCredentialSource } from "./pool";
+import { CredentialPool, type CredentialSource } from "./pool";
 import { nextSharedCredentialIndex } from "../musicLinks/cache";
 
 export type ManagedLinkOptions = {
@@ -17,6 +18,7 @@ export type ManagedLinkOptions = {
   expectedMid?: string;
   qualityValue?: string;
   deferSuccess?: boolean;
+  kgLiteDfid?: string;
 };
 
 const pool = new CredentialPool();
@@ -27,13 +29,14 @@ const SENSITIVE_COOKIE_KEYS = new Set([
   "migu_music_sid", "5sing_auth", "access_token",
 ]);
 
-function isMusicServiceSource(source: ManagedCredentialSource): boolean {
-  return source !== "kg" && source !== "wy";
+function isMusicServiceSource(source: CredentialSource): boolean {
+  return source !== "kg" && source !== "kg-lite" && source !== "wy";
 }
 
-function modeForSource(source: ManagedCredentialSource, settings: Awaited<ReturnType<typeof readCredentialSettings>>) {
+function modeForSource(source: CredentialSource, settings: Awaited<ReturnType<typeof readCredentialSettings>>) {
   switch (source) {
     case "kg": return settings.kgMode;
+    case "kg-lite": return settings.kgLiteMode ?? settings.kgMode;
     case "wy": return settings.wyMode;
     case "qq": return settings.qqMode;
     case "migu": return settings.miguMode;
@@ -42,12 +45,14 @@ function modeForSource(source: ManagedCredentialSource, settings: Awaited<Return
   }
 }
 
-function outcome(source: ManagedCredentialSource, reply: MusicLinkResponse, options?: ManagedLinkOptions): AttemptOutcome {
+function outcome(source: CredentialSource, reply: MusicLinkResponse, options?: ManagedLinkOptions): AttemptOutcome {
   // 仅明确认证失败/限流才切换，不把歌曲版权、会员或音质拒绝当作账号异常。
   const body = reply.body && typeof reply.body === "object" ? reply.body as Record<string, unknown> : {};
+  if (source === "kg-lite" && Number(body.error_code) === 20017) return "invalid";
   if (source === "wy" && Number(body.code) === 301) return "invalid";
   if (reply.status === 429) return "cooldown";
   if (reply.status !== 200 || body.success === false) return "failure";
+  if (source === "kg-lite") return extractKgLiteMediaUrl(reply.body) ? "success" : "failure";
   if (source === "qq" && options?.expectedMid) {
     return parseQqLinkResponse(reply.status, reply.body, options.expectedMid, options.qualityValue ?? "standard").ok
       ? "success"
@@ -64,7 +69,7 @@ function outcome(source: ManagedCredentialSource, reply: MusicLinkResponse, opti
   return media ? "success" : "failure";
 }
 
-export async function fetchManagedMusicLink(db: DbClient, source: ManagedCredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
+export async function fetchManagedMusicLink(db: DbClient, source: CredentialSource, target: URL, signing: GatewaySignConfig, fetcher?: typeof fetch, credentialId?: string, bodyOrOptions?: string | ManagedLinkOptions, observe?: (data: { credentialId: string | null; outcome: string; durationMs: number; status?: number }) => void): Promise<MusicLinkResponse & { credentialId?: string }> {
   const options: ManagedLinkOptions = typeof bodyOrOptions === "string" ? { body: bodyOrOptions } : (bodyOrOptions ?? {});
   const store = new MusicCredentialStore(db);
   const [settings, rows, contributions] = await Promise.all([readCredentialSettings(db), store.list(source),
@@ -84,18 +89,20 @@ export async function fetchManagedMusicLink(db: DbClient, source: ManagedCredent
     candidates=[...ordered.slice(index),...ordered.slice(0,index)];
   }
   if (credentialId && !candidates.length) throw new MusicLinkError(409, "指定凭据不可用");
-  const makeCookie = (raw?: string) => source === "wy"
+  const makeCookie = (raw?: string) => source === "kg-lite"
+    ? [...(raw ? parseCookie(raw) : []).filter(pair=>pair.name.toLowerCase() !== "dfid").map(pair=>pair.name+"="+pair.value), ...(options.kgLiteDfid ? ["dfid="+options.kgLiteDfid] : [])].join("; ") || undefined
+    : source === "wy"
     ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
     : raw;
   const musicService = isMusicServiceSource(source);
   const resolvedMethod = options.method ?? (source === "qq" ? "GET" : musicService ? "POST" : "GET");
   const requestOptions = musicService
     ? { method: resolvedMethod, ...(resolvedMethod === "POST" ? { body: options.body } : {}), sendUpstreamKey: false }
-    : source === "kg"
+    : (source === "kg" || source === "kg-lite")
       ? { bypassCache: true }
       : {};
   const attemptTarget = () => {
-    if (source !== "kg") return target;
+    if (source !== "kg" && source !== "kg-lite") return target;
     const next = new URL(target.href);
     next.searchParams.set("timestamp", String(Date.now()));
     return next;

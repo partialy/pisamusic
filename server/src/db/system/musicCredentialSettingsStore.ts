@@ -4,6 +4,7 @@ import type { PoolMode } from "../../services/musicCredentials/pool";
 const KEY = "bootstrap.musicCredentialSettings";
 export type MusicCredentialSettings = {
   kgMode: PoolMode;
+  kgLiteMode?: PoolMode;
   wyMode: PoolMode;
   qqMode: PoolMode;
   miguMode: PoolMode;
@@ -14,6 +15,7 @@ export type MusicCredentialSettings = {
 };
 export const defaultCredentialSettings = (): MusicCredentialSettings => ({
   kgMode: "round-robin",
+  kgLiteMode: "round-robin",
   wyMode: "round-robin",
   qqMode: "round-robin",
   miguMode: "round-robin",
@@ -31,6 +33,7 @@ export function validateCredentialSettings(input: unknown): MusicCredentialSetti
   const param = (v: unknown): v is string => typeof v === "string" && /^[a-zA-Z0-9._-]{1,64}$/.test(v);
   if (
     !mode(value.kgMode) ||
+    !optionalMode(value.kgLiteMode) ||
     !mode(value.wyMode) ||
     !optionalMode(value.qqMode) ||
     !optionalMode(value.miguMode) ||
@@ -43,6 +46,7 @@ export function validateCredentialSettings(input: unknown): MusicCredentialSetti
   }
   return {
     kgMode: value.kgMode,
+    kgLiteMode: mode(value.kgLiteMode) ? value.kgLiteMode : value.kgMode,
     wyMode: value.wyMode,
     qqMode: mode(value.qqMode) ? value.qqMode : "round-robin",
     miguMode: mode(value.miguMode) ? value.miguMode : "round-robin",

@@ -4,6 +4,7 @@ import type { TaskRow } from "./scheduledTasks";
 export type CredentialSource = "kg" | "kg-lite" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
 export type CredentialSettings = {
   kgMode: "round-robin" | "priority";
+  kgLiteMode?: "round-robin" | "priority";
   wyMode: "round-robin" | "priority";
   qqMode: "round-robin" | "priority";
   miguMode: "round-robin" | "priority";
@@ -174,7 +175,7 @@ export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContrib
 export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
 export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
 
-export type KgLiteLoginSettings = Pick<SourceLoginSettings, "baseUrl" | "sms">;
+export type KgLiteLoginSettings = SourceLoginSettings;
 export type KgLiteLoginStep = { path: string; status: number | null; setCookies: string[]; json: string | null; error?: string };
 export type KgLiteLoginSnapshot = {
   sessionId: string;

@@ -269,12 +269,12 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
                   onChange={sms => setConfig(v => ({ ...v, sms }))} />
                 启用手机号验证码登录
               </Space>
-              {source !== "kg-lite" && <Space size={8}>
+              <Space size={8}>
                 <Switch size="small" aria-label="开放客户端萤火计划投稿" checked={!!config.clientContributionEnabled}
                   disabled={busy || authorized || !config.baseUrl.trim()}
                   onChange={clientContributionEnabled => setConfig(v => ({ ...v, clientContributionEnabled }))} />
                 开放客户端萤火计划投稿
-              </Space>}
+              </Space>
             </div>
             {dirty && <Typography.Text type="warning" className="text-xs">保存或撤销后可切换音源、重新登录。</Typography.Text>}
           </div>

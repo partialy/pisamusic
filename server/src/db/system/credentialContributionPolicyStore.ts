@@ -2,7 +2,7 @@ import type { DbTransaction } from "../core/types";
 import { shiftBeijingDayKey } from "../../utils/beijingTime";
 
 const KEY = "musicCredentials.contributions";
-export const contributionAutoSources = ["kg", "wy", "qq"] as const;
+export const contributionAutoSources = ["kg", "kg-lite", "wy", "qq"] as const;
 export const contributionDefaults = {
   autoApprove: false, recheckEnabled: false, rewardsEnabled: false,
   autoSources: [...contributionAutoSources] as string[],

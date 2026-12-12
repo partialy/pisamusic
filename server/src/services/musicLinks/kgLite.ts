@@ -2,6 +2,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { defaultMusicLinkCache } from "../../config/musicSources";
 import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import { getAppDb } from "../../db/appDb";
+import { recordContributionUsage } from "../../db/musicContributionRewardStore";
+import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
 import { readAppConfig, type BootstrapConfig } from "../../db/configStore";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
@@ -86,7 +88,7 @@ export async function resolveKgLiteLink(
   request: MusicLinkRequest,
   vip: boolean,
   trace?: MusicLinkTrace,
-  options?: { fetcher?: typeof fetch; purpose?: LinkPurpose },
+  options?: { fetcher?: typeof fetch; purpose?: LinkPurpose; contribution?: { durationMs?: number | null } },
 ): Promise<MusicLinkResponse & { probed?: boolean }> {
   const [{ bootstrap }, config] = await Promise.all([readAppConfig(), readStoredMusicSources(getAppDb())]);
   const purpose = options?.purpose ?? "play";
@@ -169,12 +171,10 @@ export async function resolveKgLiteLink(
         const target = buildKgLiteLinkTarget(candidateReq, bootstrap);
         const dfid = await resolveKgLiteDfid(bootstrap, signing, options?.fetcher);
         const start = Date.now();
-        const rawReply = await requestProxyJson(target.url, signing, {
-          method: "GET",
-          cookie: `dfid=${dfid}`,
-          bypassCache: true,
-          fetcher: options?.fetcher,
-        });
+        const rawReply = await fetchManagedMusicLink(getAppDb(), "kg-lite", target.url, signing, options?.fetcher, undefined,
+          {method:"GET",kgLiteDfid:dfid,deferSuccess:true}, event => op.add("credential_attempt",event));
+        let credentialSuccess = false;
+        try {
         const cleanBody = publicProxyBody(rawReply.body);
         op.captureResponse(cleanBody, target.url.href);
         op.add("upstream", { status: rawReply.status, durationMs: Date.now() - start, host: target.url.hostname });
@@ -231,7 +231,7 @@ export async function resolveKgLiteLink(
         if (remainingMusicLinkTtl(entry, ttl) <= 0) {
           throw new MusicLinkError(502, "音源返回的链接已过期");
         }
-        const shouldProbe = downloading || Boolean(cached);
+        const shouldProbe = downloading || Boolean(cached) || Boolean(rawReply.credentialId);
         if (shouldProbe && !await probeKgLiteEntry(entry, probeEnabled, op)) {
           throw new MusicLinkError(502, "音源未返回可访问的链接");
         }
@@ -242,12 +242,18 @@ export async function resolveKgLiteLink(
         const writeKey = actualValue === tier.value
           ? cacheKey
           : kgLiteLinkCacheKey(base.href, request.id, actualValue, request.extra, signing, revision, purpose);
+        if (options?.contribution && rawReply.status === 200 && rawReply.contributionUsage &&
+            isKgLiteFullMedia(cleanBody, mediaUrl, options.contribution.durationMs ?? request.durationMs)) {
+          await recordContributionUsage(getAppDb(),entry.version,rawReply.contributionUsage);
+        }
         await writeHotMusicLink(writeKey, entry, remainingMusicLinkTtl(entry, ttl));
+        credentialSuccess = rawReply.status === 200;
         op.add("cache_write", { status: "attempted", persistent: false, quality: actualKey });
         op.url = mediaUrl;
         op.errorStage = null;
         op.errorCode = null;
         return { ok: true as const, response: entry, effectiveQuality: actualKey, actualValue, writeKey, hit: false, probed: shouldProbe && probeEnabled };
+        } finally { await rawReply.completeCredentialAttempt?.(credentialSuccess); }
       });
     }, op, (shared, joined) => trace?.operation(shared, cacheKey, joined));
 

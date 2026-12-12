@@ -28,7 +28,7 @@ export function credentialLoginApi(source: CredentialLoginSource) {
   if (source === "kg-lite") {
     return {
       getSettings: getKgLiteLoginSettings,
-      saveSettings: ({ baseUrl, sms }: SourceLoginSettings) => saveKgLiteLoginSettings({ baseUrl, sms }),
+      saveSettings: (settings: SourceLoginSettings) => saveKgLiteLoginSettings(settings),
       createQr: () => startKgLiteLogin({ method: "qr" }).then(normalizeKgLite),
       sendSms: (phone: string) => startKgLiteLogin({ method: "sms", phone }).then(normalizeKgLite),
       poll: (id: string, signal: AbortSignal) => checkKgLiteLogin(id, signal).then(normalizeKgLite),

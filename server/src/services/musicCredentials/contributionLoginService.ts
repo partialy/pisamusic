@@ -3,7 +3,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import type { PublicUser } from "../../db/userStore";
-import { loginSources, readLoginSettings, type LoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
+import { contributionLoginSources, readLoginSettings, type LoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
 import { CredentialContributeError, contributeUserCredential, readUserCredentialSubmission } from "./contributeService";
 import { createQr, pollQr, sendSms, verifySms, cookieHeader, LoginUpstreamError, type LoginSource, type UpstreamSession } from "./loginUpstream";
 import { resolveLoginGatewaySign } from "./loginSession";
@@ -47,7 +47,7 @@ export class ContributionLoginSessions {
   }
   private async activity() { return this.deps.activity ? this.deps.activity() : {consentVersion:CONTRIBUTION_CONSENT_VERSION,consentText:CONTRIBUTION_CONSENT_TEXT,rulesText:CONTRIBUTION_CONSENT_TEXT}; }
   async capabilities() {
-    const sources = await Promise.all(loginSources.map(async source => {
+    const sources = await Promise.all(contributionLoginSources.map(async source => {
       const c = await this.deps.settings(source), qr = !!c.baseUrl && c.clientContributionEnabled === true;
       return { source, qr, sms: qr && c.sms };
     }));
@@ -92,7 +92,7 @@ export class ContributionLoginSessions {
     this.cleanup();
     const b = input as Record<string,unknown> | null;
     const source = b?.source, method = b?.method, updateId = b?.updateCredentialId;
-    if ((source !== "kg" && source !== "wy" && source !== "qq") || (method !== "qr" && method !== "sms")) throw fail("登录方式无效");
+    if ((source !== "kg" && source !== "wy" && source !== "qq" && source !== "kg-lite") || (method !== "qr" && method !== "sms")) throw fail("登录方式无效");
     const consent = await this.activity();
     if (b?.consentVersion !== consent.consentVersion || b?.consentAccepted !== true) throw fail("请阅读并同意最新授权说明");
     if (updateId !== undefined && (typeof updateId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(updateId))) throw fail("投稿编号无效");

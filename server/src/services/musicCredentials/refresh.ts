@@ -4,11 +4,12 @@ import { readCredentialSettings } from "../../db/system/musicCredentialSettingsS
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
+import { validateKgLiteCookie } from "./fingerprint";
 import { mergeKugouLoginCookies } from "./loginUpstream";
 import { isRefreshableCredentialSource } from "./pool";
 import type { RefreshResponse } from "./refreshResponse";
 import { CredentialRefreshError, refreshQqCookie, retryAfterMs } from "./qqRefresh";
-type GatewayCredentialSource = "kg" | "wy";
+type GatewayCredentialSource = "kg" | "kg-lite" | "wy";
 
 function fields(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -34,7 +35,7 @@ export function buildCredentialRefreshRequest(source: GatewayCredentialSource, o
   settings: { wyOs: string; wyAppver: string }, now = Date.now()) {
   const query = new URLSearchParams();
   let cookie: string;
-  if (source === "kg") {
+  if (source === "kg" || source === "kg-lite") {
     const parsed = new Map(parseCookie(original).map(item => [item.name, item.value]));
     const token = parsed.get("token")?.trim() ?? "", userid = parsed.get("userid")?.trim() ?? "";
     if (!validCredential(token) || !validCredential(userid)) throw new Error("酷狗凭据缺少必要字段");
@@ -44,8 +45,8 @@ export function buildCredentialRefreshRequest(source: GatewayCredentialSource, o
     query.set("res-dec", "1");
     query.set("timestamp", String(now));
     // 与 PM 的 buildSyntheticCookie 相同，仅刷新请求使用合成 Cookie；持久化仍保留完整原始字段。
-    cookie = kugouRefreshRequestFields(token, userid, parsed.get("vip_type") ?? "0", parsed.get("vip_token") ?? "")
-      .map(item => item.name + "=" + item.value).join("; ");
+    cookie = source === "kg-lite" ? mergeCookie(validateKgLiteCookie(original), [{name:"KUGOU_API_PLATFORM",value:"lite"}])
+      : kugouRefreshRequestFields(token, userid, parsed.get("vip_type") ?? "0", parsed.get("vip_token") ?? "").map(item => item.name + "=" + item.value).join("; ");
   } else {
     query.set("timestamp", String(now));
     // 保留 Server 已确认的网易云平台参数配置。
@@ -57,7 +58,7 @@ export function buildCredentialRefreshRequest(source: GatewayCredentialSource, o
 export function refreshCookieFromReply(source: GatewayCredentialSource, original: string, reply: ProxyReply): string {
   if (reply.status < 200 || reply.status >= 300) throw new Error("音源刷新请求失败");
   const body = fields(reply.body);
-  if (source === "kg") {
+  if (source === "kg" || source === "kg-lite") {
     const originalCookies = parseCookie(original);
     const previousUid = originalCookies.find(item => item.name === "userid")?.value.trim();
     const loggedInUid = scalar(fields(body.data).userid ?? body.userid);
@@ -80,9 +81,10 @@ export function refreshCookieFromReply(source: GatewayCredentialSource, original
       else replacements.push({ name, value });
     }
     const cookie = mergeCookie(original, replacements);
-    return deleted.size
+    const merged = deleted.size
       ? parseCookie(cookie).filter(({ name }) => !deleted.has(name)).map(({ name, value }) => name + "=" + value).join("; ")
       : cookie;
+    return source === "kg-lite" ? validateKgLiteCookie(merged) : merged;
   }
   if (Number(body.code) !== 200) throw new Error("网易云刷新失败");
   // PM 只从响应正文 cookie 提取 MUSIC_U；其余响应字段与 Set-Cookie 不参与更新。
@@ -125,7 +127,7 @@ export async function prepareCredentialRefresh(db: DbClient, secret: RefreshInpu
     onResponse: response => { captured = response; options.onResponse?.(response); } });
   const body = fields(reply.body);
   if (reply.status === 429) throw new CredentialRefreshError("音源刷新限流", "retry", retryAfterMs(captured?.headers["retry-after"]));
-  if (source === "kg" && Number(body.error_code) === 20017 || source === "wy" && Number(body.code) === 301) {
+  if ((source === "kg" || source === "kg-lite") && Number(body.error_code) === 20017 || source === "wy" && Number(body.code) === 301) {
     throw new CredentialRefreshError("音源刷新授权失效，请重新授权", "reauthorize");
   }
   if (reply.status >= 500) throw new CredentialRefreshError("音源刷新服务暂不可用", "uncertain");

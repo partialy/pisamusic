@@ -4,7 +4,7 @@ import { MODAL_WIDTH, MODAL_BODY_SCROLL_CLASS } from "../../constants/theme";
 import { previewPoolRewards, grantHistoricalPoolRewards, type RewardBatch, type RewardBatchMode, type RewardBatchRow } from "../../api/musicCredentials";
 
 const labels: Record<string,string> = { granted:"可发放", zero:"无需发放", failed:"发放失败", skipped:"已跳过" };
-const sources: Record<string,string> = {kg:"酷狗音乐",wy:"网易云音乐",qq:"QQ 音乐"};
+const sources: Record<string,string> = {"kg-lite":"KL",kg:"酷狗音乐",wy:"网易云音乐",qq:"QQ 音乐"};
 export default function PoolRewardActions({onGranted}:{onGranted:()=>void}) {
   const [mode,setMode] = useState<RewardBatchMode>();
   const [result,setResult] = useState<RewardBatch>();
