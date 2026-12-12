@@ -1,0 +1,122 @@
+package cn.partialy.pm.conceptvip.account
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Device-local only; never pass this model to UI, export, logs or general account sync. */
+@Serializable
+internal data class ConceptVipAccount(
+    val userid: String,
+    val token: String,
+    val dfid: String? = null,
+    val mid: String? = null,
+    val uuid: String? = null,
+    val nickname: String = "",
+    val extraCookieFields: Map<String, String> = emptyMap(),
+    val autoCheckinEnabled: Boolean = false,
+    val credentialRevision: String = UUID.randomUUID().toString(),
+) {
+    internal fun validate() {
+        require(userid.matches(Regex("[1-9][0-9]{0,29}"))) { "账号标识无效" }
+        require(token.isNotBlank()) { "账号凭据为空" }
+        require(credentialRevision.isNotBlank())
+        ConceptVipCookie.build(this)
+    }
+    fun publicView() = ConceptVipAccountView(userid, nickname, !dfid.isNullOrBlank(), autoCheckinEnabled)
+    override fun toString() = "ConceptVipAccount(redacted)"
+}
+
+data class ConceptVipAccountView(val userid: String, val nickname: String, val hasDeviceBinding: Boolean, val autoCheckinEnabled: Boolean)
+
+/** Device scope, independent of Pisa account identity. No plaintext fallback. */
+internal class ConceptVipAccountStore(context: Context) {
+    private val target = AtomicFile(File(context.applicationContext.noBackupFilesDir, "concept-vip-accounts-v1.enc"))
+    private val json = Json { ignoreUnknownKeys = true }
+    private fun key(create: Boolean): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        check(create) { "概念会员安全存储密钥不可用" }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).setRandomizedEncryptionRequired(true).build())
+        }.generateKey()
+    }
+
+    fun read(): List<ConceptVipAccount> = synchronized(LOCK) {
+        val bytes = try {
+            target.readFully()
+        } catch (error: java.io.FileNotFoundException) {
+            if (target.baseFile.exists() || File(target.baseFile.path + ".bak").exists()) throw error
+            return@synchronized emptyList()
+        }
+        check(bytes.size >= 29 && bytes[0] == 1.toByte()) { "概念会员存储格式错误" }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
+        val accounts = try {
+            json.decodeFromString<List<ConceptVipAccount>>(cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8))
+        } catch (_: Exception) {
+            error("概念会员凭据无法解密或读取")
+        }
+        accounts.forEach { it.validate() }
+        check(accounts.map { it.userid }.toSet().size == accounts.size) { "账号存储冲突" }
+        accounts
+    }
+
+    /** Opaque revision avoids ABA after account deletion and re-login. */
+    fun update(account: ConceptVipAccount, expectedRevision: String?): Boolean = synchronized(LOCK) {
+        account.validate()
+        val accounts = read()
+        val current = accounts.firstOrNull { it.userid == account.userid }
+        if (current?.credentialRevision != expectedRevision) return@synchronized false
+        val candidate = account.copy(
+            dfid = ConceptVipCookie.stableDeviceField(current?.dfid, account.dfid),
+            mid = ConceptVipCookie.stableDeviceField(current?.mid, account.mid),
+            uuid = ConceptVipCookie.stableDeviceField(current?.uuid, account.uuid),
+            extraCookieFields = ConceptVipCookie.mergeExtras(current?.extraCookieFields.orEmpty(), account.extraCookieFields),
+            credentialRevision = UUID.randomUUID().toString(),
+        )
+        candidate.validate()
+        save(accounts.filterNot { it.userid == account.userid } + candidate)
+        true
+    }
+
+    fun remove(userid: String, expectedRevision: String): Boolean = synchronized(LOCK) {
+        val accounts = read()
+        if (accounts.none { it.userid == userid && it.credentialRevision == expectedRevision }) return@synchronized false
+        save(accounts.filterNot { it.userid == userid })
+        true
+    }
+
+    private fun save(accounts: List<ConceptVipAccount>) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key(true))
+        require(cipher.iv.size == 12)
+        val payload = byteArrayOf(1) + cipher.iv + cipher.doFinal(json.encodeToString(accounts).toByteArray(Charsets.UTF_8))
+        val stream = target.startWrite()
+        try {
+            stream.write(payload)
+            target.finishWrite(stream)
+        } catch (e: Exception) {
+            target.failWrite(stream)
+            throw e
+        }
+    }
+
+    companion object {
+        private const val ALIAS = "pisa-concept-vip-accounts-v1"
+        private val LOCK = Any()
+    }
+}
