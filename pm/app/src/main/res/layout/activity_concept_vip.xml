@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@color/home_page_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="56dp"
+        android:gravity="center_vertical" android:background="@color/home_header_bg">
+        <ImageButton android:id="@+id/backButton" style="@style/Widget.Pm.PageLeadingAction"
+            android:contentDescription="@string/cd_back" android:src="@drawable/ic_back_24" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="概念会员" android:textSize="18sp" android:textStyle="bold" android:textColor="?attr/colorOnSurface" />
+    </LinearLayout>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:padding="16dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="账号在当前设备独立保存，扫码登录不经过 Pisa Music Server。"
+                android:textColor="@color/text_secondary" android:textSize="14sp" />
+            <LinearLayout android:id="@+id/actionRow" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:layout_marginTop="16dp" />
+            <LinearLayout android:id="@+id/accounts" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:layout_marginTop="16dp" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

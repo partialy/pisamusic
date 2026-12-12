@@ -1,0 +1,99 @@
+<template>
+  <section class="concept-vip-page">
+    <header class="page-heading">
+      <div><h1>概念会员</h1><p>账号在当前设备独立保存，扫码登录不经过 Pisa Music Server。</p></div>
+      <n-button type="primary" :disabled="busy" @click="openLogin()">添加账号</n-button>
+    </header>
+    <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
+    <n-empty v-if="!accounts.length && !busy && !error" description="暂无概念版账号" />
+    <article v-for="account in accounts" :key="account.userid" class="account-card">
+      <div class="account-heading">
+        <div><strong>{{account.nickname || '概念版账号'}}</strong><p>UID：{{account.userid}}</p></div>
+        <n-tag :bordered="false" :type="account.hasDeviceBinding?'success':'warning'">{{account.hasDeviceBinding?'设备已绑定':'设备待绑定'}}</n-tag>
+      </div>
+      <div v-if="vip[account.userid]?.state==='known'">
+        <p v-for="entry in knownEntries(account.userid)" :key="entry.productType">{{entry.productType}} · {{entry.active?'有效':'未生效'}} · {{entry.endAt?formatTime(entry.endAt):'暂无到期时间'}}</p>
+        <p v-if="!knownEntries(account.userid).length">未查询到会员权益</p>
+      </div>
+      <p v-else-if="vip[account.userid]?.state==='unknown'">会员状态暂无法确认</p>
+      <n-space>
+        <n-button secondary :disabled="busy" @click="query(account.userid)">查询会员</n-button>
+        <n-button secondary :disabled="busy" @click="openLogin(account.userid)">重新登录</n-button>
+        <n-popconfirm @positive-click="remove(account.userid)">
+          <template #trigger><n-button secondary type="error" :disabled="busy">删除账号</n-button></template>
+          仅删除本地账号，不撤回已有萤火投稿。
+        </n-popconfirm>
+      </n-space>
+    </article>
+    <AppModal :show="show" title="扫码登录" :width="400" @update:show="v=>{if(!v)closeLogin()}">
+      <div class="qr-panel">
+        <n-spin v-if="!session&&!loginError" />
+        <div v-if="session?.qrUrl" class="qr-quiet"><QrcodeVue :value="session.qrUrl" :size="220" :margin="3" /></div>
+        <p v-if="session">{{statusText[session.state]}}</p>
+        <n-alert v-if="loginError" type="warning" :bordered="false">{{loginError}}</n-alert>
+        <n-button v-if="loginError||session?.state==='expired'" secondary @click="openLogin(target)">重新获取二维码</n-button>
+      </div>
+      <template #footer><n-button secondary @click="closeLogin">关闭</n-button></template>
+    </AppModal>
+  </section>
+</template>
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { NAlert, NButton, NEmpty, NPopconfirm, NSpace, NSpin, NTag } from "naive-ui";
+import QrcodeVue from "qrcode.vue";
+import AppModal from "@/components/common/AppModal.vue";
+import electronAPI from "@/utils/electron";
+import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView } from "@/types/conceptVip";
+defineOptions({name:"ConceptVipView"});
+const accounts=ref<ConceptVipAccountView[]>([]), vip=ref<Record<string,ConceptVipVipView>>({});
+const busy=ref(false), error=ref(""), show=ref(false), loginError=ref("");
+const session=ref<ConceptVipQrView>(),target=ref<string>();
+let generation=0, timer:ReturnType<typeof setTimeout>|undefined;
+let disposed=false;
+const statusText={waiting:"请使用酷狗扫码登录",confirming:"已扫码，请在手机上确认",expired:"二维码已过期",unknown:"登录状态暂无法确认",completed:"登录成功",cancelled:"已取消"};
+function knownEntries(uid:string){const v=vip.value[uid];return v?.state==="known"?v.entries:[];}
+function formatTime(at:number){return new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",dateStyle:"medium",timeStyle:"short"}).format(at)+"（北京时间）";}
+async function refresh(){busy.value=true;error.value="";try{accounts.value=await electronAPI.conceptVipList();}catch{error.value="无法读取本地概念会员账号";}finally{busy.value=false;}}
+async function query(uid:string){busy.value=true;error.value="";try{vip.value[uid]=await electronAPI.conceptVipQuery(uid);}catch{error.value="会员状态查询失败，请重试";}finally{busy.value=false;}}
+async function remove(uid:string){busy.value=true;try{accounts.value=await electronAPI.conceptVipRemove(uid);delete vip.value[uid];}catch{error.value="删除账号失败，请重试";}finally{busy.value=false;}}
+function stopTimer(){if(timer!==undefined)clearTimeout(timer);timer=undefined;}
+async function closeLogin(){
+  generation++;stopTimer();show.value=false;session.value=undefined;loginError.value="";
+  try{await electronAPI.conceptVipCancelQr();}catch{}
+}
+async function openLogin(uid?:string){
+  await closeLogin();if(disposed)return;const attempt=++generation;target.value=uid;show.value=true;
+  try{
+    const value=await electronAPI.conceptVipStartQr(uid);
+    if(attempt!==generation){await electronAPI.conceptVipCancelQr(value.id);return;}
+    session.value=value;arm(attempt);
+  }catch{if(attempt===generation)loginError.value="获取二维码失败，请重试";}
+}
+function arm(attempt:number){
+  stopTimer();if(!session.value||!show.value||attempt!==generation||session.value.state==="expired")return;
+  timer=setTimeout(()=>void poll(attempt),Math.max(500,session.value.nextPollAt-Date.now()));
+}
+async function poll(attempt:number){
+  const id=session.value?.id;if(!id||attempt!==generation)return;
+  try{
+    const value=await electronAPI.conceptVipPollQr(id);
+    if(attempt!==generation)return;
+    session.value=value;
+    if(value.state==="completed"){
+      await closeLogin();
+      window.$notification?.success({title:"概念会员",content:value.hasDeviceBinding?"账号登录成功":"账号登录成功，设备尚未绑定"});
+      await refresh();return;
+    }
+    if(value.state!=="expired")arm(attempt);
+  }catch{if(attempt===generation){stopTimer();loginError.value="扫码状态查询失败，请重新获取二维码";}}
+}
+onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();});
+</script>
+<style scoped>
+.concept-vip-page{padding:24px;display:flex;flex-direction:column;gap:16px;max-width:960px;margin:0 auto;color:var(--text-primary)}
+.page-heading,.account-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.page-heading h1{font-size:23px;margin:0 0 6px}.page-heading p,.account-heading p,.account-card p{margin:6px 0;color:var(--text-secondary)}
+.account-card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.qr-panel{display:flex;flex-direction:column;gap:12px;align-items:center;padding:8px}
+.qr-quiet{background:#fff;border-radius:8px;padding:12px;line-height:0}
+</style>

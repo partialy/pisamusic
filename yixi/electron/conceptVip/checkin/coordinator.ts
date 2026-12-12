@@ -7,7 +7,8 @@ export interface BenefitProvider {
 /** A single main-process instance is shared by all trigger paths. */
 export class CheckinCoordinator {
   private active = new Set<string>();
-  constructor(private provider: BenefitProvider) {}
+  private readonly provider: BenefitProvider;
+  constructor(provider: BenefitProvider) { this.provider=provider; }
   async run(userid: string, signal?: AbortSignal): Promise<CheckinResult> {
     if (this.active.has(userid)) return "busy";
     this.active.add(userid);

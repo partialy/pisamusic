@@ -364,6 +364,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".activity.ConceptVipActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".activity.ThirdPartyAccountsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pm"
