@@ -90,7 +90,7 @@ class MainStartupCoordinator(
     fun startIfNeeded(savedInstanceState: Bundle?, skipStartupNotices: Boolean, needsStartupReady: Boolean = false) {
         if ((savedInstanceState != null && !needsStartupReady) || startupTriggered) return
         startupTriggered = true
-        activity.lifecycleScope.launch(Dispatchers.IO) { cn.partialy.pm.conceptvip.schedule.ConceptVipMonitor.startup(activity.applicationContext) }
+        activity.lifecycleScope.launch(Dispatchers.IO) { cn.partialy.pm.conceptvip.schedule.ConceptVipStartupCoordinator.onAppStartup(activity.applicationContext) }
 
         val snapshot = if (!isLocalMode()) startupSnapshotStore.consume() else null.also {
             startupSnapshotStore.clear()

@@ -3,33 +3,53 @@ package cn.partialy.pm.conceptvip
 import android.content.Context
 import cn.partialy.pm.conceptvip.account.ConceptVipAccount
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
-import cn.partialy.pm.conceptvip.api.*
-import cn.partialy.pm.conceptvip.checkin.ConceptVipClaimStore
-import cn.partialy.pm.conceptvip.checkin.ConceptVipReceipt
-import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
+import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
+import cn.partialy.pm.conceptvip.api.ConceptEndpoint
+import cn.partialy.pm.conceptvip.api.ConceptVipCheckinApi
+import cn.partialy.pm.conceptvip.api.ConceptVipDirectClient
+import cn.partialy.pm.conceptvip.api.ConceptVipHistory
+import cn.partialy.pm.conceptvip.api.ConceptVipProtocol
+import cn.partialy.pm.conceptvip.api.ConceptVipResponse
+import cn.partialy.pm.conceptvip.api.DirectCredential
 import cn.partialy.pm.conceptvip.auth.ConceptVipAccountAccess
-import cn.partialy.pm.conceptvip.auth.ConceptVipQrLogin
-import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceRegistration
 import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceBinding
+import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceRegistration
+import cn.partialy.pm.conceptvip.auth.ConceptVipQrLogin
 import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
+import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
+import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinRunner
+import cn.partialy.pm.conceptvip.checkin.ConceptVipClaimStore
+import cn.partialy.pm.conceptvip.checkin.ConceptVipDailyRecord
+import cn.partialy.pm.conceptvip.checkin.ConceptVipHistoryStore
+import cn.partialy.pm.conceptvip.checkin.ConceptVipLogEvent
+import cn.partialy.pm.conceptvip.checkin.ConceptVipReceipt
+import cn.partialy.pm.conceptvip.schedule.ConceptVipAlarmScheduler
+import cn.partialy.pm.conceptvip.schedule.ConceptVipAutoConfigStore
+import cn.partialy.pm.conceptvip.schedule.ConceptVipAutoSettings
+import cn.partialy.pm.conceptvip.schedule.ConceptVipMonitor
+import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.time.YearMonth
 
 /** Device-local account service. Authenticated requests never enter the Pisa gateway. */
 internal class ConceptVipService(context: Context) {
-    private val appContext=context.applicationContext
+    private val appContext = context.applicationContext
     private val store = ConceptVipAccountStore(appContext)
     private val client = ConceptVipDirectClient()
+    private val checkinApi = ConceptVipCheckinApi()
+    private val autoConfigStore = ConceptVipAutoConfigStore(appContext)
     private val access = object : ConceptVipAccountAccess {
         override fun read() = store.read()
         override fun save(account: ConceptVipAccount, expectedRevision: String?) = store.update(account, expectedRevision)
-        override fun commit(account:ConceptVipAccount,expectedRevision:String?)=store.commit(account,expectedRevision)
+        override fun commit(account: ConceptVipAccount, expectedRevision: String?) = store.commit(account, expectedRevision)
     }
     val qr = ConceptVipQrLogin(access, client)
-    private val registration = ConceptVipDeviceRegistration(context)
+    private val registration = ConceptVipDeviceRegistration(appContext)
     private val binding = ConceptVipDeviceBinding(access, registration::register)
 
     suspend fun bindDevice(userid: String) = withContext(Dispatchers.IO) { binding.ensure(userid) }
+
     suspend fun pollQr(id: String) = withContext(Dispatchers.IO) {
         val result = qr.poll(id)
         val uid = result.userid
@@ -39,12 +59,20 @@ internal class ConceptVipService(context: Context) {
         } else result
     }
 
-    suspend fun list() = withContext(Dispatchers.IO) { store.read().map { it.publicView() } }
+    fun listBlocking(): List<ConceptVipAccountView> = store.read().map { it.publicView() }
+
+    suspend fun list(): List<ConceptVipAccountView> = withContext(Dispatchers.IO) { listBlocking() }
+
     private fun account(userid: String) = store.read().firstOrNull { it.userid == userid } ?: error("账号不存在")
+
     suspend fun remove(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
-        cn.partialy.pm.conceptvip.schedule.ConceptVipMonitor.remove(appContext,userid){store.remove(userid,a.credentialRevision)}
+        ConceptVipHistoryStore(appContext).use { it.deleteByUser(userid) }
+        val nextAuto = autoConfigStore.removeAccount(userid)
+        if (!nextAuto.autoEnabled) ConceptVipAlarmScheduler.cancel(appContext)
+        ConceptVipMonitor.remove(appContext, userid) { store.remove(userid, a.credentialRevision) }
     }
+
     suspend fun history(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
         val guid = a.extraCookieFields["KUGOU_API_GUID"] ?: error("设备信息缺失")
@@ -53,15 +81,17 @@ internal class ConceptVipService(context: Context) {
         val device = ConceptVipProtocol.deviceFromGuid(guid).copy(mid = mid, dfid = a.dfid)
         val response = client.get(ConceptEndpoint.HISTORY, device, credential = DirectCredential(a.userid, a.token))
         check(account(userid).credentialRevision == a.credentialRevision) { "账号已变更，请重新查询" }
-        ConceptVipHistory.read(response,System.currentTimeMillis())
+        ConceptVipHistory.read(response, System.currentTimeMillis())
     }
-    suspend fun verifyReceipt(userid:String)=withContext(Dispatchers.IO){
-        val before=account(userid)
-        val day=ConceptVipSchedulePolicy.businessDay(System.currentTimeMillis()).toString()
-        val result=history(userid)
-        check(account(userid).credentialRevision==before.credentialRevision){"账号已变更，请重新查询"}
-        ConceptVipClaimStore(appContext).use{ConceptVipReceipt.reconcile(userid,day,result,it,System.currentTimeMillis())}
+
+    suspend fun verifyReceipt(userid: String) = withContext(Dispatchers.IO) {
+        val before = account(userid)
+        val day = ConceptVipSchedulePolicy.businessDay(System.currentTimeMillis()).toString()
+        val result = history(userid)
+        check(account(userid).credentialRevision == before.credentialRevision) { "账号已变更，请重新查询" }
+        ConceptVipClaimStore(appContext).use { ConceptVipReceipt.reconcile(userid, day, result, it, System.currentTimeMillis()) }
     }
+
     suspend fun vip(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
         val guid = a.extraCookieFields["KUGOU_API_GUID"] ?: error("设备信息缺失，请重新登录")
@@ -70,5 +100,84 @@ internal class ConceptVipService(context: Context) {
         val response = client.get(ConceptEndpoint.UNION_VIP, device, credential = DirectCredential(a.userid, a.token))
         check(account(userid).credentialRevision == a.credentialRevision) { "账号已变更，请重新查询" }
         ConceptVipResponse.vip(response, System.currentTimeMillis())
+    }
+
+    /** 完整官方直连领取（听歌上报 + 8 次广告随机间隔 + 查 VIP + 领一天 VIP + 升级超级 VIP + 刷新落库）。 */
+    suspend fun runCheckinForAccount(
+        userid: String,
+        log: (ConceptVipLogEvent) -> Unit,
+    ): ConceptVipCheckinOutcome = withContext(Dispatchers.IO) {
+        ConceptVipHistoryStore(appContext).use { historyStore ->
+            ConceptVipClaimStore(appContext).use { claimStore ->
+                val runner = ConceptVipCheckinRunner(
+                    api = checkinApi,
+                    accounts = access,
+                    history = historyStore,
+                    claimJournal = claimStore,
+                    v3BindDevice = { uid ->
+                        val res = binding.ensure(uid)
+                        res == DeviceBindingResult.BOUND || res == DeviceBindingResult.ALREADY_BOUND
+                    },
+                )
+                runner.runAccount(userid, log)
+            }
+        }
+    }
+
+    /** 同步官方月度领取记录到本地日历库（只补缺不覆盖）。 */
+    suspend fun syncMonthRecords(userid: String, targetMonth: YearMonth? = null): Int = withContext(Dispatchers.IO) {
+        ConceptVipHistoryStore(appContext).use { historyStore ->
+            val runner = ConceptVipCheckinRunner(
+                api = checkinApi,
+                accounts = access,
+                history = historyStore,
+            )
+            runner.syncServerRecords(userid, targetMonth)
+        }
+    }
+
+    fun findDayRecord(userid: String, day: String): ConceptVipDailyRecord? =
+        ConceptVipHistoryStore(appContext).use { it.findDay(userid, day) }
+
+    suspend fun queryMonthRecords(userid: String, month: YearMonth): List<ConceptVipDailyRecord> = withContext(Dispatchers.IO) {
+        ConceptVipHistoryStore(appContext).use { it.queryMonth(userid, month) }
+    }
+
+    suspend fun firstRecordDay(userid: String): String? = withContext(Dispatchers.IO) {
+        ConceptVipHistoryStore(appContext).use { it.firstDay(userid) }
+    }
+
+    suspend fun readAutoSettings(): ConceptVipAutoSettings = withContext(Dispatchers.IO) {
+        autoConfigStore.read()
+    }
+
+    suspend fun saveAutoSettings(settings: ConceptVipAutoSettings): ConceptVipAutoSettings = withContext(Dispatchers.IO) {
+        settings.validate()
+        val existingUids = store.read().map { it.userid }.toSet()
+        check(settings.accounts.all { it in existingUids }) { "请选择有效的本地账号" }
+        val prev = autoConfigStore.read()
+        val windowChanged = prev.mode != settings.mode ||
+            prev.startMinute != settings.startMinute ||
+            prev.endMinute != settings.endMinute
+        val toSave = if (windowChanged || !settings.autoEnabled) {
+            settings.copy(nextPickEpochMillis = 0L)
+        } else {
+            settings
+        }
+        autoConfigStore.save(toSave)
+        // 同步刷新每个账号的 autoCheckinEnabled 展示标记
+        val selectedSet = toSave.accounts.toSet()
+        store.read().forEach { acc ->
+            val targetEnabled = acc.userid in selectedSet
+            if (acc.autoCheckinEnabled != targetEnabled) {
+                runCatching { store.commit(acc.copy(autoCheckinEnabled = targetEnabled), acc.credentialRevision) }
+            }
+        }
+        if (toSave.autoEnabled) {
+            ConceptVipAlarmScheduler.ensureArmed(appContext, allowToday = true)
+        } else {
+            ConceptVipAlarmScheduler.cancel(appContext)
+        }
+        autoConfigStore.read()
     }
 }
