@@ -76,7 +76,7 @@ export function credentialRefreshHandler(db: DbClient): TaskHandler {
         }
       }
       if (!qq && config.phase === "uncertain" && isDiagnosticSource(current.row.source)) {
-        const check = await diagnoseCredential(current.row.source, "login", current.cookie, bootstrap, { signal });
+        const check = await diagnoseCredential(current.row.source, "login", current.cookie, bootstrap, { signal, credential: current });
         if (check.status === "unavailable") throw new CredentialRefreshError("音源登录暂无法确认", "uncertain");
         if (check.status === "invalid") throw new CredentialRefreshError("账号凭据无法验证，请重新授权", "reauthorize");
       }

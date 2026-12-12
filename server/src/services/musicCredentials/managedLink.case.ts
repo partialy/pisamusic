@@ -138,7 +138,7 @@ test("酷狗托管取链与匿名回退均带 timestamp 和 x-apicache-bypass", 
   process.env.MUSIC_CREDENTIALS_KEY = "d".repeat(64);
   const raw = new DatabaseSync(":memory:"), db = new SqliteClient(raw);
   const signing = { secret: "test", as: "test" };
-  const url = new URL("https://example.test/kg-service/song/url?hash=abc&quality=high");
+  const url = new URL("https://example.test/kg-service/song/url?hash=abc&quality=high&dfid=anonymous-fixture");
   const seen: Array<{ timestamp: string | null; bypass: string | null }> = [];
   try {
     raw.exec(MUSIC_CREDENTIAL_SQL);
@@ -149,6 +149,12 @@ test("酷狗托管取链与匿名回退均带 timestamp 和 x-apicache-bypass", 
     const id = await store.create({ source: "kg", name: "酷狗账号", cookie: "token=t1; userid=100", priority: 1 });
     const fetcher: typeof fetch = async (target, init) => {
       const headers = new Headers(init?.headers);
+      if(new URL(String(target)).pathname.endsWith("/register/dev")) {
+        assert.equal(new URL(String(target)).searchParams.get("userid"),"100");
+        assert.match(headers.get("cookie")??"",/token=t1/);
+        return Response.json({status:1,data:{dfid:"credential-fixture"}});
+      }
+      assert.equal(new URL(String(target)).searchParams.get("dfid"),headers.get("cookie")?.match(/dfid=([^;]+)/)?.[1]);
       seen.push({
         timestamp: new URL(String(target)).searchParams.get("timestamp"),
         bypass: headers.get("x-apicache-bypass"),

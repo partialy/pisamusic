@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
+import { assertKgDeviceIdentity } from "../services/musicCredentials/kgCredentialDevice";
 import { validateCookie } from "../services/musicCredentials/cookie";
 import { pauseBoundRefreshTask, refreshAccountExpression, refreshResource, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import { resolveCredentialFingerprint, validateKgLiteCookie } from "../services/musicCredentials/fingerprint";
@@ -189,6 +190,7 @@ export class MusicCredentialStore {
       const now = Date.now();
       if (userId) {
         // Admin deletion releases the identity; user withdrawal keeps it reserved.
+        await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
         await tx.execute("UPDATE music_credential_submissions SET decision='withdrawn',candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", [now, id]);
         await tx.execute("DELETE FROM music_credential_identities WHERE credential_id=?", [id]);
         await tx.execute("DELETE FROM music_credential_contributions WHERE credential_id=?", [id]);
@@ -199,6 +201,7 @@ export class MusicCredentialStore {
         await tx.execute("DELETE FROM scheduled_task_runs WHERE task_id=?", [task.id]);
         await tx.execute("DELETE FROM scheduled_tasks WHERE id=?", [task.id]);
       }
+      await tx.execute("DELETE FROM music_credential_devices WHERE id=?", [id]);
       await tx.execute("DELETE FROM music_source_credential_logs WHERE credential_id=?", [id]);
       const result = await tx.execute("DELETE FROM music_source_credentials WHERE id=?", [id]);
       if (result.affectedRows === 1) {
@@ -220,6 +223,7 @@ export class MusicCredentialStore {
     const encrypted = encryptCredential(checked, context(row.source, id)), now = Date.now();
     return this.db.transaction(async tx => {
       if (fence && !await tx.queryOne("SELECT id FROM scheduled_tasks WHERE id=? AND revision=? AND lease_owner=? AND lease_until>? AND status='running'" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [fence.id, fence.revision, fence.lease_owner, Date.now()])) return false;
+      await assertKgDeviceIdentity(tx,id,row.source,checked);
       const result = await tx.execute(
         "UPDATE music_source_credentials SET cookie_encrypted=?,status=?,revision=revision+1,cooldown_until=NULL,last_error=NULL,updated_at=?,last_refresh_at=CASE WHEN ?=1 THEN ? ELSE last_refresh_at END WHERE id=? AND revision=?",
         [encrypted, refreshed ? "healthy" : "pending", now, refreshed ? 1 : 0, now, id, expectedRevision]);

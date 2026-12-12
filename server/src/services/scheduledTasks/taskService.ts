@@ -102,7 +102,7 @@ export async function getCredentialRefreshTask(id: string) {
 }
 
 const refreshBatchSize = 4;
-type InspectLogin = (source: RefreshableCredentialSource, cookie: string) => Promise<CredentialDiagnosticResult["status"]>;
+type InspectLogin = (source: RefreshableCredentialSource, cookie: string, credential?: import("../musicCredentials/kgCredentialDevice").DeviceCredential) => Promise<CredentialDiagnosticResult["status"]>;
 
 export async function createMissingCredentialRefreshTasks(db: DbClient, after: string, inspectLogin: InspectLogin) {
   const candidates = await new MusicCredentialStore(db).listUnscheduledRefreshAccounts(after, refreshBatchSize + 1);
@@ -116,7 +116,7 @@ export async function createMissingCredentialRefreshTasks(db: DbClient, after: s
       if (error instanceof CredentialKeyError) throw error;
       return { outcome: "unavailable" } as const;
     }
-    const status = await inspectLogin(row.source, cookie);
+    const status = await inspectLogin(row.source, cookie,{row,cookie});
     if (status === "expired" || status === "invalid") return { outcome: "invalid" } as const;
     if (status !== "valid") return { outcome: "unavailable" } as const;
     if (row.source === "qq" && readQqIdentity(cookie).wx) return { outcome: "unsupported" } as const;
@@ -144,8 +144,8 @@ export async function createMissingCredentialRefreshTasks(db: DbClient, after: s
 export async function backfillCredentialRefreshTasks(after: unknown) {
   if (after !== undefined && (typeof after !== "string" || after.length > 128)) throw new TaskAdminError("任务扫描游标无效");
   const { bootstrap } = await readAppConfig();
-  return createMissingCredentialRefreshTasks(getAppDb(), after ?? "", async (source, cookie) =>
-    (await diagnoseCredential(source, "login", cookie, bootstrap)).status);
+  return createMissingCredentialRefreshTasks(getAppDb(), after ?? "", async (source, cookie, credential) =>
+    (await diagnoseCredential(source, "login", cookie, bootstrap,{credential})).status);
 }
 
 export async function saveCredentialRefreshTask(id: string, input: unknown) {

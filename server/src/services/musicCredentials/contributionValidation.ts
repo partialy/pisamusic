@@ -1,3 +1,4 @@
+import type { DeviceCredential } from "./kgCredentialDevice";
 import { createHash } from "node:crypto";
 import { readAppConfig } from "../../db/configStore";
 import { nextDailyRunAt, type ContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
@@ -12,11 +13,11 @@ export type ContributionCheck = {
   detail?: Record<string, unknown>;
 };
 
-export async function validateContribution(source: CredentialSource, cookie: string, signal?: AbortSignal): Promise<ContributionCheck> {
+export async function validateContribution(source: CredentialSource, cookie: string, signal?: AbortSignal, credential?: DeviceCredential): Promise<ContributionCheck> {
   const started = Date.now();
   if (!isDiagnosticSource(source)) return { status: "unknown", reason: "此音源需要人工审核", detail: { durationMs: Date.now() - started, diagnosticStatus: "unsupported" } };
   const { bootstrap } = await readAppConfig();
-  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal });
+  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal, credential });
   return evaluateContributionDiagnostic(diagnostic, Date.now() - started);
 }
 

@@ -4,6 +4,7 @@ import { readCredentialSettings } from "../../db/system/musicCredentialSettingsS
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
+import { ensureKgCredentialDevice, isKgDeviceSource, withKgDfid } from "./kgCredentialDevice";
 import { validateKgLiteCookie } from "./fingerprint";
 import { mergeKugouLoginCookies } from "./loginUpstream";
 import { isRefreshableCredentialSource } from "./pool";
@@ -47,6 +48,9 @@ export function buildCredentialRefreshRequest(source: GatewayCredentialSource, o
     // 与 PM 的 buildSyntheticCookie 相同，仅刷新请求使用合成 Cookie；持久化仍保留完整原始字段。
     cookie = source === "kg-lite" ? mergeCookie(validateKgLiteCookie(original), [{name:"KUGOU_API_PLATFORM",value:"lite"}])
       : kugouRefreshRequestFields(token, userid, parsed.get("vip_type") ?? "0", parsed.get("vip_token") ?? "").map(item => item.name + "=" + item.value).join("; ");
+    // 保留真实授权设备字段；旧版合成 Cookie 只在没有设备绑定时兼容。
+    const dfid=parsed.get("dfid");
+    if(dfid)cookie=withKgDfid(source==="kg-lite"?mergeCookie(validateKgLiteCookie(original),[{name:"KUGOU_API_PLATFORM",value:"lite"}]):original,dfid);
   } else {
     query.set("timestamp", String(now));
     // 保留 Server 已确认的网易云平台参数配置。
@@ -116,8 +120,10 @@ export async function prepareCredentialRefresh(db: DbClient, secret: RefreshInpu
   }
   if (!signing?.secret) throw new CredentialRefreshError("音源签名未配置", "configuration");
   const settings = await readCredentialSettings(db);
+  const device = isKgDeviceSource(source) ? await ensureKgCredentialDevice(db,secret,targetFor(source),signing,options.fetcher,options.signal) : undefined;
+  const original=device?.cookie??secret.cookie;
   let request: ReturnType<typeof buildCredentialRefreshRequest>;
-  try { request = buildCredentialRefreshRequest(source, secret.cookie, targetFor(source), settings); }
+  try { request = buildCredentialRefreshRequest(source, original, targetFor(source), settings); }
   catch (error) {
     if (error instanceof Error && error.message === "酷狗凭据缺少必要字段") throw new CredentialRefreshError(error.message, "reauthorize");
     throw new CredentialRefreshError("音源刷新地址配置无效", "configuration");
@@ -131,5 +137,6 @@ export async function prepareCredentialRefresh(db: DbClient, secret: RefreshInpu
     throw new CredentialRefreshError("音源刷新授权失效，请重新授权", "reauthorize");
   }
   if (reply.status >= 500) throw new CredentialRefreshError("音源刷新服务暂不可用", "uncertain");
-  return refreshCookieFromReply(source, secret.cookie, reply);
+  const refreshed=refreshCookieFromReply(source, original, reply);
+  return device?withKgDfid(refreshed,device.dfid):refreshed;
 }

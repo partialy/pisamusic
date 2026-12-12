@@ -1,3 +1,4 @@
+import { readKgCredentialDeviceSummary } from "./kgCredentialDevice";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
@@ -186,7 +187,7 @@ export async function getAdminCredentialDiagnostic(id: string) {
   const saved = await new MusicCredentialStore(getAppDb()).readDiagnostic(id);
   if (!saved) throw new CredentialAdminError("账号不存在", 404);
   if (!isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
-  return { lastResult: saved.lastResult };
+  return { lastResult: saved.lastResult, device: await readKgCredentialDeviceSummary(getAppDb(),id) };
 }
 
 export async function getAdminCredentialDiagnosticResponse(id: string, input: unknown) {
@@ -208,7 +209,7 @@ export async function runAdminCredentialDiagnostic(id: string, body: unknown) {
   if (!isDiagnosticSource(row.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
   const { bootstrap } = await readAppConfig();
   const steps: CredentialDiagnosticStep[] = [];
-  const outcome = await diagnoseCredential(row.source, mode, cookie, bootstrap, { onStep: step => steps.push(step) });
+  const outcome = await diagnoseCredential(row.source, mode, cookie, bootstrap, { onStep: step => steps.push(step), credential });
   const result: CredentialDiagnosticResult = { ...outcome, mode, checkedAt: Date.now() };
   if (!await store.saveDiagnostic(id, row.revision, result, steps)) throw new CredentialAdminError("账号已修改或删除，请重新检测", 409);
   return result;

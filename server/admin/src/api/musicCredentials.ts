@@ -67,6 +67,7 @@ export const saveCredentialRefreshTask = (id: string, body: unknown) =>
   request<TaskRow>(credentialTaskPath(id), { method: "PUT", body: JSON.stringify(body) });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
+export type CredentialDeviceSummary = {source:"kg"|"kg-lite";maskedDfid:string;registeredAt:number;lastUsedAt:number;revision:number};
 export type CredentialDiagnosticMode = "login" | "profile";
 export interface CredentialDiagnosticResult {
   mode: CredentialDiagnosticMode;
@@ -77,7 +78,7 @@ export interface CredentialDiagnosticResult {
   profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null };
 }
 export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
-  request<{ lastResult: CredentialDiagnosticResult | null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
+  request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
 export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMode, signal?: AbortSignal) =>
   request<CredentialDiagnosticResult>("/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", body: JSON.stringify({ mode }), signal });
 export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }

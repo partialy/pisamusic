@@ -78,7 +78,7 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
   }
 }
 
-const secretKeys = new Set(["cookie", "cookies", "set-cookie", "authorization", "token", "vip_token", "music_u", "music_a", "refresh_token", "access_token", "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token", "psrf_qqopenid", "psrf_qqunionid"]);
+const secretKeys = new Set(["dfid", "cookie", "cookies", "set-cookie", "authorization", "token", "vip_token", "music_u", "music_a", "refresh_token", "access_token", "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token", "psrf_qqopenid", "psrf_qqunionid"]);
 /** 公共取链响应中不能出现托管账号凭据；内部刷新保留原始响应。 */
 export function publicProxyBody(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicProxyBody);

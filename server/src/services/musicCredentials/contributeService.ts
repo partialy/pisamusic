@@ -15,6 +15,8 @@ import { checkWindow, contributionFingerprint, validateContribution, type Contri
 import { resolveCredentialFingerprint, validateContributedCookie } from "./fingerprint";
 import { decryptCredential, encryptCredential } from "./secret";
 import { isCredentialSource, type CredentialSource } from "./pool";
+import { prepareKgSubmissionDevice, preparePendingKgDevice } from "./kgContributionDevice";
+import { isKgDeviceSource, persistKgCredentialDevice, moveKgDevice, assertKgDeviceIdentity } from "./kgCredentialDevice";
 import { boundRefreshTask, refreshResource } from "./credentialRefreshSchedule";
 
 export class CredentialContributeError extends Error {
@@ -91,7 +93,7 @@ export async function precheckUserCredential(userId: string, raw: unknown) {
 
 export async function contributeUserCredential(user: PublicUser, raw: unknown, authorization?: { consentVersion: string; channel: "server_login" }) {
   const input = payload(raw, authorization?.channel === "server_login");
-  const { source, cookie } = input;
+  const { source } = input;
   const db = getAppDb();
   const key = input.idempotencyKey ?? randomUUID();
   if (input.idempotencyKey) {
@@ -99,6 +101,11 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
     if (prior) return currentSubmissionView(db, prior);
   }
   const policy = await reserveValidation(user.id, source, "submit", Date.now());
+  const device = await prepareKgSubmissionDevice(source,input.cookie,user.id,input.updateId).catch(error=>{
+    if(error instanceof CredentialContributeError)throw error;
+    throw new CredentialContributeError("账号设备注册暂不可用，请稍后重试",503);
+  });
+  const cookie=device.cookie;
   const check = await validateContribution(source, cookie);
   const now = Date.now();
   const fingerprint = contributionFingerprint(source, cookie, check.accountId);
@@ -112,6 +119,7 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
       const targets = await resolveContributionTarget(tx, source, aliases, input.updateId);
       if (targets.length > 1 || targets.some(row => row.submitted_by_user_id !== user.id)) duplicate();
       const target = targets[0];
+      if(isKgDeviceSource(source)&&target?.id!==device.existingId)throw new CredentialContributeError("投稿账号已更新，请重新提交",409);
       const state = target && await readContribution(tx, target.id);
       if (input.updateId && (!target || input.updateId !== target.id)) throw new CredentialContributeError("投稿账号不存在", 404);
       if (target && !input.idempotencyKey) duplicate();
@@ -131,10 +139,13 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
         const competing = await tx.queryOne("SELECT id FROM music_credential_submissions WHERE source=? AND fingerprint=? AND decision='pending' AND user_id<>? LIMIT 1",
           [source, fingerprint, user.id]);
         if (competing) duplicate();
+        await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE user_id=? AND source=? AND fingerprint=? AND decision='pending') AND id<>?",[user.id,source,fingerprint,device.priorPending??""]);
         await tx.execute("UPDATE music_credential_submissions SET decision='rejected',reason=?,candidate_encrypted=NULL,updated_at=? WHERE user_id=? AND source=? AND fingerprint=? AND decision='pending'",
           ["有更新的投稿申请", now, user.id, source, fingerprint]);
       }
       if (verdict === "approved") {
+        await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE user_id=? AND source=? AND fingerprint=? AND decision='pending') AND id<>?",[user.id,source,fingerprint,device.priorPending??""]);
+        await tx.execute("UPDATE music_credential_submissions SET decision='rejected',reason=?,candidate_encrypted=NULL,updated_at=? WHERE user_id=? AND source=? AND fingerprint=? AND decision='pending'",["有更新的投稿申请",now,user.id,source,fingerprint]);
         row.credential_id = target?.id ?? randomUUID();
         const success = await activateContribution(tx, row, {
           cookie, fingerprint, name: user.email || user.phone || user.username || user.id,
@@ -142,6 +153,15 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
         }, row.credential_id);
         if (!success) throw new CredentialContributeError("投稿账号已更新，请刷新后重试", 409);
         if (state?.manual_disabled) row.reason = "资料已校验，账号仍由管理员停用";
+      }
+      if(isKgDeviceSource(source)&&device.dfid){
+        if(verdict==="pending"&&!target){
+          if(device.priorPending)await moveKgDevice(tx,device.priorPending,row.id,source,cookie);
+          else await persistKgCredentialDevice(tx,row.id,source,cookie,device.dfid);
+        }else if(verdict==="approved"&&row.credential_id){
+          if(device.priorPending)await moveKgDevice(tx,device.priorPending,row.credential_id,source,cookie);
+          else await persistKgCredentialDevice(tx,row.credential_id,source,cookie,device.dfid);
+        }
       }
       await insertContributionSubmission(tx, row);
       await addContributionValidationLog(tx, { userId: user.id, credentialId: row.credential_id, source, trigger: "submit", result: check.status, reason: check.reason, detail: authorization ? { ...(check.detail ?? {}), authorization } : check.detail ?? null, now });
@@ -204,7 +224,11 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
   if ((decision !== "approved" && decision !== "rejected") || !reason) throw new CredentialContributeError("请选择审核结果并填写理由");
   const db = getAppDb();
   const candidate = await readPendingSubmission(db, id);
-  const check: ContributionCheck = decision === "approved" ? await validateContribution(candidate.row.source, candidate.cookie) : { status: "unknown" };
+  const candidateCookie=decision==="approved"?await preparePendingKgDevice(candidate.row,candidate.cookie).catch(error=>{
+    if(error instanceof CredentialContributeError)throw error;
+    throw new CredentialContributeError("账号设备注册暂不可用，请稍后重试",503);
+  }):candidate.cookie;
+  const check: ContributionCheck = decision === "approved" ? await validateContribution(candidate.row.source, candidateCookie) : { status: "unknown" };
   if (decision === "approved" && (check.status === "expired" || check.status === "no_vip")) {
     throw new CredentialContributeError(check.reason ?? "当前凭据无法通过审核", 422);
   }
@@ -218,7 +242,7 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
         throw new CredentialContributeError("投稿已处理或已更新", 409);
       }
       if (decision === "approved") {
-        const canonical = contributionFingerprint(row.source, candidate.cookie, check.accountId);
+        const canonical = contributionFingerprint(row.source, candidateCookie, check.accountId);
         const aliases = [...new Set([canonical, row.fingerprint])];
         const targets = await resolveContributionTarget(tx, row.source, aliases, row.credential_id ?? undefined);
         if (targets.length > 1 || targets.some(target => target.submitted_by_user_id !== row.user_id)) duplicate();
@@ -232,12 +256,17 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
         const user = await tx.queryOne<{ username: string; email: string; phone: string | null }>("SELECT username,email,phone FROM users WHERE id=?", [row.user_id]);
         const window = check.status === "passed" ? checkWindow(policy, check, now) : { validUntil: null, nextCheckAt: nextDailyRunAt(now, policy.recheckHour) };
         if (!await activateContribution(tx, row, {
-          cookie: candidate.cookie, fingerprint: canonical, name: user?.email && !user.email.endsWith("@phone.invalid") ? user.email : user?.phone || user?.username || row.user_id,
+          cookie: candidateCookie, fingerprint: canonical, name: user?.email && !user.email.endsWith("@phone.invalid") ? user.email : user?.phone || user?.username || row.user_id,
           mode: "manual", check: check.status === "passed" ? "passed" : "manual", ...window, now,
         }, credentialId)) throw new CredentialContributeError("投稿账号版本已变更", 409);
+        if(isKgDeviceSource(row.source)){
+          await assertKgDeviceIdentity(tx,credentialId,row.source,candidateCookie);
+          await moveKgDevice(tx,row.id,credentialId,row.source,candidateCookie);
+        }
         row.credential_id = credentialId;
         row.fingerprint = canonical;
       }
+      await tx.execute("DELETE FROM music_credential_devices WHERE id=?",[row.id]);
       await tx.execute("UPDATE music_credential_submissions SET credential_id=?,fingerprint=?,decision=?,reason=?,candidate_encrypted=NULL,updated_at=? WHERE id=?",
         [row.credential_id, row.fingerprint, decision, reason, now, id]);
       await addContributionValidationLog(tx, { credentialId: row.credential_id, userId: row.user_id, source: row.source,

@@ -100,6 +100,7 @@ export async function withdrawContribution(tx: DbTransaction, userId: string, id
   const credential = await tx.queryOne<{ source: CredentialSource }>(
     "SELECT source FROM music_source_credentials WHERE id=? AND submitted_by_user_id=?" + forUpdate(tx), [id, userId],
   );
+  await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE user_id=? AND decision='pending' AND (id=? OR credential_id=?))",[userId,id,id]);
   const submission = await tx.execute(`UPDATE music_credential_submissions SET decision='withdrawn',candidate_encrypted=NULL,updated_at=?
     WHERE user_id=? AND decision='pending' AND (id=? OR credential_id=?)`, [now, userId, id, id]);
   if (!credential) return submission.affectedRows > 0;
@@ -110,6 +111,7 @@ export async function withdrawContribution(tx: DbTransaction, userId: string, id
   } else {
     await tx.execute("UPDATE music_credential_contributions SET valid_until=NULL,next_check_at=NULL,withdrawn_at=?,updated_at=? WHERE credential_id=?", [now, now, id]);
   }
+  await tx.execute("DELETE FROM music_credential_devices WHERE id=?", [id]);
   await tx.execute("UPDATE music_source_credentials SET enabled=0,cookie_encrypted='',revision=revision+1,updated_at=? WHERE id=?", [now, id]);
   await pauseBoundRefreshTask(tx, id);
   await syncContributorCounts(tx, userId, now, false);

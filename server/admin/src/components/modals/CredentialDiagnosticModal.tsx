@@ -6,6 +6,7 @@ import {
   getCredentialDiagnosticResponse,
   runCredentialDiagnostic,
   type CredentialDiagnosticMode,
+  type CredentialDeviceSummary,
   type CredentialDiagnosticResult,
   type CredentialDiagnosticStep,
   type CredentialRow,
@@ -38,6 +39,7 @@ function formatResponse(step: CredentialDiagnosticStep) {
 }
 
 export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow; onClose: () => void }) {
+  const [device,setDevice]=useState<CredentialDeviceSummary|null>(null);
   const [result, setResult] = useState<CredentialDiagnosticResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [testing, setTesting] = useState<CredentialDiagnosticMode>();
@@ -48,7 +50,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
   useEffect(() => {
     const request = new AbortController();
     getCredentialDiagnostic(row.id, request.signal)
-      .then((data) => { if (!request.signal.aborted) setResult(data.lastResult); })
+      .then((data) => { if (!request.signal.aborted) {setResult(data.lastResult);setDevice(data.device??null);} })
       .catch((err) => { if (!request.signal.aborted) setError(err instanceof Error ? err.message : "读取上次检测结果失败"); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => {
@@ -77,7 +79,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
     setError("");
     try {
       const outcome = await runCredentialDiagnostic(row.id, mode, request.signal);
-      if (!request.signal.aborted) setResult(outcome);
+      if (!request.signal.aborted) {setResult(outcome);const data=await getCredentialDiagnostic(row.id,request.signal);if(!request.signal.aborted)setDevice(data.device??null);}
     } catch (err) {
       if (!request.signal.aborted) setError(err instanceof Error ? err.message : "检测请求失败");
     } finally {
@@ -124,6 +126,11 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
             )}
           </Descriptions>
         ) : !error && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无检测结果" />}
+        {(row.source==="kg"||row.source==="kg-lite") && <Descriptions size="small" column={1} bordered title="账号设备信息">
+          <Descriptions.Item label="DFID">{device?.maskedDfid??"尚未绑定"}</Descriptions.Item>
+          <Descriptions.Item label="绑定状态"><Tag color={device?"success":"default"}>{device?"独立绑定":"待首次注册"}</Tag></Descriptions.Item>
+          {device&&<><Descriptions.Item label="注册时间">{new Date(device.registeredAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item><Descriptions.Item label="最近使用">{new Date(device.lastUsedAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item></>}
+        </Descriptions>}
         {result && (
           <section className="space-y-2" aria-label="上游原始响应">
             <h3 className="font-semibold">上游原始响应</h3>
