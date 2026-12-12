@@ -65,7 +65,7 @@ const ANNOUNCEMENT_VERSION = 3;
 const SIDEBAR_MENU_SCHEMA_VERSION = 3;
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   token?: string | null;
   body?: unknown;
   encrypted?: boolean;

@@ -14,8 +14,10 @@ function valid(value:unknown):value is JournalEntry {
   return typeof v.id==="string"&&/^[a-f0-9-]{36}$/.test(v.id)&&
     typeof v.localRevision==="string"&&v.localRevision.length>0&&v.localRevision.length<=128&&
     typeof v.consentVersion==="string"&&v.consentVersion.length>0&&v.consentVersion.length<=256&&
-    (v.update===undefined||(!!v.update&&typeof v.update.credentialId==="string"&&/^[a-zA-Z0-9_-]{1,64}$/.test(v.update.credentialId)&&Number.isSafeInteger(v.update.revision)&&v.update.revision>0));
+    (v.update===undefined||(!!v.update&&typeof v.update.credentialId==="string"&&/^[a-zA-Z0-9_-]{1,64}$/.test(v.update.credentialId)&&Number.isSafeInteger(v.update.revision)&&v.update.revision>0))&&
+    (v.pendingSync===undefined||validPending(v.pendingSync));
 }
+function validPending(p:NonNullable<JournalEntry["pendingSync"]>){return !!p&&typeof p.key==="string"&&/^[a-f0-9-]{36}$/.test(p.key)&&typeof p.credentialId==="string"&&/^[a-zA-Z0-9_-]{1,64}$/.test(p.credentialId)&&Number.isSafeInteger(p.expectedRevision)&&p.expectedRevision>0&&typeof p.localRevision==="string"&&p.localRevision.length>0&&p.localRevision.length<=128&&typeof p.cookieHash==="string"&&/^[a-f0-9]{64}$/.test(p.cookieHash)&&(p.blocked===undefined||typeof p.blocked==="boolean");}
 /** Only an opaque idempotency key and version metadata are stored, never credentials. */
 export const contributionJournal:SubmissionJournal={
   read(owner,uid){

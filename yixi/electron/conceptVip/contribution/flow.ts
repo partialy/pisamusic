@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { ConceptVipAccount } from "../account/store";
 import { buildCookie } from "../account/cookie";
+import { readSyncState, type SyncState } from "./syncState";
+import { canSync, captureRenewal, makePending, pendingBody, validateReceipt, type PendingSync, type RenewalCapture, type RenewalResult, SyncRejected } from "./renewal";
 
 export type Owner = { id:string; generation:number; origin:string };
 export type ConsentView = { id:string; userid:string; consentText:string; expiresAt:number; updating?:boolean };
 export type SubmissionView = { decision:string; credentialId?:string; submissionId?:string; revision?:number; enabled:boolean };
 export type UpdateTarget={credentialId:string;revision:number};
-export type JournalEntry={id:string;localRevision:string;consentVersion:string;update?:UpdateTarget};
+export type JournalEntry={id:string;localRevision:string;consentVersion:string;update?:UpdateTarget;pendingSync?:PendingSync};
 export interface SubmissionJournal {
   read(owner:Owner,uid:string):JournalEntry|undefined;
   replace(owner:Owner,uid:string,expected:string|undefined,entry:JournalEntry):boolean;
@@ -20,7 +22,10 @@ function memoryJournal():SubmissionJournal{
   }};
 }
 type Capability = {sources?:{source:string;clientLogin?:boolean}[];consentVersion?:string;consentText?:string};
-type Request = (owner:Owner,path:string,method:"GET"|"POST",body?:unknown)=>Promise<unknown>;
+type Request = (owner:Owner,path:string,method:"GET"|"POST"|"PUT",body?:unknown)=>Promise<unknown>;
+export type SyncStateView=SyncState & {revokeTicket?:string;pendingSync?:boolean;pendingConflict?:boolean};
+export type RenewalContext={capture:RenewalCapture;old:ConceptVipAccount};
+type RevokeAttempt={owner:Owner;uid:string;journalId:string;credentialId:string;revision:number;expiresAt:number;busy:boolean};
 type Attempt = {owner:Owner;userid:string;revision:string;version:string;view:ConsentView;previousId?:string;update?:UpdateTarget;busy:boolean};
 const same = (a:Owner,b:Owner)=>a.id===b.id&&a.generation===b.generation&&a.origin===b.origin;
 const record = (v:unknown)=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
@@ -39,6 +44,7 @@ function view(raw:unknown):SubmissionView{
 }
 export class ContributionFlow{
   private attempts=new Map<string,Attempt>();
+  private revocations=new Map<string,RevokeAttempt>();
   private owner:()=>Owner;
   private account:(uid:string)=>ConceptVipAccount;
   private request:Request;
@@ -64,11 +70,112 @@ export class ContributionFlow{
     if(!previous)return null;
     return (await this.lookup(o,previous.id))??{decision:"unknown",enabled:false};
   }
+  async syncState(uid:string):Promise<SyncStateView|null>{
+    const o=this.owner();this.account(uid);
+    const previous=this.journal.read(o,uid);
+    if(!previous)return null;
+    const prior=await this.lookup(o,previous.id);
+    const credentialId=prior?.decision==="approved"?prior.credentialId:previous.update?.credentialId;
+    if(!credentialId)return null;
+    const state=readSyncState(await this.request(o,"/"+credentialId+"/sync-state","GET"),credentialId);
+    if(!same(o,this.owner())||this.journal.read(o,uid)?.id!==previous.id)throw Error("账号或投稿状态已变更");
+    const now=this.clock();
+    for(const [id,r] of this.revocations)if(!r.busy&&r.expiresAt<=now)this.revocations.delete(id);
+    if(previous.pendingSync&&!canSync(state)&&!previous.pendingSync.blocked){
+      const latest=this.journal.read(o,uid);
+      if(latest?.id===previous.id&&latest.pendingSync?.key===previous.pendingSync.key)this.journal.replace(o,uid,previous.id,{...latest,pendingSync:{...latest.pendingSync,blocked:true}});
+    }
+    if(state.refreshOwner!=="client"||state.loginMode!=="client_login")return {...state,pendingSync:!!previous.pendingSync,pendingConflict:!!previous.pendingSync};
+    if(this.revocations.size>=20)throw Error("授权会话过多，请稍后重试");
+    const revokeTicket=randomUUID();
+    this.revocations.set(revokeTicket,{owner:o,uid,journalId:previous.id,credentialId,revision:state.revision,expiresAt:now+300000,busy:false});
+    return {...state,revokeTicket,pendingSync:!!previous.pendingSync,pendingConflict:!!previous.pendingSync&&(!canSync(state)||previous.pendingSync.blocked===true)};
+  }
+  cancelRevoke(id:string){const r=this.revocations.get(id);if(r&&!r.busy)this.revocations.delete(id);}
+  async revokeSync(id:string,accepted:boolean):Promise<SyncState>{
+    const r=this.revocations.get(id);
+    if(!r||accepted!==true||r.busy||r.expiresAt<=this.clock())throw Error("撤销授权会话已失效");
+    if(!same(r.owner,this.owner())||this.journal.read(r.owner,r.uid)?.id!==r.journalId)throw Error("账号或投稿状态已变更");
+    r.busy=true;
+    try{
+      const state=readSyncState(await this.request(r.owner,"/"+r.credentialId+"/sync-consent","PUT",{expectedRevision:r.revision,enabled:false}),r.credentialId);
+      if(state.autoSync||state.refreshOwner!=="server")throw Error("撤销结果未确认，请重新查询");
+      const previous=this.journal.read(r.owner,r.uid);
+      if(previous?.id===r.journalId&&previous.pendingSync)this.journal.replace(r.owner,r.uid,r.journalId,{...previous,pendingSync:{...previous.pendingSync,blocked:true}});
+      this.revocations.delete(id);return state;
+    }finally{r.busy=false;}
+  }
+  async beginRenewal(uid:string,ticket:string):Promise<RenewalContext>{
+    const r=this.revocations.get(ticket);
+    if(!r||r.uid!==uid||r.busy||r.expiresAt<=this.clock()||!same(r.owner,this.owner()))throw Error("同步授权会话已失效");
+    r.busy=true;
+    try{
+      const previous=this.journal.read(r.owner,uid);
+      if(previous?.id!==r.journalId||previous.pendingSync)throw Error("请先处理上一笔同步");
+      const old=this.account(uid);
+      const state=readSyncState(await this.request(r.owner,"/"+r.credentialId+"/sync-state","GET"),r.credentialId);
+      if(state.revision!==r.revision||!same(r.owner,this.owner())||this.journal.read(r.owner,uid)?.id!==r.journalId||
+        this.account(uid).credentialRevision!==old.credentialRevision)throw Error("账号或授权状态已变更");
+      const capture=captureRenewal(r.owner,old,r.journalId,state,this.clock());
+      if(!capture)throw Error("客户端同步未获授权");
+      this.revocations.delete(ticket);
+      return {capture,old};
+    }finally{r.busy=false;}
+  }
+  async finishRenewal(context:RenewalContext,committedRevision:string):Promise<RenewalResult>{
+    const c=context.capture;
+    try{
+      if(!same(c.owner,this.owner()))return "skipped";
+      const current=this.account(c.uid);
+      if(current.credentialRevision!==committedRevision)return "skipped";
+      const pending=makePending(c,this.owner(),context.old,current,this.clock());
+      if(!pending)return "unchanged";
+      const previous=this.journal.read(c.owner,c.uid);
+      if(previous?.id!==c.journalId||previous.pendingSync)return "conflict";
+      if(!this.journal.replace(c.owner,c.uid,c.journalId,{...previous,pendingSync:pending}))return "conflict";
+      return await this.sendPending(c.owner,c.uid,c.journalId,pending);
+    }catch{return "unconfirmed";}
+  }
+  private blockPending(o:Owner,uid:string,journalId:string,p:PendingSync):RenewalResult{
+    const current=this.journal.read(o,uid);
+    if(current?.id===journalId&&current.pendingSync?.key===p.key)this.journal.replace(o,uid,journalId,{...current,pendingSync:{...p,blocked:true}});
+    return "conflict";
+  }
+  private async sendPending(o:Owner,uid:string,journalId:string,p:PendingSync):Promise<RenewalResult>{
+    if(p.blocked)return "conflict";
+    if(!same(o,this.owner()))return "skipped";
+    try{
+      const state=readSyncState(await this.request(o,"/"+p.credentialId+"/sync-state","GET"),p.credentialId);
+      if(!canSync(state)||state.revision<p.expectedRevision||state.revision>p.expectedRevision+1)return this.blockPending(o,uid,journalId,p);
+      const previous=this.journal.read(o,uid);
+      if(!same(o,this.owner())||previous?.id!==journalId||previous.pendingSync?.key!==p.key||previous.pendingSync.blocked)return "conflict";
+      const current=this.account(uid);
+      if(current.credentialRevision!==p.localRevision)return this.blockPending(o,uid,journalId,p);
+      const body=pendingBody(p,current);
+      validateReceipt(await this.request(o,"/"+p.credentialId+"/sync","POST",body),p);
+      const latest=this.journal.read(o,uid);
+      if(latest?.id===journalId&&latest.pendingSync?.key===p.key&&!latest.pendingSync.blocked){
+        const {pendingSync:_,...next}=latest;this.journal.replace(o,uid,journalId,next);
+      }
+      return "synced";
+    }catch(e){return e instanceof SyncRejected?this.blockPending(o,uid,journalId,p):"unconfirmed";}
+  }
+  async retryRenewal(ticket:string):Promise<RenewalResult>{
+    const r=this.revocations.get(ticket);
+    if(!r||r.busy||r.expiresAt<=this.clock()||!same(r.owner,this.owner()))throw Error("同步授权会话已失效");
+    r.busy=true;
+    try{
+      const previous=this.journal.read(r.owner,r.uid);
+      if(previous?.id!==r.journalId||!previous.pendingSync||previous.pendingSync.credentialId!==r.credentialId)return "conflict";
+      return await this.sendPending(r.owner,r.uid,r.journalId,previous.pendingSync);
+    }finally{r.busy=false;this.revocations.delete(ticket);}
+  }
   async prepare(uid:string,reauthorize=false):Promise<ConsentView>{
     const owner=this.owner(), account=this.account(uid);
     if(!account.dfid)throw Error("请先绑定设备");
     const c=capability(await this.request(owner,"/login/capabilities","GET"));
     const previous=this.journal.read(owner,uid);
+    if(previous?.pendingSync&&!previous.pendingSync.blocked)throw Error("上一笔凭据同步尚未确认，请先查询或撤销同步授权");
     let id:string=randomUUID(),update:UpdateTarget|undefined;
     if(previous){
       const prior=await this.lookup(owner,previous.id);
@@ -102,6 +209,7 @@ export class ContributionFlow{
       if(c.version!==a.version||c.text!==a.view.consentText)throw Error("授权说明已更新，请重新确认");
       const account=this.checked(a);
       const old=this.journal.read(a.owner,a.userid);
+      if(old?.pendingSync&&!old.pendingSync.blocked)throw Error("上一笔凭据同步尚未确认");
       const entry={id,localRevision:a.revision,consentVersion:a.version,update:a.update};
       if(old?.id===id){
         if(old.localRevision!==a.revision||old.consentVersion!==a.version||old.update?.credentialId!==a.update?.credentialId||old.update?.revision!==a.update?.revision)throw Error("原投稿凭据已变更");

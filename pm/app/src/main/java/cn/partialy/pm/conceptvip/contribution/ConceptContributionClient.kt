@@ -25,6 +25,7 @@ internal class ConceptContributionClient(context:Context,private val discovery:S
     private interface Api {
         @GET suspend fun get(@Url url:String,@Header("Authorization") token:String,@Header("Cache-Control") cache:String="no-store"):Response<JsonObject>
         @POST suspend fun post(@Url url:String,@Header("Authorization") token:String,@Body body:JsonObject,@Header("Cache-Control") cache:String="no-store"):Response<JsonObject>
+        @PUT suspend fun put(@Url url:String,@Header("Authorization") token:String,@Body body:JsonObject,@Header("Cache-Control") cache:String="no-store"):Response<JsonObject>
     }
     private val api=Retrofit.Builder().baseUrl("https://system.runtime.invalid/")
         .client(OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
@@ -45,17 +46,20 @@ internal class ConceptContributionClient(context:Context,private val discovery:S
         return AuthSnapshot(ContributionOwner(session.user.id,generation,origin),session.token)
     }
     private fun owner()=snapshot().owner
-    private suspend fun request(o:ContributionOwner,path:String,body:JsonObject?):JsonObject{
+    private suspend fun request(o:ContributionOwner,path:String,body:JsonObject?):JsonObject=send(o,path,body,false)
+    private suspend fun put(o:ContributionOwner,path:String,body:JsonObject):JsonObject=send(o,path,body,true)
+    private suspend fun send(o:ContributionOwner,path:String,body:JsonObject?,isPut:Boolean):JsonObject{
         val auth=snapshot()
         check(auth.owner==o){"当前账号或服务已变更"}
         val token="Bearer "+auth.token
         val url=o.origin+"/api/music-credentials"+path
-        val response=try{if(body==null)api.get(url,token)else api.post(url,token,body)}
+        val response=try{if(isPut)api.put(url,token,requireNotNull(body))else if(body==null)api.get(url,token)else api.post(url,token,body)}
             catch(c:CancellationException){throw c}
-            catch(_:Exception){error("投稿请求结果未确认，请勿重复创建申请")}
+            catch(_:Exception){error("请求结果未确认，请先查询状态")}
         check(owner()==o){"当前账号或服务已变更"}
         if(response.code()==404&&path.startsWith("/submissions/"))throw MissingSubmission()
-        val raw=response.body()?:if(response.code()==422)runCatching{
+        if(path.endsWith("/sync")&&response.code() in setOf(400,403,404,409,422))throw SyncRejected()
+        val raw=response.body()?:if(response.code()==422&&path=="/contribute")runCatching{
             JsonParser.parseString(response.errorBody()?.string()).asJsonObject
         }.getOrNull()else null
         val data=raw?.get("data")?.takeIf{it.isJsonObject}?.asJsonObject
@@ -63,8 +67,14 @@ internal class ConceptContributionClient(context:Context,private val discovery:S
         check(data!=null&&((response.isSuccessful&&success)||response.code()==422)){"投稿服务暂不可用或未获授权"}
         return data
     }
-    private val flow=ConceptContributionFlow(::owner,{uid->store.read().firstOrNull{it.userid==uid}?:error("本地账号不存在")},::request,journal=ConceptContributionJournal(this.context))
+    private val flow=ConceptContributionFlow(::owner,{uid->store.read().firstOrNull{it.userid==uid}?:error("本地账号不存在")},::request,journal=ConceptContributionJournal(this.context),put=::put)
     suspend fun status(uid:String)=withContext(Dispatchers.IO){flow.status(uid)}
+    suspend fun syncState(uid:String)=withContext(Dispatchers.IO){flow.syncState(uid)}
+    suspend fun beginRenewal(uid:String,ticket:String)=withContext(Dispatchers.IO){flow.beginRenewal(uid,ticket)}
+    suspend fun finishRenewal(context:RenewalContext,revision:String)=withContext(Dispatchers.IO){flow.finishRenewal(context,revision)}
+    suspend fun retryRenewal(ticket:String)=withContext(Dispatchers.IO){flow.retryRenewal(ticket)}
+    suspend fun revokeSync(id:String)=withContext(Dispatchers.IO){flow.revokeSync(id,true)}
+    fun cancelRevoke(id:String)=flow.cancelRevoke(id)
     suspend fun prepare(uid:String,reauthorize:Boolean=false)=withContext(Dispatchers.IO){flow.prepare(uid,reauthorize)}
     suspend fun submit(id:String)=withContext(Dispatchers.IO){flow.submit(id,true)}
     fun cancel(id:String)=flow.cancel(id)

@@ -55,17 +55,20 @@ function writeAccounts(accounts: ConceptVipAccount[]) {
     renameSync(temp, target);
   } finally { if (existsSync(temp)) unlinkSync(temp); }
 }
-export function updateAccount(candidate: ConceptVipAccount, expectedRevision?: string): boolean {
+export function commitAccount(candidate: ConceptVipAccount, expectedRevision?: string): ConceptVipAccount | undefined {
   if (!valid(candidate)) throw new Error("概念会员账号信息不完整");
   const all = readAccounts(), current = all.find(a => a.userid === candidate.userid);
-  if (current?.credentialRevision !== expectedRevision) return false;
+  if (current?.credentialRevision !== expectedRevision) return undefined;
   const next = { ...candidate, dfid: stableDeviceField(current?.dfid, candidate.dfid),
     mid: stableDeviceField(current?.mid, candidate.mid), uuid: stableDeviceField(current?.uuid, candidate.uuid),
     extraCookieFields: mergeExtras(current?.extraCookieFields, candidate.extraCookieFields), credentialRevision: randomUUID() };
   if (!valid(next)) throw new Error("概念会员账号信息不完整");
   if (next.dfid && all.some(a=>a.userid!==next.userid&&a.dfid===next.dfid)) throw new Error("设备绑定与其他账号冲突");
   writeAccounts([...all.filter(a => a.userid !== next.userid), next]);
-  return true;
+  return next;
+}
+export function updateAccount(candidate: ConceptVipAccount, expectedRevision?: string): boolean {
+  return !!commitAccount(candidate,expectedRevision);
 }
 export function removeAccount(userid: string, expectedRevision: string): boolean {
   const all = readAccounts();

@@ -1,4 +1,6 @@
-import { publicAccounts, readAccounts, removeAccount, updateAccount } from "./account/store";
+import { publicAccounts, readAccounts, removeAccount, updateAccount, commitAccount } from "./account/store";
+import { conceptContribution } from "./contribution/client";
+import type { RenewalContext } from "./contribution/flow";
 import { ConceptVipDirectClient, deviceFromGuid } from "./api/directClient";
 import { readVip } from "./api/response";
 import { readHistory } from "./api/history";
@@ -7,7 +9,9 @@ import { DeviceBinding } from "./auth/deviceBinding";
 import { requestDeviceRegistration } from "./auth/deviceRegistration";
 
 const client = new ConceptVipDirectClient();
-const qr = new ConceptVipQrLogin({read:readAccounts,save:updateAccount},client);
+const qr = new ConceptVipQrLogin({read:readAccounts,save:updateAccount,commit:commitAccount},client);
+let renewal: {id:string;context:RenewalContext}|undefined;
+let startGeneration=0;
 const binding = new DeviceBinding({read:readAccounts,save:updateAccount},requestDeviceRegistration);
 function account(userid: unknown) {
   if (typeof userid !== "string" || !/^[1-9]\d{0,29}$/.test(userid)) throw new Error("账号标识无效");
@@ -17,13 +21,26 @@ function account(userid: unknown) {
 }
 export const conceptVipService = {
   list: publicAccounts,
-  startQr(target?:string) {
+  async startQr(target?:string,ticket?:string) {
     if (target !== undefined) account(target);
-    return qr.start(target);
+    const generation=++startGeneration;
+    const context=ticket&&target?await conceptContribution.beginRenewal(target,ticket):undefined;
+    if(ticket&&!context)throw Error("同步授权会话无效");
+    if(generation!==startGeneration)throw Error("登录已取消");
+    const result=await qr.start(target,context?.capture.localRevision);
+    if(generation!==startGeneration){qr.cancel(result.id);throw Error("登录已取消");}
+    renewal=context?{id:result.id,context}:undefined;
+    return result;
   },
   async pollQr(id:string) {
     if(typeof id!=="string" || id.length>64) throw new Error("登录会话无效");
-    const result=await qr.poll(id);
+    const {committedRevision,...result}=await qr.poll(id);
+    const context=renewal?.id===id?renewal.context:undefined;
+    if(result.state==="expired"||result.state==="completed"){if(renewal?.id===id)renewal=undefined;}
+    if(result.state==="completed"&&context&&committedRevision){
+      const syncResult=await conceptContribution.finishRenewal(context,committedRevision);
+      return {...result,syncResult};
+    }
     if(result.state==="completed" && result.userid && !result.hasDeviceBinding){
       const bound=await binding.ensure(result.userid);
       return {...result,hasDeviceBinding:bound==="bound"||bound==="already_bound"};
@@ -31,7 +48,7 @@ export const conceptVipService = {
     return result;
   },
   bindDevice(userid:string) { account(userid);return binding.ensure(userid); },
-  cancelQr(id?:string) { qr.cancel(id); },
+  cancelQr(id?:string) { if(!id)startGeneration++;if(!id||renewal?.id===id)renewal=undefined;qr.cancel(id); },
   remove(userid:string) {
     const a=account(userid);
     if(!removeAccount(userid,a.credentialRevision)) throw new Error("账号已变更");

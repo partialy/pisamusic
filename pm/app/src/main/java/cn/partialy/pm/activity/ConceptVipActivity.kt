@@ -101,6 +101,88 @@ class ConceptVipActivity : AppCompatActivity() {
         }
     }
 
+    private fun querySync(uid: String) {
+        if (contributionBusy) return
+        contributionBusy = true
+        lifecycleScope.launch {
+            try {
+                val result=contribution.syncState(uid)
+                if(result==null){
+                    PmMessage.warning(this@ConceptVipActivity,"当前设备暂无可关联的已审核投稿")
+                    contributionBusy=false
+                    return@launch
+                }
+                val state=result.state
+                val ticket=result.revokeTicket
+                val message=buildString{
+                    append("投稿登录方式："+when(state.loginMode){"client_login"->"客户端";"server_login"->"Server";else->"未知"})
+                    append("\n刷新责任方："+if(state.refreshOwner=="client")"客户端" else "Server")
+                    append("\n自动同步："+if(state.autoSync)"已启用" else "未启用")
+                    append("\n当前凭据版本：${state.revision}")
+                    append(if(ticket!=null)"\n\n本地自动换票尚未通过联调。撤销客户端同步授权后，不会自动恢复管理员暂停的 Server 刷新任务。" else "\n\n本地自动换票未验证，暂不开放接管。")
+                }
+                if(ticket==null){
+                    PmMinimalDialog.show(this@ConceptVipActivity,title="凭据同步",message=message,singleButton=true)
+                    contributionBusy=false
+                }else{
+                    val dialog=PmMinimalDialog.show(this@ConceptVipActivity,title="凭据同步",message=message,
+                        cancelText="关闭",confirmText="撤销授权",
+                        onCancel={contribution.cancelRevoke(ticket);contributionBusy=false},
+                        onConfirm={
+                            lifecycleScope.launch {
+                                try{contribution.revokeSync(ticket);PmMessage.success(this@ConceptVipActivity,"已撤销客户端同步授权")}
+                                catch(c:CancellationException){throw c}
+                                catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"撤销未确认，请重新查询状态")}
+                                finally{contribution.cancelRevoke(ticket);contributionBusy=false}
+                            }
+                        })
+                    dialog.setOnCancelListener { contribution.cancelRevoke(ticket);contributionBusy=false }
+                }
+            }catch(c:CancellationException){contributionBusy=false;throw c}
+            catch(_:Exception){contributionBusy=false;PmMessage.warning(this@ConceptVipActivity,"同步状态查询失败")}
+        }
+    }
+
+    private fun prepareRenewal(uid:String) {
+        if(contributionBusy||activeSheet!=null)return
+        contributionBusy=true
+        lifecycleScope.launch {
+            try{
+                val result=contribution.syncState(uid)
+                val ticket=result?.revokeTicket
+                if(ticket==null||!result.state.autoSync||result.pendingConflict){
+                    ticket?.let{contribution.cancelRevoke(it)}
+                    PmMessage.warning(this@ConceptVipActivity,if(result?.pendingConflict==true)"同步已停止，请重新授权投稿" else "客户端同步尚未获授权")
+                    contributionBusy=false
+                    return@launch
+                }
+                val retry=result.pendingSync
+                val dialog=PmMinimalDialog.show(this@ConceptVipActivity,title=if(retry)"重试原同步" else "扫码续登并同步",
+                    message=if(retry)"仅重试上一笔未确认的同步请求，不更换原凭据版本或幂等编号。" else "继续后将重新扫码登录，并把本人账号的新凭据提交至已授权的 Pisa Music Server，不会新建投稿。",
+                    cancelText="取消",confirmText="继续",
+                    onCancel={contribution.cancelRevoke(ticket);contributionBusy=false},
+                    onConfirm={
+                        contributionBusy=false
+                        if(retry)lifecycleScope.launch{
+                            contributionBusy=true
+                            try{notifyRenewal(contribution.retryRenewal(ticket))}
+                            catch(c:CancellationException){throw c}
+                            catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"同步未确认，请查询状态")}
+                            finally{contribution.cancelRevoke(ticket);contributionBusy=false}
+                        }else login(uid,ticket)
+                    })
+                dialog.setOnCancelListener { contribution.cancelRevoke(ticket);contributionBusy=false }
+            }catch(c:CancellationException){contributionBusy=false;throw c}
+            catch(_:Exception){contributionBusy=false;PmMessage.warning(this@ConceptVipActivity,"同步授权查询失败")}
+        }
+    }
+
+    private fun notifyRenewal(result:String){
+        if(result=="synced")PmMessage.success(this,"凭据同步已确认")
+        else if(result=="unchanged")PmMessage.success(this,"凭据未变更，无需同步")
+        else PmMessage.warning(this,if(result=="conflict")"同步已停止，请核对授权或重新授权投稿" else "同步未确认，请查询凭据同步状态")
+    }
+
     private fun queryContribution(uid: String) {
         if (contributionBusy) return
         contributionBusy = true
@@ -215,6 +297,8 @@ class ConceptVipActivity : AppCompatActivity() {
         if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "投稿萤火", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid) })
         if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "重新授权投稿", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid,true) })
         group.addView(PmBottomSheet.createActionButton(this, "投稿状态", PmBottomSheet.ButtonStyle.SECONDARY) { queryContribution(account.userid) })
+        group.addView(PmBottomSheet.createActionButton(this, "凭据同步", PmBottomSheet.ButtonStyle.SECONDARY) { querySync(account.userid) })
+        if(account.hasDeviceBinding)group.addView(PmBottomSheet.createActionButton(this, "续登同步", PmBottomSheet.ButtonStyle.SECONDARY) { prepareRenewal(account.userid) })
         group.addView(PmBottomSheet.createActionButton(this, "重新登录", PmBottomSheet.ButtonStyle.SECONDARY) { login(account.userid) })
         group.addView(PmBottomSheet.createActionButton(this, "删除本地账号", PmBottomSheet.ButtonStyle.WEAK) {
             PmMinimalDialog.show(this, title = "删除账号", message = "仅删除本地账号，不撤回已有萤火投稿。",
@@ -229,8 +313,8 @@ class ConceptVipActivity : AppCompatActivity() {
         })
     }
 
-    private fun login(target: String?) {
-        if (activeSheet != null) return
+    private fun login(target: String?,syncTicket:String?=null) {
+        if (activeSheet != null) {syncTicket?.let{contribution.cancelRevoke(it)};return}
         val dialog = PmBottomSheet.createDialog(this)
         activeSheet = dialog
         val content = LinearLayout(this).apply {
@@ -250,18 +334,22 @@ class ConceptVipActivity : AppCompatActivity() {
         dialog.setOnDismissListener {
             job?.cancel()
             image.setImageDrawable(null)
+            syncTicket?.let{contribution.cancelRevoke(it)}
             lifecycleScope.launch { service.qr.cancel(); activeSheet = null }
         }
         dialog.show()
         job = lifecycleScope.launch {
             try {
-                var state = withContext(Dispatchers.IO) { service.qr.start(target) }
+                val context=syncTicket?.let{contribution.beginRenewal(requireNotNull(target),it)}
+                var state = withContext(Dispatchers.IO) { service.qr.start(target,context?.capture?.localRevision) }
                 while (dialog.isShowing) {
                     when (state.state) {
                         "completed" -> {
+                            val syncResult=if(context!=null){status.text="正在确认凭据同步";state.committedRevision?.let{contribution.finishRenewal(context,it)}?:"skipped"}else null
                             dialog.dismiss()
                             PmNotificationBanner.show(this@ConceptVipActivity, BannerSpec("concept-vip-login", "概念会员",
                                 if (state.hasDeviceBinding) "账号登录成功" else "账号登录成功，设备尚未绑定"))
+                            syncResult?.let{notifyRenewal(it)}
                             refresh()
                             return@launch
                         }

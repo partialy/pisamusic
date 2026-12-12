@@ -12,11 +12,13 @@ import java.util.UUID
 internal interface ConceptVipAccountAccess {
     fun read(): List<ConceptVipAccount>
     fun save(account: ConceptVipAccount, expectedRevision: String?): Boolean
+    fun commit(account:ConceptVipAccount,expectedRevision:String?):ConceptVipAccount? =
+        if(save(account,expectedRevision))read().firstOrNull{it.userid==account.userid}else null
 }
 
 internal data class ConceptVipQrView(
     val id: String, val state: String, val qrUrl: String?, val expiresAt: Long, val nextPollAt: Long,
-    val userid: String? = null, val hasDeviceBinding: Boolean = false,
+    val userid: String? = null, val hasDeviceBinding: Boolean = false, val committedRevision:String?=null,
 ) {
     override fun toString() = "ConceptVipQrView(state=$state)"
 }
@@ -41,10 +43,11 @@ internal class ConceptVipQrLogin(
         s.expiresAt, s.nextPollAt,
     )
 
-    suspend fun start(targetUserid: String? = null): ConceptVipQrView {
+    suspend fun start(targetUserid: String? = null, expectedRevision:String?=null): ConceptVipQrView {
         val (attempt, target, device) = mutex.withLock {
             check(!creating && session == null) { "已有登录会话，请先取消" }
             val target = targetUserid?.let { uid -> accounts.read().firstOrNull { it.userid == uid } ?: error("账号不存在") }
+            check(expectedRevision==null||target?.credentialRevision==expectedRevision){"本地账号已变更"}
             val fields = target?.extraCookieFields.orEmpty()
             val d = ConceptVipProtocol.deviceFromGuid(fields["KUGOU_API_GUID"] ?: UUID.randomUUID().toString())
             val device = d.copy(mid = fields["KUGOU_API_MID"] ?: target?.mid ?: d.mid, dfid = target?.dfid, dev = fields["KUGOU_API_DEV"])
@@ -106,9 +109,9 @@ internal class ConceptVipQrLogin(
                             autoCheckinEnabled = s.target?.autoCheckinEnabled ?: false,
                         )
                         session = null
-                        check(accounts.save(candidate, s.target?.credentialRevision)) { "账号已变更，请重新登录" }
+                        val committed=accounts.commit(candidate,s.target?.credentialRevision)?:error("账号已变更，请重新登录")
                         s.state = "completed"
-                        view(s).copy(userid = result.userid, hasDeviceBinding = !candidate.dfid.isNullOrBlank())
+                        view(s).copy(userid = result.userid, hasDeviceBinding = !committed.dfid.isNullOrBlank(),committedRevision=committed.credentialRevision)
                     }
                 }
             }

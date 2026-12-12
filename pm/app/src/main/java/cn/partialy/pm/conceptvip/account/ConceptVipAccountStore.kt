@@ -76,11 +76,13 @@ internal class ConceptVipAccountStore(context: Context) {
     }
 
     /** Opaque revision avoids ABA after account deletion and re-login. */
-    fun update(account: ConceptVipAccount, expectedRevision: String?): Boolean = synchronized(LOCK) {
+    fun update(account: ConceptVipAccount, expectedRevision: String?): Boolean = commit(account,expectedRevision)!=null
+
+    fun commit(account: ConceptVipAccount, expectedRevision: String?): ConceptVipAccount? = synchronized(LOCK) {
         account.validate()
         val accounts = read()
         val current = accounts.firstOrNull { it.userid == account.userid }
-        if (current?.credentialRevision != expectedRevision) return@synchronized false
+        if (current?.credentialRevision != expectedRevision) return@synchronized null
         val candidate = account.copy(
             dfid = ConceptVipCookie.stableDeviceField(current?.dfid, account.dfid),
             mid = ConceptVipCookie.stableDeviceField(current?.mid, account.mid),
@@ -91,7 +93,7 @@ internal class ConceptVipAccountStore(context: Context) {
         candidate.validate()
         check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
         save(accounts.filterNot { it.userid == account.userid } + candidate)
-        true
+        candidate
     }
 
     fun remove(userid: String, expectedRevision: String): Boolean = synchronized(LOCK) {

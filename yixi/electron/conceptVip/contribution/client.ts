@@ -4,6 +4,7 @@ import { getAccountSession, requestSystemWithStatus } from "../../system/systemC
 import { readAccounts } from "../account/store";
 import { ContributionFlow, MissingSubmission, type Owner } from "./flow";
 import { contributionJournal } from "./journal";
+import { SyncRejected } from "./renewal";
 
 function owner():Owner{
   const s=getAccountSession(), url=new URL(getServiceDiscoverySnapshot().apiBaseUrl);
@@ -21,10 +22,11 @@ export const conceptContribution=new ContributionFlow(owner,uid=>{
   try{
     result=await requestSystemWithStatus<unknown>("/api/music-credentials"+path,{method,token,body,recordFailure:false,
       headers:{"cache-control":"no-store"},signal:AbortSignal.timeout(30000),maxResponseBytes:512*1024});
-  }catch{throw Error("投稿请求结果未确认，请勿重复创建申请");}
+  }catch{throw Error("请求结果未确认，请先查询状态");}
   check(a);
   if(result.httpStatus===404&&path.startsWith("/submissions/"))throw new MissingSubmission();
-  if(result.httpStatus===422&&result.body.data)return result.body.data;
+  if(path.endsWith("/sync")&&[400,403,404,409,422].includes(result.httpStatus))throw new SyncRejected();
+  if(result.httpStatus===422&&path==="/contribute"&&result.body.data)return result.body.data;
   if(result.httpStatus<200||result.httpStatus>=300||!result.body.success||result.body.data==null)throw Error("投稿服务暂不可用或未获授权");
   return result.body.data;
 },Date.now,contributionJournal);

@@ -6,6 +6,7 @@ import { readQrKey, readQrPoll } from "../api/response";
 type AccountAccess = {
   read(): ConceptVipAccount[];
   save(account: ConceptVipAccount, expectedRevision?:string): boolean;
+  commit?(account: ConceptVipAccount, expectedRevision?:string): ConceptVipAccount|undefined;
 };
 export type QrPublicState = { id:string; state:"waiting"|"confirming"|"expired"|"unknown"|"completed"|"cancelled"; qrUrl?:string; expiresAt:number; nextPollAt:number; userid?:string; hasDeviceBinding?:boolean };
 type Session = { id:string; key:string; device:DirectDevice; target?:ConceptVipAccount; expiresAt:number; nextPollAt:number; state:QrPublicState["state"]; busy:boolean; controller:AbortController };
@@ -24,10 +25,11 @@ export class ConceptVipQrLogin {
     return {id:s.id,state:s.state,expiresAt:s.expiresAt,nextPollAt:s.nextPollAt,
       ...(s.state==="waiting"||s.state==="confirming"||s.state==="unknown" ? {qrUrl:"https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode="+encodeURIComponent(s.key)}:{})};
   }
-  async start(targetUserid?:string):Promise<QrPublicState> {
+  async start(targetUserid?:string,expectedRevision?:string):Promise<QrPublicState> {
     if(this.creating || this.session) throw new Error("已有登录会话，请先取消");
     const target = targetUserid ? this.accounts.read().find(a=>a.userid===targetUserid) : undefined;
     if(targetUserid && !target) throw new Error("账号不存在");
+    if(expectedRevision!==undefined&&target?.credentialRevision!==expectedRevision)throw Error("本地账号已变更");
     const fields = target?.extraCookieFields;
     const device = deviceFromGuid(fields?.KUGOU_API_GUID ?? randomUUID());
     device.mid = fields?.KUGOU_API_MID ?? target?.mid ?? device.mid;
@@ -48,7 +50,7 @@ export class ConceptVipQrLogin {
     const s=this.session;
     if(s && (!id||id===s.id)){s.controller.abort(); this.session=undefined;}
   }
-  async poll(id:string):Promise<QrPublicState> {
+  async poll(id:string):Promise<QrPublicState & {committedRevision?:string}> {
     const s=this.session;
     if(!s||s.id!==id) throw new Error("登录会话已结束");
     const now=this.clock();
@@ -75,9 +77,11 @@ export class ConceptVipQrLogin {
         autoCheckinEnabled:s.target?.autoCheckinEnabled??false,credentialRevision:randomUUID(),
         extraCookieFields:{...result.extraCookieFields,KUGOU_API_GUID:s.device.guid,KUGOU_API_MID:s.device.mid},
       };
-      if(!this.accounts.save(candidate,s.target?.credentialRevision)) {this.session=undefined;throw new Error("账号已变更，请重新登录");}
+      const committed=this.accounts.commit?this.accounts.commit(candidate,s.target?.credentialRevision):
+        this.accounts.save(candidate,s.target?.credentialRevision)?this.accounts.read().find(a=>a.userid===candidate.userid):undefined;
+      if(!committed) {this.session=undefined;throw new Error("账号已变更，请重新登录");}
       s.state="completed";this.session=undefined;
-      return {...this.view(s),userid:result.userid,hasDeviceBinding:Boolean(candidate.dfid)};
+      return {...this.view(s),userid:result.userid,hasDeviceBinding:Boolean(committed.dfid),committedRevision:committed.credentialRevision};
     } finally { s.busy=false; }
   }
 }

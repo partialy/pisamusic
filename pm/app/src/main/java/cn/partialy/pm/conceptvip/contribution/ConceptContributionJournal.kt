@@ -23,7 +23,7 @@ internal class ConceptContributionJournal(context:Context):SubmissionJournal {
             return@synchronized null
         }
         val entry=runCatching{gson.fromJson(bytes.toString(Charsets.UTF_8),JournalEntry::class.java)}.getOrNull()
-        check(entry!=null&&runCatching{entry.id.matches(Regex("[a-f0-9-]{36}"))&&entry.localRevision.length in 1..128&&entry.consentVersion.length in 1..256&&(entry.update?.let{it.credentialId.matches(Regex("[a-zA-Z0-9_-]{1,64}"))&&it.revision in 1..9007199254740991L}?:true)}.getOrDefault(false)){"本地投稿记录无法读取，请先到萤火计划核对"}
+        check(entry!=null&&runCatching{entry.id.matches(Regex("[a-f0-9-]{36}"))&&entry.localRevision.length in 1..128&&entry.consentVersion.length in 1..256&&(entry.update?.let{it.credentialId.matches(Regex("[a-zA-Z0-9_-]{1,64}"))&&it.revision in 1..9007199254740991L}?:true)&&(entry.pendingSync?.let{it.key.matches(Regex("[a-f0-9-]{36}"))&&it.credentialId.matches(Regex("[a-zA-Z0-9_-]{1,64}"))&&it.expectedRevision in 1..9007199254740991L&&it.localRevision.length in 1..128&&it.cookieHash.matches(Regex("[a-f0-9]{64}"))}?:true)}.getOrDefault(false)){"本地投稿记录无法读取，请先到萤火计划核对"}
         entry
     }
     override fun replace(owner:ContributionOwner,uid:String,expected:String?,entry:JournalEntry):Boolean=synchronized(LOCK){
@@ -33,6 +33,10 @@ internal class ConceptContributionJournal(context:Context):SubmissionJournal {
         try{stream.write(gson.toJson(entry).toByteArray(Charsets.UTF_8));file.finishWrite(stream)}
         catch(e:Exception){file.failWrite(stream);throw e}
         true
+    }
+    override fun replaceIfUnchanged(owner:ContributionOwner,uid:String,expected:JournalEntry?,entry:JournalEntry):Boolean=synchronized(LOCK){
+        if(read(owner,uid)!=expected)return@synchronized false
+        replace(owner,uid,expected?.id,entry)
     }
     companion object{private val LOCK=Any()}
 }

@@ -23,6 +23,7 @@
         <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid)">投稿萤火</n-button>
         <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid,true)">重新授权投稿</n-button>
         <n-button secondary :disabled="busy" @click="queryContribution(account.userid)">投稿状态</n-button>
+        <n-button secondary :disabled="busy" @click="querySync(account.userid)">凭据同步</n-button>
         <n-button secondary :disabled="busy" @click="openLogin(account.userid)">重新登录</n-button>
         <n-popconfirm @positive-click="remove(account.userid)">
           <template #trigger><n-button secondary type="error" :disabled="busy">删除账号</n-button></template>
@@ -40,6 +41,24 @@
         <n-alert v-if="contributionError" type="warning">{{contributionError}}</n-alert>
       </div>
       <template #footer><n-button secondary :disabled="submitting" @click="closeContribution">取消</n-button><n-button type="primary" :loading="submitting" :disabled="!consentAccepted" @click="submitContribution">确认投稿</n-button></template>
+    </AppModal>
+    <AppModal :show="!!syncState" title="凭据同步" :width="460" :close-disabled="revoking" :mask-closable="false" @update:show="v=>{if(!v)closeSync()}">
+      <div v-if="syncState" class="contribution-panel">
+        <p>投稿登录方式：{{syncState.loginMode==="client_login"?"客户端":syncState.loginMode==="server_login"?"Server":"未知"}}</p>
+        <p>刷新责任方：{{syncState.refreshOwner==="client"?"客户端":"Server"}}</p>
+        <p>自动同步：{{syncState.autoSync?"已启用":"未启用"}}</p>
+        <p>当前凭据版本：{{syncState.revision}}</p>
+        <n-alert v-if="syncState.refreshOwner==='client'" type="warning">本地自动换票尚未通过联调。撤销客户端同步授权后，不会自动恢复管理员暂停的 Server 刷新任务。</n-alert>
+        <n-alert v-else type="info">当前保留 Server 刷新责任；本地自动换票未验证，暂不开放接管。</n-alert>
+        <n-alert v-if="syncState.pendingConflict" type="warning">上一笔同步已停止，请核对状态后重新授权投稿。</n-alert>
+        <n-alert v-else-if="syncState.pendingSync" type="warning">上一笔同步结果未确认，只允许重试原请求。</n-alert>
+        <n-button v-if="syncState.autoSync && syncState.revokeTicket && !syncState.pendingSync" secondary :disabled="revoking" @click="startRenewal">扫码续登并同步</n-button>
+        <n-button v-if="syncState.autoSync && syncState.revokeTicket && syncState.pendingSync && !syncState.pendingConflict" secondary :loading="revoking" @click="retryRenewal">重试原同步请求</n-button>
+        <p v-if="syncState.autoSync">续登并同步将把本人账号新登录凭据提交至已授权的 Pisa Music Server，不会新建投稿。</p>
+        <n-checkbox v-if="syncState.revokeTicket" v-model:checked="revokeAccepted" :disabled="revoking">确认停止客户端同步授权</n-checkbox>
+        <n-alert v-if="syncError" type="warning">{{syncError}}</n-alert>
+      </div>
+      <template #footer><n-button secondary :disabled="revoking" @click="closeSync">关闭</n-button><n-button v-if="syncState?.revokeTicket" type="warning" :loading="revoking" :disabled="!revokeAccepted" @click="revokeSync">撤销授权</n-button></template>
     </AppModal>
     <AppModal :show="!!history" title="本月领取记录" :width="460" @update:show="v=>{if(!v)history=undefined}">
       <div v-if="history" class="contribution-panel">
@@ -60,7 +79,8 @@
         <div v-if="session?.qrUrl" class="qr-quiet"><QrcodeVue :value="session.qrUrl" :size="220" :margin="3" /></div>
         <p v-if="session">{{statusText[session.state]}}</p>
         <n-alert v-if="loginError" type="warning" :bordered="false">{{loginError}}</n-alert>
-        <n-button v-if="loginError||session?.state==='expired'" secondary @click="openLogin(target)">重新获取二维码</n-button>
+        <p v-if="renewalMode && (loginError||session?.state==='expired')">请关闭后重新进入凭据同步，重新确认当前授权。</p>
+        <n-button v-else-if="loginError||session?.state==='expired'" secondary @click="openLogin(target)">重新获取二维码</n-button>
       </div>
       <template #footer><n-button secondary @click="closeLogin">关闭</n-button></template>
     </AppModal>
@@ -72,7 +92,7 @@ import { NAlert, NButton, NCheckbox, NEmpty, NPopconfirm, NSpace, NSpin, NTag } 
 import QrcodeVue from "qrcode.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
-import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent, ConceptVipHistoryView } from "@/types/conceptVip";
+import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent, ConceptVipHistoryView, ConceptVipSyncState } from "@/types/conceptVip";
 defineOptions({name:"ConceptVipView"});
 const accounts=ref<ConceptVipAccountView[]>([]), vip=ref<Record<string,ConceptVipVipView>>({});
 const busy=ref(false), error=ref(""), show=ref(false), loginError=ref("");
@@ -81,6 +101,48 @@ let generation=0, timer:ReturnType<typeof setTimeout>|undefined;
 let disposed=false;
 const consent=ref<ConceptContributionConsent>();
 const history=ref<ConceptVipHistoryView>();
+const syncState=ref<ConceptVipSyncState>(),syncUid=ref<string>(),revoking=ref(false),revokeAccepted=ref(false),syncError=ref("");
+const renewalMode=ref(false);
+async function querySync(uid:string){
+  if(busy.value||syncState.value)return;busy.value=true;error.value="";
+  try{
+    const state=await electronAPI.conceptVipSyncState(uid);
+    if(disposed){if(state?.revokeTicket)await electronAPI.conceptVipSyncCancel(state.revokeTicket);return;}
+    if(!state){window.$notification?.info({title:"凭据同步",content:"当前设备暂无可关联的已审核投稿"});return;}
+    syncUid.value=uid;syncState.value=state;revokeAccepted.value=false;syncError.value="";
+  }catch(e){error.value=e instanceof Error?e.message:"同步状态查询失败";}finally{busy.value=false;}
+}
+async function closeSync(){
+  if(revoking.value)return;const ticket=syncState.value?.revokeTicket;
+  syncState.value=undefined;syncUid.value=undefined;revokeAccepted.value=false;syncError.value="";
+  if(ticket)try{await electronAPI.conceptVipSyncCancel(ticket);}catch{}
+}
+async function startRenewal(){
+  const uid=syncUid.value,ticket=syncState.value?.revokeTicket;
+  if(!uid||!ticket||!syncState.value?.autoSync||syncState.value.pendingSync||revoking.value)return;
+  syncState.value=undefined;syncUid.value=undefined;
+  await openLogin(uid,ticket);
+}
+async function retryRenewal(){
+  const ticket=syncState.value?.revokeTicket;if(!ticket||revoking.value)return;
+  revoking.value=true;syncError.value="";
+  try{const result=await electronAPI.conceptVipSyncRetry(ticket);notifyRenewal(result);}
+  catch{syncError.value="同步结果未确认，请重新查询状态";}
+  finally{revoking.value=false;if(syncState.value)syncState.value={...syncState.value,revokeTicket:undefined};}
+}
+function notifyRenewal(result:string){
+  if(result==="synced")window.$notification?.success({title:"凭据同步",content:"同步已确认"});
+  else if(result==="unchanged")window.$notification?.info({title:"凭据同步",content:"凭据未变更，无需同步"});
+  else window.$notification?.warning({title:"凭据同步",content:result==="conflict"?"同步已停止，请核对授权或重新授权投稿":"同步未确认，请查询凭据同步状态"});
+}
+async function revokeSync(){
+  const ticket=syncState.value?.revokeTicket;if(!ticket||!revokeAccepted.value||revoking.value)return;
+  revoking.value=true;syncError.value="";
+  try{syncState.value=await electronAPI.conceptVipSyncRevoke(ticket,true);revokeAccepted.value=false;
+    window.$notification?.success({title:"凭据同步",content:"已撤销客户端同步授权"});}
+  catch{syncError.value="撤销未确认，请关闭后重新查询状态";revokeAccepted.value=false;await electronAPI.conceptVipSyncCancel(ticket).catch(()=>{});if(syncState.value)syncState.value={...syncState.value,revokeTicket:undefined};}
+  finally{revoking.value=false;}
+}
 function calendarDays(month:string){const [y,m]=month.split("-").map(Number);const count=new Date(y,m,0).getDate();return Array.from({length:count},(_,i)=>month+"-"+String(i+1).padStart(2,"0"));}
 async function queryHistory(uid:string){if(busy.value)return;busy.value=true;error.value="";try{const result=await electronAPI.conceptVipHistory(uid);if(!disposed)history.value=result;}catch{error.value="领取记录查询失败，请稍后重试";}finally{busy.value=false;}}
 const consentAccepted=ref(false),submitting=ref(false),contributionError=ref("");
@@ -125,13 +187,13 @@ async function closeLogin(){
   generation++;stopTimer();show.value=false;session.value=undefined;loginError.value="";
   try{await electronAPI.conceptVipCancelQr();}catch{}
 }
-async function openLogin(uid?:string){
-  await closeLogin();if(disposed)return;const attempt=++generation;target.value=uid;show.value=true;
+async function openLogin(uid?:string,ticket?:string){
+  await closeLogin();if(disposed){if(ticket)await electronAPI.conceptVipSyncCancel(ticket).catch(()=>{});return;}const attempt=++generation;target.value=uid;renewalMode.value=!!ticket;show.value=true;
   try{
-    const value=await electronAPI.conceptVipStartQr(uid);
+    const value=await electronAPI.conceptVipStartQr(uid,ticket);
     if(attempt!==generation){await electronAPI.conceptVipCancelQr(value.id);return;}
     session.value=value;arm(attempt);
-  }catch{if(attempt===generation)loginError.value="获取二维码失败，请重试";}
+  }catch{if(ticket)await electronAPI.conceptVipSyncCancel(ticket).catch(()=>{});if(attempt===generation)loginError.value="获取二维码或校验同步授权失败，请重试";}
 }
 function arm(attempt:number){
   stopTimer();if(!session.value||!show.value||attempt!==generation||session.value.state==="expired")return;
@@ -146,12 +208,13 @@ async function poll(attempt:number){
     if(value.state==="completed"){
       await closeLogin();
       window.$notification?.success({title:"概念会员",content:value.hasDeviceBinding?"账号登录成功":"账号登录成功，设备尚未绑定"});
+      if(value.syncResult)notifyRenewal(value.syncResult);
       await refresh();return;
     }
     if(value.state!=="expired")arm(attempt);
   }catch{if(attempt===generation){stopTimer();loginError.value="扫码状态查询失败，请重新获取二维码";}}
 }
-onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();void closeContribution();});
+onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();void closeContribution();void closeSync();});
 </script>
 <style scoped>
 .concept-vip-page{padding:24px;display:flex;flex-direction:column;gap:16px;max-width:960px;margin:0 auto;color:var(--text-primary)}

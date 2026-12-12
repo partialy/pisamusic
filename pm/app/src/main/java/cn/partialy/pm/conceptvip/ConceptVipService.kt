@@ -19,6 +19,7 @@ internal class ConceptVipService(context: Context) {
     private val access = object : ConceptVipAccountAccess {
         override fun read() = store.read()
         override fun save(account: ConceptVipAccount, expectedRevision: String?) = store.update(account, expectedRevision)
+        override fun commit(account:ConceptVipAccount,expectedRevision:String?)=store.commit(account,expectedRevision)
     }
     val qr = ConceptVipQrLogin(access, client)
     private val registration = ConceptVipDeviceRegistration(context)
