@@ -331,7 +331,7 @@ export default function MusicCredentialPoolPage() {
       </Modal>
       <ValidationDetailDrawer id={detailLogId} onClose={() => setDetailLogId(undefined)} />
       {checkingSubmission && <SubmissionDiagnosticModal key={checkingSubmission} id={checkingSubmission}
-        onClose={() => setCheckingSubmission(undefined)} />}
+        onClose={() => {setCheckingSubmission(undefined);reload();}} />}
     </div>
   );
 }

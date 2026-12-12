@@ -291,3 +291,8 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - KG/KL 托管凭据先选账号，再按凭据 ID、音源及账号身份加载独立设备绑定。注册使用本人授权 Cookie 和 userid，DFID 来自上游；禁止把音源级匿名 DFID 覆盖到托管账号，禁止设备失败后自动轮换。
 - Schema V43 新增 music_credential_devices，DFID 加密保存并以音源+DFID 摘要唯一约束，旧库不复制全局值，历史凭据首次调用按需注册；提交、待审、审核转移、换票、检测、巡检、删除和撤回复用同一绑定。并发使用 DB CAS 与共享锁防止串号。
 - 普通 HTTP 502 归为不可确认；设备失败不直接停用 Cookie。现有明确凭据错误码 20017 的判定保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
+
+## KL 双登录及凭据自动同步（开发中）
+- API 统一见 [clientLoginSync.md](../apidoc/musicCredentials/clientLoginSync.md)。原始授权设备字段优先保留；新 KL 客户端投稿由能力配置及用户授权控制，Server 会话路径保留。来源记录不作为身份依据。
+- 自动同步使用独立 consent、idempotencyKey 和 revision CAS，保留旧凭据直到新凭据验证通过；不创建新投稿，不自动启用撤回/停用账号。客户端维护期间暂停 Server 换票任务。
+- V43 未发布，合并前统一迁移编号。Admin 登录模式筛选、渠道基础计数及账号诊断响应白名单脱敏已接入；禁止假设客户端直接登录已实现。

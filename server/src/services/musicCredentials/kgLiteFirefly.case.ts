@@ -23,7 +23,7 @@ test("KL QR and SMS reuse contribution session without exposing credentials",asy
       submitted++;
       assert.equal((input as {source:string}).source,"kg-lite");
       assert.match((input as {cookie:string}).cookie,/token=fixture-lite-token/);
-      return {id:"fixture",credentialId:"fixture",submissionId:"fixture",source:"kg-lite",decision:"approved",reason:null,enabled:true,refreshScheduled:true,updatedAt:Date.now()};
+      return {id:"fixture",credentialId:"fixture",submissionId:"fixture",source:"kg-lite",decision:"approved",reason:null,enabled:true,refreshScheduled:true,revision:1,authorization:null,updatedAt:Date.now()};
     }
   });
   globalThis.fetch=async(target,request)=>{
@@ -45,7 +45,7 @@ test("KL QR and SMS reuse contribution session without exposing credentials",asy
   };
   try {
     const caps=await service.capabilities();
-    assert.deepEqual(caps.sources.find(s=>s.source==="kg-lite"),{source:"kg-lite",qr:true,sms:true});
+    assert.deepEqual(caps.sources.find(s=>s.source==="kg-lite"),{source:"kg-lite",qr:true,sms:true,clientLogin:false,loginModes:["server_login"],defaultLoginMode:"server_login"});
     const qr=await service.start(user("qr"),{source:"kg-lite",method:"qr",...consent});
     assert.equal(qr.state,"WAIT_SCAN");
     const result=await service.poll(user("qr"),qr.sessionId);
@@ -98,6 +98,11 @@ import { contributionDefaults, writeContributionPolicy } from "../../db/system/c
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { boundRefreshTask } from "./credentialRefreshSchedule";
 import { contributionLogin } from "./contributionLoginService";
+import { contributeUserCredential,precheckUserCredential } from "./contributeService";
+import { getContributionSyncState,setContributionSyncConsent,syncContributionCredential } from "./contributionCredentialSync";
+import { runSubmissionDiagnostic } from "./submissionDiagnostic";
+import { listAdminCredentials,runAdminCredentialDiagnostic,getAdminCredentialDiagnosticResponse } from "./adminService";
+import { queueCredentialRefresh,saveCredentialRefreshTask } from "../scheduledTasks/taskService";
 import { saveKgLiteLoginSettings } from "./kgLiteLoginDiagnostic";
 import { resolveKgLiteLink } from "../musicLinks/kgLite";
 import { clearLocalMusicLinks } from "../musicLinks/cache";
@@ -111,7 +116,7 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
   const original=globalThis.fetch;
   const account=user("kl-user");
   const expiry=Date.now()+7*86400000;
-  let calls=0;
+  let calls=0,registrations=0;
   try{
     const sources=migrateMusicSources({msBaseUrl:"https://gateway.example.test/music-service/"},{enabledSources:[]});
     sources.sources["kg-lite"].enabled=true;
@@ -123,7 +128,7 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
     await db.transaction(tx=>writeContributionPolicy(tx,{...contributionDefaults,autoApprove:true,recheckEnabled:true,rewardsEnabled:true,autoSources:["kg-lite"]}));
     await db.execute("INSERT INTO users(id,email,username,password_hash,avatar,avatar_key,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
       [account.id,"kl@example.invalid","kl-test","hash","","default",Date.now(),Date.now()]);
-    await saveKgLiteLoginSettings({baseUrl:root,sms:true,clientContributionEnabled:true});
+    await saveKgLiteLoginSettings({baseUrl:root,sms:true,clientContributionEnabled:true,loginMode:"both",defaultLoginMode:"server_login"});
     globalThis.fetch=async(target,request)=>{
       const url=new URL(String(target));
       assert.ok(url.href.startsWith(root));
@@ -131,9 +136,11 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
       if(url.pathname.endsWith("/login/qr/key"))return Response.json({status:1,data:{qrcode:"fixture-key"}});
       if(url.pathname.endsWith("/login/qr/create"))return Response.json({code:200,data:{base64:"data:image/png;base64,AA=="}});
       if(url.pathname.endsWith("/login/qr/check"))return Response.json({status:1,data:{status:4,userid:123,token:"fixture-lite-token",cookie:"KUGOU_API_PLATFORM=lite"}});
-      if(url.pathname.endsWith("/user/vip/detail"))return Response.json({status:1,data:{userid:123,is_vip:1,vip_end_time:expiry}});
-      if(url.pathname.endsWith("/user/info"))return Response.json({status:1,data:{userid:123,nickname:"fixture"}});
-      if(url.pathname.endsWith("/register/dev"))return Response.json({status:1,data:{dfid:"kgLiteDfid12345678901234"}});
+      const uid=Number(sentCookie.match(/(?:^|;\s*)userid=(\d+)/)?.[1]??123);
+      if(uid===456&&url.pathname.endsWith("/user/vip/detail"))assert.match(sentCookie,/dfid=client-original-device/);
+      if(url.pathname.endsWith("/user/vip/detail"))return Response.json({status:1,data:{userid:uid,is_vip:1,vip_end_time:expiry}});
+      if(url.pathname.endsWith("/user/info"))return Response.json({status:1,data:{userid:uid,nickname:"fixture"}});
+      if(url.pathname.endsWith("/register/dev")){registrations++;return Response.json({status:1,data:{dfid:"kgLiteDfid12345678901234"}}); }
       if(url.pathname.endsWith("/song/url")){
         calls++;
         assert.match(sentCookie,/token=fixture-lite-token/);
@@ -163,6 +170,65 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
     await assert.rejects(resolveKgLiteLink({...link,id:"b".repeat(32)},true,undefined,opts));
     assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) AS total FROM music_credential_usage_events WHERE credential_id=?",[id]))?.total),1);
     assert.equal(Number((await store.read(id))?.success_count),1);
+    assert.equal(registrations,1);
+    const originalCookie="userid=456; token=client-original-token; dfid=client-original-device; mid=original-mid; uuid=original-uuid; KUGOU_API_PLATFORM=lite";
+    const clientBody={source:"kg-lite",loginMode:"client_login",submissionSource:"pm",cookie:originalCookie,consentVersion:caps.consentVersion,consentAccepted:true,autoSync:true,idempotencyKey:"client-submit-1"};
+    assert.equal((await precheckUserCredential(account.id,clientBody)).status,"passed");
+    // 预查和提交分别限流。移动测试时钟中的提交 started 日志，不触碰真实记录。
+    await db.execute("UPDATE music_credential_validation_logs SET created_at=0 WHERE trigger_type='submit' AND result='started' AND user_id=?",[account.id]);
+    const posted=await contributeUserCredential(account,clientBody);
+    assert.equal(posted.decision,"approved");
+    assert.equal(posted.authorization?.loginMode,"client_login");
+    assert.equal(posted.authorization?.dfidOrigin,"client_provided");
+    const cid=posted.credentialId!;
+    assert.ok(cid);
+    assert.equal(posted.revision,1);
+    assert.equal(posted.refreshScheduled,false);
+    assert.equal((await boundRefreshTask(db,cid))?.enabled,0);
+    assert.equal(registrations,1);
+    assert.match((await store.readSecret(cid))!.cookie,/dfid=client-original-device/);
+    const state=await getContributionSyncState(account.id,cid);
+    assert.equal(state.autoSync,true);
+    assert.equal(state.refreshOwner,"client");
+    await assert.rejects(queueCredentialRefresh(cid),(e:{status?:number})=>e.status===409);
+    const paused=await boundRefreshTask(db,cid);
+    assert.ok(paused);
+    await assert.rejects(saveCredentialRefreshTask(cid,{taskId:paused.id,revision:Number(paused.revision),enabled:true}),(e:{status?:number})=>e.status===409);
+    await assert.rejects(getContributionSyncState("other-user",cid),(e:{status?:number})=>e.status===404);
+    const refreshed={expectedRevision:state.revision,idempotencyKey:"sync-1",cookie:"userid=456; token=client-new-token; KUGOU_API_PLATFORM=lite"};
+    const updated=await syncContributionCredential(account.id,cid,refreshed);
+    assert.equal(updated.revision,2);
+    assert.equal(updated.authorization?.loginMode,"client_login");
+    assert.equal(updated.authorization?.lastUpdateSource,"client_sync");
+    assert.equal(updated.authorization?.refreshSuccessCount,1);
+    assert.match((await store.readSecret(cid))!.cookie,/mid=original-mid/);
+    assert.match((await store.readSecret(cid))!.cookie,/uuid=original-uuid/);
+    assert.match((await store.readSecret(cid))!.cookie,/dfid=client-original-device/);
+    assert.equal(registrations,1);
+    assert.equal((await syncContributionCredential(account.id,cid,refreshed)).replayed,true);
+    await assert.rejects(syncContributionCredential(account.id,cid,{...refreshed,idempotencyKey:"stale-key"}),(e:{status?:number})=>e.status===409);
+    await assert.rejects(syncContributionCredential(account.id,cid,{...refreshed,cookie:originalCookie}),(e:{status?:number})=>e.status===409);
+    const off=await setContributionSyncConsent(account.id,cid,{expectedRevision:updated.revision,enabled:false});
+    assert.equal(off.autoSync,false);
+    const clientRows=await listAdminCredentials("kg-lite",0,20,"contributed","client_login");
+    assert.equal(clientRows.total,1);
+    assert.equal(clientRows.list[0]?.id,cid);
+    assert.equal(clientRows.authorizationSummary.find(r=>r.loginMode==="client_login")?.refreshSuccess,1);
+    const diagnosis=await runAdminCredentialDiagnostic(cid,{mode:"login"});
+    const diagnosticResponse=await getAdminCredentialDiagnosticResponse(cid,String(diagnosis.checkedAt));
+    assert.doesNotMatch(JSON.stringify(diagnosticResponse),/client-original-device|client-new-token|original-mid|original-uuid/);
+    await db.transaction(tx=>writeContributionPolicy(tx,{...contributionDefaults,autoApprove:false,autoSources:["kg-lite"]}));
+    await db.execute("UPDATE music_credential_validation_logs SET created_at=0 WHERE trigger_type='submit' AND result='started' AND user_id=?",[account.id]);
+    const pending=await contributeUserCredential(account,{...clientBody,cookie:"userid=789; token=fixture-pending; dfid=pending-device-fixture; KUGOU_API_PLATFORM=lite",idempotencyKey:"client-pending-1",autoSync:false});
+    assert.equal(pending.decision,"pending");
+    assert.equal((await runSubmissionDiagnostic(pending.submissionId)).autoApproved,false);
+    await db.transaction(tx=>writeContributionPolicy(tx,{...contributionDefaults,autoApprove:true,autoSources:["kg-lite"]}));
+    assert.equal((await runSubmissionDiagnostic(pending.submissionId)).autoApproved,true);
+    const approved=await db.queryOne<{credential_id:string;decision:string}>("SELECT credential_id,decision FROM music_credential_submissions WHERE id=?",[pending.submissionId]);
+    assert.equal(approved?.decision,"approved");
+    assert.equal((await getContributionSyncState(account.id,approved!.credential_id)).authorization?.loginMode,"client_login");
+    await assert.rejects(syncContributionCredential(account.id,cid,{...refreshed,idempotencyKey:"after-revoke",expectedRevision:off.revision}),(e:{status?:number})=>e.status===403);
+    assert.equal(registrations,1);
   }finally{
     globalThis.fetch=original;
     clearLocalMusicLinks();

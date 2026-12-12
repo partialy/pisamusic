@@ -1,3 +1,5 @@
+import { publicSubmissionDiagnosticStep } from "./submissionDiagnostic";
+import { readCredentialAuthorization, publicAuthorization, type AuthorizationRow } from "../../db/musicCredentialAuthorizationStore";
 import { readKgCredentialDeviceSummary } from "./kgCredentialDevice";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
@@ -76,16 +78,21 @@ export function legacyCookie(value: unknown): string {
   }).join("; ");
   return cookie(raw);
 }
-export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown, rawOrigin?: unknown) {
+export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown, rawOrigin?: unknown, rawLoginMode?: unknown) {
   const page = normalizePagination(offset, limit);
   const db = getAppDb();
   const origin = rawOrigin === "contributed" || rawOrigin === "admin" ? rawOrigin : "all";
-  const allRows = await new MusicCredentialStore(db).list(source(rawSource));
-  const filtered = origin === "contributed"
+  const platform=source(rawSource);
+  const allRows = await new MusicCredentialStore(db).list(platform);
+  const authorizations=await db.query<AuthorizationRow>("SELECT a.* FROM music_credential_authorizations a JOIN music_source_credentials m ON a.id=m.id WHERE m.source=?",[platform]);
+  const authById=new Map(authorizations.map(a=>[a.id,a]));
+  const mode=rawLoginMode==="server_login"||rawLoginMode==="client_login"||rawLoginMode==="unknown"?rawLoginMode:"all";
+  const byOrigin = origin === "contributed"
     ? allRows.filter(row => Boolean(row.submitted_by_user_id))
     : origin === "admin"
       ? allRows.filter(row => !row.submitted_by_user_id)
       : allRows;
+  const filtered=byOrigin.filter(row=>mode==="all"||(authById.get(row.id)?.login_mode??"unknown")===mode);
   const slice = filtered.slice(page.offset, page.offset + page.limit);
   const contributedIds = slice.filter(row => row.submitted_by_user_id).map(row => row.id);
   const userIds = [...new Set(slice.map(row => row.submitted_by_user_id).filter((id): id is string => Boolean(id)))];
@@ -112,11 +119,12 @@ export async function listAdminCredentials(rawSource: unknown, offset: unknown, 
     for (const u of users) userById.set(u.id, { username: u.username, display_name: u.display_name });
   }
   const enriched = slice.map(row => {
-    if (!row.submitted_by_user_id) return { ...row, contribution: null };
+    if (!row.submitted_by_user_id) return { ...row, contribution: null, authorization:publicAuthorization(authById.get(row.id)??null) };
     const meta = contribById.get(row.id);
     const owner = userById.get(row.submitted_by_user_id);
     return {
       ...row,
+      authorization:publicAuthorization(authById.get(row.id)??null),
       contribution: {
         userId: row.submitted_by_user_id,
         username: owner?.username ?? null,
@@ -134,7 +142,12 @@ export async function listAdminCredentials(rawSource: unknown, offset: unknown, 
       },
     };
   });
-  return buildPaginatedList(enriched, filtered.length, page.offset, page.limit);
+  const authorizationSummary=["server_login","client_login","unknown"].map(loginMode=>{
+    const group=byOrigin.filter(row=>row.submitted_by_user_id&&(authById.get(row.id)?.login_mode??"unknown")===loginMode);
+    const auth=group.flatMap(row=>{const a=authById.get(row.id);return a?[a]:[];});
+    return {loginMode,total:group.length,confirmedInvalid:auth.filter(a=>a.first_invalid_at!==null).length,verified:auth.filter(a=>a.first_valid_at!==null).length,refreshSuccess:auth.reduce((n,a)=>n+Number(a.refresh_success_count),0),refreshFailure:auth.reduce((n,a)=>n+Number(a.refresh_failure_count),0)};
+  });
+  return {...buildPaginatedList(enriched, filtered.length, page.offset, page.limit),authorizationSummary};
 }
 export async function createAdminCredential(body: unknown) {
   const input = record(body);
@@ -187,7 +200,7 @@ export async function getAdminCredentialDiagnostic(id: string) {
   const saved = await new MusicCredentialStore(getAppDb()).readDiagnostic(id);
   if (!saved) throw new CredentialAdminError("账号不存在", 404);
   if (!isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
-  return { lastResult: saved.lastResult, device: await readKgCredentialDeviceSummary(getAppDb(),id) };
+  return { lastResult: saved.lastResult, device: await readKgCredentialDeviceSummary(getAppDb(),id), authorization:publicAuthorization(await readCredentialAuthorization(getAppDb(),id)) };
 }
 
 export async function getAdminCredentialDiagnosticResponse(id: string, input: unknown) {
@@ -196,7 +209,7 @@ export async function getAdminCredentialDiagnosticResponse(id: string, input: un
   const result = await new MusicCredentialStore(getAppDb()).readDiagnosticResponse(id, checkedAt);
   if (!result) throw new CredentialAdminError("账号不存在", 404);
   if (!result.steps) throw new CredentialAdminError("检测记录已变更，请重新打开弹窗", 409);
-  return result;
+  return {...result,steps:result.steps.map(step=>{const safe=publicSubmissionDiagnosticStep(step);return {path:safe.path,error:safe.error,response:step.response?{status:step.response.status,headers:{},setCookies:[],body:JSON.stringify(safe.body??{}),truncated:step.response.truncated}:null};})};
 }
 
 export async function runAdminCredentialDiagnostic(id: string, body: unknown) {

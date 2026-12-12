@@ -1,3 +1,4 @@
+import { CREDENTIAL_AUTHORIZATION_SQL } from "./credentialAuthorizationSchema";
 import { KG_CREDENTIAL_DEVICE_SQL } from "./kgCredentialDeviceSchema";
 import { musicCredentialTables } from "./mysql/musicCredentials";
 
@@ -10,4 +11,4 @@ export const MUSIC_CREDENTIAL_SQL = musicCredentialTables.map(table => {
 CREATE INDEX IF NOT EXISTS idx_music_credential_source ON music_source_credentials(source, enabled, priority);
 CREATE INDEX IF NOT EXISTS idx_music_credential_fingerprint ON music_source_credentials(source, account_fingerprint);
 CREATE INDEX IF NOT EXISTS idx_music_credential_log_time ON music_source_credential_logs(credential_id, created_at);
-` + KG_CREDENTIAL_DEVICE_SQL;
+` + KG_CREDENTIAL_DEVICE_SQL + CREDENTIAL_AUTHORIZATION_SQL;

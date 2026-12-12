@@ -77,7 +77,7 @@ adminMusicCredentialsRouter.post("/reward-logs/:id/:day/retry", route(req =>
   retryContributionReward(String(req.params.id), String(req.params.day))));
 adminMusicCredentialsRouter.post("/:id/validate", route(req =>
   recheckContributionByAdmin(String(req.params.id), req.body, getAdminAuth(req).username)));
-adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query.source, req.query.offset, req.query.limit, req.query.origin)));
+adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query.source, req.query.offset, req.query.limit, req.query.origin, req.query.loginMode)));
 adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.body)));
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));

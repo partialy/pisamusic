@@ -49,13 +49,14 @@ export default function SubmissionDiagnosticModal({ id, onClose }: { id: string;
     <Modal open width={MODAL_WIDTH.md} onCancel={onClose}
       title={<ModalTitle title="投稿凭据检查" icon={<ExperimentOutlined />} />}
       footer={[
-        <Button key="retry" loading={checking} onClick={retry}>重新检查</Button>,
+        <Button key="retry" disabled={result?.autoApproved} loading={checking} onClick={retry}>重新检查</Button>,
         <Button key="close" type="primary" onClick={onClose}>关闭</Button>,
       ]}>
       <div className={MODAL_BODY_SCROLL_CLASS}>
         {error && <Alert type="error" showIcon message={error} />}
         {checking && <Skeleton active paragraph={{ rows: 3 }} />}
         {result && membership && <>
+          {result.autoApproved&&<Alert type="success" showIcon message="复检通过，已按当前策略自动审核入库" />}
           <Descriptions title="实时检查结果" bordered size="small" column={1}>
             <Descriptions.Item label="账号登录">
               <Tag color={loginLabels[result.loginStatus].color}>{loginLabels[result.loginStatus].text}</Tag>

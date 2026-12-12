@@ -1,3 +1,4 @@
+import { readCredentialAuthorization } from "../../db/musicCredentialAuthorizationStore";
 import { randomUUID } from "node:crypto";
 import type { DbTransaction } from "../../db/core/types";
 import type { TaskRow } from "../scheduledTasks/types";
@@ -58,7 +59,8 @@ export function boundRefreshTask(tx: DbTransaction, id: string, lock = false) {
 export async function createBoundRefreshTask(tx: DbTransaction, credential: RefreshCredentialRow, cookie: string,
   options: { schedule?: RefreshSchedule; name?: string; enabled?: boolean; immediate?: boolean } = {}) {
   const id = randomUUID(), now = Date.now();
-  const enabled = Boolean(credential.enabled) && options.enabled !== false;
+  const clientOwned=Boolean((await readCredentialAuthorization(tx,credential.id))?.auto_sync);
+  const enabled = Boolean(credential.enabled) && options.enabled !== false&&!clientOwned;
   const config: RefreshConfig = { credentialId: credential.id, ...(!enabled && { pauseReason: options.enabled === false ? "manual" : "credential" }) };
   const schedule = options.schedule ?? defaultRefreshSchedule(credential.source);
   const next = enabled ? options.immediate ? now : scheduledRefreshAt(credential.source, schedule, cookie, now) : null;
@@ -69,7 +71,7 @@ export async function createBoundRefreshTask(tx: DbTransaction, credential: Refr
 }
 
 export async function pauseBoundRefreshTask(tx: DbTransaction, id: string) {
-  const task = await boundRefreshTask(tx, id);
+  const task = await boundRefreshTask(tx, id, true);
   if (!task || task.status === "paused") return;
   await tx.execute("UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,config_json=?,revision=revision+1,updated_at=? WHERE id=?",
     [JSON.stringify({ ...refreshConfig(task), pauseReason: "credential" }), Date.now(), task.id]);
@@ -78,7 +80,7 @@ export async function pauseBoundRefreshTask(tx: DbTransaction, id: string) {
 export async function syncBoundRefreshTask(tx: DbTransaction, credential: RefreshCredentialRow, cookie: string,
   options: { create?: boolean; newCredential?: boolean } = {}) {
   if (!isRefreshableCredentialSource(credential.source)) return;
-  if (!credential.enabled) return pauseBoundRefreshTask(tx, credential.id);
+  if (!credential.enabled || (await readCredentialAuthorization(tx,credential.id))?.auto_sync) return pauseBoundRefreshTask(tx, credential.id);
   const task = await boundRefreshTask(tx, credential.id);
   if (!task) {
     if (options.create) await createBoundRefreshTask(tx, credential, cookie);

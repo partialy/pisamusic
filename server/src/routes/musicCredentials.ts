@@ -1,3 +1,4 @@
+import { getContributionSyncState,setContributionSyncConsent,syncContributionCredential } from "../services/musicCredentials/contributionCredentialSync";
 import { getUserRewardHistory } from "../services/musicCredentials/contributionRewardOperations";
 import { getAppDb } from "../db/appDb";
 import { readFireflyLeaderboard } from "../db/musicContributionLeaderboardStore";
@@ -92,5 +93,8 @@ musicCredentialsRouter.get("/mine", route(async (req, res) =>
   res.json(ok(await getUserContributions(getUserAuth(req).user.id, req.query.offset, req.query.limit)))));
 musicCredentialsRouter.get("/submissions/:id", route(async (req, res) =>
   res.json(ok(await readUserCredentialSubmission(getUserAuth(req).user.id, String(req.params.id))))));
+musicCredentialsRouter.get("/:id/sync-state",route(async(req,res)=>res.json(ok(await getContributionSyncState(getUserAuth(req).userId,String(req.params.id))))));
+musicCredentialsRouter.put("/:id/sync-consent",route(async(req,res)=>res.json(ok(await setContributionSyncConsent(getUserAuth(req).userId,String(req.params.id),req.body)))));
+musicCredentialsRouter.post("/:id/sync",route(async(req,res)=>res.json(ok(await syncContributionCredential(getUserAuth(req).userId,String(req.params.id),req.body)))));
 musicCredentialsRouter.post("/:id/withdraw", route(async (req, res) =>
   res.json(ok(await withdrawUserCredential(getUserAuth(req).user.id, String(req.params.id))))));

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
+import { removeAuthorization, noteAuthorizationRefresh } from "./musicCredentialAuthorizationStore";
 import { assertKgDeviceIdentity } from "../services/musicCredentials/kgCredentialDevice";
 import { validateCookie } from "../services/musicCredentials/cookie";
 import { pauseBoundRefreshTask, refreshAccountExpression, refreshResource, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
@@ -190,6 +191,7 @@ export class MusicCredentialStore {
       const now = Date.now();
       if (userId) {
         // Admin deletion releases the identity; user withdrawal keeps it reserved.
+        await tx.execute("DELETE FROM music_credential_authorizations WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
         await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
         await tx.execute("UPDATE music_credential_submissions SET decision='withdrawn',candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", [now, id]);
         await tx.execute("DELETE FROM music_credential_identities WHERE credential_id=?", [id]);
@@ -202,6 +204,7 @@ export class MusicCredentialStore {
         await tx.execute("DELETE FROM scheduled_tasks WHERE id=?", [task.id]);
       }
       await tx.execute("DELETE FROM music_credential_devices WHERE id=?", [id]);
+      await removeAuthorization(tx,id);
       await tx.execute("DELETE FROM music_source_credential_logs WHERE credential_id=?", [id]);
       const result = await tx.execute("DELETE FROM music_source_credentials WHERE id=?", [id]);
       if (result.affectedRows === 1) {
@@ -252,6 +255,7 @@ export class MusicCredentialStore {
         if (row.submitted_by_user_id) {
           await tx.execute("UPDATE music_credential_contributions SET check_failures=0,updated_at=? WHERE credential_id=? AND withdrawn_at IS NULL", [now, row.id]);
         }
+        await noteAuthorizationRefresh(tx,row.id,true,now,"server_refresh");
         await log(tx, row, "refresh", "success", now);
       },
     };
@@ -263,6 +267,7 @@ export class MusicCredentialStore {
       commit: async (tx: DbTransaction) => {
         const now = Date.now();
         await tx.execute("UPDATE music_source_credentials SET last_error=?,updated_at=? WHERE id=? AND revision=?", ["refresh_failed", now, row.id, row.revision]);
+        await noteAuthorizationRefresh(tx,row.id,false,now,"server_refresh");
         await log(tx, row, "refresh", "failure", now);
       },
     };

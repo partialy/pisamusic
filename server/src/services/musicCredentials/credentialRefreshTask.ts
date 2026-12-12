@@ -1,3 +1,4 @@
+import { readCredentialAuthorization } from "../../db/musicCredentialAuthorizationStore";
 import type { DbClient } from "../../db/core/types";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readLoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
@@ -61,6 +62,7 @@ export function credentialRefreshHandler(db: DbClient): TaskHandler {
       return retry(config, safe, detail());
     }
     if (!current || !current.row.enabled) return { success: false, pause: true, config: { ...config, pauseReason: "credential" }, detail: detail("账号不存在或已停用") };
+    if((await readCredentialAuthorization(db,credentialId))?.auto_sync)return {success:false,pause:true,config:{...config,pauseReason:"credential"},detail:detail("客户端负责凭据刷新")};
     try {
       const { bootstrap } = await readAppConfig();
       const qq = current.row.source === "qq" ? await qqTarget(db, bootstrap) : undefined;

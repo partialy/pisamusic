@@ -28,10 +28,13 @@ export interface CredentialContributionInfo {
   withdrawnAt: number | null;
   todayCount: number;
 }
+export type CredentialAuthorization={loginMode:"server_login"|"client_login"|"unknown";submissionSource:string;dfidOrigin:string;authorizedAt:number;firstValidAt:number|null;lastValidAt:number|null;firstInvalidAt:number|null;invalidReason:string|null;refreshSuccessCount:number;refreshFailureCount:number;lastRefreshAt:number|null;dfidChangeCount:number;autoSync:boolean;lastUpdateSource:string;observedValidMs:number|null};
+export type CredentialAuthorizationSummary={loginMode:string;total:number;confirmedInvalid:number;verified:number;refreshSuccess:number;refreshFailure:number};
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;
   submitted_by_user_id?: string | null;
+  authorization?:CredentialAuthorization|null;
   contribution?: CredentialContributionInfo | null;
 }
 const base = "/api/admin/music-credentials";
@@ -41,8 +44,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || !result.success || result.data == null) throw new Error(result.msg || "音源凭据操作失败");
   return result.data;
 }
-export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, origin: "all" | "contributed" | "admin" = "all") =>
-  request<PaginatedListData<CredentialRow>>("?source=" + source + "&offset=" + offset + "&limit=" + limit + "&origin=" + origin, { signal });
+export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, origin: "all" | "contributed" | "admin" = "all",loginMode:"all"|"server_login"|"client_login"|"unknown"="all") =>
+  request<PaginatedListData<CredentialRow>&{authorizationSummary?:CredentialAuthorizationSummary[]}>("?source=" + source + "&offset=" + offset + "&limit=" + limit + "&origin=" + origin+"&loginMode="+loginMode, { signal });
 export const getCredentialSettings = (signal?: AbortSignal) => request<CredentialSettings>("/settings", { signal });
 export const saveCredentialSettings = (body: CredentialSettings) => request<CredentialSettings>("/settings", { method: "PUT", body: JSON.stringify(body) });
 export const createCredential = (body: unknown) => request<CredentialRow>("", { method: "POST", body: JSON.stringify(body) });
@@ -78,7 +81,7 @@ export interface CredentialDiagnosticResult {
   profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null };
 }
 export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
-  request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
+  request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null; authorization?:CredentialAuthorization|null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
 export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMode, signal?: AbortSignal) =>
   request<CredentialDiagnosticResult>("/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", body: JSON.stringify({ mode }), signal });
 export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
@@ -86,6 +89,7 @@ export const getCredentialDiagnosticResponse = (id: string, checkedAt: number, s
   request<{ steps: CredentialDiagnosticStep[] }>("/" + encodeURIComponent(id) + "/diagnostic/response?checkedAt=" + checkedAt, { signal, cache: "no-store" });
 
 export type SubmissionDiagnostic = {
+  autoApproved?:boolean;
   loginStatus: Exclude<CredentialDiagnosticResult["status"], "partial">;
   loginMessage: string;
   membershipStatus: "passed" | "no_vip" | "expired" | "unknown";
@@ -172,7 +176,7 @@ export const verifySourceLoginSms=(id:string,code:string)=>request<SourceLogin>(
 export const commitSourceLogin=(id:string,name:string,priority:number)=>request<{id:string}>(loginPath(id)+"/commit",{method:"POST",body:JSON.stringify({name,priority})});
 export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPath(id),{method:"DELETE"});
 
-export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
+export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean; loginMode?:"server_login"|"client_login"|"both"; defaultLoginMode?:"server_login"|"client_login" };
 export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
 export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
 

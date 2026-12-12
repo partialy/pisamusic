@@ -7,6 +7,7 @@ import {
   runCredentialDiagnostic,
   type CredentialDiagnosticMode,
   type CredentialDeviceSummary,
+  type CredentialAuthorization,
   type CredentialDiagnosticResult,
   type CredentialDiagnosticStep,
   type CredentialRow,
@@ -40,6 +41,7 @@ function formatResponse(step: CredentialDiagnosticStep) {
 
 export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow; onClose: () => void }) {
   const [device,setDevice]=useState<CredentialDeviceSummary|null>(null);
+  const [authorization,setAuthorization]=useState<CredentialAuthorization|null>(row.authorization??null);
   const [result, setResult] = useState<CredentialDiagnosticResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [testing, setTesting] = useState<CredentialDiagnosticMode>();
@@ -50,7 +52,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
   useEffect(() => {
     const request = new AbortController();
     getCredentialDiagnostic(row.id, request.signal)
-      .then((data) => { if (!request.signal.aborted) {setResult(data.lastResult);setDevice(data.device??null);} })
+      .then((data) => { if (!request.signal.aborted) {setResult(data.lastResult);setDevice(data.device??null);setAuthorization(data.authorization??null);} })
       .catch((err) => { if (!request.signal.aborted) setError(err instanceof Error ? err.message : "读取上次检测结果失败"); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => {
@@ -66,7 +68,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
     getCredentialDiagnosticResponse(row.id, checkedAt, request.signal)
       .then((data) => { if (!request.signal.aborted) setRaw({ checkedAt, steps: data.steps, error: "" }); })
       .catch((err) => {
-        if (!request.signal.aborted) setRaw({ checkedAt, steps: [], error: err instanceof Error ? err.message : "读取上游原始响应失败" });
+        if (!request.signal.aborted) setRaw({ checkedAt, steps: [], error: err instanceof Error ? err.message : "读取上游响应（脱敏）失败" });
       });
     return () => request.abort();
   }, [row.id, checkedAt]);
@@ -79,7 +81,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
     setError("");
     try {
       const outcome = await runCredentialDiagnostic(row.id, mode, request.signal);
-      if (!request.signal.aborted) {setResult(outcome);const data=await getCredentialDiagnostic(row.id,request.signal);if(!request.signal.aborted)setDevice(data.device??null);}
+      if (!request.signal.aborted) {setResult(outcome);const data=await getCredentialDiagnostic(row.id,request.signal);if(!request.signal.aborted){setDevice(data.device??null);setAuthorization(data.authorization??null);}}
     } catch (err) {
       if (!request.signal.aborted) setError(err instanceof Error ? err.message : "检测请求失败");
     } finally {
@@ -126,14 +128,26 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
             )}
           </Descriptions>
         ) : !error && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无检测结果" />}
+        {authorization&&<Descriptions title="授权来源与稳定性" size="small" bordered column={2}>
+          <Descriptions.Item label="登录方式">{authorization.loginMode==="client_login"?"客户端登录":authorization.loginMode==="server_login"?"Server 登录":"历史未知"}</Descriptions.Item>
+          <Descriptions.Item label="刷新责任方">{authorization.autoSync?"客户端":"Server"}</Descriptions.Item>
+          <Descriptions.Item label="投稿来源">{({pm:"Pisa Music手机端",yixi:"Pisa Music桌面端",server:"Server"} as Record<string,string>)[authorization.submissionSource]??"未知"}</Descriptions.Item>
+          <Descriptions.Item label="DFID 来源">{({client_provided:"客户端提供",server_session:"Server 授权",server_registered:"Server 注册",existing:"已有绑定"} as Record<string,string>)[authorization.dfidOrigin]??"未知"}</Descriptions.Item>
+          <Descriptions.Item label="授权时间">{new Date(authorization.authorizedAt).toLocaleString("zh-CN")}</Descriptions.Item>
+          <Descriptions.Item label="最近有效">{authorization.lastValidAt?new Date(authorization.lastValidAt).toLocaleString("zh-CN"):"—"}</Descriptions.Item>
+          <Descriptions.Item label="首次确认失效">{authorization.firstInvalidAt?new Date(authorization.firstInvalidAt).toLocaleString("zh-CN"):"—"}</Descriptions.Item>
+          <Descriptions.Item label="刷新成功/失败">{authorization.refreshSuccessCount} / {authorization.refreshFailureCount}</Descriptions.Item>
+          <Descriptions.Item label="DFID 变更次数">{authorization.dfidChangeCount}</Descriptions.Item>
+          <Descriptions.Item label="已观察有效时长">{authorization.observedValidMs===null?"—":(authorization.observedValidMs/86400000).toFixed(1)+" 天"}</Descriptions.Item>
+        </Descriptions>}
         {(row.source==="kg"||row.source==="kg-lite") && <Descriptions size="small" column={1} bordered title="账号设备信息">
           <Descriptions.Item label="DFID">{device?.maskedDfid??"尚未绑定"}</Descriptions.Item>
           <Descriptions.Item label="绑定状态"><Tag color={device?"success":"default"}>{device?"独立绑定":"待首次注册"}</Tag></Descriptions.Item>
           {device&&<><Descriptions.Item label="注册时间">{new Date(device.registeredAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item><Descriptions.Item label="最近使用">{new Date(device.lastUsedAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item></>}
         </Descriptions>}
         {result && (
-          <section className="space-y-2" aria-label="上游原始响应">
-            <h3 className="font-semibold">上游原始响应</h3>
+          <section className="space-y-2" aria-label="上游响应（脱敏）">
+            <h3 className="font-semibold">上游响应（脱敏）</h3>
             {!raw || raw.checkedAt !== checkedAt ? <Skeleton active paragraph={{ rows: 1 }} /> : raw.error ? (
               <Alert type="error" showIcon message={raw.error} />
             ) : raw.steps.length ? (

@@ -51,3 +51,5 @@ MySQL 批量校验包含默认值、自增属性、生成列及表达式、额�
 真实 MySQL 5.7 验收：设置显式本机 PISA_MYSQL_TEST_URL 后执行 pnpm test:schema-v2:mysql57。脚本随机创建隔离库并清理本次创建的库，不读取 URL 指定的业务库；覆盖并发空库初始化、FAST、V28 至当前版本及复制完成标记。本机未配置该测试 URL 时不执行。
 
 - V43：新增 music_credential_devices（独立设备绑定、加密 DFID 与音源+DFID 摘要唯一约束）；SQLite/MySQL 迁移保留 V42 指纹和已有凭据，不复制历史全局 DFID。
+
+- 未发布 V43 同时纳入 music_credential_authorizations（授权方式及最近观察周期）和 music_credential_sync_receipts（同步回执）。与并行工作树合并时按最终账本协调版本；旧凭据来源不回填猜测。

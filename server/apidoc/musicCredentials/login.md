@@ -17,3 +17,6 @@ Admin 音源接口登录配置增加 clientContributionEnabled，默认关闭，
 授权同意版本、通道记录于现有投稿校验日志，不存验证码、二维码、签名或原始响应。批准/待审凭据依现有服务端密文路径保存，撤回停止使用并擦除密文。客户端保存相册不申请全量媒体权限；不得把二维码或会话写入日志和客户端磁盘缓存。
 
 KL（kg-lite）沿用 KG 的服务端扫码、短信、账号身份校验、会员审核、定时刷新与巡检。Admin 独立登录配置中的 clientContributionEnabled 默认关闭；会员检测和刷新走 bootstrap.musicSources.sources["kg-lite"].serviceBaseUrl，分别使用 user/vip/detail、user/info、login/token，不回退 KG。投稿只允许 Server 授权会话进入，账号指纹、凭据和调度独立；按原有自动校验音源配置审核，成功后使用原有刷新任务及权益结算流程。KL 实际回源取得有效完整音频且 HTTP 200 时才记录贡献，缓存命中或失败不计数。已保存的自动校验音源名单保持不变，管理员可明确加入 KL。
+
+## 双登录模式（开发中）
+见 [双登录与客户端同步契约](./clientLoginSync.md)。保留原 Server 登录接口；新增能力字段仅供支持本地授权的客户端使用。

@@ -13,8 +13,22 @@ export type DeviceCredential = { row: {id:string;source:string;revision:number};
 type DeviceRow = {id:string;source:KgDeviceSource;account_hash:string;dfid_hash:string;context_encrypted:string;registered_at:number;last_used_at:number;revision:number};
 const hash=(s:string)=>createHash("sha256").update(s).digest("hex");
 const context=(id:string,source:string)=>"kg-credential-device:"+source+":"+id;
-const validDfid=(v:unknown):v is string=>typeof v==="string" && /^[a-zA-Z0-9_-]{8,64}$/.test(v) && v!=="undefined";
+export const validDfid=(v:unknown):v is string=>typeof v==="string" && /^[a-zA-Z0-9_-]{8,64}$/.test(v) && v!=="undefined";
 const unavailable=()=>new MusicLinkError(503,"账号设备注册暂不可用");
+export function normalizeKgDeviceCookie(cookie:string):string {
+  const seen=new Map<string,{name:string;value:string}>();
+  for(const pair of parseCookie(cookie)){
+    const key=pair.name.toLowerCase(),previous=seen.get(key);
+    if(previous&&previous.value!==pair.value)throw new Error("Cookie 存在冲突的重复字段");
+    if(!previous)seen.set(key,{name:["userid","token","dfid","mid","uuid","vip_type","vip_token"].includes(key)?key:key.startsWith("kugou_api_")?key.toUpperCase():pair.name,value:pair.value});
+  }
+  const dfid=seen.get("dfid")?.value;
+  if(dfid!==undefined&&!validDfid(dfid))throw new Error("DFID 格式无效");
+  return [...seen.values()].map(p=>p.name+"="+p.value).join("; ");
+}
+export function suppliedKgDfid(cookie:string):string|undefined {
+  return parseCookie(normalizeKgDeviceCookie(cookie)).find(p=>p.name.toLowerCase()==="dfid")?.value;
+}
 function identity(source:KgDeviceSource,cookie:string){
   const pairs=parseCookie(cookie);
   const ids=[...new Set(pairs.filter(p=>p.name.toLowerCase()==="userid").map(p=>p.value.trim()))];
@@ -127,9 +141,10 @@ export async function moveKgDevice(tx:DbTransaction,from:string,to:string,source
   if(!dfid)return;
   const target=await read(tx,to);
   if(target){
-    if(await readKgDeviceForCookie(tx,to,source,cookie)!==dfid)throw unavailable();
-    await tx.execute("DELETE FROM music_credential_devices WHERE id=?",[from]);
-    return;
+    const previous=await readKgDeviceForCookie(tx,to,source,cookie);
+    if(previous===dfid){await tx.execute("DELETE FROM music_credential_devices WHERE id=?",[from]);return;}
+    // 调用方已完成凭据归属、上游校验和 revision CAS，候选绑定随审核原子替换。
+    await tx.execute("DELETE FROM music_credential_devices WHERE id=?",[to]);
   }
   await tx.execute("UPDATE music_credential_devices SET id=?,context_encrypted=?,revision=revision+1 WHERE id=?",[to,encryptCredential(dfid,context(to,source)),from]);
 }

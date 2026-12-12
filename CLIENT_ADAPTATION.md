@@ -214,3 +214,6 @@
 ## 三方红心与动态下载音质 V1
 - kg/kg-lite/wy/qq 下载弹窗先通过设备鉴权 GET /api/music/v2/:source/song/download-qualities 查询歌曲音质；只展示明确 exists=true 且可用于现有取链的档位。批量显示支持首数；查询失败不得静默回退全量目录。系统会员不限制音质，最低档播放路由保持原有非 VIP 路由行为。
 - music-service 红心查询为个人凭据接口，不自动导入或同步 LoveList。
+
+## KL 概念会员与萤火计划双登录（开发中，2026-12-12）
+- Server 契约：[clientLoginSync.md](server/apidoc/musicCredentials/clientLoginSync.md)。PM/Yixi 概念会员工作树负责直接本地登录及本地加密设备存储，只调用统一投稿和同步接口；普通萤火入口后续复用该登录能力。当前未完成双端适配，未发布。

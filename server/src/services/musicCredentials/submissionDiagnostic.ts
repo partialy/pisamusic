@@ -3,7 +3,8 @@ import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import type { SubmissionRow } from "../../db/musicContributionStore";
 import { evaluateContributionDiagnostic } from "./contributionValidation";
-import { CredentialContributeError, readPendingSubmission } from "./contributeService";
+import { readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
+import { CredentialContributeError, readPendingSubmission, decideContributionSubmission } from "./contributeService";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
 import type { CredentialDiagnosticStep } from "./diagnosticTypes";
 
@@ -65,7 +66,14 @@ export async function runSubmissionDiagnostic(id: string) {
   }
   const durationMs = checkedAt - startedAt;
   const check = evaluateContributionDiagnostic(login, durationMs);
+  const policy=await readContributionPolicy(db);
+  let autoApproved=false;
+  if(check.status==="passed"&&policy.autoApprove&&policy.autoSources.includes(row.source)){
+    const reviewed=await decideContributionSubmission(id,{decision:"approved",reason:"复检通过，按当前策略自动审核"},"system",{candidateEncrypted:row.candidate_encrypted,cookie:deviceCookie,check});
+    autoApproved=reviewed.decision==="approved";
+  }
   return {
+    autoApproved,
     loginStatus: login.status === "partial" ? "valid" : login.status,
     loginMessage: login.status === "partial" ? "账号登录有效" : login.message,
     membershipStatus: check.status,

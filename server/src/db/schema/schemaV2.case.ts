@@ -274,6 +274,8 @@ test("SQLite V41 -> V42 creates admin audit table and preserves existing adminis
 test("SQLite V42 -> V43 adds per-credential device binding without modifying existing credentials",async()=>{
   const {db,boot}=await fixture();
   try{
+    await db.execute("DROP TABLE music_credential_sync_receipts");
+    await db.execute("DROP TABLE music_credential_authorizations");
     await db.execute("DROP TABLE music_credential_devices");
     await db.execute("UPDATE schema_migrations SET version=42,fingerprint=?,validation_revision=NULL",[schemaFingerprintV42]);
     await db.execute("INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",["legacy-kg","kg","legacy","encrypted-fixture",1,"healthy",0,1,0,0,0,1,1]);

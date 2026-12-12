@@ -123,3 +123,6 @@
 - 萤火活动配置 V2（2026-12-09）：Server 权威展示配置、榜单脱敏和授权版本；PM 动态榜单，Yixi/PM 规则与授权正文分别渲染。公开榜单脱敏不影响私有奖励；旧版榜单在次数脱敏时返回空列表。详见 `server/apidoc/musicCredentials/fireflyActivity.md`。
 
 - KL 萤火授权与 KG 使用同一接口契约，source=kg-lite；开关、上游、账号池及指纹独立，会员审核与刷新、巡检、奖励沿用既有业务流程。
+
+## KL 概念会员与萤火双登录（开发中）
+公共 Server 投稿、DFID 与 revision 同步契约统一维护于 [clientLoginSync.md](../server/apidoc/musicCredentials/clientLoginSync.md)。概念会员工作树不新增 Server 号池，不重复实现投稿与审核。

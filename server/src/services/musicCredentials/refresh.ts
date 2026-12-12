@@ -4,7 +4,7 @@ import { readCredentialSettings } from "../../db/system/musicCredentialSettingsS
 import type { GatewaySignConfig } from "../gatewaySigner";
 import { buildProxyTarget, requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { mergeCookie, neteaseRequestCookie, parseCookie, type CookiePair } from "./cookie";
-import { ensureKgCredentialDevice, isKgDeviceSource, withKgDfid } from "./kgCredentialDevice";
+import { ensureKgCredentialDevice, isKgDeviceSource, withKgDfid, normalizeKgDeviceCookie } from "./kgCredentialDevice";
 import { validateKgLiteCookie } from "./fingerprint";
 import { mergeKugouLoginCookies } from "./loginUpstream";
 import { isRefreshableCredentialSource } from "./pool";
@@ -88,7 +88,8 @@ export function refreshCookieFromReply(source: GatewayCredentialSource, original
     const merged = deleted.size
       ? parseCookie(cookie).filter(({ name }) => !deleted.has(name)).map(({ name, value }) => name + "=" + value).join("; ")
       : cookie;
-    return source === "kg-lite" ? validateKgLiteCookie(merged) : merged;
+    const normalized=normalizeKgDeviceCookie(merged);
+    return source === "kg-lite" ? validateKgLiteCookie(normalized) : normalized;
   }
   if (Number(body.code) !== 200) throw new Error("网易云刷新失败");
   // PM 只从响应正文 cookie 提取 MUSIC_U；其余响应字段与 Set-Cookie 不参与更新。

@@ -1,5 +1,6 @@
 import type { DbClient } from "../core/types";
 import { DatabaseError } from "../core/types";
+import { CREDENTIAL_AUTHORIZATION_SQL } from "./credentialAuthorizationSchema";
 import { KG_CREDENTIAL_DEVICE_SQL } from "./kgCredentialDeviceSchema";
 import { ADMIN_LOGIN_AUDIT_SQL } from "./adminLoginAuditSchema";
 import { DOWNLOAD_SOURCE_MATCH_SQL } from "./downloadSourceMatchSchema";
@@ -21,7 +22,7 @@ const incremental = [
     for (const sql of ADMIN_LOGIN_AUDIT_SQL.split(";")) if (sql.trim()) await db.execute(sql);
   } },
   { version: 43, previousFingerprint: schemaFingerprintV42, fingerprint: schemaFingerprint, up: async (db: DbClient) => {
-    for (const sql of KG_CREDENTIAL_DEVICE_SQL.split(";")) if (sql.trim()) await db.execute(sql);
+    for (const sql of (KG_CREDENTIAL_DEVICE_SQL+CREDENTIAL_AUTHORIZATION_SQL).split(";")) if (sql.trim()) await db.execute(sql);
   } },
 ];
 

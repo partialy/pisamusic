@@ -23,7 +23,7 @@ test("服务端授权自动投稿一次，用户隔离、返回白名单及重�
  const service=new ContributionLoginSessions({settings:async()=>({baseUrl:"http://127.0.0.1:3102/",sms:false,clientContributionEnabled:true}),signing:async()=>undefined,submit:async(u,input)=>{
   calls++;assert.equal(u.id,"a");const data=input as {idempotencyKey:string;cookie:string};
   assert.match(data.cookie,/fixture-private-value/);
-  return {id:"fixture",credentialId:"fixture",submissionId:"fixture",source:"qq",decision:"approved",reason:null,enabled:true,refreshScheduled:true,updatedAt:Date.now()};
+  return {id:"fixture",credentialId:"fixture",submissionId:"fixture",source:"qq",decision:"approved",reason:null,enabled:true,refreshScheduled:true,revision:1,authorization:null,updatedAt:Date.now()};
  }});
  try{
   const session=await service.start(user("a"),input);
