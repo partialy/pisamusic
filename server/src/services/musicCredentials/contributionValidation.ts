@@ -40,6 +40,7 @@ export function evaluateContributionDiagnostic(diagnostic: Omit<CredentialDiagno
 }
 
 export function contributionFingerprint(source: CredentialSource, cookie: string, verifiedAccountId?: string) {
+  if (source === "kg-lite") return resolveCredentialFingerprint(source,cookie) ?? createHash("sha256").update(source + ":raw:" + cookie).digest("hex");
   if (verifiedAccountId && isDiagnosticSource(source)) return createHash("sha256").update(source + ":uid:" + verifiedAccountId).digest("hex");
   return resolveCredentialFingerprint(source, cookie) ?? createHash("sha256").update(source + ":raw:" + cookie).digest("hex");
 }

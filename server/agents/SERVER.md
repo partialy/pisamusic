@@ -284,3 +284,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 后台登录审计：Schema V42，独立 admin_login_audit_logs；所有进入主动登录处理器的成功/失败/内部异常记录客户端及对端 IP、UA、结果和耗时，不保存凭据。写入失败不发放令牌，保留90天，见 [系统日志](../apidoc/admin/systemLogs.md)。
 
 - 客户端音乐接口路由 V2 复用 bootstrap.musicSources 配置 JSON 与既有 Admin revision 校验；apiRouteMode 缺省 direct，apiRouteRevision 仅随模式变化递增，旧后台省略字段不覆盖。启动与 user-permissions 同源投影；不改变取链、配额、账号自有接口。见 [音源配置](../apidoc/admin/musicSources.md)。
+
+- KL 萤火投稿复用 KG 的授权、会员校验、刷新和巡检流程。独立登录配置和 kg-lite 音源地址，禁止使用标准版账号及地址兜底；自动审核按现有策略，独立 kgLiteMode 调度；完整音频回源成功 HTTP 200 才入贡献流水，缓存不入账。

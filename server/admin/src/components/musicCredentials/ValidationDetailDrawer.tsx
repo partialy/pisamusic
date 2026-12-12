@@ -18,7 +18,7 @@ const triggerLabels: Record<string, string> = {
   manual_review: "人工审核",
   manual_recheck: "人工复检",
 };
-const sourceLabels: Record<string, string> = { kg: "酷狗音乐", wy: "网易云音乐", qq: "QQ 音乐", migu: "咪咕音乐", fivesing: "5sing", qianqian: "千千音乐" };
+const sourceLabels: Record<string, string> = { "kg-lite": "KL", kg: "酷狗音乐", wy: "网易云音乐", qq: "QQ 音乐", migu: "咪咕音乐", fivesing: "5sing", qianqian: "千千音乐" };
 const formatTime = (value?: number) => value ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "—";
 
 export default function ValidationDetailDrawer({ id, onClose }: { id?: string; onClose: () => void }) {

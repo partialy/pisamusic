@@ -11,7 +11,7 @@ import type {
 } from "../../src/types/credentialContribution";
 
 const ROOT = "/api/music-credentials";
-const ALLOWED_REWARD_SOURCES = new Set(["kg", "wy", "qq"]);
+const ALLOWED_REWARD_SOURCES = new Set(["kg", "kg-lite", "wy", "qq"]);
 
 function safeId(id: string) {
   if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(id)) throw new Error("授权编号无效");
@@ -46,7 +46,7 @@ export const contributionClient = {
     }, allowGuest);
   },
   start(input: ContributionStart) {
-    if (!input || !["kg", "wy", "qq"].includes(input.source) || !["qr", "sms"].includes(input.method)
+    if (!input || !["kg", "kg-lite", "wy", "qq"].includes(input.source) || !["qr", "sms"].includes(input.method)
       || input.consentAccepted !== true || typeof input.consentVersion !== "string") throw new Error("请阅读并同意授权说明");
     const body: ContributionStart = { source: input.source, method: input.method, consentVersion: input.consentVersion, consentAccepted: true };
     if (input.updateCredentialId !== undefined) { safeId(input.updateCredentialId); body.updateCredentialId = input.updateCredentialId; }

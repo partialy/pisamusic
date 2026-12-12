@@ -726,3 +726,5 @@
 - 音乐接口路由 V2：electron/music/native/routePolicy.ts 与 musicService.ts 归口已迁移请求，systemClient 复用权限刷新（在线按需、30 秒节流）；模式/版本隔离缓存、拒收旧代次响应，记录 music_api_route。KG/WY 普通搜索及 KG 联想支持 Admin 应急代理；本地词图、本人云盘、Server 取链不变。
 
 - KG 搜索热词：nativeKgHotSearch /api/v3/search/hot_tab，getKgHotSearch 统一服务发现页；正常仅官方匿名直连，应急代理恢复旧路径，hotSearch 缓存按模式版本隔离。
+
+- 萤火计划支持 KL 授权及投稿、奖励明细，沿用 Server 能力开关、会话隔离及短码标签，不在本机保存投稿凭据。

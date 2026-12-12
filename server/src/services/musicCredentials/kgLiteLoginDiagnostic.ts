@@ -79,19 +79,17 @@ function cleanup() {
 setInterval(cleanup, 30_000).unref();
 
 export async function getKgLiteLoginSettings() {
-  const { baseUrl, sms } = await readLoginSettings(getAppDb(), SOURCE);
-  return { baseUrl, sms };
+  return readLoginSettings(getAppDb(), SOURCE);
 }
 
 export async function saveKgLiteLoginSettings(input: unknown) {
-  const { baseUrl, sms } = object(input);
+  const { baseUrl, sms, clientContributionEnabled } = object(input);
   let settings;
-  try { settings = validateLoginSettings({ baseUrl, sms }); }
+  try { settings = validateLoginSettings({ baseUrl, sms, clientContributionEnabled }); }
   catch (error) {
     throw new CredentialAdminError(error instanceof Error ? error.message : "概念版登录配置无效");
   }
-  const saved = await writeLoginSettings(getAppDb(), SOURCE, { ...settings, clientContributionEnabled: false });
-  return { baseUrl: saved.baseUrl, sms: saved.sms };
+  return writeLoginSettings(getAppDb(), SOURCE, settings);
 }
 
 function lookup(owner: string, id: string, method?: Method) {

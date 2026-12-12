@@ -27,6 +27,14 @@ export const FIREFLY_SOURCES: readonly FireflySourceMeta[] = [
     borderColor: "rgba(40, 151, 255, 0.34)",
   },
   {
+    id: "kg-lite",
+    shortLabel: "KL",
+    name: "KL",
+    color: "#a855f7",
+    bgColor: "rgba(168, 85, 247, 0.14)",
+    borderColor: "rgba(168, 85, 247, 0.34)",
+  },
+  {
     id: "wy",
     shortLabel: "WY",
     name: "网易云音乐",
@@ -68,7 +76,7 @@ export function getFireflySourceMeta(source: string): {
 }
 
 export function isContributionSource(value: string): value is ContributionSource {
-  return value === "kg" || value === "wy" || value === "qq";
+  return value === "kg" || value === "kg-lite" || value === "wy" || value === "qq";
 }
 
 const TERMINAL_SESSION_STATES = new Set([

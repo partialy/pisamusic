@@ -14,7 +14,7 @@ import { buildPaginatedList, normalizePagination } from "../../utils/pagination"
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
 import { resolveCredentialFingerprint, validateContributedCookie } from "./fingerprint";
 import { decryptCredential, encryptCredential } from "./secret";
-import { isCredentialSource } from "./pool";
+import { isCredentialSource, type CredentialSource } from "./pool";
 import { boundRefreshTask, refreshResource } from "./credentialRefreshSchedule";
 
 export class CredentialContributeError extends Error {
@@ -34,14 +34,14 @@ function optionalId(value: unknown) {
   return value;
 }
 
-function payload(body: unknown) {
+function payload(body: unknown, serverLogin = false) {
   const input = bodyRecord(body);
-  if (!isCredentialSource(input.source)) throw new CredentialContributeError("暂不支持该音源投稿");
+  if (!isCredentialSource(input.source) && !(serverLogin && input.source === "kg-lite")) throw new CredentialContributeError("暂不支持该音源投稿");
   if (typeof input.cookie !== "string" || !input.cookie.trim() || Buffer.byteLength(input.cookie) > 16384) {
     throw new CredentialContributeError("账号凭据为空或超过大小限制");
   }
   try {
-    return { source: input.source, cookie: validateContributedCookie(input.source, input.cookie),
+    return { source: input.source as CredentialSource, cookie: validateContributedCookie(input.source as CredentialSource, input.cookie),
       idempotencyKey: optionalId(input.idempotencyKey), updateId: optionalId(input.updateCredentialId) };
   } catch (error) {
     throw new CredentialContributeError(error instanceof Error ? error.message : "Cookie 格式无效");
@@ -90,7 +90,7 @@ export async function precheckUserCredential(userId: string, raw: unknown) {
 }
 
 export async function contributeUserCredential(user: PublicUser, raw: unknown, authorization?: { consentVersion: string; channel: "server_login" }) {
-  const input = payload(raw);
+  const input = payload(raw, authorization?.channel === "server_login");
   const { source, cookie } = input;
   const db = getAppDb();
   const key = input.idempotencyKey ?? randomUUID();

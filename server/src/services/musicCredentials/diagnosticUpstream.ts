@@ -2,11 +2,12 @@ import type { BootstrapConfig } from "../../db/configStore";
 import { buildMusicCredentialBase, objectValue } from "../musicLinks/adapter";
 import { requestProxyJson, type ProxyReply } from "../musicProxy/request";
 import { parseCookie } from "./cookie";
+import { validateKgLiteCookie } from "./fingerprint";
 import { normalizedQqCookie, qqExpired, readQqIdentity } from "./qqCredential";
 import type { CredentialDiagnosticMode, CredentialDiagnosticProfile, CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
 import type { RefreshResponse } from "./refreshResponse";
 
-export type DiagnosticSource = "kg" | "wy" | "qq";
+export type DiagnosticSource = "kg" | "kg-lite" | "wy" | "qq";
 type Result = Omit<CredentialDiagnosticResult, "mode" | "checkedAt">;
 type Read = (path: string, query?: Record<string, string>, service?: "music-service") => Promise<ProxyReply>;
 type Appearance = Pick<CredentialDiagnosticProfile, "nickname" | "avatarUrl">;
@@ -21,12 +22,13 @@ function storedResponse(response: RefreshResponse): RefreshResponse {
 
 const appearanceHosts: Record<DiagnosticSource, string[]> = {
   kg: ["kugou.com", "kgimg.com"],
+  "kg-lite": ["kugou.com", "kgimg.com"],
   wy: ["music.163.com", "music.126.net"],
   qq: ["qq.com", "qlogo.cn", "qpic.cn", "gtimg.cn"],
 };
 
 export function isDiagnosticSource(source: string): source is DiagnosticSource {
-  return source === "kg" || source === "wy" || source === "qq";
+  return source === "kg" || source === "kg-lite" || source === "wy" || source === "qq";
 }
 
 function numericId(value: unknown): string | null {
@@ -175,7 +177,7 @@ async function checkQq(read: Read, cookies: Map<string, string>, mode: Credentia
   return finishProfile(accountId, appearance, isVip);
 }
 
-async function checkKg(read: Read, cookies: Map<string, string>, mode: CredentialDiagnosticMode): Promise<Result> {
+async function checkKg(read: Read, cookies: Map<string, string>, mode: CredentialDiagnosticMode, lite = false): Promise<Result> {
   const accountId = numericId(cookies.get("userid"));
   if (!accountId || !cookies.get("token")) return missing;
   const reply = await read("user/vip/detail");
@@ -190,7 +192,7 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
     return reply && available(reply) && Number(body.status) === 1 && Number(body.error_code ?? 0) === 0
       && body.data && typeof body.data === "object" && !Array.isArray(body.data) ? objectValue(body.data) : null;
   }
-  const currentProfile = await optional(read("kg/user/info", undefined, "music-service"));
+  const currentProfile = lite ? null : await optional(read("kg/user/info", undefined, "music-service"));
   const legacyProfile = profileData(currentProfile) ? null : await optional(read("user/info"));
   const profile = profileData(currentProfile) ?? profileData(legacyProfile) ?? {};
   const profileId = numericId(profile.userid);
@@ -278,6 +280,9 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
         || "",
     ));
     const base = source === "qq" ? qqServiceBase() : trustedBase(buildMusicCredentialBase(source, bootstrap));
+    if (source === "kg-lite") {
+      try { cookie = validateKgLiteCookie(cookie); } catch { return missing; }
+    }
     if (source === "qq") {
       try { readQqIdentity(cookie); cookie = normalizedQqCookie(cookie, true); }
       catch { return missing; }
@@ -289,7 +294,7 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
       for (const [key, value] of Object.entries(query ?? {})) url.searchParams.set(key, value);
       const step: CredentialDiagnosticStep = { path: url.pathname, response: null };
       options.onStep?.(step);
-      const kgVip = source === "kg" && path === "user/vip/detail";
+      const kgVip = (source === "kg" || source === "kg-lite") && path === "user/vip/detail";
       let httpStatus: number | undefined;
       try {
         return await requestProxyJson(url, signing, { cookie, signal, fetcher: options.fetcher, bypassCache: true, sendUpstreamKey: source !== "qq" && !service,
@@ -306,7 +311,7 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
     };
     const cookies = new Map(parseCookie(cookie).map(({ name, value }) => [name, value]));
     if (source === "qq") return await checkQq(read, cookies, mode);
-    if (source === "kg") return await checkKg(read, cookies, mode);
+    if (source === "kg" || source === "kg-lite") return await checkKg(read, cookies, mode, source === "kg-lite");
     return await checkWy(read, cookies, mode);
   } catch { return unavailable(); }
 }

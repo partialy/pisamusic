@@ -73,6 +73,7 @@ const triggerOptions = [
   { value: "manual_recheck", label: "人工复检" },
 ];
 const sources = [
+  { value: "kg-lite", label: "KL" },
   { value: "kg", label: "酷狗音乐" },
   { value: "wy", label: "网易云音乐" },
   { value: "qq", label: "QQ 音乐" },
@@ -189,7 +190,7 @@ export default function MusicCredentialPoolPage() {
           <Space>
             {tab === "submissions" && r.decision === "pending" && (
               <>
-                {r.id && r.source && ["kg", "wy", "qq"].includes(r.source) && (
+                {r.id && r.source && ["kg", "kg-lite", "wy", "qq"].includes(r.source) && (
                   <Button type="link" onClick={() => setCheckingSubmission(r.id)}>手动检查</Button>
                 )}
                 <Button type="link" onClick={() => { reviewForm.resetFields(); setReview({ row: r, decision: "approved" }); }}>通过</Button>

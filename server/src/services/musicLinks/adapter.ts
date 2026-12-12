@@ -2,7 +2,7 @@ import { validWyRealIp } from "../../config/playbackQualityPolicy";
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildProxyTarget } from "../musicProxy/request";
 import {
-  buildKgLiteLinkTarget, isValidKgLiteHash, isValidKgLiteQualityValue, parseOptionalDurationMs, sanitizeKgLiteExtra,
+  buildKgLiteLinkTarget, resolveKgLiteServiceBase, isValidKgLiteHash, isValidKgLiteQualityValue, parseOptionalDurationMs, sanitizeKgLiteExtra,
 } from "./kgLite";
 import { buildQqLinkTarget, isValidQqSongId, isValidQqSongMid, QQ_QUALITY_PRESET_MAP, sanitizeQqExtra } from "./qq";
 import { MusicLinkError, type LinkSource, type MusicLinkRequest, type LinkVariant } from "./types";
@@ -94,7 +94,8 @@ function trustedMusicEndpoint(location: string | undefined, _bootstrap?: Bootstr
   return base;
 }
 
-export function buildMusicCredentialBase(source: "kg" | "wy", bootstrap: BootstrapConfig) {
+export function buildMusicCredentialBase(source: "kg" | "kg-lite" | "wy", bootstrap: BootstrapConfig) {
+  if (source === "kg-lite") return resolveKgLiteServiceBase(bootstrap);
   return trustedMusicEndpoint(bootstrap.endpoints[source === "kg" ? "kgBaseUrl" : "wyBaseUrl"], bootstrap);
 }
 

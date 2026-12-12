@@ -3,6 +3,7 @@ import type { LoginSource } from "../../services/musicCredentials/loginUpstream"
 
 export type LoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
 export const loginSources = ["kg", "wy", "qq"] as const;
+export const contributionLoginSources = [...loginSources, "kg-lite"] as const;
 type LoginSettingsSource = LoginSource | "kg-lite";
 const key = (source: LoginSettingsSource) => "musicCredentials.login." + source;
 export function validateLoginSettings(input: unknown): LoginSettings {

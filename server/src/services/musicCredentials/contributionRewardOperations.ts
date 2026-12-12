@@ -68,7 +68,7 @@ export const grantHistoricalRewards = (input: unknown) => runRewardBatch(getAppD
 
 export async function readUserRewardHistory(db: DbClient, userId: string, rawOffset: unknown, rawLimit: unknown, rawSource?: unknown) {
   const { offset, limit } = normalizePagination(rawOffset, rawLimit);
-  const source = typeof rawSource==="string" && ["kg","wy","qq","migu","fivesing","qianqian"].includes(rawSource) ? rawSource : null;
+  const source = typeof rawSource==="string" && ["kg","kg-lite","wy","qq","migu","fivesing","qianqian"].includes(rawSource) ? rawSource : null;
   const where=" WHERE user_id=? AND status='granted'"+(source?" AND source=?":"");
   const params=source?[userId,source]:[userId];
   const total = await db.queryOne<{ total: number }>("SELECT COUNT(*) total FROM music_credential_reward_logs"+where, params);
