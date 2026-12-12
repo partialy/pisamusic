@@ -1,3 +1,4 @@
+import { getDownloadSongQualities } from "../music/songDownloadQualities";
 import { ipcMain } from "electron";
 import { listSongComments, resolveKgCommentId, resolveQqCommentId } from "../music/songComments";
 import type { CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
@@ -93,6 +94,9 @@ export function setupMusicApiIpc() {
   );
   ipcMain.handle("music:kg-lite-song-qualities", (_event, params: import("../../src/types/kgLite").KgLiteSongQualitiesParams) =>
     getKgLiteSongQualities(params)
+  );
+  ipcMain.handle("music:download-song-qualities", (_event, params: import("../../src/types/songDownloadQualities").SongDownloadQualityParams) =>
+    getDownloadSongQualities(params)
   );
   ipcMain.handle("music:resolve-url", (_event, params: MusicUrlParams) => resolveMusicUrl(params));
   ipcMain.handle("music:resolve-playable-url", (_event, track: PlayableTrackPayload) => withDiagnosticTrace(async () => {

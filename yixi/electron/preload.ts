@@ -454,6 +454,8 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:playlist-tracks", cloneIpcPayload(payload)),
   getDynamicCover: (payload: { source: "wy"; id: string | number }) =>
     ipcRenderer.invoke("music:dynamic-cover", cloneIpcPayload(payload)),
+  getDownloadSongQualities: (payload: import("../src/types/songDownloadQualities").SongDownloadQualityParams) =>
+    ipcRenderer.invoke("music:download-song-qualities", cloneIpcPayload(payload)),
   getKgLiteSongQualities: (payload: import("../src/types/kgLite").KgLiteSongQualitiesParams) =>
     ipcRenderer.invoke("music:kg-lite-song-qualities", cloneIpcPayload(payload)),
   resolveMusicUrl: (payload: {

@@ -1,5 +1,5 @@
 import { KG_LITE_QUALITY_VALUES, KG_LITE_QUALITY_VALUE_SET, MUSIC_QUALITY_CATALOG, type MusicQualityTier } from "../../config/musicQualityCatalog";
-import { MAX_NON_VIP_QUALITY_COUNT, type PlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
+import { type PlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildProxyTarget } from "../musicProxy/request";
 import { allowedPlaybackTiers } from "./playbackQualityPolicy";
@@ -232,8 +232,7 @@ export function resolveKgLiteAllowedTiers(
   if (!valid.length) throw new MusicLinkError(403, "酷狗概念版暂无可用播放音质");
   if (vip) return valid;
   if (policy.lowestQualityRouteEnabled) return valid.slice(0, 1);
-  if (policy.nonVipQualityCount >= MAX_NON_VIP_QUALITY_COUNT) return valid;
-  return valid.slice(0, Math.max(1, policy.nonVipQualityCount));
+  return valid;
 }
 
 export function planKgLiteCandidates(

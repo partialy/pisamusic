@@ -280,13 +280,10 @@ export function isPlaybackLowestRouteEnabled(bootstrap?: BootstrapConfigLike | n
 }
 
 export function isPlaybackQualityUnlocked(
-  access: QualityAccessLevel,
-  bootstrap?: BootstrapConfigLike | null,
+  _access: QualityAccessLevel,
+  _bootstrap?: BootstrapConfigLike | null,
 ): boolean {
-  if (access === "vip") return true;
-  const count = bootstrap?.playbackQuality?.nonVipQualityCount;
-  if (typeof count === "number" && Number.isInteger(count) && count >= 5) return true;
-  return isPlaybackLowestRouteEnabled(bootstrap);
+  return true;
 }
 
 export function getLowestPlaybackOption(
@@ -305,12 +302,7 @@ export function getAllowedPlaybackOptions(source: QualitySource, access: Quality
     const lowest = getLowestPlaybackOption(source, bootstrap);
     return lowest ? [lowest] : [];
   }
-  const count = bootstrap?.playbackQuality?.nonVipQualityCount;
-  if (typeof count === "number" && Number.isInteger(count) && count >= 5) {
-    return catalog.filter(opt => !(source === "soda" && opt.quality === "preview"));
-  }
-  const limit = typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
-  return catalog.filter(opt => (source !== "wy" || opt.kind === "wy-level") && !(source === "soda" && opt.quality === "preview")).slice(0, limit);
+  return catalog.filter(opt => !(source === "soda" && opt.quality === "preview"));
 }
 
 export function getVisibleQualityOptions(
@@ -409,12 +401,7 @@ export function normalizeQualityKeyForAccess(
     if (isPlaybackLowestRouteEnabled(bootstrap)) {
       return getLowestPlaybackOption(source, bootstrap)?.key ?? "";
     }
-    const count = bootstrap?.playbackQuality?.nonVipQualityCount;
-    const unlocked = typeof count === "number" && Number.isInteger(count) && count >= 5;
-    if (!unlocked && source === "wy" && requestedKey?.startsWith("wy-br:")) {
-      const br = Number(requestedKey.slice(6));
-      if (Number.isFinite(br) && br > 0) requestedKey = "wy-level:" + (br <= 128000 ? "standard" : br <= 192000 ? "higher" : br <= 320000 ? "exhigh" : "lossless");
-    }
+
   }
   if (requestedKey && isQualityKeyAllowed(source, requestedKey, access, bootstrap, forDownload)) {
     return requestedKey;

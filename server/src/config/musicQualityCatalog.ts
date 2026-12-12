@@ -1,4 +1,4 @@
-import { QQ_QUALITY_PRESET_MAP } from "../services/musicLinks/qq";
+import { QQ_QUALITY_PRESETS, QQ_QUALITY_PRESET_MAP } from "../services/musicLinks/qq";
 import type { MusicSourceId } from "./musicSources";
 
 export type MusicQualityTier = {
@@ -184,7 +184,7 @@ function applyEntryOverride(
 }
 
 export function effectiveMusicQualityCatalog(overrides?: MusicQualityOverrides): typeof MUSIC_QUALITY_CATALOG {
-  if (!overrides) return MUSIC_QUALITY_CATALOG;
+  overrides ??= {};
   const catalog = { ...MUSIC_QUALITY_CATALOG };
   const customTiers = Object.entries(overrides).flatMap(([key, entry]) => {
     const slot = parseCustomMusicQualitySlot(key);
@@ -208,6 +208,15 @@ export function effectiveMusicQualityCatalog(overrides?: MusicQualityOverrides):
         .map(entry => applyEntryOverride(entry, entries, overrides))
         .concat(customForRow(source));
     }
+  }
+  // Keep existing numbered Admin override slots stable, while allowing all verified native QQ formats.
+  const qq = [...catalog.qq];
+  for (const preset of QQ_QUALITY_PRESETS) {
+    if (!qq.some(item => item.value === preset.value)) qq.push(tier("qq:" + preset.value, preset.label, preset.rank));
+  }
+  catalog.qq = qq;
+  if (!catalog.wy.some(item => item.value === "vivid" && item.key.startsWith("wy-level:"))) {
+    catalog.wy = [...catalog.wy, tier("wy-level:vivid", "臻音全景声", -1)];
   }
   return catalog;
 }

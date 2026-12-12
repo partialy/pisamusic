@@ -11,7 +11,10 @@
 
       <div class="form-row">
         <div class="label">音质</div>
-        <MusicQualityPicker
+        <span v-if="qualityLoading">正在查询歌曲音质…</span>
+        <n-button v-else-if="qualityError" text @click="loadQualities">音质查询失败，点击重试</n-button>
+        <span v-else-if="!qualityOptions.length">暂无可下载音质</span>
+        <MusicQualityPicker v-else
           v-model="qualityKey"
           :options="qualityOptions"
           placement="bottom"
@@ -43,7 +46,7 @@
     </template>
     <template #footer>
       <n-button quaternary class="cancel-btn" @click="closeDialog">取消</n-button>
-      <n-button class="confirm-btn" :loading="submitting" @click="confirmDownload">确定下载</n-button>
+      <n-button class="confirm-btn" :loading="submitting" :disabled="qualityLoading || !!qualityError || !qualityKey" @click="confirmDownload">确定下载</n-button>
     </template>
   </AppModal>
   <DownloadQuotaExceededModal :show="quotaModalShow" :result="quotaExceededResult" @update:show="quotaModalShow = $event" />
@@ -65,13 +68,15 @@ import { useSettingStore } from "@/store/settingStore";
 import { defaultSongCover, getSongCover } from "@/utils/common";
 import { enqueueDownloads } from "@/utils/api/downloadAPI";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
-import { getQualityOption, getQualityOptionsForSong, isQualitySource } from "@/utils/musicQuality";
+import { getQualityOptionsForSong, isQualitySource } from "@/utils/musicQuality";
 import {
   getQualityAccessLevel,
   isQualityKeyAllowed,
   normalizeQualityKeyForAccess,
 } from "@/musicQuality/musicQualityPolicy";
 import electronAPI from "@/utils/electron";
+import { queryDownloadQualityOptions } from "@/musicQuality/songDownloadQualities";
+import type { QualityAccessOption } from "@/musicQuality/musicQualityPolicy";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
 import MusicQualityPicker from "./MusicQualityPicker.vue";
@@ -94,19 +99,10 @@ let revision = -1, generation = 0;
 const stopIdentity = onLibraryIdentityChanged(() => { generation++; show.value = false; song.value = null; });
 onBeforeUnmount(() => { generation++; stopIdentity(); });
 
-const qualityOptions = computed(() =>
-  getQualityOptionsForSong(
-    song.value,
-    getQualityAccessLevel(userStore),
-    runtimeConfig.bootstrapSnapshot,
-    true,
-  ),
-);
-const selectedQualityOption = computed(() => {
-  return qualityOptions.value.find((opt) => opt.key === qualityKey.value) ||
-    getQualityOption(qualityKey.value, runtimeConfig.bootstrapSnapshot) ||
-    null;
-});
+const qualityOptions = ref<QualityAccessOption[]>([]);
+const qualityLoading = ref(false);
+const qualityError = ref("");
+const selectedQualityOption = computed(() => qualityOptions.value.find(opt => opt.key === qualityKey.value) ?? null);
 const coverUrl = computed(() => song.value ? getSongCover(song.value, 480) : defaultSongCover);
 
 async function open(target: Song | null | undefined) {
@@ -153,10 +149,35 @@ async function open(target: Song | null | undefined) {
     true,
   );
   show.value = true;
+  await loadQualities();
+}
+
+async function loadQualities() {
+  const target = song.value;
+  if (!target) return;
+  const request = ++generation;
+  const current = () => request === generation && show.value && isCurrentLibraryRevision(revision);
+  qualityLoading.value = true;
+  qualityError.value = "";
+  qualityOptions.value = [];
+  try {
+    const base = getQualityOptionsForSong(target, getQualityAccessLevel(userStore), runtimeConfig.bootstrapSnapshot, true);
+    const options = await queryDownloadQualityOptions([target], base, current);
+    if (!current()) return;
+    qualityOptions.value = options;
+    if (!options.some(opt => opt.key === qualityKey.value && opt.enabled)) {
+      qualityKey.value = options.find(opt => opt.enabled)?.key ?? "";
+    }
+  } catch (error) {
+    if (current()) qualityError.value = getUserErrorMessage(error);
+  } finally {
+    if (current()) qualityLoading.value = false;
+  }
 }
 
 function closeDialog() {
   if (submitting.value) return;
+  generation++;
   show.value = false;
 }
 
@@ -173,7 +194,8 @@ async function chooseDirectory() {
 }
 
 async function confirmDownload() {
-  if (!song.value || submitting.value || !isCurrentLibraryRevision(revision)) return;
+  if (!song.value || submitting.value || qualityLoading.value || qualityError.value ||
+      !qualityOptions.value.some(opt => opt.enabled && opt.key === qualityKey.value) || !isCurrentLibraryRevision(revision)) return;
   if (!runtimeConfig.downloadEnabled) {
     window.$message.warning("当前账号暂无下载权限");
     return;

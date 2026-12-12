@@ -52,24 +52,7 @@ export function normalizePlaybackQuality(
     return { request, quality: originalKey ?? "cloud:default", routedToLowest: false };
   }
 
-  if (vip) {
-    if (!value) {
-      const lowest = allowedPlaybackTiers(source, catalog, 1)[0];
-      if (!lowest) throw new MusicLinkError(403, "当前音源暂无可用播放音质");
-      return {
-        request: withUnifiedWyRealIp({ ...request, variant: source === "wy" ? "level" : "quality", value: lowest.value }, wyRealIp),
-        quality: lowest.key,
-        routedToLowest: false,
-      };
-    }
-    return {
-      request: withUnifiedWyRealIp(request, wyRealIp),
-      quality: originalKey,
-      routedToLowest: false,
-    };
-  }
-
-  if (policy.lowestQualityRouteEnabled) {
+  if (!vip && policy.lowestQualityRouteEnabled) {
     const lowest = allowedPlaybackTiers(source, catalog, 1)[0];
     if (!lowest) throw new MusicLinkError(403, "当前音源暂无可用播放音质");
     return {
@@ -79,34 +62,18 @@ export function normalizePlaybackQuality(
     };
   }
 
-  if (policy.nonVipQualityCount >= MAX_NON_VIP_QUALITY_COUNT) {
-    if (!value) {
-      const lowest = allowedPlaybackTiers(source, catalog, 1)[0];
-      if (!lowest) throw new MusicLinkError(403, "当前音源暂无可用播放音质");
-      return {
-        request: withUnifiedWyRealIp({ ...request, variant: source === "wy" ? "level" : "quality", value: lowest.value }, wyRealIp),
-        quality: lowest.key,
-        routedToLowest: false,
-      };
-    }
+  if (!value) {
+    const lowest = allowedPlaybackTiers(source, catalog, 1)[0];
+    if (!lowest) throw new MusicLinkError(403, "当前音源暂无可用播放音质");
     return {
-      request: withUnifiedWyRealIp(request, wyRealIp),
-      quality: originalKey,
+      request: withUnifiedWyRealIp({ ...request, variant: source === "wy" ? "level" : "quality", value: lowest.value }, wyRealIp),
+      quality: lowest.key,
       routedToLowest: false,
     };
   }
-
-  const allowed = allowedPlaybackTiers(source, catalog, policy.nonVipQualityCount);
-  if (!allowed.length) throw new MusicLinkError(403, "当前音源暂无可用播放音质");
-  let key = originalKey;
-  if (source === "wy" && variant === "br") {
-    const br = Number(value);
-    key = "wy-level:" + (br <= 128000 ? "standard" : br <= 192000 ? "higher" : br <= 320000 ? "exhigh" : "lossless");
-  }
-  const tier = allowed.find(item => item.key === key) ?? allowed[0];
   return {
-    request: withUnifiedWyRealIp({ ...request, variant: source === "wy" ? "level" : "quality", value: tier.value }, wyRealIp),
-    quality: tier.key,
+    request: withUnifiedWyRealIp(request, wyRealIp),
+    quality: originalKey,
     routedToLowest: false,
   };
 }
