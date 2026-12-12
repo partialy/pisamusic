@@ -127,8 +127,21 @@ class NativeMusicClient @Inject constructor(
         if (code!=200) throw NativeSourceException("网易云请求失败 ($code)",code)
         return root
     }
-    suspend fun searchKg(keyword:String,page:Int,limit:Int): SearchSongResponse =
-        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"native-v1|kg",listOf(keyword,page,limit),
+    suspend fun hotSearchKg(): cn.partialy.pm.model.HotSearchResponse = withContext(Dispatchers.IO) {
+        KgHotSearchParser.parse(kg("/api/v3/search/hot_tab", mapOf("navid" to "1", "plat" to "2"),
+            route = "msearch.kugou.com").toString())
+    }
+
+    suspend fun suggestKg(keyword: String): List<String> = withContext(Dispatchers.IO) {
+        val root = kgOk(kg("/v2/getSearchTip", mapOf(
+            "keyword" to keyword, "AlbumTipCount" to "10", "CorrectTipCount" to "10",
+            "MVTipCount" to "10", "MusicTipCount" to "10", "radiotip" to "1",
+        ), route = "searchtip.kugou.com"))
+        gson.fromJson(root.toString(), cn.partialy.pm.model.KgSearchSuggestionResponse::class.java).keywords()
+    }
+
+    suspend fun searchKg(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
+        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"kg|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.lists.isNotEmpty()},negative={it.total==0&&it.lists.isEmpty()}) {
             withContext(Dispatchers.IO) {
                 val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
@@ -138,8 +151,8 @@ class NativeMusicClient @Inject constructor(
                 gson.fromJson(r.toString(),SearchSongResponse::class.java)
             }
         }
-    suspend fun searchWy(keyword:String,page:Int,limit:Int): WyCloudSearchResponse =
-        cache.load<WyCloudSearchResponse>(PublicCacheOperation.SONG_SEARCH,"native-v1|wy",listOf(keyword,page,limit),
+    suspend fun searchWy(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): WyCloudSearchResponse =
+        cache.load<WyCloudSearchResponse>(PublicCacheOperation.SONG_SEARCH,"wy|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.result?.songs?.isNotEmpty()==true},negative={it.isConfirmedEmptySongSearch()}) {
             withContext(Dispatchers.IO) {
                 val r=wyOk(wy("/api/cloudsearch/pc",mapOf("s" to keyword,"type" to 1,"limit" to limit,"offset" to (page-1)*limit,"total" to true)))

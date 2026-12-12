@@ -147,6 +147,8 @@ data class BootstrapMusicSources(
     val sources: Map<String, BootstrapMusicSource>?,
     val kuwo: BootstrapKuwoRoutes?,
     val qualities: Map<String, List<BootstrapMusicQuality>>? = null,
+    val apiRouteMode: String? = null,
+    val apiRouteRevision: Long? = null,
 )
 
 data class BootstrapMusicQuality(

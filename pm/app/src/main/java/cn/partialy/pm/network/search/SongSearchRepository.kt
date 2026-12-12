@@ -8,6 +8,7 @@ import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.network.kw.KwRepository
 import cn.partialy.pm.network.musicservice.*
 import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.NativeSourceException
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import kotlinx.coroutines.ensureActive
@@ -18,12 +19,18 @@ class SongSearchRepository @Inject constructor(
     private val music: MusicServiceRepository, private val config: ConfigManager,
     private val native: NativeMusicClient,
 ) {
-    private suspend fun <T> directOrRemote(directOnly: Boolean, direct: suspend () -> T, remote: suspend () -> T): T =
-        try { direct() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+    private suspend fun <T> directOrRemote(route: MusicApiRoute, ticket: MusicApiRouteTicket, source: String, direct: suspend () -> T, remote: suspend () -> T): T {
+        logMusicApiRoute(ticket, source, MusicApiOperation.SONG_SEARCH, route)
+        if (route == MusicApiRoute.PROXY || route == MusicApiRoute.LEGACY) return remote()
+        return try { direct() } catch (e: CancellationException) { throw e } catch (e: Exception) {
             coroutineContext.ensureActive()
-            if (directOnly) throw e
+            config.requireMusicApiRouteCurrent(ticket)
+            if (route != MusicApiRoute.DIRECT_WITH_SEARCH_FALLBACK ||
+                e is NativeSourceException && !MusicApiRoutePolicy.canFallback(e.status)) throw e
+            logMusicApiRoute(ticket, source, MusicApiOperation.SONG_SEARCH, MusicApiRoute.PROXY, fallback = true)
             remote()
         }
+    }
     internal data class Page(val rows: List<SearchTrackRow>, val hasMore: Boolean)
     internal fun availableSources(): List<SearchSource> {
         val runtime = config.getRuntimeBootstrapState()
@@ -43,9 +50,14 @@ class SongSearchRepository @Inject constructor(
     internal suspend fun page(source: SearchSource, keyword: String, page: Int, limit: Int,
         runtime: ConfigManager.RuntimeBootstrapState? = null, preview: Boolean = false, directOnly: Boolean = false): Page {
         require(!directOnly || source in setOf(SearchSource.KG, SearchSource.WY))
+        if (!directOnly && !preview && source in setOf(SearchSource.KG, SearchSource.WY)) config.refreshMusicApiRouteIfDue()
+        val ticket = config.musicApiRouteTicket()
+        val route = MusicApiRoutePolicy.route(ticket, if (source == SearchSource.KG) "kg" else if (source == SearchSource.WY) "wy" else "",
+            MusicApiOperation.SONG_SEARCH, directOnly)
+        val effectiveRoute = if (preview && route == MusicApiRoute.DIRECT_WITH_SEARCH_FALLBACK) MusicApiRoute.DIRECT else route
         val result = when (source) {
-            SearchSource.KG -> directOrRemote(directOnly, { native.searchKg(keyword, page, limit) },
-                { kg.searchSong(keyword, page, pagesize = limit).getOrThrow() }).let {
+            SearchSource.KG -> directOrRemote(effectiveRoute, ticket, "kg", { native.searchKg(keyword, page, limit, if (directOnly) "fixed" else ticket.cacheSuffix) },
+                { kg.searchSong(keyword, page, pagesize = limit, routeCacheSuffix = ticket.cacheSuffix).getOrThrow() }).let {
                 Page((if (preview) it.lists.take(limit) else it.lists).map { row -> row.toSearchTrackRow() }, it.lists.isNotEmpty())
             }
             SearchSource.KGL -> kgLite.searchSong(keyword, page, pagesize = limit).getOrThrow().let {
@@ -53,8 +65,8 @@ class SongSearchRepository @Inject constructor(
                 val hasMore = rows.isNotEmpty() && (it.total <= 0 || page * limit < it.total)
                 Page(rows, hasMore)
             }
-            SearchSource.WY -> directOrRemote(directOnly, { native.searchWy(keyword, page, limit).result?.songs.orEmpty() },
-                { wy.cloudSearch(keyword, limit, (page - 1) * limit).getOrThrow() }).let {
+            SearchSource.WY -> directOrRemote(effectiveRoute, ticket, "wy", { native.searchWy(keyword, page, limit, if (directOnly) "fixed" else ticket.cacheSuffix).result?.songs.orEmpty() },
+                { wy.cloudSearch(keyword, limit, (page - 1) * limit, routeCacheSuffix = ticket.cacheSuffix).getOrThrow() }).let {
                 Page((if (preview) it.take(limit) else it).mapNotNull { row -> row.toSearchTrackRow() }, it.size >= limit)
             }
             SearchSource.KW -> kw.search(keyword, page, limit).getOrThrow().let {
@@ -68,6 +80,7 @@ class SongSearchRepository @Inject constructor(
             }
         }
         coroutineContext.ensureActive()
+        if (!directOnly && source in setOf(SearchSource.KG, SearchSource.WY)) config.requireMusicApiRouteCurrent(ticket)
         return if (preview) result.copy(rows = result.rows.take(limit).distinctBy(SearchTrackRow::stableId)) else result
     }
 }
