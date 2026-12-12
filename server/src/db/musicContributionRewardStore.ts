@@ -1,19 +1,26 @@
 import { createHash } from "node:crypto";
 import { recordGrowthUsage } from "./musicContributorGrowthStore";
-import { DAY_MS } from "./system/credentialContributionPolicyStore";
 import type { DbClient, DbTransaction } from "./core/types";
 import { forUpdate } from "./musicContributionStore";
 import { ACTIVE_CONTRIBUTION, lockContributionUser } from "./musicContributorStore";
 import { adjustExtraQuotaInTx } from "./songDownloadStore";
-import { beijingDay, contributionDefaults, dayAt, readContributionPolicy, type ContributionPolicy } from "./system/credentialContributionPolicyStore";
+import { beijingDay, contributionDefaults, DAY_MS, dayAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy } from "./system/credentialContributionPolicyStore";
 
 export type ContributionUsage = { credentialId: string; revision: number; occurredAt: number };
 export type DailyContribution = { credential_id: string; day_key: string; user_id: string; source: string; rewardable_count: number };
+type ContributionRewardKey = Pick<DailyContribution, "credential_id" | "day_key" | "user_id" | "source">;
+const REWARD_RETRY_DELAY_MS = 15 * 60_000;
 export type SettleContributionOptions = {
   skipCutoffCheck?: boolean;
   previewToday?: boolean;
+  scheduled?: boolean;
   policyOverride?: Pick<ContributionPolicy, "ratioBps" | "dailyMin" | "dailyCap">;
 };
+
+export function contributionRewardCutoff(now: number, recheckHour: number) {
+  const today = beijingDay(now);
+  return now < dayAt(today, recheckHour) ? yesterdayBeijingDay(now) : today;
+}
 
 export async function recordContributionUsage(db: DbClient, eventId: string, usage: ContributionUsage) {
   const now=Date.now();
@@ -42,12 +49,27 @@ export async function recordContributionUsage(db: DbClient, eventId: string, usa
   });
 }
 
-export function readUnsettledContributions(tx: DbTransaction, before: string, now: number, limit: number) {
-  return tx.query<DailyContribution>(
-    `SELECT d.* FROM music_credential_daily_stats d LEFT JOIN music_credential_reward_logs r
-     ON r.credential_id=d.credential_id AND r.day_key=d.day_key WHERE d.day_key<?
-     AND (r.credential_id IS NULL OR (r.status='failed' AND r.updated_at<=?))
-     ORDER BY d.day_key,d.credential_id LIMIT ?`, [before, now - 15 * 60_000, limit],
+export function readUnsettledContributions(
+  tx: DbTransaction, before: string, now: number, limit: number,
+  after?: Pick<ContributionRewardKey, "day_key" | "credential_id">,
+) {
+  const retryBefore = now - REWARD_RETRY_DELAY_MS;
+  const cursor = (alias: "d" | "r") => after
+    ? `AND (${alias}.day_key>? OR (${alias}.day_key=? AND ${alias}.credential_id>?))` : "";
+  const cursorParams = after ? [after.day_key, after.day_key, after.credential_id] : [];
+  return tx.query<ContributionRewardKey>(
+    `SELECT * FROM (
+       SELECT d.credential_id,d.day_key,d.user_id,d.source FROM music_credential_daily_stats d
+       LEFT JOIN music_credential_reward_logs r ON r.credential_id=d.credential_id AND r.day_key=d.day_key
+       WHERE d.day_key<? AND ((r.credential_id IS NULL AND d.rewardable_count>0) OR (r.status='failed' AND r.updated_at<=?))
+       ${cursor("d")}
+       UNION ALL
+       SELECT r.credential_id,r.day_key,r.user_id,r.source FROM music_credential_reward_logs r
+       LEFT JOIN music_credential_daily_stats d ON d.credential_id=r.credential_id AND d.day_key=r.day_key
+       WHERE r.day_key<? AND r.status='failed' AND r.updated_at<=? AND d.credential_id IS NULL
+       ${cursor("r")}
+     ) AS pending_rewards ORDER BY day_key,credential_id LIMIT ?`,
+    [before, retryBefore, ...cursorParams, before, retryBefore, ...cursorParams, limit],
   );
 }
 
@@ -65,11 +87,12 @@ export async function settleContributionInTx(
   options?: SettleContributionOptions,
 ) {
   const policy = await readContributionPolicy(tx);
+  if (options?.scheduled && !policy.rewardsEnabled) return null;
   const today = beijingDay(now);
   if (options?.skipCutoffCheck) {
     if (key.day_key > today || (key.day_key === today && !options.previewToday)) throw new Error("该日期尚未进入结算窗口");
   } else {
-    const cutoff = now < dayAt(today, policy.recheckHour) ? beijingDay(dayAt(today, 0) - 1) : today;
+    const cutoff = contributionRewardCutoff(now, policy.recheckHour);
     if (key.day_key >= cutoff) throw new Error("该日期尚未进入结算窗口");
   }
   const user = await lockContributionUser(tx, key.user_id);
@@ -78,11 +101,14 @@ export async function settleContributionInTx(
   if (row && row.user_id !== key.user_id) return null;
   if (!row && !key.source) return null;
   const source = row?.source ?? key.source!;
-  const existing = await tx.queryOne<{ status: string; ratio_bps: number; amount: number; eligible_count: number; user_id: string }>(
-    "SELECT status,ratio_bps,amount,eligible_count,user_id FROM music_credential_reward_logs WHERE credential_id=? AND day_key=?" + forUpdate(tx), params,
+  const existing = await tx.queryOne<{ status: string; ratio_bps: number; amount: number; eligible_count: number; user_id: string; updated_at: number }>(
+    "SELECT status,ratio_bps,amount,eligible_count,user_id,updated_at FROM music_credential_reward_logs WHERE credential_id=? AND day_key=?" + forUpdate(tx), params,
   );
   if (existing && existing.user_id !== key.user_id) return null;
-  if (existing && existing.status !== "failed") return { status: existing.status, amount: Number(existing.amount) };
+  if (existing && existing.status !== "failed") {
+    return options?.scheduled ? null : { status: existing.status, amount: Number(existing.amount) };
+  }
+  if (existing && options?.scheduled && Number(existing.updated_at) > now - REWARD_RETRY_DELAY_MS) return null;
   const activePolicy = options?.policyOverride ?? policy;
   const ratio = existing ?? (options?.policyOverride
     ? null

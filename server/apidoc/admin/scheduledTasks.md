@@ -34,6 +34,10 @@ Server 每秒扫描，默认每实例最多 3 个执行任务；任务租约 30 
 
 DELETE 按 revision 和租约原子校验，等待、暂停和终态的非系统巡检任务可删除，运行中不可删除；同时清除执行记录（包括关联 Cookie 刷新历史）和链接探测报告，释放任务资源键；不会删除账号或投稿奖励/下载配额。凭证绑定的周期任务可单独暂停，停用凭证时同步暂停，删除凭证时清除绑定任务和对应历史。废弃的独立结算历史任务可删除。当前号池每日巡检任务不可删除，运行策略在号池配置中调整。删除后不可恢复。
 
+## 号池每日巡检与奖励结算
+
+系统任务 `credential-contribution-check`，类型 `CREDENTIAL_VIP_CHECK`。按号池 `recheckHour` 定点运行（默认北京时间 4:00）。贡献奖励开启时，先根据账本追补已到期的成功调用和发放失败记录，再巡检启用账号。停用或失效账号的已入账次数继续结算，零调用保底仍要求巡检通过。执行明细的 `rewarded`、`granted` 和 `rewardFailures` 包含本轮账本结算结果。
+
 ## 萤火成长值结算
 
 系统任务 credential-contribution-growth-settle，类型 CREDENTIAL_GROWTH_SETTLEMENT。与投稿奖励及账号巡检独立，自动追补历史未结算差量；北京时间每日按号池 recheckHour 执行。可手动执行、查看日志，不可暂停、停止或删除。任务 detail 包含 settled、requests、units（万分之一成长值）、hasMore。
