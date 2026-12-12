@@ -19,6 +19,8 @@
       <n-space>
         <n-button v-if="!account.hasDeviceBinding" secondary :disabled="busy" @click="bindDevice(account.userid)">补绑设备</n-button>
         <n-button secondary :disabled="busy" @click="query(account.userid)">查询会员</n-button>
+        <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid)">投稿萤火</n-button>
+        <n-button secondary :disabled="busy" @click="queryContribution(account.userid)">投稿状态</n-button>
         <n-button secondary :disabled="busy" @click="openLogin(account.userid)">重新登录</n-button>
         <n-popconfirm @positive-click="remove(account.userid)">
           <template #trigger><n-button secondary type="error" :disabled="busy">删除账号</n-button></template>
@@ -26,6 +28,16 @@
         </n-popconfirm>
       </n-space>
     </article>
+    <AppModal :show="!!consent" title="投稿萤火" :width="460" @update:show="v=>{if(!v)closeContribution()}">
+      <div v-if="consent" class="contribution-panel">
+        <p>账号 UID：{{consent.userid}}</p>
+        <p>确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。</p>
+        <div class="consent-text">{{consent.consentText}}</div>
+        <n-checkbox v-model:checked="consentAccepted" :disabled="submitting">我已阅读并同意授权</n-checkbox>
+        <n-alert v-if="contributionError" type="warning">{{contributionError}}</n-alert>
+      </div>
+      <template #footer><n-button secondary :disabled="submitting" @click="closeContribution">取消</n-button><n-button type="primary" :loading="submitting" :disabled="!consentAccepted" @click="submitContribution">确认投稿</n-button></template>
+    </AppModal>
     <AppModal :show="show" title="扫码登录" :width="400" @update:show="v=>{if(!v)closeLogin()}">
       <div class="qr-panel">
         <n-spin v-if="!session&&!loginError" />
@@ -40,17 +52,41 @@
 </template>
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from "vue";
-import { NAlert, NButton, NEmpty, NPopconfirm, NSpace, NSpin, NTag } from "naive-ui";
+import { NAlert, NButton, NCheckbox, NEmpty, NPopconfirm, NSpace, NSpin, NTag } from "naive-ui";
 import QrcodeVue from "qrcode.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
-import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView } from "@/types/conceptVip";
+import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent } from "@/types/conceptVip";
 defineOptions({name:"ConceptVipView"});
 const accounts=ref<ConceptVipAccountView[]>([]), vip=ref<Record<string,ConceptVipVipView>>({});
 const busy=ref(false), error=ref(""), show=ref(false), loginError=ref("");
 const session=ref<ConceptVipQrView>(),target=ref<string>();
 let generation=0, timer:ReturnType<typeof setTimeout>|undefined;
 let disposed=false;
+const consent=ref<ConceptContributionConsent>();
+const consentAccepted=ref(false),submitting=ref(false),contributionError=ref("");
+async function queryContribution(uid:string){
+  if(busy.value)return;busy.value=true;error.value="";
+  try{const r=await electronAPI.conceptVipContributionStatus(uid);const content=!r?"当前设备暂无关联投稿":r.decision==="approved"?(r.enabled?"投稿已通过":"投稿已通过，当前未启用"):r.decision==="pending"?"等待审核":r.decision==="unknown"?"投稿结果尚未确认":r.decision==="expired"?"凭据失效":r.decision==="no_vip"?"会员条件不满足":"投稿未通过";window.$notification?.info({title:"萤火计划",content});}
+  catch(e){error.value=e instanceof Error?e.message:"投稿状态查询失败";}finally{busy.value=false;}
+}
+async function prepareContribution(uid:string){
+  if(busy.value||consent.value)return;
+  busy.value=true;error.value="";
+  try{const next=await electronAPI.conceptVipContributionPrepare(uid);if(disposed){await electronAPI.conceptVipContributionCancel(next.id);return;}consent.value=next;consentAccepted.value=false;contributionError.value="";}
+  catch(e){error.value=e instanceof Error?e.message:"暂时无法投稿";}finally{busy.value=false;}
+}
+async function closeContribution(){
+  if(submitting.value)return;const old=consent.value;consent.value=undefined;consentAccepted.value=false;contributionError.value="";if(old){try{await electronAPI.conceptVipContributionCancel(old.id);}catch{}}
+}
+async function submitContribution(){
+  const current=consent.value;if(!current||!consentAccepted.value||submitting.value)return;
+  submitting.value=true;contributionError.value="";
+  try{const result=await electronAPI.conceptVipContributionSubmit(current.id,true);consent.value=undefined;consentAccepted.value=false;
+    const text=result.decision==="approved"?(result.enabled?"投稿已通过":"投稿已通过，当前未启用"):result.decision==="pending"?"投稿已提交，等待审核":result.decision==="no_vip"?"会员权益不满足投稿条件":result.decision==="expired"?"账号凭据已失效":"投稿未通过";
+    if(result.decision==="approved"||result.decision==="pending")window.$notification?.success({title:"萤火计划",content:text});else window.$notification?.warning({title:"萤火计划",content:text});
+  }catch(e){contributionError.value=e instanceof Error?e.message:"投稿结果未确认，请勿重复创建申请";}finally{submitting.value=false;}
+}
 const statusText={waiting:"请使用酷狗扫码登录",confirming:"已扫码，请在手机上确认",expired:"二维码已过期",unknown:"登录状态暂无法确认",completed:"登录成功",cancelled:"已取消"};
 function knownEntries(uid:string){const v=vip.value[uid];return v?.state==="known"?v.entries:[];}
 function formatTime(at:number){return new Intl.DateTimeFormat("zh-CN",{timeZone:"Asia/Shanghai",dateStyle:"medium",timeStyle:"short"}).format(at)+"（北京时间）";}
@@ -96,7 +132,7 @@ async function poll(attempt:number){
     if(value.state!=="expired")arm(attempt);
   }catch{if(attempt===generation){stopTimer();loginError.value="扫码状态查询失败，请重新获取二维码";}}
 }
-onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();});
+onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();void closeContribution();});
 </script>
 <style scoped>
 .concept-vip-page{padding:24px;display:flex;flex-direction:column;gap:16px;max-width:960px;margin:0 auto;color:var(--text-primary)}
@@ -105,4 +141,5 @@ onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();});
 .account-card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
 .qr-panel{display:flex;flex-direction:column;gap:12px;align-items:center;padding:8px}
 .qr-quiet{background:#fff;border-radius:8px;padding:12px;line-height:0}
+.contribution-panel{display:flex;flex-direction:column;gap:12px}.consent-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;color:var(--text-secondary)}
 </style>

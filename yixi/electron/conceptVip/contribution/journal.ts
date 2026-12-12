@@ -1,0 +1,32 @@
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync,readFileSync,writeFileSync,renameSync,unlinkSync } from "node:fs";
+import { join } from "node:path";
+import { getAppDataPath } from "../../core/appPaths";
+import type { Owner, SubmissionJournal, JournalEntry } from "./flow";
+
+function pathFor(owner:Owner,uid:string){
+  const scope=createHash("sha256").update(JSON.stringify([owner.origin,owner.id,uid])).digest("hex");
+  return join(getAppDataPath("concept-vip","contributions"),scope+".json");
+}
+function valid(value:unknown):value is JournalEntry {
+  if(!value||typeof value!=="object")return false;
+  const v=value as JournalEntry;
+  return typeof v.id==="string"&&/^[a-f0-9-]{36}$/.test(v.id)&&
+    typeof v.localRevision==="string"&&v.localRevision.length>0&&v.localRevision.length<=128&&
+    typeof v.consentVersion==="string"&&v.consentVersion.length>0&&v.consentVersion.length<=256;
+}
+/** Only an opaque idempotency key and version metadata are stored, never credentials. */
+export const contributionJournal:SubmissionJournal={
+  read(owner,uid){
+    const path=pathFor(owner,uid);
+    if(!existsSync(path))return undefined;
+    try{const entry:unknown=JSON.parse(readFileSync(path,"utf8"));if(valid(entry))return entry;}catch{}
+    throw Error("本地投稿记录无法读取，请先到萤火计划核对");
+  },
+  replace(owner,uid,expected,entry){
+    if(this.read(owner,uid)?.id!==expected)return false;
+    const target=pathFor(owner,uid),tmp=target+"."+randomUUID()+".tmp";
+    try{writeFileSync(tmp,JSON.stringify(entry),{mode:0o600,flag:"wx"});renameSync(tmp,target);return true;}
+    finally{if(existsSync(tmp))unlinkSync(tmp);}
+  }
+};

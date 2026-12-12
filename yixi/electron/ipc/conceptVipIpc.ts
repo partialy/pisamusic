@@ -1,5 +1,6 @@
 import { ipcMain } from "electron";
 import { conceptVipService as service } from "../conceptVip/service";
+import { conceptContribution } from "../conceptVip/contribution/client";
 
 let registered=false;
 export function setupConceptVipIpc() {
@@ -12,4 +13,8 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:remove",(_event,uid:string)=>service.remove(uid));
   ipcMain.handle("concept-vip:vip",(_event,uid:string)=>service.vip(uid));
   ipcMain.handle("concept-vip:bind-device",(_event,uid:string)=>service.bindDevice(uid));
+  ipcMain.handle("concept-vip:contribute-status",(_event,uid:string)=>conceptContribution.status(uid));
+  ipcMain.handle("concept-vip:contribute-prepare",(_event,uid:string)=>conceptContribution.prepare(uid));
+  ipcMain.handle("concept-vip:contribute-submit",(_event,id:string,accepted:boolean)=>conceptContribution.submit(id,accepted));
+  ipcMain.handle("concept-vip:contribute-cancel",(_event,id:string)=>conceptContribution.cancel(id));
 }

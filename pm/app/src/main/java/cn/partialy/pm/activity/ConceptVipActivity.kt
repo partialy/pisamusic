@@ -18,6 +18,10 @@ import cn.partialy.pm.conceptvip.ConceptVipService
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
 import cn.partialy.pm.conceptvip.api.ConceptVipResponse
 import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
+import cn.partialy.pm.conceptvip.contribution.ConceptContributionClient
+import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import cn.partialy.pm.databinding.ActivityConceptVipBinding
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
@@ -40,7 +44,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /** Local account page remains independent of the Pisa user session. */
+@AndroidEntryPoint
 class ConceptVipActivity : AppCompatActivity() {
+    @Inject lateinit var discovery: ServiceDiscoveryManager
+    private lateinit var contribution: ConceptContributionClient
+    private var contributionBusy = false
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
     private var activeSheet: com.google.android.material.bottomsheet.BottomSheetDialog? = null
@@ -53,6 +61,7 @@ class ConceptVipActivity : AppCompatActivity() {
         binding = ActivityConceptVipBinding.inflate(layoutInflater)
         setContentView(binding.root)
         service = ConceptVipService(this)
+        contribution = ConceptContributionClient(this, discovery)
         val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
         binding.root.applySystemBarsInsets { bars -> binding.root.updatePadding(top = bars.top, bottom = bars.bottom) }
@@ -65,6 +74,64 @@ class ConceptVipActivity : AppCompatActivity() {
         text = value; textSize = size
         setTextColor(ContextCompat.getColor(this@ConceptVipActivity, if (secondary) R.color.text_secondary else R.color.colorOnBgNormal))
         setPadding(0, dp(4), 0, dp(4))
+    }
+
+    private fun queryContribution(uid: String) {
+        if (contributionBusy) return
+        contributionBusy = true
+        lifecycleScope.launch {
+            try {
+                val result = contribution.status(uid)
+                val message = when(result?.decision) {
+                    null -> "当前设备暂无关联投稿"
+                    "approved" -> if(result.enabled) "投稿已通过" else "投稿已通过，当前未启用"
+                    "pending" -> "等待审核"
+                    "unknown" -> "投稿结果尚未确认"
+                    "expired" -> "凭据失效"
+                    "no_vip" -> "会员条件不满足"
+                    else -> "投稿未通过"
+                }
+                PmMinimalDialog.show(this@ConceptVipActivity,title="投稿状态",message=message,singleButton=true)
+            } catch(c:CancellationException){throw c}
+            catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"投稿状态查询失败，请检查登录及网络")}
+            finally{contributionBusy=false}
+        }
+    }
+
+    private fun prepareContribution(uid: String) {
+        if (contributionBusy) return
+        contributionBusy = true
+        lifecycleScope.launch {
+            try {
+                val consent = contribution.prepare(uid)
+                val dialog = PmMinimalDialog.show(this@ConceptVipActivity, title = "投稿萤火",
+                    message = "账号 UID：${consent.userid}\n确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。\n\n${consent.consentText}",
+                    cancelText = "取消", confirmText = "同意并投稿", messageMaxHeightDp = 320,
+                    onCancel = { contribution.cancel(consent.id); contributionBusy = false },
+                    onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                val result = contribution.submit(consent.id)
+                                val message = when (result.decision) {
+                                    "approved" -> if(result.enabled) "投稿已通过" else "投稿已通过，当前未启用"
+                                    "pending" -> "投稿已提交，等待审核"
+                                    "no_vip" -> "会员权益不满足投稿条件"
+                                    "expired" -> "账号凭据已失效"
+                                    else -> "投稿未通过"
+                                }
+                                if(result.decision in setOf("approved","pending")) PmMessage.success(this@ConceptVipActivity,message)
+                                else PmMessage.warning(this@ConceptVipActivity,message)
+                            } catch(c:CancellationException){throw c}
+                            catch(e:Exception){
+                                PmMessage.warning(this@ConceptVipActivity,"投稿结果未确认，请到萤火计划查询记录")
+                            } finally { contributionBusy = false }
+                        }
+                    })
+                // Cancel outside the dialog also releases the preparation lock.
+                dialog.setOnCancelListener { contribution.cancel(consent.id); contributionBusy = false }
+            } catch(c:CancellationException){contributionBusy = false;throw c}
+            catch(e:Exception){contributionBusy = false;PmMessage.warning(this@ConceptVipActivity,e.message ?: "暂时无法投稿")}
+        }
     }
 
     private fun refresh() {
@@ -119,6 +186,8 @@ class ConceptVipActivity : AppCompatActivity() {
                 catch (_: Exception) { status.text = "会员状态查询失败，请重试" }
             }
         })
+        if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "投稿萤火", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid) })
+        group.addView(PmBottomSheet.createActionButton(this, "投稿状态", PmBottomSheet.ButtonStyle.SECONDARY) { queryContribution(account.userid) })
         group.addView(PmBottomSheet.createActionButton(this, "重新登录", PmBottomSheet.ButtonStyle.SECONDARY) { login(account.userid) })
         group.addView(PmBottomSheet.createActionButton(this, "删除本地账号", PmBottomSheet.ButtonStyle.WEAK) {
             PmMinimalDialog.show(this, title = "删除账号", message = "仅删除本地账号，不撤回已有萤火投稿。",
