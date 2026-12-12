@@ -6,9 +6,10 @@ import com.google.gson.JsonObject
 import java.util.UUID
 
 internal data class ContributionOwner(val id:String,val generation:Long,val origin:String)
-internal data class ConceptConsent(val id:String,val userid:String,val consentText:String,val expiresAt:Long)
+internal data class ConceptConsent(val id:String,val userid:String,val consentText:String,val expiresAt:Long,val updating:Boolean=false)
 internal data class ConceptSubmission(val decision:String,val credentialId:String?,val submissionId:String?,val revision:Long?,val enabled:Boolean)
-internal data class JournalEntry(val id:String,val localRevision:String,val consentVersion:String)
+internal data class UpdateTarget(val credentialId:String,val revision:Long)
+internal data class JournalEntry(val id:String,val localRevision:String,val consentVersion:String,val update:UpdateTarget?=null)
 internal interface SubmissionJournal {
     fun read(owner:ContributionOwner,uid:String):JournalEntry?
     fun replace(owner:ContributionOwner,uid:String,expected:String?,entry:JournalEntry):Boolean
@@ -32,7 +33,7 @@ internal class ConceptContributionFlow(
     private val clock:()->Long=System::currentTimeMillis,
     private val journal:SubmissionJournal=MemoryJournal(),
 ) {
-    private data class Attempt(val owner:ContributionOwner,val revision:String,val version:String,val view:ConceptConsent,val previousId:String?,var busy:Boolean=false)
+    private data class Attempt(val owner:ContributionOwner,val revision:String,val version:String,val view:ConceptConsent,val previousId:String?,val update:UpdateTarget?,var busy:Boolean=false)
     private val attempts=mutableMapOf<String,Attempt>()
     private fun string(o:JsonObject,key:String):String? = o.get(key)?.takeIf{it.isJsonPrimitive&&it.asJsonPrimitive.isString}?.asString
     private fun flag(o:JsonObject,key:String):Boolean = o.get(key)?.let{it.isJsonPrimitive&&it.asJsonPrimitive.isBoolean&&it.asBoolean}==true
@@ -70,26 +71,35 @@ internal class ConceptContributionFlow(
         val previous=journal.read(o,uid)?:return null
         return lookup(o,previous.id)?:ConceptSubmission("unknown",null,null,null,false)
     }
-    suspend fun prepare(uid:String):ConceptConsent {
+    suspend fun prepare(uid:String,reauthorize:Boolean=false):ConceptConsent {
         val o=owner();val a=account(uid)
         check(!a.dfid.isNullOrBlank()){"请先绑定设备"}
         val (version,text)=capability(request(o,"/login/capabilities",null))
         val previous=journal.read(o,uid)
         var id=UUID.randomUUID().toString()
+        var update:UpdateTarget?=null
         if(previous!=null){
             val prior=lookup(o,previous.id)
-            check(prior?.decision !in setOf("approved","pending")){"已有投稿，请查询投稿状态"}
-            if(prior==null){
+            check(prior?.decision!="pending"){"已有待审投稿，请查询状态"}
+            if(prior?.decision=="approved"){
+                check(reauthorize){"已有投稿，请选择重新授权"}
+                val targetId=prior.credentialId ?: error("无法确认原凭据")
+                val revision=prior.revision ?: error("无法确认原凭据版本")
+                update=UpdateTarget(targetId,revision)
+            }else if(prior==null){
                 check(previous.localRevision==a.credentialRevision&&previous.consentVersion==version){"上一笔投稿尚未确认且凭据或授权已变更，请到萤火计划核对"}
                 id=previous.id
+                update=previous.update
+            }else if(reauthorize){
+                error("请在萤火计划核对已有账号后重新授权")
             }
-        }
+        }else if(reauthorize){error("当前设备暂无关联投稿")}
         check(o==owner()&&account(uid).credentialRevision==a.credentialRevision){"账号已变更"}
-        val view=ConceptConsent(id,uid,text,clock()+300000)
+        val view=ConceptConsent(id,uid,text,clock()+300000,update!=null)
         synchronized(attempts){
             attempts.entries.removeAll{it.value.view.expiresAt<=clock()&&!it.value.busy}
             check(attempts.size<20&&attempts[id]?.busy!=true){"授权会话过多或正在提交"}
-            attempts[id]=Attempt(o,a.credentialRevision,version,view,previous?.id)
+            attempts[id]=Attempt(o,a.credentialRevision,version,view,previous?.id,update)
         }
         return view
     }
@@ -106,9 +116,9 @@ internal class ConceptContributionFlow(
             check(version==a.version&&text==a.view.consentText){"授权说明已更新，请重新确认"}
             val current=checked(a)
             val old=journal.read(a.owner,a.view.userid)
-            val entry=JournalEntry(id,a.revision,a.version)
+            val entry=JournalEntry(id,a.revision,a.version,a.update)
             if(old?.id==id){
-                check(old.localRevision==a.revision&&old.consentVersion==a.version){"原投稿凭据已变更"}
+                check(old.localRevision==a.revision&&old.consentVersion==a.version&&old.update==a.update){"原投稿凭据已变更"}
             }else{
                 check(old?.id==a.previousId&&journal.replace(a.owner,a.view.userid,a.previousId,entry)){"投稿状态已变更，请重新查询"}
             }
@@ -116,6 +126,7 @@ internal class ConceptContributionFlow(
                 addProperty("source","kg-lite");addProperty("loginMode","client_login");addProperty("submissionSource","pm")
                 addProperty("cookie",ConceptVipCookie.build(current));addProperty("idempotencyKey",id)
                 addProperty("consentVersion",a.version);addProperty("consentAccepted",true);addProperty("autoSync",false)
+                a.update?.let{addProperty("updateCredentialId",it.credentialId);addProperty("expectedRevision",it.revision)}
             }
             val result=view(request(a.owner,"/contribute",body))
             synchronized(attempts){attempts.remove(id)}

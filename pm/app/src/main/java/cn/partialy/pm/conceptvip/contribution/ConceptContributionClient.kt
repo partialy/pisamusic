@@ -65,7 +65,7 @@ internal class ConceptContributionClient(context:Context,private val discovery:S
     }
     private val flow=ConceptContributionFlow(::owner,{uid->store.read().firstOrNull{it.userid==uid}?:error("本地账号不存在")},::request,journal=ConceptContributionJournal(this.context))
     suspend fun status(uid:String)=withContext(Dispatchers.IO){flow.status(uid)}
-    suspend fun prepare(uid:String)=withContext(Dispatchers.IO){flow.prepare(uid)}
+    suspend fun prepare(uid:String,reauthorize:Boolean=false)=withContext(Dispatchers.IO){flow.prepare(uid,reauthorize)}
     suspend fun submit(id:String)=withContext(Dispatchers.IO){flow.submit(id,true)}
     fun cancel(id:String)=flow.cancel(id)
 }

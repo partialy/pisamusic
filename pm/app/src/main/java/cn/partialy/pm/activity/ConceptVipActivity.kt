@@ -76,6 +76,31 @@ class ConceptVipActivity : AppCompatActivity() {
         setPadding(0, dp(4), 0, dp(4))
     }
 
+    private fun queryHistory(uid: String) {
+        if (contributionBusy) return
+        contributionBusy = true
+        lifecycleScope.launch {
+            try {
+                val result = service.history(uid)
+                val month = java.time.YearMonth.parse(result.month)
+                val byDate = result.records.associateBy { it.date }
+                val message = buildString {
+                    append("仅显示上游明确返回的状态，— 表示未确认。\n")
+                    if (result.state == "unknown") append("暂未取得可确认的记录，不代表本月没有领取。\n")
+                    for(day in 1..month.lengthOfMonth()){
+                        val key=month.atDay(day).toString()
+                        append("\n$day 日  ")
+                        append(when(byDate[key]?.received){true->"已领";false->"未领";null->"—"})
+                    }
+                }
+                PmMinimalDialog.show(this@ConceptVipActivity,title="${result.month} 领取记录",message=message,
+                    singleButton=true,messageMaxHeightDp=400,messageGravity=Gravity.START)
+            } catch(c:CancellationException){throw c}
+            catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"领取记录查询失败，请稍后重试")}
+            finally{contributionBusy=false}
+        }
+    }
+
     private fun queryContribution(uid: String) {
         if (contributionBusy) return
         contributionBusy = true
@@ -98,14 +123,14 @@ class ConceptVipActivity : AppCompatActivity() {
         }
     }
 
-    private fun prepareContribution(uid: String) {
+    private fun prepareContribution(uid: String, reauthorize:Boolean=false) {
         if (contributionBusy) return
         contributionBusy = true
         lifecycleScope.launch {
             try {
-                val consent = contribution.prepare(uid)
-                val dialog = PmMinimalDialog.show(this@ConceptVipActivity, title = "投稿萤火",
-                    message = "账号 UID：${consent.userid}\n确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。\n\n${consent.consentText}",
+                val consent = contribution.prepare(uid,reauthorize)
+                val dialog = PmMinimalDialog.show(this@ConceptVipActivity, title = if(consent.updating) "重新授权投稿" else "投稿萤火",
+                    message = "账号 UID：${consent.userid}\n确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。\n${if(consent.updating) "将更新原投稿，自动同步保持关闭。\n" else ""}\n${consent.consentText}",
                     cancelText = "取消", confirmText = "同意并投稿", messageMaxHeightDp = 320,
                     onCancel = { contribution.cancel(consent.id); contributionBusy = false },
                     onConfirm = {
@@ -186,7 +211,9 @@ class ConceptVipActivity : AppCompatActivity() {
                 catch (_: Exception) { status.text = "会员状态查询失败，请重试" }
             }
         })
+        if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "领取记录", PmBottomSheet.ButtonStyle.SECONDARY) { queryHistory(account.userid) })
         if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "投稿萤火", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid) })
+        if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "重新授权投稿", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid,true) })
         group.addView(PmBottomSheet.createActionButton(this, "投稿状态", PmBottomSheet.ButtonStyle.SECONDARY) { queryContribution(account.userid) })
         group.addView(PmBottomSheet.createActionButton(this, "重新登录", PmBottomSheet.ButtonStyle.SECONDARY) { login(account.userid) })
         group.addView(PmBottomSheet.createActionButton(this, "删除本地账号", PmBottomSheet.ButtonStyle.WEAK) {

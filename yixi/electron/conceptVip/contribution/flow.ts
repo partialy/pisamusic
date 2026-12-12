@@ -3,9 +3,10 @@ import type { ConceptVipAccount } from "../account/store";
 import { buildCookie } from "../account/cookie";
 
 export type Owner = { id:string; generation:number; origin:string };
-export type ConsentView = { id:string; userid:string; consentText:string; expiresAt:number };
+export type ConsentView = { id:string; userid:string; consentText:string; expiresAt:number; updating?:boolean };
 export type SubmissionView = { decision:string; credentialId?:string; submissionId?:string; revision?:number; enabled:boolean };
-export type JournalEntry={id:string;localRevision:string;consentVersion:string};
+export type UpdateTarget={credentialId:string;revision:number};
+export type JournalEntry={id:string;localRevision:string;consentVersion:string;update?:UpdateTarget};
 export interface SubmissionJournal {
   read(owner:Owner,uid:string):JournalEntry|undefined;
   replace(owner:Owner,uid:string,expected:string|undefined,entry:JournalEntry):boolean;
@@ -20,7 +21,7 @@ function memoryJournal():SubmissionJournal{
 }
 type Capability = {sources?:{source:string;clientLogin?:boolean}[];consentVersion?:string;consentText?:string};
 type Request = (owner:Owner,path:string,method:"GET"|"POST",body?:unknown)=>Promise<unknown>;
-type Attempt = {owner:Owner;userid:string;revision:string;version:string;view:ConsentView;previousId?:string;busy:boolean};
+type Attempt = {owner:Owner;userid:string;revision:string;version:string;view:ConsentView;previousId?:string;update?:UpdateTarget;busy:boolean};
 const same = (a:Owner,b:Owner)=>a.id===b.id&&a.generation===b.generation&&a.origin===b.origin;
 const record = (v:unknown)=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
 function capability(raw:unknown) {
@@ -63,25 +64,31 @@ export class ContributionFlow{
     if(!previous)return null;
     return (await this.lookup(o,previous.id))??{decision:"unknown",enabled:false};
   }
-  async prepare(uid:string):Promise<ConsentView>{
+  async prepare(uid:string,reauthorize=false):Promise<ConsentView>{
     const owner=this.owner(), account=this.account(uid);
     if(!account.dfid)throw Error("请先绑定设备");
     const c=capability(await this.request(owner,"/login/capabilities","GET"));
     const previous=this.journal.read(owner,uid);
-    let id=randomUUID();
+    let id:string=randomUUID(),update:UpdateTarget|undefined;
     if(previous){
       const prior=await this.lookup(owner,previous.id);
-      if(prior&&["approved","pending"].includes(prior.decision))throw Error("已有投稿，请查询投稿状态");
-      if(!prior){
+      if(prior?.decision==="pending")throw Error("已有待审投稿，请查询状态");
+      if(prior?.decision==="approved"){
+        if(!reauthorize)throw Error("已有投稿，请选择重新授权");
+        if(!prior.credentialId||!prior.revision)throw Error("无法确认原凭据版本");
+        update={credentialId:prior.credentialId,revision:prior.revision};
+      }else if(!prior){
         if(previous.localRevision!==account.credentialRevision||previous.consentVersion!==c.version)throw Error("上一笔投稿尚未确认且凭据或授权已变更，请到萤火计划核对");
-        id=previous.id;
+        id=previous.id;update=previous.update;
+      }else if(reauthorize){
+        throw Error("请在萤火计划核对已有账号后重新授权");
       }
-    }
+    }else if(reauthorize){throw Error("当前设备暂无关联投稿");}
     if(!same(owner,this.owner())||this.account(uid).credentialRevision!==account.credentialRevision)throw Error("账号已变更");
     for(const [key,a] of this.attempts)if(a.view.expiresAt<=this.clock()&&!a.busy)this.attempts.delete(key);
     if(this.attempts.size>=20||this.attempts.get(id)?.busy)throw Error("授权会话过多或正在提交");
-    const view={id,userid:uid,consentText:c.text,expiresAt:this.clock()+300000};
-    this.attempts.set(view.id,{owner,userid:uid,revision:account.credentialRevision,version:c.version,view,previousId:previous?.id,busy:false});
+    const view={id,userid:uid,consentText:c.text,expiresAt:this.clock()+300000,updating:!!update};
+    this.attempts.set(view.id,{owner,userid:uid,revision:account.credentialRevision,version:c.version,view,previousId:previous?.id,update,busy:false});
     return view;
   }
   cancel(id:string){const a=this.attempts.get(id);if(a&&!a.busy)this.attempts.delete(id);}
@@ -95,13 +102,14 @@ export class ContributionFlow{
       if(c.version!==a.version||c.text!==a.view.consentText)throw Error("授权说明已更新，请重新确认");
       const account=this.checked(a);
       const old=this.journal.read(a.owner,a.userid);
-      const entry={id,localRevision:a.revision,consentVersion:a.version};
+      const entry={id,localRevision:a.revision,consentVersion:a.version,update:a.update};
       if(old?.id===id){
-        if(old.localRevision!==a.revision||old.consentVersion!==a.version)throw Error("原投稿凭据已变更");
+        if(old.localRevision!==a.revision||old.consentVersion!==a.version||old.update?.credentialId!==a.update?.credentialId||old.update?.revision!==a.update?.revision)throw Error("原投稿凭据已变更");
       }else if(old?.id!==a.previousId||!this.journal.replace(a.owner,a.userid,a.previousId,entry))throw Error("投稿状态已变更，请重新查询");
       const result=view(await this.request(a.owner,"/contribute","POST",{
         source:"kg-lite",loginMode:"client_login",submissionSource:"yixi",
-        cookie:buildCookie(account),idempotencyKey:id,consentVersion:a.version,consentAccepted:true,autoSync:false
+        cookie:buildCookie(account),idempotencyKey:id,consentVersion:a.version,consentAccepted:true,autoSync:false,
+        ...(a.update?{updateCredentialId:a.update.credentialId,expectedRevision:a.update.revision}:{})
       }));
       this.attempts.delete(id);
       return result;

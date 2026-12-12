@@ -13,7 +13,8 @@ function valid(value:unknown):value is JournalEntry {
   const v=value as JournalEntry;
   return typeof v.id==="string"&&/^[a-f0-9-]{36}$/.test(v.id)&&
     typeof v.localRevision==="string"&&v.localRevision.length>0&&v.localRevision.length<=128&&
-    typeof v.consentVersion==="string"&&v.consentVersion.length>0&&v.consentVersion.length<=256;
+    typeof v.consentVersion==="string"&&v.consentVersion.length>0&&v.consentVersion.length<=256&&
+    (v.update===undefined||(!!v.update&&typeof v.update.credentialId==="string"&&/^[a-zA-Z0-9_-]{1,64}$/.test(v.update.credentialId)&&Number.isSafeInteger(v.update.revision)&&v.update.revision>0));
 }
 /** Only an opaque idempotency key and version metadata are stored, never credentials. */
 export const contributionJournal:SubmissionJournal={

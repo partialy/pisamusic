@@ -4,11 +4,12 @@ import { createHash } from "node:crypto";
  * No Pisa gateway, server signing key, user IP override or arbitrary URL forwarding. */
 export type DirectDevice = { guid: string; mid: string; dfid?: string; dev?: string };
 export type DirectCredential = { userid: string; token: string };
-type Endpoint = "qrKey" | "qrPoll" | "unionVip";
+type Endpoint = "qrKey" | "qrPoll" | "unionVip" | "history";
 const endpoints: Record<Endpoint, { origin: string; path: string; web: boolean }> = {
   qrKey: { origin: "https://login-user.kugou.com", path: "/v2/qrcode", web: true },
   qrPoll: { origin: "https://login-user.kugou.com", path: "/v2/get_userinfo_qrcode", web: true },
   unionVip: { origin: "https://kugouvip.kugou.com", path: "/v1/get_union_vip", web: false },
+  history: { origin: "https://gateway.kugou.com", path: "/youth/v1/activity/get_month_vip_record", web: false },
 };
 const APPID = "3116";
 const CLIENT_VERSION = "11440";
@@ -35,6 +36,10 @@ export function directRequest(endpoint: Endpoint, device: DirectDevice, now: num
   if (endpoint === "unionVip") {
     if (!credential) throw new Error("账号未登录");
     Object.assign(params, { userid: credential.userid, token: credential.token, busi_type: "concept" });
+  }
+  if (endpoint === "history") {
+    if (!credential || !device.dfid) throw new Error("请先完成账号及设备绑定");
+    Object.assign(params, { userid: credential.userid, token: credential.token, latest_limit: "100" });
   }
   const salt = spec.web ? "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt" : "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA";
   const canonical = Object.keys(params).sort().map(key => key + "=" + params[key]).join("");

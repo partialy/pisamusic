@@ -4,7 +4,7 @@ export type ContributionSource = "kg" | "kg-lite" | "wy" | "qq";
 export type ContributionMethod = "qr" | "sms";
 
 export type ContributionCapabilities = {
-  sources: { source: ContributionSource; qr: boolean; sms: boolean }[];
+  sources: { source: ContributionSource; qr: boolean; sms: boolean; clientLogin?: boolean; loginModes?: ("server_login"|"client_login")[]; defaultLoginMode?: "server_login"|"client_login"|null }[];
   consentVersion: string;
   consentText: string;
   rulesText?: string;

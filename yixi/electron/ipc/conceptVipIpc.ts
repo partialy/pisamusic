@@ -12,9 +12,10 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:qr-cancel",(_event,id?:string)=>service.cancelQr(id));
   ipcMain.handle("concept-vip:remove",(_event,uid:string)=>service.remove(uid));
   ipcMain.handle("concept-vip:vip",(_event,uid:string)=>service.vip(uid));
+  ipcMain.handle("concept-vip:history",(_event,uid:string)=>service.history(uid));
   ipcMain.handle("concept-vip:bind-device",(_event,uid:string)=>service.bindDevice(uid));
   ipcMain.handle("concept-vip:contribute-status",(_event,uid:string)=>conceptContribution.status(uid));
-  ipcMain.handle("concept-vip:contribute-prepare",(_event,uid:string)=>conceptContribution.prepare(uid));
+  ipcMain.handle("concept-vip:contribute-prepare",(_event,uid:string,reauthorize?:boolean)=>conceptContribution.prepare(uid,reauthorize===true));
   ipcMain.handle("concept-vip:contribute-submit",(_event,id:string,accepted:boolean)=>conceptContribution.submit(id,accepted));
   ipcMain.handle("concept-vip:contribute-cancel",(_event,id:string)=>conceptContribution.cancel(id));
 }

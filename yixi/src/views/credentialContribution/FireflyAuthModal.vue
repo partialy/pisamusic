@@ -52,6 +52,12 @@
           </div>
         </div>
 
+        <div v-if="!props.updateCredentialId && capabilityMap.get('kg-lite')?.clientLogin === true" class="field-group">
+          <span class="field-label">KL 客户端登录</span>
+          <n-button secondary :disabled="busy" @click="openLocalConcept">使用本机账号投稿</n-button>
+          <p class="unavailable-hint">在概念会员页面登录或选择已登录账号，确认授权后投稿。下方为原 Server 登录方式。</p>
+        </div>
+
         <!-- 认证方式切换（仅当该音源支持短信时显示） -->
         <div v-if="selectedCapability?.sms" class="field-group">
           <span class="field-label">授权方式</span>
@@ -84,7 +90,7 @@
         </div>
 
         <p v-if="!hasAnyAvailableSource" class="unavailable-hint">
-          当前暂无开放投稿的音源，请稍后再试。
+          当前暂无开放 Server 登录的音源。若客户端登录开放，可使用上方入口。
         </p>
         <p v-else-if="!isSelectedMethodAvailable" class="unavailable-hint">
           该音源的当前授权方式暂未开放，请切换其他选项。
@@ -215,6 +221,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { NAlert, NButton, NIcon, NInput, NSpin } from "naive-ui";
 import { Check, QrCode, RefreshCw, Send, Smartphone, Sparkles, X } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
@@ -237,6 +244,7 @@ import {
 } from "./fireflyRules";
 
 defineOptions({ name: "FireflyAuthModal" });
+const router = useRouter();
 
 const props = defineProps<{
   show: boolean;
@@ -277,7 +285,7 @@ const modalTitle = computed(() =>
 const isSourceLocked = computed(() => Boolean(props.updateCredentialId));
 
 const capabilityMap = computed(() => {
-  const map = new Map<ContributionSource, { source: ContributionSource; qr: boolean; sms: boolean }>();
+  const map = new Map<ContributionSource, ContributionCapabilities["sources"][number]>();
   for (const item of localCaps.value?.sources ?? []) {
     map.set(item.source, item);
   }
@@ -638,6 +646,12 @@ function resetAndCancel(ownerId: string) {
   errorMessage.value = "";
   busy.value = false;
   smsAction.value = "";
+}
+
+function openLocalConcept() {
+  if (busy.value || props.updateCredentialId || capabilityMap.value.get("kg-lite")?.clientLogin !== true) return;
+  handleModalShowUpdate(false);
+  void router.push("/concept-vip");
 }
 
 function handleModalShowUpdate(next: boolean) {

@@ -63,6 +63,32 @@ class ConceptContributionFlowTest {
         assertTrue(runCatching{flow.prepare("123")}.isFailure)
         assertEquals(1,posted)
     }
+    @Test fun reauthorizationPreservesOriginalTargetAndRevision()=runBlocking{
+        val owner=ContributionOwner("pisa",1,"https://example.test")
+        val account=ConceptVipAccount("123","fixture-token","fixture-dfid",credentialRevision="r1")
+        var firstId=""
+        val bodies=mutableListOf<JsonObject>()
+        val approved=JsonParser.parseString("""{"decision":"approved","credentialId":"original","revision":7,"enabled":true}""").asJsonObject
+        val flow=ConceptContributionFlow({owner},{account},{_,path,body->
+            when {
+                path=="/login/capabilities" -> cap
+                path.startsWith("/submissions/") -> if(path.endsWith(firstId))approved else throw MissingSubmission()
+                else -> {bodies.add(requireNotNull(body));if(bodies.size==1)approved else error("lost response")}
+            }
+        },{100})
+        val first=flow.prepare("123");firstId=first.id;flow.submit(first.id,true)
+        assertTrue(runCatching{flow.prepare("123")}.isFailure)
+        val update=flow.prepare("123",true)
+        assertTrue(update.updating)
+        assertTrue(runCatching{flow.submit(update.id,true)}.isFailure)
+        assertEquals("original",bodies[1]["updateCredentialId"].asString)
+        assertEquals(7,bodies[1]["expectedRevision"].asInt)
+        assertFalse(bodies[1]["autoSync"].asBoolean)
+        val retry=flow.prepare("123",true)
+        assertEquals(update.id,retry.id);assertTrue(retry.updating)
+        assertTrue(runCatching{flow.submit(retry.id,true)}.isFailure)
+        assertEquals(bodies[1],bodies[2])
+    }
     @Test fun rejectsClosedMode()=runBlocking{
         val f=Fixture(cap);val v=f.flow.prepare("123")
         f.capability=JsonParser.parseString("""{"sources":[]}""").asJsonObject

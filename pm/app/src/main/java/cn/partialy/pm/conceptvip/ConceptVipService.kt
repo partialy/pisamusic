@@ -40,6 +40,16 @@ internal class ConceptVipService(context: Context) {
         val a = account(userid)
         check(store.remove(userid, a.credentialRevision)) { "账号已变更" }
     }
+    suspend fun history(userid: String) = withContext(Dispatchers.IO) {
+        val a = account(userid)
+        val guid = a.extraCookieFields["KUGOU_API_GUID"] ?: error("设备信息缺失")
+        val mid = a.extraCookieFields["KUGOU_API_MID"] ?: a.mid ?: error("设备信息缺失")
+        check(!a.dfid.isNullOrBlank()) { "请先绑定设备" }
+        val device = ConceptVipProtocol.deviceFromGuid(guid).copy(mid = mid, dfid = a.dfid)
+        val response = client.get(ConceptEndpoint.HISTORY, device, credential = DirectCredential(a.userid, a.token))
+        check(account(userid).credentialRevision == a.credentialRevision) { "账号已变更，请重新查询" }
+        ConceptVipHistory.read(response,System.currentTimeMillis())
+    }
     suspend fun vip(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
         val guid = a.extraCookieFields["KUGOU_API_GUID"] ?: error("设备信息缺失，请重新登录")

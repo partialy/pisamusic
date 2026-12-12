@@ -28,6 +28,7 @@ internal enum class ConceptEndpoint(val origin: String, val path: String, val we
     QR_KEY("https://login-user.kugou.com", "/v2/qrcode", true),
     QR_POLL("https://login-user.kugou.com", "/v2/get_userinfo_qrcode", true),
     UNION_VIP("https://kugouvip.kugou.com", "/v1/get_union_vip", false),
+    HISTORY("https://gateway.kugou.com", "/youth/v1/activity/get_month_vip_record", false),
 }
 
 internal object ConceptVipProtocol {
@@ -56,6 +57,11 @@ internal object ConceptVipProtocol {
             ConceptEndpoint.UNION_VIP -> {
                 requireNotNull(credential) { "账号未登录" }
                 params.putAll(mapOf("userid" to credential.userid, "token" to credential.token, "busi_type" to "concept"))
+            }
+            ConceptEndpoint.HISTORY -> {
+                requireNotNull(credential) { "账号未登录" }
+                require(!device.dfid.isNullOrBlank()) { "请先绑定设备" }
+                params.putAll(mapOf("userid" to credential.userid, "token" to credential.token, "latest_limit" to "100"))
             }
         }
         val salt = if (endpoint.web) "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt" else "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA"

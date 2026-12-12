@@ -19,7 +19,9 @@
       <n-space>
         <n-button v-if="!account.hasDeviceBinding" secondary :disabled="busy" @click="bindDevice(account.userid)">补绑设备</n-button>
         <n-button secondary :disabled="busy" @click="query(account.userid)">查询会员</n-button>
+        <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="queryHistory(account.userid)">领取记录</n-button>
         <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid)">投稿萤火</n-button>
+        <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid,true)">重新授权投稿</n-button>
         <n-button secondary :disabled="busy" @click="queryContribution(account.userid)">投稿状态</n-button>
         <n-button secondary :disabled="busy" @click="openLogin(account.userid)">重新登录</n-button>
         <n-popconfirm @positive-click="remove(account.userid)">
@@ -28,15 +30,29 @@
         </n-popconfirm>
       </n-space>
     </article>
-    <AppModal :show="!!consent" title="投稿萤火" :width="460" @update:show="v=>{if(!v)closeContribution()}">
+    <AppModal :show="!!consent"  :title="consent?.updating ? '重新授权投稿' : '投稿萤火'" :width="460" @update:show="v=>{if(!v)closeContribution()}">
       <div v-if="consent" class="contribution-panel">
         <p>账号 UID：{{consent.userid}}</p>
         <p>确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。</p>
+        <p v-if="consent.updating">将更新原投稿，自动同步保持关闭；由服务端按审核结果处理。</p>
         <div class="consent-text">{{consent.consentText}}</div>
         <n-checkbox v-model:checked="consentAccepted" :disabled="submitting">我已阅读并同意授权</n-checkbox>
         <n-alert v-if="contributionError" type="warning">{{contributionError}}</n-alert>
       </div>
       <template #footer><n-button secondary :disabled="submitting" @click="closeContribution">取消</n-button><n-button type="primary" :loading="submitting" :disabled="!consentAccepted" @click="submitContribution">确认投稿</n-button></template>
+    </AppModal>
+    <AppModal :show="!!history" title="本月领取记录" :width="460" @update:show="v=>{if(!v)history=undefined}">
+      <div v-if="history" class="contribution-panel">
+        <p>{{history.month}} · 北京时间 · 仅显示上游明确返回的状态</p>
+        <div class="history-grid">
+          <div v-for="day in calendarDays(history.month)" :key="day" class="history-day">
+            <strong>{{Number(day.slice(-2))}}</strong><span>{{history.records.find(r=>r.date===day)?.received===true?"已领":history.records.find(r=>r.date===day)?.received===false?"未领":"—"}}</span>
+          </div>
+        </div>
+        <n-alert v-if="history.state==='unknown'" type="warning">暂未取得可确认的领取记录，不代表本月没有领取。</n-alert>
+        <p>— 表示状态未确认，不等同于未领取。</p>
+      </div>
+      <template #footer><n-button secondary @click="history=undefined">关闭</n-button></template>
     </AppModal>
     <AppModal :show="show" title="扫码登录" :width="400" @update:show="v=>{if(!v)closeLogin()}">
       <div class="qr-panel">
@@ -56,7 +72,7 @@ import { NAlert, NButton, NCheckbox, NEmpty, NPopconfirm, NSpace, NSpin, NTag } 
 import QrcodeVue from "qrcode.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
-import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent } from "@/types/conceptVip";
+import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent, ConceptVipHistoryView } from "@/types/conceptVip";
 defineOptions({name:"ConceptVipView"});
 const accounts=ref<ConceptVipAccountView[]>([]), vip=ref<Record<string,ConceptVipVipView>>({});
 const busy=ref(false), error=ref(""), show=ref(false), loginError=ref("");
@@ -64,16 +80,19 @@ const session=ref<ConceptVipQrView>(),target=ref<string>();
 let generation=0, timer:ReturnType<typeof setTimeout>|undefined;
 let disposed=false;
 const consent=ref<ConceptContributionConsent>();
+const history=ref<ConceptVipHistoryView>();
+function calendarDays(month:string){const [y,m]=month.split("-").map(Number);const count=new Date(y,m,0).getDate();return Array.from({length:count},(_,i)=>month+"-"+String(i+1).padStart(2,"0"));}
+async function queryHistory(uid:string){if(busy.value)return;busy.value=true;error.value="";try{const result=await electronAPI.conceptVipHistory(uid);if(!disposed)history.value=result;}catch{error.value="领取记录查询失败，请稍后重试";}finally{busy.value=false;}}
 const consentAccepted=ref(false),submitting=ref(false),contributionError=ref("");
 async function queryContribution(uid:string){
   if(busy.value)return;busy.value=true;error.value="";
   try{const r=await electronAPI.conceptVipContributionStatus(uid);const content=!r?"当前设备暂无关联投稿":r.decision==="approved"?(r.enabled?"投稿已通过":"投稿已通过，当前未启用"):r.decision==="pending"?"等待审核":r.decision==="unknown"?"投稿结果尚未确认":r.decision==="expired"?"凭据失效":r.decision==="no_vip"?"会员条件不满足":"投稿未通过";window.$notification?.info({title:"萤火计划",content});}
   catch(e){error.value=e instanceof Error?e.message:"投稿状态查询失败";}finally{busy.value=false;}
 }
-async function prepareContribution(uid:string){
+async function prepareContribution(uid:string,reauthorize=false){
   if(busy.value||consent.value)return;
   busy.value=true;error.value="";
-  try{const next=await electronAPI.conceptVipContributionPrepare(uid);if(disposed){await electronAPI.conceptVipContributionCancel(next.id);return;}consent.value=next;consentAccepted.value=false;contributionError.value="";}
+  try{const next=await electronAPI.conceptVipContributionPrepare(uid,reauthorize);if(disposed){await electronAPI.conceptVipContributionCancel(next.id);return;}consent.value=next;consentAccepted.value=false;contributionError.value="";}
   catch(e){error.value=e instanceof Error?e.message:"暂时无法投稿";}finally{busy.value=false;}
 }
 async function closeContribution(){
@@ -141,5 +160,6 @@ onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();void clo
 .account-card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px}
 .qr-panel{display:flex;flex-direction:column;gap:12px;align-items:center;padding:8px}
 .qr-quiet{background:#fff;border-radius:8px;padding:12px;line-height:0}
+.history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.history-day{border:1px solid var(--border-subtle);border-radius:8px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:4px}.history-day span{font-size:11px;color:var(--text-secondary)}
 .contribution-panel{display:flex;flex-direction:column;gap:12px}.consent-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;color:var(--text-secondary)}
 </style>

@@ -77,6 +77,12 @@ internal class ContributionAuthBottomSheet(
             if (cap != null && (cap.qr || cap.sms)) model.choose(item.id, if (cap.qr) "qr" else "sms")
         }
         binding.methodGroup.onItemSelected = { item -> model.choose(model.state.value.source, item.id) }
+        binding.localConceptButton.setOnClickListener {
+            val s = model.state.value
+            if (s.busy || s.loginRequired || updateCredentialId != null || s.capabilities?.sources?.any { it.source == "kg-lite" && it.clientLogin == true } != true) return@setOnClickListener
+            dismiss()
+            activity.startActivity(android.content.Intent(activity, cn.partialy.pm.activity.ConceptVipActivity::class.java))
+        }
         binding.primaryButton.setOnClickListener {
             val state = model.state.value
             when {
@@ -141,6 +147,8 @@ internal class ContributionAuthBottomSheet(
     private fun render(s: ContributionLoginUiState) {
         val cap = s.capabilities?.sources.orEmpty().associateBy { it.source }
         val selected = cap[s.source]
+        binding.localConceptButton.isVisible = updateCredentialId == null && !s.loginRequired && cap["kg-lite"]?.clientLogin == true
+        binding.localConceptButton.isEnabled = !s.busy && !saving
         val methodAvailable = if (s.method == "sms") selected?.sms == true else selected?.qr == true
         binding.sourceGroup.submitItems(FireflySourceSegments.items { id ->
             !s.busy && cap[id]?.let { it.qr || it.sms } == true
