@@ -773,9 +773,7 @@
 ## 概念会员 V1（开发中）
 
 - 本地概念会员凭据按设备和三方 userid 独立存储，不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。
-- 领取须依据明确的上游资格，变更后重新核验；状态未知不算成功、不盲目重复提交。定时策略与实际调度分层，自动领取默认关闭。
-- 仅经明确授权才向萤火计划提交完整凭据。Server 投稿及自动同步契约由独立凭证工作树负责；当前进度、接口对接与未联调项见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
-
-- 概念会员只读状态检查：`conceptvip/schedule/ConceptVipMonitor*` 独立于领取、换票及投稿；默认关闭，逐账号选择，WorkManager 网络约束、启动补偿限一小时、按设备本地日期和北京时间日期去重，删除本地账号同时清除检查配置及记录。通知仅含汇总，历史最多 200 条，按 20 条展示。不得将查询当作领取成功。
-
-- 概念会员领取协调器 `conceptvip/checkin/ConceptVipCheckinCoordinator.kt` 必须由真实资格适配器提供当前账号、凭据版本、北京时间日期及明确资格凭据；未领取不等于可领取。`ConceptVipClaimStore` 以账号和日期原子预占，超时、取消、重启均只核验，不盲重试；资格及领取适配器未确认前禁止接入定时或手动提交。
+- 扫码登录、V3 设备注册与萤火投稿保持概念版 `3116/11440` 协议；真实官方直连领取由 `conceptvip/api/ConceptVipCheckinApi.kt` 与 `conceptvip/checkin/ConceptVipCheckinRunner.kt` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活 → 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
+- 本地领取历史存放在 `noBackupFilesDir/concept-vip-records.db`（`ConceptVipHistoryStore`），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `noBackupFilesDir/concept-vip-logs/`（`ConceptVipLogArchive`，保留 30 天，无凭据），通过 `ConceptVipRunLock` 与 `ConceptVipLogBus` 实现进程级互斥与实时日志流。
+- 后台调度升级为 `AlarmManager` 精确闹钟（`ConceptVipAlarmScheduler` 支持时间窗口每日随机抽签与固定时刻，抽定时刻持久化、Android 12+ 精确闹钟自动降级）+ `ConceptVipBootReceiver` 开机重排 + `ConceptVipCheckinService`（`dataSync` 前台服务，带 `PARTIAL_WAKE_LOCK`、60 秒等网、当日已领跳过留痕、进度取消通知与进程级 `NonCancellable` 续排）+ `ConceptVipStartupCoordinator`（`MainStartupCoordinator` 触发启动对表与可选“打开即领”）；默认关闭，删除账号同步清理配置、记录与闹钟。
+- UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（沿用 `PmBottomSheet`/`PmSheetLayout`/`PmMinimalDialog`/`PmSwitch`/`PmSegmentedControl`/`PmMessage`），提供一键领取全部、单账号立即领取、实时彩色日志、7 列月历与官方同步、自动领取设置以及收拢于更多菜单的萤火投稿与凭据同步入口。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。

@@ -731,10 +731,8 @@
 
 ## 概念会员 V1（开发中）
 
-- 本地概念会员凭据按设备和三方 userid 独立存储，不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。
-- 领取须依据明确的上游资格，变更后重新核验；状态未知不算成功、不盲目重复提交。定时策略与实际调度分层，自动领取默认关闭。
-- 仅经明确授权才向萤火计划提交完整凭据。Server 投稿及自动同步契约由独立凭证工作树负责；当前进度、接口对接与未联调项见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
-
-- 概念会员只读状态检查：`electron/conceptVip/schedule/monitor*` 由 main 进程调度，默认关闭，逐账号选择，应用启动及恢复时检查、启动离线补偿限一小时；完全退出不执行。按设备本地日期和北京时间日期去重，本机历史最多 200 条、20 条增量展示，通知不带凭据或 UID。不得将查询当作领取成功。
-
-- 概念会员领取协调器 `electron/conceptVip/checkin/coordinator.ts` 与持久化 `FileClaimJournal` 仅接受真实且新鲜的账号/版本/日期资格证据；一次预占后仅核验回执，记录不含认证凭据。尚无经确认的真实资格适配器，不能把历史未领取、会员到期或模拟任务状态当作领取资格，不能接入实际自动领取。
+- 本地概念会员凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。
+- 扫码登录、V3 设备注册与萤火投稿保持概念版 `3116/11440` 协议；真实官方直连领取由 `electron/conceptVip/api/checkinApi.ts` 与 `electron/conceptVip/checkin/runner.ts` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活 → 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
+- 本地每日领取历史存储在 `concept-vip/checkin-records.json`（`FileHistoryStore`，原子写入、无凭据），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `concept-vip/logs/YYYY-MM-DD.log`（`FileLogArchive`，保留 30 天，无凭据），经主进程 IPC 事件向渲染层实时推送。
+- 后台调度由 `electron/conceptVip/schedule/autoConfig.ts` 与 `scheduler.ts` 在主进程运行（`main.ts` 入口 `startConceptAutoScheduler()`），默认关闭，支持时间窗口内每日随机抽签与固定时刻、抽定时刻持久化、启动自动补领（1 小时离线补偿）、每分钟轮询与 `powerMonitor.resume` 休眠唤醒补偿、`before-quit` 优雅中止与系统通知摘要；应用完全退出后不执行，删除本地账号同步清理配置与历史。
+- UI 由 `src/views/conceptVip/index.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（复用 `AppModal`、Naive UI 与 `THEME.md` 语义 Token），提供一键领取全部/取消、单账号立即领取、实时彩色日志、7 列月历与官方同步、自动领取设置以及收拢于更多菜单的萤火投稿与凭据同步入口。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
