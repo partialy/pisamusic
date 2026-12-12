@@ -183,6 +183,12 @@ export const registry: Record<RawEntity, EntityDefinition> = {
     readable: {"id":"记录 ID","share_record_id":"分享记录 ID","download_record_id":"下载记录 ID","visitor_hash":"访客哈希","download_day":"下载日期","platform":"平台","version":"版本","file_record_id":"文件 ID","attribution_source":"归因来源","triggered_at":"触发时间"},
     protected: {"safe_referrer_path":"来源路径","safe_user_agent":"客户端 UA"},
   },
+  "admin-login-audit": {
+    table: "admin_login_audit_logs", primaryKey: "id",
+    readable: {id:"记录 ID",username:"登录账号",outcome:"登录结果",reason:"原因",client_ip:"客户端 IP",
+      peer_ip:"连接对端 IP",user_agent:"浏览器标识",host:"请求主机",protocol:"协议",http_status:"HTTP 状态",
+      duration_ms:"耗时（毫秒）",created_at:"登录时间"},
+  },
   "device-audit": {
     table: "user_device_audit_logs", primaryKey: "id",
     readable: {"id":"记录 ID","user_id":"用户 ID","device_kind":"设备类型","device_id":"设备 ID","fingerprint":"设备指纹","installation_id":"安装实例 ID","event_type":"事件类型","auth_method":"认证方式","client_ip":"客户端 IP","error_code":"错误码","created_at":"创建时间"},

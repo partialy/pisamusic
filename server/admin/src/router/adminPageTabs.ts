@@ -33,6 +33,7 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "systemRequestCache", value: "requestCache", label: "\u8bf7\u6c42\u7f13\u5b58", sections: ["client_request_cache"] },
     { key: "systemSync", value: "sync", label: "数据同步", sections: ["sync"] },
   ],
+  systemLogs: [{key:"systemLogs",value:"login",label:"登录日志",sections:["login-logs"]}],
   systemGateway: [
     { key: "systemGateway", value: "gateway", label: "网关与端点", sections: ["gateway-sign", "gateway-endpoints"] },
     { key: "decryptTool", value: "decrypt", label: "加解密工具", sections: ["decrypt-tool"] },

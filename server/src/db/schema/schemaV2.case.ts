@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -31,16 +31,17 @@ test("SQLite fresh baseline and FAST use only three read queries",async()=>{
     assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
   }finally{await db.close();}
 });
-test("SQLite V38 to V41 records pending versions and rejects incomplete copy",async()=>{
+test("SQLite V38 to V42 records pending versions and rejects incomplete copy",async()=>{
   const {db,boot}=await fixture();
   try{
     await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
     await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_url");
     await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_updated_at");
+    await db.execute("DROP TABLE admin_login_audit_logs");
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -254,5 +255,18 @@ test("SQLite historical failed ledger blocks even with latest trusted baseline",
   try{
     await db.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at) VALUES(28,'historical','failed',1)");
     await assert.rejects(prepareDatabaseSchema(db),(e:{code?:string})=>e.code==="DB_SCHEMA_NOT_READY");
+  }finally{await db.close();}
+});
+
+test("SQLite V41 -> V42 creates admin audit table and preserves existing administrators",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE admin_login_audit_logs");
+    await db.execute("UPDATE schema_migrations SET version=41,fingerprint=?,validation_revision=NULL",[schemaFingerprintV41]);
+    await db.execute("INSERT INTO admin_users(username,password_hash,updated_at) VALUES(?,?,?)",["migration-fixture","fixture",1]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,42);
+    assert.equal((await db.queryOne<{username:string}>("SELECT username FROM admin_users WHERE username=?",["migration-fixture"]))?.username,"migration-fixture");
+    assert.ok((await verifySqliteCatalog(db)).passed);
   }finally{await db.close();}
 });

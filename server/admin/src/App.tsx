@@ -24,6 +24,7 @@ const WebsiteRecordsTab = lazy(() => import("./components/tabs/WebsiteRecordsTab
 const CloudMusicManagementTab = lazy(() => import("./components/tabs/CloudMusicManagementTab"));
 const VerificationCodesTab = lazy(() => import("./components/tabs/VerificationCodesTab"));
 const ListeningLevelsTab = lazy(() => import("./components/tabs/ListeningLevelsTab"));
+const SystemLogsPage = lazy(() => import("./pages/system/SystemLogsPage"));
 const AuthConfigPage = lazy(() => import("./pages/system/AuthConfigPage"));
 const WebsiteRateLimitPage = lazy(() => import("./pages/system/WebsiteRateLimitPage"));
 
@@ -188,6 +189,7 @@ export default function App() {
               <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />
               <Route path="/runtime-config" element={<LegacyRuntimeConfigRedirect />} />
+              <Route path="/system/logs" element={<SystemLogsPage />} />
               <Route path="/system/auth" element={<AuthConfigPage />} />
               <Route path="/system/website-rate-limit" element={<WebsiteRateLimitPage />} />
               <Route path="/database-migration" element={<DatabaseMigrationPage />} />

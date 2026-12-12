@@ -15,7 +15,7 @@ const initials: Record<AdminRouteKey, string> = {
   systemBootstrap: "qdygx", h5ApiProxy: "h5qqdl", systemFeedbackForm: "fkbdpz",
   systemDiscover: "fxypz", systemGateway: "wgydd", encryption: "jmbmd",
   decryptTool: "jmjmgj", scheduledTasks: "dsrw cron", dynamicConfig: "dtpz",
-  runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemRequestCache: "qqhc cache", systemNodes: "jdgl 主机 从机 多机 部署 心跳", systemStorage: "dxcc OSS", databaseMigration: "sjqy sjkgl 数据迁移 数据库版本 完整结构校验 schema migration 备份",
+  systemLogs: "xtrz dlrz 登录日志 后台登录 管理员 审计 IP 安全", runtimeConfig: "yxcl", authConfig: "rzpz 运行策略 yxcl", websiteRateLimit: "gwxl 运行策略 yxcl", systemSync: "sjtb", systemRequestCache: "qqhc cache", systemNodes: "jdgl 主机 从机 多机 部署 心跳", systemStorage: "dxcc OSS", databaseMigration: "sjqy sjkgl 数据迁移 数据库版本 完整结构校验 schema migration 备份",
 };
 
 const configTargets = [
@@ -36,7 +36,7 @@ const configTargets = [
   { route: "systemStorage", section: "links", title: "签名链接有效期", aliases: "qmljyxq ttl 时效 私有链接 安装包下载 音频签名" },
   { route: "systemStorage", section: "limits", title: "上传大小限制", aliases: "scdxxz 上传上限 头像 封面 单曲音频 字节" },
   { route: "downloadQuota", section: "guest-playback", title: "游客播放", aliases: "ykbf 试听 播放次数 游客总播放次数 耗尽提示 登录提示 guest guestTotalLimit guestLimitMessage" },
-  { route: "downloadQuota", section: "playback-quality", title: "播放音质策略", aliases: "bfyz 音质 档位 最低档 网易云 realip nonVipQualityCount lowestQualityRouteEnabled wyRealIp" },
+  { route: "downloadQuota", section: "playback-quality", title: "播放路由策略", aliases: "bfyz 音质 档位 最低档 网易云 realip nonVipQualityCount lowestQualityRouteEnabled wyRealIp" },
   { route: "downloadQuota", section: "source-fallback", title: "播放换源策略", aliases: "zdhy 换源 自动换源 自动换源策略 播放自动换源 酷狗 酷我 网易 QQ playbackSourceFallback" },
   { route: "downloadQuota", section: "download-source-fallback", title: "下载换源策略", aliases: "xz zdhy 下载自动换源策略 KG WY KW QQ songDownload.sourceFallbackPolicy" },
   { route: "downloadQuota", section: "download-quality-mapping", title: "下载音质映射", aliases: "xzyzyp 音质档位 降级 songDownload.qualityMapping" },

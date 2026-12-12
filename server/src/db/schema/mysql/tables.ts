@@ -51,4 +51,6 @@ import { downloadSourceMatchTable } from "../downloadSourceMatchSchema";
 export const MYSQL_TABLES_V39: readonly SchemaTable[] = [...MYSQL_TABLES_V38, downloadSourceMatchTable];
 import { withListeningCoverColumns } from '../listeningCoverMigration';
 export const MYSQL_TABLES_V40: readonly SchemaTable[] = MYSQL_TABLES_V39.map(withListeningCoverColumns);
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V40.map(table => withFaqV2Columns(table)), ...qaTables];
+export const MYSQL_TABLES_V41: readonly SchemaTable[] = [...MYSQL_TABLES_V40.map(table => withFaqV2Columns(table)), ...qaTables];
+import { adminLoginAuditTable } from "../adminLoginAuditSchema";
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V41, adminLoginAuditTable];
