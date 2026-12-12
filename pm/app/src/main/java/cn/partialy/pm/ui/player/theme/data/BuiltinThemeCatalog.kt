@@ -245,6 +245,100 @@ class BuiltinThemeCatalog(
                 parameterSchema = defaultParticleSchema(defaultDensity = 36, defaultSpeed = 1.0f),
                 assetRootPath = "$ASSETS_ROOT/${ThemeIds.THEME_PLANET}",
             ).normalized(),
+            PlayerThemeDefinition(
+                id = ThemeIds.THEME_RAINY_SEA,
+                name = "暗夜雨海",
+                description = "雷云闪电 · 透视暗海 · 三层景深雨幕与波纹",
+                categoryId = "season",
+                badgeText = "内置",
+                metaNote = "写实雨夜",
+                source = ThemeSource.BUILTIN.id,
+                defaultPresetId = "default",
+                config = PlayerThemeConfigSpec(
+                    background = ThemeBackgroundSpec(
+                        rendererId = ThemeIds.BG_RAINY_SEA,
+                        scrimAlpha = 0.08f,
+                        rainySeaLightningEnabled = true,
+                        rainySeaWindEnabled = true,
+                        rainySeaWindAngleDeg = 10,
+                        rainySeaDropScale = 1.0f,
+                        rainySeaForegroundRain = true,
+                    ),
+                    particles = ThemeParticleSpec(preset = ParticlePresetId.RAIN.id, density = 50, speed = 1.0f),
+                    coverStage = ThemeCoverStageSpec(
+                        type = CoverStageType.CLASSIC_DISC.id,
+                    ),
+                    progress = ThemeProgressSpec(rendererId = ThemeIds.PROGRESS_WATER),
+                    buttons = ThemeButtonsSpec(
+                        shell = ButtonShellStyle.FROSTED.id,
+                        scope = ButtonShellScope.LOWER.id,
+                        iconPack = ButtonIconPackId.PM.id,
+                        iconTint = "#E6F2FF",
+                        shellTint = "#8EC5FF",
+                    ),
+                ),
+                parameterSchema = rainySeaSchema(),
+                assetRootPath = "$ASSETS_ROOT/${ThemeIds.THEME_RAINY_SEA}",
+            ).normalized(),
+        )
+
+        private fun rainySeaSchema(): ThemeParameterSchema = ThemeParameterSchema(
+            parameters = listOf(
+                ThemeParameterDef(
+                    key = "density",
+                    label = "粒子密度",
+                    type = ThemeParameterType.INT.id,
+                    defaultValue = ThemeParamValue.IntValue(50),
+                    min = 0f,
+                    max = 75f,
+                    step = 1f,
+                ),
+                ThemeParameterDef(
+                    key = "speed",
+                    label = "动效速率",
+                    type = ThemeParameterType.FLOAT.id,
+                    defaultValue = ThemeParamValue.FloatValue(1.0f),
+                    min = 0.4f,
+                    max = 2.0f,
+                    step = 0.05f,
+                ),
+                ThemeParameterDef(
+                    key = "lightningEnabled",
+                    label = "云间闪电",
+                    type = ThemeParameterType.BOOLEAN.id,
+                    defaultValue = ThemeParamValue.BoolValue(true),
+                ),
+                ThemeParameterDef(
+                    key = "windEnabled",
+                    label = "自然风力",
+                    type = ThemeParameterType.BOOLEAN.id,
+                    defaultValue = ThemeParamValue.BoolValue(true),
+                ),
+                ThemeParameterDef(
+                    key = "windAngle",
+                    label = "风向与倾角",
+                    type = ThemeParameterType.INT.id,
+                    defaultValue = ThemeParamValue.IntValue(10),
+                    min = -28f,
+                    max = 28f,
+                    step = 1f,
+                ),
+                ThemeParameterDef(
+                    key = "dropScale",
+                    label = "雨滴大小",
+                    type = ThemeParameterType.FLOAT.id,
+                    defaultValue = ThemeParamValue.FloatValue(1.0f),
+                    min = 0.5f,
+                    max = 2.0f,
+                    step = 0.05f,
+                ),
+                ThemeParameterDef(
+                    key = "foregroundRain",
+                    label = "歌词前景雨丝",
+                    type = ThemeParameterType.BOOLEAN.id,
+                    defaultValue = ThemeParamValue.BoolValue(true),
+                ),
+            ),
         )
 
         private fun defaultParticleSchema(

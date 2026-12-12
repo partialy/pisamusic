@@ -697,6 +697,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
                 onSelect = { onRequestPickPhoto?.invoke() },
             ),
             bgTile(ThemeIds.BG_WINTER, "冬日雪夜", 0xFF1A3A63.toInt()),
+            bgTile(ThemeIds.BG_RAINY_SEA, "暗夜雨海", 0xFF0A1424.toInt(), badge = "雨海"),
             bgTile(ThemeIds.BG_UNDERWATER, "动态水下", 0xFF0A568C.toInt(), badge = "水波"),
             bgTile(ThemeIds.BG_COSMIC, "星球深空", 0xFF1F1B4D.toInt()),
             bgTile(ThemeIds.BG_IMAGE, "落日插画", 0xFF6B3654.toInt()),
@@ -982,6 +983,9 @@ class CustomThemeEditorView @JvmOverloads constructor(
                 if (cfg.background.rendererId != ThemeIds.BG_BLACK) slider(panel, "背景遮罩", cfg.background.scrimAlpha, 0f, .85f, .01f) {
                     draftConfig = draftConfig.copy(background = draftConfig.background.copy(scrimAlpha = it)).normalized()
                 }
+                if (cfg.background.rendererId == ThemeIds.BG_RAINY_SEA) {
+                    addRainySeaParameters(panel, cfg)
+                }
                 if (cfg.background.rendererId == ThemeIds.BG_COSMIC || cfg.background.rendererId == ThemeIds.BG_GRADIENT) {
                     val cosmic = cfg.background.rendererId == ThemeIds.BG_COSMIC
                     val defaults = if (cosmic) listOf(cfg.progress.particleColor, cfg.progress.particleSubColor, cfg.progress.orbColor) else listOf("#0E172A","#1E293B","#090D16")
@@ -1051,6 +1055,108 @@ class CustomThemeEditorView @JvmOverloads constructor(
     }
 
 
+
+    private fun addRainySeaParameters(panel: LinearLayout, cfg: PlayerThemeConfigSpec) {
+        val bg = cfg.background
+        val accent = ContextCompat.getColor(context, R.color.player_theme_accent)
+        val accentSoft = ContextCompat.getColor(context, R.color.player_theme_accent_soft)
+        val primaryText = ContextCompat.getColor(context, R.color.player_theme_text_primary)
+
+        // 1. 云间闪电开关 + 触发一次测试按钮
+        panel.addView(LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(context).apply {
+                text = "云间闪电"
+                textSize = 14f
+                setTextColor(primaryText)
+            }, LayoutParams(0, (48f * density).roundToInt(), 1f))
+            addView(TextView(context).apply {
+                text = "触发一次"
+                textSize = 12f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(accent)
+                gravity = Gravity.CENTER
+                background = ThemeSettingsUiKit.roundedDrawable(accentSoft, 999f, density)
+                val padH = (12f * density).roundToInt()
+                val padV = (6f * density).roundToInt()
+                setPadding(padH, padV, padH, padV)
+                setOnClickListener { previewCanvas.triggerLightning() }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = (10f * density).roundToInt()
+            })
+            addView(PmSwitch(context).apply {
+                isChecked = bg.rainySeaLightningEnabled
+                setOnCheckedChangeListener { _, checked ->
+                    draftConfig = draftConfig.copy(
+                        background = draftConfig.background.copy(rainySeaLightningEnabled = checked),
+                    ).normalized()
+                    syncAll()
+                }
+            }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // 2. 自然风力开关
+        panel.addView(PmSwitch(context).apply {
+            text = "自然风力"
+            isChecked = bg.rainySeaWindEnabled
+            setOnCheckedChangeListener { _, checked ->
+                draftConfig = draftConfig.copy(
+                    background = draftConfig.background.copy(rainySeaWindEnabled = checked),
+                ).normalized()
+                syncAll()
+                optionsSheet?.refresh()
+            }
+        }, LayoutParams(LayoutParams.MATCH_PARENT, (48f * density).roundToInt()))
+
+        // 3. 风向与倾角 (-28° ~ +28°)，关闭风力时禁用灰显
+        val windRow = DspSliderRowView(context).apply {
+            setPadding(0, (4f * density).roundToInt(), 0, (4f * density).roundToInt())
+            configure(title = "风向与倾角", min = 0, max = 56)
+            val initialProgress = (bg.rainySeaWindAngleDeg + 28).coerceIn(0, 56)
+            fun fmtDeg(deg: Int) = if (deg > 0) "+${deg}°" else "${deg}°"
+            setValue(initialProgress, fmtDeg(bg.rainySeaWindAngleDeg))
+            alpha = if (bg.rainySeaWindEnabled) 1f else 0.42f
+            val seekBar = findViewById<SeekBar>(R.id.dspSliderSeekBar)
+            seekBar.isEnabled = bg.rainySeaWindEnabled
+            seekBar.setOnTouchListener { view, event ->
+                if (!bg.rainySeaWindEnabled) return@setOnTouchListener true
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> view.parent?.requestDisallowInterceptTouchEvent(true)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.parent?.requestDisallowInterceptTouchEvent(false)
+                }
+                false
+            }
+            onValueChanged = { p ->
+                val deg = (p - 28).coerceIn(-28, 28)
+                setValue(p, fmtDeg(deg))
+                draftConfig = draftConfig.copy(
+                    background = draftConfig.background.copy(rainySeaWindAngleDeg = deg),
+                ).normalized()
+                syncAll()
+            }
+        }
+        panel.addView(windRow, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+
+        // 4. 雨滴大小 (0.50x ~ 2.00x)
+        slider(panel, "雨滴大小", bg.rainySeaDropScale, 0.5f, 2.0f, 0.05f, "x") { scale ->
+            draftConfig = draftConfig.copy(
+                background = draftConfig.background.copy(rainySeaDropScale = scale),
+            ).normalized()
+        }
+
+        // 5. 歌词前景雨丝开关
+        panel.addView(PmSwitch(context).apply {
+            text = "歌词前景雨丝"
+            isChecked = bg.rainySeaForegroundRain
+            setOnCheckedChangeListener { _, checked ->
+                draftConfig = draftConfig.copy(
+                    background = draftConfig.background.copy(rainySeaForegroundRain = checked),
+                ).normalized()
+                syncAll()
+            }
+        }, LayoutParams(LayoutParams.MATCH_PARENT, (48f * density).roundToInt()))
+    }
 
     private fun updatePlayToggleIcon(playing: Boolean) {
         playToggleBtn.setImageResource(if (playing) R.drawable.ic_pause_24 else R.drawable.ic_play_24)

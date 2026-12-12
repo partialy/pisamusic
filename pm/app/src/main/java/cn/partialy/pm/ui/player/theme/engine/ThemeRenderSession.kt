@@ -18,6 +18,9 @@ import cn.partialy.pm.ui.player.theme.render.ThemeRenderer
 import cn.partialy.pm.ui.player.theme.render.particle.IceShatterOverlayRenderer
 import cn.partialy.pm.ui.player.theme.render.particle.ParticleFieldRenderer
 import cn.partialy.pm.ui.player.theme.render.particle.SnowButtonTarget
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaEffectRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaForegroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.water.UnderwaterBackgroundRenderer
 
 /**
@@ -103,21 +106,30 @@ class ThemeRenderSession(
             resourceCache = resourceCache,
         )
 
-        if (!partial || old?.background != plan.background || old?.particles != plan.particles ||
+        val existingRainySea = backgroundRenderer as? RainySeaBackgroundRenderer
+        val keepRainySeaInPlace = partial &&
+            existingRainySea != null &&
+            old.background.rendererId == cn.partialy.pm.ui.player.theme.model.ThemeIds.BG_RAINY_SEA &&
+            plan.background.rendererId == cn.partialy.pm.ui.player.theme.model.ThemeIds.BG_RAINY_SEA
+        if (keepRainySeaInPlace) {
+            existingRainySea.sharedState.configure(plan.background, plan.particles.density, density)
+        } else if (!partial || old.background != plan.background || old.particles != plan.particles ||
             (plan.background.rendererId == cn.partialy.pm.ui.player.theme.model.ThemeIds.BG_COSMIC &&
-                plan.background.cosmicColors.isEmpty() && old?.progress != plan.progress)) {
+                plan.background.cosmicColors.isEmpty() && old.progress != plan.progress)) {
             runCatching { backgroundRenderer?.release() }
             backgroundRenderer = attachSafely("background", rendererRegistry.createBackground(plan), attachContext, backgroundSize)
         }
-        if (!partial || old?.particles != plan.particles || old?.background?.rendererId != plan.background.rendererId || old?.buttons?.shell != plan.buttons.shell) {
+        if (!partial || old.particles != plan.particles || old.background.rendererId != plan.background.rendererId || old.buttons.shell != plan.buttons.shell) {
             runCatching { effectRenderer?.release() }
             effectRenderer = attachSafely("effect", rendererRegistry.createEffect(plan), attachContext, effectSize)
         }
-        if (!partial || old?.progress != plan.progress || old?.particles != plan.particles) {
+        if (!partial || old.progress != plan.progress || old.particles != plan.particles) {
             runCatching { progressRenderer?.release() }
             progressRenderer = attachSafely("progress", rendererRegistry.createProgress(plan), attachContext, progressSize)
         }
-        if (!partial || old?.buttons != plan.buttons || old?.coverStage != plan.coverStage || old?.particles != plan.particles) {
+        if (!partial || old.buttons != plan.buttons || old.coverStage != plan.coverStage || old.particles != plan.particles ||
+            old.background.rendererId != plan.background.rendererId ||
+            old.background.rainySeaForegroundRain != plan.background.rainySeaForegroundRain) {
             runCatching { foregroundRenderer?.release() }
             foregroundRenderer = attachSafely("foreground", rendererRegistry.createForeground(plan), attachContext, foregroundSize)
         }
@@ -160,6 +172,16 @@ class ThemeRenderSession(
         }
         effect?.snowButtonTargetsProvider = snowButtonTargetsProvider
         (foregroundRenderer as? IceShatterOverlayRenderer)?.classicCoverBoundsProvider = classicCoverBoundsProvider
+
+        val rainySeaBg = backgroundRenderer as? RainySeaBackgroundRenderer
+        val rainySeaProvider: (() -> cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaSharedState?)? =
+            if (rainySeaBg != null) {
+                { rainySeaBg.sharedState }
+            } else {
+                null
+            }
+        (effectRenderer as? RainySeaEffectRenderer)?.sharedStateProvider = rainySeaProvider
+        (foregroundRenderer as? RainySeaForegroundRenderer)?.sharedStateProvider = rainySeaProvider
     }
 
     fun onBackgroundResize(width: Int, height: Int) {

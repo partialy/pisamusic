@@ -151,6 +151,12 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
         invalidate()
     }
 
+    fun triggerLightning() {
+        if (width <= 0 || height <= 0) return
+        session.dispatchEvent(ThemePlaybackEvent.TriggerLightning)
+        invalidate()
+    }
+
     fun release() {
         active = false
         scheduler.release()
@@ -304,6 +310,7 @@ class ThemeLivePreviewCanvasView @JvmOverloads constructor(
             val lyricLine = when (currentConfig.background.rendererId) {
                 ThemeIds.BG_UNDERWATER -> "透明的气泡浮向海面，折射晚风的蓝"
                 ThemeIds.BG_COSMIC -> "穿过亿万光年尘埃，听见星环旋转"
+                ThemeIds.BG_RAINY_SEA -> "细雨敲开远方灰蓝海面的无声涟漪"
                 else -> "零下三度的风里，细雪落在冰面轨道"
             }
             canvas.drawText(lyricLine, w * 0.5f, h * 0.61f, textPaint)

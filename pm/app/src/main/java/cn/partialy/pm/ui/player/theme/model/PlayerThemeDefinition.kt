@@ -14,6 +14,11 @@ data class ThemeBackgroundSpec(
     val imageUri: String? = null,
     val scrimAlpha: Float = 0.24f,
     val cosmicColors: List<String> = emptyList(),
+    val rainySeaLightningEnabled: Boolean = true,
+    val rainySeaWindEnabled: Boolean = true,
+    val rainySeaWindAngleDeg: Int = 10,
+    val rainySeaDropScale: Float = 1.0f,
+    val rainySeaForegroundRain: Boolean = true,
 ) {
     fun normalized(): ThemeBackgroundSpec = copy(
         rendererId = ThemeIds.normalizeBackgroundRendererId(rendererId),
@@ -22,6 +27,8 @@ data class ThemeBackgroundSpec(
         imageAsset = imageAsset?.trim()?.takeIf { it.isNotEmpty() },
         imageUri = imageUri?.trim()?.takeIf { it.isNotEmpty() },
         scrimAlpha = scrimAlpha.takeIf { it.isFinite() }?.coerceIn(0f, 0.85f) ?: 0.24f,
+        rainySeaWindAngleDeg = rainySeaWindAngleDeg.coerceIn(-28, 28),
+        rainySeaDropScale = roundToTwo(rainySeaDropScale.takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f),
     )
 }
 
