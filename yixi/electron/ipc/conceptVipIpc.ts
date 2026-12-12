@@ -16,6 +16,7 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:monitor-settings",(_event,settings:unknown)=>saveMonitorSettings(settings));
   ipcMain.handle("concept-vip:vip",(_event,uid:string)=>service.vip(uid));
   ipcMain.handle("concept-vip:history",(_event,uid:string)=>service.history(uid));
+  ipcMain.handle("concept-vip:verify-receipt",(_event,uid:string)=>service.verifyReceipt(uid));
   ipcMain.handle("concept-vip:bind-device",(_event,uid:string)=>service.bindDevice(uid));
   ipcMain.handle("concept-vip:contribute-status",(_event,uid:string)=>conceptContribution.status(uid));
   ipcMain.handle("concept-vip:sync-state",(_event,uid:string)=>conceptContribution.syncState(uid));

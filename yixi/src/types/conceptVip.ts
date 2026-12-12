@@ -12,3 +12,5 @@ export type ConceptVipRenewalResult="synced"|"unchanged"|"skipped"|"unconfirmed"
 
 export type ConceptVipMonitorSettings={startup:boolean;daily:boolean;minute:number;notify:boolean;accounts:string[]};
 export type ConceptVipMonitorData={settings:ConceptVipMonitorSettings;records:{uid:string;at:number;state:"checking"|"known"|"unknown"|"error";active?:number;trigger:"startup"|"daily"}[]};
+
+export type ConceptVipReceiptView={day:string;state:"claimed"|"unclaimed"|"unknown"|"conflict";local:"none"|"pending"|"confirmed";checkedAt:number};

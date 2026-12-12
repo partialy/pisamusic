@@ -169,6 +169,24 @@ class ConceptVipActivity : AppCompatActivity() {
         }
     }
 
+    private fun verifyReceipt(uid:String){
+        if(contributionBusy)return
+        contributionBusy=true
+        lifecycleScope.launch{
+            try{
+                val r=service.verifyReceipt(uid)
+                val message=when(r.state){
+                    "claimed"->"上游记录显示今日已领取，已保存本地确认"
+                    "unclaimed"->"上游记录显示今日未领取，领取资格仍需确认"
+                    "conflict"->"本地记录与上游不一致，请在官方客户端核对"
+                    else->"今日领取状态尚未确认，请稍后核对"
+                }
+                PmMinimalDialog.show(this@ConceptVipActivity,title="领取结果核验",message=r.day+" · "+message,singleButton=true)
+            }catch(c:CancellationException){throw c}
+            catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"领取结果核验失败，请稍后重试")}
+            finally{contributionBusy=false}
+        }
+    }
     private fun queryHistory(uid: String) {
         if (contributionBusy) return
         contributionBusy = true
@@ -387,6 +405,7 @@ class ConceptVipActivity : AppCompatActivity() {
             }
         })
         if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "领取记录", PmBottomSheet.ButtonStyle.SECONDARY) { queryHistory(account.userid) })
+        if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "核验今日领取", PmBottomSheet.ButtonStyle.SECONDARY) { verifyReceipt(account.userid) })
         if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "投稿萤火", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid) })
         if (account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "重新授权投稿", PmBottomSheet.ButtonStyle.SECONDARY) { prepareContribution(account.userid,true) })
         group.addView(PmBottomSheet.createActionButton(this, "投稿状态", PmBottomSheet.ButtonStyle.SECONDARY) { queryContribution(account.userid) })

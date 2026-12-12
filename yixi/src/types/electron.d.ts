@@ -1018,6 +1018,7 @@ type ElectronIpcApi = {
   conceptVipRemove: (uid:string) => Promise<import("./conceptVip").ConceptVipAccountView[]>;
   conceptVipQuery: (uid:string) => Promise<import("./conceptVip").ConceptVipVipView>;
   conceptVipHistory: (uid:string) => Promise<import("./conceptVip").ConceptVipHistoryView>;
+  conceptVipVerifyReceipt: (uid:string) => Promise<import("./conceptVip").ConceptVipReceiptView>;
   conceptVipBindDevice: (uid:string) => Promise<"bound"|"already_bound"|"busy"|"unconfirmed"|"stale">;
   conceptVipMonitorView: () => Promise<import("./conceptVip").ConceptVipMonitorData>;
   conceptVipMonitorSettings: (settings:import("./conceptVip").ConceptVipMonitorSettings) => Promise<import("./conceptVip").ConceptVipMonitorData>;

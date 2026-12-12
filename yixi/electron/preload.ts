@@ -572,6 +572,7 @@ const cookieApiIpc = {
   conceptVipRemove: (uid:string) => ipcRenderer.invoke("concept-vip:remove",uid),
   conceptVipQuery: (uid:string) => ipcRenderer.invoke("concept-vip:vip",uid),
   conceptVipHistory: (uid:string) => ipcRenderer.invoke("concept-vip:history",uid),
+  conceptVipVerifyReceipt: (uid:string) => ipcRenderer.invoke("concept-vip:verify-receipt",uid),
   conceptVipBindDevice: (uid:string) => ipcRenderer.invoke("concept-vip:bind-device",uid),
   conceptVipMonitorView: () => ipcRenderer.invoke("concept-vip:monitor-view"),
   conceptVipMonitorSettings: (settings:import("../src/types/conceptVip").ConceptVipMonitorSettings) => ipcRenderer.invoke("concept-vip:monitor-settings",settings),

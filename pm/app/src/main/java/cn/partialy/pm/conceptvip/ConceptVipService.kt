@@ -4,6 +4,9 @@ import android.content.Context
 import cn.partialy.pm.conceptvip.account.ConceptVipAccount
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
 import cn.partialy.pm.conceptvip.api.*
+import cn.partialy.pm.conceptvip.checkin.ConceptVipClaimStore
+import cn.partialy.pm.conceptvip.checkin.ConceptVipReceipt
+import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
 import cn.partialy.pm.conceptvip.auth.ConceptVipAccountAccess
 import cn.partialy.pm.conceptvip.auth.ConceptVipQrLogin
 import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceRegistration
@@ -51,6 +54,13 @@ internal class ConceptVipService(context: Context) {
         val response = client.get(ConceptEndpoint.HISTORY, device, credential = DirectCredential(a.userid, a.token))
         check(account(userid).credentialRevision == a.credentialRevision) { "账号已变更，请重新查询" }
         ConceptVipHistory.read(response,System.currentTimeMillis())
+    }
+    suspend fun verifyReceipt(userid:String)=withContext(Dispatchers.IO){
+        val before=account(userid)
+        val day=ConceptVipSchedulePolicy.businessDay(System.currentTimeMillis()).toString()
+        val result=history(userid)
+        check(account(userid).credentialRevision==before.credentialRevision){"账号已变更，请重新查询"}
+        ConceptVipClaimStore(appContext).use{ConceptVipReceipt.reconcile(userid,day,result,it,System.currentTimeMillis())}
     }
     suspend fun vip(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)

@@ -20,6 +20,7 @@
         <n-button v-if="!account.hasDeviceBinding" secondary :disabled="busy" @click="bindDevice(account.userid)">补绑设备</n-button>
         <n-button secondary :disabled="busy" @click="query(account.userid)">查询会员</n-button>
         <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="queryHistory(account.userid)">领取记录</n-button>
+        <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="verifyReceipt(account.userid)">核验今日领取</n-button>
         <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid)">投稿萤火</n-button>
         <n-button v-if="account.hasDeviceBinding" secondary :disabled="busy" @click="prepareContribution(account.userid,true)">重新授权投稿</n-button>
         <n-button secondary :disabled="busy" @click="queryContribution(account.userid)">投稿状态</n-button>
@@ -186,6 +187,13 @@ async function revokeSync(){
   finally{revoking.value=false;}
 }
 function calendarDays(month:string){const [y,m]=month.split("-").map(Number);const count=new Date(y,m,0).getDate();return Array.from({length:count},(_,i)=>month+"-"+String(i+1).padStart(2,"0"));}
+async function verifyReceipt(uid:string){
+  if(busy.value)return;busy.value=true;error.value="";
+  try{const r=await electronAPI.conceptVipVerifyReceipt(uid);if(disposed)return;
+    const message=r.state==="claimed"?"上游记录显示今日已领取，已保存本地确认":r.state==="unclaimed"?"上游记录显示今日未领取，领取资格仍需确认":r.state==="conflict"?"本地记录与上游不一致，请在官方客户端核对":"今日领取状态尚未确认，请稍后核对";
+    window.$notification?.info({title:"领取结果核验",content:r.day+" · "+message});
+  }catch{error.value="领取结果核验失败，请稍后重试";}finally{busy.value=false;}
+}
 async function queryHistory(uid:string){if(busy.value)return;busy.value=true;error.value="";try{const result=await electronAPI.conceptVipHistory(uid);if(!disposed)history.value=result;}catch{error.value="领取记录查询失败，请稍后重试";}finally{busy.value=false;}}
 const consentAccepted=ref(false),submitting=ref(false),contributionError=ref("");
 async function queryContribution(uid:string){

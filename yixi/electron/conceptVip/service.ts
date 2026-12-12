@@ -4,6 +4,10 @@ import type { RenewalContext } from "./contribution/flow";
 import { ConceptVipDirectClient, deviceFromGuid } from "./api/directClient";
 import { readVip } from "./api/response";
 import { readHistory } from "./api/history";
+import { businessDay } from "./schedule/policy";
+import { reconcileReceipt } from "./checkin/receipt";
+import { FileClaimJournal } from "./checkin/journal";
+import { getAppDataPath } from "../core/appPaths";
 import { ConceptVipQrLogin } from "./auth/qrLogin";
 import { DeviceBinding } from "./auth/deviceBinding";
 import { requestDeviceRegistration } from "./auth/deviceRegistration";
@@ -60,6 +64,12 @@ export const conceptVipService = {
     const response=await client.get("history",{...deviceFromGuid(guid),mid,dfid:a.dfid},{credential:{userid:a.userid,token:a.token}});
     if(account(userid).credentialRevision!==a.credentialRevision)throw Error("账号已变更，请重新查询");
     return readHistory(response,Date.now());
+  },
+  async verifyReceipt(userid:string) {
+    const before=account(userid),day=businessDay(Date.now());
+    const history=await conceptVipService.history(userid);
+    if(account(userid).credentialRevision!==before.credentialRevision)throw Error("账号已变更，请重新查询");
+    return reconcileReceipt(userid,day,history,new FileClaimJournal(getAppDataPath("concept-vip","claims")),Date.now());
   },
   async vip(userid:string) {
     const a=account(userid);
