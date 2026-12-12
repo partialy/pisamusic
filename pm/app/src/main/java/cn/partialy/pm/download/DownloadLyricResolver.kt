@@ -101,6 +101,13 @@ class DownloadLyricResolver @Inject constructor(
         val resource = cloudMusicRepository.getLyricsResource(song.id)
         val text = cloudMusicRepository.fetchLyricsText(resource).trim()
         if (text.isEmpty()) return DownloadLyricVariants.EMPTY
+        val enhanced = LyricParser.parseEnhancedLrc(text)
+        if (enhanced.isNotEmpty()) {
+            return DownloadLyricVariants(
+                word = DownloadLyricAsset(LyricParser.toYrc(enhanced), "yrc"),
+                line = DownloadLyricAsset(LyricParser.toLrc(enhanced), "lrc"),
+            )
+        }
         // 依据真实时间轴判定格式，兼容历史错标的 TXT/LRC 资源。
         val raw = inferRawLyric(text)
         if (raw == null) {

@@ -53,6 +53,7 @@ interface KrcLanguagePayload {
 
 const EXACT_MATCH_TOLERANCE_MS = 50;
 const FALLBACK_MATCH_TOLERANCE_MS = 800;
+const ENHANCED_LRC_TIME_TAG = /<(\d{1,4}:[0-5]?\d(?:\.\d{1,3})?)>/g;
 
 export class LyricParser {
   // ─────────────────────────────────────────────────────────
@@ -241,6 +242,68 @@ export class LyricParser {
         words: [{ startTime, endTime, word: entry.text }],
       };
     });
+  }
+
+  static parseEnhancedLrc(lrc: string): LyricLine[] {
+    if (!lrc.includes("<")) return [];
+    const entries = this.parseLrcEntries(lrc.replace(/^\uFEFF/, ""));
+    let hasEnhancedLine = false;
+    const lines: LyricLine[] = [];
+    for (const [index, entry] of entries.entries()) {
+      const fallbackEnd = entries[index + 1]?.time ?? entry.time + 5_000;
+      const enhanced = this.parseEnhancedLrcLine(entry, fallbackEnd);
+      if (enhanced) {
+        hasEnhancedLine = true;
+        lines.push(enhanced);
+        continue;
+      }
+      const word = entry.text.replace(ENHANCED_LRC_TIME_TAG, "").trim();
+      const endTime = Math.max(entry.time + 1, fallbackEnd);
+      if (word) lines.push({ startTime: entry.time, endTime, words: [{ startTime: entry.time, endTime, word }] });
+    }
+    return hasEnhancedLine ? lines : [];
+  }
+
+  private static parseEnhancedLrcLine(entry: TimedLyricEntry, fallbackEnd: number): LyricLine | null {
+    const words: LyricWord[] = [];
+    let startTime = entry.time;
+    let cursor = 0;
+    for (const tag of entry.text.matchAll(ENHANCED_LRC_TIME_TAG)) {
+      const endTime = this.parseTimestamp(tag[1]);
+      if (endTime < startTime) return null;
+      const word = entry.text.slice(cursor, tag.index);
+      if (word) words.push({ startTime, endTime, word });
+      startTime = endTime;
+      cursor = tag.index + tag[0].length;
+    }
+    if (!cursor) return null;
+    const tail = entry.text.slice(cursor);
+    // 只有时间标签的行尾给上一字收尾，部分文件还附带一个反斜杠。
+    if (tail.trim() && tail.trim() !== "\\") {
+      words.push({ startTime, endTime: Math.max(startTime + 1, fallbackEnd), word: tail });
+    }
+    if (!words.some(({ word }) => word.trim())) return null;
+    const endTime = Math.max(entry.time + 1, startTime, words[words.length - 1].endTime);
+    return { startTime: entry.time, endTime, words };
+  }
+
+  static toLrc(lines: LyricLine[]): string {
+    return lines.map(({ startTime, words }) => {
+      const minutes = String(Math.floor(startTime / 60_000)).padStart(2, "0");
+      const seconds = String(Math.floor(startTime / 1_000) % 60).padStart(2, "0");
+      const millis = String(startTime % 1_000).padStart(3, "0");
+      return `[${minutes}:${seconds}.${millis}]${words.map(({ word }) => word).join("")}`;
+    }).join("\n");
+  }
+
+  static toYrc(lines: LyricLine[]): string {
+    return lines.map(line => {
+      const duration = Math.max(1, line.endTime - line.startTime);
+      const words = line.words.map(({ startTime, endTime, word }) => {
+        return `(${startTime},${Math.max(0, endTime - startTime)},0)${word}`;
+      }).join("");
+      return `[${line.startTime},${duration}]${words}`;
+    }).join("\n");
   }
 
   /**

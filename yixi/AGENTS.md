@@ -373,6 +373,7 @@
 - 搜索与分页固定每页 20 条，支持最新优先（latest-wins）与 300ms 防抖；歌曲来源为独立 `source: "cloud"`，标签显示青绿色方块 `C`（`--color-source-cloud: #10b981` / `#34d399`），音质固定为唯一默认档 `cloud:default`。
 - 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/music/v2/cloud/song/url?purpose=play` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
 - KRC 播放优先读取取链接口返回的解码文本，KRC/YRC 交给现有逐字歌词解析器。
+- `musicService.ts` 通过 `LyricParser.parseEnhancedLrc` 按内容识别 `<分:秒.小数>` 绝对逐字标签，保留混排逐行歌词和词间空格，使用行尾标签结束末字。播放和下载共用转换后的逐字 YRC 与普通逐行 LRC。
 - 禁用歌曲（`playable: false`）允许搜索、收藏、加入歌单、分享与查看详情，但双击、播放按钮、下一首、加入队列与下载均被禁用并提示“已禁用/不可播”；批量“播放全部”与“添加到播放列表”自动过滤禁用项并提示跳过数量。
 - 一起听支持 `cloud` 音源，以共享 UUID 为身份，各设备独立获取签名 URL，房间不传真实播放链接；禁用云盘歌曲和 LOCAL 均由统一播放命令层及房间动作守卫拦截。共享云盘下载支持按即时签名直链落盘（`cloud:default`，受 `userPermissions.downloadEnabled` 门控）。
 

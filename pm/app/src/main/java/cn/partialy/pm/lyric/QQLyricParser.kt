@@ -132,15 +132,7 @@ object QQLyricParser {
         }
     }
 
-    fun toLrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
-        val t = line.startTime
-        String.format(Locale.US, "[%02d:%02d.%03d]%s", t/60000, t/1000%60, t%1000, line.lineText)
-    }
-
-    private fun toYrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
-        "[" + line.startTime + "," + (line.endTime-line.startTime).coerceAtLeast(1) + "]" +
-            line.words.joinToString("") { "(" + it.startTime + "," + (it.endTime-it.startTime).coerceAtLeast(0) + ",0)" + it.word }
-    }
+    fun toLrc(lines: List<LyricLine>): String = LyricParser.toLrc(lines)
 
     private fun track(raw: String?): List<LyricLine> = decodeTrackLines(raw, preferQrc = true)
 
@@ -154,7 +146,7 @@ object QQLyricParser {
         val transLines = decodeTrackLines(translation, preferQrc = false)
         val romaLines = decodeTrackLines(romanization, preferQrc = true)
         return RawLyric(
-            text = if (timed) toYrc(lines) else toLrc(lines),
+            text = if (timed) LyricParser.toYrc(lines) else toLrc(lines),
             format = if (timed) LyricFormat.YRC else LyricFormat.LRC,
             source = SOURCE_V2,
             translatedText = transLines.takeIf { it.isNotEmpty() }?.let(::toLrc),
@@ -169,6 +161,6 @@ object QQLyricParser {
         val lines = legacyLines(extracted)
         if (lines.isEmpty()) return null
         val timed = lines.any { it.words.size > 1 }
-        return RawLyric(if (timed) toYrc(lines) else toLrc(lines), if (timed) LyricFormat.YRC else LyricFormat.LRC, SOURCE_LEGACY)
+        return RawLyric(if (timed) LyricParser.toYrc(lines) else toLrc(lines), if (timed) LyricFormat.YRC else LyricFormat.LRC, SOURCE_LEGACY)
     }
 }

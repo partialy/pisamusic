@@ -1,5 +1,7 @@
 package cn.partialy.pm.lyric
 
+import java.util.Locale
+
 enum class SecondaryLyricMode(val prefValue: String) {
     TRANSLATION("translation"),
     ROMANIZATION("romanization"),
@@ -131,6 +133,7 @@ object LyricParser {
     private val timestampRegex = Regex("""^(\d+):(\d+)(?:\.(\d+))?$""")
     private val lrcLineRegex = Regex("""((?:\[\d+:\d+(?:\.\d+)?])+)(.*)$""")
     private val lrcTimeTagRegex = Regex("""\[(\d+:\d+(?:\.\d+)?)\]""")
+    private val enhancedLrcTimeTagRegex = Regex("""<(\d{1,4}:[0-5]?\d(?:\.\d{1,3})?)>""")
     private val krcHeaderRegex = Regex("""^\[(\d+),(\d+)\]""")
     private val krcWordRegex = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
     private val yrcHeaderRegex = Regex("""^\[(\d+),(\d+)\]""")
@@ -240,6 +243,59 @@ object LyricParser {
         }
     }
 
+    internal fun parseEnhancedLrc(lrc: String): List<LyricLine> {
+        if (!enhancedLrcTimeTagRegex.containsMatchIn(lrc)) return emptyList()
+        val entries = parseLrcEntries(lrc.removePrefix("\uFEFF"))
+        var hasEnhancedLine = false
+        val lines = entries.mapIndexedNotNull { index, entry ->
+            val end = entries.getOrNull(index + 1)?.timeMs ?: (entry.timeMs + LAST_LINE_FALLBACK_DURATION_MS)
+            parseEnhancedLrcLine(entry, end)?.also { hasEnhancedLine = true } ?: run {
+                val text = enhancedLrcTimeTagRegex.replace(entry.text, "").trim()
+                val lineEnd = maxOf(entry.timeMs + 1, end)
+                text.takeIf { it.isNotEmpty() }?.let {
+                    LyricLine(listOf(LyricWord(entry.timeMs, lineEnd, it)), entry.timeMs, lineEnd)
+                }
+            }
+        }
+        return if (hasEnhancedLine) lines else emptyList()
+    }
+
+    private fun parseEnhancedLrcLine(entry: TimedSecondaryEntry, fallbackEnd: Long): LyricLine? {
+        val tags = enhancedLrcTimeTagRegex.findAll(entry.text).toList()
+        if (tags.isEmpty()) return null
+        val words = mutableListOf<LyricWord>()
+        var start = entry.timeMs
+        var cursor = 0
+        for (tag in tags) {
+            val end = parseTimestamp(tag.groupValues[1])
+            if (end < start) return null
+            val text = entry.text.substring(cursor, tag.range.first)
+            if (text.isNotEmpty()) words += LyricWord(start, end, text)
+            start = end
+            cursor = tag.range.last + 1
+        }
+        val tail = entry.text.substring(cursor)
+        // 只有时间标签的行尾给上一字收尾，部分文件还附带一个反斜杠。
+        if (tail.isNotBlank() && tail.trim() != "\\") {
+            words += LyricWord(start, maxOf(start + 1, fallbackEnd), tail)
+        }
+        if (words.none { it.word.isNotBlank() }) return null
+        return LyricLine(words, entry.timeMs, maxOf(entry.timeMs + 1, start, words.last().endTime))
+    }
+
+    internal fun toLrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
+        val time = line.startTime
+        String.format(Locale.US, "[%02d:%02d.%03d]%s", time / 60_000, time / 1_000 % 60, time % 1_000, line.lineText)
+    }
+
+    internal fun toYrc(lines: List<LyricLine>): String = lines.joinToString("\n") { line ->
+        val duration = (line.endTime - line.startTime).coerceAtLeast(1)
+        "[${line.startTime},$duration]" + line.words.joinToString("") { word ->
+            val wordDuration = (word.endTime - word.startTime).coerceAtLeast(0)
+            "(${word.startTime},$wordDuration,0)${word.word}"
+        }
+    }
+
     fun parseKrc(krc: String): List<LyricLine> {
         val normalized = normalizeNewlines(krc)
         val tracks = SecondaryLyricAligner.extractKrcLanguageTracks(normalized)
@@ -296,7 +352,7 @@ object LyricParser {
         when (format) {
             LyricFormat.KRC -> parseKrc(text)
             LyricFormat.YRC -> parseYrc(text)
-            LyricFormat.LRC -> parseLrc(text)
+            LyricFormat.LRC -> parseEnhancedLrc(text).ifEmpty { parseLrc(text) }
             LyricFormat.NONE -> emptyList()
         }
 

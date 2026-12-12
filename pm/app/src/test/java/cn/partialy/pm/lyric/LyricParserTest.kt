@@ -40,6 +40,25 @@ class LyricParserTest {
     }
 
     @Test
+    fun parseBestDetectsEnhancedLrcInCachedCloudText() {
+        val content = LyricParser.parseBest(
+            "\uFEFF[00:00.83]<00:00.83>小<00:01.08>：<00:01.23>I <00:01.33>love <00:01.53>you<00:02.74>\\\r\n" +
+                "[00:03.65]普通歌词\n[01:06.24]<01:06.24>晚<01:06.500>安",
+            source = "cloud",
+        )
+
+        assertEquals(LyricFormat.LRC, content.format)
+        assertTrue(content.hasWordTiming)
+        assertEquals(listOf("小：I love you", "普通歌词", "晚安"), content.lines.map { it.lineText })
+        assertEquals(LyricWord(1_230L, 1_330L, "I "), content.lines.first().words[2])
+        assertEquals(LyricWord(1_530L, 2_740L, "you"), content.lines.first().words.last())
+        assertEquals(2_740L, content.lines.first().endTime)
+        assertFalse(content.lines[1].hasWordTiming)
+        assertEquals(LyricWord(66_240L, 66_500L, "晚"), content.lines.last().words.first())
+        assertEquals(content.lines, LyricParser.parseYrc(LyricParser.toYrc(content.lines)))
+    }
+
+    @Test
     fun parseKrcBuildsWordTiming() {
         val rows = LyricParser.parseKrc("[19340,3650]<0,500,0>今<500,600,0>天<1100,800,0>我")
 
