@@ -280,3 +280,5 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Admin 原始记录 V2：扩充业务记录白名单至 35 类实体，支持已登记的单列主键 id、uuid、event_id、batch_id；所有主键和值仍参数化、表名与列名由固定注册表控制。未安全分类的 JSON、凭据、签名链接等不参与 SELECT 投影，仅显示字段名称；无数据库迁移。详见 [原始记录接口](../apidoc/admin/rawRecords.md)。
 
 - 接口管理面板地址保存在 runtime_configs 的 interfaceManagement.url 专属配置项中，仅管理员 GET/PUT /api/admin/interface-management/config 可读写；不进入通用配置或客户端下发，不发起服务端代理请求。
+
+- 客户端音乐接口路由 V2 复用 bootstrap.musicSources 配置 JSON 与既有 Admin revision 校验；apiRouteMode 缺省 direct，apiRouteRevision 仅随模式变化递增，旧后台省略字段不覆盖。启动与 user-permissions 同源投影；不改变取链、配额、账号自有接口。见 [音源配置](../apidoc/admin/musicSources.md)。

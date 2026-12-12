@@ -130,3 +130,7 @@
 TTL defaults (seconds): songSearch 86400, playlistSearch 86400, categories 604800, categoryList 43200, hotSearch 1800, suggest 7200, newSongs 7200, recommended 21600, lyrics 2592000, metadata 604800, playlistDetail 86400, playlistTracks 43200, comments 300, commentReplies 120.
 
 公共缓存不区分 Cookie / 账号。用户身份、权限、配额、取链及私有资源不在此配置的可缓存范围内。
+
+### 客户端音乐接口路由 V2
+
+musicSources.apiRouteMode 为 direct 或 proxy，缺省/未知值客户端按 direct 处理；musicSources.apiRouteRevision 为服务端随模式改变递增的版本。新端通过启动配置和 GET /api/config/user-permissions 同步，在线使用已迁移的交互搜索、联想或搜索热词时按需刷新（30 秒节流，非后台定时轮询），失败保留已知配置。普通歌曲搜索仅可在正常模式下按允许故障代理兜底；联想词和搜索热词正常模式不兜底。代理模式直接走等价自建 Gateway。模式与版本隔离缓存并拒收切换前迟到结果。旧端忽略字段。普通播放/下载取链及平台业务保持 Server，个人云盘及本地批量词图保持既有路径。

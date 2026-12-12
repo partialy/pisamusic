@@ -22,3 +22,7 @@
 新增地址必须是可信的 HTTPS 网关地址，允许路径前缀。额外可信网关可通过 `MUSIC_SOURCE_GATEWAY_ORIGINS` 登记，以逗号分隔纯 origin。PM 只在 `trial=true` 时显示标记。`trialLabel` 单行最多 16 个字符，传空字符串恢复默认“试运行”，旧后台未传该字段时保留原值。关闭下载后，服务端在配额事务内拒绝新批次。
 
 千千 (`qianqian`) 与 5sing (`fivesing`) 默认关闭，试运行标记默认开启，支持配置单曲搜索、播放、音质与服务地址。旧客户端继续读取兼容字段。启动配置及酷我路由见[启动配置](../config/getBootstrap.md)。
+
+## 客户端音乐接口路由 V2
+
+config.apiRouteMode：direct（默认官方直连）或 proxy（全局应急代理）；旧后台保存时省略则保留已存值。config.apiRouteRevision 是服务端维护的非负版本，只有模式变化时递增，客户端传入的版本不参与计算。使用原 PUT /api/admin/music-sources 和配置 revision 冲突校验，无新增表。生效值见 effective 及启动配置 musicSources。当前客户端支持 KG/WY 普通歌曲搜索及 KG 联想词、搜索热词；其他尚未迁移的模块继续原路由，播放/下载取链、本人云盘、本地批量词图、平台接口不受开关影响。

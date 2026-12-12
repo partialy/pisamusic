@@ -59,7 +59,10 @@ type SourceConfig = {
 };
 type KuwoConfig = { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: KuwoRoute };
 
+export type MusicApiRouteMode = "direct" | "proxy";
 export type MusicSourcesConfig = {
+  apiRouteMode?: MusicApiRouteMode;
+  apiRouteRevision?: number;
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, SourceConfig>;
@@ -105,6 +108,8 @@ function convertLegacyKgRefreshDays(days: number): number {
 }
 
 export type PublicMusicSources = {
+  apiRouteMode?: MusicApiRouteMode;
+  apiRouteRevision?: number;
   sources: Record<MusicSourceId, {
     enabled: boolean;
     trial: boolean;
@@ -135,6 +140,8 @@ function newTrialSource(): SourceConfig {
 }
 
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
+  config.apiRouteMode = config.apiRouteMode === "proxy" ? "proxy" : "direct";
+  config.apiRouteRevision = Number.isSafeInteger(config.apiRouteRevision) && (config.apiRouteRevision ?? -1) >= 0 ? config.apiRouteRevision : 0;
   for (const id of STANDALONE_SERVICE_SOURCES) config.sources[id] ??= newTrialSource();
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
   config.sources.cloud ??= { enabled: true, trial: false, disabledCapabilities: [] };
@@ -181,6 +188,8 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
 export function migrateMusicSources(endpoints: Record<string, string>, legacy: MusicServiceConfig): MusicSourcesConfig {
   const enabled = new Set<string>(legacy.enabledSources);
   return {
+    apiRouteMode: "direct",
+    apiRouteRevision: 0,
     serviceBaseUrl: endpoints.msBaseUrl ?? "",
     linkCache: defaultMusicLinkCache(),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
@@ -219,6 +228,8 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
     return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
   return {
+    apiRouteMode: config.apiRouteMode === "proxy" ? "proxy" : "direct",
+    apiRouteRevision: config.apiRouteRevision ?? 0,
     sources,
     qualities,
     kuwo: {
@@ -353,7 +364,13 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
   }
   const qualityOverrides = body.qualityOverrides === undefined
     ? previous.qualityOverrides : normalizeQualityOverrides(body.qualityOverrides);
+  const previousMode = previous.apiRouteMode === "proxy" ? "proxy" : "direct";
+  const mode = body.apiRouteMode === undefined ? previousMode : body.apiRouteMode;
+  if (mode !== "direct" && mode !== "proxy") throw new MusicSourcesValidationError("音乐接口路由模式无效");
+  const previousRevision = previous.apiRouteRevision ?? 0;
   const config: MusicSourcesConfig = {
+    apiRouteMode: mode,
+    apiRouteRevision: previousRevision + Number(mode !== previousMode),
     ...(qualityOverrides === undefined ? {} : { qualityOverrides }),
     linkCache: body.linkCache === undefined
       ? previous.linkCache ?? defaultMusicLinkCache()
