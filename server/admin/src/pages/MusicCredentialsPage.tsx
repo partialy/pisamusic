@@ -117,6 +117,8 @@ export default function MusicCredentialsPage() {
 
   const [source, setSource] = useState<CredentialSource>(() => savedState?.source ?? "kg");
   const [origin, setOrigin] = useState<"all" | "contributed" | "admin">("all");
+  const [loginMode,setLoginMode]=useState<"all"|"server_login"|"client_login"|"unknown">("all");
+  const [authorizationSummary,setAuthorizationSummary]=useState<Array<{loginMode:string;total:number;confirmedInvalid:number;verified:number;refreshSuccess:number;refreshFailure:number}>>([]);
   const [recheckingId, setRecheckingId] = useState<string>();
   const [page, setPage] = useState(() => savedState?.page ?? 1);
   const [pageSize, setPageSize] = useState(() => savedState?.pageSize ?? 20);
@@ -209,11 +211,12 @@ export default function MusicCredentialsPage() {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, origin)
+    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, origin,loginMode)
       .then((data) => {
         if (!controller.signal.aborted) {
           setRows(data.list);
           setTotal(data.total);
+          setAuthorizationSummary(data.authorizationSummary??[]);
         }
       })
       .catch((err) => {
@@ -224,7 +227,7 @@ export default function MusicCredentialsPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [source, origin, page, pageSize, reload]);
+  }, [source, origin, loginMode, page, pageSize, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -671,8 +674,10 @@ export default function MusicCredentialsPage() {
                   setRows([]);
                 }}
               />
+              <Segmented<"all"|"server_login"|"client_login"|"unknown"> aria-label="登录方式筛选" value={loginMode} options={[{label:"全部登录",value:"all"},{label:"Server 登录",value:"server_login"},{label:"客户端登录",value:"client_login"},{label:"历史未知",value:"unknown"}]} onChange={v=>{setLoginMode(v);setPage(1);setRows([]);}} />
             </div>
           </div>
+          {authorizationSummary.length>0&&<Space wrap>{authorizationSummary.map(s=><Tag key={s.loginMode}>{s.loginMode==="server_login"?"Server 登录":s.loginMode==="client_login"?"客户端登录":"历史未知"}：{s.total} 个 · 已验证 {s.verified} · 确认失效 {s.confirmedInvalid} · 刷新 {s.refreshSuccess} 成功/{s.refreshFailure} 失败</Tag>)}</Space>}
 
           <Alert
             type="info"
@@ -720,6 +725,7 @@ export default function MusicCredentialsPage() {
                 ),
               },
               ...buildCredentialContributionColumns(),
+              {title:"授权方式",width:124,render:(_,r)=>r.authorization?<Space direction="vertical" size={0}><Tag>{r.authorization.loginMode==="server_login"?"Server 登录":r.authorization.loginMode==="client_login"?"客户端登录":"历史未知"}</Tag>{r.authorization.autoSync&&<span className="pisa-text-secondary">客户端维护</span>}</Space>:"—"},
               {
                 title: "启用",
                 width: 76,

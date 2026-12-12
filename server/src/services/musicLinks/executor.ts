@@ -9,7 +9,7 @@ import {
   cleanPersistentMusicLinks, readPersistentMusicLink, recentPersistentMusicLinks, removePersistentMusicLink, writePersistentMusicLink,
 } from "../../db/musicLinkCacheStore";
 import { createPublicPlayUrl, getPublicAudioFile } from "../cloudMusic/cloudMusicPublicService";
-import { buildKgRegistrationTarget, buildMusicLinkTarget, objectValue } from "./adapter";
+import { buildMusicLinkTarget, objectValue } from "./adapter";
 import { signGatewayUrl } from "../gatewaySigner";
 import { fetchManagedMusicLink } from "../musicCredentials/managedLink";
 import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
@@ -19,8 +19,8 @@ import {
   withMusicLinkRefreshLock, writeHotMusicLink, assertMusicLinkRefreshLease,
 } from "./cache";
 import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } from "./cachePolicy";
-import { configuredKgDfid, resolveKgDfid } from "./kgRegistration";
-import { extractKgLiteMediaUrl, resolveKgLiteDfid, resolveKgLiteLink } from "./kgLite";
+import { configuredKgDfid } from "./kgRegistration";
+import { extractKgLiteMediaUrl, resolveKgLiteLink } from "./kgLite";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
 import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse, scrubQqBody, scrubQqMediaUrl } from "./qq";
 import { fullMusicMediaUrl } from "./fullMedia";
@@ -215,21 +215,9 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
   let requestUrl = target?.url.href ?? "";
 
   async function fetchLink(upstream: NonNullable<typeof target>, qqContext?: { expectedMid: string; qualityValue: string }) {
-    if (source !== "kg" || kgDfid) {
-      requestUrl = upstream.url.href;
-      op.captureResponse(null, requestUrl);
-      return fetchUpstream(source, upstream, signing!, true, undefined, op, qqContext);
-    }
     requestUrl = upstream.url.href;
     op.captureResponse(null, requestUrl);
-    const registration = buildKgRegistrationTarget(bootstrap);
-    const dfid = await resolveKgDfid(registration.url, signing!, () => fetchUpstream(source, registration, signing!, false, undefined, op));
-    // 自动注册的 dfid 只随回源请求发送，已有链接仍按原键读取和探测。
-    const url = new URL(upstream.url);
-    url.searchParams.set("dfid", dfid);
-    requestUrl = url.href;
-    op.captureResponse(null, requestUrl);
-    return fetchUpstream(source, { ...upstream, url }, signing!, true, undefined, op);
+    return fetchUpstream(source, upstream, signing!, true, undefined, op, qqContext);
   }
 
   async function lookup() {
@@ -380,9 +368,8 @@ export async function executeFreshMusicLink(request: MusicLinkRequest, credentia
   if (!bootstrap.gatewaySign?.secret) throw new MusicLinkError(503, "音源签名未配置");
   if (source === "kg-lite") {
     const target = buildMusicLinkTarget({ ...request, value: request.value || "128" }, bootstrap);
-    const dfid = await resolveKgLiteDfid(bootstrap, bootstrap.gatewaySign);
     const reply = await fetchManagedMusicLink(getAppDb(), source, target.url, bootstrap.gatewaySign, undefined, credentialId,
-      { method: "GET", kgLiteDfid: dfid, deferSuccess: true });
+      { method: "GET", deferSuccess: true });
     let success = false;
     try {
       const clean = publicProxyBody(reply.body);
@@ -396,11 +383,6 @@ export async function executeFreshMusicLink(request: MusicLinkRequest, credentia
   const kgDfid = source === "kg" ? configuredKgDfid(policy.kgDfid) : undefined;
   const effectiveRequest = source === "qq" ? await enrichQqRequest(request, bootstrap, bootstrap.gatewaySign) : request;
   const target = buildMusicLinkTarget(effectiveRequest, bootstrap, kgDfid);
-  if (source === "kg" && !kgDfid) {
-    const registration = buildKgRegistrationTarget(bootstrap);
-    const dfid = await resolveKgDfid(registration.url, bootstrap.gatewaySign, () => fetchUpstream(source, registration, bootstrap.gatewaySign!));
-    target.url.searchParams.set("dfid", dfid);
-  }
   const qqContext = source === "qq" ? { expectedMid: effectiveRequest.id, qualityValue: effectiveRequest.value || "standard" } : undefined;
   const response = await fetchUpstream(source, target, bootstrap.gatewaySign, true, credentialId, undefined, qqContext);
   let credentialSuccess = false;

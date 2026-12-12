@@ -169,10 +169,9 @@ export async function resolveKgLiteLink(
         op.cacheStatus = "origin";
         op.errorStage = "upstream";
         const target = buildKgLiteLinkTarget(candidateReq, bootstrap);
-        const dfid = await resolveKgLiteDfid(bootstrap, signing, options?.fetcher);
         const start = Date.now();
         const rawReply = await fetchManagedMusicLink(getAppDb(), "kg-lite", target.url, signing, options?.fetcher, undefined,
-          {method:"GET",kgLiteDfid:dfid,deferSuccess:true}, event => op.add("credential_attempt",event));
+          {method:"GET",deferSuccess:true}, event => op.add("credential_attempt",event));
         let credentialSuccess = false;
         try {
         const cleanBody = publicProxyBody(rawReply.body);

@@ -1,3 +1,4 @@
+import { readCredentialAuthorization } from "../../db/musicCredentialAuthorizationStore";
 import type { DbClient } from "../../db/core/types";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readLoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
@@ -61,6 +62,7 @@ export function credentialRefreshHandler(db: DbClient): TaskHandler {
       return retry(config, safe, detail());
     }
     if (!current || !current.row.enabled) return { success: false, pause: true, config: { ...config, pauseReason: "credential" }, detail: detail("账号不存在或已停用") };
+    if((await readCredentialAuthorization(db,credentialId))?.auto_sync)return {success:false,pause:true,config:{...config,pauseReason:"credential"},detail:detail("客户端负责凭据刷新")};
     try {
       const { bootstrap } = await readAppConfig();
       const qq = current.row.source === "qq" ? await qqTarget(db, bootstrap) : undefined;
@@ -76,7 +78,7 @@ export function credentialRefreshHandler(db: DbClient): TaskHandler {
         }
       }
       if (!qq && config.phase === "uncertain" && isDiagnosticSource(current.row.source)) {
-        const check = await diagnoseCredential(current.row.source, "login", current.cookie, bootstrap, { signal });
+        const check = await diagnoseCredential(current.row.source, "login", current.cookie, bootstrap, { signal, credential: current });
         if (check.status === "unavailable") throw new CredentialRefreshError("音源登录暂无法确认", "uncertain");
         if (check.status === "invalid") throw new CredentialRefreshError("账号凭据无法验证，请重新授权", "reauthorize");
       }

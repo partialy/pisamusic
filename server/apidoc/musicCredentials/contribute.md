@@ -21,7 +21,7 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `source` | `string` | 是 | 支持 `kg`、`wy`、`qq`、`migu`、`fivesing`、`qianqian` |
+| `source` | `string` | 是 | 支持 `kg`、`kg-lite`（需开启客户端登录投稿能力）、`wy`、`qq`、`migu`、`fivesing`、`qianqian` |
 | `cookie` | `string` | 是 | 完整请求头格式 Cookie（不超过 16 KiB） |
 | `accountId` | `string` | 否 | 客户端辅助标识（服务端以权威校验结果为准） |
 | `idempotencyKey` | `string` | 否 | 投稿幂等键（UUID，按用户唯一） |
@@ -55,7 +55,7 @@
 - **429 Too Many Requests**：触发预查/投稿频控。
 - **503 Service Unavailable**：`MUSIC_CREDENTIALS_KEY` 未配置或数据库结构未就绪。
 
-新版 PM 使用独立 [授权投稿接口](./login.md)，不再上传本机三方 Cookie；本页原 precheck/contribute 仅保留发布版本和桌面客户端兼容。
+Server 登录继续使用独立 [授权投稿接口](./login.md)；KL 本地授权及概念会员页主动投稿使用本页接口，具体新增字段和用户授权要求见 [双登录与同步契约](./clientLoginSync.md)。其他旧客户端继续兼容。
 
 
 ### 用户奖励发放历史
@@ -76,3 +76,6 @@ GET /api/music-credentials/rewards/history?offset=0&limit=20
 GET /mine 的 summary 新增 contributorGrowth、todayContributionCount、recheckHour；账号记录 todayCount 为独立成长值请求统计。submissionsHasMore 表示审核申请是否还有下一页，客户端应结合 hasMore 判断。
 
 GET /rewards/history 支持可选 source（音源编码），返回 sourceFilter（实际筛选值或 null），分页在服务端筛选后进行。旧客户端不传时仍查询全部。
+
+## KL 双登录与凭据同步（开发中）
+统一新契约见 [clientLoginSync.md](./clientLoginSync.md)。该契约补充 KL 本地投稿、原始 DFID 优先、授权来源记录、客户端凭据同步和 revision 规则；旧版行为继续兼容。未发布前不得假设线上已支持。

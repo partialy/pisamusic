@@ -7,9 +7,11 @@ import { extractKgLiteMediaUrl } from "../musicLinks/kgLiteProtocol";
 import { parseQqLinkResponse } from "../musicLinks/qq";
 import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
-import { publicProxyBody, requestProxyJson } from "../musicProxy/request";
+import { buildProxyTarget, publicProxyBody, requestProxyJson } from "../musicProxy/request";
 import { neteaseRequestCookie, parseCookie } from "./cookie";
 import { CredentialPool, type CredentialSource } from "./pool";
+import { ensureKgCredentialDevice, isKgDeviceSource } from "./kgCredentialDevice";
+import { resolveKgDfid, configuredKgDfid } from "../musicLinks/kgRegistration";
 import { nextSharedCredentialIndex } from "../musicLinks/cache";
 
 export type ManagedLinkOptions = {
@@ -18,7 +20,7 @@ export type ManagedLinkOptions = {
   expectedMid?: string;
   qualityValue?: string;
   deferSuccess?: boolean;
-  kgLiteDfid?: string;
+
 };
 
 const pool = new CredentialPool();
@@ -89,9 +91,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     candidates=[...ordered.slice(index),...ordered.slice(0,index)];
   }
   if (credentialId && !candidates.length) throw new MusicLinkError(409, "指定凭据不可用");
-  const makeCookie = (raw?: string) => source === "kg-lite"
-    ? [...(raw ? parseCookie(raw) : []).filter(pair=>pair.name.toLowerCase() !== "dfid").map(pair=>pair.name+"="+pair.value), ...(options.kgLiteDfid ? ["dfid="+options.kgLiteDfid] : [])].join("; ") || undefined
-    : source === "wy"
+  const makeCookie = (raw?: string) => source === "wy"
     ? raw ? neteaseRequestCookie(raw, settings.wyOs, settings.wyAppver) : "os=" + settings.wyOs + "; appver=" + settings.wyAppver
     : raw;
   const musicService = isMusicServiceSource(source);
@@ -101,10 +101,13 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     : (source === "kg" || source === "kg-lite")
       ? { bypassCache: true }
       : {};
-  const attemptTarget = () => {
+  const registrationBase = new URL("../",target);
+  const attemptTarget = (dfid?:string) => {
     if (source !== "kg" && source !== "kg-lite") return target;
     const next = new URL(target.href);
     next.searchParams.set("timestamp", String(Date.now()));
+    next.searchParams.delete("dfid");
+    if(source==="kg"&&dfid)next.searchParams.set("dfid",dfid);
     return next;
   };
   let previous: MusicLinkResponse | undefined;
@@ -117,9 +120,10 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
     const contribution = secret.row.submitted_by_user_id ? await readContribution(db, secret.row.id) : null;
     if (!eligible(contribution, Date.now())) continue;
     if (secret.row.status === "cooldown" && Number(secret.row.cooldown_until ?? Infinity) > Date.now()) continue;
+    const device = isKgDeviceSource(source) ? await ensureKgCredentialDevice(db,secret,registrationBase,signing,fetcher) : undefined;
     let reply;
     const started=Date.now();
-    try { reply = await requestProxyJson(attemptTarget(), signing, { ...requestOptions, cookie: makeCookie(secret.cookie), fetcher }); }
+    try { reply = await requestProxyJson(attemptTarget(device?.dfid), signing, { ...requestOptions, cookie: device?.cookie ?? makeCookie(secret.cookie), fetcher }); }
     catch (error) {
       observe?.({credentialId:candidate.id,outcome:'failure',durationMs:Date.now()-started});
       await store.recordAttempt(secret.row.id, secret.row.revision, "failure").catch(() => {});
@@ -162,7 +166,9 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
   // 没有可用账号时才匿名取链；不因版权或权限拒绝触发匿名回退。
   const started=Date.now();
   try {
-    const reply = await requestProxyJson(attemptTarget(), signing, { ...requestOptions, cookie: makeCookie(), fetcher });
+    const anonymousDfid = isKgDeviceSource(source) ? (source==="kg"?configuredKgDfid(target.searchParams.get("dfid")??""):undefined) ?? await resolveKgDfid(
+      buildProxyTarget(source,registrationBase,"register"),signing,()=>requestProxyJson(buildProxyTarget(source,registrationBase,"register"),signing,{fetcher,bypassCache:true}),source) : undefined;
+    const reply = await requestProxyJson(attemptTarget(anonymousDfid), signing, { ...requestOptions, cookie: anonymousDfid?"dfid="+anonymousDfid:makeCookie(), fetcher });
     observe?.({credentialId:null,outcome:outcome(source,reply,options),status:reply.status,durationMs:Date.now()-started});
     return { status: reply.status, body: publicProxyBody(reply.body) };
   } catch(error) { observe?.({credentialId:null,outcome:'failure',durationMs:Date.now()-started}); throw error; }

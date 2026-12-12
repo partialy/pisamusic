@@ -116,12 +116,12 @@ export default function MusicCacheConfigCard({
 
           <div className="space-y-1.5">
             <div className="text-sm font-medium pisa-text-primary">
-              酷狗 DFID
+              酷狗匿名请求 DFID
             </div>
             <Input
               maxLength={64}
               value={current.kgDfid}
-              placeholder="留空时自动注册"
+              placeholder="仅匿名请求，托管账号独立注册"
               className="pisa-mono"
               allowClear
               onChange={(event) =>

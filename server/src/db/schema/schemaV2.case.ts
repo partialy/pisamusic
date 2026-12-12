@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -41,7 +41,7 @@ test("SQLite V38 to V42 records pending versions and rejects incomplete copy",as
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -265,8 +265,24 @@ test("SQLite V41 -> V42 creates admin audit table and preserves existing adminis
     await db.execute("UPDATE schema_migrations SET version=41,fingerprint=?,validation_revision=NULL",[schemaFingerprintV41]);
     await db.execute("INSERT INTO admin_users(username,password_hash,updated_at) VALUES(?,?,?)",["migration-fixture","fixture",1]);
     await boot();
-    assert.equal((await readLatestLedger(db))?.version,42);
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
     assert.equal((await db.queryOne<{username:string}>("SELECT username FROM admin_users WHERE username=?",["migration-fixture"]))?.username,"migration-fixture");
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V42 -> V43 adds per-credential device binding without modifying existing credentials",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE music_credential_sync_receipts");
+    await db.execute("DROP TABLE music_credential_authorizations");
+    await db.execute("DROP TABLE music_credential_devices");
+    await db.execute("UPDATE schema_migrations SET version=42,fingerprint=?,validation_revision=NULL",[schemaFingerprintV42]);
+    await db.execute("INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",["legacy-kg","kg","legacy","encrypted-fixture",1,"healthy",0,1,0,0,0,1,1]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    assert.equal((await db.queryOne<{cookie_encrypted:string}>("SELECT cookie_encrypted FROM music_source_credentials WHERE id=?",["legacy-kg"]))?.cookie_encrypted,"encrypted-fixture");
+    assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) total FROM music_credential_devices"))?.total),0);
     assert.ok((await verifySqliteCatalog(db)).passed);
   }finally{await db.close();}
 });

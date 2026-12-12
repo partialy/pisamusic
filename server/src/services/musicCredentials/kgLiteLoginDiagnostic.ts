@@ -83,9 +83,9 @@ export async function getKgLiteLoginSettings() {
 }
 
 export async function saveKgLiteLoginSettings(input: unknown) {
-  const { baseUrl, sms, clientContributionEnabled } = object(input);
+  const { baseUrl, sms, clientContributionEnabled, loginMode, defaultLoginMode } = object(input);
   let settings;
-  try { settings = validateLoginSettings({ baseUrl, sms, clientContributionEnabled }); }
+  try { settings = validateLoginSettings({ baseUrl, sms, clientContributionEnabled, loginMode, defaultLoginMode }); }
   catch (error) {
     throw new CredentialAdminError(error instanceof Error ? error.message : "概念版登录配置无效");
   }

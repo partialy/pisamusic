@@ -111,3 +111,6 @@ QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务�
 | GET | /growth-audit | offset/limit，返回配置修改人、前后快照及时间 |
 
 配置、未来比例和审计同事务提交。历史日比例及历史已结算成长值不因配置修改而重算；等级根据当前门槛动态计算。GET /contributors 支持 sort=level/growth/requests/rewards 与 order=asc/desc，新增 level、growthValue、total_request_count 等字段。
+
+### KG/KL 独立 DFID（V43）
+账号检测 GET 接口额外返回可空 device 对象：source、maskedDfid、registeredAt、lastUsedAt、revision。未绑定历史凭据在首次实际检测/刷新/取链时注册。账号更换应创建新凭据；同账号换票保留绑定。

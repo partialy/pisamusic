@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readCredentialAuthorization } from "../../db/musicCredentialAuthorizationStore";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
@@ -102,7 +103,7 @@ export async function getCredentialRefreshTask(id: string) {
 }
 
 const refreshBatchSize = 4;
-type InspectLogin = (source: RefreshableCredentialSource, cookie: string) => Promise<CredentialDiagnosticResult["status"]>;
+type InspectLogin = (source: RefreshableCredentialSource, cookie: string, credential?: import("../musicCredentials/kgCredentialDevice").DeviceCredential) => Promise<CredentialDiagnosticResult["status"]>;
 
 export async function createMissingCredentialRefreshTasks(db: DbClient, after: string, inspectLogin: InspectLogin) {
   const candidates = await new MusicCredentialStore(db).listUnscheduledRefreshAccounts(after, refreshBatchSize + 1);
@@ -116,7 +117,7 @@ export async function createMissingCredentialRefreshTasks(db: DbClient, after: s
       if (error instanceof CredentialKeyError) throw error;
       return { outcome: "unavailable" } as const;
     }
-    const status = await inspectLogin(row.source, cookie);
+    const status = await inspectLogin(row.source, cookie,{row,cookie});
     if (status === "expired" || status === "invalid") return { outcome: "invalid" } as const;
     if (status !== "valid") return { outcome: "unavailable" } as const;
     if (row.source === "qq" && readQqIdentity(cookie).wx) return { outcome: "unsupported" } as const;
@@ -144,8 +145,8 @@ export async function createMissingCredentialRefreshTasks(db: DbClient, after: s
 export async function backfillCredentialRefreshTasks(after: unknown) {
   if (after !== undefined && (typeof after !== "string" || after.length > 128)) throw new TaskAdminError("任务扫描游标无效");
   const { bootstrap } = await readAppConfig();
-  return createMissingCredentialRefreshTasks(getAppDb(), after ?? "", async (source, cookie) =>
-    (await diagnoseCredential(source, "login", cookie, bootstrap)).status);
+  return createMissingCredentialRefreshTasks(getAppDb(), after ?? "", async (source, cookie, credential) =>
+    (await diagnoseCredential(source, "login", cookie, bootstrap,{credential})).status);
 }
 
 export async function saveCredentialRefreshTask(id: string, input: unknown) {
@@ -154,6 +155,7 @@ export async function saveCredentialRefreshTask(id: string, input: unknown) {
   return getAppDb().transaction(async tx => {
     const row = await lockRefreshAccount(tx, id);
     const task = await boundRefreshTask(tx, id, true);
+    if((await readCredentialAuthorization(tx,id))?.auto_sync&&data.enabled!==false)throw new TaskAdminError("客户端负责凭据刷新，请先关闭自动同步授权",409);
     if ((task && (Number(task.revision) !== data.revision || data.taskId !== undefined && data.taskId !== task.id)) ||
         (!task && data.revision != null)) throw new TaskAdminError("任务已变化，请重新加载", 409);
     if (task?.status === "running" || task?.lease_owner) throw new TaskAdminError("任务正在执行，请稍后再编辑", 409);
@@ -183,6 +185,7 @@ export async function queueCredentialRefresh(id: string, expectedTaskRevision?: 
   return getAppDb().transaction(async tx => {
     const row = await lockRefreshAccount(tx, id);
     if (!row.enabled) throw new TaskAdminError("账号已停用", 409);
+    if((await readCredentialAuthorization(tx,id))?.auto_sync)throw new TaskAdminError("客户端负责凭据刷新，请先关闭自动同步授权",409);
     const task = await boundRefreshTask(tx, id, true);
     if (expectedTaskRevision !== undefined && expectedTaskRevision !== Number(task?.revision)) throw new TaskAdminError("任务已变化，请重新加载", 409);
     if (!task) {

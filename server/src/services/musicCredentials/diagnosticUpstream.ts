@@ -1,6 +1,8 @@
 import type { BootstrapConfig } from "../../db/configStore";
 import { buildMusicCredentialBase, objectValue } from "../musicLinks/adapter";
 import { requestProxyJson, type ProxyReply } from "../musicProxy/request";
+import { getAppDb } from "../../db/appDb";
+import { ensureKgCredentialDevice, isKgDeviceSource, type DeviceCredential } from "./kgCredentialDevice";
 import { parseCookie } from "./cookie";
 import { validateKgLiteCookie } from "./fingerprint";
 import { normalizedQqCookie, qqExpired, readQqIdentity } from "./qqCredential";
@@ -11,7 +13,7 @@ export type DiagnosticSource = "kg" | "kg-lite" | "wy" | "qq";
 type Result = Omit<CredentialDiagnosticResult, "mode" | "checkedAt">;
 type Read = (path: string, query?: Record<string, string>, service?: "music-service") => Promise<ProxyReply>;
 type Appearance = Pick<CredentialDiagnosticProfile, "nickname" | "avatarUrl">;
-type DiagnosticOptions = { fetcher?: typeof fetch; onStep?: (step: CredentialDiagnosticStep) => void; signal?: AbortSignal };
+type DiagnosticOptions = { fetcher?: typeof fetch; onStep?: (step: CredentialDiagnosticStep) => void; signal?: AbortSignal; credential?: DeviceCredential };
 const diagnosticBodyLimit = 64 * 1024;
 
 function storedResponse(response: RefreshResponse): RefreshResponse {
@@ -182,7 +184,7 @@ async function checkKg(read: Read, cookies: Map<string, string>, mode: Credentia
   if (!accountId || !cookies.get("token")) return missing;
   const reply = await read("user/vip/detail");
   const body = objectValue(reply.body), data = objectValue(body.data);
-  if (reply.status === 502) return { ...expired, httpStatus: reply.status };
+  if (Number(body.error_code) === 20017) return { ...expired, httpStatus: reply.status };
   if (!available(reply) || Number(body.status) !== 1 || Number(body.error_code ?? 0) !== 0) return unavailable(reply);
   const vipId = numericId(data.userid);
   if (vipId && vipId !== accountId) return mismatched;
@@ -282,6 +284,10 @@ export async function diagnoseCredential(source: DiagnosticSource, mode: Credent
     const base = source === "qq" ? qqServiceBase() : trustedBase(buildMusicCredentialBase(source, bootstrap));
     if (source === "kg-lite") {
       try { cookie = validateKgLiteCookie(cookie); } catch { return missing; }
+    }
+    if (isKgDeviceSource(source) && options.credential) {
+      try { cookie=(await ensureKgCredentialDevice(getAppDb(),options.credential,base,signing,options.fetcher,options.signal)).cookie; }
+      catch { return {status:"unavailable",message:"账号设备注册暂不可用"}; }
     }
     if (source === "qq") {
       try { readQqIdentity(cookie); cookie = normalizedQqCookie(cookie, true); }
