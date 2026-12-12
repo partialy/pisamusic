@@ -13,7 +13,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
             android:padding="16dp">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="账号在当前设备独立保存，扫码登录不经过 Pisa Music Server。"
+                android:text="账号在当前设备独立保存，扫码登录与设备注册不经过 Pisa Music Server。"
                 android:textColor="@color/text_secondary" android:textSize="14sp" />
             <LinearLayout android:id="@+id/actionRow" android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:orientation="vertical" android:layout_marginTop="16dp" />

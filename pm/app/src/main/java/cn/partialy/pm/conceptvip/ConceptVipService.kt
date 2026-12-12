@@ -6,6 +6,9 @@ import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
 import cn.partialy.pm.conceptvip.api.*
 import cn.partialy.pm.conceptvip.auth.ConceptVipAccountAccess
 import cn.partialy.pm.conceptvip.auth.ConceptVipQrLogin
+import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceRegistration
+import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceBinding
+import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -13,10 +16,23 @@ import kotlinx.coroutines.withContext
 internal class ConceptVipService(context: Context) {
     private val store = ConceptVipAccountStore(context.applicationContext)
     private val client = ConceptVipDirectClient()
-    val qr = ConceptVipQrLogin(object : ConceptVipAccountAccess {
+    private val access = object : ConceptVipAccountAccess {
         override fun read() = store.read()
         override fun save(account: ConceptVipAccount, expectedRevision: String?) = store.update(account, expectedRevision)
-    }, client)
+    }
+    val qr = ConceptVipQrLogin(access, client)
+    private val registration = ConceptVipDeviceRegistration(context)
+    private val binding = ConceptVipDeviceBinding(access, registration::register)
+
+    suspend fun bindDevice(userid: String) = withContext(Dispatchers.IO) { binding.ensure(userid) }
+    suspend fun pollQr(id: String) = withContext(Dispatchers.IO) {
+        val result = qr.poll(id)
+        val uid = result.userid
+        if (result.state == "completed" && uid != null && !result.hasDeviceBinding) {
+            val bound = binding.ensure(uid)
+            result.copy(hasDeviceBinding = bound == DeviceBindingResult.BOUND || bound == DeviceBindingResult.ALREADY_BOUND)
+        } else result
+    }
 
     suspend fun list() = withContext(Dispatchers.IO) { store.read().map { it.publicView() } }
     private fun account(userid: String) = store.read().firstOrNull { it.userid == userid } ?: error("账号不存在")

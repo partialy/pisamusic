@@ -63,6 +63,7 @@ export function updateAccount(candidate: ConceptVipAccount, expectedRevision?: s
     mid: stableDeviceField(current?.mid, candidate.mid), uuid: stableDeviceField(current?.uuid, candidate.uuid),
     extraCookieFields: mergeExtras(current?.extraCookieFields, candidate.extraCookieFields), credentialRevision: randomUUID() };
   if (!valid(next)) throw new Error("概念会员账号信息不完整");
+  if (next.dfid && all.some(a=>a.userid!==next.userid&&a.dfid===next.dfid)) throw new Error("设备绑定与其他账号冲突");
   writeAccounts([...all.filter(a => a.userid !== next.userid), next]);
   return true;
 }

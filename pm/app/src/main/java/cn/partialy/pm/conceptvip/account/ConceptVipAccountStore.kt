@@ -89,6 +89,7 @@ internal class ConceptVipAccountStore(context: Context) {
             credentialRevision = UUID.randomUUID().toString(),
         )
         candidate.validate()
+        check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
         save(accounts.filterNot { it.userid == account.userid } + candidate)
         true
     }

@@ -1,7 +1,7 @@
 <template>
   <section class="concept-vip-page">
     <header class="page-heading">
-      <div><h1>概念会员</h1><p>账号在当前设备独立保存，扫码登录不经过 Pisa Music Server。</p></div>
+      <div><h1>概念会员</h1><p>账号在当前设备独立保存，扫码登录与设备注册不经过 Pisa Music Server。</p></div>
       <n-button type="primary" :disabled="busy" @click="openLogin()">添加账号</n-button>
     </header>
     <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
@@ -17,6 +17,7 @@
       </div>
       <p v-else-if="vip[account.userid]?.state==='unknown'">会员状态暂无法确认</p>
       <n-space>
+        <n-button v-if="!account.hasDeviceBinding" secondary :disabled="busy" @click="bindDevice(account.userid)">补绑设备</n-button>
         <n-button secondary :disabled="busy" @click="query(account.userid)">查询会员</n-button>
         <n-button secondary :disabled="busy" @click="openLogin(account.userid)">重新登录</n-button>
         <n-popconfirm @positive-click="remove(account.userid)">
@@ -56,6 +57,14 @@ function formatTime(at:number){return new Intl.DateTimeFormat("zh-CN",{timeZone:
 async function refresh(){busy.value=true;error.value="";try{accounts.value=await electronAPI.conceptVipList();}catch{error.value="无法读取本地概念会员账号";}finally{busy.value=false;}}
 async function query(uid:string){busy.value=true;error.value="";try{vip.value[uid]=await electronAPI.conceptVipQuery(uid);}catch{error.value="会员状态查询失败，请重试";}finally{busy.value=false;}}
 async function remove(uid:string){busy.value=true;try{accounts.value=await electronAPI.conceptVipRemove(uid);delete vip.value[uid];}catch{error.value="删除账号失败，请重试";}finally{busy.value=false;}}
+async function bindDevice(uid:string){
+  busy.value=true;error.value="";
+  try{
+    const result=await electronAPI.conceptVipBindDevice(uid);
+    if(result==="bound"||result==="already_bound"){await refresh();window.$notification?.success({title:"概念会员",content:"设备绑定成功"});}
+    else error.value=result==="busy"?"设备注册正在进行或处于冷却期，请稍后重试":"设备注册未确认，请检查网络后重试";
+  }catch{error.value="设备注册失败，请稍后重试";}finally{busy.value=false;}
+}
 function stopTimer(){if(timer!==undefined)clearTimeout(timer);timer=undefined;}
 async function closeLogin(){
   generation++;stopTimer();show.value=false;session.value=undefined;loginError.value="";

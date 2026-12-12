@@ -571,6 +571,7 @@ const cookieApiIpc = {
   conceptVipCancelQr: (id?:string) => ipcRenderer.invoke("concept-vip:qr-cancel",id),
   conceptVipRemove: (uid:string) => ipcRenderer.invoke("concept-vip:remove",uid),
   conceptVipQuery: (uid:string) => ipcRenderer.invoke("concept-vip:vip",uid),
+  conceptVipBindDevice: (uid:string) => ipcRenderer.invoke("concept-vip:bind-device",uid),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
   discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),

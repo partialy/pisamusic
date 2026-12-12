@@ -2,9 +2,12 @@ import { publicAccounts, readAccounts, removeAccount, updateAccount } from "./ac
 import { ConceptVipDirectClient, deviceFromGuid } from "./api/directClient";
 import { readVip } from "./api/response";
 import { ConceptVipQrLogin } from "./auth/qrLogin";
+import { DeviceBinding } from "./auth/deviceBinding";
+import { requestDeviceRegistration } from "./auth/deviceRegistration";
 
 const client = new ConceptVipDirectClient();
 const qr = new ConceptVipQrLogin({read:readAccounts,save:updateAccount},client);
+const binding = new DeviceBinding({read:readAccounts,save:updateAccount},requestDeviceRegistration);
 function account(userid: unknown) {
   if (typeof userid !== "string" || !/^[1-9]\d{0,29}$/.test(userid)) throw new Error("账号标识无效");
   const value = readAccounts().find(a=>a.userid===userid);
@@ -17,10 +20,16 @@ export const conceptVipService = {
     if (target !== undefined) account(target);
     return qr.start(target);
   },
-  pollQr(id:string) {
+  async pollQr(id:string) {
     if(typeof id!=="string" || id.length>64) throw new Error("登录会话无效");
-    return qr.poll(id);
+    const result=await qr.poll(id);
+    if(result.state==="completed" && result.userid && !result.hasDeviceBinding){
+      const bound=await binding.ensure(result.userid);
+      return {...result,hasDeviceBinding:bound==="bound"||bound==="already_bound"};
+    }
+    return result;
   },
+  bindDevice(userid:string) { account(userid);return binding.ensure(userid); },
   cancelQr(id?:string) { qr.cancel(id); },
   remove(userid:string) {
     const a=account(userid);

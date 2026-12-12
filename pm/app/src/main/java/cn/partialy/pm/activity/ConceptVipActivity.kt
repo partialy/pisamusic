@@ -17,6 +17,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.conceptvip.ConceptVipService
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
 import cn.partialy.pm.conceptvip.api.ConceptVipResponse
+import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
 import cn.partialy.pm.databinding.ActivityConceptVipBinding
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
@@ -91,6 +92,18 @@ class ConceptVipActivity : AppCompatActivity() {
         group.addView(label("UID：${account.userid} · " + if (account.hasDeviceBinding) "设备已绑定" else "设备待绑定", secondary = true))
         val status = label("会员状态：尚未查询", secondary = true)
         group.addView(status)
+        if (!account.hasDeviceBinding) group.addView(PmBottomSheet.createActionButton(this, "补绑设备", PmBottomSheet.ButtonStyle.SECONDARY) {
+            lifecycleScope.launch {
+                try {
+                    when (service.bindDevice(account.userid)) {
+                        DeviceBindingResult.BOUND, DeviceBindingResult.ALREADY_BOUND -> { PmMessage.success(this@ConceptVipActivity, "设备绑定成功"); refresh() }
+                        DeviceBindingResult.BUSY -> PmMessage.warning(this@ConceptVipActivity, "设备注册正在进行或处于冷却期")
+                        else -> PmMessage.warning(this@ConceptVipActivity, "设备注册未确认，请稍后重试")
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { PmMessage.warning(this@ConceptVipActivity, "设备注册失败") }
+            }
+        })
         group.addView(PmBottomSheet.createActionButton(this, "查询会员", PmBottomSheet.ButtonStyle.SECONDARY) {
             lifecycleScope.launch {
                 status.text = "正在查询会员"
@@ -167,7 +180,7 @@ class ConceptVipActivity : AppCompatActivity() {
                         image.setImageBitmap(bitmap); image.isVisible = true
                     }
                     delay(maxOf(500L, state.nextPollAt - System.currentTimeMillis()))
-                    state = withContext(Dispatchers.IO) { service.qr.poll(state.id) }
+                    state = service.pollQr(state.id)
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { status.text = "登录请求失败，请关闭后重新尝试"; image.isVisible = false }

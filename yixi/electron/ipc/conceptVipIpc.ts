@@ -11,4 +11,5 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:qr-cancel",(_event,id?:string)=>service.cancelQr(id));
   ipcMain.handle("concept-vip:remove",(_event,uid:string)=>service.remove(uid));
   ipcMain.handle("concept-vip:vip",(_event,uid:string)=>service.vip(uid));
+  ipcMain.handle("concept-vip:bind-device",(_event,uid:string)=>service.bindDevice(uid));
 }
