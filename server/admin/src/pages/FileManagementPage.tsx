@@ -10,6 +10,7 @@ import FileMigrationHistoryDrawer from "../components/modals/FileMigrationHistor
 import FileMigrationModal from "../components/modals/FileMigrationModal";
 import FileBatchDeleteModal from "../components/modals/FileBatchDeleteModal";
 import FileCompressionModal from "../components/modals/FileCompressionModal";
+import FileBatchCompressionModal from "../components/modals/FileBatchCompressionModal";
 
 type FilesTabState = {
   filters: FileFilters;
@@ -37,6 +38,7 @@ export default function FileManagementPage() {
   const [migrationFiles, setMigrationFiles] = useState<FileRecordInfo[]>([]);
   const [batchFiles, setBatchFiles] = useState<FileRecordInfo[]>([]);
   const [compressionFile, setCompressionFile] = useState<FileRecordInfo>();
+  const [compressionFiles, setCompressionFiles] = useState<FileRecordInfo[]>([]);
   const loadRevision = useRef(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const migrationHistory = searchParams.get("migration") === "1";
@@ -132,6 +134,7 @@ export default function FileManagementPage() {
         onDelete={(file) => void handleDeleteFileRecord(file)}
         onDeleteBatch={setBatchFiles}
         onCompress={setCompressionFile}
+        onCompressBatch={setCompressionFiles}
         onMigrate={setMigrationFiles}
         onMigrationHistory={() => setHistoryOpen(true)}
       />
@@ -160,6 +163,9 @@ export default function FileManagementPage() {
           void message.success("图片替换成功，可立即删除列表中的「压缩前原图」");
           void loadFiles();
         }} />}
+      {compressionFiles.length > 0 && <FileBatchCompressionModal files={compressionFiles}
+        onClose={() => setCompressionFiles([])}
+        onChanged={() => { setSelectedFileRecord(null); void loadFiles(); }} />}
     </>
   );
 }

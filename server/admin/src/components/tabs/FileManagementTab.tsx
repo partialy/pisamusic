@@ -51,6 +51,7 @@ type Props = {
   onDelete: (file: FileRecordInfo) => void;
   onDeleteBatch: (files: FileRecordInfo[]) => void;
   onCompress: (file: FileRecordInfo) => void;
+  onCompressBatch: (files: FileRecordInfo[]) => void;
   onMigrate: (files: FileRecordInfo[]) => void;
   onMigrationHistory: () => void;
 };
@@ -103,6 +104,7 @@ export default function FileManagementTab({
   onDelete,
   onDeleteBatch,
   onCompress,
+  onCompressBatch,
   onMigrate,
   onMigrationHistory,
 }: Props) {
@@ -113,6 +115,7 @@ export default function FileManagementTab({
   const [localKeyword, setLocalKeyword] = useState(filters.keyword);
   const [selectedIds, setSelectedIds] = useState<React.Key[]>([]);
   const selected = files.filter(file => file.status === "uploaded" && selectedIds.includes(file.id));
+  const compressible = selected.filter(canCompressFile);
   const sourceProvider = selected[0]?.provider;
   const canMigrate = selected.length > 0 && selected.every(file => file.provider === sourceProvider);
 
@@ -437,6 +440,9 @@ export default function FileManagementTab({
             </div>
 
             <div className="pisa-toolbar-extra">
+              <Button icon={<PictureOutlined />} disabled={loading || !compressible.length} onClick={() => onCompressBatch(compressible)}>
+                压缩所选{compressible.length > 0 ? `（${compressible.length}）` : ""}
+              </Button>
               <Button danger disabled={!selected.length} onClick={() => onDeleteBatch(selected)}>
                 删除所选{selected.length > 0 ? `（${selected.length}）` : ""}
               </Button>
