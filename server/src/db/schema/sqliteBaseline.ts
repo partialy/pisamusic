@@ -44,8 +44,8 @@ export async function verifySqliteCatalog(db: DbClient): Promise<SchemaReport> {
   const raw = new DatabaseSync(":memory:");
   const reference = new SqliteClient(raw);
   try {
-    const { initSchema } = await import("../appDb.js");
-    const { initializeSqliteSchemaMetadata } = await import("./runner.js");
+    const { initSchema }: typeof import("../appDb") = require("../appDb");
+    const { initializeSqliteSchemaMetadata }: typeof import("./runner") = require("./runner");
     raw.exec("PRAGMA foreign_keys=ON");
     initSchema(raw);
     await initializeSqliteSchemaMetadata(reference);

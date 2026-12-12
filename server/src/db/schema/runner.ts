@@ -254,8 +254,8 @@ async function resumeTransferSchema(client: DbClient, taskId: string, tables: {n
 export async function prepareDatabaseSchema(client: DbClient, transferTaskId?: string): Promise<void> {
   if (client.dialect === "sqlite") {
     if (!(client instanceof SqliteClient)) throw new DatabaseError("DB_SCHEMA_LOCK_REQUIRED", "SQLite 迁移必须使用支持写锁的客户端");
-    const { initSchema, CREATE_SQL } = await import("../appDb.js");
-    const { APP_SHARE_TRACKING_SQL } = await import("../appShareTrackingSchema.js");
+    const { initSchema, CREATE_SQL }: typeof import("../appDb") = require("../appDb");
+    const { APP_SHARE_TRACKING_SQL }: typeof import("../appShareTrackingSchema") = require("../appShareTrackingSchema");
     if (transferTaskId) return client.withSchemaLock((locked,raw) => prepareSqliteTransferSchema(locked,transferTaskId,()=>initSchema(raw)));
     try {
       return await client.withSchemaLock((locked,raw) => prepareSqliteStartup(locked,sqliteExpectedFingerprint(CREATE_SQL,APP_SHARE_TRACKING_SQL),async()=>{initSchema(raw);await initializeSqliteSchemaMetadata(locked);}));
