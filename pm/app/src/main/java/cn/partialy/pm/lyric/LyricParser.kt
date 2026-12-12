@@ -70,6 +70,7 @@ data class LyricContent(
     val source: String,
     val lines: List<LyricLine>,
     val placeholderText: String? = null,
+    val rawLyric: RawLyric? = null,
 ) {
     val hasLyrics: Boolean
         get() = placeholderText == null && lines.isNotEmpty()
@@ -145,13 +146,14 @@ object LyricParser {
             lines = SecondaryLyricAligner.attachSecondaryLrc(lines, raw.translatedText, raw.romanText)
         }
         return if (lines.isEmpty()) {
-            LyricContent.noLyrics()
+            LyricContent.noLyrics().copy(rawLyric = raw)
         } else {
             LyricContent(
                 rawText = text,
                 format = raw.format,
                 source = raw.source,
                 lines = lines,
+                rawLyric = raw,
             )
         }
     }

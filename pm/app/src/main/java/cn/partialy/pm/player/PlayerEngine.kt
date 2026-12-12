@@ -535,6 +535,7 @@ class PlayerEngine(
             }
             val songEndedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) playlistManager.beginLyricPlaybackRound()
             if (songEndedNaturally && onSongEnded()) {
                 player.pause()
                 playlistManager.updateCurrentIndex(newIndex)

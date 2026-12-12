@@ -27,6 +27,12 @@
     <string name="song_comment_source_wy">WY</string>
     <string name="player_more_actions">更多操作</string>
     <string name="player_actions_lyric_settings">歌词设置</string>
+    <string name="player_lyric_parser">解析器</string>
+    <string name="player_lyric_parser_default">跟随默认</string>
+    <string name="player_lyric_parser_kg">酷狗</string>
+    <string name="player_lyric_parser_wy">网易</string>
+    <string name="player_lyric_parser_qq">QQ</string>
+    <string name="player_lyric_parser_failed">此解析器无法解析当前歌词</string>
     <string name="player_actions_quality">音质切换</string>
     <string name="player_actions_effects">音效</string>
     <string name="player_pitch_placeholder">变速变调</string>

@@ -158,6 +158,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 onOpenQueue = { queueController.open() },
                 onDownloadSong = { song -> onDownloadClick(song) },
                 onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
+                onOpenLyricParser = lyricsController::openLyricParserPicker,
                 hasLocalManualMatch = { song -> lyricsController.hasManualLocalMatch(song) },
                 onOpenLocalLyricMatch = { song -> lyricsController.openLocalLyricMatch(song) },
                 onRemoveLocalLyricMatch = { song -> lyricsController.removeLocalLyricMatch(song) },
@@ -297,8 +298,7 @@ class PlayerActivity : BaseDownloadActivity() {
             combine(musicController.currentSong, configManager.runtimeChanges, localMediaCovers.versions) { song, runtime, versions ->
                 Triple(song, runtime, song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
             }.distinctUntilChanged()
-                .collectLatest { (song, runtime, coverVersion) ->
-                    lyricsController.refreshIfNeeded(song, runtime)
+                .collectLatest { (song, _, coverVersion) ->
                     controlsController.onSongChanged(song)
 
                     if (song == null) {

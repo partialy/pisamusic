@@ -69,6 +69,7 @@ internal class PlayerControlsController(
     private val onOpenQueue: () -> Unit,
     private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
+    private val onOpenLyricParser: (SongInfo) -> Unit,
     private val hasLocalManualMatch: (SongInfo) -> Boolean,
     private val onOpenLocalLyricMatch: (SongInfo) -> Unit,
     private val onRemoveLocalLyricMatch: (SongInfo) -> Unit,
@@ -469,6 +470,10 @@ internal class PlayerControlsController(
                 R.drawable.ic_lyric_setting,
                 R.string.player_actions_lyric_settings,
             ) { openLyricSettings() },
+            PlayerActionGrid.Item(
+                R.drawable.ic_settings_24,
+                R.string.player_lyric_parser,
+            ) { onOpenLyricParser(song) },
             PlayerActionGrid.Item(
                 R.drawable.ic_sider_feedback_24,
                 R.string.view_song_comments,

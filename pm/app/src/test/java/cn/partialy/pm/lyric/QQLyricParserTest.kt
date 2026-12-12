@@ -34,4 +34,22 @@ class QQLyricParserTest {
         assertNull(QQLyricParser.structured("bad","[00:01.00]word","",""))
         assertNull(QQLyricParser.structured("qrc","[ti:metadata]","",""))
     }
+
+    @Test fun playbackParserUsesOriginalTextWhenLrcParsingFails() {
+        val cases = listOf(
+            PlaybackLyricParser.KG to "[1000,600]<0,200,0>A<200,400,0>B",
+            PlaybackLyricParser.WY to "[1000,600](1000,200,0)A(1200,400,0)B",
+            PlaybackLyricParser.QQ to "[1000,600]A(1000,200)B(1200,400)",
+        )
+        for ((parser, text) in cases) {
+            val original = LyricParser.parseContent(RawLyric(text, LyricFormat.LRC, "cloud"))
+            assertFalse(original.hasLyrics)
+            val parsed = parser.reparse(original)!!
+            assertEquals("AB", parsed.lines.single().lineText)
+            assertEquals(1200L, parsed.lines.single().words[1].startTime)
+            assertSame(original, PlaybackLyricParser.DEFAULT.reparse(original))
+        }
+        val krc = LyricParser.parseBest(cases[0].second, "cloud")
+        assertNull(PlaybackLyricParser.QQ.reparse(krc))
+    }
 }

@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import cn.partialy.pm.lyric.PlaybackLyricParser
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import cn.partialy.pm.audioeffect.AudioEffectsManager
 import cn.partialy.pm.logging.LogCategory
@@ -112,6 +113,17 @@ class MusicController @Inject constructor(
     val queueHistoryRevision get() = historyRepository.revision
     private val historyScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var voiceRestoreBlocked: () -> Boolean = { false }
+    internal val lyricPlaybackRound get() = playlistManager.lyricPlaybackRound
+    private var lyricParserOverride: Pair<Long, PlaybackLyricParser>? = null
+
+    internal fun lyricParserFor(round: Long): PlaybackLyricParser =
+        lyricParserOverride?.takeIf { it.first == round }?.second ?: PlaybackLyricParser.DEFAULT
+
+    internal fun selectLyricParser(round: Long, parser: PlaybackLyricParser) {
+        if (round == lyricPlaybackRound.value) {
+            lyricParserOverride = if (parser == PlaybackLyricParser.DEFAULT) null else round to parser
+        }
+    }
 
     internal val isVoiceTakeoverActive get() = engine.isVoiceTakeoverActive
     internal fun setVoiceRestoreGuard(guard: () -> Boolean) { voiceRestoreBlocked = guard }

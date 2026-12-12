@@ -79,7 +79,7 @@ object QQLyricParser {
         return emptyList()
     }
 
-    private fun qrc(raw: String): List<LyricLine> = rows(raw).mapNotNull { line ->
+    private fun qrc(raw: String, requireTimedWord: Boolean = false): List<LyricLine> = rows(raw).mapNotNull { line ->
         val h = header.find(line) ?: return@mapNotNull null
         val start = time(h.groupValues[1]) ?: return@mapNotNull null
         val duration = time(h.groupValues[2]) ?: return@mapNotNull null
@@ -94,6 +94,7 @@ object QQLyricParser {
             val wd = time(m.groupValues[2]) ?: continue
             if (text.isNotEmpty() && ws + wd <= MAX_TIME) words += LyricWord(ws, ws + wd, text)
         }
+        if (requireTimedWord && words.none { it.word.isNotBlank() }) return@mapNotNull null
         val tail = body.substring(cursor)
         if (tail.isNotBlank()) {
             val ws = words.lastOrNull()?.endTime ?: start
@@ -102,6 +103,12 @@ object QQLyricParser {
         if (words.isEmpty() || words.all { it.word.isBlank() }) null
         else LyricLine(words, start, maxOf(start + duration, words.maxOf { it.endTime }))
     }.sortedBy { it.startTime }.toList()
+
+    internal fun parseWordLyrics(raw: String): List<LyricLine> = extractXmlContents(raw).firstNotNullOfOrNull { text ->
+        qrc(text, requireTimedWord = true).ifEmpty {
+            legacyLines(text).takeIf { lines -> lines.any { it.words.size > 1 } }.orEmpty()
+        }.takeIf { it.isNotEmpty() }
+    }.orEmpty()
 
     private fun legacyLines(raw: String): List<LyricLine> {
         val result = rows(raw).mapNotNull { line ->

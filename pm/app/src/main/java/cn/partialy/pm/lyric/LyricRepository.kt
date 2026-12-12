@@ -63,10 +63,10 @@ class LyricRepository @Inject constructor(
         if (sibling?.hasWordTiming == true) return sibling
         if (automatic?.hasWordTiming == true) return automatic
         embedded?.let { return it }
-        sibling?.let { return it }
+        sibling?.takeIf { it.hasLyrics }?.let { return it }
         readIndexedLyrics(song, allowSiblingCache = !knownParent)?.let { return it }
         readLegacyLocalCache(song)?.let { return it }
-        return automatic ?: LyricContent.noLyrics()
+        return automatic ?: sibling ?: LyricContent.noLyrics()
     }
 
     private fun readIndexedWordLyrics(song: SongInfo): LyricContent? {
@@ -95,6 +95,7 @@ class LyricRepository @Inject constructor(
     }
 
     private fun readSiblingLyrics(song: SongInfo): LyricContent? {
+        var unparsed: LyricContent? = null
         val candidates = listOf(
             SiblingLyricCandidate("krc", LyricFormat.KRC),
             SiblingLyricCandidate("yrc", LyricFormat.YRC),
@@ -111,12 +112,15 @@ class LyricRepository @Inject constructor(
             } else {
                 LyricParser.parseContent(RawLyric(text, candidate.format, source))
             }
-            if (!content.hasLyrics) continue
+            if (!content.hasLyrics) {
+                if (unparsed == null) unparsed = content.takeIf { it.rawLyric != null }
+                continue
+            }
 
             mediaIndexDb.upsertLyric(song, text, source = source)
             return content
         }
-        return null
+        return unparsed
     }
 
     private fun readIndexedLyrics(song: SongInfo, allowSiblingCache: Boolean = true): LyricContent? {
@@ -144,7 +148,7 @@ class LyricRepository @Inject constructor(
         if (song.type == SongType.QQ) {
             if (cached?.source == QQLyricParser.SOURCE_V2) return cached
             val fetched = fetchRemoteLyrics(song)
-            return if (fetched.hasLyrics) fetched else cached ?: LyricContent.noLyrics()
+            return if (fetched.hasLyrics) fetched else cached ?: fetched
         }
         val needsWyUpgrade = song.type == SongType.WY && cached != null && !cached.source.endsWith(WY_V2_SOURCE_SUFFIX)
         if (cached?.hasWordTiming == true && !needsWyUpgrade) return cached
@@ -153,7 +157,7 @@ class LyricRepository @Inject constructor(
         val fetched = fetchRemoteLyrics(song)
         if (fetched.hasLyrics) return fetched
 
-        return cached ?: LyricContent.noLyrics()
+        return cached ?: fetched
     }
 
     private fun readBestRemoteCache(song: SongInfo): LyricContent? {
