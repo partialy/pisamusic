@@ -9,12 +9,12 @@ import type {
   MainPlayerAppearanceMode,
   MainPlayerBackdropId,
   MainPlayerPlanetThumbShape,
+  MainPlayerPresetId,
   MainPlayerThemeSetting,
   MainPlayerThemeSlots,
 } from "./mainPlayerTypes";
 import type {
   RefreshedButtonMaterial,
-  RefreshedPresetId,
   RefreshedProgressStyle,
   RefreshedWeatherEffect,
 } from "./types";
@@ -26,6 +26,7 @@ const BACKDROPS = new Set<MainPlayerBackdropId>([
   "rainy",
   "water",
   "planet",
+  "rainy-sea",
   "classic",
 ]);
 const PARTICLES = new Set<RefreshedWeatherEffect>([
@@ -89,6 +90,17 @@ export function normalizeMainPlayerDensity(value: unknown, fallback = 85): numbe
 export function normalizeMainPlayerSpeed(value: unknown, fallback = 100): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.max(30, Math.min(180, Math.round(value)));
+}
+
+export function normalizeRainySeaWindAngle(value: unknown, fallback = 10): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.max(-28, Math.min(28, Math.round(value)));
+}
+
+export function normalizeRainySeaDropScale(value: unknown, fallback = 1.0): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  const clamped = Math.max(0.5, Math.min(2.0, value));
+  return Math.round(clamped * 20) / 20;
 }
 
 function normalizeCustomPresets(
@@ -156,13 +168,33 @@ export function normalizeMainPlayerThemeSetting(
       typeof input.mouseField === "boolean" ? input.mouseField : defaults.mouseField,
     pauseFreeze:
       typeof input.pauseFreeze === "boolean" ? input.pauseFreeze : defaults.pauseFreeze,
+    rainySeaLightningEnabled:
+      typeof input.rainySeaLightningEnabled === "boolean"
+        ? input.rainySeaLightningEnabled
+        : defaults.rainySeaLightningEnabled,
+    rainySeaWindEnabled:
+      typeof input.rainySeaWindEnabled === "boolean"
+        ? input.rainySeaWindEnabled
+        : defaults.rainySeaWindEnabled,
+    rainySeaWindAngleDeg: normalizeRainySeaWindAngle(
+      input.rainySeaWindAngleDeg,
+      defaults.rainySeaWindAngleDeg
+    ),
+    rainySeaDropScale: normalizeRainySeaDropScale(
+      input.rainySeaDropScale,
+      defaults.rainySeaDropScale
+    ),
+    rainySeaForegroundRain:
+      typeof input.rainySeaForegroundRain === "boolean"
+        ? input.rainySeaForegroundRain
+        : defaults.rainySeaForegroundRain,
     customPresets,
   };
 }
 
 export function applyMainPlayerBuiltinPreset(
   current: MainPlayerThemeSetting,
-  presetId: RefreshedPresetId
+  presetId: MainPlayerPresetId
 ): MainPlayerThemeSetting {
   const preset = getMainPlayerBuiltinPreset(presetId);
   if (!preset) return current;
@@ -202,6 +234,7 @@ export function saveMainPlayerCustomPreset(
     rainy: "雨窗",
     water: "深海",
     planet: "星轨",
+    "rainy-sea": "雨海",
     classic: "流光",
   };
   const trimmed = typeof name === "string" ? name.trim().slice(0, 32) : "";

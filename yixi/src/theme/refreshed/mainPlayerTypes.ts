@@ -7,7 +7,8 @@ import type {
 } from "./types";
 
 export type MainPlayerAppearanceMode = "classic" | "refreshed";
-export type MainPlayerBackdropId = "winter" | "rainy" | "water" | "planet" | "classic";
+export type MainPlayerBackdropId = "winter" | "rainy" | "water" | "planet" | "rainy-sea" | "classic";
+export type MainPlayerPresetId = RefreshedPresetId | "rainy-sea";
 export type MainPlayerPlanetThumbShape = "saturn" | "moon" | "sun" | "star" | "comet" | "nebula";
 
 export interface MainPlayerThemeSlots {
@@ -20,7 +21,7 @@ export interface MainPlayerThemeSlots {
 }
 
 export interface MainPlayerBuiltinPreset extends MainPlayerThemeSlots {
-  id: RefreshedPresetId;
+  id: MainPlayerPresetId;
   name: string;
   description: string;
 }
@@ -53,6 +54,16 @@ export interface MainPlayerThemeSetting extends MainPlayerThemeSlots {
   mouseField: boolean;
   /** 暂停播放时冻结动效 */
   pauseFreeze: boolean;
+  /** 暗夜雨海：云间闪电开关（默认 true） */
+  rainySeaLightningEnabled: boolean;
+  /** 暗夜雨海：自然风力开关（默认 true） */
+  rainySeaWindEnabled: boolean;
+  /** 暗夜雨海：风向与倾角（-28..+28°，默认 +10°） */
+  rainySeaWindAngleDeg: number;
+  /** 暗夜雨海：雨滴大小倍率（0.5..2.0，默认 1.0） */
+  rainySeaDropScale: number;
+  /** 暗夜雨海：歌词前景雨丝开关（默认 true） */
+  rainySeaForegroundRain: boolean;
   /** 主播放器独立个人自定义搭配列表 */
   customPresets: CustomMainPlayerPreset[];
 }
