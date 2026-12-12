@@ -80,25 +80,20 @@ object CommentTextFormatter {
 
     fun parseReplyContent(
         rawContent: String,
-        parentAuthor: String?,
+        repliesToOwner: Boolean,
         explicitReplyTo: String?,
     ): ParsedReplyContent {
         val raw = rawContent.trim()
-        val op = parentAuthor?.trim().orEmpty()
         val match = REPLY_CHAIN_REGEX.matchEntire(raw)
         if (match != null) {
             val body = match.groupValues[1].trim()
             val target = match.groupValues[2].trim()
             if (body.isNotEmpty()) {
-                return if (op.isNotEmpty() && target == op) {
-                    ParsedReplyContent(replyTo = null, body = body)
-                } else {
-                    ParsedReplyContent(replyTo = target, body = body)
-                }
+                return ParsedReplyContent(replyTo = target.takeUnless { repliesToOwner }, body = body)
             }
         }
         val fallback = explicitReplyTo?.trim().orEmpty()
-        if (fallback.isNotEmpty() && (op.isEmpty() || fallback != op)) {
+        if (fallback.isNotEmpty() && !repliesToOwner) {
             return ParsedReplyContent(replyTo = fallback, body = raw)
         }
         return ParsedReplyContent(replyTo = null, body = raw)
@@ -171,14 +166,14 @@ object CommentTextFormatter {
     fun buildCommentSpannable(
         context: Context,
         rawContent: String,
-        parentAuthor: String? = null,
+        repliesToOwner: Boolean = false,
         explicitReplyTo: String? = null,
         isReply: Boolean = false,
     ): CharSequence {
         val builder = SpannableStringBuilder()
         val bodyText: String
         if (isReply) {
-            val parsed = parseReplyContent(rawContent, parentAuthor, explicitReplyTo)
+            val parsed = parseReplyContent(rawContent, repliesToOwner, explicitReplyTo)
             if (!parsed.replyTo.isNullOrEmpty()) {
                 val secColor = ContextCompat.getColor(context, R.color.comment_text_secondary)
                 val priColor = ContextCompat.getColor(context, R.color.comment_text_primary)

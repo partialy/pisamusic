@@ -1,4 +1,7 @@
-export type CommentSource = "kg" | "wy";
+export type CommentSource = "kg" | "wy" | "qq";
+export function isSongCommentSource(source: unknown): source is CommentSource {
+  return source === "kg" || source === "wy" || source === "qq";
+}
 export type CommentSort = "recommend" | "hot" | "latest";
 
 export interface CommentImage { url: string; width?: number; height?: number }
@@ -19,6 +22,9 @@ export interface SongComment {
   audioUrl?: string | null;
   durationMs?: number | null;
   transcript?: string | null;
+  authorId?: string | null;
+  replyToAuthorId?: string | null;
+  replyToCommentId?: string | null;
 }
 
 export interface CommentRequest {
@@ -42,4 +48,11 @@ export interface KgCommentIdentity {
   playRef: string;
   title: string;
   artist: string;
+}
+
+export interface QqCommentIdentity {
+  id: string;
+  songId?: string;
+  songMid?: string;
+  songType?: string;
 }

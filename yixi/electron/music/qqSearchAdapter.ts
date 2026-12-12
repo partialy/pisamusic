@@ -76,7 +76,7 @@ export function mapQqSearchPlaylist(value: unknown): MusicServicePlaylist | null
 export function unwrapQqData(response: unknown): JsonRecord {
   const envelope = record(response);
   if (envelope.code !== 0 || !envelope.data || typeof envelope.data !== "object" || Array.isArray(envelope.data)) {
-    throw new Error(text(envelope.msg) || "QQ 接口响应无效");
+    throw Object.assign(new Error(text(envelope.msg) || "QQ 接口响应无效"), { code: envelope.code });
   }
   return record(envelope.data);
 }

@@ -47,6 +47,27 @@ interface QqApiService {
         @Query("song_type") songType: Int? = null,
     ): QqApiResponse<QqSongQueryData>
 
+    @GET("qq/song/{id}/comments/{sort}")
+    suspend fun songComments(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("id") id: String,
+        @Path("sort") sort: String,
+        @Query("page_num") page: Int,
+        @Query("page_size") size: Int,
+        @Query("last_comment_seq_no") cursor: String?,
+        @Query("biz_type") bizType: Int = 1,
+    ): QqApiResponse<com.google.gson.JsonObject>
+
+    @GET("qq/song/{id}/comments/replies")
+    suspend fun songCommentReplies(
+        @Tag runtime: ConfigManager.RuntimeBootstrapState,
+        @Path("id") id: String,
+        @Query("root_cm_id") rootCommentId: String,
+        @Query("page_num") page: Int,
+        @Query("page_size") size: Int,
+        @Query("last_comment_seq_no") cursor: String?,
+    ): QqApiResponse<com.google.gson.JsonObject>
+
     @GET("qq/song/{mid}/lyric")
     suspend fun getLyric(
         @Tag runtime: ConfigManager.RuntimeBootstrapState,

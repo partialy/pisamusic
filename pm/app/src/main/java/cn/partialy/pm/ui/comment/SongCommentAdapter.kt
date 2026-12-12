@@ -28,6 +28,8 @@ import cn.partialy.pm.databinding.ItemSongCommentThreadBinding
 import cn.partialy.pm.network.comment.CommentImage
 import cn.partialy.pm.network.comment.CommentMedia
 import cn.partialy.pm.network.comment.SongComment
+import cn.partialy.pm.network.comment.isByThreadOwner
+import cn.partialy.pm.network.comment.isReplyToThreadOwner
 import cn.partialy.pm.player.CommentVoiceSnapshot
 import cn.partialy.pm.player.CommentVoiceState
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
@@ -70,6 +72,7 @@ sealed interface CommentRow {
 }
 
 class SongCommentAdapter(
+    private val showReplyTotal: Boolean = false,
     private val onVoice: (SongComment) -> Unit = {},
     private val onToggleReplies: (SongComment) -> Unit = {},
     private val onLoadMoreReplies: (SongComment) -> Unit = {},
@@ -86,6 +89,7 @@ class SongCommentAdapter(
         return when (viewType) {
             VIEW_TYPE_THREAD -> ThreadHolder(
                 binding = ItemSongCommentThreadBinding.inflate(inflater, parent, false),
+                showReplyTotal = showReplyTotal,
                 onVoice = onVoice,
                 onToggleReplies = onToggleReplies,
                 onLoadMoreReplies = onLoadMoreReplies,
@@ -139,6 +143,7 @@ class SongCommentAdapter(
 
     private class ThreadHolder(
         private val binding: ItemSongCommentThreadBinding,
+        private val showReplyTotal: Boolean,
         private val onVoice: (SongComment) -> Unit,
         private val onToggleReplies: (SongComment) -> Unit,
         private val onLoadMoreReplies: (SongComment) -> Unit,
@@ -338,7 +343,9 @@ class SongCommentAdapter(
             if (!row.repliesExpanded) {
                 binding.expandTrigger.isVisible = true
                 binding.repliesBox.isVisible = false
-                binding.expandTriggerText.text = context.getString(R.string.song_comment_expand_replies, parent.replyCount)
+                val label = if (showReplyTotal) R.string.song_comment_replies_total_hint
+                    else R.string.song_comment_expand_replies
+                binding.expandTriggerText.text = context.getString(label, parent.replyCount)
                 binding.expandTrigger.setOnClickListener { onToggleReplies(parent) }
                 return
             }
@@ -365,7 +372,7 @@ class SongCommentAdapter(
                     container.addView(itemBinding.root)
                     newHolder
                 }
-                holder.bind(reply = reply, parentAuthor = parent.author, isFirst = index == 0)
+                holder.bind(reply = reply, parent = parent, isFirst = index == 0)
             }
 
             binding.repliesLoadingRow.isVisible = row.repliesLoading
@@ -393,15 +400,20 @@ class SongCommentAdapter(
 
             val canLoadMore = !row.repliesLoading && row.repliesHasMore && row.repliesError == null
             binding.loadMoreRepliesBtn.isVisible = canLoadMore
-            binding.loadMoreRepliesBtn.setOnClickListener(
-                if (canLoadMore) View.OnClickListener { onLoadMoreReplies(parent) } else null,
-            )
+            binding.loadMoreRepliesText.setText(R.string.song_comment_more_replies_short)
+            binding.loadMoreRepliesBtn.setOnClickListener { onLoadMoreReplies(parent) }
 
-            binding.repliesCountHint.isVisible = !canLoadMore && !row.repliesLoading && replies.isNotEmpty()
+            binding.repliesCountHint.isVisible = row.repliesExpanded && !row.repliesHasMore &&
+                !row.repliesLoading && row.repliesError == null && replies.isNotEmpty()
             if (binding.repliesCountHint.isVisible) {
-                binding.repliesCountHint.text = context.getString(R.string.song_comment_replies_total_hint, parent.replyCount)
+                binding.repliesCountHint.text = if (showReplyTotal && replies.size < parent.replyCount) {
+                    context.getString(R.string.song_comment_replies_visible_count, replies.size, parent.replyCount)
+                } else {
+                    context.getString(R.string.song_comment_replies_total_hint, parent.replyCount)
+                }
             }
 
+            binding.collapseRepliesBtn.isVisible = row.repliesExpanded
             binding.collapseRepliesBtn.setOnClickListener { onToggleReplies(parent) }
         }
 
@@ -448,21 +460,23 @@ class SongCommentAdapter(
         private var boundKey: String? = null
         private var boundAvatarUrl: String? = null
 
-        fun bind(reply: SongComment, parentAuthor: String, isFirst: Boolean) {
+        fun bind(reply: SongComment, parent: SongComment, isFirst: Boolean) {
             binding.replyTopDivider.isVisible = !isFirst
-            val snapshotKey = "${reply.id}|${reply.author}|${reply.content}|${reply.time}|${reply.likes}|${reply.replyTo.orEmpty()}|$parentAuthor"
+            val isOp = reply.isByThreadOwner(parent)
+            val repliesToOwner = reply.isReplyToThreadOwner(parent)
+            val snapshotKey = "${reply.id}|${reply.author}|${reply.content}|${reply.time}|${reply.likes}|${reply.replyTo.orEmpty()}|$isOp|$repliesToOwner"
             if (snapshotKey != boundKey) {
                 boundKey = snapshotKey
                 val author = reply.author.ifBlank { context.getString(R.string.song_comment_anonymous) }
                 binding.replyAuthorName.text = author
-                val isOp = parentAuthor.isNotBlank() && author.trim() == parentAuthor.trim()
                 binding.replyOpBadge.isVisible = isOp
                 binding.replyLikeCount.text = CommentTextFormatter.formatLikes(reply.likes)
+                binding.replyTime.isVisible = reply.time.isNotBlank()
                 binding.replyTime.text = CommentTextFormatter.formatCommentTime(reply.time)
                 binding.replyBody.text = CommentTextFormatter.buildCommentSpannable(
                     context = context,
                     rawContent = reply.content,
-                    parentAuthor = parentAuthor,
+                    repliesToOwner = repliesToOwner,
                     explicitReplyTo = reply.replyTo,
                     isReply = true,
                 )

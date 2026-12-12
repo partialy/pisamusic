@@ -56,7 +56,7 @@
         title="查看评论"
         aria-label="查看评论"
         :aria-expanded="commentsOpen"
-        :disabled="!commentsOpen && currentSong?.source !== 'kg' && currentSong?.source !== 'wy'"
+        :disabled="!commentsOpen && !isSongCommentSource(currentSong?.source)"
         @click="emit('toggleComments')"
       >
         <n-icon :component="MessageSquareText" :size="20" />
@@ -310,6 +310,7 @@ import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry
 import { formatDuration, getColorFromUrl } from "@/utils/common";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import { buildPlayerQueueDrawerStyle } from "@/playerBackground/playerGlassStyle";
+import { isSongCommentSource } from "@/types/songComments";
 
 const props = withDefaults(
   defineProps<{
