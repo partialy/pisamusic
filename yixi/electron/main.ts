@@ -42,7 +42,7 @@ import { setupLocalLibraryIpc } from "./ipc/localLibraryIpc";
 import { setupCookieIpc } from "./ipc/cookieIpc";
 import { setupCredentialContributionIpc } from "./ipc/credentialContributionIpc";
 import { setupConceptVipIpc } from "./ipc/conceptVipIpc";
-import { startConceptMonitor } from "./conceptVip/schedule/monitor";
+import { startConceptAutoScheduler } from "./conceptVip/schedule/scheduler";
 import { setupDownloadIpc } from "./ipc/downloadIpc";
 import { setupShortcutIpc } from "./ipc/shortcutIpc";
 import { setupShareIpc } from "./ipc/shareIpc";
@@ -483,7 +483,7 @@ function revealMainWindowIfReady() {
   mainWindow.webContents.send("startup:window-revealed");
   desktopLyric?.restoreIfEnabled();
   startPostRevealServices();
-  startConceptMonitor();
+  startConceptAutoScheduler();
 }
 
 function focusApplicationWindow() {

@@ -576,6 +576,22 @@ const cookieApiIpc = {
   conceptVipBindDevice: (uid:string) => ipcRenderer.invoke("concept-vip:bind-device",uid),
   conceptVipMonitorView: () => ipcRenderer.invoke("concept-vip:monitor-view"),
   conceptVipMonitorSettings: (settings:import("../src/types/conceptVip").ConceptVipMonitorSettings) => ipcRenderer.invoke("concept-vip:monitor-settings",settings),
+  conceptVipRunCheckin: (uids: string[]) => ipcRenderer.invoke("concept-vip:run-checkin", cloneIpcPayload(uids)),
+  conceptVipCancelCheckin: () => ipcRenderer.invoke("concept-vip:cancel-checkin"),
+  conceptVipRunState: () => ipcRenderer.invoke("concept-vip:run-state"),
+  conceptVipTodayRecords: () => ipcRenderer.invoke("concept-vip:today-records"),
+  conceptVipLogsToday: () => ipcRenderer.invoke("concept-vip:logs-today"),
+  conceptVipLogsClear: () => ipcRenderer.invoke("concept-vip:logs-clear"),
+  conceptVipCalendarMonth: (uid: string, month: string) => ipcRenderer.invoke("concept-vip:calendar-month", uid, month),
+  conceptVipCalendarSync: (uid: string, month?: string) => ipcRenderer.invoke("concept-vip:calendar-sync", uid, month),
+  conceptVipAutoSettingsGet: () => ipcRenderer.invoke("concept-vip:auto-settings-get"),
+  conceptVipAutoSettingsSave: (settings: import("../src/types/conceptVip").ConceptVipAutoSettings) =>
+    ipcRenderer.invoke("concept-vip:auto-settings-save", cloneIpcPayload(settings)),
+  onConceptVipLogEvent: (cb: (event: import("../src/types/conceptVip").ConceptVipLogEvent) => void) =>
+    on("concept-vip:log-event", cb),
+  onConceptVipLogsCleared: (cb: () => void) => on("concept-vip:logs-cleared", cb),
+  onConceptVipRunState: (cb: (state: import("../src/types/conceptVip").ConceptVipRunState) => void) =>
+    on("concept-vip:run-state", cb),
   conceptVipContributionStatus: (uid:string) => ipcRenderer.invoke("concept-vip:contribute-status",uid),
   conceptVipSyncState: (uid:string) => ipcRenderer.invoke("concept-vip:sync-state",uid),
   conceptVipSyncRevoke: (id:string,accepted:boolean) => ipcRenderer.invoke("concept-vip:sync-revoke",id,accepted),
