@@ -9,3 +9,6 @@ export type ConceptVipHistoryView={state:"known"|"unknown";month:string;records:
 
 export type ConceptVipSyncState={credentialId:string;revision:number;enabled:boolean;autoSync:boolean;refreshOwner:"client"|"server";loginMode:"client_login"|"server_login"|"unknown";revokeTicket?:string;pendingSync?:boolean;pendingConflict?:boolean};
 export type ConceptVipRenewalResult="synced"|"unchanged"|"skipped"|"unconfirmed"|"conflict";
+
+export type ConceptVipMonitorSettings={startup:boolean;daily:boolean;minute:number;notify:boolean;accounts:string[]};
+export type ConceptVipMonitorData={settings:ConceptVipMonitorSettings;records:{uid:string;at:number;state:"checking"|"known"|"unknown"|"error";active?:number;trigger:"startup"|"daily"}[]};

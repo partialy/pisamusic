@@ -15,6 +15,12 @@ import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.conceptvip.ConceptVipService
+import cn.partialy.pm.conceptvip.schedule.ConceptVipMonitor
+import cn.partialy.pm.conceptvip.schedule.MonitorSettings
+import cn.partialy.pm.ui.widget.PmSheetLayout
+import com.google.android.material.checkbox.MaterialCheckBox
+import android.app.TimePickerDialog
+import android.widget.ScrollView
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
 import cn.partialy.pm.conceptvip.api.ConceptVipResponse
 import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
@@ -67,6 +73,7 @@ class ConceptVipActivity : AppCompatActivity() {
         binding.root.applySystemBarsInsets { bars -> binding.root.updatePadding(top = bars.top, bottom = bars.bottom) }
         binding.backButton.setOnClickListener { finish() }
         binding.actionRow.addView(PmBottomSheet.createActionButton(this, "添加账号", PmBottomSheet.ButtonStyle.PRIMARY) { login(null) })
+        binding.actionRow.addView(PmBottomSheet.createActionButton(this, "会员状态检查", PmBottomSheet.ButtonStyle.SECONDARY) { showMonitor() })
         refresh()
     }
 
@@ -74,6 +81,92 @@ class ConceptVipActivity : AppCompatActivity() {
         text = value; textSize = size
         setTextColor(ContextCompat.getColor(this@ConceptVipActivity, if (secondary) R.color.text_secondary else R.color.colorOnBgNormal))
         setPadding(0, dp(4), 0, dp(4))
+    }
+
+    private fun showMonitor(){
+        if(activeSheet!=null||contributionBusy)return
+        contributionBusy=true
+        lifecycleScope.launch {
+            try{
+                val data=withContext(Dispatchers.IO){ConceptVipMonitor.view(applicationContext)}
+                val accounts=service.list().filter{it.hasDeviceBinding}
+                val selected=data.settings.accounts.intersect(accounts.map{it.userid}.toSet()).toMutableSet()
+                var minute=data.settings.minute
+                val dialog=PmBottomSheet.createDialog(this@ConceptVipActivity)
+                activeSheet=dialog
+                val root=PmSheetLayout(this@ConceptVipActivity).apply{
+                    orientation=LinearLayout.VERTICAL;setPadding(dp(20),dp(16),dp(20),dp(12))
+                }
+                root.addView(label("会员状态检查",18f))
+                val scroll=ScrollView(this@ConceptVipActivity).apply{tag="pm_sheet_body"}
+                val body=LinearLayout(this@ConceptVipActivity).apply{orientation=LinearLayout.VERTICAL}
+                scroll.addView(body,android.view.ViewGroup.LayoutParams(-1,-2))
+                root.addView(scroll,LinearLayout.LayoutParams(-1,-2))
+                body.addView(label("仅查询本人已选账号的会员状态，不领取、不换票、不上传凭据。每天最多一次。后台检查时间受 Android 系统调度影响。",secondary=true))
+                fun checkBox(text:String,checked:Boolean)=MaterialCheckBox(this@ConceptVipActivity).apply{this.text=text;isChecked=checked;body.addView(this)}
+                val startup=checkBox("应用启动时检查",data.settings.startup)
+                val daily=checkBox("每日定时检查",data.settings.daily)
+                fun timeLabel()="每日检查时间（本地） %02d:%02d".format(minute/60,minute%60)
+                lateinit var time:TextView
+                time=PmBottomSheet.createActionButton(this@ConceptVipActivity,timeLabel(),PmBottomSheet.ButtonStyle.SECONDARY){
+                    TimePickerDialog(this@ConceptVipActivity,{_,h,m->minute=h*60+m;time.text=timeLabel()},minute/60,minute%60,true).show()
+                }
+                body.addView(time);time.isEnabled=daily.isChecked
+                daily.setOnCheckedChangeListener{_,checked->time.isEnabled=checked}
+                val notify=checkBox("检查完成发送系统通知",data.settings.notify)
+                body.addView(label("检查账号（最多 20 个）",16f))
+                if(accounts.isEmpty())body.addView(label("暂无已绑定设备的账号",secondary=true))
+                accounts.forEach{a->
+                    val box=checkBox(a.nickname.ifBlank{a.userid},a.userid in selected)
+                    box.setOnCheckedChangeListener{_,checked->
+                        if(checked&&selected.size>=20&&a.userid !in selected){
+                            box.isChecked=false;PmMessage.warning(this@ConceptVipActivity,"最多选择 20 个账号")
+                        }else if(checked)selected.add(a.userid)else selected.remove(a.userid)
+                    }
+                }
+                body.addView(label("最近检查记录（本机）",16f))
+                if(data.records.isEmpty())body.addView(label("暂无记录",secondary=true))
+                val historyBody=LinearLayout(this@ConceptVipActivity).apply{orientation=LinearLayout.VERTICAL}
+                body.addView(historyBody)
+                var offset=0
+                lateinit var more:TextView
+                fun appendRecords(){
+                    data.records.drop(offset).take(20).forEach{r->
+                        val name=accounts.firstOrNull{it.userid==r.uid}?.nickname?.ifBlank{r.uid}?:r.uid
+                        val state=when(r.state){"known"->"已查询，有效权益 ${r.active?:0} 项";"error"->"查询失败";else->"状态未确认"}
+                        historyBody.addView(label("$name · ${if(r.trigger=="startup")"启动" else "定时"}\n${formatter.format(Instant.ofEpochMilli(r.at))}（北京时间） · $state",secondary=true))
+                    }
+                    offset=minOf(offset+20,data.records.size)
+                    more.text="查看更多（$offset / ${data.records.size}）"
+                    more.isVisible=offset<data.records.size
+                }
+                more=PmBottomSheet.createActionButton(this@ConceptVipActivity,"查看更多",PmBottomSheet.ButtonStyle.SECONDARY){appendRecords()}
+                body.addView(more);appendRecords()
+                val cancel=PmBottomSheet.createActionButton(this@ConceptVipActivity,"取消",PmBottomSheet.ButtonStyle.SECONDARY){dialog.dismiss()}
+                lateinit var save:TextView
+                save=PmBottomSheet.createActionButton(this@ConceptVipActivity,"保存",PmBottomSheet.ButtonStyle.PRIMARY){
+                    if((startup.isChecked||daily.isChecked)&&selected.isEmpty()){
+                        PmMessage.warning(this@ConceptVipActivity,"请至少选择一个检查账号")
+                    }else{
+                        save.isEnabled=false;cancel.isEnabled=false;dialog.setCancelable(false)
+                        val settings=MonitorSettings(startup.isChecked,daily.isChecked,minute,notify.isChecked,selected.toList())
+                        lifecycleScope.launch {
+                            try{ConceptVipMonitor.settings(applicationContext,settings);dialog.dismiss();PmMessage.success(this@ConceptVipActivity,"设置已保存")}
+                            catch(e:CancellationException){throw e}
+                            catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"状态检查设置保存失败")}
+                            finally{save.isEnabled=true;cancel.isEnabled=true;dialog.setCancelable(true)}
+                        }
+                    }
+                }
+                root.addView(cancel);root.addView(save)
+                dialog.setContentView(root);PmBottomSheet.applyNavigationBarInsetPadding(root)
+                dialog.setOnShowListener{PmBottomSheet.configureExpanded(dialog,maxHeightFraction=.9f)}
+                dialog.setOnDismissListener{activeSheet=null}
+                dialog.show()
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){PmMessage.warning(this@ConceptVipActivity,"状态检查设置读取失败")}
+            finally{contributionBusy=false}
+        }
     }
 
     private fun queryHistory(uid: String) {

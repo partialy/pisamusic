@@ -14,7 +14,8 @@ import kotlinx.coroutines.withContext
 
 /** Device-local account service. Authenticated requests never enter the Pisa gateway. */
 internal class ConceptVipService(context: Context) {
-    private val store = ConceptVipAccountStore(context.applicationContext)
+    private val appContext=context.applicationContext
+    private val store = ConceptVipAccountStore(appContext)
     private val client = ConceptVipDirectClient()
     private val access = object : ConceptVipAccountAccess {
         override fun read() = store.read()
@@ -39,7 +40,7 @@ internal class ConceptVipService(context: Context) {
     private fun account(userid: String) = store.read().firstOrNull { it.userid == userid } ?: error("账号不存在")
     suspend fun remove(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
-        check(store.remove(userid, a.credentialRevision)) { "账号已变更" }
+        cn.partialy.pm.conceptvip.schedule.ConceptVipMonitor.remove(appContext,userid){store.remove(userid,a.credentialRevision)}
     }
     suspend fun history(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)

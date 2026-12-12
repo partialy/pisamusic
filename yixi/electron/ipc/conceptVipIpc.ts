@@ -1,6 +1,7 @@
 import { ipcMain } from "electron";
 import { conceptVipService as service } from "../conceptVip/service";
 import { conceptContribution } from "../conceptVip/contribution/client";
+import { monitorView, saveMonitorSettings, removeMonitorAccount } from "../conceptVip/schedule/monitor";
 
 let registered=false;
 export function setupConceptVipIpc() {
@@ -10,7 +11,9 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:qr-start",(_event,uid?:string,ticket?:string)=>service.startQr(uid,ticket));
   ipcMain.handle("concept-vip:qr-poll",(_event,id:string)=>service.pollQr(id));
   ipcMain.handle("concept-vip:qr-cancel",(_event,id?:string)=>service.cancelQr(id));
-  ipcMain.handle("concept-vip:remove",(_event,uid:string)=>service.remove(uid));
+  ipcMain.handle("concept-vip:remove",(_event,uid:string)=>{if(!service.list().some(a=>a.userid===uid))throw Error("账号不存在");removeMonitorAccount(uid);return service.remove(uid);});
+  ipcMain.handle("concept-vip:monitor-view",()=>monitorView());
+  ipcMain.handle("concept-vip:monitor-settings",(_event,settings:unknown)=>saveMonitorSettings(settings));
   ipcMain.handle("concept-vip:vip",(_event,uid:string)=>service.vip(uid));
   ipcMain.handle("concept-vip:history",(_event,uid:string)=>service.history(uid));
   ipcMain.handle("concept-vip:bind-device",(_event,uid:string)=>service.bindDevice(uid));

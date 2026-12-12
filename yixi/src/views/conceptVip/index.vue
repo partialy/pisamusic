@@ -2,7 +2,7 @@
   <section class="concept-vip-page">
     <header class="page-heading">
       <div><h1>概念会员</h1><p>账号在当前设备独立保存，扫码登录与设备注册不经过 Pisa Music Server。</p></div>
-      <n-button type="primary" :disabled="busy" @click="openLogin()">添加账号</n-button>
+      <n-space><n-button secondary :disabled="busy" @click="openMonitor">状态检查</n-button><n-button type="primary" :disabled="busy" @click="openLogin()">添加账号</n-button></n-space>
     </header>
     <n-alert v-if="error" type="error" :bordered="false">{{error}}</n-alert>
     <n-empty v-if="!accounts.length && !busy && !error" description="暂无概念版账号" />
@@ -31,6 +31,27 @@
         </n-popconfirm>
       </n-space>
     </article>
+    <AppModal :show="!!monitorDraft" title="会员状态检查" :width="500" :close-disabled="monitorSaving" @update:show="v=>{if(!v)monitorDraft=undefined}">
+      <div v-if="monitorDraft" class="contribution-panel monitor-panel">
+        <n-alert type="info">仅查询已授权本机账号的会员状态，不执行领取、不换票、不上传凭据。每天最多一次，应用完全退出后不会执行。</n-alert>
+        <n-checkbox v-model:checked="monitorDraft.startup">应用启动时检查</n-checkbox>
+        <n-checkbox v-model:checked="monitorDraft.daily">每日定时检查</n-checkbox>
+        <label>每日检查时间（设备本地时间） <input class="monitor-time" type="time" v-model="monitorTime" :disabled="!monitorDraft.daily"></label>
+        <n-checkbox v-model:checked="monitorDraft.notify">检查结束发送系统通知</n-checkbox>
+        <strong>检查账号（最多 20 个）</strong>
+        <n-checkbox v-for="a in accounts.filter(a=>a.hasDeviceBinding)" :key="a.userid" :checked="monitorDraft.accounts.includes(a.userid)" @update:checked="v=>toggleMonitorAccount(a.userid,v)">{{a.nickname||a.userid}}</n-checkbox>
+        <n-empty v-if="!accounts.some(a=>a.hasDeviceBinding)" description="暂无已绑定设备的账号"/>
+        <strong>最近检查记录（本机）</strong>
+        <p v-if="!monitorRecords.length">暂无记录</p>
+        <div v-for="r in monitorRecords.slice(0,monitorLimit)" :key="r.uid+'-'+r.at" class="monitor-record">
+          <span>{{accounts.find(a=>a.userid===r.uid)?.nickname||r.uid}} · {{r.trigger==="startup"?"启动":"定时"}}</span>
+          <span>{{formatTime(r.at)}} · {{r.state==="known"?"已查询，有效权益 "+r.active+" 项":r.state==="error"?"查询失败":"状态未确认"}}</span>
+        </div>
+        <n-button v-if="monitorLimit<monitorRecords.length" secondary @click="monitorLimit+=20">查看更多（{{Math.min(monitorLimit,monitorRecords.length)}} / {{monitorRecords.length}}）</n-button>
+        <n-alert v-if="monitorError" type="warning">{{monitorError}}</n-alert>
+      </div>
+      <template #footer><n-button secondary :disabled="monitorSaving" @click="monitorDraft=undefined">取消</n-button><n-button type="primary" :loading="monitorSaving" @click="saveMonitor">保存</n-button></template>
+    </AppModal>
     <AppModal :show="!!consent"  :title="consent?.updating ? '重新授权投稿' : '投稿萤火'" :width="460" @update:show="v=>{if(!v)closeContribution()}">
       <div v-if="consent" class="contribution-panel">
         <p>账号 UID：{{consent.userid}}</p>
@@ -92,7 +113,7 @@ import { NAlert, NButton, NCheckbox, NEmpty, NPopconfirm, NSpace, NSpin, NTag } 
 import QrcodeVue from "qrcode.vue";
 import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
-import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent, ConceptVipHistoryView, ConceptVipSyncState } from "@/types/conceptVip";
+import type { ConceptVipAccountView, ConceptVipQrView, ConceptVipVipView, ConceptContributionConsent, ConceptVipHistoryView, ConceptVipSyncState, ConceptVipMonitorSettings, ConceptVipMonitorData } from "@/types/conceptVip";
 defineOptions({name:"ConceptVipView"});
 const accounts=ref<ConceptVipAccountView[]>([]), vip=ref<Record<string,ConceptVipVipView>>({});
 const busy=ref(false), error=ref(""), show=ref(false), loginError=ref("");
@@ -103,6 +124,27 @@ const consent=ref<ConceptContributionConsent>();
 const history=ref<ConceptVipHistoryView>();
 const syncState=ref<ConceptVipSyncState>(),syncUid=ref<string>(),revoking=ref(false),revokeAccepted=ref(false),syncError=ref("");
 const renewalMode=ref(false);
+const monitorDraft=ref<ConceptVipMonitorSettings>(),monitorRecords=ref<ConceptVipMonitorData["records"]>([]),monitorSaving=ref(false),monitorError=ref(""),monitorTime=ref("08:00"),monitorLimit=ref(20);
+async function openMonitor(){
+  if(busy.value)return;busy.value=true;
+  try{const d=await electronAPI.conceptVipMonitorView();if(disposed)return;
+    monitorDraft.value={...d.settings,accounts:[...d.settings.accounts]};monitorRecords.value=d.records;monitorLimit.value=20;
+    monitorTime.value=String(Math.floor(d.settings.minute/60)).padStart(2,"0")+":"+String(d.settings.minute%60).padStart(2,"0");monitorError.value="";
+  }catch{error.value="无法读取状态检查设置";}finally{busy.value=false;}
+}
+function toggleMonitorAccount(uid:string,checked:boolean){
+  const s=monitorDraft.value;if(!s)return;
+  if(checked){if(s.accounts.length>=20){monitorError.value="最多选择 20 个账号";return;}s.accounts=[...new Set([...s.accounts,uid])];}
+  else s.accounts=s.accounts.filter(u=>u!==uid);
+}
+async function saveMonitor(){
+  const d=monitorDraft.value;if(!d||monitorSaving.value)return;
+  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(monitorTime.value)){monitorError.value="请输入有效的检查时间";return;}
+  if((d.startup||d.daily)&&!d.accounts.length){monitorError.value="请至少选择一个检查账号";return;}
+  const [h,m]=monitorTime.value.split(":").map(Number);monitorSaving.value=true;monitorError.value="";
+  try{await electronAPI.conceptVipMonitorSettings({...d,minute:h*60+m});monitorDraft.value=undefined;window.$notification?.success({title:"会员状态检查",content:"设置已保存"});}
+  catch{monitorError.value="保存失败，请确认账号已绑定设备";}finally{monitorSaving.value=false;}
+}
 async function querySync(uid:string){
   if(busy.value||syncState.value)return;busy.value=true;error.value="";
   try{
@@ -224,5 +266,6 @@ onMounted(refresh);onBeforeUnmount(()=>{disposed=true;void closeLogin();void clo
 .qr-panel{display:flex;flex-direction:column;gap:12px;align-items:center;padding:8px}
 .qr-quiet{background:#fff;border-radius:8px;padding:12px;line-height:0}
 .history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.history-day{border:1px solid var(--border-subtle);border-radius:8px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:4px}.history-day span{font-size:11px;color:var(--text-secondary)}
+.monitor-panel{max-height:55vh;overflow:auto}.monitor-time{background:var(--surface-card);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:6px;padding:6px}.monitor-record{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text-secondary);border-bottom:1px solid var(--border-subtle);padding:6px 0}
 .contribution-panel{display:flex;flex-direction:column;gap:12px}.consent-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:260px;overflow:auto;color:var(--text-secondary)}
 </style>
