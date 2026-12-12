@@ -94,9 +94,12 @@
 - 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端预检同步校验批量上限。
 - 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。双端原生兑换码中心使用 `POST /api/redemption-codes/redeem` 和 `GET /api/config/get?id=redeem_rule`，统一 Action 为 `open_page?page=redemption`，H5 `/h5/#/redeem` 保留。兑换后刷新账号权益，配额由业务按需查询；额外次数仍受单日硬上限限制。三端个人记录统一使用 `GET /api/redemption-codes/history`，只返回当前账号成功核销的脱敏快照，标准 offset/limit 分页，奖励与北京时间右对齐。规则仅渲染安全文本。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
 
-## 评论富媒体契约（2026-11-30）
+## 歌曲评论契约
 
-- PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 和评论 IPC 契约不变。
+- PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 沿用 `items`、`total`、`hasMore` 和可选 `cursor`。
+- 楼主徽章比较主评与回复的 `authorId`。省略回复称呼时，比较 `replyToAuthorId` 或 `replyToCommentId` 与楼主对应 ID，缺少身份字段时保留可用称呼。KG 使用 `user_id`、`puser_id` 与 `pid`（为 0 时取楼层 `tid`）；WY 使用 `user.userId`、`beReplied[0].user.userId` 和 `beReplied[0].beRepliedCommentId`。
+- QQ 使用数字歌曲 ID 请求 `qq/song/{id}/comments/hot`、`qq/song/{id}/comments/new`，歌曲评论数取 `total_cm_num`。主评保留 `sub_comments` 中首条有效预览，预览的回复目标取 `ParentComment`。点击「共 X 条回复」时请求 `qq/song/{id}/comments/replies`，查询参数 `root_cm_id` 传主评 `cmid` 原字符串。楼中楼用 `replied_comments[0]` 的 `CmId`、`EncryptUin` 和 `Nick` 识别回复目标。主评与楼中楼的作者 ID 均取 `encrypt_uin`。
+- QQ 每个楼层独立分页，`page_num` 从 1 开始，`page_size=20`，续页将上一页末条回复的字符串 `seq_no` 原样传入 `last_comment_seq_no`。首页成功后用回复列表替换预览，按 `cmid` 去重，收起时恢复预览。主评的 `reply_cnt` 与回复首页的 `total` 仅用于展示，续页总数可能为 0。以 `has_more` 判断结束，空页、游标缺失或重复时停止续页。
 - WY 主列表通过现有带 Cookie 签名请求通道，在本地 WY Cookie 基础上覆盖临时 os=android、appver=9.6.22；未登录仍发送两个版本字段。不回写 Set-Cookie，不把登录凭据放 query；其他评论请求沿用原匿名通道。
 - 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
 - 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。
