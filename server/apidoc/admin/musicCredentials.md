@@ -84,6 +84,7 @@ QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务�
 - 一键创建任务按游标逐批扫描，每批最多检查 4 个账号。返回 `created`、`invalid`（本次确认失效）、`unavailable`、`unsupported`、`skipped`（检查期间有变更）与 `nextCursor`。`nextCursor` 为 `null` 时完成，其他值用于下一批的 `after`。创建时在事务内二次检查凭证版本、启用状态和绑定任务，已有任务保留其状态与周期。
 - 审核通过后授予用户独立投稿人身份（`PublicUser.isContributor`），不修改付费 VIP 等级与到期时间；任一投稿账号有效即保留身份，全部撤回或失效后自动撤销。
 - 仅统计业务真实回源成功且非试听/片段的调用，通过 `music_credential_usage_events` 去重并按北京时间每日结算永久额外下载次数（`sourceType: "credential_contribution"`）。
+- 每日定点任务在巡检前结算已到期的成功调用和发放失败记录。账号后续停用、失效、撤回或删除时，仍按原投稿用户结算其已入账记录。零调用保底继续要求该次巡检通过，已完成记录不会重复发放。
 - 复检失效或连续异常暂停时发送确定性 ID 系统私信通知，区分「仍有其他有效投稿账号」与「全部失效」。
 
 刷新状态按 taskRevision 或 runId 关联本次执行，返回 waiting/running/success/failure/interrupted。历史按账号分页，包括开始和结束时间、结果、原因以及是否有原始响应。历史沿用任务执行记录，保留 30 天，无需升级 Schema。旧记录仍可查看结果，但不能补录未保存的原始响应。

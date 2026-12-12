@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Checkbox, Image, InputNumber, Modal, Progress, Select, Skeleton } from "antd";
-import { uploadStorageFile } from "../../api/client";
-import { completeCompression, prepareCompressionUpload, readCompressionSource } from "../../api/files";
+import { Alert, Button, Checkbox, Image, Modal, Progress, Skeleton } from "antd";
+import { completeCompression, readCompressionSource, uploadCompressedImage } from "../../api/files";
 import type { FileRecordInfo } from "../../types/config";
 import { compressManagedImage, readImageCompressionOptions, rememberImageCompressionOptions, type ImageCompressionOptions } from "../../utils/fileImageCompression";
 import { formatFileSize } from "../../utils/fileRecords";
+import FileCompressionFields from "./FileCompressionFields";
 
 type Preview = Awaited<ReturnType<typeof compressManagedImage>> & {
   compressedUrl: string;
@@ -91,10 +91,7 @@ export default function FileCompressionModal({ file, onClose, onChanged }: {
     try {
       if (!uploadedSession.current) {
         setProgress(0);
-        const ticket = await prepareCompressionUpload(file.id, source.version, preview.file);
-        if (!ticket.sessionId) throw new Error("上传会话不完整");
-        await uploadStorageFile(preview.file, ticket, setProgress);
-        uploadedSession.current = ticket.sessionId;
+        uploadedSession.current = await uploadCompressedImage(file.id, source.version, preview.file, setProgress);
       }
       const replacement = await completeCompression(file.id, source.version, uploadedSession.current);
       onChanged(replacement);
@@ -109,24 +106,8 @@ export default function FileCompressionModal({ file, onClose, onChanged }: {
     onOk={() => void confirm()} okText="确认替换" cancelText="取消" onCancel={onClose}
     confirmLoading={saving} okButtonProps={{ disabled: !preview || previewing }} cancelButtonProps={{ disabled: saving }}
     closable={!saving} maskClosable={!saving} keyboard={!saving}>
-    <div className="mb-4 flex flex-wrap gap-4" role="group" aria-label="压缩配置">
-      <label className="grid gap-1">
-        输出格式
-        <Select aria-label="输出格式" value={options.mimeType} disabled={saving}
-          options={[{ label: "WebP", value: "image/webp" }, { label: "JPEG", value: "image/jpeg" }]}
-          onChange={mimeType => updateOptions({ ...options, mimeType })} />
-      </label>
-      <label className="grid gap-1">
-        压缩质量
-        <InputNumber aria-label="压缩质量" min={1} max={100} precision={0} value={options.quality}
-          addonAfter="%" disabled={saving} onChange={quality => { if (quality !== null) updateOptions({ ...options, quality }); }} />
-      </label>
-      <label className="grid gap-1">
-        长边上限
-        <InputNumber aria-label="长边上限" min={1} max={source?.maxEdge} precision={0} value={maxEdge ?? source?.maxEdge}
-          addonAfter="px" disabled={saving || !source} onChange={value => setMaxEdge(value ?? undefined)} />
-      </label>
-    </div>
+    <FileCompressionFields options={options} onOptionsChange={updateOptions} disabled={saving}
+      maxEdge={maxEdge ?? source?.maxEdge} edgeLimit={source?.maxEdge} edgeDisabled={!source} onMaxEdgeChange={setMaxEdge} />
     {(loadError || previewError || saveError) && <Alert className="!mb-3" type="error" showIcon
       message={loadError || previewError || saveError}
       action={(loadError || saveError) && !saving && <Button size="small" onClick={() => setAttempt(value => value + 1)}>重新读取原图</Button>} />}

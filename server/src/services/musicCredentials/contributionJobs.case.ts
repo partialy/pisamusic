@@ -3,10 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { initializeDatabase } from "../../db/appDb";
+import { DatabaseSync } from "node:sqlite";
+import { initializeDatabase, initSchema } from "../../db/appDb";
+import { SqliteClient } from "../../db/core/sqliteClient";
+import { MusicCredentialStore } from "../../db/musicCredentialStore";
+import { readUnsettledContributions } from "../../db/musicContributionRewardStore";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import {
-  beijingDay, contributionDefaults, DAY_MS, validateContributionPolicy, writeContributionPolicy, yesterdayBeijingDay,
+  beijingDay, contributionDefaults, DAY_MS, dayAt, validateContributionPolicy, writeContributionPolicy, yesterdayBeijingDay,
 } from "../../db/system/credentialContributionPolicyStore";
 import {
   CONTRIBUTION_CHECK_TASK, CONTRIBUTION_REWARD_TASK, contributionCheckHandler, ensureContributionTasks, syncContributionTaskSchedule,
@@ -171,4 +175,82 @@ test("patrol sleeps until next daily run, settles min/cap reward, and handles un
   assert.equal(JSON.parse(taskAfter2.config_json).mode, "patrol");
   assert.ok(res2.nextDelayMs && res2.nextDelayMs > 15 * 60_000);
   assert.equal(beijingDay(Date.now() + res2.nextDelayMs) >= beijingDay(Date.now()), true);
+});
+
+test("daily patrol pays outstanding usage even when the credential is disabled or expires during patrol", async () => {
+  const realNow = Date.now;
+  const originalKey = process.env.MUSIC_CREDENTIALS_KEY;
+  const now = dayAt(beijingDay(realNow()), 4) + 60_000;
+  const raw = new DatabaseSync(":memory:");
+  const db = new SqliteClient(raw);
+  Date.now = () => now;
+  process.env.MUSIC_CREDENTIALS_KEY = "a".repeat(64);
+  try {
+    initSchema(raw);
+    const yesterday = yesterdayBeijingDay(now);
+    const older = beijingDay(now - 2 * DAY_MS);
+    const today = beijingDay(now);
+    const policy = { ...contributionDefaults, recheckEnabled: true, rewardsEnabled: true, dailyMin: 3, dailyCap: 6 };
+    await db.transaction(tx => writeContributionPolicy(tx, policy, now - 4 * DAY_MS));
+
+    const store = new MusicCredentialStore(db);
+    for (const credential of ["disabled", "expires", "history", "no-usage"]) {
+      await seedContributorAccount(db, "user-" + credential, credential, now);
+      if (credential !== "expires") {
+        assert.equal(await store.updateAccount(credential, 1, { name: credential, enabled: false, priority: 0 }), true);
+      }
+    }
+    for (const [credential, day, count] of [
+      ["disabled", yesterday, 40], ["expires", yesterday, 50], ["history", older, 100], ["disabled", today, 70],
+    ] as const) {
+      await db.execute(
+        "INSERT INTO music_credential_daily_stats (credential_id,day_key,user_id,source,rewardable_count,updated_at) VALUES(?,?,?,?,?,?)",
+        [credential, day, "user-" + credential, "kg", count, now - 60_000],
+      );
+    }
+    const dayOfFailedReward = beijingDay(now - 3 * DAY_MS);
+    await db.execute(
+      `INSERT INTO music_credential_reward_logs
+       (credential_id,day_key,user_id,source,eligible_count,ratio_bps,amount,status,error_code,created_at,updated_at)
+       VALUES(?,?,?,?,0,1000,3,'failed','QUOTA_ADJUST_FAILED',?,?)`,
+      ["disabled", dayOfFailedReward, "user-disabled", "kg", now - DAY_MS, now - DAY_MS],
+    );
+    const firstPage = await readUnsettledContributions(db, today, now, 2);
+    const secondPage = await readUnsettledContributions(db, today, now, 2, firstPage[1]);
+    assert.deepEqual(firstPage.map(row => row.day_key), [dayOfFailedReward, older]);
+    assert.deepEqual(secondPage.map(row => row.credential_id), ["disabled", "expires"]);
+    await ensureContributionTasks(db);
+    const task = await new ScheduledTaskStore(db).read(CONTRIBUTION_CHECK_TASK);
+    assert.ok(task);
+    let checks = 0;
+    const handler = contributionCheckHandler(db, async () => {
+      checks++;
+      return { status: "expired", reason: "登录已过期" };
+    });
+    const result = await handler(task, new AbortController().signal);
+    assert.equal(result.detail.disabled, 1);
+    assert.equal(result.detail.rewarded, 4);
+    assert.equal(result.detail.granted, 18);
+    assert.equal(result.detail.rewardFailures, 0);
+    assert.equal(checks, 1);
+    assert.equal(Number((await store.read("expires"))?.enabled), 0);
+    const rewards = await db.query<{ credential_id: string; day_key: string; amount: number; status: string }>(
+      "SELECT credential_id,day_key,amount,status FROM music_credential_reward_logs ORDER BY day_key,credential_id",
+    );
+    assert.deepEqual(rewards.map(row => [row.credential_id, row.day_key, Number(row.amount), row.status]), [
+      ["disabled", dayOfFailedReward, 3, "granted"], ["history", older, 6, "granted"],
+      ["disabled", yesterday, 4, "granted"], ["expires", yesterday, 5, "granted"],
+    ]);
+    const again = await handler(task, new AbortController().signal);
+    assert.equal(again.detail.rewarded, 0);
+    const ledger = await db.queryOne<{ count: number }>(
+      "SELECT COUNT(*) count FROM song_download_extra_logs WHERE source_type='credential_contribution'",
+    );
+    assert.equal(Number(ledger?.count), 4);
+  } finally {
+    Date.now = realNow;
+    if (originalKey === undefined) delete process.env.MUSIC_CREDENTIALS_KEY;
+    else process.env.MUSIC_CREDENTIALS_KEY = originalKey;
+    await db.close();
+  }
 });

@@ -1,4 +1,4 @@
-import { fetchWithAuth, parseJson } from "./client";
+import { fetchWithAuth, parseJson, uploadStorageFile } from "./client";
 import type { FileRecordInfo } from "../types/config";
 import type { StorageUploadTicket } from "../utils/storageUpload";
 
@@ -39,7 +39,15 @@ export async function readCompressionSource(id: string, signal: AbortSignal): Pr
     mayHaveMultipleFrames: response.headers.get("X-Image-Multiple-Frames") === "true" };
 }
 
-export const prepareCompressionUpload = (id: string, version: string, file: File) =>
-  post<StorageUploadTicket>(imagePath(id) + "/upload-token", { version, fileSize: file.size, mimeType: file.type });
+export async function uploadCompressedImage(
+  id: string, version: string, file: File, onProgress?: (percent: number) => void, signal?: AbortSignal,
+): Promise<string> {
+  const ticket = await post<StorageUploadTicket>(imagePath(id) + "/upload-token",
+    { version, fileSize: file.size, mimeType: file.type }, signal);
+  if (!ticket.sessionId) throw new Error("上传会话不完整");
+  await uploadStorageFile(file, ticket, onProgress, signal);
+  return ticket.sessionId;
+}
+
 export const completeCompression = (id: string, version: string, sessionId: string) =>
   post<FileRecordInfo>(imagePath(id) + "/complete", { version, sessionId });
