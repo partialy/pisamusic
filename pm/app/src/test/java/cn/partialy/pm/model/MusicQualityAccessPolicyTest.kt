@@ -14,7 +14,7 @@ class MusicQualityAccessPolicyTest {
     @Test
     fun unsetPlaybackQualityDefaultsToFirstTier() {
         val kgFirst = DownloadQualityChoice.Kugou("128")
-        val wyFirst = DownloadQualityChoice.NeteaseLevel("standard")
+        val wyFirst = DownloadQualityChoice.NeteaseBr(128000)
         assertEquals(kgFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, null, guest))
         assertEquals(kgFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, null, regular))
         assertEquals(kgFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, null, vip))
@@ -26,28 +26,25 @@ class MusicQualityAccessPolicyTest {
     }
 
     @Test
-    fun restrictedPlaybackQualityFallsBackToFirstTier() {
-        val kgFirst = DownloadQualityChoice.Kugou("128")
-        val wyFirst = DownloadQualityChoice.NeteaseLevel("standard")
-        assertEquals(kgFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, DownloadQualityChoice.Kugou("flac"), regular))
-        assertEquals(kgFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, DownloadQualityChoice.Kugou("320"), guest))
-        assertEquals(wyFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.WY, DownloadQualityChoice.NeteaseLevel("jymaster"), regular))
-        assertEquals(wyFirst, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.WY, DownloadQualityChoice.NeteaseLevel("exhigh"), regular))
-        assertEquals(DownloadQualityChoice.Kugou("flac"), MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, DownloadQualityChoice.Kugou("flac"), vip))
-        assertFalse(MusicQualityAccessPolicy.isPlaybackChoiceAllowed(SongType.KG, DownloadQualityChoice.Kugou("flac"), regular))
-        assertTrue(MusicQualityAccessPolicy.isPlaybackChoiceAllowed(SongType.KG, DownloadQualityChoice.Kugou("flac"), vip))
+    fun legacyCountDoesNotRestrictPlaybackQuality() {
+        for (access in listOf(regular, guest, vip)) {
+            val flac = DownloadQualityChoice.Kugou("flac")
+            val master = DownloadQualityChoice.NeteaseLevel("jymaster")
+            assertEquals(flac, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.KG, flac, access, count = 1, lowestRoute = false))
+            assertEquals(master, MusicQualityAccessPolicy.allowedChoiceOrFallback(SongType.WY, master, access, count = 1, lowestRoute = false))
+            assertTrue(MusicQualityAccessPolicy.isPlaybackChoiceAllowed(SongType.KG, flac, access, count = 1, lowestRoute = false))
+        }
     }
 
     @Test
-    fun configuredCountsFollowCatalogOrderAndDoNotConsumeWyBrOrSodaPreviewSlots() {
-        val migu = MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.MIGU, regular, count = 4, lowestRoute = false)
-        assertEquals(listOf("migu:low", "migu:standard", "migu:high", "migu:lossless"),
-            migu.map { it.choice.toPlaybackQualityKey() })
-        assertEquals(listOf("wy-level:standard", "wy-level:higher", "wy-level:exhigh"),
-            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.WY, guest, count = 3, lowestRoute = false).map { it.choice.toPlaybackQualityKey() })
-        assertEquals(listOf("soda:standard", "soda:higher", "soda:high", "soda:spatial"),
-            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.SODA, guest, count = 4, lowestRoute = false).map { it.choice.toPlaybackQualityKey() })
-        assertEquals(DownloadQualityChoice.NeteaseLevel("exhigh"),
+    fun configuredCountsDoNotLimitCatalogAndWyBitrateStaysExplicit() {
+        val migu = MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.MIGU, regular, count = 1, lowestRoute = false)
+        assertEquals(playbackOptionsForSongType(SongType.MIGU), migu)
+        assertEquals(playbackOptionsForSongType(SongType.WY),
+            MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.WY, guest, count = 1, lowestRoute = false))
+        assertFalse(MusicQualityAccessPolicy.allowedPlaybackOptions(SongType.SODA, guest, count = 1, lowestRoute = false)
+            .any { it.choice.toPlaybackQualityKey() == "soda:preview" })
+        assertEquals(DownloadQualityChoice.NeteaseBr(320000),
             MusicQualityAccessPolicy.canonicalPlaybackChoice(SongType.WY, DownloadQualityChoice.NeteaseBr(320000), regular, count = 1, lowestRoute = false))
     }
 

@@ -1,12 +1,11 @@
 import { createHash } from "node:crypto";
 import { MUSIC_QUALITY_CATALOG, type MusicQualityTier } from "../../config/musicQualityCatalog";
-import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import { readAppConfig } from "../../db/configStore";
 import { requestProxyJson } from "../musicProxy/request";
 import { combineMusicLinkRequests } from "./cache";
 import {
   buildKgLitePrivilegeTarget, getKgLiteRuntimeRevision, isValidKgLiteHash, onKgLiteRevisionBump,
-  resolveKgLiteAllowedTiers, resolveKgLiteDfid, resolveKgLiteServiceBase, sanitizeKgLiteExtra,
+  resolveKgLiteDfid, resolveKgLiteServiceBase, sanitizeKgLiteExtra,
 } from "./kgLite";
 import { MusicLinkError } from "./types";
 
@@ -170,7 +169,7 @@ export async function queryKgLiteQualities(
   const revision = getKgLiteRuntimeRevision();
 
   const catalog = bootstrap.musicSources.qualities["kg-lite"] ?? MUSIC_QUALITY_CATALOG["kg-lite"];
-  const allowed = resolveKgLiteAllowedTiers(vip, getPlaybackQualityPolicy(), catalog);
+  const allowed = catalog;
   const allowedValues = new Set(allowed.map(tier => tier.value));
 
   const now = options?.now ?? Date.now();

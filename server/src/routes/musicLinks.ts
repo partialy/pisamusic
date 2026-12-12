@@ -8,6 +8,7 @@ import { objectValue, parseLinkRequest } from "../services/musicLinks/adapter";
 import { getPreparedDownloadLink, MusicDownloadQuotaError } from "../services/musicLinks/downloads";
 import { GuestPlaybackQuotaError, resolvePlaybackWithQuota } from "../services/songPlaybackService";
 import { resolveMusicLink } from "../services/musicLinks/service";
+import { isDynamicQualitySource, queryDownloadQualities } from "../services/musicLinks/songQualities";
 import { queryKgLiteQualities } from "../services/musicLinks/kgLitePrivilege";
 import { isPlaybackVip, normalizePlaybackQuality } from "../services/musicLinks/playbackQualityPolicy";
 import { getPlaybackQualityPolicy } from "../config/playbackQualityPolicy";
@@ -160,6 +161,24 @@ musicLinksRouter.get("/kg-lite/song/qualities", async (req, res) => {
       return res.status(status).json({ ...fail(error.message, status), errorKey });
     }
     if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message, error.status));
+    throw error;
+  }
+});
+
+musicLinksRouter.get("/:source/song/download-qualities", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    const identity = await resolveDeviceCaller(req, res);
+    if (!identity) return;
+    if (!isDynamicQualitySource(req.params.source)) return res.status(404).json(fail("音源暂不支持动态音质查询",404));
+    const data = await queryDownloadQualities(req.params.source, req.query.id, req.query.album_id, req.query.album_audio_id);
+    return res.json(ok(data));
+  } catch (error) {
+    if (error instanceof DeviceProofError || error instanceof DeviceDownloadReviewError) {
+      const status = error instanceof DeviceProofError ? 401 : 403;
+      return res.status(status).json({...fail(error.message,status), errorKey: status === 401 ? "DEVICE_IDENTITY_INVALID" : "DEVICE_INSTANCE_REVIEW_REQUIRED"});
+    }
+    if (error instanceof MusicLinkError) return res.status(error.status).json(fail(error.message,error.status));
     throw error;
   }
 });

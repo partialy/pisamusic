@@ -155,6 +155,15 @@ interface SystemApiService {
         @Body body: KgLitePlayLinkRequest,
     ): Response<JsonObject>
 
+    @GET("api/music/v2/{source}/song/download-qualities")
+    suspend fun getDownloadSongQualities(
+        @Path("source") source: String,
+        @HeaderMap headers: Map<String, String>,
+        @Query("id") id: String,
+        @Query("album_id") albumId: String? = null,
+        @Query("album_audio_id") albumAudioId: String? = null,
+    ): Response<JsonObject>
+
     @GET("api/music/v2/kg-lite/song/qualities")
     suspend fun getKgLiteSongQualities(
         @HeaderMap headers: Map<String, String>,

@@ -4,8 +4,10 @@
       <p>共选择 {{ plan.total }} 首，可入队 {{ plan.count }} 首；不支持、不可播放及重复项跳过 {{ plan.skipped }} 首。</p>
       <label v-for="[source, songs] in plan.groups" :key="source">
         <span>{{ getSourceTagLabel(source) }} · {{ songs.length }} 首</span>
-        <n-select v-model:value="qualities[source]" :options="qualityOptions(source)" :disabled="submitting" />
+        <n-select v-model:value="qualities[source]" :options="qualityOptions(source)" :disabled="submitting || qualityLoading" />
       </label>
+      <p v-if="qualityLoading">正在查询歌曲音质…</p>
+      <n-button v-else-if="qualityError" text @click="loadQualities">音质查询失败，点击重试</n-button>
       <div class="batch-directory"><n-input :value="directory" readonly placeholder="选择下载目录" /><n-button round :disabled="submitting" @click="chooseDirectory"><template #icon><n-icon :component="FolderOpen" /></template>选择</n-button></div>
       <p v-if="message" role="status">{{ message }}</p>
     </div>
@@ -16,12 +18,14 @@
     <template #footer>
       <n-button round :disabled="submitting" @click="close(false)"><template #icon><n-icon :component="X" /></template>关闭</n-button>
       <n-button v-if="submitting" round @click="cancelEnqueue = true"><template #icon><n-icon :component="Square" /></template>停止后续入队</n-button>
-      <n-button round type="primary" :loading="submitting" :disabled="!plan.count || (plan.count > 100 && !largeConfirmed)" @click="enqueue"><template #icon><n-icon :component="ListPlus" /></template>加入下载队列</n-button>
+      <n-button round type="primary" :loading="submitting" :disabled="qualityLoading || qualityError || !plan.count || (plan.count > 100 && !largeConfirmed)" @click="enqueue"><template #icon><n-icon :component="ListPlus" /></template>加入下载队列</n-button>
     </template>
   </AppModal>
   <DownloadQuotaExceededModal :show="quotaModalShow" :result="quotaExceededResult" @update:show="quotaModalShow = $event" />
 </template>
 <script setup lang="ts">
+import { queryDownloadQualityOptions } from "@/musicQuality/songDownloadQualities";
+import type { QualityAccessOption } from "@/musicQuality/musicQualityPolicy";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onBeforeUnmount, reactive, ref } from "vue";
 import { NButton, NCheckbox, NIcon, NInput, NSelect } from "naive-ui";
@@ -45,6 +49,8 @@ const quotaModalShow = ref(false), quotaExceededResult = ref<SongDownloadQuotaAc
 const targets = ref<Song[]>([]);
 const redownload = ref(false), cancelEnqueue = ref(false);
 const qualities = reactive<Record<string, string>>({});
+const dynamicOptions = ref<Record<string, QualityAccessOption[]>>({});
+const qualityLoading = ref(false), qualityError = ref(false);
 const plan = computed(() =>
   planBatchDownloads(targets.value, {
     bootstrap: runtimeConfig.bootstrapSnapshot,
@@ -58,12 +64,7 @@ let revision = -1, generation = 0;
 const stopIdentity = onLibraryIdentityChanged(() => { generation++; show.value = false; targets.value = []; });
 onBeforeUnmount(() => { generation++; stopIdentity(); });
 function qualityOptions(source: QualitySource) {
-  return getQualityOptionsForSong(
-    { source },
-    getQualityAccessLevel(user),
-    runtimeConfig.bootstrapSnapshot,
-    true,
-  ).map(option => ({ value: option.key, label: `${option.label}${option.enabled ? '' : `（${option.badge || '需登录'}）`}`, disabled: !option.enabled }));
+  return (dynamicOptions.value[source] ?? []).map(option => ({ value: option.key, label: `${option.label}${option.enabled ? '' : `（${option.badge || '需登录'}）`}`, disabled: !option.enabled }));
 }
 async function open(songs: Song[]) {
   if (submitting.value) return;
@@ -107,6 +108,30 @@ async function open(songs: Song[]) {
   largeConfirmed.value = false;
   redownload.value = false;
   show.value = true;
+  await loadQualities();
+}
+async function loadQualities() {
+  const request = ++generation;
+  const current = () => request === generation && show.value && isCurrentLibraryRevision(revision);
+  qualityLoading.value = true;
+  qualityError.value = false;
+  dynamicOptions.value = {};
+  try {
+    const next: Record<string, QualityAccessOption[]> = {};
+    for (const [source, songs] of plan.value.groups) {
+      const base = getQualityOptionsForSong({ source }, getQualityAccessLevel(user), runtimeConfig.bootstrapSnapshot, true);
+      next[source] = await queryDownloadQualityOptions(songs, base, current);
+      if (!current()) return;
+      if (!next[source].some(opt => opt.key === qualities[source] && opt.enabled)) {
+        qualities[source] = next[source].find(opt => opt.enabled)?.key ?? "";
+      }
+    }
+    if (current()) dynamicOptions.value = next;
+  } catch (error) {
+    if (current()) { qualityError.value = true; message.value = getUserErrorMessage(error); }
+  } finally {
+    if (current()) qualityLoading.value = false;
+  }
 }
 function close(next: boolean) { if (!next && !submitting.value) { generation++; show.value = false; } }
 async function chooseDirectory() {
@@ -114,7 +139,7 @@ async function chooseDirectory() {
   if (selected && show.value && isCurrentLibraryRevision(revision)) { directory.value = selected; await settings.updateDownloadDirectory(selected); }
 }
 async function enqueue() {
-  if (submitting.value || !plan.value.count || (plan.value.count > 100 && !largeConfirmed.value)) return;
+  if (submitting.value || qualityLoading.value || qualityError.value || !plan.value.count || (plan.value.count > 100 && !largeConfirmed.value)) return;
   if (!runtimeConfig.downloadEnabled) {
     window.$message.warning("当前账号暂无下载权限");
     return;

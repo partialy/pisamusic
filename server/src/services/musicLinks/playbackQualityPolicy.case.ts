@@ -12,14 +12,14 @@ test("non-member uses first N configured distinct full-song tiers", () => {
   assert.equal(allowedPlaybackTiers("apple", MUSIC_QUALITY_CATALOG.apple, 1)[0]?.value, "preview");
 });
 
-test("normalize WY br to level and fallback to first tier", () => {
+test("legacy count never restricts or rewrites explicit quality", () => {
   const request: MusicLinkRequest = { source: "wy", variant: "br", id: "123", value: "320000" };
-  assert.equal(normalizePlaybackQuality(request, false, 1).quality, "wy-level:standard");
-  assert.equal(normalizePlaybackQuality(request, false, 3).quality, "wy-level:exhigh");
-  assert.equal(normalizePlaybackQuality(request, false, 3).request.variant, "level");
+  assert.equal(normalizePlaybackQuality(request, false, 1).quality, "wy-br:320000");
+  assert.equal(normalizePlaybackQuality(request, false, 3).quality, "wy-br:320000");
+  assert.equal(normalizePlaybackQuality(request, false, 3).request.variant, "br");
   assert.equal(normalizePlaybackQuality(request, true, 1).request.value, "320000");
   assert.equal(normalizePlaybackQuality(request, true, 1).request.realIp, "116.25.146.177");
-  assert.equal(normalizePlaybackQuality({ source: "migu", variant: "quality", id: "a", value: "master" }, false, 4).quality, "migu:low");
+  assert.equal(normalizePlaybackQuality({ source: "migu", variant: "quality", id: "a", value: "master" }, false, 4).quality, "migu:master");
 });
 
 test("lowestQualityRouteEnabled routes all non-VIP non-cloud sources to lowest tier", () => {

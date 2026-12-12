@@ -956,6 +956,7 @@ type ElectronIpcApi = {
   getPlaylistDetail: <T = any>(payload: PlaylistDetailParams) => Promise<T>;
   getPlaylistTracks: <T = any>(payload: PlaylistTracksParams) => Promise<T>;
   getDynamicCover: <T = any>(payload: DynamicCoverParams) => Promise<T>;
+  getDownloadSongQualities: (payload: import("./songDownloadQualities").SongDownloadQualityParams) => Promise<import("./songDownloadQualities").SongDownloadQualityResult>;
   getKgLiteSongQualities: (payload: import("./kgLite").KgLiteSongQualitiesParams) => Promise<import("./kgLite").KgLiteSongQualitiesDto>;
   resolveMusicUrl: <T = any>(payload: MusicUrlParams) => Promise<T>;
   onPlaybackQualityChanged: (callback: (change: { cacheKey: string; url: string; qualityKey: string }) => void) => () => void;

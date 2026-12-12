@@ -210,3 +210,7 @@
 - [x] 萤火 `firefly_top3`：`/api/music-credentials/v2/leaderboard` 公开游客榜单，登录时读取 `selfSummary` 与 `gapToTop3`，不根据脱敏值反推；旧版游客不调用 V1，原中心登录及旧版回退保持。
 - [x] 听歌足迹封面 V2：V1 接口新增可选 coverUrl，Server、Pisa Music手机端和 Pisa Music桌面端同步适配；缺省/旧响应正常降级，不需切换路由。
 - [x] 听歌足迹：`GET /api/listening/insights?days=7|30`，`GET /api/listening/tracks?source=&sort=&offset=&limit=`，Yixi 详情及发现摘要同源；404 降级基础摘要，切换账号和筛选时废弃迟到响应。
+
+## 三方红心与动态下载音质 V1
+- kg/kg-lite/wy/qq 下载弹窗先通过设备鉴权 GET /api/music/v2/:source/song/download-qualities 查询歌曲音质；只展示明确 exists=true 且可用于现有取链的档位。批量显示支持首数；查询失败不得静默回退全量目录。系统会员不限制音质，最低档播放路由保持原有非 VIP 路由行为。
+- music-service 红心查询为个人凭据接口，不自动导入或同步 LoveList。

@@ -1,4 +1,4 @@
-import { Alert, Button, Form, Input, Radio, Skeleton, Space, Switch } from "antd";
+import { Alert, Button, Form, Input, Skeleton, Space, Switch } from "antd";
 import { SaveOutlined, UndoOutlined } from "@ant-design/icons";
 import type { PlaybackQualityPolicy } from "../../api/songPlayback";
 import type { DownloadPolicyEditor } from "../../hooks/useDownloadQuotaWorkspace";
@@ -15,7 +15,7 @@ export default function PlaybackQualityPolicySection({ editor }: { editor: Downl
 
   function submit(value: PlaybackQualityPolicy) {
     void save({
-      nonVipQualityCount: value.nonVipQualityCount,
+      nonVipQualityCount: 5,
       lowestQualityRouteEnabled: Boolean(value.lowestQualityRouteEnabled),
       wyRealIp: (value.wyRealIp ?? "").trim(),
     });
@@ -25,7 +25,7 @@ export default function PlaybackQualityPolicySection({ editor }: { editor: Downl
     <section className="pisa-panel">
       <div className="pisa-panel-head">
         <div>
-          <h2 className="pisa-panel-title">播放音质策略</h2>
+          <h2 className="pisa-panel-title">播放路由策略</h2>
         </div>
         <Space size={8}>
           <Button
@@ -33,7 +33,7 @@ export default function PlaybackQualityPolicySection({ editor }: { editor: Downl
             disabled={!draft || loading || saving}
             onClick={() =>
               change({
-                nonVipQualityCount: 1,
+                nonVipQualityCount: 5,
                 lowestQualityRouteEnabled: false,
                 wyRealIp: DEFAULT_WY_REAL_IP,
               })
@@ -66,22 +66,6 @@ export default function PlaybackQualityPolicySection({ editor }: { editor: Downl
             disabled={!draft || loading || saving}
             style={{ maxWidth: 760 }}
           >
-            <Form.Item
-              name="nonVipQualityCount"
-              label="非会员可用播放音质数量"
-              extra="游客及普通用户按各音源音质目录顺序开放前 N 档（选 5 档表示不锁定全部音质），超限自动回退第一档。会员和下载音质不受限制。"
-              rules={[{ required: true, type: "integer", min: 1, max: 5, message: "请选择 1~5 档" }]}
-            >
-              <Radio.Group
-                options={[
-                  { value: 1, label: "1 档" },
-                  { value: 2, label: "2 档" },
-                  { value: 3, label: "3 档" },
-                  { value: 4, label: "4 档" },
-                  { value: 5, label: "5 档（不锁定）" },
-                ]}
-              />
-            </Form.Item>
             <Form.Item
               name="lowestQualityRouteEnabled"
               label="全局最低档播放路由"

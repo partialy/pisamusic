@@ -23,11 +23,10 @@ export function validWyRealIp(value: unknown): value is string {
 }
 
 export function getPlaybackQualityPolicy(): PlaybackQualityPolicy {
-  const count = configManager.get("songPlayback.nonVipQualityCount", 1);
   const routeEnabled = configManager.get("songPlayback.lowestQualityRouteEnabled", false);
   const rawRealIp = configManager.get("songPlayback.wyRealIp", DEFAULT_WY_REAL_IP);
   return {
-    nonVipQualityCount: validNonVipQualityCount(count) ? count : 1,
+    nonVipQualityCount: MAX_NON_VIP_QUALITY_COUNT, // Compatibility only: never restrict playback quality.
     lowestQualityRouteEnabled: typeof routeEnabled === "boolean" ? routeEnabled : false,
     wyRealIp: validWyRealIp(rawRealIp) ? rawRealIp.trim() : DEFAULT_WY_REAL_IP,
   };
