@@ -8,6 +8,8 @@ import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.cookie.MusicCookieManager
+import cn.partialy.pm.network.qq.QqApiService
+import cn.partialy.pm.network.qq.isValidQqSongMid
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +25,9 @@ data class CommentSong(
     val title: String,
     val artist: String,
     val cover: String,
+    val qqSongId: String? = null,
+    val qqSongMid: String? = null,
+    val qqSongType: Int? = null,
 )
 
 enum class CommentSort(val upstream: Int) { RECOMMEND(1), HOT(2), LATEST(3) }
@@ -43,7 +48,16 @@ data class SongComment(
     val audioUrl: String? = null,
     val durationMs: Long? = null,
     val transcript: String? = null,
+    val authorId: String? = null,
+    val replyToAuthorId: String? = null,
+    val replyToCommentId: String? = null,
+    val inlineReplies: List<SongComment>? = null,
 )
+
+internal fun SongComment.isByThreadOwner(parent: SongComment): Boolean = authorId != null && authorId == parent.authorId
+
+internal fun SongComment.isReplyToThreadOwner(parent: SongComment): Boolean =
+    replyToCommentId == parent.id || (replyToAuthorId != null && replyToAuthorId == parent.authorId)
 
 data class CommentPage(
     val items: List<SongComment>,
@@ -57,6 +71,7 @@ class CommentIdentityUnavailable : IllegalStateException()
 class SongCommentRepository @Inject constructor(
     private val kg: KgApiService,
     private val wy: WyApiService,
+    private val qq: QqApiService,
     private val configManager: ConfigManager,
     cookieManager: MusicCookieManager,
     private val requestCache: RequestCacheManager,
@@ -64,6 +79,17 @@ class SongCommentRepository @Inject constructor(
     private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
     suspend fun resolveId(song: CommentSong): String {
         if (song.source == SongType.WY) return song.id.takeIf(::isValidId) ?: throw CommentIdentityUnavailable()
+        if (song.source == SongType.QQ) {
+            check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAY)) { "QQ 音乐暂不可用" }
+            song.qqSongId?.takeIf(::isValidId)?.let { return it }
+            song.id.takeIf(::isValidId)?.let { return it }
+            val mid = sequenceOf(song.qqSongMid, song.id).filterNotNull().firstOrNull(::isValidQqSongMid)
+                ?: throw CommentIdentityUnavailable()
+            val tracks = qq.querySong(configManager.getRuntimeBootstrapState(), mid, song.qqSongType)
+                .checkedData("QQ 单曲查询响应无效").tracks.orEmpty()
+            return tracks.filter { it.mid == mid }.mapNotNull { it.id?.takeIf { id -> id > 0 }?.toString() }
+                .distinct().singleOrNull() ?: throw CommentIdentityUnavailable()
+        }
         song.mixSongId?.takeIf(::isValidId)?.let { return it }
         val hash = song.id.takeIf { it.matches(Regex("[0-9a-fA-F]{32}")) } ?: throw CommentIdentityUnavailable()
         val keywords = listOf(song.artist, song.title).filter(String::isNotBlank).joinToString(" ").take(240)
@@ -86,30 +112,49 @@ class SongCommentRepository @Inject constructor(
         parent: SongComment? = null,
     ): CommentPage {
         // Personalized WY main recommendations retain their original live request path.
-        if (source !in setOf(SongType.KG, SongType.WY) ||
+        if (source == SongType.QQ) check(MusicSourceRuntime.can(source, MusicCapability.PLAY)) { "QQ 音乐暂不可用" }
+        if (source !in setOf(SongType.KG, SongType.WY, SongType.QQ) ||
             !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
             (source == SongType.WY && parent == null && sort == CommentSort.RECOMMEND)) {
             return readLive(source, id, sort, page, cursor, parent)
         }
-        val endpoints = configManager.getRuntimeBootstrapState().endpoints
+        val runtime = configManager.getRuntimeBootstrapState()
+        val endpoints = runtime.endpoints
         val namespace = configManager.isLocalMode().toString() + "|" +
-            (if (source == SongType.KG) "kg|" + endpoints.kgBaseUrl else "wy|" + endpoints.wyBaseUrl)
+            when (source) {
+                SongType.KG -> "kg|${endpoints.kgBaseUrl}"
+                SongType.QQ -> "qq|${endpoints.msBaseUrl}"
+                else -> "wy|${endpoints.wyBaseUrl}"
+            }
         return requestCache.load<CommentPage>(
             if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
-            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId),
-            { result -> result.items.isNotEmpty() && result.items.all { it.audioUrl.isNullOrBlank() && it.images.isNullOrEmpty() && !it.avatar.contains('?') } },
+            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, 2),
+            { result -> result.items.isNotEmpty() && result.items.all { item ->
+                item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?') &&
+                    item.inlineReplies.orEmpty().none { it.avatar.contains('?') }
+            } },
         ) { readLive(source, id, sort, page, cursor, parent) }
     }
 
     private suspend fun readLive(
         source: SongType, id: String, sort: CommentSort, page: Int, cursor: String?, parent: SongComment?,
     ): CommentPage {
+        if (source == SongType.QQ) {
+            require(sort == CommentSort.HOT || sort == CommentSort.LATEST)
+            val runtime = configManager.getRuntimeBootstrapState()
+            val result = if (parent == null) {
+                qq.songComments(runtime, id, if (sort == CommentSort.HOT) "hot" else "new", page, PAGE_SIZE, cursor)
+            } else {
+                qq.songCommentReplies(runtime, id, parent.id, page, PAGE_SIZE, cursor)
+            }
+            return mapQqCommentPage(result.checkedData("QQ 评论获取失败"), cursor, isReply = parent != null)
+        }
         if (source == SongType.KG) {
             val response = if (parent == null) kg.songComments(id, page, PAGE_SIZE)
                 else kg.songCommentReplies(id, parent.specialId, parent.id, page, PAGE_SIZE)
             check(response.string("status") == "1" && response.string("err_code") == "0")
             val total = response.number(if (parent == null) "count" else "comments_num")
-            val items = response.objects("list").mapNotNull { mapComment(it, true, parent == null) }
+            val items = response.objects("list").mapNotNull { mapKgWyComment(it, true, parent == null) }
             val maxPage = response.number("maxPage")
             val hasMore = if (maxPage > 0) page < maxPage else page.toLong() * PAGE_SIZE < total
             return CommentPage(items, total, items.isNotEmpty() && hasMore)
@@ -127,7 +172,7 @@ class SongCommentRepository @Inject constructor(
             else wy.songCommentReplies(id, parent.id, PAGE_SIZE, cursor)
         check(response.string("code") == "200")
         val data = checkNotNull(response.obj("data"))
-        val items = data.objects("comments").mapNotNull { mapComment(it, false, parent == null) }
+        val items = data.objects("comments").mapNotNull { mapKgWyComment(it, false, parent == null) }
         val nextCursor = data.string(if (parent == null) "cursor" else "time").takeIf(::isValidId)
         val needsCursor = parent != null || sort == CommentSort.LATEST
         return CommentPage(
@@ -137,54 +182,53 @@ class SongCommentRepository @Inject constructor(
         )
     }
 
-    private fun mapComment(row: JsonObject, isKg: Boolean, main: Boolean): SongComment? {
-        val id = row.string(if (isKg) "id" else "commentId").takeIf(::isValidId) ?: return null
-        val user = row.obj("user")
-        val seconds = row.number("addtimestamp")
-        val images = if (main && isKg) row.objects("images").mapNotNull { image ->
-            CommentMedia.normalize(image.string("url"), voice = false)?.let { url ->
-                CommentImage(url, image.string("width").toIntOrNull()?.takeIf { it > 0 },
-                    image.string("height").toIntOrNull()?.takeIf { it > 0 })
-            }
-        }.takeIf { it.isNotEmpty() } else null
-        val resource = row.obj("contentResource")?.takeIf { main && !isKg && it.string("resourceType") == "1014" }
-        val audioUrl = resource?.let { CommentMedia.normalize(it.string("url"), voice = true) }
-        val voiceExt = row.obj("voiceExt").takeIf { resource != null }
-        val duration = if (resource == null) null else row.string("voiceDurationMillSecond").toLongOrNull()?.takeIf { it > 0 }
-            ?: resource.string("duration").toDoubleOrNull()?.let { it * 1000 }?.takeIf { it.isFinite() && it > 0 && it < Long.MAX_VALUE.toDouble() }?.toLong()
-        val replyTo = if (!isKg && !main) {
-            row.objects("beReplied").firstOrNull()?.obj("user")?.string("nickname")?.takeIf { it.isNotBlank() }
-        } else {
-            null
-        }
-        return SongComment(
-            id = id,
-            author = if (isKg) row.string("user_name") else user?.string("nickname").orEmpty(),
-            avatar = if (isKg) row.string("user_pic") else user?.string("avatarUrl").orEmpty(),
-            content = row.string("content"),
-            time = if (isKg) row.string("addtime").ifBlank { (seconds * 1000).toString() } else row.string("time"),
-            likes = if (isKg) row.obj("like")?.number("count") ?: 0 else row.number("likedCount"),
-            replyCount = if (isKg) row.number("reply_num") else row.obj("showFloorComment")?.number("replyCount") ?: 0,
-            specialId = row.string("special_child_id"),
-            replyTo = replyTo,
-            images = images, audioUrl = audioUrl, durationMs = duration,
-            transcript = voiceExt?.takeIf { it.string("asrFinished") == "true" }?.string("asrText")?.takeIf { it.isNotBlank() },
-        )
-    }
-
-    private fun JsonObject.string(key: String): String =
-        get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-
-    private fun JsonObject.number(key: String): Long = string(key).toLongOrNull()?.coerceAtLeast(0) ?: 0
-
-    private fun JsonObject.obj(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
-
-    private fun JsonObject.objects(key: String): List<JsonObject> =
-        get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { element ->
-            element.takeIf { it.isJsonObject }?.asJsonObject
-        }.orEmpty()
-
-    private fun isValidId(value: String): Boolean = value.matches(Regex("[1-9][0-9]{0,18}"))
-
     private companion object { const val PAGE_SIZE = 20 }
+}
+
+private val commentNumericId = Regex("[1-9][0-9]{0,18}")
+internal fun isValidId(value: String): Boolean = commentNumericId.matches(value)
+
+internal fun JsonObject.string(key: String): String = get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+internal fun JsonObject.number(key: String): Long = string(key).toLongOrNull()?.coerceAtLeast(0) ?: 0
+internal fun JsonObject.obj(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
+internal fun JsonObject.objects(key: String): List<JsonObject> =
+    get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.mapNotNull { element ->
+        element.takeIf { it.isJsonObject }?.asJsonObject
+    }.orEmpty()
+
+internal fun mapKgWyComment(row: JsonObject, isKg: Boolean, main: Boolean): SongComment? {
+    val id = row.string(if (isKg) "id" else "commentId").takeIf(::isValidId) ?: return null
+    val user = row.obj("user")
+    val seconds = row.number("addtimestamp")
+    val images = if (main && isKg) row.objects("images").mapNotNull { image ->
+        CommentMedia.normalize(image.string("url"), voice = false)?.let { url ->
+            CommentImage(url, image.string("width").toIntOrNull()?.takeIf { it > 0 },
+                image.string("height").toIntOrNull()?.takeIf { it > 0 })
+        }
+    }.takeIf { it.isNotEmpty() } else null
+    val resource = row.obj("contentResource")?.takeIf { main && !isKg && it.string("resourceType") == "1014" }
+    val audioUrl = resource?.let { CommentMedia.normalize(it.string("url"), voice = true) }
+    val voiceExt = row.obj("voiceExt").takeIf { resource != null }
+    val duration = if (resource == null) null else row.string("voiceDurationMillSecond").toLongOrNull()?.takeIf { it > 0 }
+        ?: resource.string("duration").toDoubleOrNull()?.let { it * 1000 }?.takeIf { it.isFinite() && it > 0 && it < Long.MAX_VALUE.toDouble() }?.toLong()
+    val target = if (!isKg && !main) row.objects("beReplied").firstOrNull() else null
+    val targetUser = target?.obj("user")
+    val targetCommentId = if (isKg && !main) row.string("pid").let { if (it == "0") row.string("tid") else it }
+        else target?.string("beRepliedCommentId").orEmpty()
+    return SongComment(
+        id = id,
+        author = if (isKg) row.string("user_name") else user?.string("nickname").orEmpty(),
+        avatar = if (isKg) row.string("user_pic") else user?.string("avatarUrl").orEmpty(),
+        content = row.string("content"),
+        time = if (isKg) row.string("addtime").ifBlank { (seconds * 1000).toString() } else row.string("time"),
+        likes = if (isKg) row.obj("like")?.number("count") ?: 0 else row.number("likedCount"),
+        replyCount = if (isKg) row.number("reply_num") else row.obj("showFloorComment")?.number("replyCount") ?: 0,
+        specialId = row.string("special_child_id"),
+        replyTo = targetUser?.string("nickname")?.takeIf { it.isNotBlank() },
+        images = images, audioUrl = audioUrl, durationMs = duration,
+        transcript = voiceExt?.takeIf { it.string("asrFinished") == "true" }?.string("asrText")?.takeIf { it.isNotBlank() },
+        authorId = (if (isKg) row.string("user_id") else user?.string("userId"))?.takeIf(::isValidId),
+        replyToAuthorId = (if (isKg && !main) row.string("puser_id") else targetUser?.string("userId"))?.takeIf(::isValidId),
+        replyToCommentId = targetCommentId.takeIf(::isValidId),
+    )
 }

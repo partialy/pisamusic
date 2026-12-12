@@ -10,6 +10,7 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemSongCommentHeaderBinding
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.comment.CommentSong
+import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.utils.SongCoverUrl
 import coil.load
 
@@ -68,10 +69,12 @@ internal class SongCommentHeaderAdapter(
                 binding.songSourceTag.setText(R.string.song_comment_source_kg)
                 binding.songSourceTag.setBackgroundResource(R.drawable.bg_comment_source_kg)
                 binding.songSourceTag.setTextColor(ContextCompat.getColor(context, R.color.song_tag_kg_text))
-            } else {
+            } else if (song.source == SongType.WY) {
                 binding.songSourceTag.setText(R.string.song_comment_source_wy)
                 binding.songSourceTag.setBackgroundResource(R.drawable.bg_comment_source_wy)
                 binding.songSourceTag.setTextColor(ContextCompat.getColor(context, R.color.song_tag_wy_text))
+            } else {
+                SongSourceTagBinder.bind(binding.songSourceTag, song.source)
             }
 
             layoutListener?.let { binding.songCardWrapper.removeOnLayoutChangeListener(it) }
