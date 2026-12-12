@@ -50,7 +50,9 @@ export function setupMusicApiIpc() {
   if (registered) return;
   registered = true;
 
-  ipcMain.handle("music:comments", (_event, params: CommentRequest) => listSongComments(params));
+  ipcMain.handle("music:comments", (_event, params: CommentRequest) => params?.parent
+    ? withDiagnostic("comment_replies", { source: params.source }, () => listSongComments(params))
+    : listSongComments(params));
   ipcMain.handle("music:kg-comment-id", (_event, song: KgCommentIdentity) => resolveKgCommentId(song));
   ipcMain.handle("music:qq-comment-id", (_event, song: QqCommentIdentity) => resolveQqCommentId(song));
   ipcMain.handle("music:search", (_event, params: MusicSearchParams) => withDiagnostic("search_songs",{source:params.source},()=>searchMusic(params)));

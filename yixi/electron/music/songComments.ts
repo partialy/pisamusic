@@ -86,18 +86,24 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
       (source === "wy" && !parent && sort === "recommend")) return loader();
   const namespace = (localMode ? "local" : "online") + "|" + source + "|" + (qqServer ?? (source === "kg" ? kgServer : wyServer));
   return publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
-    [songId, sort, page, cursor, parent?.id, parent?.specialId, source === "qq" ? 3 : 2],
+    [songId, sort, page, cursor, parent?.id, parent?.specialId, source === "qq" ? 4 : 2],
     result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length &&
-      !item.avatar.includes("?") && !item.inlineReplies?.some(reply => reply.avatar.includes("?"))),
+      !item.avatar.includes("?")),
     loader);
 }
 
 async function readQqComments({ songId, sort, page, cursor, parent }: CommentRequest, base: string): Promise<CommentPage> {
   const action = parent ? "replies" : sort === "hot" ? "hot" : "new";
-  const data = unwrapQqData(await request(base, `qq/song/${songId}/comments/${action}`, {
+  const result = await request(base, `qq/song/${songId}/comments/${action}`, {
     ...(parent ? { root_cm_id: parent.id } : { biz_type: 1 }),
     page_num: page, page_size: pageSize, last_comment_seq_no: cursor,
-  }));
+  }).catch((error: unknown) => {
+    if (parent && error instanceof Error && "status" in error && error.status === 404) {
+      throw Object.assign(new Error("QQ 回复接口暂不可用，请重试"), { status: error.status, cause: error });
+    }
+    throw error;
+  });
+  const data = unwrapQqData(result);
   return mapQqCommentPage(data, cursor, Boolean(parent));
 }
 

@@ -33,7 +33,7 @@ describe("song comments", () => {
     expect(parseReplyContent(nested.content, isReplyToThreadOwner(nested, parent))).toEqual({ body: "谢谢", replyTo: "新昵称" });
   });
 
-  it("keeps QQ's exact cursor, full total, and embedded reply metadata", () => {
+  it("keeps QQ's exact cursor and full total without mapping embedded replies", () => {
     const cursor = "1704087653449784065";
     const data = { has_more: 1, total: 5, total_cm_num: 40, comments: [{
       cmid: "1!root*", encrypt_uin: "owner-key", seq_no: cursor, pub_time: 1704087653, reply_cnt: 23,
@@ -45,10 +45,7 @@ describe("song comments", () => {
     expect(mapQqCommentPage(data, cursor)).toMatchObject({ hasMore: false, cursor: undefined });
     const [parent] = page.items;
     expect(parent).toMatchObject({ id: "1!root*", time: "1704087653000", replyCount: 23 });
-    expect(parent.inlineReplies).toHaveLength(1);
-    const [reply] = parent.inlineReplies ?? [];
-    expect(reply.time).toBe("");
-    expect(isReplyToThreadOwner(reply, parent)).toBe(true);
+    expect(parent).not.toHaveProperty("inlineReplies");
   });
 
   it("uses QQ thread targets, retains the full cursor and ends on HasMore even when totals differ", () => {

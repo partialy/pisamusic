@@ -45,21 +45,21 @@
           <div
             v-if="comment.replyCount && (source !== 'kg' || comment.specialId)"
             class="replies-slot"
-            :class="{ 'replies-box': expanded.has(comment.id) || comment.inlineReplies?.length }"
+            :class="{ 'replies-box': expanded.has(comment.id) }"
           >
-            <SongCommentItem
-              v-for="reply in visibleReplies(comment)"
-              :key="reply.id"
-              :comment="reply"
-              :parent-comment="comment"
-              :is-reply="true"
-            />
             <button v-if="!expanded.has(comment.id)" class="expand-trigger" type="button" @click="toggleReplies(comment)">
               <span class="expand-lead-line" />
               <span>{{ source === 'qq' ? '共' : '展开' }} {{ comment.replyCount }} 条回复</span>
               <ChevronDown :size="14" aria-hidden="true" />
             </button>
             <template v-else>
+              <SongCommentItem
+                v-for="reply in replyFeeds.get(comment.id)?.items"
+                :key="reply.id"
+                :comment="reply"
+                :parent-comment="comment"
+                :is-reply="true"
+              />
               <p v-if="replyFeeds.get(comment.id)?.error" class="status compact">{{ replyFeeds.get(comment.id)?.error }}</p>
               <p v-else-if="!replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.items.length" class="status compact">
                 暂无回复
@@ -206,11 +206,6 @@ function loadReplies(comment: SongComment) {
   if (!replyFeeds.has(comment.id)) replyFeeds.set(comment.id, createFeed());
   const feed = replyFeeds.get(comment.id);
   if (feed) void load(feed, comment);
-}
-
-function visibleReplies(comment: SongComment) {
-  const feed = replyFeeds.get(comment.id);
-  return expanded.has(comment.id) && feed && feed.page > 1 ? feed.items : comment.inlineReplies;
 }
 
 function replyCountHint(comment: SongComment) {

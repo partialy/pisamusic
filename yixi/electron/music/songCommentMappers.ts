@@ -82,19 +82,6 @@ function qqReplyTarget(target: Record<string, unknown> | undefined) {
   };
 }
 
-function qqPreview(value: unknown): SongComment[] {
-  for (const reply of rows(value)) {
-    const id = qqIdentity(reply.CmId);
-    if (!id) continue;
-    return [{
-      id, author: scalar(reply.Nick), avatar: qqAvatar(reply.Avatar), content: scalar(reply.Content),
-      time: qqTimestamp(reply.PubTime), likes: count(reply.PraiseNum), replyCount: 0, specialId: "",
-      authorId: qqIdentity(reply.EncryptUin), ...qqReplyTarget(record(reply.ParentComment)),
-    }];
-  }
-  return [];
-}
-
 export function mapQqCommentPage(data: Record<string, unknown>, cursor?: string, isThread = false): CommentPage {
   if (!Array.isArray(data.comments)) throw new Error("QQ 评论响应格式无效");
   const raw = rows(data.comments);
@@ -102,12 +89,11 @@ export function mapQqCommentPage(data: Record<string, unknown>, cursor?: string,
   for (const row of raw) {
     const id = qqIdentity(row.cmid);
     if (!id) continue;
-    const preview = isThread ? [] : qqPreview(row.sub_comments);
     items.set(id, {
       id, author: scalar(row.nick), avatar: qqAvatar(row.avatar), content: scalar(row.content),
       time: qqTimestamp(row.pub_time), likes: count(row.praise_num), specialId: "", authorId: qqIdentity(row.encrypt_uin),
-      replyCount: isThread ? 0 : Math.max(count(row.reply_cnt), preview.length),
-      ...(isThread ? qqReplyTarget(rows(row.replied_comments)[0]) : { inlineReplies: preview }),
+      replyCount: isThread ? 0 : count(row.reply_cnt),
+      ...(isThread ? qqReplyTarget(rows(row.replied_comments)[0]) : {}),
     });
   }
   const seq = raw.at(-1)?.seq_no;

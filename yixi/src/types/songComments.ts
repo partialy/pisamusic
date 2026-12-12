@@ -25,7 +25,6 @@ export interface SongComment {
   authorId?: string | null;
   replyToAuthorId?: string | null;
   replyToCommentId?: string | null;
-  inlineReplies?: SongComment[];
 }
 
 export interface CommentRequest {

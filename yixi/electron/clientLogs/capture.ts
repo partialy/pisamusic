@@ -10,7 +10,7 @@ const eventDefs={
  source_match:{category:"source_match",message:"跨音源匹配"},search_songs:{category:"search",message:"搜索歌曲"},
  search_playlists:{category:"search",message:"搜索歌单"},search_suggest:{category:"search",message:"搜索联想"},
  download_task:{category:"download",message:"下载任务"},network_system:{category:"network",message:"系统请求"},
- network_gateway:{category:"network",message:"网关请求"},renderer_error:{category:"crash",message:"渲染进程异常"},
+ network_gateway:{category:"network",message:"网关请求"},comment_replies:{category:"network",message:"歌曲楼中楼加载"},renderer_error:{category:"crash",message:"渲染进程异常"},
  main_error:{category:"crash",message:"主进程异常"},main_start:{category:"system",message:"主进程启动"},
 } as const;
 type EventName=keyof typeof eventDefs;
