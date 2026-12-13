@@ -64,7 +64,7 @@ function cleanup() { const now = Date.now(); for (const [id, s] of sessions)
         smsLimits.delete(k); }
 const timer = setInterval(cleanup, 30000);
 timer.unref();
-function dto(s: Session) { return { sessionId: s.id, source: s.source, method: s.method, state: s.state, expiresAt: s.expiresAt, qrImage: s.state === "WAIT_SCAN" || s.state === "WAIT_CONFIRM" ? s.image : undefined, accountHint: s.account ? "****" + s.account.slice(-4) : undefined, savedId: s.savedId }; }
+function dto(s: Session) { return { sessionId: s.id, source: s.source, method: s.method, state: s.state, expiresAt: s.expiresAt, qrImage: s.state === "WAIT_SCAN" || s.state === "WAIT_CONFIRM" ? s.image : undefined, accountHint: s.account || undefined, savedId: s.savedId }; }
 function get(owner: string, id: string) { cleanup(); const s = sessions.get(id); if (!s || s.owner !== owner)
     throw bad("登录会话不存在或已过期", 404); if (s.expiresAt <= Date.now())
     throw bad("登录会话已过期", 410); return s; }

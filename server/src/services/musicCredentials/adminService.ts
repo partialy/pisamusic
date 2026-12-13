@@ -1,4 +1,3 @@
-import { publicSubmissionDiagnosticStep } from "./submissionDiagnostic";
 import { readCredentialAuthorization, publicAuthorization, type AuthorizationRow } from "../../db/musicCredentialAuthorizationStore";
 import { readKgCredentialDeviceSummary } from "./kgCredentialDevice";
 import { getAppDb } from "../../db/appDb";
@@ -213,7 +212,7 @@ export async function getAdminCredentialDiagnosticResponse(id: string, input: un
   const result = await new MusicCredentialStore(getAppDb()).readDiagnosticResponse(id, checkedAt);
   if (!result) throw new CredentialAdminError("账号不存在", 404);
   if (!result.steps) throw new CredentialAdminError("检测记录已变更，请重新打开弹窗", 409);
-  return {...result,steps:result.steps.map(step=>{const safe=publicSubmissionDiagnosticStep(step);return {path:safe.path,error:safe.error,response:step.response?{status:step.response.status,headers:{},setCookies:[],body:JSON.stringify(safe.body??{}),truncated:step.response.truncated}:null};})};
+  return result;
 }
 
 export async function runAdminCredentialDiagnostic(id: string, body: unknown) {

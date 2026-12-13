@@ -140,7 +140,7 @@ export async function fetchManagedMusicLink(db: DbClient, source: CredentialSour
       }
     }
     observe?.({credentialId:candidate.id,outcome:result,status:reply.status,durationMs:Date.now()-started});
-    const safe: MusicLinkResponse = { status: reply.status, body: safeBody, credentialId: secret.row.id };
+    const safe: MusicLinkResponse = { status: reply.status, body: safeBody, rawBody: reply.body, credentialId: secret.row.id };
     if (result === "success" && options.deferSuccess) {
       let completed = false;
       safe.completeCredentialAttempt = async success => {

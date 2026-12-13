@@ -113,7 +113,7 @@ function snapshot(s: Session, state: State, steps: Step[], qrImage?: string) {
   const account = state === "RESULT" ? s.account : undefined;
   const result = {
     sessionId: s.id, method: s.method, state, expiresAt: s.expiresAt, steps, cookie: cookieHeader(s), qrImage,
-    ...(account ? { canSave: true, accountHint: "****" + account.slice(-4) } : {}),
+    ...(account ? { canSave: true, accountHint: account } : {}),
   };
   if (state === "EXPIRED" || state === "FAILED") drop(s);
   return result;

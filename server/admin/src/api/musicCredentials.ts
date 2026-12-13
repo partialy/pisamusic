@@ -96,7 +96,7 @@ export const saveCredentialRefreshTask = (id: string, body: unknown) =>
   request<TaskRow>(credentialTaskPath(id), { method: "PUT", body: JSON.stringify(body) });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
-export type CredentialDeviceSummary = {source:"kg"|"kg-lite";maskedDfid:string;registeredAt:number;lastUsedAt:number;revision:number};
+export type CredentialDeviceSummary = {source:"kg"|"kg-lite";dfid?:string;maskedDfid:string;registeredAt:number;lastUsedAt:number;revision:number};
 export type CredentialDiagnosticMode = "login" | "profile";
 export interface CredentialDiagnosticResult {
   mode: CredentialDiagnosticMode;
@@ -124,7 +124,7 @@ export type SubmissionDiagnostic = {
   vipExpiresAt: number | null;
   durationMs: number;
   checkedAt: number;
-  steps: { path: string; httpStatus: number | null; body: Record<string, unknown> | null; truncated: boolean; error?: string }[];
+  steps: { path: string; httpStatus: number | null; headers?: Record<string, string>; setCookies?: string[]; body: unknown; truncated: boolean; error?: string }[];
 };
 export const runSubmissionDiagnostic = (id: string, signal?: AbortSignal) =>
   request<SubmissionDiagnostic>("/submissions/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", signal });

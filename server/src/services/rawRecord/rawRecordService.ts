@@ -12,7 +12,7 @@ export async function queryRawRecord(db:DbTransaction,entity:RawEntity,id:string
  const fields:RawField[]=columns.map(c=>{
   const label=labelFor(entity,c.name);
   const base={name:c.name,label:label??"待补充中文说明",type:c.type};
-  if(!canRead(entity,c.name))return {...base,visibility:"hidden",reason:label?"敏感字段，禁止返回":"待安全分类"};
+  if(!canRead(entity,c.name))return {...base,visibility:"hidden",reason:"密码字段，禁止返回"};
   let value=row[c.name]; let exact=false;
   if(isExactNumeric(c.type)&&typeof value==="string"){
    if(!/decimal|numeric/i.test(c.type)&&/^-?\d+$/.test(value)&&Number.isSafeInteger(Number(value)))value=Number(value);

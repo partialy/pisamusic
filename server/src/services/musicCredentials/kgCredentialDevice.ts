@@ -119,7 +119,7 @@ export async function readKgCredentialDeviceSummary(db:DbTransaction,id:string){
   const row=await read(db,id);
   if(!row)return null;
   const dfid=decode(row);
-  return {source:row.source,maskedDfid:dfid.slice(0,4)+"****"+dfid.slice(-4),registeredAt:Number(row.registered_at),lastUsedAt:Number(row.last_used_at),revision:Number(row.revision)};
+  return {source:row.source,dfid,maskedDfid:dfid,registeredAt:Number(row.registered_at),lastUsedAt:Number(row.last_used_at),revision:Number(row.revision)};
 }
 
 /** 绑定后的凭据仅允许同一个账号换票；管理员换账号时创建独立凭据。 */

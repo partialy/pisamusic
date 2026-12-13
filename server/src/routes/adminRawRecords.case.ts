@@ -31,7 +31,7 @@ test("原始记录 HTTP：真实管理员鉴权、加密、白名单、404、审
  const cloud=await queryRawRecord(db,"cloud-track","raw-cloud");
  assert.equal(cloud?.primaryKey,"uuid");
  assert.equal(cloud?.fields.find(f=>f.name==="title")?.value,"测试歌曲");
- assert.equal(cloud?.fields.find(f=>f.name==="metadata_json")?.visibility,"hidden");
+ assert.equal(cloud?.fields.find(f=>f.name==="metadata_json")?.visibility,"visible");
  await db.execute("UPDATE app_installation SET initialized_at=?,transfer_status='ready' WHERE id=1",[Date.now()]);
  const installation=await readInstallation();assert.ok(installation);
  await db.execute("INSERT INTO admin_users(username,password_hash,updated_at) VALUES(?,?,?)",["raw-test-admin","fixture",1]);

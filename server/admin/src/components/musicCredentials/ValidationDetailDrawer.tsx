@@ -55,12 +55,12 @@ export default function ValidationDetailDrawer({ id, onClose }: { id?: string; o
             { key: "reason", label: "说明", span: 2, children: detail.reason || "—" },
           ]} />
           <section className="pisa-panel">
-            <div className="pisa-panel-head"><h3 className="pisa-panel-title">脱敏校验快照</h3></div>
+            <div className="pisa-panel-head"><h3 className="pisa-panel-title">校验详情快照</h3></div>
             <div className="pisa-panel-body">
               {detail.detail ? (
                 <pre className="pisa-mono m-0 overflow-auto text-xs">{JSON.stringify(detail.detail, null, 2)}</pre>
               ) : (
-                <Typography.Text type="secondary">该记录无额外脱敏快照（仅包含基础结果）</Typography.Text>
+                <Typography.Text type="secondary">该记录无额外校验详情（仅包含基础结果）</Typography.Text>
               )}
             </div>
           </section>

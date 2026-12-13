@@ -1,0 +1,85 @@
+package cn.partialy.pm.logging
+
+import cn.partialy.pm.logging.db.UnifiedLogItem
+import cn.partialy.pm.logging.db.UnifiedLogKind
+import cn.partialy.pm.logging.ui.LogDisplayFormatter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LogDisplayFormatterTest {
+    private val sampleHost = "api.demo.example"
+    private val samplePath = "/music-service/qq/song/url"
+    private val sampleUrl = listOf("https", "://", sampleHost, samplePath).joinToString("")
+
+    @Test
+    fun hidesHostPathUrlAndRawJsonInDisplay() {
+        val detail = """
+            {
+              "kind": "log_event",
+              "eventName": "http_failed",
+              "outcome": "http_502",
+              "source": "qq",
+              "durationMs": 420,
+              "errorCode": "HTTP_502",
+              "message": "GET $sampleHost$samplePath -> http_502 (420ms)",
+              "payload": {
+                "host": "$sampleHost",
+                "path": "$samplePath",
+                "url": "$sampleUrl",
+                "status": 502,
+                "failure_stage": "http",
+                "error_message": "connect failed $sampleUrl"
+              }
+            }
+        """.trimIndent()
+        val item = UnifiedLogItem(
+            kind = UnifiedLogKind.LOG_EVENT,
+            stableKey = "1:evt-1",
+            id = "evt-1",
+            occurredAt = 1700000000000L,
+            category = LogCategory.NETWORK,
+            level = LogLevel.ERROR,
+            title = "http_failed",
+            summary = "GET $sampleHost$samplePath -> http_502 (420ms)",
+            source = "qq",
+            traceId = "trace-abc-123",
+            uploaded = false,
+            detailJson = detail,
+        )
+        val title = LogDisplayFormatter.formatTitle(item)
+        val summary = LogDisplayFormatter.formatSummary(item)
+        val fields = LogDisplayFormatter.formatDetailFields(item, "2026-12-13 12:00:00")
+        val combined = (listOf(title, summary) + fields.map { "${it.first}:${it.second}" }).joinToString("\n")
+        assertEquals("网络请求失败", title)
+        assertTrue(summary.contains("HTTP 502"))
+        assertTrue(summary.contains("QQ"))
+        assertTrue(summary.contains("420 ms"))
+        assertFalse(combined.contains(sampleHost))
+        assertFalse(combined.contains("/music-service"))
+        assertFalse(combined.contains("https:"))
+    }
+
+    @Test
+    fun formatsSourceTraceClearlyWithoutTechnicalPaths() {
+        val detail = """{"kind":"playback_source_trace","originSource":"kg","actualSource":"wy","finalOutcome":"switched_success","totalDurationMs":310}"""
+        val item = UnifiedLogItem(
+            kind = UnifiedLogKind.PLAYBACK_SOURCE_TRACE,
+            stableKey = "4:trace-1",
+            id = "trace-1",
+            occurredAt = 1700000000000L,
+            category = LogCategory.SOURCE_MATCH,
+            level = LogLevel.INFO,
+            title = "source_match:switched_success",
+            summary = "kg -> wy (310ms)",
+            source = "wy",
+            traceId = "trace-1",
+            uploaded = true,
+            detailJson = detail,
+        )
+        assertEquals("自动换源 · 换源成功", LogDisplayFormatter.formatTitle(item))
+        assertTrue(LogDisplayFormatter.formatSummary(item).contains("KG → WY"))
+        assertTrue(LogDisplayFormatter.formatSummary(item).contains("310 ms"))
+    }
+}

@@ -68,7 +68,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
     getCredentialDiagnosticResponse(row.id, checkedAt, request.signal)
       .then((data) => { if (!request.signal.aborted) setRaw({ checkedAt, steps: data.steps, error: "" }); })
       .catch((err) => {
-        if (!request.signal.aborted) setRaw({ checkedAt, steps: [], error: err instanceof Error ? err.message : "读取上游响应（脱敏）失败" });
+        if (!request.signal.aborted) setRaw({ checkedAt, steps: [], error: err instanceof Error ? err.message : "读取上游原始响应失败" });
       });
     return () => request.abort();
   }, [row.id, checkedAt]);
@@ -141,13 +141,13 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
           <Descriptions.Item label="已观察有效时长">{authorization.observedValidMs===null?"—":(authorization.observedValidMs/86400000).toFixed(1)+" 天"}</Descriptions.Item>
         </Descriptions>}
         {(row.source==="kg"||row.source==="kg-lite") && <Descriptions size="small" column={1} bordered title="账号设备信息">
-          <Descriptions.Item label="DFID">{device?.maskedDfid??"尚未绑定"}</Descriptions.Item>
+          <Descriptions.Item label="DFID">{device?.dfid ?? device?.maskedDfid ?? "尚未绑定"}</Descriptions.Item>
           <Descriptions.Item label="绑定状态"><Tag color={device?"success":"default"}>{device?"独立绑定":"待首次注册"}</Tag></Descriptions.Item>
           {device&&<><Descriptions.Item label="注册时间">{new Date(device.registeredAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item><Descriptions.Item label="最近使用">{new Date(device.lastUsedAt).toLocaleString("zh-CN",{hour12:false})}</Descriptions.Item></>}
         </Descriptions>}
         {result && (
-          <section className="space-y-2" aria-label="上游响应（脱敏）">
-            <h3 className="font-semibold">上游响应（脱敏）</h3>
+          <section className="space-y-2" aria-label="上游原始响应">
+            <h3 className="font-semibold">上游原始响应</h3>
             {!raw || raw.checkedAt !== checkedAt ? <Skeleton active paragraph={{ rows: 1 }} /> : raw.error ? (
               <Alert type="error" showIcon message={raw.error} />
             ) : raw.steps.length ? (

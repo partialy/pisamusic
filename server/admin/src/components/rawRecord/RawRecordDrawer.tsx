@@ -21,7 +21,7 @@ export default function RawRecordDrawer({target,onClose}:{target:RawTarget;onClo
  {data&&<><Descriptions size="small" bordered column={1} items={[
  {key:"table",label:"数据表",children:data.table},{key:"id",label:"主键 "+data.primaryKey,children:data.id},{key:"dialect",label:"数据库",children:data.dialect},
  {key:"time",label:"查询时间",children:formatTimestampFull(data.queriedAt)+"（本地时间）"}
- ]}/><Alert type="info" showIcon message="只读安全快照：敏感字段仅展示名称，部分内容已脱敏；不是数据库备份。" style={{marginBlock:12}}/>
+ ]}/><Alert type="info" showIcon message="只读原始记录快照：仅隐藏用户密码字段，其余字段完整展示；不是数据库备份。" style={{marginBlock:12}}/>
  <Segmented value={view} onChange={setView} options={[{label:"字段视图",value:"fields"},{label:"原始 JSON",value:"json"}]} style={{marginBottom:12}}/>
  <Spin spinning={q.loading}>{view==="fields"?<RawRecordFieldTable fields={data.fields}/>:<RawRecordJsonView data={data}/>}</Spin></>}
  </Drawer>;

@@ -165,8 +165,7 @@ export class PlaybackSourceTraceValidationError extends Error {}
 export const TRACE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_BATCH_SIZE = 100;
 const MAX_JSON_LENGTH = 65_536;
-const SENSITIVE_KEY_RE = /(cookie|authorization|token|secret|password|passwd|api_?key|access_?key|private_?key|dfid)/i;
-const URL_FIELD_RE = /(url|uri|href|link)/i;
+const PASSWORD_KEY_RE = /(password|passwd)/i;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -209,41 +208,16 @@ function readBool(value: unknown, fallback = false): boolean {
   return fallback;
 }
 
-function stripUrlQuery(raw: string): string {
-  const trimmed = raw.trim();
-  if (!/^https?:\/\//i.test(trimmed)) return trimmed;
-  try {
-    const parsed = new URL(trimmed);
-    return `${parsed.origin}${parsed.pathname}`;
-  } catch {
-    const qIdx = trimmed.indexOf("?");
-    return qIdx >= 0 ? trimmed.slice(0, qIdx) : trimmed;
-  }
-}
-
 function sanitizeJsonValue(value: unknown, depth = 0): unknown {
-  if (depth > 8) return "[depth-limit]";
+  if (depth > 10) return "[depth-limit]";
   if (value === null || value === undefined) return null;
-  if (typeof value === "string") {
-    const cleaned = /^https?:\/\//i.test(value.trim()) ? stripUrlQuery(value) : value;
-    return cleaned.length > 2048 ? `${cleaned.slice(0, 2048)}...` : cleaned;
-  }
+  if (typeof value === "string") return value.length > 8192 ? `${value.slice(0, 8192)}...` : value;
   if (typeof value === "number" || typeof value === "boolean") return value;
-  if (Array.isArray(value)) {
-    return value.slice(0, 100).map((item) => sanitizeJsonValue(item, depth + 1));
-  }
+  if (Array.isArray(value)) return value.slice(0, 200).map((item) => sanitizeJsonValue(item, depth + 1));
   if (typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (SENSITIVE_KEY_RE.test(k)) {
-        out[k] = "[redacted]";
-        continue;
-      }
-      if (typeof v === "string" && URL_FIELD_RE.test(k)) {
-        out[k] = stripUrlQuery(v);
-      } else {
-        out[k] = sanitizeJsonValue(v, depth + 1);
-      }
+      out[k] = PASSWORD_KEY_RE.test(k) ? "[redacted]" : sanitizeJsonValue(v, depth + 1);
     }
     return out;
   }
