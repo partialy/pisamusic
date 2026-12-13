@@ -186,7 +186,8 @@
 
 - 顶栏刷新按钮只允许由 `MainLayout` 重建当前子路由内容，不得调用 `window.location.reload()` 或 Electron 窗口重载；刷新过程中必须保留 App 级 PlayerBar、播放状态和一起听连接。
 - `electron/music/` 封装 KG / WY / KW（含 W 旧源与 WN 新源）及 7 个试运行音源的歌曲搜索、搜索建议、播放地址解析、歌词获取，以及主页推荐、KG/WY 歌单搜索、列表、详情、歌曲列表、动态封面等基础接口，renderer 通过 `music:*` IPC 调用；验签、运行端点和后续加密逻辑保留在 main 侧。
-- 顶栏搜索联想经 `music:search-suggest` 请求运行时 KG 的 `/search/suggest`，由 main 签名并统一返回提示文本。新版读取未命名分组的 `HintInfo`，旧版读取 `data.lists` 曲名。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
+- 顶栏搜索联想经 `music:search-suggest` 固定使用酷狗，默认由 main 请求官方匿名接口，应急代理走旧 `/search/suggest`。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
+- 顶栏搜索历史和联想共用卡片，实际搜索音源统一在标题上方的「源」行设置，并保存到 SQLite `basic-setting.defaultSearchOrigin`。选中项和下拉列表仅显示音源标签，千千使用 `QIAN`。搜索结果页保留类别选择，顶栏与结果页通过路由 `tab` 和 `type` 对齐，按类别及运行时能力过滤可选音源。
 - `music:playlist-tracks` 支持 `page/pageSize` 旧分页参数，也支持可选 `offset` 精确偏移；歌单详情页首屏固定快速加载 30 首，后台按最大 1000 首一批继续补齐，避免大量小分页请求。
 - renderer 侧 `src/utils/api/musicAPI.ts` 是音乐搜索、取链、歌词获取、歌单基础接口和动态封面的过渡入口，旧 `directAPI` / `proxyAPI` 仅用于尚未迁移的登录、账号等模块或失败兜底。
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。
@@ -644,7 +645,7 @@
 - **严格三源边界**：歌手主页、独立专辑详情、搜索「歌手」类型与歌曲「查看歌手」入口仅开放 `kg / wy / qq` 三源（同时遵循运行时 `search` 能力开关），严禁包含汽水（`soda`）或其他试运行音源。所有公开读取走现有普通转发（`requestSignedGateway` / `resolveMusicServiceBaseUrl("qq", "search")`）与 `publicRequestCache`，不修改 `music-service` 或 `server/`；WY `artist/follow/count` 含账号态，仅实时读取 `fansCnt` 不入公共缓存；QQ 百科 XML 解析严格拒绝 `<!DOCTYPE` / `<!ENTITY`。
 - **网络层与 IPC**：领域模型集中在 `src/types/artist.ts`，网络适配位于 `electron/music/artist/`（`artistMappers.ts` / `artistResolver.ts` / `artistRepository.ts`），IPC 独立注册于 `electron/ipc/artistIpc.ts` 并在 `preload.ts` / `src/types/electron.d.ts` 暴露最小 typed API；`Song` 末尾向后兼容新增可选 `artists?: ArtistRef[]`，在 KG/WY/QQ 搜索与歌单转换源头及归一化链保留同源歌手 ID。跨源切源仅精确同名匹配并按同源热度排序，无精确同名时保留原页并提示，命中多位同名提供切换入口。
 - **本地收藏歌手（SQLite Schema v12）**：`electron/database/favoriteArtistsSchema.ts` 幂等建表 `favorite_artists`（主键 `(account_id, source, artist_id)`），`FavoriteArtistRepository` 经 `captureAccountLibrary()` 实现游客与登录账号隔离，纯本机持久化，严禁写入 `sync_outbox` 或触发云同步。
-- **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 持久化默认搜索源至 SQLite `basic-setting.defaultSearchOrigin`，清理未实现的 `album / lyric` 选项；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
+- **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 按顶栏所选音源搜索，支持单曲、歌单和歌手类别；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
 
 ## Web Audio 软件 DSP V2（2026-12-09）
 - 配置唯一数据源为 `src/utils/dspConfig.ts` 的深度不可变 V2 状态/快照，`equalizerStore` 串行发布；保留旧 `pisa_equalizer_settings` localStorage 原文，首次迁移使用独立 `pisa_dsp_settings_v2`，不新增 SQLite 表。旧 10 段增益、前级、开关、内置 ID 及首尾 shelf 语义保留；未知 schema 或坏原文只读回退，禁止覆盖。350ms 防抖保存，关闭面板/pagehide flush；A/B 仅运行态，关闭面板恢复音效，不写盘。
@@ -672,6 +673,7 @@
 - 本地批量词图按账号/设备保留任务和单曲检查点，KG/WY 原生直连、1–3 并发，429 共享退避，暂停/取消在在途请求检查点生效，重启恢复暂停任务。人工确认保留 MANUAL、原音频及已有侧车；清理仅删除 AUTO。个人云盘上传、批量词图统一由 `electron/core/releaseFeatures.ts` 控制，打包版默认关闭，主进程 IPC 同时校验。匹配封面以本机压缩资源保存，不覆盖内嵌封面。
 - `MineCloudPanel.vue` 复用 SongList/ContextMenu，当前页搜索、排序、多选删除，上传队列按源/账号隔离、内存维护，暂停与取消不强行中断已发出的单文件上传；私有 `pc:` 禁止公共缓存/同步/公共下载队列/一起听。共享云盘搜索和投稿历史使用 v2 `list,total,offset,limit,hasMore`。
 - QQ 校验与刷新经 QQ Python 私有网关请求（X-Music-Credential、no-store、不记录凭据），刷新后校验账号一致及有效性再原子替换；过期/断网保留原凭据。QQ 加入 24 小时自动刷新，咪咕/5sing/千千仅显式启用 accountLogin 才开放网页登录，按设备/账号/音源加密隔离；未取得校验结果不得显示有效。QQ 与其他网页凭据不进入通用 KG/WY Cookie 导出接口。
+- 进入个人账号时，KG/WY 缺少登录凭据由主进程直接返回状态，卡片显示未登录或过期。缺少凭据的账号不弹未登录提示，无已保存凭据时禁用单独刷新按钮。
 - 验收命令：`pnpm --dir yixi test:music-library`、`pnpm --dir yixi test:kg-wy-native`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。真实账号登录、云盘读写及桌面交互须独立验收。
 
 - 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
