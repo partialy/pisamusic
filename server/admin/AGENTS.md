@@ -226,3 +226,5 @@
 - KG/KL 凭据设备绑定 V2：托管账号的检测弹窗展示脱敏 DFID、绑定状态、注册及最近使用时间；音乐缓存配置的全局 KG DFID 仅供匿名请求。完整设备绑定不对普通接口公开。
 
 - 萤火双登录 V1：KL 登录配置支持 server_login/client_login/both 及默认模式；号池列表按登录方式筛选，按音源显示渠道计数和刷新结果。诊断弹窗仅显示白名单脱敏响应，已审核凭据的设备信息及授权观察周期单独展示。待审复检按现行自动审核策略自动入库，关闭弹窗刷新列表。
+
+- 「文件管理」（`/files`）正下方新增【音质目录】（`/quality-catalog`，`QualityCatalogPage.tsx`），调用 `GET /api/admin/music-sources/quality-catalog` 只读汇总全系统所有音源支持的音质名称、协议键、枚举值、排序权重、可下载状态及直连/服务端查询方式，支持按音源/方式/关键词筛选及导出 Markdown / JSON 便于排查与扩展；KG 与 KL（`kg-lite`）均已扩展至 12 档（含 `viper_atmos`、`viper_clear`、`viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），WY 补充 `wy-level:vivid`。

@@ -303,3 +303,4 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 ## 动态 4 源下载音质白名单放开与旧端兼容（2026-12-13）
 - `services/musicLinks/downloads.ts`（`resolveRequestedDownloadTier`）对客户端已切直连动态音质查询的 4 个音源（`kg`、`kg-lite`、`wy`、`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，只要请求音质通过 `parseLinkRequest`、`QQ_QUALITY_PRESET_MAP`、`KG_LITE_QUALITY_VALUE_SET` 等协议与来源校验即可放行；其余音源（`kw`/`soda`/`migu` 等）与禁止下载源（`apple`）继续严格执行白名单校验。
 - 为保持旧版客户端与管理端兼容，继续保留 `bootstrap.musicSources.qualities`、`/api/music/v2/:source/song/download-qualities` 及 Admin 音质目录配置，不删除历史接口。
+- KG 与 KL（`kg-lite`）目录（`musicQualityCatalog.ts`）与 `kgLiteProtocol.ts` 扩展至 12 档（新增 `viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），WY 补充 `wy-level:vivid`；新增 `GET /api/admin/music-sources/quality-catalog`（`musicQualityCatalogOverviewService.ts`）供 Admin【音质目录】页面只读汇总全系统音源与枚举。

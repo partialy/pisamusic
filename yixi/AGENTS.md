@@ -737,7 +737,7 @@
 - 2026-12-13 客户端音源直连 V3：
   - `electron/music/native/routePolicy.ts` 引入 `resolveMusicApiRouteDecision` 与 `protocolMusicSource`，分离歌曲音源与 `protocolSource`：KL 评论/歌词/热词/联想词复用 `kg` 协议并保持 `kg-lite` 身份与独立缓存命名空间；`musicSourceRuntime.ts` 解耦 `kg-lite` 的 `search`/`lyrics`/`quality` 与 `kgLiteServiceBaseUrl`。
   - 新增 `electron/music/native/qq/{qqCrypto.ts, qqSession.ts, qqClient.ts}`，接入 QQ 官方搜索、详情、评论/楼中楼（含 `SongCommentsDrawer.vue` 开放 `kg-lite` 评论）、QRC 自定义 3DES 解密歌词与下载音质直连；同时接入 KL 搜索直连并修正换源搜索网关 `preview: true`。
-  - `musicService.ts` 与 `operations.ts` 统一歌词及 KG/KL/WY/QQ 下载音质直连查询（`songDownloadQualities.ts` 动态合并非常规档位并放开 `isKnownQualityKey(..., forDownload=true)` 校验）；`kg-lite` 4 态播放权益查询仍走 Server。
+  - `musicService.ts` 与 `operations.ts` 统一歌词及 KG/KL/WY/QQ 下载音质直连查询（`nativeKgDownloadQualities` 请求 `/v2/get_res_privilege/lite` 显式携带 12 档 `qualities` 数组，`operations.ts` 公共缓存升至 `native-v2|quality-info`，`songDownloadQualities.ts` 动态合并非常规档位并放开 `isKnownQualityKey(..., forDownload=true)` 校验）；`kg-lite` 4 态播放权益查询仍走 Server。
   - `batchMediaMatch.ts`、`matchedCover.ts`（补充 `y.gtimg.cn`）与 `operations.ts` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ）。
   - `electron/core/releaseFeatures.ts` 已正式开放 `{ batchLocalMediaMatch: true, personalCloudUpload: true }`（打包环境手工验收后随分支合入）。
 
