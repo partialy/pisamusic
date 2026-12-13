@@ -6,6 +6,9 @@ import java.util.Locale
 val SongType.supportsArtistProfile: Boolean
     get() = this == SongType.KG || this == SongType.WY || this == SongType.QQ
 
+internal val SongType.artistLookupSource: SongType
+    get() = if (this == SongType.KGL) SongType.KG else this
+
 data class ArtistKey(val source: SongType, val artistId: String) {
     init {
         require(source.supportsArtistProfile)

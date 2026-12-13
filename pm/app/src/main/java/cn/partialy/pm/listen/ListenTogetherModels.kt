@@ -2,6 +2,7 @@ package cn.partialy.pm.listen
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
@@ -251,16 +252,19 @@ class ListenTogetherApiException(
     val errorMsg: String? = null,
 ) : RuntimeException(message)
 
+private val kgLiteFileHash = Regex("[a-fA-F0-9]{32}")
+
 private fun listenTogetherSource(source: String): SongType? =
-    SongType.entries.firstOrNull {
-        it != SongType.LOCAL && it != SongType.KGL && it.toCanonicalSource().equals(source, ignoreCase = true)
-    }
+    SongType.entries.firstOrNull { it != SongType.LOCAL && it.toCanonicalSource().equals(source, ignoreCase = true) }
+
+private fun SongType.supportsListenTogetherId(id: String): Boolean =
+    if (this == SongType.KGL) kgLiteFileHash.matches(id) else id.isNotBlank()
 
 internal fun SongInfo.supportsListenTogether(): Boolean =
-    type != SongType.LOCAL && type != SongType.KGL && id.isNotBlank() && availableForPlayback
+    type != SongType.LOCAL && type.supportsListenTogetherId(id) && availableForPlayback
 
 internal fun ListenTogetherSong.supportsListenTogether(): Boolean =
-    id.ifBlank { urlParam }.isNotBlank() && listenTogetherSource(source) != null
+    listenTogetherSource(source)?.let { type -> type.supportsListenTogetherId(if (type == SongType.KGL) id else id.ifBlank { urlParam }) } == true
 
 fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong {
     require(supportsListenTogether()) { "song source is not supported by listen together: $type" }
@@ -275,6 +279,7 @@ fun SongInfo.toListenTogetherSong(durationMs: Long? = null): ListenTogetherSong 
         url = "",
         duration = durationMs?.takeIf { it > 0L } ?: this.durationMs?.takeIf { it > 0L } ?: ((duration ?: 0).coerceAtLeast(0).toLong() * 1000L),
         musicServiceExtra = when (type) {
+            SongType.KGL -> musicServiceExtra?.kglPlaybackFields()
             SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
             SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
             else -> null
@@ -295,6 +300,7 @@ fun ListenTogetherSong.toSongInfo(): SongInfo? {
         duration = (duration / 1000L).coerceAtLeast(0L).toInt(),
         durationMs = duration.takeIf { it > 0L },
         musicServiceExtra = when (resolvedType) {
+            SongType.KGL -> musicServiceExtra?.kglPlaybackFields()
             SongType.QQ -> musicServiceExtra?.qqPlaybackFields()
             SongType.MIGU -> musicServiceExtra?.miguPlaybackFields()
             else -> null

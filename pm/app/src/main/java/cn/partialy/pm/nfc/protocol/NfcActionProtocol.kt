@@ -63,8 +63,8 @@ object NfcActionProtocol {
     }
 
     private fun valid(action: NfcAction): Boolean = when (action) {
-        is NfcAction.PlaySong -> action.source in sources && when (action.source) {
-            "kg" -> hash.matches(action.id) && action.songname == null
+        is NfcAction.PlaySong -> when (action.source) {
+            "kg", "kg-lite" -> hash.matches(action.id) && action.songname == null
             "wy" -> positiveId.matches(action.id) && action.songname == null
             "qq" -> qqId.matches(action.id) && action.songname == null
             "kw" -> positiveId.matches(action.id) && action.songname?.let {

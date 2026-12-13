@@ -149,6 +149,7 @@ internal class ListeningFootprintTrackAdapter(
 
     private fun sourceMeta(source: String): Pair<String, String> = when (source.lowercase(Locale.ROOT)) {
         "kg" -> "KG" to "sky"
+        "kg-lite" -> "KL" to "violet"
         "wy" -> "WY" to "rose"
         "kw" -> "KW" to "amber"
         "cloud" -> "C" to "emerald"

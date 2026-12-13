@@ -2,6 +2,8 @@
 
 ## 酷狗概念版
 
+- KL 歌曲可收藏、加入自建歌单、分享和一起听。收藏、歌单、房间队列保留原 FileHash、毫秒时长及专辑标识。听歌足迹使用 KL 标签，查看歌手复用 KG 歌手主页，NFC 单曲使用 `kg-lite` 与原 FileHash。
+
 - 搜索以 `KG_LITE` 独立显示 `KL` 标签。`network/repository/KgLiteRepository.kt` 请求专用服务；`player/KgLiteSinglePostResolver.kt` 使用系统取链代理单次提交，按响应头确认生效音质。播放缓存与标准酷狗隔离，音质面板按需读取四态，支持能力和字段见 [播放代理](../server/apidoc/music/playbackProxy.md)。
 - 下载按 Bootstrap 能力和可下载音质目录开放，`download/DownloadUrlResolver.kt` 复用预检与取链协议。下载任务库 V9 保留时长，复用现有扩展字段保存 `album_id`、`album_audio_id`，恢复或重新预检时一起传给 Server。
 - 歌曲分享沿用 Pisa Music 扫码入口。`share/ShareModels.kt` 和 `activity/ShareDetailActivity.kt` 保留 `kg-lite`、曲目时长及专辑标识。播放歌词、下载逐字词和逐行词均按概念版 FileHash 复用标准酷狗歌词接口，本地缓存按歌曲源隔离。
@@ -595,7 +597,7 @@
 ## 多音源歌曲分享与一起听（2026-12-01）
 
 - `MusicSourceRuntime.canShareSong()` 以已实现在线音源、有效 ID、整体启用及在线模式判断单曲分享，不再依赖 SHARE 或试运行标记；歌单分享继续沿用原规则。`ShareRepository` 同样校验源，空歌名/歌手采用中文占位。Spotify 尚无取链实现，不纳入。
-- `ListenTogetherModels` 支持 13 个已实现在线源（含 cloud），严格恢复 canonical source，拒绝 LOCAL/未知源；普通本地可播状态和已有取链权限不变。咪咕仅保留白名单 `musicServiceExtra`，不发送本地路径或实际播放地址；房间和队列各设备独立取链。与 Server/Yixi 同步升级。
+- `ListenTogetherModels` 支持 14 个在线源（含 cloud 和 KL），按 canonical source 恢复房间歌曲。扩展字段按协议白名单传递，房间和队列各设备独立取链。与 Server 和 Pisa Music桌面端同步升级。
 - 音质仅下载标签仅次级色文字居中。
 
 ## 投稿人身份与三方账号投稿（2026-12-06）
@@ -655,7 +657,7 @@
 - 原配置 Key、数据库、服务端协议不变。设置搜索支持模块导航、原生控件及背景/气泡水 Sheet 定位；设备及 DSP 播放连续性仍需真机验收。
 
 ## NFC 音乐贴纸 V1（2026-12-08）
-- 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，仅 KG/WY/QQ/KW 在线音源及本机收藏；KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID，不切 WN、不按名称替代。标签不写入凭据、播放地址或本地文件引用。
+- 独立协议 pm://action/nfc/play_song、play_playlist、play_favorites，支持 KG/WY/QQ/KW 在线音源、本机收藏及 KL 单曲。KW 单曲必须含 songname，只走 W（KwRepository）第一页 20 条精确 RID。标签保存稳定标识。
 - NFC 中心单曲/歌单选择复用 SearchActivity；搜索结果和详情更多菜单通过统一 Launcher 回到已有 NFC 中心或创建中心，再进入写入页，不维护专用搜索页面。
 - nfc/protocol、nfc/playback、nfc/hardware、nfc/ui 负责协议校验、解析、写入校验与 NDEF/AAR 读写；单曲校验强制回源，不取播放链接、不扣次数；未校验时写入前自动校验。读写页前台拦截标签、覆盖确认校验同一标签、写后回读，格式化后可能需要重新贴近验证。`NfcCenterActivity` 焕新模式挂载单层顶部硬件状态卡（`view_nfc_center_header_refreshed.xml`，复用 `ic_nfc_24`），`NfcWriteActivity` 按 `SettingsPrefs.LayoutMode` 双轨路由（经典布局与 `activity_nfc_write_refreshed.xml` 焕新布局，支持 `onResume` 热切换）。
 - NfcEntryActivity 仅处理 NDEF_DISCOVERED；MainStartupCoordinator 通过启动强制检查后消费待执行动作；NfcActionCoordinator 去重、取消旧动作、校验账号代次及一起听状态；MusicController 使用现有播放路径和队列提交边界，成功进入 PlayerActivity。冷/热启动、实体标签兼容性与四音源真机实际播放待验收。

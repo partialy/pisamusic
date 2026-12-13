@@ -180,6 +180,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
         val sourceChips = listOf(
             ListeningFootprintUiState.SOURCE_ALL to "全部音源",
             "kg" to "KG",
+            "kg-lite" to "KL",
             "wy" to "WY",
             "cloud" to "C",
             "local" to "L",
@@ -546,6 +547,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
             val pct = (item.ratio * 100.0).roundToInt().coerceAtLeast(1)
             val (label, color) = when (item.source.lowercase(Locale.ROOT)) {
                 "kg" -> "KG" to 0xFF38BDF8.toInt()
+                "kg-lite" -> "KL" to 0xFFA855F7.toInt()
                 "wy" -> "WY" to 0xFFF43F5E.toInt()
                 "cloud" -> "C" to 0xFF14B8A6.toInt()
                 "local" -> "L" to 0xFF8B5CF6.toInt()
@@ -636,6 +638,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
     private fun toSongInfo(item: ListeningTrackStatDto): SongInfo? {
         val type = when (item.source.lowercase(Locale.ROOT)) {
             "kg" -> SongType.KG
+            "kg-lite" -> SongType.KGL
             "wy" -> SongType.WY
             "kw" -> SongType.KW
             "cloud" -> SongType.CLOUD
@@ -649,7 +652,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
             artist = item.artist.ifBlank { "未知歌手" },
             coverUrl = item.coverUrl.orEmpty(),
             album = item.album.takeIf { it.isNotBlank() },
-            duration = item.durationMs?.toInt(),
+            duration = item.durationMs?.div(1000L)?.toInt(),
             durationMs = item.durationMs,
         )
     }

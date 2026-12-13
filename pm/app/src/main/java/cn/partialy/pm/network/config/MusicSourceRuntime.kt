@@ -19,15 +19,11 @@ object MusicSourceRuntime {
     @Volatile private var stateProvider: (() -> ConfigManager.RuntimeBootstrapState)? = null
     @Volatile private var localProvider: (() -> Boolean)? = null
 
-    private val kgWyCapabilities = setOf(
+    private val coreSongCapabilities = setOf(
         MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
         MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
-        MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY,
     )
-    private val kglCapabilities = setOf(
-        MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
-        MusicCapability.LYRICS, MusicCapability.SHARE,
-    )
+    private val kgWyCapabilities = coreSongCapabilities + setOf(MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY)
     private val kglFileHash = Regex("[0-9a-fA-F]{32}")
     private val kwCapabilities = setOf(
         MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
@@ -76,7 +72,7 @@ object MusicSourceRuntime {
         SongType.LOCAL -> setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
         SongType.CLOUD -> setOf(MusicCapability.PLAY, MusicCapability.DOWNLOAD, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.LYRICS)
         SongType.KG, SongType.WY -> kgWyCapabilities
-        SongType.KGL -> kglCapabilities
+        SongType.KGL -> coreSongCapabilities
         SongType.KW -> kwCapabilities
         SongType.QQ -> qqCapabilities
         SongType.SODA, SongType.MIGU -> sodaMiguBilibiliCapabilities

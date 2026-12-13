@@ -4,6 +4,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.activity.ArtistProfileActivity
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.artistLookupSource
 import cn.partialy.pm.model.supportsArtistProfile
 import cn.partialy.pm.network.artist.ArtistResolver
 import cn.partialy.pm.network.config.MusicCapability
@@ -28,12 +29,14 @@ object ArtistNavigator {
     private val jobs = WeakHashMap<FragmentActivity, Job>()
 
     fun canOpen(song: SongInfo): Boolean =
-        song.type.supportsArtistProfile && !song.isPersonalCloud && MusicSourceRuntime.can(song.type, MusicCapability.SEARCH)
+        song.type.artistLookupSource.supportsArtistProfile && !song.isPersonalCloud &&
+            MusicSourceRuntime.can(song.type, MusicCapability.SEARCH) &&
+            MusicSourceRuntime.can(song.type.artistLookupSource, MusicCapability.SEARCH)
 
     fun openSong(activity: FragmentActivity, song: SongInfo) {
         if (!canOpen(song)) return
         jobs.remove(activity)?.cancel()
-        val refs = song.artists.orEmpty().filter { it.key.source == song.type }.distinctBy { it.key }
+        val refs = song.artists.orEmpty().filter { it.key.source == song.type.artistLookupSource }.distinctBy { it.key }
         if (refs.isNotEmpty()) {
             if (refs.size == 1) ArtistProfileActivity.start(activity, refs.first())
             else ArtistPickerBottomSheet.show(activity, "选择歌手", refs) { ArtistProfileActivity.start(activity, it) }

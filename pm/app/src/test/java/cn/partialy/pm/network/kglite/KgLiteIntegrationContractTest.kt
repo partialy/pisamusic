@@ -105,7 +105,7 @@ class KgLiteIntegrationContractTest {
     }
 
     @Test
-    fun `legacy bootstrap and blank serviceBaseUrl keep kg-lite disabled without msBaseUrl or kgBaseUrl fallback`() {
+    fun `legacy bootstrap disables KL while direct search can work without the link endpoint`() {
         val legacyState = bootstrapState(musicSources = null)
         assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SEARCH, legacyState))
         assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAY, legacyState))
@@ -125,7 +125,7 @@ class KgLiteIntegrationContractTest {
                 kuwo = null,
             ),
         )
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SEARCH, blankUrlState))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SEARCH, blankUrlState))
         assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAY, blankUrlState))
         assertNull(MusicSourceRuntime.kgLiteServiceBaseUrl(blankUrlState))
 
@@ -143,11 +143,12 @@ class KgLiteIntegrationContractTest {
                 kuwo = null,
             ),
         )
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SEARCH, httpUrlState))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SEARCH, httpUrlState))
+        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAY, httpUrlState))
     }
 
     @Test
-    fun `enabled kg-lite opens download lyrics and song sharing while keeping unsupported operations disabled`() {
+    fun `enabled kg-lite opens core song actions through bootstrap capabilities`() {
         val enabledState = bootstrapState(
             musicSources = BootstrapMusicSources(
                 sources = mapOf(
@@ -167,8 +168,9 @@ class KgLiteIntegrationContractTest {
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.QUALITY, enabledState))
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.DOWNLOAD, enabledState))
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.LYRICS, enabledState))
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.FAVORITE, enabledState))
-        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAYLIST, enabledState))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.FAVORITE, enabledState))
+        assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAYLIST, enabledState))
+        assertFalse(MusicSourceRuntime.can(SongType.KGL, MusicCapability.PLAYLIST_TRACKS, enabledState))
         assertTrue(MusicSourceRuntime.can(SongType.KGL, MusicCapability.SHARE, enabledState))
         val hash = "8909E1809908CD8E3BF6CF85D98B93F0"
         assertTrue(MusicSourceRuntime.canShareSong(SongType.KGL, hash, enabledState))
@@ -487,8 +489,8 @@ class KgLiteIntegrationContractTest {
         assertEquals(mapOf("album_id" to "960399", "album_audio_id" to "32042828"), parsedSync?.musicServiceExtra)
         assertNull(SyncPayloads.parseSong("""{"id":"abc","source":"unknown-new-source","name":"x"}"""))
 
-        assertFalse(song.supportsListenTogether())
-        assertNull(NfcUiLauncher.songAction(song))
+        assertTrue(song.supportsListenTogether())
+        assertEquals("kg-lite", NfcUiLauncher.songAction(song)?.source)
         assertEquals(DownloadQualityChoice.KugouLite("flac"), playbackQualityChoiceFromKey("kg-lite:flac"))
     }
 

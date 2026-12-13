@@ -7,6 +7,7 @@ class NfcActionProtocolTest {
     @Test fun roundTrip() {
         val actions = listOf(
             NfcAction.PlaySong("kg", "C41E80A18D1448FA47086372999C7F43"),
+            NfcAction.PlaySong("kg-lite", "C41E80A18D1448FA47086372999C7F43"),
             NfcAction.PlaySong("wy", "1357374736"),
             NfcAction.PlaySong("qq", "001yS0N33yPm1B"),
             NfcAction.PlaySong("kw", "5886682", "海阔天空 + &"),
