@@ -3,12 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
-  Card,
   Form,
   InputNumber,
   Modal,
   Popconfirm,
   Select,
+  Skeleton,
   Space,
   Switch,
   Table,
@@ -29,7 +29,8 @@ import {
   rollbackClientLoggingPolicy,
   saveClientLoggingPolicy,
 } from "../../api/clientLogs";
-import { adminCardClasses, MODAL_WIDTH } from "../../constants/theme";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { ModalTitle } from "../../components/ui/ModalTitle";
 import type {
   ClientLogAuditItem,
   ClientLogCategory,
@@ -255,20 +256,20 @@ export default function ClientLogConfigPage() {
   ];
 
   const basicTab = policy ? (
-    <Card
-      variant="borderless"
-      className={adminCardClasses}
-      loading={loading}
-      extra={
-        <Space>
-          <Tag color="blue">当前版本 revision={policy.revision}</Tag>
+    <section className="pisa-panel">
+      <div className="pisa-panel-head">
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="pisa-panel-title">基础采集与上报策略</h2>
+          <Tag color="blue" style={{ marginInlineEnd: 0 }}>版本 v{policy.revision}</Tag>
+        </div>
+        <Space size={8} wrap>
           <Button icon={<HistoryOutlined />} onClick={() => void openHistory()}>历史策略</Button>
           <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>
             保存并发布
           </Button>
         </Space>
-      }
-    >
+      </div>
+      <div className="pisa-panel-body">
       <Alert
         type={policy.autoUploadEnabled ? "info" : "warning"}
         showIcon
@@ -344,19 +345,21 @@ export default function ClientLogConfigPage() {
           </Form.Item>
         </Space>
       </Form>
-    </Card>
+      </div>
+    </section>
+  ) : loading ? (
+    <section className="pisa-panel"><div className="pisa-panel-body"><Skeleton active paragraph={{ rows: 6 }} /></div></section>
   ) : null;
 
   const modulesTab = policy ? (
-    <Card
-      variant="borderless"
-      className={adminCardClasses}
-      extra={
+    <section className="pisa-panel">
+      <div className="pisa-panel-head">
+        <h2 className="pisa-panel-title">模块级策略</h2>
         <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void handleSave()}>
           保存并发布
         </Button>
-      }
-    >
+      </div>
+      <div className="pisa-panel-body">
       <Table
         rowKey="category"
         size="middle"
@@ -366,12 +369,17 @@ export default function ClientLogConfigPage() {
         dataSource={CATEGORY_ORDER.map((category) => ({ category, config: policy.modules[category] }))}
         scroll={{ x: 960 }}
       />
-    </Card>
+      </div>
+    </section>
+  ) : loading ? (
+    <section className="pisa-panel"><div className="pisa-panel-body"><Skeleton active paragraph={{ rows: 6 }} /></div></section>
   ) : null;
 
   const cleanupTab = (
     <div className="space-y-4">
-      <Card variant="borderless" className={adminCardClasses} title="服务端历史日志清理">
+      <section className="pisa-panel">
+        <div className="pisa-panel-head"><h2 className="pisa-panel-title">服务端历史日志清理</h2></div>
+        <div className="pisa-panel-body">
         <Space wrap>
           <Select
             allowClear
@@ -402,14 +410,15 @@ export default function ClientLogConfigPage() {
             <Button danger icon={<DeleteOutlined />}>执行清理</Button>
           </Popconfirm>
         </Space>
-      </Card>
+        </div>
+      </section>
 
-      <Card
-        variant="borderless"
-        className={adminCardClasses}
-        title="操作审计记录"
-        extra={<Button icon={<ReloadOutlined />} onClick={() => void loadAudits()}>刷新</Button>}
-      >
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">操作审计记录</h2>
+          <Button icon={<ReloadOutlined />} onClick={() => void loadAudits()}>刷新</Button>
+        </div>
+        <div className="pisa-panel-body">
         <RawRecordTable rawEntity="client-log-audit"
           rowKey="id"
           size="middle"
@@ -428,7 +437,8 @@ export default function ClientLogConfigPage() {
             onChange: (p) => setAuditOffset((p - 1) * 20),
           }}
         />
-      </Card>
+        </div>
+      </section>
     </div>
   );
 
@@ -446,7 +456,7 @@ export default function ClientLogConfigPage() {
       />
 
       <Modal
-        title="历史策略版本"
+        title={<ModalTitle title="历史策略版本" />}
         open={historyOpen}
         width={MODAL_WIDTH.md}
         footer={null}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Descriptions, Space, Table, Tag, message } from "antd";
+import { Alert, Button,  Descriptions, Table, Tag, message } from "antd";
 import { PlayCircleOutlined, ReloadOutlined } from "@ant-design/icons";
 import { getPoolTasks, runPoolTask, type PoolTaskItem, type PoolTaskRun } from "../../api/musicCredentials";
 
@@ -105,25 +105,23 @@ export default function PoolTasksPanel() {
       {tasks.map((task) => {
         const kind = task.type === "CREDENTIAL_VIP_CHECK" ? "check" : "growth";
         return (
-          <Card
-            key={task.id}
-            size="small"
-            title={task.name}
-            extra={
-              <Space>
-                <Tag color={statusColors[task.status] ?? "default"}>{statusLabels[task.status] ?? "未知"}</Tag>
-                <Button
-                  type="primary"
-                  size="small"
-                  icon={<PlayCircleOutlined />}
-                  loading={runningKind === kind}
-                  onClick={() => void trigger(kind)}
-                >
-                  立即执行
-                </Button>
-              </Space>
-            }
-          >
+          <section key={task.id} className="pisa-panel">
+            <div className="pisa-panel-head">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="pisa-panel-title">{task.name}</h3>
+                <Tag color={statusColors[task.status] ?? "default"} style={{ marginInlineEnd: 0 }}>{statusLabels[task.status] ?? "未知"}</Tag>
+              </div>
+              <Button
+                type="primary"
+                size="small"
+                icon={<PlayCircleOutlined />}
+                loading={runningKind === kind}
+                onClick={() => void trigger(kind)}
+              >
+                立即执行
+              </Button>
+            </div>
+            <div className="pisa-panel-body space-y-3">
             <Descriptions size="small" column={{ xs: 1, sm: 3 }} style={{ marginBottom: 12 }} items={[
               { key: "enabled", label: "启用状态", children: task.enabled ? "已启用" : "未启用" },
               { key: "last", label: "上次执行", children: formatTime(task.lastRunAt) },
@@ -132,6 +130,7 @@ export default function PoolTasksPanel() {
             <Table<PoolTaskRun>
               rowKey="id"
               size="small"
+              bordered
               pagination={false}
               dataSource={task.runs}
               columns={[
@@ -141,7 +140,8 @@ export default function PoolTasksPanel() {
                 { title: "执行明细", dataIndex: "detail_json", render: (v: string | null) => <span className="pisa-mono text-xs">{formatDetailSummary(v)}</span> },
               ]}
             />
-          </Card>
+            </div>
+          </section>
         );
       })}
     </div>

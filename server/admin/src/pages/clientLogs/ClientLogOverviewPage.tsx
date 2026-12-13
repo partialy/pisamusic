@@ -1,10 +1,10 @@
 import RawRecordTable from "../../components/table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Card, Col, Row, Segmented, Statistic, Tag, message } from "antd";
+import { Alert, Button, Segmented, Tag, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
+import { ReloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fetchClientLogOverview } from "../../api/clientLogs";
-import { adminCardClasses } from "../../constants/theme";
 import type { ClientLogBatchItem, ClientLogOverview } from "../../types/clientLogs";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -62,18 +62,16 @@ export default function ClientLogOverviewPage() {
   ];
 
   return (
-    <div className="space-y-4">
-      <Alert
-        type="info"
-        showIcon
-        message="以下统计仅基于客户端已上报至服务端的诊断日志数据，不等同于全量设备本地日志或真实故障率。"
-      />
-
-      <Card
-        variant="borderless"
-        className={adminCardClasses}
-        title="客户端日志概览"
-        extra={
+    <div className="pisa-page">
+      <header className="pisa-page-header">
+        <div>
+          <div className="pisa-page-title-row">
+            <h1 className="pisa-page-title">客户端日志概览</h1>
+            <Tag style={{ marginInlineEnd: 0 }}>客户端日志</Tag>
+          </div>
+          <p className="pisa-page-desc">查看已上报至服务端的诊断事件总量、模块分布与最近批次。</p>
+        </div>
+        <div className="pisa-page-actions">
           <Segmented
             value={rangeDays}
             onChange={(v) => setRangeDays(v as 1 | 7 | 30)}
@@ -83,40 +81,71 @@ export default function ClientLogOverviewPage() {
               { label: "近 30 天", value: 30 },
             ]}
           />
-        }
-      >
-        <Row gutter={16}>
-          <Col span={8}>
-            <Statistic title="已上报事件总数" value={data?.totalEvents ?? 0} loading={loading} />
-          </Col>
-          <Col span={8}>
-            <Statistic title="涉及设备数" value={data?.deviceCount ?? 0} loading={loading} />
-          </Col>
-          <Col span={8}>
-            <Statistic title="ERROR / FATAL 条数" value={data?.errorCount ?? 0} loading={loading} />
-          </Col>
-        </Row>
-
-        <div className="mt-6 flex flex-wrap gap-2">
-          {(data?.byCategory ?? []).map((item) => (
-            <Tag key={item.category} color="processing">
-              {CATEGORY_LABELS[item.category] ?? item.category}：{item.count}
-            </Tag>
-          ))}
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void load()}>
+            刷新
+          </Button>
         </div>
-      </Card>
+      </header>
 
-      <Card variant="borderless" className={adminCardClasses} title="最近上报批次">
-        <RawRecordTable rawEntity="client-log-batch"
-          rowKey="batch_id"
-          size="middle"
-          bordered
-          loading={loading}
-          columns={batchCols}
-          dataSource={data?.recentBatches ?? []}
-          pagination={false}
-        />
-      </Card>
+      <Alert
+        type="info"
+        showIcon
+        message="以下统计仅基于客户端已上报至服务端的诊断日志数据，不等同于全量设备本地日志或真实故障率。"
+      />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div className="pisa-kpi-card">
+          <span className="pisa-kpi-label">已上报事件总数</span>
+          <div className="pisa-kpi-value">{loading && !data ? "—" : (data?.totalEvents ?? 0).toLocaleString()}</div>
+        </div>
+        <div className="pisa-kpi-card">
+          <span className="pisa-kpi-label">涉及设备数</span>
+          <div className="pisa-kpi-value">{loading && !data ? "—" : (data?.deviceCount ?? 0).toLocaleString()}</div>
+        </div>
+        <div className="pisa-kpi-card">
+          <span className="pisa-kpi-label">ERROR / FATAL 条数</span>
+          <div className={`pisa-kpi-value ${(data?.errorCount ?? 0) > 0 ? "pisa-kpi-value--danger" : ""}`}>
+            {loading && !data ? "—" : (data?.errorCount ?? 0).toLocaleString()}
+          </div>
+        </div>
+      </div>
+
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">模块事件分布</h2>
+        </div>
+        <div className="pisa-panel-body">
+          {(data?.byCategory ?? []).length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {(data?.byCategory ?? []).map((item) => (
+                <Tag key={item.category} color="processing" style={{ marginInlineEnd: 0 }}>
+                  {CATEGORY_LABELS[item.category] ?? item.category}：{item.count}
+                </Tag>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs pisa-text-tertiary">所选周期内暂无上报事件</span>
+          )}
+        </div>
+      </section>
+
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">最近上报批次</h2>
+        </div>
+        <div className="pisa-panel-body">
+          <RawRecordTable
+            rawEntity="client-log-batch"
+            rowKey="batch_id"
+            size="middle"
+            bordered
+            loading={loading}
+            columns={batchCols}
+            dataSource={data?.recentBatches ?? []}
+            pagination={false}
+          />
+        </div>
+      </section>
     </div>
   );
 }

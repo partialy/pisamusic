@@ -1,11 +1,10 @@
 import RawRecordTable from "../table/RawRecordTable";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Card, Input, Select, Space, Tag, Tooltip, message } from "antd";
+import { Button, Input, Select, Space, Tag, Tooltip, message } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DownloadOutlined, EyeOutlined, ReloadOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { exportClientLogsJson, fetchClientLogEvents } from "../../api/clientLogs";
-import { adminCardClasses } from "../../constants/theme";
 import type { ClientLogCategory, ClientLogEventItem } from "../../types/clientLogs";
 import ClientLogTraceDrawer from "./ClientLogTraceDrawer";
 
@@ -150,7 +149,8 @@ export default function ClientLogEventsPanel({ category }: Props) {
   ];
 
   return (
-    <Card variant="borderless" className={adminCardClasses}>
+    <section className="pisa-panel">
+      <div className="pisa-panel-body">
       <Space wrap className="mb-4">
         <Select
           allowClear
@@ -233,6 +233,7 @@ export default function ClientLogEventsPanel({ category }: Props) {
       />
 
       <ClientLogTraceDrawer open={Boolean(selected)} item={selected} onClose={() => setSelected(null)} />
-    </Card>
+      </div>
+    </section>
   );
 }

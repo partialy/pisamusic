@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Alert, Button, Card, Input, Popconfirm, Select, Space, Switch, Typography } from "antd";
+import { Alert, Button, Input, Popconfirm, Select, Space, Switch, Typography } from "antd";
 import { CopyOutlined, DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { fetchH5ApiProxyPolicy, saveH5ApiProxyPolicy, fetchBusinessApiManifest, type BusinessApiManifestItem, type ProxyPolicy, type ProxyOrigin, type ProxyEndpoint, type ProxyAuth } from "../../api/h5ApiProxy";
 import SystemSettingsPage, { SystemConfigPanel } from "../../components/system/SystemSettingsPage";
 import { useSystemSettingsEditor } from "../../hooks/useSystemSettingsEditor";
-import { adminCardClasses } from "../../constants/theme";
 import { BusinessApiPicker } from "../../components/h5ApiProxy/BusinessApiPicker";
 
 const AUTH_OPTIONS: { value: ProxyAuth; label: string }[] = [
@@ -65,11 +64,15 @@ export default function H5ApiProxyPage() {
         </Space>
       </SystemConfigPanel>
       <SystemConfigPanel section="proxy-rules" title="业务来源与接口规则">
-        {policy.rules.map((rule, index) => <Card key={index} bordered={false} className={adminCardClasses} title={rule.origin || "新业务域名"} extra={<Space>
-          <Button icon={<CopyOutlined />} onClick={() => editor.change({ ...policy, rules: [...policy.rules, { ...structuredClone(rule), origin: "" }] })}>复制规则</Button>
-          <Popconfirm title="删除此业务域名及全部接口规则？" onConfirm={() => editor.change({ ...policy, rules: policy.rules.filter((_, i) => i !== index) })}><Button danger icon={<DeleteOutlined />}>删除域名</Button></Popconfirm>
-        </Space>}>
-          <div className="space-y-3">
+        {policy.rules.map((rule, index) => <div key={index} className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)]">
+            <span className="font-semibold text-sm pisa-text-primary">{rule.origin || "新业务域名"}</span>
+            <Space>
+              <Button size="small" icon={<CopyOutlined />} onClick={() => editor.change({ ...policy, rules: [...policy.rules, { ...structuredClone(rule), origin: "" }] })}>复制规则</Button>
+              <Popconfirm title="删除此业务域名及全部接口规则？" onConfirm={() => editor.change({ ...policy, rules: policy.rules.filter((_, i) => i !== index) })}><Button size="small" danger icon={<DeleteOutlined />}>删除域名</Button></Popconfirm>
+            </Space>
+          </div>
+          <div className="p-4 space-y-3">
             <Space wrap>
               <Switch aria-label="启用业务来源" checked={rule.enabled} onChange={enabled => updateOrigin(index, { ...rule, enabled })} />
               <Input aria-label="业务域名" placeholder={policy.allowHttpOrigin ? "http://192.168.9.10:5174" : "https://h5.example.com:8443"} style={{ width: 320, maxWidth: "100%" }} value={rule.origin} onChange={e => updateOrigin(index, { ...rule, origin: e.target.value })} />
@@ -84,7 +87,7 @@ export default function H5ApiProxyPage() {
               onAdd={items => updateOrigin(index, { ...rule, endpoints: [...rule.endpoints, ...items] })}
               onManual={() => updateOrigin(index, { ...rule, endpoints: [...rule.endpoints, emptyEndpoint()] })} />
           </div>
-        </Card>)}
+        </div>)}
         <Button type="dashed" block icon={<PlusOutlined />} onClick={() => editor.change({ ...policy, rules: [...policy.rules, { origin: "", enabled: true, endpoints: [] }] })}>添加业务域名</Button>
       </SystemConfigPanel>
     </>}
