@@ -10,6 +10,7 @@ import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -18,6 +19,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.conceptvip.ConceptVipService
@@ -39,14 +41,13 @@ import cn.partialy.pm.conceptvip.ui.ConceptVipAutoSettingsSheet
 import cn.partialy.pm.conceptvip.ui.ConceptVipCalendarSheet
 import cn.partialy.pm.conceptvip.ui.ConceptVipLoginSheet
 import cn.partialy.pm.databinding.ActivityConceptVipBinding
-import cn.partialy.pm.ui.banner.BannerSpec
-import cn.partialy.pm.ui.banner.PmNotificationBanner
+import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
+import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
-import cn.partialy.pm.ui.widget.PmSheetLayout
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -64,7 +65,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
-/** 概念会员本地账号管理、真实官方领取、实时日志、月历与自动定时设置页面。 */
+/** KLAUTO 本地账号管理、官方领取、实时日志、月历与自动定时设置页面。 */
 @AndroidEntryPoint
 class ConceptVipActivity : AppCompatActivity() {
 
@@ -81,11 +82,10 @@ class ConceptVipActivity : AppCompatActivity() {
     private var cachedAccounts: List<ConceptVipAccountView> = emptyList()
     private var autoSettings: ConceptVipAutoSettings = ConceptVipAutoSettings()
     private val logEvents = mutableListOf<ConceptVipLogEvent>()
-    private var logExpanded = true
+    private var logExpanded = false
 
     private lateinit var runAllBtn: TextView
-    private lateinit var autoSettingBtn: TextView
-    private lateinit var addAccountBtn: TextView
+    private lateinit var logTitleView: TextView
     private lateinit var logTextView: TextView
     private lateinit var logScrollView: ScrollView
     private lateinit var logToggleBtn: TextView
@@ -107,6 +107,8 @@ class ConceptVipActivity : AppCompatActivity() {
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
         binding.root.applySystemBarsInsets { bars -> binding.root.updatePadding(top = bars.top, bottom = bars.bottom) }
         binding.backButton.setOnClickListener { finish() }
+        binding.addButton.setOnClickListener { login(null) }
+        binding.autoSettingsButton.setOnClickListener { openAutoSettings() }
 
         buildTopActions()
         buildLogSection()
@@ -136,40 +138,28 @@ class ConceptVipActivity : AppCompatActivity() {
             if (ConceptVipRunLock.running.value) cancelActiveCheckin()
             else startManualCheckin(cachedAccounts.map { it.userid })
         }.apply {
-            layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(44))
         }
         binding.actionRow.addView(runAllBtn)
-
-        val secondaryRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-        }
-        addAccountBtn = PmBottomSheet.createActionButton(this, "添加账号", PmBottomSheet.ButtonStyle.SECONDARY) {
-            login(null)
-        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f) }
-        autoSettingBtn = PmBottomSheet.createActionButton(this, "自动领取设置", PmBottomSheet.ButtonStyle.SECONDARY) {
-            openAutoSettings()
-        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(10) } }
-        secondaryRow.addView(addAccountBtn)
-        secondaryRow.addView(autoSettingBtn)
-        binding.actionRow.addView(secondaryRow)
+        binding.actionRow.isVisible = false
     }
 
     private fun buildLogSection() {
         binding.logSection.removeAllViews()
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = cardBackground(20)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = cardBackground(18)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
-        header.addView(label("今日执行日志", size = 15f, bold = true).apply {
+        logTitleView = label("执行日志", size = 14f, bold = true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        })
+        }
+        header.addView(logTitleView)
         val clearBtn = TextView(this).apply {
             text = "清空"
             textSize = 13f
@@ -184,7 +174,7 @@ class ConceptVipActivity : AppCompatActivity() {
             }
         }
         logToggleBtn = TextView(this).apply {
-            text = "收起"
+            text = if (logExpanded) "收起" else "展开"
             textSize = 13f
             setTextColor(ContextCompat.getColor(this@ConceptVipActivity, R.color.primary))
             setPadding(dp(8), dp(4), dp(2), dp(4))
@@ -203,10 +193,11 @@ class ConceptVipActivity : AppCompatActivity() {
             typeface = android.graphics.Typeface.MONOSPACE
             setLineSpacing(dp(3).toFloat(), 1f)
             setTextColor(ContextCompat.getColor(this@ConceptVipActivity, R.color.text_secondary))
-            text = "暂无今日执行日志。点击「一键领取全部」或账号卡片「立即领取」即可查看实时过程。"
+            text = "暂无今日日志"
         }
         logScrollView = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, dp(220))
+            isVisible = logExpanded
+            layoutParams = LinearLayout.LayoutParams(-1, dp(220)).apply { topMargin = dp(8) }
             background = GradientDrawable().apply {
                 cornerRadius = dp(12).toFloat()
                 setColor(ContextCompat.getColor(this@ConceptVipActivity, R.color.pm_sheet_secondary_button_bg))
@@ -231,6 +222,7 @@ class ConceptVipActivity : AppCompatActivity() {
         lifecycleScope.launch {
             ConceptVipRunLock.running.collectLatest { running ->
                 runAllBtn.text = if (running) "取消当前领取" else "一键领取全部"
+                binding.actionRow.isVisible = running || cachedAccounts.isNotEmpty()
                 if (!running) refresh()
             }
         }
@@ -271,8 +263,9 @@ class ConceptVipActivity : AppCompatActivity() {
     }
 
     private fun renderLogText() {
+        logTitleView.text = if (logEvents.isEmpty()) "执行日志" else "执行日志（${logEvents.size}）"
         if (logEvents.isEmpty()) {
-            logTextView.text = "暂无今日执行日志。点击「一键领取全部」或账号卡片「立即领取」即可查看实时过程。"
+            logTextView.text = "暂无今日日志"
             return
         }
         val sb = SpannableStringBuilder()
@@ -288,7 +281,7 @@ class ConceptVipActivity : AppCompatActivity() {
 
     private fun startManualCheckin(targetUids: List<String>) {
         if (targetUids.isEmpty()) {
-            PmMessage.warning(this, "请先扫码添加概念版账号")
+            PmMessage.warning(this, "请先添加账号")
             return
         }
         if (!ConceptVipRunLock.tryAcquire("manual")) {
@@ -388,58 +381,44 @@ class ConceptVipActivity : AppCompatActivity() {
 
     private fun openAccountMoreMenu(account: ConceptVipAccountView) {
         if (activeSheet != null || actionBusy) return
-        val dialog = PmBottomSheet.createDialog(this)
-        activeSheet = dialog
-        val root = PmSheetLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_bottom_sheet)
-            setPadding(dp(20), dp(8), dp(20), dp(14))
-        }
-        LayoutInflater.from(this).inflate(R.layout.include_pm_bottom_sheet_handle, root, true)
-        root.addView(label("${account.nickname.ifBlank { "概念版账号" }} · 更多操作", size = 17f, bold = true))
-        root.addView(label("UID：${account.userid}", size = 12f, secondary = true))
-
-        val scroll = ScrollView(this).apply { tag = "pm_sheet_body" }
-        val items = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        scroll.addView(items, ViewGroup.LayoutParams(-1, -2))
-        root.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-
-        var pendingAction: (() -> Unit)? = null
-        fun addAction(title: String, style: PmBottomSheet.ButtonStyle = PmBottomSheet.ButtonStyle.SECONDARY, action: () -> Unit) {
-            items.addView(
-                PmBottomSheet.createActionButton(this, title, style) {
-                    pendingAction = action
-                    dialog.dismiss()
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(8) }
-                }
+        val items = buildList {
+            if (!account.hasDeviceBinding) {
+                add(ActionMenuItem(R.drawable.ic_settings_24, "补绑设备") { bindDevice(account.userid) })
+            }
+            add(ActionMenuItem(R.drawable.ic_refresh_24, "刷新 Token") { refreshTokenManual(account.userid) })
+            if (account.hasDeviceBinding) {
+                add(ActionMenuItem(R.drawable.ic_list_check_24, "核验今日回执") { verifyReceipt(account.userid) })
+            }
+            add(ActionMenuItem(R.drawable.ic_login_24, "重新登录") { login(account.userid) })
+            add(
+                ActionMenuItem(
+                    iconRes = R.drawable.ic_delete_24,
+                    text = "删除本地账号",
+                    colorRes = R.color.pm_dialog_danger,
+                ) { confirmDeleteAccount(account) },
             )
         }
-
-        if (!account.hasDeviceBinding) {
-            addAction("补绑设备（V3）") { bindDevice(account.userid) }
-        }
-        addAction("刷新 Token") { refreshTokenManual(account.userid) }
-        if (account.hasDeviceBinding) {
-            addAction("核验今日官方回执") { verifyReceipt(account.userid) }
-        }
-        addAction("重新登录") { login(account.userid) }
-        addAction("删除本地账号", PmBottomSheet.ButtonStyle.WEAK) { confirmDeleteAccount(account) }
-
-        dialog.setContentView(root)
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.8f) }
-        dialog.setOnDismissListener {
-            activeSheet = null
-            val act = pendingAction
-            pendingAction = null
-            act?.invoke()
-        }
-        dialog.show()
-        PmMessage.register(dialog)
+        activeSheet = ActionMenuBottomSheet.show(
+            activity = this,
+            items = items,
+            bindHeader = { root ->
+                val cover = root.findViewById<ImageView>(R.id.songInfoCoverView)
+                cover.setBackgroundResource(R.drawable.bg_settings_icon_pill_violet)
+                cover.setImageResource(R.drawable.ic_firefly_crown)
+                cover.scaleType = ImageView.ScaleType.CENTER_INSIDE
+                val pad = dp(12)
+                cover.setPadding(pad, pad, pad, pad)
+                ImageViewCompat.setImageTintList(
+                    cover,
+                    ContextCompat.getColorStateList(this, R.color.primary),
+                )
+                root.findViewById<TextView>(R.id.songInfoTitleView).text =
+                    account.nickname.ifBlank { "KLAUTO 账号" }
+                root.findViewById<TextView>(R.id.songInfoArtistView).text =
+                    "UID ${account.userid}"
+            },
+            onDismiss = { activeSheet = null },
+        )
     }
 
     private fun bindDevice(uid: String) {
@@ -546,31 +525,58 @@ class ConceptVipActivity : AppCompatActivity() {
         }
     }
 
+    private fun fmtMinute(min: Int): String = "%02d:%02d".format(min / 60, min % 60)
+
     private fun renderAutoSummaryBanner() {
         binding.summaryBanner.removeAllViews()
-        val s = autoSettings
-        if (!s.autoEnabled && !s.openToCheckin) {
-            binding.summaryBanner.isVisible = false
-            return
-        }
         binding.summaryBanner.isVisible = true
+        val s = autoSettings
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             background = cardBackground(16)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            setOnClickListener { openAutoSettings() }
         }
-        val parts = mutableListOf<String>()
-        if (s.autoEnabled) {
-            val nextText = if (s.nextPickEpochMillis > System.currentTimeMillis()) {
-                "下次 ${localFormatter.format(Instant.ofEpochMilli(s.nextPickEpochMillis))}"
-            } else {
-                "每日定时已开启"
+        val text = if (!s.autoEnabled && !s.openToCheckin) {
+            "自动领取未开启"
+        } else {
+            val parts = mutableListOf<String>()
+            if (s.autoEnabled) {
+                val windowText = if (s.mode == "fixed") {
+                    "固定 ${fmtMinute(s.startMinute)}"
+                } else {
+                    "${fmtMinute(s.startMinute)}–${fmtMinute(s.endMinute)}"
+                }
+                parts.add(windowText)
+                if (s.nextPickEpochMillis > System.currentTimeMillis()) {
+                    parts.add("下次 ${localFormatter.format(Instant.ofEpochMilli(s.nextPickEpochMillis))}")
+                }
             }
-            parts.add(nextText)
+            if (s.openToCheckin) parts.add("打开补领")
+            parts.add("${s.accounts.size} 账号")
+            "自动领取 · ${parts.joinToString(" · ")}"
         }
-        if (s.openToCheckin) parts.add("打开即领已开启")
-        parts.add("已选 ${s.accounts.size} 个账号")
-        card.addView(label("自动领取 · ${parts.joinToString(" · ")}", size = 13f, secondary = true))
+        card.addView(
+            label(
+                text,
+                size = 13f,
+                secondary = !s.autoEnabled && !s.openToCheckin,
+            ).apply {
+                setPadding(0, 0, dp(6), 0)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            },
+        )
+        card.addView(
+            ImageView(this).apply {
+                setImageResource(R.drawable.ic_chevron_right_24)
+                ImageViewCompat.setImageTintList(
+                    this,
+                    ContextCompat.getColorStateList(this@ConceptVipActivity, R.color.colorOnBgSecond),
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18))
+            },
+        )
         binding.summaryBanner.addView(card)
     }
 
@@ -588,21 +594,34 @@ class ConceptVipActivity : AppCompatActivity() {
                 cachedAccounts = accounts
                 autoSettings = settings
                 renderAutoSummaryBanner()
+                val running = ConceptVipRunLock.running.value
+                binding.actionRow.isVisible = running || accounts.isNotEmpty()
+                binding.emptyStateView.isVisible = accounts.isEmpty()
+                binding.accounts.isVisible = accounts.isNotEmpty()
                 binding.accounts.removeAllViews()
-                if (accounts.isEmpty()) {
-                    binding.accounts.addView(label("暂无概念版账号，请点击「添加账号」扫码登录", secondary = true))
-                } else {
-                    accounts.forEach { acc ->
-                        renderAccount(acc, todayMap[acc.userid]?.let { it.success to it.summary }, refreshMap[acc.userid])
-                    }
+                accounts.forEach { acc ->
+                    renderAccount(acc, todayMap[acc.userid]?.let { it.success to it.summary }, refreshMap[acc.userid])
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                PmMessage.warning(this@ConceptVipActivity, "无法读取本地概念会员账号")
+                PmMessage.warning(this@ConceptVipActivity, "无法读取本地账号")
             }
         }
     }
+
+    private fun pillBadge(text: String, textColor: Int, bgColor: Int): TextView =
+        TextView(this).apply {
+            this.text = text
+            textSize = 11f
+            setTextColor(textColor)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(99).toFloat()
+                setColor(bgColor)
+            }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }
+        }
 
     private fun renderAccount(
         account: ConceptVipAccountView,
@@ -617,66 +636,90 @@ class ConceptVipActivity : AppCompatActivity() {
         val params = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         binding.accounts.addView(card, params)
 
-        val autoTag = if (account.userid in autoSettings.accounts && (autoSettings.autoEnabled || autoSettings.openToCheckin)) " · 自动领取" else ""
-        card.addView(label(account.nickname.ifBlank { "概念版账号" }, size = 16f, bold = true))
-        card.addView(
-            label(
-                "UID：${account.userid} · " + (if (account.hasDeviceBinding) "设备已绑定" else "设备待绑定") + autoTag,
-                size = 12f,
-                secondary = true,
-            )
+        val headRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        headRow.addView(
+            label(account.nickname.ifBlank { "KLAUTO 账号" }, size = 16f, bold = true).apply {
+                setPadding(0, 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            },
         )
-        val healthView = when {
-            refreshRecord?.needsRelogin == true -> label("凭据状态：凭据已失效，请重新登录", size = 12f, secondary = false).apply {
-                setTextColor(Color.parseColor("#EF4444"))
-            }
-            refreshRecord != null && refreshRecord.lastRefreshAt > 0L -> label(
-                "凭据状态：凭据正常 · 上次续票 ${localFormatter.format(Instant.ofEpochMilli(refreshRecord.lastRefreshAt))}",
-                size = 12f,
-                secondary = true,
+        if (account.userid in autoSettings.accounts && (autoSettings.autoEnabled || autoSettings.openToCheckin)) {
+            headRow.addView(
+                pillBadge(
+                    "自动",
+                    ContextCompat.getColor(this, R.color.primary),
+                    ContextCompat.getColor(this, R.color.search_brand_soft),
+                ),
             )
-            else -> label("凭据状态：凭据正常 · 尚未续票", size = 12f, secondary = true)
         }
-        card.addView(healthView)
-        val todayText = when {
-            todayRecord == null -> "今日领取：尚未执行"
-            todayRecord.first -> "今日领取：已完成（${todayRecord.second}）"
-            else -> "今日领取：未完全成功（${todayRecord.second}）"
+        if (!account.hasDeviceBinding) {
+            headRow.addView(pillBadge("待绑设备", Color.parseColor("#D97706"), Color.parseColor("#26D97706")))
         }
-        card.addView(label(todayText, size = 13f, secondary = todayRecord?.first != true))
+        if (refreshRecord?.needsRelogin == true) {
+            headRow.addView(pillBadge("已失效", Color.parseColor("#EF4444"), Color.parseColor("#26EF4444")))
+        }
+        card.addView(headRow)
 
-        val vipStatus = label("会员状态：点击「查询会员」获取最新到期时间", size = 12f, secondary = true)
+        val todayStatus = when {
+            todayRecord == null -> "今日未领"
+            todayRecord.first -> "今日已领（${todayRecord.second}）"
+            else -> "今日未完全成功（${todayRecord.second}）"
+        }
+        val summaryView = label("UID ${account.userid} · $todayStatus", size = 13f, secondary = todayRecord == null).apply {
+            if (todayRecord != null) {
+                setTextColor(Color.parseColor(if (todayRecord.first) "#10B981" else "#D97706"))
+            }
+            setPadding(0, dp(4), 0, 0)
+        }
+        card.addView(summaryView)
+
+        if (refreshRecord?.needsRelogin == true) {
+            card.addView(
+                label("凭据已失效，请重新登录", size = 12f, secondary = false).apply {
+                    setTextColor(Color.parseColor("#EF4444"))
+                    setPadding(0, dp(2), 0, 0)
+                },
+            )
+        }
+
+        val vipStatus = label("", size = 12f, secondary = true).apply {
+            isVisible = false
+            setPadding(0, dp(4), 0, 0)
+        }
         card.addView(vipStatus)
 
-        val row1 = LinearLayout(this).apply {
+        val actionRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) }
         }
-        row1.addView(
+        actionRow.addView(
             PmBottomSheet.createActionButton(this, "立即领取", PmBottomSheet.ButtonStyle.PRIMARY) {
                 startManualCheckin(listOf(account.userid))
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f) }
+            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f) },
         )
-        row1.addView(
-            PmBottomSheet.createActionButton(this, "领取日历", PmBottomSheet.ButtonStyle.SECONDARY) {
+        actionRow.addView(
+            PmBottomSheet.createActionButton(this, "日历", PmBottomSheet.ButtonStyle.SECONDARY) {
                 openCalendar(account)
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(8) } }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { marginStart = dp(8) }
+                setPadding(dp(14), 0, dp(14), 0)
+            },
         )
-        card.addView(row1)
-
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-        }
-        row2.addView(
-            PmBottomSheet.createActionButton(this, "查询会员", PmBottomSheet.ButtonStyle.SECONDARY) {
+        actionRow.addView(
+            PmBottomSheet.createActionButton(this, "查会员", PmBottomSheet.ButtonStyle.SECONDARY) {
+                vipStatus.isVisible = true
+                vipStatus.text = "正在查询..."
                 lifecycleScope.launch {
-                    vipStatus.text = "正在查询会员状态..."
                     try {
                         vipStatus.text = when (val result = service.vip(account.userid)) {
                             is ConceptVipResponse.VipSnapshot.Unknown -> "会员状态暂无法确认"
                             is ConceptVipResponse.VipSnapshot.Known -> result.entries.joinToString("\n") {
-                                val end = it.endAt?.let { ms -> shanghaiFormatter.format(Instant.ofEpochMilli(ms)) + "（北京时间）" } ?: "暂无到期时间"
+                                val end = it.endAt?.let { ms -> shanghaiFormatter.format(Instant.ofEpochMilli(ms)) } ?: "暂无到期时间"
                                 "${it.productType} · ${if (it.active) "有效" else "未生效"} · $end"
                             }.ifBlank { "未查询到会员权益" }
                         }
@@ -686,14 +729,28 @@ class ConceptVipActivity : AppCompatActivity() {
                         vipStatus.text = "会员状态查询失败，请重试"
                     }
                 }
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f) }
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(-2, dp(38)).apply { marginStart = dp(8) }
+                setPadding(dp(14), 0, dp(14), 0)
+            },
         )
-        row2.addView(
-            PmBottomSheet.createActionButton(this, "更多操作", PmBottomSheet.ButtonStyle.SECONDARY) {
-                openAccountMoreMenu(account)
-            }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { marginStart = dp(8) } }
-        )
-        card.addView(row2)
+        val moreBtn = ImageButton(this).apply {
+            contentDescription = "更多操作"
+            setImageResource(R.drawable.ic_more_vert_24)
+            ImageViewCompat.setImageTintList(
+                this,
+                ContextCompat.getColorStateList(this@ConceptVipActivity, R.color.pm_sheet_secondary_button_text),
+            )
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            background = GradientDrawable().apply {
+                cornerRadius = dp(99).toFloat()
+                setColor(ContextCompat.getColor(this@ConceptVipActivity, R.color.pm_sheet_secondary_button_bg))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginStart = dp(8) }
+            setOnClickListener { openAccountMoreMenu(account) }
+        }
+        actionRow.addView(moreBtn)
+        card.addView(actionRow)
     }
 
     private fun login(target: String?) {

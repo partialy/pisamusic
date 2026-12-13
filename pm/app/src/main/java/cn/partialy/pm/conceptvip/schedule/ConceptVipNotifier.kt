@@ -30,17 +30,17 @@ internal class ConceptVipNotifier(context: Context) {
         mgr.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_RESULT,
-                "概念会员领取结果",
+                "KLAUTO 领取结果",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "概念会员领取完成后的结果提醒"
+                description = "KLAUTO 领取完成后的结果提醒"
                 enableLights(true)
             }
         )
         mgr.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_INFO,
-                "概念会员定时提醒",
+                "KLAUTO 定时提醒",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "定时触发但无需执行时的静音留痕提醒"
@@ -66,7 +66,7 @@ internal class ConceptVipNotifier(context: Context) {
         val tail = when {
             outcome.error.isNotBlank() -> outcome.error
             outcome.vipEndTime.isNotBlank() -> "VIP 至 ${outcome.vipEndTime}"
-            else -> "详见概念会员页"
+            else -> "详见 KLAUTO 页"
         }
         return "$mark ${outcome.nickname}：广告 ${outcome.adClaimCount}/${outcome.adClaimTotal}，$tail"
     }
@@ -76,9 +76,9 @@ internal class ConceptVipNotifier(context: Context) {
         val ok = results.count { it.success }
         val fail = results.size - ok
         val title = when {
-            fail == 0 -> "概念会员领取：全部成功（${results.size} 个账号）"
-            ok == 0 -> "概念会员领取：全部失败（${results.size} 个账号）"
-            else -> "概念会员领取完成：成功 $ok 个，失败 $fail 个"
+            fail == 0 -> "KLAUTO 领取：全部成功（${results.size} 个账号）"
+            ok == 0 -> "KLAUTO 领取：全部失败（${results.size} 个账号）"
+            else -> "KLAUTO 领取完成：成功 $ok 个，失败 $fail 个"
         }
         val body = results.joinToString("\n") { detailLine(it) }
         val notification = NotificationCompat.Builder(app, CHANNEL_RESULT)
@@ -97,7 +97,7 @@ internal class ConceptVipNotifier(context: Context) {
         if (!hasPermission()) return
         val notification = NotificationCompat.Builder(app, CHANNEL_INFO)
             .setSmallIcon(R.drawable.ic_pm_icon)
-            .setContentTitle("概念会员定时领取")
+            .setContentTitle("KLAUTO 定时领取")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openActivityIntent())
@@ -110,10 +110,10 @@ internal class ConceptVipNotifier(context: Context) {
 
     fun notifyReloginNeeded(nickname: String) {
         if (!hasPermission()) return
-        val message = "账号「$nickname」登录凭据已失效，自动续票与领取已暂停，请前往概念会员页面重新登录。"
+        val message = "账号「$nickname」登录凭据已失效，自动续票与领取已暂停，请前往 KLAUTO 页面重新登录。"
         val notification = NotificationCompat.Builder(app, CHANNEL_RESULT)
             .setSmallIcon(R.drawable.ic_pm_icon)
-            .setContentTitle("概念会员凭据已失效")
+            .setContentTitle("KLAUTO 凭据已失效")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openActivityIntent())

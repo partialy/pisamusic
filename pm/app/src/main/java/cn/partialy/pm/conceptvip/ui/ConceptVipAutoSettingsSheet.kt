@@ -1,34 +1,21 @@
 package cn.partialy.pm.conceptvip.ui
 
-import android.app.TimePickerDialog
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import android.view.Gravity
-import android.view.LayoutInflater
-import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import cn.partialy.pm.R
 import cn.partialy.pm.conceptvip.ConceptVipService
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
-import cn.partialy.pm.conceptvip.schedule.ConceptVipAlarmScheduler
 import cn.partialy.pm.conceptvip.schedule.ConceptVipAutoSettings
+import cn.partialy.pm.databinding.ItemConceptVipSwitchRowBinding
+import cn.partialy.pm.databinding.LayoutConceptVipAutoSettingsSheetBinding
+import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.dialog.PmTimePickerBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
-import cn.partialy.pm.ui.widget.PmSegmentStyle
-import cn.partialy.pm.ui.widget.PmSegmentedControl
-import cn.partialy.pm.ui.widget.PmSheetLayout
-import cn.partialy.pm.ui.widget.PmSwitch
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.checkbox.MaterialCheckBox
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -36,12 +23,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * 概念会员自动领取设置 BottomSheet（升级替换原只读状态检查）：
- * 支持每日定时开关、时间窗口随机 / 固定时刻、打开即领、系统通知、单账号开关与精确闹钟权限引导。
+ * KLAUTO 自动领取设置 BottomSheet：
+ * 使用歌词设置同款 Widget.Pm.SettingsSwitch + 分组卡片、萤火同款动画分段器与 PmTimePickerBottomSheet。
  */
 internal object ConceptVipAutoSettingsSheet {
 
-    private val localFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+    private val localFormatter = DateTimeFormatter.ofPattern("MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
     fun show(
         activity: FragmentActivity,
@@ -53,303 +40,198 @@ internal object ConceptVipAutoSettingsSheet {
     ): BottomSheetDialog {
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * density + 0.5f).toInt()
+        fun fmtMinute(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
+
+        var draft = initial.copy(
+            accounts = initial.accounts.filter { uid -> accounts.any { it.userid == uid } },
+        )
+        var saving = false
 
         val dialog = PmBottomSheet.createDialog(activity)
-        val root = PmSheetLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.bg_bottom_sheet)
-            setPadding(dp(20), dp(8), dp(20), dp(14))
+        val binding = LayoutConceptVipAutoSettingsSheetBinding.inflate(dialog.layoutInflater)
+
+        // 分组 1：定时策略
+        binding.autoEnabledSwitch.isChecked = draft.autoEnabled
+        binding.scheduleDetailContainer.isVisible = draft.autoEnabled
+        binding.autoEnabledSwitch.setOnCheckedChangeListener { _, enabled ->
+            draft = draft.copy(autoEnabled = enabled)
+            binding.scheduleDetailContainer.isVisible = enabled
         }
-        LayoutInflater.from(activity).inflate(R.layout.include_pm_bottom_sheet_handle, root, true)
 
-        fun label(text: String, size: Float = 14f, secondary: Boolean = false, bold: Boolean = false) =
-            TextView(activity).apply {
-                this.text = text
-                textSize = size
-                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(
-                    ContextCompat.getColor(
-                        activity,
-                        if (secondary) R.color.text_secondary else R.color.colorOnBgNormal,
-                    )
-                )
-                setPadding(0, dp(4), 0, dp(4))
-            }
-
-        root.addView(label("自动领取设置", size = 18f, bold = true))
-
-        val scroll = ScrollView(activity).apply { tag = "pm_sheet_body" }
-        val body = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(body, ViewGroup.LayoutParams(-1, -2))
-        root.addView(scroll, LinearLayout.LayoutParams(-1, -2))
-
-        body.addView(
-            label(
-                "在设备本地直连官方接口自动执行每日概念会员领取（听歌、广告、一天 VIP 与升级）。默认关闭，开启后仅对勾选账号生效。",
-                size = 13f,
-                secondary = true,
-            )
+        binding.scheduleModeControl.setStyle(FireflySourceSegments.filterStyle)
+        binding.scheduleModeControl.submitItems(
+            listOf(
+                PmSegmentItem("window", "窗口随机"),
+                PmSegmentItem("fixed", "固定时刻"),
+            ),
+            selectedId = draft.mode,
+            animate = false,
         )
 
-        var mode = initial.mode
-        var startMin = initial.startMinute
-        var endMin = initial.endMinute
-        val selected = initial.accounts.intersect(accounts.map { it.userid }.toSet()).toMutableSet()
+        fun syncModeViews() {
+            val isWindow = draft.mode == "window"
+            binding.startTimeLabel.text = if (isWindow) "开始时间" else "执行时刻"
+            binding.endTimeRow.isVisible = isWindow
+        }
+        syncModeViews()
 
-        fun switchRow(title: String, subtitle: String?, checked: Boolean): PmSwitch {
-            val row = LinearLayout(activity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
-            }
-            val texts = LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(12) }
-            }
-            texts.addView(label(title, size = 15f))
-            if (!subtitle.isNullOrBlank()) texts.addView(label(subtitle, size = 12f, secondary = true))
-            val sw = PmSwitch(activity).apply { isChecked = checked }
-            row.addView(texts)
-            row.addView(sw)
-            body.addView(row)
-            return sw
+        binding.scheduleModeControl.onItemSelected = { item ->
+            draft = draft.copy(mode = item.id)
+            binding.scheduleModeControl.setSelectedId(item.id, animate = true)
+            syncModeViews()
         }
 
-        val dailySwitch = switchRow(
-            "每日定时自动领取",
-            "通过系统闹钟与前台服务在息屏时自动执行，每日仅领取一次",
-            initial.autoEnabled,
-        )
-
-        val modeControl = PmSegmentedControl(activity).apply {
-            setStyle(PmSegmentStyle(heightDp = 36f))
-            submitItems(
-                listOf(
-                    PmSegmentItem(ConceptVipAutoSettings.MODE_WINDOW, "时间窗口随机"),
-                    PmSegmentItem(ConceptVipAutoSettings.MODE_FIXED, "固定时刻"),
-                ),
-                selectedId = mode,
-                animate = false,
-            )
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(6)
-                bottomMargin = dp(8)
+        binding.startTimeValue.text = fmtMinute(draft.startMinute)
+        binding.endTimeValue.text = fmtMinute(draft.endMinute)
+        binding.startTimeRow.setOnClickListener {
+            val title = if (draft.mode == "window") "选择开始时间" else "选择执行时刻"
+            PmTimePickerBottomSheet.show(
+                context = activity,
+                title = title,
+                initialHour = draft.startMinute / 60,
+                initialMinute = draft.startMinute % 60,
+            ) { h, m ->
+                draft = draft.copy(startMinute = h * 60 + m)
+                binding.startTimeValue.text = fmtMinute(draft.startMinute)
             }
         }
-        body.addView(modeControl)
-
-        fun fmt(minute: Int) = "%02d:%02d".format(minute / 60, minute % 60)
-
-        val timeRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) }
+        binding.endTimeRow.setOnClickListener {
+            PmTimePickerBottomSheet.show(
+                context = activity,
+                title = "选择结束时间",
+                initialHour = draft.endMinute / 60,
+                initialMinute = draft.endMinute % 60,
+            ) { h, m ->
+                draft = draft.copy(endMinute = h * 60 + m)
+                binding.endTimeValue.text = fmtMinute(draft.endMinute)
+            }
         }
-        lateinit var startBtn: TextView
-        lateinit var endBtn: TextView
-        startBtn = PmBottomSheet.createActionButton(
-            activity,
-            if (mode == ConceptVipAutoSettings.MODE_WINDOW) "开始 ${fmt(startMin)}" else "时刻 ${fmt(startMin)}",
-            PmBottomSheet.ButtonStyle.SECONDARY,
+
+        val hasNext = draft.autoEnabled && draft.nextPickEpochMillis > System.currentTimeMillis()
+        binding.nextPickText.isVisible = hasNext
+        if (hasNext) {
+            binding.nextPickText.text =
+                "下次预计 ${localFormatter.format(Instant.ofEpochMilli(draft.nextPickEpochMillis))}"
+        }
+
+        // 分组 2：其他选项
+        fun bindSwitchRow(
+            rowBinding: ItemConceptVipSwitchRowBinding,
+            title: String,
+            subtitle: String?,
+            checked: Boolean,
+            onToggle: (Boolean) -> Unit,
         ) {
-            TimePickerDialog(
-                activity,
-                { _, h, m ->
-                    startMin = h * 60 + m
-                    if (mode == ConceptVipAutoSettings.MODE_WINDOW && endMin <= startMin) {
-                        endMin = minOf(startMin + 60, 1439)
-                        endBtn.text = "结束 ${fmt(endMin)}"
-                    }
-                    startBtn.text = if (mode == ConceptVipAutoSettings.MODE_WINDOW) "开始 ${fmt(startMin)}" else "时刻 ${fmt(startMin)}"
-                },
-                startMin / 60,
-                startMin % 60,
-                true,
-            ).show()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
-        }
-        endBtn = PmBottomSheet.createActionButton(
-            activity,
-            "结束 ${fmt(endMin)}",
-            PmBottomSheet.ButtonStyle.SECONDARY,
-        ) {
-            TimePickerDialog(
-                activity,
-                { _, h, m ->
-                    val candidate = h * 60 + m
-                    if (candidate <= startMin) {
-                        PmMessage.warning(activity, "结束时间必须晚于开始时间")
-                    } else {
-                        endMin = candidate
-                        endBtn.text = "结束 ${fmt(endMin)}"
-                    }
-                },
-                endMin / 60,
-                endMin % 60,
-                true,
-            ).show()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginStart = dp(8) }
-        }
-        timeRow.addView(startBtn)
-        timeRow.addView(endBtn)
-        body.addView(timeRow)
-
-        val nextPickLabel = label(
-            if (initial.autoEnabled && initial.nextPickEpochMillis > System.currentTimeMillis()) {
-                val formatted = localFormatter.withZone(ZoneId.systemDefault())
-                    .format(Instant.ofEpochMilli(initial.nextPickEpochMillis))
-                "下次预计执行：$formatted（设备本地时间）"
+            rowBinding.rowTitle.text = title
+            if (!subtitle.isNullOrBlank()) {
+                rowBinding.rowSubtitle.text = subtitle
+                rowBinding.rowSubtitle.isVisible = true
             } else {
-                "开启后将在窗口内随机抽定每日执行时刻并持久化保存"
-            },
-            size = 12f,
-            secondary = true,
-        )
-        body.addView(nextPickLabel)
-
-        fun refreshTimeControls() {
-            val enabled = dailySwitch.isChecked
-            modeControl.isEnabled = enabled
-            startBtn.isEnabled = enabled
-            endBtn.isEnabled = enabled && mode == ConceptVipAutoSettings.MODE_WINDOW
-            endBtn.isVisible = mode == ConceptVipAutoSettings.MODE_WINDOW
-            startBtn.text = if (mode == ConceptVipAutoSettings.MODE_WINDOW) "开始 ${fmt(startMin)}" else "时刻 ${fmt(startMin)}"
-        }
-        modeControl.onItemSelected = { item ->
-            mode = item.id
-            if (mode == ConceptVipAutoSettings.MODE_WINDOW && endMin <= startMin) {
-                endMin = minOf(startMin + 60, 1439)
-                endBtn.text = "结束 ${fmt(endMin)}"
+                rowBinding.rowSubtitle.isVisible = false
             }
-            refreshTimeControls()
-        }
-        dailySwitch.setOnCheckedChangeListener { _, _ -> refreshTimeControls() }
-        refreshTimeControls()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !ConceptVipAlarmScheduler.canScheduleExact(activity)) {
-            body.addView(
-                PmBottomSheet.createActionButton(
-                    activity,
-                    "授权精确闹钟（推荐息屏准点触发）",
-                    PmBottomSheet.ButtonStyle.SECONDARY,
-                ) {
-                    runCatching {
-                        activity.startActivity(
-                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
-                                .setData(Uri.parse("package:${activity.packageName}"))
-                        )
-                    }.onFailure {
-                        PmMessage.warning(activity, "请在系统应用设置中允许闹钟和提醒权限")
-                    }
-                }.apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4); bottomMargin = dp(4) }
-                }
-            )
+            rowBinding.rowSwitch.isChecked = checked
+            rowBinding.rowSwitch.setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
+            rowBinding.root.setOnClickListener { rowBinding.rowSwitch.toggle() }
         }
 
-        val openSwitch = switchRow(
-            "打开应用时自动补领",
-            "启动应用时若检测到勾选账号今日尚未领取，自动在后台补领",
-            initial.openToCheckin,
-        )
-        val notifySwitch = switchRow(
-            "领取完成发送系统通知",
-            "显示成功/失败汇总与定时跳过提醒，不含凭据",
-            initial.notify,
-        )
-        val refreshWeeklySwitch = switchRow(
-            "每周日自动刷新 Token（保活防掉登）",
-            "北京时间每周日自动续票（超 6 天未刷自动补偿）；已投稿且由 Server 维护的账号自动避让",
-            initial.autoRefreshWeekly,
-        )
+        bindSwitchRow(
+            binding.openToCheckinRow,
+            title = "打开应用自动补领",
+            subtitle = "今日未领时自动补领",
+            checked = draft.openToCheckin,
+        ) { enabled -> draft = draft.copy(openToCheckin = enabled) }
 
-        body.addView(label("参与自动领取的账号（最多 ${ConceptVipAutoSettings.MAX_ACCOUNTS} 个）", size = 15f, bold = true).apply {
-            setPadding(0, dp(10), 0, dp(4))
-        })
+        bindSwitchRow(
+            binding.autoRefreshRow,
+            title = "每周日自动续票",
+            subtitle = "防止账号凭据过期",
+            checked = draft.autoRefreshWeekly,
+        ) { enabled -> draft = draft.copy(autoRefreshWeekly = enabled) }
+
+        binding.notifySwitch.isChecked = draft.notify
+        binding.notifySwitch.setOnCheckedChangeListener { _, enabled ->
+            draft = draft.copy(notify = enabled)
+        }
+
+        // 分组 3：生效账号
+        fun updateAccountsTitle() {
+            binding.accountsSectionTitle.text = "生效账号（已选 ${draft.accounts.size}/${accounts.size}）"
+        }
+        updateAccountsTitle()
+
         if (accounts.isEmpty()) {
-            body.addView(label("暂无本地账号，请先扫码添加账号", size = 13f, secondary = true))
+            binding.accountsEmptyText.isVisible = true
         } else {
+            binding.accountsEmptyText.isVisible = false
             accounts.forEach { acc ->
-                val box = MaterialCheckBox(activity).apply {
-                    val title = acc.nickname.ifBlank { "概念版账号" }
-                    text = "$title（UID ${acc.userid}）"
-                    isChecked = acc.userid in selected
-                    setTextColor(ContextCompat.getColor(activity, R.color.colorOnBgNormal))
-                }
-                box.setOnCheckedChangeListener { _, checked ->
-                    if (checked && selected.size >= ConceptVipAutoSettings.MAX_ACCOUNTS && acc.userid !in selected) {
-                        box.isChecked = false
-                        PmMessage.warning(activity, "最多选择 ${ConceptVipAutoSettings.MAX_ACCOUNTS} 个账号")
-                    } else if (checked) {
-                        selected.add(acc.userid)
-                    } else {
-                        selected.remove(acc.userid)
+                val rowBinding = ItemConceptVipSwitchRowBinding.inflate(
+                    dialog.layoutInflater,
+                    binding.accountsContainer,
+                    true,
+                )
+                rowBinding.rowTitle.text = acc.nickname.ifBlank { "KLAUTO 账号" }
+                rowBinding.rowSubtitle.text = "UID ${acc.userid}"
+                rowBinding.rowSubtitle.isVisible = true
+                rowBinding.rowSwitch.isChecked = acc.userid in draft.accounts
+                rowBinding.rowSwitch.setOnCheckedChangeListener { _, isChecked ->
+                    if (isChecked && draft.accounts.size >= 20 && acc.userid !in draft.accounts) {
+                        rowBinding.rowSwitch.isChecked = false
+                        PmMessage.warning(activity, "最多选择 20 个账号")
+                        return@setOnCheckedChangeListener
                     }
+                    draft = if (isChecked) {
+                        draft.copy(accounts = (draft.accounts + acc.userid).distinct())
+                    } else {
+                        draft.copy(accounts = draft.accounts.filterNot { it == acc.userid })
+                    }
+                    updateAccountsTitle()
                 }
-                body.addView(box)
+                rowBinding.root.setOnClickListener { rowBinding.rowSwitch.toggle() }
             }
         }
 
-        val footer = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
-        }
+        // 底部按钮
         val cancelBtn = PmBottomSheet.createActionButton(activity, "取消", PmBottomSheet.ButtonStyle.SECONDARY) {
-            dialog.dismiss()
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-        }
+            if (!saving) dialog.dismiss()
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f) }
+
         lateinit var saveBtn: TextView
-        saveBtn = PmBottomSheet.createActionButton(activity, "保存设置", PmBottomSheet.ButtonStyle.PRIMARY) {
-            val enableAny = dailySwitch.isChecked || openSwitch.isChecked || refreshWeeklySwitch.isChecked
-            if (enableAny && selected.isEmpty()) {
-                PmMessage.warning(activity, "请至少选择一个参与自动领取的账号")
+        saveBtn = PmBottomSheet.createActionButton(activity, "保存", PmBottomSheet.ButtonStyle.PRIMARY) {
+            if (saving) return@createActionButton
+            val resolvedEnd = if (draft.mode == "window") draft.endMinute else minOf(draft.startMinute + 60, 1439)
+            if (draft.autoEnabled && draft.mode == "window" && resolvedEnd <= draft.startMinute) {
+                PmMessage.warning(activity, "结束时间必须晚于开始时间")
                 return@createActionButton
             }
-            if (dailySwitch.isChecked && mode == ConceptVipAutoSettings.MODE_WINDOW && endMin <= startMin) {
-                PmMessage.warning(activity, "时间窗口结束时间必须晚于开始时间")
+            if ((draft.autoEnabled || draft.openToCheckin || draft.autoRefreshWeekly) && draft.accounts.isEmpty()) {
+                PmMessage.warning(activity, "请至少选择一个生效账号")
                 return@createActionButton
             }
+            saving = true
             saveBtn.isEnabled = false
-            cancelBtn.isEnabled = false
-            dialog.setCancelable(false)
-            val candidate = ConceptVipAutoSettings(
-                autoEnabled = dailySwitch.isChecked,
-                openToCheckin = openSwitch.isChecked,
-                autoRefreshWeekly = refreshWeeklySwitch.isChecked,
-                mode = mode,
-                startMinute = startMin,
-                endMinute = endMin,
-                nextPickEpochMillis = initial.nextPickEpochMillis,
-                notify = notifySwitch.isChecked,
-                accounts = selected.toList(),
-            )
+            saveBtn.text = "保存中..."
             activity.lifecycleScope.launch {
                 try {
-                    val saved = service.saveAutoSettings(candidate)
+                    val saved = service.saveAutoSettings(draft.copy(endMinute = resolvedEnd))
                     dialog.dismiss()
+                    PmMessage.success(activity, "设置已保存")
                     onSaved(saved)
-                    PmMessage.success(activity, "自动领取设置已保存")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    PmMessage.warning(activity, e.message ?: "自动领取设置保存失败")
-                } finally {
+                    PmMessage.warning(activity, e.message ?: "设置保存失败")
+                    saving = false
                     saveBtn.isEnabled = true
-                    cancelBtn.isEnabled = true
-                    dialog.setCancelable(true)
+                    saveBtn.text = "保存"
                 }
             }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(10) }
-        }
-        footer.addView(cancelBtn)
-        footer.addView(saveBtn)
-        root.addView(footer)
+        }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(10) } }
 
-        dialog.setContentView(root)
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
+        binding.autoSettingsFooter.addView(cancelBtn)
+        binding.autoSettingsFooter.addView(saveBtn)
+
+        dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.9f) }
         dialog.setOnDismissListener { onDismiss() }
         dialog.show()

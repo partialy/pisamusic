@@ -129,10 +129,10 @@ internal object ConceptVipMonitor {
             if(!mgr.areNotificationsEnabled())return
             val channel="concept_vip_status"
             if(android.os.Build.VERSION.SDK_INT>=26)c.getSystemService(NotificationManager::class.java)
-                .createNotificationChannel(NotificationChannel(channel,"概念会员状态检查",NotificationManager.IMPORTANCE_DEFAULT))
+                .createNotificationChannel(NotificationChannel(channel,"KLAUTO 状态检查",NotificationManager.IMPORTANCE_DEFAULT))
             val pi=PendingIntent.getActivity(c,8612,Intent(c,ConceptVipActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             val n=NotificationCompat.Builder(c,channel).setSmallIcon(R.drawable.ic_pm_icon)
-                .setContentTitle("概念会员状态检查").setContentText("已检查 $checked 个账号，$unknown 个状态未确认。此任务不领取会员。")
+                .setContentTitle("KLAUTO 状态检查").setContentText("已检查 $checked 个账号，$unknown 个状态未确认。此任务不领取会员。")
                 .setContentIntent(pi).setAutoCancel(true).build()
             mgr.notify(8612,n)
         }

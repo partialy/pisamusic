@@ -32,7 +32,7 @@ internal data class ConceptVipActiveEntry(
 ) {
     val displayName: String
         get() = when (productType) {
-            "svip" -> "概念会员"
+            "svip" -> "超级会员"
             "tvip" -> "畅听会员"
             else -> "${productType.uppercase()} 会员"
         }
@@ -183,7 +183,7 @@ internal class ConceptVipCheckinRunner(
     ): ConceptVipCheckinOutcome {
         var account = initialAccount
         var hasError = false
-        log(ConceptVipLogEvent.account("账号 ${displayName(account)} 开始领取概念会员...", clock()))
+        log(ConceptVipLogEvent.account("账号 ${displayName(account)} 开始执行 KLAUTO 领取...", clock()))
 
         // 0. 设备指纹 dfid（优先复用已有绑定；缺失时先试 V3 绑定，再兜底官方 V1 注册）
         if (account.dfid.isNullOrBlank()) {

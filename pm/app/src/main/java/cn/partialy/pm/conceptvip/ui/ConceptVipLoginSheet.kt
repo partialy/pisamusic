@@ -1,37 +1,28 @@
 package cn.partialy.pm.conceptvip.ui
 
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.text.InputFilter
-import android.text.InputType
-import android.view.Gravity
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.EditText
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.core.content.ContextCompat
+import android.view.WindowManager
+import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.conceptvip.ConceptVipService
-import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.conceptvip.auth.SmsSendResult
 import cn.partialy.pm.conceptvip.auth.SmsVerifyResult
+import cn.partialy.pm.databinding.LayoutConceptVipLoginSheetBinding
+import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
+import cn.partialy.pm.ui.credentialcontribution.ContributionQrAlbumSaver
+import cn.partialy.pm.ui.credentialcontribution.ContributionSmsAccountPickerSheet
+import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
-import cn.partialy.pm.ui.widget.PmSegmentStyle
-import cn.partialy.pm.ui.widget.PmSegmentedControl
-import cn.partialy.pm.ui.widget.PmSheetLayout
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,7 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 概念会员统一登录 BottomSheet（支持扫码登录与短信验证码登录，兼容重登）。
+ * KLAUTO 统一登录 BottomSheet（对齐萤火计划 ContributionAuthBottomSheet 结构与交互）。
  */
 internal object ConceptVipLoginSheet {
 
@@ -51,145 +42,61 @@ internal object ConceptVipLoginSheet {
         onCompleted: () -> Unit,
         onDismiss: () -> Unit = {},
     ): BottomSheetDialog {
-        val density = activity.resources.displayMetrics.density
-        fun dp(v: Int) = (v * density + 0.5f).toInt()
-
-        fun label(text: String, size: Float = 14f, secondary: Boolean = false, bold: Boolean = false) =
-            TextView(activity).apply {
-                this.text = text
-                textSize = size
-                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(
-                    ContextCompat.getColor(
-                        activity,
-                        if (secondary) R.color.text_secondary else R.color.colorOnBgNormal,
-                    )
-                )
-            }
-
-        fun inputBox(hintText: String, maxLength: Int): EditText = EditText(activity).apply {
-            hint = hintText
-            inputType = InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(InputFilter.LengthFilter(maxLength))
-            setSingleLine(true)
-            textSize = 15f
-            setTextColor(ContextCompat.getColor(activity, R.color.colorOnBgNormal))
-            setHintTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
-            setBackgroundResource(R.drawable.kg_login_input_bg)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-        }
-
         val dialog = PmBottomSheet.createDialog(activity)
-        val root = PmSheetLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundResource(R.drawable.bg_bottom_sheet)
-            setPadding(dp(20), dp(10), dp(20), dp(16))
-        }
-        LayoutInflater.from(activity).inflate(R.layout.include_pm_bottom_sheet_handle, root, true)
+        val binding = LayoutConceptVipLoginSheetBinding.inflate(dialog.layoutInflater)
 
-        val titleText = if (target != null) "重新登录概念版账号" else "添加概念版账号"
-        root.addView(label(titleText, size = 18f, bold = true).apply {
-            setPadding(0, dp(4), 0, dp(4))
-        })
+        binding.loginTitle.text = if (target != null) "重新登录" else "添加账号"
         if (target != null) {
-            root.addView(label("目标 UID：$target", size = 12f, secondary = true).apply {
-                setPadding(0, 0, 0, dp(6))
-            })
+            binding.loginTargetUid.isVisible = true
+            binding.loginTargetUid.text = "UID $target"
         }
 
         var currentMode = "qr"
-        val modeControl = PmSegmentedControl(activity).apply {
-            setStyle(PmSegmentStyle(heightDp = 36f))
-            submitItems(
-                listOf(
-                    PmSegmentItem("qr", "扫码登录"),
-                    PmSegmentItem("sms", "短信登录"),
-                ),
-                selectedId = currentMode,
-                animate = false,
-            )
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
-                topMargin = dp(4)
-                bottomMargin = dp(12)
-            }
-        }
-        root.addView(modeControl)
-
-        // ═══════ 扫码容器 ═══════
-        val qrPanel = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-        }
-        val qrStatus = label("正在获取登录二维码", secondary = true)
-        val qrImage = ImageView(activity).apply {
-            contentDescription = "概念版登录二维码"
-            isVisible = false
-            setBackgroundColor(Color.WHITE)
-        }
-        qrPanel.addView(qrStatus)
-        qrPanel.addView(qrImage, LinearLayout.LayoutParams(dp(216), dp(216)).apply {
-            topMargin = dp(10)
-            bottomMargin = dp(12)
-        })
-        root.addView(qrPanel)
-
-        // ═══════ 短信容器 ═══════
-        val smsPanel = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            isVisible = false
-            layoutParams = LinearLayout.LayoutParams(-1, -2)
-        }
-        val mobileInput = inputBox("请输入 11 位手机号", 11).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(10) }
-        }
-        smsPanel.addView(mobileInput)
-
-        val codeRow = LinearLayout(activity).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
-        }
-        val codeInput = inputBox("请输入短信验证码", 8).apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
-        }
-        lateinit var sendBtn: TextView
-        lateinit var smsLoginBtn: TextView
-        val smsStatus = label("仅直连酷狗概念版官方接口验证，不会上传手机号。", size = 12f, secondary = true).apply {
-            setPadding(0, dp(2), 0, dp(8))
-        }
-        val candidateContainer = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            isVisible = false
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
-        }
-        lateinit var switchToQrMode: () -> Unit
-        val switchQrHintBtn = PmBottomSheet.createActionButton(
-            activity,
-            "切换扫码登录",
-            PmBottomSheet.ButtonStyle.SECONDARY,
-        ) {
-            switchToQrMode()
-        }.apply {
-            isVisible = false
-            layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) }
-        }
-
+        var qrUrlData: String? = null
+        var qrBitmap: Bitmap? = null
+        var qrExpiresAt: Long = 0L
+        var qrExpiredOrFailed = false
+        var savingQr = false
         var qrJob: Job? = null
         var countdownJob: Job? = null
         var smsBusy = false
         var cooldownUntil = 0L
+        var pickerDialog: BottomSheetDialog? = null
+
+        binding.loginModeControl.setStyle(FireflySourceSegments.sheetStyle)
+        binding.loginModeControl.submitItems(
+            listOf(
+                PmSegmentItem("qr", "扫码登录"),
+                PmSegmentItem("sms", "短信登录"),
+            ),
+            selectedId = currentMode,
+            animate = false,
+        )
+
+        fun clearQrBitmap() {
+            binding.qrImage.setImageDrawable(null)
+            qrBitmap?.recycle()
+            qrBitmap = null
+            qrUrlData = null
+            qrExpiresAt = 0L
+        }
+
+        fun setHint(text: String) {
+            binding.hintText.text = text
+            binding.hintText.isVisible = text.isNotBlank()
+        }
 
         fun finishSuccess(hasDeviceBinding: Boolean) {
-            mobileInput.text?.clear()
-            codeInput.text?.clear()
+            binding.phoneInput.text?.clear()
+            binding.codeInput.text?.clear()
+            pickerDialog?.dismiss()
+            pickerDialog = null
             dialog.dismiss()
             PmNotificationBanner.show(
                 activity,
                 BannerSpec(
                     "concept-vip-login",
-                    "概念会员",
+                    "KLAUTO",
                     if (hasDeviceBinding) "账号登录成功" else "账号登录成功，设备尚未绑定",
                 ),
             )
@@ -199,11 +106,11 @@ internal object ConceptVipLoginSheet {
         fun updateSendBtnState() {
             val left = ((cooldownUntil - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L)
             if (left > 0) {
-                sendBtn.isEnabled = false
-                sendBtn.text = "${left}s"
+                binding.sendSms.isEnabled = false
+                binding.sendSms.text = "重新发送（${left}s）"
             } else {
-                sendBtn.isEnabled = !smsBusy
-                sendBtn.text = "获取验证码"
+                binding.sendSms.isEnabled = !smsBusy
+                binding.sendSms.text = "获取验证码"
             }
         }
 
@@ -222,31 +129,57 @@ internal object ConceptVipLoginSheet {
 
         fun startQrFlow() {
             qrJob?.cancel()
-            qrImage.isVisible = false
-            qrStatus.text = "正在获取登录二维码"
+            clearQrBitmap()
+            qrExpiredOrFailed = false
+            binding.qrFrame.isVisible = false
+            binding.loadingView.isVisible = true
+            binding.refreshButton.isVisible = false
+            binding.primaryButton.isVisible = true
+            binding.primaryButton.isEnabled = false
+            binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
+            binding.statusText.text = "正在获取二维码"
+            setHint("")
+
             qrJob = activity.lifecycleScope.launch {
                 try {
                     var state = withContext(Dispatchers.IO) { service.qr.start(target) }
                     while (dialog.isShowing && currentMode == "qr") {
+                        qrExpiresAt = state.expiresAt
                         when (state.state) {
                             "completed" -> {
                                 finishSuccess(state.hasDeviceBinding)
                                 return@launch
                             }
                             "expired" -> {
-                                qrStatus.text = "二维码已过期，请关闭后重新获取"
-                                qrImage.isVisible = false
+                                clearQrBitmap()
+                                qrExpiredOrFailed = true
+                                binding.loadingView.isVisible = false
+                                binding.qrFrame.isVisible = false
+                                binding.statusText.text = "二维码已过期"
+                                setHint("")
+                                binding.primaryButton.text = "重新获取二维码"
+                                binding.primaryButton.isEnabled = true
+                                binding.refreshButton.isVisible = false
                                 return@launch
                             }
-                            "confirming" -> qrStatus.text = "已扫码，请在手机上确认"
-                            "unknown" -> qrStatus.text = "登录状态暂无法确认"
-                            else -> qrStatus.text = "请使用酷狗扫码登录"
+                            "confirming" -> binding.statusText.text = "已扫码，请在手机上确认"
+                            "unknown" -> binding.statusText.text = "登录状态暂无法确认"
+                            else -> binding.statusText.text = "等待扫码"
                         }
-                        if (!qrImage.isVisible && state.qrUrl != null) {
-                            val qrUrl = requireNotNull(state.qrUrl)
-                            val bitmap = withContext(Dispatchers.Default) { qrBitmap(qrUrl) }
-                            qrImage.setImageBitmap(bitmap)
-                            qrImage.isVisible = true
+                        if (qrBitmap == null && state.qrUrl != null) {
+                            val url = requireNotNull(state.qrUrl)
+                            val bmp = withContext(Dispatchers.Default) {
+                                ContributionQrAlbumSaver.decodeOrGenerate(null, url)
+                            }
+                            qrUrlData = url
+                            qrBitmap = bmp
+                            binding.qrImage.setImageBitmap(bmp)
+                            binding.loadingView.isVisible = false
+                            binding.qrFrame.isVisible = true
+                            setHint(activity.getString(R.string.contribution_scan_hint))
+                            binding.primaryButton.text = activity.getString(R.string.contribution_save_qr)
+                            binding.primaryButton.isEnabled = !savingQr
+                            binding.refreshButton.isVisible = true
                         }
                         delay(maxOf(500L, state.nextPollAt - System.currentTimeMillis()))
                         state = service.pollQr(state.id)
@@ -254,42 +187,65 @@ internal object ConceptVipLoginSheet {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    qrStatus.text = e.message ?: "登录请求失败，请关闭后重新尝试"
-                    qrImage.isVisible = false
+                    clearQrBitmap()
+                    qrExpiredOrFailed = true
+                    binding.loadingView.isVisible = false
+                    binding.qrFrame.isVisible = false
+                    binding.statusText.text = "获取二维码失败"
+                    setHint(e.message ?: "请检查网络后重试")
+                    binding.primaryButton.text = "重新获取二维码"
+                    binding.primaryButton.isEnabled = true
+                    binding.refreshButton.isVisible = false
                 }
             }
         }
 
-        fun renderCandidates(candidates: List<SmsAccountCandidate>, verifyAction: (String) -> Unit) {
-            candidateContainer.removeAllViews()
-            candidateContainer.isVisible = true
-            candidateContainer.addView(label("该手机号绑定了多个账号，请选择登录：", size = 12f, secondary = true).apply {
-                setPadding(0, 0, 0, dp(4))
-            })
-            candidates.forEach { item ->
-                val text = if (item.nickname.isNotBlank()) "${item.nickname}（UID ${item.userid}）" else "UID ${item.userid}"
-                candidateContainer.addView(
-                    PmBottomSheet.createActionButton(activity, text, PmBottomSheet.ButtonStyle.SECONDARY) {
-                        verifyAction(item.userid)
-                    }.apply {
-                        layoutParams = LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(6) }
+        fun saveQrToAlbum() {
+            val url = qrUrlData ?: return
+            if (savingQr || qrBitmap == null) return
+            savingQr = true
+            binding.primaryButton.isEnabled = false
+            binding.refreshButton.isEnabled = false
+            activity.lifecycleScope.launch {
+                try {
+                    ContributionQrAlbumSaver.save(activity, null, "kg-lite", qrExpiresAt, url)
+                    PmMessage.success(activity, R.string.contribution_saved)
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (e: Exception) {
+                    PmMessage.error(activity, e.message ?: "保存失败")
+                } finally {
+                    savingQr = false
+                    if (dialog.isShowing && currentMode == "qr" && qrBitmap != null) {
+                        binding.primaryButton.isEnabled = true
+                        binding.refreshButton.isEnabled = true
                     }
-                )
+                }
             }
         }
 
+        binding.primaryButton.setOnClickListener {
+            if (qrBitmap != null && !qrExpiredOrFailed) {
+                saveQrToAlbum()
+            } else {
+                startQrFlow()
+            }
+        }
+        binding.refreshButton.setOnClickListener { startQrFlow() }
+
         fun executeVerify(selectedUserid: String? = null) {
             if (smsBusy) return
-            val code = codeInput.text?.toString()?.trim().orEmpty()
+            val code = binding.codeInput.text?.toString()?.trim().orEmpty()
             if (!code.matches(Regex("^\\d{4,8}$"))) {
-                smsStatus.text = "请输入有效的短信验证码"
+                PmMessage.warning(activity, "请输入有效验证码")
                 return
             }
             smsBusy = true
-            smsLoginBtn.isEnabled = false
-            sendBtn.isEnabled = false
-            switchQrHintBtn.isVisible = false
-            smsStatus.text = "正在登录..."
+            binding.verifySms.isEnabled = false
+            binding.sendSms.isEnabled = false
+            binding.switchQrButton.isVisible = false
+            binding.statusText.text = "正在登录"
+            setHint("")
             activity.lifecycleScope.launch {
                 try {
                     when (val result = service.verifySms(code, selectedUserid)) {
@@ -298,122 +254,127 @@ internal object ConceptVipLoginSheet {
                             return@launch
                         }
                         is SmsVerifyResult.RiskControl -> {
-                            smsStatus.text = result.message
-                            switchQrHintBtn.isVisible = true
+                            binding.statusText.text = "需要额外安全验证"
+                            setHint(result.message)
+                            binding.switchQrButton.isVisible = true
                         }
                         is SmsVerifyResult.SelectAccount -> {
-                            smsStatus.text = "请选择要登录的酷狗账号"
-                            renderCandidates(result.candidates) { uid -> executeVerify(uid) }
+                            binding.statusText.text = "请选择要登录的账号"
+                            val host = activity as? AppCompatActivity
+                            if (host != null && pickerDialog?.isShowing != true) {
+                                pickerDialog = ContributionSmsAccountPickerSheet.show(
+                                    activity = host,
+                                    candidates = result.candidates,
+                                    onSelected = { uid ->
+                                        pickerDialog = null
+                                        executeVerify(uid)
+                                    },
+                                    onDismiss = { pickerDialog = null },
+                                )
+                            }
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    smsStatus.text = e.message ?: "登录失败，请稍后重试"
+                    binding.statusText.text = "登录失败"
+                    setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false
-                    smsLoginBtn.isEnabled = true
+                    binding.verifySms.isEnabled = true
                     updateSendBtnState()
                 }
             }
         }
 
-        sendBtn = PmBottomSheet.createActionButton(activity, "获取验证码", PmBottomSheet.ButtonStyle.SECONDARY) {
-            if (smsBusy) return@createActionButton
-            val mobile = mobileInput.text?.toString()?.trim().orEmpty()
+        binding.sendSms.setOnClickListener {
+            if (smsBusy) return@setOnClickListener
+            val mobile = binding.phoneInput.text?.toString()?.trim().orEmpty()
             if (!mobile.matches(Regex("^1[3-9]\\d{9}$"))) {
-                smsStatus.text = "请输入正确的 11 位手机号"
-                return@createActionButton
+                PmMessage.warning(activity, "请输入有效手机号")
+                return@setOnClickListener
             }
             smsBusy = true
-            sendBtn.isEnabled = false
-            smsLoginBtn.isEnabled = false
-            switchQrHintBtn.isVisible = false
-            candidateContainer.isVisible = false
-            smsStatus.text = "正在发送验证码..."
+            binding.sendSms.isEnabled = false
+            binding.verifySms.isEnabled = false
+            binding.switchQrButton.isVisible = false
+            binding.statusText.text = "正在发送验证码"
+            setHint("")
             activity.lifecycleScope.launch {
                 try {
                     when (val result = service.sendSms(mobile, target)) {
                         is SmsSendResult.Sent -> {
-                            smsStatus.text = "验证码已发送至 ${result.maskedMobile}，请注意查收"
+                            binding.statusText.text = "请输入短信验证码"
+                            setHint("验证码已发送至 ${result.maskedMobile}")
                             startCountdown(result.cooldownUntil)
                         }
                         is SmsSendResult.RiskControl -> {
-                            smsStatus.text = result.message
-                            switchQrHintBtn.isVisible = true
+                            binding.statusText.text = "需要额外安全验证"
+                            setHint(result.message)
+                            binding.switchQrButton.isVisible = true
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    smsStatus.text = e.message ?: "验证码发送失败，请稍后重试"
+                    binding.statusText.text = "验证码发送失败"
+                    setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false
-                    smsLoginBtn.isEnabled = true
+                    binding.verifySms.isEnabled = true
                     updateSendBtnState()
                 }
             }
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(dp(116), dp(44)).apply { marginStart = dp(8) }
         }
 
-        codeRow.addView(codeInput)
-        codeRow.addView(sendBtn)
-        smsPanel.addView(codeRow)
-        smsPanel.addView(smsStatus)
-        smsPanel.addView(candidateContainer)
-        smsPanel.addView(switchQrHintBtn)
-
-        smsLoginBtn = PmBottomSheet.createActionButton(activity, "短信登录", PmBottomSheet.ButtonStyle.PRIMARY) {
-            executeVerify(null)
-        }.apply {
-            layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(10) }
-        }
-        smsPanel.addView(smsLoginBtn)
-        root.addView(smsPanel)
-
-        root.addView(
-            PmBottomSheet.createActionButton(activity, "关闭", PmBottomSheet.ButtonStyle.SECONDARY) {
-                dialog.dismiss()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(-1, dp(42))
-            }
-        )
+        binding.verifySms.setOnClickListener { executeVerify(null) }
 
         fun applyModeSwitch(nextMode: String) {
             if (currentMode == nextMode) return
             currentMode = nextMode
+            pickerDialog?.dismiss()
+            pickerDialog = null
             if (currentMode == "qr") {
-                smsPanel.isVisible = false
-                qrPanel.isVisible = true
+                binding.smsFields.isVisible = false
                 startQrFlow()
             } else {
                 qrJob?.cancel()
-                qrImage.setImageDrawable(null)
-                qrPanel.isVisible = false
-                smsPanel.isVisible = true
+                clearQrBitmap()
+                binding.loadingView.isVisible = false
+                binding.qrFrame.isVisible = false
+                binding.primaryButton.isVisible = false
+                binding.refreshButton.isVisible = false
+                binding.smsFields.isVisible = true
+                binding.statusText.text = "输入手机号"
+                setHint("")
                 activity.lifecycleScope.launch { runCatching { service.qr.cancel() } }
             }
         }
 
-        switchToQrMode = {
-            modeControl.setSelectedId("qr", animate = true)
+        binding.switchQrButton.setOnClickListener {
+            binding.loginModeControl.setSelectedId("qr", animate = true)
             applyModeSwitch("qr")
         }
 
-        modeControl.onItemSelected = { item ->
+        binding.loginModeControl.onItemSelected = { item ->
+            binding.loginModeControl.setSelectedId(item.id, animate = true)
             applyModeSwitch(item.id)
         }
 
-        dialog.setContentView(root)
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.9f) }
+        dialog.setContentView(binding.root)
+        binding.root.applySystemBarsInsets(protectIme = true) { bars ->
+            binding.contentScroll.updatePadding(bottom = bars.bottom)
+        }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.92f) }
         dialog.setOnDismissListener {
             qrJob?.cancel()
             countdownJob?.cancel()
-            qrImage.setImageDrawable(null)
-            mobileInput.text?.clear()
-            codeInput.text?.clear()
+            pickerDialog?.dismiss()
+            pickerDialog = null
+            clearQrBitmap()
+            binding.phoneInput.text?.clear()
+            binding.codeInput.text?.clear()
             activity.lifecycleScope.launch {
                 runCatching { service.qr.cancel() }
                 runCatching { service.cancelSms() }
@@ -424,12 +385,5 @@ internal object ConceptVipLoginSheet {
         PmMessage.register(dialog)
         startQrFlow()
         return dialog
-    }
-
-    private fun qrBitmap(value: String): Bitmap {
-        val size = 540
-        val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 3))
-        val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) Color.BLACK else Color.WHITE }
-        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565)
     }
 }

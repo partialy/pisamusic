@@ -60,7 +60,7 @@ internal object ConceptVipCalendarSheet {
                 )
             }
 
-        val titleName = account.nickname.ifBlank { "概念版账号" }
+        val titleName = account.nickname.ifBlank { "账号" }
         root.addView(label("$titleName · 领取日历", size = 18f, bold = true).apply {
             setPadding(0, dp(4), 0, dp(2))
         })
@@ -114,7 +114,7 @@ internal object ConceptVipCalendarSheet {
         fun renderGrid() {
             monthTitle.text = "${currentMonth.year} 年 ${currentMonth.monthValue} 月"
             val successCount = currentRecords.values.count { it.success }
-            statsText.text = "本月成功领取 $successCount 天（北京时间 · 绿=成功 / 红=失败）"
+            statsText.text = "本月已领 $successCount 天 · 绿成功 / 红失败"
 
             gridContainer.removeAllViews()
             val weekRow = LinearLayout(activity).apply {

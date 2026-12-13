@@ -244,7 +244,7 @@
                                 android:contentDescription="@null" app:srcCompat="@drawable/ic_firefly_crown"
                                 app:tint="@color/settings_home_icon_theme" />
                             <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                                android:text="概念会员" android:textColor="@color/colorOnBgNormal" android:textSize="14sp" />
+                                android:text="KLAUTO" android:textColor="@color/colorOnBgNormal" android:textSize="14sp" />
                             <androidx.appcompat.widget.AppCompatImageView android:layout_width="20dp" android:layout_height="20dp"
                                 android:contentDescription="@null" app:srcCompat="@drawable/ic_chevron_right_24" app:tint="@color/text_secondary" />
                         </LinearLayout>

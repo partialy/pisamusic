@@ -62,10 +62,10 @@ class ConceptVipCheckinService : Service() {
         nm.createNotificationChannel(
             NotificationChannel(
                 ConceptVipNotifier.CHANNEL_PROGRESS,
-                "概念会员领取进度",
+                "KLAUTO 领取进度",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "自动领取概念会员执行过程中的实时进度"
+                description = "自动领取 KLAUTO 执行过程中的实时进度"
                 setSound(null, null)
                 enableVibration(false)
             }
@@ -147,8 +147,8 @@ class ConceptVipCheckinService : Service() {
         val allAccounts = runCatching { service.list() }.getOrDefault(emptyList())
         val targets = allAccounts.filter { it.userid in config.accounts }
         if (targets.isEmpty()) {
-            postLog(ConceptVipLogEvent.warn("暂无已启用的概念会员账号，跳过本次$label"))
-            if (config.notify) notifier.notifySkipped("暂无已启用的概念会员账号，本次${label}已跳过")
+            postLog(ConceptVipLogEvent.warn("暂无已启用的 KLAUTO 账号，跳过本次$label"))
+            if (config.notify) notifier.notifySkipped("暂无已启用的 KLAUTO 账号，本次${label}已跳过")
             return
         }
 
@@ -267,7 +267,7 @@ class ConceptVipCheckinService : Service() {
         )
         return NotificationCompat.Builder(this, ConceptVipNotifier.CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_pm_icon)
-            .setContentTitle("概念会员自动领取中")
+            .setContentTitle("KLAUTO 自动领取中")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
