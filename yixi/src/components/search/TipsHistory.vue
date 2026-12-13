@@ -1,29 +1,26 @@
 <template>
   <n-card class="tips-history">
     <template #header>
+      <slot name="controls" />
       <div class="tips-header">
         <div class="tips-title">{{ showHistory ? "搜索历史" : "搜索联想" }}</div>
         <n-button v-if="showHistory" @click="clearHistory">清空</n-button>
       </div>
     </template>
-    <template #default v-if="showHistory">
-      <div class="history-content">
-        <div class="history-item" v-for="h in history" :key="h.id" @click="handleClick(h.text)">
-          <span class="history-text">{{ h.text }}</span>
-          <span class="history-delete" @click.stop="deleteHistory(h.id)">X</span>
-        </div>
+    <div v-if="showHistory" class="history-content">
+      <div class="history-item" v-for="h in history" :key="h.id" @click="handleClick(h.text)">
+        <span class="history-text">{{ h.text }}</span>
+        <span class="history-delete" @click.stop="deleteHistory(h.id)">X</span>
       </div>
-    </template>
-    <template #default v-else>
-      <div class="tips-content">
-        <div class="tips-item" v-for="tip in props.tips" :key="tip" @click="handleClick(tip)">
-          <div class="tips-info">
-            <span class="tips-text">{{ tip }}</span>
-          </div>
-          <div class="tips-delete">🔥</div>
+    </div>
+    <div v-else class="tips-content">
+      <div class="tips-item" v-for="tip in props.tips" :key="tip" @click="handleClick(tip)">
+        <div class="tips-info">
+          <span class="tips-text">{{ tip }}</span>
         </div>
+        <div class="tips-delete">🔥</div>
       </div>
-    </template>
+    </div>
   </n-card>
 </template>
 
