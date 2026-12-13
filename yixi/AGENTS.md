@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## 原生快捷动作 V2（2026-12-13）
+
+- 快捷动作模块位于 `yixi/src/action/`：`protocol.ts` 由 `shared/pm-action/generate.mjs` 生成，`desktopActionRegistry.ts` 维护桌面端真实可执行的页面/弹窗注册表并与 `qaContent.ts` 共享，`desktopDispatcher.ts` 统一分发 `open_page`、`open_dialog`、`open_setting`、`open_faq`。
+- `pageActionRouter.ts` 修复 `downloads` 至 `/mine?tab=download` 并支持首页/发现/我的/萤火计划/设置的路由与 `tab` 定位；`settingActionRouter.ts` 依托 `yixi/src/settings/registry.ts` 中的 `SETTING_PROTOCOL_MAP` 实现 `section + item` 滚动高亮；`dialogActionRouter.ts` 联合 `actionDialogs.ts` 与 `MainLayout.vue` 全局弹窗实现 14 个桌面弹窗直达。
+- `actionOverlayCoordinator.ts` 统一协调公告 `HomeAnnouncementDetailModal.vue` 与问答 `QaDetailDrawer.vue` 触发覆盖型弹窗时的 `suspended` 挂起保留（不误标公告已读）与关闭恢复。
+
 ## 酷狗概念版
 
 - KL 歌曲支持收藏、自建歌单、单曲分享和一起听。收藏、歌单、分享与房间队列使用 `kg-lite` 和原 FileHash，保留毫秒时长及专辑标识。听歌足迹使用 KL 标签，查看歌手复用 KG 歌手主页。

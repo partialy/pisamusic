@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## 原生快捷动作 V2（2026-12-13）
+
+- 快捷动作模块位于 `pm/app/src/main/java/cn/partialy/pm/action/`：`PmActionSchema.kt` 由 `shared/pm-action/generate.mjs` 生成，`PmActionProtocol.kt` 校验 `paramConstraints` 与 `valuePlatforms`，`PmActionRegistry.kt` 统一收口 `supports()` 与 `execute()`，杜绝声明支持但无运行态实现。
+- 路由按职责拆分：`PmPageActionRouter.kt` 覆盖 50+ 页面与合法 `tab`（核心导航经 `MainActivity.openNavigation()` + `MainNavigationRequest` 单次消费，兼容经典与焕新布局；独立 Activity 复用 `start()` 与 `AppActivityTransitions`）、`PmDialogActionRouter.kt` 覆盖 15 个 Sheet/弹窗、`PmSettingActionRouter.kt` 复用 `SettingsNavigator` 精准滚动高亮、`PmFaqActionRouter.kt` 直达指定 FAQ 详情。
+- `PmActionOverlayCoordinator.kt` 统一管理公告 `AnnouncementDetailBottomSheet` 与问答 `QaDetailBottomSheet` 触发覆盖型弹窗时的临时隐藏、滚动位置保留、关闭后恢复，以及防重入；临时隐藏期间不自动确认公告已读。
+
 ## 酷狗概念版
 
 - KL 歌曲可收藏、加入自建歌单、分享和一起听。收藏、歌单、房间队列保留原 FileHash、毫秒时长及专辑标识。听歌足迹使用 KL 标签，查看歌手复用 KG 歌手主页，NFC 单曲使用 `kg-lite` 与原 FileHash。
