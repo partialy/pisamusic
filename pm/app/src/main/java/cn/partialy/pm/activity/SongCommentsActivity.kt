@@ -23,6 +23,8 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivitySongCommentsBinding
 import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.logging.LogCategory
+import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.comment.CommentIdentityUnavailable
@@ -30,6 +32,8 @@ import cn.partialy.pm.network.comment.CommentSong
 import cn.partialy.pm.network.comment.CommentSort
 import cn.partialy.pm.network.comment.SongComment
 import cn.partialy.pm.network.comment.SongCommentRepository
+import cn.partialy.pm.network.qq.QqApiException
+import cn.partialy.pm.network.qq.qqPlaybackExtra
 import cn.partialy.pm.player.CommentVoicePlayer
 import cn.partialy.pm.player.CommentVoiceSnapshot
 import cn.partialy.pm.ui.comment.CommentHeaderScrollPolicy
@@ -46,6 +50,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import retrofit2.HttpException
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -93,7 +98,7 @@ class SongCommentsActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         val source = intent.getStringExtra("source")?.let { key -> SongType.entries.find { it.name == key } }
         val id = intent.getStringExtra("id")
-        if (id.isNullOrBlank() || source !in setOf(SongType.KG, SongType.WY)) {
+        if (id.isNullOrBlank() || source !in COMMENT_SOURCES) {
             finish()
             return
         }
@@ -104,8 +109,13 @@ class SongCommentsActivity : BaseActivity() {
             intent.getStringExtra("title").orEmpty(),
             intent.getStringExtra("artist").orEmpty(),
             intent.getStringExtra("cover").orEmpty(),
+            qqSongId = intent.getStringExtra("qqSongId"),
+            qqSongMid = intent.getStringExtra("qqSongMid"),
+            qqSongType = intent.getStringExtra("qqSongType")?.toIntOrNull(),
         )
-        sort = CommentSort.entries.getOrElse(savedInstanceState?.getInt("sort") ?: 0) { CommentSort.RECOMMEND }
+        val defaultSort = if (song.source == SongType.QQ) CommentSort.HOT else CommentSort.RECOMMEND
+        sort = savedInstanceState?.getInt("sort", defaultSort.ordinal)?.let { CommentSort.entries.getOrNull(it) }
+            ?.takeUnless { song.source == SongType.QQ && it == CommentSort.RECOMMEND } ?: defaultSort
         binding = ActivitySongCommentsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -119,6 +129,7 @@ class SongCommentsActivity : BaseActivity() {
             syncHeaderChrome(notifyBackdrop = true)
         }
         adapter = SongCommentAdapter(
+            showReplyTotal = song.source == SongType.QQ,
             onVoice = { voice?.toggle(it) },
             onToggleReplies = { toggleReplies(it) },
             onLoadMoreReplies = { parent ->
@@ -236,8 +247,9 @@ class SongCommentsActivity : BaseActivity() {
             }
         })
 
-        binding.sortTabsContainer.isVisible = song.source == SongType.WY
-        if (song.source == SongType.WY) {
+        val isKgLike = song.source == SongType.KG || song.source == SongType.KGL
+        binding.sortTabsContainer.isVisible = !isKgLike
+        if (!isKgLike) {
             bindSortTabs()
         }
         syncHeaderChrome(notifyBackdrop = false)
@@ -314,11 +326,11 @@ class SongCommentsActivity : BaseActivity() {
 
     private fun bindSortTabs() {
         binding.sortTabsContainer.setStyle(PmSegmentStyle.Compact.copy(heightDp = 32f, selectedTextColorRes = R.color.comment_accent))
-        binding.sortTabsContainer.submitItems(listOf(
-            PmSegmentItem(CommentSort.RECOMMEND.name, getString(R.string.song_comment_recommend)),
-            PmSegmentItem(CommentSort.HOT.name, getString(R.string.song_comment_hot)),
-            PmSegmentItem(CommentSort.LATEST.name, getString(R.string.song_comment_latest)),
-        ), sort.name)
+        binding.sortTabsContainer.submitItems(buildList {
+            if (song.source == SongType.WY) add(PmSegmentItem(CommentSort.RECOMMEND.name, getString(R.string.song_comment_recommend)))
+            add(PmSegmentItem(CommentSort.HOT.name, getString(R.string.song_comment_hot)))
+            add(PmSegmentItem(CommentSort.LATEST.name, getString(R.string.song_comment_latest)))
+        }, sort.name)
         binding.sortTabsContainer.onItemSelected = { item ->
             val tabSort = CommentSort.valueOf(item.id)
             if (tabSort != sort) {
@@ -361,7 +373,27 @@ class SongCommentsActivity : BaseActivity() {
                 feed.hasMore = false
             } catch (error: Exception) {
                 feed.failure = error
-                feed.error = R.string.song_comment_failed
+                val httpStatus = (error as? HttpException)?.code()
+                feed.error = if (parent != null && song.source == SongType.QQ && httpStatus == 404) {
+                    R.string.song_comment_qq_replies_unavailable
+                } else R.string.song_comment_failed
+                if (parent != null) {
+                    PmLoggerRuntime.getOrNull()?.warn(
+                        category = LogCategory.NETWORK,
+                        eventName = "comment_replies_failed",
+                        message = "歌曲楼中楼加载失败",
+                        fields = buildMap {
+                            put("page", feed.page)
+                            if (song.source == SongType.QQ) put("path", "/qq/song/{id}/comments/replies")
+                            put("error_type", error.javaClass.simpleName)
+                            httpStatus?.let { put("status", it) }
+                            (error as? QqApiException)?.apiCode?.let { put("business_code", it) }
+                        },
+                        outcome = "failed",
+                        source = song.source.name,
+                        accountScope = PmLoggerRuntime.currentAccountScopeOrGuest(),
+                    )
+                }
             } finally {
                 feed.loading = false
                 if (parent == null && feed === main && feed.page == 2) pendingScrollToTop = true
@@ -395,7 +427,7 @@ class SongCommentsActivity : BaseActivity() {
         val rows = buildList<CommentRow> {
             val entries = main.comments.values.toList()
             entries.forEachIndexed { index, comment ->
-                val showRepliesEntry = comment.replyCount > 0 && !(song.source == SongType.KG && comment.specialId.isEmpty())
+                val showRepliesEntry = comment.replyCount > 0 && !((song.source == SongType.KG || song.source == SongType.KGL) && comment.specialId.isEmpty())
                 val isExpanded = comment.id in expanded
                 val replyFeed = if (isExpanded) replies[comment.id] else null
                 add(
@@ -458,16 +490,22 @@ class SongCommentsActivity : BaseActivity() {
         private const val TOP_BAR_HEIGHT_DP = 52f
         private const val STICKY_BAR_HEIGHT_DP = 46f
         private const val DEFAULT_SONG_CARD_HEIGHT_DP = 80f
+        private val COMMENT_SOURCES = setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)
 
-        fun supports(song: SongInfo?) = song?.type == SongType.KG || song?.type == SongType.WY
+        fun supports(song: SongInfo?) = song?.type in COMMENT_SOURCES
 
         fun start(activity: BaseActivity, song: SongInfo) {
             if (!supports(song)) return
+            val qqExtra = song.qqPlaybackExtra()
+            val mixId = song.kgMixSongId ?: song.musicServiceExtra?.get("album_audio_id")
             activity.startActivity(
                 Intent(activity, SongCommentsActivity::class.java)
                     .putExtra("source", song.type.name)
                     .putExtra("id", song.id)
-                    .putExtra("mixId", song.kgMixSongId)
+                    .putExtra("mixId", mixId)
+                    .putExtra("qqSongId", qqExtra?.get("song_id"))
+                    .putExtra("qqSongMid", qqExtra?.get("songmid"))
+                    .putExtra("qqSongType", qqExtra?.get("song_type"))
                     .putExtra("title", song.name)
                     .putExtra("artist", song.artist)
                     .putExtra("cover", song.coverUrl),

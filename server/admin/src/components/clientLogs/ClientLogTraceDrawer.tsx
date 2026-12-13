@@ -89,7 +89,7 @@ export default function ClientLogTraceDrawer({ open, item, onClose }: Props) {
           </Descriptions>
 
           <div>
-            <Typography.Title level={5}>脱敏 Payload JSON</Typography.Title>
+            <Typography.Title level={5}>Payload JSON</Typography.Title>
             <pre className="max-h-60 overflow-auto rounded bg-slate-900/5 p-3 text-xs dark:bg-white/5">
               {formattedPayload}
             </pre>

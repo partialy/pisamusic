@@ -3,7 +3,10 @@ import { randomUUID, createHash } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import type { PublicUser } from "../../db/userStore";
-import { loginSources, readLoginSettings, type LoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
+import {
+  contributionLoginSources, readGlobalContributionLoginMode, readLoginSettings, supportsServerContribution,
+  supportsClientContribution, type GlobalContributionLoginMode, type LoginSettings,
+} from "../../db/system/musicCredentialLoginSettingsStore";
 import { CredentialContributeError, contributeUserCredential, readUserCredentialSubmission } from "./contributeService";
 import { createQr, pollQr, sendSms, verifySms, cookieHeader, LoginUpstreamError, type LoginSource, type UpstreamSession } from "./loginUpstream";
 import { resolveLoginGatewaySign } from "./loginSession";
@@ -20,12 +23,14 @@ type Deps = {
   signing: (base: URL) => Promise<UpstreamSession["signing"]>;
   submit: (user: PublicUser, input: unknown, consentVersion: string) => Promise<Result>;
   activity?: () => Promise<{consentVersion:string;consentText:string;rulesText?:string}>;
+  globalMode?: () => Promise<GlobalContributionLoginMode>;
 };
 const defaults: Deps = {
   settings: source => readLoginSettings(getAppDb(), source),
   signing: async base => base.protocol === "https:" ? resolveLoginGatewaySign(base, (await readAppConfig()).bootstrap) : undefined,
   activity: () => fireflyPublicConfig(getAppDb()),
   submit: (user,input,consentVersion) => contributeUserCredential(user,input,{ consentVersion, channel:"server_login" }),
+  globalMode: async () => (await readGlobalContributionLoginMode(getAppDb())).loginMode,
 };
 const fail = (message: string, status = 400) => new CredentialContributeError(message, status);
 const digest = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -46,12 +51,25 @@ export class ContributionLoginSessions {
     for (const [key, until] of this.rates) if (until <= now) this.rates.delete(key);
   }
   private async activity() { return this.deps.activity ? this.deps.activity() : {consentVersion:CONTRIBUTION_CONSENT_VERSION,consentText:CONTRIBUTION_CONSENT_TEXT,rulesText:CONTRIBUTION_CONSENT_TEXT}; }
+  private async resolveGlobalMode(): Promise<GlobalContributionLoginMode> {
+    return this.deps.globalMode ? this.deps.globalMode() : "server_login";
+  }
   async capabilities() {
-    const sources = await Promise.all(loginSources.map(async source => {
-      const c = await this.deps.settings(source), qr = !!c.baseUrl && c.clientContributionEnabled === true;
-      return { source, qr, sms: qr && c.sms };
+    const loginMode = await this.resolveGlobalMode();
+    const sources = await Promise.all(contributionLoginSources.map(async source => {
+      const c = await this.deps.settings(source);
+      const qr = supportsServerContribution(c, loginMode);
+      const sms = qr && c.sms;
+      const clientLogin = supportsClientContribution(loginMode, source);
+      const loginModes = [...(clientLogin ? ["client_login" as const] : []), ...(qr ? ["server_login" as const] : [])];
+      const clientMethods = clientLogin ? ["qr" as const, "sms" as const] : [];
+      const remoteMethods = [...(qr ? ["qr" as const] : []), ...(sms ? ["sms" as const] : [])];
+      return {
+        source, qr, sms, clientLogin, loginModes, clientMethods, remoteMethods,
+        defaultLoginMode: loginModes[0] ?? null,
+      };
     }));
-    return { sources, ...await this.activity() };
+    return { loginMode, sources, ...await this.activity() };
   }
   private find(userId: string,id: string) {
     this.cleanup(); const s = this.sessions.get(id);
@@ -62,9 +80,9 @@ export class ContributionLoginSessions {
     if (this.sessions.get(s.id) !== s || s.expiresAt <= Date.now()) throw fail("登录会话已过期",410);
   }
   private async available(s: Session) {
-    const c = await this.deps.settings(s.source);
+    const [c, loginMode] = await Promise.all([this.deps.settings(s.source), this.resolveGlobalMode()]);
     this.assertActive(s);
-    if (!c.clientContributionEnabled || c.baseUrl !== s.base.href || (s.method === "sms" && !c.sms)) {
+    if (!supportsServerContribution(c, loginMode) || c.baseUrl !== s.base.href || (s.method === "sms" && !c.sms)) {
       clear(s); s.state = "FAILED"; s.error = "该音源投稿已关闭或配置已更新，请重新获取";
       throw fail(s.error,503);
     }
@@ -92,14 +110,14 @@ export class ContributionLoginSessions {
     this.cleanup();
     const b = input as Record<string,unknown> | null;
     const source = b?.source, method = b?.method, updateId = b?.updateCredentialId;
-    if ((source !== "kg" && source !== "wy" && source !== "qq") || (method !== "qr" && method !== "sms")) throw fail("登录方式无效");
+    if ((source !== "kg" && source !== "wy" && source !== "qq" && source !== "kg-lite") || (method !== "qr" && method !== "sms")) throw fail("登录方式无效");
     const consent = await this.activity();
     if (b?.consentVersion !== consent.consentVersion || b?.consentAccepted !== true) throw fail("请阅读并同意最新授权说明");
     if (updateId !== undefined && (typeof updateId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(updateId))) throw fail("投稿编号无效");
     // 公共接口只接收白名单字段，绝不使用客户端提供的凭据、端点或账号标识。
     if (Object.keys(b!).some(k => !["source","method","consentVersion","consentAccepted","updateCredentialId"].includes(k))) throw fail("请求包含不支持的参数");
-    const c = await this.deps.settings(source);
-    if (!c.baseUrl || !c.clientContributionEnabled || (method === "sms" && !c.sms)) throw fail("该音源投稿暂未开放",503);
+    const [c, loginMode] = await Promise.all([this.deps.settings(source), this.resolveGlobalMode()]);
+    if (!supportsServerContribution(c, loginMode) || (method === "sms" && !c.sms)) throw fail("该音源投稿暂未开放",503);
         const base = new URL(c.baseUrl);
     let signing: UpstreamSession["signing"];
     try { signing = await this.deps.signing(base); } catch { throw fail("登录服务签名配置无效",503); }

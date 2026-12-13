@@ -1,5 +1,12 @@
 # Server 后端规范
 
+## 酷狗概念版
+
+- `config/musicSources.ts` 为 KL 下发收藏与自建歌单能力，`services/syncPayloadPolicy.ts` 按 `kg-lite:FileHash` 核对收藏与歌单曲目扩展；`realtime/listenTogether/listenTogetherValidator.ts` 房间及队列保留合法专辑标识。听歌足迹使用独立 `kg-lite` 来源并复用酷狗图片 CDN 白名单。
+
+- `config/musicSources.ts` 管理 `kg-lite` 独立地址和能力。按需查音质由 `services/musicLinks/kgLitePrivilege.ts` 处理，普通与多机取链由 `executor.ts` 分派到 `kgLite.ts`。主机校验设备、账号与配额，节点负责上游取链并返回实际音质。下载复用 V2/V3 的预检及扣次，续传固定已发放的档位，播放与下载缓存按用途隔离。协议见 [播放与下载取链](../apidoc/music/playbackProxy.md#酷狗概念版kg-lite独立协议)。
+- 概念版扫码与手机号登录由 `routes/admin/adminKgLiteLoginRouter.ts` 和 `services/musicCredentials/kgLiteLoginDiagnostic.ts` 管理。独立上游和 Admin 会话，弹窗保留各阶段完整响应。授权后显式提交，复用 `MusicCredentialStore` 加密保存全部有效请求 Cookie，按 `kg-lite + userid` 去重并支持多账号管理。只有 Cookie 写入凭据记录，联调原文保留在弹窗内存。见 [音源登录接口](../apidoc/admin/musicCredentialLogin.md)。
+
 适用于 `server/src/`、后端脚本、SQLite、配置、存储、实时通信和接口文档维护；纯 Admin 或官网页面任务无需读取。继承[根通用规范](../../AGENTS.md)与 [Server 入口](../AGENTS.md)。本文命令及源码路径均相对仓库根目录。
 
 - Node.js / TypeScript 后端集中在 `server/`，不要移回 `pm/server` 或 `yixi`。
@@ -19,6 +26,9 @@
 - 全量构建：`pnpm --dir server build:all`，依次构建服务端与管理后台；生产发布全量构建：`pnpm --dir server build:release`。管理后台产物输出到 `server/web-admin/`（为忽略的构建产物，不要提交）。官网使用纯静态 `server/frontend-html/`，无需构建。
 - 自动部署流水线：主用 Gitee Go（[`.workflow/deploy-server.yml`](../../.workflow/deploy-server.yml)），同时保留 GitHub Actions（[`.github/workflows/deploy-server.yml`](../../.github/workflows/deploy-server.yml)）作兼容备用；两者共享部署脚本 [`deploy/deploy-server.sh`](../../deploy/deploy-server.sh)，监听 `main` 分支 `server/**` 改动并增量部署至宝塔 `/www/wwwroot/node/pm-server`。
 - 启动构建产物：`pnpm --dir server start`
+- 启动入口和数据库启动准入使用无扩展名的 CommonJS 延迟加载，开发模式解析 `src` 的 TypeScript，生产模式解析 `dist` 的 JavaScript。
+- 启动默认输出 `[bootstrap-server]` 阶段日志和耗时，从模块加载一直到 HTTP 端口监听。SQLite 单列打开连接、WAL、旧数据兼容和迁移账本等阶段；异步阶段每等候 5 秒报告一次。同步 SQLite 操作期间可通过最近一条「开始」日志定位阻塞。阶段失败时输出名称与异常并以非零状态退出。
+- Redis 客户端在配置取链 Redis 地址时加载，七牛与 R2 SDK 在首次执行签名、对象操作等需要 SDK 的业务时加载。
 - 默认端口：`53380`
 - 官网双端发布接口：`/api/config/releases` 返回 Android 与 PC 当前发布信息；`/api/config/check-update` 保留为 Android 旧更新接口。
 
@@ -32,6 +42,8 @@
 - Schema v27 在启动时补齐早期 v26 文件迁移明细缺失的删源时间和操作人字段，保留存量任务，并为缺少审计字段的旧备份提供默认值。
 - 旧 `release_files` / `desktop_update_assets` 表已废弃，启动时会删除；发布安装包、PC 自动更新 `latest.yml` / EXE / blockmap 都直接读写 `file_records`，不要恢复旧表或旧表迁移逻辑。
 - 文件管理允许删除被历史、当前 Android / PC 发布版本或 active PC 自动更新引用的七牛对象；删除时必须按记录的供应商删除对象，把本地记录标记为 `deleted`，同步清理 `update_history.release_file_id`、`file_records.referenced_by`、当前发布下载地址和 active 自动更新引用，不要物理删除数据库记录。
+- 文件管理全局按文件大小排序，在数据库排序后分页。批量删除先预检、确认后再复核，保护当前发行、活跃自动更新、已引用的头像与相关网盘曲目等，复用单条物理删除和逻辑清理。头像归属优先读 `owner_user_id`，缺失时仅认原对象 Key 与当前用户头像均匹配的记录。
+- 文件管理按文件类型判断各用途的图片，Admin 在浏览器预览并直传至原供应商和桶。Server 校验实物、锁定文件及业务归属，原子更新当前文件的存储位置和图片元数据，保持现有文件 ID。用户头像更新对象 Key，歌单封面保持资源 ID 并写入同步快照及增量日志，网盘封面刷新缓存版本。原对象登记为无引用的压缩备份，立即允许管理员手动删除；普通歌单封面的生命周期仍遵循原回收规则。
 - 发布历史的完整删除仅允许非当前版本：`update_history` 使用 `deleted_at` 逻辑删除，Android 同步删除关联安装包，PC 同步删除该版本安装包、`latest.yml` 和 blockmap；远端对象实际删除，`file_records` 保留并标记为 `deleted`。当前 Android / PC 版本必须先发布替代版本后才能删除。
 - 网盘音乐（`source: "cloud"`）独立存储与分发，曲库记录与资产分别登记在 SQLite 的 `cloud_music_tracks` 和 `cloud_music_assets` 表，物理文件登记在 `file_records`（`usage_type='cloud-music'`，支持所有者关联）。管理端 `/api/admin/cloud-music/*` 由浏览器本地解析音频标签、内嵌封面与内嵌歌词并直传对象存储，服务端 `complete` 按实际供应商核验对象并接收前端解析的规格与元数据直接入库；客户端用户投稿 `/api/cloud-music/submit/*` 使用对象元数据核验及 `music-metadata` 流式解析。公开检索与详情入口为 `/api/cloud-music/*`，音频签发私有 URL，默认 1 小时。禁用后拒绝新的播放和下载取链，已发签名自然到期。封面和歌词的新对象公开读取，历史私有对象继续签名；后台管理支持批量上传队列、状态流转、审核、试听与临时文件一键清理。网盘音乐不参与第三方音乐源聚合。
 - 用户投稿确认以七牛 `stat` 核对对象大小。服务端优先通过七牛源站读取，并以实际流字节数校验完整性。封面按图片文件头同步七牛对象及文件记录的 MIME，歌词确认只登记资产，内容留给后台审核。
@@ -130,7 +142,7 @@
 
 - 已开放播放的音源由 `routes/musicLinks.ts` → `services/musicLinks/` 处理。启动配置按平台公布可切换音源，默认不启用。代理沿用音源原有响应结构，Server 移除内部参数后签名请求上游，鉴权及音源能力校验先于缓存读取。见[接口](../apidoc/music/playbackProxy.md)。
 - 酷狗自动换源策略由 `config/playbackSourcePolicy.ts` 管理（配置键 `songPlayback.sourceFallbackPolicy`，默认关闭），经 `systemConfigStore.ts` 注入 `/api/config/bootstrap` 的 `playbackSourceFallback` 字段，后台通过 `routes/adminSongPlayback.ts` 的 `GET/PUT /source-fallback-policy` 读写。
-- 号池巡检与奖励结算统一由 `services/musicCredentials/contributionJobs.ts` 的 `CREDENTIAL_VIP_CHECK`（`credential-contribution-check`）每日定点执行：入库后平时不主动校验、不因 `valid_until` 到期自动失效；仅在每日配置时间点（默认北京时间 `4:00`）依次巡检启用账号，有效按「比例 + 日保底 + 日上限」发放前一日次数，确定无效直接禁用通知，首次 `unknown` 保留启用并在 `retryMinutes`（默认 10 分钟）后复试一次，复试仍不健康则禁用通知并记录中文原因与上游明细。
+- 号池巡检与奖励结算统一由 `services/musicCredentials/contributionJobs.ts` 的 `CREDENTIAL_VIP_CHECK`（`credential-contribution-check`）每日定点执行（默认北京时间 `4:00`）。先按账本结算已到期的成功调用及待重试奖励，停用、失效、撤回或删除账号时仍保留这部分结算资格；历史按已有策略快照计算，已发放记录幂等。之后巡检启用账号，校验通过后才适用零调用日保底。入库后平时不主动校验、不因 `valid_until` 到期自动失效；确定无效直接禁用通知，首次 `unknown` 保留启用并在 `retryMinutes`（默认 10 分钟）后复试一次，复试仍不健康则禁用通知并记录中文原因与上游明细。
 - KG 播放及下载需要回源时，共用 `kgRegistration.ts` 获取的 `dfid`。默认从 `kgBaseUrl` 下的 `register/dev` 签名获取，存入 `runtime_configs` 内部记录，同一注册端点及签名配置下可跨重启复用。Admin 缓存管理的 `linkCache.kgDfid` 可手动覆盖。自动注册值只添加到回源请求，不改变链接缓存键；手动 DFID 改变则隔离缓存键。热点 Redis 通过环境变量 `MUSIC_LINK_REDIS_URL` 配置；首次迁移只在数据库缺失手动 DFID 时读取旧环境变量。
 - 内存和可选 Redis 缓存取链响应，命中后先探测媒体状态。非 2xx 时按缓存版本刷新。酷狗、汽水、咪咕和 5sing 复用 SQLite/MySQL `music_link_cache` 按键持久化，并在 JSON 中保存音源以便按各自 TTL 预热。旧记录按酷狗处理。有效期限制为 1～43200 分钟（30 天），长时效音源缺省 720 分钟，旧酷狗天数按分钟换算并截到上限。上游更早过期时优先，缓存独立于下载额度流水。
 - 缓存统计逐键累加请求与命中次数，保存在 SQLite/MySQL 的 `music_link_cache_stats`。通过 Admin 音源配置查询总体命中率和命中 Top 10，探测失败换新链接的请求计为未命中。
@@ -186,7 +198,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - Schema v20：新增游客播放用量与预占表，SQLite/MySQL 同步，默认每设备累计 5 次成功取链（含缓存命中）；预占有效期 120 秒，失败释放。策略独立于下载，Admin `/api/admin/song-playback/policy` 动态配置。详见 [播放计次](../apidoc/music/playbackProxy.md#游客播放计次)。
 
-- FAQ：Schema v21 新增 `faq_items`，保留 v20 游客播放历史指纹；`routes/businessFaq.ts` 通过 BusinessApiRegistry 登记 list/detail，公开仅可读可见记录，分页/搜索、HTML 白名单和响应预算由 Server 校验。`faqImageStore.ts` 使用 file_records 预占及引用锁，`faqImageService.ts` 定期回收，维护模式暂停，禁止绕过专用生命周期删除已引用图片。详见 [FAQ](../apidoc/faq/overview.md)。
+- FAQ V2 使用 Schema v41。`faqV2Migration.ts` 保留 v40 指纹和旧 HTML/图文，回填 V2 内容并创建 `qa_user_questions`、`qa_comments`。`routes/clientQa.ts` 使用默认加密，写入限流且要求登录。`qaQuestionService.ts` 执行私有答复、公开与撤下事务。`qaCommentService.ts` 归一主楼、脱敏隐藏评论并检查条目权限。旧 BusinessApiRegistry 仅读取 `scope=all` 的已公开条目。图片生命周期继续由 `faqImageStore.ts`、`faqImageService.ts` 和 `file_records` 管理。详见 [FAQ](../apidoc/faq/overview.md)。
 
 - FAQ 批量创建 `POST /api/admin/faqs/batch`：仅文字问题，每批1~5条、明文 JSON ≤512KiB，复用 normalizeFaq 与独立事务，返回逐项结果。相同 UUID/内容幂等，冲突不覆盖；verifyOnlyIds 仅核对待确认记录，未找到返回单项404，禁止自动恢复删除记录。详见 [FAQ](../apidoc/faq/overview.md#批量添加与-markdown-导入)。
 
@@ -208,10 +220,10 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 新增 9 张表（`contributionSchema.ts`，`music_contributors`、`music_credential_*`）及 SQLite `legacyMigrations.ts` 增量补列；`migrationEngine.ts` 纳入 v30/v31 恢复校验并兼容旧版备份。所有写入使用显式列名 `INSERT`。
 - 投稿通过授予独立投稿人身份 `PublicUser.isContributor`（由 `music_credential_contributions` 有效账号实时计算），不修改付费 VIP 等级与到期时间；任一账号有效保留身份，全部失效或撤回自动撤销。
 - `diagnosticUpstream.ts` 支持 KG/WY/QQ 会员校验与到期日解析（含 QQ `huge_vip_end` 与 12-05 `data.expired`、KG `parseBeijingDateTime` 冲突校验、WY `v1` 兜底），脱敏结果写入 `detail_json`；`fingerprint.ts` 对 QQ 按 `login_type` 规范化选 ID。
-- 仅在 `musicLinks/service.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务（`CREDENTIAL_VIP_CHECK` / `CREDENTIAL_REWARD_SETTLEMENT`）结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
+- 仅在 `musicLinks/executor.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务 `CREDENTIAL_VIP_CHECK` 结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
 - 用户接口见 [投稿接口](../apidoc/musicCredentials/contribute.md)，管理端新增 `/pool-settings`、`submissions`、`validation-logs/:id`、`reward-logs`、`contributors`、`pool-tasks/:kind/run` 与凭据 `origin` 筛选及 `adminUserStore` 投稿人汇总，见 [凭据管理](../apidoc/admin/musicCredentials.md)。
 
-音源凭据接口登录使用 musicCredentials/loginUpstream.ts 与 loginSession.ts，Admin 登录弹窗按音源持久化独立私有端点及短信开关，临时内存会话固定创建时的端点、JWT 绑定与 Cookie 隔离；禁止代理原始响应。部署使用单实例或粘性会话，短信默认关闭。
+音源凭据接口登录使用 musicCredentials/loginUpstream.ts 与 loginSession.ts，Admin 登录弹窗按音源持久化独立私有端点及短信开关，临时会话固定创建时的端点与 JWT，Cookie 按会话隔离。普通酷狗保存各环节全部有效 Cookie，刷新时保留旧字段并合并有效更新。部署使用单实例或粘性会话，短信默认关闭。
 
 ## 客户端诊断日志与策略下发（Schema v33，2026-12-07）
 
@@ -224,7 +236,8 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 号池奖励支持事务回滚式今日/昨日测试、历史未发放奖励预览与确认（每批 100 条），正式发放与额外配额流水原子落库；用户奖励历史仅返回自身已发放记录。MySQL 保存点走文本协议，定时任务保留脱敏错误码。见音源凭据接口文档。
 
-- 定时任务 CRUD：状态/类型服务端筛选，普通周期任务按 revision 编辑。音源凭证按账号绑定唯一刷新任务，投稿确认有效后自动建任务；凭证停用、撤回或失效时同步暂停，删除凭证清理绑定任务与账号刷新历史。QQ 走 QQMusicApi-py，旧 Cookie 手动刷新迁移，默认 48～70 小时；KG/WY 保留刷新协议。酷狗会员详情原始 HTTP 502、网易账号业务码 301 判失效。详见 apidoc/admin/scheduledTasks.md。
+- 定时任务 CRUD：状态/类型服务端筛选，普通周期任务按 revision 编辑。音源凭证按账号绑定唯一刷新任务，投稿确认有效后自动建任务；凭证停用、撤回或失效时同步暂停，删除凭证清理绑定任务与账号刷新历史。刷新周期支持 1 小时至 180 天，新任务默认随机 KG 20～26 天、WY 30～170 天、QQ 40～70 小时，Admin 可实时验证登录后为启用账号批量补建缺失任务。QQ 走 QQMusicApi-py，旧 Cookie 手动刷新迁移；KG/WY 保留刷新协议。酷狗会员详情原始 HTTP 502、网易账号业务码 301 判失效。详见 apidoc/admin/scheduledTasks.md。
+- 待审投稿手动检查按投稿 ID 解密当前候选 Cookie，共用登录与会员探测，响应只保留白名单字段，检查结束核对候选版本。该接口不入池或推进审核状态，审核通过时重新校验。详见 apidoc/admin/musicCredentials.md。
 
 ## 播放器在线主题包 V2
 - Schema v34 新增主题分类、主题、版本；采用对象存储直传临时对象、Server 校验并复制至正式私有对象、file_records 引用保护。公开目录要求 catalogProtocol=2，统一响应，下载检查当前发布状态与版本兼容性后签发 60 秒链接；详见 apidoc/playerThemes.md。
@@ -255,3 +268,41 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 2026-12-10 取链缓存 V2：`musicLinks/cache.ts` 实现本地 LRU/TTL 清理、条数与估算字节双限、动态配置及 Redis 业务软上限（近似准入，不修改全局 maxmemory）；Redis 正常 miss 不读本地、断连才兜底。`cacheAdmin.ts` 提供运行统计、分页明细与分层清理，旧全量接口兼容，详见 [缓存管理接口](../apidoc/admin/musicLinkCache.md)。多实例按 15 秒读取配置，不改变配额与取链权限。
 
 - Admin 原始记录诊断：`GET /api/admin/raw-records/:entity/:id`（见 [接口文档](../apidoc/admin/rawRecords.md)）。`services/rawRecord/` 注册用户、Android/PC 设备及验证码四类固定实体，`db/admin/rawRecordStore.ts` 按当前 SQLite/MySQL Schema 读取字段元数据并参数化查询单行；仅已分类字段参与 SQL 投影，密码哈希、验证码和未知列值禁止返回，扩展 JSON 安全过滤；不得扩展为任意 SQL/表名入口。管理员 JWT、Admin 加密、no-store；结构化运行日志记录 actor/entity/id/结果，不记录字段值。无数据库迁移。
+
+## 数据库迁移引擎 V2（2026-12-11）
+
+- 业务 Schema 保持 V40。MySQL 升级入口按版本注册在 `db/schema/mysqlMigrationRegistry.ts`，历史指纹保存在 `version.ts`；保留旧 DDL 意图、失败续迁和任务账本。
+- `schema_migrations` 增加可空可信基线元数据。FAST 仅校验当前版本、可信指纹、未完成迁移及复制标记，FULL 每次进行结构检查；首次接入或版本变化必须先完整验证。SQLite V39/V40 逐版本执行，早期历史库按旧基线兼容。
+- MySQL 常规启动的完整校验批量读取结构目录，保留旧准入对指定表的精确字段要求。生成列比较兼容 MySQL 5.7 将 `列 IS NULL` 回显为 `ISNULL(列)`。
+- MySQL 迁移绑定专用连接与 GET_LOCK，SQLite 写事务覆盖迁移和账本；复制目标不继承源库可信标记。诊断不得自动修复或修改版本。
+- 详见 [Schema V2](../apidoc/databaseMigration/schema.md)。当前真实 MySQL 5.7 与跨库恢复仍需隔离实库验收，禁止仅凭模拟测试直接上线。
+
+- 功能分离部署 V1：入口按 SERVER_ROLE 分离，worker 禁止业务路由、定时任务和 Schema 迁移；共享 MySQL 与 Redis，主机统一鉴权、配额及调度。详见 [节点管理](../apidoc/admin/nodes.md)。
+
+- Admin 原始记录 V2：扩充业务记录白名单至 35 类实体，支持已登记的单列主键 id、uuid、event_id、batch_id；所有主键和值仍参数化、表名与列名由固定注册表控制。未安全分类的 JSON、凭据、签名链接等不参与 SELECT 投影，仅显示字段名称；无数据库迁移。详见 [原始记录接口](../apidoc/admin/rawRecords.md)。
+
+- 接口管理面板地址保存在 runtime_configs 的 interfaceManagement.url 专属配置项中，仅管理员 GET/PUT /api/admin/interface-management/config 可读写；不进入通用配置或客户端下发，不发起服务端代理请求。
+
+- 后台登录审计：Schema V42，独立 admin_login_audit_logs；所有进入主动登录处理器的成功/失败/内部异常记录客户端及对端 IP、UA、结果和耗时，不保存凭据。写入失败不发放令牌，保留90天，见 [系统日志](../apidoc/admin/systemLogs.md)。
+
+- 客户端音乐接口路由 V2 复用 bootstrap.musicSources 配置 JSON 与既有 Admin revision 校验；apiRouteMode 缺省 direct，apiRouteRevision 仅随模式变化递增，旧后台省略字段不覆盖。启动与 user-permissions 同源投影；不改变取链、配额、账号自有接口。见 [音源配置](../apidoc/admin/musicSources.md)。
+
+- KL 萤火投稿复用 KG 的授权、会员校验、刷新和巡检流程。独立登录配置和 kg-lite 音源地址，禁止使用标准版账号及地址兜底；自动审核按现有策略，独立 kgLiteMode 调度；完整音频回源成功 HTTP 200 才入贡献流水，缓存不入账。
+
+## KG/KL 凭据设备绑定 V2（2026-12-12）
+- KG/KL 托管凭据先选账号，再按凭据 ID、音源及账号身份加载独立设备绑定。注册使用本人授权 Cookie 和 userid，DFID 来自上游；禁止把音源级匿名 DFID 覆盖到托管账号，禁止设备失败后自动轮换。
+- Schema V43 新增 music_credential_devices，DFID 加密保存并以音源+DFID 摘要唯一约束，旧库不复制全局值，历史凭据首次调用按需注册；提交、待审、审核转移、换票、检测、巡检、删除和撤回复用同一绑定。并发使用 DB CAS 与共享锁防止串号。
+- MySQL V43 续迁按实际列名校验带反引号和不带反引号的主键定义。此前误报 `PRIMARY` 不匹配的失败任务沿用原账本和指纹，重新启动后核对并复用已登记的表。
+- 普通 HTTP 502 归为不可确认；设备失败不直接停用 Cookie。现有明确凭据错误码 20017 的判定保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
+- Admin 跨部署凭据迁移由 `services/musicCredentials/transferService.ts` 统一封包、验密和脱敏响应。管理员及已审核未撤回的投稿凭据保留完整 Cookie 及 KG/KL 已登记 DFID。目标库用同一 Pisa 用户身份匹配投稿人，重建投稿关系、账号身份与原授权证明，和凭据、设备、导入审计同事务保存。导入停用待验证，目标端重检后继续正常贡献。协议见[音源凭据迁移](../apidoc/admin/musicCredentials.md#音源凭据跨部署迁移)。
+
+## 萤火全局双登录模式与本地 DFID 校验（2026-12-13）
+- 全局登录模式由 `runtime_configs` 键 `musicCredentials.contribution.loginMode` 控制四态（`both` / `client_login` / `server_login` / `disabled`，兼容旧 `kg-lite` 配置），Admin 在萤火「活动配置」Tab 提供全局模式设置与生效预览。
+- `/api/music-credentials/login/capabilities` 返回全局 `loginMode` 与各音源 `clientLogin`、`loginModes`、`clientMethods`、`remoteMethods`；本地直连模式目前开放 `kg` 与 `kg-lite`。
+- 新版本地投稿（`clientFlow: "local_v1"` 或 `pm`/`yixi` 的 `client_login`）在 `contributeService.ts` / `kgContributionDevice.ts` 强制要求客户端自带合法 `dfid`，禁止由 Server 兜底注册；历史兼容请求保留原有逻辑。
+- 已下线 `/:id/sync-state`、`/:id/sync-consent`、`/:id/sync` 客户端自动同步接口与 `autoSync` 阻断分支（保留 DB 表结构兼容迁移），所有投稿凭据统一由 Server 维护刷新，概念会员与萤火计划彻底独立。
+
+## 动态 4 源下载音质白名单放开与旧端兼容（2026-12-13）
+- `services/musicLinks/downloads.ts`（`resolveRequestedDownloadTier`）对客户端已切直连动态音质查询的 4 个音源（`kg`、`kg-lite`、`wy`、`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，只要请求音质通过 `parseLinkRequest`、`QQ_QUALITY_PRESET_MAP`、`KG_LITE_QUALITY_VALUE_SET` 等协议与来源校验即可放行；其余音源（`kw`/`soda`/`migu` 等）与禁止下载源（`apple`）继续严格执行白名单校验。
+- 为保持旧版客户端与管理端兼容，继续保留 `bootstrap.musicSources.qualities`、`/api/music/v2/:source/song/download-qualities` 及 Admin 音质目录配置，不删除历史接口。
+- KG 与 KL（`kg-lite`）目录（`musicQualityCatalog.ts`）与 `kgLiteProtocol.ts` 扩展至 12 档（新增 `viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），WY 补充 `wy-level:vivid`；新增 `GET /api/admin/music-sources/quality-catalog`（`musicQualityCatalogOverviewService.ts`）供 Admin【音质目录】页面只读汇总全系统音源与枚举。

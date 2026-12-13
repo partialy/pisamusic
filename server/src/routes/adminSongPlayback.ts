@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { configManager } from "../config/configManager";
-import { getPlaybackQualityPolicy, validNonVipQualityCount, validWyRealIp } from "../config/playbackQualityPolicy";
+import { getPlaybackQualityPolicy, validWyRealIp } from "../config/playbackQualityPolicy";
 import {
   getPlaybackSourceFallbackPolicy,
   PlaybackSourcePolicyValidationError,
@@ -12,8 +12,6 @@ export const adminSongPlaybackRouter = Router();
 adminSongPlaybackRouter.get("/quality-policy", (_req, res) => res.json(ok(getPlaybackQualityPolicy())));
 adminSongPlaybackRouter.put("/quality-policy", async (req, res) => {
   const current = getPlaybackQualityPolicy();
-  const value: unknown = req.body?.nonVipQualityCount;
-  if (!validNonVipQualityCount(value)) return res.status(400).json(fail("播放音质数量必须为 1~5 的整数", 400));
   const rawRoute: unknown = req.body?.lowestQualityRouteEnabled;
   if (rawRoute !== undefined && typeof rawRoute !== "boolean") {
     return res.status(400).json(fail("全局最低档播放路由必须为布尔值", 400));
@@ -25,7 +23,6 @@ adminSongPlaybackRouter.put("/quality-policy", async (req, res) => {
   const nextRoute = rawRoute !== undefined ? rawRoute : current.lowestQualityRouteEnabled;
   const nextRealIp = rawRealIp !== undefined ? rawRealIp.trim() : current.wyRealIp;
   await configManager.setMany([
-    { key: "songPlayback.nonVipQualityCount", value },
     { key: "songPlayback.lowestQualityRouteEnabled", value: nextRoute },
     { key: "songPlayback.wyRealIp", value: nextRealIp },
   ]);

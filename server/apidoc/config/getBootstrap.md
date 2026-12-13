@@ -81,13 +81,13 @@
 | `batchDownload.standardMax` | `number` | 注册用户单次批量下载上限（`1~5000`，默认 `10`），供客户端本地校验 |
 | `batchDownload.vipLevelMax` | `Record<string, number>` | VIP 各等级单次批量下载上限映射（如 `{"1": 100}`，范围 `1~5000`，未配置等级按不超过当前等级的最高档位回落，兜底 VIP 1） |
 | `userPermissions.downloadEnabled` | `boolean`（可选） | 当前身份下载权限。公开 `/api/config/bootstrap` 按全局默认开关返回；`startup`/`desktop-startup` 与 `/api/config/user-permissions` 按登录账号单独配置优先于全局开关返回。为 `false` 时覆盖全部音源（含 `cloud` 网盘）并从响应副本中移除 `download` 能力 |
-| `playbackQuality.nonVipQualityCount` | `number` | 非会员可用播放音质数量（`1~5`，默认 `1`；`5` 表示不锁定全部音质） |
+| `playbackQuality.nonVipQualityCount` | `number` | 旧版兼容字段（固定为 5，不限制音质） |
 | `playbackQuality.lowestQualityRouteEnabled` | `boolean` | 是否开启全局最低档播放路由（默认 `false`；开启后除 `cloud` 与 `spotify` 外的非 VIP 播放取链统一路由至最低档位，下载与 VIP 不受影响） |
 | `playbackQuality.wyRealIp` | `string` | 网易云统一 `realIP`（默认 `"116.25.146.177"`，留空表示不携带） |
 | `playbackSourceFallback` | `object`（可选） | 在线播放自动换源策略（含 `schemaVersion`、服务端 `revision` 与 `rules.kg`；默认关闭 `enabled: false`） |
 | `playbackSourceFallback.rules.kg` | `object` | 酷狗自动换源规则：`enabled`、`mode`（`prefer` / `failure`）、`sources`（`kw`/`wy`/`qq` 有序数组）、`minMatchScore`（`0.70~1.00`）、`maxDurationDiffSec`（`0~15`）、`searchLimit`（`1~20`）、`matchCacheTtlSec`（`60~604800`）、`negativeCacheTtlSec`（`0~3600`） |
 
-`musicSources.sources` 以 `kg`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`、`apple`、`spotify` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用 music-service 的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`。千千、5sing、哔哩哔哩、Apple Music 和 Spotify 默认关闭，仅通过 `musicSources` 下发。QQ、汽水、咪咕、千千、5sing 和哔哩哔哩可单独控制下载与收藏。Apple Music 的 `play` 和 `quality` 对应试听，支持歌曲收藏。Spotify 暂无生效能力。每个音源可选 `trialLabel`，未填写时 PM 使用“试运行”。PM 仅在 `trial=true` 时把文案附在音源标签后。
+`musicSources.sources` 以 `kg`、`kg-lite`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`、`apple`、`spotify`、`jamendo`、`joox`、`cloud` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用外部微服务的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`、`playlistSearch`、`playlistTracks`、`playlistParse`、`playlistRecommended`、`playlistCategories`、`playlistCategory`、`accountLogin`。`kg-lite`（酷狗概念版，展示短标签 `KL`）默认关闭且必须单独配置 `serviceBaseUrl`（禁止回退 `msBaseUrl`，也不投影进旧版 `musicService.enabledSources`），启用后开放 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`（歌曲收藏）、`playlist`（添加到自建歌单）和单曲 `share`。`qualities["kg-lite"]` 含 `128`/`320`/`flac`/`high`/`viper_atmos`/`viper_clear` 六个可下载档位，实际档位以取链结果为准。管理员可单独关闭该音源下载。千千、5sing、哔哩哔哩、Apple Music 和 Spotify 默认关闭，仅通过 `musicSources` 下发。QQ、汽水、咪咕、千千、5sing 和哔哩哔哩可单独控制下载与收藏。Apple Music 的 `play` 和 `quality` 对应试听，支持歌曲收藏。Spotify 暂无生效能力。每个音源可选 `trialLabel`，未填写时 PM 使用“试运行”。PM 仅在 `trial=true` 时把文案附在音源标签后。
 
 `musicSources.qualities` 按音源下发音质目录，含独立的 `cloud` 入口。每档包含 `key`（稳定任务键，如 `kg:128`）、`value`（接口取值，如 `128`）、`label`（显示名称，如“标准”）、`rank`（降档排序）及 `downloadable`（是否为可下载完整音轨）。网易云的 `wy-br`、`wy-level` 键分别对应码率与音质等级接口。后台可按档位覆盖 `label` 与 `value`。后台补录的档位只在保存有效名称和取值后下发。未确定回退顺序时 `rank` 为 `-1`，客户端按该取值精确取链。仅修改名称时 `key` 不变，修改取值后新选档使用对应取值的新键。历史下载任务仍按其原键取链。旧客户端可忽略新增字段。
 
@@ -130,3 +130,7 @@
 TTL defaults (seconds): songSearch 86400, playlistSearch 86400, categories 604800, categoryList 43200, hotSearch 1800, suggest 7200, newSongs 7200, recommended 21600, lyrics 2592000, metadata 604800, playlistDetail 86400, playlistTracks 43200, comments 300, commentReplies 120.
 
 公共缓存不区分 Cookie / 账号。用户身份、权限、配额、取链及私有资源不在此配置的可缓存范围内。
+
+### 客户端音乐接口路由 V2
+
+musicSources.apiRouteMode 为 direct 或 proxy，缺省/未知值客户端按 direct 处理；musicSources.apiRouteRevision 为服务端随模式改变递增的版本。新端通过启动配置和 GET /api/config/user-permissions 同步，在线使用已迁移的交互搜索、联想或搜索热词时按需刷新（30 秒节流，非后台定时轮询），失败保留已知配置。普通歌曲搜索仅可在正常模式下按允许故障代理兜底；联想词和搜索热词正常模式不兜底。代理模式直接走等价自建 Gateway。模式与版本隔离缓存并拒收切换前迟到结果。旧端忽略字段。普通播放/下载取链及平台业务保持 Server，个人云盘及本地批量词图保持既有路径。

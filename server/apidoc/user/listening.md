@@ -36,12 +36,12 @@
 | `fragments` | `array` | 是 | 每批 `1..200` 条。批次无有效待上传片段时客户端不应请求。 |
 | `fragments[].eventId` | `string` | 是 | 片段幂等 ID，去除首尾空白后长度 `1..128`，仅允许字母数字以及 `.`、`_`、`:`、`-`，且首字符必须是字母或数字。 |
 | `fragments[].playSessionId` | `string` | 是 | 同一次播放会话 ID；格式和长度与 `eventId` 相同。同一账号、设备、会话不得关联不同歌曲。 |
-| `fragments[].source` | `string` | 是 | 去除空白并转小写后必须为 `kg`、`wy`、`kw`、`cloud`、`local` 之一。 |
+| `fragments[].source` | `string` | 是 | 去除空白并转小写后必须为 `kg`、`kg-lite`、`wy`、`kw`、`cloud`、`local` 之一。 |
 | `fragments[].songId` | `string` | 是 | 去除首尾空白后长度 `1..256`。`local` 不得为 `content:` / `file:` URI，也不得含 `/` 或 `\\`。 |
 | `fragments[].title` | `string` | 否 | 展示快照，去除空白后最长 512；缺省按空字符串保存。 |
 | `fragments[].artist` | `string` | 否 | 展示快照，去除空白后最长 512；缺省按空字符串保存。 |
 | `fragments[].album` | `string` | 否 | 展示快照，去除空白后最长 512；缺省按空字符串保存。 |
-| `fragments[].coverUrl` | `string` | 否 | 公开稳定图片 URL，最多 2048 字符；目前 KG/WY/KW 已知图片 CDN，空值或无效值忽略，不拒收片段。本地/云盘私有封面不上传。 |
+| `fragments[].coverUrl` | `string` | 否 | 公开稳定图片 URL，最多 2048 字符。KG/KL/WY/KW 使用各自已知图片 CDN，空值或无效值忽略，本地和云盘的私有封面不上传。 |
 | `fragments[].trackDurationMs` | `number` | 否 | 正整数毫秒；用于单次播放会话的有效播放/完成次数判定。 |
 | `fragments[].startedAtMs` | `number` | 是 | 安全整数毫秒时间戳。 |
 | `fragments[].endedAtMs` | `number` | 是 | 安全整数毫秒时间戳，必须大于 `startedAtMs`。 |
@@ -153,7 +153,7 @@
 
 | 参数 | 类型 | 必填 | 默认值 | 说明与限制 |
 | :--- | :--- | :--- | :--- | :--- |
-| `source` | `string` | 否 | 全部 | 仅 `kg`、`wy`、`kw`、`cloud`、`local`。 |
+| `source` | `string` | 否 | 全部 | 仅 `kg`、`kg-lite`、`wy`、`kw`、`cloud`、`local`。 |
 | `sort` | `string` | 否 | `listenedMs` | 支持 `listenedMs` / `listened_ms`、`playCount` / `play_count`、`lastListenedAt` / `last_listened_at`。同类排序的次序：时长后按最近听歌时间，播放次数后按最近听歌时间。 |
 | `offset` | `number` | 否 | `0` | 十进制非负整数。 |
 | `limit` | `number` | 否 | `20` | 十进制正整数；服务端最多返回 `100` 条。 |

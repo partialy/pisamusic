@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -12,7 +13,6 @@ import {
   Radio,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -710,7 +710,7 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
             </div>
           </div>
 
-          <Table<CloudMusicTrack>
+          <RawRecordTable<CloudMusicTrack> rawEntity="cloud-track" rawActions={r=>[{key:"edit",label:"编辑歌曲",run:()=>setEditingTrack(r)}]}
             rowKey="uuid"
             columns={columns}
             dataSource={tracks}

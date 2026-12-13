@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory, createWebHistory, type RouteRecordRaw } from "vue-router";
 import MainLayout from "../layout/MainLayout.vue";
+import { consumeLegacyRedemptionRoute } from "./redemptionRoute";
 import { openLegacyMediaDetail } from "@/share/mediaDetailRoute";
 
 const routes: Array<RouteRecordRaw> = [
@@ -54,14 +55,30 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: "discover/checkin",
         name: "DiscoverCheckin",
-        component: () => import("../views/discover/CheckinView.vue"),
-        meta: { title: "PisaMusic - 签到" },
+        redirect: { path: "/discover", query: { tab: "checkin" } },
+      },
+      {
+        path: "discover/qa",
+        name: "DiscoverQa",
+        redirect: (to) => ({
+          path: "/discover",
+          query: {
+            tab: "faq",
+            ...(typeof to.query.id === "string" && to.query.id ? { qaId: to.query.id } : {}),
+          },
+        }),
       },
       {
         path: "redeem",
         name: "Redemption",
         component: () => import("../views/redeem/RedeemView.vue"),
         meta: { title: "PisaMusic - 兑换码中心" },
+      },
+      {
+        path: "concept-vip",
+        name: "ConceptVip",
+        component: () => import("../views/conceptVip/index.vue"),
+        meta: { title: "PisaMusic - KLAUTO" },
       },
       {
         path: "credential-contribution",
@@ -190,6 +207,12 @@ const router = createRouter({
 });
 
 router.beforeEach((to, from, next) => {
+  const redemptionNavigation = consumeLegacyRedemptionRoute(to, from);
+  if (redemptionNavigation !== undefined) {
+    if (redemptionNavigation === false) next(false);
+    else next(redemptionNavigation);
+    return;
+  }
   if (to.path === "/media/detail") {
     openLegacyMediaDetail(to.query);
     next({ path: from.path && from.path !== "/media/detail" ? from.path : "/", query: from.path === "/media/detail" ? {} : from.query, replace: true });

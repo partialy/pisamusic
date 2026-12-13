@@ -8,6 +8,7 @@
         <div v-for="(item,i) in snapshot.items" :key="item.id" class="storage-segment" :style="{flexBasis:chart.percentages[i]+'%',opacity:1-i*.12}" :title="labels[item.id]+' '+formatStorageBytes(item.bytes)" />
       </div>
       <SettingRow v-for="(item,i) in snapshot.items" :key="item.id" :title="labels[item.id]+' · '+formatStorageBytes(item.bytes)" :description="item.description+(item.estimated?'（估算）':'')+' · '+(chart.percentages[i]??0).toFixed(1)+'%'">
+        <n-button v-if="item.id==='media'" secondary @click="showCache=true">查看缓存歌曲</n-button>
         <n-popconfirm v-if="item.clearable" @positive-click="clear(item.id)">
           <template #trigger><n-button secondary :disabled="busy">清理</n-button></template>
           确定清理{{labels[item.id]}}？已下载歌曲和账号数据将保留。
@@ -15,6 +16,7 @@
         <span v-else>受保护</span>
       </SettingRow>
     </template>
+    <MediaCacheSongsModal v-model:show="showCache"/>
   </SettingSection>
 </template>
 <script setup lang="ts">
@@ -22,6 +24,8 @@ import {computed,onMounted,onUnmounted,ref} from "vue";
 import {NButton,NPopconfirm,useMessage} from "naive-ui";
 import SettingSection from "./SettingSection.vue";
 import SettingRow from "./SettingRow.vue";
+import MediaCacheSongsModal from "./basic/MediaCacheSongsModal.vue";
+const showCache=ref(false);
 import {formatStorageBytes,storagePercentages} from "@/settings/storageMath";
 import type {StorageCategory,StorageSnapshot} from "@/settings/dataManagementTypes";
 const api=window.electronAPI,message=useMessage(),snapshot=ref<StorageSnapshot|null>(null),busy=ref(false),error=ref("");

@@ -1,8 +1,14 @@
+import { RemoteMusicLinkUncertainError } from "./types";
 import { deviceRegularRemaining,lockDeviceDownload,rememberDeviceDownloadIdentity } from "../../db/deviceDownloadQuotaStore";
 import { createHash, randomUUID } from "node:crypto";
 import { getPlaybackQualityPolicy } from "../../config/playbackQualityPolicy";
 import { readStoredMusicSources } from "../../db/system/musicSourcesStore";
-import { MUSIC_QUALITY_CATALOG } from "../../config/musicQualityCatalog";
+import {
+  KG_LITE_QUALITY_VALUE_SET,
+  MUSIC_QUALITY_CATALOG,
+  type MusicQualityTier,
+} from "../../config/musicQualityCatalog";
+import { QQ_QUALITY_PRESET_MAP } from "./qq";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import { readAppConfigWithDb } from "../../db/system/systemConfigStore";
@@ -51,6 +57,50 @@ function supports(source: string): source is LinkSource {
   return source !== "apple" && LINK_SOURCES.some(id => id === source);
 }
 
+const DYNAMIC_DOWNLOAD_QUALITY_SOURCES = new Set<LinkSource>(["kg", "kg-lite", "wy", "qq"]);
+
+export function resolveRequestedDownloadTier(
+  source: LinkSource,
+  qualityKey: string,
+  tiers: readonly MusicQualityTier[],
+): MusicQualityTier {
+  const matched = tiers.find(tier => tier.key === qualityKey);
+  if (matched) return matched;
+  if (!DYNAMIC_DOWNLOAD_QUALITY_SOURCES.has(source)) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
+  const colon = qualityKey.indexOf(":");
+  if (colon <= 0 || colon >= qualityKey.length - 1) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
+  const prefix = qualityKey.slice(0, colon);
+  const value = qualityKey.slice(colon + 1);
+  if (source === "wy") {
+    if (prefix !== "wy-br" && prefix !== "wy-level") throw new MusicLinkError(400, "当前音质不支持下载");
+  } else if (prefix !== source) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
+  if (source === "qq" && !QQ_QUALITY_PRESET_MAP.has(value)) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
+  if (source === "kg-lite" && !KG_LITE_QUALITY_VALUE_SET.has(value)) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
+  const known = source === "qq"
+    ? QQ_QUALITY_PRESET_MAP.get(value)
+    : MUSIC_QUALITY_CATALOG[source].find(entry => entry.key === qualityKey);
+  if (known && "downloadable" in known && !known.downloadable) {
+    throw new MusicLinkError(400, "当前音质不支持下载");
+  }
+  return {
+    key: qualityKey,
+    value,
+    label: value,
+    rank: known?.rank ?? -1,
+    downloadable: true,
+  };
+}
+
 async function checkPermission(caller: SongDownloadCaller, tx?: DbTransaction) {
   const permission = await resolveUserPermissions(caller.user?.id ?? null, tx);
   if (!permission.downloadEnabled) throw new MusicLinkError(403, "当前账号暂无下载权限");
@@ -91,13 +141,9 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
       manifest[taskId] = saved;
       continue;
     }
-    if (!bootstrap.musicSources?.sources[source].capabilities.includes("download")) {
-      throw new MusicLinkError(403, "音源暂不支持下载");
-    }
     const tiers = bootstrap.musicSources?.qualities[source].filter(tier => tier.downloadable) ?? [];
-    const requested = tiers.find(tier => tier.key === item.qualityKey);
-    if (!requested) throw new MusicLinkError(400, "当前音质不支持下载");
-    const candidates = [requested, ...tiers.filter(tier => tier.key !== requested.key && tier.rank >= 0 && tier.rank < requested.rank)
+    const requested = resolveRequestedDownloadTier(source, item.qualityKey, tiers);
+    const candidates = [requested, ...tiers.filter(tier => tier.key !== requested.key && requested.rank >= 0 && tier.rank >= 0 && tier.rank < requested.rank)
       .sort((a, b) => b.rank - a.rank)];
     manifest[taskId] = {
       item,
@@ -109,6 +155,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
           rank: tier.rank,
           request: parseLinkRequest(source, item.songId, tier.value, variant, {
             extra: raw.extra,
+            durationMs: source === "kg-lite" && item.durationMs ? item.durationMs : undefined,
             realIp: source === "wy" ? (getPlaybackQualityPolicy().wyRealIp || undefined) : undefined,
           }),
         };
@@ -188,7 +235,11 @@ export async function getPreparedDownloadLink(
   async function* candidates(): AsyncGenerator<Candidate> {
     if(typeof previous==="string"){yield* task!.candidates.filter(candidate=>candidate.key===previous.split("/")[0]);return;}
     if(previous){yield previous.candidate;return;}
-    if(!fallback){yield* task!.candidates;return;}
+    if(!fallback){
+      // 概念版取链在音源内部处理降档，续传只请求已发放档位。
+      yield* originSource === "kg-lite" ? task!.candidates.slice(0, 1) : task!.candidates;
+      return;
+    }
     if(fallback.rule.mode==="failure"){
       yield* await resolveFallbackCandidates(liveBootstrap,task!.item,fallback,budget,"origin");
       if(!budget.aborted)yield* await resolveFallbackCandidates(liveBootstrap,task!.item,fallback,budget,"target");
@@ -205,26 +256,32 @@ export async function getPreparedDownloadLink(
     if(protocol===3 && task.fallback && !previous && source!=="kg" && (attempts>=20 || deadline-Date.now()<8000))continue;
     if(protocol===3 && attempts>=28)break;
     if(!liveBootstrap.musicSources?.sources[source].capabilities.includes("download"))continue;
-    if(protocol===3 && !liveBootstrap.musicSources.qualities[source].some(t=>t.key===candidate.key && t.value===candidate.request.value && t.downloadable))continue;
+    if(protocol===3 && !DYNAMIC_DOWNLOAD_QUALITY_SOURCES.has(source) && !liveBootstrap.musicSources.qualities[source].some(t=>t.key===candidate.key && t.value===candidate.request.value && t.downloadable))continue;
     attempts++;
     if (isClosed() || signal?.aborted) throw new MusicLinkError(499, "下载取链请求已关闭");
     if (Date.now() >= deadline) throw new MusicLinkError(504, "下载取链超时");
     let finalizing=false;
     try {
       trace?.setStage("download_attempt"); trace?.effective(candidate.key); trace?.add("download_attempt",{quality:candidate.key,source:candidate.request.source,matchScore:candidate.matchScore??null});
-      const result = await resolveMusicLink(candidate.request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined);
+      const liteDownload = source === "kg-lite";
+      const request = liteDownload ? { ...candidate.request, allowFallback: previous === undefined } : candidate.request;
+      const result = await resolveMusicLink(request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined, deadline);
       if (result.status < 200 || result.status >= 300) continue;
       const extractedUrl = extractMediaUrl(source, result.body);
-      const url = (probeEnabled || Boolean(fallback)) ? fullMusicMediaUrl(source, result.body, extractedUrl, task.item.durationMs) : extractedUrl;
-      if (!url) { trace?.add("fallback",{reason:probeEnabled?"no_full_audio":"no_media_url",quality:candidate.key}); continue; }
+      const requireFullMedia = liteDownload || probeEnabled || Boolean(fallback);
+      const url = requireFullMedia ? fullMusicMediaUrl(source, result.body, extractedUrl, task.item.durationMs) : extractedUrl;
+      if (!url) { trace?.add("fallback",{reason:requireFullMedia?"no_full_audio":"no_media_url",quality:candidate.key}); continue; }
       if (probeEnabled && !result.probed && source !== "qq") {
         trace?.setStage("media_probe");
         const status = await probeMusicMediaWithPolicy(url,source,true,[],data=>trace?.add("media_probe",data));
         if (status !== "skipped" && (typeof status !== "number" || status < 200 || status >= 300)) continue;
       }
-      const quality = actualQuality(candidate, task, result.body, url) ?? ((probeEnabled || Boolean(fallback)) ? undefined : candidate.key);
+      const quality = liteDownload ? result.effectiveQuality
+        : actualQuality(candidate, task, result.body, url) ?? (requireFullMedia ? undefined : candidate.key);
       if (!quality || (task.fallback && quality!==candidate.key)) continue;
-      const chosen=protocol===3?issueV3(candidate,quality,result.assetVersion):candidate.key+"/"+quality;
+      const issuedCandidate = liteDownload ? task.candidates.find(tier => tier.key === quality && tier.rank <= candidate.rank) : candidate;
+      if (!issuedCandidate) continue;
+      const chosen=protocol===3?issueV3(issuedCandidate,quality,result.assetVersion):issuedCandidate.key+"/"+quality;
       if(previous && (typeof previous==="string" ? previous!==chosen : typeof chosen==="string" || !sameV3Issue(previous,chosen)))continue;
       if(isClosed() || signal?.aborted)throw new MusicLinkError(499,"下载取链请求已关闭");
       if(Date.now()>=deadline)throw new MusicLinkError(504,"下载取链超时");
@@ -247,7 +304,7 @@ export async function getPreparedDownloadLink(
         if (!currentSources?.[originSource].capabilities.includes("download") || !currentSources?.[source].capabilities.includes("download")) {
           throw new MusicLinkError(403, "音源暂不支持下载");
         }
-        if(protocol===3 && !currentMusic?.qualities[source].some(t=>t.key===candidate.key && t.value===candidate.request.value && t.downloadable))throw new MusicLinkError(409,"下载音质配置已变化，请重新下载");
+        if(protocol===3 && !DYNAMIC_DOWNLOAD_QUALITY_SOURCES.has(source) && !currentMusic?.qualities[source].some(t=>t.key===candidate.key && t.value===candidate.request.value && t.downloadable))throw new MusicLinkError(409,"下载音质配置已变化，请重新下载");
         if (source === "cloud") {
           const audio = await getPublicAudioFile(task.item.songId, tx);
           if (`${audio.id}:${audio.hash}` !== result.assetVersion) throw new MusicLinkError(409, "网盘音频已更新，请重试");
@@ -280,7 +337,7 @@ export async function getPreparedDownloadLink(
       if(typeof chosen!=="string")trace?.add("download_result",{originSource,actualSource:source,actualQuality:quality,switched:source!==originSource,policyRevision:task.fallback?.policyRevision??null});
       return { ...result, quality, ...(normalized?{download:normalized}:{}) };
     } catch (error) {
-      if (finalizing || (error instanceof MusicLinkError && (error.status===499 || (!fallback && [400,401,403,409].includes(error.status))))) throw error;
+      if (error instanceof RemoteMusicLinkUncertainError || finalizing || (error instanceof MusicLinkError && (error.status===499 || (!fallback && [400,401,403,409].includes(error.status))))) throw error;
       if (!(error instanceof MusicLinkError)) throw error;
       trace?.error(error); trace?.add("fallback",{quality:candidate.key,reason:"attempt_failed"});
       lastError = fallback && [400,401,403,409].includes(error.status) ? new MusicLinkError(502,"候选音源暂不可下载") : error;

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { BootstrapConfig } from "../../db/configStore";
 import { diagnoseCredential } from "./diagnosticUpstream";
 import type { CredentialDiagnosticStep } from "./diagnosticTypes";
+import { publicSubmissionDiagnosticStep } from "./submissionDiagnostic";
 
 const bootstrap: BootstrapConfig = {
   version: "test", updatedAt: 0, musicService: { enabledSources: ["qq"] },
@@ -62,6 +63,30 @@ test("网易云资料检查使用已核对的本人 UID 查询会员期限", asy
   } });
   assert.equal(result.status, "valid");
   assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true });
+});
+
+test("待审酷狗响应完整保留上游响应头与正文供管理员排查", async () => {
+  const cookie = "userid=123; token=candidate-secret";
+  const steps: CredentialDiagnosticStep[] = [];
+  const result = await diagnoseCredential("kg", "membership", cookie, bootstrap, {
+    onStep: step => steps.push(step),
+    fetcher: async (_target, reqOpts) => {
+      assert.equal(new Headers(reqOpts?.headers).get("Cookie"), cookie);
+      return Response.json({ status: 0, error_code: 20017,
+        data: { errmsg: "params invalid", token: "candidate-secret", msg: cookie }, cookie },
+        { status: 502, headers: { "Set-Cookie": "token=reply-secret", "X-Upstream-Info": cookie } });
+    },
+  });
+  assert.equal(result.status, "expired");
+  assert.equal(steps.length, 1);
+  const step = publicSubmissionDiagnosticStep(steps[0]);
+  assert.equal(step.path, "/kg-service/user/vip/detail");
+  assert.equal(step.httpStatus, 502);
+  assert.equal(step.headers["x-upstream-info"], cookie);
+  assert.deepEqual(step.setCookies, ["token=reply-secret"]);
+  assert.deepEqual(step.body, { status: 0, error_code: 20017, data: { errmsg: "params invalid", token: "candidate-secret", msg: cookie }, cookie });
+  assert.equal(step.truncated, false);
+  assert.equal(step.error, undefined);
 });
 
 test("酷狗缺少会员接口 UID 时核对本人资料，拒绝其他账号的资料", async () => {

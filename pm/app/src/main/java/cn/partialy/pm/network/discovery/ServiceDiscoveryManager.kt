@@ -19,6 +19,8 @@ import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
+import cn.partialy.pm.logging.network.diagnostic
+import cn.partialy.pm.logging.trace.withDiagnosticTrace
 import okhttp3.Request
 import okhttp3.Response
 
@@ -344,7 +346,7 @@ class ServiceDiscoveryManager(
 private object DiscoveryNetwork {
     private const val HEALTH_TIMEOUT_SECONDS = 6L
 
-    private val documentClient = OkHttpClient.Builder()
+    private val documentClient = OkHttpClient.Builder().diagnostic("discovery_document")
         .followRedirects(false)
         .followSslRedirects(false)
         .callTimeout(5, TimeUnit.SECONDS)
@@ -352,7 +354,7 @@ private object DiscoveryNetwork {
         .readTimeout(5, TimeUnit.SECONDS)
         .writeTimeout(5, TimeUnit.SECONDS)
         .build()
-    private val healthClient = OkHttpClient.Builder()
+    private val healthClient = OkHttpClient.Builder().diagnostic("discovery_health")
         .followRedirects(false)
         .followSslRedirects(false)
         .callTimeout(HEALTH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -368,7 +370,7 @@ private object DiscoveryNetwork {
             .cacheControl(CacheControl.FORCE_NETWORK)
             .header("Cache-Control", "no-cache")
             .build()
-        return documentClient.newCall(request).awaitResult { response ->
+        return documentClient.newCall(request.withDiagnosticTrace()).awaitResult { response ->
             if (response.isSuccessful) response.body?.string() else null
         }
     }
@@ -379,7 +381,7 @@ private object DiscoveryNetwork {
             .get()
             .cacheControl(CacheControl.FORCE_NETWORK)
             .build()
-        return healthClient.newCall(request).awaitResult(Response::isSuccessful)
+        return healthClient.newCall(request.withDiagnosticTrace()).awaitResult(Response::isSuccessful)
     }
 }
 

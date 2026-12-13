@@ -32,6 +32,7 @@
     </n-space>
     <AppAnnouncementAutoPopup />
     <MediaDetailDialog />
+    <RedemptionCodeModal />
   </div>
 </template>
 
@@ -46,15 +47,15 @@ import {
   Home,
   ListMusic,
   Settings,
-  Sparkles,
   UserRound,
   Wrench,
 } from "lucide-vue-next";
 import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
+import RedemptionCodeModal from "@/views/redeem/RedemptionCodeModal.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
 import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
-import SidebarDynamicIcon from "@/components/sidebar/SidebarDynamicIcon.vue";
+import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
@@ -94,6 +95,7 @@ const refreshVersionMap = reactive<Record<string, number>>({});
 const contentScrollMap = new Map<string, number>();
 const NON_CACHED_VIEWS = [
   "CloudSubmitPlaceholderView",
+  "ConceptVipView",
   "Discover",
   "CheckinView",
   "ListeningFootprintView",
@@ -148,6 +150,7 @@ const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/wy")) return "wy";
   if (path.startsWith("/setting") || path === "/audio-analysis-lab") return "setting";
   if (path === "/discover") return "discover";
+  if (path.startsWith("/concept-vip")) return "conceptVip";
   if (path.startsWith("/credential-contribution")) return "firefly";
   if (path === "/web" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
   if (path.startsWith("/debugger")) return "debugger";
@@ -209,6 +212,7 @@ const menuOptions = computed<MenuOption[]>(() => {
   }
 
   items.push({ label: "发现", key: "discover", icon: renderMenuIcon(Compass) });
+  items.push({ label: "KLAUTO", key: "conceptVip", icon: renderMenuIcon(KGIcon) });
 
   if (sidebarMenuStore.showFireflyEntry) {
     const builtin = sidebarMenuStore.fireflyBuiltinItem;
@@ -265,6 +269,7 @@ function handleChangeMenu(key: string) {
     setting: "/setting",
     discover: "/discover",
     firefly: "/credential-contribution",
+    conceptVip: "/concept-vip",
     debugger: "/debugger",
   };
   router.push(pathMap[key] || "/");
@@ -315,21 +320,9 @@ function renderMenuIcon(icon: Component, color?: string) {
 }
 
 function renderFireflyMenuIcon(builtin: typeof sidebarMenuStore.fireflyBuiltinItem) {
-  if (builtin && builtin.iconType !== "default") {
-    if (builtin.iconType === "none") return undefined;
-    const iconType = builtin.iconType;
-    const iconValue = builtin.iconValue;
-    const iconColor = builtin.iconColor;
-    return () =>
-      h(SidebarDynamicIcon, {
-        iconType,
-        iconValue,
-        iconColor,
-        size: 18,
-      });
-  }
-  return renderMenuIcon(Sparkles, builtin?.iconColor || undefined);
+  return builtin?.iconType === "none" ? undefined : () => h(FireflyMenuIcon);
 }
+
 </script>
 
 <style lang="scss" scoped>

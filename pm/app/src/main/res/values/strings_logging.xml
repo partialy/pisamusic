@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="log_center_title">日志中心</string>
-    <string name="log_center_subtitle">查看、筛选、导出或清理本地诊断日志</string>
+    <string name="log_center_subtitle">查看、筛选、上报或清理本地诊断日志</string>
     <string name="log_center_open">打开日志中心</string>
     <string name="log_center_storage_format">%1$s / %2$s</string>
     <string name="log_center_stats_format">%1$d 条 · 待上报 %2$d · 丢弃 %3$d</string>
@@ -28,9 +28,17 @@
     <string name="log_center_export_success">已导出 %1$d 条脱敏诊断日志</string>
     <string name="log_center_export_failed">导出诊断日志失败</string>
     <string name="log_center_guest_upload_disabled">请先登录后再上报诊断日志</string>
-    <string name="log_center_detail_title">日志详情</string>
+    <string name="log_center_detail_title">记录摘要</string>
+    <string name="log_center_detail_admin_hint">详细请求参数与技术信息仅在上报后供管理员排查查看。</string>
     <string name="log_center_copy_trace">复制 Trace ID</string>
-    <string name="log_center_copy_json">复制 JSON</string>
+    <string name="log_center_copy_json">复制事件 JSON</string>
+    <string name="log_center_copy_full_trace">复制整条链路 JSON</string>
+    <string name="log_center_copy_failed">复制失败，链路过长时请使用日志导出</string>
+    <string name="log_center_http_status">HTTP 状态：%1$s</string>
+    <string name="log_center_business_status">业务状态：%1$s</string>
+    <string name="log_center_failure_stage">失败阶段：%1$s</string>
+    <string name="log_center_response_message">响应消息：%1$s</string>
+    <string name="log_center_error_reason">错误原因：%1$s</string>
     <string name="log_center_upload_trace">上报此链路</string>
     <string name="log_center_copied">已复制到剪贴板</string>
     <string name="log_center_trace_timeline_title">同链路关联事件（%1$d）</string>

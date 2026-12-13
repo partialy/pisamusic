@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 
 /** 萤火授权与明细统一使用完整音源短码、现有音源标签的昼夜语义色。 */
 internal object FireflySourceSegments {
-    val sourceIds = listOf("kg", "wy", "qq")
+    val sourceIds = listOf("kg", "kg-lite", "wy", "qq")
     val sheetStyle = PmSegmentStyle(
         heightDp = 44f, insetDp = 3f, spacingDp = 3f, labelPaddingDp = 8f,
         textSizeSp = 14f, equalWidth = true,
@@ -22,6 +22,7 @@ internal object FireflySourceSegments {
     val filterStyle = sheetStyle.copy(heightDp = 32f, insetDp = 2f, textSizeSp = 12f)
 
     private fun palette(source: String) = when (source) {
+        "kg-lite" -> PmSegmentTagStyle(R.color.song_tag_kgl_text, R.color.song_tag_kgl_fill, R.color.song_tag_kgl_border)
         "kg" -> PmSegmentTagStyle(R.color.song_tag_kg_text, R.color.song_tag_kg_fill, R.color.song_tag_kg_border)
         "wy" -> PmSegmentTagStyle(R.color.song_tag_wy_text, R.color.song_tag_wy_fill, R.color.song_tag_wy_border)
         "qq" -> PmSegmentTagStyle(R.color.song_tag_qq_text, R.color.song_tag_qq_fill, R.color.song_tag_qq_border)
@@ -29,6 +30,7 @@ internal object FireflySourceSegments {
     }
 
     private fun label(source: String) = when (source) {
+        "kg-lite" -> "KL"
         "kg" -> "KG"
         "wy" -> "WY"
         "qq" -> "QQ"

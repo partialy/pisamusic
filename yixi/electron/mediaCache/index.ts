@@ -56,6 +56,11 @@ export async function prepareMediaPlaybackUrl(track: MediaCacheTrack) {
 
 export function recordMediaPlaybackState(playing:boolean){return manager?.recordPlaybackState(playing)??false;}
 
+export async function listMediaCacheSongs(keyword:string,offset:number,limit:number) {
+  if(!manager) await setupMediaCacheProtocol();
+  return manager?.listSongs(typeof keyword==="string"?keyword:"",Number.isFinite(offset)?Math.max(0,Math.floor(offset)):0,Number.isFinite(limit)?Math.max(1,Math.min(100,Math.floor(limit))):20)??{total:0,list:[]};
+}
+
 export function getMediaCacheStatus() {
   return manager ? manager.getStatus() : Promise.resolve(emptyStatus());
 }

@@ -7,6 +7,8 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.nativeapi.NativeMusicClient
 import cn.partialy.pm.network.nativeapi.NativeSourceException
+import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
+import cn.partialy.pm.network.qq.QqTrackMapper
 import cn.partialy.pm.network.search.SearchSource
 import cn.partialy.pm.network.search.SongSearchRepository
 import cn.partialy.pm.utils.LocalLibraryTrack
@@ -24,6 +26,7 @@ import kotlin.math.max
 class LocalMediaSourceResolver @Inject constructor(
     private val tags: LocalSourceTagResolver,
     private val native: NativeMusicClient,
+    private val qqNative: QqNativeClient,
     private val search: SongSearchRepository,
 ) {
     private val matcher = LocalMediaMatcher()
@@ -35,7 +38,7 @@ class LocalMediaSourceResolver @Inject constructor(
         if (tag.state != LocalSourceTagState.PRESENT) return null
         val source = tag.source ?: return null
         val id = tag.songId ?: return null
-        if (source !in setOf(SongType.KG, SongType.WY)) return null
+        if (source !in setOf(SongType.KG, SongType.WY, SongType.QQ)) return null
         return SongInfo(id, source, local.name, local.artist, "", album = local.album,
             duration = local.duration, durationMs = local.durationMs)
     }
@@ -44,7 +47,11 @@ class LocalMediaSourceResolver @Inject constructor(
         val known = taggedSong(local, tag) ?: return null
         if (!MusicSourceRuntime.can(known.type, MusicCapability.SEARCH)) return null
         val song = try {
-            native.exact(known) ?: return null
+            if (known.type == SongType.QQ) {
+                qqNative.querySongDetail(known.id)?.let(QqTrackMapper::toSearchTrackRow)?.toSongInfo() ?: return null
+            } else {
+                native.exact(known) ?: return null
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -73,7 +80,8 @@ class LocalMediaSourceResolver @Inject constructor(
     }
 
     suspend fun searchKg(track: LocalLibraryTrack): LocalMediaMatchResult {
-        val sources = listOf(SearchSource.KG, SearchSource.WY).filter { MusicSourceRuntime.can(it.songType, MusicCapability.SEARCH) }
+        val sources = listOf(SearchSource.KG, SearchSource.WY, SearchSource.QQ)
+            .filter { MusicSourceRuntime.can(it.songType, MusicCapability.SEARCH) }
         if (sources.isEmpty()) throw LocalMediaSourceUnavailable()
         val local = track.song
         val title = local.name.trim().ifBlank { track.displayName.substringBeforeLast('.').trim() }
@@ -91,7 +99,7 @@ class LocalMediaSourceResolver @Inject constructor(
     }
 }
 
-internal class LocalMediaSourceUnavailable : IllegalStateException("酷狗搜索已停用")
+internal class LocalMediaSourceUnavailable : IllegalStateException("酷狗、网易云、QQ 搜索均已停用")
 
 /** 统一识别需要由任务层处理的临时网络异常，不能当作没有候选。 */
 internal fun isLocalMediaRetryable(error: Throwable): Boolean {

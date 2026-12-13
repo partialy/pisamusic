@@ -67,6 +67,7 @@ class PlayerActivity : BaseDownloadActivity() {
     @Inject lateinit var localLyricMatches: LocalLyricMatchRepository
     @Inject lateinit var localMediaCovers: cn.partialy.pm.localmedia.LocalMediaCoverRepository
     @Inject lateinit var songSearch: SongSearchRepository
+    @Inject lateinit var kgLiteRepository: cn.partialy.pm.network.repository.KgLiteRepository
     @Inject lateinit var configManager: ConfigManager
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
     @Inject lateinit var audioEffectsManager: AudioEffectsManager
@@ -151,14 +152,16 @@ class PlayerActivity : BaseDownloadActivity() {
                 audioEffectsManager = audioEffectsManager,
                 sleepTimerManager = sleepTimerManager,
                 playlistCollectionManager = playlistCollectionManager,
+                kgLiteRepository = kgLiteRepository,
                 onClosePlayer = { finish() },
                 onOpenListenTogether = { listenTogetherController.showSheet() },
                 onOpenQueue = { queueController.open() },
                 onDownloadSong = { song -> onDownloadClick(song) },
                 onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
-                hasLocalManualMatch = { song -> lyricsController.hasManualLocalMatch(song) },
-                onOpenLocalLyricMatch = { song -> lyricsController.openLocalLyricMatch(song) },
-                onRemoveLocalLyricMatch = { song -> lyricsController.removeLocalLyricMatch(song) },
+                onOpenLyricParser = lyricsController::openLyricParserPicker,
+                hasLyricMatch = { song -> lyricsController.hasLyricMatch(song) },
+                onOpenLyricMatch = { song -> lyricsController.openLyricMatch(song) },
+                onRemoveLyricMatch = { song -> lyricsController.removeLyricMatch(song) },
                 onButtonTap = { slot, centerX, centerY ->
                     if (::themeController.isInitialized) {
                         themeController.dispatchButtonTap(slot, centerX, centerY)
@@ -295,8 +298,7 @@ class PlayerActivity : BaseDownloadActivity() {
             combine(musicController.currentSong, configManager.runtimeChanges, localMediaCovers.versions) { song, runtime, versions ->
                 Triple(song, runtime, song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
             }.distinctUntilChanged()
-                .collectLatest { (song, runtime, coverVersion) ->
-                    lyricsController.refreshIfNeeded(song, runtime)
+                .collectLatest { (song, _, coverVersion) ->
                     controlsController.onSongChanged(song)
 
                     if (song == null) {

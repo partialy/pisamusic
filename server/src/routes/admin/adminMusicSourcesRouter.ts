@@ -2,6 +2,7 @@ import { Router } from "express";
 import { MusicSourcesValidationError } from "../../config/musicSources";
 import { MusicSourcesConflictError } from "../../db/system/musicSourcesStore";
 import { getAdminMusicSources, updateAdminMusicSources } from "../../services/musicSourcesService";
+import { getAdminQualityCatalogOverview } from "../../services/musicQualityCatalogOverviewService";
 import { clearMusicCache, clearMusicCacheLayer, musicCacheRuntime, deleteMusicCacheEntries, listMusicCacheEntries, MusicCacheRequestError } from "../../services/musicLinks/cacheAdmin";
 import { getMusicLinkOverview } from "../../services/musicLinks/stats";
 import { fail, ok } from "../../types/response";
@@ -69,6 +70,15 @@ adminMusicSourcesRouter.post("/cache-entries/delete", async (req, res, next) => 
 adminMusicSourcesRouter.post("/cache-entries/clear", async (_req, res, next) => {
   try {
     res.json(ok(await clearMusicCache(), "取链缓存已清空"));
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminMusicSourcesRouter.get("/quality-catalog", async (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  try {
+    res.json(ok(await getAdminQualityCatalogOverview()));
   } catch (error) {
     next(error);
   }

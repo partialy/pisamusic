@@ -1,8 +1,10 @@
+import type { DeviceCredential } from "./kgCredentialDevice";
 import { createHash } from "node:crypto";
 import { readAppConfig } from "../../db/configStore";
 import { nextDailyRunAt, type ContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
 import type { CheckStatus } from "../../db/musicContributionStore";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
+import type { CredentialDiagnosticResult } from "./diagnosticTypes";
 import { resolveCredentialFingerprint } from "./fingerprint";
 import type { CredentialSource } from "./pool";
 
@@ -11,13 +13,18 @@ export type ContributionCheck = {
   detail?: Record<string, unknown>;
 };
 
-export async function validateContribution(source: CredentialSource, cookie: string, signal?: AbortSignal): Promise<ContributionCheck> {
+export async function validateContribution(source: CredentialSource, cookie: string, signal?: AbortSignal, credential?: DeviceCredential): Promise<ContributionCheck> {
   const started = Date.now();
   if (!isDiagnosticSource(source)) return { status: "unknown", reason: "此音源需要人工审核", detail: { durationMs: Date.now() - started, diagnosticStatus: "unsupported" } };
   const { bootstrap } = await readAppConfig();
-  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal });
+  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal, credential });
+  return evaluateContributionDiagnostic(diagnostic, Date.now() - started);
+}
+
+export function evaluateContributionDiagnostic(diagnostic: Omit<CredentialDiagnosticResult, "mode" | "checkedAt">,
+  durationMs: number): ContributionCheck {
   const baseDetail: Record<string, unknown> = {
-    durationMs: Date.now() - started,
+    durationMs,
     diagnosticStatus: diagnostic.status,
     httpStatus: diagnostic.httpStatus ?? null,
     ...(diagnostic.profile?.detail ?? {}),
@@ -34,6 +41,7 @@ export async function validateContribution(source: CredentialSource, cookie: str
 }
 
 export function contributionFingerprint(source: CredentialSource, cookie: string, verifiedAccountId?: string) {
+  if (source === "kg-lite") return resolveCredentialFingerprint(source,cookie) ?? createHash("sha256").update(source + ":raw:" + cookie).digest("hex");
   if (verifiedAccountId && isDiagnosticSource(source)) return createHash("sha256").update(source + ":uid:" + verifiedAccountId).digest("hex");
   return resolveCredentialFingerprint(source, cookie) ?? createHash("sha256").update(source + ":raw:" + cookie).digest("hex");
 }

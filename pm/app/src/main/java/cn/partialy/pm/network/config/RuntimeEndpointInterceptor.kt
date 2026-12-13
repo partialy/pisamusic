@@ -43,6 +43,9 @@ class RuntimeEndpointInterceptor internal constructor(
         if (endpoint == RuntimeEndpointKind.MS && endpoints.isUnavailableHost(endpoint)) {
             throw IOException("music-service 地址不可用")
         }
+        if (endpoint == RuntimeEndpointKind.KGL && endpoints.isUnavailableHost(endpoint)) {
+            throw IOException("酷狗概念版服务地址不可用")
+        }
 
         if ((endpoint != null && endpoints.isUnavailableHost(endpoint)) ||
             originalRequest.url.host == UNAVAILABLE_HOST
@@ -107,6 +110,7 @@ internal enum class RuntimeEndpointKind(
     private val endpointSelector: (ConfigManager.RuntimeEndpoints) -> String,
 ) {
     KG("kg.runtime.invalid", ConfigManager.RuntimeEndpoints::kgBaseUrl),
+    KGL("kgl.runtime.invalid", ConfigManager.RuntimeEndpoints::kgLiteBaseUrl),
     WY("wy.runtime.invalid", ConfigManager.RuntimeEndpoints::wyBaseUrl),
     PROXY("proxy.runtime.invalid", ConfigManager.RuntimeEndpoints::proxyBaseUrl),
     KW("kw.runtime.invalid", ConfigManager.RuntimeEndpoints::kwBaseUrl),

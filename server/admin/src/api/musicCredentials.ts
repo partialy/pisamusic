@@ -1,9 +1,10 @@
 import { fetchWithAuth, parseJson } from "./client";
 import type { PaginatedListData } from "../types/config";
 import type { TaskRow } from "./scheduledTasks";
-export type CredentialSource = "kg" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
+export type CredentialSource = "kg" | "kg-lite" | "wy" | "qq" | "migu" | "fivesing" | "qianqian";
 export type CredentialSettings = {
   kgMode: "round-robin" | "priority";
+  kgLiteMode?: "round-robin" | "priority";
   wyMode: "round-robin" | "priority";
   qqMode: "round-robin" | "priority";
   miguMode: "round-robin" | "priority";
@@ -27,10 +28,13 @@ export interface CredentialContributionInfo {
   withdrawnAt: number | null;
   todayCount: number;
 }
+export type CredentialAuthorization={loginMode:"server_login"|"client_login"|"unknown";submissionSource:string;dfidOrigin:string;authorizedAt:number;firstValidAt:number|null;lastValidAt:number|null;firstInvalidAt:number|null;invalidReason:string|null;refreshSuccessCount:number;refreshFailureCount:number;lastRefreshAt:number|null;dfidChangeCount:number;autoSync:boolean;lastUpdateSource:string;observedValidMs:number|null};
+export type CredentialAuthorizationSummary={loginMode:string;total:number;confirmedInvalid:number;verified:number;refreshSuccess:number;refreshFailure:number};
 export interface CredentialRow {
   id: string; source: CredentialSource; name: string; enabled: number; status: string; priority: number; revision: number;
   request_count: number; success_count: number; failure_count: number; last_refresh_at: number | null; last_used_at: number | null;
   submitted_by_user_id?: string | null;
+  authorization?:CredentialAuthorization|null;
   contribution?: CredentialContributionInfo | null;
 }
 const base = "/api/admin/music-credentials";
@@ -40,14 +44,46 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || !result.success || result.data == null) throw new Error(result.msg || "音源凭据操作失败");
   return result.data;
 }
-export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, origin: "all" | "contributed" | "admin" = "all") =>
-  request<PaginatedListData<CredentialRow>>("?source=" + source + "&offset=" + offset + "&limit=" + limit + "&origin=" + origin, { signal });
+export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, origin: "all" | "contributed" | "admin" = "all",loginMode:"all"|"server_login"|"client_login"|"unknown"="all") =>
+  request<PaginatedListData<CredentialRow>&{authorizationSummary?:CredentialAuthorizationSummary[]}>("?source=" + source + "&offset=" + offset + "&limit=" + limit + "&origin=" + origin+"&loginMode="+loginMode, { signal });
 export const getCredentialSettings = (signal?: AbortSignal) => request<CredentialSettings>("/settings", { signal });
 export const saveCredentialSettings = (body: CredentialSettings) => request<CredentialSettings>("/settings", { method: "PUT", body: JSON.stringify(body) });
 export const createCredential = (body: unknown) => request<CredentialRow>("", { method: "POST", body: JSON.stringify(body) });
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
 export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
+
+export const CREDENTIAL_TRANSFER_LIMIT = 20;
+export const CREDENTIAL_TRANSFER_FILE_BYTES = 700 * 1024;
+export type CredentialTransferStatus = "ready" | "imported" | "duplicate" | "contribution_conflict" | "multiple_matches" | "device_conflict"
+  | "contributor_missing" | "contributor_conflict";
+export type CredentialTransferResult = {
+  exportedAt: number;
+  entries: Array<{
+    source: CredentialSource; name: string; priority: number; hasDevice: boolean; status: CredentialTransferStatus;
+    origin: "admin" | "contributed";
+    targetContributor: { id: string; username: string } | null;
+  }>;
+};
+export type CredentialTransferExport = {
+  bundle: { format: string; version: number; id: string; payload: string };
+  transferKey: string;
+  count: number;
+};
+export const exportCredentials = (ids: string[], signal?: AbortSignal) =>
+  request<CredentialTransferExport>("/transfer/export", { method: "POST", body: JSON.stringify({ ids }), signal, cache: "no-store" });
+export const previewCredentialImport = (bundle: unknown, transferKey: string, signal?: AbortSignal) =>
+  request<CredentialTransferResult>("/transfer/preview", { method: "POST", body: JSON.stringify({ bundle, transferKey }), signal, cache: "no-store" });
+export const importCredentials = (bundle: unknown, transferKey: string, expectedContributorIds: Array<string | null>, signal?: AbortSignal) =>
+  request<CredentialTransferResult>("/transfer/import", { method: "POST",
+    body: JSON.stringify({ bundle, transferKey, expectedContributorIds }), signal, cache: "no-store" });
+
+export type CredentialRefreshBackfill = {
+  created: number; invalid: number; unavailable: number; unsupported: number; skipped: number;
+  nextCursor: string | null;
+};
+export const backfillCredentialRefreshTasks = (after?: string) =>
+  request<CredentialRefreshBackfill>("/refresh-tasks/backfill" + (after ? "?after=" + encodeURIComponent(after) : ""), { method: "POST" });
 export type CredentialRefreshTask = {
   task: TaskRow | null;
   defaults: Pick<TaskRow, "schedule_type" | "interval_ms" | "min_interval_ms" | "max_interval_ms">;
@@ -60,6 +96,7 @@ export const saveCredentialRefreshTask = (id: string, body: unknown) =>
   request<TaskRow>(credentialTaskPath(id), { method: "PUT", body: JSON.stringify(body) });
 export const replaceCredentialCookie = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id) + "/cookie", { method: "PUT", body: JSON.stringify(body) });
 
+export type CredentialDeviceSummary = {source:"kg"|"kg-lite";dfid?:string;maskedDfid:string;registeredAt:number;lastUsedAt:number;revision:number};
 export type CredentialDiagnosticMode = "login" | "profile";
 export interface CredentialDiagnosticResult {
   mode: CredentialDiagnosticMode;
@@ -70,12 +107,27 @@ export interface CredentialDiagnosticResult {
   profile?: { accountId: string; nickname: string | null; avatarUrl: string | null; isVip: boolean | null };
 }
 export const getCredentialDiagnostic = (id: string, signal?: AbortSignal) =>
-  request<{ lastResult: CredentialDiagnosticResult | null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
+  request<{ lastResult: CredentialDiagnosticResult | null; device?:CredentialDeviceSummary|null; authorization?:CredentialAuthorization|null }>("/" + encodeURIComponent(id) + "/diagnostic", { signal });
 export const runCredentialDiagnostic = (id: string, mode: CredentialDiagnosticMode, signal?: AbortSignal) =>
   request<CredentialDiagnosticResult>("/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", body: JSON.stringify({ mode }), signal });
 export interface CredentialDiagnosticStep { path: string; response: RefreshRawResponse | null; error?: string }
 export const getCredentialDiagnosticResponse = (id: string, checkedAt: number, signal?: AbortSignal) =>
   request<{ steps: CredentialDiagnosticStep[] }>("/" + encodeURIComponent(id) + "/diagnostic/response?checkedAt=" + checkedAt, { signal, cache: "no-store" });
+
+export type SubmissionDiagnostic = {
+  autoApproved?:boolean;
+  loginStatus: Exclude<CredentialDiagnosticResult["status"], "partial">;
+  loginMessage: string;
+  membershipStatus: "passed" | "no_vip" | "expired" | "unknown";
+  membershipReason?: string;
+  accountId: string | null;
+  vipExpiresAt: number | null;
+  durationMs: number;
+  checkedAt: number;
+  steps: { path: string; httpStatus: number | null; headers?: Record<string, string>; setCookies?: string[]; body: unknown; truncated: boolean; error?: string }[];
+};
+export const runSubmissionDiagnostic = (id: string, signal?: AbortSignal) =>
+  request<SubmissionDiagnostic>("/submissions/" + encodeURIComponent(id) + "/diagnostic", { method: "POST", signal });
 
 export interface RefreshRun {
   id: string; task_id: string; started_at: number; finished_at: number | null;
@@ -150,9 +202,39 @@ export const verifySourceLoginSms=(id:string,code:string)=>request<SourceLogin>(
 export const commitSourceLogin=(id:string,name:string,priority:number)=>request<{id:string}>(loginPath(id)+"/commit",{method:"POST",body:JSON.stringify({name,priority})});
 export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPath(id),{method:"DELETE"});
 
-export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean };
+export type SourceLoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean; loginMode?:"server_login"|"client_login"|"both"; defaultLoginMode?:"server_login"|"client_login" };
 export const getSourceLoginSettings = (source: LoginSource) => request<SourceLoginSettings>("/login/settings/" + source);
 export const saveSourceLoginSettings = (source: LoginSource, settings: SourceLoginSettings) => request<SourceLoginSettings>("/login/settings/" + source, {method:"PUT",body:JSON.stringify(settings)});
+
+export type KgLiteLoginSettings = SourceLoginSettings;
+export type KgLiteLoginStep = { path: string; status: number | null; setCookies: string[]; json: string | null; error?: string };
+export type KgLiteLoginSnapshot = {
+  sessionId: string;
+  method: "qr" | "sms";
+  state: "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "RESULT" | "EXPIRED" | "FAILED";
+  expiresAt: number;
+  steps: KgLiteLoginStep[];
+  cookie: string;
+  qrImage?: string;
+  canSave?: boolean;
+  accountHint?: string;
+};
+const kgLiteLoginPath = "/kg-lite/login";
+const kgLiteLoginSessionPath = (id: string) => kgLiteLoginPath + "/sessions/" + encodeURIComponent(id);
+export const getKgLiteLoginSettings = (signal?: AbortSignal) =>
+  request<KgLiteLoginSettings>(kgLiteLoginPath + "/settings", { signal, cache: "no-store" });
+export const saveKgLiteLoginSettings = (settings: KgLiteLoginSettings) =>
+  request<KgLiteLoginSettings>(kgLiteLoginPath + "/settings", { method: "PUT", body: JSON.stringify(settings), cache: "no-store" });
+export const startKgLiteLogin = (input: { method: "qr" } | { method: "sms"; phone: string }) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginPath + "/sessions", { method: "POST", body: JSON.stringify(input), cache: "no-store" });
+export const checkKgLiteLogin = (id: string, signal?: AbortSignal) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/qr/check", { method: "POST", signal, cache: "no-store" });
+export const verifyKgLiteLogin = (id: string, code: string) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/sms/verify", { method: "POST", body: JSON.stringify({ code }), cache: "no-store" });
+export const commitKgLiteLogin = (id: string, name: string, priority: number) =>
+  request<{ id: string }>(kgLiteLoginSessionPath(id) + "/commit", { method: "POST", body: JSON.stringify({ name, priority }), cache: "no-store" });
+export const cancelKgLiteLogin = (id: string) =>
+  request<{ canceled: boolean }>(kgLiteLoginSessionPath(id), { method: "DELETE", cache: "no-store" });
 
 export type RewardBatchMode = "today" | "yesterday" | "history";
 export type RewardBatchRow = PoolRecord & { alreadySettled: boolean };
@@ -166,3 +248,20 @@ export type FireflyActivitySettings = {
 };
 export const getFireflyActivitySettings = () => request<FireflyActivitySettings>("/activity-settings");
 export const saveFireflyActivitySettings = (body:FireflyActivitySettings) => request<FireflyActivitySettings>("/activity-settings",{method:"PUT",body:JSON.stringify(body)});
+export type GlobalContributionLoginMode = "both" | "client_login" | "server_login" | "disabled";
+export type ContributionLoginModePreviewSource = {
+  source: "kg" | "kg-lite" | "wy" | "qq";
+  local: boolean;
+  remote: boolean;
+  remoteConfigured: boolean;
+  sms: boolean;
+};
+export type ContributionLoginModeInfo = {
+  loginMode: GlobalContributionLoginMode;
+  explicit: boolean;
+  sources: ContributionLoginModePreviewSource[];
+};
+export const getContributionLoginMode = (signal?: AbortSignal) =>
+  request<ContributionLoginModeInfo>("/contribution/login-mode", { signal });
+export const saveContributionLoginMode = (loginMode: GlobalContributionLoginMode) =>
+  request<ContributionLoginModeInfo>("/contribution/login-mode", { method: "PUT", body: JSON.stringify({ loginMode }) });

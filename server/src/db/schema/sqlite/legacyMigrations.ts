@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { StartupStep } from "../../../operations/startupProgress";
 import { legacyHtmlToPlainText } from "../../plainTextContent";
 
 function getColumnNames(db: DatabaseSync, table: string): Set<string> {
@@ -248,12 +249,16 @@ function migrateShareRecords(db: DatabaseSync) {
   if (!cols.has("subject_key")) {
     db.exec(`ALTER TABLE share_records ADD COLUMN subject_key TEXT NOT NULL DEFAULT ''`);
   }
-  const now = Date.now();
   db.prepare(
     `UPDATE share_records
      SET subject_key = source || ':' || source_id
      WHERE subject_key IS NULL OR subject_key = ''`,
   ).run();
+  // 已有唯一索引的库无需在每次重启时重新分组扫描所有有效分享。
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND tbl_name='share_records' AND name='ux_share_records_active_subject'").get()) {
+    return;
+  }
+  const now = Date.now();
   db.prepare(
     `UPDATE share_records
      SET valid = 0,
@@ -319,11 +324,12 @@ function repairFileRecords(db: DatabaseSync) {
   db.exec(`
     UPDATE file_records
     SET download_url = '/api/config/release-files/' || id || '/download'
-    WHERE asset_type = 'installer';
+    WHERE asset_type = 'installer'
+      AND download_url IS NOT ('/api/config/release-files/' || id || '/download');
 
     UPDATE file_records
     SET download_url = ''
-    WHERE asset_type <> 'installer';
+    WHERE asset_type <> 'installer' AND download_url IS NOT '';
 
     UPDATE update_history
     SET download_url = (
@@ -443,7 +449,7 @@ export function runPreSchemaMigrations(db: DatabaseSync): void {
   prepareMusicCredentialsColumns(db);
 }
 
-export function runPostSchemaMigrations(db: DatabaseSync): void {
+export function runPostSchemaMigrations(db: DatabaseSync, step: StartupStep): void {
   migrateContentPages(db);
   migrateDeviceInfo(db);
   migrateAppSettings(db);
@@ -451,13 +457,13 @@ export function runPostSchemaMigrations(db: DatabaseSync): void {
   migrateDynamicConfigs(db);
   migrateAnnouncements(db);
   migrateUsers(db);
-  migrateFeedback(db);
+  step("SQLite 回填历史反馈数据", () => migrateFeedback(db));
   migrateFaultReports(db);
-  migrateShareRecords(db);
-  migrateFileRecords(db);
+  step("SQLite 检查分享记录", () => migrateShareRecords(db));
+  step("SQLite 检查文件归属", () => migrateFileRecords(db));
   migrateListening(db);
   migrateRuntimeConfigs(db);
   migrateSongDownloadQuotaV10(db);
-  repairFileRecords(db);
+  step("SQLite 修复文件及发布下载地址", () => repairFileRecords(db));
   migrateContributionTables(db);
 }

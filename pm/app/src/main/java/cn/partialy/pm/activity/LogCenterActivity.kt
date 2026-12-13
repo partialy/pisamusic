@@ -318,10 +318,7 @@ class LogCenterActivity : BaseActivity() {
             )
         }
 
-        btnExportLogs.setOnClickListener {
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-            exportZipLauncher.launch("pm_logs_$ts.zip")
-        }
+        btnExportLogs.isVisible = false
 
         btnUploadLogs.setOnClickListener {
             if (!viewModel.uiState.value.isLoggedIn) {

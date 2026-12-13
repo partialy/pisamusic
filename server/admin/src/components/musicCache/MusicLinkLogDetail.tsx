@@ -75,6 +75,7 @@ const eventNames: Record<string, string> = {
   quota: "配额校验",
   cache_lookup: "缓存查询",
   operation: "共享任务",
+  node_dispatch: "取链执行节点",
   refresh_lock: "刷新锁等待",
   upstream: "上游回源",
   credential: "凭据尝试",
@@ -470,7 +471,7 @@ export default function MusicLinkLogDetail({
 
             <section className="pisa-panel">
               <div className="pisa-panel-head">
-                <h3 className="pisa-panel-title">上游响应（脱敏）</h3>
+                <h3 className="pisa-panel-title">上游原始响应</h3>
                 {canDownloadRaw ? (
                   <Button
                     size="small"

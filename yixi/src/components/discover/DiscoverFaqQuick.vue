@@ -7,10 +7,9 @@
       </div>
 
       <button
-        v-if="moreAction"
         type="button"
         class="faq-more-btn"
-        @click="handleMoreClick">
+        @click="emit('viewAll')">
         全部 ›
       </button>
     </div>
@@ -20,15 +19,15 @@
         v-for="faq in visibleFaqs"
         :key="faq.id"
         class="faq-card"
-        @click="emit('toggle', faq.id)">
+        @click="handleFaqClick(faq)">
         <div class="faq-question-row">
           <span class="faq-question">{{ faq.question }}</span>
           <ChevronRight
             :size="15"
             class="faq-chevron"
-            :class="{ expanded: expandedId === faq.id }" />
+            :class="{ expanded: !faq.sourceFaqId && expandedId === faq.id }" />
         </div>
-        <div v-if="expandedId === faq.id" class="faq-answer">
+        <div v-if="!faq.sourceFaqId && expandedId === faq.id" class="faq-answer">
           {{ faq.answer }}
         </div>
       </div>
@@ -38,10 +37,8 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import { useRouter } from "vue-router";
 import { ChevronRight } from "lucide-vue-next";
-import { executeDesktopAction } from "@/action/desktopDispatcher";
-import { parseBinding, selectAction, type ActionBinding } from "@/action/protocol";
+import type { ActionBinding } from "@/action/protocol";
 import type { DiscoverFaq } from "@/types/discoverNative";
 
 const props = defineProps<{
@@ -52,22 +49,19 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   toggle: [faqId: string];
+  viewAll: [];
+  openFaq: [sourceFaqId: string];
 }>();
 
-const router = useRouter();
 const visibleFaqs = computed(() => props.faqs.slice(0, 3));
 
-async function handleMoreClick() {
-  if (!props.moreAction) return;
-  try {
-    const uri = selectAction(parseBinding(props.moreAction), "desktop");
-    const res = await executeDesktopAction(uri, router);
-    if (!res.success && res.message) {
-      window.$message?.warning?.(res.message);
-    }
-  } catch (err) {
-    window.$message?.warning?.(err instanceof Error ? err.message : "暂无法执行该操作");
+function handleFaqClick(faq: DiscoverFaq) {
+  const sourceId = faq.sourceFaqId?.trim();
+  if (sourceId) {
+    emit("openFaq", sourceId);
+    return;
   }
+  emit("toggle", faq.id);
 }
 </script>
 

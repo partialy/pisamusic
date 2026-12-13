@@ -33,6 +33,8 @@
 
 咪咕的 `favorite_song` 可携带可选字段 `payload.musicServiceExtra`。只接受 `content_id`、`resource_type`、`format_type`、`copyright_id`、`song_id`、`album_id`，值为稳定标识字符串。旧客户端省略该字段时保留服务端原值。
 
+KL 的 `favorite_song` 和 `playlist_track` 支持 `payload.musicServiceExtra` 中的 `album_id`、`album_audio_id`。值为 1～64 个字母、数字、下划线或连字符，`itemKey` 须与 `kg-lite:FileHash` 歌曲身份一致。省略整个字段时保留已有值。
+
 ### 请求示例
 
 ```json

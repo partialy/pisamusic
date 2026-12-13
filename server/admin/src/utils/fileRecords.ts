@@ -1,5 +1,24 @@
 import type { FileRecordInfo } from "../types/config";
 
+export function formatFileSize(size: number): string {
+  if (!Number.isFinite(size) || size <= 0) return "-";
+  if (size < 1024) return `${size} B`;
+  const mb = size / 1024 / 1024;
+  return mb >= 1 ? `${mb.toFixed(mb >= 10 ? 1 : 2)} MB` : `${(size / 1024).toFixed(1)} KB`;
+}
+
+export function isImageCompressionBackup(file: FileRecordInfo): boolean {
+  return typeof file.ownerSnapshot?.compressionReplacedBy === "string" &&
+    Number.isSafeInteger(file.ownerSnapshot.compressionReplacedAt);
+}
+
+export function canCompressFile(file: FileRecordInfo): boolean {
+  const mime = file.mimeType.toLowerCase();
+  const isLegacyImage = (!mime || mime === "application/octet-stream") &&
+    /\.(?:avif|bmp|cur|gif|heic|heif|ico|jpe?g|jxl|jp2|png|svg|tiff?|webp)$/i.test(file.fileName);
+  return file.status === "uploaded" && !isImageCompressionBackup(file) && (mime.startsWith("image/") || isLegacyImage);
+}
+
 export function fileProviderName(provider: FileRecordInfo["provider"]): string {
   return provider === "qiniu" ? "七牛" : "Cloudflare R2";
 }

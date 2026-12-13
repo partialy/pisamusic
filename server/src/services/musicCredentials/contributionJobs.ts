@@ -8,12 +8,13 @@ import {
 import { lockContributionUser, readContributorIdentity, syncContributorCounts } from "../../db/musicContributorStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
-import { settleContributionInTx } from "../../db/musicContributionRewardStore";
+import { contributionRewardCutoff, readUnsettledContributions, settleContributionInTx, type DailyContribution } from "../../db/musicContributionRewardStore";
 import {
   beijingDay, DAY_MS, dayAt, nextDailyRunAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
 } from "../../db/system/credentialContributionPolicyStore";
 import type { TaskHandler } from "../scheduledTasks/types";
 import { ensureGrowthTask, syncGrowthTaskSchedule } from "./contributorGrowthJobs";
+import { noteAuthorizationValidation } from "../../db/musicCredentialAuthorizationStore";
 import { CredentialContributeError } from "./contributeService";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
 import { encryptCredential } from "./secret";
@@ -22,6 +23,7 @@ export const CONTRIBUTION_CHECK_TASK = "credential-contribution-check";
 export const CONTRIBUTION_REWARD_TASK = "credential-contribution-settle";
 const MINUTE = 60_000;
 const TASK_NAME = "号池每日巡检与奖励结算";
+const REWARD_BATCH_SIZE = 100;
 
 export type ContributionValidator = typeof validateContribution;
 
@@ -123,12 +125,41 @@ async function sendDisableNotice(tx: DbTransaction, credentialId: string, revisi
 }
 
 type PatrolOutcome = "passed" | "pending_retry" | "disabled" | "skipped";
-type PatrolApplyResult = {
-  outcome: PatrolOutcome;
+type SettlementTotals = {
   rewarded: number;
   granted: number;
   rewardFailures: number;
 };
+type PatrolApplyResult = SettlementTotals & { outcome: PatrolOutcome };
+
+async function settlePendingRewards(db: DbClient, policy: ContributionPolicy, now: number, signal: AbortSignal) {
+  const totals: SettlementTotals = { rewarded: 0, granted: 0, rewardFailures: 0 };
+  if (!policy.rewardsEnabled) return totals;
+  const cutoff = contributionRewardCutoff(now, policy.recheckHour);
+  const yesterday = yesterdayBeijingDay(now);
+  let cursor: Pick<DailyContribution, "day_key" | "credential_id"> | undefined;
+  while (!signal.aborted) {
+    const batch = await readUnsettledContributions(db, cutoff, now, REWARD_BATCH_SIZE, cursor);
+    for (const key of batch) {
+      if (signal.aborted) break;
+      try {
+        const reward = await db.transaction(tx => settleContributionInTx(tx, key, now, {
+          skipCutoffCheck: true, scheduled: true, policyOverride: key.day_key === yesterday ? policy : undefined,
+        }));
+        if (!reward) continue;
+        totals.rewarded++;
+        if (reward.status === "granted") totals.granted += reward.amount;
+        if (reward.status === "failed") totals.rewardFailures++;
+      } catch {
+        totals.rewardFailures++;
+        console.warn("[credential-reward] 定时结算未完成", { credentialId: key.credential_id, day: key.day_key });
+      }
+    }
+    if (batch.length < REWARD_BATCH_SIZE) break;
+    cursor = batch[batch.length - 1];
+  }
+  return totals;
+}
 
 async function applyPatrolResult(
   tx: DbTransaction,
@@ -182,7 +213,7 @@ async function applyPatrolResult(
         tx,
         { credential_id: credential.id, day_key: rewardDay, user_id: userId, source: credential.source },
         now,
-        { skipCutoffCheck: true, policyOverride: policy },
+        { skipCutoffCheck: true, scheduled: true, policyOverride: policy },
       );
       if (reward) {
         rewarded = 1;
@@ -242,7 +273,7 @@ async function applyPatrolResult(
 }
 
 async function checkForCredential(credential: Credentials, validator: ContributionValidator, signal?: AbortSignal): Promise<ContributionCheck> {
-  const check = await validator(credential.row.source, credential.cookie, signal);
+  const check = await validator(credential.row.source, credential.cookie, signal, credential);
   if (check.accountId && credential.row.account_fingerprint &&
       contributionFingerprint(credential.row.source, credential.cookie, check.accountId) !== credential.row.account_fingerprint) {
     return { status: "expired", reason: "当前凭据与已审核账号不一致", detail: check.detail };
@@ -272,6 +303,8 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
       };
     }
 
+    // 已入账奖励按账本发放，账号失效或无可用凭据仍可结算。
+    const rewards = await settlePendingRewards(db, policy, now, signal);
     const targets = isRetryOnly
       ? await db.query<ContributionRow>(
         `SELECT c.* FROM music_credential_contributions c
@@ -293,7 +326,7 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
     const detail = {
       mode: isRetryOnly ? "retry" : isManual ? "manual" : "patrol",
       checked: 0, passed: 0, pendingRetry: 0, disabled: 0,
-      rewarded: 0, granted: 0, rewardFailures: 0, skippedUnsupported: 0,
+      ...rewards, skippedUnsupported: 0,
     };
 
     for (const state of targets) {
@@ -313,7 +346,14 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
         check = await checkForCredential(credential, validator, signal);
       }
       detail.checked++;
-      const applied = await db.transaction(tx => applyPatrolResult(tx, row!, credential?.cookie ?? "", check, policy, Date.now(), { isManual, isRetryOnly }));
+      const applied = await db.transaction(async tx=>{
+        const result=await applyPatrolResult(tx,row!,credential?.cookie??"",check,policy,Date.now(),{isManual,isRetryOnly});
+        if(result.outcome!=="skipped"){
+          if(check.status==="passed")await noteAuthorizationValidation(tx,row!.id,"passed",Date.now());
+          else if(check.detail?.diagnosticStatus==="expired"||check.detail?.diagnosticStatus==="invalid")await noteAuthorizationValidation(tx,row!.id,"invalid",Date.now(),String(check.detail.diagnosticStatus));
+        }
+        return result;
+      });
       if (applied.outcome === "passed") {
         detail.passed++;
         detail.rewarded += applied.rewarded;
@@ -402,6 +442,7 @@ async function applyManualRecheck(
       credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
       result: "passed", reason: check.reason, actor, detail: check.detail ?? null, now,
     });
+    await noteAuthorizationValidation(tx, credential.id, "passed", now);
     await syncBoundRefreshTask(tx, { ...credential, enabled: 1 }, cookie, { create: true });
     await syncContributorCounts(tx, userId, now, true);
     return true;
@@ -431,6 +472,9 @@ async function applyManualRecheck(
     credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
     result: check.status, reason: check.reason, actor, detail: check.detail ?? null, now,
   });
+  if (check.detail?.diagnosticStatus === "expired" || check.detail?.diagnosticStatus === "invalid") {
+    await noteAuthorizationValidation(tx, credential.id, "invalid", now, String(check.detail.diagnosticStatus));
+  }
   await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
   await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, false);
@@ -442,7 +486,7 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
   const userId = credential?.row.submitted_by_user_id;
   if (!credential || !userId) throw new CredentialContributeError("投稿账号不存在", 404);
   const policy = await readContributionPolicy(db);
-  const result = await validateContribution(credential.row.source, credential.cookie);
+  const result = await validateContribution(credential.row.source, credential.cookie, undefined, credential);
   const state = await readContribution(db, id);
   if (state) {
     const check = result.accountId && contributionFingerprint(credential.row.source, credential.cookie, result.accountId) !== credential.row.account_fingerprint
@@ -478,6 +522,8 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
     } else {
       submission.decision = result.status;
     }
+    await tx.execute("DELETE FROM music_credential_authorizations WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
+    await tx.execute("DELETE FROM music_credential_devices WHERE id IN (SELECT id FROM music_credential_submissions WHERE credential_id=? AND decision='pending')",[id]);
     await tx.execute("UPDATE music_credential_submissions SET decision='rejected',reason=?,candidate_encrypted=NULL,updated_at=? WHERE credential_id=? AND decision='pending'", ["有更新的复检申请", now, id]);
     await insertContributionSubmission(tx, submission);
     await addContributionValidationLog(tx, { credentialId: id, userId, source: credential.row.source,

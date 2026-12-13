@@ -9,6 +9,11 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.download.task.DownloadEnqueueSummary
 import cn.partialy.pm.download.task.DownloadQueueCoordinator
+import cn.partialy.pm.network.repository.SongDownloadQualityRepository
+import cn.partialy.pm.model.toPlaybackQualityKey
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.DownloadQualityResolution
 import cn.partialy.pm.model.MusicQualityAccessPolicy
@@ -42,6 +47,7 @@ import javax.inject.Inject
 /** 界面仅选择音质并入队；网络、文件与回调归进程级协调器所有。 */
 @AndroidEntryPoint
 abstract class BaseDownloadActivity : BaseActivity() {
+    @Inject lateinit var songDownloadQualityRepository: SongDownloadQualityRepository
     @Inject lateinit var kgRepository: KgRepository
     @Inject lateinit var wyRepository: WyRepository
     @Inject lateinit var kwRepository: KwRepository
@@ -339,15 +345,54 @@ abstract class BaseDownloadActivity : BaseActivity() {
     ): DownloadQualityChoice? {
         if (songs.isEmpty()) return null
         val access = readMusicQualityAccessState()
-        val options = MusicQualityAccessPolicy.optionsFor(anchorSong.type, access)
-        if (options.isEmpty()) return null
+        val baseOptions = if (SongDownloadQualityRepository.supports(anchorSong.type)) {
+            cn.partialy.pm.model.downloadCatalogForDynamicQuery(anchorSong.type)
+        } else {
+            MusicQualityAccessPolicy.optionsFor(anchorSong.type, access)
+        }
+        val dynamic = SongDownloadQualityRepository.supports(anchorSong.type)
+        val availability = if (dynamic) {
+            val loading = PmMessage.loading(this, "正在查询歌曲音质…")
+            try {
+                coroutineScope {
+                    songs.chunked(4).flatMap { chunk ->
+                        chunk.map { song -> async { songDownloadQualityRepository.query(song) } }.awaitAll()
+                    }
+                }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                PmMessage.error(this, "音质查询失败，请重新点击下载重试")
+                return null
+            } finally {
+                loading.dismiss()
+            }
+        } else emptyList()
+        val options = if (!dynamic) baseOptions else baseOptions.mapNotNull { option ->
+            val key = option.choice.toPlaybackQualityKey()
+            val matches = availability.mapNotNull { it[key] }
+            if (matches.isEmpty()) null else {
+                val suffix = if (songs.size > 1) "（" + matches.size + "/" + songs.size + " 首）" else {
+                    val size = matches.first().get("size")?.takeUnless { it.isJsonNull }?.asLong
+                    if (size != null && size > 0) " · " + String.format(java.util.Locale.ROOT, "%.1f MB", size / 1048576.0) else ""
+                }
+                option.copy(label = option.displayLabel(this) + suffix)
+            }
+        }
+        if (options.isEmpty()) {
+            PmMessage.warning(this, "未查询到可下载音质")
+            return null
+        }
         if (anchorSong.type == SongType.KG || anchorSong.type == SongType.WY) {
             when (val resolution = MusicQualityAccessPolicy.resolveDownloadDefaultChoice(
                 type = anchorSong.type,
                 savedKey = SettingsPrefs.getDownloadQualityKey(this, anchorSong.type),
                 access = access,
             )) {
-                is DownloadQualityResolution.Allowed -> return resolution.choice
+                is DownloadQualityResolution.Allowed -> {
+                    val key = resolution.choice.toPlaybackQualityKey()
+                    if (!dynamic || availability.all { key in it }) return resolution.choice
+                }
                 is DownloadQualityResolution.Restricted ->
                     PmMessage.warning(this, R.string.download_default_quality_restricted_fallback)
                 DownloadQualityResolution.AskEveryTime -> Unit

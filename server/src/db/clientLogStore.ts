@@ -54,42 +54,29 @@ export type ClientLogBatchInput = {
   events: ClientLogIngestItemInput[];
 };
 
-const SENSITIVE_KEYS = new Set([
-  "authorization", "bearer", "cookie", "setcookie", "token", "accesstoken",
-  "refreshtoken", "devicetoken", "password", "passwd", "pwd", "secret",
-  "signature", "sign", "dfid", "keyword", "searchword", "searchquery", "lyrics",
-]);
-
-function normalizeKey(k: string): string {
-  return k.replace(/[_\-\s]/g, "").toLowerCase();
-}
-
+const PASSWORD_KEYS = new Set(["password", "passwd", "pwd", "passwordhash"]);
+function normalizeKey(k: string): string { return k.replace(/[_\-\s]/g, "").toLowerCase(); }
 function sanitizeValue(val: unknown, depth = 0): unknown {
-  if (depth > 6) return "[MAX_DEPTH]";
+  if (depth > 10) return "[MAX_DEPTH]";
   if (val === null || val === undefined) return null;
-  if (Array.isArray(val)) return val.slice(0, 32).map((item) => sanitizeValue(item, depth + 1));
+  if (Array.isArray(val)) return val.slice(0, 200).map((item) => sanitizeValue(item, depth + 1));
   if (typeof val === "object") {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(val as Record<string, unknown>).slice(0, 48)) {
-      out[k] = SENSITIVE_KEYS.has(normalizeKey(k)) ? "[REDACTED]" : sanitizeValue(v, depth + 1);
+    for (const [k, v] of Object.entries(val as Record<string, unknown>).slice(0, 200)) {
+      out[k] = PASSWORD_KEYS.has(normalizeKey(k)) ? "[REDACTED]" : sanitizeValue(v, depth + 1);
     }
     return out;
   }
-  if (typeof val === "string") {
-    return val.length > 512 ? val.slice(0, 512) : val;
-  }
+  if (typeof val === "string") return val.length > 16384 ? val.slice(0, 16384) : val;
   return val;
 }
-
 function sanitizePayloadJson(raw: unknown): string {
   if (typeof raw !== "string" || !raw.trim()) return "{}";
   try {
     const parsed = JSON.parse(raw);
     const json = JSON.stringify(sanitizeValue(parsed));
-    return json.length > 8192 ? JSON.stringify({ _truncated: true }) : json;
-  } catch {
-    return "{}";
-  }
+    return json.length > 65536 ? JSON.stringify({ _truncated: true, preview: json.slice(0, 65000) }) : json;
+  } catch { return "{}"; }
 }
 
 function cleanStr(val: unknown, maxLen: number, fallback = ""): string {

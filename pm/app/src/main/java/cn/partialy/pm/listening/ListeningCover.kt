@@ -6,7 +6,7 @@ import java.net.URI
 internal fun normalizeListeningCover(source: String, raw: String?): String? {
     val value = raw?.trim()?.takeIf { it.isNotBlank() && it.length <= 2048 } ?: return null
     val hosts = when (source) {
-        "kg" -> Regex("^(?:img[a-z0-9-]*|album|singer)(?:\\.[a-z0-9-]+)*\\.(?:kugou|kgimg)\\.com$", RegexOption.IGNORE_CASE)
+        "kg", "kg-lite" -> Regex("^(?:img[a-z0-9-]*|album|singer)(?:\\.[a-z0-9-]+)*\\.(?:kugou|kgimg)\\.com$", RegexOption.IGNORE_CASE)
         "wy" -> Regex("^p[0-9]+\\.music\\.126\\.net$", RegexOption.IGNORE_CASE)
         "kw" -> Regex("^img[0-9]*\\.kuwo\\.cn$", RegexOption.IGNORE_CASE)
         else -> return null

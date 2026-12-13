@@ -22,6 +22,8 @@ import cn.partialy.pm.activity.MainActivity
 import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentDiscoverNativeBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.ui.discover.qa.DiscoverFaqSubFragment
+import cn.partialy.pm.ui.discover.qa.DiscoverFaqViewModel
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
 import cn.partialy.pm.ui.home.MainBottomChromeHost
 import cn.partialy.pm.ui.search.SearchHeaderScrollPolicy
@@ -49,6 +51,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     private val binding get() = _binding!!
 
     private val viewModel: DiscoverNativeViewModel by viewModels()
+    private val faqViewModel: DiscoverFaqViewModel by viewModels()
 
     @Inject lateinit var sidebarMenuRepository: SidebarMenuRepository
 
@@ -58,7 +61,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     private var statusBarTopPx: Int = 0
     private var topChromeHeightPx: Int = 0
     private var currentTabIndex: Int = TAB_FEED
-    private val tabScrollOffsets = IntArray(2)
+    private val tabScrollOffsets = IntArray(3)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
     override val topChromeInsetFlow: StateFlow<Int> = _topChromeInsetFlow.asStateFlow()
@@ -69,6 +72,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     private val accountChangedListener: () -> Unit = {
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.onAccountChanged()
+            faqViewModel.onAccountChanged()
         }
     }
 
@@ -83,7 +87,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        currentTabIndex = savedInstanceState?.getInt(STATE_TAB_INDEX, TAB_FEED)?.coerceIn(0, 1) ?: TAB_FEED
+        currentTabIndex = savedInstanceState?.getInt(STATE_TAB_INDEX, TAB_FEED)?.coerceIn(0, 2) ?: TAB_FEED
         topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         _topChromeInsetFlow.value = topChromeHeightPx
 
@@ -134,11 +138,21 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     }
 
     override fun selectTab(position: Int, smoothScroll: Boolean) {
-        val target = position.coerceIn(0, 1)
+        val target = position.coerceIn(0, 2)
         val b = _binding ?: return
         if (b.discoverViewPager.currentItem != target) {
             b.discoverViewPager.setCurrentItem(target, smoothScroll)
         }
+    }
+
+    override fun openFaqDetail(faqId: String) {
+        val clean = faqId.trim()
+        if (clean.isEmpty()) {
+            selectTab(TAB_FAQ, true)
+            return
+        }
+        faqViewModel.requestOpenFaqDetail(clean)
+        selectTab(TAB_FAQ, true)
     }
 
     fun applyAppearanceSettings() {
@@ -188,8 +202,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         }
         animatedTabs = PmAnimatedTextTabs(
             strip = binding.discoverTabStrip,
-            items = listOf(binding.tabDiscoverContainer, binding.tabCheckinContainer),
-            labels = listOf(binding.tabDiscoverLabel, binding.tabCheckinLabel),
+            items = listOf(binding.tabDiscoverContainer, binding.tabCheckinContainer, binding.tabFaqContainer),
+            labels = listOf(binding.tabDiscoverLabel, binding.tabCheckinLabel, binding.tabFaqLabel),
             selectedColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary),
             normalColor = ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary),
             normalScale = 16f / 20f,
@@ -202,9 +216,10 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
         binding.tabDiscoverContainer.setOnClickListener { selectTab(TAB_FEED, true) }
         binding.tabCheckinContainer.setOnClickListener { selectTab(TAB_CHECKIN, true) }
+        binding.tabFaqContainer.setOnClickListener { selectTab(TAB_FAQ, true) }
 
         binding.discoverViewPager.adapter = DiscoverPagerAdapter(this)
-        binding.discoverViewPager.offscreenPageLimit = 1
+        binding.discoverViewPager.offscreenPageLimit = 2
         binding.discoverViewPager.setCurrentItem(currentTabIndex, false)
         animatedTabs?.setProgress(currentTabIndex.toFloat())
 
@@ -290,9 +305,10 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
     private class DiscoverPagerAdapter(fragment: Fragment) : FragmentStateAdapter(fragment) {
-        override fun getItemCount(): Int = 2
+        override fun getItemCount(): Int = 3
         override fun createFragment(position: Int): Fragment = when (position) {
             TAB_CHECKIN -> DiscoverCheckinSubFragment()
+            TAB_FAQ -> DiscoverFaqSubFragment()
             else -> DiscoverFeedSubFragment()
         }
     }
@@ -300,6 +316,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     companion object {
         const val TAB_FEED = 0
         const val TAB_CHECKIN = 1
+        const val TAB_FAQ = 2
         private const val STATE_TAB_INDEX = "discover.native.tab_index"
     }
 }

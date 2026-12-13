@@ -1,9 +1,13 @@
 import { getAppDatabase } from "../database";
+import { recordDiagnostic } from "../clientLogs/capture";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import { normalizeLyricPath } from "../localLibrary/localLyricMatchService";
 import { matchLyricsDirect } from "./native/operations";
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
 import { resolveLocalLyricPriority } from "../localLibrary/localLyricPriority";
-import { searchDirect } from "./native/operations";
+import { searchDirect, searchSuggestDirect, hotSearchDirect } from "./native/operations";
+import { parseKgSuggest, parseKgHotSearch } from "./native/client";
+import { musicApiRouteTicket, resolveMusicApiRoute, resolveMusicApiRouteDecision, routeCacheSuffix, canFallbackSearch, type MusicApiRouteTicket } from "./native/routePolicy";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
@@ -13,10 +17,16 @@ import { captureAccountLibrary } from "../account/accountLibraryContext";
 import type { TrackSnapshot } from "../database/types";
 import { reserveLocalPlayback } from "../download/localPlaybackReservation";
 import { getGuestPlaybackQuota } from "./guestPlaybackQuota";
+import {
+  fetchKgLiteSongQualities,
+  resolveKgLitePlaybackUrl,
+  searchKgLiteSongs,
+} from "./kgLiteClient";
 import { requestPlaybackLink } from "./playbackLinkClient";
 import { resolveLocalTrack } from "../localLibrary/localTrackAccess";
 import {
   getCachedBootstrapSync,
+  refreshMusicApiRouteIfDue,
   getRuntimeEndpointsCached,
   getStartupServiceState,
   requestSignedGateway,
@@ -26,6 +36,7 @@ import { pathToFileURL } from "url";
 import { getUserCookie } from "../cookie/cookieService";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
 import { getCloudMusicLyricsUrl, getCloudMusicPlayUrl } from "../cloudMusic/cloudMusicClient";
+import { LyricParser } from "../../src/utils/common/LyricParser";
 import {
   canMusicSource,
   getKuwoRouteConfig,
@@ -82,7 +93,19 @@ const MS_AUTO_ORDER: Record<TrialMusicSource, readonly (string | null)[]> = {
   bilibili: ["high", "standard", "low"],
 };
 
+function currentRouteTicket(): MusicApiRouteTicket {
+  return musicApiRouteTicket(getStartupServiceState().localMode ? undefined : getCachedBootstrapSync()?.musicSources);
+}
+
+function requireRouteCurrent(ticket: MusicApiRouteTicket) {
+  if (routeCacheSuffix(ticket) !== routeCacheSuffix(currentRouteTicket())) {
+    throw Object.assign(new Error("音乐接口路由已切换"), { name: "MusicApiRouteChanged" });
+  }
+}
+
 export async function searchMusic(params: MusicSearchParams) {
+  const isNativeSearchSource = params.source === "kg" || params.source === "wy" || params.source === "qq" || params.source === "kg-lite";
+  if (!params.preview && isNativeSearchSource) await refreshMusicApiRouteIfDue();
   const bootstrap = getCachedBootstrapSync();
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(params.source, "search", bootstrap, localMode)) {
@@ -91,35 +114,48 @@ export async function searchMusic(params: MusicSearchParams) {
 
   const page = Math.max(1, params.page ?? 1);
   const pageSize = params.pageSize ?? 20;
-  if (params.source === "kg" || params.source === "wy") {
-    try { return await searchDirect(params.source, params.keywords, page, pageSize); }
-    catch (e) {
-      if (params.preview || [401,403,429].includes(Number((e as {status?:number})?.status))) throw e;
-      /* Only ordinary interactive search may use the existing remote fallback. */
+  const ticket = currentRouteTicket();
+  const route = resolveMusicApiRoute(ticket, params.source, "songSearch");
+  if (isNativeSearchSource) {
+    recordDiagnostic("music_api_route", "ok", { source: params.source, routeMode: ticket.mode, apiRoute: route, routeOperation: "songSearch" });
+  }
+  const guard = () => requireRouteCurrent(ticket);
+  if (isNativeSearchSource && (route === "direct" || route === "direct-with-search-fallback")) {
+    try {
+      const result = await searchDirect(params.source as "kg" | "wy" | "qq" | "kg-lite", params.keywords, page, pageSize, routeCacheSuffix(ticket), guard);
+      guard();
+      return result;
+    } catch (e) {
+      guard();
+      if (params.preview || route !== "direct-with-search-fallback" || !canFallbackSearch(e)) throw e;
+      recordDiagnostic("music_api_route", "ok", { source: params.source, routeMode: ticket.mode, apiRoute: "proxy", routeOperation: "songSearch", routeReason: "search-fallback" });
     }
+  }
+  if (params.source === "kg-lite") {
+    guard();
+    const result = await searchKgLiteSongs(params.keywords, page, pageSize);
+    guard();
+    return result;
   }
   const endpoints = await getRuntimeEndpointsCached();
 
   switch (params.source) {
-    case "kg":
-      return requestMusicGateway(
-        "kg",
-        buildUrl(endpoints.kgServer, "/search", {
-          keywords: params.keywords,
-          page,
-          pagesize: pageSize,
-        })
-      );
-    case "wy":
-      return requestMusicGateway(
-        "wy",
-        buildUrl(endpoints.wyServer, "/cloudsearch", {
-          keywords: params.keywords,
-          offset: (page - 1) * pageSize,
-          limit: pageSize,
-          type: 1,
-        })
-      );
+    case "kg": {
+      guard();
+      const result = await requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/search", {
+        keywords: params.keywords, page, pagesize: pageSize,
+      }), { routeCacheSuffix: routeCacheSuffix(ticket), routeGuard: guard });
+      guard();
+      return result;
+    }
+    case "wy": {
+      guard();
+      const result = await requestMusicGateway("wy", buildUrl(endpoints.wyServer, "/cloudsearch", {
+        keywords: params.keywords, offset: (page - 1) * pageSize, limit: pageSize, type: 1,
+      }), { routeCacheSuffix: routeCacheSuffix(ticket), routeGuard: guard });
+      guard();
+      return result;
+    }
     case "kw": {
       if (params.searchRoute === "music-service") {
         const items = await searchMusicService("kw", params.keywords, page, pageSize, params.preview);
@@ -188,37 +224,37 @@ async function searchQianqianWithEmptyProbe(keywords: string, page: number, page
   };
 }
 
-type KgSearchSuggestResponse = {
-  status: number;
-  error_code: number;
-  data?: {
-    LableName?: string;
-    RecordDatas?: { HintInfo?: string }[];
-  }[] | {
-    lists?: { SongName?: string; songname_suffix?: string }[];
-  };
-};
-
 export async function searchSuggest(params: MusicSuggestParams): Promise<string[]> {
   const keywords = typeof params?.keywords === "string" ? params.keywords.trim() : "";
+  if (!keywords) return [];
+  await refreshMusicApiRouteIfDue();
   const localMode = Boolean(getStartupServiceState().localMode);
-  if (!keywords || !canMusicSource("kg", "search", getCachedBootstrapSync(), localMode)) return [];
+  const bootstrap = getCachedBootstrapSync();
+  if (!canMusicSource("kg", "search", bootstrap, localMode)) return [];
+  const ticket = currentRouteTicket();
+  const guard = () => requireRouteCurrent(ticket);
+  const route = resolveMusicApiRoute(ticket, "kg", "suggest");
+  recordDiagnostic("music_api_route", "ok", {source: "kg", routeMode: ticket.mode, apiRoute: route, routeOperation: "suggest"});
+  const suffix = routeCacheSuffix(ticket);
+  let result: string[];
+  if (route === "proxy") {
+    const endpoints = await getRuntimeEndpointsCached();
+    guard();
+    result = await publicRequestCache.load("suggest", "kg|proxy-v2|suggest|" + endpoints.kgServer + "|" + suffix,
+      [keywords], (labels: string[]) => labels.length > 0, async () => {
+        const labels = parseKgSuggest(await requestSignedGateway(buildUrl(endpoints.kgServer, "/search/suggest", { keywords })));
+        guard();
+        return labels;
+      });
+  } else {
+    result = await searchSuggestDirect(keywords, suffix, guard);
+  }
+  guard();
+  return result;
+}
 
-  const endpoints = await getRuntimeEndpointsCached();
-  return publicRequestCache.load("suggest", "kg|" + endpoints.kgServer, [keywords],
-    (labels: string[]) => labels.length > 0, async () => {
-    const response = await requestSignedGateway<KgSearchSuggestResponse>(
-      buildUrl(endpoints.kgServer, "/search/suggest", { keywords })
-    );
-    if (response?.status !== 1 || response.error_code !== 0) throw new Error("酷狗搜索联想请求失败");
-
-    const data = response.data;
-    const labels = Array.isArray(data)
-      ? data.filter(group => !group?.LableName?.trim())
-        .flatMap(group => (group?.RecordDatas ?? []).map(item => item?.HintInfo ?? ""))
-      : (data?.lists ?? []).map(song => song?.SongName ? song.SongName + (song.songname_suffix?.trim() ?? "") : "");
-    return [...new Set(labels.map(label => label.trim()).filter(Boolean))];
-  });
+export async function getKgLiteSongQualities(params: import("../../src/types/kgLite").KgLiteSongQualitiesParams) {
+  return fetchKgLiteSongQualities(params);
 }
 
 export async function resolveMusicUrl(params: MusicUrlParams) {
@@ -241,6 +277,17 @@ async function resolveCanonicalMusicUrl(
   switch (params.source) {
     case "kg":
       return requestPlaybackLink("/kg/song/url", { hash: params.id, quality: quality?.quality ?? "128" }, onQuality);
+    case "kg-lite": {
+      const url = await resolveKgLitePlaybackUrl({
+        id: params.id,
+        quality: quality?.quality,
+        allowFallback: params.allowFallback ?? allowSameSourceFallback,
+        durationMs: params.durationMs,
+        extra: sanitizeMusicServiceExtra("kg-lite", params.musicServiceExtra),
+        onQuality,
+      });
+      return { url };
+    }
     case "wy": {
       const configuredRealIp = bootstrap?.playbackQuality?.wyRealIp;
       const realIp = typeof configuredRealIp === "string" ? configuredRealIp.trim() : WY_PLAYBACK_REAL_IP;
@@ -379,8 +426,27 @@ export async function getTopSongs(_params: TopSongsParams = { source: "kg" }) {
 }
 
 export async function getKgHotSearch() {
-  const endpoints = await getRuntimeEndpointsCached();
-  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/search/hot", {}));
+  await refreshMusicApiRouteIfDue();
+  const bootstrap = getCachedBootstrapSync();
+  if (!canMusicSource("kg", "search", bootstrap, Boolean(getStartupServiceState().localMode))) {
+    throw new Error("当前音源搜索未启用");
+  }
+  const ticket = currentRouteTicket();
+  const guard = () => requireRouteCurrent(ticket);
+  const route = resolveMusicApiRoute(ticket, "kg", "hotSearch");
+  const suffix = routeCacheSuffix(ticket);
+  recordDiagnostic("music_api_route", "ok", {source: "kg", routeMode: ticket.mode, apiRoute: route, routeOperation: "hotSearch"});
+  let result;
+  if (route === "proxy") {
+    const endpoints = await getRuntimeEndpointsCached();
+    guard();
+    result = parseKgHotSearch(await requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/search/hot", {}),
+      { routeCacheSuffix: suffix, routeGuard: guard }));
+  } else {
+    result = await hotSearchDirect(suffix, guard);
+  }
+  guard();
+  return result;
 }
 
 export async function getWyPersonalizedPlaylists(params: WyPersonalizedPlaylistParams = {}) {
@@ -507,7 +573,7 @@ export async function getDynamicCover(params: DynamicCoverParams) {
 
 export async function resolvePlayableUrl(track: PlayableTrackPayload, onQuality?: (key: string) => void) {
   if (String(track.id||'').startsWith('pc:') || String(track.urlParam||'').startsWith('pc:')) throw new Error('私人云盘必须使用专用播放入口');
-  return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: true, onQuality });
+  return resolveSingleSourcePlayableUrl(track, { allowSameSourceFallback: track.allowFallback !== false, onQuality });
 }
 
 export async function resolveSingleSourcePlayableUrl(
@@ -543,6 +609,12 @@ export async function resolveSingleSourcePlayableUrl(
   }
 
   const canonicalTrack = normalizePlayableTrackForCurrentAccount(track);
+  const durationMs =
+    typeof track.durationMs === "number" && Number.isFinite(track.durationMs) && track.durationMs > 0
+      ? Math.round(track.durationMs)
+      : typeof track.duration === "number" && Number.isFinite(track.duration) && track.duration > 0
+        ? Math.round(track.duration > 6000 ? track.duration : track.duration * 1000)
+        : undefined;
   const response: any = await resolveCanonicalMusicUrl({
     source: canonicalTrack.source as MusicSearchParams["source"],
     id,
@@ -550,12 +622,15 @@ export async function resolveSingleSourcePlayableUrl(
     quality: canonicalTrack.quality,
     br: canonicalTrack.br,
     level: canonicalTrack.level,
+    durationMs,
+    allowFallback: track.allowFallback ?? allowSameSourceFallback,
     musicServiceExtra: canonicalTrack.musicServiceExtra,
   }, onQuality, allowSameSourceFallback);
 
   switch (canonicalTrack.source) {
     case "cloud":
     case "kw":
+    case "kg-lite":
       return typeof response?.url === "string" ? response.url : "";
     case "kg":
       return firstString(response?.data?.url) || firstString(response?.data?.backupUrl)
@@ -599,6 +674,7 @@ async function resolveTrialMusicUrl(
 }
 
 import { parseQQStructured, parseQQLegacy } from "../../src/utils/common/QQLyricParser";
+import { normalizeQqLyricXml } from "./qqLyricXml";
 
 const WY_PLAYBACK_REAL_IP = "116.25.146.177";
 
@@ -615,12 +691,30 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (!canMusicSource(params.source, "lyrics", bootstrap, localMode)) {
     return emptyLyrics();
   }
-  if (params.preview && (params.source === "kg" || params.source === "wy")) return matchLyricsDirect(params.source, (params.source === "kg" ? params.hash || params.id : params.id || params.hash) || "");
-  const endpoints = await getRuntimeEndpointsCached();
   const source = params.source;
-  const id = params.hash || params.id || "";
+  const isMigrated = source === "kg" || source === "kg-lite" || source === "wy" || source === "qq";
+  const id = (source === "kg-lite" ? params.id || params.hash : source === "qq" ? params.musicServiceExtra?.songmid || params.hash || params.id : params.hash || params.id) || "";
   if (!id) return emptyLyrics();
-  const namespace = source === "kg" ? endpoints.kgServer : source === "wy" ? endpoints.wyServer :
+  if (source === "kg-lite" && !/^[a-f0-9]{32}$/i.test(id)) return emptyLyrics();
+
+  if (isMigrated) {
+    if (!params.preview) await refreshMusicApiRouteIfDue();
+    const ticket = currentRouteTicket();
+    const decision = resolveMusicApiRouteDecision(ticket, source, "lyrics", Boolean(params.preview));
+    recordDiagnostic("music_api_route", "ok", {
+      source,
+      protocolSource: decision.protocolSource,
+      routeMode: ticket.mode,
+      apiRoute: decision.route,
+      routeOperation: "lyrics",
+    });
+    if (decision.route === "direct") {
+      return matchLyricsDirect(source as "kg" | "kg-lite" | "wy" | "qq", id, decision.cacheNamespace);
+    }
+  }
+
+  const endpoints = await getRuntimeEndpointsCached();
+  const namespace = source === "kg" || source === "kg-lite" ? endpoints.kgServer : source === "wy" ? endpoints.wyServer :
     isMusicServiceSource(source) ? resolveMusicServiceBaseUrl(source, "lyrics") : null;
   if (!namespace) return emptyLyrics();
   const extra = isMusicServiceSource(source) ? sanitizeMusicServiceExtra(source, params.musicServiceExtra) : undefined;
@@ -629,13 +723,14 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
     result => Boolean(result.krc?.trim() || result.lrc?.trim()), async () => {
     switch (params.source) {
       case "kg":
-        return fetchKgLyrics(params.hash || params.id || "");
+      case "kg-lite":
+        return fetchKgLyrics(id, endpoints.kgServer, source === "kg-lite");
       case "wy":
         return fetchWyLyrics(params.id || params.hash || "");
       case "qq": {
-        const id=params.hash || params.id || "";
-        const tracks=await getQQStructuredLyrics(id,params.musicServiceExtra);
-        return tracks?parseQQStructured(tracks):parseQQLegacy(await getMusicServiceLyrics("qq",id,params.musicServiceExtra));
+        const qqId=params.hash || params.id || "";
+        const tracks=await getQQStructuredLyrics(qqId,params.musicServiceExtra);
+        return tracks?parseQQStructured(tracks):parseQQLegacy(await getMusicServiceLyrics("qq",qqId,params.musicServiceExtra));
       }
       default: {
         if (!isMusicServiceSource(params.source)) return emptyLyrics();
@@ -690,9 +785,21 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
     let text = lyricsInfo.text;
     if (text === undefined) {
       if (!lyricsInfo.url) return emptyLyrics();
-      const response = await fetch(lyricsInfo.url);
+      const response = await diagnosticFetch(lyricsInfo.url);
       if (!response.ok) return emptyLyrics();
       text = await response.text();
+    }
+    if (/^\s*<(?:\?xml\b|QrcInfos?\b|Lyric_|LyricContent\b)/i.test(text)) {
+      text = await normalizeQqLyricXml(text) || text;
+    }
+    const enhanced = LyricParser.parseEnhancedLrc(text);
+    if (enhanced.length) {
+      return {
+        krc: LyricParser.toYrc(enhanced),
+        lrc: LyricParser.toLrc(enhanced),
+        tlyric: LyricParser.toLrc(enhanced, "translatedLyric"),
+        romalrc: LyricParser.toLrc(enhanced, "romanLyric"),
+      };
     }
     if (lyricsInfo.format === "krc" || lyricsInfo.format === "yrc") return { krc: text, lrc: "" };
     return { krc: "", lrc: text };
@@ -701,12 +808,12 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
   }
 }
 
-async function fetchKgLyrics(hash: string): Promise<MusicLyricResult> {
-  if (!hash) return emptyLyrics();
-  const endpoints = await getRuntimeEndpointsCached();
+async function fetchKgLyrics(hash: string, baseUrl: string, anonymous: boolean): Promise<MusicLyricResult> {
+  const options = anonymous ? { anonymous } : undefined;
   const searchResult: any = await requestMusicGateway(
     "kg",
-    buildUrl(endpoints.kgServer, "/search/lyric", { hash })
+    buildUrl(baseUrl, "/search/lyric", { hash }),
+    options,
   );
   const candidate = searchResult?.candidates?.[0];
   if (!candidate?.id || !candidate?.accesskey) {
@@ -716,21 +823,23 @@ async function fetchKgLyrics(hash: string): Promise<MusicLyricResult> {
   const [krcResult, lrcResult]: any[] = await Promise.all([
     requestMusicGateway(
       "kg",
-      buildUrl(endpoints.kgServer, "/lyric", {
+      buildUrl(baseUrl, "/lyric", {
         id: candidate.id,
         accesskey: candidate.accesskey,
         decode: "true",
         fmt: "krc",
-      })
+      }),
+      options,
     ).catch(() => null),
     requestMusicGateway(
       "kg",
-      buildUrl(endpoints.kgServer, "/lyric", {
+      buildUrl(baseUrl, "/lyric", {
         id: candidate.id,
         accesskey: candidate.accesskey,
         decode: "true",
         fmt: "lrc",
-      })
+      }),
+      options,
     ).catch(() => null),
   ]);
 
@@ -767,6 +876,8 @@ type MusicGatewayOptions = {
   skipLocalCache?: boolean;
   anonymous?: boolean;
   forceRefresh?: boolean;
+  routeCacheSuffix?: string;
+  routeGuard?: () => void;
 };
 
 async function requestMusicGateway<T>(
@@ -775,9 +886,13 @@ async function requestMusicGateway<T>(
   options: MusicGatewayOptions = {}
 ) {
   const request = async () => {
+    const { routeCacheSuffix: _suffix, routeGuard, ...gatewayOptions } = options;
+    routeGuard?.();
     const cookie = options.anonymous ? undefined : getUserCookie(source);
-    if (cookie) return (await requestSignedGatewayWithCookie<T>(url, { ...options, cookie })).data;
-    return requestSignedGateway<T>(url, options);
+    const result = cookie ? (await requestSignedGatewayWithCookie<T>(url, { ...gatewayOptions, cookie })).data
+      : await requestSignedGateway<T>(url, gatewayOptions);
+    routeGuard?.();
+    return result;
   };
   if (options.skipLocalCache) return request();
   const parsed = new URL(url);
@@ -828,7 +943,7 @@ async function requestMusicGateway<T>(
   };
   if (isDaily) parsed.searchParams.delete("timestamp");
   const query = Array.from(parsed.searchParams.entries()).sort(([a], [b]) => a.localeCompare(b));
-  return publicRequestCache.load(operation, [getStartupServiceState().localMode ? "local" : "online", source, parsed.origin, pathname, isDaily ? "public-daily" : ""].join("|"),
+  return publicRequestCache.load(operation, [getStartupServiceState().localMode ? "local" : "online", source, parsed.origin, pathname, isDaily ? "public-daily" : "", ...(options.routeCacheSuffix ? [options.routeCacheSuffix] : [])].join("|"),
     query, valid, request, project, !isDetail && !isTracks, options.forceRefresh === true, negative);
 }
 

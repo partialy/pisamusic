@@ -19,6 +19,19 @@ test("原始记录 HTTP：真实管理员鉴权、加密、白名单、404、审
  const {decrypt,randomFullKey}=await import("../crypto/aesGcm.js");
  const {adminRawRecordsRouter,rawRecordNoStore}=await import("./adminRawRecords.js");
  const db=await initializeDatabase();
+ const {registry}=await import("../services/rawRecord/rawRecordRegistry.js");
+ const {queryRawRecord}=await import("../services/rawRecord/rawRecordService.js");
+ for(const [entity,definition] of Object.entries(registry)){
+  const pk=definition.primaryKey??"id";
+  const columns=await db.query<{name:string;pk:number}>("PRAGMA table_info("+definition.table+")");
+  assert.deepEqual(columns.filter(c=>c.pk>0).map(c=>c.name),[pk],entity+" primary key");
+  assert.equal(await queryRawRecord(db,entity as keyof typeof registry,"raw-v2-missing"),null,entity+" missing");
+ }
+ await db.execute("INSERT INTO cloud_music_tracks(uuid,title,created_at,updated_at) VALUES(?,?,?,?)",["raw-cloud","测试歌曲",1,1]);
+ const cloud=await queryRawRecord(db,"cloud-track","raw-cloud");
+ assert.equal(cloud?.primaryKey,"uuid");
+ assert.equal(cloud?.fields.find(f=>f.name==="title")?.value,"测试歌曲");
+ assert.equal(cloud?.fields.find(f=>f.name==="metadata_json")?.visibility,"visible");
  await db.execute("UPDATE app_installation SET initialized_at=?,transfer_status='ready' WHERE id=1",[Date.now()]);
  const installation=await readInstallation();assert.ok(installation);
  await db.execute("INSERT INTO admin_users(username,password_hash,updated_at) VALUES(?,?,?)",["raw-test-admin","fixture",1]);
@@ -42,6 +55,10 @@ test("原始记录 HTTP：真实管理员鉴权、加密、白名单、404、审
   const r=await request("user/raw-user",token);assert.equal(r.status,200);assert.equal(r.cache,"no-store");assert.equal(r.encrypted,true);
   assert.equal(r.data.data.table,"users");assert.equal(r.data.data.fields.find((f:{name:string})=>f.name==="password_hash").value,undefined);
   assert.equal(JSON.stringify(r.data).includes("not-for-response"),false);
+  const cloudResponse=await request("cloud-track/raw-cloud",token);
+  assert.equal(cloudResponse.status,200);
+  assert.equal(cloudResponse.data.data.primaryKey,"uuid");
+  assert.equal(cloudResponse.data.data.fields.find((f:{name:string})=>f.name==="title").value,"测试歌曲");
   assert.equal((await request("user/missing",token)).status,404);
   for(const suffix of ["admin_users/raw-user","user/raw-user?sql=1","user/"+encodeURIComponent("raw-user' OR 1=1")])assert.equal((await request(suffix,token)).status,400);
   assert.ok(entries.some(s=>s.includes('"result":"success"')&&s.includes('"actor":"raw-test-admin"')));

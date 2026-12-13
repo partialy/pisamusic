@@ -86,4 +86,37 @@ describe("mainPlayerPolicy", () => {
     expect(cur.customPresets).toHaveLength(0);
     expect(cur.activePresetId).toBe("custom");
   });
+
+  it("supports rainy-sea builtin preset and migrates/clamps rainy-sea parameters", () => {
+    const migrated = normalizeMainPlayerThemeSetting({
+      mode: "refreshed",
+      backdrop: "winter",
+    });
+    expect(migrated.rainySeaLightningEnabled).toBe(true);
+    expect(migrated.rainySeaWindEnabled).toBe(true);
+    expect(migrated.rainySeaWindAngleDeg).toBe(10);
+    expect(migrated.rainySeaDropScale).toBe(1.0);
+    expect(migrated.rainySeaForegroundRain).toBe(true);
+
+    const clamped = normalizeMainPlayerThemeSetting({
+      backdrop: "rainy-sea",
+      rainySeaLightningEnabled: false,
+      rainySeaWindEnabled: false,
+      rainySeaWindAngleDeg: 99,
+      rainySeaDropScale: 5.5,
+      rainySeaForegroundRain: false,
+    });
+    expect(clamped.backdrop).toBe("rainy-sea");
+    expect(clamped.rainySeaLightningEnabled).toBe(false);
+    expect(clamped.rainySeaWindEnabled).toBe(false);
+    expect(clamped.rainySeaWindAngleDeg).toBe(28);
+    expect(clamped.rainySeaDropScale).toBe(2.0);
+    expect(clamped.rainySeaForegroundRain).toBe(false);
+
+    const applied = applyMainPlayerBuiltinPreset(createDefaultMainPlayerThemeSetting(), "rainy-sea");
+    expect(applied.activePresetId).toBe("rainy-sea");
+    expect(applied.backdrop).toBe("rainy-sea");
+    expect(applied.particles).toBe("none");
+    expect(applied.buttonMaterial).toBe("frosted");
+  });
 });

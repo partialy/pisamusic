@@ -18,7 +18,7 @@ export function normalizeCoverSize(size = 240) {
 }
 // 仅识别已知 CDN 尺寸段，写入时保留模板，不迁移历史库。
 export function normalizeCoverOriginal(source: string | undefined, url = ""): string {
-  if (source !== "kg" || !url || url.includes("{size}")) return url;
+  if ((source !== "kg" && source !== "kg-lite") || !url || url.includes("{size}")) return url;
   try {
     const parsed = new URL(url);
     if (!/(^|\.)(kugou\.com|kgimg\.com)$/i.test(parsed.hostname)) return url;
@@ -67,7 +67,7 @@ export function getSongCoverUrl(song: SongCoverInput, size = 240, fallback = "")
   const legacy = asRecord(song.coverSize);
   const rawCover = song.cover || toStringValue(legacy?.xl) || toStringValue(legacy?.l) || toStringValue(legacy?.m) || toStringValue(legacy?.s);
   const cover = rawCover.startsWith("//") ? `https:${rawCover}` : rawCover;
-  if (song.source === "kg") return getKgImageUrl(cover, size, fallback);
+  if (song.source === "kg" || song.source === "kg-lite") return getKgImageUrl(cover, size, fallback);
   if (song.source === "wy") return getWyCoverSizeUrl(getWyCoverUrl({ ...song, cover }).cover, size, fallback);
   if (song.source === "kw") return getKwCoverSizeUrl(cover, size, fallback);
   if (song.source === "qq") return getQqCoverSizeUrl(cover, size, fallback);

@@ -2,6 +2,7 @@ package cn.partialy.pm.network.metadata
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -46,7 +47,7 @@ class ExactSongMetadataRepository @Inject constructor(
                 ExactKwSongMatcher.find(result.list, id)
                     ?.toSearchTrackRow()?.toSongInfo() ?: error("前20首搜索结果中未找到该歌曲")
             }
-            SongType.KG -> resolveKg(id, runtime)
+            SongType.KG, SongType.KGL -> resolveKg(type, id, runtime)
             SongType.WY -> {
                 val data = unwrap(api.nfcWyDetail(runtime, id))
                 check(data.int("code") == 200) { "网易歌曲详情查询失败" }
@@ -69,7 +70,7 @@ class ExactSongMetadataRepository @Inject constructor(
         return song
     }
 
-    private suspend fun resolveKg(id: String, runtime: ConfigManager.RuntimeBootstrapState): SongInfo {
+    private suspend fun resolveKg(type: SongType, id: String, runtime: ConfigManager.RuntimeBootstrapState): SongInfo {
         val data = unwrap(api.nfcKgDetail(runtime, id))
         check(data.int("status") == 1 && data.int("error_code") == 0) { "酷狗歌曲详情查询失败" }
         val row = data.getAsJsonArray("data")?.firstOrNull {
@@ -80,13 +81,18 @@ class ExactSongMetadataRepository @Inject constructor(
         val rawName = row.str("name")
         val name = if (artist.isNotBlank()) rawName.removePrefix("$artist - ") else rawName
         val duration = info.str("duration").toLongOrNull()?.takeIf { it > 0 }
-        return SongInfo(id, SongType.KG, name, artist, info.str("image"),
+        val mixSongId = row.str("album_audio_id").takeIf { it.isNotBlank() && it != "0" }
+        return SongInfo(id, type, name, artist, info.str("image"),
             album = row.str("albumname"), duration = duration?.let { (it / 1000).toInt() },
-            durationMs = duration, kgMixSongId = row.str("album_audio_id").takeIf { it.isNotBlank() && it != "0" })
+            durationMs = duration, kgMixSongId = mixSongId.takeIf { type == SongType.KG },
+            musicServiceExtra = if (type == SongType.KGL) mapOf(
+                "album_id" to row.str("album_id"), "album_audio_id" to mixSongId.orEmpty(),
+            ).kglPlaybackFields() else null,
+        )
     }
 
     fun matches(type: SongType, id: String, song: SongInfo): Boolean = song.type == type && when (type) {
-        SongType.KG -> song.id.equals(id, ignoreCase = true)
+        SongType.KG, SongType.KGL -> song.id.equals(id, ignoreCase = true)
         SongType.QQ -> song.id == id || song.musicServiceExtra?.get("song_id") == id
         else -> song.id == id
     }

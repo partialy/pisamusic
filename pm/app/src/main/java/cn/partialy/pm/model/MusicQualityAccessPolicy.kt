@@ -1,6 +1,5 @@
 package cn.partialy.pm.model
 
-import cn.partialy.pm.R
 import cn.partialy.pm.network.config.MusicSourceRuntime
 
 /** PisaMusic 系统账号的音质访问状态，不包含任何第三方音乐账号信息。 */
@@ -26,7 +25,7 @@ sealed interface DownloadQualityResolution {
 /**
  * KG/WY/KW 共用的音质目录、可用性与已保存音质回退规则。
  *
- * 下载音质不受播放限制；非会员在线播放按生效目录前 N 档。
+ * 下载音质不受播放限制；播放不限制档位，最低档路由独立生效。
  */
 object MusicQualityAccessPolicy {
     const val DOWNLOAD_QUALITY_ASK = "ask"
@@ -58,7 +57,7 @@ object MusicQualityAccessPolicy {
         access: MusicQualityAccessState,
         count: Int = MusicSourceRuntime.nonVipQualityCount(),
         lowestRoute: Boolean = MusicSourceRuntime.lowestQualityRouteEnabled(),
-    ): Boolean = access.vipActive || count >= 5 || lowestRoute
+    ): Boolean = true
 
     fun allowedPlaybackOptions(
         type: SongType,
@@ -72,10 +71,7 @@ object MusicQualityAccessPolicy {
         val nonSodaPreview = catalog.filter {
             !(type == SongType.SODA && (it.choice as? DownloadQualityChoice.MusicService)?.quality == "preview")
         }
-        if (count >= 5) return nonSodaPreview.distinctBy { it.choice }
-        return nonSodaPreview.filter {
-            type != SongType.WY || it.choice is DownloadQualityChoice.NeteaseLevel
-        }.distinctBy { it.choice }.take(count.takeIf { it in 1..4 } ?: 1)
+        return nonSodaPreview.distinctBy { it.choice }
     }
 
     fun playbackOptions(
@@ -89,13 +85,7 @@ object MusicQualityAccessPolicy {
             !access.vipActive && type == SongType.SODA &&
                 (it.choice as? DownloadQualityChoice.MusicService)?.quality == "preview"
         }
-        if (isPlaybackQualityUnlocked(access, count, lowestRoute) || type == SongType.LOCAL || type == SongType.CLOUD) {
-            return filtered
-        }
-        val allowed = allowedPlaybackOptions(type, access, count = count, catalog = catalog, lowestRoute = false).map { it.choice }.toSet()
-        return filtered.map {
-            if (it.choice in allowed) it else it.copy(enabled = false, badgeRes = R.string.playback_quality_only_download)
-        }
+        return filtered
     }
 
     fun isPlaybackSelectionAllowed(
@@ -106,7 +96,7 @@ object MusicQualityAccessPolicy {
         lowestRoute: Boolean = MusicSourceRuntime.lowestQualityRouteEnabled(),
     ): Boolean {
         if (type == SongType.LOCAL || type == SongType.CLOUD) return true
-        if (choice == null) return access.vipActive || count >= 5 || lowestRoute
+        if (choice == null) return true
         if (isPlaybackQualityUnlocked(access, count, lowestRoute)) {
             return playbackOptions(type, access, count, lowestRoute).any { it.choice == choice }
         }
@@ -133,7 +123,7 @@ object MusicQualityAccessPolicy {
         count: Int = MusicSourceRuntime.nonVipQualityCount(),
         lowestRoute: Boolean = MusicSourceRuntime.lowestQualityRouteEnabled(),
     ): DownloadQualityChoice? {
-        if (type != SongType.WY || access.vipActive || (!lowestRoute && count >= 5) || choice !is DownloadQualityChoice.NeteaseBr) return choice
+        if (type != SongType.WY || access.vipActive || !lowestRoute || choice !is DownloadQualityChoice.NeteaseBr) return choice
         return DownloadQualityChoice.NeteaseLevel(when {
             choice.br <= 128000 -> "standard"
             choice.br <= 192000 -> "higher"
@@ -148,6 +138,7 @@ object MusicQualityAccessPolicy {
      */
     fun defaultChoice(type: SongType): DownloadQualityChoice? = when (type) {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
+        SongType.KGL -> null
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.QQ -> DownloadQualityChoice.MusicService(SongType.QQ, MusicServicePlaybackQuality.STANDARD)
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault
@@ -220,6 +211,7 @@ object MusicQualityAccessPolicy {
 
     private fun fallbackChoice(type: SongType): DownloadQualityChoice? = when (type) {
         SongType.KG -> DownloadQualityChoice.Kugou("128")
+        SongType.KGL -> DownloadQualityChoice.KugouLite("128")
         SongType.WY -> DownloadQualityChoice.NeteaseBr(128_000)
         SongType.KW -> DownloadQualityChoice.Kuwo("standard")
         SongType.CLOUD -> DownloadQualityChoice.CloudDefault

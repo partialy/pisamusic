@@ -386,6 +386,13 @@ class ThemePosterDrawable(
                     accent = 0xFFA5F3FC.toInt(),
                     cover = 0xFF0D5488.toInt(),
                 )
+                ThemeIds.BG_RAINY_SEA -> PosterPalette(
+                    g1 = 0xFF050911.toInt(),
+                    g2 = 0xFF132033.toInt(),
+                    g3 = 0xFF020408.toInt(),
+                    accent = 0xFF8EC5FF.toInt(),
+                    cover = 0xFF101D30.toInt(),
+                )
                 ThemeIds.BG_COSMIC -> PosterPalette(
                     g1 = 0xFF090D20.toInt(),
                     g2 = 0xFF2B205E.toInt(),

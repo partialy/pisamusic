@@ -5,6 +5,7 @@ import { describeMusicSources, migrateMusicLinkEnvironment, readStoredMusicSourc
 import { readAppConfigWithDb } from "../db/system/systemConfigStore";
 import { invalidateAppConfigCache } from "./appConfigCache";
 import { configureLocalMusicLinks } from "./musicLinks/cache";
+import { bumpKgLiteRuntimeRevision } from "./musicLinks/kgLite";
 import { defaultMusicLinkCache } from "../config/musicSources";
 
 async function load(db: DbTransaction) {
@@ -25,12 +26,19 @@ export function getAdminMusicSources() {
 }
 
 export async function updateAdminMusicSources(config: unknown, revision: unknown) {
+  let kgLiteChanged = false;
   const result = await getAppDb().transaction(async db => {
     if (db.dialect === "mysql") await db.queryOne("SELECT id FROM app_settings WHERE id = 1 FOR UPDATE");
     const previous = await load(db);
-    return saveMusicSources(db, config, revision, previous.config, previous.trustedEndpoints);
+    const saved = await saveMusicSources(db, config, revision, previous.config, previous.trustedEndpoints);
+    const prevLite = previous.config.sources["kg-lite"];
+    const nextLite = saved.config.sources["kg-lite"];
+    kgLiteChanged = prevLite.enabled !== nextLite.enabled
+      || (prevLite.serviceBaseUrl ?? "") !== (nextLite.serviceBaseUrl ?? "");
+    return saved;
   });
   invalidateAppConfigCache();
+  if (kgLiteChanged) bumpKgLiteRuntimeRevision();
   configureLocalMusicLinks(result.config.linkCache ?? defaultMusicLinkCache());
   return result;
 }

@@ -1,0 +1,288 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { SqliteClient } from "../core/sqliteClient";
+import { MysqlClient } from "../core/mysqlClient";
+import type { DbClient } from "../core/types";
+import { CREATE_SQL, initSchema } from "../appDb";
+import { APP_SHARE_TRACKING_SQL } from "../appShareTrackingSchema";
+import { initializeSqliteSchemaMetadata, prepareDatabaseSchema } from "./runner";
+import { prepareSqliteStartup } from "./sqliteStartup";
+import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
+import { mysqlExpectedFingerprint } from "./validator";
+import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42 } from "./version";
+import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
+
+process.env.DB_STARTUP_VALIDATION="FAST";
+const fp=sqliteExpectedFingerprint(CREATE_SQL,APP_SHARE_TRACKING_SQL);
+async function fixture() {
+  const raw=new DatabaseSync(":memory:"); raw.exec("PRAGMA foreign_keys=ON");
+  const db=new SqliteClient(raw);
+  const boot=()=>db.withSchemaLock(tx=>prepareSqliteStartup(tx,fp,async()=>{initSchema(raw);await initializeSqliteSchemaMetadata(tx);}));
+  await boot();return {db,boot};
+}
+test("SQLite fresh baseline and FAST use only three read queries",async()=>{
+  const {db}=await fixture();
+  try{
+    const row=await readLatestLedger(db);assert.equal(row?.version,SCHEMA_VERSION);assert.equal(row?.validation_revision,VALIDATION_REVISION);
+    const seen:string[]=[];
+    await db.withSchemaLock(tx=>prepareSqliteStartup({...tx,queryOne:async(sql,p)=>{seen.push(sql);return tx.queryOne(sql,p);},query:async(sql,p)=>{seen.push(sql);return tx.query(sql,p);},execute:async(sql,p)=>{seen.push(sql);return tx.execute(sql,p);}},fp,async()=>{throw Error("unexpected legacy bootstrap");}));
+    assert.equal(seen.length,3);assert.ok(!seen.some(sql=>/PRAGMA|CREATE|UPDATE|sqlite_master|INFORMATION_SCHEMA/i.test(sql)));
+  }finally{await db.close();}
+});
+test("SQLite V38 to V42 records pending versions and rejects incomplete copy",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
+    await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_url");
+    await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_updated_at");
+    await db.execute("DROP TABLE admin_login_audit_logs");
+    await db.execute("DROP TABLE download_source_match_cache");
+    await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
+    await boot();
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43]);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+    await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
+    await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
+  }finally{await db.close();}
+});
+test("SQLite validation catches missing fields; failed upgrade rolls back ledger and DDL",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
+    const report=await verifySqliteCatalog(db);
+    assert.ok(!report.passed&&report.issues.some(i=>i.code==="MISSING_COLUMN"&&i.object==="cover_url"));
+    await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
+    await db.execute("DROP TABLE download_source_match_cache");
+    await db.execute("DROP TABLE user_track_stats");
+    await assert.rejects(boot());
+    assert.equal((await readLatestLedger(db))?.version,38);
+    assert.equal(await db.queryOne("SELECT name FROM sqlite_master WHERE name='download_source_match_cache'"),null);
+  }finally{await db.close();}
+});
+test("SQLite newer schema refuses startup before mutation",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("UPDATE schema_migrations SET version=?",[SCHEMA_VERSION+1]);
+    await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_SCHEMA_TOO_NEW");
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION+1);
+  }finally{await db.close();}
+});
+test("SQLite transfer creates required indexes and does not trust an incomplete target",async()=>{
+  const db=new SqliteClient(new DatabaseSync(":memory:"));
+  try{
+    await prepareDatabaseSchema(db,"test-transfer");
+    assert.equal((await db.queryOne<{transfer_status:string}>("SELECT transfer_status FROM app_installation WHERE id=1"))?.transfer_status,"incomplete");
+    assert.ok((await verifySqliteCatalog(db)).passed);
+    assert.ok(!(await readLatestLedger(db))?.validation_revision);
+  }finally{await db.close();}
+});
+test("MySQL registry is complete; current version performs zero history reads",async()=>{
+  const fake={dialect:"mysql",queryOne:async()=>{throw Error("unexpected query");}} as unknown as DbClient;
+  const registry=mysqlMigrationRegistry(fake,async()=>{});
+  assert.deepEqual(registry.map(r=>r.version),Array.from({length:SCHEMA_VERSION-2},(_,i)=>i+3));
+  await runMysqlMigrations(fake,{version:SCHEMA_VERSION,fingerprint:schemaFingerprint,status:"applied"},registry);
+});
+test("MySQL registry runs only pending versions and stops on failure",async()=>{
+  let row:MigrationRow={version:38,fingerprint:"old",status:"applied"};
+  const calls:number[]=[];
+  const db={dialect:"mysql",queryOne:async()=>row} as unknown as DbClient;
+  const pending=Array.from({length:SCHEMA_VERSION-38},(_,i)=>39+i);
+  const registry=pending.map(version=>({version,up:async()=>{calls.push(version);row={version,fingerprint:"new",status:"applied"};}}));
+  await runMysqlMigrations(db,row,registry);assert.deepEqual(calls,pending);
+  calls.length=0;row={version:38,fingerprint:"old",status:"applied"};
+  await assert.rejects(runMysqlMigrations(db,row,[{version:39,up:async()=>{calls.push(39);throw Error("DDL failed");}},...registry.slice(1)]));
+  assert.deepEqual(calls,[39]);
+  await assert.rejects(runMysqlMigrations(db,row,[registry[0]]),(e:{code?:string})=>e.code==="DB_SCHEMA_MIGRATION_MISSING");
+});
+test("MySQL trusted FAST skips all business metadata queries (mock connection)",async()=>{
+  const client=new MysqlClient({type:"MYSQL",host:"127.0.0.1",port:1,user:"fixture",password:"",database:"fixture",connectionLimit:1,connectTimeout:100});
+  const queries:string[]=[];
+  const fake={dialect:"mysql",queryOne:async(sql:string)=>{
+    queries.push(sql);
+    if(sql.includes("VERSION()"))return {version:"5.7.39"};
+    if(sql.includes("SELECT * FROM schema_migrations"))return {version:SCHEMA_VERSION,fingerprint:schemaFingerprint,status:"applied",validation_revision:VALIDATION_REVISION,verified_at:1,verified_fingerprint:mysqlExpectedFingerprint};
+    if(sql.includes("app_installation"))return {transfer_status:"ready"};
+    if(sql.includes("status <>"))return null;
+    throw Error("unexpected query "+sql);
+  },query:async()=>{throw Error("unexpected metadata scan");},execute:async()=>{throw Error("unexpected write");}} as unknown as DbClient;
+  client.withSchemaLock=async(_timeout,work)=>work(fake);
+  try{await prepareDatabaseSchema(client);assert.equal(queries.length,4);}finally{await client.close();}
+});
+
+test("SQLite detects wrong expression index and unregistered unique constraint",async()=>{
+  const {db}=await fixture();
+  try{
+    await db.execute("DROP INDEX ux_users_username_lower");
+    await db.execute("CREATE UNIQUE INDEX ux_users_username_lower ON users (UPPER(username))");
+    await db.execute("CREATE UNIQUE INDEX ux_unexpected_display_name ON users(display_name)");
+    const report=await verifySqliteCatalog(db);
+    assert.ok(!report.passed);
+    assert.ok(report.issues.some(i=>i.object==="ux_users_username_lower"&&i.code==="INDEX_MISMATCH"));
+    assert.ok(report.issues.some(i=>i.object==="ux_unexpected_display_name"&&i.code==="EXTRA_UNIQUE_INDEX"));
+  }finally{await db.close();}
+});
+test("SQLite transfer finalization refuses wrong task or damaged structure and only then marks ready",async()=>{
+  const {finalizeVerifiedTransfer}=await import("./transferFinalization.js");
+  const db=new SqliteClient(new DatabaseSync(":memory:"));
+  try{
+    await prepareDatabaseSchema(db,"transfer-v2-test");
+    const marker=()=>db.queryOne<{transfer_status:string}>("SELECT transfer_status FROM app_installation WHERE id=1");
+    await assert.rejects(finalizeVerifiedTransfer(db,"wrong-task"),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
+    await db.execute("DROP INDEX idx_dsm_expiry");
+    await assert.rejects(finalizeVerifiedTransfer(db,"transfer-v2-test"),(e:{code?:string})=>e.code==="DB_SCHEMA_VALIDATION_FAILED");
+    assert.equal((await marker())?.transfer_status,"incomplete");
+    await db.execute("CREATE INDEX idx_dsm_expiry ON download_source_match_cache(expires_at)");
+    await finalizeVerifiedTransfer(db,"transfer-v2-test");
+    assert.equal((await marker())?.transfer_status,"ready");
+    assert.ok(!(await readLatestLedger(db))?.validation_revision);
+    await prepareDatabaseSchema(db);
+    assert.equal((await readLatestLedger(db))?.validation_revision,VALIDATION_REVISION);
+  }finally{await db.close();}
+});
+test("MySQL batch catalog catches wrong defaults, generated expression, and additional unique constraint",async()=>{
+  const {mysqlValidationDefinitions,mysqlDdlDefinitions,mysqlExpectedDefault,verifyMysqlCatalog}=await import("./validator.js");
+  const columns=mysqlValidationDefinitions.flatMap(table=>table.columns.map(col=>{
+    const definition=mysqlDdlDefinitions(table.createSql).find(d=>d.startsWith("`"+col.name+"` ")||d.startsWith(col.name+" "));
+    assert.ok(definition,table.name+"."+col.name+" missing definition");
+    const generated=/GENERATED\s+ALWAYS\s+AS\s*\((.*)\)\s+(STORED|VIRTUAL)\b/is.exec(definition);
+    return {tableName:table.name,name:col.name,type:col.type,nullable:col.nullable?"YES":"NO",extra:generated?generated[2]+" GENERATED":/AUTO_INCREMENT/i.test(definition)?"auto_increment":"",generation:generated?.[1]??"",defaultValue:mysqlExpectedDefault(definition)};
+  }));
+  const indexes=mysqlValidationDefinitions.flatMap(table=>{
+    const defs=[{name:"PRIMARY",fields:[...table.primaryKey],unique:true},...[...table.createSql.matchAll(/(UNIQUE KEY|KEY)\s+`([^`]+)`\s*\(([^)]+)\)/g)].map(m=>({name:m[2],fields:[...m[3].matchAll(/`([^`]+)`/g)].map(c=>c[1]),unique:m[1]==="UNIQUE KEY"}))];
+    return defs.flatMap(d=>d.fields.map((column,i)=>({tableName:table.name,name:d.name,column,position:i+1,nonUnique:d.unique?0:1,prefix:null})));
+  });
+  const foreign=mysqlValidationDefinitions.flatMap(table=>table.foreignSql.flatMap(ddl=>{
+    const m=/CONSTRAINT\s+`([^`]+)`\s+FOREIGN KEY\s*\(([^)]+)\)\s+REFERENCES\s+`([^`]+)`\s*\(([^)]+)\)/i.exec(ddl);
+    assert.ok(m);
+    const cols=[...m[2].matchAll(/`([^`]+)`/g)].map(c=>c[1]),refs=[...m[4].matchAll(/`([^`]+)`/g)].map(c=>c[1]);
+    return cols.map((column,i)=>({tableName:table.name,name:m[1],column,refTable:m[3],refColumn:refs[i],position:i+1,deleteRule:/ON DELETE (NO ACTION|RESTRICT|CASCADE|SET NULL)/i.exec(ddl)?.[1]??"RESTRICT",updateRule:/ON UPDATE (NO ACTION|RESTRICT|CASCADE|SET NULL)/i.exec(ddl)?.[1]??"RESTRICT"}));
+  }));
+  const tables=mysqlValidationDefinitions.map(table=>({name:table.name,engine:"InnoDB"}));
+  let catalogQueries = 0;
+  const db = {
+    dialect: "mysql",
+    query: async (sql: string) => {
+      if (sql.includes("TABLE_NAME='schema_migrations'")) return ["validation_revision", "verified_at", "verified_fingerprint"].map(name => ({ name }));
+      assert.match(sql, /INFORMATION_SCHEMA\.(?:KEY_COLUMN_USAGE|COLUMNS|STATISTICS|TABLES) /);
+      assert.ok(!sql.includes("TABLE_NAME=?"), "启动不应再逐表扫描");
+      catalogQueries++;
+      return sql.includes("KEY_COLUMN_USAGE") ? foreign : sql.includes("INFORMATION_SCHEMA.COLUMNS") ? columns : sql.includes("INFORMATION_SCHEMA.STATISTICS") ? indexes : tables;
+    },
+  } as unknown as DbClient;
+  const currentKind = columns.find(c => c.tableName === "cloud_music_assets" && c.name === "current_kind")!;
+  currentKind.generation = "(case when ((`is_current` = 1) and isnull(`deleted_at`)) then `kind` else NULL end)";
+  const openUser = columns.find(c => c.tableName === "listen_together_room_members" && c.name === "open_user_id")!;
+  openUser.generation = "(case when isnull(`left_at`) then `user_id` else NULL end)";
+  const healthy=await verifyMysqlCatalog(db);
+  assert.deepEqual(healthy.issues.filter(i=>i.severity==="error"),[]);
+
+  const client = new MysqlClient({type:"MYSQL",host:"127.0.0.1",port:1,user:"fixture",password:"",database:"fixture",connectionLimit:1,connectTimeout:100});
+  const writes: string[] = [];
+  client.withSchemaLock = async (_timeout, work) => work({
+    ...db,
+    queryOne: async (sql: string) => {
+      if (sql.includes("VERSION()")) return {version:"5.7.39"};
+      if (sql.includes("SELECT * FROM schema_migrations")) return {version:SCHEMA_VERSION,fingerprint:schemaFingerprint,status:"applied"};
+      if (sql.includes("app_installation")) return {transfer_status:"ready"};
+      if (sql.includes("status <>")) return null;
+      throw Error("unexpected query " + sql);
+    },
+    execute: async (sql: string) => { writes.push(sql); return { affectedRows: 1 }; },
+  } as DbClient);
+  catalogQueries = 0;
+  try {
+    await prepareDatabaseSchema(client);
+    assert.equal(catalogQueries, 4);
+    assert.equal(writes.length, 1);
+    assert.match(writes[0], /^UPDATE schema_migrations SET validation_revision=\?/);
+
+    columns.push({tableName:"users",name:"unexpected_nullable",type:"BIGINT",nullable:"YES",extra:"",generation:"",defaultValue:null});
+    await assert.rejects(prepareDatabaseSchema(client), /users\.unexpected_nullable/);
+    assert.equal(writes.length, 1);
+    columns.pop();
+  } finally { await client.close(); }
+  const defaultCol=columns.find(c=>c.tableName==="users"&&c.name==="username_change_count")!;
+  defaultCol.defaultValue="999";
+  const generated=columns.find(c=>c.tableName==="users"&&c.name==="username_lower")!;
+  generated.generation="CASE WHEN username IS NOT NULL THEN UPPER(username) ELSE NULL END";
+  currentKind.generation = currentKind.generation.replace("isnull(`deleted_at`)", "`deleted_at` is not null");
+  openUser.extra = "VIRTUAL GENERATED";
+  indexes.push({tableName:"users",name:"ux_bad",column:"display_name",position:1,nonUnique:0,prefix:null});
+  indexes.push({tableName:"site_visit_records",name:"ux_site_visit_day_visitor",column:"id",position:1,nonUnique:1,prefix:null});
+  const report=await verifyMysqlCatalog(db);
+  assert.ok(!report.passed);
+  for(const code of ["DEFAULT_MISMATCH","GENERATED_MISMATCH","EXTRA_UNIQUE_INDEX"])assert.ok(report.issues.some(i=>i.code===code),code);
+  for (const col of [currentKind, openUser]) assert.ok(report.issues.some(i => i.table === col.tableName && i.object === col.name && i.code === "GENERATED_MISMATCH"));
+  assert.ok(report.issues.some(i => i.object === "ux_site_visit_day_visitor" && i.severity === "error"));
+});
+
+test("SQLite historical V28 baseline is upgraded without fabricating historical records",async()=>{
+  const {schemaFingerprintV28}=await import("./version.js");
+  const {db}=await fixture();
+  try{
+    await db.execute("DROP INDEX ux_users_username_lower");
+    await db.execute("ALTER TABLE users DROP COLUMN username_change_count");
+    await db.execute("ALTER TABLE users DROP COLUMN username_change_day");
+    await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
+    await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_url");
+    await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_updated_at");
+    await db.execute("DROP TABLE download_source_match_cache");
+    await db.execute("UPDATE schema_migrations SET version=28,fingerprint=?,validation_revision=NULL",[schemaFingerprintV28]);
+    await prepareDatabaseSchema(db);
+    const versions=(await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(r=>r.version);
+    assert.deepEqual(versions,[28,SCHEMA_VERSION]);
+    assert.equal((await readLatestLedger(db))?.validation_revision,VALIDATION_REVISION);
+  }finally{await db.close();}
+});
+test("SQLite FULL failure invalidates baseline and next FAST cannot bypass structural drift",async()=>{
+  const {db}=await fixture();
+  try{
+    await db.execute("DROP INDEX idx_dsm_expiry");
+    process.env.DB_STARTUP_VALIDATION="FULL";
+    await assert.rejects(prepareDatabaseSchema(db),(e:{code?:string})=>e.code==="DB_SCHEMA_VALIDATION_FAILED");
+    assert.equal((await readLatestLedger(db))?.validation_revision,null);
+    process.env.DB_STARTUP_VALIDATION="FAST";
+    await assert.rejects(prepareDatabaseSchema(db),(e:{code?:string})=>e.code==="DB_SCHEMA_VALIDATION_FAILED");
+    await db.execute("CREATE INDEX idx_dsm_expiry ON download_source_match_cache(expires_at)");
+    await prepareDatabaseSchema(db);
+    assert.equal((await readLatestLedger(db))?.validation_revision,VALIDATION_REVISION);
+  }finally{process.env.DB_STARTUP_VALIDATION="FAST";await db.close();}
+});
+test("SQLite historical failed ledger blocks even with latest trusted baseline",async()=>{
+  const {db}=await fixture();
+  try{
+    await db.execute("INSERT INTO schema_migrations(version,fingerprint,status,started_at) VALUES(28,'historical','failed',1)");
+    await assert.rejects(prepareDatabaseSchema(db),(e:{code?:string})=>e.code==="DB_SCHEMA_NOT_READY");
+  }finally{await db.close();}
+});
+
+test("SQLite V41 -> V42 creates admin audit table and preserves existing administrators",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE admin_login_audit_logs");
+    await db.execute("UPDATE schema_migrations SET version=41,fingerprint=?,validation_revision=NULL",[schemaFingerprintV41]);
+    await db.execute("INSERT INTO admin_users(username,password_hash,updated_at) VALUES(?,?,?)",["migration-fixture","fixture",1]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    assert.equal((await db.queryOne<{username:string}>("SELECT username FROM admin_users WHERE username=?",["migration-fixture"]))?.username,"migration-fixture");
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V42 -> V43 adds per-credential device binding without modifying existing credentials",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE music_credential_sync_receipts");
+    await db.execute("DROP TABLE music_credential_authorizations");
+    await db.execute("DROP TABLE music_credential_devices");
+    await db.execute("UPDATE schema_migrations SET version=42,fingerprint=?,validation_revision=NULL",[schemaFingerprintV42]);
+    await db.execute("INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",["legacy-kg","kg","legacy","encrypted-fixture",1,"healthy",0,1,0,0,0,1,1]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    assert.equal((await db.queryOne<{cookie_encrypted:string}>("SELECT cookie_encrypted FROM music_source_credentials WHERE id=?",["legacy-kg"]))?.cookie_encrypted,"encrypted-fixture");
+    assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) total FROM music_credential_devices"))?.total),0);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});

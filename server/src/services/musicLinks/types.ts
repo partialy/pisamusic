@@ -1,4 +1,4 @@
-export const LINK_SOURCES = ["kg", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox", "cloud"] as const;
+export const LINK_SOURCES = ["kg", "kg-lite", "wy", "kw", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox", "cloud"] as const;
 export type LinkSource = typeof LINK_SOURCES[number];
 export type LinkPurpose = "play" | "download";
 export type LinkVariant = "quality" | "br" | "level";
@@ -10,16 +10,32 @@ export type MusicLinkRequest = {
   value: string;
   realIp?: string;
   extra?: Record<string, string>;
+  allowFallback?: boolean;
+  durationMs?: number;
+  /** 由主机鉴权后设置，仅在受信任的取链节点间传递。 */
+  kgLiteVip?: boolean;
 };
 
 export class MusicLinkError extends Error {
   constructor(public readonly status: number, message: string) { super(message); }
 }
 
-export type MusicLinkResponse = { status: number; body: unknown; credentialId?: string;
+/** 远端已发送但执行结果不确定，调用方不得继续自动换源重试。 */
+export class RemoteMusicLinkUncertainError extends MusicLinkError {
+  constructor(){super(503,"从机响应超时或断开，执行结果未知");}
+}
+export type MusicLinkResponse = {
+  status: number;
+  body: unknown;
+  /** 上游原始响应，仅用于服务端取链日志落库，不得下发客户端或写入缓存。 */
+  rawBody?: unknown;
+  effectiveQuality?: string;
+  credentialId?: string;
   contributionUsage?: import("../../db/musicContributionRewardStore").ContributionUsage;
   /** 仅回源内部使用，最终校验前不得写入缓存或响应。 */
-  completeCredentialAttempt?: (success: boolean) => Promise<void> };
+  completeCredentialAttempt?: (success: boolean) => Promise<void>;
+};
+
 export type MusicLinkEntry = MusicLinkResponse & {
   source?: LinkSource;
   mediaUrl: string;

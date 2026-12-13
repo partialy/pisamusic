@@ -126,6 +126,7 @@ internal class ListeningDigestHolder(
             val label = when (source.lowercase(Locale.ROOT)) {
                 "wy" -> "WY"
                 "kg" -> "KG"
+                "kg-lite" -> "KL"
                 "cloud" -> "C"
                 "local" -> "L"
                 "kw" -> "KW"

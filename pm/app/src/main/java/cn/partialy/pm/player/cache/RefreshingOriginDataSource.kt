@@ -81,6 +81,7 @@ class RefreshingOriginDataSource private constructor(
 
     private var activeCacheKey: String? = null
     private var activeSongType: SongType? = null
+    private var activeDiagnosticTag: cn.partialy.pm.logging.trace.LogTraceTag? = null
     private var rootDataSpec: DataSpec? = null
     private var currentReadOffset: Long = 0L
     private var expectedEndOffsetExclusive: Long? = null
@@ -103,6 +104,14 @@ class RefreshingOriginDataSource private constructor(
         logicalUri = dataSpec.uri
         activeCacheKey = cacheKey
         activeSongType = descriptor.song.type
+        activeDiagnosticTag = descriptor.diagnosticTag?.takeIf {
+            it.accountScope == cn.partialy.pm.logging.PmLoggerRuntime.currentAccountScopeOrGuest()
+        } ?: cn.partialy.pm.logging.trace.LogTraceTag(
+            cn.partialy.pm.logging.trace.LogTrace.newTrace(),
+            cn.partialy.pm.logging.LogCategory.PLAYBACK,
+            source = descriptor.song.type.name,
+            accountScope = cn.partialy.pm.logging.PmLoggerRuntime.currentAccountScopeOrGuest(),
+        )
         rootDataSpec = dataSpec
         currentReadOffset = dataSpec.position
         inStreamResumeCount = 0
@@ -166,6 +175,7 @@ class RefreshingOriginDataSource private constructor(
     override fun close() {
         logicalUri = null
         activeCacheKey = null
+        activeDiagnosticTag = null
         activeSongType = null
         rootDataSpec = null
         currentReadOffset = 0L
@@ -253,7 +263,8 @@ class RefreshingOriginDataSource private constructor(
 
     private fun openFreshDelegate(dataSpec: DataSpec): Long {
         closeDelegate()
-        val delegate = httpDataSourceFactory.createDataSource()
+        val delegate = cn.partialy.pm.logging.network.Media3DiagnosticDataSource
+            .factory(httpDataSourceFactory, activeDiagnosticTag).createDataSource()
         transferListeners.forEach(delegate::addTransferListener)
         activeDelegate = delegate
         return try {
@@ -270,12 +281,14 @@ class RefreshingOriginDataSource private constructor(
     }
 
     private fun OriginUrlRegistry.resolveBlocking(cacheKey: String): String =
-        runBlocking { resolve(cacheKey) }
+        runBlocking(activeDiagnosticTag?.let { cn.partialy.pm.logging.trace.RequestTraceContext(it) }
+            ?: kotlin.coroutines.EmptyCoroutineContext) { resolve(cacheKey) }
 
     private fun OriginUrlRegistry.refreshAfterRejectionBlocking(
         cacheKey: String,
         rejectedUrl: String,
-    ): String = runBlocking { refreshAfterRejection(cacheKey, rejectedUrl) }
+    ): String = runBlocking(activeDiagnosticTag?.let { cn.partialy.pm.logging.trace.RequestTraceContext(it) }
+        ?: kotlin.coroutines.EmptyCoroutineContext) { refreshAfterRejection(cacheKey, rejectedUrl) }
 
     private fun DataSpec.withResolvedUri(url: String, songType: SongType): DataSpec = buildUpon()
         .setUri(uriParser(url))

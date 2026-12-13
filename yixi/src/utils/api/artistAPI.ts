@@ -74,13 +74,13 @@ export const getAlbumTracks = (params: {
 }): Promise<ArtistPage<Song>> => electronAPI.getAlbumTracks(params);
 
 export const resolveSongArtists = (
-  song: Pick<Song, "source" | "id" | "singer" | "kgMixSongId" | "artists">,
+  song: Pick<Song, "source" | "id" | "singer" | "kgMixSongId" | "artists" | "musicServiceExtra">,
 ): Promise<ArtistRef[]> =>
   electronAPI.resolveSongArtists({
-    source: song.source,
+    source: song.source === "kg-lite" ? "kg" : song.source,
     id: song.id,
     singer: song.singer,
-    kgMixSongId: song.kgMixSongId,
+    kgMixSongId: song.kgMixSongId ?? (song.source === "kg-lite" ? song.musicServiceExtra?.album_audio_id : undefined),
     artists: song.artists,
   });
 

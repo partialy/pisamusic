@@ -18,6 +18,8 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.network.personalcloud.personalCloudPlatform
 import cn.partialy.pm.player.cache.PlaybackMediaCache
+import cn.partialy.pm.player.cache.PlaybackCacheDiagnostics
+import cn.partialy.pm.player.cache.PlaybackCacheFirstSelector
 import cn.partialy.pm.player.source.PlaybackSourceResolveRequest
 import cn.partialy.pm.player.source.PlaybackSourceResolver
 import cn.partialy.pm.player.source.PlaybackSourceStateStore
@@ -72,6 +74,9 @@ class MediaItemFactory(
     private fun savedPlaybackQualityChoice(song: SongInfo): DownloadQualityChoice? {
         val savedKey = SettingsPrefs.getPlaybackQualityKey(context, song.type)
         val savedChoice = playbackQualityChoiceFromKey(savedKey)
+        if (song.type == SongType.KGL && savedChoice == null) {
+            return null
+        }
         val session = AccountSessionStore.read(context)
         val allowedChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(
             song.type,
@@ -92,6 +97,10 @@ class MediaItemFactory(
         require(playUrlGetter.isPlaybackChoiceAllowed(song.type, choice)) { "播放音质策略已变化" }
         val key = playUrlGetter.cacheQualityKey(song, effectiveKey)
         if (resolvedUrl != null) playbackMediaCache.bindResolvedOrigin(song, key, resolvedUrl)
+        val requested = playbackQualityKeyOf(song)
+        if (requested.substringBefore("|ms=") == "auto") {
+            runCatching { playbackMediaCache.rememberPlaybackMapping(song, requested, song, key) }
+        }
         return playbackMediaCache.mediaItem(song, key)
     }
 
@@ -119,7 +128,9 @@ class MediaItemFactory(
         currentCoroutineContext().ensureActive()
         val loadingId = if (showLoading) playbackSourceStateStore.beginLoading(keyOf(song)) else null
         return try {
-            createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource)
+            cn.partialy.pm.logging.trace.withPlaybackDiagnosticScope("prepare_media", song.type.name) {
+                createMediaItemInternal(song, allowNetwork, excludedCandidates, triggerReason, forceOriginalSource)
+            }
         } finally {
             loadingId?.let(playbackSourceStateStore::endLoading)
         }
@@ -132,6 +143,10 @@ class MediaItemFactory(
         triggerReason: String,
         forceOriginalSource: Boolean,
     ): MediaItem {
+        val cacheEligible = song.type != SongType.LOCAL && song.type != SongType.CLOUD && !song.isPersonalCloud
+        if (cacheEligible && song.availableForPlayback) {
+            findCachedMediaItem(song, excludedCandidates, forceOriginalSource)?.let { return it }
+        }
         if (!forceOriginalSource && shouldUseSourceFallback(song)) {
             require(song.availableForPlayback) { "song is disabled" }
             val resolver = requireNotNull(playbackSourceResolver)
@@ -146,6 +161,10 @@ class MediaItemFactory(
                     triggerReason = triggerReason,
                 ),
             )
+            runCatching { playbackMediaCache.rememberPlaybackMapping(song, playbackQualityKeyOf(song), resolved.actualSong, resolved.actualQualityKey) }
+            if (resolved.fromPhysicalCache) {
+                PlaybackCacheDiagnostics.record(context,"media_cache_hit","完整物理缓存命中",resolved.actualSong,resolved.actualQualityKey,playbackMediaCache.cacheKeyOf(resolved.actualSong,resolved.actualQualityKey))
+            }
             return playbackMediaCache.mediaItemForActualSource(
                 displaySong = song,
                 actualSong = resolved.actualSong,
@@ -182,18 +201,58 @@ class MediaItemFactory(
         return when (song.type) {
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
-            SongType.KG, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
+            SongType.KG, SongType.KGL, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
                 if (forceOriginalSource && !playbackMediaCache.isPhysicalCacheReady(song, qualityKey)) {
                     val resolved = playUrlGetter.getUrl(song, choice, allowFallback = true)
                     if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {
                         val traceError = resolved.trace?.errorMessage?.takeIf { it.isNotBlank() }
                         throw IllegalStateException(traceError ?: "原音源播放地址获取失败")
                     }
-                    playbackMediaCache.bindResolvedOrigin(song, qualityKey, resolved.url)
+                    val bindKey = resolved.effectiveQualityKey?.let { playUrlGetter.cacheQualityKey(song, it) } ?: qualityKey
+                    playbackMediaCache.bindResolvedOrigin(song, bindKey, resolved.url)
+                    runCatching { playbackMediaCache.rememberPlaybackMapping(song, qualityKey, song, bindKey) }
+                    return playbackMediaCache.mediaItem(song, bindKey)
                 }
                 playbackMediaCache.mediaItem(song, qualityKey)
             }
         }
+    }
+
+    /** No search or URL resolution before this physical-cache lookup. */
+    internal fun findCachedMediaItem(song: SongInfo, excluded: Set<String> = emptySet(), forceOriginal: Boolean = false): MediaItem? {
+        if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud || !song.availableForPlayback) return null
+        val requested = playbackQualityKeyOf(song)
+        val policy = MusicSourceRuntime.playbackSourceFallback()
+        val allowSwitch = !forceOriginal && shouldUseSourceFallback(song)
+        val hit = try {
+            PlaybackCacheFirstSelector.select(
+                origin = song, requestedKey = requested, excluded = excluded,
+                targets = if (allowSwitch) policy.ruleFor(song.type)?.sources.orEmpty() else emptyList(),
+                allowed = playUrlGetter::isPlaybackCacheKeyAllowed,
+                ready = playbackMediaCache::isPhysicalCacheReady,
+                mappings = { playbackMediaCache.cachedMappings(song,requested) },
+                variants = { playbackMediaCache.cachedSongVariants(song) },
+                onOriginalMiss = {
+                    PlaybackCacheDiagnostics.record(context,"media_cache_miss","原源完整物理缓存未命中",song,requested,playbackMediaCache.cacheKeyOf(song,requested))
+                },
+            )
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            PlaybackCacheDiagnostics.record(context,"media_cache_invalid","读取缓存索引失败",song,requested)
+            return null
+        } ?: return null
+        val actual=hit.song
+        val key=hit.qualityKey
+        val cacheKey=playbackMediaCache.cacheKeyOf(actual,key)
+        if(hit.mapped) {
+            runCatching { playbackMediaCache.rememberPlaybackMapping(song,requested,actual,key) }
+            PlaybackCacheDiagnostics.record(context,"media_cache_alias_hit","历史播放映射缓存命中",actual,key,cacheKey)
+        }
+        PlaybackCacheDiagnostics.record(context,"media_cache_hit","完整物理缓存命中",actual,key,cacheKey)
+        return playbackMediaCache.mediaItemForActualSource(
+            displaySong=song,actualSong=actual,actualQualityKey=key,
+            allowSameSourceFallback=actual.type==song.type,policyRevision=if(allowSwitch) policy.revision else 0,fromCache=true,
+        )
     }
 
     internal fun hasCurrentCacheRoute(
@@ -220,15 +279,19 @@ class MediaItemFactory(
 
     internal fun isSourceEnabled(song: SongInfo): Boolean = playUrlGetter.isSourceEnabled(song.type)
 
-    /** 云盘、试运行音源和启用换源的歌曲先登记占位项，在实际播放时按需解析地址或复用缓存。 */
+    /** 云盘、概念版、试运行音源和启用换源的歌曲先登记占位项，在实际播放时按需解析地址或复用缓存。 */
     suspend fun createQueueMediaItem(song: SongInfo): MediaItem {
         require(song.availableForPlayback) { "song is disabled" }
-        return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type.isPlaybackTrial ||
-            shouldUseSourceFallback(song) || !isSourceEnabled(song)
+        return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type == SongType.KGL ||
+            song.type.isPlaybackTrial || shouldUseSourceFallback(song) || !isSourceEnabled(song) ||
+            (song.type != SongType.LOCAL && playbackQualityKeyOf(song).substringBefore("|ms=") == "auto")
         ) {
             createPlaceholderMediaItem(song)
+        } else if (song.type == SongType.LOCAL) {
+            buildMediaItem(song,song.id)
         } else {
-            createMediaItem(song)
+            // Queue construction only registers the logical item; actual activation checks cache.
+            playbackMediaCache.mediaItem(song,playbackQualityKeyOf(song))
         }
     }
 
@@ -249,7 +312,14 @@ class MediaItemFactory(
         require(MusicQualityAccessPolicy.isPlaybackSelectionAllowed(song.type, choice, access)) { "当前音质仅下载" }
         val effectiveChoice = MusicQualityAccessPolicy.allowedChoiceOrFallback(song.type, choice, access) ?: choice
         val qualityKey = playUrlGetter.cacheQualityKey(song, effectiveChoice.toPlaybackQualityKey())
-        if (effectiveChoice is DownloadQualityChoice.MusicService) playbackMediaCache.prepareOrigin(song, qualityKey)
+        if (playbackMediaCache.isPhysicalCacheReady(song,qualityKey)) {
+            PlaybackCacheDiagnostics.record(context,"media_cache_hit","指定音质缓存命中",song,qualityKey,playbackMediaCache.cacheKeyOf(song,qualityKey))
+            return playbackMediaCache.mediaItemForActualSource(song,song,qualityKey,fromCache=true,
+                policyRevision=MusicSourceRuntime.playbackSourceFallback().revision)
+        }
+        if (effectiveChoice is DownloadQualityChoice.MusicService || effectiveChoice is DownloadQualityChoice.KugouLite) {
+            playbackMediaCache.prepareOrigin(song, qualityKey)
+        }
         return playbackMediaCache.mediaItem(song, qualityKey)
     }
 

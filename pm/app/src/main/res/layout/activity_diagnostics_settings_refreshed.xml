@@ -394,10 +394,12 @@
                     android:layout_height="1dp"
                     android:layout_marginStart="62dp"
                     android:layout_marginEnd="18dp"
-                    android:background="@color/settings_card_inset_divider" />
+                    android:background="@color/settings_card_inset_divider"
+                    android:visibility="gone" />
 
                 <LinearLayout
                     android:id="@+id/btnExportDiagnostics"
+                    android:visibility="gone"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackground"

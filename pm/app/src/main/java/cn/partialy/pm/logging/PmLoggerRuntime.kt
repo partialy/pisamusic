@@ -12,9 +12,14 @@ import java.util.concurrent.atomic.AtomicReference
 object PmLoggerRuntime {
     private val ref = AtomicReference<PmLogger?>(null)
 
-    fun bind(logger: PmLogger) {
+    @Volatile private var appContext: Context? = null
+
+    fun bind(logger: PmLogger, context: Context? = null) {
+        appContext = context?.applicationContext
         ref.set(logger)
     }
+
+    fun currentAccountScopeOrGuest(): String = appContext?.let(::currentAccountScope) ?: LogEvent.ACCOUNT_SCOPE_GUEST
 
     fun getOrNull(): PmLogger? = ref.get()
 

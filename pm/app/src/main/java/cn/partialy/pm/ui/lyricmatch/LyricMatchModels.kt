@@ -31,6 +31,7 @@ internal sealed interface LyricMatchDeckState {
 
 internal fun SearchSource.lyricMatchDisplayName(context: Context): String = when (this) {
     SearchSource.KG -> "KG"
+    SearchSource.KGL -> "酷狗概念版"
     SearchSource.WY -> "WY"
     SearchSource.KW, SearchSource.KUWO_MUSIC_SERVICE -> "酷我"
     SearchSource.QQ -> context.getString(R.string.search_source_qq_name)

@@ -59,7 +59,7 @@ class LocalMediaMaintenance @Inject constructor(
                     COALESCE(LENGTH(CAST(roman_text AS BLOB)),0)),0),
                     COALESCE(SUM(CASE WHEN match_method IN ('TAG','SEARCH') THEN 1 ELSE 0 END),0),
                     COALESCE(SUM(CASE WHEN match_method='MANUAL' THEN 1 ELSE 0 END),0)
-                FROM local_lyric_match
+                FROM local_lyric_match WHERE song_key LIKE 'LOCAL:%'
             """.trimIndent(),null).use { c ->
                 check(c.moveToFirst()); longArrayOf(c.getLong(0),c.getLong(1),c.getLong(2),c.getLong(3))
             }

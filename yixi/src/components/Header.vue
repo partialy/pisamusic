@@ -14,25 +14,18 @@
           </template>
         </n-button>
       </n-button-group>
-      <div class="search-shell" :class="{ focused: searchFocus }">
+      <div ref="searchShell" class="search-shell" :class="{ focused: searchFocus }" @focusout="handleSearchFocusOut">
         <n-input round
           ref="searchInput"
           placeholder="搜索"
           class="search-input"
           @focus="searchFocus = true"
-          @blur="mouseInTips ? null : (searchFocus = false)"
+          @click="searchFocus = true"
           @input="showTips"
           v-model:value="searchText"
           @keyup.enter="handleSearch()"
+          @keydown.esc="searchFocus = false"
         >
-          <!-- <template #prefix>
-            <n-select
-              :bordered="false"
-              style="width: 60px"
-              v-model:value="source"
-              :options="sourceOptions"
-            />
-          </template> -->
           <template #prefix>
             <n-icon
               :component="SearchIcon"
@@ -43,15 +36,30 @@
           </template>
         </n-input>
 
-        <!-- search history -->
         <SearchHistoryPopover
           :show="searchFocus"
-          @mouseenter="mouseInTips = true"
-          @mouseleave="mouseInTips = false"
           :tips="tips"
           :keywords="keywords"
           @search="handleSearchClick"
-        ></SearchHistoryPopover>
+        >
+          <template #controls>
+            <div class="search-source-row">
+              <span>源</span>
+              <n-select
+                class="search-source-select"
+                aria-label="搜索音源"
+                size="small"
+                placeholder="—"
+                :to="searchShell ?? undefined"
+                :disabled="!searchOriginOptions.length"
+                :value="searchOrigin ?? null"
+                :options="searchOriginOptions"
+                :render-label="renderOriginLabel"
+                @update:value="handleSearchOriginChange"
+              />
+            </div>
+          </template>
+        </SearchHistoryPopover>
       </div>
     </div>
     <!-- 右侧内容 -->
@@ -122,6 +130,7 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
+import { useSearchOrigins, type SearchOriginOption } from "./search/useSearchOrigins";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerEntry } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
@@ -144,7 +153,10 @@ import {
   NAvatar,
   NDropdown,
   NModal,
+  NSelect,
   type DropdownOption,
+  type SelectOption,
+  type SelectGroupOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
 import { getAccountDisplayName } from "@/types/account";
@@ -169,13 +181,13 @@ import {
   PersonCircleOutline as UserIcon,
 } from "@vicons/ionicons5";
 import { Sliders as EqualizerIcon } from "lucide-vue-next";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, h, onMounted, ref, watch } from "vue";
 import type { ListeningSummary } from "@/types/listening";
 import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
-import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore, useRuntimeConfigStore } from "@/store";
+import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore, useRuntimeConfigStore, useSettingStore } from "@/store";
 import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
 import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
@@ -246,6 +258,44 @@ const appVersion = ref("");
 const searchText = ref("");
 const keywords = ref("");
 const searchInput = ref<HTMLInputElement>();
+const searchShell = ref<HTMLElement | null>(null);
+const settingStore = useSettingStore();
+const { optionsFor, resolveOrigin, resolveType } = useSearchOrigins();
+const searchType = computed(() => route.path === "/search" ? resolveType(route.query) : "song");
+const searchOriginOptions = computed(() => optionsFor(searchType.value));
+const searchOrigin = computed(() => {
+  const queryOrigin = route.path === "/search" && typeof route.query.tab === "string" ? route.query.tab : undefined;
+  return resolveOrigin(searchType.value, queryOrigin || settingStore.basic.defaultSearchOrigin);
+});
+
+function renderOriginLabel(option: SelectOption | SelectGroupOption) {
+  const item = option as unknown as SearchOriginOption;
+  return h("span", {
+    style: `display: inline-block; min-width: 22px; padding: 0 4px; text-align: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; color: ${item.color}; border: 1px solid ${item.color};`,
+  }, item.label);
+}
+
+function handleSearchOriginChange(value: string) {
+  if (!searchOriginOptions.value.some((option) => option.value === value)) return;
+  void settingStore.updateDefaultSearchOrigin(value);
+  if (route.path === "/search" && route.query.key) {
+    void router.replace({
+      path: "/search",
+      query: { ...route.query, tab: value, type: searchType.value, actionSearch: undefined },
+    });
+  }
+}
+
+function handleSearchFocusOut(event: FocusEvent) {
+  if (event.relatedTarget instanceof Node && !searchShell.value?.contains(event.relatedTarget)) searchFocus.value = false;
+}
+
+function handleSearchOutsidePointer(event: PointerEvent) {
+  if (searchFocus.value && event.target instanceof Node && !searchShell.value?.contains(event.target)) searchFocus.value = false;
+}
+
+onMounted(() => document.addEventListener("pointerdown", handleSearchOutsidePointer, true));
+onUnmounted(() => document.removeEventListener("pointerdown", handleSearchOutsidePointer, true));
 
 const tips = ref<string[]>([]);
 let suggestRequestId = 0;
@@ -257,22 +307,22 @@ const showTips = async () => {
   const suggestions = await searchSuggest(query).catch(() => []);
   if (requestId === suggestRequestId) tips.value = suggestions;
 };
-const mouseInTips = ref(false);
 const handleSearch = () => {
-  if (!searchText.value) return;
+  const keyword = searchText.value.trim();
+  if (!keyword) return;
   suggestRequestId++;
   tips.value = [];
-  keywords.value = searchText.value;
+  keywords.value = keyword;
+  searchFocus.value = false;
   searchInput.value?.blur();
   router.push({
     path: "/search",
-    query: { key: searchText.value },
+    query: { key: keyword, tab: searchOrigin.value, type: searchType.value },
   });
 };
 
 const handleSearchClick = (key: string) => {
   searchText.value = key;
-  searchFocus.value = false;
   handleSearch();
 };
 
@@ -540,6 +590,18 @@ onMounted(async () => {
     }
 
     .search-input { width: 100%; -webkit-app-region: no-drag; }
+
+    .search-source-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .search-source-select { width: 84px; }
 
   }
 

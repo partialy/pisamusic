@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import CredentialRefreshTaskDialog from "../components/musicCredentials/CredentialRefreshTaskDialog";
+import CredentialTransferDialog from "../components/musicCredentials/CredentialTransferDialog";
 import {
   Alert,
   Button,
@@ -13,7 +14,6 @@ import {
   Skeleton,
   Space,
   Switch,
-  Table,
   Tag,
   Tooltip,
   Upload,
@@ -22,6 +22,7 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   ExperimentOutlined,
   EyeOutlined,
@@ -33,10 +34,13 @@ import {
   UploadOutlined,
 } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../constants/theme";
+import RawRecordTable from "../components/table/RawRecordTable";
 import { ModalTitle } from "../components/ui/ModalTitle";
 import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagnosticModal";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import {
+  backfillCredentialRefreshTasks,
+  CREDENTIAL_TRANSFER_LIMIT,
   createCredential,
   deleteCredential,
   getCredentialCookie,
@@ -72,6 +76,7 @@ type MusicCredentialsTabState = {
 
 const SOURCE_OPTIONS: Array<{ label: string; value: CredentialSource }> = [
   { label: "酷狗音乐", value: "kg" },
+  { label: "酷狗概念版", value: "kg-lite" },
   { label: "网易云音乐", value: "wy" },
   { label: "QQ 音乐", value: "qq" },
   { label: "咪咕音乐", value: "migu" },
@@ -103,7 +108,11 @@ const modes = [
   { label: "轮询", value: "round-robin" },
   { label: "优先级", value: "priority" },
 ];
-const refreshableSources = new Set<CredentialSource>(["kg", "wy", "qq"]);
+const refreshableSources = new Set<CredentialSource>(["kg", "kg-lite", "wy", "qq"]);
+
+function canExportCredential(row: CredentialRow) {
+  return !row.submitted_by_user_id || (row.contribution?.reviewStatus === "approved" && row.contribution.withdrawnAt == null);
+}
 
 function formatDateTime(value: number | null) {
   return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
@@ -115,11 +124,18 @@ export default function MusicCredentialsPage() {
 
   const [source, setSource] = useState<CredentialSource>(() => savedState?.source ?? "kg");
   const [origin, setOrigin] = useState<"all" | "contributed" | "admin">("all");
+  const [loginMode,setLoginMode]=useState<"all"|"server_login"|"client_login"|"unknown">("all");
+  const [authorizationSummary,setAuthorizationSummary]=useState<Array<{loginMode:string;total:number;confirmedInvalid:number;verified:number;refreshSuccess:number;refreshFailure:number}>>([]);
   const [recheckingId, setRecheckingId] = useState<string>();
   const [page, setPage] = useState(() => savedState?.page ?? 1);
   const [pageSize, setPageSize] = useState(() => savedState?.pageSize ?? 20);
   const [total, setTotal] = useState(0);
   const [rows, setRows] = useState<CredentialRow[]>([]);
+  const [selectedCredentialIds, setSelectedCredentialIds] = useState<string[]>([]);
+  const [transfer, setTransfer] = useState<{ mode: "import" } | {
+    mode: "export"; rows: Array<Pick<CredentialRow, "id" | "name">>;
+  }>();
+  const selectedCredentials = rows.filter(row => canExportCredential(row) && selectedCredentialIds.includes(row.id));
   const [settings, setSettings] = useState<CredentialSettings>();
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -148,6 +164,7 @@ export default function MusicCredentialsPage() {
   const [deletingId, setDeletingId] = useState<string>();
   const [diagnostic, setDiagnostic] = useState<CredentialRow>();
   const [refreshTaskId, setRefreshTaskId] = useState<string>();
+  const [creatingTasks, setCreatingTasks] = useState(false);
 
   useEffect(() => {
     setTabState<MusicCredentialsTabState>("musicCredentials", {
@@ -161,20 +178,61 @@ export default function MusicCredentialsPage() {
     setReload((v) => v + 1);
   }, []);
 
+  async function createMissingTasks() {
+    if (creatingTasks) return;
+    setCreatingTasks(true);
+    let cursor: string | undefined;
+    const totals = { created: 0, invalid: 0, unavailable: 0, unsupported: 0, skipped: 0 };
+    try {
+      do {
+        const batch = await backfillCredentialRefreshTasks(cursor);
+        totals.created += batch.created;
+        totals.invalid += batch.invalid;
+        totals.unavailable += batch.unavailable;
+        totals.unsupported += batch.unsupported;
+        totals.skipped += batch.skipped;
+        cursor = batch.nextCursor ?? undefined;
+      } while (cursor !== undefined);
+      if (totals.created + totals.invalid + totals.unavailable + totals.unsupported + totals.skipped === 0) {
+        msg.info("没有缺少刷新任务的待检测凭据");
+      } else {
+        const result = [
+          `已创建 ${totals.created} 项`,
+          totals.invalid ? `登录失效 ${totals.invalid} 项` : "",
+          totals.unavailable ? `暂无法确认 ${totals.unavailable} 项` : "",
+          totals.unsupported ? `暂不支持刷新 ${totals.unsupported} 项` : "",
+          totals.skipped ? `检测期间账号或任务状态已变化 ${totals.skipped} 项` : "",
+        ].filter(Boolean).join("，");
+        if (totals.unavailable || totals.invalid || totals.unsupported) msg.warning(result);
+        else msg.success(result);
+      }
+    } catch (err) {
+      msg.error(`批量创建未完成，已确认创建 ${totals.created} 项。${err instanceof Error ? err.message : "请重试"}`);
+    } finally {
+      triggerReload();
+      setCreatingTasks(false);
+    }
+  }
+
   useEffect(() => {
     registerPageActions({ refresh: triggerReload });
     return () => registerPageActions(null);
   }, [registerPageActions, triggerReload]);
 
   useEffect(() => {
+    setSelectedCredentialIds([]);
+  }, [source, origin, loginMode, page, pageSize]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, origin)
+    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, origin,loginMode)
       .then((data) => {
         if (!controller.signal.aborted) {
           setRows(data.list);
           setTotal(data.total);
+          setAuthorizationSummary(data.authorizationSummary??[]);
         }
       })
       .catch((err) => {
@@ -185,7 +243,7 @@ export default function MusicCredentialsPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [source, origin, page, pageSize, reload]);
+  }, [source, origin, loginMode, page, pageSize, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -473,7 +531,7 @@ export default function MusicCredentialsPage() {
             <Tag style={{ marginInlineEnd: 0 }}>资源与文件</Tag>
           </div>
           <p className="pisa-page-desc">
-            管理托管账号 Cookie、调度模式与自动刷新历史；Cookie 默认隐藏，仅 KG / WY / QQ 支持刷新
+            管理托管账号凭据、迁移、平台调度和刷新记录
           </p>
         </div>
 
@@ -485,6 +543,12 @@ export default function MusicCredentialsPage() {
           >
             添加账号
           </Button>
+          <Button icon={<UploadOutlined />} onClick={() => setTransfer({ mode: "import" })}>
+            导入迁移包
+          </Button>
+          <Tooltip title="为登录有效的凭据补建任务。默认随机周期：酷狗 20～26 天、网易云 30～170 天、QQ 40～70 小时。">
+            <Button loading={creatingTasks} onClick={() => void createMissingTasks()}>一键创建任务</Button>
+          </Tooltip>
           <Button
             icon={<ReloadOutlined />}
             loading={loading}
@@ -523,6 +587,10 @@ export default function MusicCredentialsPage() {
                       value={settings.kgMode}
                       onChange={(v) => setSettings({ ...settings, kgMode: v })}
                     />
+                  </Form.Item>
+                  <Form.Item label="KL 账号调度">
+                    <Select options={modes} value={settings.kgLiteMode ?? settings.kgMode}
+                      onChange={(v) => setSettings({ ...settings, kgLiteMode: v })} />
                   </Form.Item>
                   <Form.Item label="网易云账号调度">
                     <Select
@@ -588,7 +656,7 @@ export default function MusicCredentialsPage() {
           setPage(1);
           setRows([]);
           setReload(v => v + 1);
-          msg.success("凭据已保存，请验证后启用");
+          msg.success(savedSource === "kg-lite" ? "概念版凭据已保存" : "凭据已保存，请验证后启用");
         }} />
       </div>
 
@@ -625,21 +693,51 @@ export default function MusicCredentialsPage() {
                   setRows([]);
                 }}
               />
+              <Segmented<"all"|"server_login"|"client_login"|"unknown"> aria-label="登录方式筛选" value={loginMode} options={[{label:"全部登录",value:"all"},{label:"Server 登录",value:"server_login"},{label:"客户端登录",value:"client_login"},{label:"历史未知",value:"unknown"}]} onChange={v=>{setLoginMode(v);setPage(1);setRows([]);}} />
             </div>
+            <Tooltip title={`每个迁移包最多导出 ${CREDENTIAL_TRANSFER_LIMIT} 条凭据`}>
+              <Button
+                icon={<DownloadOutlined />}
+                disabled={loading || !selectedCredentials.length || selectedCredentials.length > CREDENTIAL_TRANSFER_LIMIT}
+                onClick={() => setTransfer({ mode: "export", rows: selectedCredentials })}
+              >
+                导出所选{selectedCredentials.length ? `（${selectedCredentials.length}）` : ""}
+              </Button>
+            </Tooltip>
           </div>
+          {authorizationSummary.length>0&&<Space wrap>{authorizationSummary.map(s=><Tag key={s.loginMode}>{s.loginMode==="server_login"?"Server 登录":s.loginMode==="client_login"?"客户端登录":"历史未知"}：{s.total} 个 · 已验证 {s.verified} · 确认失效 {s.confirmedInvalid} · 刷新 {s.refreshSuccess} 成功/{s.refreshFailure} 失败</Tag>)}</Space>}
 
           <Alert
             type="info"
             showIcon
-            message="凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看；用户投稿凭据按号池策略自动或人工审核生效。"
+            message={source === "kg-lite"
+              ? "支持登录保存或手动录入多个概念版账号。Cookie 默认隐藏，可由管理员主动查看。"
+              : "凭据仅用于服务端托管取链。Cookie 默认隐藏，可由管理员主动查看。用户投稿凭据按号池策略自动或人工审核生效。"}
           />
 
-          <Table<CredentialRow>
+          <RawRecordTable<CredentialRow>
+            rawEntity="music-credential"
+            rawActions={r=>[
+              {key:"edit",label:"编辑账号",run:()=>open({kind:"edit",row:r})},
+              ...(canExportCredential(r) ? [{ key: "export", label: "导出凭据", run: () => setTransfer({ mode: "export", rows: [r] }) }] : []),
+              ...(refreshableSources.has(r.source)?[
+                {key:"diagnostic",label:"检测",run:()=>setDiagnostic(r)},
+                {key:"refresh",label:"立即刷新",disabled:!r.enabled||!!pending||!!submittingRefresh,run:()=>void startRefresh(r)},
+                {key:"task",label:"刷新任务",run:()=>setRefreshTaskId(r.id)},
+              ]:[]),
+              ...(r.submitted_by_user_id?[{key:"recheck",label:"投稿会员重检",disabled:recheckingId===r.id,run:()=>void handleRecheckContribution(r)}]:[]),
+              {key:"history",label:"刷新历史",run:()=>openHistory(r)},
+            ]}
             rowKey="id"
             size="middle"
             bordered
             loading={loading}
             dataSource={rows}
+            rowSelection={{
+              selectedRowKeys: selectedCredentials.map(row => row.id),
+              onChange: keys => setSelectedCredentialIds(keys.map(String)),
+              getCheckboxProps: row => ({ disabled: !canExportCredential(row) }),
+            }}
             scroll={{ x: 980 }}
             pagination={{
               current: page,
@@ -661,6 +759,7 @@ export default function MusicCredentialsPage() {
                 ),
               },
               ...buildCredentialContributionColumns(),
+              {title:"授权方式",width:124,render:(_,r)=>r.authorization?<Tag>{r.authorization.loginMode==="server_login"?"Server 登录":r.authorization.loginMode==="client_login"?"客户端登录":"历史未知"}</Tag>:"—"},
               {
                 title: "启用",
                 width: 76,
@@ -738,7 +837,7 @@ export default function MusicCredentialsPage() {
               },
               {
                 title: "操作",
-                width: 256,
+                width: 280,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
@@ -824,6 +923,17 @@ export default function MusicCredentialsPage() {
                         onClick={() => open({ kind: "cookie", row: r })}
                       />
                     </Tooltip>
+                    {canExportCredential(r) && (
+                      <Tooltip title="导出凭据">
+                        <Button
+                          type="link"
+                          size="small"
+                          aria-label="导出凭据"
+                          icon={<DownloadOutlined />}
+                          onClick={() => setTransfer({ mode: "export", rows: [r] })}
+                        />
+                      </Tooltip>
+                    )}
                     <Popconfirm
                       title="确定删除该账号？"
                       description="删除后将无法恢复，关联的刷新任务也会一并清理。"
@@ -874,7 +984,9 @@ export default function MusicCredentialsPage() {
           </Space>
         }
       >
-        <Table<RefreshRun>
+        <RawRecordTable<RefreshRun>
+          rawEntity="scheduled-task-run"
+          rawActions={r=>[{key:"response",label:"查看原始响应",disabled:!history||!r.hasResponse,run:()=>{if(history)setView({row:history,runId:r.id});}}]}
           size="small"
           bordered
           rowKey="id"
@@ -1001,7 +1113,7 @@ export default function MusicCredentialsPage() {
             icon={<KeyOutlined style={{ color: "var(--pisa-shell-accent, #1677ff)" }} />}
             title={
               editor?.kind === "create"
-                ? "添加账号"
+                ? (source === "kg-lite" ? "添加酷狗概念版账号" : "添加账号")
                 : editor?.kind === "edit"
                   ? "编辑账号"
                   : "更换 Cookie"
@@ -1100,6 +1212,13 @@ export default function MusicCredentialsPage() {
           ) : null}
         </Form>
       </Modal>
+      {transfer && (
+        <CredentialTransferDialog
+          {...(transfer.mode === "import" ? { ...transfer, onImported: triggerReload } : transfer)}
+          sourceLabel={value => SOURCE_OPTIONS.find(option => option.value === value)?.label ?? "未知音源"}
+          onClose={() => setTransfer(undefined)}
+        />
+      )}
     </div>
   );
 }

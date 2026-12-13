@@ -10,33 +10,12 @@ type DebugRequestInput = {
 
 export function logDebugRequest(input: DebugRequestInput) {
   if (!isDevRuntime()) return;
-  console.log("----- Electron Request Debug -----", {
-    scope: input.scope,
-    method: input.method,
-    url: input.url,
-    headers: sanitizeHeaders(input.headers),
-    body: input.body,
-  });
+  // The diagnostic failure event owns detailed headers, parameters and response.
+  let origin = "", pathname = "";
+  try { const url = new URL(input.url); origin = url.origin; pathname = url.pathname; } catch {}
+  console.log("----- Electron Request Debug -----", {scope:input.scope,method:input.method,origin,pathname});
 }
 
 function isDevRuntime() {
   return process.env.NODE_ENV === "development" || !app.isPackaged;
-}
-
-function sanitizeHeaders(headers?: Record<string, unknown>) {
-  if (!headers) return undefined;
-  return Object.fromEntries(
-    Object.entries(headers).map(([key, value]) => {
-      const lowerKey = key.toLowerCase();
-      if (lowerKey === "cookie" || lowerKey === "authorization" || lowerKey.includes("token")) {
-        return [key, redact(value)];
-      }
-      return [key, value];
-    })
-  );
-}
-
-function redact(value: unknown) {
-  if (value === undefined || value === null || value === "") return value;
-  return "[redacted]";
 }

@@ -40,6 +40,7 @@ export class DefaultPlaybackSourceSearchGateway implements PlaybackSourceSearchG
       keywords: keyword,
       page: 1,
       pageSize: limit,
+      preview: true,
       ...(source === "kw" ? { searchRoute: "music-service" as const } : {}),
     });
 

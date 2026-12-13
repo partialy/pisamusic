@@ -1,7 +1,9 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState, type ReactNode } from "react";
-import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Descriptions, Drawer, Empty, Skeleton, Space, Tag, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { getTaskDetail, getTaskRuns, type TaskRow, type TaskRun, type ProbeSession } from "../../api/scheduledTasks";
+import { formatRefreshInterval } from "./CredentialRefreshScheduleFields";
 
 const labels: Record<string, string> = { waiting: "等待中", running: "执行中", paused: "已暂停", completed: "已结束", failed: "异常结束", stopped: "已停止", success: "成功", failure: "失败", interrupted: "中断", unavailable: "链接不可用", probe_error: "连续探测异常", manual_stop: "手动停止" };
 const colors: Record<string, string> = { running: "processing", paused: "warning", completed: "success", failed: "error", stopped: "default", success: "success", failure: "error", interrupted: "warning" };
@@ -21,8 +23,8 @@ function countGaps(value: string) {
 }
 function intervalText(task: TaskRow) {
   if (task.schedule_type === "once") return "单次执行";
-  const seconds = (ms: number | null) => ms == null ? "—" : task.type === "COOKIE_REFRESH" ? (ms / 3600000) + " 小时" : (ms / 1000) + " 秒";
-  return task.schedule_type === "random" ? seconds(task.min_interval_ms) + " 至 " + seconds(task.max_interval_ms) : seconds(task.interval_ms);
+  const interval = task.type === "COOKIE_REFRESH" ? formatRefreshInterval : (ms: number | null) => ms == null ? "—" : (ms / 1000) + " 秒";
+  return task.schedule_type === "random" ? interval(task.min_interval_ms) + " 至 " + interval(task.max_interval_ms) : interval(task.interval_ms);
 }
 const PAGE_SIZE = 20;
 
@@ -106,7 +108,7 @@ export default function ScheduledTaskDetailDrawer({ id, onClose, taskActions, ac
         <div className="pisa-panel-head"><h3 className="pisa-panel-title">执行记录</h3><Button size="small" onClick={() => setRunRevision(v => v + 1)}>刷新记录</Button></div>
         <div className="pisa-panel-body space-y-3">
           {runError && <Alert type="error" showIcon message={runError} action={<Button size="small" onClick={() => setRunRevision(v => v + 1)}>重试</Button>} />}
-          <Table<TaskRun> rowKey="id" size="small" bordered loading={runLoading} dataSource={runs} scroll={{ x: 650 }}
+          <RawRecordTable<TaskRun> rawEntity="scheduled-task-run"  rowKey="id" size="small" bordered loading={runLoading} dataSource={runs} scroll={{ x: 650 }}
             pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, onChange: setPage }}
             columns={[
               { title: "执行时间", dataIndex: "started_at", width: 165, render: formatTaskDate },

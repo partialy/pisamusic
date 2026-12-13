@@ -161,6 +161,11 @@ export class PlaybackSourceResolver {
     this.traceSink = deps.traceSink ?? NoOpPlaybackSourceTraceSink;
   }
 
+  isCachedFallbackTargetAllowed(origin:string,target:string):boolean {
+    const rule=origin.toLowerCase()==="kg"?this.policyProvider().rules.kg:null;
+    return !!rule?.enabled && rule.sources.some(source=>source===target) && this.isOriginalSourceEnabled(target);
+  }
+
   isFallbackEnabledFor(source: string): boolean {
     const key = source.trim().toLowerCase();
     if (key !== "kg") return false;
@@ -315,7 +320,7 @@ export class PlaybackSourceResolver {
     }
 
     // 优先检查已验证映射对应的完整物理缓存（零网络复用，按规则顺序检查）
-    const physicalHit = await this.findPhysicalCacheHit(song, rule, accessLevel);
+    const physicalHit = await this.findPhysicalCacheHit(song, rule, accessLevel,excludedCandidates);
     collector?.recordPhysicalCacheCheck(physicalHit);
     if (physicalHit) {
       collector?.markSkipReason("physical_cache_hit");
@@ -555,6 +560,7 @@ export class PlaybackSourceResolver {
     originSong: PlaybackSourceSong,
     rule: PlaybackSourceFallbackRuleSnapshot,
     accessLevel: QualityAccessLevel,
+    excludedCandidates: Set<string>,
   ): Promise<PhysicalCacheHit | null> {
     if (!this.physicalCacheLookup) return null;
     const paramsFp = matchParamsFingerprint(rule);
@@ -571,6 +577,7 @@ export class PlaybackSourceResolver {
       if (!entry) continue;
       const candidate = entryToMatchCandidate(entry);
       if (!candidate) continue;
+      if(excludedCandidates.has(candidate.source+"_"+candidate.playRef))continue;
       const candidateSong = candidateToSong(candidate);
       const savedKey = entry.actualQualityKey?.trim();
       const qualityKey =

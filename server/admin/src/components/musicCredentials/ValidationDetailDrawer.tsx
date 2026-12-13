@@ -18,7 +18,7 @@ const triggerLabels: Record<string, string> = {
   manual_review: "人工审核",
   manual_recheck: "人工复检",
 };
-const sourceLabels: Record<string, string> = { kg: "酷狗音乐", wy: "网易云音乐", qq: "QQ 音乐", migu: "咪咕音乐", fivesing: "5sing", qianqian: "千千音乐" };
+import { musicSourceFullLabel } from "../../constants/musicSourceMeta";
 const formatTime = (value?: number) => value ? new Date(value).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false }) : "—";
 
 export default function ValidationDetailDrawer({ id, onClose }: { id?: string; onClose: () => void }) {
@@ -46,7 +46,7 @@ export default function ValidationDetailDrawer({ id, onClose }: { id?: string; o
         <div className="space-y-4">
           <Descriptions bordered size="small" column={{ xs: 1, sm: 2 }} items={[
             { key: "user", label: "用户", children: `${detail.display_name || detail.username || "未知"} (${detail.user_id})` },
-            { key: "source", label: "音源", children: sourceLabels[detail.source ?? ""] ?? detail.source ?? "—" },
+            { key: "source", label: "音源", children: musicSourceFullLabel(detail.source) },
             { key: "trigger", label: "触发方式", children: triggerLabels[detail.trigger_type ?? ""] ?? detail.trigger_type ?? "—" },
             { key: "result", label: "校验结果", children: <Tag>{resultLabels[detail.result ?? ""] ?? detail.result ?? "未知"}</Tag> },
             { key: "credential", label: "凭据编号", children: detail.credential_id || "—" },
@@ -55,12 +55,12 @@ export default function ValidationDetailDrawer({ id, onClose }: { id?: string; o
             { key: "reason", label: "说明", span: 2, children: detail.reason || "—" },
           ]} />
           <section className="pisa-panel">
-            <div className="pisa-panel-head"><h3 className="pisa-panel-title">脱敏校验快照</h3></div>
+            <div className="pisa-panel-head"><h3 className="pisa-panel-title">校验详情快照</h3></div>
             <div className="pisa-panel-body">
               {detail.detail ? (
                 <pre className="pisa-mono m-0 overflow-auto text-xs">{JSON.stringify(detail.detail, null, 2)}</pre>
               ) : (
-                <Typography.Text type="secondary">该记录无额外脱敏快照（仅包含基础结果）</Typography.Text>
+                <Typography.Text type="secondary">该记录无额外校验详情（仅包含基础结果）</Typography.Text>
               )}
             </div>
           </section>

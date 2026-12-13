@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Button, Modal, Space, Typography } from "antd";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { ModalTitle } from "../ui/ModalTitle";
 import { ProtocolError, describeAction, definition, parseAction, type ActionBinding } from "../../shared/pmAction/protocol";
 import { ActionBindingEditor, defaultActionDraft, serializeBinding, toBindingDraft, type BindingDraft } from "./PmActionEditor";
 
@@ -16,7 +18,7 @@ export function ActionBindingField({value,onChange,allowEmpty=true}:{value?:Acti
       {allowEmpty&&value&&<Button size="small" type="link" onClick={()=>onChange(null)}>清除动作</Button>}
     </Space>
     {value&&<Typography.Paragraph type="secondary" style={{margin:0,overflowWrap:"anywhere"}}>{describeAction(parseAction(value.default))}</Typography.Paragraph>}
-    <Modal open={draft!==null} title="配置执行动作" width={680} onCancel={()=>setDraft(null)}
+    <Modal open={draft!==null} title={<ModalTitle title="配置执行动作" />} width={MODAL_WIDTH.md} onCancel={()=>setDraft(null)}
       okText="确定" cancelText="取消" okButtonProps={{disabled:!binding}}
       onOk={()=>{if(binding){onChange(binding);setDraft(null);}}}>
       {draft&&<ActionBindingEditor value={draft} onChange={setDraft}/>}

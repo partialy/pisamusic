@@ -38,3 +38,29 @@ describe("local lyric schema v13",()=>{
    }finally{db.close();}
  });
 });
+
+describe("online lyric schema v14", () => {
+  it("retains a cross-source match across repository instances and restores only the requested song", () => {
+    const db = new DatabaseSync(":memory:");
+    try {
+      migrateDatabase(db);
+      const repo = new LocalLyricMatchRepository(db);
+      const kg = { source: "kg" as const, id: input.id };
+      const wy = { source: "wy" as const, id: input.id };
+      const wordLyrics = { ...input.lyrics, krc: "[1000,500](1000,250,0)你(1250,250,0)好" };
+      repo.saveOnline({ ...input, ...kg, lyrics: wordLyrics });
+      repo.saveOnline({ ...input, ...wy, sourceType: "kg" });
+      migrateDatabase(db);
+      const reopened = new LocalLyricMatchRepository(db);
+      expect(reopened.findOnline(kg)).toMatchObject({ sourceType: "wy", lyrics: wordLyrics });
+      expect(reopened.findOnline(wy)).toMatchObject({ sourceType: "kg", lyrics: input.lyrics });
+      expect(reopened.removeOnline(kg).removed).toBe(true);
+      expect(reopened.findOnline(kg)).toBeNull();
+      expect(reopened.findOnline(wy)).not.toBeNull();
+      expect(reopened.listKeys().songKeys).toEqual([]);
+      expect(db.prepare("SELECT count(*) AS n FROM sync_outbox").get()).toMatchObject({ n: 0 });
+    } finally {
+      db.close();
+    }
+  });
+});

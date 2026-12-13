@@ -3,6 +3,7 @@ package cn.partialy.pm.listening
 import androidx.media3.common.Player
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.utils.SongCoverUrl
 import kotlinx.coroutines.flow.Flow
@@ -32,13 +33,13 @@ class Media3ListeningAdapter @Inject constructor(
     }.distinctUntilChanged()
 
     private fun SongInfo.toListeningTrack(): ListeningTrack = ListeningTrack(
-        source = type.name.lowercase(),
+        source = type.toCanonicalSource(),
         songId = if (type == SongType.LOCAL) opaqueLocalId(id) else id,
         title = name,
         artist = artist,
         album = album,
-        coverUrl = normalizeListeningCover(type.name.lowercase(), SongCoverUrl.getSongCover(this, SongCoverUrl.SIZE_MEDIUM)),
-        trackDurationMs = duration?.toLong()?.takeIf { it > 0 }?.let { it * 1000L },
+        coverUrl = normalizeListeningCover(type.toCanonicalSource(), SongCoverUrl.getSongCover(this, SongCoverUrl.SIZE_MEDIUM)),
+        trackDurationMs = durationMs?.takeIf { it > 0 } ?: duration?.toLong()?.takeIf { it > 0 }?.let { it * 1000L },
     )
 
     private fun opaqueLocalId(value: String): String {

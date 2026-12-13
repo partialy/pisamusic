@@ -1,5 +1,6 @@
 import { useEffect,useState } from "react";
-import { Alert,Button,Card,ColorPicker,Form,Input,InputNumber,Select,Slider,Space,Tabs,Typography } from "antd";
+import { Alert,Button,Card,ColorPicker,Form,Input,InputNumber,Select,Slider,Space,Tabs,Typography,Upload } from "antd";
+import { UploadOutlined } from "@ant-design/icons";
 import { zipSync,strToU8 } from "fflate";
 import type { ThemeCategory } from "../../api/playerThemes";
 
@@ -19,7 +20,7 @@ function ColorField({value,onChange}:{value?:string;onChange?:(v:string)=>void})
   return <ColorPicker value={value||"#FFFFFF"} onChange={c=>onChange?.(c.toHexString())} disabledAlpha showText/>;
 }
 function AssetInput({label,value,onChange,bitmap=false}:{label:string;value?:File;onChange:(f?:File)=>void;bitmap?:boolean}){
-  return <Space direction="vertical" size={4}><Typography.Text>{label}</Typography.Text><input type="file" accept={bitmap?".png,.webp,.jpg,.jpeg":".svg,.png,.webp,.jpg,.jpeg"} onChange={e=>onChange(e.target.files?.[0])}/>{value&&<Space><Typography.Text type="secondary">{value.name}</Typography.Text><Button type="link" size="small" onClick={()=>onChange(undefined)}>移除</Button></Space>}</Space>;
+  return <Space direction="vertical" size={4}><Typography.Text>{label}</Typography.Text><Space wrap><Upload accept={bitmap?".png,.webp,.jpg,.jpeg":".svg,.png,.webp,.jpg,.jpeg"} maxCount={1} showUploadList={false} beforeUpload={f=>{onChange(f);return false;}}><Button size="small" icon={<UploadOutlined/>}>{value?"重新选择":"选择文件"}</Button></Upload>{value&&<><Typography.Text type="secondary" className="text-xs">{value.name}</Typography.Text><Button type="link" size="small" onClick={()=>onChange(undefined)}>移除</Button></>}</Space></Space>;
 }
 function ThemePreview({config,background}:{config:Manifest["config"];background?:File}){
   const [url,setUrl]=useState("");

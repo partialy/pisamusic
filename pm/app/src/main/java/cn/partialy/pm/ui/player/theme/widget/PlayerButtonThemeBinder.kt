@@ -125,6 +125,7 @@ internal class PlayerButtonThemeBinder(
 
     private val svgImageLoader: ImageLoader by lazy {
         ImageLoader.Builder(context.applicationContext)
+            .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
             .components { add(SvgDecoder.Factory()) }
             .build()
     }

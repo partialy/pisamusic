@@ -75,6 +75,12 @@
     <color name="song_tag_kg_border">#66B1FF</color>
     <color name="song_tag_kg_fill">#1A2F4A</color>
     <color name="song_tag_kg_text">#79BBFF</color>
+    <color name="song_tag_kgl_border">#C084FC</color>
+    <color name="song_tag_kgl_fill">#2E1E44</color>
+    <color name="song_tag_kgl_text">#D8B4FE</color>
+    <color name="song_tag_kgl_border_dark">#C084FC</color>
+    <color name="song_tag_kgl_fill_dark">#33A855F7</color>
+    <color name="song_tag_kgl_text_dark">#E9D5FF</color>
     <color name="song_tag_qq_border">#81C48C</color>
     <color name="song_tag_qq_fill">#233C2A</color>
     <color name="song_tag_qq_text">#ACE2AF</color>

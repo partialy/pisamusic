@@ -19,11 +19,12 @@ object MusicSourceRuntime {
     @Volatile private var stateProvider: (() -> ConfigManager.RuntimeBootstrapState)? = null
     @Volatile private var localProvider: (() -> Boolean)? = null
 
-    private val kgWyCapabilities = setOf(
+    private val coreSongCapabilities = setOf(
         MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
         MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
-        MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY,
     )
+    private val kgWyCapabilities = coreSongCapabilities + setOf(MusicCapability.PLAYLIST_CATEGORIES, MusicCapability.PLAYLIST_CATEGORY)
+    private val kglFileHash = Regex("[0-9a-fA-F]{32}")
     private val kwCapabilities = setOf(
         MusicCapability.SEARCH, MusicCapability.PLAY, MusicCapability.QUALITY, MusicCapability.DOWNLOAD,
         MusicCapability.LYRICS, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.SHARE,
@@ -71,6 +72,7 @@ object MusicSourceRuntime {
         SongType.LOCAL -> setOf(MusicCapability.PLAY, MusicCapability.FAVORITE, MusicCapability.PLAYLIST)
         SongType.CLOUD -> setOf(MusicCapability.PLAY, MusicCapability.DOWNLOAD, MusicCapability.FAVORITE, MusicCapability.PLAYLIST, MusicCapability.LYRICS)
         SongType.KG, SongType.WY -> kgWyCapabilities
+        SongType.KGL -> coreSongCapabilities
         SongType.KW -> kwCapabilities
         SongType.QQ -> qqCapabilities
         SongType.SODA, SongType.MIGU -> sodaMiguBilibiliCapabilities
@@ -106,6 +108,14 @@ object MusicSourceRuntime {
         if (capability !in builtInCapabilities(type)) return false
         val box = state?.musicSources
         val id = type.toCanonicalSource()
+        if (type == SongType.KGL) {
+            val source = box?.sources?.get(id) ?: return false
+            if (!source.enabled) return false
+            if (capability in setOf(MusicCapability.PLAY, MusicCapability.DOWNLOAD) && kgLiteServiceBaseUrl(state) == null) {
+                return false
+            }
+            return source.capabilities.orEmpty().contains(capability.key)
+        }
         if (type == SongType.KW && capability in kwRequiresServiceBaseUrl &&
             serviceBaseUrl(box?.sources?.get(id)?.serviceBaseUrl) == null &&
             serviceBaseUrl(state?.endpoints?.msBaseUrl) == null
@@ -122,7 +132,7 @@ object MusicSourceRuntime {
         return when (type) {
             SongType.KW -> capability != MusicCapability.LYRICS &&
                 !(capability.key.startsWith("playlist") && capability != MusicCapability.PLAYLIST)
-            SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> false
+            SongType.KGL, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> false
             SongType.QQ, SongType.SODA, SongType.MIGU -> id in state?.musicServiceSources.orEmpty() && (
                 capability == MusicCapability.SEARCH || capability == MusicCapability.PLAY ||
                     (capability == MusicCapability.QUALITY && type != SongType.QQ)
@@ -131,17 +141,22 @@ object MusicSourceRuntime {
         }
     }
 
-    /** Song sharing is implemented locally; the old SHARE flag still belongs to playlist sharing. */
+    /** 歌曲分享沿用已支持音源，酷狗概念版通过服务端能力开关启用。 */
     fun canShareSong(type: SongType, id: String): Boolean =
         canShareSong(type, id, stateProvider?.invoke(), localProvider?.invoke() == true)
 
     internal fun canShareSong(type: SongType, id: String, state: ConfigManager.RuntimeBootstrapState?, localMode: Boolean = false): Boolean {
         if (type == SongType.LOCAL || id.isBlank() || localMode) return false
+        if (type == SongType.KGL) return kglFileHash.matches(id) && can(type, MusicCapability.SHARE, state, localMode)
         if (type == SongType.CLOUD) return true
         val matrix = state?.musicSources
         if (matrix != null) return matrix.sources?.get(type.toCanonicalSource())?.enabled == true
         return can(type, MusicCapability.PLAY, state, localMode)
     }
+
+    /** 仅读取 bootstrap.musicSources.sources["kg-lite"].serviceBaseUrl，严禁回退 msBaseUrl 或 kgBaseUrl。 */
+    internal fun kgLiteServiceBaseUrl(state: ConfigManager.RuntimeBootstrapState? = stateProvider?.invoke()): String? =
+        serviceBaseUrl(state?.musicSources?.sources?.get(SongType.KGL.toCanonicalSource())?.serviceBaseUrl)
 
     fun trialLabel(type: SongType, defaultLabel: String): String? =
         trialLabel(type, defaultLabel, stateProvider?.invoke())

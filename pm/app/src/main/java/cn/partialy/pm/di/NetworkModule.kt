@@ -4,6 +4,7 @@ import android.content.Context
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.listen.ListenTogetherConfigApiService
 import cn.partialy.pm.network.api.KgApiService
+import cn.partialy.pm.network.api.KgLiteApiService
 import cn.partialy.pm.network.api.SystemApiService
 import cn.partialy.pm.network.config.BootstrapRuntimeCache
 import cn.partialy.pm.network.config.BootstrapRuntimePrefs
@@ -24,6 +25,7 @@ import cn.partialy.pm.network.wy.WyApiService
 import cn.partialy.pm.fault.PlaybackTraceInterceptor
 import cn.partialy.pm.logging.network.NetworkLogEventListenerFactory
 import cn.partialy.pm.logging.network.NetworkLogInterceptor
+import cn.partialy.pm.logging.trace.traced
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -92,9 +94,8 @@ object NetworkModule {
     }
 
     /**
-     * 自有后端专用 client。加密拦截器要包在日志拦截器外层：
-     * - 请求先由加密拦截器改写成 `{isEnc, encData}`，日志再打印密文。
-     * - 响应先由日志打印服务端密文信封，最后再交给加密拦截器解密给 Retrofit。
+     * 自有后端专用 client：持久诊断在 AES 外层查看业务信封，按白名单脱敏。
+     * HTTP 调试拦截器仍在 AES 内层，不改变加密协议及 Retrofit 的明文响应。
      *
      * 音源直连走网关 client，Server 取链代理走系统加密 client。
      */
@@ -182,7 +183,7 @@ object NetworkModule {
     ): SystemApiService {
         return Retrofit.Builder()
             .baseUrl(SystemServiceEndpointInterceptor.PLACEHOLDER_BASE_URL)
-            .client(okHttpClient)
+            .callFactory(okHttpClient.traced())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(SystemApiService::class.java)
@@ -203,7 +204,7 @@ object NetworkModule {
             .build()
         return Retrofit.Builder()
             .baseUrl(SystemServiceEndpointInterceptor.PLACEHOLDER_BASE_URL)
-            .client(plainClient)
+            .callFactory(plainClient.traced())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(ListenTogetherConfigApiService::class.java)
@@ -223,10 +224,27 @@ object NetworkModule {
         }.build()
         return Retrofit.Builder()
             .baseUrl(RuntimeEndpointKind.KG.placeholderBaseUrl)
-            .client(kgClient)
+            .callFactory(kgClient.traced())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(KgApiService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideKgLiteApiService(
+        okHttpClient: OkHttpClient,
+    ): KgLiteApiService {
+        val client = okHttpClient.newBuilder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl(RuntimeEndpointKind.KGL.placeholderBaseUrl)
+            .callFactory(client.traced())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(KgLiteApiService::class.java)
     }
 
     @Provides
@@ -236,7 +254,7 @@ object NetworkModule {
     ): WyApiService {
         return Retrofit.Builder()
             .baseUrl(RuntimeEndpointKind.WY.placeholderBaseUrl)
-            .client(okHttpClient)
+            .callFactory(okHttpClient.traced())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
             .create(WyApiService::class.java)
@@ -250,7 +268,7 @@ object NetworkModule {
         }.build()
         return Retrofit.Builder()
             .baseUrl(RuntimeEndpointKind.MS.placeholderBaseUrl)
-            .client(client)
+            .callFactory(client.traced())
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }

@@ -593,6 +593,7 @@ export async function fetchFileRecords(params: {
   platform?: string;
   version?: string;
   keyword?: string;
+  sort?: "size-asc" | "size-desc";
   offset?: number;
   limit?: number;
 }): Promise<FileRecordListResponse> {

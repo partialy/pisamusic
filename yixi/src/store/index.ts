@@ -8,7 +8,7 @@ import { useRuntimeConfigStore } from "./runtimeConfig";
 import { useThemeStore } from "./theme";
 import { useLocalLibraryStore } from "./localLibrary";
 import { useMineLibraryStore } from "./mineLibrary";
-import { useUserStore } from './user';
+import { useUserStore } from "./user";
 import { useShortcutStore } from "./shortcut";
 import { useListenTogetherStore } from "./listenTogether";
 import { useSleepTimerStore } from "./sleepTimer";
@@ -18,6 +18,8 @@ import { useLowPowerStore } from "./lowPower";
 import { useSidebarMenuStore } from "./sidebarMenu";
 import { useDiscoverStore } from "./discover";
 import { useFavoriteArtistsStore } from "./favoriteArtists";
+import { useQaStore } from "./qa";
+
 export {
   useSettingStore,
   useCommonStore,
@@ -39,6 +41,5 @@ export {
   useSidebarMenuStore,
   useDiscoverStore,
   useFavoriteArtistsStore,
+  useQaStore,
 };
-
-

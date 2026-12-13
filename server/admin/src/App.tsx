@@ -18,18 +18,22 @@ import { CloudMusicPlayerProvider } from "./state/CloudMusicPlayerContext";
 import LoginPage from "./components/LoginPage";
 
 const DashboardTab = lazy(() => import("./components/tabs/DashboardTab"));
+const InterfaceManagementPage = lazy(() => import("./pages/InterfaceManagementPage"));
 const ApiDocsPage = lazy(() => import("./pages/ApiDocsPage"));
 const WebsiteRecordsTab = lazy(() => import("./components/tabs/WebsiteRecordsTab"));
 const CloudMusicManagementTab = lazy(() => import("./components/tabs/CloudMusicManagementTab"));
 const VerificationCodesTab = lazy(() => import("./components/tabs/VerificationCodesTab"));
 const ListeningLevelsTab = lazy(() => import("./components/tabs/ListeningLevelsTab"));
+const SystemLogsPage = lazy(() => import("./pages/system/SystemLogsPage"));
 const AuthConfigPage = lazy(() => import("./pages/system/AuthConfigPage"));
 const WebsiteRateLimitPage = lazy(() => import("./pages/system/WebsiteRateLimitPage"));
 
 const TaskCenterPage = lazy(() => import("./pages/tasks/TaskCenterPage"));
+const NodeManagementPage = lazy(() => import("./pages/system/NodeManagementPage"));
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
 const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
+const QualityCatalogPage = lazy(() => import("./pages/QualityCatalogPage"));
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
 const SystemBasicsPage = lazy(() => import("./pages/system/SystemBasicsPage"));
 const SystemGatewayToolsPage = lazy(() => import("./pages/system/SystemGatewayToolsPage"));
@@ -134,6 +138,7 @@ export default function App() {
             >
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="/dashboard" element={<DashboardRoute />} />
+              <Route path="/interface-management" element={<InterfaceManagementPage />} />
               <Route path="/api-docs" element={<ApiDocsPage />} />
               <Route path="/tasks" element={<TaskCenterPage />} />
 
@@ -153,6 +158,7 @@ export default function App() {
               <Route path="/music-link-logs" element={<MusicLinkLogsPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
               <Route path="/files" element={<FileManagementPage />} />
+              <Route path="/quality-catalog" element={<QualityCatalogPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />
               <Route path="/listen-together" element={<ListenTogetherManagementPage />} />
 
@@ -180,10 +186,12 @@ export default function App() {
               <Route path="/system/basic" element={<SystemBasicsPage />} />
               {LEGACY_ADMIN_PAGE_TABS.map(legacy => <Route key={legacy.path} path={legacy.path} element={<LegacyAdminPageRedirect legacy={legacy} />} />)}
               <Route path="/system/gateway" element={<SystemGatewayToolsPage />} />
+              <Route path="/system/nodes" element={<NodeManagementPage />} />
               <Route path="/system/storage" element={<SystemStoragePage />} />
               <Route path="/encryption" element={<EncryptionPage />} />
               <Route path="/dynamic-configs" element={<DynamicConfigPage />} />
               <Route path="/runtime-config" element={<LegacyRuntimeConfigRedirect />} />
+              <Route path="/system/logs" element={<SystemLogsPage />} />
               <Route path="/system/auth" element={<AuthConfigPage />} />
               <Route path="/system/website-rate-limit" element={<WebsiteRateLimitPage />} />
               <Route path="/database-migration" element={<DatabaseMigrationPage />} />

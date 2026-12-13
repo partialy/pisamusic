@@ -186,6 +186,7 @@ const mediaCacheIpc = {
   clearRequestCache: (operation?: string) => ipcRenderer.invoke("request-cache:clear", operation),
   setRequestCacheEnabled: (enabled: boolean) => ipcRenderer.invoke("request-cache:enabled", enabled),
   getMediaCacheStatus: () => ipcRenderer.invoke("media-cache:status"),
+  listMediaCacheSongs: (keyword:string,offset:number,limit:number)=>ipcRenderer.invoke("media-cache:list",keyword,offset,limit),
   refreshMediaCachePolicy: () => ipcRenderer.invoke("media-cache:refresh-policy"),
   clearMediaCache: () => ipcRenderer.invoke("media-cache:clear"),
 };
@@ -291,6 +292,9 @@ const libraryIpc = {
   listLocalLyricMatchKeys: () => ipcRenderer.invoke("library:local:lyric-match:list-keys"),
   saveLocalLyricMatch: (input: import("../src/types/localLyricMatch").SaveLocalLyricMatchPayload) => ipcRenderer.invoke("library:local:lyric-match:save", cloneIpcPayload(input)),
   removeLocalLyricMatch: (input: import("../src/types/localLyricMatch").LocalLyricTarget) => ipcRenderer.invoke("library:local:lyric-match:remove", cloneIpcPayload(input)),
+  getOnlineLyricMatch: (input: import("../src/types/localLyricMatch").OnlineLyricTarget) => ipcRenderer.invoke("library:online:lyric-match:get", cloneIpcPayload(input)),
+  saveOnlineLyricMatch: (input: import("../src/types/localLyricMatch").SaveOnlineLyricMatchPayload) => ipcRenderer.invoke("library:online:lyric-match:save", cloneIpcPayload(input)),
+  removeOnlineLyricMatch: (input: import("../src/types/localLyricMatch").OnlineLyricTarget) => ipcRenderer.invoke("library:online:lyric-match:remove", cloneIpcPayload(input)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),
@@ -432,6 +436,7 @@ const musicApiIpc = {
   getKgHotSearch: () => ipcRenderer.invoke("music:kg-hot-search"),
   listSongComments: (payload: import("../src/types/songComments").CommentRequest) => ipcRenderer.invoke("music:comments", payload),
   resolveKgCommentId: (payload: import("../src/types/songComments").KgCommentIdentity) => ipcRenderer.invoke("music:kg-comment-id", payload),
+  resolveQqCommentId: (payload: import("../src/types/songComments").QqCommentIdentity) => ipcRenderer.invoke("music:qq-comment-id", payload),
   getWyPersonalizedPlaylists: (payload?: { limit?: number }) =>
     ipcRenderer.invoke("music:wy-personalized-playlists", cloneIpcPayload(payload ?? {})),
   getWyPersonalizedNewSongs: (payload?: { limit?: number }) =>
@@ -452,6 +457,10 @@ const musicApiIpc = {
   }) => ipcRenderer.invoke("music:playlist-tracks", cloneIpcPayload(payload)),
   getDynamicCover: (payload: { source: "wy"; id: string | number }) =>
     ipcRenderer.invoke("music:dynamic-cover", cloneIpcPayload(payload)),
+  getDownloadSongQualities: (payload: import("../src/types/songDownloadQualities").SongDownloadQualityParams) =>
+    ipcRenderer.invoke("music:download-song-qualities", cloneIpcPayload(payload)),
+  getKgLiteSongQualities: (payload: import("../src/types/kgLite").KgLiteSongQualitiesParams) =>
+    ipcRenderer.invoke("music:kg-lite-song-qualities", cloneIpcPayload(payload)),
   resolveMusicUrl: (payload: {
     source: string;
     id: string;
@@ -559,6 +568,45 @@ const cookieApiIpc = {
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
   qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
+  conceptVipList: () => ipcRenderer.invoke("concept-vip:list"),
+  conceptVipStartQr: (uid?:string) => ipcRenderer.invoke("concept-vip:qr-start",uid),
+  conceptVipPollQr: (id:string) => ipcRenderer.invoke("concept-vip:qr-poll",id),
+  conceptVipCancelQr: (id?:string) => ipcRenderer.invoke("concept-vip:qr-cancel",id),
+  conceptVipSmsSend: (mobile: string, uid?: string) =>
+    ipcRenderer.invoke("concept-vip:sms-send", mobile, uid),
+  conceptVipSmsVerify: (code: string, selectedUserid?: string) =>
+    ipcRenderer.invoke("concept-vip:sms-verify", code, selectedUserid),
+  conceptVipSmsCancel: () => ipcRenderer.invoke("concept-vip:sms-cancel"),
+  conceptVipRemove: (uid:string) => ipcRenderer.invoke("concept-vip:remove",uid),
+  conceptVipQuery: (uid:string) => ipcRenderer.invoke("concept-vip:vip",uid),
+  conceptVipHistory: (uid:string) => ipcRenderer.invoke("concept-vip:history",uid),
+  conceptVipVerifyReceipt: (uid:string) => ipcRenderer.invoke("concept-vip:verify-receipt",uid),
+  conceptVipBindDevice: (uid:string) => ipcRenderer.invoke("concept-vip:bind-device",uid),
+  conceptVipMonitorView: () => ipcRenderer.invoke("concept-vip:monitor-view"),
+  conceptVipMonitorSettings: (settings:import("../src/types/conceptVip").ConceptVipMonitorSettings) => ipcRenderer.invoke("concept-vip:monitor-settings",settings),
+  conceptVipRunCheckin: (uids: string[]) => ipcRenderer.invoke("concept-vip:run-checkin", cloneIpcPayload(uids)),
+  conceptVipCancelCheckin: () => ipcRenderer.invoke("concept-vip:cancel-checkin"),
+  conceptVipRunState: () => ipcRenderer.invoke("concept-vip:run-state"),
+  conceptVipTodayRecords: () => ipcRenderer.invoke("concept-vip:today-records"),
+  conceptVipLogsToday: () => ipcRenderer.invoke("concept-vip:logs-today"),
+  conceptVipLogsClear: () => ipcRenderer.invoke("concept-vip:logs-clear"),
+  conceptVipCalendarMonth: (uid: string, month: string) => ipcRenderer.invoke("concept-vip:calendar-month", uid, month),
+  conceptVipCalendarSync: (uid: string, month?: string) => ipcRenderer.invoke("concept-vip:calendar-sync", uid, month),
+  conceptVipAutoSettingsGet: () => ipcRenderer.invoke("concept-vip:auto-settings-get"),
+  conceptVipAutoSettingsSave: (settings: import("../src/types/conceptVip").ConceptVipAutoSettings) =>
+    ipcRenderer.invoke("concept-vip:auto-settings-save", cloneIpcPayload(settings)),
+  onConceptVipLogEvent: (cb: (event: import("../src/types/conceptVip").ConceptVipLogEvent) => void) =>
+    on("concept-vip:log-event", cb),
+  onConceptVipLogsCleared: (cb: () => void) => on("concept-vip:logs-cleared", cb),
+  onConceptVipRunState: (cb: (state: import("../src/types/conceptVip").ConceptVipRunState) => void) =>
+    on("concept-vip:run-state", cb),
+  onConceptVipCheckinCompleted: (
+    cb: (payload: import("../src/types/conceptVip").ConceptVipCheckinCompletedPayload) => void,
+  ) => on("concept-vip:checkin-completed", cb),
+  onConceptVipOpenPage: (cb: () => void) => on("concept-vip:open-page", cb),
+  conceptVipRefreshStates: () => ipcRenderer.invoke("concept-vip:refresh-states"),
+  conceptVipRefreshToken: (uid: string) =>
+    ipcRenderer.invoke("concept-vip:refresh-token", uid),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
   discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
@@ -758,6 +806,23 @@ const playerControlsIpc = {
   ) => on("player-controls:visibility", callback),
 };
 
+const qaIpc = {
+  getQaPublicList: (query?: import("../src/types/qa").QaListQuery) =>
+    ipcRenderer.invoke("qa:list", cloneIpcPayload(query ?? {})),
+  getQaItemDetail: (id: string) => ipcRenderer.invoke("qa:detail", id),
+  getQaItemComments: (id: string, query?: import("../src/types/qa").QaPageQuery) =>
+    ipcRenderer.invoke("qa:comments", cloneIpcPayload({ id, ...(query ?? {}) })),
+  getQaCommentReplies: (commentId: string, query?: import("../src/types/qa").QaPageQuery) =>
+    ipcRenderer.invoke("qa:replies", cloneIpcPayload({ commentId, ...(query ?? {}) })),
+  submitQaQuestion: (input: import("../src/types/qa").QaSubmitQuestionInput) =>
+    ipcRenderer.invoke("qa:submit-question", cloneIpcPayload(input)),
+  getMyQaQuestions: (query?: import("../src/types/qa").QaPageQuery) =>
+    ipcRenderer.invoke("qa:my-questions", cloneIpcPayload(query ?? {})),
+  getMyQaQuestionDetail: (id: string) => ipcRenderer.invoke("qa:my-question-detail", id),
+  postQaComment: (id: string, input: import("../src/types/qa").QaPostCommentInput) =>
+    ipcRenderer.invoke("qa:post-comment", cloneIpcPayload({ id, input })),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
   ...windowIpc,
   ...startupIpc,
@@ -765,6 +830,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...logIpc,
   ...desktopLyricIpc,
   ...systemIpc,
+  ...qaIpc,
   ...accountIpc,
   ...directMessageIpc,
   ...syncIpc,

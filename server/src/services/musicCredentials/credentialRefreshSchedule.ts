@@ -1,3 +1,4 @@
+import { readCredentialAuthorization } from "../../db/musicCredentialAuthorizationStore";
 import { randomUUID } from "node:crypto";
 import type { DbTransaction } from "../../db/core/types";
 import type { TaskRow } from "../scheduledTasks/types";
@@ -5,7 +6,9 @@ import { nextDelay } from "../scheduledTasks/types";
 import { isRefreshableCredentialSource, type CredentialSource } from "./pool";
 import { qqKeyTimes } from "./qqCredential";
 
-const hour = 3600000;
+export const CREDENTIAL_REFRESH_HOUR_MS = 3600000;
+export const CREDENTIAL_REFRESH_MAX_MS = 180 * 24 * CREDENTIAL_REFRESH_HOUR_MS;
+const hour = CREDENTIAL_REFRESH_HOUR_MS;
 export type RefreshSchedule = {
   schedule_type: "fixed" | "random";
   interval_ms: number | null;
@@ -28,9 +31,10 @@ export function refreshAccountExpression(dialect: DbTransaction["dialect"], colu
   const extract = "JSON_EXTRACT(" + column + ", '$.credentialId')";
   return dialect === "mysql" ? "JSON_UNQUOTE(" + extract + ")" : extract;
 }
-export const defaultRefreshSchedule = (source: CredentialSource): RefreshSchedule => source === "qq"
-  ? { schedule_type: "random", interval_ms: null, min_interval_ms: 48 * hour, max_interval_ms: 70 * hour }
-  : { schedule_type: "fixed", interval_ms: 24 * hour, min_interval_ms: null, max_interval_ms: null };
+export function defaultRefreshSchedule(source: CredentialSource): RefreshSchedule {
+  const [min, max] = (source === "kg" || source === "kg-lite") ? [20 * 24, 26 * 24] : source === "wy" ? [30 * 24, 170 * 24] : [40, 70];
+  return { schedule_type: "random", interval_ms: null, min_interval_ms: min * hour, max_interval_ms: max * hour };
+}
 
 export function scheduledRefreshAt(source: CredentialSource, schedule: RefreshSchedule, cookie: string, now = Date.now()) {
   const times = source === "qq" && cookie ? qqKeyTimes(cookie) : undefined;
@@ -66,7 +70,7 @@ export async function createBoundRefreshTask(tx: DbTransaction, credential: Refr
 }
 
 export async function pauseBoundRefreshTask(tx: DbTransaction, id: string) {
-  const task = await boundRefreshTask(tx, id);
+  const task = await boundRefreshTask(tx, id, true);
   if (!task || task.status === "paused") return;
   await tx.execute("UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,config_json=?,revision=revision+1,updated_at=? WHERE id=?",
     [JSON.stringify({ ...refreshConfig(task), pauseReason: "credential" }), Date.now(), task.id]);

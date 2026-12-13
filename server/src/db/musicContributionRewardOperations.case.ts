@@ -55,7 +55,7 @@ test("contribution identity, withdrawal, and reward ledger are independent of VI
     fingerprint:"credential-b",base_revision:2,decision:"pending",reason:null,candidate_encrypted:"pending-secret",created_at:now,updated_at:now,
   });
   await db.execute("INSERT INTO scheduled_tasks (id,type,name,config_json,resource_key,schedule_type,enabled,status,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-    ["task-b","credential_refresh","task","{}","credential:credential-b","interval",1,"idle",1,now,now]);
+    ["task-b","COOKIE_REFRESH","task","{}","credential:credential-b","fixed",1,"waiting",1,now,now]);
   await db.execute("INSERT INTO scheduled_task_runs (id,task_id,started_at,outcome) VALUES(?,?,?,?)",["run-b","task-b",now,"success"]);
   assert.equal(await store.deleteAccount("credential-b"),true);
   assert.equal(await store.readSecret("credential-b"),null);

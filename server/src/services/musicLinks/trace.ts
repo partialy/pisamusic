@@ -22,29 +22,18 @@ function writeFailed() {
 }
 export function safeLogText(raw: unknown, max = 2048) {
   if (typeof raw !== "string") return null;
-  return bounded(raw.replace(/https?:\/\/[^\s"'<>]+/gi, "[链接已隐藏]")
-    .replace(/\b(?:Bearer\s+|Cookie\s*[:=]\s*|(?:token|password|secret|signature|authorization|dfid|vkey|ekey|qm_keyst|qqmusic_key|musickey)\s*[:=]\s*)[^\s,;]+/gi, "[凭据已隐藏]")
-    .replace(/[\u0000-\u001f\u007f]/g, " "), max);
+  return bounded(raw.replace(/[\u0000-\u001f\u007f]/g, " "), max);
 }
 export function safeLogId(raw: unknown, max: number) {
   return typeof raw === "string" && /^[A-Za-z0-9_:+|=./-]+$/.test(raw) ? bounded(raw,max) : null;
 }
-// 仅保留已知诊断字段；任意上游新增字段默认隐藏，避免保存凭据原文。
-const SAFE_RESPONSE_FIELDS = new Set(["code","msg","result","filename","mid","expiration","status","success","error_code","errorCode","br","bitrate","level","quality","size","time","duration","is_preview","free_part","freeTrialInfo","freeTrialPrivilege","resConsumable","fail_process","failProcess","data","url","backupUrl","expiresAt","type","format"]);
 export function sanitizeLinkResponse(value: unknown, depth=0): unknown {
-  if (depth > 6) return "[深度截断]";
-  if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") return "[字符串已隐藏]";
-  if (Array.isArray(value)) return value.slice(0,32).map(item=>sanitizeLinkResponse(item,depth+1));
+  if (depth > 12) return "[深度截断]";
+  if (value === null || typeof value === "number" || typeof value === "boolean" || typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map(item=>sanitizeLinkResponse(item,depth+1));
   if (!value || typeof value !== "object") return null;
   const out: Record<string,unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (!SAFE_RESPONSE_FIELDS.has(key)) continue;
-    if (["url","backupUrl"].includes(key)) out[key]="[完整媒体链接见独立字段]";
-    else if (typeof item === "string" && ["level","quality","type","format"].includes(key) && /^[a-z0-9_-]{1,32}$/i.test(item)) out[key]=item;
-    else if (typeof item === "string" && /^(?:\d{1,16}|buy|free|preview)$/i.test(item)) out[key]=item;
-    else out[key]=sanitizeLinkResponse(item,depth+1);
-  }
+  for (const [key, item] of Object.entries(value)) out[key]=sanitizeLinkResponse(item,depth+1);
   return out;
 }
 function boundedJson(value: unknown): string {
@@ -63,19 +52,7 @@ function boundedResponseEnvelope(body: unknown, req?: string): string {
   return boundedJson({ req, res: { truncated: true, reason: "超过日志存储上限" } });
 }
 export function sanitizeStoredResponseJson(raw: string | null): string | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (isResponseEnvelope(parsed)) {
-      return boundedJson({
-        req: typeof parsed.req === "string" ? parsed.req : "",
-        res: sanitizeLinkResponse(parsed.res),
-      });
-    }
-    return boundedJson(sanitizeLinkResponse(parsed));
-  } catch {
-    return JSON.stringify({ truncated: true, reason: "原始响应非有效 JSON，请下载原始文件查看" });
-  }
+  return raw ?? null;
 }
 export class LinkOperationTrace {
   readonly id = randomUUID();
@@ -146,9 +123,23 @@ export class MusicLinkTrace {
     this.truncated ||= op.truncated;
     if (op.errorStage) { this.stage=op.errorStage; this.failureCode=op.errorCode; }
   }
+  remoteSnapshot(): LinkLogRow {
+    return {...this.row,trace_json:boundedJson({events:this.events,truncated:this.truncated}),error_stage:this.stage,error_code:this.failureCode};
+  }
+  mergeRemote(row: LinkLogRow) {
+    this.row.operation_id=row.operation_id;this.row.cache_key=row.cache_key;this.row.cache_hit=row.cache_hit;this.row.cache_status=row.cache_status;
+    this.row.media_url=row.media_url;this.row.response_json=row.response_json;
+    if(row.error_stage)this.setStage(row.error_stage);
+    this.failureCode=row.error_code;
+    try {
+      const decoded=JSON.parse(row.trace_json||"{}");
+      if(Array.isArray(decoded.events))for(const event of decoded.events.slice(0,MAX_EVENTS))if(typeof event.type==="string"&&event.data&&typeof event.data==="object")this.add(event.type,event.data);
+      this.truncated ||= Boolean(decoded.truncated);
+    }catch {}
+  }
   captureResponse(body: unknown, req?: string) { this.row.response_json=boundedResponseEnvelope(body, req); }
   error(error: unknown) {
-    this.row.error_message=error instanceof MusicLinkError ? safeLogText(error.message) : "取链处理异常";
+    this.row.error_message=error instanceof Error ? safeLogText(error.message) : safeLogText(String(error)) ?? "取链处理异常";
     this.row.error_stage=this.stage;
     this.row.error_code=this.failureCode;
     this.add("error",{stage:this.stage,code:this.failureCode,message:this.row.error_message});

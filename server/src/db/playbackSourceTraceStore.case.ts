@@ -205,8 +205,8 @@ test("校验、脱敏与批量幂等落库（兼容 android 与 desktop）", asy
   const detail = await getAdminPlaybackSourceTraceDetail(traceId1);
   assert.ok(detail);
   const originInfo = detail.originInfo as Record<string, unknown>;
-  assert.equal(originInfo.token, "[redacted]");
-  assert.equal(originInfo.requestUrl, sampleExpectedUrl);
+  assert.equal(originInfo.token, "should-be-redacted");
+  assert.equal(originInfo.requestUrl, sampleSignedUrl);
   assert.equal(detail.sourceSteps.length, 2);
   assert.equal(detail.sourceSteps[0]?.source, "kw");
   assert.equal(detail.sourceSteps[1]?.source, "wy");

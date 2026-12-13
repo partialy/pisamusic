@@ -128,10 +128,11 @@ export function resolveArtistImageUrl(url?: string | null, size = 480): string {
 
 export function canOpenArtistForSong(song?: Song | null): boolean {
   if (!song) return false;
-  if (!isArtistSource(song.source)) return false;
+  const artistSource = song.source === "kg-lite" ? "kg" : song.source;
+  if (!isArtistSource(artistSource)) return false;
   if (/^pc:(kg|wy):/.test(String(song.id ?? ""))) return false;
   const runtimeConfig = useRuntimeConfigStore();
-  return runtimeConfig.can(song.source, "search");
+  return runtimeConfig.can(song.source, "search") && runtimeConfig.can(artistSource, "search");
 }
 
 export async function navigateToArtist(

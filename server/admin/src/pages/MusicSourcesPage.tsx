@@ -205,6 +205,26 @@ export default function MusicSourcesPage() {
         <ConfigProvider componentDisabled={saving}>
           <section className="pisa-panel">
             <div className="pisa-panel-head">
+              <h2 className="pisa-panel-title">客户端音乐接口路由</h2>
+              <Tag color={baseline.config.apiRouteMode === "proxy" ? "warning" : "default"}>
+                已生效：{baseline.config.apiRouteMode === "proxy" ? "全局代理" : "官方直连"}
+              </Tag>
+            </div>
+            <div className="pisa-panel-body">
+              <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+                <Space>
+                  <Switch checked={draft.apiRouteMode === "proxy"} onChange={(checked) =>
+                    setDraft({ ...draft, apiRouteMode: checked ? "proxy" : "direct" })} />
+                  <Typography.Text strong>一键启用全局代理</Typography.Text>
+                </Space>
+                <Alert showIcon type={draft.apiRouteMode === "proxy" ? "warning" : "info"}
+                  message={draft.apiRouteMode === "proxy" ? "保存后，已迁移且有等价代理的请求直接使用自建代理。" : "正常模式：已迁移的音乐接口优先或仅访问官方服务器。"}
+                  description="当前覆盖 KG/WY 普通搜索、KG 联想词及搜索热词。其他音源与模块保持原链路，随迁移逐步扩展；普通播放/下载取链、平台接口、个人云盘和本地批量词图不受开关影响。客户端按需刷新，最多约 30 秒检查一次，旧版忽略该字段。" />
+              </Space>
+            </div>
+          </section>
+          <section className="pisa-panel">
+            <div className="pisa-panel-head">
               <h2 className="pisa-panel-title">基础服务地址</h2>
               <span className="text-xs pisa-text-tertiary">
                 未单独覆盖的音源默认继承公共 music-service 地址
@@ -285,12 +305,18 @@ export default function MusicSourcesPage() {
                         {id !== "kg" && id !== "wy" ? (
                           <div className="space-y-1">
                             <div className="text-xs font-medium pisa-text-secondary">
-                              music-service 地址覆盖
+                              {id === "kg-lite"
+                                ? "酷狗概念版独立服务地址（不继承公共地址）"
+                                : "music-service 地址覆盖"}
                             </div>
                             <Input
                               allowClear
                               value={draft.sources[id].serviceBaseUrl ?? ""}
-                              placeholder={draft.serviceBaseUrl || "继承公共地址"}
+                              placeholder={
+                                id === "kg-lite"
+                                  ? "https://gateway.partialy.cn/kg-lite-service/（必填后才可启用）"
+                                  : draft.serviceBaseUrl || "继承公共地址"
+                              }
                               className="pisa-mono"
                               onChange={(event) =>
                                 updateSource(id, {
@@ -361,11 +387,18 @@ export default function MusicSourcesPage() {
                 columns={[
                   {
                     title: "音源",
-                    width: 112,
+                    width: 136,
                     render: (_, id) => (
-                      <span className="font-medium pisa-text-primary">
-                        {musicSourceNames[id]}
-                      </span>
+                      <Space size={6}>
+                        <span className="font-medium pisa-text-primary">
+                          {musicSourceNames[id]}
+                        </span>
+                        {id === "kg-lite" ? (
+                          <Tag color="#A855F7" style={{ marginInlineEnd: 0 }}>
+                            KL
+                          </Tag>
+                        ) : null}
+                      </Space>
                     ),
                   },
                   {
@@ -433,7 +466,7 @@ export default function MusicSourcesPage() {
                     align: "center",
                     render: (_, id) =>
                       renderSupportStatus(
-                        baseline.supported[id].includes("play"),
+                        id !== "kg-lite" && baseline.supported[id].includes("play"),
                       ),
                   },
                   {
@@ -442,7 +475,7 @@ export default function MusicSourcesPage() {
                     align: "center",
                     render: (_, id) =>
                       renderSupportStatus(
-                        baseline.supported[id].includes("play"),
+                        id !== "kg-lite" && baseline.supported[id].includes("play"),
                       ),
                   },
                   ...readonlyCapabilityKeys.map((capability) => ({
@@ -471,12 +504,18 @@ export default function MusicSourcesPage() {
                             ? draft.legacyEndpoints[
                                 id === "kg" ? "kgBaseUrl" : "wyBaseUrl"
                               ]
-                            : draft.sources[id].serviceBaseUrl ||
-                              draft.serviceBaseUrl;
+                            : id === "kg-lite"
+                              ? draft.sources[id].serviceBaseUrl || ""
+                              : draft.sources[id].serviceBaseUrl ||
+                                draft.serviceBaseUrl;
                       return val ? (
                         <span className="pisa-mono pisa-text-secondary" title={val}>
                           {val}
                         </span>
+                      ) : id === "kg-lite" ? (
+                        <Typography.Text type="warning" className="text-xs">
+                          未配置独立地址
+                        </Typography.Text>
                       ) : (
                         <span className="pisa-text-tertiary">—</span>
                       );

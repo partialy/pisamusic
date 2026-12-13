@@ -1,9 +1,11 @@
 import { objectValue } from "./adapter";
+import { isKgLiteFullMedia } from "./kgLite";
 import type { LinkSource } from "./types";
 
 export function fullMusicMediaUrl(source: LinkSource, response: unknown, url: string | undefined, durationMs: number | null = null) {
   const raw = objectValue(response);
   if (!url || !URL.canParse(url)) return;
+  if (source === "kg-lite") return isKgLiteFullMedia(response, url, durationMs) ? url : undefined;
   const media = new URL(url);
   if (/(?:^|\/)(?:preview|trial|free[-_]?part)(?:\/|$)/i.test(media.pathname)) return;
   if (source === "kg" && (

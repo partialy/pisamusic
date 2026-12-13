@@ -23,6 +23,9 @@ import cn.partialy.pm.ui.player.theme.render.progress.ParticleTrailProgressRende
 import cn.partialy.pm.ui.player.theme.render.progress.TrackGeometry
 import cn.partialy.pm.ui.player.theme.themes.planet.CosmicBackgroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.planet.PlanetThumbRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaBackgroundRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaEffectRenderer
+import cn.partialy.pm.ui.player.theme.themes.rainysea.RainySeaForegroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.water.UnderwaterBackgroundRenderer
 import cn.partialy.pm.ui.player.theme.themes.water.WaterRipplePhysics
 import cn.partialy.pm.ui.player.theme.themes.winter.WinterBackgroundRenderer
@@ -115,6 +118,24 @@ class ThemeRenderersTest {
         val shatter = session.foregroundRenderer as IceShatterOverlayRenderer
         assertEquals(11, shatter.activeShardCount())
         session.stepBackgroundAndEffects(0.03f, ThemeRenderState(isPlaying = true))
+
+        // 4. 暗夜雨海：RainySeaBackground + RainySeaEffect + RainySeaForeground + 闪电双闪曲线
+        val rainySeaPlan = ThemeResolver.resolve(
+            PlayerThemeProfile(
+                mode = PlayerThemeMode.REFRESHED.id,
+                refreshed = RefreshedThemeConfig(selectedThemeId = ThemeIds.THEME_RAINY_SEA),
+            ),
+            themeRegistry,
+        )
+        session.applyPlan(rainySeaPlan)
+        assertTrue(session.backgroundRenderer is RainySeaBackgroundRenderer)
+        assertTrue(session.effectRenderer is RainySeaEffectRenderer)
+        assertTrue(session.foregroundRenderer is RainySeaForegroundRenderer)
+        val rainyBg = session.backgroundRenderer as RainySeaBackgroundRenderer
+        session.dispatchEvent(ThemePlaybackEvent.TriggerLightning)
+        assertTrue(rainyBg.sharedState.lightningActive)
+        session.stepBackgroundAndEffects(0.039f, ThemeRenderState(isPlaying = true))
+        assertTrue(rainyBg.sharedState.flashIntensity > 0.8f)
 
         assertTrue("Unexpected renderer faults: $faults", faults.isEmpty())
         session.release()

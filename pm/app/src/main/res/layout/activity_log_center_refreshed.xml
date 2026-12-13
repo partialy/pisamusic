@@ -289,9 +289,8 @@
                         android:text="@string/log_center_action_export"
                         android:textColor="@color/search_text_primary"
                         android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <Space android:layout_width="8dp" android:layout_height="1dp" />
+                        android:textStyle="bold"
+                        android:visibility="gone" />
 
                     <TextView
                         android:id="@+id/btnUploadLogs"

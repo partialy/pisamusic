@@ -76,7 +76,7 @@ async function retry<T>(work:()=>Promise<T>,check:()=>void){
 }
 async function candidatesFor(item:MediaMatchItem,keyword:string,check:()=>void,manual=false){
  const result:MediaMatchCandidate[]=[];let success=false,lastError:unknown;
- for(const source of ["kg","wy"] as const){
+ for(const source of ["kg","wy","qq"] as const){
   if(!allowed(source,"search"))continue;
   try{
    const rows=await retry(()=>matchSearchDirect(source,keyword,1,20),check);check();
@@ -90,7 +90,7 @@ async function candidatesFor(item:MediaMatchItem,keyword:string,check:()=>void,m
  return [...new Map(result.sort((a,b)=>b.score-a.score).map(row=>[row.source+":"+row.id,row])).values()].slice(0,manual?10:5);
 }
 async function candidateCover(candidate:MediaMatchCandidate,check:()=>void){
- const url=candidate.cover||(candidate.source==="wy"?await retry(()=>matchCoverDirect(candidate.id),check):"");check();
+ const url=candidate.cover||((candidate.source==="wy"||candidate.source==="qq")?await retry(()=>matchCoverDirect(candidate.id,candidate.source as "wy"|"qq"),check):"");check();
  return url?retry(()=>fetchMatchedCover(url),check):"";
 }
 async function processItem(ctx:AccountLibraryContext,key:string,task:MediaMatchTask,item:MediaMatchItem){
@@ -104,12 +104,12 @@ async function processItem(ctx:AccountLibraryContext,key:string,task:MediaMatchT
  if(!item.needLyrics&&!item.needCover){item.state="skipped";item.message="已有原始或手动词图";return;}
  const tags=Object.values(metadata.native).flat().filter(tag=>/(^|:)pm-info$/i.test(tag.id));
  const rawTags=[...new Set(tags.map(tag=>typeof tag.value==="string"?tag.value.trim():"").filter(Boolean))];
- const tagged=rawTags.length===1?/^(kg|wy):([^\x00-\x1f\x7f]{1,512})$/i.exec(rawTags[0]):null;
+ const tagged=rawTags.length===1?/^(kg|wy|qq):([^\x00-\x1f\x7f]{1,512})$/i.exec(rawTags[0]):null;
  if(tagged){
    const source=tagged[1].toLowerCase() as MediaMatchSource,id=tagged[2];
    const direct:import("./matchedMediaStore").MatchedMedia={};
    if(item.needLyrics&&allowed(source,"lyrics"))try{const result=await retry(()=>matchLyricsDirect(source,id),check);if(lyricPreview(result))direct.lyrics=result;}catch{check();}
-   if(item.needCover&&source==="wy")try{direct.cover=await candidateCover({source,id,name:item.name,singer:item.singer,album:item.album||"",durationMs:item.durationMs,cover:"",score:100},check);}catch{check();}
+   if(item.needCover&&(source==="wy"||source==="qq"))try{direct.cover=await candidateCover({source,id,name:item.name,singer:item.singer,album:item.album||"",durationMs:item.durationMs,cover:"",score:100},check);}catch{check();}
    check();resolveTrack(ctx,item);
    if(direct.lyrics&&!manual()){direct.lyricMethod="AUTO";item.needLyrics=false;}else delete direct.lyrics;
    if(direct.cover&&readMatchedMedia(filePath).coverMethod!=="MANUAL"){direct.coverMethod="AUTO";item.needCover=false;}else delete direct.cover;
@@ -185,7 +185,7 @@ export async function startMediaMatchTask(input:StartMediaMatchInput){
    try{const fingerprint=mediaFingerprint(track.filePath);if(seen.has(fingerprint))continue;seen.add(fingerprint);items.push({id,name:String(track.name||path.basename(track.filePath)),singer:String(track.singer||""),album:String(track.album||""),durationMs:Number(track.durationMs||track.duration||0),fingerprint,state:"pending"});}catch{}
   }
   if(!items.length)throw new Error("没有可用本地歌曲");
-  const consent=await dialog.showMessageBox({type:"question",title:"批量匹配词图",message:"匹配 "+items.length+" 首本地歌曲？",detail:"将向已启用的酷狗、网易云接口发送歌名及歌手。只写本机匹配资源，不修改原音频与侧车文件。",buttons:["取消","开始匹配"],defaultId:0,cancelId:0});
+  const consent=await dialog.showMessageBox({type:"question",title:"批量匹配词图",message:"匹配 "+items.length+" 首本地歌曲？",detail:"将向已启用的酷狗、网易云、QQ 接口发送歌名及歌手。只写本机匹配资源，不修改原音频与侧车文件。",buttons:["取消","开始匹配"],defaultId:0,cancelId:0});
   if(consent.response!==1)return getMediaMatchTask();
   if(!isCurrentLibrary(ctx))throw new Error("账号已变化");
   if(old){const history=getAppDatabase().getSetting<MediaMatchHistory[]>(key+":history")?.value??[];getAppDatabase().setSetting(key+":history",[summarizeMediaTask(old),...history].slice(0,20));}

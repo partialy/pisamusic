@@ -121,6 +121,7 @@ class ConfigManager @Inject constructor(
         val wySongUrl: String,
         val wySongUrlV1: String,
         val msBaseUrl: String = UNAVAILABLE_MUSIC_BASE,
+        val kgLiteBaseUrl: String = UNAVAILABLE_MUSIC_BASE,
     )
 
     data class RuntimeGatewaySign(
@@ -186,7 +187,9 @@ class ConfigManager @Inject constructor(
     }
     internal fun getRuntimeBootstrapState(): RuntimeBootstrapState = captureRuntimeState()
     fun getBatchDownloadPolicy(): BatchDownloadPolicy = captureRuntimeState().batchDownloadPolicy
-    fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
+    fun isRuntimeAvailable(): Boolean =
+        runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE ||
+            runtimeBootstrapState.value.musicSources != null
     fun hasFreshBootstrapInProcess(): Boolean = processFreshBootstrapCompleted
 
     internal fun kgSongTarget(): RuntimeUrlTarget = runtimeTarget(RuntimeEndpoints::kgSongUrl)
@@ -197,6 +200,7 @@ class ConfigManager @Inject constructor(
 
     fun beginOnlineStartup() = synchronized(runtimeStateLock) {
         runtimeGeneration++
+        lastMusicApiRouteRefreshAt = -30_000L
         localMode = false
         startupBootstrapActive = true
         processFreshBootstrapCompleted = false
@@ -475,6 +479,27 @@ class ConfigManager @Inject constructor(
     }
 
     private val playbackPolicyRefreshMutex = Mutex()
+    @Volatile private var lastMusicApiRouteRefreshAt = -30_000L
+
+    internal fun musicApiRouteTicket(): MusicApiRouteTicket =
+        MusicApiRoutePolicy.ticket(getRuntimeBootstrapState().musicSources)
+
+    internal fun requireMusicApiRouteCurrent(ticket: MusicApiRouteTicket) {
+        if (ticket != musicApiRouteTicket()) throw CancellationException("音乐接口路由已切换")
+    }
+
+    internal suspend fun refreshMusicApiRouteIfDue() {
+        if (localMode || !isRuntimeAvailable()) return
+        if (!playbackPolicyRefreshMutex.isLocked && SystemClock.elapsedRealtime() - lastMusicApiRouteRefreshAt < 30_000L) return
+        playbackPolicyRefreshMutex.withLock {
+            if (localMode || !isRuntimeAvailable() || SystemClock.elapsedRealtime() - lastMusicApiRouteRefreshAt < 30_000L) return@withLock
+            lastMusicApiRouteRefreshAt = SystemClock.elapsedRealtime()
+            try {
+                refreshUserPermissionsLocked(cn.partialy.pm.network.auth.TokenManager.getToken(), guardAccount = true)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Keep last valid route on refresh failure. */ }
+        }
+    }
     private val accountRefreshMutex = Mutex()
     private val deviceReportMutex = Mutex()
     @Volatile
@@ -497,7 +522,7 @@ class ConfigManager @Inject constructor(
         }
     }
 
-    private suspend fun refreshUserPermissionsLocked(bearerToken: String?) {
+    private suspend fun refreshUserPermissionsLocked(bearerToken: String?, guardAccount: Boolean = false) {
         if (localMode || !isRuntimeAvailable()) return
         val attemptGeneration = synchronized(runtimeStateLock) {
             if (localMode || !isRuntimeAvailable()) return
@@ -510,13 +535,24 @@ class ConfigManager @Inject constructor(
         if (!response.success || response.code != 0 || response.data == null) {
             throw ApiException(response.code, response.msg.ifBlank { "用户权限读取失败" })
         }
+        if (guardAccount && bearerToken != cn.partialy.pm.network.auth.TokenManager.getToken()) return
         val payload = response.data
         val nextPermissions = BootstrapUserPermissions(downloadEnabled = payload.downloadEnabled)
         synchronized(runtimeStateLock) {
             if (localMode || runtimeGeneration != attemptGeneration) return
             val current = runtimeBootstrapState.value
             val nextSources = payload.musicSources ?: current.musicSources
+            if (payload.musicSources != null) lastMusicApiRouteRefreshAt = SystemClock.elapsedRealtime()
+            val nextKgLiteBase = MusicSourceRuntime.serviceBaseUrl(
+                nextSources?.sources?.get("kg-lite")?.serviceBaseUrl,
+            ) ?: UNAVAILABLE_MUSIC_BASE
+            val nextEndpoints = current.endpoints.copy(kgLiteBaseUrl = nextKgLiteBase)
             runtimeBootstrapState.value = current.copy(
+                endpoints = nextEndpoints,
+                gatewayEndpointPrefixes = nextEndpoints.asUrlList()
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .toSet(),
                 userPermissions = nextPermissions,
                 musicSources = nextSources,
                 nonVipQualityCount = payload.playbackQuality?.nonVipQualityCount?.takeIf { it in 1..5 } ?: current.nonVipQualityCount,
@@ -564,6 +600,7 @@ class ConfigManager @Inject constructor(
             synchronized(runtimeStateLock) {
                 if (!localMode && runtimeGeneration == attemptGeneration) {
                     runtimeBootstrapState.value = nextState
+                    lastMusicApiRouteRefreshAt = SystemClock.elapsedRealtime()
                     processFreshBootstrapCompleted = true
                     startupBootstrapActive = false
                     bootstrapRuntimeCache.saveBootstrap(bootstrapData)
@@ -575,7 +612,10 @@ class ConfigManager @Inject constructor(
     }
 
     private fun BootstrapConfigData.toRuntimeBootstrapState(): RuntimeBootstrapState {
-        val endpoints = endpoints.toRuntimeEndpoints()
+        val kgLiteBase = MusicSourceRuntime.serviceBaseUrl(
+            musicSources?.sources?.get("kg-lite")?.serviceBaseUrl,
+        ) ?: UNAVAILABLE_MUSIC_BASE
+        val endpoints = endpoints.toRuntimeEndpoints(kgLiteBase)
         val sign = RuntimeGatewaySign(
             secret = gatewaySign.secret.ifBlank { DEFAULT_GATEWAY_SIGN.secret },
             asValue = gatewaySign.`as`.ifBlank { DEFAULT_GATEWAY_SIGN.asValue },
@@ -945,7 +985,9 @@ class ConfigManager @Inject constructor(
         return response.data
     }
 
-    private fun BootstrapEndpoints.toRuntimeEndpoints(): RuntimeEndpoints {
+    private fun BootstrapEndpoints.toRuntimeEndpoints(
+        kgLiteBase: String = UNAVAILABLE_MUSIC_BASE,
+    ): RuntimeEndpoints {
         val kgBase = normalizeBaseUrl(kgBaseUrl)
         val wyBase = normalizeBaseUrl(wyBaseUrl)
         val proxyBase = normalizeBaseUrl(proxyBaseUrl)
@@ -962,6 +1004,7 @@ class ConfigManager @Inject constructor(
             wySongUrl = wySong,
             wySongUrlV1 = wySongV1,
             msBaseUrl = MusicSourceRuntime.serviceBaseUrl(msBaseUrl) ?: UNAVAILABLE_MUSIC_BASE,
+            kgLiteBaseUrl = kgLiteBase,
         )
     }
 
@@ -973,7 +1016,10 @@ class ConfigManager @Inject constructor(
         kgSongUrl,
         wySongUrl,
         wySongUrlV1,
-    ) + listOfNotNull(msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE })
+    ) + listOfNotNull(
+        msBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE },
+        kgLiteBaseUrl.takeUnless { it == UNAVAILABLE_MUSIC_BASE },
+    )
 
     private fun runtimeTarget(
         urlSelector: (RuntimeEndpoints) -> String,

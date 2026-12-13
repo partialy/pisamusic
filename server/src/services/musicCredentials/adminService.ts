@@ -1,11 +1,18 @@
+import { readCredentialAuthorization, publicAuthorization, type AuthorizationRow } from "../../db/musicCredentialAuthorizationStore";
+import { readKgCredentialDeviceSummary } from "./kgCredentialDevice";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
 import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
+import {
+  contributionLoginSources, readGlobalContributionLoginMode, readLoginSettings,
+  supportsClientContribution, supportsServerContribution, validateGlobalContributionLoginMode, writeGlobalContributionLoginMode,
+} from "../../db/system/musicCredentialLoginSettingsStore";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
 import { validateCookie } from "./cookie";
-import { isCredentialSource, type CredentialSource } from "./pool";
+import { resolveCredentialFingerprint, validateKgLiteCookie } from "./fingerprint";
+import { isStoredCredentialSource, type CredentialSource } from "./pool";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
 import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
 
@@ -17,7 +24,7 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 function source(value: unknown): CredentialSource {
-  if (!isCredentialSource(value)) throw new CredentialAdminError("不支持的托管音源");
+  if (!isStoredCredentialSource(value)) throw new CredentialAdminError("不支持的托管音源");
   return value;
 }
 function revision(value: unknown): number {
@@ -36,6 +43,34 @@ function cookie(value: unknown): string {
   if (typeof value !== "string") throw new CredentialAdminError("Cookie 格式无效");
   try { return validateCookie(value); } catch { throw new CredentialAdminError("Cookie 格式无效"); }
 }
+function credentialCookie(source: CredentialSource, value: unknown) {
+  const raw = cookie(value);
+  if (source !== "kg-lite") return raw;
+  try { return validateKgLiteCookie(raw); }
+  catch (error) { throw new CredentialAdminError(error instanceof Error ? error.message : "酷狗概念版 Cookie 无效"); }
+}
+
+async function createCredential(store: MusicCredentialStore, input: Parameters<MusicCredentialStore["create"]>[0]) {
+  try { return await store.create(input); }
+  catch (error) {
+    if (error instanceof Error && error.message === "LOGIN_DUPLICATE") {
+      throw new CredentialAdminError("该音源下已保存这个账号，可在列表中替换 Cookie", 409);
+    }
+    throw error;
+  }
+}
+
+export async function saveAdminLoginCredential(source: CredentialSource, rawCookie: string, accountId: string, body: unknown) {
+  const input = record(body);
+  const raw = credentialCookie(source, rawCookie);
+  const accountFingerprint = resolveCredentialFingerprint(source, raw, accountId);
+  if (!accountFingerprint) throw new CredentialAdminError("账号识别失败");
+  const id = await createCredential(new MusicCredentialStore(getAppDb()), {
+    source, cookie: raw, name: name(input.name), priority: priority(input.priority ?? 0),
+    accountFingerprint, rejectDuplicate: true, enabled: false,
+  });
+  return { id };
+}
 export function legacyCookie(value: unknown): string {
   const data = record(value);
   if (!Array.isArray(data.cookies) || !data.cookies.length) throw new CredentialAdminError("旧版 Cookie 文件格式无效");
@@ -46,16 +81,21 @@ export function legacyCookie(value: unknown): string {
   }).join("; ");
   return cookie(raw);
 }
-export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown, rawOrigin?: unknown) {
+export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown, rawOrigin?: unknown, rawLoginMode?: unknown) {
   const page = normalizePagination(offset, limit);
   const db = getAppDb();
   const origin = rawOrigin === "contributed" || rawOrigin === "admin" ? rawOrigin : "all";
-  const allRows = await new MusicCredentialStore(db).list(source(rawSource));
-  const filtered = origin === "contributed"
+  const platform=source(rawSource);
+  const allRows = await new MusicCredentialStore(db).list(platform);
+  const authorizations=await db.query<AuthorizationRow>("SELECT a.* FROM music_credential_authorizations a JOIN music_source_credentials m ON a.id=m.id WHERE m.source=?",[platform]);
+  const authById=new Map(authorizations.map(a=>[a.id,a]));
+  const mode=rawLoginMode==="server_login"||rawLoginMode==="client_login"||rawLoginMode==="unknown"?rawLoginMode:"all";
+  const byOrigin = origin === "contributed"
     ? allRows.filter(row => Boolean(row.submitted_by_user_id))
     : origin === "admin"
       ? allRows.filter(row => !row.submitted_by_user_id)
       : allRows;
+  const filtered=byOrigin.filter(row=>mode==="all"||(authById.get(row.id)?.login_mode??"unknown")===mode);
   const slice = filtered.slice(page.offset, page.offset + page.limit);
   const contributedIds = slice.filter(row => row.submitted_by_user_id).map(row => row.id);
   const userIds = [...new Set(slice.map(row => row.submitted_by_user_id).filter((id): id is string => Boolean(id)))];
@@ -82,11 +122,12 @@ export async function listAdminCredentials(rawSource: unknown, offset: unknown, 
     for (const u of users) userById.set(u.id, { username: u.username, display_name: u.display_name });
   }
   const enriched = slice.map(row => {
-    if (!row.submitted_by_user_id) return { ...row, contribution: null };
+    if (!row.submitted_by_user_id) return { ...row, contribution: null, authorization:publicAuthorization(authById.get(row.id)??null) };
     const meta = contribById.get(row.id);
     const owner = userById.get(row.submitted_by_user_id);
     return {
       ...row,
+      authorization:publicAuthorization(authById.get(row.id)??null),
       contribution: {
         userId: row.submitted_by_user_id,
         username: owner?.username ?? null,
@@ -104,13 +145,19 @@ export async function listAdminCredentials(rawSource: unknown, offset: unknown, 
       },
     };
   });
-  return buildPaginatedList(enriched, filtered.length, page.offset, page.limit);
+  const authorizationSummary=["server_login","client_login","unknown"].map(loginMode=>{
+    const group=byOrigin.filter(row=>row.submitted_by_user_id&&(authById.get(row.id)?.login_mode??"unknown")===loginMode);
+    const auth=group.flatMap(row=>{const a=authById.get(row.id);return a?[a]:[];});
+    return {loginMode,total:group.length,confirmedInvalid:auth.filter(a=>a.first_invalid_at!==null).length,verified:auth.filter(a=>a.first_valid_at!==null).length,refreshSuccess:auth.reduce((n,a)=>n+Number(a.refresh_success_count),0),refreshFailure:auth.reduce((n,a)=>n+Number(a.refresh_failure_count),0)};
+  });
+  return {...buildPaginatedList(enriched, filtered.length, page.offset, page.limit),authorizationSummary};
 }
 export async function createAdminCredential(body: unknown) {
   const input = record(body);
   const store = new MusicCredentialStore(getAppDb());
-  const id = await store.create({ source: source(input.source), name: name(input.name),
-    cookie: input.legacy === undefined ? cookie(input.cookie) : legacyCookie(input.legacy),
+  const platform = source(input.source);
+  const id = await createCredential(store, { source: platform, name: name(input.name),
+    cookie: credentialCookie(platform, input.legacy === undefined ? input.cookie : legacyCookie(input.legacy)),
     priority: input.priority === undefined ? 0 : priority(input.priority) });
   return store.read(id);
 }
@@ -124,8 +171,19 @@ export async function updateAdminCredential(id: string, body: unknown) {
 export async function replaceAdminCredentialCookie(id: string, body: unknown) {
   const input = record(body);
   const store = new MusicCredentialStore(getAppDb());
-  if ((await store.read(id))?.submitted_by_user_id) throw new CredentialAdminError("投稿账号请由本人更新凭据", 409);
-  if (!await store.replaceCookie(id, revision(input.revision), cookie(input.cookie))) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+  const account = await store.read(id), expected = revision(input.revision);
+  if (!account || account.revision !== expected) throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+  if (account.submitted_by_user_id) throw new CredentialAdminError("投稿账号请由本人更新凭据", 409);
+  try {
+    if (!await store.replaceCookie(id, expected, credentialCookie(account.source, input.cookie))) {
+      throw new CredentialAdminError("账号已修改或不存在，请重新加载", 409);
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === "LOGIN_ACCOUNT_MISMATCH") {
+      throw new CredentialAdminError("新 Cookie 的账号与当前记录不同，请新增账号", 409);
+    }
+    throw error;
+  }
   return store.read(id);
 }
 export async function deleteAdminCredential(id: string) {
@@ -145,7 +203,7 @@ export async function getAdminCredentialDiagnostic(id: string) {
   const saved = await new MusicCredentialStore(getAppDb()).readDiagnostic(id);
   if (!saved) throw new CredentialAdminError("账号不存在", 404);
   if (!isDiagnosticSource(saved.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
-  return { lastResult: saved.lastResult };
+  return { lastResult: saved.lastResult, device: await readKgCredentialDeviceSummary(getAppDb(),id), authorization:publicAuthorization(await readCredentialAuthorization(getAppDb(),id)) };
 }
 
 export async function getAdminCredentialDiagnosticResponse(id: string, input: unknown) {
@@ -167,8 +225,33 @@ export async function runAdminCredentialDiagnostic(id: string, body: unknown) {
   if (!isDiagnosticSource(row.source)) throw new CredentialAdminError("该音源暂不支持账号检测");
   const { bootstrap } = await readAppConfig();
   const steps: CredentialDiagnosticStep[] = [];
-  const outcome = await diagnoseCredential(row.source, mode, cookie, bootstrap, { onStep: step => steps.push(step) });
+  const outcome = await diagnoseCredential(row.source, mode, cookie, bootstrap, { onStep: step => steps.push(step), credential });
   const result: CredentialDiagnosticResult = { ...outcome, mode, checkedAt: Date.now() };
   if (!await store.saveDiagnostic(id, row.revision, result, steps)) throw new CredentialAdminError("账号已修改或删除，请重新检测", 409);
   return result;
+}
+
+async function buildContributionLoginModePreview(loginMode: Awaited<ReturnType<typeof readGlobalContributionLoginMode>>) {
+  const db = getAppDb();
+  const sources = await Promise.all(contributionLoginSources.map(async src => {
+    const settings = await readLoginSettings(db, src);
+    return {
+      source: src,
+      local: supportsClientContribution(loginMode.loginMode, src),
+      remote: supportsServerContribution(settings, loginMode.loginMode),
+      remoteConfigured: Boolean(settings.baseUrl && settings.clientContributionEnabled),
+      sms: Boolean(settings.baseUrl && settings.sms),
+    };
+  }));
+  return { ...loginMode, sources };
+}
+
+export async function getContributionLoginMode() {
+  return buildContributionLoginModePreview(await readGlobalContributionLoginMode(getAppDb()));
+}
+
+export async function saveContributionLoginMode(body: unknown) {
+  try { validateGlobalContributionLoginMode(body); } catch { throw new CredentialAdminError("萤火登录模式无效"); }
+  const saved = await writeGlobalContributionLoginMode(getAppDb(), body);
+  return buildContributionLoginModePreview(saved);
 }

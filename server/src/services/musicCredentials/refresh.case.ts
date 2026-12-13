@@ -19,13 +19,28 @@ test("酷狗刷新请求对齐 PM：签名前带 token、userid、x-key、res-de
   }
 });
 
-test("酷狗只接受同账号的新 token，更新合成字段且保留原始未知字段", () => {
-  const old = "token=old; userid=12; unknown=x=y; KUGOU_API_PLATFORM=android; vip_type=3; vip_token=old";
-  assert.equal(refreshCookieFromReply("kg", old, { status: 200, body: { status: 1, data: { token: "new", userid: 12 } }, setCookies: ["token=ignored"] }),
-    "token=new; userid=12; unknown=x=y; KUGOU_API_PLATFORM=undefined; vip_type=0; vip_token=");
+test("酷狗刷新合并全部响应 Cookie，保留原设备、未知字段及空值", () => {
+  const old = "token=old; userid=12; unknown=x=y; KUGOU_API_PLATFORM=android; vip_type=3; vip_token=old; obsolete=old; duplicate=a";
+  assert.equal(refreshCookieFromReply("kg", old, {
+    status: 200, body: { status: 1, data: { token: "new", userid: 12, nickname: "fixture", cookie: "extra_body=a=b; Path=/" } },
+    setCookies: ["token=header; Path=/", "KUGOU_API_PLATFORM=undefined", "vip_token=; Path=/", "extra_header=x=y", "obsolete=; Max-Age=0"],
+  }), "token=header; userid=12; unknown=x=y; KUGOU_API_PLATFORM=android; vip_type=3; vip_token=; duplicate=a; extra_body=a=b; extra_header=x=y");
+  assert.equal(refreshCookieFromReply("kg", old, {
+    status: 200, body: { status: 1 }, setCookies: ["token=new", "userid=12", "KUGOU_API_PLATFORM=pc"],
+  }), "token=new; userid=12; unknown=x=y; KUGOU_API_PLATFORM=pc; vip_type=3; vip_token=old; obsolete=old; duplicate=a");
+});
+
+test("酷狗刷新必须取得明确的同账号 token 和 userid", () => {
+  const old = "token=old; userid=12";
   for (const data of [{ token: "new", userid: 13 }, { token: "undefined", userid: 12 }, { token: "new" }, { token: "null", userid: 12 }]) {
     assert.throws(() => refreshCookieFromReply("kg", old, { status: 200, body: { status: 1, data }, setCookies: [] }));
   }
+  assert.throws(() => refreshCookieFromReply("kg", old, {
+    status: 200, body: { status: 1, data: { token: "new", userid: 12 } }, setCookies: ["userid=13"],
+  }));
+  assert.throws(() => refreshCookieFromReply("kg", old, {
+    status: 200, body: { status: 1, data: { token: "new", userid: 13 } }, setCookies: ["userid=12"],
+  }));
   assert.throws(() => refreshCookieFromReply("kg", old, { status: 200, body: { status: 0, data: { token: "x", userid: 12 } }, setCookies: [] }));
 });
 
@@ -45,4 +60,10 @@ test("网易只更新响应正文 MUSIC_U，不接受响应头或其他字段", 
   for (const value of ["", "null", "undefined"]) {
     assert.throws(() => refreshCookieFromReply("wy", old, { status: 200, body: { code: 200, cookie: "MUSIC_U=" + value }, setCookies: [] }));
   }
+});
+
+test("冲突设备字段拒绝换票，相同重复字段去重",()=>{
+  const reply={status:200,body:{status:1,data:{userid:12,token:"new"}},setCookies:[]};
+  assert.throws(()=>refreshCookieFromReply("kg","userid=12; token=old; dfid=device-one; DFID=device-two",reply));
+  assert.equal(refreshCookieFromReply("kg","userid=12; token=old; dfid=device-one; DFID=device-one",reply),"userid=12; token=new; dfid=device-one");
 });

@@ -153,7 +153,7 @@ class LogCenterViewModel @Inject constructor(
     }
 
     suspend fun loadTraceTimeline(traceId: String): List<UnifiedLogItem> = withContext(Dispatchers.IO) {
-        queryRepository.queryByTrace(traceId)
+        queryRepository.queryFullTrace(traceId)
     }
 
     suspend fun exportZip(outputStream: OutputStream): Int = withContext(Dispatchers.IO) {

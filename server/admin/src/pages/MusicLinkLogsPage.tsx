@@ -1,3 +1,4 @@
+import RawRecordTable from "../components/table/RawRecordTable";
 import {useOpenDetail} from "../components/detail/detailContext";
 import { useCallback, useEffect, useState } from "react";
 import {
@@ -9,7 +10,6 @@ import {
   Modal,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -593,7 +593,7 @@ export default function MusicLinkLogsPage() {
             时间范围按浏览器本地时区输入，表格记录统一按北京时间展示；ID 检索为精确匹配。
           </div>
 
-          <Table<MusicLinkLog>
+          <RawRecordTable<MusicLinkLog> rawEntity="music-link-log" rawActions={r=>[{key:"detail",label:"查看详情",run:()=>setDetail(r.id)}]}
             rowKey="id"
             size="middle"
             bordered

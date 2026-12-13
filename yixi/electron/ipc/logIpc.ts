@@ -62,7 +62,7 @@ export function setupLogIpc() {
 }
 
 export function logRendererError(payload: RendererErrorPayload) {
-  recordDiagnostic("renderer_error","failed");
+  recordDiagnostic("renderer_error","failed",{errorMessage:payload?.message});
   logger.error("renderer error", {
     message: payload?.message,
     stack: payload?.stack,

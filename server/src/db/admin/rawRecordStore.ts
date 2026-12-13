@@ -14,7 +14,8 @@ export async function readRawColumns(db:DbTransaction,entity:RawEntity):Promise<
 export const isExactNumeric=(type:string)=>/\b(?:bigint|integer|int|smallint|tinyint|mediumint|decimal|numeric)\b/i.test(type);
 export async function readRawRow(db:DbTransaction,entity:RawEntity,id:string,columns:RawColumn[]){
  const readable=columns.filter(c=>canRead(entity,c.name));
- if(!readable.some(c=>c.name==="id"))throw Error("主键结构异常");
+ const primaryKey=registry[entity].primaryKey??"id";
+ if(!readable.some(c=>c.name===primaryKey))throw Error("主键结构异常");
  const projection=readable.map(c=>{const q=quote(c.name);return isExactNumeric(c.type)?`CAST(${q} AS ${db.dialect==="mysql"?"CHAR":"TEXT"}) AS ${q}`:q;}).join(",");
- return db.queryOne<Record<string,unknown>>(`SELECT ${projection} FROM ${quote(registry[entity].table)} WHERE id=? LIMIT 1`,[id]);
+ return db.queryOne<Record<string,unknown>>(`SELECT ${projection} FROM ${quote(registry[entity].table)} WHERE ${quote(primaryKey)}=? LIMIT 1`,[id]);
 }

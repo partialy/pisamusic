@@ -131,7 +131,7 @@ internal class FireflyCenterViewModel @Inject constructor(
     }
 
     fun selectRewardSource(source: String) {
-        if (source !in setOf("", "kg", "wy", "qq") || source == mutable.value.rewardFilter) return
+        if (source !in setOf("", "kg", "kg-lite", "wy", "qq") || source == mutable.value.rewardFilter) return
         rewardJob?.cancel()
         rewardEpoch++
         rewardOffset = 0

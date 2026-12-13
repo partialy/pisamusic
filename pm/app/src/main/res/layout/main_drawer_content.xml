@@ -232,6 +232,24 @@
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/drawerConceptVipRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true" android:focusable="true"
+                            android:gravity="center_vertical" android:minHeight="48dp"
+                            android:orientation="horizontal" android:paddingHorizontal="16dp" android:paddingVertical="10dp">
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:layout_width="22dp" android:layout_height="22dp" android:layout_marginEnd="14dp"
+                                android:contentDescription="@null" app:srcCompat="@drawable/ic_firefly_crown"
+                                app:tint="@color/settings_home_icon_theme" />
+                            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                                android:text="KLAUTO" android:textColor="@color/colorOnBgNormal" android:textSize="14sp" />
+                            <androidx.appcompat.widget.AppCompatImageView android:layout_width="20dp" android:layout_height="20dp"
+                                android:contentDescription="@null" app:srcCompat="@drawable/ic_chevron_right_24" app:tint="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:id="@+id/drawerLinkImportRow"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

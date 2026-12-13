@@ -12,6 +12,7 @@ import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.qq.qqPlaybackFields
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -149,10 +150,13 @@ class DownloadTaskRepository @Inject constructor(
             updatedAt = now,
             completedAt = null,
             musicServiceExtra = when (song.type) {
+                SongType.KGL -> song.musicServiceExtra?.kglPlaybackFields()
                 SongType.QQ -> song.musicServiceExtra?.qqPlaybackFields()
                 SongType.MIGU -> song.musicServiceExtra?.miguPlaybackFields()
                 else -> null
             },
+            durationMs = song.durationMs?.takeIf { it > 0 }
+                ?: song.duration?.takeIf { it > 0 }?.toLong()?.times(1000L),
             serverDownloadBatchId = serverBatchId,
             downloadProtocolVersion = downloadProtocolVersion,
             destinationSnapshotJson = destination?.encode(),
@@ -1246,6 +1250,7 @@ class DownloadTaskRepository @Inject constructor(
         put("resume_file_modified", resumeFileModified)
         put("pause_reason", pauseReason)
         put("music_service_extra", musicServiceExtra?.let { JSONObject(it).toString() })
+        put("duration_ms", durationMs)
         put("server_download_batch_id", serverDownloadBatchId)
         put("download_protocol_version", downloadProtocolVersion)
         put("actual_download_source", actualDownloadSource?.name)
@@ -1318,11 +1323,13 @@ class DownloadTaskRepository @Inject constructor(
             finalSidecarRefsJson = getNullableString("final_sidecar_refs_json"),
             saveError = getNullableString("save_error"),
             rowRevision = getLong(getColumnIndexOrThrow("row_revision")),
+            durationMs = getNullableLong("duration_ms"),
             musicServiceExtra = getNullableString("music_service_extra")?.let { raw ->
                 runCatching {
                     val data = JSONObject(raw)
                     val map = data.keys().asSequence().associateWith { data.getString(it) }
                     when (taskSource) {
+                        SongType.KGL -> map.kglPlaybackFields()
                         SongType.QQ -> map.qqPlaybackFields()
                         SongType.MIGU -> map.miguPlaybackFields()
                         else -> null

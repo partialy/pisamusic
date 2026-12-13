@@ -338,7 +338,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
   return (
     <ConfigProvider locale={zhCN} componentSize="middle" theme={themeConfig}>
       {modalContextHolder}
-      <AdminLayoutContext.Provider value={layoutContextValue}><AdminDetailDrawerProvider><RawRecordProvider>
+      <AdminLayoutContext.Provider value={layoutContextValue}><RawRecordProvider><AdminDetailDrawerProvider>
         <div className="pisa-admin-shell" style={shellStyles}>
           {narrow ? (
             <Drawer
@@ -467,7 +467,7 @@ export default function AdminLayout({ isDark, themeMode, onThemeModeChange }: Pr
             )}
           </div>
         </div>
-      </RawRecordProvider></AdminDetailDrawerProvider></AdminLayoutContext.Provider>
+      </AdminDetailDrawerProvider></RawRecordProvider></AdminLayoutContext.Provider>
     </ConfigProvider>
   );
 }

@@ -5,10 +5,11 @@ import { mergeSyncPayload, validateSyncPayload } from "./syncPayloadPolicy";
 import { MUSIC_SOURCE_CAPABILITIES } from "../config/musicSources";
 
 test("all admitted new song sources support local playlist independently of online playlist", () => {
-  for (const source of ["qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"] as const)
+  for (const source of ["kg-lite", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"] as const)
     assert.ok(MUSIC_SOURCE_CAPABILITIES[source].includes("playlist"), source);
+  assert.ok(!MUSIC_SOURCE_CAPABILITIES["kg-lite"].includes("playlistTracks"));
   assert.ok(!MUSIC_SOURCE_CAPABILITIES.joox.includes("playlistTracks"));
-  assert.ok(!MUSIC_SOURCE_CAPABILITIES.jamendo.includes("playlistTracks"));
+  assert.ok(MUSIC_SOURCE_CAPABILITIES.jamendo.includes("playlistTracks"));
   assert.deepEqual(MUSIC_SOURCE_CAPABILITIES.cloud, ["play", "download"]);
   assert.deepEqual(MUSIC_SOURCE_CAPABILITIES.spotify, []);
 });
@@ -48,5 +49,19 @@ test("opaque JOOX and 5sing identifiers remain unchanged", () => {
     const payload = { source, id, urlParam: id, playable: false, durationMs: 180000 };
     const change: SyncChangeInput = { ...track, itemKey: "playlist-1|" + source + ":" + id, payload };
     assert.deepEqual(mergeSyncPayload(change), payload);
+  }
+});
+
+test("KL favorite songs and playlist tracks keep album fields under the KL identity", () => {
+  const id = "a".repeat(32);
+  const extra = { album_id: "12", album_audio_id: "34" };
+  const payload = { source: "kg-lite", id, durationMs: 184251, musicServiceExtra: extra };
+  for (const itemType of ["favorite_song", "playlist_track"] as const) {
+    const change: SyncChangeInput = { ...track, itemType, itemKey: (itemType === "playlist_track" ? "list|" : "") + "kg-lite:" + id,
+      payload };
+    assert.deepEqual(mergeSyncPayload(change).musicServiceExtra, extra);
+    assert.deepEqual(mergeSyncPayload({ ...change, payload: { source: "kg-lite", id } }, change.payload).musicServiceExtra, extra);
+    assert.throws(() => validateSyncPayload({ ...change, itemKey: change.itemKey.replace("kg-lite", "kg") }));
+    assert.throws(() => validateSyncPayload({ ...change, payload: { ...payload, musicServiceExtra: { ...extra, token: "private" } } }));
   }
 });

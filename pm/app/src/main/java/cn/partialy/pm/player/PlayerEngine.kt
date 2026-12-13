@@ -535,6 +535,7 @@ class PlayerEngine(
             }
             val songEndedNaturally = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) playlistManager.beginLyricPlaybackRound()
             if (songEndedNaturally && onSongEnded()) {
                 player.pause()
                 playlistManager.updateCurrentIndex(newIndex)
@@ -810,7 +811,9 @@ class PlayerEngine(
         mediaRefreshJob = engineScope.launch {
             try {
                 val item = withContext(Dispatchers.IO) {
-                    factory.refreshPlaybackPolicy(force = true)
+                    if (changed.shouldRefreshPolicy) {
+                        factory.refreshPlaybackPolicy(force = true)
+                    }
                     check(account == cn.partialy.pm.network.auth.AccountSessionStore.libraryGeneration)
                     factory.createEffectiveMediaItem(song, changed.effectiveKey, changed.resolvedUrl)
                 }
@@ -1757,6 +1760,15 @@ class PlayerEngine(
                             song = expectedSong,
                             forceOriginalSource = isForceOriginalSource(expectedKey),
                         )
+                    }
+                } else if (!expectedPlayer.isPlaying || expectedPlayer.currentMediaItemIndex != index) {
+                    // Previously prepared queue routes may now have a better complete physical cache.
+                    // Probe only local data; a miss preserves the existing MediaItem/short-lived URL.
+                    val previousKey = expectedPlayer.getMediaItemAt(index).localConfiguration?.customCacheKey
+                    val forceOriginal = isForceOriginalSource(expectedKey)
+                    withContext(Dispatchers.IO) {
+                        factory.findCachedMediaItem(expectedSong, forceOriginal = forceOriginal)
+                            ?.takeIf { it.localConfiguration?.customCacheKey != previousKey }
                     }
                 } else {
                     null

@@ -33,13 +33,13 @@ const labels: Record<keyof typeof REQUEST_CACHE_TTLS, string> = {
   comments: "歌曲评论", commentReplies: "评论楼中楼",
   playlistDetail: "\u516c\u5f00\u6b4c\u5355\u8be6\u60c5", playlistTracks: "\u516c\u5f00\u6b4c\u5355\u66f2\u76ee",
 };
-const sources = new Set(["kg","wy","kw","qq","soda","migu","qianqian","fivesing","bilibili","apple","jamendo","joox"]);
+const sources = new Set(["kg","kg-lite","wy","kw","qq","soda","migu","qianqian","fivesing","bilibili","apple","jamendo","joox"]);
 function parseOverrides(value: unknown): Record<string, number> | null {
   if (!Array.isArray(value) || value.length > 200) return null;
   const result: Record<string, number> = {};
   for (const rule of value) {
     if (typeof rule !== "string") return null;
-    const m = /^([a-z]+)\.([A-Za-z]+)=(\d+)$/.exec(rule.trim());
+    const m = /^([a-z-]+)\.([A-Za-z]+)=(\d+)$/.exec(rule.trim());
     if (!m || !sources.has(m[1]) || (m[2] !== "daily" && !Object.hasOwn(REQUEST_CACHE_TTLS, m[2]))) return null;
     const key = m[1] + "." + m[2], seconds = Number(m[3]);
     if (Object.hasOwn(result, key) || !Number.isSafeInteger(seconds) || seconds > 7776000 || (m[2] === "daily" && seconds > 1)) return null;

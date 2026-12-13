@@ -41,7 +41,7 @@ export class RuntimeConfigManager {
     return this.initialized;
   }
 
-  public async initialize(): Promise<void> {
+  public async initialize(readOnly = false): Promise<void> {
     const db = this.dbProvider();
     const now = Date.now();
 
@@ -92,7 +92,7 @@ export class RuntimeConfigManager {
       }
     }
 
-    if (toInsert.length > 0 || toUpdateName.length > 0) {
+    if (!readOnly && (toInsert.length > 0 || toUpdateName.length > 0)) {
       await db.transaction(async (tx) => {
         for (const item of toInsert) {
           await tx.execute("INSERT INTO runtime_configs (`key`, name, value_json, updated_at) VALUES (?, ?, ?, ?)", [item.key, item.name, item.valueJson, item.updatedAt]);

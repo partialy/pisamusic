@@ -24,6 +24,8 @@
 | `type` | `string` | 是 | 分享类型，可选：`song`（单曲）或 `playlist`（歌单） |
 | `rawJson` | `object` | 是 | 分享实体的完整 JSON 描述（单曲需包含 source, id, name/title, singer/artist 等；歌单需包含 id, name/title, list 等） |
 
+酷狗概念版单曲沿用 `type: "song"`，`rawJson.source` 使用 `kg-lite`，`id` 使用原始 FileHash。分享时保留已知 `durationMs` 及 `musicServiceExtra.{album_id,album_audio_id}`，供手机端和桌面端打开后按原音源取链。网页扫描页提供 App 唤起。
+
 ### 请求示例
 
 ```json

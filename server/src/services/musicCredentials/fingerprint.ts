@@ -42,7 +42,19 @@ export function normalizeAccountId(value: unknown): string | undefined {
   return trimmed;
 }
 
+export function validateKgLiteCookie(rawCookie: string): string {
+  const cookie = validateCookie(rawCookie);
+  const { get } = cookieLookup(cookie);
+  if (!get("token") || !/^\d{1,30}$/.test(get("userid")) || /^0+$/.test(get("userid"))) {
+    throw new Error("酷狗概念版 Cookie 缺少有效的 token 或 userid");
+  }
+  const platform = get("KUGOU_API_PLATFORM");
+  if (platform && platform.toLowerCase() !== "lite") throw new Error("Cookie 来自其他酷狗版本");
+  return cookie;
+}
+
 export function validateContributedCookie(source: CredentialSource, rawCookie: string): string {
+  if (source === "kg-lite") return validateKgLiteCookie(rawCookie);
   const cookie = validateCookie(rawCookie.trim());
   const { get } = cookieLookup(cookie);
   if (source === "kg") {
@@ -70,9 +82,10 @@ export function resolveCredentialFingerprint(
   const normalizedId = normalizeAccountId(accountId);
 
   switch (source) {
-    case "kg": {
+    case "kg":
+    case "kg-lite": {
       const uid = get("userid");
-      return uid ? sha256(`kg:uid:${uid}`) : null;
+      return uid ? sha256(`${source}:uid:${source === "kg-lite" ? uid.replace(/^0+(?=\d)/, "") : uid}`) : null;
     }
     case "qq": {
       try { return sha256("qq:uid:" + readQqIdentity(rawCookie).id); } catch { return null; }

@@ -110,7 +110,7 @@ internal class OptionPickerRows private constructor(
                 PickerOption(
                     label = option.displayLabel(context),
                     enabled = option.enabled,
-                    badge = option.badgeRes?.let { context.getString(it) },
+                    badge = option.displayBadge(context),
                 )
             },
             selectedIndex = selectedIndex,

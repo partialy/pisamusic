@@ -6,7 +6,7 @@ export default function ClientDiagnosticLogsPage() {
     <AdminTabbedPage
       route="clientDiagnosticLogs"
       title="诊断日志"
-      description="按业务模块查看客户端上报的脱敏诊断事件与链路 Trace。"
+      description="按业务模块查看客户端上报的诊断事件与链路 Trace。"
       content={{
         playback: <ClientLogEventsPanel category="playback" />,
         download: <ClientLogEventsPanel category="download" />,

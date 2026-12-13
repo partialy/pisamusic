@@ -2,6 +2,7 @@ package cn.partialy.pm.share
 
 import cn.partialy.pm.model.CanonicalPlaylist
 import cn.partialy.pm.model.CanonicalSong
+import cn.partialy.pm.model.kglPlaybackFields
 
 enum class ShareType(val wireValue: String) {
     SONG("song"),
@@ -64,11 +65,16 @@ class ShareApiException(
     override val message: String,
 ) : RuntimeException(message)
 
-fun CanonicalSong.toShareCreateRequest(): ShareCreateRequest =
-    ShareCreateRequest(
+fun CanonicalSong.toShareCreateRequest(): ShareCreateRequest {
+    val song = if (source == "kg-lite") copy(
+        durationMs = durationMs?.takeIf { it > 0L } ?: duration.takeIf { it > 0 }?.times(1000L),
+        musicServiceExtra = musicServiceExtra?.kglPlaybackFields(),
+    ) else this
+    return ShareCreateRequest(
         type = ShareType.SONG.wireValue,
-        rawJson = copy(name = name.ifBlank { "\u672a\u77e5\u6b4c\u66f2" }, singer = singer.ifBlank { "\u672a\u77e5\u6b4c\u624b" }),
+        rawJson = song.copy(name = name.ifBlank { "\u672a\u77e5\u6b4c\u66f2" }, singer = singer.ifBlank { "\u672a\u77e5\u6b4c\u624b" }),
     )
+}
 
 fun CanonicalPlaylist.toShareCreateRequest(): ShareCreateRequest =
     ShareCreateRequest(

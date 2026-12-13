@@ -1,8 +1,12 @@
 <template>
   <div class="mp-theme-stage" aria-hidden="true">
     <canvas ref="bgCanvasRef" class="mp-stage-canvas mp-stage-bg" />
-    <div class="mp-stage-vignette" />
-    <canvas ref="particleCanvasRef" class="mp-stage-canvas mp-stage-particles" />
+    <div v-if="themeStore.mainPlayerTheme.backdrop !== 'rainy-sea'" class="mp-stage-vignette" />
+    <canvas
+      ref="particleCanvasRef"
+      class="mp-stage-canvas mp-stage-particles"
+      :class="{ 'is-below-lyrics': themeStore.mainPlayerTheme.backdrop === 'rainy-sea' }"
+    />
   </div>
 </template>
 
@@ -17,6 +21,7 @@ import {
   renderMainPlayerBackdrop,
 } from "@/theme/refreshed/mainPlayerBackdropRenderer";
 import { MainPlayerParticleEngine } from "@/theme/refreshed/mainPlayerParticleEngine";
+import { sharedRainySeaEngine } from "@/theme/refreshed/rainySeaEngine";
 import { renderPerfMonitor } from "@/theme/refreshed/renderPerfMonitor";
 
 // 氛围背景以 0.5x 分辨率渲染并支持用户自定义帧率（默认 30 FPS）
@@ -43,6 +48,7 @@ let cssW = 0;
 let cssH = 0;
 let resizeObserver: ResizeObserver | null = null;
 let unsubscribe: (() => void) | null = null;
+let unsubscribeWake: (() => void) | null = null;
 let simTimeScaled = 0;
 
 let lastBackdropDrawMs = 0;
@@ -115,10 +121,11 @@ watchEffect(() => {
   );
   mainPlayerFrameScheduler.setActiveMotion(isPlaying.value || !cfg.pauseFreeze);
 
-  const bgKey = `${cfg.backdrop}:${cfg.tint}`;
+  const bgKey = `${cfg.backdrop}:${cfg.tint}:${cfg.rainySeaLightningEnabled}:${cfg.rainySeaWindEnabled}:${cfg.rainySeaWindAngleDeg}:${cfg.rainySeaDropScale}:${cfg.rainySeaForegroundRain}`;
   if (bgKey !== lastBackdropKey) {
     lastBackdropKey = bgKey;
     backdropDirty = true;
+    particlesDirty = true;
   }
   const pKey = `${cfg.particles}:${cfg.density}`;
   if (pKey !== lastParticleKey) {
@@ -134,18 +141,44 @@ onMounted(() => {
     resizeObserver.observe(bgCanvasRef.value);
   }
   window.addEventListener("resize", resizeCanvases);
+  unsubscribeWake = sharedRainySeaEngine.onWake(() => {
+    backdropDirty = true;
+    particlesDirty = true;
+  });
 
   unsubscribe = mainPlayerFrameScheduler.subscribe(({ now, dt, activeMotion }) => {
     const cfg = themeStore.mainPlayerTheme;
+    const isRainySea = cfg.backdrop === "rainy-sea";
     const schedulerFps = Math.max(cfg.targetFps, cfg.backdropFps, cfg.progressFps);
     const speedRatio = cfg.speed / 100;
     if (activeMotion) {
       simTimeScaled += dt * speedRatio;
     }
 
-    // 1. 背景层：按用户自选帧率（默认 30 FPS）渲染 + 静止态短路跳过重绘
+    if (isRainySea && cssW > 1 && cssH > 1) {
+      sharedRainySeaEngine.step(
+        dt,
+        activeMotion,
+        speedRatio,
+        cfg.density,
+        {
+          lightningEnabled: cfg.rainySeaLightningEnabled,
+          windEnabled: cfg.rainySeaWindEnabled,
+          windAngleDeg: cfg.rainySeaWindAngleDeg,
+          dropScale: cfg.rainySeaDropScale,
+          foregroundRain: cfg.rainySeaForegroundRain,
+        },
+        cssW,
+        cssH
+      );
+    }
+
+    // 1. 背景层：按用户自选帧率（默认 30 FPS）渲染；暗夜雨海闪电激活时临时绕过限频直通高刷
+    const bypassBackdropPacer =
+      isRainySea && sharedRainySeaEngine.flashIntensity > 0.01;
     const shouldDrawBackdrop =
       backdropDirty ||
+      bypassBackdropPacer ||
       (activeMotion && (cfg.backdropFps >= schedulerFps || backdropPacer.shouldDraw(now)));
     if (shouldDrawBackdrop && bgCtx && cssW > 1 && cssH > 1) {
       const bgDt =
@@ -154,30 +187,42 @@ onMounted(() => {
       backdropDirty = false;
       renderPerfMonitor.measure(
         "mp-backdrop",
-        `主播放器背景画布(${cfg.backdropFps}fps/0.5x)`,
+        isRainySea
+          ? `主播放器暗夜雨海背景(${bypassBackdropPacer ? `${schedulerFps}fps闪电直通` : `${cfg.backdropFps}fps`}/0.5x)`
+          : `主播放器背景画布(${cfg.backdropFps}fps/0.5x)`,
         "main-player",
         () => {
-          backdropState.step(bgDt, cfg.backdrop, activeMotion, cssW, cssH);
-          renderMainPlayerBackdrop(
-            bgCtx!,
-            cssW,
-            cssH,
-            cfg.backdrop,
-            simTimeScaled,
-            cfg.tint,
-            backdropState
-          );
+          if (isRainySea) {
+            sharedRainySeaEngine.renderBackdrop(bgCtx!, cssW, cssH);
+          } else {
+            backdropState.step(bgDt, cfg.backdrop, activeMotion, cssW, cssH);
+            renderMainPlayerBackdrop(
+              bgCtx!,
+              cssW,
+              cssH,
+              cfg.backdrop,
+              simTimeScaled,
+              cfg.tint,
+              backdropState
+            );
+          }
         }
       );
     }
 
     // 2. 粒子与波纹层：暂停冻结且无活跃波纹/配置变更时短路跳过重绘
     const hasTransientFx =
-      particleEngine.activeRippleCount > 0 || particleEngine.activeShardCount > 0;
+      particleEngine.activeRippleCount > 0 ||
+      particleEngine.activeShardCount > 0 ||
+      (isRainySea &&
+        (sharedRainySeaEngine.activeRippleCount > 0 || sharedRainySeaEngine.isLightningActive));
     const wantParticles = activeMotion || hasTransientFx || particlesDirty;
     const shouldDrawParticles =
       wantParticles &&
-      (particlesDirty || cfg.targetFps >= schedulerFps || particlePacer.shouldDraw(now));
+      (particlesDirty ||
+        bypassBackdropPacer ||
+        cfg.targetFps >= schedulerFps ||
+        particlePacer.shouldDraw(now));
     if (shouldDrawParticles && particleCtx && cssW > 1 && cssH > 1) {
       const pDt =
         lastParticleDrawMs > 0
@@ -188,6 +233,9 @@ onMounted(() => {
       renderPerfMonitor.measure("mp-particles", "主播放器粒子与波纹", "main-player", () => {
         particleEngine.step(pDt, simTimeScaled, activeMotion, speedRatio, cfg.mouseField, cssW, cssH);
         particleEngine.render(particleCtx!, particleCtx!, cssW, cssH, simTimeScaled);
+        if (isRainySea) {
+          sharedRainySeaEngine.renderMidRainAndRipples(particleCtx!, cssW, cssH);
+        }
       });
     } else if (!wantParticles) {
       lastParticleDrawMs = 0;
@@ -198,6 +246,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unsubscribe?.();
   unsubscribe = null;
+  unsubscribeWake?.();
+  unsubscribeWake = null;
   resizeObserver?.disconnect();
   resizeObserver = null;
   window.removeEventListener("resize", resizeCanvases);
@@ -240,5 +290,10 @@ onBeforeUnmount(() => {
 /* 粒子层位于所有 backdrop-filter 玻璃控件之上（低于评论抽屉与弹窗），彻底避免 120FPS 粒子击穿触发 20 块高斯模糊重算 */
 .mp-stage-particles {
   z-index: 102;
+}
+
+/* 暗夜雨海：远/中景雨幕与水面波纹位于歌词层下方（前景近景雨丝单独由 MainPlayer 歌词上方轻量层绘制） */
+.mp-stage-particles.is-below-lyrics {
+  z-index: 99;
 }
 </style>

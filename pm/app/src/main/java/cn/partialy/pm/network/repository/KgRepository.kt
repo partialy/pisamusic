@@ -49,6 +49,7 @@ class KgRepository @Inject constructor(
     private val requestCache: RequestCacheManager,
     private val dfidHolder: DfidHolder,
     private val cookieRepository: KugouCookieRepository,
+    private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
 ) {
     data class TopPlaylistPageResult(
         val list: List<HomeRecommendPlaylist>,
@@ -343,12 +344,13 @@ class KgRepository @Inject constructor(
     suspend fun searchSong(
         keyword: String,
         page: Int = 1,
-        pagesize: Int = 20
+        pagesize: Int = 20,
+        routeCacheSuffix: String = "legacy",
     ): Result<SearchSongResponse> {
         return try {
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
             val data = requestCache.load<SearchSongResponse>(
-                PublicCacheOperation.SONG_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.SONG_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + routeCacheSuffix,
                 listOf(keyword, page, pagesize), { it.lists.isNotEmpty() }
             ) {
                 cookieFirst(
@@ -524,60 +526,6 @@ class KgRepository @Inject constructor(
     suspend fun getLyric(hash: String):Result<String> =
         getBestLyric(hash).map { it.text }
 
-    suspend fun getLyricByKeywords(keywords: String): Result<String> {
-        return getBestLyricByKeywords(keywords).map { it.text }
-    }
-
-    suspend fun getBestLyricByKeywords(keywords: String): Result<RawLyric> {
-        val kw = keywords.trim()
-        if (kw.isEmpty()) return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
-        return try {
-            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
-            val result = requestCache.load<RawLyric>(
-                PublicCacheOperation.LYRICS, "kg|keyword|getBestLyricByKeywords" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
-                listOf(kw), { it.text.isNotBlank() }
-            ) {
-                val response = cookieFirst(
-                    operationName = "kg search/lyric keywords",
-                    cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                    anonymousCall = { api.searchLyricByKeywords(kw) },
-                )
-                val candidate = response.candidates.firstOrNull()
-                    ?: return@load RawLyric("", LyricFormat.NONE, "network_kg_empty")
-                val result = requestBestLyric(candidate.id, candidate.accesskey).getOrThrow()
-                result
-            }
-            Result.success(result)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getLyricVariantsByKeywords(keywords: String): Result<LyricVariants> {
-        val kw = keywords.trim()
-        if (kw.isEmpty()) return Result.success(LyricVariants())
-        return try {
-            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
-            val result = requestCache.load<LyricVariants>(
-                PublicCacheOperation.LYRICS, "kg|keyword|getLyricVariantsByKeywords" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
-                listOf(kw), { it.word != null || it.line != null }
-            ) {
-                val response = cookieFirst(
-                    operationName = "kg search/lyric keywords",
-                    cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                    anonymousCall = { api.searchLyricByKeywords(kw) },
-                )
-                val c = response.candidates.firstOrNull()
-                    ?: return@load LyricVariants()
-                val result = requestLyricVariants(c.id, c.accesskey).getOrThrow()
-                result
-            }
-            Result.success(result)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     private suspend fun requestBestLyric(id: String, accesskey: String): Result<RawLyric> {
         val krc = requestLyric(id, accesskey, LyricFormat.KRC, "krc", "network_kg_krc")
         if (krc != null && LyricParser.parseContent(krc).hasWordTiming) return Result.success(krc)
@@ -652,16 +600,29 @@ class KgRepository @Inject constructor(
 
     suspend fun getHotSongs(): Result<HotSearchResponse> {
         return try {
+            configManager.refreshMusicApiRouteIfDue()
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val operation = cn.partialy.pm.network.config.MusicApiOperation.HOT_SEARCH
+            val route = cn.partialy.pm.network.config.MusicApiRoutePolicy.route(ticket, "kg", operation)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "kg", operation, route)
+            val proxy = route == cn.partialy.pm.network.config.MusicApiRoute.PROXY
+            val namespace = if (proxy) "kg|proxy-v2|hot-search|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl
+                else "kg|native-v1|hot-search"
             val data = requestCache.load<HotSearchResponse>(
-                PublicCacheOperation.HOT_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
-                emptyList(), { it.list.isNotEmpty() }
+                PublicCacheOperation.HOT_SEARCH, namespace + "|" + ticket.cacheSuffix,
+                emptyList(), { it.list.any { group -> group.keywords.isNotEmpty() } }
             ) {
-                cookieFirst(operationName = "kg search/hot", cookieCall = { cookieRepository.getHotSongs() },
+                val result = if (proxy) cookieFirst(operationName = "kg search/hot", cookieCall = { cookieRepository.getHotSongs() },
                     anonymousCall = { api.getHotSongs().also { check(it.code == 0) }.data })
+                    else native.hotSearchKg()
+                configManager.requireMusicApiRouteCurrent(ticket)
+                result
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(data)
-
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -686,11 +647,26 @@ class KgRepository @Inject constructor(
 
     suspend fun getLinkKeyword(keywords: String): Result<List<String>> {
         return try {
+            configManager.refreshMusicApiRouteIfDue()
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
-            Result.success(requestCache.load<List<String>>(
-                PublicCacheOperation.SUGGEST, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
-                listOf(keywords), { it.isNotEmpty() }
-            ) { api.getLinkKeyword(keywords).keywords() })
+            val keyword = keywords.trim()
+            if (keyword.isEmpty()) return Result.success(emptyList())
+            val ticket = configManager.musicApiRouteTicket()
+            val route = cn.partialy.pm.network.config.MusicApiRoutePolicy.route(ticket, "kg", cn.partialy.pm.network.config.MusicApiOperation.SUGGEST)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "kg", cn.partialy.pm.network.config.MusicApiOperation.SUGGEST, route)
+            val proxy = route == cn.partialy.pm.network.config.MusicApiRoute.PROXY
+            val namespace = if (proxy) "kg|proxy-v2|suggest|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl
+                else "kg|native-v1|suggest"
+            val labels = requestCache.load<List<String>>(
+                PublicCacheOperation.SUGGEST, namespace + "|" + ticket.cacheSuffix,
+                listOf(keyword), { it.isNotEmpty() }
+            ) {
+                val result = if (proxy) api.getLinkKeyword(keyword).keywords() else native.suggestKg(keyword)
+                configManager.requireMusicApiRouteCurrent(ticket)
+                result
+            }
+            configManager.requireMusicApiRouteCurrent(ticket)
+            Result.success(labels)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

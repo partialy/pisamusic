@@ -6,7 +6,7 @@ export function normalizeListeningCover(source: string, value: unknown): string 
     wy: /^p[0-9]+\.music\.126\.net$/i,
     kw: /^img[0-9]*\.kuwo\.cn$/i,
   };
-  const allowed = hosts[source];
+  const allowed = hosts[source === "kg-lite" ? "kg" : source];
   if (!allowed) return;
   try {
     const url = new URL(value.trim());

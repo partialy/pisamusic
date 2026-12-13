@@ -1,5 +1,8 @@
 package cn.partialy.pm.network.nativeapi
 
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolCrypto
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolSigner
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -15,21 +18,17 @@ import javax.crypto.spec.SecretKeySpec
 internal object NativeMusicCrypto {
     const val KG_APP_ID = 1005
     const val KG_VERSION = 20489
-    private const val KG_SALT = "OIlwieks28dk2k092lksi2UIkp"
-    private const val KG_RSA = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB"
+    private val KG_SALT get() = KgProtocolProfile.KG.androidSalt
+    private val KG_RSA get() = KgProtocolProfile.KG.rsaPublicKeyB64
     private const val WY_RSA = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB"
     private val rng = SecureRandom()
     fun randomText(n: Int, alphabet: String = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") =
-        buildString { repeat(n) { append(alphabet[rng.nextInt(alphabet.length)]) } }
+        KgProtocolCrypto.randomTempKey(n, alphabet)
     fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 255) }
-    fun md5(value: String) = MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8)).hex()
+    fun md5(value: String) = KgProtocolCrypto.md5Hex(value)
     fun mid(guid: String) = BigInteger(md5(guid), 16).toString()
-    fun kgSign(params: Map<String, String>, body: ByteArray = byteArrayOf()): String {
-        val canonical = params.filterKeys { it != "signature" }.toSortedMap().entries.joinToString("") { it.key + "=" + it.value }
-        return MessageDigest.getInstance("MD5").apply {
-            update((KG_SALT + canonical).toByteArray(Charsets.UTF_8)); update(body); update(KG_SALT.toByteArray())
-        }.digest().hex()
-    }
+    fun kgSign(params: Map<String, String>, body: ByteArray = byteArrayOf()): String =
+        KgProtocolSigner.signAndroid(KgProtocolProfile.KG, params, body)
     fun kgParamsKey(data: String) = md5("$KG_APP_ID$KG_SALT$KG_VERSION$data")
     fun kgCloudKey(hash: String) = md5("musicclound" + hash.lowercase(java.util.Locale.ROOT) + "20026ebd1ac3134c880bda6a2194537843caa0162e2e7")
     private fun aes(data: ByteArray, key: String, iv: String?, encrypt: Boolean): ByteArray {
@@ -52,7 +51,7 @@ internal object NativeMusicCrypto {
         val d = md5(key)
         return aes(bytes, d.take(16), d.drop(16), false).toString(Charsets.UTF_8)
     }
-    fun kgCloudRsa(json: String) = rsa(json.toByteArray(Charsets.UTF_8), KG_RSA, "PKCS1Padding").hex().uppercase(java.util.Locale.ROOT)
+    fun kgCloudRsa(json: String) = KgProtocolCrypto.rsaEncryptPkcs1(KgProtocolProfile.KG, json).uppercase(java.util.Locale.ROOT)
     fun wyEapi(uri: String, json: String): Map<String, String> {
         val digest = md5("nobody" + uri + "use" + json + "md5forencrypt")
         val plain = "$uri-36cd479b6b5-$json-36cd479b6b5-$digest"

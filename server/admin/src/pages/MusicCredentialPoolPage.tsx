@@ -14,9 +14,11 @@ import {
 } from "../api/musicCredentials";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import ValidationDetailDrawer from "../components/musicCredentials/ValidationDetailDrawer";
+import SubmissionDiagnosticModal from "../components/musicCredentials/SubmissionDiagnosticModal";
 import PoolRewardActions from "../components/musicCredentials/PoolRewardActions";
 import PoolTasksPanel from "../components/musicCredentials/PoolTasksPanel";
 import FireflyActivitySettingsPanel from "../components/musicCredentials/FireflyActivitySettingsPanel";
+import ContributionLoginModePanel from "../components/musicCredentials/ContributionLoginModePanel";
 import PoolGrowthSettingsPanel from "../components/musicCredentials/PoolGrowthSettingsPanel";
 
 const labels: Record<string, string> = {
@@ -72,6 +74,7 @@ const triggerOptions = [
   { value: "manual_recheck", label: "人工复检" },
 ];
 const sources = [
+  { value: "kg-lite", label: "KL" },
   { value: "kg", label: "酷狗音乐" },
   { value: "wy", label: "网易云音乐" },
   { value: "qq", label: "QQ 音乐" },
@@ -103,6 +106,7 @@ export default function MusicCredentialPoolPage() {
   const [day, setDay] = useState("");
   const [loading, setLoading] = useState(false);
   const [review, setReview] = useState<{ row: PoolRecord; decision: "approved" | "rejected" }>();
+  const [checkingSubmission, setCheckingSubmission] = useState<string>();
   const [detailLogId, setDetailLogId] = useState<string>();
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -187,6 +191,9 @@ export default function MusicCredentialPoolPage() {
           <Space>
             {tab === "submissions" && r.decision === "pending" && (
               <>
+                {r.id && r.source && ["kg", "kg-lite", "wy", "qq"].includes(r.source) && (
+                  <Button type="link" onClick={() => setCheckingSubmission(r.id)}>手动检查</Button>
+                )}
                 <Button type="link" onClick={() => { reviewForm.resetFields(); setReview({ row: r, decision: "approved" }); }}>通过</Button>
                 <Button danger type="link" onClick={() => { reviewForm.resetFields(); setReview({ row: r, decision: "rejected" }); }}>拒绝</Button>
               </>
@@ -235,7 +242,12 @@ export default function MusicCredentialPoolPage() {
             onChange={(v) => { setTab(v); setPage(1); setStatus(undefined); setTrigger(undefined); setDay(""); setRows([]); }}
             items={[{key:"activity",label:"活动配置"},{ key: "policy", label: "运行策略" }, ...viewTabs]}
           />
-          {tab === "activity" ? <FireflyActivitySettingsPanel version={version}/> : tab === "policy" ? (
+          {tab === "activity" ? (
+            <>
+              <ContributionLoginModePanel version={version} />
+              <FireflyActivitySettingsPanel version={version} />
+            </>
+          ) : tab === "policy" ? (
             <Form
               form={form}
               layout="vertical"
@@ -296,6 +308,8 @@ export default function MusicCredentialPoolPage() {
                 {tab === "reward-logs" && <PoolRewardActions onGranted={reload} />}
               </Space>
               <Table
+                size="middle"
+                bordered
                 rowKey={(r) => r.id ?? (r.credential_id ? `${r.credential_id}-${r.day_key}` : r.user_id)}
                 loading={loading}
                 columns={columns}
@@ -324,6 +338,8 @@ export default function MusicCredentialPoolPage() {
         </Form>
       </Modal>
       <ValidationDetailDrawer id={detailLogId} onClose={() => setDetailLogId(undefined)} />
+      {checkingSubmission && <SubmissionDiagnosticModal key={checkingSubmission} id={checkingSubmission}
+        onClose={() => {setCheckingSubmission(undefined);reload();}} />}
     </div>
   );
 }

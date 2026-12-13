@@ -26,27 +26,26 @@ test("SQLite 四张表：真实字段、原始状态、未知列、敏感投影�
   assert.equal(field("sync_version").valueEncoding,"decimal-string");
   assert.equal(field("phone").value,null);assert.equal(field("bio").value,"");
   assert.equal(field("account_status").value,"banned");
-  for(const name of ["password_hash","unknown_credential"]){assert.equal(field(name).visibility,"hidden");assert.equal("value" in field(name),false);}
+  assert.equal(field("password_hash").visibility,"hidden");assert.equal("value" in field("password_hash"),false);
+  assert.equal(field("unknown_credential").visibility,"visible");assert.equal(field("unknown_credential").value,"private-new-field");
   assert.equal(JSON.stringify(user).includes("private-hash"),false);
-  assert.equal(JSON.stringify(user).includes("private-new-field"),false);
   const android=await queryRawRecord(db,"android-device","shared");const desktop=await queryRawRecord(db,"desktop-device","shared");
   assert.ok(android&&desktop);
   assert.equal(android.fields.find(f=>f.name==="fingerprint")?.value,"android-fp");
   assert.equal(desktop.fields.find(f=>f.name==="fingerprint")?.value,"pc-fp");
   const extra=android.fields.find(f=>f.name==="extra_info")!;
-  assert.equal(extra.visibility,"masked");assert.deepEqual(JSON.parse(String(extra.value)),{manufacturer:"Demo",cpuAbi:"arm64-v8a"});
+  assert.equal(extra.visibility,"visible");assert.deepEqual(JSON.parse(String(extra.value)),{manufacturer:"Demo",cpuAbi:"arm64-v8a",authToken:"private-token",unknown:"private-extra"});
   assert.equal(desktop.fields.find(f=>f.name==="extra_info")?.value,'{"cpus":8,"totalMemory":1234}');
   const verification=await queryRawRecord(db,"verification-code","shared");assert.ok(verification);
   assert.equal(verification.fields.find(f=>f.name==="status")?.value,"sent");
   assert.equal(verification.fields.find(f=>f.name==="purpose")?.value,"reset_password");
-  assert.equal(verification.fields.find(f=>f.name==="error_message")?.visibility,"hidden");
-  assert.equal(JSON.stringify(verification).includes("654321"),false);
+  assert.equal(verification.fields.find(f=>f.name==="code")?.value,"654321");
+  assert.equal(verification.fields.find(f=>f.name==="error_message")?.value,"provider echoed 654321");
   const cols=await readRawColumns(db,"user");
   let sql="";const spy:DbTransaction={dialect:"sqlite",query:db.query.bind(db),execute:db.execute.bind(db),queryOne:async<T>(statement:string,params=[])=>{sql=statement;return db.queryOne<T>(statement,params);}};
-  await readRawRow(spy,"user","shared",cols);assert.doesNotMatch(sql,/password_hash|unknown_credential|SELECT \*/i);
+  await readRawRow(spy,"user","shared",cols);assert.doesNotMatch(sql,/password_hash|SELECT \*/i);
   await db.execute("ALTER TABLE users ADD COLUMN newly_added TEXT DEFAULT 'new-private-value'");
-  const fresh=await queryRawRecord(db,"user","shared");assert.equal(fresh?.fields.find(f=>f.name==="newly_added")?.visibility,"hidden");
-  assert.equal(JSON.stringify(fresh).includes("new-private-value"),false);
+  const fresh=await queryRawRecord(db,"user","shared");assert.equal(fresh?.fields.find(f=>f.name==="newly_added")?.value,"new-private-value");
   for(const entity of ["user","android-device","desktop-device","verification-code"] as RawEntity[])assert.equal(await queryRawRecord(db,entity,"missing"),null);
   assert.equal(await queryRawRecord(db,"user","shared' OR 1=1 --"),null);
  }finally{await db.close();}
@@ -61,6 +60,36 @@ test("MySQL 5.7 查询契约：元数据作用域、生成列、参数化及精�
  };
  const result=await queryRawRecord(db,"user","u1");assert.ok(result);
  assert.match(calls[0]!.sql,/TABLE_SCHEMA=DATABASE\(\).*TABLE_NAME=\?/);assert.deepEqual(calls[0]!.params,["users"]);
- assert.match(calls[1]!.sql,/CAST\(`sync_version` AS CHAR\)/);assert.doesNotMatch(calls[1]!.sql,/password_hash|future_secret/);
+ assert.match(calls[1]!.sql,/CAST\(`sync_version` AS CHAR\)/);assert.doesNotMatch(calls[1]!.sql,/password_hash/);
  assert.deepEqual(calls[1]!.params,["u1"]);assert.equal(result.fields.find(f=>f.name==="sync_version")?.value,"9007199254740993");
+});
+
+test("V2 非 id 主键和敏感 JSON 不进入 SQL 投影",async()=>{
+ const db=openSqliteClient(":memory:");
+ try{
+  await db.execute("CREATE TABLE app_share_visits(event_id TEXT PRIMARY KEY,share_record_id TEXT,code TEXT,received_at INTEGER,user_agent TEXT,future_secret TEXT)");
+  await db.execute("INSERT INTO app_share_visits VALUES(?,?,?,?,?,?)",["evt-1","share-1","private-code",123,"private-agent","private-future"]);
+  const record=await queryRawRecord(db,"app-share-visit","evt-1");
+  assert.ok(record);assert.equal(record.primaryKey,"event_id");
+  assert.equal(record.fields.find(f=>f.name==="share_record_id")?.value,"share-1");
+  assert.equal(record.fields.find(f=>f.name==="code")?.value,"private-code");
+  assert.equal(record.fields.find(f=>f.name==="user_agent")?.value,"private-agent");
+  assert.equal(record.fields.find(f=>f.name==="future_secret")?.value,"private-future");
+  let sql="";const spy:DbTransaction={dialect:"sqlite",query:db.query.bind(db),execute:db.execute.bind(db),queryOne:async<T>(statement:string,params=[])=>{sql=statement;return db.queryOne<T>(statement,params);}};
+  await readRawRow(spy,"app-share-visit","evt-1",await readRawColumns(db,"app-share-visit"));
+  assert.match(sql,/WHERE `event_id`=\?/);assert.doesNotMatch(sql,/SELECT \*/i);
+ }finally{await db.close();}
+});
+
+test("音源凭据原始记录允许管理员查看非密码业务列",async()=>{
+ const db=openSqliteClient(":memory:");
+ try{
+  await db.execute("CREATE TABLE music_source_credentials(id TEXT PRIMARY KEY,source TEXT,name TEXT,cookie_encrypted TEXT,account_fingerprint TEXT,request_count INTEGER)");
+  await db.execute("INSERT INTO music_source_credentials VALUES(?,?,?,?,?,?)",["demo-account","kg","测试账号","synthetic-encrypted","synthetic-fingerprint",7]);
+  const row=await queryRawRecord(db,"music-credential","demo-account");
+  assert.ok(row);
+  assert.equal(row.fields.find(f=>f.name==="request_count")?.value,7);
+  assert.equal(row.fields.find(f=>f.name==="cookie_encrypted")?.value,"synthetic-encrypted");
+  assert.equal(row.fields.find(f=>f.name==="account_fingerprint")?.value,"synthetic-fingerprint");
+ }finally{await db.close();}
 });

@@ -192,7 +192,6 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
     }
 
     fun getLocalLyricMatch(song: SongInfo): LocalLyricMatchRecord? {
-        if (song.type != SongType.LOCAL) return null
         helper.readableDatabase.query("local_lyric_match", null, "song_key = ?", arrayOf(song.mediaKey()), null, null, null).use { c ->
             if (!c.moveToFirst()) return null
             fun value(name: String) = c.getString(c.getColumnIndexOrThrow(name))
@@ -200,14 +199,20 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
             val duration = c.getColumnIndexOrThrow("source_duration_ms")
             val method = runCatching { LocalMediaMatchMethod.valueOf(value("match_method")) }.getOrNull() ?: return null
             val score = c.getColumnIndexOrThrow("match_score")
+            val source = when {
+                song.type != SongType.LOCAL -> ONLINE_MANUAL_LYRIC_SOURCE
+                method == LocalMediaMatchMethod.MANUAL -> "local_manual"
+                else -> "local_auto"
+            }
             return LocalLyricMatchRecord(value("source_type"), value("source_song_id"), value("source_song_name"), value("source_artist"),
-                if (c.isNull(duration)) null else c.getLong(duration), RawLyric(value("lyric"), format, if (method == LocalMediaMatchMethod.MANUAL) "local_manual" else "local_auto", value("translated_text"), value("roman_text")),
+                if (c.isNull(duration)) null else c.getLong(duration), RawLyric(value("lyric"), format, source, value("translated_text"), value("roman_text")),
                 method, if (c.isNull(score)) null else c.getDouble(score), value("file_signature"))
         }
     }
     fun upsertLocalLyricMatch(song: SongInfo, record: LocalLyricMatchRecord, canCommit: () -> Boolean = { true },
         onSaved: () -> Unit = {}, preserveManual: Boolean = false): Boolean {
-        require(song.type == SongType.LOCAL && validMatch(record.raw) != null)
+        require(song.type == SongType.LOCAL || (record.method == LocalMediaMatchMethod.MANUAL && record.fileSignature == null))
+        require(validMatch(record.raw) != null)
         val values = ContentValues().apply {
             put("song_key", song.mediaKey()); put("source_type", record.sourceType); put("source_song_id", record.sourceSongId)
             put("source_song_name", record.sourceName); put("source_artist", record.sourceArtist); put("source_duration_ms", record.durationMs)
@@ -235,7 +240,6 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
         } finally { db.endTransaction() }
     }
     fun removeLocalLyricMatch(song: SongInfo) {
-        require(song.type == SongType.LOCAL)
         helper.writableDatabase.delete("local_lyric_match", "song_key = ?", arrayOf(song.mediaKey()))
     }
 
@@ -248,7 +252,7 @@ class LocalMediaIndexDbStore(context: Context, databaseName: String = DB_NAME) {
         return helper.readableDatabase.query(
             "local_lyric_match",
             arrayOf("song_key", "file_signature"),
-            keys?.joinToString(",", "song_key IN (", ")") { "?" },
+            keys?.joinToString(",", "song_key LIKE 'LOCAL:%' AND song_key IN (", ")") { "?" } ?: "song_key LIKE 'LOCAL:%'",
             keys?.toTypedArray(),
             null,
             null,

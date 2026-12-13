@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.source.MediaSource
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import cn.partialy.pm.utils.SongCoverUrl
 import dagger.Binds
@@ -112,6 +113,40 @@ class Media3PlaybackMediaCache @Inject constructor(
             )
         }
 
+    override fun rememberPlaybackMapping(origin: SongInfo, requestedKey: String, actual: SongInfo, actualKey: String) {
+        operationGate.runOpen {
+            val from=CacheIdentity.create(origin.sourceName(),origin.id,requestedKey)
+            val to=CacheIdentity.create(actual.sourceName(),actual.id,actualKey)
+            catalog.register(actual,to)
+            catalog.rememberMapping(from.cacheKey,to.cacheKey)
+        }
+    }
+
+    override fun cachedMappings(origin: SongInfo, requestedKey: String): List<PlaybackCacheCatalogCandidate> =
+        operationGate.runOpen { catalog.mappings(CacheIdentity.create(origin.sourceName(),origin.id,requestedKey).cacheKey) }
+
+    override fun cachedSongVariants(song: SongInfo): List<PlaybackCacheCatalogCandidate> =
+        operationGate.runOpen { catalog.songVariants(song) }
+
+    override fun queryCachedSongs(keyword: String, offset: Int, limit: Int, status: PlaybackCacheStatus?): PlaybackCacheQueryPage =
+        operationGate.runOpen {
+            val rows=mutableListOf<PlaybackCacheCatalogCandidate>()
+            val size=limit.coerceIn(1,100)
+            var next=offset.coerceAtLeast(0)
+            var exhausted=false
+            while(rows.size<size && !exhausted) {
+                val page=catalog.queryPage(keyword,next,size-rows.size)
+                next=page.nextOffset
+                exhausted=page.exhausted
+                for(row in page.candidates) {
+                    val actual=cacheStore.snapshot(row.identity.cacheKey)
+                    if(actual.cachedBytes>0 && (status==null || status==actual.status))
+                        rows+=row.copy(totalBytes=actual.totalBytes,cachedBytes=actual.cachedBytes,status=actual.status)
+                }
+            }
+            PlaybackCacheQueryPage(rows,next,!exhausted)
+        }
+
     override fun switchedMediaInfoOf(mediaItem: MediaItem): PlaybackSwitchedMediaInfo? =
         operationGate.runOpen {
             val tag = mediaItem.localConfiguration?.tag as? PlaybackMediaItemTag ?: return@runOpen null
@@ -130,7 +165,8 @@ class Media3PlaybackMediaCache @Inject constructor(
 
     override suspend fun prepareOrigin(song: SongInfo, qualityKey: String) {
         val identity = register(song, qualityKey)
-        registry.resolve(identity.cacheKey)
+        registry.requireAllowed(identity.cacheKey)
+        if (!isPhysicalCacheReady(song, qualityKey)) registry.resolve(identity.cacheKey)
     }
 
     override fun bindResolvedOrigin(song: SongInfo, qualityKey: String, url: String) = operationGate.runOpen {
@@ -307,7 +343,7 @@ class Media3PlaybackMediaCache @Inject constructor(
 
     private fun mediaIdOf(song: SongInfo): String = "${song.type}_${song.id}"
 
-    private fun SongInfo.sourceName(): String = type.name.lowercase(Locale.ROOT)
+    private fun SongInfo.sourceName(): String = type.toCanonicalSource()
 
     private fun Media3CacheResourceSnapshot.toPlaybackEntry(
         identity: PlaybackCacheIdentity,

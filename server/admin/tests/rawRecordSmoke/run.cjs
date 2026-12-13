@@ -60,6 +60,11 @@ async function main(){
   await page.getByRole("button",{name:"切换测试主题"}).click();await page.setViewportSize({width:620,height:720});await right("verification-a");
   const box=await menu().boundingBox();assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=620&&box.y+box.height<=720);
   await menu().getByRole("menuitem",{name:"原始数据",exact:true}).click();await drawer.getByText("verification_code_records",{exact:true}).waitFor();await close();
+  await page.getByRole("button",{name:"测试通用表格"}).click();
+  await right("cloud-1");await menu().getByRole("menuitem",{name:"查看详情",exact:true}).click();
+  assert.ok(await page.evaluate(()=>window.smoke.events.includes("cloud:cloud-1")));
+  await open("cloud-1");await drawer.getByText("cloud_music_tracks",{exact:true}).waitFor();
+  await drawer.getByText("主键 uuid",{exact:true}).waitFor();await close();
   assert.deepEqual(errors,[]);
   console.log("ADMIN_RAW_RECORD_BROWSER_SMOKE_OK");
  }catch(error){console.error(logs.slice(-2500));if(page){console.error("menu state:",await page.locator(".pisa-row-context-menu").count(),await page.locator(".pisa-row-context-menu").allTextContents());console.error("dialogs:",await page.getByRole("dialog").allTextContents());}throw error;}

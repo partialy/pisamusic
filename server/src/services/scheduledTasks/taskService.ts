@@ -1,13 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { readCredentialAuthorization } from "../../db/musicCredentialAuthorizationStore";
 import { getAppDb } from "../../db/appDb";
+import { readAppConfig } from "../../db/configStore";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import type { DbTransaction } from "../../db/core/types";
+import type { DbClient, DbTransaction } from "../../db/core/types";
 import { credentialCipherContext, forUpdate } from "../../db/musicContributionStore";
-import { decryptCredential, encryptCredential } from "../musicCredentials/secret";
-import { boundRefreshTask, createBoundRefreshTask, defaultRefreshSchedule, refreshConfig, scheduledRefreshAt,
+import { CredentialKeyError, decryptCredential, encryptCredential } from "../musicCredentials/secret";
+import { boundRefreshTask, CREDENTIAL_REFRESH_HOUR_MS, CREDENTIAL_REFRESH_MAX_MS, createBoundRefreshTask, defaultRefreshSchedule, refreshConfig, scheduledRefreshAt,
   type RefreshCredentialRow, type RefreshSchedule } from "../musicCredentials/credentialRefreshSchedule";
-import { isRefreshableCredentialSource } from "../musicCredentials/pool";
+import { isRefreshableCredentialSource, type RefreshableCredentialSource } from "../musicCredentials/pool";
+import { diagnoseCredential } from "../musicCredentials/diagnosticUpstream";
+import type { CredentialDiagnosticResult } from "../musicCredentials/diagnosticTypes";
+import { readQqIdentity } from "../musicCredentials/qqCredential";
 import { parseLinkRequest } from "../musicLinks/adapter";
 import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { LINK_SOURCES, type LinkSource, type LinkVariant } from "../musicLinks/types";
@@ -80,9 +85,9 @@ async function lockRefreshAccount(tx: DbTransaction, id: string) {
   return row;
 }
 
-function requestedSchedule(data: Record<string, unknown>, fallback: RefreshSchedule) {
-  if (data.scheduleType === undefined) return fallback;
-  const hour = 3600000, max = 30 * 86400000;
+export function parseRefreshSchedule(data: Record<string, unknown>, fallback?: RefreshSchedule): RefreshSchedule {
+  if (data.scheduleType === undefined && fallback) return fallback;
+  const hour = CREDENTIAL_REFRESH_HOUR_MS, max = CREDENTIAL_REFRESH_MAX_MS;
   if (data.scheduleType === "fixed") return { schedule_type: "fixed" as const, interval_ms: integer(data.intervalMs, hour, max), min_interval_ms: null, max_interval_ms: null };
   if (data.scheduleType !== "random") throw new TaskAdminError("刷新周期类型无效");
   const min = integer(data.minIntervalMs, hour, max);
@@ -97,6 +102,53 @@ export async function getCredentialRefreshTask(id: string) {
   return { task: task ? publicTask(task) : null, defaults: defaultRefreshSchedule(row.source), credentialEnabled: Boolean(row.enabled) };
 }
 
+const refreshBatchSize = 4;
+type InspectLogin = (source: RefreshableCredentialSource, cookie: string, credential?: import("../musicCredentials/kgCredentialDevice").DeviceCredential) => Promise<CredentialDiagnosticResult["status"]>;
+
+export async function createMissingCredentialRefreshTasks(db: DbClient, after: string, inspectLogin: InspectLogin) {
+  const candidates = await new MusicCredentialStore(db).listUnscheduledRefreshAccounts(after, refreshBatchSize + 1);
+  const batch = candidates.slice(0, refreshBatchSize);
+  const counts = { created: 0, invalid: 0, unavailable: 0, unsupported: 0, skipped: 0 };
+  // 每批并发验证，网络请求在写事务之外完成。
+  const checked = await Promise.all(batch.map(async row => {
+    let cookie: string;
+    try { cookie = decryptCredential(row.cookie_encrypted, credentialCipherContext(row.source, row.id)); }
+    catch (error) {
+      if (error instanceof CredentialKeyError) throw error;
+      return { outcome: "unavailable" } as const;
+    }
+    const status = await inspectLogin(row.source, cookie,{row,cookie});
+    if (status === "expired" || status === "invalid") return { outcome: "invalid" } as const;
+    if (status !== "valid") return { outcome: "unavailable" } as const;
+    if (row.source === "qq" && readQqIdentity(cookie).wx) return { outcome: "unsupported" } as const;
+    return { row, cookie } as const;
+  }));
+  for (const entry of checked) {
+    if (entry.outcome !== undefined) {
+      counts[entry.outcome]++;
+      continue;
+    }
+    const { row, cookie } = entry;
+    const created = await db.transaction(async tx => {
+      const current = await tx.queryOne<RefreshCredentialRow>(
+        "SELECT id,source,name,enabled,revision FROM music_source_credentials WHERE id=? AND revision=? AND enabled=1 AND status<>'invalid'" + forUpdate(tx),
+        [row.id, row.revision]);
+      if (!current || await boundRefreshTask(tx, row.id, true)) return false;
+      await createBoundRefreshTask(tx, current, cookie);
+      return true;
+    });
+    counts[created ? "created" : "skipped"]++;
+  }
+  return { ...counts, nextCursor: candidates.length > batch.length ? batch[batch.length - 1].id : null };
+}
+
+export async function backfillCredentialRefreshTasks(after: unknown) {
+  if (after !== undefined && (typeof after !== "string" || after.length > 128)) throw new TaskAdminError("任务扫描游标无效");
+  const { bootstrap } = await readAppConfig();
+  return createMissingCredentialRefreshTasks(getAppDb(), after ?? "", async (source, cookie, credential) =>
+    (await diagnoseCredential(source, "login", cookie, bootstrap,{credential})).status);
+}
+
 export async function saveCredentialRefreshTask(id: string, input: unknown) {
   const data = obj(input);
   if (data.enabled !== undefined && typeof data.enabled !== "boolean") throw new TaskAdminError("任务启用状态无效");
@@ -107,7 +159,7 @@ export async function saveCredentialRefreshTask(id: string, input: unknown) {
         (!task && data.revision != null)) throw new TaskAdminError("任务已变化，请重新加载", 409);
     if (task?.status === "running" || task?.lease_owner) throw new TaskAdminError("任务正在执行，请稍后再编辑", 409);
     const fallback = task && task.schedule_type !== "once" ? task as RefreshSchedule : defaultRefreshSchedule(row.source);
-    const schedule = requestedSchedule(data, fallback);
+    const schedule = parseRefreshSchedule(data, fallback);
     const name = data.name == null ? task?.name : String(data.name).trim();
     if (name !== undefined && (!name || name.length > 128)) throw new TaskAdminError("任务名称无效");
     const cookie = row.cookie_encrypted ? decryptCredential(row.cookie_encrypted, credentialCipherContext(row.source, id)) : "";
@@ -182,14 +234,12 @@ export async function updateScheduledTask(id: string, input: unknown) {
   if (!["COOKIE_REFRESH","LINK_HEALTH_CHECK"].includes(row.type) || row.schedule_type === "once") throw new TaskAdminError("该任务不支持修改周期");
   const name = String(data.name ?? "").trim();
   if (!name || name.length > 128) throw new TaskAdminError("任务名称无效");
-  const scheduleType = row.type === "LINK_HEALTH_CHECK" && data.scheduleType === undefined ? "fixed" : data.scheduleType;
-  let intervalMs: number | null = null, minIntervalMs: number | null = null, maxIntervalMs: number | null = null;
-  if (scheduleType === "random" && row.type === "COOKIE_REFRESH") {
-    minIntervalMs = integer(data.minIntervalMs,3600000,30*86400000);
-    maxIntervalMs = integer(data.maxIntervalMs,minIntervalMs,30*86400000);
-  } else if (scheduleType === "fixed") {
-    intervalMs = integer(data.intervalMs,row.type === "COOKIE_REFRESH" ? 3600000 : 5000,row.type === "COOKIE_REFRESH" ? 30*86400000 : 86400000);
-  } else throw new TaskAdminError("任务周期类型无效");
+  if (row.type === "LINK_HEALTH_CHECK" && data.scheduleType !== undefined && data.scheduleType !== "fixed") {
+    throw new TaskAdminError("任务周期类型无效");
+  }
+  const schedule: RefreshSchedule = row.type === "COOKIE_REFRESH" ? parseRefreshSchedule(data) : {
+    schedule_type: "fixed", interval_ms: integer(data.intervalMs, 5000, 86400000), min_interval_ms: null, max_interval_ms: null,
+  };
   let replacementConfig: unknown;
   if (data.url !== undefined) {
     if (row.type !== "LINK_HEALTH_CHECK" || typeof data.url !== "string") throw new TaskAdminError("仅链接健康检测任务支持修改媒体链接");
@@ -200,6 +250,7 @@ export async function updateScheduledTask(id: string, input: unknown) {
       replacementConfig = { source, mode: "url", urlEncrypted: encryptCredential(url, "probe-input:" + id) };
     }
   }
+  const { schedule_type: scheduleType, interval_ms: intervalMs, min_interval_ms: minIntervalMs, max_interval_ms: maxIntervalMs } = schedule;
   if (!await store.updateSchedule(id, Number(data.revision), {name,scheduleType,intervalMs,minIntervalMs,maxIntervalMs,replacementConfig})) throw new TaskAdminError("任务正在执行、状态已变化或已结束（结束的探测须更换链接），请刷新",409);
   const updated = await store.read(id);
   if (!updated) throw new TaskAdminError("任务已删除",409);

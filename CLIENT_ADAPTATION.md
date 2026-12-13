@@ -6,6 +6,21 @@
 
 ## 适配清单
 
+### 萤火计划本地登录 V1（KG / KL 双模式授权）
+
+- **状态**：`[ ] PM 已完成，Yixi 待对齐`（2026-12-13）
+- **背景与原因**：Server 已将萤火计划登录模式升级为全局四态控制（`musicCredentials.contribution.loginMode`：`both | client_login | server_login | disabled`），`/api/music-credentials/login/capabilities` 新增全局 `loginMode` 与各音源 `clientLogin`、`clientMethods`、`remoteMethods`；`/contribute` 对 `clientFlow: "local_v1"`（KG/KL）强制要求客户端自带合法 `dfid`；同时已下线 `/:id/sync*` 客户端自动同步接口，所有投稿凭据统一由 Server 维护刷新。
+- **Pisa Music手机端**（已完成）：`network/nativeapi/auth/` + `network/nativeapi/kg/` 提供公共 KG/KL 原生协议与设备注册；`network/credentialcontribution/` 新增 `LocalContributionLoginEngine`、`RemoteContributionLoginEngine`、`ContributionSubmitRepository`；`ui/credentialcontribution/` 重构 `ContributionAuthBottomSheet` 双模式 UI 并新增 `ContributionSmsAccountPickerSheet` 多账号选择弹窗。
+- **Pisa Music桌面端**（待对齐）：`yixi/src/views/credentialContribution/FireflyAuthModal.vue` 与 `yixi/electron/credentialContribution/` 后续版本按同一能力接口补齐本地直连登录（KG/KL）与双模式切换。
+
+### FAQ V2 原生问答
+
+- **状态** `[x] 双端代码已适配`（2026-12-11，实机与真实账号联调待验收）。Server 和 Admin 使用 Schema v41，客户端协议见 [FAQ V2](server/apidoc/faq/overview.md#原生问答接口)。
+- **Pisa Music手机端** `ui/discover/nativeui/DiscoverNativeFragment.kt` 接入 FAQ Tab，`ui/discover/qa/` 承接原生 Sheet，`network/qa/QaRepository.kt` 调用 `/api/client/qa`。
+- **Pisa Music桌面端** `yixi/src/views/Discover.vue` 接入 FAQ 分段，`yixi/src/components/discover/Qa*Drawer.vue` 提供详情、提问和历史，`yixi/electron/system/qaClient.ts` 调用 `/api/client/qa`。
+- 双端按 `sort` 和 `end_wrap` 渲染答案，行内动作沿用 `ActionBinding`。详情显示楼中楼和固定评论输入栏，按 `permission` 控制评论区，私人历史按账号隔离。
+- 旧 H5 `/docs` 和 `/api/v1/biss/faq/*` 继续服务已公开的 `scope=all` 条目，待双端新版发布后下线。
+
 ### 1. 云盘音乐搜索 & 投稿历史切换至 v2 统一分页接口
 
 - **状态**：`[x] 已全端完成`（2026-12-10，代码适配及自动测试通过；真实服务联调见集中验收检查表）
@@ -202,3 +217,16 @@
 - [x] 萤火 `firefly_top3`：`/api/music-credentials/v2/leaderboard` 公开游客榜单，登录时读取 `selfSummary` 与 `gapToTop3`，不根据脱敏值反推；旧版游客不调用 V1，原中心登录及旧版回退保持。
 - [x] 听歌足迹封面 V2：V1 接口新增可选 coverUrl，Server、Pisa Music手机端和 Pisa Music桌面端同步适配；缺省/旧响应正常降级，不需切换路由。
 - [x] 听歌足迹：`GET /api/listening/insights?days=7|30`，`GET /api/listening/tracks?source=&sort=&offset=&limit=`，Yixi 详情及发现摘要同源；404 降级基础摘要，切换账号和筛选时废弃迟到响应。
+
+## 三方红心与动态下载音质 V1
+- kg/kg-lite/wy/qq 下载弹窗先通过设备鉴权 GET /api/music/v2/:source/song/download-qualities 查询歌曲音质；只展示明确 exists=true 且可用于现有取链的档位。批量显示支持首数；查询失败不得静默回退全量目录。系统会员不限制音质，最低档播放路由保持原有非 VIP 路由行为。
+- music-service 红心查询为个人凭据接口，不自动导入或同步 LoveList。
+
+## KL 概念会员与萤火计划双登录（开发中，2026-12-12）
+- Server 契约：[clientLoginSync.md](server/apidoc/musicCredentials/clientLoginSync.md)。PM/Yixi 概念会员工作树负责直接本地登录及本地加密设备存储，只调用统一投稿和同步接口；普通萤火入口后续复用该登录能力。当前未完成双端适配，未发布。
+
+## 客户端音源直连 V3 及动态下载音质查询（2026-12-13）
+- **状态**：`[x] 双端与 Server 代码已适配`（待 Pisa Music桌面端打包环境最终手工验收后合入 `dev`）。
+- **Pisa Music手机端**（已完成）：`MusicApiRoutePolicy` 统一协议映射与 KL 复用规则；接入 QQ/KL 官方搜索、KG/WY/QQ/KL 评论与楼中楼、四源统一歌词（含 QQ QRC 3DES 解密）、KG/KL/WY/QQ 官方下载音质直连与 QQ 本地批量词图匹配。
+- **Pisa Music桌面端**（已完成）：`routePolicy.ts` 与 `qq/` 协议适配实现 QQ/KL 搜索、四源评论与楼中楼、统一歌词与 QRC 3DES 解密、KG/KL/WY/QQ 动态下载音质直连与 QQ 本地批量词图；`releaseFeatures.ts` 已开放本地批量词图与个人云盘上传开关。
+- **Server**（已完成）：`downloads.ts` 对动态 4 源（`kg`/`kg-lite`/`wy`/`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，保留协议校验与旧端查询接口兼容。

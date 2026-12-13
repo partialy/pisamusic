@@ -2,9 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig, type BootstrapConfig } from "../../db/configStore";
 import type { GatewaySignConfig } from "../gatewaySigner";
-import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { CredentialAdminError } from "./adminService";
-import { resolveCredentialFingerprint } from "./fingerprint";
+import { CredentialAdminError, saveAdminLoginCredential } from "./adminService";
 import { LoginUpstreamError, createQr, pollQr, sendSms, verifySms, cookieHeader, type UpstreamSession, type LoginSource } from "./loginUpstream";
 import { loginSources, readLoginSettings, writeLoginSettings, validateLoginSettings, type LoginSettings } from "../../db/system/musicCredentialLoginSettingsStore";
 /** 网关签名只发送至现有系统音源端点的同源 HTTPS 服务。 */
@@ -66,7 +64,7 @@ function cleanup() { const now = Date.now(); for (const [id, s] of sessions)
         smsLimits.delete(k); }
 const timer = setInterval(cleanup, 30000);
 timer.unref();
-function dto(s: Session) { return { sessionId: s.id, source: s.source, method: s.method, state: s.state, expiresAt: s.expiresAt, qrImage: s.state === "WAIT_SCAN" || s.state === "WAIT_CONFIRM" ? s.image : undefined, accountHint: s.account ? "****" + s.account.slice(-4) : undefined, savedId: s.savedId }; }
+function dto(s: Session) { return { sessionId: s.id, source: s.source, method: s.method, state: s.state, expiresAt: s.expiresAt, qrImage: s.state === "WAIT_SCAN" || s.state === "WAIT_CONFIRM" ? s.image : undefined, accountHint: s.account || undefined, savedId: s.savedId }; }
 function get(owner: string, id: string) { cleanup(); const s = sessions.get(id); if (!s || s.owner !== owner)
     throw bad("登录会话不存在或已过期", 404); if (s.expiresAt <= Date.now())
     throw bad("登录会话已过期", 410); return s; }
@@ -173,29 +171,14 @@ export async function commitLogin(owner: string, id: string, body: unknown) {
     const s = get(owner, id);
     if (s.state === "SAVED" && s.savedId)
         return { id: s.savedId };
-    const input = body as {
-        name?: unknown;
-        priority?: unknown;
-    } | null, name = input?.name, priority = input?.priority ?? 0;
-    if (s.state !== "AUTHORIZED" || !s.account || typeof name !== "string" || !name.trim() || [...name.trim()].length > 128 || typeof priority !== "number" || !Number.isInteger(priority) || priority < 0 || priority > 100000)
-        throw bad("请完成授权并填写有效名称与优先级");
     return locked(s, async () => {
         ensureActive(s);
-        const cookie = cookieHeader(s), fingerprint = resolveCredentialFingerprint(s.source, cookie, s.account);
-        if (!fingerprint)
-            throw bad("账号识别失败");
-        const store = new MusicCredentialStore(getAppDb());
-        try {
-            s.savedId = await store.create({ source: s.source, name: name.trim(), priority, cookie, accountFingerprint: fingerprint, rejectDuplicate: true, enabled: false });
-        }
-        catch (error) {
-            if (error instanceof Error && error.message === "LOGIN_DUPLICATE")
-                throw bad("该账号已存在，请勿重复添加", 409);
-            throw error;
-        }
+        if (s.state !== "AUTHORIZED" || !s.account) throw bad("请先完成登录授权");
+        const saved = await saveAdminLoginCredential(s.source, cookieHeader(s), s.account, body);
+        s.savedId = saved.id;
         clear(s);
         s.state = "SAVED";
-        return { id: s.savedId };
+        return saved;
     });
 }
 export function cancelLogin(owner: string, id: string) { const s = get(owner, id); if (s.busy && s.state === "AUTHORIZED")

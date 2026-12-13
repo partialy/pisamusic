@@ -93,6 +93,8 @@ export type FileRecordInfo = {
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
+  avatarOwner?: { id: string; name: string; current: boolean } | null;
+  defaultAvatar?: boolean;
   platform: string;
   version: string;
   assetType: string;

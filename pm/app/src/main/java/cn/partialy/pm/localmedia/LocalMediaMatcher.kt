@@ -33,7 +33,7 @@ class LocalMediaMatcher(
         val artists = normalizer.normalizeArtists(local.artist) + origin.featuredArtists
         val localDuration = local.durationMs?.takeIf { it > 0 }
         val localAlbum = local.album?.let(normalizer::cleanTokensText).orEmpty()
-        return rows.filter { it.source == SongType.KG && it.playRef.isNotBlank() }.mapNotNull { row ->
+        return rows.filter { it.source in setOf(SongType.KG, SongType.WY, SongType.QQ) && it.playRef.isNotBlank() }.mapNotNull { row ->
             val title = normalizer.normalizeTitle(row.title)
             if (origin.versionTokens != title.versionTokens || origin.partNumberTokens != title.partNumberTokens) return@mapNotNull null
             val titleScore = similarity.textSimilarity(normalizer.compactKey(origin.baseTitle), normalizer.compactKey(title.baseTitle))
@@ -61,8 +61,11 @@ class LocalMediaMatcher(
         }.sortedWith(compareByDescending<LocalMediaCandidate> { it.score }
             .thenBy { it.durationDiffMs ?: Long.MAX_VALUE })
             // KG mix id identifies same recording; otherwise only exact hash deduplication.
-            .distinctBy { it.song.kgMixSongId?.takeIf { id -> id.isNotBlank() && id != "0" }?.let { id -> "mix:$id" }
-                ?: "hash:${it.song.id.lowercase(java.util.Locale.ROOT)}" }
+            .distinctBy {
+                val prefix = it.song.type.name
+                it.song.kgMixSongId?.takeIf { id -> id.isNotBlank() && id != "0" }?.let { id -> "$prefix:mix:$id" }
+                    ?: "$prefix:hash:${it.song.id.lowercase(java.util.Locale.ROOT)}"
+            }
     }
 
     fun decide(candidates: List<LocalMediaCandidate>): LocalMediaMatchResult {

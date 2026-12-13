@@ -2,16 +2,22 @@ package cn.partialy.pm.network.nativeapi
 
 import android.content.Context
 import cn.partialy.pm.lyric.LyricFormat
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.LyricVariants
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SearchSongResponse
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolSigner
 import cn.partialy.pm.network.search.toSearchTrackRow
 import cn.partialy.pm.network.wy.WyCloudSearchResponse
 import cn.partialy.pm.network.wy.WySongDto
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.net.URLEncoder
@@ -21,6 +27,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import cn.partialy.pm.logging.network.diagnostic
+import cn.partialy.pm.logging.trace.withDiagnosticTrace
 import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.HttpUrl
@@ -44,7 +52,7 @@ class NativeMusicClient @Inject constructor(
         ?: NativeMusicCrypto.randomText(32, "0123456789abcdef").also { prefs.edit().putString("id", it).apply() }
     private val mid = NativeMusicCrypto.mid(device)
     internal val gson = GsonBuilder().disableHtmlEscaping().create()
-    private val http = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
+    private val http = OkHttpClient.Builder().diagnostic("native_music", context).callTimeout(12, TimeUnit.SECONDS)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
@@ -61,7 +69,7 @@ class NativeMusicClient @Inject constructor(
     internal fun nowSec() = (System.currentTimeMillis() / 1000).toString()
     internal fun execute(request: Request, uploading: Boolean = false, onCall: ((Call) -> Unit)? = null): ByteArray {
         require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty()) { "不安全的音源地址" }
-        val call = (if (uploading) uploadHttp else http).newCall(request)
+        val call = (if (uploading) uploadHttp else http).newCall(request.withDiagnosticTrace())
         onCall?.invoke(call)
         try {
             call.execute().use { r ->
@@ -84,17 +92,23 @@ class NativeMusicClient @Inject constructor(
             .method(method, body).build()
     }
     internal fun kg(path: String, params: Map<String, String>, cookie: String = "", host: String = "gateway.kugou.com",
-        route: String? = null, data: String? = null, clear: Boolean = false, onCall: ((Call)->Unit)? = null): JSONObject {
+        route: String? = null, data: String? = null, clear: Boolean = false,
+        profile: KgProtocolProfile = KgProtocolProfile.KG, onCall: ((Call)->Unit)? = null): JSONObject {
         val c = kgSession(cookie); val t = nowSec()
         val p = linkedMapOf<String,String>()
         if (!clear) {
             p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to "-",
-                "appid" to NativeMusicCrypto.KG_APP_ID.toString(), "clientver" to NativeMusicCrypto.KG_VERSION.toString(), "clienttime" to t))
+                "appid" to profile.appid, "clientver" to profile.clientver, "clienttime" to t))
             if (c.getValue("token").isNotBlank()) { p["token"] = c.getValue("token"); p["userid"] = c.getValue("userid") }
         }
-        p.putAll(params); p["signature"] = NativeMusicCrypto.kgSign(p, data?.toByteArray() ?: byteArrayOf())
+        p.putAll(params); p["signature"] = KgProtocolSigner.signAndroid(profile, p, data?.toByteArray() ?: byteArrayOf())
         val headers = mutableMapOf("User-Agent" to "PisaMusic", "kg-rc" to "1", "dfid" to c.getValue("dfid"),
             "mid" to c.getValue("mid"), "clienttime" to (p["clienttime"] ?: t))
+        if (profile.isLite) {
+            headers["kg-thash"] = "5d816a0"
+            headers["kg-rec"] = "1"
+            headers["kg-rf"] = "B9EDA08A64250DEFFBCADDEE00F8F25F"
+        }
         if (route != null) headers["x-router"] = route
         return json(execute(request(("https://"+host+path).toHttpUrl(),p,data?.toRequestBody("application/json".toMediaType()),headers),onCall=onCall))
     }
@@ -125,19 +139,38 @@ class NativeMusicClient @Inject constructor(
         if (code!=200) throw NativeSourceException("网易云请求失败 ($code)",code)
         return root
     }
-    suspend fun searchKg(keyword:String,page:Int,limit:Int): SearchSongResponse =
-        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"native-v1|kg",listOf(keyword,page,limit),
+    suspend fun hotSearchKg(): cn.partialy.pm.model.HotSearchResponse = withContext(Dispatchers.IO) {
+        KgHotSearchParser.parse(kg("/api/v3/search/hot_tab", mapOf("navid" to "1", "plat" to "2"),
+            route = "msearch.kugou.com").toString())
+    }
+
+    suspend fun suggestKg(keyword: String): List<String> = withContext(Dispatchers.IO) {
+        val root = kgOk(kg("/v2/getSearchTip", mapOf(
+            "keyword" to keyword, "AlbumTipCount" to "10", "CorrectTipCount" to "10",
+            "MVTipCount" to "10", "MusicTipCount" to "10", "radiotip" to "1",
+        ), route = "searchtip.kugou.com"))
+        gson.fromJson(root.toString(), cn.partialy.pm.model.KgSearchSuggestionResponse::class.java).keywords()
+    }
+
+    suspend fun searchKg(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
+        searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KG)
+
+    suspend fun searchKl(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
+        searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KL)
+
+    private suspend fun searchKgInternal(keyword:String,page:Int,limit:Int,routeCacheSuffix:String, profile: KgProtocolProfile): SearchSongResponse =
+        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"${profile.source}|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.lists.isNotEmpty()},negative={it.total==0&&it.lists.isEmpty()}) {
             withContext(Dispatchers.IO) {
                 val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
                     "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1","dopicfull" to "1"),
-                    route="complexsearch.kugou.com")).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
+                    route="complexsearch.kugou.com", profile=profile)).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
                 require(r.optJSONArray("lists")!=null) { "酷狗搜索响应结构异常" }
                 gson.fromJson(r.toString(),SearchSongResponse::class.java)
             }
         }
-    suspend fun searchWy(keyword:String,page:Int,limit:Int): WyCloudSearchResponse =
-        cache.load<WyCloudSearchResponse>(PublicCacheOperation.SONG_SEARCH,"native-v1|wy",listOf(keyword,page,limit),
+    suspend fun searchWy(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): WyCloudSearchResponse =
+        cache.load<WyCloudSearchResponse>(PublicCacheOperation.SONG_SEARCH,"wy|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.result?.songs?.isNotEmpty()==true},negative={it.isConfirmedEmptySongSearch()}) {
             withContext(Dispatchers.IO) {
                 val r=wyOk(wy("/api/cloudsearch/pc",mapOf("s" to keyword,"type" to 1,"limit" to limit,"offset" to (page-1)*limit,"total" to true)))
@@ -157,7 +190,7 @@ class NativeMusicClient @Inject constructor(
         }
         if(song.type!=SongType.WY) return null
         val id=song.id.toLongOrNull() ?: return null
-        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"native-v1|wy|detail",listOf(id),{it.id==id}) {
+        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"wy|native-v1|detail",listOf(id),{it.id==id}) {
             withContext(Dispatchers.IO) {
                 val r=wyOk(wy("/api/v3/song/detail",mapOf("c" to gson.toJson(listOf(mapOf("id" to id)))),weapi=true))
                 val songs=r.optJSONArray("songs") ?: throw NativeSourceException("网易云歌曲详情为空")
@@ -168,32 +201,312 @@ class NativeMusicClient @Inject constructor(
         }
         return result.toSearchTrackRow()?.toSongInfo()
     }
-    suspend fun lyrics(song:SongInfo): RawLyric? {
-        if(song.type!=SongType.KG&&song.type!=SongType.WY) return null
-        val r=cache.load<RawLyric>(PublicCacheOperation.LYRICS,"native-v1|"+song.type.name,listOf(song.id),
-            {it.text.isNotBlank()&&it.format!=LyricFormat.NONE}) { withContext(Dispatchers.IO) {
-                if(song.type==SongType.KG) {
-                    val q=kg("/v1/search",mapOf("album_audio_id" to (song.kgMixSongId ?: "0"),"appid" to NativeMusicCrypto.KG_APP_ID.toString(),
-                        "clientver" to NativeMusicCrypto.KG_VERSION.toString(),"duration" to (song.durationMs?:0L).toString(),"hash" to song.id,
-                        "keyword" to "","lrctxt" to "1","man" to "no"),host="lyrics.kugou.com",clear=true)
-                    if(q.optInt("status")!=200)throw NativeSourceException("酷狗歌词搜索失败")
-                    val c=q.optJSONArray("candidates")?.optJSONObject(0) ?: return@withContext RawLyric("",LyricFormat.NONE,"native_kg")
-                    val v=kg("/download",mapOf("ver" to "1","client" to "android","id" to c.optString("id"),
-                        "accesskey" to c.optString("accesskey"),"fmt" to "krc","charset" to "utf8"),host="lyrics.kugou.com")
-                    if(v.optInt("status")!=200)throw NativeSourceException("酷狗歌词下载失败")
-                    val content=v.optString("content");if(content.isBlank())return@withContext RawLyric("",LyricFormat.NONE,"native_kg")
-                    if(v.optInt("contenttype")==0) RawLyric(NativeMusicCrypto.decodeKrc(content),LyricFormat.KRC,"native_kg")
-                    else RawLyric(Base64.getDecoder().decode(content).toString(Charsets.UTF_8),LyricFormat.LRC,"native_kg")
+    suspend fun lyricVariants(song: SongInfo, routeCacheSuffix: String = "fixed"): LyricVariants {
+        if (song.type != SongType.KG && song.type != SongType.KGL && song.type != SongType.WY) return LyricVariants.EMPTY
+        val sourceKey = song.type.toCanonicalSource()
+        return cache.load<LyricVariants>(
+            PublicCacheOperation.LYRICS,
+            "$sourceKey|native-v1|lyric-variants|$routeCacheSuffix",
+            listOf(song.id),
+            valid = { it.word != null || it.line != null },
+        ) {
+            withContext(Dispatchers.IO) {
+                if (song.type == SongType.KG || song.type == SongType.KGL) {
+                    val albumAudioId = song.kgMixSongId ?: song.musicServiceExtra?.get("album_audio_id") ?: "0"
+                    val q = kg(
+                        "/v1/search",
+                        mapOf(
+                            "album_audio_id" to albumAudioId,
+                            "appid" to KgProtocolProfile.KG.appid,
+                            "clientver" to KgProtocolProfile.KG.clientver,
+                            "duration" to (song.durationMs ?: 0L).toString(),
+                            "hash" to song.id,
+                            "keyword" to "",
+                            "lrctxt" to "1",
+                            "man" to "no",
+                        ),
+                        host = "lyrics.kugou.com",
+                        clear = true,
+                    )
+                    if (q.optInt("status") != 200) throw NativeSourceException("酷狗歌词搜索失败")
+                    val c = q.optJSONArray("candidates")?.optJSONObject(0) ?: return@withContext LyricVariants.EMPTY
+                    val cid = c.optString("id")
+                    val accesskey = c.optString("accesskey")
+                    if (cid.isBlank() || accesskey.isBlank()) return@withContext LyricVariants.EMPTY
+
+                    fun fetchFmt(fmt: String, expectedFormat: LyricFormat, tag: String): RawLyric? {
+                        val v = runCatching {
+                            kg(
+                                "/download",
+                                mapOf("ver" to "1", "client" to "android", "id" to cid, "accesskey" to accesskey, "fmt" to fmt, "charset" to "utf8"),
+                                host = "lyrics.kugou.com",
+                            )
+                        }.getOrNull() ?: return null
+                        if (v.optInt("status") != 200) return null
+                        val content = v.optString("content")
+                        if (content.isBlank()) return null
+                        return if (v.optInt("contenttype") == 0) {
+                            RawLyric(NativeMusicCrypto.decodeKrc(content), LyricFormat.KRC, tag)
+                        } else {
+                            RawLyric(Base64.getDecoder().decode(content).toString(Charsets.UTF_8), expectedFormat, tag)
+                        }
+                    }
+
+                    val krc = fetchFmt("krc", LyricFormat.KRC, "native_kg_krc")
+                    val lrc = fetchFmt("lrc", LyricFormat.LRC, "native_kg_lrc")
+                    val validKrc = krc?.takeIf { LyricParser.parseContent(it).hasWordTiming }
+                    val validLrc = lrc?.takeIf { LyricParser.parseContent(it).hasLyrics }
+                    val mergedLrc = if (validKrc == null && krc != null && validLrc != null) {
+                        val krcParsed = LyricParser.parseContent(krc)
+                        if (krcParsed.hasSecondaryLyric) {
+                            validLrc.copy(
+                                translatedText = krcParsed.lines.joinToString("\n") { line ->
+                                    "[%02d:%02d.%03d]%s".format(
+                                        line.startTime / 60_000L,
+                                        (line.startTime % 60_000L) / 1000L,
+                                        line.startTime % 1000L,
+                                        line.translatedText.orEmpty(),
+                                    )
+                                }.takeIf { krcParsed.hasTranslation },
+                                romanText = krcParsed.lines.joinToString("\n") { line ->
+                                    "[%02d:%02d.%03d]%s".format(
+                                        line.startTime / 60_000L,
+                                        (line.startTime % 60_000L) / 1000L,
+                                        line.startTime % 1000L,
+                                        line.romanText.orEmpty(),
+                                    )
+                                }.takeIf { krcParsed.hasRomanization },
+                            )
+                        } else validLrc
+                    } else validLrc
+                    LyricVariants(word = validKrc, line = mergedLrc ?: validLrc)
                 } else {
-                    val v=wyOk(wy("/api/song/lyric/v1",mapOf("id" to song.id,"cp" to false,"tv" to 0,"lv" to 0,"rv" to 0,"kv" to 0,"yv" to 0,"ytv" to 0,"yrv" to 0)))
-                    fun field(k:String)=v.optJSONObject(k)?.optString("lyric")?.takeIf(String::isNotBlank)
-                    val y=field("yrc")
-                    if(y!=null) RawLyric(y,LyricFormat.YRC,"native_wy",field("ytlrc")?:field("tlyric"),field("yromalrc")?:field("romalrc"))
-                    else RawLyric(field("lrc").orEmpty(),LyricFormat.LRC,"native_wy",field("tlyric"),field("romalrc"))
+                    val v = wyOk(wy("/api/song/lyric/v1", mapOf("id" to song.id, "cp" to false, "tv" to 0, "lv" to 0, "rv" to 0, "kv" to 0, "yv" to 0, "ytv" to 0, "yrv" to 0)))
+                    fun field(k: String) = v.optJSONObject(k)?.optString("lyric")?.takeIf(String::isNotBlank)
+                    val yrc = field("yrc")?.let { RawLyric(it, LyricFormat.YRC, "native_wy", field("ytlrc") ?: field("tlyric"), field("yromalrc") ?: field("romalrc")) }
+                    val lrc = field("lrc")?.let { RawLyric(it, LyricFormat.LRC, "native_wy", field("tlyric"), field("romalrc")) }
+                    LyricVariants(word = yrc, line = lrc)
                 }
-            } }
-        return r.takeIf { it.text.isNotBlank() }
+            }
+        }
     }
+
+    suspend fun lyrics(song: SongInfo, routeCacheSuffix: String = "fixed"): RawLyric? {
+        val variants = lyricVariants(song, routeCacheSuffix)
+        return variants.word ?: variants.line
+    }
+    internal suspend fun queryKgDownloadQualities(
+        hash: String,
+        albumId: String?,
+        albumAudioId: String?,
+        profile: KgProtocolProfile,
+        routeCacheSuffix: String = "fixed",
+    ): List<JsonObject> {
+        val cleanHash = hash.trim().lowercase(java.util.Locale.ROOT)
+        val rawStr = cache.load<String>(
+            PublicCacheOperation.METADATA,
+            "${profile.source}|native-v2|quality-info|$routeCacheSuffix",
+            listOf(cleanHash, albumId.orEmpty(), albumAudioId.orEmpty()),
+            valid = { it.isNotBlank() },
+        ) {
+            withContext(Dispatchers.IO) {
+                val resItem = JSONObject()
+                    .put("album_audio_id", albumAudioId?.toLongOrNull() ?: 0L)
+                    .put("album_id", albumId.orEmpty())
+                    .put("hash", cleanHash)
+                    .put("id", 0)
+                    .put("name", "")
+                    .put("page_id", 0)
+                    .put("type", "audio")
+                val bodyJson = JSONObject()
+                    .put("appid", profile.appid.toIntOrNull() ?: 1005)
+                    .put("area_code", "1")
+                    .put("behavior", "play")
+                    .put("clientver", profile.clientver)
+                    .put("need_hash_offset", 1)
+                    .put("relate", 1)
+                    .put("qualities", org.json.JSONArray(KG_QUERY_QUALITIES))
+                    .put("resource", org.json.JSONArray().put(resItem))
+                    .put("token", "")
+                    .put("userid", "0")
+                    .put("vip", 0)
+                    .toString()
+                val root = kgOk(
+                    kg(
+                        "/v2/get_res_privilege/lite",
+                        emptyMap(),
+                        route = "media.store.kugou.com",
+                        data = bodyJson,
+                        profile = profile,
+                    ),
+                )
+                val relate = root.optJSONArray("data")?.optJSONObject(0)?.optJSONArray("relate_goods")
+                    ?: org.json.JSONArray()
+                val out = org.json.JSONArray()
+                for (i in 0 until relate.length()) {
+                    val g = relate.optJSONObject(i) ?: continue
+                    val q = g.optString("quality").trim()
+                    if (!q.matches(Regex("[a-z0-9_]{1,32}"))) continue
+                    val info = g.optJSONObject("info")
+                    val size = info?.optLong("filesize") ?: 0L
+                    if (size <= 0L) continue
+                    val item = JSONObject()
+                        .put("quality", q)
+                        .put("exists", true)
+                        .put("size", size)
+                    val br = info?.optLong("bitrate") ?: 0L
+                    if (br > 0L) item.put("bitrate", br)
+                    val ext = info?.optString("extname").orEmpty().trim()
+                    if (ext.isNotEmpty()) item.put("extname", ext)
+                    out.put(item)
+                }
+                out.toString()
+            }
+        }
+        val arr = org.json.JSONArray(rawStr)
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), JsonObject::class.java) }
+        }
+    }
+
+    private companion object {
+        private val KG_QUERY_QUALITIES = listOf(
+            "128", "320", "flac", "high",
+            "viper_atmos", "viper_clear", "viper_tape", "viper_hifi",
+            "dolby", "multichannel", "acappella", "super",
+        )
+    }
+
+    internal suspend fun queryWyDownloadQualities(
+        songId: String,
+        routeCacheSuffix: String = "fixed",
+    ): List<JsonObject> {
+        val numericId = songId.trim().toLongOrNull() ?: return emptyList()
+        val rawStr = cache.load<String>(
+            PublicCacheOperation.METADATA,
+            "wy|native-v1|quality-info|$routeCacheSuffix",
+            listOf(numericId),
+            valid = { it.isNotBlank() },
+        ) {
+            withContext(Dispatchers.IO) {
+                val root = wyOk(wy("/api/song/music/detail/get", mapOf("songId" to numericId)))
+                val data = root.optJSONObject("data") ?: JSONObject()
+                val mapping = listOf(
+                    "l" to "standard",
+                    "m" to "higher",
+                    "h" to "exhigh",
+                    "sq" to "lossless",
+                    "hr" to "hires",
+                    "je" to "jyeffect",
+                    "sk" to "sky",
+                    "db" to "dolby",
+                    "jm" to "jymaster",
+                    "vi" to "vivid",
+                )
+                val out = org.json.JSONArray()
+                for ((field, quality) in mapping) {
+                    val obj = data.optJSONObject(field) ?: continue
+                    val size = obj.optLong("size", 0L)
+                    if (size <= 0L) continue
+                    val item = JSONObject()
+                        .put("quality", quality)
+                        .put("exists", true)
+                        .put("size", size)
+                    val br = obj.optLong("br", 0L)
+                    if (br > 0L) item.put("bitrate", br)
+                    out.put(item)
+                }
+                out.toString()
+            }
+        }
+        val arr = org.json.JSONArray(rawStr)
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), JsonObject::class.java) }
+        }
+    }
+
+    internal suspend fun kgComments(
+        mixSongId: String,
+        page: Int,
+        pageSize: Int,
+        specialChildId: String? = null,
+        parentId: String? = null,
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val raw = if (parentId.isNullOrBlank()) {
+            kg(
+                "/v1/cmtlist",
+                mapOf(
+                    "code" to "fc4be23b4e972707f36b8a828a93ba8a",
+                    "extdata" to mixSongId,
+                    "mixsongid" to mixSongId,
+                    "p" to page.toString(),
+                    "pagesize" to pageSize.toString(),
+                    "ver" to "10",
+                    "show_classify" to "0",
+                    "show_hotword_list" to "0",
+                ),
+                route = "m.comment.service.kugou.com",
+            )
+        } else {
+            kg(
+                "/v1/replylist",
+                mapOf(
+                    "code" to "fc4be23b4e972707f36b8a828a93ba8a",
+                    "childrenid" to specialChildId.orEmpty(),
+                    "tid" to parentId,
+                    "p" to page.toString(),
+                    "pagesize" to pageSize.toString(),
+                ),
+                route = "m.comment.service.kugou.com",
+            )
+        }
+        gson.fromJson(raw.toString(), JsonObject::class.java)
+    }
+
+    internal suspend fun wyComments(
+        songId: String,
+        sortUpstream: Int,
+        page: Int,
+        pageSize: Int,
+        cursor: String?,
+        cookie: String = "",
+        parentId: String? = null,
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val raw = if (parentId.isNullOrBlank()) {
+            val map = cookies(cookie).toMutableMap()
+            map["os"] = "android"
+            map["appver"] = "9.6.22"
+            val effectiveCookie = map.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            wy(
+                "/api/v2/resource/comments",
+                mapOf(
+                    "threadId" to "R_SO_4_$songId",
+                    "pageNo" to page,
+                    "pageSize" to pageSize,
+                    "sortType" to when (sortUpstream) {
+                        1 -> 99
+                        2 -> 2
+                        else -> 3
+                    },
+                    "cursor" to cursor.orEmpty(),
+                ),
+                cookie = effectiveCookie,
+            )
+        } else {
+            wy(
+                "/api/resource/comment/floor/get",
+                mapOf(
+                    "threadId" to "R_SO_4_$songId",
+                    "parentCommentId" to parentId,
+                    "limit" to pageSize,
+                    "time" to (cursor?.toLongOrNull() ?: -1L),
+                ),
+                cookie = cookie,
+            )
+        }
+        gson.fromJson(raw.toString(), JsonObject::class.java)
+    }
+
     internal fun kgCloud(path:String,data:Any,cookie:String,onCall:((Call)->Unit)?=null):JSONObject{
         val c=kgSession(cookie);require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0"){"请先登录酷狗"}
         val key=NativeMusicCrypto.randomText(6,"abcdefghijklmnopqrstuvwxyz0123456789");val t=nowSec()

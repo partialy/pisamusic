@@ -1,3 +1,4 @@
+import { defaults as nodeDefaults,parseSettings as parseNodeSettings } from "../services/nodes/config";
 import { REQUEST_CACHE_DEFINITIONS } from "./clientRequestCachePolicy";
 import type { ConfigDefinition, ConfigJsonValue } from "./configTypes";
 import {
@@ -14,6 +15,7 @@ import {
 } from "./playbackSourcePolicy";
 import { createDefaultDownloadSourcePolicy, parseStoredDownloadSourcePolicy, validateStoredDownloadSourcePolicy } from "./downloadSourcePolicy";
 import { createDefaultDownloadQualityMappingConfig, parseStoredDownloadQualityMappingConfig, validateStoredDownloadQualityMappingConfig } from "./downloadQualityMapping";
+import { INTERFACE_MANAGEMENT_URL_KEY, normalizeInterfaceManagementUrl } from "./interfaceManagement";
 import { validateStorageSelection } from "./storageEnvironment";
 
 function parseNumberInRange(val: unknown, min?: number, max?: number, def = 0): number {
@@ -49,6 +51,16 @@ function parseStringList(val: unknown, def: string[] = []): string[] {
 
 export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
   ...REQUEST_CACHE_DEFINITIONS,
+  {
+    key: INTERFACE_MANAGEMENT_URL_KEY, group: "http", groupLabel: "接口管理",
+    label: "接口管理面板地址", type: "string", defaultValue: "",
+    adminVisible: false, owner: "interface-management",
+    validate: v => {
+      try { normalizeInterfaceManagementUrl(v); return null; }
+      catch { return "请输入不含认证信息、查询参数或锚点的 HTTP/HTTPS 地址"; }
+    },
+  },
+  { key:"nodes.deployment",group:"nodes",groupLabel:"节点管理",label:"节点部署",type:"json",defaultValue:nodeDefaults() as unknown as ConfigJsonValue,owner:"nodes",adminVisible:false,parse:v=>parseNodeSettings(v) as unknown as ConfigJsonValue },
   {
     key: "sync.lwwEnabled", group: "sync", groupLabel: "账号同步",
     label: "同步时间冲突保护", description: "忽略早于已有状态的设备操作",
@@ -474,19 +486,6 @@ export const CONFIG_DEFINITIONS: readonly ConfigDefinition[] = [
     max: 90,
     parse: (v) => parseNumberInRange(v, 1, 90, 7),
     validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 90 ? null : "保留天数必须为 1~90 的整数",
-  },
-  {
-    key: "songPlayback.nonVipQualityCount",
-    group: "song_download",
-    groupLabel: "播放与下载",
-    label: "非会员可用播放音质数量",
-    type: "number",
-    defaultValue: 1,
-    adminVisible: false,
-    min: 1,
-    max: 5,
-    parse: (v) => parseNumberInRange(v, 1, 5, 1),
-    validate: (v) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 5 ? null : "播放音质数量必须为 1~5 的整数（5 表示不锁定）",
   },
   {
     key: "songPlayback.lowestQualityRouteEnabled",

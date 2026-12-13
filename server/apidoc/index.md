@@ -82,6 +82,7 @@
 | 获取启动配置与服务网关 | `GET` | `/api/config/bootstrap` | 无 (明文) | [./config/getBootstrap.md](./config/getBootstrap.md) |
 | 酷我 W 单曲搜索 | GET | `/api/music/v2/kw/song/search` | 系统加密 | [酷我搜索](./music/kuwoSearch.md) |
 | 在线音源播放与下载取链代理 | `GET / POST` | `/api/music/v2/{source}/song/url`、`/api/music/v2/wy/song/url/v1` | 设备凭证、可选 User Token (加密) | [取链代理](./music/playbackProxy.md) |
+| 酷狗概念版按需音质权限查询 | `GET` | `/api/music/v2/kg-lite/song/qualities` | 设备凭证、可选 User Token (加密) | [酷狗概念版协议](./music/playbackProxy.md#酷狗概念版kg-lite独立协议) |
 | 新版下载批次预检 | `POST` | `/api/song-downloads/v2/prepare` | 设备凭证、可选 User Token (加密) | [下载计次](./music/playbackProxy.md#新版下载计次) |
 | 检查 Android 更新 (兼容旧版) | `GET` | `/api/config/check-update` | 无 (明文) | [./config/checkUpdate.md](./config/checkUpdate.md) |
 | 获取双端最新发布信息 | `GET` | `/api/config/releases` | 无 (明文) | [./config/getReleases.md](./config/getReleases.md) |
@@ -171,7 +172,7 @@
 | 获取一起听配置 | `GET` | `/api/listen-together/config` | 无 (明文) | [./listenTogether/getListenTogetherConfig.md](./listenTogether/getListenTogetherConfig.md) |
 | 创建一起听房间 | `POST` | `/api/listen-together/rooms` | User Token | [./listenTogether/createRoom.md](./listenTogether/createRoom.md) |
 | 查询房间详情 | `GET` | `/api/listen-together/rooms/:roomId` | User Token | [./listenTogether/getRoom.md](./listenTogether/getRoom.md) |
-| 一起听 Socket.IO 实时通信协议（13 个在线源、咪咕取链参数、拒绝 LOCAL） | `WS` | `/socket.io/` | User Token | [./listenTogether/realtimeEvents.md](./listenTogether/realtimeEvents.md) |
+| 一起听 Socket.IO 实时通信协议（14 个在线音源） | `WS` | `/socket.io/` | User Token | [./listenTogether/realtimeEvents.md](./listenTogether/realtimeEvents.md) |
 
 ---
 
@@ -338,6 +339,7 @@
 | :--- | :--- | :--- | :--- |
 | 查询默认头像 | `GET` | `/api/admin/users/default-avatar` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
 | 默认头像 OSS 上传凭证 / 确认 | `POST` | `/api/admin/users/default-avatar/upload-token`、`/api/admin/users/default-avatar/complete` | [./admin/defaultAccountAvatar.md](./admin/defaultAccountAvatar.md) |
+| 读取 / 保存接口管理面板地址 | GET / PUT | `/api/admin/interface-management/config` | [接口管理](./admin/interfaceManagement.md) |
 | 查询原始数据库单行（只读安全快照） | `GET` | `/api/admin/raw-records/:entity/:id` | [./admin/rawRecords.md](./admin/rawRecords.md) |
 | 分页查询用户列表 | `GET` | `/api/admin/users` | [./admin/listUsers.md](./admin/listUsers.md) |
 | 获取用户详情与统计 | `GET` | `/api/admin/users/:id` | [./admin/getUserDetail.md](./admin/getUserDetail.md) |
@@ -526,3 +528,9 @@
 - [播放器在线主题包 V2](./playerThemes.md)：公开目录、下载、Admin 分类和不可变版本管理。
 
 - [萤火计划活动配置 V2](./musicCredentials/fireflyActivity.md)：动态榜单、服务端脱敏、规则变量及授权版本。
+
+- [数据库升级与版本校验 V2](databaseMigration/schema.md)：Admin 版本状态、迁移记录与只读校验报告。
+
+- [节点管理与功能分离部署 V1](admin/nodes.md)
+
+- [后台登录审计与系统日志](./admin/systemLogs.md)：GET /api/admin/system-logs/login。

@@ -195,15 +195,17 @@ object ThemeIds {
 
     const val CUSTOM_PREFIX = "custom:"
 
-    // V1 三套内置标杆主题
+    // 内置标杆主题
     const val THEME_WINTER_SNOW = "winter-snow"
     const val THEME_SPARKLING_WATER = "sparkling-water"
     const val THEME_PLANET = "planet"
+    const val THEME_RAINY_SEA = "rainy-sea"
 
     val BUILTIN_THEME_ORDER: List<String> = listOf(
         THEME_WINTER_SNOW,
         THEME_SPARKLING_WATER,
         THEME_PLANET,
+        THEME_RAINY_SEA,
     )
 
     // 受信任背景 rendererId
@@ -217,6 +219,7 @@ object ThemeIds {
     const val BG_UNDERWATER = "underwater"
     const val BG_COSMIC = "cosmic"
     const val BG_WINTER = "winter"
+    const val BG_RAINY_SEA = "rainy-sea"
 
     val TRUSTED_BACKGROUND_RENDERERS: Set<String> = setOf(
         BG_CLASSIC,
@@ -229,6 +232,7 @@ object ThemeIds {
         BG_UNDERWATER,
         BG_COSMIC,
         BG_WINTER,
+        BG_RAINY_SEA,
     )
 
     // 受信任进度条 rendererId

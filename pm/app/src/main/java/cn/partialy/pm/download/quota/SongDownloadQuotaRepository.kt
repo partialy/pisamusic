@@ -6,6 +6,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.network.api.SystemApiService
@@ -44,7 +45,7 @@ class SongDownloadQuotaRepository @Inject constructor(
                 durationMs = song.durationMs ?: song.duration?.takeIf { it >= 0 }?.toLong()?.times(1000L),
                 qualityKey = qualityKey,
                 taskId = preparedTaskIds[index],
-                extra = song.musicServiceExtra,
+                extra = if (song.type == SongType.KGL) song.musicServiceExtra?.kglPlaybackFields() else song.musicServiceExtra,
             )
         }
         val requestBody = SongDownloadAcquireRequest(

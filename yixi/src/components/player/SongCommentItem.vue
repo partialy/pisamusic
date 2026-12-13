@@ -9,7 +9,7 @@
             <strong>{{ comment.author || '匿名用户' }}</strong>
             <span v-if="isOp" class="op-badge">楼主</span>
           </div>
-          <time v-if="!isReply">{{ displayTime }}</time>
+          <time v-if="!isReply && displayTime">{{ displayTime }}</time>
         </div>
         <span class="likes" :title="comment.likes.toLocaleString() + ' 赞'">
           {{ likeLabel }} <ThumbsUp :size="isReply ? 13 : 14" aria-hidden="true" />
@@ -60,7 +60,7 @@
           <span class="voice-transcript-tag">转写</span>{{ comment.transcript }}
         </div>
       </div>
-      <time v-if="isReply" class="reply-time">{{ displayTime }}</time>
+      <time v-if="isReply && displayTime" class="reply-time">{{ displayTime }}</time>
       <slot />
     </div>
   </article>
@@ -76,6 +76,8 @@ import {
   formatCommentTime,
   formatVoiceDuration,
   parseReplyContent,
+  isByThreadOwner,
+  isReplyToThreadOwner,
   tokenizeCommentText,
 } from "@/utils/commentFormatter";
 
@@ -84,13 +86,12 @@ const props = withDefaults(
     comment: SongComment;
     voiceState?: CommentVoiceState;
     voiceElapsedSec?: number;
-    parentAuthor?: string;
+    parentComment?: Pick<SongComment, "id" | "authorId">;
     isReply?: boolean;
   }>(),
   {
     voiceState: "IDLE",
     voiceElapsedSec: 0,
-    parentAuthor: "",
     isReply: false,
   },
 );
@@ -99,18 +100,13 @@ const emit = defineEmits<{ voice: [] }>();
 const imageFailed = ref(false);
 watch(() => props.comment.avatar, () => { imageFailed.value = false; });
 
-const isOp = computed(() => {
-  if (!props.isReply) return false;
-  const op = (props.parentAuthor || "").trim();
-  const cur = (props.comment.author || "").trim();
-  return Boolean(op && cur && op === cur);
-});
+const isOp = computed(() => props.isReply && isByThreadOwner(props.comment, props.parentComment));
 
 const parsed = computed(() => {
   if (!props.isReply) {
     return { replyTo: null, body: props.comment.content };
   }
-  return parseReplyContent(props.comment.content, props.parentAuthor, props.comment.replyTo);
+  return parseReplyContent(props.comment.content, isReplyToThreadOwner(props.comment, props.parentComment), props.comment.replyTo);
 });
 
 const bodySegments = computed(() => tokenizeCommentText(parsed.value.body));

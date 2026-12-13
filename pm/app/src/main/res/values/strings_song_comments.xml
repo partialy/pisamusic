@@ -8,7 +8,7 @@
     <string name="song_comment_loading">加载中…</string>
     <string name="song_comment_empty">暂无评论</string>
     <string name="song_comment_failed">加载失败，点击重试</string>
-    <string name="song_comment_unavailable">暂时无法确定这首酷狗歌曲的评论</string>
+    <string name="song_comment_unavailable">暂时无法确定这首歌曲的评论</string>
     <string name="song_comment_load_more">加载更多评论</string>
     <string name="song_comment_expand_replies">展开 %1$d 条回复</string>
     <string name="song_comment_more_replies">加载更多回复</string>
@@ -17,6 +17,8 @@
     <string name="song_comment_collapse_short">收起</string>
     <string name="song_comment_empty_replies">暂无回复</string>
     <string name="song_comment_replies_total_hint">共 %1$d 条回复</string>
+    <string name="song_comment_replies_visible_count">已展示 %1$d 条，共 %2$d 条回复</string>
+    <string name="song_comment_qq_replies_unavailable">QQ 回复接口暂不可用，点击重试</string>
     <string name="song_comment_anonymous">匿名用户</string>
     <string name="song_comment_likes">%1$d 赞</string>
     <string name="song_comment_op_badge">楼主</string>
@@ -27,6 +29,12 @@
     <string name="song_comment_source_wy">WY</string>
     <string name="player_more_actions">更多操作</string>
     <string name="player_actions_lyric_settings">歌词设置</string>
+    <string name="player_lyric_parser">解析器</string>
+    <string name="player_lyric_parser_default">跟随默认</string>
+    <string name="player_lyric_parser_kg">酷狗</string>
+    <string name="player_lyric_parser_wy">网易</string>
+    <string name="player_lyric_parser_qq">QQ</string>
+    <string name="player_lyric_parser_failed">此解析器无法解析当前歌词</string>
     <string name="player_actions_quality">音质切换</string>
     <string name="player_actions_effects">音效</string>
     <string name="player_pitch_placeholder">变速变调</string>

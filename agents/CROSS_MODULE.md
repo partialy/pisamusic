@@ -22,6 +22,7 @@
 - 同步接口：`/api/sync/changes` 通过账号 token 拉取/推送增量，DTO 以 PC 端 `Song` / `CommonPlaylist` 字段为准；旧同步码创建、加入、重置和解绑设备接口已移除。
 - 歌单同步扩展统一使用 `sortOrder?:number|null`、`coverResource?:{resourceId:string}|null`、`coverPreset?:string|null`；缺字段保留、null清除，基础字段仍覆盖，delete不合并。排序同位按外层权威version再trackKey；封面类型切换显式清互斥字段，旧端仍读取cover。服务端在同步同一用户事务内校验资源本人归属、ready状态与对象可引用性，将cover规范化为权威公共URL并更新共享引用；失败整批回滚。
 - 用户歌单封面使用 `/api/playlist-covers/upload-token`、`/complete`、`/:resourceId`，仅本人JWT访问。会话绑定用户/歌单/编辑代次，真实JPG/PNG/WebP不超过5MiB，完成先核验对象和图像信息，只产生资源、不提前改歌单。`file_records`为唯一对象账本，资源/引用见Server Schema v5；最后解除引用或未引用完成满七天且上传Token过期后才认领回收。deleting不可重新引用，失败留账重试；Admin删除与账号硬删除不得绕过引用和保护期。接口DTO见[封面契约](../server/apidoc/playlistCovers/overview.md)。
+- Admin 压缩受管歌单封面时保持文件 ID 和封面资源 ID，并通过歌单快照和增量同步发布新 URL。切换成功后原对象仅作为压缩备份，可由管理员立即删除。
 - LOCAL仅同步自建歌单安全占位：source=local，id为deviceScopeUuid:localSongUuid，urlParam=id，itemKey为playlistId|local:id；私有播放ID与文件映射留客户端，不传真实绝对路径/盘符路径/UNC/URI/歌词/Token/临时链接；公开元信息允许普通斜杠或反斜杠（如AC/DC），不得要求改写名称。新LOCAL发送可选durationMs（非负有限毫秒），消费端优先它并显式转换本机单位；duration仅保留旧字段兼容，不猜或改变在线旧payload的duration单位。白名单及长度见[推送契约](../server/apidoc/sync/pushSyncChanges.md#歌单扩展与-local-占位p1)。
 - PC schema 9 和 PM V15 起使用账号复合歌单/收藏关系，旧无归属数据保留在未关联区；登录不自动 seed 全库，显式确认导入创建新 UUID 账号歌单副本并保留原件。账号 pending 长期分区保留；favorite_playlist.favoritedAt 与 favorite_song 同为可选关系毫秒时间，不因旧端缺字段重置已知时间。
 - 两端用户封面均先保留私有本地图再排队上传（PC main 私有 settings、PM V16 私有队列表），公共 payload 不含本机位置。上传完成沿该代次最近真实用户文档编辑时钟发送引用，不以上传完成时刻压过远端新编辑；同设备空图回声保留 fallback，其他设备权威新默认图撤销旧代次。失效资源允许从本地图重传或恢复默认，云对象只由 Server 生命周期回收。
@@ -93,26 +94,35 @@
 - 听歌与下载音质全面放开，不再按游客 / 普通用户 / VIP 设限；单次批量下载上限通过启动配置 `bootstrap.batchDownload`（`{ standardMax, vipLevelMax }`，默认注册用户 10 首、VIP1 100 首）下发至 `pm` 与 `yixi` 做本地校验：未登录用户禁止批量下载（按钮/菜单项置灰，点击提示“该功能需登录使用”并跳转登录，单曲下载仍走游客配额）；已登录用户按实际需下载数校验，超限提示“为防止触发接口限流，单次下载最多n首！”。服务端预检同步校验批量上限。
 - 客户端（PC `yixi` 与 Android `pm`）在用户选择音质并确认下载后，先本地过滤无效与已存在跳过项，仅当实际需新建任务数 `> 0` 时按批次请求 1 次 `/api/song-downloads/v2/prepare`（携带 `clientBatchId` 和逐曲 `taskId`，仅预检不扣次）；联网失败或配额不足均阻断入队，并在弹窗中展示受限维度实时余量、额外次数余量以及游客模式登录引导按钮。双端原生兑换码中心使用 `POST /api/redemption-codes/redeem` 和 `GET /api/config/get?id=redeem_rule`，统一 Action 为 `open_page?page=redemption`，H5 `/h5/#/redeem` 保留。兑换后刷新账号权益，配额由业务按需查询；额外次数仍受单日硬上限限制。三端个人记录统一使用 `GET /api/redemption-codes/history`，只返回当前账号成功核销的脱敏快照，标准 offset/limit 分页，奖励与北京时间右对齐。规则仅渲染安全文本。详情见[歌曲下载契约](../server/apidoc/songDownloads/overview.md)与[兑换码契约](../server/apidoc/redemption/overview.md)。
 
-## 评论富媒体契约（2026-11-30）
+## 歌曲评论契约
 
-- PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 和评论 IPC 契约不变。
+- PM / yixi 的 SongComment 在原八字段上向后兼容新增 images（CommentImage[]，url / 可选 width、height）、audioUrl、durationMs（毫秒）、transcript；缺失字段为 null / 可选。主列表 KG 映射图片，WY 映射 resourceType=1014 的语音、有效时长、已完成的转写；正文与转写分离。楼层回复保持无富媒体，主评沿用主列表字段。CommentPage 沿用 `items`、`total`、`hasMore` 和可选 `cursor`。
+- 楼主徽章比较主评与回复的 `authorId`。省略回复称呼时，比较 `replyToAuthorId` 或 `replyToCommentId` 与楼主对应 ID，缺少身份字段时保留可用称呼。KG 使用 `user_id`、`puser_id` 与 `pid`（为 0 时取楼层 `tid`）；WY 使用 `user.userId`、`beReplied[0].user.userId` 和 `beReplied[0].beRepliedCommentId`。
+- QQ 使用数字歌曲 ID 请求 `qq/song/{id}/comments/hot`、`qq/song/{id}/comments/new`，歌曲评论数取 `total_cm_num`。收起时只显示回复入口。点击「共 X 条回复」时请求 `qq/song/{id}/comments/replies`，查询参数 `root_cm_id` 传主评 `cmid` 原字符串。楼中楼用 `replied_comments[0]` 的 `CmId`、`EncryptUin` 和 `Nick` 识别回复目标。主评与楼中楼的作者 ID 均取 `encrypt_uin`。
+- QQ 每个楼层独立分页，`page_num` 从 1 开始，`page_size=20`，续页将上一页末条回复的字符串 `seq_no` 原样传入 `last_comment_seq_no`。展开后加载回复列表并按 `cmid` 去重。主评的 `reply_cnt` 与回复首页的 `total` 仅用于展示，续页总数可能为 0。以 `has_more` 判断结束，空页、游标缺失或重复时停止续页。
 - WY 主列表通过现有带 Cookie 签名请求通道，在本地 WY Cookie 基础上覆盖临时 os=android、appver=9.6.22；未登录仍发送两个版本字段。不回写 Set-Cookie，不把登录凭据放 query；其他评论请求沿用原匿名通道。
 - 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
 - 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。
 
 - 游客播放配额：客户端播放取链由 Server 按设备累计成功发放次数（默认 5，含服务端缓存命中），登录不限；403 `GUEST_PLAYBACK_QUOTA_EXCEEDED` 引导登录，409 `GUEST_PLAYBACK_QUOTA_BUSY` 提示重试。客户端停止此次失败路径，不降级或自动切歌。本地无需取链时不计次，下载额度独立。详见 [播放计次](../server/apidoc/music/playbackProxy.md#游客播放计次)。
 
-- FAQ（Schema v21）：H5 `/docs` 复用通用宿主代理，Server 注册 `/api/v1/biss/faq/list`、`/api/v1/biss/faq/detail`（auth=none），Admin 页面清单快捷授权；公开仅可见内容，详情 ID 用 query，图片七牛公开 URL 动态水合。协议见 [FAQ 接口](../server/apidoc/faq/overview.md)。无需 PM/Yixi 专用改动。
+- FAQ V2（Schema v41）由 `/api/client/qa` 提供原生列表、结构化答案、私有提问历史、主评论及楼中楼。客户端沿用系统加密、账号鉴权及 `ActionBinding`，遵循 `permission`、占位评论和图片 URL 运行时水合协议。H5 `/docs` 仍经 `/api/v1/biss/faq/*` 读取已公开 `scope=all` 条目。详见 [FAQ V2 接口](../server/apidoc/faq/overview.md)，客户端切换见[待适配清单](../CLIENT_ADAPTATION.md)。
+- 酷狗概念版使用 `kg-lite` 协议键和 `KL` 展示标签，默认关闭。服务地址、DFID、取链及媒体缓存独立于标准酷狗。下载走既有 V2/V3 预检及发放，按实际档位保存和续传。单曲分享沿用 `/api/shares` 并保留原音源、FileHash、时长及专辑标识。播放和下载歌词以原始 FileHash 复用标准酷狗 KRC/LRC 请求。详见 [取链代理](../server/apidoc/music/playbackProxy.md) 与 [单曲分享](../server/apidoc/shares/createShare.md)。
 
 - QQ 歌词专用接口 POST /api/v1/lib/song/lyric/qq 仅接受 qq 音源，保留原通用接口。结构化 data 为 format（qrc/lrc）、original、romanization、translation；PM/Yixi 各自独立解析，统一毫秒绝对字块时间，副轨缺失为空，现有副歌词对齐与显示设置复用。上线先升级 Music Service Go + Node，再升级双端；旧服务 404/501 时保守解析混合逐字 LRC，仅展示原文，不猜测音译与翻译。
 
 ## 多音源分享与一起听补充（2026-12-01）
 
-- 已实现在线播放的 13 个音源（kg/wy/kw/cloud/qq/soda/migu/qianqian/fivesing/bilibili/apple/jamendo/joox）支持单曲分享及一起听，试运行不构成禁止理由。Spotify 暂无实际取链实现，LOCAL 继续排除；单曲分享不依赖 SHARE 配置，旧歌单分享逻辑保留。Admin 接入状态仅展示，不增加一起听开关。
-- 一起听 `ListenTogetherSong.musicServiceExtra` 为可选字段，仅咪咕保留 `content_id/resource_type/format_type/copyright_id/song_id/album_id`，合法值为 1~191 个字母数字下划线或连字符；各设备独立获取 URL，room/queue 不携带真实播放 URL、本地路径及账号凭据。原 source:id 身份、transitionId、队列代次和权限规则不变。需要 Server 与双端共同升级，旧客户端不保证识别新增来源。
+- 一起听接受 14 个在线音源，包括 `kg-lite`。KL 以 `kg-lite:FileHash` 保留独立歌曲身份，房间和队列传递原始文件哈希、毫秒时长及 `album_id` 和 `album_audio_id`。收藏、自建歌单和单曲分享复用同一歌曲身份及专辑标识，听歌足迹按 KL 统计。Server 与双端需要共同升级。
+- 一起听 `ListenTogetherSong.musicServiceExtra` 按音源保留 [Socket.IO 协议](../server/apidoc/listenTogether/realtimeEvents.md)中的公开字段。各设备独立取链，房间和队列按白名单转发。
 
 ## 萤火成长值 V37
 
 成长值与下载奖励是独立账本，共用有效回源事件去重。API 成长值以数字表示，数据库以万分之一整数存储；客户端必须以 Server 等级/进度为准，并以 isContributor 控制等级标签。本人账户 contributorGrowth 可空，贡献榜昵称脱敏，允许展示账号公开头像 URL，不返回独立用户 ID、联系方式、凭据等账号私有字段。配置比例次日生效；历史比例保持不变。新客户端须兼容旧 Server 字段缺失；投稿、奖励请求绑定当前登录身份。契约见 server/apidoc/musicCredentials/contribute.md、server/apidoc/admin/musicCredentials.md。
 
 - 萤火活动配置 V2（2026-12-09）：Server 权威展示配置、榜单脱敏和授权版本；PM 动态榜单，Yixi/PM 规则与授权正文分别渲染。公开榜单脱敏不影响私有奖励；旧版榜单在次数脱敏时返回空列表。详见 `server/apidoc/musicCredentials/fireflyActivity.md`。
+
+- KL 萤火授权与 KG 使用同一接口契约，source=kg-lite；开关、上游、账号池及指纹独立，会员审核与刷新、巡检、奖励沿用既有业务流程。
+
+## KL 概念会员与萤火双登录（开发中）
+公共 Server 投稿、DFID 与 revision 同步契约统一维护于 [clientLoginSync.md](../server/apidoc/musicCredentials/clientLoginSync.md)。概念会员工作树不新增 Server 号池，不重复实现投稿与审核。

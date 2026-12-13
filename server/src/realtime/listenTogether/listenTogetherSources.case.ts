@@ -2,17 +2,28 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeSong, SONG_SOURCES } from "./listenTogetherValidator";
 
-const sources = ["kg", "wy", "kw", "cloud", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"];
+const sources = ["kg", "kg-lite", "wy", "kw", "cloud", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"];
 const song = { id: "opaque-id", name: "Song", singer: "Artist", duration: 180000 };
 
 test("all implemented online sources retain their original identity", () => {
   assert.deepEqual([...SONG_SOURCES].sort(), [...sources].sort());
   for (const source of sources) {
-    const value = normalizeSong({ ...song, source });
+    const id = source === "kg-lite" ? "a".repeat(32) : song.id;
+    const value = normalizeSong({ ...song, source, id });
     assert.equal(value.source, source);
-    assert.equal(value.id, song.id);
+    assert.equal(value.id, id);
     assert.equal(value.duration, song.duration);
   }
+});
+
+test("KL room tracks retain the FileHash and only the public album fields", () => {
+  const id = "a".repeat(32);
+  const value = normalizeSong({ ...song, source: "kg-lite", id, urlParam: "https://private.test/audio",
+    musicServiceExtra: { album_id: "12", album_audio_id: "34", cookie: "secret" } });
+  assert.equal(value.urlParam, id);
+  assert.equal(value.url, "");
+  assert.deepEqual(value.musicServiceExtra, { album_id: "12", album_audio_id: "34" });
+  assert.throws(() => normalizeSong({ ...song, source: "kg-lite" }));
 });
 
 test("unknown and local sources are rejected", () => {

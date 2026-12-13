@@ -39,6 +39,7 @@ export type BootstrapMusicSource = {
   trial: boolean;
   capabilities?: string[];
   serviceBaseUrl?: string | null;
+  endpointConfigured?: boolean;
   trialLabel?: string | null;
 };
 
@@ -49,6 +50,8 @@ export type BootstrapKuwoRoutes = {
 };
 
 export type BootstrapMusicSources = {
+  apiRouteMode?: "direct" | "proxy";
+  apiRouteRevision?: number;
   sources?: Record<string, BootstrapMusicSource>;
   kuwo?: BootstrapKuwoRoutes | null;
   qualities?: Record<string, BootstrapMusicQuality[]>;

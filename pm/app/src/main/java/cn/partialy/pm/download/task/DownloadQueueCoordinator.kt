@@ -15,6 +15,8 @@ import cn.partialy.pm.logging.LogCategory
 import cn.partialy.pm.logging.LogLevel
 import cn.partialy.pm.logging.PmLoggerRuntime
 import cn.partialy.pm.logging.trace.TraceContext
+import cn.partialy.pm.logging.trace.diagnosticScope
+import cn.partialy.pm.logging.trace.RequestTraceContext
 import cn.partialy.pm.model.*
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.utils.DownloadManager
@@ -99,7 +101,7 @@ class DownloadQueueCoordinator @Inject constructor(
             outcome = outcome,
             source = source,
             errorCode = errorCode ?: error?.javaClass?.simpleName,
-            accountScope = PmLoggerRuntime.currentAccountScope(context),
+            accountScope = RequestTraceContext.snapshot()?.accountScope ?: PmLoggerRuntime.currentAccountScope(context),
             throwable = error,
         )
     }
@@ -135,7 +137,9 @@ class DownloadQueueCoordinator @Inject constructor(
                         if (request is Request) requests.remove(request.taskId, request)
                         continue
                     }
-                    val job = scope.launch(start = CoroutineStart.LAZY) {
+                    val traceScope = diagnosticScope(downloadTrace(request.taskId, request.generation), LogCategory.DOWNLOAD,
+                        (request as? Request)?.song?.type?.name, PmLoggerRuntime.currentAccountScope(context))
+                    val job = scope.launch(traceScope, start = CoroutineStart.LAZY) {
                         when (request) {
                             is Request -> execute(request)
                             is SaveRequest -> saveExecutor.execute(request.taskId, request.generation)
@@ -323,7 +327,7 @@ class DownloadQueueCoordinator @Inject constructor(
         val queued = repository.requeue(task.id, missing) ?: return false
         val song = SongInfo(
             task.songId, task.source, task.title, task.artist, task.coverUrl, album = task.album,
-            musicServiceExtra = task.musicServiceExtra,
+            musicServiceExtra = task.musicServiceExtra, durationMs = task.durationMs,
         )
         val request = Request(task.id, song, choice, queued.attemptGeneration, exactQuality = true)
         requests[task.id] = request
@@ -368,7 +372,7 @@ class DownloadQueueCoordinator @Inject constructor(
             val choice = playbackQualityChoiceFromKey(missing.qualityKey) ?: return@withContext false
             if (!choice.canDownload(missing.source) || !MusicSourceRuntime.can(missing.source, MusicCapability.DOWNLOAD)) return@withContext false
             val song = SongInfo(missing.songId, missing.source, missing.title, missing.artist, missing.coverUrl,
-                album = missing.album, musicServiceExtra = missing.musicServiceExtra)
+                album = missing.album, musicServiceExtra = missing.musicServiceExtra, durationMs = missing.durationMs)
             val destination = DownloadPathManager.getDestination(context)
             check(DownloadDirectoryProbe.run(DownloadStorageRegistry(context).backend(destination), context).usable)
             val evidence = confirmedMissing(song, missing.qualityKey)

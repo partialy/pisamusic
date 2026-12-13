@@ -3,12 +3,13 @@ import { MusicLinkError, type MusicLinkResponse } from "../musicLinks/types";
 import { captureRefreshResponse, type RefreshResponse } from "../musicCredentials/refreshResponse";
 import type { CredentialSource } from "../musicCredentials/pool";
 
-export type ProxyOperation = "link" | "link-v1" | "refresh" | "register";
-const paths: Record<"kg" | "wy", Partial<Record<ProxyOperation, string>>> = {
+export type ProxyOperation = "link" | "link-v1" | "refresh" | "register" | "privilege-lite";
+const paths: Record<"kg" | "kg-lite" | "wy", Partial<Record<ProxyOperation, string>>> = {
   kg: { link: "song/url", refresh: "login/token", register: "register/dev" },
+  "kg-lite": { link: "song/url", refresh: "login/token", register: "register/dev", "privilege-lite": "privilege/lite" },
   wy: { link: "song/url", "link-v1": "song/url/v1", refresh: "login/refresh" },
 };
-export function buildProxyTarget(source: "kg" | "wy", base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {
+export function buildProxyTarget(source: "kg" | "kg-lite" | "wy", base: URL, operation: ProxyOperation, query?: URLSearchParams): URL {
   const suffix = paths[source][operation];
   if (!suffix || base.protocol !== "https:" || base.username || base.password || base.search || base.hash) {
     throw new MusicLinkError(503, "音源代理端点配置无效");
@@ -77,7 +78,7 @@ export async function requestProxyJson(target: URL, signing: GatewaySignConfig, 
   }
 }
 
-const secretKeys = new Set(["cookie", "cookies", "set-cookie", "authorization", "token", "vip_token", "music_u", "music_a", "refresh_token", "access_token", "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token", "psrf_qqopenid", "psrf_qqunionid"]);
+const secretKeys = new Set(["dfid", "cookie", "cookies", "set-cookie", "authorization", "token", "vip_token", "music_u", "music_a", "refresh_token", "access_token", "qm_keyst", "qqmusic_key", "musickey", "music_key", "psrf_qqaccess_token", "psrf_qqrefresh_token", "psrf_qqopenid", "psrf_qqunionid"]);
 /** 公共取链响应中不能出现托管账号凭据；内部刷新保留原始响应。 */
 export function publicProxyBody(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(publicProxyBody);

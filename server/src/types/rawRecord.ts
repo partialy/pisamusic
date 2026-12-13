@@ -1,4 +1,4 @@
-export type RawEntity = "user" | "android-device" | "desktop-device" | "verification-code";
+export type RawEntity = "user" | "android-device" | "desktop-device" | "verification-code" | "feedback" | "fault-report" | "announcement" | "file" | "update-history" | "cloud-track" | "share" | "checkin-log" | "song-download" | "extra-quota-log" | "redemption-code" | "redemption-log" | "benefit-batch" | "benefit-record" | "direct-message" | "app-share" | "music-link-log" | "scheduled-task" | "scheduled-task-run" | "faq" | "qa-question" | "website-visit" | "website-download" | "announcement-read" | "app-share-visit" | "app-share-download" | "device-audit" | "client-log-event" | "client-log-batch" | "client-log-audit" | "music-credential" | "admin-login-audit";
 export type RawValue = string | number | boolean | null;
 export type RawField = { name:string; label:string; type:string; visibility:"visible"|"masked"|"hidden"; value?:RawValue; displayValue?:string; reason?:string; valueEncoding?:"decimal-string" };
-export type RawRecord = {entity:RawEntity;table:string;primaryKey:"id";id:string;dialect:"sqlite"|"mysql";queriedAt:number;fields:RawField[]};
+export type RawRecord = {entity:RawEntity;table:string;primaryKey:"id"|"uuid"|"event_id"|"batch_id";id:string;dialect:"sqlite"|"mysql";queriedAt:number;fields:RawField[]};

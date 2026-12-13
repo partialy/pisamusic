@@ -1,4 +1,5 @@
 import { Router, type Response } from "express";
+import { isListeningSource } from "../db/listeningStore";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import {
   getListeningInsights,
@@ -96,8 +97,8 @@ listeningRouter.get("/insights", async (req: ListeningRequest, res) => {
 
 listeningRouter.get("/tracks", async (req: ListeningRequest, res) => {
   try {
-    const rawSource = typeof req.query.source === "string" ? req.query.source : undefined;
-    if (rawSource && !["kg", "wy", "kw", "cloud", "local"].includes(rawSource)) {
+    const rawSource = typeof req.query.source === "string" && req.query.source ? req.query.source : undefined;
+    if (rawSource !== undefined && !isListeningSource(rawSource)) {
       throw new ListeningValidationError("source 不受支持");
     }
     const rawSort = typeof req.query.sort === "string" ? req.query.sort : undefined;
@@ -111,7 +112,7 @@ listeningRouter.get("/tracks", async (req: ListeningRequest, res) => {
     } as const;
     if (rawSort && !(rawSort in sortMap)) throw new ListeningValidationError("sort 不受支持");
     return res.json(ok((await getListeningTracks(getUserId(req), {
-      source: rawSource as "kg" | "wy" | "kw" | "cloud" | "local" | undefined,
+      source: rawSource,
       sort: rawSort ? sortMap[rawSort as keyof typeof sortMap] : undefined,
       offset: parseQueryInteger(req.query.offset, "offset", 0, 0),
       limit: parseQueryInteger(req.query.limit, "limit", 20, 1),

@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.fromCanonicalSource
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.model.payloadPlayableOrDefault
 import cn.partialy.pm.model.toCanonicalSong
@@ -192,6 +193,7 @@ internal class FavoriteSongsDbStore(context: Context) {
             localSyncId = metadata?.localSyncId,
             durationMs = metadata?.durationMs,
             musicServiceExtra = when (type) {
+                SongType.KGL -> metadata?.musicServiceExtra?.kglPlaybackFields()
                 SongType.QQ -> metadata?.musicServiceExtra?.qqPlaybackFields()
                 SongType.MIGU -> metadata?.musicServiceExtra?.miguPlaybackFields()
                 else -> null

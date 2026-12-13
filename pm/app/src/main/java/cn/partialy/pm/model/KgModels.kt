@@ -216,6 +216,7 @@ data class SearchSongSinger(
 
 data class SearchSongInfo(
     @SerializedName("MixSongID") val mixSongId: String? = null,
+    @SerializedName("AlbumID") val albumId: String? = null,
     @SerializedName("FileHash") val fileHash: String = "",
     @SerializedName("SongName") val songName: String = "",
     @SerializedName("OriSongName") val oriSongName: String? = null,
@@ -226,6 +227,7 @@ data class SearchSongInfo(
     @SerializedName("AlbumName") val albumName: String? = null,
     @SerializedName("FileName") val fileName: String = "",
     @SerializedName("Image") val image: String? = null,
+    @SerializedName("AlbumImage") val albumImage: String? = null,
     @SerializedName("HQFileHash") val hqFileHash: String? = null,
     @SerializedName("SQFileHash") val sqFileHash: String? = null,
     @SerializedName("ResFileHash") val resFileHash: String? = null,
@@ -274,6 +276,14 @@ data class SearchSongResponse(
     val page: Int = 0,
     val total: Int = 0,
     val lists: List<SearchSongInfo> = emptyList(),
+)
+
+/** 酷狗概念版直连 /search 响应外层：必须同时满足 HTTP 2xx && status == 1 && error_code == 0。 */
+data class KgLiteSearchEnvelope(
+    val status: Int = 0,
+    @SerializedName("error_code") val errorCode: Int = -1,
+    @SerializedName("error_msg") val errorMsg: String = "",
+    val data: SearchSongResponse? = null,
 )
 
 /** KG 歌单搜索 raw data */

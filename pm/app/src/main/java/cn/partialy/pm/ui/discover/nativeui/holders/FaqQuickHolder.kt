@@ -9,7 +9,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
-import cn.partialy.pm.action.PmActionBinding
 import cn.partialy.pm.databinding.ItemDiscoverFaqBinding
 import cn.partialy.pm.model.DiscoverFaqDto
 import cn.partialy.pm.ui.discover.nativeui.DiscoverBlockItem
@@ -18,7 +17,8 @@ import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
 internal class FaqQuickHolder(
     private val binding: ItemDiscoverFaqBinding,
     private val onToggleFaq: (String) -> Unit,
-    private val onViewAllClick: (PmActionBinding?) -> Unit,
+    private val onViewAllClick: () -> Unit,
+    private val onOpenFaqClick: (String) -> Unit,
 ) : RecyclerView.ViewHolder(binding.root) {
 
     fun bind(item: DiscoverBlockItem.FaqQuick) {
@@ -27,13 +27,14 @@ internal class FaqQuickHolder(
         val amber = DiscoverSemanticPalette.tone(ctx, "amber")
         binding.faqSectionBar.background = DiscoverSemanticPalette.pillBackground(amber.accent)
 
-        binding.faqViewAll.isVisible = item.moreAction != null
-        binding.faqViewAll.setOnClickListener { onViewAllClick(item.moreAction) }
+        binding.faqViewAll.isVisible = true
+        binding.faqViewAll.setOnClickListener { onViewAllClick() }
 
         val container = binding.faqListContainer
         container.removeAllViews()
         item.faqs.take(3).forEachIndexed { idx, faq ->
-            val expanded = item.expandedFaqId == faq.id
+            val hasSourceFaq = !faq.sourceFaqId.isNullOrBlank()
+            val expanded = !hasSourceFaq && item.expandedFaqId == faq.id
             container.addView(buildFaqCard(ctx, density, faq, expanded, idx > 0, amber.accent))
         }
     }
@@ -108,7 +109,14 @@ internal class FaqQuickHolder(
                 addView(aText)
             }
 
-            setOnClickListener { onToggleFaq(faq.id) }
+            setOnClickListener {
+                val sourceId = faq.sourceFaqId?.trim()
+                if (!sourceId.isNullOrEmpty()) {
+                    onOpenFaqClick(sourceId)
+                } else {
+                    onToggleFaq(faq.id)
+                }
+            }
         }
     }
 }

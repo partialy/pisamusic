@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createQr, pollQr, sendSms, captureSetCookies, cookieHeader, qqCredential, type UpstreamSession, type LoginSource } from "./loginUpstream";
+import { createQr, pollQr, sendSms, verifySms, captureSetCookies, cookieHeader, qqCredential, type UpstreamSession, type LoginSource } from "./loginUpstream";
 const session=(source:LoginSource):UpstreamSession=>({source,base:new URL("https://example.invalid/"),jar:new Map(),state:"READY"});
 const png="data:image/png;base64,AA==";
 function reply(body:unknown,cookies:string[]=[]){const h=new Headers({"Content-Type":"application/json"});for(const c of cookies)h.append("Set-Cookie",c);return new Response(JSON.stringify(body),{headers:h})}
@@ -9,6 +9,12 @@ test("KG/WY QR 创建、轮询、隔离及状态映射",async()=>{
   const a=session(source),b=session(source);
   const fake:typeof fetch=async(input,init)=>{
    const url=new URL(String(input));const path=url.pathname;
+   if (source === "kg") {
+    assert.ok(url.searchParams.get("pisa_login_nonce"));
+    assert.equal(new Headers(init?.headers).get("x-apicache-bypass"), "1");
+   } else {
+    assert.equal(url.searchParams.has("pisa_login_nonce"), false);
+   }
    if(path.endsWith("/key"))return reply(source==="kg"?{status:1,data:{qrcode:"fixture-key"}}:{code:200,data:{unikey:"fixture-key"}},["device=fixture; Path=/"]);
    assert.equal(new Headers(init?.headers).get("Cookie"),"device=fixture");
    assert.equal(url.searchParams.get("key"),"fixture-key");
@@ -30,7 +36,52 @@ test("QQ 结构化凭据只保留于服务端并完成状态校验",async()=>{
  const wx=session("qq");qqCredential(wx,{musicid:12345,musickey:"W_Xfixture"});assert.equal(wx.jar.get("login_type"),"2");
 });
 test("Set-Cookie 更新不混入属性，过期删除",()=>{
- const a=session("kg");captureSetCookies(a,["token=fixture=a; Path=/; HttpOnly","device=abc; Path=/"]);assert.equal(cookieHeader(a),"token=fixture=a; device=abc");captureSetCookies(a,["token=; Max-Age=0"]);assert.equal(cookieHeader(a),"device=abc");
+ const a=session("kg");
+ captureSetCookies(a,["token=fixture=a; Path=/; HttpOnly","device=abc; Path=/", "vip_token=; Path=/"]);
+ assert.equal(cookieHeader(a),"token=fixture=a; device=abc; vip_token=");
+ captureSetCookies(a,["token=; Max-Age=0","device=new; Max-Age=bad; Expires=Wed, 21 Oct 2015 07:28:00 GMT"]);
+ assert.equal(cookieHeader(a),"vip_token=");
+});
+
+test("酷狗扫码和短信保留设备及未知 Cookie，登录响应头覆盖 JSON 中的同名值", async () => {
+  for (const method of ["qr", "sms"] as const) {
+    const target = session("kg");
+    const fake: typeof fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/login/qr/key" || path === "/captcha/sent") {
+        return reply({ status: 1, data: { qrcode: "fixture-key" } }, [
+          "KUGOU_API_GUID=device; Path=/", "old_challenge=obsolete; Path=/",
+        ]);
+      }
+      if (path === "/login/qr/create") return reply({ code: 200, data: { base64: png } });
+      if (path === "/login/qr/check" || path === "/login/cellphone") {
+        return reply({
+          status: 1, error_code: 0, cookie: "extra_body=x=y; Path=/; blank=",
+          data: { status: 4, token: "body-token", userid: 12, t1: "known-body-field", nickname: "fixture" },
+        }, [
+          "token=header-token; Path=/; HttpOnly", "userid=12; Path=/", "extra_header=a=b; Path=/",
+          "old_challenge=; Max-Age=0; Path=/",
+        ]);
+      }
+      assert.equal(path, "/user/vip/detail");
+      const cookie = new Headers(init?.headers).get("Cookie") ?? "";
+      assert.match(cookie, /token=header-token(?:;|$)/);
+      assert.match(cookie, /extra_body=x=y(?:;|$)/);
+      return reply({ status: 1, data: { userid: 12 } }, ["checked=1; Path=/"]);
+    };
+    if (method === "qr") {
+      await createQr(target, fake);
+      await pollQr(target, fake);
+    } else {
+      await sendSms(target, "13800000000", fake);
+      await verifySms(target, "0001", fake);
+    }
+    assert.equal(target.state, "AUTHORIZED");
+    assert.deepEqual(Object.fromEntries(target.jar), {
+      KUGOU_API_GUID: "device", token: "header-token", userid: "12", t1: "known-body-field",
+      extra_body: "x=y", blank: "", extra_header: "a=b", checked: "1",
+    });
+  }
 });
 
 test("网关登录请求签名覆盖查询及 POST 正文，且每次请求重新签名", async () => {

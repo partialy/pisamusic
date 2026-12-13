@@ -182,7 +182,10 @@ class SearchActivity : BaseDownloadActivity() {
             val requestedSource = intent.getStringExtra(EXTRA_ACTION_SOURCE)
             val available = viewModel.availableSearchSources()
             val selected = if (requestedSource == null) viewModel.searchSource.value?.takeIf { it in available } ?: available.firstOrNull()
-                else available.firstOrNull { it.songType.name.equals(requestedSource, true) }
+                else available.firstOrNull {
+                    it.songType.toCanonicalSource().equals(requestedSource, true) ||
+                        it.songType.name.equals(requestedSource, true)
+                }
             if (selected == null) {
                 PmMessage.warning(this, "当前音源不可搜索")
             } else {
@@ -508,6 +511,7 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun searchSourceDisplayName(source: SearchSource): String = when (source) {
+        SearchSource.KGL -> "酷狗概念版"
         SearchSource.KW -> getString(R.string.search_source_kw_name)
         SearchSource.KUWO_MUSIC_SERVICE -> getString(R.string.search_source_kw_music_service_name)
         SearchSource.QQ -> getString(R.string.search_source_qq_name)
@@ -744,7 +748,6 @@ class SearchActivity : BaseDownloadActivity() {
                         viewModel.getSuggestions(keyword)
                         showSuggestions()
                     } else {
-                        suggestionsAdapter.submitSuggestions("", emptyList())
                         showInitialContent()
                     }
                 }
@@ -875,6 +878,7 @@ class SearchActivity : BaseDownloadActivity() {
             PmMessage.warning(this, R.string.search_empty_keyword)
             return
         }
+        viewModel.getSuggestions("")
         viewModel.search(trimmed)
         artistSearch.start(viewModel.searchSource.value?.songType, trimmed)
         binding.searchResultsRecyclerView.scrollToPosition(0)
@@ -938,6 +942,7 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun showInitialContent() {
+        viewModel.getSuggestions("")
         searchScreenMode = SearchScreenMode.INITIAL
         renderSearchScreen()
     }

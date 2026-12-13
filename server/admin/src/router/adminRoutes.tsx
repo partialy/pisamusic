@@ -2,6 +2,7 @@ import { LEGACY_ADMIN_PAGE_TABS, legacyRuntimeConfigTarget } from "./adminPageTa
 
 export type AdminRouteKey =
   | "dashboard"
+  | "interfaceManagement"
   | "apiDocs"
   | "tasks"
   | "users"
@@ -19,6 +20,7 @@ export type AdminRouteKey =
   | "playbackSourceTraces"
   | "cloudMusic"
   | "files"
+  | "qualityCatalog"
   | "shares"
   | "listenTogether"
   | "update"
@@ -50,10 +52,12 @@ export type AdminRouteKey =
   | "scheduledTasks"
   | "dynamicConfig"
   | "runtimeConfig"
+  | "systemLogs"
   | "authConfig"
   | "websiteRateLimit"
   | "systemSync"
   | "systemRequestCache"
+  | "systemNodes"
   | "systemStorage"
   | "databaseMigration"
   | "clientLogOverview"
@@ -148,10 +152,12 @@ export const ADMIN_SUBGROUP_KEYS: AdminSubGroupKey[] = [
 
 export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "dashboard", path: "/dashboard", title: "仪表盘", hideGlobalActions: true },
+  { key: "interfaceManagement", path: "/interface-management", title: "接口管理", hideGlobalActions: true },
   { key: "apiDocs", path: "/api-docs", title: "接口文档", hideGlobalActions: true },
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
   { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },
   { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
+  { key: "qualityCatalog", path: "/quality-catalog", title: "音质目录", hideGlobalActions: true },
 
   {
     key: "users",
@@ -493,9 +499,19 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     hideGlobalActions: true,
   },
   {
+    key: "systemNodes",
+    path: "/system/nodes",
+    title: "节点管理",
+    groupKey: "system_group",
+    subGroupKey: "system_app",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_app,
+    hideGlobalActions: true,
+  },
+  {
     key: "databaseMigration",
     path: "/database-migration",
-    title: "数据迁移",
+    title: "数据库管理",
     groupKey: "system_group",
     subGroupKey: "system_app",
     groupTitle: GROUP_TITLE_MAP.system_group,
@@ -516,6 +532,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "systemGateway",
     path: "/system/gateway",
     title: "网关与端点",
+    groupKey: "system_group",
+    subGroupKey: "system_gateway",
+    groupTitle: GROUP_TITLE_MAP.system_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.system_gateway,
+    hideGlobalActions: true,
+  },
+  {
+    key: "systemLogs",
+    path: "/system/logs",
+    title: "系统日志",
     groupKey: "system_group",
     subGroupKey: "system_gateway",
     groupTitle: GROUP_TITLE_MAP.system_group,

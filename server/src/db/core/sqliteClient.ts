@@ -38,6 +38,41 @@ export class SqliteClient implements DbClient {
       catch (error) { active = false; this.raw.exec("ROLLBACK"); throw error; }
     }));
   }
+  /** 跨进程写锁；整个 Schema 升级及账本提交保持原子性。 */
+  withSchemaLock<T>(work: (db: DbClient, raw: DatabaseSync) => Promise<T>): Promise<T> {
+    return this.schedule(() => this.context.run(true, async () => {
+      this.raw.exec("BEGIN IMMEDIATE");
+      let active = true, inTransaction = false, savepoint = 0;
+      const session = this.session(() => active && !inTransaction);
+      const db: DbClient = {
+        ...session,
+        transaction: async <R>(fn: (tx: DbTransaction) => Promise<R>): Promise<R> => {
+          if (!active || inTransaction) throw new DatabaseError("DB_TRANSACTION_SCOPE", "升级事务上下文无效");
+          const name = "schema_savepoint_" + (++savepoint);
+          this.raw.exec("SAVEPOINT " + name);
+          inTransaction = true;
+          let txActive = true;
+          try {
+            const value = await fn(this.session(() => active && txActive));
+            txActive = false;
+            this.raw.exec("RELEASE " + name);
+            return value;
+          } catch (error) {
+            txActive = false;
+            this.raw.exec("ROLLBACK TO " + name + "; RELEASE " + name);
+            throw error;
+          } finally { inTransaction = false; txActive = false; }
+        },
+        close: async () => { throw new DatabaseError("DB_TRANSACTION_SCOPE", "升级会话由锁管理器释放"); },
+      };
+      try {
+        const result = await work(db, this.raw);
+        active = false;
+        this.raw.exec("COMMIT");
+        return result;
+      } catch (error) { active = false; this.raw.exec("ROLLBACK"); throw error; }
+    }));
+  }
   close(): Promise<void> { return this.schedule(() => { this.closed = true; this.raw.close(); }); }
 }
 export function openSqliteClient(filename: string): SqliteClient {

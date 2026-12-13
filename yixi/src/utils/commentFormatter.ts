@@ -1,3 +1,5 @@
+import type { SongComment } from "../types/songComments";
+
 export interface ParsedReplyContent {
   replyTo: string | null;
   body: string;
@@ -49,26 +51,34 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+type ThreadOwner = Pick<SongComment, "id" | "authorId">;
+
+export function isByThreadOwner(reply: SongComment, parent?: ThreadOwner): boolean {
+  return Boolean(reply.authorId && reply.authorId === parent?.authorId);
+}
+
+export function isReplyToThreadOwner(reply: SongComment, parent?: ThreadOwner): boolean {
+  if (!parent) return false;
+  return Boolean((reply.replyToCommentId && reply.replyToCommentId === parent.id) ||
+    (reply.replyToAuthorId && reply.replyToAuthorId === parent.authorId));
+}
+
 export function parseReplyContent(
   rawContent: string,
-  parentAuthor?: string | null,
+  repliesToOwner: boolean,
   explicitReplyTo?: string | null,
 ): ParsedReplyContent {
   const raw = (rawContent || "").trim();
-  const op = (parentAuthor || "").trim();
   const match = raw.match(REPLY_CHAIN_REGEX);
   if (match) {
     const body = match[1].trim();
     const target = match[2].trim();
     if (body.length > 0) {
-      if (op && target === op) {
-        return { replyTo: null, body };
-      }
-      return { replyTo: target, body };
+      return { replyTo: repliesToOwner ? null : target, body };
     }
   }
   const fallback = (explicitReplyTo || "").trim();
-  if (fallback && (!op || fallback !== op)) {
+  if (fallback && !repliesToOwner) {
     return { replyTo: fallback, body: raw };
   }
   return { replyTo: null, body: raw };

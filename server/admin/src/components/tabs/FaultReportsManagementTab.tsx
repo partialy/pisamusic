@@ -1,3 +1,4 @@
+import RawRecordTable from "../table/RawRecordTable";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -6,7 +7,6 @@ import {
   Popconfirm,
   Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
@@ -267,7 +267,7 @@ export default function FaultReportsManagementTab({
         </div>
 
         {error && <Alert type="error" showIcon message={error} action={<Button size="small" onClick={onRefresh}>重试</Button>} />}
-        <Table<AdminFaultReportListItem>
+        <RawRecordTable<AdminFaultReportListItem> rawEntity="fault-report" rawActions={r=>[{key:"detail",label:"查看详情",disabled:busy,run:()=>onView(r.id)}]}
           rowKey="id"
           columns={columns}
           dataSource={items}

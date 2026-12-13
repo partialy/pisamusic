@@ -1,6 +1,11 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {kgSign,wyEapi,wyWeapi,kgCloudEncrypt,kgCloudDecrypt,decodeKrc} from "./protocol";
-import {nativeSearchRaw,nativeCloudRequest} from "./client";
+import {decryptQrcHex} from "./qq/qqCrypto";
+import {mapQqNativeCommentPage} from "../songCommentMappers";
+import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
+import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities} from "./client";
+import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
  afterEach(()=>vi.unstubAllGlobals());
@@ -24,10 +29,165 @@ describe("KG/WY native protocol",()=>{
   await expect(nativeSearchRaw("kg","test",1,20)).rejects.toThrow();
   expect(fetch).toHaveBeenCalledTimes(2);
  });
+ it("requests KG official search tips only and never retries via proxy",async()=>{
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify({status:1,error_code:0,data:[{LableName:"",RecordDatas:[{HintInfo:"晴天"},{HintInfo:" 晴天 "},{HintInfo:"晴天 周杰伦"}]},{LableName:"专辑",RecordDatas:[{HintInfo:"ignored"}]}]}),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  expect(await nativeKgSuggest("晴")).toEqual(["晴天","晴天 周杰伦"]);
+  const [url,options]=fetch.mock.calls[0];
+  expect(url.origin).toBe("https://gateway.kugou.com");
+  expect(url.pathname).toBe("/v2/getSearchTip");
+  expect(url.searchParams.get("keyword")).toBe("晴");
+  expect(url.searchParams.has("signature")).toBe(true);
+  expect(new Headers(options.headers).get("x-router")).toBe("searchtip.kugou.com");
+  fetch.mockImplementationOnce(async()=>new Response("",{status:429}));
+  await expect(nativeKgSuggest("晴")).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(2);
+ });
+ it("requests official KG hot_tab, parses errcode, never retries through a proxy",async()=>{
+  const body={status:1,errcode:0,data:{timestamp:1796541635,list:[{name:"热搜榜",keywords:[{keyword:" 白日梦醒 ",reason:" 推荐 "},{keyword:"一眼万年"},{keyword:" "}]}]}};
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(body),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  const result=await nativeKgHotSearch();
+  expect(result.data).toEqual({timestamp:1796541635,list:[{name:"热搜榜",keywords:[{keyword:"白日梦醒",reason:"推荐"},{keyword:"一眼万年",reason:""}]}]});
+  const [url,options]=fetch.mock.calls[0];
+  expect(url.origin).toBe("https://gateway.kugou.com");
+  expect(url.pathname).toBe("/api/v3/search/hot_tab");
+  expect(url.searchParams.get("navid")).toBe("1");
+  expect(url.searchParams.get("plat")).toBe("2");
+  expect(url.searchParams.has("signature")).toBe(true);
+  expect(new Headers(options.headers).get("x-router")).toBe("msearch.kugou.com");
+  expect(new Headers(options.headers).has("cookie")).toBe(false);
+  fetch.mockImplementationOnce(async()=>new Response("",{status:429}));
+  await expect(nativeKgHotSearch()).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(parseKgHotSearch({status:1,error_code:0,data:{info:[{keyword:"晴天"}]}}).data.list[0].keywords[0].keyword).toBe("晴天");
+  expect(parseKgHotSearch({status:1,errcode:0,data:{list:[]}}).data.list).toEqual([]);
+  expect(()=>parseKgHotSearch({status:1,errcode:0,data:{}})).toThrow();
+  expect(()=>parseKgHotSearch({status:0,errcode:403,data:{list:[]}})).toThrow();
+ });
+ it("routes migrated operations only and retains server and personal-cloud boundaries",()=>{
+  const normal=musicApiRouteTicket();
+  const proxy=musicApiRouteTicket({apiRouteMode:"proxy",apiRouteRevision:1});
+  expect(resolveMusicApiRoute(normal,"kg","suggest")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","suggest")).toBe("proxy");
+  expect(resolveMusicApiRoute(normal,"kg","hotSearch")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","hotSearch")).toBe("proxy");
+  expect(resolveMusicApiRoute(normal,"wy","hotSearch")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg","hotRank")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"wy","songSearch")).toBe("direct-with-search-fallback");
+  expect(resolveMusicApiRoute(proxy,"wy","songSearch")).toBe("proxy");
+  expect(resolveMusicApiRoute(proxy,"kg","songSearch",true)).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"qq","songSearch")).toBe("direct-with-search-fallback");
+  expect(resolveMusicApiRoute(normal,"kg-lite","songSearch")).toBe("direct-with-search-fallback");
+  expect(resolveMusicApiRoute(normal,"kg","comments")).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"kg-lite","comments")).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"qq","lyrics")).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"wy","qualityInfo")).toBe("direct");
+  expect(protocolMusicSource("kg-lite","comments")).toBe("kg");
+  expect(protocolMusicSource("kg-lite","lyrics")).toBe("kg");
+  expect(protocolMusicSource("kg-lite","songSearch")).toBe("kg-lite");
+  expect(protocolMusicSource("kg-lite","qualityInfo")).toBe("kg-lite");
+  expect(resolveMusicApiRouteDecision(normal,"kg-lite","comments")).toMatchObject({protocolSource:"kg",route:"direct",allowFallback:false,cacheNamespace:"kg-lite|kg|direct|direct|0"});
+  expect(resolveMusicApiRoute(proxy,"qq","match")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","personalCloud")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"wy","match")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","playbackLink")).toBe("server");
+  expect(resolveMusicApiRoute(normal,"qq","downloadLink")).toBe("server");
+  expect(routeCacheSuffix(normal)).not.toBe(routeCacheSuffix(proxy));
+  expect(routeCacheSuffix(normal)).not.toBe(routeCacheSuffix(musicApiRouteTicket({apiRouteMode:"direct",apiRouteRevision:2})));
+  expect([401,403,429,400].every(status=>!canFallbackSearch({status}))).toBe(true);
+  expect(canFallbackSearch({status:502})).toBe(true);
+  expect(canFallbackSearch({name:"AbortError"})).toBe(false);
+  expect(parseKgSuggest({status:1,error_code:0,data:{lists:[{SongName:"晴天"}]}})).toEqual(["晴天"]);
+ });
  it("requires personal session for cloud list",async()=>{
   const fetch=vi.fn();vi.stubGlobal("fetch",fetch);
   await expect(nativeCloudRequest("kg","/user/cloud",{page:1,pagesize:10},"")).rejects.toThrow();
   await expect(nativeCloudRequest("wy","/user/cloud",{limit:10,offset:0},"")).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();
+ });
+ it("decrypts QQ QRC custom 3DES vector and rejects invalid lengths",()=>{
+  const hex="EE7BEFB746F93831D42DCDF2E21F0D5D924943E250C9B32F6D731CE7C8A4CD01ECA6EB73C8A868B2B0D55993D353DC65E414447F971EB3E8D481632AF23AD36192C8CEC8CA08B485";
+  expect(decryptQrcHex(hex)).toBe('<QrcInfos><Lyric_1 LyricContent="[0,1000]稻(0,500)香(500,500)"/></QrcInfos>');
+  expect(decryptQrcHex(" ")).toBe("");
+  expect(()=>decryptQrcHex("ABCD")).toThrow();
+ });
+ it("maps QQ native comments and threads with pagination cursor",()=>{
+  const page=mapQqNativeCommentPage({
+   TotalCmNum:42,
+   CommentList:{
+    HasMore:1,
+    Comments:[{
+     CmId:"c1",
+     Content:"很好听",
+     PubTime:1700000000,
+     PraiseNum:99,
+     Avatar:"http://q.qlogo.cn/1",
+     Nick:"听众A",
+     EncryptUin:"u1",
+     ReplyCnt:3,
+     SeqNo:"100",
+    }],
+   },
+  });
+  expect(page.total).toBe(42);
+  expect(page.hasMore).toBe(true);
+  expect(page.cursor).toBe("100");
+  expect(page.items[0]).toMatchObject({id:"c1",author:"听众A",replyCount:3});
+
+  const thread=mapQqNativeCommentPage({
+   CommentList:{
+    HasMore:0,
+    Total:1,
+    Comments:[{
+     CmId:"r1",
+     Content:"同意",
+     PubTime:1700000100,
+     PraiseNum:5,
+     Nick:"听众B",
+     EncryptUin:"u2",
+     SeqNo:"200",
+     RepliedComments:[{Nick:"听众A",EncryptUin:"u1"}],
+    }],
+   },
+  },undefined,true);
+  expect(thread.total).toBe(1);
+  expect(thread.hasMore).toBe(false);
+  expect(thread.items[0]).toMatchObject({id:"r1",replyTo:"听众A"});
+ });
+ it("merges dynamic download quality options with valid MusicQualityOption kinds",async()=>{
+  const qqParsed=parseDynamicQualityOption("qq:ogg_320",{label:"OGG 320K"});
+  const wyParsed=parseDynamicQualityOption("wy-level:vivid",{label:"臻音全景声"});
+  expect(qqParsed).toMatchObject({kind:"ms",source:"qq",quality:"ogg_320"});
+  expect(wyParsed).toMatchObject({kind:"wy-level",source:"wy",level:"vivid"});
+  vi.stubGlobal("window",{
+   electronAPI:{
+    getDownloadSongQualities:async({source}: {source: string})=>({
+     qualities:source==="qq"
+      ?[{quality:"ogg_320",exists:true,size:10485760}]
+      :[{quality:"vivid",exists:true,size:20971520}],
+    }),
+   },
+  });
+  const qqOpts=await queryDownloadQualityOptions([{id:"m1",source:"qq",name:"n",singer:"s"} as any],[]);
+  expect(qqOpts[0]).toMatchObject({key:"qq:ogg_320",kind:"ms",quality:"ogg_320",enabled:true});
+  const wyOpts=await queryDownloadQualityOptions([{id:"1",source:"wy",name:"n",singer:"s"} as any],[]);
+  expect(wyOpts[0]).toMatchObject({key:"wy-level:vivid",kind:"wy-level",level:"vivid",enabled:true});
+ });
+ it("queries KG/KL privilege endpoint with full 12 qualities and merges extended tiers",async()=>{
+  const fetchMock=vi.fn(async()=>new Response(JSON.stringify({
+   status:1,
+   error_code:0,
+   data:[{relate_goods:[
+    {quality:"128",info:{filesize:3576668,bitrate:128,extname:"mp3"}},
+    {quality:"viper_clear",info:{filesize:99849591,bitrate:3574,extname:""}},
+    {quality:"viper_tape",info:{filesize:8940938,bitrate:320,extname:""}},
+   ]}],
+  }),{status:200}));
+  vi.stubGlobal("fetch",fetchMock);
+  const res=await nativeKgDownloadQualities("8909e1809908cd8e3bf6cf85d98b93f0");
+  const reqBody=JSON.parse(String((fetchMock.mock.calls[0] as any[])[1]?.body));
+  expect(reqBody.qualities).toEqual(["128","320","flac","high","viper_atmos","viper_clear","viper_tape","viper_hifi","dolby","multichannel","acappella","super"]);
+  expect(res.map(x=>x.quality)).toEqual(["128","viper_clear","viper_tape"]);
  });
 });

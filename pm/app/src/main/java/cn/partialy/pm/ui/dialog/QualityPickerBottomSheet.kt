@@ -1,7 +1,11 @@
 package cn.partialy.pm.ui.dialog
 
 import android.content.Context
+import android.util.TypedValue
+import android.view.Gravity
 import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.FeedbackActivity
 import cn.partialy.pm.activity.LoginActivity
@@ -9,6 +13,8 @@ import cn.partialy.pm.databinding.LayoutBottomRadiusOptionsSheetBinding
 import cn.partialy.pm.databinding.LayoutDownloadQualityBottomSheetBinding
 import cn.partialy.pm.model.DownloadQualityChoice
 import cn.partialy.pm.model.DownloadQualityOption
+import cn.partialy.pm.model.KgLiteQualityPanelMapper
+import cn.partialy.pm.model.KgLiteQualityPanelModel
 import cn.partialy.pm.model.MusicQualityAccessPolicy
 import cn.partialy.pm.model.MusicQualityAccessState
 import cn.partialy.pm.model.SongInfo
@@ -16,12 +22,21 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.playbackOptionsForSongType
 import cn.partialy.pm.model.playbackQualityChoiceFromKey
 import cn.partialy.pm.model.toPlaybackQualityKey
+import cn.partialy.pm.network.api.KgLiteQualityState
+import cn.partialy.pm.network.api.KgLiteSongQualitiesPayload
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import cn.partialy.pm.utils.SettingsPrefs
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 
 sealed interface DefaultDownloadQualitySelection {
     object AskEveryTime : DefaultDownloadQualitySelection
@@ -67,8 +82,157 @@ internal fun formatQualityOptionLabel(
 
 internal fun qualitySourceDisplayName(context: Context, type: SongType): String = when (type) {
     SongType.KG -> context.getString(R.string.download_details_source_kg)
+    SongType.KGL -> "酷狗概念版"
     SongType.WY -> context.getString(R.string.download_details_source_wy)
     else -> type.name
+}
+
+/**
+ * 酷狗概念版按需音质权限选择 Sheet：
+ * - 打开时才请求 `GET /api/music/v2/kg-lite/song/qualities`，不预取；
+ * - 渲染 available / locked / missing / unknown 四态；
+ * - 请求失败回落静态目录并提示未知；
+ * - 切歌或关闭弹窗后取消协程并丢弃旧响应。
+ */
+suspend fun showKgLitePlaybackQualityPicker(
+    context: Context,
+    baseOptions: List<DownloadQualityOption>,
+    selectedQualityKey: String?,
+    isStillCurrentSong: () -> Boolean,
+    loadQualities: suspend () -> Result<KgLiteSongQualitiesPayload>,
+    onLockedOptionClick: ((DownloadQualityOption) -> Unit)? = null,
+    onMissingOptionClick: ((DownloadQualityOption) -> Unit)? = null,
+): DownloadQualityOption? {
+    if (baseOptions.isEmpty()) return null
+    return suspendCancellableCoroutine { cont ->
+        val dialog = PmBottomSheet.createDialog(context)
+        val binding = LayoutBottomRadiusOptionsSheetBinding.inflate(dialog.layoutInflater)
+        binding.bottomRadiusOptionsSheetTitle.text = context.getString(R.string.playback_quality)
+
+        val density = context.resources.displayMetrics.density
+        val loadingWrapper = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            val padV = (28 * density).toInt()
+            setPadding(0, padV, 0, padV)
+        }
+        val loadingAnim = PmLoadingAnimationView(context).apply {
+            val sizePx = (48 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+        }
+        val loadingText = TextView(context).apply {
+            text = context.getString(R.string.kgl_quality_loading)
+            setTextColor(ContextCompat.getColor(context, R.color.search_text_secondary))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                topMargin = (10 * density).toInt()
+            }
+        }
+        loadingWrapper.addView(loadingAnim)
+        loadingWrapper.addView(loadingText)
+        binding.bottomRadiusOptionsSheetContainer.addView(loadingWrapper)
+
+        var confirmed = false
+        var dismissed = false
+        val sheetScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+        fun renderPanel(model: KgLiteQualityPanelModel) {
+            if (dismissed || !dialog.isShowing) return
+            if (!isStillCurrentSong()) {
+                dialog.dismiss()
+                return
+            }
+            binding.bottomRadiusOptionsSheetContainer.removeAllViews()
+            if (model.fallbackUnknown) {
+                val hintView = TextView(context).apply {
+                    text = context.getString(R.string.kgl_quality_query_fallback_hint)
+                    setTextColor(ContextCompat.getColor(context, R.color.search_text_secondary))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    val padH = (4 * density).toInt()
+                    val padBottom = (8 * density).toInt()
+                    setPadding(padH, 0, padH, padBottom)
+                }
+                binding.bottomRadiusOptionsSheetContainer.addView(hintView)
+            }
+            val options = model.rows.map { it.option }
+            val states = model.rows.map { it.state }
+            val initialIndex = options.indexOfFirst {
+                it.choice.toPlaybackQualityKey() == selectedQualityKey && it.enabled
+            }
+            OptionPickerRows.bindQualityOptions(
+                context = context,
+                container = binding.bottomRadiusOptionsSheetContainer,
+                options = options,
+                selectedIndex = initialIndex,
+                allowNoSelection = initialIndex !in options.indices,
+                onOptionClick = { index, alreadySelected ->
+                    if (alreadySelected) {
+                        dialog.dismiss()
+                        return@bindQualityOptions
+                    }
+                    val picked = options.getOrNull(index)?.takeIf { it.enabled } ?: return@bindQualityOptions
+                    confirmed = true
+                    if (cont.isActive) cont.resume(picked)
+                    dialog.dismiss()
+                },
+                onDisabledOptionClick = { option ->
+                    val rowIndex = options.indexOf(option)
+                    when (states.getOrNull(rowIndex)) {
+                        KgLiteQualityState.MISSING -> {
+                            if (onMissingOptionClick != null) {
+                                onMissingOptionClick(option)
+                            } else if (context is android.app.Activity) {
+                                PmMessage.warning(context, R.string.kgl_quality_state_missing, dialog = dialog)
+                            }
+                        }
+                        else -> {
+                            if (onLockedOptionClick != null) {
+                                dialog.dismiss()
+                                onLockedOptionClick(option)
+                            } else if (context is android.app.Activity) {
+                                PmMessage.warning(context, R.string.kgl_quality_state_locked, dialog = dialog)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
+        dialog.setContentView(binding.root)
+        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        dialog.setOnShowListener {
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
+        }
+        dialog.setOnDismissListener {
+            dismissed = true
+            sheetScope.cancel()
+            if (cont.isActive && !confirmed) cont.resume(null)
+        }
+        cont.invokeOnCancellation {
+            dismissed = true
+            sheetScope.cancel()
+            dialog.dismiss()
+        }
+        dialog.show()
+        PmMessage.register(dialog)
+
+        sheetScope.launch {
+            val result = withContext(Dispatchers.IO) { loadQualities() }
+            if (dismissed || !dialog.isShowing) return@launch
+            if (!isStillCurrentSong()) {
+                dialog.dismiss()
+                return@launch
+            }
+            val model = result.fold(
+                onSuccess = { payload -> KgLiteQualityPanelMapper.build(baseOptions, payload, queryFailed = false) },
+                onFailure = { KgLiteQualityPanelMapper.build(baseOptions, null, queryFailed = true) },
+            )
+            renderPanel(model)
+        }
+    }
 }
 
 suspend fun showDefaultDownloadQualityPicker(

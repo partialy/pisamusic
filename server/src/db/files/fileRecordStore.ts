@@ -84,6 +84,7 @@ export type FileRecordListQuery = {
   platform?: string;
   version?: string;
   keyword?: string;
+  sort?: "size-asc" | "size-desc";
   offset?: number;
   limit?: number;
 };
@@ -539,9 +540,10 @@ export async function listFileRecords(query: FileRecordListQuery = {}): Promise<
     total: number;
   };
   const orderKey = db.dialect === "mysql" ? "id" : "rowid";
+  const sizeOrder = query.sort === "size-asc" ? "file_size ASC, " : query.sort === "size-desc" ? "file_size DESC, " : "";
   const rows = (await db.query(
     `SELECT * FROM file_records ${whereSql}
-       ORDER BY created_at DESC, ${orderKey} DESC
+       ORDER BY ${sizeOrder}created_at DESC, ${orderKey} DESC
        LIMIT ? OFFSET ?`,
     [...params, limit, offset],
   )) as FileRecordRow[];

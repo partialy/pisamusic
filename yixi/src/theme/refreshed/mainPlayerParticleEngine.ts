@@ -217,7 +217,7 @@ export class MainPlayerParticleEngine {
           sprite: 0,
         });
       }
-    } else if (themeKind === "rain" || themeKind === "rainy") {
+    } else if (themeKind === "rain" || themeKind === "rainy" || themeKind === "rainy-sea") {
       this.ripples.push({
         kind: "rain",
         x,

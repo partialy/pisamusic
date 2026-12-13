@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.fromCanonicalSourceOrNull
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.utils.localdata.LocalMusicDbOpenHelper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
@@ -87,7 +89,7 @@ class PlaybackCacheCatalog @Inject constructor(
     /** 播放前登记/刷新歌曲描述，保留已有缓存完整性快照。 */
     fun register(song: SongInfo, identity: PlaybackCacheIdentity) {
         require(song.type != SongType.LOCAL) { "local song must not enter playback cache catalog" }
-        require(identity.source == song.type.name.lowercase(Locale.ROOT)) {
+        require(identity.source == song.type.toCanonicalSource()) {
             "cache identity source does not match song type"
         }
         require(identity.songId == CacheIdentity.normalizeSongId(identity.source, song.id)) {
@@ -215,20 +217,71 @@ class PlaybackCacheCatalog @Inject constructor(
         )
     }
 
-    fun clear() {
-        helper.writableDatabase.delete(TABLE, null, null)
+    fun rememberMapping(originKey: String, actualKey: String) {
+        if (originKey == actualKey) return
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.insertWithOnConflict(
+                "playback_cache_aliases", null,
+                contentValuesOf("origin_cache_key" to originKey, "actual_cache_key" to actualKey,
+                    "updated_at" to System.currentTimeMillis()), SQLiteDatabase.CONFLICT_REPLACE,
+            )
+            // Bound the number of historical alternatives per origin without expiring complete audio.
+            db.execSQL("""DELETE FROM playback_cache_aliases WHERE origin_cache_key=?
+                AND actual_cache_key NOT IN (SELECT actual_cache_key FROM playback_cache_aliases
+                    WHERE origin_cache_key=? ORDER BY updated_at DESC, actual_cache_key LIMIT 32)""", arrayOf(originKey, originKey))
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
     }
 
-    private fun Cursor.toCandidateOrNull(): PlaybackCacheCatalogCandidate? {
+    fun mappings(originKey: String): List<PlaybackCacheCatalogCandidate> =
+        helper.readableDatabase.rawQuery(
+            """SELECT ${CANDIDATE_COLUMNS.joinToString(",") { "r.$it" }} FROM cached_playback_records r JOIN playback_cache_aliases a
+                ON a.actual_cache_key=r.cache_key WHERE a.origin_cache_key=?
+                ORDER BY a.updated_at DESC, a.actual_cache_key LIMIT 32""", arrayOf(originKey),
+        ).use { cursor -> buildList { while(cursor.moveToNext()) cursor.toCandidateOrNull(false)?.let(::add) } }
+
+    fun songVariants(song: SongInfo): List<PlaybackCacheCatalogCandidate> =
+        helper.readableDatabase.query(TABLE, CANDIDATE_COLUMNS, "source=? AND source_id=?",
+            arrayOf(song.type.toCanonicalSource(), song.id.trim()), null, null, "last_accessed_at DESC", "32")
+            .use { cursor -> buildList { while(cursor.moveToNext()) cursor.toCandidateOrNull(false)?.let(::add) } }
+
+    internal fun queryPage(keyword: String, offset: Int, limit: Int): PlaybackCacheCatalogPage {
+        val q = keyword.trim().take(200)
+        val safeLimit = limit.coerceIn(1, 100)
+        val safeOffset = offset.coerceAtLeast(0)
+        return helper.readableDatabase.query(TABLE, CANDIDATE_COLUMNS,
+            "(?='' OR instr(lower(name || ' ' || artist || ' ' || album || ' ' || source || ' ' || source_id), lower(?))>0)",
+            arrayOf(q,q), null, null, "last_accessed_at DESC, song_key ASC, quality_key ASC",
+            "$safeLimit OFFSET $safeOffset").use { cursor ->
+            val count=cursor.count
+            val rows=buildList { while(cursor.moveToNext()) cursor.toCandidateOrNull(false)?.let(::add) }
+            PlaybackCacheCatalogPage(rows,safeOffset+count,count<safeLimit)
+        }
+    }
+
+    fun clear() {
+        val db=helper.writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete(TABLE, null, null)
+            db.delete("playback_cache_aliases",null,null)
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    private fun Cursor.toCandidateOrNull(readyOnly: Boolean = true): PlaybackCacheCatalogCandidate? {
         val source = nullableString("source").orEmpty()
         val sourceId = nullableString("source_id").orEmpty()
         val qualityKey = nullableString("quality_key").orEmpty()
         val name = nullableString("name").orEmpty()
-        if (source.isBlank() || sourceId.isBlank() || qualityKey.isBlank() || name.isBlank()) return null
+        if (source.isBlank() || sourceId.isBlank() || qualityKey.isBlank() || (readyOnly && name.isBlank())) return null
 
-        val songType = runCatching {
-            SongType.valueOf(source.trim().uppercase(Locale.ROOT))
-        }.getOrNull()?.takeUnless { it == SongType.LOCAL } ?: return null
+        val songType = (SongType.fromCanonicalSourceOrNull(source)
+            ?: runCatching { SongType.valueOf(source.trim().uppercase(Locale.ROOT)) }.getOrNull())
+            ?.takeUnless { it == SongType.LOCAL }
+            ?: return null
         val identity = runCatching {
             CacheIdentity.create(source, sourceId, qualityKey)
         }.getOrNull() ?: return null
@@ -237,13 +290,14 @@ class PlaybackCacheCatalog @Inject constructor(
         val totalBytes = nullableLong("total_bytes") ?: 0L
         val cachedBytes = nullableLong("cached_bytes") ?: 0L
         val storedStatus = nullableString("status")
-        if (!PlaybackCacheCatalogRules.isReady(storedStatus, totalBytes, cachedBytes)) return null
+        val ready = PlaybackCacheCatalogRules.isReady(storedStatus, totalBytes, cachedBytes)
+        if (readyOnly && !ready) return null
 
         return PlaybackCacheCatalogCandidate(
             song = SongInfo(
                 id = sourceId,
                 type = songType,
-                name = name,
+                name = name.ifBlank { sourceId },
                 artist = nullableString("artist").orEmpty(),
                 coverUrl = nullableString("cover_url").orEmpty(),
                 album = nullableString("album"),
@@ -252,7 +306,7 @@ class PlaybackCacheCatalog @Inject constructor(
             identity = identity,
             totalBytes = totalBytes,
             cachedBytes = cachedBytes,
-            status = PlaybackCacheStatus.READY,
+            status = if (ready) PlaybackCacheStatus.READY else PlaybackCacheStatus.PARTIAL,
             lastAccessedAt = nullableLong("last_accessed_at") ?: 0L,
             updatedAt = nullableLong("updated_at") ?: 0L,
         )

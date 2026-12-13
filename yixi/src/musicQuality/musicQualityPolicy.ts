@@ -15,7 +15,7 @@ export type MusicQualityOption = {
   source: QualitySource;
   label: string;
   shortLabel: string;
-  kind: "kg" | "wy-br" | "wy-level" | "kw" | "cloud" | "ms";
+  kind: "kg" | "kg-lite" | "wy-br" | "wy-level" | "kw" | "cloud" | "ms";
   quality?: string;
   br?: number;
   level?: string;
@@ -27,7 +27,8 @@ export type QualityAccessOption = MusicQualityOption & {
   enabled: boolean;
   loginRequired: boolean;
   unlockRequired: boolean;
-  badge?: "需登录" | "解锁" | "仅下载";
+  badge?: "需登录" | "解锁" | "仅下载" | "需授权" | "无此音质" | "状态未知";
+  kgLiteState?: import("../types/kgLite").KgLiteQualityState;
 };
 
 export type PlaybackQualityPreference = Partial<Record<QualitySource, string>>;
@@ -43,6 +44,27 @@ export const KG_VIP_CATALOG: MusicQualityOption[] = [
   { key: "kg:high", source: "kg", label: "无损 (high)", shortLabel: "HQ", kind: "kg", quality: "high", rank: 3, downloadable: true },
   { key: "kg:viper_atmos", source: "kg", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg", quality: "viper_atmos", rank: 4, downloadable: true },
   { key: "kg:viper_clear", source: "kg", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg", quality: "viper_clear", rank: 5, downloadable: true },
+  { key: "kg:viper_tape", source: "kg", label: "蝰蛇母带", shortLabel: "TAPE", kind: "kg", quality: "viper_tape", rank: 6, downloadable: true },
+  { key: "kg:viper_hifi", source: "kg", label: "蝰蛇 HiFi", shortLabel: "HIFI", kind: "kg", quality: "viper_hifi", rank: 7, downloadable: true },
+  { key: "kg:dolby", source: "kg", label: "杜比全景声", shortLabel: "DOLBY", kind: "kg", quality: "dolby", rank: 8, downloadable: true },
+  { key: "kg:multichannel", source: "kg", label: "多声道", shortLabel: "MULTI", kind: "kg", quality: "multichannel", rank: 9, downloadable: true },
+  { key: "kg:acappella", source: "kg", label: "纯人声", shortLabel: "VOCAL", kind: "kg", quality: "acappella", rank: 10, downloadable: true },
+  { key: "kg:super", source: "kg", label: "至臻音质", shortLabel: "SUPER", kind: "kg", quality: "super", rank: 11, downloadable: true },
+];
+
+export const KG_LITE_CATALOG: MusicQualityOption[] = [
+  { key: "kg-lite:128", source: "kg-lite", label: "128 kbps MP3", shortLabel: "128", kind: "kg-lite", quality: "128", rank: 0, downloadable: true },
+  { key: "kg-lite:320", source: "kg-lite", label: "320 kbps MP3", shortLabel: "320", kind: "kg-lite", quality: "320", rank: 1, downloadable: true },
+  { key: "kg-lite:flac", source: "kg-lite", label: "FLAC", shortLabel: "FLAC", kind: "kg-lite", quality: "flac", rank: 2, downloadable: true },
+  { key: "kg-lite:high", source: "kg-lite", label: "无损 (high)", shortLabel: "HQ", kind: "kg-lite", quality: "high", rank: 3, downloadable: true },
+  { key: "kg-lite:viper_atmos", source: "kg-lite", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg-lite", quality: "viper_atmos", rank: 4, downloadable: true },
+  { key: "kg-lite:viper_clear", source: "kg-lite", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg-lite", quality: "viper_clear", rank: 5, downloadable: true },
+  { key: "kg-lite:viper_tape", source: "kg-lite", label: "蝰蛇母带", shortLabel: "TAPE", kind: "kg-lite", quality: "viper_tape", rank: 6, downloadable: true },
+  { key: "kg-lite:viper_hifi", source: "kg-lite", label: "蝰蛇 HiFi", shortLabel: "HIFI", kind: "kg-lite", quality: "viper_hifi", rank: 7, downloadable: true },
+  { key: "kg-lite:dolby", source: "kg-lite", label: "杜比全景声", shortLabel: "DOLBY", kind: "kg-lite", quality: "dolby", rank: 8, downloadable: true },
+  { key: "kg-lite:multichannel", source: "kg-lite", label: "多声道", shortLabel: "MULTI", kind: "kg-lite", quality: "multichannel", rank: 9, downloadable: true },
+  { key: "kg-lite:acappella", source: "kg-lite", label: "纯人声", shortLabel: "VOCAL", kind: "kg-lite", quality: "acappella", rank: 10, downloadable: true },
+  { key: "kg-lite:super", source: "kg-lite", label: "至臻音质", shortLabel: "SUPER", kind: "kg-lite", quality: "super", rank: 11, downloadable: true },
 ];
 
 export const WY_VIP_CATALOG: MusicQualityOption[] = [
@@ -58,6 +80,7 @@ export const WY_VIP_CATALOG: MusicQualityOption[] = [
   { key: "wy-level:sky", source: "wy", label: "[音质等级] 沉浸环绕声", shortLabel: "SKY", kind: "wy-level", level: "sky", rank: 6, downloadable: true },
   { key: "wy-level:dolby", source: "wy", label: "[音质等级] 杜比全景声", shortLabel: "DOLBY", kind: "wy-level", level: "dolby", rank: 7, downloadable: true },
   { key: "wy-level:jymaster", source: "wy", label: "[音质等级] 超清母带", shortLabel: "CLEAR", kind: "wy-level", level: "jymaster", rank: 8, downloadable: true },
+  { key: "wy-level:vivid", source: "wy", label: "[音质等级] 臻音全景声", shortLabel: "VIVID", kind: "wy-level", level: "vivid", rank: 9, downloadable: true },
 ];
 
 export const KW_CATALOG: MusicQualityOption[] = [
@@ -139,6 +162,7 @@ const MS_CATALOGS: Record<TrialMusicSource, MusicQualityOption[]> = {
 
 const ALL_CATALOG_OPTIONS: MusicQualityOption[] = [
   ...KG_VIP_CATALOG,
+  ...KG_LITE_CATALOG,
   ...WY_VIP_CATALOG,
   ...KW_CATALOG,
   ...CLOUD_CATALOG,
@@ -151,6 +175,7 @@ const CATALOG_OPTION_MAP = new Map<string, MusicQualityOption>(
 
 export function isQualitySource(source: string | null | undefined): source is QualitySource {
   return source === "kg"
+    || source === "kg-lite"
     || source === "wy"
     || source === "kw"
     || source === "cloud"
@@ -187,6 +212,10 @@ export function parseDynamicQualityOption(
 
   if (prefix === "kg") {
     return { key, source: "kg", label, shortLabel, kind: "kg", quality: rawValue, rank, downloadable: override?.downloadable ?? true };
+  }
+  if (prefix === "kg-lite") {
+    if (existing?.source !== "kg-lite") return null;
+    return { ...existing, label, shortLabel, rank, downloadable: override?.downloadable ?? existing.downloadable };
   }
   if (prefix === "kw") {
     return { key, source: "kw", label, shortLabel, kind: "kw", quality: rawValue, rank, downloadable: override?.downloadable ?? true };
@@ -251,9 +280,11 @@ function resolveCatalogForSource(
         ? CLOUD_CATALOG
         : source === "kg"
           ? KG_VIP_CATALOG
-          : source === "wy"
-            ? WY_VIP_CATALOG
-            : MS_CATALOGS[source];
+          : source === "kg-lite"
+            ? KG_LITE_CATALOG
+            : source === "wy"
+              ? WY_VIP_CATALOG
+              : MS_CATALOGS[source];
   return forDownload ? legacy.filter((opt) => canQualityOptionDownload(source, opt)) : legacy;
 }
 
@@ -262,13 +293,10 @@ export function isPlaybackLowestRouteEnabled(bootstrap?: BootstrapConfigLike | n
 }
 
 export function isPlaybackQualityUnlocked(
-  access: QualityAccessLevel,
-  bootstrap?: BootstrapConfigLike | null,
+  _access: QualityAccessLevel,
+  _bootstrap?: BootstrapConfigLike | null,
 ): boolean {
-  if (access === "vip") return true;
-  const count = bootstrap?.playbackQuality?.nonVipQualityCount;
-  if (typeof count === "number" && Number.isInteger(count) && count >= 5) return true;
-  return isPlaybackLowestRouteEnabled(bootstrap);
+  return true;
 }
 
 export function getLowestPlaybackOption(
@@ -287,12 +315,7 @@ export function getAllowedPlaybackOptions(source: QualitySource, access: Quality
     const lowest = getLowestPlaybackOption(source, bootstrap);
     return lowest ? [lowest] : [];
   }
-  const count = bootstrap?.playbackQuality?.nonVipQualityCount;
-  if (typeof count === "number" && Number.isInteger(count) && count >= 5) {
-    return catalog.filter(opt => !(source === "soda" && opt.quality === "preview"));
-  }
-  const limit = typeof count === "number" && Number.isInteger(count) && count >= 1 && count <= 4 ? count : 1;
-  return catalog.filter(opt => (source !== "wy" || opt.kind === "wy-level") && !(source === "soda" && opt.quality === "preview")).slice(0, limit);
+  return catalog.filter(opt => !(source === "soda" && opt.quality === "preview"));
 }
 
 export function getVisibleQualityOptions(
@@ -331,6 +354,10 @@ export function isKnownQualityKey(
   forDownload = false,
 ): boolean {
   if (!qualityKey) return false;
+  if (forDownload && (source === "kg" || source === "kg-lite" || source === "wy" || source === "qq")) {
+    const option = parseDynamicQualityOption(qualityKey);
+    return Boolean(option && option.source === source && canQualityOptionDownload(source, option));
+  }
   const configured = bootstrap?.musicSources?.qualities?.[source];
   if (Array.isArray(configured)) {
     return resolveCatalogForSource(source, bootstrap, forDownload).some((opt) => opt.key === qualityKey);
@@ -364,6 +391,8 @@ export function getDefaultQualityKey(
       return "cloud:default";
     case "kg":
       return options.find((opt) => opt.key === "kg:128")?.key ?? options[0]?.key ?? "kg:128";
+    case "kg-lite":
+      return options.find((opt) => opt.key === "kg-lite:128")?.key ?? options[0]?.key ?? "kg-lite:128";
     case "wy":
       return options.find((opt) => opt.key === "wy-br:128000")?.key
         ?? options.find((opt) => opt.key === "wy-level:standard")?.key
@@ -389,12 +418,7 @@ export function normalizeQualityKeyForAccess(
     if (isPlaybackLowestRouteEnabled(bootstrap)) {
       return getLowestPlaybackOption(source, bootstrap)?.key ?? "";
     }
-    const count = bootstrap?.playbackQuality?.nonVipQualityCount;
-    const unlocked = typeof count === "number" && Number.isInteger(count) && count >= 5;
-    if (!unlocked && source === "wy" && requestedKey?.startsWith("wy-br:")) {
-      const br = Number(requestedKey.slice(6));
-      if (Number.isFinite(br) && br > 0) requestedKey = "wy-level:" + (br <= 128000 ? "standard" : br <= 192000 ? "higher" : br <= 320000 ? "exhigh" : "lossless");
-    }
+
   }
   if (requestedKey && isQualityKeyAllowed(source, requestedKey, access, bootstrap, forDownload)) {
     return requestedKey;

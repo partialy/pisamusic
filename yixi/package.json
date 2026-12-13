@@ -3,7 +3,7 @@
   "private": true,
   "author": "Partial",
   "description": "PisaMusic",
-  "version": "3.2.1",
+  "version": "3.3.0",
   "type": "module",
   "main": "out/main/main.js",
   "scripts": {
@@ -33,6 +33,8 @@
     "test:power": "vitest run --config vitest.power.config.ts",
     "test:qq-native": "vitest run --config vitest.qq-native.config.ts",
     "test:kg-wy-native": "vitest run --config vitest.kg-wy-native.config.ts",
+    "test:kg-lite": "vitest run --config vitest.kg-lite.config.ts",
+    "test:concept-vip": "vitest run --config vitest.concept-vip.config.ts",
     "test:music-library": "vitest run --config vitest.music-library.config.ts",
     "test:playback-tuning": "vitest run --config vitest.playback-tuning.config.ts",
     "test:audio-analysis": "vitest run --config vitest.audio-analysis.config.ts",

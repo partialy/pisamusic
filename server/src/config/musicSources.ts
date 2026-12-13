@@ -1,13 +1,14 @@
 import { QQ_QUALITY_PRESET_MAP } from "../services/musicLinks/qq";
 import { isMusicServiceBaseUrl, MUSIC_SERVICE_SOURCES, type MusicServiceConfig } from "./musicServiceConfig";
 import {
-  effectiveMusicQualityCatalog, isMusicQualityValueEditable, MUSIC_QUALITY_CATALOG, parseCustomMusicQualitySlot,
+  effectiveMusicQualityCatalog, isMusicQualityValueEditable, KG_LITE_QUALITY_VALUE_SET, MUSIC_QUALITY_CATALOG, parseCustomMusicQualitySlot,
   type MusicQualityOverrides, type MusicQualityTier,
 } from "./musicQualityCatalog";
 
+const STANDALONE_SERVICE_SOURCES = ["kg-lite"] as const;
 const MATRIX_ONLY_SOURCES = ["qianqian", "fivesing", "bilibili", "apple", "spotify", "jamendo", "joox"] as const;
 const MANAGED_SERVICE_SOURCES = [...MUSIC_SERVICE_SOURCES, ...MATRIX_ONLY_SOURCES] as const;
-export const MUSIC_SOURCE_IDS = ["kg", "wy", ...MANAGED_SERVICE_SOURCES, "cloud"] as const;
+export const MUSIC_SOURCE_IDS = ["kg", ...STANDALONE_SERVICE_SOURCES, "wy", ...MANAGED_SERVICE_SOURCES, "cloud"] as const;
 export type MusicSourceId = typeof MUSIC_SOURCE_IDS[number];
 export const MUSIC_CAPABILITIES = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"] as const;
 export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
@@ -15,6 +16,7 @@ export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
 const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
 export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapability[]> = {
   kg: [...stable, "playlistCategories", "playlistCategory"],
+  "kg-lite": stable,
   wy: [...stable, "playlistCategories", "playlistCategory"],
   kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended"],
   qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"],
@@ -57,7 +59,10 @@ type SourceConfig = {
 };
 type KuwoConfig = { legacySearch: boolean; musicServiceSearch: boolean; playbackRoute: KuwoRoute };
 
+export type MusicApiRouteMode = "direct" | "proxy";
 export type MusicSourcesConfig = {
+  apiRouteMode?: MusicApiRouteMode;
+  apiRouteRevision?: number;
   serviceBaseUrl: string;
   legacyEndpoints: Record<string, string>;
   sources: Record<MusicSourceId, SourceConfig>;
@@ -103,6 +108,8 @@ function convertLegacyKgRefreshDays(days: number): number {
 }
 
 export type PublicMusicSources = {
+  apiRouteMode?: MusicApiRouteMode;
+  apiRouteRevision?: number;
   sources: Record<MusicSourceId, {
     enabled: boolean;
     trial: boolean;
@@ -133,8 +140,13 @@ function newTrialSource(): SourceConfig {
 }
 
 export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSourcesConfig {
+  config.apiRouteMode = config.apiRouteMode === "proxy" ? "proxy" : "direct";
+  config.apiRouteRevision = Number.isSafeInteger(config.apiRouteRevision) && (config.apiRouteRevision ?? -1) >= 0 ? config.apiRouteRevision : 0;
+  for (const id of STANDALONE_SERVICE_SOURCES) config.sources[id] ??= newTrialSource();
   for (const id of MATRIX_ONLY_SOURCES) config.sources[id] ??= newTrialSource();
   config.sources.cloud ??= { enabled: true, trial: false, disabledCapabilities: [] };
+  config.sources = sourceMap(id => config.sources[id]);
+  delete config.qualityOverrides?.["yt:standard"];
   config.sources.cloud = {
     enabled: true,
     trial: false,
@@ -160,7 +172,8 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
     kgRefreshMinutes: storedPolicy?.kgRefreshMinutes ?? (storedPolicy?.kgRefreshDays === undefined
       ? defaults.kgRefreshMinutes
       : convertLegacyKgRefreshDays(storedPolicy.kgRefreshDays)),
-    sourceMinutes: storedPolicy?.sourceMinutes ?? defaults.sourceMinutes,
+    sourceMinutes: Object.fromEntries(Object.entries(storedPolicy?.sourceMinutes ?? defaults.sourceMinutes)
+      .filter(([id]) => isMusicSourceId(id))),
     probeEnabled: storedPolicy?.probeEnabled ?? defaults.probeEnabled,
     kgDfid: storedPolicy?.kgDfid ?? defaults.kgDfid,
   };
@@ -175,6 +188,8 @@ export function restoreMusicSourceDefaults(config: MusicSourcesConfig): MusicSou
 export function migrateMusicSources(endpoints: Record<string, string>, legacy: MusicServiceConfig): MusicSourcesConfig {
   const enabled = new Set<string>(legacy.enabledSources);
   return {
+    apiRouteMode: "direct",
+    apiRouteRevision: 0,
     serviceBaseUrl: endpoints.msBaseUrl ?? "",
     linkCache: defaultMusicLinkCache(),
     legacyEndpoints: { ...defaultLegacyEndpoints, ...Object.fromEntries(Object.entries(endpoints).filter(([key, value]) =>
@@ -194,6 +209,15 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
   const qualities = effectiveMusicQualityCatalog(config.qualityOverrides);
   const sources = sourceMap(id => {
     const source = config.sources[id];
+    if (id === "kg-lite") {
+      // 酷狗概念版必须使用独立地址，禁止回退公共 music-service 地址。
+      const serviceBaseUrl = source.serviceBaseUrl?.trim() || undefined;
+      const enabled = source.enabled && Boolean(serviceBaseUrl);
+      const capabilities = enabled ? MUSIC_SOURCE_CAPABILITIES[id].filter(
+        capability => !source.disabledCapabilities.includes(capability),
+      ) : [];
+      return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl };
+    }
     const usesService = id !== "kg" && id !== "wy" && id !== "cloud";
     const serviceBaseUrl = usesService ? source.serviceBaseUrl || config.serviceBaseUrl : undefined;
     const onlyService = usesService && id !== "kw";
@@ -204,6 +228,8 @@ export function effectiveMusicSources(config: MusicSourcesConfig): PublicMusicSo
     return { enabled, trial: source.trial, trialLabel: source.trialLabel, capabilities, serviceBaseUrl: serviceBaseUrl || undefined };
   });
   return {
+    apiRouteMode: config.apiRouteMode === "proxy" ? "proxy" : "direct",
+    apiRouteRevision: config.apiRouteRevision ?? 0,
     sources,
     qualities,
     kuwo: {
@@ -294,7 +320,8 @@ function normalizeQualityOverrides(input: unknown): MusicQualityOverrides | unde
       || ((key.startsWith("wy-br:") || custom?.row === "wy-br")
         && (!/^[1-9]\d*$/.test(value) || Number(value) > 2147483647))
       || ((key.startsWith("wy-level:") || custom?.row === "wy-level") && !/^[a-z]/.test(value))
-      || ((key.startsWith("qq:") || custom?.row === "qq") && !QQ_QUALITY_PRESET_MAP.has(value))) {
+      || ((key.startsWith("qq:") || custom?.row === "qq") && !QQ_QUALITY_PRESET_MAP.has(value))
+      || ((key.startsWith("kg-lite:") || custom?.row === "kg-lite") && !KG_LITE_QUALITY_VALUE_SET.has(value))) {
       throw new MusicSourcesValidationError(`${key} 音质取值无效`);
     }
     if (label !== entry?.label || value !== entry?.value) {
@@ -337,7 +364,13 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
   }
   const qualityOverrides = body.qualityOverrides === undefined
     ? previous.qualityOverrides : normalizeQualityOverrides(body.qualityOverrides);
+  const previousMode = previous.apiRouteMode === "proxy" ? "proxy" : "direct";
+  const mode = body.apiRouteMode === undefined ? previousMode : body.apiRouteMode;
+  if (mode !== "direct" && mode !== "proxy") throw new MusicSourcesValidationError("音乐接口路由模式无效");
+  const previousRevision = previous.apiRouteRevision ?? 0;
   const config: MusicSourcesConfig = {
+    apiRouteMode: mode,
+    apiRouteRevision: previousRevision + Number(mode !== previousMode),
     ...(qualityOverrides === undefined ? {} : { qualityOverrides }),
     linkCache: body.linkCache === undefined
       ? previous.linkCache ?? defaultMusicLinkCache()
@@ -356,7 +389,8 @@ export function normalizeMusicSources(input: unknown, previous: MusicSourcesConf
         }
         return { enabled: true, trial: false, disabledCapabilities: disabled.includes("download") ? ["download"] : [] };
       }
-      if (!Object.prototype.hasOwnProperty.call(sources, id) && MATRIX_ONLY_SOURCES.some(source => source === id)) {
+      if (!Object.prototype.hasOwnProperty.call(sources, id) &&
+        (MATRIX_ONLY_SOURCES.some(source => source === id) || STANDALONE_SERVICE_SOURCES.some(source => source === id))) {
         return previous.sources[id];
       }
       const source = record(sources[id]);
@@ -434,6 +468,12 @@ function normalizeLinkCache(input: unknown, previous: MusicLinkCachePolicy): Mus
 }
 
 export function validateMusicSourceRoutes(config: MusicSourcesConfig): void {
+  for (const id of STANDALONE_SERVICE_SOURCES) {
+    if (!config.sources[id].enabled) continue;
+    if (!config.sources[id].serviceBaseUrl?.trim()) {
+      throw new MusicSourcesValidationError(`${id} 启用前请填写独立服务地址`);
+    }
+  }
   for (const id of MANAGED_SERVICE_SOURCES) {
     if (!config.sources[id].enabled) continue;
     if (id === "kw") continue;

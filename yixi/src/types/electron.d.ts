@@ -232,6 +232,7 @@ type BootstrapMusicSource = {
   trial: boolean;
   capabilities?: string[];
   serviceBaseUrl?: string | null;
+  endpointConfigured?: boolean;
   trialLabel?: string | null;
 };
 
@@ -242,6 +243,8 @@ type BootstrapKuwoRoutes = {
 };
 
 type BootstrapMusicSources = {
+  apiRouteMode?: "direct" | "proxy";
+  apiRouteRevision?: number;
   sources?: Record<string, BootstrapMusicSource>;
   kuwo?: BootstrapKuwoRoutes | null;
   qualities?: Record<string, BootstrapMusicQuality[]>;
@@ -948,6 +951,7 @@ type ElectronIpcApi = {
   getTopSongs: <T = any>(payload: TopSongsParams) => Promise<T>;
   listSongComments: (payload: import("./songComments").CommentRequest) => Promise<import("./songComments").CommentPage>;
   resolveKgCommentId: (payload: import("./songComments").KgCommentIdentity) => Promise<string | null>;
+  resolveQqCommentId: (payload: import("./songComments").QqCommentIdentity) => Promise<string | null>;
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;
   getWyPersonalizedNewSongs: <T = any>(payload?: WyPersonalizedNewSongParams) => Promise<T>;
   getKgDailyRecommend: <T = any>(platform?: string) => Promise<T>;
@@ -955,6 +959,8 @@ type ElectronIpcApi = {
   getPlaylistDetail: <T = any>(payload: PlaylistDetailParams) => Promise<T>;
   getPlaylistTracks: <T = any>(payload: PlaylistTracksParams) => Promise<T>;
   getDynamicCover: <T = any>(payload: DynamicCoverParams) => Promise<T>;
+  getDownloadSongQualities: (payload: import("./songDownloadQualities").SongDownloadQualityParams) => Promise<import("./songDownloadQualities").SongDownloadQualityResult>;
+  getKgLiteSongQualities: (payload: import("./kgLite").KgLiteSongQualitiesParams) => Promise<import("./kgLite").KgLiteSongQualitiesDto>;
   resolveMusicUrl: <T = any>(payload: MusicUrlParams) => Promise<T>;
   onPlaybackQualityChanged: (callback: (change: { cacheKey: string; url: string; qualityKey: string }) => void) => () => void;
   onGuestPlaybackQuota: (callback: (failure: import("@/composables/useGuestPlaybackQuota").GuestPlaybackQuotaFailure & { cacheKey: string }) => void) => () => void;
@@ -976,6 +982,7 @@ type ElectronIpcApi = {
     triggerReason?: string;
     excludedCandidates?: string[];
     forceOriginalSource?: boolean;
+    allowFallback?: boolean;
     kgMixSongId?: string;
   }) => Promise<
     | {
@@ -1004,6 +1011,39 @@ type ElectronIpcApi = {
   kgStartQrLogin: () => Promise<KgQrLoginSnapshot>;
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
+  conceptVipList: () => Promise<import("./conceptVip").ConceptVipAccountView[]>;
+  conceptVipStartQr: (uid?:string) => Promise<import("./conceptVip").ConceptVipQrView>;
+  conceptVipPollQr: (id:string) => Promise<import("./conceptVip").ConceptVipQrView>;
+  conceptVipCancelQr: (id?:string) => Promise<void>;
+  conceptVipSmsSend: (mobile: string, uid?: string) => Promise<import("./conceptVip").ConceptVipSmsSendResult>;
+  conceptVipSmsVerify: (code: string, selectedUserid?: string) => Promise<import("./conceptVip").ConceptVipSmsVerifyResult>;
+  conceptVipSmsCancel: () => Promise<void>;
+  conceptVipRemove: (uid:string) => Promise<import("./conceptVip").ConceptVipAccountView[]>;
+  conceptVipQuery: (uid:string) => Promise<import("./conceptVip").ConceptVipVipView>;
+  conceptVipHistory: (uid:string) => Promise<import("./conceptVip").ConceptVipHistoryView>;
+  conceptVipVerifyReceipt: (uid:string) => Promise<import("./conceptVip").ConceptVipReceiptView>;
+  conceptVipBindDevice: (uid:string) => Promise<"bound"|"already_bound"|"busy"|"unconfirmed"|"stale">;
+  conceptVipMonitorView: () => Promise<import("./conceptVip").ConceptVipMonitorData>;
+  conceptVipMonitorSettings: (settings:import("./conceptVip").ConceptVipMonitorSettings) => Promise<import("./conceptVip").ConceptVipMonitorData>;
+  conceptVipRunCheckin: (uids: string[]) => Promise<import("./conceptVip").ConceptVipCheckinOutcome[]>;
+  conceptVipCancelCheckin: () => Promise<boolean>;
+  conceptVipRunState: () => Promise<import("./conceptVip").ConceptVipRunState>;
+  conceptVipTodayRecords: () => Promise<Record<string, import("./conceptVip").ConceptVipDailyRecord>>;
+  conceptVipLogsToday: () => Promise<import("./conceptVip").ConceptVipLogEvent[]>;
+  conceptVipLogsClear: () => Promise<void>;
+  conceptVipCalendarMonth: (uid: string, month: string) => Promise<import("./conceptVip").ConceptVipDailyRecord[]>;
+  conceptVipCalendarSync: (uid: string, month?: string) => Promise<number>;
+  conceptVipAutoSettingsGet: () => Promise<import("./conceptVip").ConceptVipAutoSettings>;
+  conceptVipAutoSettingsSave: (settings: import("./conceptVip").ConceptVipAutoSettings) => Promise<import("./conceptVip").ConceptVipAutoSettings>;
+  onConceptVipLogEvent: (cb: (event: import("./conceptVip").ConceptVipLogEvent) => void) => () => void;
+  onConceptVipLogsCleared: (cb: () => void) => () => void;
+  onConceptVipRunState: (cb: (state: import("./conceptVip").ConceptVipRunState) => void) => () => void;
+  onConceptVipCheckinCompleted: (
+    cb: (payload: import("./conceptVip").ConceptVipCheckinCompletedPayload) => void,
+  ) => () => void;
+  onConceptVipOpenPage: (cb: () => void) => () => void;
+  conceptVipRefreshStates: () => Promise<Record<string, import("./conceptVip").ConceptVipRefreshState>>;
+  conceptVipRefreshToken: (uid: string) => Promise<import("./conceptVip").ConceptVipRefreshFlowResult>;
   contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;
   discoverContributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
@@ -1072,6 +1112,7 @@ type ElectronIpcApi = {
   clearRequestCache: (operation?: string) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   setRequestCacheEnabled: (enabled: boolean) => ReturnType<ElectronIpc["getRequestCacheStatus"]>;
   getMediaCacheStatus: () => Promise<MediaCacheStatusValue>;
+  listMediaCacheSongs: (keyword:string,offset:number,limit:number)=>Promise<{total:number;list:{cacheKey:string;source:string;songId:string;qualityKey:string;name:string;singer:string;album:string;status:"ready"|"partial";cachedBytes:number;totalBytes:number;hitCount:number;lastAccessedAt:string}[]}>;
   refreshMediaCachePolicy: () => Promise<MediaCacheStatusValue>;
   clearMediaCache: () => Promise<MediaCacheStatusValue>;
 
@@ -1159,6 +1200,9 @@ type ElectronIpcApi = {
   listLocalLyricMatchKeys: () => Promise<import("./localLyricMatch").LocalLyricMatchKeys>;
   saveLocalLyricMatch: (input: import("./localLyricMatch").SaveLocalLyricMatchPayload) => Promise<{saved:boolean;songKey:string;filePathNorm:string}>;
   removeLocalLyricMatch: (input: import("./localLyricMatch").LocalLyricTarget) => Promise<{removed:boolean}>;
+  getOnlineLyricMatch: (input: import("./localLyricMatch").OnlineLyricTarget) => Promise<import("./localLyricMatch").OnlineLyricMatch | null>;
+  saveOnlineLyricMatch: (input: import("./localLyricMatch").SaveOnlineLyricMatchPayload) => Promise<void>;
+  removeOnlineLyricMatch: (input: import("./localLyricMatch").OnlineLyricTarget) => Promise<{removed:boolean}>;
   listLocalSongs: () => Promise<TrackSnapshot[]>;
   getLocalLibraryScanStatus: () => Promise<LocalLibraryScanStatus>;
   refreshLocalLibrary: () => Promise<LocalLibraryScanStatus>;
@@ -1375,6 +1419,29 @@ type ElectronIpcApi = {
     item: import("./artist").FavoriteArtistItem | null;
   }>;
   onFavoriteArtistsChanged: (callback: () => void) => () => void;
+  getQaPublicList: (
+    query?: import("./qa").QaListQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaPublicListItem>>;
+  getQaItemDetail: (id: string) => Promise<import("./qa").QaDetailItem>;
+  getQaItemComments: (
+    id: string,
+    query?: import("./qa").QaPageQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaCommentItem>>;
+  getQaCommentReplies: (
+    commentId: string,
+    query?: import("./qa").QaPageQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaReplyItem>>;
+  submitQaQuestion: (
+    input: import("./qa").QaSubmitQuestionInput,
+  ) => Promise<import("./qa").QaMyQuestionItem>;
+  getMyQaQuestions: (
+    query?: import("./qa").QaPageQuery,
+  ) => Promise<import("./qa").QaPaginatedList<import("./qa").QaMyQuestionItem>>;
+  getMyQaQuestionDetail: (id: string) => Promise<import("./qa").QaMyQuestionItem>;
+  postQaComment: (
+    id: string,
+    input: import("./qa").QaPostCommentInput,
+  ) => Promise<import("./qa").QaPostCommentResult>;
 };
 
 declare global {

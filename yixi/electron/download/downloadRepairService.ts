@@ -82,7 +82,9 @@ export async function repairDownloadFile(target: DownloadFileTarget) {
     temporaryIdentity = (await identifyFile(temporary)).identity;
     await fillMissingAudioMetadata(temporary, {
       title: String(file.payload.name || ""), artist: String(file.payload.singer || ""), album: String(file.payload.album || ""),
-      source: file.source, songId: file.songId, qualityKey: file.qualityKey, lyrics, cover,
+      source: file.source, songId: file.songId,
+      qualityKey: file.source === "kg-lite" ? task.downloadResolution?.actualQualityKey ?? file.qualityKey : file.qualityKey,
+      lyrics, cover,
     }, { embedTags: task.configuration.embedDownloadTags, embedCover: task.configuration.embedDownloadCover, embedLyrics: task.configuration.embedDownloadLyrics });
     const validated = await validateAudio(temporary, 0);
     const original = await identifyFile(file.filePath);

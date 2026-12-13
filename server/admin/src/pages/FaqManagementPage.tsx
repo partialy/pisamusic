@@ -1,6 +1,8 @@
+import RawRecordTable from "../components/table/RawRecordTable";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from "antd";
+import { Alert, Button, Input, Modal, Popconfirm, Select, Space, Switch, Tabs, Tag, Tooltip, Typography, message } from "antd";
 import {
+  CommentOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
@@ -11,26 +13,30 @@ import {
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
-import { discardFaqImages, getFaq, listFaqs, removeFaq, saveFaq, setFaqVisible, uploadFaqImage } from "../api/faqs";
-import type { FaqBatchDraft, FaqBlock, FaqDetail, FaqDraft, FaqFilters, FaqSummary } from "../types/faq";
+import { discardFaqImages, getFaqV2, listFaqs, removeFaq, saveFaqV2, setFaqStatus, uploadFaqImage } from "../api/faqs";
+import type { FaqBatchDraft, QaBlock, QaFaqDetail, QaFaqDraft, FaqFilters, FaqSummary } from "../types/faq";
 import { FaqEditModal } from "../components/faqs/FaqEditModal";
 import { FaqBatchEditModal } from "../components/faqs/FaqBatchEditModal";
 import { FaqMarkdownImportModal } from "../components/faqs/FaqMarkdownImportModal";
 import { clearFaqBatchSession, readFaqBatchSession, type FaqBatchSession } from "../utils/faqBatch";
-import { FaqContentPreview } from "../components/faqs/FaqContentPreview";
+import { FaqV2Preview } from "../components/faqs/FaqV2Preview";
+import { FaqQuestionsWorkspace } from "../components/faqs/FaqQuestionsWorkspace";
+import { FaqCommentsDrawer } from "../components/faqs/FaqCommentsDrawer";
+import { buildQaFaqPayload, createQaFaqDraft, unusedFaqFiles } from "../utils/faqV2";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import { useAdminWorkspaceStore } from "../hooks/useAdminWorkspaceStore";
 
 type FaqSingleDraft = {
-  initial: FaqDraft;
-  value: FaqDraft;
+  initial: QaFaqDraft;
+  value: QaFaqDraft;
   isNew: boolean;
   reservedFileIds: string[];
 };
 
 type FaqWorkspace = {
+  tab?: "public" | "questions";
   filters: FaqFilters;
   keywordInput: string;
   items?: FaqSummary[];
@@ -47,30 +53,7 @@ type FaqWorkspace = {
 };
 
 const ROUTE_KEY = "faqs" as const;
-const INITIAL_FILTERS: FaqFilters = { offset: 0, limit: 20, keyword: "", type: "all", visible: "all" };
-
-function createDraft(item?: FaqDetail): FaqDraft {
-  return item
-    ? {
-        id: item.id,
-        title: item.title,
-        type: item.type,
-        answerHtml: item.answerHtml,
-        content: item.content,
-        visible: item.visible,
-        sortOrder: item.sortOrder,
-        expectedUpdatedAt: item.updatedAt,
-      }
-    : {
-        id: crypto.randomUUID(),
-        title: "",
-        type: "text",
-        answerHtml: "",
-        content: null,
-        visible: true,
-        sortOrder: 0,
-      };
-}
+const INITIAL_FILTERS: FaqFilters = { offset: 0, limit: 20, keyword: "", type: "all", visible: "all", permission: "all" };
 
 function isEditingDirty(editing?: FaqSingleDraft): boolean {
   if (!editing) return false;
@@ -91,6 +74,7 @@ export default function FaqManagementPage() {
   });
 
   const {
+    tab = "public",
     filters,
     keywordInput,
     items,
@@ -106,19 +90,27 @@ export default function FaqManagementPage() {
     saveError,
   } = snapshot;
 
-  const [preview, setPreview] = useState<FaqDetail | null>(null);
+  const [preview, setPreview] = useState<QaFaqDetail | null>(null);
+  const [commentFaq, setCommentFaq] = useState<FaqSummary | null>(null);
+  const [questionRefresh, setQuestionRefresh] = useState(0);
   const [batch, setBatch] = useState<{ mode: "manual" | "import"; restored?: FaqBatchSession; initialDrafts?: FaqBatchDraft[] } | null>(null);
   const [recoverable, setRecoverable] = useState<FaqBatchSession | null>(() => readFaqBatchSession());
   const [importing, setImporting] = useState(false);
 
   const generation = useRef(0);
   const uploadLock = useRef(false);
+  const questionDirty = useRef(false);
   const saveLock = useRef(false);
 
   const syncDirty = useCallback(() => {
     const current = read();
-    setTabDirty(ROUTE_KEY, Boolean(current.uploading) || isEditingDirty(current.editing));
+    setTabDirty(ROUTE_KEY, Boolean(current.uploading) || isEditingDirty(current.editing) || questionDirty.current);
   }, [read, setTabDirty]);
+
+  const syncQuestionDirty = useCallback((dirty: boolean) => {
+    questionDirty.current = dirty;
+    syncDirty();
+  }, [syncDirty]);
 
   const load = useCallback(async (overrideFilters?: FaqFilters) => {
     const targetFilters = overrideFilters ?? read().filters;
@@ -154,7 +146,11 @@ export default function FaqManagementPage() {
 
   const refreshPage = useCallback(async () => {
     const current = read();
-    if (current.uploading || current.saving) return;
+    if (current.uploading || current.saving || questionDirty.current) return;
+    if (current.tab === "questions") {
+      setQuestionRefresh(value => value + 1);
+      return;
+    }
     if (current.editing) {
       const target = current.editing;
       if (target.reservedFileIds.length) {
@@ -198,7 +194,7 @@ export default function FaqManagementPage() {
   function openCreate() {
     const current = read();
     if (current.editing || current.saving || current.uploading) return;
-    const draft = createDraft();
+    const draft = createQaFaqDraft();
     update({ editing: { initial: draft, value: draft, isNew: true, reservedFileIds: [] }, saveError: undefined });
     syncDirty();
   }
@@ -209,9 +205,9 @@ export default function FaqManagementPage() {
     if (mode === "edit" && (current.editing || current.saving || current.uploading)) return;
     update({ busyId: item.id });
     try {
-      const detail = await getFaq(item.id);
+      const detail = await getFaqV2(item.id);
       if (mode === "edit") {
-        const draft = createDraft(detail);
+        const draft = createQaFaqDraft(detail);
         update({ editing: { initial: draft, value: draft, isNew: false, reservedFileIds: [] }, saveError: undefined });
         syncDirty();
       } else {
@@ -229,7 +225,8 @@ export default function FaqManagementPage() {
     if (current.busyId || current.deletingId) return;
     update({ busyId: item.id });
     try {
-      await setFaqVisible(item.id, visible, item.updatedAt);
+      await setFaqStatus(item.id, visible ? "published" : "hidden", item.updatedAt);
+      setQuestionRefresh(value => value + 1);
       void message.success("显示状态已保存");
     } catch (e) {
       void message.error(e instanceof Error ? e.message : "保存显示状态失败");
@@ -275,17 +272,17 @@ export default function FaqManagementPage() {
     }
   }
 
-  function handleDraftChange(nextValue: FaqDraft) {
+  function handleDraftChange(nextValue: QaFaqDraft) {
     const current = read();
     if (!current.editing || current.saving || current.uploading) return;
     update({ editing: { ...current.editing, value: nextValue }, saveError: undefined });
     syncDirty();
   }
 
-  function handleBlocksChange(nextBlocks: FaqBlock[]) {
+  function handleBlocksChange(nextBlocks: QaBlock[]) {
     const current = read();
     if (!current.editing || current.saving || current.uploading) return;
-    const prevBlocks = current.editing.value.content?.blocks ?? [];
+    const prevBlocks = current.editing.value.content;
     const retained = new Set(nextBlocks.flatMap((block) => (block.type === "image" ? [block.fileId] : [])));
     const reservedSet = new Set(current.editing.reservedFileIds);
     const removed = prevBlocks.flatMap((block) =>
@@ -294,7 +291,7 @@ export default function FaqManagementPage() {
     update({
       editing: {
         ...current.editing,
-        value: { ...current.editing.value, content: { schemaVersion: 1, blocks: nextBlocks } },
+        value: { ...current.editing.value, content: nextBlocks },
       },
       saveError: undefined,
     });
@@ -306,8 +303,8 @@ export default function FaqManagementPage() {
     const current = read();
     const activeEditing = current.editing;
     if (!activeEditing || uploadLock.current || saveLock.current) return;
-    const blocks = activeEditing.value.content?.blocks ?? [];
-    if (blocks.length >= 50) return;
+    const blocks = activeEditing.value.content;
+    if (blocks.length >= 60) return;
 
     uploadLock.current = true;
     update({ uploading: true, uploadProgress: 0, saveError: undefined });
@@ -341,10 +338,10 @@ export default function FaqManagementPage() {
             ...latest,
             value: {
               ...latest.value,
-              content: {
-                schemaVersion: 1,
-                blocks: [...(latest.value.content?.blocks ?? []), { type: "image", fileId: result.fileId, alt: "", url: result.url }],
-              },
+              content: [...latest.value.content, {
+                type: "image", fileId: result.fileId, alt: "", content: result.url,
+                sort: latest.value.content.length, end_wrap: 1,
+              }],
             },
           },
         });
@@ -391,16 +388,10 @@ export default function FaqManagementPage() {
     saveLock.current = true;
     update({ saving: true, saveError: undefined });
     try {
-      const draft = activeEditing.value;
-      const payload: FaqDraft = {
-        ...draft,
-        title: draft.title.trim(),
-        answerHtml: draft.type === "text" ? draft.answerHtml : "",
-        content: draft.type === "article" ? draft.content : null,
-      };
-      await saveFaq(payload);
-      const used = new Set(payload.content?.blocks.flatMap((block) => (block.type === "image" ? [block.fileId] : [])) ?? []);
-      const unused = activeEditing.reservedFileIds.filter((id) => !used.has(id));
+      const payload = buildQaFaqPayload(activeEditing.value);
+      await saveFaqV2(payload);
+      setQuestionRefresh(value => value + 1);
+      const unused = unusedFaqFiles(payload, activeEditing.reservedFileIds);
       if (unused.length) {
         await discardReserved(payload.id, unused);
       }
@@ -418,7 +409,7 @@ export default function FaqManagementPage() {
 
   const ready = items !== undefined;
   const rowBusy = Boolean(busyId || deletingId);
-  const hasCustomFilter = Boolean(filters.keyword || filters.type !== "all" || filters.visible !== "all");
+  const hasCustomFilter = Boolean(filters.keyword || filters.type !== "all" || filters.visible !== "all" || (filters.permission && filters.permission !== "all"));
 
   const columns: ColumnsType<FaqSummary> = [
     {
@@ -450,6 +441,11 @@ export default function FaqManagementPage() {
       ),
     },
     {
+      title: "权限",
+      width: 86,
+      render: (_, record) => <Tag>{record.permission === "readonly" ? "只读" : "可评论"}</Tag>,
+    },
+    {
       title: "显示",
       width: 86,
       align: "center",
@@ -477,7 +473,7 @@ export default function FaqManagementPage() {
       title: "操作",
       key: "actions",
       fixed: "right",
-      width: 126,
+      width: 158,
       align: "right",
       render: (_, record) => (
         <Space size={4}>
@@ -501,7 +497,11 @@ export default function FaqManagementPage() {
               onClick={() => void openDetail(record, "edit")}
             />
           </Tooltip>
-          <Tooltip title="删除问题">
+          <Tooltip title="评论管理">
+            <Button type="link" size="small" aria-label="评论管理" icon={<CommentOutlined />}
+              disabled={rowBusy} onClick={() => setCommentFaq(record)} />
+          </Tooltip>
+          {!record.sourceQuestionId && <Tooltip title="删除问题">
             <Popconfirm
               title="确认删除该常见问题？"
               description="问题及关联图片引用将被删除，无法恢复。"
@@ -521,7 +521,7 @@ export default function FaqManagementPage() {
                 disabled={rowBusy}
               />
             </Popconfirm>
-          </Tooltip>
+          </Tooltip>}
         </Space>
       ),
     },
@@ -537,10 +537,10 @@ export default function FaqManagementPage() {
             {isEditingDirty(editing) && <Tag color="warning" style={{ marginInlineEnd: 0 }}>编辑中</Tag>}
           </div>
           <p className="pisa-page-desc">
-            维护客户端与 H5 展示的文字及图文常见问题，支持批量录入与 Markdown 导入。
+            管理公开 FAQ、用户提问和评论。
           </p>
         </div>
-        <div className="pisa-page-actions">
+        {tab === "public" && <div className="pisa-page-actions">
           <Button icon={<ReloadOutlined />} loading={loading} disabled={rowBusy} onClick={refreshCurrentPage}>
             {error && !ready ? "重试" : "刷新"}
           </Button>
@@ -559,9 +559,16 @@ export default function FaqManagementPage() {
             文件导入
           </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新增问题</Button>
-        </div>
+        </div>}
       </header>
 
+      <Tabs activeKey={tab} onChange={value => update({ tab: value as "public" | "questions" })}
+        items={[{ key: "public", label: "公开 FAQ 管理" }, { key: "questions", label: "用户提问" }]} />
+      <div hidden={tab !== "questions"}>
+        <FaqQuestionsWorkspace active={tab === "questions"} refresh={questionRefresh} onPublishedChange={() => void load()}
+          onDirtyChange={syncQuestionDirty} />
+      </div>
+      <div hidden={tab !== "public"} className="space-y-3">
       {recoverable && !batch && (
         <Alert
           type="info"
@@ -648,12 +655,15 @@ export default function FaqManagementPage() {
                 ]}
                 style={{ width: 120 }}
               />
+              <Select aria-label="按评论权限筛选" value={filters.permission ?? "all"} style={{ width: 120 }}
+                onChange={permission => applyFilters({ permission, offset: 0 })}
+                options={[{ label: "全部权限", value: "all" }, { label: "可评论", value: "commentable" }, { label: "只读", value: "readonly" }]} />
               <Button type="primary" onClick={() => handleSearch()}>查询</Button>
               {hasCustomFilter && <Button onClick={handleResetFilters}>重置</Button>}
             </div>
           </div>
 
-          <Table<FaqSummary>
+          <RawRecordTable<FaqSummary> rawEntity="faq" rawActions={r=>[{key:"preview",label:"预览问题",run:()=>void openDetail(r,"preview")}]}
             rowKey="id"
             size="middle"
             bordered
@@ -673,7 +683,9 @@ export default function FaqManagementPage() {
           />
         </div>
       </section>
+      </div>
 
+      {commentFaq && <FaqCommentsDrawer item={commentFaq} onClose={() => setCommentFaq(null)} />}
       {importing && (
         <FaqMarkdownImportModal
           onClose={() => setImporting(false)}
@@ -723,11 +735,7 @@ export default function FaqManagementPage() {
           footer={<Button onClick={() => setPreview(null)}>关闭</Button>}
         >
           <div className={MODAL_BODY_SCROLL_CLASS}>
-            <FaqContentPreview
-              type={preview.type}
-              answerHtml={preview.answerHtml}
-              blocks={preview.content?.blocks ?? []}
-            />
+            <FaqV2Preview title={preview.title} blocks={preview.content} />
           </div>
         </Modal>
       )}

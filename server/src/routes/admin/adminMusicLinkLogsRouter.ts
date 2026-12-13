@@ -1,6 +1,5 @@
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { getMusicLinkLog, listMusicLinkLogs } from "../../db/musicLinkLogStore";
-import { sanitizeStoredResponseJson } from "../../services/musicLinks/trace";
 import { executeMusicLinkLogCleanup, getMusicLinkLogOverview, getMusicLinkLogPolicy, LinkLogBusyError, LinkLogValidationError, parseLinkLogQuery, previewMusicLinkLogCleanup, setMusicLinkLogPolicy } from "../../services/musicLinks/logAdmin";
 import { fail, ok } from "../../types/response";
 
@@ -42,6 +41,6 @@ adminMusicLinkLogsRouter.get("/:id",route(async(req,res)=>{
   return res.json(ok({
     ...row,
     has_raw_response: Boolean(row.response_json),
-    response_json: sanitizeStoredResponseJson(row.response_json),
+    response_json: row.response_json,
   }));
 }));

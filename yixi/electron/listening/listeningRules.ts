@@ -9,6 +9,7 @@ export const MAX_BATCH_SIZE = 200;
 
 export const SUPPORTED_LISTENING_SOURCES: ReadonlySet<string> = new Set([
   "kg",
+  "kg-lite",
   "wy",
   "kw",
   "cloud",

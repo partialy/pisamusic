@@ -153,7 +153,7 @@ function optionalString(value: unknown): string {
 function normalizeShareCoverUrl(source: string, coverUrl: string): string {
   const cover = optionalString(coverUrl);
   if (!cover) return "";
-  if (source.trim().toLowerCase() === "kg") return cover.replace(/\{size\}/g, "240");
+  if (["kg", "kg-lite"].includes(source.trim().toLowerCase())) return cover.replace(/\{size\}/g, "240");
   return cover;
 }
 

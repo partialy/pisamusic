@@ -71,6 +71,16 @@ import cn.partialy.pm.listening.ListeningTracksResponse
 import cn.partialy.pm.network.checkin.CheckinHistoryResponse
 import cn.partialy.pm.network.checkin.CheckinStatusResponse
 import cn.partialy.pm.network.checkin.CheckinSubmitResponse
+import cn.partialy.pm.network.qa.QaApiResponse
+import cn.partialy.pm.network.qa.QaCommentDto
+import cn.partialy.pm.network.qa.QaDetailDto
+import cn.partialy.pm.network.qa.QaMyQuestionDto
+import cn.partialy.pm.network.qa.QaPaginatedList
+import cn.partialy.pm.network.qa.QaPostCommentRequest
+import cn.partialy.pm.network.qa.QaPublicListItemDto
+import cn.partialy.pm.network.qa.QaReplyDto
+import cn.partialy.pm.network.qa.QaSubmitQuestionRequest
+import com.google.gson.JsonElement
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -138,6 +148,29 @@ interface SystemApiService {
         @Query("hash") hash: String,
         @Query("quality") quality: String,
     ): Response<KgSongUrlResponse>
+
+    @POST("api/music/v2/kg-lite/song/url?purpose=play")
+    suspend fun getKgLitePlaybackLink(
+        @HeaderMap headers: Map<String, String>,
+        @Body body: KgLitePlayLinkRequest,
+    ): Response<JsonObject>
+
+    @GET("api/music/v2/{source}/song/download-qualities")
+    suspend fun getDownloadSongQualities(
+        @Path("source") source: String,
+        @HeaderMap headers: Map<String, String>,
+        @Query("id") id: String,
+        @Query("album_id") albumId: String? = null,
+        @Query("album_audio_id") albumAudioId: String? = null,
+    ): Response<JsonObject>
+
+    @GET("api/music/v2/kg-lite/song/qualities")
+    suspend fun getKgLiteSongQualities(
+        @HeaderMap headers: Map<String, String>,
+        @Query("hash") hash: String,
+        @Query("album_id") albumId: String? = null,
+        @Query("album_audio_id") albumAudioId: String? = null,
+    ): Response<KgLiteSongQualitiesResponse>
 
     @GET("api/music/v2/wy/song/url?purpose=play")
     suspend fun getWyPlaybackLink(
@@ -568,6 +601,62 @@ interface SystemApiService {
     suspend fun verifyContributionLoginSms(@Header("Authorization") authorization: String, @Path("id") id: String, @Body input: ContributionLoginCode): Response<ContributionLoginResponse<ContributionLoginSession>>
     @DELETE("api/music-credentials/login/sessions/{id}")
     suspend fun cancelContributionLogin(@Header("Authorization") authorization: String, @Path("id") id: String): Response<ContributionLoginResponse<com.google.gson.JsonObject>>
+
+    @GET("api/client/qa/list")
+    suspend fun getQaPublicList(
+        @Header("Authorization") authorization: String?,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+        @Query("keyword") keyword: String? = null,
+    ): Response<QaApiResponse<QaPaginatedList<QaPublicListItemDto>>>
+
+    @GET("api/client/qa/items/{id}")
+    suspend fun getQaItemDetail(
+        @Header("Authorization") authorization: String?,
+        @Path("id") id: String,
+    ): Response<QaApiResponse<QaDetailDto>>
+
+    @GET("api/client/qa/items/{id}/comments")
+    suspend fun getQaItemComments(
+        @Header("Authorization") authorization: String?,
+        @Path("id") id: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): Response<QaApiResponse<QaPaginatedList<QaCommentDto>>>
+
+    @GET("api/client/qa/comments/{commentId}/replies")
+    suspend fun getQaCommentReplies(
+        @Header("Authorization") authorization: String?,
+        @Path("commentId") commentId: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): Response<QaApiResponse<QaPaginatedList<QaReplyDto>>>
+
+    @POST("api/client/qa/questions")
+    suspend fun submitQaQuestion(
+        @Header("Authorization") authorization: String,
+        @Body body: QaSubmitQuestionRequest,
+    ): Response<QaApiResponse<QaMyQuestionDto>>
+
+    @GET("api/client/qa/my-questions")
+    suspend fun getMyQaQuestions(
+        @Header("Authorization") authorization: String,
+        @Query("offset") offset: Int,
+        @Query("limit") limit: Int,
+    ): Response<QaApiResponse<QaPaginatedList<QaMyQuestionDto>>>
+
+    @GET("api/client/qa/my-questions/{id}")
+    suspend fun getMyQaQuestionDetail(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+    ): Response<QaApiResponse<QaMyQuestionDto>>
+
+    @POST("api/client/qa/items/{id}/comments")
+    suspend fun postQaComment(
+        @Header("Authorization") authorization: String,
+        @Path("id") id: String,
+        @Body body: QaPostCommentRequest,
+    ): Response<QaApiResponse<JsonElement>>
 }
 
 data class MusicCredentialContributeResponse(

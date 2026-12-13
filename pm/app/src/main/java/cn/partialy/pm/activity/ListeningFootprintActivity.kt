@@ -35,6 +35,7 @@ import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.listening.ListeningFootprintTrackAdapter
@@ -180,6 +181,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
         val sourceChips = listOf(
             ListeningFootprintUiState.SOURCE_ALL to "全部音源",
             "kg" to "KG",
+            "kg-lite" to "KL",
             "wy" to "WY",
             "cloud" to "C",
             "local" to "L",
@@ -252,7 +254,19 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
     }
 
     private fun setupMiniPlayer() {
-        miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
+        miniPlayerBinder = HomeMiniPlayerBinder(
+            activity = this,
+            mini = binding.homeMiniPlayer,
+            musicController = musicController,
+            transitionCompanionsProvider = {
+                listOf(binding.topChrome, binding.headerGlassView).map { view ->
+                    MiniPlayerPageTransition.CompanionTarget(
+                        view,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                    )
+                }
+            },
+        ).apply {
             setupClicks()
             startObserving(this@ListeningFootprintActivity)
         }
@@ -546,6 +560,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
             val pct = (item.ratio * 100.0).roundToInt().coerceAtLeast(1)
             val (label, color) = when (item.source.lowercase(Locale.ROOT)) {
                 "kg" -> "KG" to 0xFF38BDF8.toInt()
+                "kg-lite" -> "KL" to 0xFFA855F7.toInt()
                 "wy" -> "WY" to 0xFFF43F5E.toInt()
                 "cloud" -> "C" to 0xFF14B8A6.toInt()
                 "local" -> "L" to 0xFF8B5CF6.toInt()
@@ -636,6 +651,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
     private fun toSongInfo(item: ListeningTrackStatDto): SongInfo? {
         val type = when (item.source.lowercase(Locale.ROOT)) {
             "kg" -> SongType.KG
+            "kg-lite" -> SongType.KGL
             "wy" -> SongType.WY
             "kw" -> SongType.KW
             "cloud" -> SongType.CLOUD
@@ -649,7 +665,7 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
             artist = item.artist.ifBlank { "未知歌手" },
             coverUrl = item.coverUrl.orEmpty(),
             album = item.album.takeIf { it.isNotBlank() },
-            duration = item.durationMs?.toInt(),
+            duration = item.durationMs?.div(1000L)?.toInt(),
             durationMs = item.durationMs,
         )
     }
@@ -728,8 +744,10 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, ListeningFootprintActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(
+                context,
+                Intent(context, ListeningFootprintActivity::class.java),
+            )
         }
     }
 }

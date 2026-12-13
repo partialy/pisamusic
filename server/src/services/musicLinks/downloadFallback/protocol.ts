@@ -41,7 +41,7 @@ export function inferDownloadExtension(candidate:PreparedDownloadCandidate,quali
   const urlExt=extension(new URL(url).pathname.split(".").at(-1));
   if(urlExt)return urlExt;
   if(candidate.request.source==="bilibili")return "m4a";
-  return /lossless|flac|hires|master|kg:high/.test(quality)?"flac":"mp3";
+  return /lossless|flac|hires|master|kg(?:-lite)?:high/.test(quality)?"flac":"mp3";
 }
 export function normalizedV3Download(
   item:SongDownloadAcquireItemInput,issued:IssuedDownloadV3,url:string,body:unknown,policyRevision?:number,mappingRevision?:number,

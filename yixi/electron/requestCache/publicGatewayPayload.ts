@@ -1,4 +1,4 @@
-type Source = "kg" | "wy";
+type Source = "kg" | "wy" | "qq" | "kg-lite";
 export type PublicGatewayKind = "daily" | "songSearch" | "playlistSearch" | "categories" | "playlistDetail" | "playlistTracks" | "categoryList" | "recommended" | "hotSearch" | "newSongs";
 
 function record(value: unknown): Record<string, unknown> {
@@ -109,7 +109,7 @@ export function projectPublicGatewayPayload(value: unknown, source: Source, kind
       list_info: kgDetail(data.list_info), songs: rows(data.songs ?? data.info, kgTrack) } };
     if (kind === "categoryList" || kind === "recommended") return { ...header, data: { ...pick(data, ["has_next", "total", "page", "pagesize"]), special_list: rows(data.special_list, kgTopPlaylist) } };
     if (kind === "newSongs") return { ...header, data: rows(root.data, row => pick(row, ["hash","hash_super","hash_flac","hash_320","hash_128","songname","author_name","album_name","timelength","filesize","filesize_128","filesize_320","filesize_flac","filesize_high","filesize_super","pay_type", ...covers])) };
-    if (kind === "hotSearch") return { ...header, data: { list: rows(data.info ?? data.list ?? root.info, hotGroup) } };
+    if (kind === "hotSearch") return { ...header, data: { ...pick(data, ["timestamp"]), list: rows(data.info ?? data.list ?? root.info, hotGroup) } };
     if (kind === "daily") return { ...header, data: { ...pick(data, ["creation_date", "song_list_size", "sub_title", "cover_img_url"]), song_list: rows(data.song_list, kgDailySong) } };
     if (kind === "categories") return { ...header, data: rows(root.data, kgTag) };
     return { ...header, data: { ...pick(data, ["total", "page", "pagesize", "size"]),

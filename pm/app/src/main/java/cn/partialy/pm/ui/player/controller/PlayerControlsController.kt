@@ -35,6 +35,7 @@ import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
+import cn.partialy.pm.ui.dialog.showKgLitePlaybackQualityPicker
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.LyricSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackTuningSheet
@@ -62,14 +63,16 @@ internal class PlayerControlsController(
     private val audioEffectsManager: AudioEffectsManager,
     private val sleepTimerManager: SleepTimerManager,
     private val playlistCollectionManager: PlaylistCollectionManager,
+    private val kgLiteRepository: cn.partialy.pm.network.repository.KgLiteRepository,
     private val onClosePlayer: () -> Unit,
     private val onOpenListenTogether: () -> Unit,
     private val onOpenQueue: () -> Unit,
     private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
-    private val hasLocalManualMatch: (SongInfo) -> Boolean,
-    private val onOpenLocalLyricMatch: (SongInfo) -> Unit,
-    private val onRemoveLocalLyricMatch: (SongInfo) -> Unit,
+    private val onOpenLyricParser: (SongInfo) -> Unit,
+    private val hasLyricMatch: (SongInfo) -> Boolean,
+    private val onOpenLyricMatch: (SongInfo) -> Unit,
+    private val onRemoveLyricMatch: (SongInfo) -> Unit,
     private val onButtonTap: (slot: String, centerX: Float, centerY: Float) -> Unit = { _, _, _ -> },
 ) {
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
@@ -325,21 +328,36 @@ internal class PlayerControlsController(
                 PmMessage.warning(activity, R.string.toast_playback_quality_no_options)
                 return@launch
             }
-            val currentQualityKey = if (song.type.isPlaybackTrial &&
+            val currentQualityKey = if ((song.type == SongType.KGL || song.type.isPlaybackTrial) &&
                 !(!access.vipActive && MusicSourceRuntime.lowestQualityRouteEnabled() &&
                     SettingsPrefs.getPlaybackQualityKey(activity, song.type)?.isNotBlank() == true)
             ) {
                 musicController.currentTrialQualityKey()
+                    ?.takeIf { it != "auto" }
+                    ?: displayPlaybackQualityChoice(activity, song.type, access)?.toPlaybackQualityKey()
             } else {
                 displayPlaybackQualityChoice(activity, song.type, access)?.toPlaybackQualityKey()
             }
-            val selected = showDownloadQualityPicker(
-                context = activity,
-                songSubtitle = activity.getString(R.string.common_song_subtitle, song.artist, song.name),
-                options = options,
-                selectedQualityKey = currentQualityKey,
-                song = song,
-            ) ?: return@launch
+            val selected = if (song.type == SongType.KGL) {
+                showKgLitePlaybackQualityPicker(
+                    context = activity,
+                    baseOptions = options,
+                    selectedQualityKey = currentQualityKey,
+                    isStillCurrentSong = {
+                        val active = musicController.currentSong.value
+                        active != null && active.id == song.id && active.type == song.type
+                    },
+                    loadQualities = { kgLiteRepository.fetchSongQualities(song) },
+                )
+            } else {
+                showDownloadQualityPicker(
+                    context = activity,
+                    songSubtitle = activity.getString(R.string.common_song_subtitle, song.artist, song.name),
+                    options = options,
+                    selectedQualityKey = currentQualityKey,
+                    song = song,
+                )
+            } ?: return@launch
 
             val current = musicController.currentSong.value
             if (current == null || current.id != song.id || current.type != song.type) return@launch
@@ -453,27 +471,33 @@ internal class PlayerControlsController(
                 R.string.player_actions_lyric_settings,
             ) { openLyricSettings() },
             PlayerActionGrid.Item(
+                R.drawable.ic_settings_24,
+                R.string.player_lyric_parser,
+            ) { onOpenLyricParser(song) },
+            PlayerActionGrid.Item(
                 R.drawable.ic_sider_feedback_24,
                 R.string.view_song_comments,
                 SongCommentsActivity.supports(song),
             ) { SongCommentsActivity.start(activity, song) },
         )
         playerActionsDialog?.dismiss()
-        val localActions = if (song.type == SongType.LOCAL && song.availableForPlayback) {
+        val lyricActions = if (song.availableForPlayback) {
+            val matched = hasLyricMatch(song)
+            val isLocal = song.type == SongType.LOCAL
             buildList {
                 add(
                     PlayerActionGrid.Item(
                         R.drawable.ic_search_24,
-                        R.string.lyric_match_rematch,
-                    ) { onOpenLocalLyricMatch(song) },
+                        if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
+                    ) { onOpenLyricMatch(song) },
                 )
-                if (hasLocalManualMatch(song)) {
+                if (matched) {
                     add(
                         PlayerActionGrid.Item(
                             R.drawable.ic_close_24dp,
-                            R.string.lyric_match_remove,
+                            if (isLocal) R.string.lyric_match_remove else R.string.lyric_match_restore_original,
                             emphasis = true,
-                        ) { onRemoveLocalLyricMatch(song) },
+                        ) { onRemoveLyricMatch(song) },
                     )
                 }
             }
@@ -483,7 +507,7 @@ internal class PlayerControlsController(
         playerActionsDialog = PlayerActionGrid.show(
             activity,
             song,
-            listOf(upper, lower) + listOf(localActions).filter { it.isNotEmpty() },
+            listOf(upper, lower) + listOf(lyricActions).filter { it.isNotEmpty() },
         )
     }
 }

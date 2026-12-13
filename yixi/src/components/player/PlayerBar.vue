@@ -93,8 +93,11 @@
       <MusicQualityPicker
         :model-value="currentQualityKey"
         :options="qualityOptions"
+        :loading="qualityLoading"
+        :hint="qualityHint"
         :disabled="!qualityOptions.length"
         placement="top"
+        @update:show="handleQualityPickerShow"
         @update:model-value="handleSwitchQuality"
         @login-required="openAccountLogin"
         @unlock-required="openQualityUnlockFeedback">
@@ -213,6 +216,7 @@ import DownloadSongDialog from "./DownloadSongDialog.vue";
 import { useSongDownload } from "@/composables/useSongDownload";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback";
+import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import PlayerBarKaraokeLyric from "./PlayerBarKaraokeLyric.vue";
 import { usePlayerBarLyricStore } from "@/store/playerBarLyric";
@@ -241,7 +245,7 @@ const { currentTime, duration, currentSong, isPlaying, volume, repeatMode, playl
   storeToRefs(player);
 const { visible: desktop } = storeToRefs(desktopLyric);
 
-const qualityOptions = computed(() => {
+const baseQualityOptions = computed(() => {
   const song = currentSong.value;
   if (!song || !runtimeConfig.can(song.source, "quality")) return [];
   return getQualityOptionsForSong(
@@ -250,6 +254,12 @@ const qualityOptions = computed(() => {
     runtimeConfig.bootstrapSnapshot,
   );
 });
+const {
+  qualityOptions,
+  qualityLoading,
+  qualityHint,
+  handleQualityPickerShow,
+} = useKgLiteQualityPanel(currentSong, baseQualityOptions);
 const canFavoriteCurrent = computed(() => Boolean(
   currentSong.value
   && (currentSong.value.source === "local" || runtimeConfig.can(currentSong.value.source, "favorite")),

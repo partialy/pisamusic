@@ -6,6 +6,18 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { defaultMusicLinkCache } from "../../config/musicSources";
 import { clearLocalMusicLinks, clearSharedMusicLinks, configureLocalMusicLinks, localMusicLinkRuntime, readHotMusicLink, scanSharedMusicLinkKeys, sharedMusicCacheReady, sharedMusicLinkRuntime, startMusicLinkCache, stopMusicLinkCache, writeHotMusicLink, writeSharedCacheValue, readSharedCacheValue } from "./cache";
 import type { MusicLinkEntry } from "./types";
+import { classifyMusicLinkRedisError } from "./cache";
+
+test("Redis 错误分类保留连接、认证及命令故障语义",()=>{
+  assert.equal(classifyMusicLinkRedisError(new Error("ERR wrong number of arguments for 'auth' command"),"连接"),"认证失败");
+  assert.equal(classifyMusicLinkRedisError(new Error("WRONGPASS invalid username-password pair"),"连接"),"认证失败");
+  assert.equal(classifyMusicLinkRedisError(new Error("Connection timeout"),"连接"),"连接超时");
+  assert.equal(classifyMusicLinkRedisError(new Error("命令超过 700 ms"),"命令超时"),"命令超时");
+  assert.equal(classifyMusicLinkRedisError(Object.assign(new Error("connect ECONNREFUSED"),{code:"ECONNREFUSED"}),"连接"),"连接被拒绝");
+  assert.equal(classifyMusicLinkRedisError(new Error("NOPERM this user has no permissions"),"执行命令"),"权限不足");
+  assert.equal(classifyMusicLinkRedisError(new Error("OOM command not allowed"),"执行命令"),"Redis 内存不足");
+  assert.equal(classifyMusicLinkRedisError(new Error("READONLY You can't write against a read only replica"),"执行命令"),"Redis 只读");
+});
 
 async function availablePort(): Promise<number> {
   const server = createServer();

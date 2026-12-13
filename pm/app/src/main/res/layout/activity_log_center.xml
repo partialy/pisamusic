@@ -253,11 +253,8 @@
             android:layout_height="44dp"
             android:layout_weight="1"
             android:text="@string/log_center_action_export"
+            android:visibility="gone"
             app:cornerRadius="22dp" />
-
-        <Space
-            android:layout_width="8dp"
-            android:layout_height="1dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnUploadLogs"

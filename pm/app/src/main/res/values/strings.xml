@@ -1330,6 +1330,12 @@
     <string name="debug_stack_copied">错误堆栈已复制</string>
     <string name="download_file_exists">文件已存在: %1$s</string>
     <string name="source_tag_kg">K</string>
+    <string name="source_tag_kgl">KL</string>
+    <string name="kgl_quality_state_locked">需授权</string>
+    <string name="kgl_quality_state_missing">无此音质</string>
+    <string name="kgl_quality_state_unknown">状态未知</string>
+    <string name="kgl_quality_query_fallback_hint">音质权限获取失败，已展示默认目录（状态未知）</string>
+    <string name="kgl_quality_loading">正在查询音质权限…</string>
     <string name="source_tag_kw">W</string>
     <string name="source_tag_kw_music_service">WN</string>
     <string name="source_tag_qq">Q</string>
@@ -1389,6 +1395,12 @@
     <string name="quality_kg_high">无损 (high)</string>
     <string name="quality_kg_viper_atmos">蝰蛇全景声</string>
     <string name="quality_kg_viper_clear">蝰蛇超清音质</string>
+    <string name="quality_kg_viper_tape">蝰蛇母带</string>
+    <string name="quality_kg_viper_hifi">蝰蛇 HiFi</string>
+    <string name="quality_kg_dolby">杜比全景声</string>
+    <string name="quality_kg_multichannel">多声道</string>
+    <string name="quality_kg_acappella">纯人声</string>
+    <string name="quality_kg_super">至臻音质</string>
     <string name="quality_wy_br_128">[码率] 128 kbps</string>
     <string name="quality_wy_br_320">[码率] 320 kbps</string>
     <string name="quality_wy_br_max">[码率] 999000（最大）</string>

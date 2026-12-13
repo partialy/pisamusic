@@ -27,7 +27,11 @@ import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
 @HiltAndroidApp
-class App : Application() {
+class App : Application(), coil.ImageLoaderFactory {
+
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .okHttpClient(cn.partialy.pm.logging.network.imageDiagnosticClient)
+        .build()
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -54,6 +58,7 @@ class App : Application() {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
         cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
         cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.install(this)
         TokenManager.init(this)
@@ -73,7 +78,7 @@ class App : Application() {
             SettingsPrefs.toNightMode(SettingsPrefs.getThemeMode(this)),
         )
         GlobalExceptionHandler.init(this, BuildConfig.DEBUG)
-        PmLoggerRuntime.bind(pmLogger)
+        PmLoggerRuntime.bind(pmLogger, this)
         bindLoggingPolicyRuntime()
         legacyLogMigrator.startAsync()
         logRetentionManager.scheduleMaintenance()

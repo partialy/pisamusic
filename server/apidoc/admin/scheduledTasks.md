@@ -16,7 +16,7 @@
 
 ## 创建任务
 
-公共字段 name、type、enabled（默认 true）。COOKIE_REFRESH 指定 credentialId；scheduleType=fixed 时提供 intervalMs，random 时提供 minIntervalMs/maxIntervalMs。周期 1 小时至 30 天。QQ 默认随机 48～70 小时，且受票据到期时间约束。酷狗和网易新任务默认 24 小时。
+公共字段 name、type、enabled（默认 true）。COOKIE_REFRESH 指定 credentialId；scheduleType=fixed 时提供 intervalMs，random 时提供 minIntervalMs/maxIntervalMs。固定时长和随机区间的上下限均须在 1 小时至 180 天内。新任务默认按平台随机排期，酷狗 20～26 天，网易云 30～170 天，QQ 40～70 小时。QQ 仍受票据到期时间约束。Admin 提供「25 天」「175 天」按钮以复制纯小时数 600 或 4200，并保留表单值。已有任务保留保存的周期。
 
 LINK_HEALTH_CHECK 指定 source、intervalMs（5 秒至 24 小时）。提供 url 则直接探测该媒体链接；否则提供 songId、variant、quality，必要时传 extra 或指定 credentialId（KG/WY/QQ）。回源只在会话初始化时进行，不使用业务缓存或下载配额；初始化完成后持久化同一原始链接。
 
@@ -33,6 +33,10 @@ Server 每秒扫描，默认每实例最多 3 个执行任务；任务租约 30 
 支持状态、任务类型组合筛选，筛选后独立统计 total。PATCH 支持普通周期任务名称和周期，等待中按新周期重新计算下次执行；暂停任务保持暂停。不修改链接时保留原账号、链接配置和执行历史。健康检测可替换为指定 HTTP(S) URL（保持原音源），原链接不变时不重置会话；更换时原子重建当前探测会话、重新计算有效时长，保留执行流水（以 taskRevision 区分）。终态探测仅在更换链接时可重新启动；暂停任务换链仍保持暂停。单次、持有租约及系统巡检任务不可编辑。启停通过原 control 接口。
 
 DELETE 按 revision 和租约原子校验，等待、暂停和终态的非系统巡检任务可删除，运行中不可删除；同时清除执行记录（包括关联 Cookie 刷新历史）和链接探测报告，释放任务资源键；不会删除账号或投稿奖励/下载配额。凭证绑定的周期任务可单独暂停，停用凭证时同步暂停，删除凭证时清除绑定任务和对应历史。废弃的独立结算历史任务可删除。当前号池每日巡检任务不可删除，运行策略在号池配置中调整。删除后不可恢复。
+
+## 号池每日巡检与奖励结算
+
+系统任务 `credential-contribution-check`，类型 `CREDENTIAL_VIP_CHECK`。按号池 `recheckHour` 定点运行（默认北京时间 4:00）。贡献奖励开启时，先根据账本追补已到期的成功调用和发放失败记录，再巡检启用账号。停用或失效账号的已入账次数继续结算，零调用保底仍要求巡检通过。执行明细的 `rewarded`、`granted` 和 `rewardFailures` 包含本轮账本结算结果。
 
 ## 萤火成长值结算
 

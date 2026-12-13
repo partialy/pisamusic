@@ -10,8 +10,39 @@ GET /api/admin/raw-records/:entity/:id
 | android-device | device_info | id |
 | desktop-device | desktop_device_info | id |
 | verification-code | verification_code_records | id |
+| feedback | feedback | id |
+| fault-report | fault_reports | id |
+| announcement | announcements | id |
+| file | file_records | id |
+| update-history | update_history | id |
+| cloud-track | cloud_music_tracks | uuid |
+| share | share_records | uuid |
+| checkin-log | user_checkin_logs | id |
+| song-download | song_download_records | id |
+| extra-quota-log | song_download_extra_logs | id |
+| redemption-code | redemption_codes | id |
+| redemption-log | redemption_logs | id |
+| benefit-batch | user_benefit_grant_batches | id |
+| benefit-record | user_benefit_grant_records | id |
+| direct-message | direct_messages | id |
+| app-share | app_share_records | id |
+| music-link-log | music_link_logs | id |
+| scheduled-task | scheduled_tasks | id |
+| scheduled-task-run | scheduled_task_runs | id |
+| faq | faq_items | id |
+| qa-question | qa_user_questions | id |
+| website-visit | site_visit_records | id |
+| website-download | download_records | id |
+| announcement-read | announcement_reads | id |
+| app-share-visit | app_share_visits | event_id |
+| app-share-download | app_share_downloads | id |
+| device-audit | user_device_audit_logs | id |
+| client-log-event | client_log_events | id |
+| client-log-batch | client_log_upload_batches | batch_id |
+| client-log-audit | client_log_audit_logs | id |
+| music-credential | music_source_credentials | id |
 
-id 限定为字母、数字、下划线、连字符，用户 ID 最长 128，其余最长 191。禁止额外 query 参数。服务端按当前 SQLite 或 MySQL 5.7 实际表结构发现字段，包含已存在生成列；只有明确安全分类的实际字段进入参数化 SELECT 投影。
+URL 中的 id 表示已注册实体的单列主键（id、uuid、event_id 或 batch_id）。id 限定为字母、数字、下划线、连字符，用户 ID 最长 128，其余最长 191。禁止额外 query 参数。服务端按当前 SQLite 或 MySQL 5.7 实际表结构发现字段，包含已存在生成列；只有明确安全分类的实际字段进入参数化 SELECT 投影。
 
 成功响应（示例仅节选字段）：
 

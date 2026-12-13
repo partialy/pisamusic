@@ -9,6 +9,7 @@ import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.fromCanonicalSource
+import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.model.payloadPlayableOrDefault
 import cn.partialy.pm.model.toCanonicalPlaylist
 import cn.partialy.pm.model.toCanonicalSong
@@ -398,6 +399,7 @@ internal class LocalPlaylistDbStore(context: Context) {
             duration = if (isNull(durationIndex)) null else getInt(durationIndex),
             playable = payloadPlayableOrDefault(getOptionalString("payload_json")),
             localSyncId = metadata?.localSyncId, durationMs = metadata?.durationMs,
+            musicServiceExtra = if (type == SongType.KGL) metadata?.musicServiceExtra?.kglPlaybackFields() else null,
         )
     }
 

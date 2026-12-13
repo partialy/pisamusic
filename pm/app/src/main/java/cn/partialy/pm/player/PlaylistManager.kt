@@ -65,6 +65,19 @@ class PlaylistManager(private val factory: MediaItemFactory) {
 
     private val _currentSong = MutableStateFlow<SongInfo?>(null)
     val currentSong = _currentSong.asStateFlow()
+    private val _lyricPlaybackRound = MutableStateFlow(0L)
+    internal val lyricPlaybackRound = _lyricPlaybackRound.asStateFlow()
+
+    internal fun beginLyricPlaybackRound() {
+        _lyricPlaybackRound.value++
+    }
+
+    private fun publishCurrentSong(song: SongInfo?, restart: Boolean = false) {
+        if (restart || song?.let(factory::keyOf) != _currentSong.value?.let(factory::keyOf)) {
+            beginLyricPlaybackRound()
+        }
+        _currentSong.value = song
+    }
 
     /** 当前播放列表的来源标识，用于同源检测避免重复替换 */
     private var _sourceId: String? = null
@@ -282,7 +295,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                     _sourceId = newSourceId
                     _playList.value = appliedSongs
                     _currentIndex.value = appliedIndex
-                    _currentSong.value = appliedSongs[appliedIndex]
+                    publishCurrentSong(appliedSongs[appliedIndex], restart = true)
                     playNextQueueInternal.clear()
                     preparedPlayNextItems.clear()
                     if (restore != null) {
@@ -412,7 +425,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
                 if (!isLatest()) return@withContext false
                 if (!autoPlay) player.pause()
                 _currentIndex.value = index
-                _currentSong.value = song
+                publishCurrentSong(song, restart = true)
                 val preparedSeek = performPreparedSeek
                 if (preparedSeek != null) {
                     preparedSeek(player, index, 0L)
@@ -449,13 +462,13 @@ class PlaylistManager(private val factory: MediaItemFactory) {
 
         when {
             list.isEmpty() -> {
-                _currentSong.value = null
+                publishCurrentSong(null)
                 _currentIndex.value = 0
                 exoPlayer?.stop()
             }
             wasCurrent -> {
                 _currentIndex.value = index.coerceAtMost(list.size - 1)
-                _currentSong.value = list.getOrNull(_currentIndex.value)
+                publishCurrentSong(list.getOrNull(_currentIndex.value))
                 exoPlayer?.seekTo(_currentIndex.value, 0)
             }
             index < _currentIndex.value -> Unit
@@ -473,7 +486,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         startQueueSession(QueueOriginMetadata())
         _playList.value = emptyList()
         _currentIndex.value = 0
-        _currentSong.value = null
+        publishCurrentSong(null)
         playNextQueueInternal.clear()
         preparedPlayNextItems.clear()
         _playNextQueue.value = emptyList()
@@ -525,7 +538,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
     /** 更新当前播放索引和对应歌曲信息 */
     fun updateCurrentIndex(index: Int) {
         _currentIndex.value = index
-        _currentSong.value = _playList.value.getOrNull(index)
+        publishCurrentSong(_playList.value.getOrNull(index))
     }
 
     fun beginRestorePreparation(): Long = restoreGate.nextReplacement()
@@ -549,7 +562,7 @@ class PlaylistManager(private val factory: MediaItemFactory) {
         queueHistoryEligible = historyEligible && !roomActive
         _playList.value = songs
         _currentIndex.value = index
-        _currentSong.value = songs.getOrNull(index)
+        publishCurrentSong(songs.getOrNull(index), restart = true)
         val byKey = songs.associateBy(factory::keyOf)
         playNextQueueInternal.clear()
         preparedPlayNextItems.clear()

@@ -257,6 +257,10 @@ class LocalLyricMatchBottomSheet private constructor(
             loadCurrentSource()
             return
         }
+        if (target.type != SongType.LOCAL) {
+            binding.cardDeckView.render(LyricMatchDeckState.Empty, isSaving)
+            return
+        }
         binding.cardDeckView.render(LyricMatchDeckState.Loading, isSaving)
         sheetScope.launch {
             val resolved = withContext(Dispatchers.IO) {
@@ -539,7 +543,7 @@ class LocalLyricMatchBottomSheet private constructor(
             musicController: MusicController,
             configManager: ConfigManager,
         ): LocalLyricMatchBottomSheet? {
-            if (target.type != SongType.LOCAL || !target.availableForPlayback) return null
+            if (!target.availableForPlayback) return null
             return LocalLyricMatchBottomSheet(
                 activity = activity,
                 target = target.copy(embeddedCoverArt = null),

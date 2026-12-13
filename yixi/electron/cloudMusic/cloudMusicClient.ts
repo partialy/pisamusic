@@ -1,4 +1,5 @@
 import { parseCloudMusicPage } from "./cloudMusicPage";
+import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { storageHttpsAddress, uploadStorageObject } from "../system/uploadStorageObject";
 import { getCachedBootstrapSync, requestSystem, resolveSystemAssetUrl, unwrapResponse } from "../system/systemClient";
@@ -124,9 +125,9 @@ export async function cloudMusicUploadR2Blob(id: string, data: ArrayBuffer, part
   if (partNumber !== null) {
     const part = (await cloudMusicStorageParts(id, [partNumber], token))[0];
     if (!part || part.partNumber !== partNumber) throw new Error("分片上传凭证不匹配");
-    const response = await fetch(storageHttpsAddress(part.uploadUrl), {
+    const response = await diagnosticFetch(storageHttpsAddress(part.uploadUrl), {
       method: "PUT", body: data, redirect: "error", signal: AbortSignal.timeout(90_000),
-    });
+    },fetch,true);
     if (!response.ok) throw new Error("网盘分片上传失败：HTTP " + response.status);
     return;
   }

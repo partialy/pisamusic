@@ -12,6 +12,9 @@ import cn.partialy.pm.R
 sealed class DownloadQualityChoice {
     data class Kugou(val quality: String) : DownloadQualityChoice()
 
+    /** 酷狗概念版独立音质（wire: kg-lite:<quality>）。 */
+    data class KugouLite(val quality: String) : DownloadQualityChoice()
+
     /** 网易 song/url（码率 br） */
     data class NeteaseBr(val br: Int) : DownloadQualityChoice()
 
@@ -36,12 +39,15 @@ data class DownloadQualityOption(
     val enabled: Boolean = true,
     @StringRes val badgeRes: Int? = null,
     val label: String? = null,
+    val badgeText: String? = null,
 ) {
     fun displayLabel(context: Context): String = label ?: context.getString(labelRes)
+    fun displayBadge(context: Context): String? = badgeText ?: badgeRes?.let { context.getString(it) }
 }
 
 fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
     is DownloadQualityChoice.Kugou -> "kg:$quality"
+    is DownloadQualityChoice.KugouLite -> "kg-lite:$quality"
     is DownloadQualityChoice.NeteaseBr -> "wy-br:$br"
     is DownloadQualityChoice.NeteaseLevel -> "wy-level:$level"
     is DownloadQualityChoice.Kuwo -> "kw:$quality"
@@ -51,6 +57,7 @@ fun DownloadQualityChoice.toPlaybackQualityKey(): String = when (this) {
 
 fun DownloadQualityChoice.matchesSongType(type: SongType): Boolean = when (this) {
     is DownloadQualityChoice.Kugou -> type == SongType.KG
+    is DownloadQualityChoice.KugouLite -> type == SongType.KGL && this in kgLiteQualityChoices
     is DownloadQualityChoice.NeteaseBr,
     is DownloadQualityChoice.NeteaseLevel,
     -> type == SongType.WY
@@ -70,6 +77,7 @@ fun playbackQualityChoiceFromKey(key: String?): DownloadQualityChoice? {
     if (!qualityValuePattern.matches(value)) return null
     return when (prefix) {
         "kg" -> DownloadQualityChoice.Kugou(value)
+        "kg-lite" -> DownloadQualityChoice.KugouLite(value).takeIf { it in kgLiteQualityChoices }
         "kw" -> DownloadQualityChoice.Kuwo(value)
         "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox" -> {
             val type = SongType.fromCanonicalSource(prefix)
@@ -89,6 +97,42 @@ fun playbackOptionsForSongType(type: SongType): List<DownloadQualityOption> =
 
 fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> =
     qualityOptionsForSongType(type, forDownload = true)
+
+internal fun downloadCatalogForDynamicQuery(type: SongType): List<DownloadQualityOption> {
+    val base = downloadOptionsForSongType(type)
+    val extra = when (type) {
+        SongType.QQ -> qqBuiltInDownloadOptions
+        SongType.WY -> wyDownloadOptions + DownloadQualityOption(0, DownloadQualityChoice.NeteaseLevel("vivid"), label = "臻音全景声")
+        else -> legacyQualityOptions(type)
+    }
+    return (base + extra).distinctBy { it.choice }
+}
+
+private val qqBuiltInDownloadOptions: List<DownloadQualityOption> = listOf(
+    "aac_48" to "AAC 48K",
+    "aac_96" to "AAC 96K",
+    "ogg_96" to "OGG 96K",
+    "standard" to "标准",
+    "aac_192" to "AAC 192K",
+    "ogg_192" to "OGG 192K",
+    "high" to "MP3 320K",
+    "ogg_320" to "OGG 320K",
+    "ultra" to "OGG 640K",
+    "lossless" to "SQ 无损",
+    "master" to "臻品母带",
+    "dts_x" to "DTS:X",
+    "atmos" to "臻品音质 2.0",
+    "atmos_51" to "臻品全景声 5.1",
+    "atmos_71" to "臻品全景声 7.1",
+    "dolby" to "杜比全景声",
+    "nac" to "AI Codec",
+).map { (value, label) ->
+    DownloadQualityOption(
+        labelRes = 0,
+        choice = DownloadQualityChoice.MusicService(SongType.QQ, value),
+        label = label,
+    )
+}
 
 internal fun qualityOptionsForSongType(
     type: SongType,
@@ -111,23 +155,41 @@ internal fun qualityOptionsForSongType(
         MusicServicePlaybackQuality.catalog(type)
             .map { DownloadQualityOption(it.labelRes, DownloadQualityChoice.MusicService(type, it)) }
             .filter { !forDownload || it.choice.canDownload(type) }
-    } else legacyQualityOptions(type)
+    } else legacyQualityOptions(type).filter { !forDownload || it.choice.canDownload(type) }
 }
 
-/** 历史已受理任务仍按稳定键解析，试听档始终不能下载。 */
+/** 历史已受理任务仍按稳定键解析，试听档不可下载。 */
 fun DownloadQualityChoice.canDownload(type: SongType): Boolean =
-    matchesSongType(type) && (this !is DownloadQualityChoice.MusicService ||
-        (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
+    matchesSongType(type) &&
+        (this !is DownloadQualityChoice.MusicService ||
+            (type != SongType.APPLE && quality != MusicServicePlaybackQuality.PREVIEW.wireValue))
 
 private fun legacyQualityOptions(type: SongType): List<DownloadQualityOption> = when (type) {
     SongType.KG -> kgDownloadOptions
+    SongType.KGL -> kgLitePlaybackOptions
     SongType.WY -> wyDownloadOptions
     SongType.KW -> kwDownloadOptions
     SongType.CLOUD -> cloudDownloadOptions
     else -> emptyList()
 }
 
-/** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */
+private val kgLitePlaybackOptions = listOf(
+    DownloadQualityOption(R.string.quality_kg_128, DownloadQualityChoice.KugouLite("128")),
+    DownloadQualityOption(R.string.quality_kg_320, DownloadQualityChoice.KugouLite("320")),
+    DownloadQualityOption(R.string.quality_kg_flac, DownloadQualityChoice.KugouLite("flac")),
+    DownloadQualityOption(R.string.quality_kg_high, DownloadQualityChoice.KugouLite("high")),
+    DownloadQualityOption(R.string.quality_kg_viper_atmos, DownloadQualityChoice.KugouLite("viper_atmos")),
+    DownloadQualityOption(R.string.quality_kg_viper_clear, DownloadQualityChoice.KugouLite("viper_clear")),
+    DownloadQualityOption(R.string.quality_kg_viper_tape, DownloadQualityChoice.KugouLite("viper_tape")),
+    DownloadQualityOption(R.string.quality_kg_viper_hifi, DownloadQualityChoice.KugouLite("viper_hifi")),
+    DownloadQualityOption(R.string.quality_kg_dolby, DownloadQualityChoice.KugouLite("dolby")),
+    DownloadQualityOption(R.string.quality_kg_multichannel, DownloadQualityChoice.KugouLite("multichannel")),
+    DownloadQualityOption(R.string.quality_kg_acappella, DownloadQualityChoice.KugouLite("acappella")),
+    DownloadQualityOption(R.string.quality_kg_super, DownloadQualityChoice.KugouLite("super")),
+)
+private val kgLiteQualityChoices = kgLitePlaybackOptions.map { it.choice }.toSet()
+
+/** 12 档：128 / 320 / flac / high / viper_atmos / viper_clear / viper_tape / viper_hifi / dolby / multichannel / acappella / super */
 private val kgDownloadOptions = listOf(
     DownloadQualityOption(R.string.quality_kg_128, DownloadQualityChoice.Kugou("128")),
     DownloadQualityOption(R.string.quality_kg_320, DownloadQualityChoice.Kugou("320")),
@@ -135,6 +197,12 @@ private val kgDownloadOptions = listOf(
     DownloadQualityOption(R.string.quality_kg_high, DownloadQualityChoice.Kugou("high")),
     DownloadQualityOption(R.string.quality_kg_viper_atmos, DownloadQualityChoice.Kugou("viper_atmos")),
     DownloadQualityOption(R.string.quality_kg_viper_clear, DownloadQualityChoice.Kugou("viper_clear")),
+    DownloadQualityOption(R.string.quality_kg_viper_tape, DownloadQualityChoice.Kugou("viper_tape")),
+    DownloadQualityOption(R.string.quality_kg_viper_hifi, DownloadQualityChoice.Kugou("viper_hifi")),
+    DownloadQualityOption(R.string.quality_kg_dolby, DownloadQualityChoice.Kugou("dolby")),
+    DownloadQualityOption(R.string.quality_kg_multichannel, DownloadQualityChoice.Kugou("multichannel")),
+    DownloadQualityOption(R.string.quality_kg_acappella, DownloadQualityChoice.Kugou("acappella")),
+    DownloadQualityOption(R.string.quality_kg_super, DownloadQualityChoice.Kugou("super")),
 )
 
 private val wyDownloadOptions = listOf(

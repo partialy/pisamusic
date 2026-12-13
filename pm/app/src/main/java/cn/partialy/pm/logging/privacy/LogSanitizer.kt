@@ -36,7 +36,7 @@ object LogSanitizer {
             val scheme = uri.scheme?.lowercase()
             val host = uri.host
             if (scheme.isNullOrBlank() || host.isNullOrBlank()) {
-                return sanitizeText(trimmed, LogHardLimits.MAX_MESSAGE_LENGTH)
+                return "[INVALID_URL]"
             }
             val portSuffix = if (uri.port > 0) ":${uri.port}" else ""
             val safePath = sanitizePath(uri.rawPath.orEmpty())
@@ -48,7 +48,7 @@ object LogSanitizer {
                 }
             }.take(LogHardLimits.MAX_MESSAGE_LENGTH)
         }.getOrElse {
-            sanitizeText(trimmed, LogHardLimits.MAX_MESSAGE_LENGTH)
+            "[INVALID_URL]"
         }
     }
 
