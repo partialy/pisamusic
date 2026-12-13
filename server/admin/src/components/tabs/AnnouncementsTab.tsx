@@ -1,5 +1,6 @@
 import RawRecordTable from "../table/RawRecordTable";
 import { useState } from "react";
+import dayjs from "dayjs";
 import {
   Button,
   Alert,
@@ -85,6 +86,17 @@ export default function AnnouncementsTab({
     && (!keyword || [announcement.id, announcement.publisher, contentSummary(announcement)]
       .some((value) => value?.toLowerCase().includes(keyword)))
   ));
+  const sorted = filtered
+    .map((announcement, index) => {
+      const time = dayjs(announcement.time || "").valueOf();
+      return { announcement, index, time: Number.isFinite(time) ? time : Number.MIN_SAFE_INTEGER };
+    })
+    .sort((a, b) =>
+      Number(b.announcement.enabled !== false) - Number(a.announcement.enabled !== false)
+      || b.time - a.time
+      || b.index - a.index,
+    )
+    .map(({ announcement }) => announcement);
   const page = Math.min(list.page, Math.max(1, Math.ceil(filtered.length / PAGE_SIZE)));
 
   const columns: ColumnsType<Announcement> = [
@@ -266,7 +278,7 @@ export default function AnnouncementsTab({
           <RawRecordTable rawEntity="announcement" rawActions={r=>[{key:"preview",label:"预览公告",run:()=>setPreviewAnnouncement(r)},{key:"edit",label:"编辑公告",disabled,run:()=>onEdit(r)},{key:"read",label:"已读记录",run:()=>setReadAnnouncement(r)}]}
             rowKey="id"
             columns={columns}
-            dataSource={filtered}
+            dataSource={sorted}
             loading={loading || (!ready && !error)}
             size="middle"
             scroll={{ x: 1200 }}
