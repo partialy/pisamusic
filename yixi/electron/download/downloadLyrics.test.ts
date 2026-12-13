@@ -31,4 +31,39 @@ describe("云盘增强 LRC", () => {
     expect(LyricParser.parseEnhancedLrc("[00:01.00]普通歌词")).toEqual([]);
     expect(LyricParser.parseEnhancedLrc("没有行时间的 <01:06.24> 文本")).toEqual([]);
   });
+
+  it("将同时间戳的音译和翻译保留为副词，兼容缺行和反斜杠", () => {
+    const lines = LyricParser.parseEnhancedLrc([
+      "[00:20.680]前一句",
+      "[00:20.699]<00:20.699>初<00:21.133>め<00:21.302>て<00:21.386>\\",
+      "[00:20.699]<00:20.698>ha  <00:20.718>ji  <00:21.133>me  <00:21.302>te <00:21.386>\\",
+      "[00:20.699]第一次\\",
+      "[00:47.751]<00:47.751>Can <00:48.193>you?<00:48.408>\\",
+      "[00:47.751]\\(可以吗?)\\",
+      "[00:52.399]<00:52.399>忘<00:52.935>れ\\",
+      "[00:52.399]<00:52.399>wa  <00:52.649>su  <00:52.935>re\\",
+      "[00:55.225]<00:55.225>Oh<00:56.033>\\",
+    ].join("\n"));
+
+    expect(lines.map(({ startTime }) => startTime)).toEqual([20680, 20699, 47751, 52399, 55225]);
+    expect(lines[1].words[0]).toEqual({ startTime: 20699, endTime: 21133, word: "初" });
+    expect(lines[1].endTime).toBe(21386);
+    expect(lines[3].words.at(-1)).toEqual({ startTime: 52935, endTime: 55225, word: "れ" });
+
+    const tlyric = LyricParser.toLrc(lines, "translatedLyric");
+    const romalrc = LyricParser.toLrc(lines, "romanLyric");
+    expect(tlyric).toBe("[00:20.699]第一次\n[00:47.751](可以吗?)");
+    expect(romalrc).toBe("[00:20.699]ha  ji  me  te\n[00:52.399]wa  su  re");
+
+    const lrc = LyricParser.toLrc(lines);
+    const krc = LyricParser.toYrc(lines);
+    for (const main of [LyricParser.parseLrc(lrc), LyricParser.parseYrc(krc)]) {
+      const withTranslation = LyricParser.attachSecondaryLyrics(main, tlyric, "translatedLyric");
+      const withSecondary = LyricParser.attachSecondaryLyrics(withTranslation, romalrc, "romanLyric");
+      expect(withSecondary.map(({ translatedLyric }) => translatedLyric)).toEqual([undefined, "第一次", "(可以吗?)", undefined, undefined]);
+      expect(withSecondary.map(({ romanLyric }) => romanLyric)).toEqual([undefined, "ha  ji  me  te", undefined, "wa  su  re", undefined]);
+    }
+    const { standardLrc } = buildDownloadLyrics("cloud", { krc, lrc });
+    expect(standardLrc).toBe("[00:20.680]前一句\n[00:20.699]初めて\n[00:47.751]Can you?\n[00:52.399]忘れ\n[00:55.225]Oh");
+  });
 });

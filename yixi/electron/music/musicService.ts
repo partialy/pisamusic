@@ -770,7 +770,14 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
       text = await normalizeQqLyricXml(text) || text;
     }
     const enhanced = LyricParser.parseEnhancedLrc(text);
-    if (enhanced.length) return { krc: LyricParser.toYrc(enhanced), lrc: LyricParser.toLrc(enhanced) };
+    if (enhanced.length) {
+      return {
+        krc: LyricParser.toYrc(enhanced),
+        lrc: LyricParser.toLrc(enhanced),
+        tlyric: LyricParser.toLrc(enhanced, "translatedLyric"),
+        romalrc: LyricParser.toLrc(enhanced, "romanLyric"),
+      };
+    }
     if (lyricsInfo.format === "krc" || lyricsInfo.format === "yrc") return { krc: text, lrc: "" };
     return { krc: "", lrc: text };
   } catch {
