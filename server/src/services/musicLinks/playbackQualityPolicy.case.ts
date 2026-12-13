@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { allowedPlaybackTiers, isPlaybackVip, normalizePlaybackQuality } from "./playbackQualityPolicy";
+import { resolveRequestedDownloadTier } from "./downloads";
 import { MUSIC_QUALITY_CATALOG } from "../../config/musicQualityCatalog";
 import type { MusicLinkRequest } from "./types";
 
@@ -65,4 +66,20 @@ test("only valid unexpired VIP bypasses playback restriction", () => {
   assert.equal(isPlaybackVip(null, 100), false);
   assert.equal(isPlaybackVip({ vip: true, vipExpiresAt: 100 }, 100), false);
   assert.equal(isPlaybackVip({ vip: true, vipExpiresAt: 101 }, 100), true);
+});
+
+test("dynamic 4 sources bypass static download whitelist while preserving protocol validation", () => {
+  const qqTier = resolveRequestedDownloadTier("qq", "qq:ogg_320", [{ key: "qq:standard", label: "标准", value: "standard", rank: 0, downloadable: true }]);
+  assert.equal(qqTier.value, "ogg_320");
+  assert.equal(qqTier.downloadable, true);
+
+  const wyTier = resolveRequestedDownloadTier("wy", "wy-level:vivid", []);
+  assert.equal(wyTier.value, "vivid");
+
+  const klTier = resolveRequestedDownloadTier("kg-lite", "kg-lite:flac", []);
+  assert.equal(klTier.value, "flac");
+
+  assert.throws(() => resolveRequestedDownloadTier("qq", "qq:nonexistent_tier", []), /当前音质不支持下载/);
+  assert.throws(() => resolveRequestedDownloadTier("kg-lite", "kg-lite:invalid", []), /当前音质不支持下载/);
+  assert.throws(() => resolveRequestedDownloadTier("migu", "migu:master", [{ key: "migu:low", label: "低", value: "low", rank: 0, downloadable: true }]), /当前音质不支持下载/);
 });

@@ -59,7 +59,7 @@ function supports(source: string): source is LinkSource {
 
 const DYNAMIC_DOWNLOAD_QUALITY_SOURCES = new Set<LinkSource>(["kg", "kg-lite", "wy", "qq"]);
 
-function resolveRequestedDownloadTier(
+export function resolveRequestedDownloadTier(
   source: LinkSource,
   qualityKey: string,
   tiers: readonly MusicQualityTier[],
