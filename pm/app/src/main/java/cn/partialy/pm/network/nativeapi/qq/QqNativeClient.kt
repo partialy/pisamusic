@@ -3,7 +3,12 @@ package cn.partialy.pm.network.nativeapi.qq
 import android.content.Context
 import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.trace.withDiagnosticTrace
+import cn.partialy.pm.network.cache.PublicCacheOperation
+import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.nativeapi.NativeSourceException
+import cn.partialy.pm.network.qq.QqSongDto
+import cn.partialy.pm.network.qq.QqSongSearchData
+import com.google.gson.GsonBuilder
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -21,6 +26,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -30,7 +36,9 @@ import org.json.JSONObject
 class QqNativeClient @Inject constructor(
     @ApplicationContext context: Context,
     private val store: QqDeviceSessionStore,
+    private val cache: RequestCacheManager,
 ) {
+    private val gson = GsonBuilder().disableHtmlEscaping().create()
     private val http = OkHttpClient.Builder()
         .diagnostic("qq_native", context)
         .callTimeout(12, TimeUnit.SECONDS)
@@ -45,6 +53,43 @@ class QqNativeClient @Inject constructor(
     private val sessionMutex = Mutex()
 
     internal enum class Platform { WEB, ANDROID }
+
+    suspend fun searchSongs(
+        keyword: String,
+        page: Int,
+        limit: Int,
+        routeCacheSuffix: String = "fixed",
+    ): QqSongSearchData = cache.load(
+        PublicCacheOperation.SONG_SEARCH,
+        "qq|native-v1|$routeCacheSuffix",
+        listOf(keyword, page, limit),
+        valid = { !it.song.isNullOrEmpty() },
+        negative = { it.totalNum == 0 && it.song.isNullOrEmpty() },
+    ) {
+        val param = JSONObject()
+            .put("searchid", QqNativeCrypto.getSearchId())
+            .put("query", keyword)
+            .put("search_type", 0)
+            .put("num_per_page", limit)
+            .put("page_num", page)
+            .put("highlight", 0)
+            .put("grp", 1)
+            .put("selectors", JSONObject())
+            .put("vec_selectors", JSONArray())
+        val data = call("music.search.SearchCgiService", "DoSearchForQQMusicMobile", param, Platform.ANDROID)
+        val meta = data.optJSONObject("meta")
+        val body = data.optJSONObject("body")
+        val arr = body?.optJSONArray("item_song") ?: JSONArray()
+        val songs = (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), QqSongDto::class.java) }
+        }
+        QqSongSearchData(
+            perpage = meta?.optInt("perpage", limit) ?: limit,
+            nextpage = meta?.optInt("nextpage", -1) ?: -1,
+            totalNum = meta?.optInt("sum", songs.size) ?: songs.size,
+            song = songs,
+        )
+    }
 
     internal suspend fun call(
         module: String,

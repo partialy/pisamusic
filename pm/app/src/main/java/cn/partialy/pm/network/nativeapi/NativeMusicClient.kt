@@ -150,12 +150,18 @@ class NativeMusicClient @Inject constructor(
     }
 
     suspend fun searchKg(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
-        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"kg|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
+        searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KG)
+
+    suspend fun searchKl(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
+        searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KL)
+
+    private suspend fun searchKgInternal(keyword:String,page:Int,limit:Int,routeCacheSuffix:String, profile: KgProtocolProfile): SearchSongResponse =
+        cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"${profile.source}|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.lists.isNotEmpty()},negative={it.total==0&&it.lists.isEmpty()}) {
             withContext(Dispatchers.IO) {
                 val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
                     "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1","dopicfull" to "1"),
-                    route="complexsearch.kugou.com")).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
+                    route="complexsearch.kugou.com", profile=profile)).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
                 require(r.optJSONArray("lists")!=null) { "酷狗搜索响应结构异常" }
                 gson.fromJson(r.toString(),SearchSongResponse::class.java)
             }
