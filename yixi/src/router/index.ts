@@ -78,7 +78,7 @@ const routes: Array<RouteRecordRaw> = [
         path: "concept-vip",
         name: "ConceptVip",
         component: () => import("../views/conceptVip/index.vue"),
-        meta: { title: "PisaMusic - 概念会员" },
+        meta: { title: "PisaMusic - KLAUTO" },
       },
       {
         path: "credential-contribution",

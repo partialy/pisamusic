@@ -271,7 +271,7 @@ export class ConceptVipCheckinRunner {
   ): Promise<ConceptVipCheckinOutcome> {
     let account = initialAccount;
     let hasError = false;
-    log(makeLogEvent("ACCOUNT", `账号 ${displayName(account)} 开始领取概念会员...`, this.clock()));
+    log(makeLogEvent("ACCOUNT", `账号 ${displayName(account)} 开始执行 KLAUTO 领取...`, this.clock()));
 
     // 0. 设备指纹 dfid（已有绑定保留；缺失时先试 V3，失败兜底官方 V1）
     if (!account.dfid) {

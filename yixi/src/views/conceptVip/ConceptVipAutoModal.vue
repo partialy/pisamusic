@@ -2,90 +2,104 @@
   <AppModal
     :show="show"
     title="自动领取设置"
-    :width="520"
+    :width="500"
     :close-disabled="saving"
     @update:show="onShowChange"
   >
     <div v-if="draft" class="auto-panel">
-      <n-alert type="info" :bordered="false">
-        在主进程直连官方接口自动执行每日概念会员领取（听歌、广告、一天 VIP 与升级）。默认关闭，完全退出应用后不执行，休眠唤醒后自动检查补领。
-      </n-alert>
-
-      <div class="switch-row">
-        <div>
-          <strong>每日定时自动领取</strong>
-          <p>按时间窗口内每日随机抽取的时刻自动执行，每日仅领取一次</p>
+      <div class="group-card">
+        <div class="switch-row">
+          <div>
+            <strong>每日自动领取</strong>
+          </div>
+          <n-switch v-model:value="draft.autoEnabled" :disabled="saving" />
         </div>
-        <n-switch v-model:value="draft.autoEnabled" :disabled="saving" />
-      </div>
 
-      <div class="mode-row">
-        <n-radio-group v-model:value="draft.mode" :disabled="!draft.autoEnabled || saving">
-          <n-radio-button value="window">时间窗口随机</n-radio-button>
-          <n-radio-button value="fixed">固定时刻</n-radio-button>
-        </n-radio-group>
-      </div>
-
-      <div class="time-row">
-        <label class="time-field">
-          <span>{{ draft.mode === "window" ? "开始时间" : "执行时刻" }}</span>
-          <input
-            v-model="startTime"
-            class="time-input"
-            type="time"
-            :disabled="!draft.autoEnabled || saving"
+        <div v-if="draft.autoEnabled" class="schedule-detail">
+          <AppSegmentedControl
+            v-model="draft.mode"
+            label="定时模式"
+            block
+            size="compact"
+            :options="[
+              { value: 'window', label: '窗口随机' },
+              { value: 'fixed', label: '固定时刻' },
+            ]"
           />
-        </label>
-        <label v-if="draft.mode === 'window'" class="time-field">
-          <span>结束时间</span>
-          <input
-            v-model="endTime"
-            class="time-input"
-            type="time"
-            :disabled="!draft.autoEnabled || saving"
-          />
-        </label>
-      </div>
 
-      <p class="next-pick-hint">{{ nextPickText }}</p>
+          <div class="time-row">
+            <label class="time-field">
+              <span>{{ draft.mode === "window" ? "开始时间" : "执行时刻" }}</span>
+              <n-time-picker
+                v-model:formatted-value="startTime"
+                format="HH:mm"
+                value-format="HH:mm"
+                :actions="['confirm']"
+                :disabled="saving"
+              />
+            </label>
+            <label v-if="draft.mode === 'window'" class="time-field">
+              <span>结束时间</span>
+              <n-time-picker
+                v-model:formatted-value="endTime"
+                format="HH:mm"
+                value-format="HH:mm"
+                :actions="['confirm']"
+                :disabled="saving"
+              />
+            </label>
+          </div>
 
-      <div class="switch-row">
-        <div>
-          <strong>启动应用时自动补领</strong>
-          <p>启动应用后若检测到勾选账号今日尚未成功领取，自动补领（离线补偿 1 小时）</p>
+          <p v-if="nextPickText" class="next-pick-hint">{{ nextPickText }}</p>
         </div>
-        <n-switch v-model:value="draft.openToCheckin" :disabled="saving" />
       </div>
 
-      <div class="switch-row">
-        <div>
-          <strong>领取完成发送系统通知</strong>
-          <p>展示成功/失败汇总与定时跳过提醒，不含账号凭据</p>
+      <div class="group-card">
+        <div class="switch-row">
+          <div>
+            <strong>启动应用自动补领</strong>
+            <p>今日未领时自动补领</p>
+          </div>
+          <n-switch v-model:value="draft.openToCheckin" :disabled="saving" />
         </div>
-        <n-switch v-model:value="draft.notify" :disabled="saving" />
-      </div>
 
-      <div class="switch-row">
-        <div>
-          <strong>每周日自动刷新 Token（保活防掉登）</strong>
-          <p>北京时间每周日自动续票（超 6 天未刷自动补偿）；已投稿且由 Server 维护的账号自动避让</p>
+        <div class="switch-row">
+          <div>
+            <strong>每周日自动续票</strong>
+            <p>防止账号凭据过期</p>
+          </div>
+          <n-switch v-model:value="draft.autoRefreshWeekly" :disabled="saving" />
         </div>
-        <n-switch v-model:value="draft.autoRefreshWeekly" :disabled="saving" />
+
+        <div class="switch-row">
+          <div>
+            <strong>领取结果通知</strong>
+          </div>
+          <n-switch v-model:value="draft.notify" :disabled="saving" />
+        </div>
       </div>
 
-      <div class="accounts-block">
-        <strong>参与自动领取的账号（最多 20 个）</strong>
-        <n-empty v-if="!accounts.length" description="暂无本地账号，请先扫码添加" />
-        <div v-else class="account-checks">
-          <n-checkbox
+      <div class="group-card">
+        <strong class="block-title">生效账号（已选 {{ draft.accounts.length }}/{{ accounts.length }}）</strong>
+        <n-empty v-if="!accounts.length" description="暂无本地账号" />
+        <div v-else class="account-switches">
+          <div
             v-for="acc in accounts"
             :key="acc.userid"
-            :checked="draft.accounts.includes(acc.userid)"
-            :disabled="saving"
-            @update:checked="(v) => toggleAccount(acc.userid, v)"
+            class="switch-row"
+            @click="!saving && toggleAccount(acc.userid, !draft.accounts.includes(acc.userid))"
           >
-            {{ acc.nickname || "概念版账号" }}（UID {{ acc.userid }}）
-          </n-checkbox>
+            <div>
+              <strong>{{ acc.nickname || "KLAUTO 账号" }}</strong>
+              <p>UID {{ acc.userid }}</p>
+            </div>
+            <n-switch
+              :value="draft.accounts.includes(acc.userid)"
+              :disabled="saving"
+              @update:value="(v) => toggleAccount(acc.userid, v)"
+              @click.stop
+            />
+          </div>
         </div>
       </div>
 
@@ -94,15 +108,16 @@
 
     <template #footer>
       <n-button secondary :disabled="saving" @click="emit('close')">取消</n-button>
-      <n-button type="primary" :loading="saving" @click="save">保存设置</n-button>
+      <n-button type="primary" :loading="saving" @click="save">保存</n-button>
     </template>
   </AppModal>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NAlert, NButton, NCheckbox, NEmpty, NRadioButton, NRadioGroup, NSwitch } from "naive-ui";
+import { NAlert, NButton, NEmpty, NSwitch, NTimePicker } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
+import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
 import electronAPI from "@/utils/electron";
 import type { ConceptVipAccountView, ConceptVipAutoSettings } from "@/types/conceptVip";
 
@@ -118,8 +133,8 @@ const emit = defineEmits<{
 }>();
 
 const draft = ref<ConceptVipAutoSettings>();
-const startTime = ref("09:00");
-const endTime = ref("10:00");
+const startTime = ref<string | null>("09:00");
+const endTime = ref<string | null>("10:00");
 const saving = ref(false);
 const errText = ref("");
 
@@ -129,8 +144,8 @@ function fmtMin(minute: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-function parseMin(value: string): number | null {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+function parseMin(value: string | null): number | null {
+  if (!value || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
   const [h, m] = value.split(":").map(Number);
   return h * 60 + m;
 }
@@ -153,14 +168,14 @@ watch(
 
 const nextPickText = computed(() => {
   const s = draft.value;
-  if (!s || !s.autoEnabled || s.nextPickEpochMillis <= Date.now()) {
-    return "开启后将在窗口内随机抽定每日执行时刻并持久化保存（重启应用按原时刻恢复）。";
-  }
+  if (!s || !s.autoEnabled || s.nextPickEpochMillis <= Date.now()) return "";
   const formatted = new Intl.DateTimeFormat("zh-CN", {
-    dateStyle: "medium",
-    timeStyle: "short",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
   }).format(s.nextPickEpochMillis);
-  return `下次预计执行：${formatted}（设备本地时间）`;
+  return `下次预计 ${formatted}`;
 });
 
 function toggleAccount(uid: string, checked: boolean) {
@@ -187,16 +202,16 @@ async function save() {
   const startMin = parseMin(startTime.value);
   const endMin = parseMin(endTime.value);
   if (startMin === null || (d.mode === "window" && endMin === null)) {
-    errText.value = "请输入有效的执行时间";
+    errText.value = "请选择有效的执行时间";
     return;
   }
   const resolvedEnd = d.mode === "window" ? (endMin as number) : Math.min(startMin + 60, 1439);
   if (d.autoEnabled && d.mode === "window" && resolvedEnd <= startMin) {
-    errText.value = "时间窗口结束时间必须晚于开始时间";
+    errText.value = "结束时间必须晚于开始时间";
     return;
   }
   if ((d.autoEnabled || d.openToCheckin || d.autoRefreshWeekly) && d.accounts.length === 0) {
-    errText.value = "请至少选择一个参与自动领取的账号";
+    errText.value = "请至少选择一个生效账号";
     return;
   }
 
@@ -208,11 +223,11 @@ async function save() {
       startMinute: startMin,
       endMinute: resolvedEnd,
     });
-    window.$notification?.success({ title: "概念会员", content: "自动领取设置已保存" });
+    window.$notification?.success({ title: "KLAUTO", content: "设置已保存" });
     emit("saved", saved);
     emit("close");
   } catch (e) {
-    errText.value = e instanceof Error ? e.message : "自动领取设置保存失败";
+    errText.value = e instanceof Error ? e.message : "设置保存失败";
   } finally {
     saving.value = false;
   }
@@ -227,20 +242,35 @@ async function save() {
   max-height: 60vh;
   overflow: auto;
 }
+.group-card {
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.schedule-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+.block-title {
+  font-size: 13px;
+}
 .switch-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  cursor: pointer;
 }
 .switch-row p {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   font-size: 12px;
   color: var(--text-secondary);
-}
-.mode-row {
-  display: flex;
-  align-items: center;
 }
 .time-row {
   display: flex;
@@ -254,27 +284,14 @@ async function save() {
   font-size: 12px;
   color: var(--text-secondary);
 }
-.time-input {
-  background: var(--surface-input);
-  color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  padding: 7px 10px;
-  font-size: 13px;
-}
 .next-pick-hint {
   margin: 0;
   font-size: 12px;
   color: var(--text-secondary);
 }
-.accounts-block {
+.account-switches {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-.account-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 </style>

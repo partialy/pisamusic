@@ -8,104 +8,103 @@
     <div class="login-modal-body">
       <p v-if="target" class="target-uid">目标 UID：{{ target }}</p>
 
-      <n-tabs v-model:value="activeTab" type="segment" animated @update:value="onTabChange">
-        <n-tab-pane name="qr" tab="扫码登录">
-          <div class="qr-panel">
-            <n-spin v-if="!session && !qrError" />
-            <div v-if="session?.qrUrl" class="qr-quiet">
-              <QrcodeVue :value="session.qrUrl" :size="220" :margin="3" />
-            </div>
-            <p v-if="session">{{ statusText[session.state] }}</p>
-            <n-alert v-if="qrError" type="warning" :bordered="false">{{ qrError }}</n-alert>
-            <p v-if="ticket && (qrError || session?.state === 'expired')" class="hint-text">
-              请关闭后重新进入凭据同步，重新确认当前授权。
-            </p>
-            <n-button
-              v-else-if="qrError || session?.state === 'expired'"
-              secondary
-              @click="startQr"
-            >
-              重新获取二维码
-            </n-button>
-          </div>
-        </n-tab-pane>
+      <AppSegmentedControl
+        v-model="activeTab"
+        label="登录方式"
+        block
+        :options="[
+          { value: 'qr', label: '扫码登录' },
+          { value: 'sms', label: '短信登录' },
+        ]"
+        @update:model-value="onTabChange"
+      />
 
-        <n-tab-pane name="sms" tab="短信登录">
-          <div class="sms-panel">
-            <n-input
-              v-model:value="mobile"
-              placeholder="请输入 11 位手机号"
-              maxlength="11"
-              :disabled="smsBusy"
-              clearable
-            />
-            <div class="sms-code-row">
-              <n-input
-                v-model:value="code"
-                placeholder="请输入短信验证码"
-                maxlength="8"
-                :disabled="smsBusy"
-                clearable
-              />
-              <n-button
-                secondary
-                :disabled="smsBusy || cooldownSec > 0"
-                @click="sendSmsCode"
-              >
-                {{ cooldownSec > 0 ? `${cooldownSec}s` : "获取验证码" }}
-              </n-button>
-            </div>
+      <div v-if="activeTab === 'qr'" class="qr-panel">
+        <n-spin v-if="!session && !qrError" />
+        <div v-if="session?.qrUrl" class="qr-quiet">
+          <QrcodeVue :value="session.qrUrl" :size="220" :margin="3" />
+        </div>
+        <p v-if="session">{{ statusText[session.state] }}</p>
+        <n-alert v-if="qrError" type="warning" :bordered="false">{{ qrError }}</n-alert>
+        <n-button
+          v-if="qrError || session?.state === 'expired'"
+          secondary
+          @click="startQr"
+        >
+          刷新二维码
+        </n-button>
+      </div>
 
-            <p v-if="smsInfo" class="hint-text">{{ smsInfo }}</p>
-            <n-alert v-if="smsError" type="warning" :bordered="false">{{ smsError }}</n-alert>
+      <div v-else class="sms-panel">
+        <n-input
+          v-model:value="mobile"
+          placeholder="请输入 11 位手机号"
+          maxlength="11"
+          :disabled="smsBusy"
+          clearable
+        />
+        <div class="sms-code-row">
+          <n-input
+            v-model:value="code"
+            placeholder="请输入短信验证码"
+            maxlength="8"
+            :disabled="smsBusy"
+            clearable
+          />
+          <n-button
+            secondary
+            :disabled="smsBusy || cooldownSec > 0"
+            @click="sendSmsCode"
+          >
+            {{ cooldownSec > 0 ? `${cooldownSec}s` : "获取验证码" }}
+          </n-button>
+        </div>
 
-            <div v-if="candidates.length" class="candidate-list">
-              <p class="hint-text">该手机号绑定了多个账号，请选择登录：</p>
-              <n-button
-                v-for="item in candidates"
-                :key="item.userid"
-                secondary
-                block
-                :disabled="smsBusy"
-                @click="verifySmsCode(item.userid)"
-              >
-                {{ item.nickname ? `${item.nickname}（UID ${item.userid}）` : `UID ${item.userid}` }}
-              </n-button>
-            </div>
+        <p v-if="smsInfo" class="hint-text">{{ smsInfo }}</p>
+        <n-alert v-if="smsError" type="warning" :bordered="false">{{ smsError }}</n-alert>
 
-            <n-button
-              v-if="riskTriggered"
-              secondary
-              block
-              @click="switchToQr"
-            >
-              切换扫码登录
-            </n-button>
+        <div v-if="candidates.length" class="candidate-list">
+          <p class="hint-text">该手机号绑定了多个账号，请选择登录：</p>
+          <n-button
+            v-for="item in candidates"
+            :key="item.userid"
+            secondary
+            block
+            :disabled="smsBusy"
+            @click="verifySmsCode(item.userid)"
+          >
+            {{ item.nickname ? `${item.nickname}（UID ${item.userid}）` : `UID ${item.userid}` }}
+          </n-button>
+        </div>
 
-            <n-button
-              type="primary"
-              block
-              :loading="smsBusy"
-              @click="verifySmsCode()"
-            >
-              短信登录
-            </n-button>
-          </div>
-        </n-tab-pane>
-      </n-tabs>
+        <n-button
+          v-if="riskTriggered"
+          secondary
+          block
+          @click="switchToQr"
+        >
+          切换扫码登录
+        </n-button>
+
+        <n-button
+          type="primary"
+          block
+          :loading="smsBusy"
+          @click="verifySmsCode()"
+        >
+          确认登录
+        </n-button>
+      </div>
     </div>
-
-    <template #footer>
-      <n-button secondary @click="emit('close')">关闭</n-button>
-    </template>
   </AppModal>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { NAlert, NButton, NInput, NSpin, NTabPane, NTabs } from "naive-ui";
+import { NAlert, NButton, NInput, NSpin } from "naive-ui";
 import QrcodeVue from "qrcode.vue";
 import AppModal from "@/components/common/AppModal.vue";
+import AppSegmentedControl from "@/components/common/AppSegmentedControl.vue";
 import electronAPI from "@/utils/electron";
 import type {
   ConceptVipQrView,
@@ -129,7 +128,7 @@ const qrError = ref("");
 const mobile = ref("");
 const code = ref("");
 const smsBusy = ref(false);
-const smsInfo = ref("仅直连酷狗概念版官方接口验证，不会上传手机号。");
+const smsInfo = ref("");
 const smsError = ref("");
 const riskTriggered = ref(false);
 const candidates = ref<ConceptVipSmsAccountCandidate[]>([]);
@@ -149,7 +148,7 @@ const statusText: Record<ConceptVipQrView["state"], string> = {
   cancelled: "已取消",
 };
 
-const modalTitle = computed(() => (props.target ? "重新登录概念版账号" : "添加概念版账号"));
+const modalTitle = computed(() => (props.target ? "重新登录" : "添加账号"));
 
 const cooldownSec = computed(() => {
   const diff = cooldownUntil.value - nowTick.value;
@@ -189,7 +188,7 @@ async function cleanupAll() {
   mobile.value = "";
   code.value = "";
   smsBusy.value = false;
-  smsInfo.value = "仅直连酷狗概念版官方接口验证，不会上传手机号。";
+  smsInfo.value = "";
   smsError.value = "";
   riskTriggered.value = false;
   candidates.value = [];

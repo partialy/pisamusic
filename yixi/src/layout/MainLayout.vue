@@ -212,7 +212,7 @@ const menuOptions = computed<MenuOption[]>(() => {
   }
 
   items.push({ label: "发现", key: "discover", icon: renderMenuIcon(Compass) });
-  items.push({ label: "概念会员", key: "conceptVip", icon: renderMenuIcon(KGIcon) });
+  items.push({ label: "KLAUTO", key: "conceptVip", icon: renderMenuIcon(KGIcon) });
 
   if (sidebarMenuStore.showFireflyEntry) {
     const builtin = sidebarMenuStore.fireflyBuiltinItem;

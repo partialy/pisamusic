@@ -1,7 +1,7 @@
 <template>
   <AppModal
     :show="!!account"
-    :title="account ? `${account.nickname || '概念版账号'} · 领取日历` : '领取日历'"
+    :title="account ? `${account.nickname || '账号'} · 领取日历` : '领取日历'"
     :width="500"
     @update:show="onShowChange"
   >
@@ -13,7 +13,7 @@
       </div>
 
       <p class="cal-stats">
-        本月成功领取 {{ successCount }} 天（北京时间 · 绿=成功 / 红=失败）
+        本月已领 {{ successCount }} 天 · 绿成功 / 红失败
       </p>
 
       <div class="cal-weekdays">

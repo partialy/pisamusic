@@ -2,8 +2,7 @@
   <section class="concept-vip-page">
     <header class="page-heading">
       <div>
-        <h1>概念会员</h1>
-        <p>账号在当前设备加密独立保存，扫码登录、设备绑定与概念会员领取均直连官方接口。</p>
+        <h1>KLAUTO</h1>
       </div>
       <n-space>
         <n-button
@@ -13,36 +12,40 @@
         >
           {{ runState.running ? "取消当前领取" : "一键领取全部" }}
         </n-button>
-        <n-button secondary :disabled="busy" @click="openAutoSettings">自动领取设置</n-button>
+        <n-button secondary :disabled="busy" @click="openAutoSettings">自动设置</n-button>
         <n-button secondary :disabled="busy" @click="openLogin()">添加账号</n-button>
       </n-space>
     </header>
 
-    <div v-if="autoSummaryText" class="summary-strip">
+    <div class="summary-strip" @click="openAutoSettings">
       <span>{{ autoSummaryText }}</span>
+      <span class="summary-chevron">›</span>
     </div>
 
     <n-alert v-if="error" type="error" :bordered="false">{{ error }}</n-alert>
-    <n-empty v-if="!accounts.length && !busy && !error" description="暂无概念版账号，请点击「添加账号」扫码登录" />
+    <n-empty v-if="!accounts.length && !busy && !error" description="暂无账号，点击「添加账号」登录" />
 
     <article v-for="account in accounts" :key="account.userid" class="account-card">
       <div class="account-heading">
-        <div>
-          <div class="account-title-row">
-            <strong>{{ account.nickname || "概念版账号" }}</strong>
-            <n-tag v-if="isAutoAccount(account.userid)" size="small" :bordered="false" type="info">
-              自动领取
-            </n-tag>
-          </div>
-          <p class="account-uid">UID：{{ account.userid }}</p>
+        <div class="account-title-row">
+          <strong>{{ account.nickname || "KLAUTO 账号" }}</strong>
+          <span class="account-uid">UID {{ account.userid }}</span>
         </div>
-        <n-tag :bordered="false" :type="account.hasDeviceBinding ? 'success' : 'warning'">
-          {{ account.hasDeviceBinding ? "设备已绑定" : "设备待绑定" }}
-        </n-tag>
+        <n-space :size="6">
+          <n-tag v-if="isAutoAccount(account.userid)" size="small" :bordered="false" type="info">
+            自动
+          </n-tag>
+          <n-tag v-if="!account.hasDeviceBinding" size="small" :bordered="false" type="warning">
+            待绑设备
+          </n-tag>
+          <n-tag v-if="refreshStates[account.userid]?.needsRelogin" size="small" :bordered="false" type="error">
+            已失效
+          </n-tag>
+        </n-space>
       </div>
 
-      <p class="health-line" :class="healthClass(account.userid)">
-        {{ healthLine(account.userid) }}
+      <p v-if="refreshStates[account.userid]?.needsRelogin" class="health-line is-error">
+        凭据已失效，请重新登录
       </p>
 
       <p class="today-line" :class="todayClass(account.userid)">
@@ -66,27 +69,27 @@
         >
           立即领取
         </n-button>
-        <n-button secondary :disabled="busy" @click="calendarAccount = account">领取日历</n-button>
-        <n-button secondary :disabled="busy" @click="query(account.userid)">查询会员</n-button>
+        <n-button secondary :disabled="busy" @click="calendarAccount = account">日历</n-button>
+        <n-button secondary :disabled="busy" @click="query(account.userid)">查会员</n-button>
         <n-dropdown
           trigger="click"
           :options="moreOptions(account)"
           @select="(key) => handleMoreAction(String(key), account)"
         >
-          <n-button secondary :disabled="busy">更多操作</n-button>
+          <n-button secondary :disabled="busy">更多</n-button>
         </n-dropdown>
         <n-popconfirm @positive-click="remove(account.userid)">
           <template #trigger>
-            <n-button secondary type="error" :disabled="busy || runState.running">删除账号</n-button>
+            <n-button secondary type="error" :disabled="busy || runState.running">删除</n-button>
           </template>
-          仅删除本地账号及本机领取记录，不撤回已有萤火投稿。
+          仅删除本地账号及本机领取记录。
         </n-popconfirm>
       </n-space>
     </article>
 
     <section class="log-card">
       <div class="log-header">
-        <strong>今日执行日志</strong>
+        <strong>执行日志{{ logs.length ? `（${logs.length}）` : "" }}</strong>
         <n-space :size="8">
           <n-button text size="small" @click="clearLogs">清空</n-button>
           <n-button text size="small" @click="logExpanded = !logExpanded">
@@ -95,9 +98,7 @@
         </n-space>
       </div>
       <div v-show="logExpanded" ref="logContainerRef" class="log-console">
-        <p v-if="!logs.length" class="log-empty">
-          暂无今日执行日志。点击「一键领取全部」或账号卡片「立即领取」即可实时查看执行过程。
-        </p>
+        <p v-if="!logs.length" class="log-empty">暂无今日日志</p>
         <div
           v-for="(ev, idx) in logs"
           :key="idx"
@@ -161,7 +162,7 @@ const calendarAccount = ref<ConceptVipAccountView>();
 
 const runState = ref<ConceptVipRunState>({ running: false, source: "idle", startedAt: 0, lastDurationMs: 0 });
 const logs = ref<ConceptVipLogEvent[]>([]);
-const logExpanded = ref(true);
+const logExpanded = ref(false);
 const logContainerRef = ref<HTMLElement | null>(null);
 
 const busy = ref(false);
@@ -174,7 +175,7 @@ const unsubscribers: (() => void)[] = [];
 
 const autoSummaryText = computed(() => {
   const s = autoSettings.value;
-  if (!s || (!s.autoEnabled && !s.openToCheckin)) return "";
+  if (!s || (!s.autoEnabled && !s.openToCheckin)) return "自动领取未开启 · 点击设置";
   const parts: string[] = [];
   if (s.autoEnabled) {
     if (s.nextPickEpochMillis > Date.now()) {
@@ -186,8 +187,8 @@ const autoSummaryText = computed(() => {
       parts.push("每日定时已开启");
     }
   }
-  if (s.openToCheckin) parts.push("启动补领已开启");
-  parts.push(`已选 ${s.accounts.length} 个账号`);
+  if (s.openToCheckin) parts.push("启动补领");
+  parts.push(`${s.accounts.length} 账号`);
   return `自动领取 · ${parts.join(" · ")}`;
 });
 
@@ -198,24 +199,8 @@ function isAutoAccount(uid: string): boolean {
 
 function todayLine(uid: string): string {
   const rec = todayRecords.value[uid];
-  if (!rec) return "今日领取：尚未执行";
-  return rec.success ? `今日领取：已完成（${rec.summary}）` : `今日领取：未完全成功（${rec.summary}）`;
-}
-
-function healthLine(uid: string): string {
-  const r = refreshStates.value[uid];
-  if (r?.needsRelogin) return "凭据状态：凭据已失效，请重新登录";
-  if (r && r.lastRefreshAt > 0) {
-    const t = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(
-      r.lastRefreshAt,
-    );
-    return `凭据状态：凭据正常 · 上次续票 ${t}`;
-  }
-  return "凭据状态：凭据正常 · 尚未续票";
-}
-
-function healthClass(uid: string): string {
-  return refreshStates.value[uid]?.needsRelogin ? "is-error" : "";
+  if (!rec) return "今日未领";
+  return rec.success ? `今日已领（${rec.summary}）` : `今日未完全成功（${rec.summary}）`;
 }
 
 function todayClass(uid: string): string {
@@ -238,10 +223,10 @@ function formatTime(at: number) {
 
 function moreOptions(account: ConceptVipAccountView) {
   const opts: { label: string; key: string }[] = [];
-  if (!account.hasDeviceBinding) opts.push({ label: "补绑设备（V3）", key: "bind" });
+  if (!account.hasDeviceBinding) opts.push({ label: "补绑设备", key: "bind" });
   opts.push({ label: "刷新 Token", key: "refreshToken" });
   if (account.hasDeviceBinding) {
-    opts.push({ label: "核验今日官方回执", key: "verify" });
+    opts.push({ label: "核验今日回执", key: "verify" });
   }
   opts.push({ label: "重新登录", key: "relogin" });
   return opts;
@@ -295,7 +280,7 @@ async function refresh() {
     runState.value = state;
     refreshStates.value = rStates;
   } catch {
-    error.value = "无法读取本地概念会员账号";
+    error.value = "无法读取本地账号";
   } finally {
     busy.value = false;
   }
@@ -318,9 +303,9 @@ async function startCheckin(uids: string[]) {
             ? `领取完成：全部失败（0/${results.length}），请查看日志`
             : `领取完成：成功 ${ok}/${results.length} 个账号`;
       if (ok === results.length) {
-        window.$notification?.success({ title: "概念会员", content: msg });
+        window.$notification?.success({ title: "KLAUTO", content: msg });
       } else {
-        window.$notification?.warning({ title: "概念会员", content: msg });
+        window.$notification?.warning({ title: "KLAUTO", content: msg });
       }
     }
   } catch (e) {
@@ -331,7 +316,7 @@ async function startCheckin(uids: string[]) {
 async function cancelCheckin() {
   try {
     await electronAPI.conceptVipCancelCheckin();
-    window.$notification?.info({ title: "概念会员", content: "已发送取消领取请求" });
+    window.$notification?.info({ title: "KLAUTO", content: "已发送取消领取请求" });
   } catch {}
 }
 
@@ -389,7 +374,7 @@ async function bindDevice(uid: string) {
     const result = await electronAPI.conceptVipBindDevice(uid);
     if (result === "bound" || result === "already_bound") {
       await refresh();
-      window.$notification?.success({ title: "概念会员", content: "设备绑定成功" });
+      window.$notification?.success({ title: "KLAUTO", content: "设备绑定成功" });
     } else {
       error.value = result === "busy" ? "设备注册正在进行或处于冷却期，请稍后重试" : "设备注册未确认，请检查网络后重试";
     }
@@ -432,11 +417,11 @@ async function refreshTokenManual(uid: string) {
     if (disposed) return;
     await refresh();
     if (res.status === "refreshed") {
-      window.$notification?.success({ title: "概念会员", content: "Token 续票成功" });
+      window.$notification?.success({ title: "KLAUTO", content: "Token 续票成功" });
     } else if (res.status === "unchanged") {
-      window.$notification?.info({ title: "概念会员", content: "Token 仍有效（无需更新）" });
+      window.$notification?.info({ title: "KLAUTO", content: "Token 仍有效（无需更新）" });
     } else {
-      window.$notification?.warning({ title: "概念会员", content: res.reason });
+      window.$notification?.warning({ title: "KLAUTO", content: res.reason });
     }
   } catch (e) {
     error.value = e instanceof Error ? e.message : "Token 续票失败";
@@ -459,7 +444,7 @@ async function onLoginCompleted(payload: { hasDeviceBinding: boolean }) {
   showLoginModal.value = false;
   target.value = undefined;
   window.$notification?.success({
-    title: "概念会员",
+    title: "KLAUTO",
     content: payload.hasDeviceBinding ? "账号登录成功" : "账号登录成功，设备尚未绑定",
   });
   await refresh();
@@ -530,6 +515,14 @@ onBeforeUnmount(() => {
   padding: 10px 16px;
   font-size: 13px;
   color: var(--text-secondary);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+}
+.summary-chevron {
+  font-size: 16px;
+  line-height: 1;
 }
 .account-card,
 .log-card {
@@ -596,29 +589,4 @@ onBeforeUnmount(() => {
 .lvl-datetime { color: var(--text-accent); }
 .lvl-warn { color: #d97706; }
 .lvl-error { color: #ef4444; }
-.qr-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-items: center;
-  padding: 8px;
-}
-.qr-quiet {
-  background: #fff;
-  border-radius: 8px;
-  padding: 12px;
-  line-height: 0;
-}
-.contribution-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.consent-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  max-height: 260px;
-  overflow: auto;
-  color: var(--text-secondary);
-}
 </style>

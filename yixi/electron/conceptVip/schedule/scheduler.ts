@@ -71,14 +71,14 @@ function notifyResult(results: ConceptVipCheckinOutcome[]) {
   const fail = results.length - ok;
   const title =
     fail === 0
-      ? `概念会员领取：全部成功（${results.length} 个账号）`
+      ? `KLAUTO 领取：全部成功（${results.length} 个账号）`
       : ok === 0
-        ? `概念会员领取：全部失败（${results.length} 个账号）`
-        : `概念会员领取完成：成功 ${ok} 个，失败 ${fail} 个`;
+        ? `KLAUTO 领取：全部失败（${results.length} 个账号）`
+        : `KLAUTO 领取完成：成功 ${ok} 个，失败 ${fail} 个`;
   const body = results
     .map((r) => {
       const mark = r.success ? "✓" : "✗";
-      const tail = r.error || (r.vipEndTime ? `VIP 至 ${r.vipEndTime}` : "详见概念会员页");
+      const tail = r.error || (r.vipEndTime ? `VIP 至 ${r.vipEndTime}` : "详见 KLAUTO 页");
       return `${mark} ${r.nickname}：广告 ${r.adClaimCount}/${r.adClaimTotal}，${tail}`;
     })
     .join("\n");
@@ -87,14 +87,14 @@ function notifyResult(results: ConceptVipCheckinOutcome[]) {
 
 function notifySkipped(message: string) {
   if (!Notification.isSupported()) return;
-  new Notification({ title: "概念会员定时领取", body: message, silent: true }).show();
+  new Notification({ title: "KLAUTO 定时领取", body: message, silent: true }).show();
 }
 
 function notifyReloginNeeded(nickname: string) {
   if (!Notification.isSupported()) return;
   new Notification({
-    title: "概念会员凭据已失效",
-    body: `账号「${nickname}」登录凭据已失效，自动续票与领取已暂停，请前往概念会员页面重新登录。`,
+    title: "KLAUTO 凭据已失效",
+    body: `账号「${nickname}」登录凭据已失效，自动续票与领取已暂停，请前往 KLAUTO 页面重新登录。`,
   }).show();
 }
 
@@ -185,7 +185,7 @@ export async function runManualTokenRefresh(uid: string): Promise<RefreshFlowRes
 
 export async function runManualConceptVipCheckin(uids: string[]): Promise<ConceptVipCheckinOutcome[]> {
   const targets = [...new Set(uids.filter((u) => typeof u === "string" && /^[1-9]\d{0,29}$/.test(u)))];
-  if (!targets.length) throw new Error("请先扫码添加概念版账号");
+  if (!targets.length) throw new Error("请先添加账号");
   if (running) throw new Error("已有领取任务正在执行中");
 
   const controller = new AbortController();
@@ -235,9 +235,9 @@ async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
   const targets = allAccounts.filter((a) => settings.accounts.includes(a.userid));
   if (!targets.length) {
     if (checkinEnabled) {
-      emitLog(makeLogEvent("WARN", `暂无已启用的概念会员账号，跳过本次${label}`));
+      emitLog(makeLogEvent("WARN", `暂无已启用的 KLAUTO 账号，跳过本次${label}`));
       if (trigger === "alarm" && settings.notify) {
-        notifySkipped(`暂无已启用的概念会员账号，本次${label}已跳过`);
+        notifySkipped(`暂无已启用的 KLAUTO 账号，本次${label}已跳过`);
       }
     }
     return true;

@@ -55,7 +55,7 @@ async function run(trigger:"startup"|"daily"){
       save(putRecord(latest,result));checked++;if(result.state!=="known")unknown++;
     }
     if(checked&&epoch===version&&!stopping&&read().settings.notify&&Notification.isSupported()){
-      new Notification({title:"概念会员状态检查",body:`已检查 ${checked} 个账号，${unknown} 个状态未确认。此任务不领取会员。`}).show();
+      new Notification({title:"KLAUTO 状态检查",body:`已检查 ${checked} 个账号，${unknown} 个状态未确认。此任务不领取会员。`}).show();
     }
     return true;
   }catch{return true;/* Fail closed on damaged storage or unavailable credentials. */}
