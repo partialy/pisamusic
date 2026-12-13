@@ -172,9 +172,21 @@ export function detectKgLiteActualQuality(requestedValue: string, body: unknown)
   if (requestedValue === "320") return bitRate >= 256_000 && bitRate < 500_000 ? "320" : undefined;
   if (requestedValue === "flac") return extName === "flac" && bitRate >= 500_000 ? "flac" : undefined;
   if (requestedValue === "high") return extName === "flac" && bitRate >= 1_400_000 ? "high" : undefined;
-  if (requestedValue === "viper_atmos" || requestedValue === "viper_clear") {
+  if (requestedValue === "acappella") {
     if (isHashBackup || (extName === "mp3" && qField === 0)) return "128";
-    return bitRate >= 320_000 ? requestedValue : undefined;
+    return bitRate === 0 || bitRate >= 192_000 ? requestedValue : undefined;
+  }
+  if (
+    requestedValue === "viper_atmos"
+    || requestedValue === "viper_clear"
+    || requestedValue === "viper_tape"
+    || requestedValue === "viper_hifi"
+    || requestedValue === "dolby"
+    || requestedValue === "multichannel"
+    || requestedValue === "super"
+  ) {
+    if (isHashBackup || (extName === "mp3" && qField === 0)) return "128";
+    return bitRate === 0 || bitRate >= 320_000 ? requestedValue : undefined;
   }
   return undefined;
 }

@@ -19,7 +19,9 @@ export const MUSIC_QUALITY_ROW_IDS = [
 export type MusicQualityCatalogRowId = typeof MUSIC_QUALITY_ROW_IDS[number];
 
 export const KG_LITE_QUALITY_VALUES = [
-  "128", "320", "flac", "high", "viper_atmos", "viper_clear",
+  "128", "320", "flac", "high",
+  "viper_atmos", "viper_clear", "viper_tape", "viper_hifi",
+  "dolby", "multichannel", "acappella", "super",
 ] as const;
 export const KG_LITE_QUALITY_VALUE_SET: ReadonlySet<string> = new Set(KG_LITE_QUALITY_VALUES);
 
@@ -39,7 +41,7 @@ const WY_LEVEL_TIERS: readonly MusicQualityTier[] = [
   tier("wy-level:exhigh", "极高", 2), tier("wy-level:lossless", "无损", 3),
   tier("wy-level:hires", "Hi-Res", 4), tier("wy-level:jyeffect", "高清环绕声", 5),
   tier("wy-level:sky", "沉浸环绕声", 6), tier("wy-level:dolby", "杜比全景声", 7),
-  tier("wy-level:jymaster", "超清母带", 8),
+  tier("wy-level:jymaster", "超清母带", 8), tier("wy-level:vivid", "臻音全景声", 9),
 ];
 
 // key 保持与 PM 已存的播放选档和下载任务一致。WY 的前缀区分 br 和 level 接口。
@@ -48,11 +50,17 @@ export const MUSIC_QUALITY_CATALOG: Record<MusicQualitySource, readonly MusicQua
     tier("kg:128", "标准", 0), tier("kg:320", "高品质", 1),
     tier("kg:flac", "FLAC 无损", 2), tier("kg:high", "无损", 3),
     tier("kg:viper_atmos", "蝰蛇全景声", 4), tier("kg:viper_clear", "蝰蛇超清音质", 5),
+    tier("kg:viper_tape", "蝰蛇母带", 6), tier("kg:viper_hifi", "蝰蛇 HiFi", 7),
+    tier("kg:dolby", "杜比全景声", 8), tier("kg:multichannel", "多声道", 9),
+    tier("kg:acappella", "纯人声", 10), tier("kg:super", "至臻音质", 11),
   ],
   "kg-lite": [
     tier("kg-lite:128", "标准", 0), tier("kg-lite:320", "高品质", 1),
     tier("kg-lite:flac", "FLAC 无损", 2), tier("kg-lite:high", "Hi-Res 无损", 3),
     tier("kg-lite:viper_atmos", "蝰蛇全景声", 4), tier("kg-lite:viper_clear", "蝰蛇超清音质", 5),
+    tier("kg-lite:viper_tape", "蝰蛇母带", 6), tier("kg-lite:viper_hifi", "蝰蛇 HiFi", 7),
+    tier("kg-lite:dolby", "杜比全景声", 8), tier("kg-lite:multichannel", "多声道", 9),
+    tier("kg-lite:acappella", "纯人声", 10), tier("kg-lite:super", "至臻音质", 11),
   ],
   wy: [...WY_BR_TIERS, ...WY_LEVEL_TIERS],
   kw: [

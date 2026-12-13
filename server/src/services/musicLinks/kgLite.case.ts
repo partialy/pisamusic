@@ -132,7 +132,10 @@ test("kg-lite 请求解析、白名单音质、extra 与 durationMs 校验", () 
 
   assert.equal(parseLinkRequest("kg-lite", SAMPLE_HASH, undefined, "quality").value, "");
   assert.throws(() => parseLinkRequest("kg-lite", SAMPLE_HASH, "invalid", "quality"));
-  assert.throws(() => parseLinkRequest("kg-lite", SAMPLE_HASH, "viper_tape", "quality"));
+  assert.throws(() => parseLinkRequest("kg-lite", SAMPLE_HASH, "unknown_tier", "quality"));
+  for (const q of ["viper_tape", "viper_hifi", "dolby", "multichannel", "acappella", "super"]) {
+    assert.equal(parseLinkRequest("kg-lite", SAMPLE_HASH, q, "quality").value, q);
+  }
   assert.throws(() => parseLinkRequest("kg-lite", "not-a-hash", "128", "quality"));
   assert.throws(() => parseLinkRequest("kg-lite", SAMPLE_HASH, "128", "quality", { durationMs: -10 }));
   assert.throws(() => parseLinkRequest("kg-lite", SAMPLE_HASH, "128", "quality", { allowFallback: "yes" }));
