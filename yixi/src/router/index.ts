@@ -75,6 +75,12 @@ const routes: Array<RouteRecordRaw> = [
         meta: { title: "PisaMusic - 兑换码中心" },
       },
       {
+        path: "concept-vip",
+        name: "ConceptVip",
+        component: () => import("../views/conceptVip/index.vue"),
+        meta: { title: "PisaMusic - 概念会员" },
+      },
+      {
         path: "credential-contribution",
         name: "CredentialContribution",
         component: () => import("../views/credentialContribution/index.vue"),

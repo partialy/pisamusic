@@ -8,7 +8,13 @@ import { CredentialContributeError } from "./contributeService";
 import { ensureKgCredentialDevice, isKgDeviceSource, readKgDeviceForCookie, registerKgCredentialDevice, withKgDfid, persistKgCredentialDevice, suppliedKgDfid } from "./kgCredentialDevice";
 import type { CredentialSource } from "./pool";
 
-export async function prepareKgSubmissionDevice(source:CredentialSource,cookie:string,userId:string,updateId?:string){
+export async function prepareKgSubmissionDevice(
+  source:CredentialSource,
+  cookie:string,
+  userId:string,
+  updateId?:string,
+  options?:{requireClientDfid?:boolean},
+){
   if(!isKgDeviceSource(source))return {cookie,dfid:undefined,priorPending:undefined,existingId:undefined,existingRevision:undefined,replaceBinding:false,dfidOrigin:"unknown" as const};
   const db=getAppDb();
   const fp=resolveCredentialFingerprint(source,cookie);
@@ -17,6 +23,7 @@ export async function prepareKgSubmissionDevice(source:CredentialSource,cookie:s
   if(targets.length>1||targets.some(t=>t.submitted_by_user_id!==userId||t.account_fingerprint!==fp))throw new CredentialContributeError("该三方账号已在号池中或与原投稿不一致",409);
   const target=targets[0];
   const supplied=suppliedKgDfid(cookie);
+  if(options?.requireClientDfid&&!supplied)throw new CredentialContributeError("缺少有效设备标识，请先在客户端完成设备注册",422);
   const {bootstrap}=await readAppConfig();
   if(!bootstrap.gatewaySign?.secret)throw new CredentialContributeError("音源网关签名未配置",503);
   const base=buildMusicCredentialBase(source,bootstrap);

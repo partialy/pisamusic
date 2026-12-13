@@ -222,3 +222,20 @@ export type FireflyActivitySettings = {
 };
 export const getFireflyActivitySettings = () => request<FireflyActivitySettings>("/activity-settings");
 export const saveFireflyActivitySettings = (body:FireflyActivitySettings) => request<FireflyActivitySettings>("/activity-settings",{method:"PUT",body:JSON.stringify(body)});
+export type GlobalContributionLoginMode = "both" | "client_login" | "server_login" | "disabled";
+export type ContributionLoginModePreviewSource = {
+  source: "kg" | "kg-lite" | "wy" | "qq";
+  local: boolean;
+  remote: boolean;
+  remoteConfigured: boolean;
+  sms: boolean;
+};
+export type ContributionLoginModeInfo = {
+  loginMode: GlobalContributionLoginMode;
+  explicit: boolean;
+  sources: ContributionLoginModePreviewSource[];
+};
+export const getContributionLoginMode = (signal?: AbortSignal) =>
+  request<ContributionLoginModeInfo>("/contribution/login-mode", { signal });
+export const saveContributionLoginMode = (loginMode: GlobalContributionLoginMode) =>
+  request<ContributionLoginModeInfo>("/contribution/login-mode", { method: "PUT", body: JSON.stringify({ loginMode }) });

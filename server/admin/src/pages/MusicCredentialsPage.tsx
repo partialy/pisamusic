@@ -725,7 +725,7 @@ export default function MusicCredentialsPage() {
                 ),
               },
               ...buildCredentialContributionColumns(),
-              {title:"授权方式",width:124,render:(_,r)=>r.authorization?<Space direction="vertical" size={0}><Tag>{r.authorization.loginMode==="server_login"?"Server 登录":r.authorization.loginMode==="client_login"?"客户端登录":"历史未知"}</Tag>{r.authorization.autoSync&&<span className="pisa-text-secondary">客户端维护</span>}</Space>:"—"},
+              {title:"授权方式",width:124,render:(_,r)=>r.authorization?<Tag>{r.authorization.loginMode==="server_login"?"Server 登录":r.authorization.loginMode==="client_login"?"客户端登录":"历史未知"}</Tag>:"—"},
               {
                 title: "启用",
                 width: 76,

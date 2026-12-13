@@ -1,14 +1,12 @@
-# 萤火计划双登录模式与概念会员对接契约 V1
+# 萤火计划双登录模式契约（已更新 · 2026-12-13）
 
-状态：feat/kg-credential-device-v2 开发中，未合并、未发布。概念会员工作树可按此契约预先对接，不能假定现网已开放。
+状态：已在 `feat/pm-firefly-local-login-v1` 更新。概念会员与萤火计划彻底独立，不再使用本文件中的 `/:id/sync-state`、`/:id/sync-consent`、`/:id/sync` 客户端自动同步接口与 `autoSync` 开关（相关接口代码已下线，所有投稿凭据统一由 Server 维护刷新）。
 
 ## 职责边界
 
-- 本工作树只负责统一 Server 投稿、设备绑定、同步、审核、来源记录和 Admin 配置；概念会员工作树负责本地登录、设备存储、权益领取和定时维护。两端不重复实现 Server 号池。
-- 模式 A 保留现有 /login/sessions，Server 请求上游、轮询、校验并投稿。
-- 模式 B 由用户在客户端本地完成授权登录，客户端不得把登录请求通过 Pisa Server 或 music-service 中转。仅将用户明确同意投稿的本人账号凭据发送统一接口。不得将服务端签名密钥分发给客户端。
-- 本期 KL 优先，其他音源的旧 Cookie 投稿行为不变。来源枚举为观察记录，不作为账号身份信任依据。
-- 使用现有 User JWT 鉴权及项目 AES-GCM 加密协议、HTTPS、Cache-Control: private, no-store。所有响应不得包含 Cookie、Token 或完整 DFID。授权与同步开关必须由用户明确选择。
+- 客户端与服务端仅共享统一的全局登录模式能力（`musicCredentials.contribution.loginMode`：`both | client_login | server_login | disabled`）与 `/contribute` 投稿契约；概念会员仅保留纯本地多账号领取与本地自由续票，不接入萤火投稿。
+- 远程模式保留现有 `/login/sessions`，Server 请求上游、轮询、校验并投稿。
+- 本地模式（当前开放 `kg` 与 `kg-lite`）由用户在客户端本地完成官方直连授权登录与 V3 设备注册（`r_register_dev`），再将明确同意投稿的完整标准化 Cookie（必含合法 `dfid`）经加密通道提交至 `POST /api/music-credentials/contribute`（携带 `loginMode: "client_login"`、`submissionSource: "pm"|"yixi"`、`clientFlow: "local_v1"`、`consentVersion`、`consentAccepted: true`、`idempotencyKey`）。Server 对新版本地投稿强制要求客户端自带合法 `dfid`，不再兜底注册。
 
 ## 能力配置
 

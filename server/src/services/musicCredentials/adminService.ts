@@ -6,6 +6,10 @@ import { readAppConfig } from "../../db/configStore";
 import { beijingDay } from "../../db/system/credentialContributionPolicyStore";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { readCredentialSettings, validateCredentialSettings, writeCredentialSettings } from "../../db/system/musicCredentialSettingsStore";
+import {
+  contributionLoginSources, readGlobalContributionLoginMode, readLoginSettings,
+  supportsClientContribution, supportsServerContribution, validateGlobalContributionLoginMode, writeGlobalContributionLoginMode,
+} from "../../db/system/musicCredentialLoginSettingsStore";
 import { normalizePagination, buildPaginatedList } from "../../utils/pagination";
 import { validateCookie } from "./cookie";
 import { resolveCredentialFingerprint, validateKgLiteCookie } from "./fingerprint";
@@ -226,4 +230,29 @@ export async function runAdminCredentialDiagnostic(id: string, body: unknown) {
   const result: CredentialDiagnosticResult = { ...outcome, mode, checkedAt: Date.now() };
   if (!await store.saveDiagnostic(id, row.revision, result, steps)) throw new CredentialAdminError("账号已修改或删除，请重新检测", 409);
   return result;
+}
+
+async function buildContributionLoginModePreview(loginMode: Awaited<ReturnType<typeof readGlobalContributionLoginMode>>) {
+  const db = getAppDb();
+  const sources = await Promise.all(contributionLoginSources.map(async src => {
+    const settings = await readLoginSettings(db, src);
+    return {
+      source: src,
+      local: supportsClientContribution(loginMode.loginMode, src),
+      remote: supportsServerContribution(settings, loginMode.loginMode),
+      remoteConfigured: Boolean(settings.baseUrl && settings.clientContributionEnabled),
+      sms: Boolean(settings.baseUrl && settings.sms),
+    };
+  }));
+  return { ...loginMode, sources };
+}
+
+export async function getContributionLoginMode() {
+  return buildContributionLoginModePreview(await readGlobalContributionLoginMode(getAppDb()));
+}
+
+export async function saveContributionLoginMode(body: unknown) {
+  try { validateGlobalContributionLoginMode(body); } catch { throw new CredentialAdminError("萤火登录模式无效"); }
+  const saved = await writeGlobalContributionLoginMode(getAppDb(), body);
+  return buildContributionLoginModePreview(saved);
 }

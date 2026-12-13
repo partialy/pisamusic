@@ -24,6 +24,12 @@ class DrawerQuickActions(
     fun bind(drawerBinding: MainDrawerContentBinding) {
         if (destroyed) return
         binding = drawerBinding
+        drawerBinding.drawerConceptVipRow.setOnClickListener {
+            if (!destroyed && !activity.isFinishing && !activity.isDestroyed) {
+                closeDrawerImmediately()
+                activity.startActivity(android.content.Intent(activity, cn.partialy.pm.activity.ConceptVipActivity::class.java))
+            }
+        }
         drawerBinding.drawerThemeRow.setOnClickListener {
             if (destroyed || actionJob?.isActive == true || activity.isFinishing || activity.isDestroyed ||
                 !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
@@ -57,6 +63,7 @@ class DrawerQuickActions(
         actionJob?.cancel()
         actionJob = null
         binding?.drawerThemeRow?.setOnClickListener(null)
+        binding?.drawerConceptVipRow?.setOnClickListener(null)
         binding = null
     }
 

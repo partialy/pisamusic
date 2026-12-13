@@ -50,7 +50,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
   const alive = useRef(true), current = useRef<string>(), generation = useRef(0), inFlight = useRef(false);
   const dirty = !!savedConfig && (
     config.baseUrl !== savedConfig.baseUrl || config.sms !== savedConfig.sms ||
-    !!config.clientContributionEnabled !== !!savedConfig.clientContributionEnabled || config.loginMode!==savedConfig.loginMode || config.defaultLoginMode!==savedConfig.defaultLoginMode
+    !!config.clientContributionEnabled !== !!savedConfig.clientContributionEnabled
   );
   const caps = { qr: !!savedConfig?.baseUrl, sms: !!savedConfig?.baseUrl && !!savedConfig.sms };
   const authorized = session?.state === "AUTHORIZED";
@@ -276,11 +276,6 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
                 开放萤火计划 Server 登录
               </Space>
             </div>
-            {source==="kg-lite"&&<Space direction="vertical" size={6} className="w-full">
-              <Typography.Text>萤火计划登录模式</Typography.Text>
-              <Segmented block value={config.loginMode??"server_login"} disabled={busy||authorized} options={[{label:"Server 登录",value:"server_login"},{label:"客户端登录",value:"client_login"},{label:"两种均开放",value:"both"}]} onChange={value=>{const loginMode=value as NonNullable<SourceLoginSettings["loginMode"]>;setConfig(v=>({...v,loginMode,defaultLoginMode:loginMode==="both"?v.defaultLoginMode??"server_login":loginMode}));}} />
-              {(config.loginMode==="both")&&<Segmented block value={config.defaultLoginMode??"server_login"} disabled={busy||authorized} options={[{label:"默认 Server 登录",value:"server_login"},{label:"默认客户端登录",value:"client_login"}]} onChange={value=>setConfig(v=>({...v,defaultLoginMode:value as "server_login"|"client_login"}))} />}
-            </Space>}
             {dirty && <Typography.Text type="warning" className="text-xs">保存或撤销后可切换音源、重新登录。</Typography.Text>}
           </div>
         ) : <Button onClick={() => setConfigRevision(v => v + 1)}>重新读取配置</Button>}

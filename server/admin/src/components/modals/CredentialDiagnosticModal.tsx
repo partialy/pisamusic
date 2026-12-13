@@ -130,7 +130,7 @@ export function CredentialDiagnosticModal({ row, onClose }: { row: CredentialRow
         ) : !error && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无检测结果" />}
         {authorization&&<Descriptions title="授权来源与稳定性" size="small" bordered column={2}>
           <Descriptions.Item label="登录方式">{authorization.loginMode==="client_login"?"客户端登录":authorization.loginMode==="server_login"?"Server 登录":"历史未知"}</Descriptions.Item>
-          <Descriptions.Item label="刷新责任方">{authorization.autoSync?"客户端":"Server"}</Descriptions.Item>
+          <Descriptions.Item label="刷新责任方">Server</Descriptions.Item>
           <Descriptions.Item label="投稿来源">{({pm:"Pisa Music手机端",yixi:"Pisa Music桌面端",server:"Server"} as Record<string,string>)[authorization.submissionSource]??"未知"}</Descriptions.Item>
           <Descriptions.Item label="DFID 来源">{({client_provided:"客户端提供",server_session:"Server 授权",server_registered:"Server 注册",existing:"已有绑定"} as Record<string,string>)[authorization.dfidOrigin]??"未知"}</Descriptions.Item>
           <Descriptions.Item label="授权时间">{new Date(authorization.authorizedAt).toLocaleString("zh-CN")}</Descriptions.Item>

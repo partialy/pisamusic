@@ -2,9 +2,41 @@ import type { DbTransaction } from "../core/types";
 import type { LoginSource } from "../../services/musicCredentials/loginUpstream";
 
 export type ContributionLoginMode = "server_login" | "client_login";
+export type GlobalContributionLoginMode = "both" | "client_login" | "server_login" | "disabled";
 export type LoginSettings = { baseUrl: string; sms: boolean; clientContributionEnabled?: boolean; loginMode?: ContributionLoginMode | "both"; defaultLoginMode?: ContributionLoginMode };
-export function supportsServerContribution(c:LoginSettings){return Boolean(c.baseUrl&&c.clientContributionEnabled&&c.loginMode!=="client_login");}
-export function supportsClientContribution(c:LoginSettings,source:string){return source==="kg-lite"&&(c.loginMode==="client_login"||c.loginMode==="both");}
+export const GLOBAL_CONTRIBUTION_LOGIN_MODE_KEY = "musicCredentials.contribution.loginMode";
+export const globalContributionLoginModes = ["both", "client_login", "server_login", "disabled"] as const;
+export function supportsServerContribution(c: LoginSettings, globalMode: GlobalContributionLoginMode = "both") {
+  return (globalMode === "both" || globalMode === "server_login") && Boolean(c.baseUrl && c.clientContributionEnabled);
+}
+export function supportsClientContribution(globalMode: GlobalContributionLoginMode, source: string) {
+  return (source === "kg" || source === "kg-lite") && (globalMode === "both" || globalMode === "client_login");
+}
+export function validateGlobalContributionLoginMode(input: unknown): GlobalContributionLoginMode {
+  const raw = typeof input === "string" ? input : (input as { loginMode?: unknown } | null)?.loginMode;
+  if (typeof raw !== "string" || !(globalContributionLoginModes as readonly string[]).includes(raw)) {
+    throw new Error("萤火登录模式无效");
+  }
+  return raw as GlobalContributionLoginMode;
+}
+export async function readGlobalContributionLoginMode(db: DbTransaction): Promise<{ loginMode: GlobalContributionLoginMode; explicit: boolean }> {
+  const row = await db.queryOne<{ value_json: string }>("SELECT value_json FROM runtime_configs WHERE `key`=?", [GLOBAL_CONTRIBUTION_LOGIN_MODE_KEY]);
+  if (row) {
+    return { loginMode: validateGlobalContributionLoginMode(JSON.parse(row.value_json)), explicit: true };
+  }
+  const kgLite = await readLoginSettings(db, "kg-lite");
+  if (kgLite.loginMode === "both") return { loginMode: "both", explicit: false };
+  if (kgLite.loginMode === "client_login") return { loginMode: "client_login", explicit: false };
+  return { loginMode: "server_login", explicit: false };
+}
+export async function writeGlobalContributionLoginMode(db: DbTransaction, input: unknown): Promise<{ loginMode: GlobalContributionLoginMode; explicit: true }> {
+  const loginMode = validateGlobalContributionLoginMode(input);
+  await db.execute(db.dialect === "mysql"
+    ? "INSERT INTO runtime_configs (`key`,name,value_json,updated_at) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE value_json=VALUES(value_json),updated_at=VALUES(updated_at)"
+    : "INSERT INTO runtime_configs (`key`,name,value_json,updated_at) VALUES(?,?,?,?) ON CONFLICT(`key`) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at",
+    [GLOBAL_CONTRIBUTION_LOGIN_MODE_KEY, "萤火计划全局登录模式", JSON.stringify({ loginMode }), Date.now()]);
+  return { loginMode, explicit: true };
+}
 export const loginSources = ["kg", "wy", "qq"] as const;
 export const contributionLoginSources = [...loginSources, "kg-lite"] as const;
 type LoginSettingsSource = LoginSource | "kg-lite";

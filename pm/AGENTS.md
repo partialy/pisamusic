@@ -772,3 +772,12 @@
 - KG 搜索热词：NativeMusicClient.hotSearchKg /api/v3/search/hot_tab，KgRepository.getHotSongs 统一服务搜索页与发现页；正常仅官方匿名直连，应急代理恢复旧路径，HOT_SEARCH 缓存按模式版本隔离。
 
 - 萤火计划授权、投稿列表和奖励明细支持 KL，复用 Server 授权能力和既有彩色音源标签；不在本机保存投稿凭据。
+- 2026-12-13 公共 KG/KL 原生协议与萤火本地登录 V1：`network/nativeapi/auth/` 与 `network/nativeapi/kg/` 抽取 KG（`1005/20489`）与 KL（`3116/11440`）无状态直连登录、多账号短信（`34175`）与 V3 设备注册能力，供概念会员与萤火共同复用；`network/credentialcontribution/` 新增 `LocalContributionLoginEngine`、`RemoteContributionLoginEngine`、`ContributionSubmitRepository`（独立脱敏加密通道）；`ContributionAuthBottomSheet` 每次打开默认本地模式（仅 KG/KL 可选，WY/QQ 置灰提示切换远程），遇多账号短信时弹出 `ContributionSmsAccountPickerSheet` 选择账号。
+
+## 概念会员 V1（开发中）
+
+- 本地概念会员凭据按设备和三方 userid 独立存储，不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。概念会员与萤火计划完全独立，不接入萤火投稿或服务端同步。
+- 扫码登录、短信验证码登录（`ConceptVipSmsLogin`）、Token 续票（`ConceptVipTokenRefresher` + 独立状态库 `ConceptVipRefreshStore`）与 V3 设备注册保持概念版 `3116/11440` HTTPS 直连协议；真实官方直连领取由 `conceptvip/api/ConceptVipCheckinApi.kt` 与 `conceptvip/checkin/ConceptVipCheckinRunner.kt` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活（支持当日最多 1 次失效自愈续票）→ 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
+- 本地领取历史存放在 `noBackupFilesDir/concept-vip-records.db`（`ConceptVipHistoryStore`），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `noBackupFilesDir/concept-vip-logs/`（`ConceptVipLogArchive`，保留 30 天，无凭据），通过 `ConceptVipRunLock` 与 `ConceptVipLogBus` 实现进程级互斥与实时日志流。
+- 后台调度升级为 `AlarmManager` 精确闹钟（`ConceptVipAlarmScheduler` 支持时间窗口每日随机抽签与固定时刻，抽定时刻持久化、Android 12+ 精确闹钟自动降级）+ `ConceptVipBootReceiver` 开机重排 + `ConceptVipCheckinService`（`dataSync` 前台服务，带 `PARTIAL_WAKE_LOCK`、60 秒等网、当日已领跳过留痕、进度取消通知、周日/超 6 天自动续票、以及进程级 `NonCancellable` 续排）+ `ConceptVipStartupCoordinator`（`MainStartupCoordinator` 触发启动对表与可选“打开即领”）；默认关闭，删除账号同步清理配置、刷新状态、记录与闹钟。
+- UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipLoginSheet.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（沿用 `PmBottomSheet`/`PmSheetLayout`/`PmMinimalDialog`/`PmSwitch`/`PmSegmentedControl`/`PmMessage`），提供扫码/短信双模式登录（含多账号点选与风控切扫码）、凭据健康状态展示、手动刷新 Token、一键领取全部、单账号立即领取、实时彩色日志、7 列月历与官方同步、以及自动领取设置（含周日保活开关）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。

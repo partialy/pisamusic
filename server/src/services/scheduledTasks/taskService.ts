@@ -155,7 +155,6 @@ export async function saveCredentialRefreshTask(id: string, input: unknown) {
   return getAppDb().transaction(async tx => {
     const row = await lockRefreshAccount(tx, id);
     const task = await boundRefreshTask(tx, id, true);
-    if((await readCredentialAuthorization(tx,id))?.auto_sync&&data.enabled!==false)throw new TaskAdminError("客户端负责凭据刷新，请先关闭自动同步授权",409);
     if ((task && (Number(task.revision) !== data.revision || data.taskId !== undefined && data.taskId !== task.id)) ||
         (!task && data.revision != null)) throw new TaskAdminError("任务已变化，请重新加载", 409);
     if (task?.status === "running" || task?.lease_owner) throw new TaskAdminError("任务正在执行，请稍后再编辑", 409);
@@ -185,7 +184,6 @@ export async function queueCredentialRefresh(id: string, expectedTaskRevision?: 
   return getAppDb().transaction(async tx => {
     const row = await lockRefreshAccount(tx, id);
     if (!row.enabled) throw new TaskAdminError("账号已停用", 409);
-    if((await readCredentialAuthorization(tx,id))?.auto_sync)throw new TaskAdminError("客户端负责凭据刷新，请先关闭自动同步授权",409);
     const task = await boundRefreshTask(tx, id, true);
     if (expectedTaskRevision !== undefined && expectedTaskRevision !== Number(task?.revision)) throw new TaskAdminError("任务已变化，请重新加载", 409);
     if (!task) {

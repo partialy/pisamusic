@@ -6,6 +6,13 @@
 
 ## 适配清单
 
+### 萤火计划本地登录 V1（KG / KL 双模式授权）
+
+- **状态**：`[ ] PM 已完成，Yixi 待对齐`（2026-12-13）
+- **背景与原因**：Server 已将萤火计划登录模式升级为全局四态控制（`musicCredentials.contribution.loginMode`：`both | client_login | server_login | disabled`），`/api/music-credentials/login/capabilities` 新增全局 `loginMode` 与各音源 `clientLogin`、`clientMethods`、`remoteMethods`；`/contribute` 对 `clientFlow: "local_v1"`（KG/KL）强制要求客户端自带合法 `dfid`；同时已下线 `/:id/sync*` 客户端自动同步接口，所有投稿凭据统一由 Server 维护刷新。
+- **Pisa Music手机端**（已完成）：`network/nativeapi/auth/` + `network/nativeapi/kg/` 提供公共 KG/KL 原生协议与设备注册；`network/credentialcontribution/` 新增 `LocalContributionLoginEngine`、`RemoteContributionLoginEngine`、`ContributionSubmitRepository`；`ui/credentialcontribution/` 重构 `ContributionAuthBottomSheet` 双模式 UI 并新增 `ContributionSmsAccountPickerSheet` 多账号选择弹窗。
+- **Pisa Music桌面端**（待对齐）：`yixi/src/views/credentialContribution/FireflyAuthModal.vue` 与 `yixi/electron/credentialContribution/` 后续版本按同一能力接口补齐本地直连登录（KG/KL）与双模式切换。
+
 ### FAQ V2 原生问答
 
 - **状态** `[x] 双端代码已适配`（2026-12-11，实机与真实账号联调待验收）。Server 和 Admin 使用 Schema v41，客户端协议见 [FAQ V2](server/apidoc/faq/overview.md#原生问答接口)。

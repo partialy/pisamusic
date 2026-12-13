@@ -36,3 +36,25 @@ test("服务端授权自动投稿一次，用户隔离、返回白名单及重�
   await service.poll(user("a"),session.sessionId);assert.equal(calls,1);
  }finally{globalThis.fetch=original;}
 });
+
+test("全局模式控制 KG/KL 本地能力并限制远程会话", async () => {
+  const onlyLocal = new ContributionLoginSessions({
+    settings: async () => ({ baseUrl: "http://127.0.0.1:3102/", sms: true, clientContributionEnabled: true }),
+    signing: async () => undefined,
+    submit: async () => { throw Error("unexpected"); },
+    globalMode: async () => "client_login",
+  });
+  const caps = await onlyLocal.capabilities();
+  assert.equal(caps.loginMode, "client_login");
+  const kg = caps.sources.find(s => s.source === "kg")!;
+  const kl = caps.sources.find(s => s.source === "kg-lite")!;
+  const wy = caps.sources.find(s => s.source === "wy")!;
+  const qq = caps.sources.find(s => s.source === "qq")!;
+  assert.equal(kg.clientLogin, true);
+  assert.equal(kl.clientLogin, true);
+  assert.equal(wy.clientLogin, false);
+  assert.equal(qq.clientLogin, false);
+  assert.deepEqual(kg.clientMethods, ["qr", "sms"]);
+  assert.deepEqual(kg.remoteMethods, []);
+  await assert.rejects(onlyLocal.start(user("a"), { ...input, source: "kg" }), /暂未开放/);
+});
