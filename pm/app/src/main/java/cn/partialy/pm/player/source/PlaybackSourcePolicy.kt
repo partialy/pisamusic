@@ -86,6 +86,7 @@ data class PlaybackSourcePolicySnapshot(
     companion object {
         private const val SUPPORTED_SCHEMA_VERSION = 1
         private val ALLOWED_CANDIDATE_KEYS = mapOf(
+            "kg-lite" to SongType.KGL,
             "kw" to SongType.KW,
             "wy" to SongType.WY,
             "qq" to SongType.QQ,
@@ -118,7 +119,7 @@ data class PlaybackSourcePolicySnapshot(
         private fun parseKgRule(raw: cn.partialy.pm.model.BootstrapPlaybackSourceFallbackRule): PlaybackSourceFallbackRuleSnapshot? {
             val enabled = raw.enabled ?: return null
             val mode = PlaybackSourceFallbackMode.fromWire(raw.mode) ?: return null
-            val rawSources = raw.sources ?: return null
+            val rawSources = raw.sourcesWithKgLite ?: raw.sources ?: return null
             val candidates = ArrayList<SongType>(rawSources.size)
             val seen = HashSet<SongType>()
             for (item in rawSources) {

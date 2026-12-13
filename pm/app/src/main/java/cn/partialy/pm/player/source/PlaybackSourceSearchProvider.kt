@@ -46,7 +46,8 @@ class DefaultPlaybackSourceSearchGateway @Inject constructor(
     override fun routeFingerprint(source: SongType): String {
         val runtime = configManager.getRuntimeBootstrapState()
         val searchSource = resolveSearchSource(source, runtime)
-        val msBase = MusicServiceSource.forSongType(source)
+        val msBase = if (source == SongType.KGL) MusicSourceRuntime.kgLiteServiceBaseUrl(runtime).orEmpty()
+        else MusicServiceSource.forSongType(source)
             ?.let { musicServiceRepository.runtimeFor(it, MusicCapability.PLAY)?.endpoints?.msBaseUrl }
             .orEmpty()
         return sha256Hex("${source.name}|${searchSource?.name.orEmpty()}|$msBase")
@@ -94,6 +95,7 @@ class DefaultPlaybackSourceSearchGateway @Inject constructor(
         runtime: ConfigManager.RuntimeBootstrapState,
     ): SearchSource? {
         return when (source) {
+            SongType.KGL -> SearchSource.KGL.takeIf { MusicSourceRuntime.can(source, MusicCapability.SEARCH, runtime) }
             SongType.KW -> {
                 if (musicServiceRepository.runtimeFor(MusicServiceSource.KUWO, MusicCapability.SEARCH) != null) {
                     SearchSource.KUWO_MUSIC_SERVICE

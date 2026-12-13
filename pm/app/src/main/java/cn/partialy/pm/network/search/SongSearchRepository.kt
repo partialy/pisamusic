@@ -52,9 +52,6 @@ class SongSearchRepository @Inject constructor(
     internal suspend fun page(source: SearchSource, keyword: String, page: Int, limit: Int,
         runtime: ConfigManager.RuntimeBootstrapState? = null, preview: Boolean = false, directOnly: Boolean = false): Page {
         require(!directOnly || source in setOf(SearchSource.KG, SearchSource.WY, SearchSource.QQ))
-        if (!directOnly && !preview && source in setOf(SearchSource.KG, SearchSource.WY, SearchSource.QQ, SearchSource.KGL)) {
-            config.refreshMusicApiRouteIfDue()
-        }
         val ticket = config.musicApiRouteTicket()
         val canonicalSource = source.songType.toCanonicalSource()
         val route = MusicApiRoutePolicy.route(ticket, canonicalSource, MusicApiOperation.SONG_SEARCH, directOnly)

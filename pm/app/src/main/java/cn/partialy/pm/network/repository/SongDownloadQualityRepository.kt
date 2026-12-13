@@ -37,7 +37,6 @@ class SongDownloadQualityRepository @Inject constructor(
         val id = if (song.type == SongType.QQ) extra["songmid"] ?: song.id else song.id
         fun numeric(key: String) = extra[key]?.takeIf { it.matches(Regex("[0-9]{1,20}")) }
 
-        configManager.refreshMusicApiRouteIfDue()
         val ticket = configManager.musicApiRouteTicket()
         val decision = MusicApiRoutePolicy.decide(ticket, source, MusicApiOperation.QUALITY_INFO)
         logMusicApiRoute(ticket, source, MusicApiOperation.QUALITY_INFO, decision.route, protocolSource = decision.protocolSource)

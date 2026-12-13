@@ -39,7 +39,7 @@ data class TopCardSectionState(
 class RecommendedSongsViewModel @Inject constructor(
     private val kgRepository: KgRepository,
     private val wyRepository: WyRepository,
-    configManager: ConfigManager,
+    private val configManager: ConfigManager,
 ) : ViewModel() {
     private val topCardIds = listOf(3, 4, 5, 6)
 
@@ -187,6 +187,7 @@ class RecommendedSongsViewModel @Inject constructor(
     }
 
     fun refresh() {
+        viewModelScope.launch { configManager.refreshMusicConfigFromHome() }
         resetTopCards()
         loadAll(forceRefresh = true)
     }

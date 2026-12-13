@@ -94,6 +94,7 @@ data class BootstrapPlaybackSourceFallbackRule(
     val enabled: Boolean? = null,
     val mode: String? = null,
     val sources: List<String>? = null,
+    val sourcesWithKgLite: List<String>? = null,
     val minMatchScore: Double? = null,
     val maxDurationDiffSec: Int? = null,
     val searchLimit: Int? = null,

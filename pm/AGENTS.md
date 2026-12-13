@@ -769,7 +769,7 @@
 
 - 2026-12-12：KG 搜索联想仅走 NativeMusicClient /v2/getSearchTip（searchtip.kugou.com 路由），使用匿名原生签名与独立公共缓存命名空间 kg|native-v1|suggest；失败不回退网关，普通歌曲搜索策略不变。
 
-- 音乐接口路由 V2：MusicApiRoutePolicy 统一 Source/Operation/Mode，ConfigManager 在线交互按需 30 秒刷新权限配置，旧版本缺字段默认直连；KG/WY 普通搜索与 KG 联想支持应急代理，正常模式只有普通搜索允许故障兜底。缓存按路由代次隔离并拒收迟到结果，记录 music_api_route；本地批量词图、个人云盘、Server 取链不变。
+- 音乐接口路由由 MusicApiRoutePolicy 统一选择。启动和推荐首页手动刷新时更新代理模式及版本，账户与下载权限刷新保留当前模式。搜索、联想词、热词、评论、歌词及音质查询只读本地路由快照。缓存按路由代次隔离并拒收迟到结果。
 
 - KG 搜索热词：NativeMusicClient.hotSearchKg /api/v3/search/hot_tab，KgRepository.getHotSongs 统一服务搜索页与发现页；正常仅官方匿名直连，应急代理恢复旧路径，HOT_SEARCH 缓存按模式版本隔离。
 

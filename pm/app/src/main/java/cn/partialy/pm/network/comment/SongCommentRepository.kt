@@ -87,7 +87,6 @@ class SongCommentRepository @Inject constructor(
     private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
     suspend fun resolveId(song: CommentSong): String {
         if (song.source == SongType.WY) return song.id.takeIf(::isValidId) ?: throw CommentIdentityUnavailable()
-        configManager.refreshMusicApiRouteIfDue()
         val ticket = configManager.musicApiRouteTicket()
         val decision = MusicApiRoutePolicy.decide(ticket, song.source.toCanonicalSource(), MusicApiOperation.COMMENTS)
         if (song.source == SongType.QQ) {
@@ -137,7 +136,6 @@ class SongCommentRepository @Inject constructor(
     ): CommentPage {
         // Personalized WY main recommendations retain their original live request path.
         if (source == SongType.QQ) check(MusicSourceRuntime.can(source, MusicCapability.PLAY)) { "QQ 音乐暂不可用" }
-        configManager.refreshMusicApiRouteIfDue()
         val ticket = configManager.musicApiRouteTicket()
         val canonicalSource = source.toCanonicalSource()
         val decision = MusicApiRoutePolicy.decide(ticket, canonicalSource, MusicApiOperation.COMMENTS)

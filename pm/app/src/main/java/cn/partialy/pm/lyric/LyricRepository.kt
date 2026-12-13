@@ -220,7 +220,6 @@ class LyricRepository @Inject constructor(
                 LyricVariants(line = raw)
             }
         }
-        if (!directOnly) configManager.refreshMusicApiRouteIfDue()
         val ticket = configManager.musicApiRouteTicket()
         val canonical = type.toCanonicalSource()
         val decision = MusicApiRoutePolicy.decide(ticket, canonical, MusicApiOperation.LYRICS, directOnly)

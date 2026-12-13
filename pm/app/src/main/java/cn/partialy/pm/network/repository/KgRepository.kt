@@ -600,7 +600,6 @@ class KgRepository @Inject constructor(
 
     suspend fun getHotSongs(): Result<HotSearchResponse> {
         return try {
-            configManager.refreshMusicApiRouteIfDue()
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
             val ticket = configManager.musicApiRouteTicket()
             val operation = cn.partialy.pm.network.config.MusicApiOperation.HOT_SEARCH
@@ -647,7 +646,6 @@ class KgRepository @Inject constructor(
 
     suspend fun getLinkKeyword(keywords: String): Result<List<String>> {
         return try {
-            configManager.refreshMusicApiRouteIfDue()
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
             val keyword = keywords.trim()
             if (keyword.isEmpty()) return Result.success(emptyList())

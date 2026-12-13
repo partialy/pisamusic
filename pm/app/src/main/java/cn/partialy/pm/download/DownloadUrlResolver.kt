@@ -62,7 +62,7 @@ class DownloadUrlResolver @Inject constructor(
             if (body.get("success")?.asBoolean != true || field("originSource") != song.type.toCanonicalSource() ||
                 field("originSongId") != song.id || field("requestedQualityKey") != requestedQualityKey ||
                 switched != (actualSource != song.type) || downgraded == null ||
-                (actualSource != song.type && (song.type != SongType.KG || actualSource !in setOf(SongType.WY, SongType.KW, SongType.QQ)))) {
+                (actualSource != song.type && (song.type != SongType.KG || actualSource !in setOf(SongType.KGL, SongType.WY, SongType.KW, SongType.QQ)))) {
                 throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
             }
             val actual = playbackQualityChoiceFromKey(field("actualQualityKey"))

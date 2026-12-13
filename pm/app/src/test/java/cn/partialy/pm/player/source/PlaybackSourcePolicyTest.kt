@@ -67,6 +67,13 @@ class PlaybackSourcePolicyTest {
     }
 
     @Test
+    fun `extended order tries KL first and returns to KG last`() {
+        val rule = validRule().copy(sourcesWithKgLite = listOf("kg-lite", "kw", "wy", "qq"))
+        val policy = PlaybackSourcePolicySnapshot.fromDto(BootstrapPlaybackSourceFallback(1, 2, mapOf("kg" to rule)))
+        assertEquals(listOf(SongType.KGL, SongType.KW, SongType.WY, SongType.QQ, SongType.KG), policy.buildOrder(SongType.KG))
+    }
+
+    @Test
     fun `invalid rules are rejected safely without crashing`() {
         val invalidCases = listOf(
             validRule(mode = "off"),

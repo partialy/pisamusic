@@ -20,6 +20,7 @@ data class SongDownloadAcquireRequest(
     val clientBatchId: String,
     val platform: String = "android",
     val items: List<SongDownloadItemDto>,
+    val supportsKgLiteFallback: Boolean = true,
 )
 
 data class SongDownloadQuotaDimension(
