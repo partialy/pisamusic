@@ -149,6 +149,7 @@ import AppDialogHost from "./components/common/AppDialogHost.vue";
 import StartupBrandSplash from "./components/common/StartupBrandSplash.vue";
 import { useFeedbackHistoryDialog } from "./composables/useFeedbackHistoryDialog";
 import { useStartupBrandTransition } from "./composables/useStartupBrandTransition";
+import type { ConceptVipCheckinCompletedPayload } from "./types/conceptVip";
 const player = useAudioStore();
 const commonStore = useCommonStore();
 const collector = useCollectStore();
@@ -320,6 +321,7 @@ function setupListeners() {
       commonStore.hidePlayer();
       void router.push("/setting");
     }) ?? null;
+  setupConceptVipListeners();
 
   watch(
     [() => currentSong.value, followSongAccent, () => lowPowerStore.active],
@@ -349,9 +351,94 @@ let lastUpdaterProgressPercent = -1;
 let stopShareInviteListener: (() => void) | null = null;
 let stopWebHostActionListener: (()=>void)|null = null;
 let stopRouteSettingsListener: (() => void) | null = null;
+let stopConceptVipCompletedListener: (() => void) | null = null;
+let stopConceptVipOpenPageListener: (() => void) | null = null;
+let handleConceptVipVisibilityChange: (() => void) | null = null;
+let pendingConceptVipCompleted: ConceptVipCheckinCompletedPayload | null = null;
 let disposeDesktopLyricBridge: (() => void) | null = null;
 let disposeLyricPlaybackBridge: (() => void) | null = null;
 let handleWindowOnline: (() => void) | null = null;
+
+function openConceptVipPage() {
+  commonStore.hidePlayer();
+  void router.push({ name: "ConceptVip" });
+}
+
+function showConceptVipCompletedCard(payload: ConceptVipCheckinCompletedPayload) {
+  const results = payload.results;
+  if (!results.length) return;
+  const ok = results.filter((r) => r.success).length;
+  const fail = results.length - ok;
+  const summary =
+    fail === 0
+      ? `领取完成：全部成功（${ok}/${results.length}）`
+      : ok === 0
+        ? `领取完成：全部失败（0/${results.length}）`
+        : `领取完成：成功 ${ok}/${results.length} 个账号`;
+  const first = results[0];
+  const detail =
+    results.length === 1 && first
+      ? `${first.nickname}：${first.error || (first.vipEndTime ? `VIP 至 ${first.vipEndTime}` : "点击查看日志")}`
+      : fail === 0 && first?.vipEndTime
+        ? `${first.nickname} 等 ${results.length} 个账号已领，VIP 至 ${first.vipEndTime}`
+        : summary;
+  const notifyFn = fail === 0 ? window.$notification.success : window.$notification.warning;
+  const instance = notifyFn({
+    title: "KLAUTO",
+    content: () =>
+      h("div", { style: "display: grid; gap: 4px;" }, [
+        h("div", { style: "font-weight: 600;" }, summary),
+        detail !== summary
+          ? h("div", { style: "font-size: 12px; opacity: 0.85;" }, detail)
+          : null,
+      ]),
+    duration: 6000,
+    action: () =>
+      h(
+        NButton,
+        {
+          size: "small",
+          type: "primary",
+          onClick: () => {
+            instance?.destroy?.();
+            openConceptVipPage();
+          },
+        },
+        { default: () => "查看日志" },
+      ),
+  });
+}
+
+function setupConceptVipListeners() {
+  stopConceptVipCompletedListener?.();
+  stopConceptVipOpenPageListener?.();
+  if (handleConceptVipVisibilityChange) {
+    document.removeEventListener("visibilitychange", handleConceptVipVisibilityChange);
+  }
+  stopConceptVipCompletedListener =
+    electronAPI.onConceptVipCheckinCompleted?.((payload) => {
+      if (document.visibilityState === "visible") {
+        pendingConceptVipCompleted = null;
+        showConceptVipCompletedCard(payload);
+      } else if (payload.allowHiddenFallback) {
+        pendingConceptVipCompleted = payload;
+      } else {
+        pendingConceptVipCompleted = null;
+      }
+    }) ?? null;
+  stopConceptVipOpenPageListener =
+    electronAPI.onConceptVipOpenPage?.(() => {
+      openConceptVipPage();
+    }) ?? null;
+  handleConceptVipVisibilityChange = () => {
+    if (document.visibilityState === "visible" && pendingConceptVipCompleted) {
+      const queued = pendingConceptVipCompleted;
+      pendingConceptVipCompleted = null;
+      showConceptVipCompletedCard(queued);
+    }
+  };
+  document.addEventListener("visibilitychange", handleConceptVipVisibilityChange);
+}
 
 function resetUpdaterProgressMessage(
   finalText?: string,
@@ -583,6 +670,13 @@ onBeforeUnmount(() => {
   disposeLyricPlaybackBridge?.();
   stopWebHostActionListener?.();
   stopRouteSettingsListener?.();
+  stopConceptVipCompletedListener?.();
+  stopConceptVipOpenPageListener?.();
+  if (handleConceptVipVisibilityChange) {
+    document.removeEventListener("visibilitychange", handleConceptVipVisibilityChange);
+    handleConceptVipVisibilityChange = null;
+  }
+  pendingConceptVipCompleted = null;
   lowPowerStore.dispose();
   listeningPlaybackAdapter.sync(null, false, 0);
 

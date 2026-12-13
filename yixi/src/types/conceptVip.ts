@@ -122,6 +122,13 @@ export type ConceptVipCheckinOutcome = {
   error: string;
 };
 
+export type ConceptVipCheckinCompletedPayload = {
+  trigger: "manual" | "startup" | "alarm";
+  results: ConceptVipCheckinOutcome[];
+  systemNotified: boolean;
+  allowHiddenFallback: boolean;
+};
+
 export type ConceptVipAutoMode = "window" | "fixed";
 
 export type ConceptVipAutoSettings = {

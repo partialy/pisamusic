@@ -600,6 +600,10 @@ const cookieApiIpc = {
   onConceptVipLogsCleared: (cb: () => void) => on("concept-vip:logs-cleared", cb),
   onConceptVipRunState: (cb: (state: import("../src/types/conceptVip").ConceptVipRunState) => void) =>
     on("concept-vip:run-state", cb),
+  onConceptVipCheckinCompleted: (
+    cb: (payload: import("../src/types/conceptVip").ConceptVipCheckinCompletedPayload) => void,
+  ) => on("concept-vip:checkin-completed", cb),
+  onConceptVipOpenPage: (cb: () => void) => on("concept-vip:open-page", cb),
   conceptVipRefreshStates: () => ipcRenderer.invoke("concept-vip:refresh-states"),
   conceptVipRefreshToken: (uid: string) =>
     ipcRenderer.invoke("concept-vip:refresh-token", uid),

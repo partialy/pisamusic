@@ -1038,6 +1038,10 @@ type ElectronIpcApi = {
   onConceptVipLogEvent: (cb: (event: import("./conceptVip").ConceptVipLogEvent) => void) => () => void;
   onConceptVipLogsCleared: (cb: () => void) => () => void;
   onConceptVipRunState: (cb: (state: import("./conceptVip").ConceptVipRunState) => void) => () => void;
+  onConceptVipCheckinCompleted: (
+    cb: (payload: import("./conceptVip").ConceptVipCheckinCompletedPayload) => void,
+  ) => () => void;
+  onConceptVipOpenPage: (cb: () => void) => () => void;
   conceptVipRefreshStates: () => Promise<Record<string, import("./conceptVip").ConceptVipRefreshState>>;
   conceptVipRefreshToken: (uid: string) => Promise<import("./conceptVip").ConceptVipRefreshFlowResult>;
   contributionCapabilities: () => Promise<import("./credentialContribution").ContributionCapabilities>;

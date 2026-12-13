@@ -17,6 +17,13 @@ export type ConceptVipRunState = {
   lastDurationMs: number;
 };
 
+export type ConceptVipCheckinCompletedPayload = {
+  trigger: "manual" | "startup" | "alarm";
+  results: ConceptVipCheckinOutcome[];
+  systemNotified: boolean;
+  allowHiddenFallback: boolean;
+};
+
 const logArchive = new FileLogArchive(getAppDataPath("concept-vip", "logs"));
 const autoConfigStore = createAutoConfigStore(getAppDataPath("concept-vip"));
 
@@ -65,8 +72,8 @@ function setRunState(nextRunning: boolean, source: ConceptVipRunState["source"])
   broadcast("concept-vip:run-state", snapshotRunState());
 }
 
-function notifyResult(results: ConceptVipCheckinOutcome[]) {
-  if (!results.length || !Notification.isSupported()) return;
+function notifyResult(results: ConceptVipCheckinOutcome[]): boolean {
+  if (!results.length || !Notification.isSupported()) return false;
   const ok = results.filter((r) => r.success).length;
   const fail = results.length - ok;
   const title =
@@ -82,7 +89,22 @@ function notifyResult(results: ConceptVipCheckinOutcome[]) {
       return `${mark} ${r.nickname}：广告 ${r.adClaimCount}/${r.adClaimTotal}，${tail}`;
     })
     .join("\n");
-  new Notification({ title, body }).show();
+  try {
+    const notification = new Notification({ title, body });
+    notification.on("click", () => {
+      const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
+      if (win) {
+        if (win.isMinimized()) win.restore();
+        win.show();
+        win.focus();
+      }
+      broadcast("concept-vip:open-page", null);
+    });
+    notification.show();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function notifySkipped(message: string) {
@@ -203,8 +225,14 @@ export async function runManualConceptVipCheckin(uids: string[]): Promise<Concep
       emitLog(makeLogEvent("WARN", "已手动取消本次领取"));
     } else {
       emitLog(makeLogEvent("INFO", "==== 手动领取结束 ===="));
-      if (autoConfigStore.read().notify && results.length) {
-        notifyResult(results);
+      if (results.length) {
+        const systemNotified = notifyResult(results);
+        broadcast("concept-vip:checkin-completed", {
+          trigger: "manual",
+          results,
+          systemNotified,
+          allowHiddenFallback: !systemNotified,
+        } satisfies ConceptVipCheckinCompletedPayload);
       }
     }
     return results;
@@ -302,8 +330,15 @@ async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
       }
     }
     emitLog(makeLogEvent("INFO", `==== ${label}结束 ====`));
-    if (!controller.signal.aborted && autoConfigStore.read().notify && results.length) {
-      notifyResult(results);
+    if (!controller.signal.aborted && results.length) {
+      const notifyEnabled = autoConfigStore.read().notify;
+      const systemNotified = notifyEnabled ? notifyResult(results) : false;
+      broadcast("concept-vip:checkin-completed", {
+        trigger,
+        results,
+        systemNotified,
+        allowHiddenFallback: notifyEnabled && !systemNotified,
+      } satisfies ConceptVipCheckinCompletedPayload);
     }
     return true;
   } finally {

@@ -291,23 +291,9 @@ async function startCheckin(uids: string[]) {
   logExpanded.value = true;
   error.value = "";
   try {
-    const results = await electronAPI.conceptVipRunCheckin(uids);
+    await electronAPI.conceptVipRunCheckin(uids);
     if (disposed) return;
     await refresh();
-    const ok = results.filter((r) => r.success).length;
-    if (results.length) {
-      const msg =
-        ok === results.length
-          ? `领取完成：全部成功（${ok}/${results.length}）`
-          : ok === 0
-            ? `领取完成：全部失败（0/${results.length}），请查看日志`
-            : `领取完成：成功 ${ok}/${results.length} 个账号`;
-      if (ok === results.length) {
-        window.$notification?.success({ title: "KLAUTO", content: msg });
-      } else {
-        window.$notification?.warning({ title: "KLAUTO", content: msg });
-      }
-    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : "领取执行失败，请查看日志";
   }
@@ -452,6 +438,9 @@ async function onLoginCompleted(payload: { hasDeviceBinding: boolean }) {
 
 onMounted(async () => {
   await refresh();
+  if (runState.value.running) {
+    logExpanded.value = true;
+  }
   try {
     logs.value = await electronAPI.conceptVipLogsToday();
     scrollLogToBottom();
@@ -467,7 +456,11 @@ onMounted(async () => {
     }),
     electronAPI.onConceptVipRunState((state) => {
       runState.value = state;
-      if (!state.running) void refreshTodayRecords();
+      if (state.running) {
+        logExpanded.value = true;
+      } else {
+        void refreshTodayRecords();
+      }
     }),
   );
 });
