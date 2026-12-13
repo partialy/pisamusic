@@ -23,8 +23,7 @@ import cn.partialy.pm.conceptvip.checkin.ConceptVipLogBus
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogEvent
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogLevel
 import cn.partialy.pm.conceptvip.checkin.ConceptVipRunLock
-import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
-import dagger.hilt.android.EntryPointAccessors
+import cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +45,8 @@ class ConceptVipCheckinService : Service() {
     private var job: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var acquired = false
+    private var activeTrigger = ""
+    private var activeIsManual = false
     private lateinit var nm: NotificationManager
     private lateinit var notifier: ConceptVipNotifier
     private lateinit var logArchive: ConceptVipLogArchive
@@ -78,19 +79,29 @@ class ConceptVipCheckinService : Service() {
                 if (job != null) {
                     job?.cancel()
                 } else {
-                    scheduleNextIfNeeded(allowToday = false)
+                    if (activeTrigger == "alarm") scheduleNextIfNeeded(allowToday = false)
                     finishRun()
                 }
             }
             else -> {
                 val trigger = intent?.getStringExtra(EXTRA_TRIGGER) ?: "alarm"
-                val label = if (trigger == "startup") "启动补领" else "定时领取"
+                val isManual = trigger == TRIGGER_MANUAL
+                val targetUids = intent?.getStringArrayListExtra(EXTRA_TARGET_UIDS)?.toList().orEmpty()
+                val label = when (trigger) {
+                    TRIGGER_MANUAL -> "手动领取"
+                    "startup" -> "启动补领"
+                    else -> "定时领取"
+                }
+                if (job?.isActive != true) {
+                    activeTrigger = trigger
+                    activeIsManual = isManual
+                }
                 startAsForeground("准备$label...")
                 when {
                     job?.isActive == true -> Unit
                     !ConceptVipRunLock.tryAcquire(trigger) -> {
                         updateProgress("检测到正在领取中，本次后台任务自动避让")
-                        if (shouldNotify()) {
+                        if (!isManual && shouldNotify()) {
                             notifier.notifySkipped("应用内正在执行领取，本次${label}自动避让")
                         }
                         if (trigger == "alarm") scheduleNextIfNeeded(allowToday = false)
@@ -101,9 +112,13 @@ class ConceptVipCheckinService : Service() {
                         job = scope.launch {
                             holdWakeLock()
                             try {
-                                runAccounts(trigger, label)
+                                if (isManual) {
+                                    runManualAccounts(targetUids)
+                                } else {
+                                    runScheduledAccounts(trigger, label)
+                                }
                             } catch (e: CancellationException) {
-                                postLog(ConceptVipLogEvent.warn("${label}已取消"))
+                                postLog(ConceptVipLogEvent.warn(if (isManual) "已手动取消本次领取" else "${label}已取消"))
                             } finally {
                                 if (acquired) {
                                     ConceptVipRunLock.release()
@@ -141,7 +156,47 @@ class ConceptVipCheckinService : Service() {
         ConceptVipAutoConfigStore(applicationContext).read().notify
     }.getOrDefault(true)
 
-    private suspend fun runAccounts(trigger: String, label: String) {
+    private suspend fun runManualAccounts(targetUids: List<String>) {
+        val service = ConceptVipService(applicationContext)
+        val allById = runCatching { service.list() }.getOrDefault(emptyList()).associateBy { it.userid }
+        val targets = targetUids.distinct().mapNotNull { allById[it] }
+        if (targets.isEmpty()) {
+            postLog(ConceptVipLogEvent.warn("暂无有效的本地 KLAUTO 账号"))
+            return
+        }
+
+        if (!awaitNetwork()) {
+            postLog(ConceptVipLogEvent.warn("等待网络超时（${NETWORK_WAIT_SECONDS}秒），仍尝试继续执行"))
+        }
+
+        postLog(ConceptVipLogEvent.info("==== 开始手动领取（共 ${targets.size} 个账号）===="))
+        updateProgress("开始手动领取（共 ${targets.size} 个账号）")
+
+        val results = mutableListOf<ConceptVipCheckinOutcome>()
+        targets.forEachIndexed { idx, acc ->
+            val name = acc.nickname.ifBlank { acc.userid }
+            updateProgress("领取中：$name（${idx + 1}/${targets.size}）")
+            try {
+                val outcome = service.runCheckinForAccount(acc.userid) { event -> postLog(event) }
+                results.add(outcome)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                postLog(ConceptVipLogEvent.error("账号 $name 执行异常：${e.message ?: "未知错误"}"))
+            }
+        }
+        postLog(ConceptVipLogEvent.info("==== 手动领取结束 ===="))
+        if (results.isNotEmpty()) {
+            val systemNotified = notifier.notifyResult(results)
+            ConceptVipBannerDispatcher.publishResult(
+                results = results,
+                systemNotified = systemNotified,
+                allowHiddenFallback = !systemNotified,
+            )
+        }
+    }
+
+    private suspend fun runScheduledAccounts(trigger: String, label: String) {
         val config = ConceptVipAutoConfigStore(applicationContext).read()
         val service = ConceptVipService(applicationContext)
         val allAccounts = runCatching { service.list() }.getOrDefault(emptyList())
@@ -206,8 +261,13 @@ class ConceptVipCheckinService : Service() {
             }
         }
         postLog(ConceptVipLogEvent.info("==== ${label}结束 ===="))
-        if (config.notify && results.isNotEmpty()) {
-            notifier.notifyResult(results)
+        if (results.isNotEmpty()) {
+            val systemNotified = if (config.notify) notifier.notifyResult(results) else false
+            ConceptVipBannerDispatcher.publishResult(
+                results = results,
+                systemNotified = systemNotified,
+                allowHiddenFallback = config.notify && !systemNotified,
+            )
         }
     }
 
@@ -228,8 +288,7 @@ class ConceptVipCheckinService : Service() {
     }.getOrDefault(true)
 
     private fun postLog(event: ConceptVipLogEvent) {
-        logArchive.append(event)
-        ConceptVipLogBus.post(event)
+        ConceptVipLogBus.record(logArchive, event)
         val now = System.currentTimeMillis()
         val important = event.level == ConceptVipLogLevel.ACCOUNT ||
             event.level == ConceptVipLogLevel.SUCCESS ||
@@ -267,7 +326,7 @@ class ConceptVipCheckinService : Service() {
         )
         return NotificationCompat.Builder(this, ConceptVipNotifier.CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_pm_icon)
-            .setContentTitle("KLAUTO 自动领取中")
+            .setContentTitle(if (activeIsManual) "KLAUTO 领取中" else "KLAUTO 自动领取中")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setOngoing(true)
@@ -320,6 +379,8 @@ class ConceptVipCheckinService : Service() {
     companion object {
         const val ACTION_STOP = "cn.partialy.pm.action.CONCEPT_VIP_CHECKIN_STOP"
         const val EXTRA_TRIGGER = "trigger"
+        const val EXTRA_TARGET_UIDS = "target_uids"
+        const val TRIGGER_MANUAL = "manual"
         private const val NOTIFY_PROGRESS_ID = 8613
         private const val NETWORK_WAIT_SECONDS = 60
         private const val WAKELOCK_TIMEOUT_MS = 15 * 60 * 1000L
@@ -330,6 +391,13 @@ class ConceptVipCheckinService : Service() {
         fun start(context: Context, trigger: String = "alarm") {
             val intent = Intent(context, ConceptVipCheckinService::class.java)
                 .putExtra(EXTRA_TRIGGER, trigger)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun startManual(context: Context, targetUids: List<String>) {
+            val intent = Intent(context, ConceptVipCheckinService::class.java)
+                .putExtra(EXTRA_TRIGGER, TRIGGER_MANUAL)
+                .putStringArrayListExtra(EXTRA_TARGET_UIDS, ArrayList(targetUids.distinct()))
             ContextCompat.startForegroundService(context, intent)
         }
 

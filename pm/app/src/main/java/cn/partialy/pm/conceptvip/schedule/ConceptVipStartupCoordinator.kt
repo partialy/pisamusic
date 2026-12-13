@@ -38,8 +38,7 @@ internal object ConceptVipStartupCoordinator {
             }
             if (anyPending) {
                 val event = ConceptVipLogEvent.info("「打开即领」已开启，检测到今日有待领账号，自动开始领取...")
-                ConceptVipLogArchive(app).append(event)
-                ConceptVipLogBus.post(event)
+                ConceptVipLogBus.record(ConceptVipLogArchive(app), event)
                 ConceptVipCheckinService.start(app, trigger = "startup")
             }
         }

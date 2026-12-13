@@ -58,6 +58,7 @@ class App : Application(), coil.ImageLoaderFactory {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
         cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
         cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.install(this)
         TokenManager.init(this)

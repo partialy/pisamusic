@@ -54,6 +54,9 @@ internal class ConceptVipNotifier(context: Context) {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    fun canPostNotifications(): Boolean =
+        hasPermission() && NotificationManagerCompat.from(app).areNotificationsEnabled()
+
     private fun openActivityIntent(): PendingIntent = PendingIntent.getActivity(
         app,
         8611,
@@ -71,8 +74,8 @@ internal class ConceptVipNotifier(context: Context) {
         return "$mark ${outcome.nickname}：广告 ${outcome.adClaimCount}/${outcome.adClaimTotal}，$tail"
     }
 
-    fun notifyResult(results: List<ConceptVipCheckinOutcome>) {
-        if (!hasPermission() || results.isEmpty()) return
+    fun notifyResult(results: List<ConceptVipCheckinOutcome>): Boolean {
+        if (!canPostNotifications() || results.isEmpty()) return false
         val ok = results.count { it.success }
         val fail = results.size - ok
         val title = when {
@@ -90,7 +93,10 @@ internal class ConceptVipNotifier(context: Context) {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
-        runCatching { NotificationManagerCompat.from(app).notify(NOTIFY_RESULT_ID, notification) }
+        return runCatching {
+            NotificationManagerCompat.from(app).notify(NOTIFY_RESULT_ID, notification)
+            true
+        }.getOrDefault(false)
     }
 
     fun notifySkipped(message: String) {

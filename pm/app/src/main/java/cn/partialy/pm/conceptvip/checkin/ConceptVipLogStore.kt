@@ -16,6 +16,11 @@ import java.time.format.DateTimeFormatter
 
 internal enum class ConceptVipLogLevel { INFO, ACCOUNT, STEP, SUCCESS, DATETIME, WARN, ERROR }
 
+internal data class ConceptVipSequencedLog(
+    val seq: Long,
+    val event: ConceptVipLogEvent,
+)
+
 internal data class ConceptVipLogEvent(
     val timeText: String,
     val level: ConceptVipLogLevel = ConceptVipLogLevel.INFO,
@@ -77,14 +82,47 @@ internal object ConceptVipRunLock {
 
 /** 进程级实时日志总线，供前台服务与页面双向同步执行过程。 */
 internal object ConceptVipLogBus {
+    private val LOCK = Any()
+    private var seq = 0L
+
     private val _events = MutableSharedFlow<ConceptVipLogEvent>(extraBufferCapacity = 4096)
     val events: SharedFlow<ConceptVipLogEvent> = _events.asSharedFlow()
+
+    private val _sequencedEvents = MutableSharedFlow<ConceptVipSequencedLog>(extraBufferCapacity = 4096)
+    val sequencedEvents: SharedFlow<ConceptVipSequencedLog> = _sequencedEvents.asSharedFlow()
 
     private val _clearSignals = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val clearSignals: SharedFlow<Unit> = _clearSignals.asSharedFlow()
 
     fun post(event: ConceptVipLogEvent) {
         _events.tryEmit(event)
+    }
+
+    fun record(
+        archive: ConceptVipLogArchive,
+        event: ConceptVipLogEvent,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): Long = synchronized(LOCK) {
+        archive.append(event, nowMillis)
+        val next = ++seq
+        _sequencedEvents.tryEmit(ConceptVipSequencedLog(next, event))
+        _events.tryEmit(event)
+        next
+    }
+
+    fun loadTodayWithSeq(
+        archive: ConceptVipLogArchive,
+        day: LocalDate = ConceptVipSchedulePolicy.businessDay(System.currentTimeMillis()),
+    ): Pair<Long, List<ConceptVipLogEvent>> = synchronized(LOCK) {
+        seq to archive.loadDay(day)
+    }
+
+    fun clearDay(
+        archive: ConceptVipLogArchive,
+        day: LocalDate = ConceptVipSchedulePolicy.businessDay(System.currentTimeMillis()),
+    ) = synchronized(LOCK) {
+        archive.clearDay(day)
+        _clearSignals.tryEmit(Unit)
     }
 
     fun requestClear() {
@@ -95,8 +133,10 @@ internal object ConceptVipLogBus {
 /**
  * 按北京时间业务日持久化领取过程日志（保留 30 天，不含凭据/Token）。
  */
-internal class ConceptVipLogArchive(context: Context) {
-    private val dir = File(context.applicationContext.noBackupFilesDir, "concept-vip-logs").apply { mkdirs() }
+internal class ConceptVipLogArchive internal constructor(baseDir: File) {
+    constructor(context: Context) : this(File(context.applicationContext.noBackupFilesDir, "concept-vip-logs"))
+
+    private val dir = baseDir.apply { mkdirs() }
     private val dayFormat = DateTimeFormatter.ISO_LOCAL_DATE
 
     private fun fileFor(day: LocalDate): File = File(dir, "${day.format(dayFormat)}.log")

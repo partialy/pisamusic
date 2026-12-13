@@ -27,15 +27,14 @@ import cn.partialy.pm.conceptvip.account.ConceptVipAccountView
 import cn.partialy.pm.conceptvip.api.ConceptVipResponse
 import cn.partialy.pm.conceptvip.auth.ConceptVipRefreshRecord
 import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
-import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogArchive
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogBus
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogEvent
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogLevel
 import cn.partialy.pm.conceptvip.checkin.ConceptVipRunLock
+import cn.partialy.pm.conceptvip.checkin.ConceptVipSequencedLog
 import cn.partialy.pm.conceptvip.schedule.ConceptVipAutoSettings
 import cn.partialy.pm.conceptvip.schedule.ConceptVipCheckinService
-import cn.partialy.pm.conceptvip.schedule.ConceptVipNotifier
 import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
 import cn.partialy.pm.conceptvip.ui.ConceptVipAutoSettingsSheet
 import cn.partialy.pm.conceptvip.ui.ConceptVipCalendarSheet
@@ -72,16 +71,16 @@ class ConceptVipActivity : AppCompatActivity() {
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
     private lateinit var logArchive: ConceptVipLogArchive
-    private lateinit var notifier: ConceptVipNotifier
 
     private var actionBusy = false
     private var activeSheet: BottomSheetDialog? = null
     private var refreshJob: Job? = null
-    private var checkinJob: Job? = null
 
     private var cachedAccounts: List<ConceptVipAccountView> = emptyList()
     private var autoSettings: ConceptVipAutoSettings = ConceptVipAutoSettings()
     private val logEvents = mutableListOf<ConceptVipLogEvent>()
+    private val pendingLogs = mutableListOf<ConceptVipSequencedLog>()
+    private var loadedLogSeq = -1L
     private var logExpanded = false
 
     private lateinit var runAllBtn: TextView
@@ -100,7 +99,6 @@ class ConceptVipActivity : AppCompatActivity() {
         setContentView(binding.root)
         service = ConceptVipService(this)
         logArchive = ConceptVipLogArchive(this)
-        notifier = ConceptVipNotifier(this)
 
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -166,8 +164,9 @@ class ConceptVipActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(this@ConceptVipActivity, R.color.text_secondary))
             setPadding(dp(10), dp(4), dp(10), dp(4))
             setOnClickListener {
-                lifecycleScope.launch(Dispatchers.IO) { logArchive.clearDay() }
+                lifecycleScope.launch(Dispatchers.IO) { ConceptVipLogBus.clearDay(logArchive) }
                 ConceptVipRunLock.resetLastDuration()
+                pendingLogs.clear()
                 logEvents.clear()
                 renderLogText()
                 PmMessage.info(this@ConceptVipActivity, "已清空今日日志")
@@ -209,11 +208,25 @@ class ConceptVipActivity : AppCompatActivity() {
         binding.logSection.addView(card)
     }
 
+    private fun expandLogPanel() {
+        if (logExpanded) return
+        logExpanded = true
+        logScrollView.isVisible = true
+        logToggleBtn.text = "收起"
+    }
+
     private fun loadInitialLogs() {
         lifecycleScope.launch {
-            val historyLogs = withContext(Dispatchers.IO) { logArchive.loadDay() }
+            val (baseSeq, historyLogs) = withContext(Dispatchers.IO) {
+                ConceptVipLogBus.loadTodayWithSeq(logArchive)
+            }
+            val tail = pendingLogs.filter { it.seq > baseSeq }
+            pendingLogs.clear()
+            loadedLogSeq = maxOf(baseSeq, tail.lastOrNull()?.seq ?: baseSeq)
             logEvents.clear()
             logEvents.addAll(historyLogs)
+            tail.forEach { appendLogEventBounded(it.event) }
+            if (ConceptVipRunLock.running.value) expandLogPanel()
             renderLogText()
         }
     }
@@ -223,32 +236,41 @@ class ConceptVipActivity : AppCompatActivity() {
             ConceptVipRunLock.running.collectLatest { running ->
                 runAllBtn.text = if (running) "取消当前领取" else "一键领取全部"
                 binding.actionRow.isVisible = running || cachedAccounts.isNotEmpty()
-                if (!running) refresh()
+                if (running) {
+                    expandLogPanel()
+                } else {
+                    refresh()
+                }
             }
         }
         lifecycleScope.launch {
-            ConceptVipLogBus.events.collect { event ->
-                appendLogViewOnly(event)
+            ConceptVipLogBus.sequencedEvents.collect { item ->
+                if (loadedLogSeq < 0L) {
+                    pendingLogs.add(item)
+                } else if (item.seq > loadedLogSeq) {
+                    loadedLogSeq = item.seq
+                    appendLogViewOnly(item.event)
+                }
             }
         }
         lifecycleScope.launch {
             ConceptVipLogBus.clearSignals.collect {
+                pendingLogs.clear()
                 logEvents.clear()
                 renderLogText()
             }
         }
     }
 
-    private fun emitManualLog(event: ConceptVipLogEvent) {
-        lifecycleScope.launch(Dispatchers.IO) { logArchive.append(event) }
-        appendLogViewOnly(event)
-    }
-
-    private fun appendLogViewOnly(event: ConceptVipLogEvent) {
+    private fun appendLogEventBounded(event: ConceptVipLogEvent) {
         logEvents.add(event)
         if (logEvents.size > 400) {
             logEvents.subList(0, logEvents.size - 400).clear()
         }
+    }
+
+    private fun appendLogViewOnly(event: ConceptVipLogEvent) {
+        appendLogEventBounded(event)
         renderLogText()
     }
 
@@ -284,60 +306,18 @@ class ConceptVipActivity : AppCompatActivity() {
             PmMessage.warning(this, "请先添加账号")
             return
         }
-        if (!ConceptVipRunLock.tryAcquire("manual")) {
+        expandLogPanel()
+        if (ConceptVipRunLock.running.value) {
             PmMessage.info(this, "已有领取任务正在执行中，可在下方日志查看实时进度")
             return
         }
-        if (!logExpanded) {
-            logExpanded = true
-            logScrollView.isVisible = true
-            logToggleBtn.text = "收起"
-        }
-        checkinJob = lifecycleScope.launch {
-            val results = mutableListOf<ConceptVipCheckinOutcome>()
-            try {
-                emitManualLog(ConceptVipLogEvent.info("==== 开始手动领取（共 ${targetUids.size} 个账号）===="))
-                for (uid in targetUids) {
-                    val outcome = service.runCheckinForAccount(uid) { event ->
-                        runOnUiThread { emitManualLog(event) }
-                    }
-                    results.add(outcome)
-                }
-                emitManualLog(ConceptVipLogEvent.info("==== 手动领取结束 ===="))
-                val ok = results.count { it.success }
-                val summary = when {
-                    results.isEmpty() -> "领取未完成"
-                    ok == results.size -> "领取完成：全部成功（$ok/${results.size}）"
-                    ok == 0 -> "领取完成：全部失败（0/${results.size}），请查看日志"
-                    else -> "领取完成：成功 $ok/${results.size} 个账号"
-                }
-                if (ok == results.size && results.isNotEmpty()) {
-                    PmMessage.success(this@ConceptVipActivity, summary)
-                } else {
-                    PmMessage.warning(this@ConceptVipActivity, summary)
-                }
-                if (autoSettings.notify && results.isNotEmpty()) {
-                    notifier.notifyResult(results)
-                }
-            } catch (_: CancellationException) {
-                emitManualLog(ConceptVipLogEvent.warn("已手动取消本次领取"))
-                PmMessage.info(this@ConceptVipActivity, "已取消本次领取")
-            } finally {
-                ConceptVipRunLock.release()
-                checkinJob = null
-                refresh()
-            }
-        }
+        ConceptVipCheckinService.startManual(this, targetUids)
+        PmMessage.info(this, "已开始后台领取，切出页面仍会继续执行")
     }
 
     private fun cancelActiveCheckin() {
-        val localJob = checkinJob
-        if (localJob != null && localJob.isActive) {
-            localJob.cancel()
-        } else {
-            ConceptVipCheckinService.stop(this)
-            PmMessage.info(this, "已发送取消后台领取指令")
-        }
+        ConceptVipCheckinService.stop(this)
+        PmMessage.info(this, "已发送取消领取指令")
     }
 
     private fun openAutoSettings() {
@@ -491,16 +471,12 @@ class ConceptVipActivity : AppCompatActivity() {
             PmMessage.info(this, "已有任务正在执行中，请稍候")
             return
         }
-        if (!logExpanded) {
-            logExpanded = true
-            logScrollView.isVisible = true
-            logToggleBtn.text = "收起"
-        }
+        expandLogPanel()
         lifecycleScope.launch {
             try {
                 when (
                     val res = service.refreshToken(uid) { event ->
-                        runOnUiThread { emitManualLog(event) }
+                        ConceptVipLogBus.record(logArchive, event)
                     }
                 ) {
                     is ConceptVipService.RefreshFlowResult.Refreshed -> {
