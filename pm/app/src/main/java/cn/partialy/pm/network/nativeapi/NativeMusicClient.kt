@@ -295,6 +295,127 @@ class NativeMusicClient @Inject constructor(
         val variants = lyricVariants(song, routeCacheSuffix)
         return variants.word ?: variants.line
     }
+    internal suspend fun queryKgDownloadQualities(
+        hash: String,
+        albumId: String?,
+        albumAudioId: String?,
+        profile: KgProtocolProfile,
+        routeCacheSuffix: String = "fixed",
+    ): List<JsonObject> {
+        val cleanHash = hash.trim().lowercase(java.util.Locale.ROOT)
+        val rawStr = cache.load<String>(
+            PublicCacheOperation.METADATA,
+            "${profile.source}|native-v1|quality-info|$routeCacheSuffix",
+            listOf(cleanHash, albumId.orEmpty(), albumAudioId.orEmpty()),
+            valid = { it.isNotBlank() },
+        ) {
+            withContext(Dispatchers.IO) {
+                val resItem = JSONObject()
+                    .put("album_audio_id", albumAudioId?.toLongOrNull() ?: 0L)
+                    .put("album_id", albumId.orEmpty())
+                    .put("hash", cleanHash)
+                    .put("id", 0)
+                    .put("name", "")
+                    .put("page_id", 0)
+                    .put("type", "audio")
+                val bodyJson = JSONObject()
+                    .put("appid", profile.appid.toIntOrNull() ?: 1005)
+                    .put("area_code", "1")
+                    .put("behavior", "play")
+                    .put("clientver", profile.clientver)
+                    .put("need_hash_offset", 1)
+                    .put("relate", 1)
+                    .put("resource", org.json.JSONArray().put(resItem))
+                    .put("token", "")
+                    .put("userid", "0")
+                    .put("vip", 0)
+                    .toString()
+                val root = kgOk(
+                    kg(
+                        "/v2/get_res_privilege/lite",
+                        emptyMap(),
+                        route = "media.store.kugou.com",
+                        data = bodyJson,
+                        profile = profile,
+                    ),
+                )
+                val relate = root.optJSONArray("data")?.optJSONObject(0)?.optJSONArray("relate_goods")
+                    ?: org.json.JSONArray()
+                val out = org.json.JSONArray()
+                for (i in 0 until relate.length()) {
+                    val g = relate.optJSONObject(i) ?: continue
+                    val q = g.optString("quality").trim()
+                    if (!q.matches(Regex("[a-z0-9_]{1,32}"))) continue
+                    val info = g.optJSONObject("info")
+                    val size = info?.optLong("filesize") ?: 0L
+                    if (size <= 0L) continue
+                    val item = JSONObject()
+                        .put("quality", q)
+                        .put("exists", true)
+                        .put("size", size)
+                    val br = info?.optLong("bitrate") ?: 0L
+                    if (br > 0L) item.put("bitrate", br)
+                    val ext = info?.optString("extname").orEmpty().trim()
+                    if (ext.isNotEmpty()) item.put("extname", ext)
+                    out.put(item)
+                }
+                out.toString()
+            }
+        }
+        val arr = org.json.JSONArray(rawStr)
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), JsonObject::class.java) }
+        }
+    }
+
+    internal suspend fun queryWyDownloadQualities(
+        songId: String,
+        routeCacheSuffix: String = "fixed",
+    ): List<JsonObject> {
+        val numericId = songId.trim().toLongOrNull() ?: return emptyList()
+        val rawStr = cache.load<String>(
+            PublicCacheOperation.METADATA,
+            "wy|native-v1|quality-info|$routeCacheSuffix",
+            listOf(numericId),
+            valid = { it.isNotBlank() },
+        ) {
+            withContext(Dispatchers.IO) {
+                val root = wyOk(wy("/api/song/music/detail/get", mapOf("songId" to numericId)))
+                val data = root.optJSONObject("data") ?: JSONObject()
+                val mapping = listOf(
+                    "l" to "standard",
+                    "m" to "higher",
+                    "h" to "exhigh",
+                    "sq" to "lossless",
+                    "hr" to "hires",
+                    "je" to "jyeffect",
+                    "sk" to "sky",
+                    "db" to "dolby",
+                    "jm" to "jymaster",
+                    "vi" to "vivid",
+                )
+                val out = org.json.JSONArray()
+                for ((field, quality) in mapping) {
+                    val obj = data.optJSONObject(field) ?: continue
+                    val size = obj.optLong("size", 0L)
+                    if (size <= 0L) continue
+                    val item = JSONObject()
+                        .put("quality", quality)
+                        .put("exists", true)
+                        .put("size", size)
+                    val br = obj.optLong("br", 0L)
+                    if (br > 0L) item.put("bitrate", br)
+                    out.put(item)
+                }
+                out.toString()
+            }
+        }
+        val arr = org.json.JSONArray(rawStr)
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), JsonObject::class.java) }
+        }
+    }
+
     internal suspend fun kgComments(
         mixSongId: String,
         page: Int,

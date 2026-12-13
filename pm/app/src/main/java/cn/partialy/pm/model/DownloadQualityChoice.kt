@@ -98,6 +98,42 @@ fun playbackOptionsForSongType(type: SongType): List<DownloadQualityOption> =
 fun downloadOptionsForSongType(type: SongType): List<DownloadQualityOption> =
     qualityOptionsForSongType(type, forDownload = true)
 
+internal fun downloadCatalogForDynamicQuery(type: SongType): List<DownloadQualityOption> {
+    val base = downloadOptionsForSongType(type)
+    val extra = when (type) {
+        SongType.QQ -> qqBuiltInDownloadOptions
+        SongType.WY -> wyDownloadOptions + DownloadQualityOption(0, DownloadQualityChoice.NeteaseLevel("vivid"), label = "臻音全景声")
+        else -> legacyQualityOptions(type)
+    }
+    return (base + extra).distinctBy { it.choice }
+}
+
+private val qqBuiltInDownloadOptions: List<DownloadQualityOption> = listOf(
+    "aac_48" to "AAC 48K",
+    "aac_96" to "AAC 96K",
+    "ogg_96" to "OGG 96K",
+    "standard" to "标准",
+    "aac_192" to "AAC 192K",
+    "ogg_192" to "OGG 192K",
+    "high" to "MP3 320K",
+    "ogg_320" to "OGG 320K",
+    "ultra" to "OGG 640K",
+    "lossless" to "SQ 无损",
+    "master" to "臻品母带",
+    "dts_x" to "DTS:X",
+    "atmos" to "臻品音质 2.0",
+    "atmos_51" to "臻品全景声 5.1",
+    "atmos_71" to "臻品全景声 7.1",
+    "dolby" to "杜比全景声",
+    "nac" to "AI Codec",
+).map { (value, label) ->
+    DownloadQualityOption(
+        labelRes = 0,
+        choice = DownloadQualityChoice.MusicService(SongType.QQ, value),
+        label = label,
+    )
+}
+
 internal fun qualityOptionsForSongType(
     type: SongType,
     forDownload: Boolean,

@@ -345,7 +345,11 @@ abstract class BaseDownloadActivity : BaseActivity() {
     ): DownloadQualityChoice? {
         if (songs.isEmpty()) return null
         val access = readMusicQualityAccessState()
-        val baseOptions = MusicQualityAccessPolicy.optionsFor(anchorSong.type, access)
+        val baseOptions = if (SongDownloadQualityRepository.supports(anchorSong.type)) {
+            cn.partialy.pm.model.downloadCatalogForDynamicQuery(anchorSong.type)
+        } else {
+            MusicQualityAccessPolicy.optionsFor(anchorSong.type, access)
+        }
         val dynamic = SongDownloadQualityRepository.supports(anchorSong.type)
         val availability = if (dynamic) {
             val loading = PmMessage.loading(this, "正在查询歌曲音质…")

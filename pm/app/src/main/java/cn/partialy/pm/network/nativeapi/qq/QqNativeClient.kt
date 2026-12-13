@@ -59,6 +59,58 @@ class QqNativeClient @Inject constructor(
 
     internal enum class Platform { WEB, ANDROID }
 
+    suspend fun queryDownloadQualities(
+        idOrMid: String,
+        routeCacheSuffix: String = "fixed",
+    ): List<JsonObject> {
+        val clean = idOrMid.trim()
+        if (clean.isEmpty()) return emptyList()
+        val rawStr = cache.load<String>(
+            PublicCacheOperation.METADATA,
+            "qq|native-v1|quality-info|$routeCacheSuffix",
+            listOf(clean),
+            valid = { it.isNotBlank() },
+        ) {
+            val dto = querySongDetail(clean) ?: return@load "[]"
+            val f = dto.file ?: return@load "[]"
+            val sn = f.sizeNew.orEmpty()
+            val tiers = listOf(
+                "aac_48" to (f.size48Aac ?: 0L),
+                "aac_96" to (f.size96Aac ?: 0L),
+                "ogg_96" to (f.size96Ogg ?: 0L),
+                "standard" to (f.size128Mp3 ?: 0L),
+                "aac_192" to (f.size192Aac ?: 0L),
+                "ogg_192" to (f.size192Ogg ?: 0L),
+                "high" to (f.size320Mp3 ?: 0L),
+                "ogg_320" to (sn.getOrNull(3) ?: 0L),
+                "ultra" to (sn.getOrNull(5) ?: 0L),
+                "lossless" to (f.sizeFlac ?: 0L),
+                "master" to (sn.getOrNull(0) ?: 0L),
+                "dts_x" to (sn.getOrNull(9) ?: 0L),
+                "atmos" to (sn.getOrNull(1) ?: 0L),
+                "atmos_51" to (sn.getOrNull(2) ?: 0L),
+                "atmos_71" to (sn.getOrNull(6) ?: 0L),
+                "dolby" to (f.sizeDolby ?: 0L),
+                "nac" to (sn.getOrNull(7) ?: 0L),
+            )
+            val out = JSONArray()
+            for ((quality, size) in tiers) {
+                if (size <= 0L) continue
+                out.put(
+                    JSONObject()
+                        .put("quality", quality)
+                        .put("exists", true)
+                        .put("size", size),
+                )
+            }
+            out.toString()
+        }
+        val arr = JSONArray(rawStr)
+        return (0 until arr.length()).mapNotNull { i ->
+            arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), JsonObject::class.java) }
+        }
+    }
+
     suspend fun querySongDetail(idOrMid: String): QqSongDto? {
         val clean = idOrMid.trim()
         if (clean.isEmpty()) return null
