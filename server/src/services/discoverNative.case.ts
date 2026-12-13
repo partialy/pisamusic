@@ -170,6 +170,32 @@ test("严格校验各类非法配置输入并抛出 DiscoverNativeValidationErro
       }),
     DiscoverNativeValidationError,
   );
+
+  // 7. V2 参数组合非法与合法校验
+  await assert.rejects(
+    () =>
+      saveManagedDiscoverNativeLayout({
+        ...base,
+        notices: [
+          {
+            ...base.notices[0]!,
+            action: { default: "pm://action/open_setting?section=playback&item=folder_access" },
+          },
+        ],
+      }),
+    DiscoverNativeValidationError,
+  );
+  await assert.doesNotReject(() =>
+    saveManagedDiscoverNativeLayout({
+      ...base,
+      notices: [
+        {
+          ...base.notices[0]!,
+          action: { default: "pm://action/open_faq?id=123" },
+        },
+      ],
+    }),
+  );
 });
 
 test("discover-image 受引用保护禁止直接删除，移除引用后自动清理标记 deleted", async () => {
