@@ -38,7 +38,7 @@ import java.net.UnknownHostException
 
 /** App 推广链接按设备与当前账号隔离，歌曲分享仍使用独立链路。 */
 object AppShareBottomSheet {
-    fun show(activity: FragmentActivity) {
+    fun show(activity: FragmentActivity, onDismiss: (() -> Unit)? = null) {
         val repository = EntryPointAccessors.fromApplication(
             activity.applicationContext,
             AppShareEntryPoint::class.java,
@@ -232,6 +232,7 @@ object AppShareBottomSheet {
             identityObserver.close()
             activity.lifecycle.removeObserver(lifecycleObserver)
             icon.load(null)
+            onDismiss?.invoke()
         }
         dialog.show()
         PmMessage.register(dialog)

@@ -35,7 +35,7 @@ object PmActionDispatcher {
         "open_page" to { ctx, p -> PmPageActionRouter.execute(ctx, p) },
         "open_setting" to { ctx, p -> PmSettingActionRouter.execute(ctx, p) },
         "open_faq" to { ctx, p -> PmFaqActionRouter.execute(ctx, p) },
-        "open_dialog" to { ctx, p -> when (val name = p.getValue("dialog")) { "feedback" -> FeedbackActivity.start(ctx.activity); else -> MusicActionHandlers.dialog(ctx.activity, name) } },
+        "open_dialog" to { ctx, p -> PmDialogActionRouter.execute(ctx, p) },
         "search" to { ctx,p -> MusicActionHandlers.search(ctx.activity,p.getValue("keyword"),p["source"]) },
         "open_playlist" to { ctx,p -> MusicActionHandlers.openPlaylist(ctx.activity,p.getValue("source"),p.getValue("id")) },
         "playback_control" to { ctx,p -> MusicActionHandlers.playback(ctx.activity,p.getValue("command")) },
@@ -63,7 +63,7 @@ object PmActionDispatcher {
             }
         },
         "open_login" to { ctx, _ -> LoginActivity.start(ctx.activity) },
-        "share_app" to { ctx, _ -> AppShareBottomSheet.show(ctx.activity as? FragmentActivity ?: unsupported()) },
+        "share_app" to { ctx, _ -> AppShareBottomSheet.show(ctx.activity as? FragmentActivity ?: unsupported(), ctx.onOverlayDismiss) },
         "check_update" to { ctx, _ -> ManualUpdateChecker.check(ctx.activity as? AppCompatActivity ?: unsupported()) },
         "scan" to { ctx, _ -> (ctx.openScan ?: unsupported()).invoke() },
         "join_room" to { ctx, p ->

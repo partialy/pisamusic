@@ -61,6 +61,7 @@ class QaDetailBottomSheet(
     private var dismissedByUser = false
     private var tempHiddenForOverlay = false
     private var savedScrollY = 0
+    private var overlayHostController: cn.partialy.pm.action.PmActionOverlayCoordinator.HostController? = null
     private var lastDetailKey: String? = null
     private var lastCommentsKey: String? = null
 
@@ -321,8 +322,16 @@ class QaDetailBottomSheet(
                 scrollView?.post { scrollView?.scrollTo(0, savedScrollY) }
             }
         }
+        overlayHostController = cn.partialy.pm.action.PmActionOverlayCoordinator.HostController(
+            activity = activity,
+            dialog = sheet,
+            scrollView = scrollView,
+            fixedHeightFraction = 0.90f,
+        )
         sheet.setOnDismissListener {
-            if (tempHiddenForOverlay) return@setOnDismissListener
+            if (overlayHostController?.isTemporarilyHidden() == true || tempHiddenForOverlay) return@setOnDismissListener
+            overlayHostController?.markHostDismissed()
+            overlayHostController = null
             dismissedByUser = true
             dialog = null
             onDismissed()
@@ -430,33 +439,9 @@ class QaDetailBottomSheet(
     }
 
     private fun handleInlineAction(binding: PmActionBinding) {
-        val currentSheet = dialog ?: return
-        val overlay = QaContentParser.isSheetOverlayAction(binding)
-        if (overlay) {
-            savedScrollY = scrollView?.scrollY ?: 0
-            tempHiddenForOverlay = true
-            PmMessage.unregister(currentSheet)
-            currentSheet.hide()
-        }
-        val ctx = PmActionDispatcher.Context(
-            activity = activity,
-            onOverlayDismiss = {
-                if (!tempHiddenForOverlay || dismissedByUser || activity.isFinishing || activity.isDestroyed) return@Context
-                tempHiddenForOverlay = false
-                val targetSheet = dialog ?: return@Context
-                PmMessage.register(targetSheet)
-                targetSheet.show()
-                PmBottomSheet.configureExpanded(targetSheet, fixedHeightFraction = 0.90f)
-                scrollView?.post { scrollView?.scrollTo(0, savedScrollY) }
-            },
-        )
-        val result = PmActionDispatcher.execute(binding.select("android"), ctx)
-        if (!result.success) {
-            if (overlay && tempHiddenForOverlay) {
-                tempHiddenForOverlay = false
-                PmMessage.register(currentSheet)
-                currentSheet.show()
-            }
+        val controller = overlayHostController ?: return
+        val result = controller.execute(binding)
+        if (!result.success && result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
             PmMessage.error(activity, result.message ?: activity.getString(R.string.common_operation_failed))
         }
     }

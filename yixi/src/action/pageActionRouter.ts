@@ -6,6 +6,7 @@ import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useCommonStore } from "@/store/commonStore";
 import { useEqualizerStore } from "@/store/equalizerStore";
 import { useUserStore } from "@/store/user";
+import { useActionDialogs } from "./actionDialogs";
 import { ProtocolError } from "./protocol";
 
 export async function pushDesktopRoute(router: Router, target: RouteLocationRaw): Promise<void> {
@@ -181,7 +182,7 @@ export async function executePageAction(
       await pushDesktopRoute(router, { path: "/setting", query: { tab: "storage" } });
       return;
     case "cached_songs":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "storage", anchor: "storage-summary" } });
+      useActionDialogs().openMediaCacheSongs();
       return;
     case "local_music_scan":
       await pushDesktopRoute(router, { path: "/setting", query: { tab: "storage", anchor: "scan-path" } });

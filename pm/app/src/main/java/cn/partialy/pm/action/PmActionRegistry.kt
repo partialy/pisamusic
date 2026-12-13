@@ -47,7 +47,7 @@ internal object PmActionRegistry {
             "open_page" -> PmPageActionRouter.supports(action.params["page"])
             "open_setting" -> PmSettingActionRouter.supports(action.params["section"], action.params["item"])
             "open_faq" -> !action.params["id"].isNullOrBlank()
-            "open_dialog" -> action.params["dialog"] == "feedback" || context.activity is BaseActivity
+            "open_dialog" -> PmDialogActionRouter.supports(action.params["dialog"], context)
             "playback_control" -> context.activity is BaseActivity
             "scan" -> context.openScan != null
             "share_app" -> context.activity is FragmentActivity

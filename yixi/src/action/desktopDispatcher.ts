@@ -2,13 +2,12 @@ import type { Router } from "vue-router";
 import { useThemeStore } from "@/store/theme";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
-import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { openSharedMediaDetail } from "@/share/mediaDetailRoute";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { useListenTogetherStore } from "@/store/listenTogether";
-import { useActionDialogs } from "./actionDialogs";
 import { isDesktopActionSupportedUri } from "./desktopActionRegistry";
+import { executeDialogAction } from "./dialogActionRouter";
 import { executePageAction, pushDesktopRoute } from "./pageActionRouter";
 import { executeSettingAction } from "./settingActionRouter";
 import { buildAction } from "./protocol";
@@ -35,15 +34,9 @@ export async function executeDesktopAction(uri: string, router: Router, options?
     if (action.operation !== "open_faq") return;
     await push({ path: "/discover", query: { tab: "faq", qaId: action.params.id } });
   });
-  dispatcher.register("open_dialog",action=>{
-    if(action.operation!=="open_dialog")return;
-    const dialogs=useActionDialogs();
-    switch(action.params.dialog){
-      case "feedback":useFeedbackDialog().openFeedbackDialog("bug");break;
-      case "sleep_timer":dialogs.openSleepTimer();break;
-      case "link_import":dialogs.openLinkImport();break;
-      case "theme":dialogs.openTheme();break;
-    }
+  dispatcher.register("open_dialog", async (action) => {
+    if (action.operation !== "open_dialog") return;
+    await executeDialogAction(router, action.params);
   });
   dispatcher.register("open_url",async action=>{
     if(action.operation!=="open_url")return;

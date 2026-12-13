@@ -37,6 +37,7 @@ object SleepTimerBottomSheet {
     fun show(
         activity: AppCompatActivity,
         sleepTimerManager: SleepTimerManager,
+        onDismiss: (() -> Unit)? = null,
     ) {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetSleepTimerBinding.inflate(dialog.layoutInflater)
@@ -235,7 +236,10 @@ object SleepTimerBottomSheet {
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)
         }
-        dialog.setOnDismissListener { observationJob.cancel() }
+        dialog.setOnDismissListener {
+            observationJob.cancel()
+            onDismiss?.invoke()
+        }
         dialog.setCancelable(true)
         dialog.show()
         PmMessage.register(dialog)

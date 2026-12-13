@@ -16,7 +16,13 @@ import java.util.Locale
 
 /** 所有编辑仅改变本次弹窗的草稿，保存之前不触碰运行配置。 */
 internal object DynamicBackgroundSettingsSheet {
-    fun show(activity: ComponentActivity, song: SongInfo?, onSaved: () -> Unit, targetId: Int = 0) {
+    fun show(
+        activity: ComponentActivity,
+        song: SongInfo?,
+        onSaved: () -> Unit,
+        targetId: Int = 0,
+        onDismiss: (() -> Unit)? = null,
+    ) {
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val binding = BottomSheetDynamicBackgroundSettingsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
@@ -124,7 +130,7 @@ internal object DynamicBackgroundSettingsSheet {
             dialog.dismiss()
         }
         loadDraft()
-        DynamicBackgroundSettingsWindow(activity, dialog, binding, preview).show()
+        DynamicBackgroundSettingsWindow(activity, dialog, binding, preview, onDismiss).show()
         cn.partialy.pm.ui.settings.SettingsDeepTarget.locate(binding.backgroundSettingsScroll, targetId)
     }
 }

@@ -162,6 +162,11 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         selectTab(TAB_FAQ, true)
     }
 
+    override fun openFaqSheet(sheet: cn.partialy.pm.activity.MainFaqSheetTarget) {
+        faqViewModel.requestOpenFaqSheet(sheet)
+        selectTab(TAB_FAQ, true)
+    }
+
     fun applyAppearanceSettings() {
         val b = _binding ?: return
         b.headerGlassView.applyAppearanceFromPrefs()

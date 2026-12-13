@@ -16,7 +16,7 @@ internal enum class MainTopLevelDestination(val savedValue: String) {
     }
 }
 
-internal enum class MainFaqSheetTarget {
+enum class MainFaqSheetTarget {
     MY_QUESTIONS,
     ASK_QUESTION,
 }

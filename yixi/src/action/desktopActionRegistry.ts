@@ -77,8 +77,18 @@ export const DESKTOP_SUPPORTED_PAGES: ReadonlySet<string> = new Set([
 export const DESKTOP_SUPPORTED_DIALOGS: ReadonlySet<string> = new Set([
   "feedback",
   "sleep_timer",
+  "sleep_timer_settings",
   "link_import",
   "theme",
+  "listen_together",
+  "redemption_history",
+  "checkin_history",
+  "extra_quota_history",
+  "my_questions",
+  "ask_question",
+  "play_queue",
+  "lyric_style",
+  "dynamic_background_settings",
 ]);
 
 export const DESKTOP_OVERLAY_PAGES: ReadonlySet<string> = new Set([
@@ -86,6 +96,7 @@ export const DESKTOP_OVERLAY_PAGES: ReadonlySet<string> = new Set([
   "feedback_history",
   "audio_effects",
   "advanced_audio_effects",
+  "cached_songs",
   "player",
   "login",
 ]);

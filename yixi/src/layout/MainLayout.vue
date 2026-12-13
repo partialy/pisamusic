@@ -33,6 +33,20 @@
     <AppAnnouncementAutoPopup />
     <MediaDetailDialog />
     <RedemptionCodeModal />
+    <LyricSettingModal
+      v-model:show="actionDialogs.lyricSettingVisible.value"
+      :initial-section="actionDialogs.lyricSettingSection.value"
+    />
+    <CheckinHistoryModal
+      v-model:show="actionDialogs.checkinHistoryVisible.value"
+      :revision="actionDialogs.checkinHistoryRevision.value"
+    />
+    <ExtraQuotaHistoryModal
+      v-model:show="actionDialogs.extraQuotaHistoryVisible.value"
+      :balance="null"
+      :revision="actionDialogs.extraQuotaHistoryRevision.value"
+    />
+    <MediaCacheSongsModal v-model:show="actionDialogs.mediaCacheSongsVisible.value" />
   </div>
 </template>
 
@@ -54,6 +68,11 @@ import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
 import RedemptionCodeModal from "@/views/redeem/RedemptionCodeModal.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
+import LyricSettingModal from "@/components/player/LyricSettingModal.vue";
+import CheckinHistoryModal from "@/components/discover/CheckinHistoryModal.vue";
+import ExtraQuotaHistoryModal from "@/components/discover/ExtraQuotaHistoryModal.vue";
+import MediaCacheSongsModal from "@/components/setting/basic/MediaCacheSongsModal.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
 import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
 import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
@@ -70,6 +89,7 @@ import electronAPI from "@/utils/electron";
 
 const router = useRouter();
 const route = useRoute();
+const actionDialogs = useActionDialogs();
 const themeStore = useThemeStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const { triggerStartupPopupHotRefresh } = useStartupPopupGate();

@@ -23,6 +23,7 @@ internal class DynamicBackgroundSettingsWindow(
     private val dialog: BottomSheetDialog,
     private val binding: BottomSheetDynamicBackgroundSettingsBinding,
     private val preview: PlayerBackgroundController,
+    private val onDismiss: (() -> Unit)? = null,
 ) : DefaultLifecycleObserver {
     private var disposed = false
     private var hostVisible = false
@@ -46,7 +47,10 @@ internal class DynamicBackgroundSettingsWindow(
             ViewCompat.requestApplyInsets(binding.root)
             updateSize()
         }
-        dialog.setOnDismissListener { dispose() }
+        dialog.setOnDismissListener {
+            dispose()
+            onDismiss?.invoke()
+        }
         dialog.show()
         PmMessage.register(dialog)
     }
