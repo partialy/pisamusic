@@ -734,10 +734,10 @@
 
 - 萤火计划支持 KL 授权及投稿、奖励明细，沿用 Server 能力开关、会话隔离及短码标签，不在本机保存投稿凭据。
 
-## 概念会员 V1（开发中）
+## KLAUTO（原概念会员 V1）
 
-- 本地概念会员凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。概念会员与萤火计划完全独立，不接入萤火投稿或服务端同步。
+- 本地 KLAUTO（原“概念会员”）凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。KLAUTO 与萤火计划完全独立，不接入萤火投稿或服务端同步。
 - 扫码登录、短信验证码登录（`electron/conceptVip/auth/smsLogin.ts`）、Token 续票（`tokenRefresher.ts` + 独立状态文件 `refreshStore.ts`）与 V3 设备注册保持概念版 `3116/11440` HTTPS 直连协议（公共加密工具 `api/liteCrypto.ts`）；真实官方直连领取由 `electron/conceptVip/api/checkinApi.ts` 与 `electron/conceptVip/checkin/runner.ts` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活（支持当日最多 1 次失效自愈续票）→ 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
 - 本地每日领取历史存储在 `concept-vip/checkin-records.json`（`FileHistoryStore`，原子写入、无凭据），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `concept-vip/logs/YYYY-MM-DD.log`（`FileLogArchive`，保留 30 天，无凭据），经主进程 IPC 事件向渲染层实时推送。
 - 后台调度由 `electron/conceptVip/schedule/autoConfig.ts` 与 `scheduler.ts` 在主进程运行（`main.ts` 入口 `startConceptAutoScheduler()`），默认关闭，支持时间窗口内每日随机抽签与固定时刻、抽定时刻持久化、启动自动补领（1 小时离线补偿）、每分钟轮询与 `powerMonitor.resume` 休眠唤醒补偿、周日/超 6 天自动续票、`before-quit` 优雅中止与系统通知摘要；应用完全退出后不执行，删除本地账号同步清理配置、刷新状态与历史。
-- IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（复用 `AppModal`、Naive UI 与 `THEME.md` 语义 Token）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
+- IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（2026-12-13 对外更名为 `KLAUTO`，侧边栏与路由同步改名，主页精简账号卡片并默认折叠日志，自动设置改用分组卡片、`n-tabs` 分段、`n-time-picker`、`n-switch` 及定时开启才展开的折叠布局，清理过时文案）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
