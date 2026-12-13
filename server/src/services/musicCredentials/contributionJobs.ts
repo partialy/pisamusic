@@ -442,6 +442,7 @@ async function applyManualRecheck(
       credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
       result: "passed", reason: check.reason, actor, detail: check.detail ?? null, now,
     });
+    await noteAuthorizationValidation(tx, credential.id, "passed", now);
     await syncBoundRefreshTask(tx, { ...credential, enabled: 1 }, cookie, { create: true });
     await syncContributorCounts(tx, userId, now, true);
     return true;
@@ -471,6 +472,9 @@ async function applyManualRecheck(
     credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",
     result: check.status, reason: check.reason, actor, detail: check.detail ?? null, now,
   });
+  if (check.detail?.diagnosticStatus === "expired" || check.detail?.diagnosticStatus === "invalid") {
+    await noteAuthorizationValidation(tx, credential.id, "invalid", now, String(check.detail.diagnosticStatus));
+  }
   await pauseBoundRefreshTask(tx, credential.id);
   await syncContributorCounts(tx, userId, now, false);
   await sendDisableNotice(tx, credential.id, Number(current.revision) + 1, userId, now, false);

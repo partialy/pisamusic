@@ -292,6 +292,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - Schema V43 新增 music_credential_devices，DFID 加密保存并以音源+DFID 摘要唯一约束，旧库不复制全局值，历史凭据首次调用按需注册；提交、待审、审核转移、换票、检测、巡检、删除和撤回复用同一绑定。并发使用 DB CAS 与共享锁防止串号。
 - MySQL V43 续迁按实际列名校验带反引号和不带反引号的主键定义。此前误报 `PRIMARY` 不匹配的失败任务沿用原账本和指纹，重新启动后核对并复用已登记的表。
 - 普通 HTTP 502 归为不可确认；设备失败不直接停用 Cookie。现有明确凭据错误码 20017 的判定保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
+- Admin 跨部署凭据迁移由 `services/musicCredentials/transferService.ts` 统一封包、验密和脱敏响应。管理员及已审核未撤回的投稿凭据保留完整 Cookie 及 KG/KL 已登记 DFID。目标库用同一 Pisa 用户身份匹配投稿人，重建投稿关系、账号身份与原授权证明，和凭据、设备、导入审计同事务保存。导入停用待验证，目标端重检后继续正常贡献。协议见[音源凭据迁移](../apidoc/admin/musicCredentials.md#音源凭据跨部署迁移)。
 
 ## 萤火全局双登录模式与本地 DFID 校验（2026-12-13）
 - 全局登录模式由 `runtime_configs` 键 `musicCredentials.contribution.loginMode` 控制四态（`both` / `client_login` / `server_login` / `disabled`，兼容旧 `kg-lite` 配置），Admin 在萤火「活动配置」Tab 提供全局模式设置与生效预览。

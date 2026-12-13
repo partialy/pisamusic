@@ -12,13 +12,13 @@ export const readCredentialAuthorization=(tx:DbTransaction,id:string,lock=false)
   "SELECT * FROM music_credential_authorizations WHERE id=?"+(lock&&tx.dialect==="mysql"?" FOR UPDATE":""),[id]);
 export async function saveAuthorization(tx:DbTransaction,id:string,input:{
   userId:string;source:CredentialSource;mode:LoginMode;submissionSource:string;dfidOrigin:DfidOrigin;
-  consentVersion:string|null;autoSync:boolean;passed:boolean;now:number;dfidChanged?:boolean
+  consentVersion:string|null;autoSync:boolean;passed:boolean;now:number;dfidChanged?:boolean;updateSource?:"admin_import"
 }){
   const old=await readCredentialAuthorization(tx,id);
   // 明确重新授权开始新一轮观察。换票维护不进入此函数。
   if(old)await tx.execute("DELETE FROM music_credential_authorizations WHERE id=?",[id]);
   await tx.execute("INSERT INTO music_credential_authorizations(id,user_id,source,login_mode,submission_source,dfid_origin,consent_version,authorized_at,first_valid_at,last_valid_at,first_invalid_at,invalid_reason,refresh_success_count,refresh_failure_count,last_refresh_at,dfid_change_count,auto_sync,last_update_source) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-    [id,input.userId,input.source,input.mode,input.submissionSource,input.dfidOrigin,input.consentVersion,input.now,input.passed?input.now:null,input.passed?input.now:null,null,null,0,0,null,Number(old?.dfid_change_count??0)+(input.dfidChanged?1:0),0,input.mode]);
+    [id,input.userId,input.source,input.mode,input.submissionSource,input.dfidOrigin,input.consentVersion,input.now,input.passed?input.now:null,input.passed?input.now:null,null,null,0,0,null,Number(old?.dfid_change_count??0)+(input.dfidChanged?1:0),0,input.updateSource??input.mode]);
 }
 export async function activateAuthorization(tx:DbTransaction,submissionId:string,credentialId:string,passed:boolean,now:number){
   const candidate=await readCredentialAuthorization(tx,submissionId);

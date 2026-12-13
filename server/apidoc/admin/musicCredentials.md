@@ -19,6 +19,9 @@
 | POST | /pool-tasks/:kind/run | 手动触发系统任务（kind: check / settlement） |
 | POST | /:id/validate | 管理员触发指定投稿账号重新校验（可传 `{ "resume": true }`） |
 | POST | / | source、name、cookie、priority（可选）；旧 JSON 导入用 legacy:{cookies:[{name,value}]} 代替 cookie |
+| POST | /transfer/export | ids，1 至 20 个管理员凭据或已审核且未撤回的投稿凭据 ID |
+| POST | /transfer/preview | bundle、transferKey，解密并预览目标库冲突 |
+| POST | /transfer/import | bundle、transferKey、expectedContributorIds（含投稿时必填），重新查重并提交 |
 | PATCH | /:id | revision、name、enabled、priority |
 | PUT | /:id/cookie | revision、cookie |
 | DELETE | /:id | 无，删除账号并清理关联定时任务与日志 |
@@ -46,6 +49,16 @@
 已接入 KG/WY/QQ 托管取链与立即刷新。刷新先校验平台业务成功及认证字段，再合并 Cookie；失败保留原凭据。手动刷新提交服务端定时任务（成功表示已排队），Admin 自动查询本次任务执行结果；也可在账号刷新历史中查看手动及定时刷新记录。
 
 Admin 删除投稿账号为永久删除，释放账号指纹、清理待审核凭据和刷新任务；保留历史投稿、贡献统计及奖励流水（包括未结算奖励）。用户本人撤回投稿仍仅停用并保留身份绑定。
+
+### 音源凭据跨部署迁移
+
+- 在「音源凭据」按行导出或勾选导出。导出响应为 `{bundle,transferKey,count}`。浏览器下载 `bundle` 本身，迁移密钥通过独立入口复制。单包最多 20 条、700 KiB。外层为 `{format:"pisa-music-credential-transfer",version,id,payload}`，纯管理员包使用版本 1，含投稿的包使用版本 2。每个包使用独立随机密钥进行 AES-256-GCM 认证加密，格式、版本和包 ID 参与认证。
+- 包内保留完整原始 Cookie 请求头，包括登录和刷新票据、设备字段、兼容别名、未知字段、空值及原始顺序。KG/KL 同时携带凭据已登记的 DFID。投稿包携带原审核方式、原授权版本和时间以及用于匹配的原用户 ID、邮箱及手机号。已撤回、待审或投稿归属缺失的凭据返回 409。
+- 目标 Admin 选择文件并输入密钥后预览，预览与确认返回 `{exportedAt,entries:[{source,name,priority,hasDevice,status,origin,targetContributor}]}`。投稿人按目标站相同邮箱、手机号或可核对的原用户 ID 匹配，联系人仅用于服务端匹配。确认提交时按预览条目顺序传入 `expectedContributorIds`（目标用户 ID 或 null），归属发生变化时要求重新预览。目标站缺少投稿人或归属冲突时可跳过该条，其他项正常处理。
+- 条目状态包括 `ready`（可导入）、`imported`（已导入）、`duplicate`（已有或包内重复）、`contribution_conflict`（凭据归属冲突）、`multiple_matches`（匹配到多条）、`device_conflict`（DFID 已关联其他记录）、`contributor_missing`（目标站缺投稿人）、`contributor_conflict`（投稿人匹配冲突）。
+- 确认时锁定目标用户并重新按音源、账号指纹及已登记身份查重，兼容旧网易云 Cookie 指纹。凭据、DFID、投稿关系、身份映射、原授权和成功审计使用同一事务，按目标部署密钥重新加密并分配新 ID。重复导入或归属冲突保留目标站记录。
+- 新记录默认停用。KG/KL/WY/QQ 投稿通过重检恢复取链和后续奖励，用户可从目标站的投稿列表撤回。历史用量、奖励与定时任务继续留在原部署。记录成功导出和导入的操作者、包 ID、凭据 ID 和时间。所有接口继承管理员鉴权、现有传输加密和 `no-store`。文件或密钥错误是 400，超限是 413，部署密钥配置错误是 503。
+- 独立部署各自管理刷新任务和撤回状态。迁站时建议先验证目标凭据再交接刷新任务，同一主从集群共享凭据数据库和密钥。
 
 ### 账号检测
 

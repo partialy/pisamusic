@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { DbClient, DbTransaction } from "./core/types";
 import { removeAuthorization, noteAuthorizationRefresh } from "./musicCredentialAuthorizationStore";
-import { assertKgDeviceIdentity } from "../services/musicCredentials/kgCredentialDevice";
+import {
+  matchTransferContributor, readTransferContribution, restoreTransferContribution, transferCredentialName,
+  type TransferContribution, type TransferContributor,
+} from "./musicCredentialContributionTransferStore";
+import { assertKgDeviceIdentity, hasKgDeviceBinding, isKgDeviceSource, persistKgCredentialDevice, readKgDeviceForCookie } from "../services/musicCredentials/kgCredentialDevice";
 import { validateCookie } from "../services/musicCredentials/cookie";
 import { pauseBoundRefreshTask, refreshAccountExpression, refreshResource, syncBoundRefreshTask } from "../services/musicCredentials/credentialRefreshSchedule";
 import { resolveCredentialFingerprint, validateKgLiteCookie } from "../services/musicCredentials/fingerprint";
@@ -20,6 +24,19 @@ interface CredentialRow {
   submitted_by_user_id: string | null; account_fingerprint: string | null;
 }
 type PublicCredential = Omit<CredentialRow, "cookie_encrypted">;
+export type CredentialTransferEntry = {
+  source: CredentialSource;
+  name: string;
+  priority: number;
+  cookie: string;
+  accountFingerprint: string | null;
+  deviceDfid: string | null;
+  contribution: TransferContribution | null;
+};
+export type CredentialTransferStatus = "ready" | "imported" | "duplicate" | "contribution_conflict" | "multiple_matches" | "device_conflict"
+  | "contributor_missing" | "contributor_conflict";
+type TransferPlan = { status: CredentialTransferStatus; contributor: TransferContributor | null };
+type TransferAudit = { actor: string; bundleId: string };
 // 旧版本 request_count 含失败；读取以已持久化的成功次数为准，下一次回源自动校正旧列。
 const fields = "id,source,name,enabled,status,priority,revision,cooldown_until,last_used_at,last_checked_at,last_refresh_at,success_count AS request_count,success_count,failure_count,last_error,created_at,updated_at,submitted_by_user_id,account_fingerprint";
 import { credentialCipherContext as context, readContribution, forUpdate } from "./musicContributionStore";
@@ -27,11 +44,85 @@ import { lockContributionUser, syncContributorCounts } from "./musicContributorS
 const diagnosticKey = (id: string) => "musicCredentials.diagnostic." + id;
 const diagnosticContext = (id: string, revision: number, checkedAt: number) => `music-diagnostic:${id}:${revision}:${checkedAt}`;
 type StoredDiagnostic = { revision: number; result: CredentialDiagnosticResult; encryptedSteps?: string };
-type Event = "create" | "edit" | "refresh" | "check" | "status";
+type Event = "create" | "edit" | "refresh" | "check" | "status" | "export" | "import";
 type Result = "success" | "failure";
-async function log(tx: DbTransaction, row: { id: string; source: CredentialSource }, event: Event, result: Result, now: number) {
+async function log(tx: DbTransaction, row: { id: string; source: CredentialSource }, event: Event, result: Result, now: number, summary: string | null = null) {
   await tx.execute("INSERT INTO music_source_credential_logs(id,credential_id,source,event,result,summary,created_at) VALUES(?,?,?,?,?,?,?)",
-    [randomUUID(), row.id, row.source, event, result, null, now]);
+    [randomUUID(), row.id, row.source, event, result, summary, now]);
+}
+
+async function insertPendingCredential(tx: DbTransaction, input: {
+  id: string; source: CredentialSource; name: string; encrypted: string; enabled: number; priority: number;
+  now: number; submittedByUserId?: string | null; fingerprint: string | null;
+}) {
+  await tx.execute(
+    "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    [input.id, input.source, input.name, input.encrypted, input.enabled, "pending", input.priority, 1,
+      0, 0, 0, input.now, input.now, input.submittedByUserId ?? null, input.fingerprint],
+  );
+}
+
+async function planCredentialTransfer(tx: DbTransaction, entries: readonly CredentialTransferEntry[], lock = false) {
+  const stagedFingerprints = new Map<string, string | null>();
+  const stagedDevices = new Set<string>();
+  const suffix = lock ? forUpdate(tx) : "";
+  const plans: TransferPlan[] = [];
+  const owners = new Map<TransferContribution, Awaited<ReturnType<typeof matchTransferContributor>>>();
+  // 先锁投稿用户，再查凭据指纹，与正常投稿及用户撤回的锁顺序一致。
+  for (const { contribution } of entries) {
+    if (contribution) owners.set(contribution, await matchTransferContributor(tx, contribution, lock));
+  }
+
+  for (const entry of entries) {
+    const { source, cookie, deviceDfid, contribution } = entry;
+    const owner = contribution ? owners.get(contribution) : undefined;
+    if (owner && owner.status !== "matched") {
+      plans.push({ status: owner.status, contributor: null });
+      continue;
+    }
+    const contributor = owner?.contributor ?? null;
+    const userId = contributor?.id ?? null;
+    const fingerprints = [...new Set([entry.accountFingerprint, resolveCredentialFingerprint(source, cookie)]
+      .filter((value): value is string => Boolean(value)))];
+    const scopedFingerprints = fingerprints.map(value => source + ":" + value);
+    if (fingerprints.length) {
+      const placeholders = fingerprints.map(() => "?").join(",");
+      type AccountMatch = Pick<CredentialRow, "id" | "submitted_by_user_id">;
+      const direct = await tx.query<AccountMatch>(
+        "SELECT id,submitted_by_user_id FROM music_source_credentials WHERE source=? AND account_fingerprint IN (" + placeholders + ")" + suffix,
+        [source, ...fingerprints],
+      );
+      const aliases = await tx.query<AccountMatch>(
+        "SELECT c.id,c.submitted_by_user_id FROM music_credential_identities i JOIN music_source_credentials c ON c.id=i.credential_id AND c.source=i.source WHERE i.source=? AND i.fingerprint IN (" + placeholders + ")" + suffix,
+        [source, ...fingerprints],
+      );
+      const matches = new Map([...direct, ...aliases].map(row => [row.id, row.submitted_by_user_id || null]));
+      const staged = scopedFingerprints.filter(value => stagedFingerprints.has(value));
+      if ([...matches.values()].some(id => id !== userId) || staged.some(value => stagedFingerprints.get(value) !== userId)) {
+        plans.push({ status: "contribution_conflict", contributor });
+        continue;
+      }
+      if (matches.size > 1) {
+        plans.push({ status: "multiple_matches", contributor });
+        continue;
+      }
+      if (matches.size || staged.length) {
+        plans.push({ status: "duplicate", contributor });
+        continue;
+      }
+    }
+    if (deviceDfid && isKgDeviceSource(source)) {
+      const deviceKey = source + ":" + deviceDfid;
+      if (stagedDevices.has(deviceKey) || await hasKgDeviceBinding(tx, source, deviceDfid, lock)) {
+        plans.push({ status: "device_conflict", contributor });
+        continue;
+      }
+      stagedDevices.add(deviceKey);
+    }
+    for (const value of scopedFingerprints) stagedFingerprints.set(value, userId);
+    plans.push({ status: "ready", contributor });
+  }
+  return plans;
 }
 function validSource(source: string): asserts source is CredentialSource {
   if (!isStoredCredentialSource(source)) throw new Error("不支持的托管音源");
@@ -76,8 +167,8 @@ export class MusicCredentialStore {
     return { row: { ...row, request_count: row.success_count }, cookie: decryptCredential(cookie_encrypted, context(row.source, row.id)) };
   }
 
-  private async readDiagnosticRecord(id: string): Promise<{ source: CredentialSource; current: StoredDiagnostic | null } | null> {
-    const row = await this.db.queryOne<{ source: CredentialSource; revision: number; value_json: string | null }>(
+  private async readDiagnosticRecord(id: string, db: DbTransaction = this.db): Promise<{ source: CredentialSource; current: StoredDiagnostic | null } | null> {
+    const row = await db.queryOne<{ source: CredentialSource; revision: number; value_json: string | null }>(
       "SELECT c.source,c.revision,r.value_json FROM music_source_credentials c LEFT JOIN runtime_configs r ON r.`key`=? WHERE c.id=?",
       [diagnosticKey(id), id],
     );
@@ -144,13 +235,86 @@ export class MusicCredentialStore {
         const existing = await tx.queryOne<{id:string}>("SELECT id FROM music_source_credentials WHERE source=? AND account_fingerprint=? LIMIT 1" + (tx.dialect === "mysql" ? " FOR UPDATE" : ""), [input.source,fingerprint]);
         if (existing) throw new Error("LOGIN_DUPLICATE");
       }
-      await tx.execute(
-        "INSERT INTO music_source_credentials(id,source,name,cookie_encrypted,enabled,status,priority,revision,request_count,success_count,failure_count,created_at,updated_at,submitted_by_user_id,account_fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        [id, input.source, name, encrypted, enabled, "pending", priority, 1, 0, 0, 0, now, now, input.submittedByUserId ?? null, fingerprint],
-      );
+      await insertPendingCredential(tx, { ...input, id, name, encrypted, enabled, priority, now, fingerprint });
       await log(tx, { id, source: input.source }, "create", "success", now);
     });
     return id;
+  }
+
+  async readAdminTransferEntries(ids: readonly string[]) {
+    return this.db.transaction(async tx => {
+      const rows = await tx.query<Pick<CredentialRow, "id" | "source" | "name" | "priority" | "cookie_encrypted" | "account_fingerprint" | "submitted_by_user_id">>(
+        "SELECT id,source,name,priority,cookie_encrypted,account_fingerprint,submitted_by_user_id FROM music_source_credentials WHERE id IN (" +
+        ids.map(() => "?").join(",") + ") ORDER BY id" + forUpdate(tx), ids,
+      );
+      if (rows.length !== ids.length || rows.some(row => !isStoredCredentialSource(row.source))) {
+        return { status: "missing" as const };
+      }
+
+      const entries: Array<CredentialTransferEntry & { id: string }> = [];
+      for (const row of rows) {
+        const { id, source } = row;
+        const contribution = row.submitted_by_user_id ? await readTransferContribution(tx, id, row.submitted_by_user_id, source) : null;
+        if (row.submitted_by_user_id && !contribution) return { status: "contribution_unavailable" as const };
+        if (!row.cookie_encrypted) return { status: "missing" as const };
+        const cookie = decryptCredential(row.cookie_encrypted, context(source, id));
+        const deviceDfid = isKgDeviceSource(source) ? await readKgDeviceForCookie(tx, id, source, cookie) ?? null : null;
+        let accountFingerprint = resolveCredentialFingerprint(source, cookie);
+        if (contribution && row.account_fingerprint) {
+          accountFingerprint = row.account_fingerprint;
+        } else if (source === "wy") {
+          const diagnostic = (await this.readDiagnosticRecord(id, tx))?.current?.result;
+          const accountId = diagnostic?.status === "valid" ? diagnostic.profile?.accountId : undefined;
+          accountFingerprint = accountId
+            ? resolveCredentialFingerprint(source, cookie, accountId)
+            : row.account_fingerprint ?? accountFingerprint;
+        }
+        entries.push({ id, source, name: row.name, priority: Number(row.priority), cookie, accountFingerprint, deviceDfid, contribution });
+      }
+      return { status: "ready" as const, entries };
+    });
+  }
+
+  async auditCredentialExport(rows: ReadonlyArray<Pick<CredentialRow, "id" | "source">>, audit: TransferAudit) {
+    const now = Date.now(), summary = JSON.stringify(audit);
+    await this.db.transaction(async tx => {
+      for (const row of rows) await log(tx, row, "export", "success", now, summary);
+    });
+  }
+
+  previewCredentialImport(entries: readonly CredentialTransferEntry[]) {
+    return planCredentialTransfer(this.db, entries);
+  }
+
+  async importCredentials(entries: readonly CredentialTransferEntry[], audit: TransferAudit, expectedContributorIds?: readonly (string | null)[]) {
+    return this.db.transaction(async tx => {
+      // MySQL 的事务锁与 KL 手动新增共用，导入时重新查重，覆盖预览与确认之间的并发写入。
+      if (tx.dialect === "mysql") await tx.queryOne("SELECT id FROM app_settings WHERE id=1 FOR UPDATE");
+      const plans = await planCredentialTransfer(tx, entries, true);
+      if (expectedContributorIds && plans.some((plan, index) =>
+        (plan.contributor?.id ?? null) !== expectedContributorIds[index])) return null;
+      const now = Date.now(), summary = JSON.stringify(audit);
+      for (const [index, entry] of entries.entries()) {
+        const plan = plans[index];
+        if (plan.status !== "ready") continue;
+        const { source, cookie, deviceDfid, contribution, accountFingerprint } = entry;
+        const id = randomUUID();
+        await insertPendingCredential(tx, {
+          id, source, name: transferCredentialName(entry.name, contribution, plan.contributor),
+          encrypted: encryptCredential(cookie, context(source, id)),
+          enabled: 0, priority: entry.priority, now, fingerprint: accountFingerprint,
+          submittedByUserId: plan.contributor?.id,
+        });
+        if (deviceDfid && isKgDeviceSource(source)) await persistKgCredentialDevice(tx, id, source, cookie, deviceDfid);
+        if (contribution) {
+          if (!plan.contributor || !accountFingerprint) throw new Error("INVALID_TRANSFER_CONTRIBUTION");
+          await restoreTransferContribution(tx, { id, source, userId: plan.contributor.id, fingerprint: accountFingerprint, contribution, now });
+        }
+        await log(tx, { id, source }, "import", "success", now, summary);
+        plan.status = "imported";
+      }
+      return plans;
+    });
   }
 
   /** 用户投稿原子查重并写入（默认不启用）。 */

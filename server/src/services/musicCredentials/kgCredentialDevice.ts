@@ -36,6 +36,9 @@ function identity(source:KgDeviceSource,cookie:string){
   if(ids.length!==1||!/^\d{1,30}$/.test(ids[0]!)||/^0+$/.test(ids[0]!)||tokens.length!==1||!tokens[0]||["undefined","null"].includes(tokens[0]))throw unavailable();
   return {uid:ids[0]!,accountHash:hash(source+":"+ids[0]!.replace(/^0+(?=\d)/,""))};
 }
+export function validateKgDeviceCookieIdentity(source: KgDeviceSource, cookie: string): void {
+  identity(source, cookie);
+}
 export function withKgDfid(cookie:string,dfid:string):string{
   if(!validDfid(dfid))throw unavailable();
   return [...parseCookie(cookie).filter(p=>p.name.toLowerCase()!=="dfid").map(p=>p.name+"="+p.value),"dfid="+dfid].join("; ");
@@ -132,6 +135,12 @@ export async function readKgDeviceForCookie(tx:DbTransaction,id:string,source:Kg
   if(!row)return undefined;
   if(row.source!==source||identity(source,cookie).accountHash!==row.account_hash)throw unavailable();
   return decode(row);
+}
+
+export async function hasKgDeviceBinding(tx: DbTransaction, source: KgDeviceSource, dfid: string, lock: boolean) {
+  const suffix = lock && tx.dialect === "mysql" ? " FOR UPDATE" : "";
+  return Boolean(await tx.queryOne("SELECT id FROM music_credential_devices WHERE source=? AND dfid_hash=?" + suffix,
+    [source, hash(dfid)]));
 }
 export async function moveKgDevice(tx:DbTransaction,from:string,to:string,source:KgDeviceSource,cookie:string){
   if(from===to)return;

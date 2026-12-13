@@ -6,6 +6,7 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { RefreshHistoryStore } from "../../services/musicCredentials/refreshHistory";
 import { Router, type Request, type Response, type NextFunction } from "express";
 import { CredentialKeyError } from "../../services/musicCredentials/secret";
+import { exportAdminCredentials, importAdminCredentials, previewAdminCredentialImport } from "../../services/musicCredentials/transferService";
 import { fail, ok } from "../../types/response";
 import { getAdminAuth } from "../../middleware/requireAdminJwt";
 import { adminKgLiteLoginRouter } from "./adminKgLiteLoginRouter";
@@ -79,6 +80,11 @@ adminMusicCredentialsRouter.post("/reward-logs/:id/:day/retry", route(req =>
   retryContributionReward(String(req.params.id), String(req.params.day))));
 adminMusicCredentialsRouter.post("/:id/validate", route(req =>
   recheckContributionByAdmin(String(req.params.id), req.body, getAdminAuth(req).username)));
+adminMusicCredentialsRouter.post("/transfer/export", route(req =>
+  exportAdminCredentials(req.body, getAdminAuth(req).username)));
+adminMusicCredentialsRouter.post("/transfer/preview", route(req => previewAdminCredentialImport(req.body)));
+adminMusicCredentialsRouter.post("/transfer/import", route(req =>
+  importAdminCredentials(req.body, getAdminAuth(req).username)));
 adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query.source, req.query.offset, req.query.limit, req.query.origin, req.query.loginMode)));
 adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.body)));
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
