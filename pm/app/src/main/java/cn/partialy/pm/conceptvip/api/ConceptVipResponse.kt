@@ -1,5 +1,7 @@
 package cn.partialy.pm.conceptvip.api
 
+import cn.partialy.pm.network.nativeapi.kg.KgNativeQrLogin
+import cn.partialy.pm.network.nativeapi.kg.KgQrPollOutcome
 import kotlinx.serialization.json.*
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -13,37 +15,18 @@ internal object ConceptVipResponse {
         if (int(raw["status"]) != 1 || (raw["error_code"] != null && raw["error_code"] != JsonNull && int(raw["error_code"]) != 0)) return null
         return raw["data"] as? JsonObject
     }
-    fun qrKey(raw: JsonObject): String {
-        val key = text(data(raw)?.get("qrcode"))
-        require(!key.isNullOrEmpty() && key.length <= 1024 && key.none { it.code <= 32 || it.code == 127 }) { "上游登录二维码无效" }
-        return key
-    }
+    fun qrKey(raw: JsonObject): String = KgNativeQrLogin.parseQrKey(raw)
     sealed interface QrPoll {
         data class Pending(val state: String) : QrPoll
         data class Authorized(val userid: String, val token: String, val nickname: String, val dfid: String?, val extraFields: Map<String, String>) : QrPoll {
             override fun toString() = "Authorized(redacted)"
         }
     }
-    fun qrPoll(raw: JsonObject): QrPoll {
-        val data = data(raw) ?: return QrPoll.Pending("unknown")
-        return when (int(data["status"])) {
-            0 -> QrPoll.Pending("expired")
-            1 -> QrPoll.Pending("waiting")
-            2 -> QrPoll.Pending("confirming")
-            4 -> {
-                val uid = primitive(data["userid"])?.contentOrNull.orEmpty()
-                val token = text(data["token"])
-                if (!uid.matches(Regex("[1-9][0-9]{0,29}")) || token == null || token.any { it.code !in 32..126 || it == ';' })
-                    return QrPoll.Pending("unknown")
-                val dfid = text(data["dfid"])?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{8,64}")) && it != "undefined" }
-                val extras = listOf("vip_type", "vip_token", "t1").mapNotNull { key ->
-                    val value = primitive(data[key])?.contentOrNull
-                    if (value != null) key to value else null
-                }.toMap()
-                QrPoll.Authorized(uid, token, text(data["nickname"]).orEmpty(), dfid, extras)
-            }
-            else -> QrPoll.Pending("unknown")
-        }
+    fun qrPoll(raw: JsonObject): QrPoll = when (val outcome = KgNativeQrLogin.parseQrPoll(raw)) {
+        is KgQrPollOutcome.Pending -> QrPoll.Pending(outcome.state)
+        is KgQrPollOutcome.Authorized -> QrPoll.Authorized(
+            outcome.userid, outcome.token, outcome.nickname, outcome.dfid, outcome.extraFields,
+        )
     }
     data class VipEntry(val productType: String, val active: Boolean, val endAt: Long?)
     sealed interface VipSnapshot {

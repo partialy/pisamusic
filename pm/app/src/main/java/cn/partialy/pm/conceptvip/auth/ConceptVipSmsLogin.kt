@@ -1,6 +1,7 @@
 package cn.partialy.pm.conceptvip.auth
 
 import cn.partialy.pm.conceptvip.account.ConceptVipAccount
+import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.conceptvip.api.ConceptEndpoint
 import cn.partialy.pm.conceptvip.api.ConceptVipAccountApi
 import cn.partialy.pm.conceptvip.api.ConceptVipLiteCrypto
@@ -17,11 +18,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.util.UUID
-
-internal data class SmsAccountCandidate(
-    val userid: String,
-    val nickname: String,
-)
 
 internal sealed interface SmsSendResult {
     data class Sent(val maskedMobile: String, val cooldownUntil: Long) : SmsSendResult

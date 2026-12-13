@@ -17,7 +17,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.conceptvip.ConceptVipService
-import cn.partialy.pm.conceptvip.auth.SmsAccountCandidate
+import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.conceptvip.auth.SmsSendResult
 import cn.partialy.pm.conceptvip.auth.SmsVerifyResult
 import cn.partialy.pm.ui.banner.BannerSpec
