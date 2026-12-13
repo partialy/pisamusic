@@ -31,29 +31,9 @@ object PmActionDispatcher {
         val openDiscover: (() -> Unit)? = null,
         val onOverlayDismiss: (() -> Unit)? = null,
     )
-    private val pages: Map<String, (Context) -> Unit> = mapOf(
-        "player" to { PlayerActivity.start(it.activity) },
-        "discover" to { it.openDiscover?.invoke() ?: MainActivity.openDiscover(it.activity) },
-        "settings" to { SettingsActivity.start(it.activity) },
-        "announcements" to { launch(it.activity, SettingAnnouncementsActivity::class.java) },
-        "profile" to { if (AccountSessionStore.read(it.activity).loggedIn) AccountProfileActivity.start(it.activity) else LoginActivity.start(it.activity) },
-        "downloads" to { DownloadManagementActivity.start(it.activity) },
-        "favorites" to { LovedSongsPlaylistActivity.start(it.activity) },
-        "about" to { launch(it.activity, SettingAboutActivity::class.java) },
-        "data_management" to { DataSettingsActivity.start(it.activity) },
-        "download_settings" to { DownloadSettingsActivity.start(it.activity) },
-        "playback_settings" to { PlaybackSettingsActivity.start(it.activity) },
-        "login" to { LoginActivity.start(it.activity) },
-        "search" to { SearchActivity.start(it.activity) },
-        "local_music" to { LocalMusicActivity.start(it.activity) },
-        "playlist_management" to { PlaylistManagementActivity.start(it.activity) },
-        "third_party_accounts" to { ThirdPartyAccountsActivity.start(it.activity) },
-        "credential_contribution" to { CredentialContributionLoginActivity.start(it.activity) },
-        "redemption" to { cn.partialy.pm.ui.dialog.RedemptionCodeBottomSheet.show(it.activity, it.onOverlayDismiss) }
-    )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
-        "open_page" to { ctx, p -> (pages[p.getValue("page")] ?: unsupported())(ctx) },
-        "open_dialog" to { ctx, p -> when (val name = p.getValue("dialog")) { "feedback" -> FeedbackActivity.start(ctx.activity); else -> MusicActionHandlers.dialog(ctx.activity,name) } },
+        "open_page" to { ctx, p -> PmPageActionRouter.execute(ctx, p) },
+        "open_dialog" to { ctx, p -> when (val name = p.getValue("dialog")) { "feedback" -> FeedbackActivity.start(ctx.activity); else -> MusicActionHandlers.dialog(ctx.activity, name) } },
         "search" to { ctx,p -> MusicActionHandlers.search(ctx.activity,p.getValue("keyword"),p["source"]) },
         "open_playlist" to { ctx,p -> MusicActionHandlers.openPlaylist(ctx.activity,p.getValue("source"),p.getValue("id")) },
         "playback_control" to { ctx,p -> MusicActionHandlers.playback(ctx.activity,p.getValue("command")) },
@@ -110,28 +90,11 @@ object PmActionDispatcher {
         }
     )
 
-    fun capabilities(context: Context): List<String> = handlers.keys.filter { operation ->
-        when (operation) {
-            "scan" -> context.openScan != null
-            "playback_control" -> context.activity is BaseActivity
-            "share_app" -> context.activity is FragmentActivity
-            "check_update" -> context.activity is AppCompatActivity
-            else -> true
-        }
-    }
+    fun capabilities(context: Context): List<String> = PmActionRegistry.capabilities(context)
 
     fun supports(uri: String, context: Context): Boolean = runCatching {
         val a = PmActionProtocol.parse(uri)
-        PmActionProtocol.supports(a, "android") && handlers.containsKey(a.operation) &&
-            when (a.operation) {
-                "open_page" -> pages.containsKey(a.params["page"])
-                "open_dialog" -> a.params["dialog"] == "feedback" || context.activity is BaseActivity
-                "playback_control" -> context.activity is BaseActivity
-                "scan" -> context.openScan != null
-                "share_app" -> context.activity is FragmentActivity
-                "check_update" -> context.activity is AppCompatActivity
-                else -> true
-            }
+        PmActionRegistry.supports(a, context) && handlers.containsKey(a.operation)
     }.getOrDefault(false)
 
     fun execute(uri: String, context: Context): PmActionResult = try {

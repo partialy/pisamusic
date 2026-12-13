@@ -270,9 +270,11 @@ class PlayerThemeActivity : BaseActivity() {
             cleanupUnusedUserBackgroundsAsync()
         }
 
-        // 根据当前生效模式定位初始 Tab
+        // 根据参数或当前生效模式定位初始 Tab
+        val requestedTab = intent.getIntExtra(EXTRA_INITIAL_TAB, -1)
         val initialProfile = ThemeConfigRepository.read(this)
         val initialTab = when {
+            requestedTab in ThemeCenterTabController.Tab.entries.indices -> ThemeCenterTabController.Tab.entries[requestedTab]
             initialProfile.themeMode == PlayerThemeMode.CLASSIC -> ThemeCenterTabController.Tab.CLASSIC
             ThemeIds.isCustomThemeId(initialProfile.refreshed.selectedThemeId) -> ThemeCenterTabController.Tab.CUSTOM
             else -> ThemeCenterTabController.Tab.REFRESHED
@@ -685,8 +687,16 @@ class PlayerThemeActivity : BaseActivity() {
     }
 
     companion object {
-        fun start(context: Context) {
-            context.startActivity(Intent(context, PlayerThemeActivity::class.java))
+        private const val EXTRA_INITIAL_TAB = "cn.partialy.pm.extra.PLAYER_THEME_TAB"
+        const val TAB_REFRESHED = 0
+        const val TAB_CLASSIC = 1
+        const val TAB_CUSTOM = 2
+
+        fun start(context: Context, initialTab: Int? = null) {
+            val intent = Intent(context, PlayerThemeActivity::class.java).apply {
+                if (initialTab != null) putExtra(EXTRA_INITIAL_TAB, initialTab)
+            }
+            context.startActivity(intent)
             AppActivityTransitions.applyForward(context)
         }
     }

@@ -61,6 +61,7 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
     private var statusBarTopPx: Int = 0
     private var topChromeHeightPx: Int = 0
     private var currentTabIndex: Int = TAB_FEED
+    private var pendingTabIndex: Int? = null
     private val tabScrollOffsets = IntArray(3)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
@@ -87,7 +88,8 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        currentTabIndex = savedInstanceState?.getInt(STATE_TAB_INDEX, TAB_FEED)?.coerceIn(0, 2) ?: TAB_FEED
+        currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, TAB_FEED)?.coerceIn(0, 2) ?: TAB_FEED
+        pendingTabIndex = null
         topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         _topChromeInsetFlow.value = topChromeHeightPx
 
@@ -139,7 +141,12 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
 
     override fun selectTab(position: Int, smoothScroll: Boolean) {
         val target = position.coerceIn(0, 2)
-        val b = _binding ?: return
+        val b = _binding
+        if (b == null) {
+            pendingTabIndex = target
+            return
+        }
+        pendingTabIndex = null
         if (b.discoverViewPager.currentItem != target) {
             b.discoverViewPager.setCurrentItem(target, smoothScroll)
         }

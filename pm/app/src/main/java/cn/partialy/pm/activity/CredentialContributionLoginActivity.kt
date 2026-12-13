@@ -163,6 +163,7 @@ class CredentialContributionLoginActivity : BaseActivity() {
     companion object {
         const val TAB_LEADERBOARD = 0
         const val TAB_MINE = 1
+        const val TAB_REWARDS = 2
         private const val EXTRA_TAB = "firefly_tab"
         fun start(context: Context, tab: Int = TAB_LEADERBOARD) {
             context.startActivity(Intent(context, CredentialContributionLoginActivity::class.java).putExtra(EXTRA_TAB, tab))

@@ -111,6 +111,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private var stickyBarHeightPx = 0
     private var currentVerticalOffset = 0
     private var currentTabIndex = 0
+    private var pendingTabIndex: Int? = null
     private var hasPhotoBackground = true
     private var usePhotoWhiteIcons = true
     private var miniTitleShown = false
@@ -134,6 +135,23 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         uri?.let { backgroundController?.importImage(it) }
     }
 
+    override fun selectTab(tabKey: String, smoothScroll: Boolean) {
+        val target = when (tabKey) {
+            "custom_playlists" -> 0
+            "favorite_playlists", "playlist" -> 1
+            else -> return
+        }
+        val b = _binding
+        if (b == null) {
+            pendingTabIndex = target
+            return
+        }
+        pendingTabIndex = null
+        if (b.mineTabViewPager.currentItem != target) {
+            b.mineTabViewPager.setCurrentItem(target, smoothScroll)
+        }
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -151,6 +169,10 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             _searchQueryFlow.value = it.getString(STATE_SEARCH_QUERY).orEmpty()
             _collectedSourceFlow.value = it.getString(STATE_SELECTED_SOURCE)
                 ?: MineRefreshedPlaylistRules.SOURCE_ALL
+        }
+        pendingTabIndex?.let {
+            currentTabIndex = it.coerceIn(0, 1)
+            pendingTabIndex = null
         }
 
         topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)

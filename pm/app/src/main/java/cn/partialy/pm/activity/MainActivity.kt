@@ -224,7 +224,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             coordinator.startIfNeeded(
                 savedInstanceState = savedInstanceState,
                 skipStartupNotices = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
-                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) || nfcCoordinator.hasPending() || savedInstanceState != null,
+                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) ||
+                    MainNavigationRequest.hasPending(intent) ||
+                    nfcCoordinator.hasPending() ||
+                    savedInstanceState != null,
                 needsStartupReady = nfcCoordinator.hasPending() || (savedInstanceState != null && !startupNoticesFinished),
             )
         }
@@ -245,6 +248,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         musicController.ensurePlaybackService()
 
         handlePendingDiscover(intent)
+        handlePendingNavigation(intent)
         handlePendingSettingsAction(intent)
         handlePendingScanLink(intent)
         showLocalModeNoticeIfNeeded()
@@ -257,6 +261,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (isLocalMode() && !configManager.isLocalMode()) configManager.enterLocalMode()
         updateDrawerReconnectButton()
         handlePendingDiscover(intent)
+        handlePendingNavigation(intent)
         handlePendingSettingsAction(intent)
         handlePendingScanLink(intent)
         showLocalModeNoticeIfNeeded()
@@ -319,10 +324,43 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
+    private var lastConsumedNavigationRequestId: String? = null
+
     private fun handlePendingDiscover(intent: Intent) {
         if (!intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false)) return
         intent.removeExtra(EXTRA_OPEN_DISCOVER)
         showDiscoverContent()
+    }
+
+    private fun handlePendingNavigation(intent: Intent) {
+        val request = MainNavigationRequest.fromIntent(intent) ?: return
+        MainNavigationRequest.clearFromIntent(intent)
+        applyNavigationRequest(request)
+    }
+
+    internal fun applyNavigationRequest(request: MainNavigationRequest) {
+        if (request.requestId == lastConsumedNavigationRequestId) return
+        lastConsumedNavigationRequestId = request.requestId
+        when (request.destination) {
+            MainTopLevelDestination.HOME -> {
+                showHomeContent()
+                request.homeTab?.let { selectHomeTab(it, true) }
+            }
+            MainTopLevelDestination.DISCOVER -> {
+                val discover = showDiscoverContent()
+                if (discover != null) {
+                    when {
+                        !request.faqId.isNullOrBlank() -> discover.openFaqDetail(request.faqId)
+                        request.faqSheet != null -> discover.openFaqSheet(request.faqSheet)
+                        request.discoverTab != null -> discover.selectTab(request.discoverTab, true)
+                    }
+                }
+            }
+            MainTopLevelDestination.MINE -> {
+                val mineHost = showMineContent()
+                request.mineTabKey?.let { mineHost?.selectTab(it, true) }
+            }
+        }
     }
 
     private fun handlePendingSettingsAction(intent: Intent?) {
@@ -487,7 +525,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         controller.isAppearanceLightNavigationBars = !isNight
     }
 
-    private fun showMineContent() {
+    private fun showMineContent(): MinePageHost? {
         currentTopLevelDestination = MainTopLevelDestination.MINE
         selectBottomNavigation(R.id.navMineContainer)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
@@ -496,6 +534,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         mineHost?.refreshProfileBackground()
         mineHost?.refreshAccountHeader()
         mineHost?.restoreSystemBarStyleForCurrentHeader()
+        return mineHost
     }
 
     private fun ensureMineFragmentForCurrentLayoutMode(): MinePageHost? {
@@ -542,7 +581,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         SettingsPrefs.LayoutMode.Refreshed -> MineRefreshedFragment()
     }
 
-    private fun showDiscoverContent() {
+    private fun showDiscoverContent(): DiscoverNativeFragment? {
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
         selectBottomNavigation(R.id.navNoteContainer)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
@@ -557,6 +596,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         }
         discoverFragment?.applyAppearanceSettings()
+        return discoverFragment
     }
 
     private fun applyTopLevelContainerVisibility(destination: MainTopLevelDestination) {
@@ -1152,6 +1192,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             activity.startActivity(Intent(activity, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_OPEN_DISCOVER, true)
+            })
+        }
+
+        internal fun openNavigation(activity: Activity, request: MainNavigationRequest) {
+            if (activity is MainActivity) {
+                activity.applyNavigationRequest(request)
+                return
+            }
+            activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                request.writeToIntent(this)
             })
         }
 

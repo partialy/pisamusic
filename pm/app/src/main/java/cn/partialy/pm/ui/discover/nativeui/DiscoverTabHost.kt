@@ -14,4 +14,6 @@ internal interface DiscoverTabHost {
     fun selectTab(position: Int, smoothScroll: Boolean = true)
 
     fun openFaqDetail(faqId: String)
+
+    fun openFaqSheet(sheet: cn.partialy.pm.activity.MainFaqSheetTarget) {}
 }

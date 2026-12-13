@@ -425,6 +425,7 @@ class LogCenterActivity : BaseActivity() {
     companion object {
         fun start(context: Context) {
             context.startActivity(Intent(context, LogCenterActivity::class.java))
+            AppActivityTransitions.applyForward(context)
         }
     }
 }
