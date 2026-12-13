@@ -10,6 +10,7 @@ import { useListenTogetherStore } from "@/store/listenTogether";
 import { useActionDialogs } from "./actionDialogs";
 import { isDesktopActionSupportedUri } from "./desktopActionRegistry";
 import { executePageAction, pushDesktopRoute } from "./pageActionRouter";
+import { executeSettingAction } from "./settingActionRouter";
 import { buildAction } from "./protocol";
 import { ActionDispatcher, ProtocolError, type ActionResult } from "./protocol";
 
@@ -25,6 +26,14 @@ export async function executeDesktopAction(uri: string, router: Router, options?
   dispatcher.register("open_page", async (action) => {
     if (action.operation !== "open_page") return;
     await executePageAction(router, action.params);
+  });
+  dispatcher.register("open_setting", async (action) => {
+    if (action.operation !== "open_setting") return;
+    await executeSettingAction(router, action.params);
+  });
+  dispatcher.register("open_faq", async (action) => {
+    if (action.operation !== "open_faq") return;
+    await push({ path: "/discover", query: { tab: "faq", qaId: action.params.id } });
   });
   dispatcher.register("open_dialog",action=>{
     if(action.operation!=="open_dialog")return;

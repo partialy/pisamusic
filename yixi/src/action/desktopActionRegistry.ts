@@ -1,7 +1,10 @@
+import { SETTING_PROTOCOL_MAP } from "../settings/registry";
 import { parseAction, supportsPlatform, type Action, type Operation } from "./protocol";
 
 export const DESKTOP_SUPPORTED_OPERATIONS: ReadonlySet<Operation> = new Set([
   "open_page",
+  "open_setting",
+  "open_faq",
   "open_dialog",
   "open_url",
   "copy_text",
@@ -93,6 +96,13 @@ export function isDesktopActionSupported(action: Action): boolean {
   }
   if (action.operation === "open_page") {
     return DESKTOP_SUPPORTED_PAGES.has(action.params.page);
+  }
+  if (action.operation === "open_setting") {
+    const { section, item } = action.params;
+    return Boolean(section && item && Object.prototype.hasOwnProperty.call(SETTING_PROTOCOL_MAP, `${section}:${item}`));
+  }
+  if (action.operation === "open_faq") {
+    return Boolean(action.params.id?.trim());
   }
   if (action.operation === "open_dialog") {
     return DESKTOP_SUPPORTED_DIALOGS.has(action.params.dialog);

@@ -12,6 +12,8 @@ internal object PmActionRegistry {
 
     private val baseOperations = setOf(
         "open_page",
+        "open_setting",
+        "open_faq",
         "open_dialog",
         "open_url",
         "copy_text",
@@ -43,6 +45,8 @@ internal object PmActionRegistry {
         if (!baseOperations.contains(action.operation)) return false
         return when (action.operation) {
             "open_page" -> PmPageActionRouter.supports(action.params["page"])
+            "open_setting" -> PmSettingActionRouter.supports(action.params["section"], action.params["item"])
+            "open_faq" -> !action.params["id"].isNullOrBlank()
             "open_dialog" -> action.params["dialog"] == "feedback" || context.activity is BaseActivity
             "playback_control" -> context.activity is BaseActivity
             "scan" -> context.openScan != null

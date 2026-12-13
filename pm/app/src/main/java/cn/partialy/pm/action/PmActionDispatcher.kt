@@ -33,6 +33,8 @@ object PmActionDispatcher {
     )
     private val handlers: Map<String, (Context, Map<String, String>) -> Unit> = mapOf(
         "open_page" to { ctx, p -> PmPageActionRouter.execute(ctx, p) },
+        "open_setting" to { ctx, p -> PmSettingActionRouter.execute(ctx, p) },
+        "open_faq" to { ctx, p -> PmFaqActionRouter.execute(ctx, p) },
         "open_dialog" to { ctx, p -> when (val name = p.getValue("dialog")) { "feedback" -> FeedbackActivity.start(ctx.activity); else -> MusicActionHandlers.dialog(ctx.activity, name) } },
         "search" to { ctx,p -> MusicActionHandlers.search(ctx.activity,p.getValue("keyword"),p["source"]) },
         "open_playlist" to { ctx,p -> MusicActionHandlers.openPlaylist(ctx.activity,p.getValue("source"),p.getValue("id")) },
