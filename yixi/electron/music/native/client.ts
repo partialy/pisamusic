@@ -1,4 +1,4 @@
-import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgCloudRsa,wyEapi,wyWeapi,decodeKrc,newDeviceId,KG_APP_ID,KG_VERSION,KG_PROFILE,type KgProtocolProfile,md5 } from "./protocol";
+import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgCloudRsa,wyEapi,wyWeapi,decodeKrc,newDeviceId,KG_APP_ID,KG_VERSION,KG_PROFILE,KL_PROFILE,type KgProtocolProfile,md5 } from "./protocol";
 import { createHash } from "node:crypto";
 import { beginDiagnostic, captureSearchHttp } from "../../clientLogs/capture";
 import { diagnosticErrorDetails, isExplicitSearchFailure } from "../../clientLogs/searchDetails";
@@ -88,6 +88,11 @@ export function parseKgSuggest(raw: any): string[] {
   ? data.filter(group=>!(typeof group?.LableName==="string" && group.LableName.trim())).flatMap(group=>Array.isArray(group?.RecordDatas)?group.RecordDatas.map((item:any)=>item?.HintInfo):[])
   : data.lists.map((song:any)=>typeof song?.SongName==="string"?song.SongName+(typeof song.songname_suffix==="string"?song.songname_suffix.trim():""):"");
  return [...new Set(labels.filter((label):label is string=>typeof label==="string").map(label=>label.trim()).filter(Boolean))];
+}
+export async function nativeSearchKlRaw(keyword:string,page:number,limit:number){
+ const r=kgOk(await kg("/v2/search/song",{keyword,page,pagesize:limit,platform:"AndroidFilter",iscorrection:1,privilegefilter:0,area_code:1,dopicfull:1},"","gateway.kugou.com","complexsearch.kugou.com",undefined,false,KL_PROFILE));
+ if(!Array.isArray(r.data?.lists))throw apiError("酷狗概念版搜索响应结构异常");
+ return r;
 }
 export async function nativeSearchRaw(source:Source,keyword:string,page:number,limit:number){
  if(source==="kg"){

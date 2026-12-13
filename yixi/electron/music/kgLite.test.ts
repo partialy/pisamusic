@@ -131,9 +131,10 @@ describe("kg-lite source runtime & renderer bootstrap sanitization", () => {
     const emptyEndpoint = makeBootstrap({ serviceBaseUrl: "" });
     expect(getKgLiteServiceBaseUrl(emptyEndpoint)).toBeNull();
     expect(getMusicServiceBaseUrl("kg-lite", emptyEndpoint)).toBeNull();
-    expect(canMusicSource("kg-lite", "search", emptyEndpoint)).toBe(false);
+    expect(canMusicSource("kg-lite", "search", emptyEndpoint)).toBe(true);
     expect(canMusicSource("kg-lite", "play", emptyEndpoint)).toBe(false);
-    expect(canMusicSource("kg-lite", "quality", emptyEndpoint)).toBe(false);
+    expect(canMusicSource("kg-lite", "download", emptyEndpoint)).toBe(false);
+    expect(canMusicSource("kg-lite", "quality", emptyEndpoint)).toBe(true);
 
     const configured = makeBootstrap({ serviceBaseUrl: `${KG_LITE_BASE}/` });
     expect(getKgLiteServiceBaseUrl(configured)).toBe(`${KG_LITE_BASE}/`);
@@ -159,8 +160,9 @@ describe("kg-lite source runtime & renderer bootstrap sanitization", () => {
 
     const noUrl = sanitizeBootstrapForRenderer(makeBootstrap({ enabled: true, serviceBaseUrl: "" }));
     expect(noUrl.musicSources?.sources?.["kg-lite"]?.endpointConfigured).toBe(false);
-    expect(noUrl.musicSources?.sources?.["kg-lite"]?.enabled).toBe(false);
-    expect(canMusicSource("kg-lite", "search", noUrl)).toBe(false);
+    expect(noUrl.musicSources?.sources?.["kg-lite"]?.enabled).toBe(true);
+    expect(canMusicSource("kg-lite", "search", noUrl)).toBe(true);
+    expect(canMusicSource("kg-lite", "play", noUrl)).toBe(false);
   });
 
   it("enables download, lyrics and song sharing through the source capability matrix", () => {

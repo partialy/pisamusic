@@ -5,11 +5,13 @@ import {
   QIMEI_SIGN_KEY,
   aesCbcBase64,
   calcDeviceToken,
+  getSearchId,
   md5Hex,
   randomHex,
   rsaEncryptQimei,
   zzcSign,
 } from "./qqCrypto";
+import { mapQqSearchTrack, type CanonicalMusicServiceTrack } from "../qqSearchAdapter";
 import {
   getOrCreateQqIdentity,
   getValidQqQimei,
@@ -175,4 +177,40 @@ export async function callQqMusicu(
   const subCode = Number(req0.code ?? -1);
   if (subCode !== 0) throw mapQqCodeError(`QQ 接口失败 (${subCode})`, subCode);
   return req0.data ?? {};
+}
+
+export async function nativeSearchQq(
+  keyword: string,
+  page: number,
+  limit: number,
+): Promise<{ route: "music-service"; items: CanonicalMusicServiceTrack[]; nextPage: number; hasMore: boolean; total: number }> {
+  const data = await callQqMusicu(
+    "music.search.SearchCgiService",
+    "DoSearchForQQMusicMobile",
+    {
+      searchid: getSearchId(),
+      query: keyword,
+      search_type: 0,
+      num_per_page: limit,
+      page_num: page,
+      highlight: 0,
+      grp: 1,
+      selectors: {},
+      vec_selectors: [],
+    },
+    "android",
+    false,
+  );
+  const rawSongs = Array.isArray(data.body?.item_song) ? (data.body.item_song as unknown[]) : [];
+  const items = rawSongs.map(mapQqSearchTrack).filter((row): row is CanonicalMusicServiceTrack => row !== null);
+  const nextpage = Number(data.meta?.nextpage ?? -1);
+  const totalRaw = Number(data.meta?.sum ?? items.length);
+  const total = Number.isFinite(totalRaw) && totalRaw >= 0 ? Math.trunc(totalRaw) : items.length;
+  return {
+    route: "music-service",
+    items,
+    nextPage: page,
+    hasMore: items.length > 0 && nextpage > 0,
+    total,
+  };
 }

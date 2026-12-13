@@ -1,6 +1,8 @@
 import { publicRequestCache } from "../../requestCache/cacheManager";
 import { projectPublicGatewayPayload } from "../../requestCache/publicGatewayPayload";
-import { nativeSearchRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,type KgHotSearchResponse } from "./client";
+import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,type KgHotSearchResponse } from "./client";
+import { nativeSearchQq } from "./qq/qqClient";
+import { parseKgLiteSearchResponse } from "../kgLiteClient";
 import { prepareNativeDevice } from "./identity";
 
 export async function hotSearchDirect(suffix = "fixed", guard = () => {}): Promise<KgHotSearchResponse> {
@@ -15,8 +17,26 @@ export async function searchSuggestDirect(keyword: string, suffix = "fixed", gua
  return publicRequestCache.load("suggest","kg|native-v1|suggest|"+suffix,[keyword],(labels: string[])=>labels.length>0,async()=>{const labels=await nativeKgSuggest(keyword);guard();return labels;});
 }
 
-export async function searchDirect(source:"kg"|"wy",keyword:string,page:number,limit:number,suffix="fixed",guard=()=>{}){
+export async function searchDirect(source:"kg"|"wy"|"qq"|"kg-lite",keyword:string,page:number,limit:number,suffix="fixed",guard=()=>{}){
  prepareNativeDevice();
+ if (source === "kg-lite") {
+  return publicRequestCache.load("songSearch", `kg-lite|native-v1|${suffix}`, [keyword, page, limit],
+   r => r.items.length > 0,
+   async () => {
+    const raw = await nativeSearchKlRaw(keyword, page, limit);
+    guard();
+    return parseKgLiteSearchResponse(raw, page, limit);
+   }, undefined, true, false, r => r.total === 0 && r.items.length === 0);
+ }
+ if (source === "qq") {
+  return publicRequestCache.load("songSearch", `qq|native-v1|${suffix}`, [keyword, page, limit],
+   r => r.items.length > 0,
+   async () => {
+    const result = await nativeSearchQq(keyword, page, limit);
+    guard();
+    return result;
+   }, undefined, true, false, r => r.total === 0 && r.items.length === 0);
+ }
  const rows=(r:any)=>source==="kg"?r?.data?.lists:r?.result?.songs;
  const count=(r:any)=>source==="kg"?r?.data?.total:r?.result?.songCount;
  return publicRequestCache.load<any>("songSearch",source+"|native-v1|"+suffix,[keyword,page,limit],

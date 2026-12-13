@@ -104,7 +104,8 @@ function requireRouteCurrent(ticket: MusicApiRouteTicket) {
 }
 
 export async function searchMusic(params: MusicSearchParams) {
-  if (!params.preview && (params.source === "kg" || params.source === "wy")) await refreshMusicApiRouteIfDue();
+  const isNativeSearchSource = params.source === "kg" || params.source === "wy" || params.source === "qq" || params.source === "kg-lite";
+  if (!params.preview && isNativeSearchSource) await refreshMusicApiRouteIfDue();
   const bootstrap = getCachedBootstrapSync();
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(params.source, "search", bootstrap, localMode)) {
@@ -113,23 +114,28 @@ export async function searchMusic(params: MusicSearchParams) {
 
   const page = Math.max(1, params.page ?? 1);
   const pageSize = params.pageSize ?? 20;
-  if (params.source === "kg-lite") {
-    return searchKgLiteSongs(params.keywords, page, pageSize);
-  }
   const ticket = currentRouteTicket();
   const route = resolveMusicApiRoute(ticket, params.source, "songSearch");
-  if (params.source === "kg" || params.source === "wy") recordDiagnostic("music_api_route", "ok", {source: params.source, routeMode: ticket.mode, apiRoute: route, routeOperation: "songSearch"});
+  if (isNativeSearchSource) {
+    recordDiagnostic("music_api_route", "ok", { source: params.source, routeMode: ticket.mode, apiRoute: route, routeOperation: "songSearch" });
+  }
   const guard = () => requireRouteCurrent(ticket);
-  if ((params.source === "kg" || params.source === "wy") && (route === "direct" || route === "direct-with-search-fallback")) {
+  if (isNativeSearchSource && (route === "direct" || route === "direct-with-search-fallback")) {
     try {
-      const result = await searchDirect(params.source, params.keywords, page, pageSize, routeCacheSuffix(ticket), guard);
+      const result = await searchDirect(params.source as "kg" | "wy" | "qq" | "kg-lite", params.keywords, page, pageSize, routeCacheSuffix(ticket), guard);
       guard();
       return result;
     } catch (e) {
       guard();
       if (params.preview || route !== "direct-with-search-fallback" || !canFallbackSearch(e)) throw e;
-      recordDiagnostic("music_api_route", "ok", {source: params.source, routeMode: ticket.mode, apiRoute: "proxy", routeOperation: "songSearch", routeReason: "search-fallback"});
+      recordDiagnostic("music_api_route", "ok", { source: params.source, routeMode: ticket.mode, apiRoute: "proxy", routeOperation: "songSearch", routeReason: "search-fallback" });
     }
+  }
+  if (params.source === "kg-lite") {
+    guard();
+    const result = await searchKgLiteSongs(params.keywords, page, pageSize);
+    guard();
+    return result;
   }
   const endpoints = await getRuntimeEndpointsCached();
 
