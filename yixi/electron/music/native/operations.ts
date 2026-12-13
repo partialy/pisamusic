@@ -2,7 +2,7 @@ import { publicRequestCache } from "../../requestCache/cacheManager";
 import { projectPublicGatewayPayload } from "../../requestCache/publicGatewayPayload";
 import { KG_PROFILE, KL_PROFILE } from "./protocol";
 import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,nativeKgDownloadQualities,nativeWyDownloadQualities,type KgHotSearchResponse } from "./client";
-import { nativeSearchQq, nativeQqLyrics, nativeQqDownloadQualities } from "./qq/qqClient";
+import { nativeSearchQq, nativeQqLyrics, nativeQqDownloadQualities, nativeQqDetail } from "./qq/qqClient";
 import { parseKgLiteSearchResponse } from "../kgLiteClient";
 import { prepareNativeDevice } from "./identity";
 
@@ -45,7 +45,19 @@ export async function searchDirect(source:"kg"|"wy"|"qq"|"kg-lite",keyword:strin
   r=>projectPublicGatewayPayload(r,source,"songSearch"),true,false,
   r=>count(r)===0&&Array.isArray(rows(r))&&rows(r).length===0);
 }
-export async function matchSearchDirect(source:"kg"|"wy",keyword:string,page:number,limit:number){
+export async function matchSearchDirect(source:"kg"|"wy"|"qq",keyword:string,page:number,limit:number){
+ if(source==="qq"){
+  const res=await searchDirect("qq",keyword,page,limit);
+  const items=Array.isArray(res?.items)?res.items:[];
+  return items.map((s:any)=>({
+   id:String(s.id??""),
+   name:String(s.name??""),
+   singer:String(s.singer??""),
+   album:String(s.album??""),
+   durationMs:Number(s.durationMs||s.duration||0),
+   cover:String(s.cover??""),
+  })).filter((s:any)=>s.id&&s.name);
+ }
  return mapNativeSearchTracks(source,await searchDirect(source,keyword,page,limit));
 }
 export async function matchLyricsDirect(source:"kg"|"kg-lite"|"wy"|"qq",id:string,suffix="fixed"){
@@ -54,8 +66,16 @@ export async function matchLyricsDirect(source:"kg"|"kg-lite"|"wy"|"qq",id:strin
  return publicRequestCache.load("lyrics",`${source}|native-v1|lyrics|${suffix}`,[id],r=>Boolean(r.krc||r.lrc),
   ()=>protocolSource==="qq"?nativeQqLyrics(id):nativeLyrics(protocolSource as "kg"|"wy",id));
 }
-export async function matchCoverDirect(id:string){
+export async function matchCoverDirect(id:string,source:"wy"|"qq"="wy"){
  prepareNativeDevice();
+ if(source==="qq"){
+  return publicRequestCache.load<string>("metadata","qq|native-v1|cover",[id],r=>typeof r==="string"&&r.startsWith("https://"),
+   async()=>{
+    const track=await nativeQqDetail(id);
+    const albumMid=String(track?.album?.pmid||track?.album?.mid||"").trim();
+    return albumMid?`https://y.gtimg.cn/music/photo_new/T002R500x500M000${albumMid}.jpg`:"";
+   });
+ }
  return publicRequestCache.load<string>("metadata","wy|native-v1|cover",[id],r=>typeof r==="string"&&r.startsWith("https://"),
   async()=>String((await nativeWyDetail(id))?.al?.picUrl||"").replace(/^http:/,"https:"));
 }

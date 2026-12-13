@@ -1,6 +1,6 @@
 import { compressImage } from "../images/imageCompression";
 import { diagnosticFetch } from "../clientLogs/diagnosticFetch";
-const allowed=["kugou.com","kgimg.com","music.126.net"];
+const allowed=["kugou.com","kgimg.com","music.126.net","y.gtimg.cn"];
 export function trustedMatchCover(value:string){
  try{const u=new URL(value.replace(/^http:/,"https:"));return u.protocol==="https:"&&!u.port&&!u.username&&!u.password&&allowed.some(host=>u.hostname===host||u.hostname.endsWith("."+host))?u.toString():"";}catch{return "";}
 }

@@ -1,6 +1,6 @@
 export type MediaMatchTaskState="running"|"paused"|"cancelled"|"completed";
 export type MediaMatchItemState="pending"|"running"|"matched"|"skipped"|"review"|"failed"|"cancelled";
-export type MediaMatchSource="kg"|"wy";
+export type MediaMatchSource="kg"|"wy"|"qq";
 export type MediaMatchCandidate={source:MediaMatchSource;id:string;name:string;singer:string;album:string;durationMs:number;cover:string;score:number};
 export type MediaMatchItem={id:string;name:string;singer:string;durationMs:number;album?:string;fingerprint:string;state:MediaMatchItemState;message?:string;candidates?:MediaMatchCandidate[];needLyrics?:boolean;needCover?:boolean};
 export type MediaMatchTask={id:string;state:MediaMatchTaskState;createdAt:number;updatedAt:number;scope:"all"|"search"|"selected";concurrency:number;lyrics:boolean;cover:boolean;replaceAuto:boolean;items:MediaMatchItem[]};
