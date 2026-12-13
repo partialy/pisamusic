@@ -1,5 +1,5 @@
 import { publicRequestCache } from "../requestCache/cacheManager";
-import { getCachedBootstrapSync, getStartupServiceState, currentRouteTicket, refreshMusicApiRouteIfDue } from "../system/systemClient";
+import { getCachedBootstrapSync, getStartupServiceState, refreshMusicApiRouteIfDue } from "../system/systemClient";
 import { canMusicSource, sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
 import { getRuntimeEndpointsCached, requestSignedGateway } from "../system/systemClient";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
@@ -7,7 +7,7 @@ import { getUserCookie } from "../cookie/cookieService";
 import { parseCookieHeader } from "../cookie/cookieStore";
 import { recordDiagnostic } from "../clientLogs/capture";
 import type { CommentPage, CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
-import { resolveMusicApiRouteDecision } from "./native/routePolicy";
+import { musicApiRouteTicket, resolveMusicApiRouteDecision } from "./native/routePolicy";
 import { nativeKgComments, nativeWyComments, nativeSearchRaw } from "./native/client";
 import { nativeQqComments, nativeQqDetail } from "./native/qq/qqClient";
 import { resolveMusicServiceBaseUrl } from "./musicServiceClient";
@@ -38,7 +38,7 @@ export async function resolveKgCommentId(song: KgCommentIdentity): Promise<strin
   const keywords = [song?.artist, song?.title].filter((v) => typeof v === "string").join(" ").trim().slice(0, 240);
   if (!hashes.length || !keywords) return null;
   await refreshMusicApiRouteIfDue();
-  const decision = resolveMusicApiRouteDecision(currentRouteTicket(), "kg", "comments");
+  const decision = resolveMusicApiRouteDecision(musicApiRouteTicket(getCachedBootstrapSync()?.musicSources), "kg", "comments");
   if (decision.route === "direct") {
     const response = await nativeSearchRaw("kg", keywords, 1, 20);
     const matches = rows(record(response?.data).lists)
@@ -65,7 +65,7 @@ export async function resolveQqCommentId(song: QqCommentIdentity): Promise<strin
   const mid = [extra?.songmid, song.id].find(value => value && /^[A-Za-z0-9]{1,32}$/.test(value) && !/^\d+$/.test(value));
   if (!mid) return null;
   await refreshMusicApiRouteIfDue();
-  const decision = resolveMusicApiRouteDecision(currentRouteTicket(), "qq", "comments");
+  const decision = resolveMusicApiRouteDecision(musicApiRouteTicket(getCachedBootstrapSync()?.musicSources), "qq", "comments");
   if (decision.route === "direct") {
     const track = await nativeQqDetail(mid);
     return numericIdentity(track?.id) ?? null;
@@ -97,7 +97,7 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
   }
 
   await refreshMusicApiRouteIfDue();
-  const ticket = currentRouteTicket();
+  const ticket = musicApiRouteTicket(getCachedBootstrapSync()?.musicSources);
   const { source, songId, parent, page, cursor, sort } = input;
   const decision = resolveMusicApiRouteDecision(ticket, source, "comments");
   recordDiagnostic("music_api_route", "ok", {

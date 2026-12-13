@@ -139,9 +139,15 @@ export async function nativeLyrics(source:Source,id:string){
  }
  const r=await kg("/v1/search",{album_audio_id:0,appid:KG_APP_ID,clientver:KG_VERSION,duration:0,hash:id,keyword:"",lrctxt:1,man:"no"},"","lyrics.kugou.com",undefined,undefined,true);if(r.status!==200)throw apiError("酷狗歌词检索失败");const candidate=r.candidates?.[0];
  if(!candidate?.id||!candidate.accesskey)return {krc:"",lrc:""};
- const lyric=await kg("/download",{ver:1,client:"android",id:candidate.id,accesskey:candidate.accesskey,fmt:"krc",charset:"utf8"},"","lyrics.kugou.com");
- if(lyric.status!==200||!lyric.content)throw apiError("酷狗歌词获取失败");
- return Number(lyric.contenttype)===0?{krc:decodeKrc(lyric.content),lrc:""}:{krc:"",lrc:Buffer.from(lyric.content,"base64").toString("utf8")};
+ const downloadFmt=async(fmt:"krc"|"lrc")=>{
+  try{
+   const lyric=await kg("/download",{ver:1,client:"android",id:candidate.id,accesskey:candidate.accesskey,fmt,charset:"utf8"},"","lyrics.kugou.com");
+   if(lyric.status!==200||!lyric.content)return "";
+   return Number(lyric.contenttype)===0?decodeKrc(lyric.content):Buffer.from(lyric.content,"base64").toString("utf8");
+  }catch{return "";}
+ };
+ const [krc,lrc]=await Promise.all([downloadFmt("krc"),downloadFmt("lrc")]);
+ return {krc,lrc};
 }
 async function kgCloud(path:string,data:unknown,cookie:string){
  const c=kgSession(cookie);if(!c.token||c.userid==="0")throw apiError("请先登录酷狗");

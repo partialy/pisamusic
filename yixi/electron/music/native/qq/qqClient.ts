@@ -5,13 +5,16 @@ import {
   QIMEI_SIGN_KEY,
   aesCbcBase64,
   calcDeviceToken,
+  decryptQrcHex,
   getSearchId,
   md5Hex,
   randomHex,
   rsaEncryptQimei,
   zzcSign,
 } from "./qqCrypto";
-import { mapQqSearchTrack, type CanonicalMusicServiceTrack } from "../qqSearchAdapter";
+import { mapQqSearchTrack, type CanonicalMusicServiceTrack } from "../../qqSearchAdapter";
+import { normalizeQqLyricXml } from "../../qqLyricXml";
+import { parseQQStructured, parseQQLegacy } from "../../../../src/utils/common/QQLyricParser";
 import {
   getOrCreateQqIdentity,
   getValidQqQimei,
@@ -221,6 +224,51 @@ export async function nativeQqDetail(idOrMid: string): Promise<Record<string, an
   const param = /^\d+$/.test(clean) ? { song_id: Number(clean) } : { song_mid: clean };
   const data = await callQqMusicu("music.pf_song_detail_svr", "get_song_detail_yqq", param, "web", false);
   return data.track_info && typeof data.track_info === "object" ? (data.track_info as Record<string, any>) : null;
+}
+
+export async function nativeQqLyrics(idOrMid: string) {
+  const clean = idOrMid.trim();
+  if (!clean) return { krc: "", lrc: "" };
+  const param: Record<string, unknown> = {
+    crypt: 1,
+    lrc_t: 0,
+    qrc: 1,
+    qrc_t: 0,
+    roma: 1,
+    roma_t: 0,
+    trans: 1,
+    trans_t: 0,
+    needSingingAnnotations: false,
+    type: 1,
+    ...(/^\d+$/.test(clean) ? { songId: Number(clean) } : { songMid: clean }),
+  };
+  const data = await callQqMusicu("music.musichallSong.PlayLyricInfo", "GetPlayLyricInfo", param, "web", false);
+  const decodeField = async (hex: unknown): Promise<string> => {
+    const raw = typeof hex === "string" ? hex.trim() : "";
+    if (!raw) return "";
+    let decrypted = "";
+    try {
+      decrypted = decryptQrcHex(raw);
+    } catch {
+      return "";
+    }
+    if (!decrypted.trim()) return "";
+    return normalizeQqLyricXml(decrypted);
+  };
+  const [orig, trans, roma] = await Promise.all([
+    decodeField(data.lyric),
+    decodeField(data.trans),
+    decodeField(data.roma),
+  ]);
+  if (!orig) return { krc: "", lrc: "" };
+  const isQrc = /\[\d+,\d+]/.test(orig);
+  const parsed = parseQQStructured({
+    format: isQrc ? "qrc" : "lrc",
+    original: orig,
+    translation: trans,
+    romanization: roma,
+  });
+  return parsed.krc || parsed.lrc ? parsed : parseQQLegacy(orig);
 }
 
 export async function nativeQqComments(

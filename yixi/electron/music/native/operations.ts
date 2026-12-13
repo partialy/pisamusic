@@ -1,7 +1,7 @@
 import { publicRequestCache } from "../../requestCache/cacheManager";
 import { projectPublicGatewayPayload } from "../../requestCache/publicGatewayPayload";
 import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,type KgHotSearchResponse } from "./client";
-import { nativeSearchQq } from "./qq/qqClient";
+import { nativeSearchQq, nativeQqLyrics } from "./qq/qqClient";
 import { parseKgLiteSearchResponse } from "../kgLiteClient";
 import { prepareNativeDevice } from "./identity";
 
@@ -47,9 +47,11 @@ export async function searchDirect(source:"kg"|"wy"|"qq"|"kg-lite",keyword:strin
 export async function matchSearchDirect(source:"kg"|"wy",keyword:string,page:number,limit:number){
  return mapNativeSearchTracks(source,await searchDirect(source,keyword,page,limit));
 }
-export async function matchLyricsDirect(source:"kg"|"wy",id:string){
+export async function matchLyricsDirect(source:"kg"|"kg-lite"|"wy"|"qq",id:string,suffix="fixed"){
  prepareNativeDevice();
- return publicRequestCache.load("lyrics",`${source}|native-v1|lyrics`,[id],r=>Boolean(r.krc||r.lrc),()=>nativeLyrics(source,id));
+ const protocolSource = source === "kg-lite" ? "kg" : source;
+ return publicRequestCache.load("lyrics",`${source}|native-v1|lyrics|${suffix}`,[id],r=>Boolean(r.krc||r.lrc),
+  ()=>protocolSource==="qq"?nativeQqLyrics(id):nativeLyrics(protocolSource as "kg"|"wy",id));
 }
 export async function matchCoverDirect(id:string){
  prepareNativeDevice();
