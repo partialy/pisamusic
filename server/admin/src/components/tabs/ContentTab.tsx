@@ -1,11 +1,13 @@
-import { Input, Tag, message } from "antd";
-import { CopyOutlined } from "@ant-design/icons";
+import { useRef, useState } from "react";
+import { Input, Tag } from "antd";
+import { uploadAnnouncementImage } from "../../api/client";
 import type { AnnouncementContent, AppConfigJson } from "../../types/config";
-import { definition, parseAction } from "../../shared/pmAction/protocol";
-import { announcementColorHex } from "../../utils/announcementPresentation";
 import { SystemConfigPanel } from "../system/SystemSettingsPage";
 import { PlainTextEditor } from "../ui/PlainTextEditor";
-import { AnnouncementEditor } from "../ui/AnnouncementEditor";
+import { ContentBlocksWorkspace } from "../contentBlocks/ContentBlocksWorkspace";
+import { ContactContentPreview } from "../contentBlocks/ContactContentPreview";
+import { fromAnnouncementContent, toAnnouncementContent } from "../contentBlocks/adapters";
+import { capabilitiesForMode, type UnifiedBlock } from "../contentBlocks/types";
 
 export type ContentDraft = Pick<AppConfigJson, "agreement" | "privacy" | "about" | "contact">;
 
@@ -21,71 +23,7 @@ type Props = {
   onContactUploadStateChange: (block?: number) => void;
 };
 
-function ContactContentPreview({ content }: { content: AnnouncementContent }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
-      <div className="mb-3 flex items-center justify-between border-b border-slate-100 pb-2">
-        <span className="text-xs font-semibold text-slate-700">客户端 Sheet 实时预览</span>
-        <Tag color="blue" style={{ marginInlineEnd: 0 }}>{content.blocks.length} 个内容块</Tag>
-      </div>
-      <div className="whitespace-pre-wrap break-words text-sm leading-7 text-slate-700">
-        {content.blocks.map((block, index) => {
-          if (block.type === "text") {
-            return (
-              <span
-                key={index}
-                style={{
-                  color: block.color ? announcementColorHex(block.color) : undefined,
-                  fontWeight: block.bold ? 700 : undefined,
-                  fontStyle: block.italic ? "italic" : undefined,
-                }}
-              >
-                {block.text}
-              </span>
-            );
-          }
-          if (block.type === "image") {
-            return (
-              <span key={index} className="my-3 block">
-                {block.url ? (
-                  <img
-                    src={block.url}
-                    alt={block.alt || "联系图片"}
-                    className="max-h-72 w-full rounded-xl border border-slate-200 object-contain"
-                  />
-                ) : (
-                  <span className="block rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-xs text-slate-400">
-                    图片尚未上传（{block.fileId || "未选择文件"}）
-                  </span>
-                )}
-              </span>
-            );
-          }
-          let action: ReturnType<typeof parseAction> | null = null;
-          try {
-            if (block.action) action = parseAction(block.action.default);
-          } catch {
-            // 草稿中尚未填完的动作在预览中保留文字
-          }
-          return (
-            <span
-              key={index}
-              className={`font-semibold ${action ? "cursor-pointer" : ""}`}
-              style={{ color: announcementColorHex(block.color) }}
-              title={block.actionLabel ?? (action ? definition(action.operation).label : undefined)}
-              onClick={() => {
-                if (action) void message.info(`预览：${definition(action.operation).label}`);
-              }}
-            >
-              {block.text}
-              {action?.operation === "copy_text" && <CopyOutlined className="ml-1 text-xs" />}
-            </span>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+const CONTACT_CAPS = capabilitiesForMode("announcement");
 
 export default function ContentTab({
   draft,
@@ -94,6 +32,10 @@ export default function ContentTab({
   uploadingContactBlock,
   onContactUploadStateChange,
 }: Props) {
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const runtimeBlocksRef = useRef<UnifiedBlock[] | undefined>(undefined);
+  const unifiedBlocks = fromAnnouncementContent(draft.contact, runtimeBlocksRef.current);
+  runtimeBlocksRef.current = unifiedBlocks;
   return (
     <>
       <SystemConfigPanel section="agreement" title="服务协议">
@@ -230,22 +172,34 @@ export default function ContentTab({
       </SystemConfigPanel>
 
       <SystemConfigPanel section="contact" title="联系我们">
-        <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
-          <div className="min-w-0">
-            <AnnouncementEditor
-              announcementId="about_contact"
-              title="联系我们内容"
-              description="复用公告块格式（支持文字加粗、颜色、换行、图片与一键复制高亮块），随关于接口一起下发客户端。"
-              value={draft.contact}
-              onChange={updateContact}
-              uploadingBlock={uploadingContactBlock}
-              onUploadStateChange={onContactUploadStateChange}
-            />
-          </div>
-          <div className="min-w-0">
-            <ContactContentPreview content={draft.contact} />
-          </div>
-        </div>
+        <ContentBlocksWorkspace
+          blocks={unifiedBlocks}
+          capabilities={CONTACT_CAPS}
+          imageUploader={{
+            uploading: uploadingContactBlock !== undefined,
+            uploadProgress,
+            upload: async (file, onProgress) => {
+              onContactUploadStateChange(0);
+              setUploadProgress(0);
+              try {
+                return await uploadAnnouncementImage(file, "about_contact", (p) => {
+                  setUploadProgress(p);
+                  onProgress(p);
+                });
+              } finally {
+                onContactUploadStateChange();
+                setUploadProgress(0);
+              }
+            },
+          }}
+          onChange={(next) => {
+            runtimeBlocksRef.current = next;
+            updateContact(() => toAnnouncementContent(next));
+          }}
+          renderPreview={({ platform }) => (
+            <ContactContentPreview content={draft.contact} platform={platform} />
+          )}
+        />
       </SystemConfigPanel>
     </>
   );

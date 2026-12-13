@@ -5,6 +5,7 @@ import { useSystemSettingsEditor } from "../hooks/useSystemSettingsEditor";
 import SystemSettingsPage from "../components/system/SystemSettingsPage";
 import ContentTab, { type ContentDraft } from "../components/tabs/ContentTab";
 import type { AnnouncementContent, AppConfigJson } from "../types/config";
+import { validateAnnouncementBlocks } from "../utils/announcementDraft";
 
 const DEFAULT_CONTACT_CONTENT: AnnouncementContent = {
   schemaVersion: 2,
@@ -30,6 +31,13 @@ export default function ContentManagementPage() {
   const load = useCallback(async () => pickContent(await fetchAppConfig()), []);
 
   const persist = useCallback(async (draft: ContentDraft) => {
+    if (uploadingContactBlock !== undefined) {
+      throw new Error("联系我们图片正在上传，请稍候保存");
+    }
+    const contactError = validateAnnouncementBlocks(draft.contact.blocks, "联系我们");
+    if (contactError) {
+      throw new Error(contactError);
+    }
     const response = await saveAppConfigSections({
       agreement: draft.agreement,
       privacy: draft.privacy,
@@ -47,7 +55,7 @@ export default function ContentManagementPage() {
     setAppConfig(merge);
     setAppConfigServer(merge);
     return saved;
-  }, [setAppConfig, setAppConfigServer]);
+  }, [setAppConfig, setAppConfigServer, uploadingContactBlock]);
 
   const editor = useSystemSettingsEditor("content", "内容与协议", load, persist);
 
