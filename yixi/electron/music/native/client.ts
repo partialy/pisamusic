@@ -115,6 +115,61 @@ export async function nativeWyDetail(id:string){
  const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify([{id:Number(id)}])},"","weapi"));
  return r.songs?.find((s:any)=>String(s.id)===id);
 }
+export async function nativeKgDownloadQualities(
+ hash:string,
+ albumId?:string,
+ albumAudioId?:string,
+ profile:KgProtocolProfile=KG_PROFILE,
+){
+ const cleanHash=hash.trim().toLowerCase();
+ const body=JSON.stringify({
+  appid:Number(profile.appid)||1005,
+  area_code:"1",
+  behavior:"play",
+  clientver:String(profile.clientver),
+  need_hash_offset:1,
+  relate:1,
+  resource:[{
+   album_audio_id:Number(albumAudioId)||0,
+   album_id:albumId||"",
+   hash:cleanHash,
+   id:0,
+   name:"",
+   page_id:0,
+   type:"audio",
+  }],
+  token:"",
+  userid:"0",
+  vip:0,
+ });
+ const r=kgOk(await kg("/v2/get_res_privilege/lite",{},"","gateway.kugou.com","media.store.kugou.com",body,false,profile));
+ const relate=Array.isArray(r.data?.[0]?.relate_goods)?r.data[0].relate_goods:[];
+ return relate.flatMap((g:any)=>{
+  const q=typeof g?.quality==="string"?g.quality.trim():"";
+  const size=Number(g?.info?.filesize??0);
+  if(!/^[a-z0-9_]{1,32}$/.test(q)||!Number.isFinite(size)||size<=0)return [];
+  const br=Number(g?.info?.bitrate??0);
+  const ext=typeof g?.info?.extname==="string"?g.info.extname.trim():"";
+  return [{quality:q,exists:true,size,...(br>0?{bitrate:br}:{}),...(ext?{extname:ext}:{}) }];
+ });
+}
+export async function nativeWyDownloadQualities(songId:string){
+ const numericId=Number(songId.trim());
+ if(!Number.isSafeInteger(numericId)||numericId<=0)return [];
+ const r=wyOk(await wy("/api/song/music/detail/get",{songId:numericId}));
+ const data=r.data||{};
+ const mapping:Array<[string,string]>=[
+  ["l","standard"],["m","higher"],["h","exhigh"],["sq","lossless"],["hr","hires"],
+  ["je","jyeffect"],["sk","sky"],["db","dolby"],["jm","jymaster"],["vi","vivid"],
+ ];
+ return mapping.flatMap(([field,quality])=>{
+  const obj=data[field];
+  const size=Number(obj?.size??0);
+  if(!obj||!Number.isFinite(size)||size<=0)return [];
+  const br=Number(obj?.br??0);
+  return [{quality,exists:true,size,...(br>0?{bitrate:br}:{}) }];
+ });
+}
 export async function nativeKgComments(mixSongId:string,page:number,pageSize:number,specialChildId?:string,parentId?:string){
  if(!parentId){
   return kg("/v1/cmtlist",{code:"fc4be23b4e972707f36b8a828a93ba8a",extdata:mixSongId,mixsongid:mixSongId,p:page,pagesize:pageSize,ver:10,show_classify:0,show_hotword_list:0},"","gateway.kugou.com","m.comment.service.kugou.com");

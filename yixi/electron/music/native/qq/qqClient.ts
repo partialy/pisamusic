@@ -226,6 +226,36 @@ export async function nativeQqDetail(idOrMid: string): Promise<Record<string, an
   return data.track_info && typeof data.track_info === "object" ? (data.track_info as Record<string, any>) : null;
 }
 
+export async function nativeQqDownloadQualities(idOrMid: string) {
+  const track = await nativeQqDetail(idOrMid);
+  const f = track?.file as Record<string, any> | undefined;
+  if (!f) return [];
+  const sn = Array.isArray(f.size_new) ? f.size_new : [];
+  const tiers: Array<[string, unknown]> = [
+    ["aac_48", f.size_48aac],
+    ["aac_96", f.size_96aac],
+    ["ogg_96", f.size_96ogg],
+    ["standard", f.size_128mp3],
+    ["aac_192", f.size_192aac],
+    ["ogg_192", f.size_192ogg],
+    ["high", f.size_320mp3],
+    ["ogg_320", sn[3]],
+    ["ultra", sn[5]],
+    ["lossless", f.size_flac],
+    ["master", sn[0]],
+    ["dts_x", sn[9]],
+    ["atmos", sn[1]],
+    ["atmos_51", sn[2]],
+    ["atmos_71", sn[6]],
+    ["dolby", f.size_dolby],
+    ["nac", sn[7]],
+  ];
+  return tiers.flatMap(([quality, rawSize]) => {
+    const size = Number(rawSize ?? 0);
+    return Number.isFinite(size) && size > 0 ? [{ quality, exists: true, size }] : [];
+  });
+}
+
 export async function nativeQqLyrics(idOrMid: string) {
   const clean = idOrMid.trim();
   if (!clean) return { krc: "", lrc: "" };

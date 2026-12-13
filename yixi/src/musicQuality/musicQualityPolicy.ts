@@ -341,6 +341,10 @@ export function isKnownQualityKey(
   forDownload = false,
 ): boolean {
   if (!qualityKey) return false;
+  if (forDownload && (source === "kg" || source === "kg-lite" || source === "wy" || source === "qq")) {
+    const option = parseDynamicQualityOption(qualityKey);
+    return Boolean(option && option.source === source && canQualityOptionDownload(source, option));
+  }
   const configured = bootstrap?.musicSources?.qualities?.[source];
   if (Array.isArray(configured)) {
     return resolveCatalogForSource(source, bootstrap, forDownload).some((opt) => opt.key === qualityKey);

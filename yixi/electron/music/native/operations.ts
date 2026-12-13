@@ -1,7 +1,8 @@
 import { publicRequestCache } from "../../requestCache/cacheManager";
 import { projectPublicGatewayPayload } from "../../requestCache/publicGatewayPayload";
-import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,type KgHotSearchResponse } from "./client";
-import { nativeSearchQq, nativeQqLyrics } from "./qq/qqClient";
+import { KG_PROFILE, KL_PROFILE } from "./protocol";
+import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,nativeKgDownloadQualities,nativeWyDownloadQualities,type KgHotSearchResponse } from "./client";
+import { nativeSearchQq, nativeQqLyrics, nativeQqDownloadQualities } from "./qq/qqClient";
 import { parseKgLiteSearchResponse } from "../kgLiteClient";
 import { prepareNativeDevice } from "./identity";
 
@@ -57,4 +58,28 @@ export async function matchCoverDirect(id:string){
  prepareNativeDevice();
  return publicRequestCache.load<string>("metadata","wy|native-v1|cover",[id],r=>typeof r==="string"&&r.startsWith("https://"),
   async()=>String((await nativeWyDetail(id))?.al?.picUrl||"").replace(/^http:/,"https:"));
+}
+export async function downloadQualitiesDirect(
+ source:"kg"|"kg-lite"|"wy"|"qq",
+ id:string,
+ albumId?:string,
+ albumAudioId?:string,
+ suffix="fixed",
+){
+ prepareNativeDevice();
+ const cleanId=id.trim();
+ return publicRequestCache.load(
+  "metadata",
+  `${source}|native-v1|quality-info|${suffix}`,
+  [cleanId,albumId??"",albumAudioId??""],
+  r=>Array.isArray(r.qualities)&&r.qualities.length>0,
+  async()=>{
+   let qualities:any[]=[];
+   if(source==="kg")qualities=await nativeKgDownloadQualities(cleanId,albumId,albumAudioId,KG_PROFILE);
+   else if(source==="kg-lite")qualities=await nativeKgDownloadQualities(cleanId,albumId,albumAudioId,KL_PROFILE);
+   else if(source==="wy")qualities=await nativeWyDownloadQualities(cleanId);
+   else qualities=await nativeQqDownloadQualities(cleanId);
+   return {source,songId:cleanId,qualities};
+  },
+ );
 }
