@@ -101,7 +101,6 @@ internal object SettingsRegistry {
         deep(FavoritesSyncSettingsActivity::class.java, R.string.settings_sync_title, R.id.cardSyncControl, R.string.sync_now_button, "云端同步")
         deep(DataManagementActivity::class.java, R.string.settings_data_management, R.id.btnImportBackup, R.string.data_import_button, "恢复 备份")
         deep(DataManagementActivity::class.java, R.string.settings_data_management, R.id.btnExportBackup, R.string.data_export_button, "备份")
-        deep(DiagnosticsSettingsActivity::class.java, R.string.settings_diagnostics_title, R.id.btnExportDiagnostics, R.string.data_diagnostics_export_button, "播放日志")
         deep(DiagnosticsSettingsActivity::class.java, R.string.settings_diagnostics_title, R.id.reportNowButton, R.string.fault_report_now, "故障 上报")
         deep(DiagnosticsSettingsActivity::class.java, R.string.settings_diagnostics_title, R.id.openLogCenterButton, R.string.log_center_open, "日志中心")
         if (cn.partialy.pm.utils.SettingsPrefs.getMiniPlayerAppearanceConfig(context).backdropMode.isWaterEnabled) {

@@ -77,7 +77,7 @@ class DiagnosticsSettingsActivity : BaseActivity() {
             band = SettingsBandController(this, rb.root, rb.scrollView, rb.statusBarSpacer)
             rb.toolbar.setTitle(R.string.settings_diagnostics_title)
             rb.toolbar.setNavigationOnClickListener { finish() }
-            rb.btnExportDiagnostics.setOnClickListener { startExportDiagnostics() }
+            rb.btnExportDiagnostics.visibility = View.GONE
             rb.reportNowButton.setOnClickListener { confirmFaultReport() }
             rb.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
         }
@@ -87,7 +87,7 @@ class DiagnosticsSettingsActivity : BaseActivity() {
             setSupportActionBar(cb.toolbar)
             supportActionBar?.setDisplayHomeAsUpEnabled(true)
             cb.toolbar.setNavigationOnClickListener { finish() }
-            cb.btnExportDiagnostics.setOnClickListener { startExportDiagnostics() }
+            cb.cardDataDiagnostics.visibility = View.GONE
             cb.reportNowButton.setOnClickListener { confirmFaultReport() }
             cb.openLogCenterButton.setOnClickListener { LogCenterActivity.start(this) }
             cb.cardDataOverview.visibility = View.GONE

@@ -80,8 +80,8 @@ class LogListAdapter(
             }
             categoryText.text = categoryLabel(ctx, item.category)
             timeText.text = timeFormat.format(Date(item.occurredAt))
-            titleText.text = item.title
-            summaryText.text = item.summary.ifBlank { "-" }
+            titleText.text = LogDisplayFormatter.formatTitle(item)
+            summaryText.text = LogDisplayFormatter.formatSummary(item)
             traceBadge.isVisible = !item.traceId.isNullOrBlank()
             traceBadge.text = item.traceId?.take(12)?.let { "Trace: $it" }.orEmpty()
             root.setOnClickListener { onClick(item) }

@@ -85,16 +85,6 @@
                 android:textSize="12sp" />
 
             <TextView
-                android:id="@+id/detailSummary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:textColor="@color/search_text_primary"
-                android:textIsSelectable="true"
-                android:textSize="12.5sp"
-                android:visibility="gone" />
-
-            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/log_center_detail_title"
@@ -103,16 +93,23 @@
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/detailJsonBody"
+                android:id="@+id/detailSummary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:background="@drawable/bg_data_stat_tile"
-                android:fontFamily="monospace"
-                android:lineSpacingExtra="2dp"
+                android:lineSpacingExtra="4dp"
                 android:padding="12dp"
-                android:textColor="@color/search_text_secondary"
+                android:textColor="@color/search_text_primary"
                 android:textIsSelectable="true"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/detailJsonBody"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/search_text_tertiary"
                 android:textSize="11.5sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
