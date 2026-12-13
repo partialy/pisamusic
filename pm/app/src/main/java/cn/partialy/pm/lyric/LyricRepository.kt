@@ -39,6 +39,9 @@ class LyricRepository @Inject constructor(
     private val remoteLoads = LyricRequestCoalescer<LyricContent>()
 
     suspend fun loadLyrics(song: SongInfo): LyricContent = withContext(Dispatchers.IO) {
+        if (song.type != SongType.LOCAL) {
+            mediaIndexDb.getLocalLyricMatch(song)?.raw?.let(::validMatch)?.let { return@withContext it }
+        }
         when {
             song.type == SongType.LOCAL -> loadLocalLyrics(song)
             !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS) -> if (song.type == SongType.QQ) readBestRemoteCache(song) ?: LyricContent.noLyrics() else LyricContent.noLyrics()

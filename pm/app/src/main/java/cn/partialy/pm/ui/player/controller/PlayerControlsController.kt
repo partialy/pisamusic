@@ -70,9 +70,9 @@ internal class PlayerControlsController(
     private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
     private val onOpenLyricParser: (SongInfo) -> Unit,
-    private val hasLocalManualMatch: (SongInfo) -> Boolean,
-    private val onOpenLocalLyricMatch: (SongInfo) -> Unit,
-    private val onRemoveLocalLyricMatch: (SongInfo) -> Unit,
+    private val hasLyricMatch: (SongInfo) -> Boolean,
+    private val onOpenLyricMatch: (SongInfo) -> Unit,
+    private val onRemoveLyricMatch: (SongInfo) -> Unit,
     private val onButtonTap: (slot: String, centerX: Float, centerY: Float) -> Unit = { _, _, _ -> },
 ) {
     private lateinit var playbackButtonStateRenderer: PlaybackButtonStateRenderer
@@ -481,21 +481,23 @@ internal class PlayerControlsController(
             ) { SongCommentsActivity.start(activity, song) },
         )
         playerActionsDialog?.dismiss()
-        val localActions = if (song.type == SongType.LOCAL && song.availableForPlayback) {
+        val lyricActions = if (song.availableForPlayback) {
+            val matched = hasLyricMatch(song)
+            val isLocal = song.type == SongType.LOCAL
             buildList {
                 add(
                     PlayerActionGrid.Item(
                         R.drawable.ic_search_24,
-                        R.string.lyric_match_rematch,
-                    ) { onOpenLocalLyricMatch(song) },
+                        if (isLocal || matched) R.string.lyric_match_rematch else R.string.lyric_match_title,
+                    ) { onOpenLyricMatch(song) },
                 )
-                if (hasLocalManualMatch(song)) {
+                if (matched) {
                     add(
                         PlayerActionGrid.Item(
                             R.drawable.ic_close_24dp,
-                            R.string.lyric_match_remove,
+                            if (isLocal) R.string.lyric_match_remove else R.string.lyric_match_restore_original,
                             emphasis = true,
-                        ) { onRemoveLocalLyricMatch(song) },
+                        ) { onRemoveLyricMatch(song) },
                     )
                 }
             }
@@ -505,7 +507,7 @@ internal class PlayerControlsController(
         playerActionsDialog = PlayerActionGrid.show(
             activity,
             song,
-            listOf(upper, lower) + listOf(localActions).filter { it.isNotEmpty() },
+            listOf(upper, lower) + listOf(lyricActions).filter { it.isNotEmpty() },
         )
     }
 }

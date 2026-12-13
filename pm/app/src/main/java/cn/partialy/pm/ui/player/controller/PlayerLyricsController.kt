@@ -17,6 +17,7 @@ import cn.partialy.pm.lyric.LyricContent
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricRepository
+import cn.partialy.pm.lyric.ONLINE_MANUAL_LYRIC_SOURCE
 import cn.partialy.pm.lyric.PlaybackLyricParser
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -75,7 +76,7 @@ internal class PlayerLyricsController(
     private data class LyricLoadKey(
         val songKey: String,
         val playbackRound: Long,
-        val localMatchVersion: Long,
+        val matchVersion: Long,
         val available: Boolean,
         val endpoint: String?,
         val sourceEndpoint: String?,
@@ -95,7 +96,7 @@ internal class PlayerLyricsController(
     private var defaultLyric: LyricContent? = null
     private var lyricRequestRevision = 0L
     private var lyricLoading = true
-    private var localHasManualMatch = false
+    private var hasStoredMatch = false
     private var displayedLyricSongKey: String? = null
     private var lyricLoadKey: LyricLoadKey? = null
     private var lyricMatchSheet: LocalLyricMatchBottomSheet? = null
@@ -170,7 +171,7 @@ internal class PlayerLyricsController(
             }
         }
 
-        pages.lyrics.findLyricButton.setOnClickListener { openLocalLyricMatch() }
+        pages.lyrics.findLyricButton.setOnClickListener { openLyricMatch() }
         activity.lifecycleScope.launch {
             combine(
                 musicController.currentSong,
@@ -194,6 +195,12 @@ internal class PlayerLyricsController(
         if (key == previousKey && (key != null || lyricRequestRevision != 0L)) return
         val roundChanged = key?.playbackRound != previousKey?.playbackRound || key?.songKey != previousKey?.songKey
         lyricLoadKey = key
+        if (song != null && song.type != SongType.LOCAL && key != null && previousKey != null &&
+            key.songKey == previousKey.songKey && key.matchVersion != previousKey.matchVersion
+        ) {
+            parserPickerJob?.cancel()
+            musicController.selectLyricParser(key.playbackRound, PlaybackLyricParser.DEFAULT)
+        }
         if (roundChanged) {
             parserPickerJob?.cancel()
             val original = defaultLyric
@@ -259,11 +266,11 @@ internal class PlayerLyricsController(
         pages.lyrics.accompanistLyrics.updatePadding(top = dp(12) + listenTogetherLyricTopOffsetPx())
     }
 
-    fun hasManualLocalMatch(song: SongInfo): Boolean =
-        localHasManualMatch && displayedLyricSongKey == songIdentityKey(song)
+    fun hasLyricMatch(song: SongInfo): Boolean =
+        hasStoredMatch && displayedLyricSongKey == songIdentityKey(song)
 
-    fun openLocalLyricMatch(song: SongInfo? = musicController.currentSong.value) {
-        if (song == null || song.type != SongType.LOCAL || !song.availableForPlayback ||
+    fun openLyricMatch(song: SongInfo? = musicController.currentSong.value) {
+        if (song == null || !song.availableForPlayback ||
             musicController.currentSong.value?.let(::songIdentityKey) != songIdentityKey(song)
         ) {
             return
@@ -287,19 +294,21 @@ internal class PlayerLyricsController(
         )
     }
 
-    fun removeLocalLyricMatch(song: SongInfo) {
+    fun removeLyricMatch(song: SongInfo) {
+        val isLocal = song.type == SongType.LOCAL
+        val action = if (isLocal) R.string.lyric_match_remove else R.string.lyric_match_restore_original
         PmMinimalDialog.show(
             activity,
-            title = activity.getString(R.string.lyric_match_remove),
-            message = activity.getString(R.string.lyric_match_remove_message),
+            title = activity.getString(action),
+            message = activity.getString(if (isLocal) R.string.lyric_match_remove_message else R.string.lyric_match_restore_message),
             cancelText = activity.getString(R.string.lyric_match_cancel),
-            confirmText = activity.getString(R.string.lyric_match_remove),
+            confirmText = activity.getString(action),
             onConfirm = {
                 if (musicController.currentSong.value?.let(::songIdentityKey) == songIdentityKey(song)) {
                     activity.lifecycleScope.launch {
                         try {
                             localLyricMatches.remove(song)
-                            PmMessage.success(activity, R.string.lyric_match_removed)
+                            PmMessage.success(activity, if (isLocal) R.string.lyric_match_removed else R.string.lyric_match_restored)
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
@@ -362,7 +371,7 @@ internal class PlayerLyricsController(
         return LyricLoadKey(
             songKey = songIdentityKey(song),
             playbackRound = round,
-            localMatchVersion = localLyricMatches.version(song),
+            matchVersion = localLyricMatches.version(song),
             available = available,
             endpoint = endpoint,
             sourceEndpoint = sourceEndpoint,
@@ -380,20 +389,21 @@ internal class PlayerLyricsController(
         val revision = ++lyricRequestRevision
         if (song == null || key == null) {
             lyricLoading = false
-            localHasManualMatch = false
+            hasStoredMatch = false
             displayedLyricSongKey = null
             submitLyrics(LyricContent.noLyrics())
             return
         }
         if (showLoading) {
             lyricLoading = true
-            localHasManualMatch = false
+            hasStoredMatch = false
             displayedLyricSongKey = key.songKey
             submitLyrics(LyricContent.message(activity.getString(R.string.player_lyric_loading)))
         }
         lyricLoadJob = activity.lifecycleScope.launch {
             val loaded = lyricRepository.loadLyrics(song)
-            val hasMatch = song.type == SongType.LOCAL && localLyricMatches.get(song) != null
+            val hasMatch = if (song.type == SongType.LOCAL) localLyricMatches.get(song) != null
+                else loaded.source == ONLINE_MANUAL_LYRIC_SOURCE
             val parser = musicController.lyricParserFor(key.playbackRound)
             val parsed = if (parser == PlaybackLyricParser.DEFAULT) loaded
                 else withContext(Dispatchers.Default) { parser.reparse(loaded) }
@@ -402,7 +412,7 @@ internal class PlayerLyricsController(
                 if (parsed == null) musicController.selectLyricParser(key.playbackRound, PlaybackLyricParser.DEFAULT)
                 defaultLyric = loaded
                 lyricLoading = false
-                localHasManualMatch = hasMatch
+                hasStoredMatch = hasMatch
                 displayedLyricSongKey = key.songKey
                 submitLyrics(parsed ?: loaded)
                 updateTime(currentPlaybackPositionMs())
@@ -413,7 +423,7 @@ internal class PlayerLyricsController(
     private fun submitLyrics(content: LyricContent) {
         val current = musicController.currentSong.value
         pages.lyrics.findLyricButton.visibility =
-            if (!lyricLoading && !content.hasLyrics && current?.type == SongType.LOCAL && current.availableForPlayback) {
+            if (!lyricLoading && !content.hasLyrics && current?.availableForPlayback == true) {
                 View.VISIBLE
             } else {
                 View.GONE
