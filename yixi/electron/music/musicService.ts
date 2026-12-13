@@ -26,7 +26,6 @@ import { requestPlaybackLink } from "./playbackLinkClient";
 import { resolveLocalTrack } from "../localLibrary/localTrackAccess";
 import {
   getCachedBootstrapSync,
-  refreshMusicApiRouteIfDue,
   getRuntimeEndpointsCached,
   getStartupServiceState,
   requestSignedGateway,
@@ -105,7 +104,6 @@ function requireRouteCurrent(ticket: MusicApiRouteTicket) {
 
 export async function searchMusic(params: MusicSearchParams) {
   const isNativeSearchSource = params.source === "kg" || params.source === "wy" || params.source === "qq" || params.source === "kg-lite";
-  if (!params.preview && isNativeSearchSource) await refreshMusicApiRouteIfDue();
   const bootstrap = getCachedBootstrapSync();
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(params.source, "search", bootstrap, localMode)) {
@@ -227,7 +225,6 @@ async function searchQianqianWithEmptyProbe(keywords: string, page: number, page
 export async function searchSuggest(params: MusicSuggestParams): Promise<string[]> {
   const keywords = typeof params?.keywords === "string" ? params.keywords.trim() : "";
   if (!keywords) return [];
-  await refreshMusicApiRouteIfDue();
   const localMode = Boolean(getStartupServiceState().localMode);
   const bootstrap = getCachedBootstrapSync();
   if (!canMusicSource("kg", "search", bootstrap, localMode)) return [];
@@ -426,7 +423,6 @@ export async function getTopSongs(_params: TopSongsParams = { source: "kg" }) {
 }
 
 export async function getKgHotSearch() {
-  await refreshMusicApiRouteIfDue();
   const bootstrap = getCachedBootstrapSync();
   if (!canMusicSource("kg", "search", bootstrap, Boolean(getStartupServiceState().localMode))) {
     throw new Error("当前音源搜索未启用");
@@ -698,7 +694,6 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (source === "kg-lite" && !/^[a-f0-9]{32}$/i.test(id)) return emptyLyrics();
 
   if (isMigrated) {
-    if (!params.preview) await refreshMusicApiRouteIfDue();
     const ticket = currentRouteTicket();
     const decision = resolveMusicApiRouteDecision(ticket, source, "lyrics", Boolean(params.preview));
     recordDiagnostic("music_api_route", "ok", {

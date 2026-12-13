@@ -92,6 +92,7 @@ export async function acquireSongDownloadQuota(
         clientBatchId,
         platform: "desktop",
         items,
+        ...(protocol === 3 ? { supportsKgLiteFallback: true } : {}),
       },
       recordFailure: false,
     });

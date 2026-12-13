@@ -23,7 +23,7 @@ export type PlaybackSourcePolicySnapshot = {
 };
 
 const SUPPORTED_SCHEMA_VERSION = 1;
-const ALLOWED_CANDIDATES = new Set<FallbackCandidateSource>(["kw", "wy", "qq"]);
+const ALLOWED_CANDIDATES = new Set<FallbackCandidateSource>(["kg-lite", "kw", "wy", "qq"]);
 
 export const DISABLED_PLAYBACK_SOURCE_POLICY: PlaybackSourcePolicySnapshot = {
   schemaVersion: SUPPORTED_SCHEMA_VERSION,
@@ -102,11 +102,12 @@ function parseKgRule(raw: BootstrapPlaybackSourceFallbackRuleLike): PlaybackSour
   if (typeof raw.enabled !== "boolean") return null;
   const mode = typeof raw.mode === "string" ? raw.mode.trim().toLowerCase() : "";
   if (mode !== "prefer" && mode !== "failure") return null;
-  if (!Array.isArray(raw.sources)) return null;
+  const sources = raw.sourcesWithKgLite ?? raw.sources;
+  if (!Array.isArray(sources)) return null;
 
   const candidates: FallbackCandidateSource[] = [];
   const seen = new Set<string>();
-  for (const item of raw.sources) {
+  for (const item of sources) {
     if (typeof item !== "string") return null;
     const key = item.trim().toLowerCase();
     if (key === "kg" || !ALLOWED_CANDIDATES.has(key as FallbackCandidateSource)) return null;

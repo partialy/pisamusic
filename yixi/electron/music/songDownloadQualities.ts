@@ -1,5 +1,5 @@
 import { recordDiagnostic } from "../clientLogs/capture";
-import { getCachedBootstrapSync, refreshMusicApiRouteIfDue } from "../system/systemClient";
+import { getCachedBootstrapSync } from "../system/systemClient";
 import { downloadQualitiesDirect } from "./native/operations";
 import { musicApiRouteTicket, resolveMusicApiRouteDecision } from "./native/routePolicy";
 import { requestMusicReadonlyProxy } from "./playbackLinkClient";
@@ -8,7 +8,6 @@ import type { SongDownloadQualityParams, SongDownloadQualityResult } from "../..
 export async function getDownloadSongQualities(params: SongDownloadQualityParams): Promise<SongDownloadQualityResult> {
   const { source, id, albumId, albumAudioId } = params;
   if (!["kg", "kg-lite", "wy", "qq"].includes(source) || typeof id !== "string" || !id.trim()) throw new Error("歌曲标识无效");
-  await refreshMusicApiRouteIfDue();
   const ticket = musicApiRouteTicket(getCachedBootstrapSync()?.musicSources);
   const decision = resolveMusicApiRouteDecision(ticket, source, "qualityInfo");
   recordDiagnostic("music_api_route", "ok", {

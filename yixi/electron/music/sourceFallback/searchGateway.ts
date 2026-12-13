@@ -44,7 +44,7 @@ export class DefaultPlaybackSourceSearchGateway implements PlaybackSourceSearchG
       ...(source === "kw" ? { searchRoute: "music-service" as const } : {}),
     });
 
-    if (source === "kw" || source === "qq") {
+    if (source === "kw" || source === "qq" || source === "kg-lite") {
       const items = Array.isArray(response?.items) ? response.items : [];
       const candidates: PlaybackMatchCandidate[] = [];
       items.forEach((item: any, index: number) => {

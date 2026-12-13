@@ -60,6 +60,7 @@ export function getPlaybackSourceResolver(): PlaybackSourceResolver {
           urlParam: song.urlParam || song.id,
           qualityKey: requestedQualityKey ?? undefined,
           musicServiceExtra: song.musicServiceExtra,
+          durationMs: song.durationMs ?? undefined,
           name: song.name,
           singer: song.artist,
           album: song.album,

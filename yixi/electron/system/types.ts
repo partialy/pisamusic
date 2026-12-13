@@ -71,6 +71,7 @@ export type BootstrapPlaybackSourceFallbackRule = {
   enabled: boolean;
   mode: "prefer" | "failure";
   sources: string[];
+  sourcesWithKgLite?: string[];
   minMatchScore: number;
   maxDurationDiffSec: number;
   searchLimit: number;

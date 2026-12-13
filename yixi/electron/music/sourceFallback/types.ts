@@ -6,7 +6,7 @@ import type { PlaybackSourceTraceRecord } from "../../database/playbackSourceTra
 import { getGuestPlaybackQuota } from "../guestPlaybackQuota";
 
 export type FallbackOriginSource = "kg";
-export type FallbackCandidateSource = "kw" | "wy" | "qq";
+export type FallbackCandidateSource = "kg-lite" | "kw" | "wy" | "qq";
 export type FallbackSource = FallbackOriginSource | FallbackCandidateSource;
 
 export type PlaybackSourceSong = {

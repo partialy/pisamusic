@@ -730,7 +730,7 @@
 
 - 2026-12-12：KG 搜索联想由 electron/music/native/operations.ts 归口，仅调用官方 /v2/getSearchTip（searchtip.kugou.com 路由）；匿名签名、公共缓存 kg|native-v1|suggest、失败不代理兜底；普通歌曲搜索策略不变。
 
-- 音乐接口路由 V2：electron/music/native/routePolicy.ts 与 musicService.ts 归口已迁移请求，systemClient 复用权限刷新（在线按需、30 秒节流）；模式/版本隔离缓存、拒收旧代次响应，记录 music_api_route。KG/WY 普通搜索及 KG 联想支持 Admin 应急代理；本地词图、本人云盘、Server 取链不变。
+- 音乐接口路由由主进程 routePolicy.ts 统一选择。冷启动及首页刷新复用聚合启动接口更新模式和版本，账户与下载权限刷新保留当前模式。音乐交互读取本地路由快照，缓存按代次隔离并拒收迟到结果。
 
 - KG 搜索热词：nativeKgHotSearch /api/v3/search/hot_tab，getKgHotSearch 统一服务发现页；正常仅官方匿名直连，应急代理恢复旧路径，hotSearch 缓存按模式版本隔离。
 

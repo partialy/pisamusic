@@ -43,7 +43,7 @@ async function resolvePreparedV3(task:PersistedDownloadTask,source:OnlineMusicSo
   });
   const wire=response.payload?.data;
   if(!response.payload?.success || !wire || wire.originSource!==source || wire.originSongId!==task.songId || wire.requestedQualityKey!==task.qualityKey ||
-      typeof wire.actualSource!=="string" || (wire.actualSource!==source && (source!=="kg" || !["wy","kw","qq"].includes(wire.actualSource))) ||
+      typeof wire.actualSource!=="string" || (wire.actualSource!==source && (source!=="kg" || !["kg-lite","wy","kw","qq"].includes(wire.actualSource))) ||
       !wire.actualSongId || !wire.actualQualityKey || !/^[a-f0-9]{64}$/.test(wire.resourceIdentity) ||
       wire.switched!==(wire.actualSource!==source) || typeof wire.downgraded!=="boolean")throw new DownloadFailure("Server 下载资源标识无效");
   if(task.resourceIdentity && task.resourceIdentity!==wire.resourceIdentity)throw new DownloadFailure("下载资源已变化，请重新下载");

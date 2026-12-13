@@ -1,5 +1,5 @@
 import { publicRequestCache } from "../requestCache/cacheManager";
-import { getCachedBootstrapSync, getStartupServiceState, refreshMusicApiRouteIfDue } from "../system/systemClient";
+import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { canMusicSource, sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
 import { getRuntimeEndpointsCached, requestSignedGateway } from "../system/systemClient";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
@@ -37,7 +37,6 @@ export async function resolveKgCommentId(song: KgCommentIdentity): Promise<strin
     .map((v) => v.toLowerCase());
   const keywords = [song?.artist, song?.title].filter((v) => typeof v === "string").join(" ").trim().slice(0, 240);
   if (!hashes.length || !keywords) return null;
-  await refreshMusicApiRouteIfDue();
   const decision = resolveMusicApiRouteDecision(musicApiRouteTicket(getCachedBootstrapSync()?.musicSources), "kg", "comments");
   if (decision.route === "direct") {
     const response = await nativeSearchRaw("kg", keywords, 1, 20);
@@ -64,7 +63,6 @@ export async function resolveQqCommentId(song: QqCommentIdentity): Promise<strin
   if (numeric) return numeric;
   const mid = [extra?.songmid, song.id].find(value => value && /^[A-Za-z0-9]{1,32}$/.test(value) && !/^\d+$/.test(value));
   if (!mid) return null;
-  await refreshMusicApiRouteIfDue();
   const decision = resolveMusicApiRouteDecision(musicApiRouteTicket(getCachedBootstrapSync()?.musicSources), "qq", "comments");
   if (decision.route === "direct") {
     const track = await nativeQqDetail(mid);
@@ -96,7 +94,6 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     throw new Error("评论参数无效");
   }
 
-  await refreshMusicApiRouteIfDue();
   const ticket = musicApiRouteTicket(getCachedBootstrapSync()?.musicSources);
   const { source, songId, parent, page, cursor, sort } = input;
   const decision = resolveMusicApiRouteDecision(ticket, source, "comments");
