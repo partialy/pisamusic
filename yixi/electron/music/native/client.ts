@@ -1,4 +1,4 @@
-import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgCloudRsa,wyEapi,wyWeapi,decodeKrc,newDeviceId,KG_APP_ID,KG_VERSION,md5 } from "./protocol";
+import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgCloudRsa,wyEapi,wyWeapi,decodeKrc,newDeviceId,KG_APP_ID,KG_VERSION,KG_PROFILE,type KgProtocolProfile,md5 } from "./protocol";
 import { createHash } from "node:crypto";
 import { beginDiagnostic, captureSearchHttp } from "../../clientLogs/capture";
 import { diagnosticErrorDetails, isExplicitSearchFailure } from "../../clientLogs/searchDetails";
@@ -41,11 +41,12 @@ async function json(url:URL,options:RequestInit={}):Promise<any>{
  }
 }
 function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||mid};}
-async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false){
+async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE){
  const c=kgSession(cookie),t=Math.floor(Date.now()/1000);
- const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:"-",appid:KG_APP_ID,clientver:KG_VERSION,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
- p.signature=kgSign(p,body??"");const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
- return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...(route?{"x-router":route}:{}),...(body?{"Content-Type":"application/json"}:{})}});
+ const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
+ p.signature=kgSign(p,body??"",profile.salt);const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
+ const liteHeaders:Record<string,string>=profile.isLite?{"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"}:{};
+ return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(body?{"Content-Type":"application/json"}:{})}});
 }
 async function wy(uri:string,data:Record<string,unknown>,cookie="",mode:"eapi"|"weapi"="eapi"){
  const c=parseNativeCookie(cookie),csrf=c.__csrf||"",now=Date.now();

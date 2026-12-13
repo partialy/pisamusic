@@ -29,10 +29,10 @@ export async function matchSearchDirect(source:"kg"|"wy",keyword:string,page:num
 }
 export async function matchLyricsDirect(source:"kg"|"wy",id:string){
  prepareNativeDevice();
- return publicRequestCache.load("lyrics","native-v1|"+source,[id],r=>Boolean(r.krc||r.lrc),()=>nativeLyrics(source,id));
+ return publicRequestCache.load("lyrics",`${source}|native-v1|lyrics`,[id],r=>Boolean(r.krc||r.lrc),()=>nativeLyrics(source,id));
 }
 export async function matchCoverDirect(id:string){
  prepareNativeDevice();
- return publicRequestCache.load<string>("metadata","native-v1|wy|cover",[id],r=>typeof r==="string"&&r.startsWith("https://"),
+ return publicRequestCache.load<string>("metadata","wy|native-v1|cover",[id],r=>typeof r==="string"&&r.startsWith("https://"),
   async()=>String((await nativeWyDetail(id))?.al?.picUrl||"").replace(/^http:/,"https:"));
 }

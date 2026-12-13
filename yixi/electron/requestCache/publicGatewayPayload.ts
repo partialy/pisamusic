@@ -1,4 +1,4 @@
-type Source = "kg" | "wy";
+type Source = "kg" | "wy" | "qq" | "kg-lite";
 export type PublicGatewayKind = "daily" | "songSearch" | "playlistSearch" | "categories" | "playlistDetail" | "playlistTracks" | "categoryList" | "recommended" | "hotSearch" | "newSongs";
 
 function record(value: unknown): Record<string, unknown> {

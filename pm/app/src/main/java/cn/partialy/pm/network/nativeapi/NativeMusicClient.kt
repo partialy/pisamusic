@@ -6,8 +6,11 @@ import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SearchSongResponse
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.cache.RequestCacheManager
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolSigner
 import cn.partialy.pm.network.search.toSearchTrackRow
 import cn.partialy.pm.network.wy.WyCloudSearchResponse
 import cn.partialy.pm.network.wy.WySongDto
@@ -86,17 +89,23 @@ class NativeMusicClient @Inject constructor(
             .method(method, body).build()
     }
     internal fun kg(path: String, params: Map<String, String>, cookie: String = "", host: String = "gateway.kugou.com",
-        route: String? = null, data: String? = null, clear: Boolean = false, onCall: ((Call)->Unit)? = null): JSONObject {
+        route: String? = null, data: String? = null, clear: Boolean = false,
+        profile: KgProtocolProfile = KgProtocolProfile.KG, onCall: ((Call)->Unit)? = null): JSONObject {
         val c = kgSession(cookie); val t = nowSec()
         val p = linkedMapOf<String,String>()
         if (!clear) {
             p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to "-",
-                "appid" to NativeMusicCrypto.KG_APP_ID.toString(), "clientver" to NativeMusicCrypto.KG_VERSION.toString(), "clienttime" to t))
+                "appid" to profile.appid, "clientver" to profile.clientver, "clienttime" to t))
             if (c.getValue("token").isNotBlank()) { p["token"] = c.getValue("token"); p["userid"] = c.getValue("userid") }
         }
-        p.putAll(params); p["signature"] = NativeMusicCrypto.kgSign(p, data?.toByteArray() ?: byteArrayOf())
+        p.putAll(params); p["signature"] = KgProtocolSigner.signAndroid(profile, p, data?.toByteArray() ?: byteArrayOf())
         val headers = mutableMapOf("User-Agent" to "PisaMusic", "kg-rc" to "1", "dfid" to c.getValue("dfid"),
             "mid" to c.getValue("mid"), "clienttime" to (p["clienttime"] ?: t))
+        if (profile.isLite) {
+            headers["kg-thash"] = "5d816a0"
+            headers["kg-rec"] = "1"
+            headers["kg-rf"] = "B9EDA08A64250DEFFBCADDEE00F8F25F"
+        }
         if (route != null) headers["x-router"] = route
         return json(execute(request(("https://"+host+path).toHttpUrl(),p,data?.toRequestBody("application/json".toMediaType()),headers),onCall=onCall))
     }
@@ -172,7 +181,7 @@ class NativeMusicClient @Inject constructor(
         }
         if(song.type!=SongType.WY) return null
         val id=song.id.toLongOrNull() ?: return null
-        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"native-v1|wy|detail",listOf(id),{it.id==id}) {
+        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"wy|native-v1|detail",listOf(id),{it.id==id}) {
             withContext(Dispatchers.IO) {
                 val r=wyOk(wy("/api/v3/song/detail",mapOf("c" to gson.toJson(listOf(mapOf("id" to id)))),weapi=true))
                 val songs=r.optJSONArray("songs") ?: throw NativeSourceException("网易云歌曲详情为空")
@@ -185,7 +194,7 @@ class NativeMusicClient @Inject constructor(
     }
     suspend fun lyrics(song:SongInfo): RawLyric? {
         if(song.type!=SongType.KG&&song.type!=SongType.WY) return null
-        val r=cache.load<RawLyric>(PublicCacheOperation.LYRICS,"native-v1|"+song.type.name,listOf(song.id),
+        val r=cache.load<RawLyric>(PublicCacheOperation.LYRICS,"${song.type.toCanonicalSource()}|native-v1|lyrics",listOf(song.id),
             {it.text.isNotBlank()&&it.format!=LyricFormat.NONE}) { withContext(Dispatchers.IO) {
                 if(song.type==SongType.KG) {
                     val q=kg("/v1/search",mapOf("album_audio_id" to (song.kgMixSongId ?: "0"),"appid" to NativeMusicCrypto.KG_APP_ID.toString(),

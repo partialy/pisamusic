@@ -187,7 +187,9 @@ class ConfigManager @Inject constructor(
     }
     internal fun getRuntimeBootstrapState(): RuntimeBootstrapState = captureRuntimeState()
     fun getBatchDownloadPolicy(): BatchDownloadPolicy = captureRuntimeState().batchDownloadPolicy
-    fun isRuntimeAvailable(): Boolean = runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE
+    fun isRuntimeAvailable(): Boolean =
+        runtimeBootstrapState.value.endpoints.kgBaseUrl != UNAVAILABLE_MUSIC_BASE ||
+            runtimeBootstrapState.value.musicSources != null
     fun hasFreshBootstrapInProcess(): Boolean = processFreshBootstrapCompleted
 
     internal fun kgSongTarget(): RuntimeUrlTarget = runtimeTarget(RuntimeEndpoints::kgSongUrl)

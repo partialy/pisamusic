@@ -115,7 +115,9 @@ object MusicSourceRuntime {
         if (type == SongType.KGL) {
             val source = box?.sources?.get(id) ?: return false
             if (!source.enabled) return false
-            if (kgLiteServiceBaseUrl(state) == null) return false
+            if (capability in setOf(MusicCapability.PLAY, MusicCapability.DOWNLOAD) && kgLiteServiceBaseUrl(state) == null) {
+                return false
+            }
             return source.capabilities.orEmpty().contains(capability.key)
         }
         if (type == SongType.KW && capability in kwRequiresServiceBaseUrl &&

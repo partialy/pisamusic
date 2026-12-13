@@ -1,7 +1,7 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {kgSign,wyEapi,wyWeapi,kgCloudEncrypt,kgCloudDecrypt,decodeKrc} from "./protocol";
 import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch} from "./client";
-import {musicApiRouteTicket,resolveMusicApiRoute,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
+import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
  afterEach(()=>vi.unstubAllGlobals());
@@ -73,8 +73,18 @@ describe("KG/WY native protocol",()=>{
   expect(resolveMusicApiRoute(normal,"wy","songSearch")).toBe("direct-with-search-fallback");
   expect(resolveMusicApiRoute(proxy,"wy","songSearch")).toBe("proxy");
   expect(resolveMusicApiRoute(proxy,"kg","songSearch",true)).toBe("direct");
-  expect(resolveMusicApiRoute(normal,"qq","songSearch")).toBe("legacy");
-  expect(resolveMusicApiRoute(normal,"kg","comments")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"qq","songSearch")).toBe("direct-with-search-fallback");
+  expect(resolveMusicApiRoute(normal,"kg-lite","songSearch")).toBe("direct-with-search-fallback");
+  expect(resolveMusicApiRoute(normal,"kg","comments")).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"kg-lite","comments")).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"qq","lyrics")).toBe("direct");
+  expect(resolveMusicApiRoute(normal,"wy","qualityInfo")).toBe("direct");
+  expect(protocolMusicSource("kg-lite","comments")).toBe("kg");
+  expect(protocolMusicSource("kg-lite","lyrics")).toBe("kg");
+  expect(protocolMusicSource("kg-lite","songSearch")).toBe("kg-lite");
+  expect(protocolMusicSource("kg-lite","qualityInfo")).toBe("kg-lite");
+  expect(resolveMusicApiRouteDecision(normal,"kg-lite","comments")).toMatchObject({protocolSource:"kg",route:"direct",allowFallback:false,cacheNamespace:"kg-lite|kg|direct|direct|0"});
+  expect(resolveMusicApiRoute(proxy,"qq","match")).toBe("direct");
   expect(resolveMusicApiRoute(proxy,"kg","personalCloud")).toBe("direct");
   expect(resolveMusicApiRoute(proxy,"wy","match")).toBe("direct");
   expect(resolveMusicApiRoute(proxy,"kg","playbackLink")).toBe("server");

@@ -318,10 +318,12 @@ export function canMusicSource(
   if (source === "kg-lite") {
     const cfg = matrix?.sources?.["kg-lite"];
     if (!cfg?.enabled) return false;
-    const hasEndpoint = typeof cfg.endpointConfigured === "boolean"
-      ? cfg.endpointConfigured
-      : Boolean(getKgLiteServiceBaseUrl(bootstrap));
-    if (!hasEndpoint) return false;
+    if (capability === "play" || capability === "download") {
+      const hasEndpoint = typeof cfg.endpointConfigured === "boolean"
+        ? cfg.endpointConfigured
+        : Boolean(getKgLiteServiceBaseUrl(bootstrap));
+      if (!hasEndpoint) return false;
+    }
     return Array.isArray(cfg.capabilities) && cfg.capabilities.includes(capability);
   }
   if (source === "kw" && KW_REQUIRES_SERVICE_BASE_URL.has(capability) &&
@@ -450,7 +452,7 @@ export function sanitizeBootstrapForRenderer<T extends BootstrapConfigLike>(boot
         ...bootstrap.musicSources.sources,
         "kg-lite": {
           ...rest,
-          enabled: Boolean(kgLite.enabled && endpointConfigured),
+          enabled: Boolean(kgLite.enabled),
           endpointConfigured,
         },
       },

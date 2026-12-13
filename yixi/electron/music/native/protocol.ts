@@ -1,16 +1,20 @@
 import { createHash, createCipheriv, createDecipheriv, publicEncrypt, constants, randomBytes, randomInt } from "node:crypto";
 import { inflateSync } from "node:zlib";
+import { LITE_ANDROID_SALT, LITE_APPID, LITE_CLIENT_VERSION } from "../../conceptVip/api/liteCrypto";
 
 // Protocol constants from the MIT-licensed KG/WY upstream reference; never include account credentials.
 const KG_SALT="OIlwieks28dk2k092lksi2UIkp";
 export const KG_APP_ID=1005, KG_VERSION=20489;
+export type KgProtocolProfile = { source: "kg" | "kg-lite"; appid: number | string; clientver: number | string; salt: string; isLite: boolean };
+export const KG_PROFILE: KgProtocolProfile = { source: "kg", appid: KG_APP_ID, clientver: KG_VERSION, salt: KG_SALT, isLite: false };
+export const KL_PROFILE: KgProtocolProfile = { source: "kg-lite", appid: Number(LITE_APPID), clientver: Number(LITE_CLIENT_VERSION), salt: LITE_ANDROID_SALT, isLite: true };
 const KG_RSA="-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB\n-----END PUBLIC KEY-----";
 const WY_RSA="-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDgtQn2JZ34ZC28NWYpAUd98iZ37BUrX/aKzmFbt7clFSs6sXqHauqKWqdtLkF2KexO40H1YTX8z2lSgBBOAxLsvaklV8k4cBFK9snQXE9/DDaFt6Rr7iVZMldczhC0JNgTz+SHXT6CBHuX3e9SdB1Ua44oncaTWz7OBGLbCiK45wIDAQAB\n-----END PUBLIC KEY-----";
 export const md5=(value:string|Buffer)=>createHash("md5").update(value).digest("hex");
 export const kgMid=(guid:string)=>BigInt("0x"+md5(guid)).toString();
-export const kgSign=(params:Record<string,unknown>,body:string|Buffer="")=>{
+export const kgSign=(params:Record<string,unknown>,body:string|Buffer="",salt=KG_SALT)=>{
  const s=Object.keys(params).filter(k=>k!=="signature").sort().map(k=>k+"="+(typeof params[k]==="object"?JSON.stringify(params[k]):String(params[k]))).join("");
- return createHash("md5").update(KG_SALT+s).update(body).update(KG_SALT).digest("hex");
+ return createHash("md5").update(salt+s).update(body).update(salt).digest("hex");
 };
 export const kgParamsKey=(data:string|number)=>md5(KG_APP_ID+KG_SALT+KG_VERSION+data);
 export const kgCloudKey=(hash:string)=>md5("musicclound"+hash.toLowerCase()+"20026ebd1ac3134c880bda6a2194537843caa0162e2e7");
