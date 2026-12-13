@@ -13,7 +13,7 @@ export const LISTEN_TOGETHER_OFFLINE_GRACE_MS = 30_000;
 
 export type ListenTogetherStatus = "playing" | "paused" | "ended";
 export type ListenTogetherMemberRole = "host" | "member";
-export const LISTEN_TOGETHER_SOURCES = ["kg", "wy", "kw", "cloud", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"] as const;
+export const LISTEN_TOGETHER_SOURCES = ["kg", "kg-lite", "wy", "kw", "cloud", "qq", "soda", "migu", "qianqian", "fivesing", "bilibili", "apple", "jamendo", "joox"] as const;
 export type ListenTogetherSongSource = typeof LISTEN_TOGETHER_SOURCES[number];
 
 export type ListenTogetherMemberLeaveReason =

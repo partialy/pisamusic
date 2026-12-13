@@ -16,7 +16,7 @@ export type MusicCapability = typeof MUSIC_CAPABILITIES[number];
 const stable = ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] as const;
 export const MUSIC_SOURCE_CAPABILITIES: Record<MusicSourceId, readonly MusicCapability[]> = {
   kg: [...stable, "playlistCategories", "playlistCategory"],
-  "kg-lite": ["search", "play", "quality", "download", "lyrics", "share"],
+  "kg-lite": stable,
   wy: [...stable, "playlistCategories", "playlistCategory"],
   kw: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended"],
   qq: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share", "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended", "playlistCategories", "playlistCategory", "accountLogin"],

@@ -172,7 +172,7 @@
 | 获取一起听配置 | `GET` | `/api/listen-together/config` | 无 (明文) | [./listenTogether/getListenTogetherConfig.md](./listenTogether/getListenTogetherConfig.md) |
 | 创建一起听房间 | `POST` | `/api/listen-together/rooms` | User Token | [./listenTogether/createRoom.md](./listenTogether/createRoom.md) |
 | 查询房间详情 | `GET` | `/api/listen-together/rooms/:roomId` | User Token | [./listenTogether/getRoom.md](./listenTogether/getRoom.md) |
-| 一起听 Socket.IO 实时通信协议（13 个在线源、咪咕取链参数、拒绝 LOCAL） | `WS` | `/socket.io/` | User Token | [./listenTogether/realtimeEvents.md](./listenTogether/realtimeEvents.md) |
+| 一起听 Socket.IO 实时通信协议（14 个在线音源） | `WS` | `/socket.io/` | User Token | [./listenTogether/realtimeEvents.md](./listenTogether/realtimeEvents.md) |
 
 ---
 

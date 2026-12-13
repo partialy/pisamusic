@@ -3,7 +3,12 @@ import { getAppDb } from "./appDb";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList } from "../utils/pagination";
 
-export type ListeningSource = "kg" | "wy" | "kw" | "cloud" | "local";
+const LISTENING_SOURCES = ["kg", "kg-lite", "wy", "kw", "cloud", "local"] as const;
+export type ListeningSource = typeof LISTENING_SOURCES[number];
+
+export function isListeningSource(source: string): source is ListeningSource {
+  return LISTENING_SOURCES.some(value => value === source);
+}
 
 export type StoredListeningFragment = {
   userId: string;

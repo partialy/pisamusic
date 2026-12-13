@@ -113,8 +113,8 @@
 
 ## 多音源分享与一起听补充（2026-12-01）
 
-- 已实现在线播放的 13 个音源（kg/wy/kw/cloud/qq/soda/migu/qianqian/fivesing/bilibili/apple/jamendo/joox）支持单曲分享及一起听，试运行不构成禁止理由。Spotify 暂无实际取链实现，LOCAL 继续排除；单曲分享不依赖 SHARE 配置，旧歌单分享逻辑保留。Admin 接入状态仅展示，不增加一起听开关。
-- 一起听 `ListenTogetherSong.musicServiceExtra` 为可选字段，仅咪咕保留 `content_id/resource_type/format_type/copyright_id/song_id/album_id`，合法值为 1~191 个字母数字下划线或连字符；各设备独立获取 URL，room/queue 不携带真实播放 URL、本地路径及账号凭据。原 source:id 身份、transitionId、队列代次和权限规则不变。需要 Server 与双端共同升级，旧客户端不保证识别新增来源。
+- 一起听接受 14 个在线音源，包括 `kg-lite`。KL 以 `kg-lite:FileHash` 保留独立歌曲身份，房间和队列传递原始文件哈希、毫秒时长及 `album_id` 和 `album_audio_id`。收藏、自建歌单和单曲分享复用同一歌曲身份及专辑标识，听歌足迹按 KL 统计。Server 与双端需要共同升级。
+- 一起听 `ListenTogetherSong.musicServiceExtra` 按音源保留 [Socket.IO 协议](../server/apidoc/listenTogether/realtimeEvents.md)中的公开字段。各设备独立取链，房间和队列按白名单转发。
 
 ## 萤火成长值 V37
 

@@ -1,6 +1,7 @@
 import {
   addListeningTotal,
   insertFragmentIfAbsent,
+  isListeningSource,
   isPlaySessionCompatible,
   listTrackStats,
   mergeTrackInterval,
@@ -25,7 +26,6 @@ import { listRecentBeijingDays } from "../utils/beijingTime";
 import { normalizePagination } from "../utils/pagination";
 import { normalizeListeningCover } from './listeningCover';
 
-const SOURCES: readonly ListeningSource[] = ["kg", "wy", "kw", "cloud", "local"];
 const PLATFORMS = ["android", "desktop"] as const;
 const TERMINAL_REASONS = ["natural_end", "manual_next", "stop", "error", "app_exit"] as const;
 const MAX_FRAGMENT_DURATION_MS = 16 * 60_000;
@@ -122,8 +122,8 @@ function normalizeFragment(auth: ListeningAuth, platform: "android" | "desktop",
   const eventId = requiredId(raw.eventId, "eventId", 128);
   const playSessionId = requiredId(raw.playSessionId, "playSessionId", 128);
   const sourceValue = typeof raw.source === "string" ? raw.source.trim().toLowerCase() : "";
-  if (!SOURCES.includes(sourceValue as ListeningSource)) throw new ListeningValidationError("source 不受支持");
-  const source = sourceValue as ListeningSource;
+  if (!isListeningSource(sourceValue)) throw new ListeningValidationError("source 不受支持");
+  const source = sourceValue;
   const songId = requiredOpaqueText(raw.songId, "songId", 256);
   if (source === "local" && (/^(content:|file:)/i.test(songId) || songId.includes("/") || songId.includes("\\"))) {
     throw new ListeningValidationError("本地歌曲 ID 必须是不透明标识");
@@ -267,7 +267,7 @@ export async function getListeningSummary(userId: string): Promise<ListeningSumm
 }
 
 export async function getListeningTracks(userId: string, query: ListeningTrackQuery): Promise<ListeningTrackPage> {
-  const source = query.source && SOURCES.includes(query.source) ? query.source : undefined;
+  const source = query.source && isListeningSource(query.source) ? query.source : undefined;
   const sort = query.sort === "playCount" || query.sort === "lastListenedAt" ? query.sort : "listenedMs";
   const { offset, limit } = normalizePagination(query.offset, query.limit, { defaultLimit: 20, maxLimit: 100 });
   return (await listTrackStats(userId, { source, sort, offset, limit }));

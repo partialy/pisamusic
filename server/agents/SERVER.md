@@ -2,6 +2,8 @@
 
 ## 酷狗概念版
 
+- `config/musicSources.ts` 为 KL 下发收藏与自建歌单能力，`services/syncPayloadPolicy.ts` 按 `kg-lite:FileHash` 核对收藏与歌单曲目扩展；`realtime/listenTogether/listenTogetherValidator.ts` 房间及队列保留合法专辑标识。听歌足迹使用独立 `kg-lite` 来源并复用酷狗图片 CDN 白名单。
+
 - `config/musicSources.ts` 管理 `kg-lite` 独立地址和能力。按需查音质由 `services/musicLinks/kgLitePrivilege.ts` 处理，普通与多机取链由 `executor.ts` 分派到 `kgLite.ts`。主机校验设备、账号与配额，节点负责上游取链并返回实际音质。下载复用 V2/V3 的预检及扣次，续传固定已发放的档位，播放与下载缓存按用途隔离。协议见 [播放与下载取链](../apidoc/music/playbackProxy.md#酷狗概念版kg-lite独立协议)。
 - 概念版扫码与手机号登录由 `routes/admin/adminKgLiteLoginRouter.ts` 和 `services/musicCredentials/kgLiteLoginDiagnostic.ts` 管理。独立上游和 Admin 会话，弹窗保留各阶段完整响应。授权后显式提交，复用 `MusicCredentialStore` 加密保存全部有效请求 Cookie，按 `kg-lite + userid` 去重并支持多账号管理。只有 Cookie 写入凭据记录，联调原文保留在弹窗内存。见 [音源登录接口](../apidoc/admin/musicCredentialLogin.md)。
 

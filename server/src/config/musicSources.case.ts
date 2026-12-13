@@ -168,10 +168,10 @@ test("kg-lite 使用独立地址，默认关闭，下载可单独停用", () => 
   const effective = effectiveMusicSources(saved);
   assert.equal(effective.sources["kg-lite"].enabled, true);
   assert.equal(effective.sources["kg-lite"].serviceBaseUrl, `${gateway}/kg-lite-service/`);
-  assert.deepEqual(effective.sources["kg-lite"].capabilities, ["search", "play", "quality", "download", "lyrics", "share"]);
+  assert.deepEqual(effective.sources["kg-lite"].capabilities, ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"]);
   assert.equal(effective.qualities["kg-lite"].every(tier => tier.downloadable), true);
   saved.sources["kg-lite"].disabledCapabilities = ["download"];
-  assert.deepEqual(effectiveMusicSources(saved).sources["kg-lite"].capabilities, ["search", "play", "quality", "lyrics", "share"]);
+  assert.deepEqual(effectiveMusicSources(saved).sources["kg-lite"].capabilities, ["search", "play", "quality", "lyrics", "favorite", "playlist", "share"]);
   assert.equal(projectLegacyMusicConfig(saved).enabledSources.includes("kg-lite" as never), false);
 });
 

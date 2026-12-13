@@ -1,4 +1,5 @@
 import { sanitizeQqExtra } from "../../services/musicLinks/qq";
+import { isValidKgLiteHash, sanitizeKgLiteExtra } from "../../services/musicLinks/kgLiteProtocol";
 import {
   LISTEN_TOGETHER_DEFAULT_ROOM_ID_LENGTH,
   LISTEN_TOGETHER_ROOM_ID_MAX_LENGTH,
@@ -16,6 +17,7 @@ const MIGU_PLAYBACK_FIELDS = new Set(["content_id", "resource_type", "format_typ
 export function sanitizeRoomMusicServiceExtra(source: ListenTogetherSongSource, value: unknown): Record<string, string> | undefined {
   if (!isRecord(value)) return undefined;
   if (source === "qq") return sanitizeQqExtra(value);
+  if (source === "kg-lite") return sanitizeKgLiteExtra(value);
   if (source !== "migu") return undefined;
   const entries = Object.entries(value).filter((entry): entry is [string, string] =>
     MIGU_PLAYBACK_FIELDS.has(entry[0]) && typeof entry[1] === "string" && /^[a-zA-Z0-9_-]{1,191}$/.test(entry[1]));
@@ -102,7 +104,8 @@ export function normalizeSong(value: unknown): ListenTogetherSong {
   const source = stringValue(value.source, 16) as ListenTogetherSongSource;
   const name = stringValue(value.name, 200);
   const singer = stringValue(value.singer, 200);
-  if (!id || !source || !name || !singer || !SONG_SOURCES.includes(source)) {
+  if (!id || !source || !name || !singer || !SONG_SOURCES.includes(source) ||
+    (source === "kg-lite" && !isValidKgLiteHash(id))) {
     throw new ListenTogetherError("歌曲对象缺少必要字段", "INVALID_SONG", 400);
   }
   const duration = Math.max(0, Math.floor(numberValue(value.duration, 0)));

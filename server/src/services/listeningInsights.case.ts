@@ -157,3 +157,24 @@ test("封面可选、旧事件幂等、空值和乱序不覆盖、查询与洞�
   assert.equal(privateRow?.cover_url,null);
   assert.ok(!privateRow?.payload_json.includes("secret"));
 });
+
+test("KL 听歌片段按独立音源保存并能按 KL 查询", async () => {
+  const now = Date.now();
+  const songId = "a".repeat(32);
+  const coverUrl = "https://imge.kugou.com/stdmusic/240/kl.jpg";
+  const fragment = { songId, title: "同一哈希", coverUrl,
+    startedAtMs: now - 60_000, endedAtMs: now, activeDurationMs: 60_000 };
+  const fragments = ["kg", "kg-lite"].map(source => ({
+    ...fragment, source, eventId: "event-" + source, playSessionId: "session-" + source,
+  }));
+  const result = await ingestListeningBatch({ userId: USER_ID, deviceId: "kl-device" },
+    { schemaVersion: 1, platform: "desktop", fragments });
+  assert.deepEqual(result.acceptedEventIds, ["event-kg", "event-kg-lite"]);
+  const kl = await getListeningTracks(USER_ID, { source: "kg-lite" });
+  assert.equal(kl.total, 1);
+  assert.equal(kl.list[0]?.source, "kg-lite");
+  assert.equal(kl.list[0]?.songId, songId);
+  assert.equal(kl.list[0]?.coverUrl, coverUrl);
+  const kg = await getListeningTracks(USER_ID, { source: "kg" });
+  assert.ok(kg.list.some(track => track.songId === songId && track.source === "kg"));
+});
