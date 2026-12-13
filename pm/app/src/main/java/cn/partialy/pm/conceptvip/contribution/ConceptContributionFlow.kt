@@ -11,9 +11,17 @@ internal data class ConceptSubmission(val decision:String,val credentialId:Strin
 internal data class UpdateTarget(val credentialId:String,val revision:Long)
 internal data class JournalEntry(val id:String,val localRevision:String,val consentVersion:String,val update:UpdateTarget?=null,val pendingSync:PendingSync?=null)
 internal data class RenewalContext(val capture:RenewalCapture,val old:ConceptVipAccount)
+internal sealed interface AutoRenewalPreflight {
+    data object NotContributed : AutoRenewalPreflight
+    data class Unverifiable(val reason: String) : AutoRenewalPreflight
+    data class ServerOwned(val credentialId: String, val revision: Long) : AutoRenewalPreflight
+    data object BlockedPending : AutoRenewalPreflight
+    data class Ready(val context: RenewalContext) : AutoRenewalPreflight
+}
 internal interface SubmissionJournal {
     fun read(owner:ContributionOwner,uid:String):JournalEntry?
     fun replace(owner:ContributionOwner,uid:String,expected:String?,entry:JournalEntry):Boolean
+    fun hasAnyContribution(uid:String):Boolean = false
     fun replaceIfUnchanged(owner:ContributionOwner,uid:String,expected:JournalEntry?,entry:JournalEntry):Boolean =
         read(owner,uid)==expected&&replace(owner,uid,expected?.id,entry)
 }
@@ -21,6 +29,7 @@ internal class MissingSubmission:Exception()
 private class MemoryJournal:SubmissionJournal{
     private val entries=mutableMapOf<Triple<String,String,String>,JournalEntry>()
     private fun key(o:ContributionOwner,u:String)=Triple(o.origin,o.id,u)
+    override fun hasAnyContribution(uid:String)=synchronized(entries){entries.keys.any{it.third==uid}}
     override fun read(owner:ContributionOwner,uid:String)=synchronized(entries){entries[key(owner,uid)]}
     override fun replace(owner:ContributionOwner,uid:String,expected:String?,entry:JournalEntry)=synchronized(entries){
         val k=key(owner,uid)
@@ -39,7 +48,7 @@ internal class ConceptContributionFlow(
 ) {
     private data class Attempt(val owner:ContributionOwner,val revision:String,val version:String,val view:ConceptConsent,val previousId:String?,val update:UpdateTarget?,var busy:Boolean=false)
     private val attempts=mutableMapOf<String,Attempt>()
-    private data class RevokeAttempt(val owner:ContributionOwner,val uid:String,val journalId:String,val credentialId:String,val revision:Long,val expiresAt:Long,var busy:Boolean=false)
+    private data class RevokeAttempt(val owner:ContributionOwner,val uid:String,val journalId:String,val credentialId:String,val revision:Long,val expiresAt:Long,val forEnable:Boolean=false,var consentVersion:String?=null,var consentText:String?=null,var busy:Boolean=false)
     private val revocations=mutableMapOf<String,RevokeAttempt>()
     private fun string(o:JsonObject,key:String):String? = o.get(key)?.takeIf{it.isJsonPrimitive&&it.asJsonPrimitive.isString}?.asString
     private fun flag(o:JsonObject,key:String):Boolean = o.get(key)?.let{it.isJsonPrimitive&&it.asJsonPrimitive.isBoolean&&it.asBoolean}==true
@@ -90,7 +99,15 @@ internal class ConceptContributionFlow(
         }
         synchronized(revocations){
             revocations.entries.removeAll{!it.value.busy&&it.value.expiresAt<=now}
-            if(state.refreshOwner!="client"||state.loginMode!="client_login")return ConceptSyncStateView(state,null,previous.pendingSync!=null,previous.pendingSync!=null)
+            if(state.refreshOwner!="client"||state.loginMode!="client_login"){
+                val enableTicket=if(state.enabled&&state.loginMode=="client_login"&&!state.autoSync&&state.refreshOwner=="server"){
+                    check(revocations.size<20){"授权会话过多，请稍后重试"}
+                    UUID.randomUUID().toString().also{t->
+                        revocations[t]=RevokeAttempt(o,uid,previous.id,id,state.revision,now+300000,forEnable=true)
+                    }
+                }else null
+                return ConceptSyncStateView(state,null,previous.pendingSync!=null,previous.pendingSync!=null,enableTicket)
+            }
             check(revocations.size<20){"授权会话过多，请稍后重试"}
             val ticket=UUID.randomUUID().toString()
             revocations[ticket]=RevokeAttempt(o,uid,previous.id,id,state.revision,now+300000)
@@ -98,10 +115,47 @@ internal class ConceptContributionFlow(
         }
     }
     fun cancelRevoke(id:String){synchronized(revocations){if(revocations[id]?.busy==false)revocations.remove(id)}}
+    suspend fun prepareEnableSync(ticket:String):ConceptConsent{
+        val r=synchronized(revocations){
+            val r=revocations[ticket]
+            check(r!=null&&r.forEnable&&!r.busy&&r.expiresAt>clock()&&owner()==r.owner){"同步授权会话已失效"}
+            r.busy=true;r
+        }
+        try{
+            val (version,text)=capability(request(r.owner,"/login/capabilities",null))
+            check(owner()==r.owner&&journal.read(r.owner,r.uid)?.id==r.journalId){"账号或投稿状态已变更"}
+            synchronized(revocations){
+                r.consentVersion=version
+                r.consentText=text
+            }
+            return ConceptConsent(ticket,r.uid,text,r.expiresAt,updating=false)
+        }finally{synchronized(revocations){r.busy=false}}
+    }
+    suspend fun enableSync(ticket:String,accepted:Boolean):ConceptSyncState{
+        val r=synchronized(revocations){
+            val r=revocations[ticket]
+            check(r!=null&&r.forEnable&&accepted&&!r.busy&&r.expiresAt>clock()){"同步授权会话已失效"}
+            check(!r.consentVersion.isNullOrBlank()){"请先阅读并确认授权说明"}
+            check(owner()==r.owner&&journal.read(r.owner,r.uid)?.id==r.journalId){"账号或投稿状态已变更"}
+            r.busy=true;r
+        }
+        try{
+            val body=JsonObject().apply{
+                addProperty("expectedRevision",r.revision)
+                addProperty("enabled",true)
+                addProperty("consentVersion",requireNotNull(r.consentVersion))
+                addProperty("consentAccepted",true)
+            }
+            val result=ConceptSyncStateParser.read(put(r.owner,"/${r.credentialId}/sync-consent",body),r.credentialId)
+            check(result.autoSync&&result.refreshOwner=="client"){"开启本机自动同步未确认，请重新查询"}
+            synchronized(revocations){revocations.remove(ticket)}
+            return result
+        }finally{synchronized(revocations){r.busy=false}}
+    }
     suspend fun revokeSync(id:String,accepted:Boolean):ConceptSyncState{
         val r=synchronized(revocations){
             val r=revocations[id]
-            check(r!=null&&accepted&&!r.busy&&r.expiresAt>clock()){"撤销授权会话已失效"}
+            check(r!=null&&!r.forEnable&&accepted&&!r.busy&&r.expiresAt>clock()){"撤销授权会话已失效"}
             check(owner()==r.owner&&journal.read(r.owner,r.uid)?.id==r.journalId){"账号或投稿状态已变更"}
             r.busy=true;r
         }
@@ -181,6 +235,35 @@ internal class ConceptContributionFlow(
             if(previous?.id!=r.journalId||pending==null||pending.credentialId!=r.credentialId)return "conflict"
             return sendPending(r.owner,r.uid,r.journalId,pending)
         }finally{synchronized(revocations){r.busy=false;revocations.remove(ticket)}}
+    }
+    suspend fun retryPendingSyncIfAny(uid:String):String?{
+        val o=try{owner()}catch(_:Exception){return null}
+        val previous=runCatching{journal.read(o,uid)}.getOrNull()?:return null
+        val pending=previous.pendingSync?:return null
+        if(pending.blocked)return "conflict"
+        return sendPending(o,uid,previous.id,pending)
+    }
+    suspend fun beginAutoRenewal(uid:String):AutoRenewalPreflight{
+        if(!journal.hasAnyContribution(uid))return AutoRenewalPreflight.NotContributed
+        val o=try{owner()}catch(e:Exception){return AutoRenewalPreflight.Unverifiable(e.message?:"未登录 Pisa Music")}
+        val previous=try{journal.read(o,uid)}catch(e:Exception){return AutoRenewalPreflight.Unverifiable(e.message?:"无法读取本地投稿记录")}
+            ?:return AutoRenewalPreflight.Unverifiable("当前 Pisa 账号未关联此投稿，保守避让")
+        val pending=previous.pendingSync
+        if(pending!=null){
+            if(pending.blocked)return AutoRenewalPreflight.BlockedPending
+            val retried=sendPending(o,uid,previous.id,pending)
+            if(retried!="synced")return AutoRenewalPreflight.BlockedPending
+        }
+        val prior=try{lookup(o,previous.id)}catch(e:Exception){return AutoRenewalPreflight.Unverifiable(e.message?:"无法查询投稿状态")}
+        val id=(if(prior?.decision=="approved")prior.credentialId else previous.update?.credentialId)
+            ?:return AutoRenewalPreflight.Unverifiable("未找到已审核凭据")
+        val state=try{ConceptSyncStateParser.read(request(o,"/$id/sync-state",null),id)}
+            catch(e:Exception){return AutoRenewalPreflight.Unverifiable(e.message?:"无法查询同步状态")}
+        if(!ConceptRenewal.canSync(state))return AutoRenewalPreflight.ServerOwned(id,state.revision)
+        val old=account(uid)
+        val capture=ConceptRenewal.capture(o,old,previous.id,state,clock())
+            ?:return AutoRenewalPreflight.Unverifiable("设备未绑定或同步条件未满足")
+        return AutoRenewalPreflight.Ready(RenewalContext(capture,old))
     }
     suspend fun prepare(uid:String,reauthorize:Boolean=false):ConceptConsent {
         val o=owner();val a=account(uid)

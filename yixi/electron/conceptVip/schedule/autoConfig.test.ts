@@ -44,14 +44,17 @@ describe("desktop auto checkin window schedule & config", () => {
         ...defaultAutoSettings(),
         autoEnabled: true,
         openToCheckin: true,
+        autoRefreshWeekly: true,
         accounts: ["12345"],
       });
       expect(saved.autoEnabled).toBe(true);
+      expect(saved.autoRefreshWeekly).toBe(true);
       store.updateNextPick(localEpoch(12, 9, 15));
       expect(store.read().nextPickEpochMillis).toBe(localEpoch(12, 9, 15));
       const afterRemove = store.removeAccount("12345");
       expect(afterRemove.autoEnabled).toBe(false);
       expect(afterRemove.openToCheckin).toBe(false);
+      expect(afterRemove.autoRefreshWeekly).toBe(false);
       expect(afterRemove.nextPickEpochMillis).toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

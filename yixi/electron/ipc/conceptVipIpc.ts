@@ -10,6 +10,7 @@ import {
   getTodayConceptVipLogs,
   removeAutoCheckinAccount,
   runManualConceptVipCheckin,
+  runManualTokenRefresh,
   saveAutoCheckinSettings,
 } from "../conceptVip/schedule/scheduler";
 
@@ -60,8 +61,18 @@ export function setupConceptVipIpc() {
   );
 
   // 萤火投稿与凭据同步
+  ipcMain.handle("concept-vip:refresh-states", () => service.refreshStates());
+  ipcMain.handle("concept-vip:refresh-token", (_event, uid: string, forceLocal = false) =>
+    runManualTokenRefresh(uid, forceLocal === true),
+  );
   ipcMain.handle("concept-vip:contribute-status", (_event, uid: string) => conceptContribution.status(uid));
   ipcMain.handle("concept-vip:sync-state", (_event, uid: string) => conceptContribution.syncState(uid));
+  ipcMain.handle("concept-vip:sync-enable-prepare", (_event, ticket: string) =>
+    conceptContribution.prepareEnableSync(ticket),
+  );
+  ipcMain.handle("concept-vip:sync-enable", (_event, ticket: string, accepted: boolean) =>
+    conceptContribution.enableSync(ticket, accepted === true),
+  );
   ipcMain.handle("concept-vip:sync-revoke", (_event, id: string, accepted: boolean) =>
     conceptContribution.revokeSync(id, accepted === true),
   );

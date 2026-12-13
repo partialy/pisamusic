@@ -66,6 +66,7 @@ internal class ConceptVipCheckinRunner(
     private val history: ConceptVipHistoryRepository,
     private val claimJournal: ConceptVipClaimJournal? = null,
     private val v3BindDevice: (suspend (String) -> Boolean)? = null,
+    private val tryHealExpiredToken: (suspend (String, (ConceptVipLogEvent) -> Unit) -> ConceptVipAccount?)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
     private val randomDelaySec: () -> Int = { 25 + Random.nextInt(10) },
@@ -222,14 +223,25 @@ internal class ConceptVipCheckinRunner(
             }
         }
 
-        val cred = CheckinCred(account.userid, account.token, account.dfid.orEmpty())
+        var cred = CheckinCred(account.userid, account.token, account.dfid.orEmpty())
 
-        // 1. 校验 token：取用户详情
+        // 1. 校验 token：取用户详情（失效时允许当日最多 1 次自愈续票）
         log(ConceptVipLogEvent.step("校验登录状态 ...", clock()))
-        val detail = api.getMyInfo(cred)
-        val nickname = runCatching { detail["data"]?.jsonObject?.get("nickname")?.jsonPrimitive?.contentOrNull }.getOrNull()
+        var detail = api.getMyInfo(cred)
+        var nickname = runCatching { detail["data"]?.jsonObject?.get("nickname")?.jsonPrimitive?.contentOrNull }.getOrNull()
+        val healer = tryHealExpiredToken
+        if (nickname.isNullOrBlank() && healer != null) {
+            log(ConceptVipLogEvent.warn("登录态疑似失效，尝试自愈续票...", clock()))
+            val healed = runCatching { healer.invoke(account.userid, log) }.getOrNull()
+            if (healed != null) {
+                account = healed
+                cred = CheckinCred(account.userid, account.token, account.dfid.orEmpty())
+                detail = api.getMyInfo(cred)
+                nickname = runCatching { detail["data"]?.jsonObject?.get("nickname")?.jsonPrimitive?.contentOrNull }.getOrNull()
+            }
+        }
         if (nickname.isNullOrBlank()) {
-            log(ConceptVipLogEvent.error("token 过期或账号不存在，请重新扫码登录", clock()))
+            log(ConceptVipLogEvent.error("token 过期或账号不存在，请重新登录", clock()))
             return finishOutcome(
                 account = account,
                 success = false,

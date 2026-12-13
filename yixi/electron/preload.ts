@@ -597,8 +597,14 @@ const cookieApiIpc = {
   onConceptVipLogsCleared: (cb: () => void) => on("concept-vip:logs-cleared", cb),
   onConceptVipRunState: (cb: (state: import("../src/types/conceptVip").ConceptVipRunState) => void) =>
     on("concept-vip:run-state", cb),
+  conceptVipRefreshStates: () => ipcRenderer.invoke("concept-vip:refresh-states"),
+  conceptVipRefreshToken: (uid: string, forceLocal = false) =>
+    ipcRenderer.invoke("concept-vip:refresh-token", uid, forceLocal),
   conceptVipContributionStatus: (uid:string) => ipcRenderer.invoke("concept-vip:contribute-status",uid),
   conceptVipSyncState: (uid:string) => ipcRenderer.invoke("concept-vip:sync-state",uid),
+  conceptVipSyncEnablePrepare: (ticket: string) => ipcRenderer.invoke("concept-vip:sync-enable-prepare", ticket),
+  conceptVipSyncEnable: (ticket: string, accepted: boolean) =>
+    ipcRenderer.invoke("concept-vip:sync-enable", ticket, accepted),
   conceptVipSyncRevoke: (id:string,accepted:boolean) => ipcRenderer.invoke("concept-vip:sync-revoke",id,accepted),
   conceptVipSyncCancel: (id:string) => ipcRenderer.invoke("concept-vip:sync-cancel",id),
   conceptVipSyncRetry: (id:string) => ipcRenderer.invoke("concept-vip:sync-retry",id),

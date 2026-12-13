@@ -67,9 +67,26 @@ export type ConceptVipSyncState = {
   refreshOwner: "client" | "server";
   loginMode: "client_login" | "server_login" | "unknown";
   revokeTicket?: string;
+  enableTicket?: string;
   pendingSync?: boolean;
   pendingConflict?: boolean;
 };
+
+export type ConceptVipRefreshState = {
+  userid: string;
+  lastRefreshAt: number;
+  lastRefreshWeekKey: string;
+  lastResult: "refreshed" | "unchanged" | "auth_expired" | "transient_error" | "";
+  consecutiveFailures: number;
+  needsRelogin: boolean;
+};
+
+export type ConceptVipRefreshFlowResult =
+  | { status: "refreshed"; syncResult?: string }
+  | { status: "unchanged"; syncResult?: string }
+  | { status: "skipped"; reason: string; needsConfirm?: boolean }
+  | { status: "auth_expired"; reason: string }
+  | { status: "failed"; reason: string };
 
 export type ConceptVipRenewalResult = "synced" | "unchanged" | "skipped" | "unconfirmed" | "conflict";
 
@@ -144,6 +161,7 @@ export type ConceptVipAutoMode = "window" | "fixed";
 export type ConceptVipAutoSettings = {
   autoEnabled: boolean;
   openToCheckin: boolean;
+  autoRefreshWeekly: boolean;
   mode: ConceptVipAutoMode;
   startMinute: number;
   endMinute: number;

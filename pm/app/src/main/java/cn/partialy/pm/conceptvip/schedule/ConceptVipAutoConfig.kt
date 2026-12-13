@@ -18,6 +18,7 @@ import java.io.FileNotFoundException
 internal data class ConceptVipAutoSettings(
     val autoEnabled: Boolean = false,
     val openToCheckin: Boolean = false,
+    val autoRefreshWeekly: Boolean = false,
     val mode: String = MODE_WINDOW,
     val startMinute: Int = 9 * 60,
     val endMinute: Int = 10 * 60,
@@ -33,7 +34,7 @@ internal data class ConceptVipAutoSettings(
         require(accounts.size <= MAX_ACCOUNTS) { "最多选择 $MAX_ACCOUNTS 个账号" }
         require(accounts.distinct().size == accounts.size) { "账号列表重复" }
         require(accounts.all { it.matches(UID_REGEX) }) { "账号标识无效" }
-        require((!autoEnabled && !openToCheckin) || accounts.isNotEmpty()) { "请至少选择一个参与自动领取的账号" }
+        require((!autoEnabled && !openToCheckin && !autoRefreshWeekly) || accounts.isNotEmpty()) { "请至少选择一个参与自动领取的账号" }
     }
 
     companion object {
@@ -84,6 +85,7 @@ internal class ConceptVipAutoConfigStore(context: Context) {
             accounts = remaining,
             autoEnabled = current.autoEnabled && remaining.isNotEmpty(),
             openToCheckin = current.openToCheckin && remaining.isNotEmpty(),
+            autoRefreshWeekly = current.autoRefreshWeekly && remaining.isNotEmpty(),
             nextPickEpochMillis = if (remaining.isEmpty()) 0L else current.nextPickEpochMillis,
         )
         save(next)

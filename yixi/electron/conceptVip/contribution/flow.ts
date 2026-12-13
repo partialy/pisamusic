@@ -12,20 +12,31 @@ export type JournalEntry={id:string;localRevision:string;consentVersion:string;u
 export interface SubmissionJournal {
   read(owner:Owner,uid:string):JournalEntry|undefined;
   replace(owner:Owner,uid:string,expected:string|undefined,entry:JournalEntry):boolean;
+  hasAnyContribution?(uid:string):boolean;
 }
 export class MissingSubmission extends Error {}
 const scope=(o:Owner,uid:string)=>JSON.stringify([o.origin,o.id,uid]);
 function memoryJournal():SubmissionJournal{
   const entries=new Map<string,JournalEntry>();
-  return {read:(o,u)=>entries.get(scope(o,u)),replace(o,u,expected,entry){
-    const k=scope(o,u);if(entries.get(k)?.id!==expected)return false;entries.set(k,entry);return true;
-  }};
+  return {
+    hasAnyContribution:(uid)=>[...entries.keys()].some(k=>JSON.parse(k)[2]===uid),
+    read:(o,u)=>entries.get(scope(o,u)),
+    replace(o,u,expected,entry){
+      const k=scope(o,u);if(entries.get(k)?.id!==expected)return false;entries.set(k,entry);return true;
+    },
+  };
 }
 type Capability = {sources?:{source:string;clientLogin?:boolean}[];consentVersion?:string;consentText?:string};
 type Request = (owner:Owner,path:string,method:"GET"|"POST"|"PUT",body?:unknown)=>Promise<unknown>;
-export type SyncStateView=SyncState & {revokeTicket?:string;pendingSync?:boolean;pendingConflict?:boolean};
+export type SyncStateView=SyncState & {revokeTicket?:string;enableTicket?:string;pendingSync?:boolean;pendingConflict?:boolean};
 export type RenewalContext={capture:RenewalCapture;old:ConceptVipAccount};
-type RevokeAttempt={owner:Owner;uid:string;journalId:string;credentialId:string;revision:number;expiresAt:number;busy:boolean};
+export type AutoRenewalPreflight =
+  | { status: "not_contributed" }
+  | { status: "unverifiable"; reason: string }
+  | { status: "server_owned"; credentialId: string; revision: number }
+  | { status: "blocked_pending" }
+  | { status: "ready"; context: RenewalContext };
+type RevokeAttempt={owner:Owner;uid:string;journalId:string;credentialId:string;revision:number;expiresAt:number;forEnable?:boolean;consentVersion?:string;consentText?:string;busy:boolean};
 type Attempt = {owner:Owner;userid:string;revision:string;version:string;view:ConsentView;previousId?:string;update?:UpdateTarget;busy:boolean};
 const same = (a:Owner,b:Owner)=>a.id===b.id&&a.generation===b.generation&&a.origin===b.origin;
 const record = (v:unknown)=>v&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>:{};
@@ -85,16 +96,51 @@ export class ContributionFlow{
       const latest=this.journal.read(o,uid);
       if(latest?.id===previous.id&&latest.pendingSync?.key===previous.pendingSync.key)this.journal.replace(o,uid,previous.id,{...latest,pendingSync:{...latest.pendingSync,blocked:true}});
     }
-    if(state.refreshOwner!=="client"||state.loginMode!=="client_login")return {...state,pendingSync:!!previous.pendingSync,pendingConflict:!!previous.pendingSync};
+    if(state.refreshOwner!=="client"||state.loginMode!=="client_login"){
+      let enableTicket:string|undefined;
+      if(state.enabled&&state.loginMode==="client_login"&&!state.autoSync&&state.refreshOwner==="server"){
+        if(this.revocations.size>=20)throw Error("授权会话过多，请稍后重试");
+        enableTicket=randomUUID();
+        this.revocations.set(enableTicket,{owner:o,uid,journalId:previous.id,credentialId,revision:state.revision,expiresAt:now+300000,forEnable:true,busy:false});
+      }
+      return {...state,enableTicket,pendingSync:!!previous.pendingSync,pendingConflict:!!previous.pendingSync};
+    }
     if(this.revocations.size>=20)throw Error("授权会话过多，请稍后重试");
     const revokeTicket=randomUUID();
     this.revocations.set(revokeTicket,{owner:o,uid,journalId:previous.id,credentialId,revision:state.revision,expiresAt:now+300000,busy:false});
     return {...state,revokeTicket,pendingSync:!!previous.pendingSync,pendingConflict:!!previous.pendingSync&&(!canSync(state)||previous.pendingSync.blocked===true)};
   }
   cancelRevoke(id:string){const r=this.revocations.get(id);if(r&&!r.busy)this.revocations.delete(id);}
+  async prepareEnableSync(ticket:string):Promise<ConsentView>{
+    const r=this.revocations.get(ticket);
+    if(!r||!r.forEnable||r.busy||r.expiresAt<=this.clock()||!same(r.owner,this.owner()))throw Error("同步授权会话已失效");
+    r.busy=true;
+    try{
+      const c=capability(await this.request(r.owner,"/login/capabilities","GET"));
+      if(!same(r.owner,this.owner())||this.journal.read(r.owner,r.uid)?.id!==r.journalId)throw Error("账号或投稿状态已变更");
+      r.consentVersion=c.version;
+      r.consentText=c.text;
+      return {id:ticket,userid:r.uid,consentText:c.text,expiresAt:r.expiresAt,updating:false};
+    }finally{r.busy=false;}
+  }
+  async enableSync(ticket:string,accepted:boolean):Promise<SyncState>{
+    const r=this.revocations.get(ticket);
+    if(!r||!r.forEnable||accepted!==true||r.busy||r.expiresAt<=this.clock())throw Error("同步授权会话已失效");
+    if(!r.consentVersion)throw Error("请先阅读并确认授权说明");
+    if(!same(r.owner,this.owner())||this.journal.read(r.owner,r.uid)?.id!==r.journalId)throw Error("账号或投稿状态已变更");
+    r.busy=true;
+    try{
+      const state=readSyncState(await this.request(r.owner,"/"+r.credentialId+"/sync-consent","PUT",{
+        expectedRevision:r.revision,enabled:true,consentVersion:r.consentVersion,consentAccepted:true,
+      }),r.credentialId);
+      if(!state.autoSync||state.refreshOwner!=="client")throw Error("开启本机自动同步未确认，请重新查询");
+      this.revocations.delete(ticket);
+      return state;
+    }finally{r.busy=false;}
+  }
   async revokeSync(id:string,accepted:boolean):Promise<SyncState>{
     const r=this.revocations.get(id);
-    if(!r||accepted!==true||r.busy||r.expiresAt<=this.clock())throw Error("撤销授权会话已失效");
+    if(!r||r.forEnable||accepted!==true||r.busy||r.expiresAt<=this.clock())throw Error("撤销授权会话已失效");
     if(!same(r.owner,this.owner())||this.journal.read(r.owner,r.uid)?.id!==r.journalId)throw Error("账号或投稿状态已变更");
     r.busy=true;
     try{
@@ -169,6 +215,46 @@ export class ContributionFlow{
       if(previous?.id!==r.journalId||!previous.pendingSync||previous.pendingSync.credentialId!==r.credentialId)return "conflict";
       return await this.sendPending(r.owner,r.uid,r.journalId,previous.pendingSync);
     }finally{r.busy=false;this.revocations.delete(ticket);}
+  }
+  async retryPendingSyncIfAny(uid:string):Promise<RenewalResult|undefined>{
+    let o:Owner;
+    try{o=this.owner();}catch{return undefined;}
+    let previous:JournalEntry|undefined;
+    try{previous=this.journal.read(o,uid);}catch{return undefined;}
+    const pending=previous?.pendingSync;
+    if(!previous||!pending)return undefined;
+    if(pending.blocked)return "conflict";
+    return await this.sendPending(o,uid,previous.id,pending);
+  }
+  async beginAutoRenewal(uid:string):Promise<AutoRenewalPreflight>{
+    if(this.journal.hasAnyContribution&&!this.journal.hasAnyContribution(uid))return {status:"not_contributed"};
+    let o:Owner;
+    try{o=this.owner();}catch(e){return {status:"unverifiable",reason:e instanceof Error?e.message:"未登录 Pisa Music"};}
+    let previous:JournalEntry|undefined;
+    try{previous=this.journal.read(o,uid);}catch(e){return {status:"unverifiable",reason:e instanceof Error?e.message:"无法读取本地投稿记录"};}
+    if(!previous){
+      return this.journal.hasAnyContribution
+        ? {status:"unverifiable",reason:"当前 Pisa 账号未关联此投稿，保守避让"}
+        : {status:"not_contributed"};
+    }
+    if(previous.pendingSync){
+      if(previous.pendingSync.blocked)return {status:"blocked_pending"};
+      const retried=await this.sendPending(o,uid,previous.id,previous.pendingSync);
+      if(retried!=="synced")return {status:"blocked_pending"};
+    }
+    let prior:SubmissionView|null;
+    try{prior=await this.lookup(o,previous.id);}
+    catch(e){return {status:"unverifiable",reason:e instanceof Error?e.message:"无法查询投稿状态"};}
+    const credentialId=prior?.decision==="approved"?prior.credentialId:previous.update?.credentialId;
+    if(!credentialId)return {status:"unverifiable",reason:"未找到已审核凭据"};
+    let state:SyncState;
+    try{state=readSyncState(await this.request(o,"/"+credentialId+"/sync-state","GET"),credentialId);}
+    catch(e){return {status:"unverifiable",reason:e instanceof Error?e.message:"无法查询同步状态"};}
+    if(!canSync(state))return {status:"server_owned",credentialId,revision:state.revision};
+    const old=this.account(uid);
+    const capture=captureRenewal(o,old,previous.id,state,this.clock());
+    if(!capture)return {status:"unverifiable",reason:"设备未绑定或同步条件未满足"};
+    return {status:"ready",context:{capture,old}};
   }
   async prepare(uid:string,reauthorize=false):Promise<ConsentView>{
     const owner=this.owner(), account=this.account(uid);

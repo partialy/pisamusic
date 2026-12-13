@@ -2,7 +2,7 @@ import { app, BrowserWindow, net, Notification, powerMonitor } from "electron";
 import { getAppDataPath } from "../../core/appPaths";
 import { FileLogArchive, makeLogEvent, type ConceptVipLogEvent } from "../checkin/logStore";
 import type { ConceptVipCheckinOutcome } from "../checkin/runner";
-import { conceptVipService } from "../service";
+import { conceptVipService, type RefreshFlowResult } from "../service";
 import {
   computeNextPick,
   createAutoConfigStore,
@@ -90,6 +90,14 @@ function notifySkipped(message: string) {
   new Notification({ title: "概念会员定时领取", body: message, silent: true }).show();
 }
 
+function notifyReloginNeeded(nickname: string) {
+  if (!Notification.isSupported()) return;
+  new Notification({
+    title: "概念会员凭据已失效",
+    body: `账号「${nickname}」登录凭据已失效，自动续票与领取已暂停，请前往概念会员页面重新登录。`,
+  }).show();
+}
+
 export function getConceptVipRunState(): ConceptVipRunState {
   return snapshotRunState();
 }
@@ -162,6 +170,19 @@ export function cancelActiveConceptVipCheckin(): boolean {
   return true;
 }
 
+export async function runManualTokenRefresh(uid: string, forceLocal = false): Promise<RefreshFlowResult> {
+  if (running) throw new Error("已有任务正在执行中，请稍候");
+  const controller = new AbortController();
+  activeController = controller;
+  setRunState(true, "manual");
+  try {
+    return await conceptVipService.refreshToken(uid, forceLocal, emitLog, controller.signal);
+  } finally {
+    if (activeController === controller) activeController = undefined;
+    setRunState(false, "idle");
+  }
+}
+
 export async function runManualConceptVipCheckin(uids: string[]): Promise<ConceptVipCheckinOutcome[]> {
   const targets = [...new Set(uids.filter((u) => typeof u === "string" && /^[1-9]\d{0,29}$/.test(u)))];
   if (!targets.length) throw new Error("请先扫码添加概念版账号");
@@ -200,7 +221,8 @@ async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
   if (stopping || !net.isOnline()) return false;
   const label = trigger === "startup" ? "启动补领" : "定时领取";
   const settings = autoConfigStore.read();
-  if (trigger === "startup" ? !settings.openToCheckin : !settings.autoEnabled) return true;
+  const checkinEnabled = trigger === "startup" ? settings.openToCheckin : settings.autoEnabled;
+  if (!checkinEnabled && !settings.autoRefreshWeekly) return true;
 
   if (running) {
     if (trigger === "alarm" && settings.notify) {
@@ -212,19 +234,11 @@ async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
   const allAccounts = conceptVipService.list();
   const targets = allAccounts.filter((a) => settings.accounts.includes(a.userid));
   if (!targets.length) {
-    emitLog(makeLogEvent("WARN", `暂无已启用的概念会员账号，跳过本次${label}`));
-    if (trigger === "alarm" && settings.notify) {
-      notifySkipped(`暂无已启用的概念会员账号，本次${label}已跳过`);
-    }
-    return true;
-  }
-
-  const today = businessDay(Date.now());
-  const pending = targets.filter((a) => conceptVipService.findDayRecord(a.userid, today)?.success !== true);
-  if (!pending.length) {
-    if (trigger === "alarm") {
-      emitLog(makeLogEvent("INFO", `今日已启用账号均已领取成功，跳过本次${label}`));
-      if (settings.notify) notifySkipped(`今日已全部领取成功，本次${label}自动跳过`);
+    if (checkinEnabled) {
+      emitLog(makeLogEvent("WARN", `暂无已启用的概念会员账号，跳过本次${label}`));
+      if (trigger === "alarm" && settings.notify) {
+        notifySkipped(`暂无已启用的概念会员账号，本次${label}已跳过`);
+      }
     }
     return true;
   }
@@ -233,7 +247,49 @@ async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
   activeController = controller;
   setRunState(true, trigger);
   const results: ConceptVipCheckinOutcome[] = [];
+  let weeklyRefreshed = false;
   try {
+    const now = Date.now();
+    if (settings.autoRefreshWeekly) {
+      for (const acc of targets) {
+        if (controller.signal.aborted || stopping || !net.isOnline()) break;
+        await conceptVipService.retryPendingSyncIfAny(acc.userid);
+        if (conceptVipService.shouldAutoRefresh(acc.userid, now)) {
+          weeklyRefreshed = true;
+          try {
+            const res = await conceptVipService.refreshToken(acc.userid, false, emitLog, controller.signal);
+            if (res.status === "auth_expired" && settings.notify) {
+              notifyReloginNeeded(acc.nickname || acc.userid);
+            }
+          } catch (err) {
+            if (controller.signal.aborted) break;
+          }
+        }
+      }
+    }
+
+    if (!checkinEnabled) {
+      return true;
+    }
+
+    const refreshMap = conceptVipService.refreshStates();
+    const today = businessDay(Date.now());
+    const pending = targets.filter(
+      (a) =>
+        conceptVipService.findDayRecord(a.userid, today)?.success !== true &&
+        refreshMap[a.userid]?.needsRelogin !== true,
+    );
+    if (!pending.length) {
+      if (trigger === "alarm" || weeklyRefreshed) {
+        const msg = weeklyRefreshed
+          ? "本周 Token 保活检查完成，今日会员已全部领取"
+          : `今日已全部领取成功，本次${label}自动跳过`;
+        emitLog(makeLogEvent("INFO", msg));
+        if (settings.notify && trigger === "alarm") notifySkipped(msg);
+      }
+      return true;
+    }
+
     emitLog(makeLogEvent("INFO", `==== ${label}开始（共 ${pending.length} 个账号）====`));
     for (const acc of pending) {
       if (controller.signal.aborted || stopping || !net.isOnline()) break;

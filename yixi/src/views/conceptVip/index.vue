@@ -41,6 +41,10 @@
         </n-tag>
       </div>
 
+      <p class="health-line" :class="healthClass(account.userid)">
+        {{ healthLine(account.userid) }}
+      </p>
+
       <p class="today-line" :class="todayClass(account.userid)">
         {{ todayLine(account.userid) }}
       </p>
@@ -141,71 +145,13 @@
       </template>
     </AppModal>
 
-    <AppModal
-      :show="!!syncState"
-      title="凭据同步"
-      :width="460"
-      :close-disabled="revoking"
-      :mask-closable="false"
-      @update:show="(v) => { if (!v) closeSync(); }"
-    >
-      <div v-if="syncState" class="contribution-panel">
-        <p>
-          投稿登录方式：{{
-            syncState.loginMode === "client_login"
-              ? "客户端"
-              : syncState.loginMode === "server_login"
-                ? "Server"
-                : "未知"
-          }}
-        </p>
-        <p>刷新责任方：{{ syncState.refreshOwner === "client" ? "客户端" : "Server" }}</p>
-        <p>自动同步：{{ syncState.autoSync ? "已启用" : "未启用" }}</p>
-        <p>当前凭据版本：{{ syncState.revision }}</p>
-        <n-alert v-if="syncState.refreshOwner === 'client'" type="warning">
-          撤销客户端同步授权后，不会自动恢复管理员暂停的 Server 刷新任务。
-        </n-alert>
-        <n-alert v-else type="info">当前由 Server 维护刷新任务。</n-alert>
-        <n-alert v-if="syncState.pendingConflict" type="warning">
-          上一笔同步已停止，请核对状态后重新授权投稿。
-        </n-alert>
-        <n-alert v-else-if="syncState.pendingSync" type="warning">
-          上一笔同步结果未确认，只允许重试原请求。
-        </n-alert>
-        <n-button
-          v-if="syncState.autoSync && syncState.revokeTicket && !syncState.pendingSync"
-          secondary
-          :disabled="revoking"
-          @click="startRenewal"
-        >
-          扫码续登并同步
-        </n-button>
-        <n-button
-          v-if="syncState.autoSync && syncState.revokeTicket && syncState.pendingSync && !syncState.pendingConflict"
-          secondary
-          :loading="revoking"
-          @click="retryRenewal"
-        >
-          重试原同步请求
-        </n-button>
-        <n-checkbox v-if="syncState.revokeTicket" v-model:checked="revokeAccepted" :disabled="revoking">
-          确认停止客户端同步授权
-        </n-checkbox>
-        <n-alert v-if="syncError" type="warning">{{ syncError }}</n-alert>
-      </div>
-      <template #footer>
-        <n-button secondary :disabled="revoking" @click="closeSync">关闭</n-button>
-        <n-button
-          v-if="syncState?.revokeTicket"
-          type="warning"
-          :loading="revoking"
-          :disabled="!revokeAccepted"
-          @click="revokeSync"
-        >
-          撤销授权
-        </n-button>
-      </template>
-    </AppModal>
+    <ConceptVipSyncModal
+      :uid="syncUid"
+      :initial="syncState"
+      @close="closeSync"
+      @start-renewal="onSyncStartRenewal"
+      @notify-renewal="notifyRenewal"
+    />
 
     <ConceptVipLoginModal
       :show="showLoginModal"
@@ -214,6 +160,22 @@
       @close="closeLogin"
       @completed="onLoginCompleted"
     />
+
+    <AppModal
+      :show="!!refreshConfirmTarget"
+      title="萤火同步冲突提醒"
+      :width="420"
+      @update:show="(v) => { if (!v) refreshConfirmTarget = undefined; }"
+    >
+      <div v-if="refreshConfirmTarget" class="contribution-panel">
+        <p>{{ refreshConfirmTarget.reason }}</p>
+        <p>若强制仅在本地续票，可能导致服务端旧票据被踢掉。建议先在「凭据同步」开启本机接管。</p>
+      </div>
+      <template #footer>
+        <n-button secondary @click="goSyncFromConfirm">去凭据同步</n-button>
+        <n-button type="warning" @click="forceRefreshLocal">仍仅本地刷新</n-button>
+      </template>
+    </AppModal>
   </section>
 </template>
 
@@ -228,6 +190,7 @@ import type {
   ConceptVipAutoSettings,
   ConceptVipDailyRecord,
   ConceptVipLogEvent,
+  ConceptVipRefreshState,
   ConceptVipRenewalResult,
   ConceptVipRunState,
   ConceptVipSyncState,
@@ -236,15 +199,18 @@ import type {
 import ConceptVipAutoModal from "./ConceptVipAutoModal.vue";
 import ConceptVipCalendarModal from "./ConceptVipCalendarModal.vue";
 import ConceptVipLoginModal from "./ConceptVipLoginModal.vue";
+import ConceptVipSyncModal from "./ConceptVipSyncModal.vue";
 
 defineOptions({ name: "ConceptVipView" });
 
 const accounts = ref<ConceptVipAccountView[]>([]);
 const todayRecords = ref<Record<string, ConceptVipDailyRecord>>({});
+const refreshStates = ref<Record<string, ConceptVipRefreshState>>({});
 const vip = ref<Record<string, ConceptVipVipView>>({});
 const autoSettings = ref<ConceptVipAutoSettings>();
 const autoModalShow = ref(false);
 const calendarAccount = ref<ConceptVipAccountView>();
+const refreshConfirmTarget = ref<{ uid: string; reason: string }>();
 
 const runState = ref<ConceptVipRunState>({ running: false, source: "idle", startedAt: 0, lastDurationMs: 0 });
 const logs = ref<ConceptVipLogEvent[]>([]);
@@ -264,9 +230,6 @@ const contributionError = ref("");
 
 const syncState = ref<ConceptVipSyncState>();
 const syncUid = ref<string>();
-const revoking = ref(false);
-const revokeAccepted = ref(false);
-const syncError = ref("");
 
 let disposed = false;
 const unsubscribers: (() => void)[] = [];
@@ -301,6 +264,22 @@ function todayLine(uid: string): string {
   return rec.success ? `今日领取：已完成（${rec.summary}）` : `今日领取：未完全成功（${rec.summary}）`;
 }
 
+function healthLine(uid: string): string {
+  const r = refreshStates.value[uid];
+  if (r?.needsRelogin) return "凭据状态：凭据已失效，请重新登录";
+  if (r && r.lastRefreshAt > 0) {
+    const t = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(
+      r.lastRefreshAt,
+    );
+    return `凭据状态：凭据正常 · 上次续票 ${t}`;
+  }
+  return "凭据状态：凭据正常 · 尚未续票";
+}
+
+function healthClass(uid: string): string {
+  return refreshStates.value[uid]?.needsRelogin ? "is-error" : "";
+}
+
 function todayClass(uid: string): string {
   const rec = todayRecords.value[uid];
   if (!rec) return "";
@@ -322,6 +301,7 @@ function formatTime(at: number) {
 function moreOptions(account: ConceptVipAccountView) {
   const opts: { label: string; key: string }[] = [];
   if (!account.hasDeviceBinding) opts.push({ label: "补绑设备（V3）", key: "bind" });
+  opts.push({ label: "刷新 Token", key: "refreshToken" });
   if (account.hasDeviceBinding) {
     opts.push({ label: "核验今日官方回执", key: "verify" });
     opts.push({ label: "投稿萤火计划", key: "contribute" });
@@ -329,7 +309,7 @@ function moreOptions(account: ConceptVipAccountView) {
   }
   opts.push({ label: "查看投稿状态", key: "contributeStatus" });
   opts.push({ label: "凭据同步状态", key: "syncState" });
-  opts.push({ label: "重新扫码登录", key: "relogin" });
+  opts.push({ label: "重新登录", key: "relogin" });
   return opts;
 }
 
@@ -337,6 +317,9 @@ function handleMoreAction(key: string, account: ConceptVipAccountView) {
   switch (key) {
     case "bind":
       void bindDevice(account.userid);
+      break;
+    case "refreshToken":
+      void refreshTokenManual(account.userid, false);
       break;
     case "verify":
       void verifyReceipt(account.userid);
@@ -376,17 +359,19 @@ async function refresh() {
   busy.value = true;
   error.value = "";
   try {
-    const [list, settings, records, state] = await Promise.all([
+    const [list, settings, records, state, rStates] = await Promise.all([
       electronAPI.conceptVipList(),
       electronAPI.conceptVipAutoSettingsGet(),
       electronAPI.conceptVipTodayRecords(),
       electronAPI.conceptVipRunState(),
+      electronAPI.conceptVipRefreshStates(),
     ]);
     if (disposed) return;
     accounts.value = list;
     autoSettings.value = settings;
     todayRecords.value = records;
     runState.value = state;
+    refreshStates.value = rStates;
   } catch {
     error.value = "无法读取本地概念会员账号";
   } finally {
@@ -611,6 +596,45 @@ async function submitContribution() {
   }
 }
 
+async function refreshTokenManual(uid: string, forceLocal: boolean) {
+  if (runState.value.running || busy.value) return;
+  logExpanded.value = true;
+  error.value = "";
+  try {
+    const res = await electronAPI.conceptVipRefreshToken(uid, forceLocal);
+    if (disposed) return;
+    await refresh();
+    if (res.status === "refreshed") {
+      window.$notification?.success({ title: "概念会员", content: "Token 续票成功" });
+      if (res.syncResult) notifyRenewal(res.syncResult);
+    } else if (res.status === "unchanged") {
+      window.$notification?.info({ title: "概念会员", content: "Token 仍有效（无需更新）" });
+    } else if (res.status === "skipped") {
+      if (res.needsConfirm) {
+        refreshConfirmTarget.value = { uid, reason: res.reason };
+      } else {
+        window.$notification?.warning({ title: "概念会员", content: res.reason });
+      }
+    } else {
+      window.$notification?.warning({ title: "概念会员", content: res.reason });
+    }
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : "Token 续票失败";
+  }
+}
+
+function goSyncFromConfirm() {
+  const uid = refreshConfirmTarget.value?.uid;
+  refreshConfirmTarget.value = undefined;
+  if (uid) void querySync(uid);
+}
+
+function forceRefreshLocal() {
+  const uid = refreshConfirmTarget.value?.uid;
+  refreshConfirmTarget.value = undefined;
+  if (uid) void refreshTokenManual(uid, true);
+}
+
 async function querySync(uid: string) {
   if (busy.value || syncState.value) return;
   busy.value = true;
@@ -618,7 +642,8 @@ async function querySync(uid: string) {
   try {
     const state = await electronAPI.conceptVipSyncState(uid);
     if (disposed) {
-      if (state?.revokeTicket) await electronAPI.conceptVipSyncCancel(state.revokeTicket);
+      const ticket = state?.revokeTicket ?? state?.enableTicket;
+      if (ticket) await electronAPI.conceptVipSyncCancel(ticket);
       return;
     }
     if (!state) {
@@ -627,8 +652,6 @@ async function querySync(uid: string) {
     }
     syncUid.value = uid;
     syncState.value = state;
-    revokeAccepted.value = false;
-    syncError.value = "";
   } catch (e) {
     error.value = e instanceof Error ? e.message : "同步状态查询失败";
   } finally {
@@ -636,43 +659,15 @@ async function querySync(uid: string) {
   }
 }
 
-async function closeSync() {
-  if (revoking.value) return;
-  const ticket = syncState.value?.revokeTicket;
+function closeSync() {
   syncState.value = undefined;
   syncUid.value = undefined;
-  revokeAccepted.value = false;
-  syncError.value = "";
-  if (ticket) {
-    try {
-      await electronAPI.conceptVipSyncCancel(ticket);
-    } catch {}
-  }
 }
 
-async function startRenewal() {
-  const uid = syncUid.value;
-  const ticket = syncState.value?.revokeTicket;
-  if (!uid || !ticket || !syncState.value?.autoSync || syncState.value.pendingSync || revoking.value) return;
+function onSyncStartRenewal(uid: string, ticket: string) {
   syncState.value = undefined;
   syncUid.value = undefined;
-  await openLogin(uid, ticket);
-}
-
-async function retryRenewal() {
-  const ticket = syncState.value?.revokeTicket;
-  if (!ticket || revoking.value) return;
-  revoking.value = true;
-  syncError.value = "";
-  try {
-    const result = await electronAPI.conceptVipSyncRetry(ticket);
-    notifyRenewal(result);
-  } catch {
-    syncError.value = "同步结果未确认，请重新查询状态";
-  } finally {
-    revoking.value = false;
-    if (syncState.value) syncState.value = { ...syncState.value, revokeTicket: undefined };
-  }
+  void openLogin(uid, ticket);
 }
 
 function notifyRenewal(result: string) {
@@ -683,25 +678,6 @@ function notifyRenewal(result: string) {
       title: "凭据同步",
       content: result === "conflict" ? "同步已停止，请核对授权或重新授权投稿" : "同步未确认，请查询凭据同步状态",
     });
-  }
-}
-
-async function revokeSync() {
-  const ticket = syncState.value?.revokeTicket;
-  if (!ticket || !revokeAccepted.value || revoking.value) return;
-  revoking.value = true;
-  syncError.value = "";
-  try {
-    syncState.value = await electronAPI.conceptVipSyncRevoke(ticket, true);
-    revokeAccepted.value = false;
-    window.$notification?.success({ title: "凭据同步", content: "已撤销客户端同步授权" });
-  } catch {
-    syncError.value = "撤销未确认，请关闭后重新查询状态";
-    revokeAccepted.value = false;
-    await electronAPI.conceptVipSyncCancel(ticket).catch(() => {});
-    if (syncState.value) syncState.value = { ...syncState.value, revokeTicket: undefined };
-  } finally {
-    revoking.value = false;
   }
 }
 
@@ -820,6 +796,14 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.health-line {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.health-line.is-error {
+  color: #ef4444;
 }
 .today-line {
   margin: 0;

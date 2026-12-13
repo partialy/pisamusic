@@ -258,6 +258,11 @@ internal object ConceptVipAutoSettingsSheet {
             "显示成功/失败汇总与定时跳过提醒，不含凭据",
             initial.notify,
         )
+        val refreshWeeklySwitch = switchRow(
+            "每周日自动刷新 Token（保活防掉登）",
+            "北京时间每周日自动续票（超 6 天未刷自动补偿）；已投稿且由 Server 维护的账号自动避让",
+            initial.autoRefreshWeekly,
+        )
 
         body.addView(label("参与自动领取的账号（最多 ${ConceptVipAutoSettings.MAX_ACCOUNTS} 个）", size = 15f, bold = true).apply {
             setPadding(0, dp(10), 0, dp(4))
@@ -297,7 +302,7 @@ internal object ConceptVipAutoSettingsSheet {
         }
         lateinit var saveBtn: TextView
         saveBtn = PmBottomSheet.createActionButton(activity, "保存设置", PmBottomSheet.ButtonStyle.PRIMARY) {
-            val enableAny = dailySwitch.isChecked || openSwitch.isChecked
+            val enableAny = dailySwitch.isChecked || openSwitch.isChecked || refreshWeeklySwitch.isChecked
             if (enableAny && selected.isEmpty()) {
                 PmMessage.warning(activity, "请至少选择一个参与自动领取的账号")
                 return@createActionButton
@@ -312,6 +317,7 @@ internal object ConceptVipAutoSettingsSheet {
             val candidate = ConceptVipAutoSettings(
                 autoEnabled = dailySwitch.isChecked,
                 openToCheckin = openSwitch.isChecked,
+                autoRefreshWeekly = refreshWeeklySwitch.isChecked,
                 mode = mode,
                 startMinute = startMin,
                 endMinute = endMin,

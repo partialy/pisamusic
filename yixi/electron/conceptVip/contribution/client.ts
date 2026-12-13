@@ -26,6 +26,7 @@ export const conceptContribution=new ContributionFlow(owner,uid=>{
   check(a);
   if(result.httpStatus===404&&path.startsWith("/submissions/"))throw new MissingSubmission();
   if(path.endsWith("/sync")&&[400,403,404,409,422].includes(result.httpStatus))throw new SyncRejected();
+  if(path.endsWith("/sync-consent")&&result.httpStatus===409)throw Error("服务端刷新正在执行或凭据版本已变更，请重新查询");
   if(result.httpStatus===422&&path==="/contribute"&&result.body.data)return result.body.data;
   if(result.httpStatus<200||result.httpStatus>=300||!result.body.success||result.body.data==null)throw Error("投稿服务暂不可用或未获授权");
   return result.body.data;

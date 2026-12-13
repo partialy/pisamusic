@@ -108,11 +108,27 @@ internal class ConceptVipNotifier(context: Context) {
         runCatching { NotificationManagerCompat.from(app).notify(NOTIFY_INFO_ID, notification) }
     }
 
+    fun notifyReloginNeeded(nickname: String) {
+        if (!hasPermission()) return
+        val message = "账号「$nickname」登录凭据已失效，自动续票与领取已暂停，请前往概念会员页面重新登录。"
+        val notification = NotificationCompat.Builder(app, CHANNEL_RESULT)
+            .setSmallIcon(R.drawable.ic_pm_icon)
+            .setContentTitle("概念会员凭据已失效")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentIntent(openActivityIntent())
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .build()
+        runCatching { NotificationManagerCompat.from(app).notify(NOTIFY_RELOGIN_ID, notification) }
+    }
+
     companion object {
         const val CHANNEL_PROGRESS = "concept_vip_checkin_progress"
         private const val CHANNEL_RESULT = "concept_vip_checkin_result"
         private const val CHANNEL_INFO = "concept_vip_checkin_info"
         private const val NOTIFY_RESULT_ID = 8612
         private const val NOTIFY_INFO_ID = 8614
+        private const val NOTIFY_RELOGIN_ID = 8615
     }
 }

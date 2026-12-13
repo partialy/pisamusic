@@ -15,9 +15,16 @@ import cn.partialy.pm.conceptvip.auth.ConceptVipAccountAccess
 import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceBinding
 import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceRegistration
 import cn.partialy.pm.conceptvip.auth.ConceptVipQrLogin
+import cn.partialy.pm.conceptvip.auth.ConceptVipRefreshPolicy
+import cn.partialy.pm.conceptvip.auth.ConceptVipRefreshRecord
+import cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore
 import cn.partialy.pm.conceptvip.auth.ConceptVipSmsLogin
+import cn.partialy.pm.conceptvip.auth.ConceptVipTokenRefresher
 import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
 import cn.partialy.pm.conceptvip.auth.SmsVerifyResult
+import cn.partialy.pm.conceptvip.auth.TokenRefreshOutcome
+import cn.partialy.pm.conceptvip.contribution.AutoRenewalPreflight
+import cn.partialy.pm.conceptvip.contribution.ConceptContributionClient
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinRunner
 import cn.partialy.pm.conceptvip.checkin.ConceptVipClaimStore
@@ -48,8 +55,18 @@ internal class ConceptVipService(context: Context) {
     }
     val qr = ConceptVipQrLogin(access, client)
     val sms = ConceptVipSmsLogin(access, client)
+    private val refreshStore = ConceptVipRefreshStore(appContext)
+    private val refresher = ConceptVipTokenRefresher(access, client, refreshStore)
     private val registration = ConceptVipDeviceRegistration(appContext)
     private val binding = ConceptVipDeviceBinding(access, registration::register)
+
+    sealed interface RefreshFlowResult {
+        data class Refreshed(val syncResult: String?) : RefreshFlowResult
+        data class Unchanged(val syncResult: String?) : RefreshFlowResult
+        data class Skipped(val reason: String, val needsConfirm: Boolean = false) : RefreshFlowResult
+        data class AuthExpired(val reason: String) : RefreshFlowResult
+        data class Failed(val reason: String) : RefreshFlowResult
+    }
 
     suspend fun bindDevice(userid: String) = withContext(Dispatchers.IO) { binding.ensure(userid) }
 
@@ -58,10 +75,16 @@ internal class ConceptVipService(context: Context) {
 
     suspend fun verifySms(code: String, selectedUserid: String? = null): SmsVerifyResult = withContext(Dispatchers.IO) {
         val result = sms.verify(code, selectedUserid)
-        if (result is SmsVerifyResult.Completed && !result.hasDeviceBinding) {
-            val bound = binding.ensure(result.userid)
-            result.copy(hasDeviceBinding = bound == DeviceBindingResult.BOUND || bound == DeviceBindingResult.ALREADY_BOUND)
-        } else result
+        if (result is SmsVerifyResult.Completed) {
+            refreshStore.clearRelogin(result.userid)
+            if (!result.hasDeviceBinding) {
+                val bound = binding.ensure(result.userid)
+                return@withContext result.copy(
+                    hasDeviceBinding = bound == DeviceBindingResult.BOUND || bound == DeviceBindingResult.ALREADY_BOUND
+                )
+            }
+        }
+        result
     }
 
     suspend fun cancelSms() = withContext(Dispatchers.IO) { sms.cancel() }
@@ -69,10 +92,14 @@ internal class ConceptVipService(context: Context) {
     suspend fun pollQr(id: String) = withContext(Dispatchers.IO) {
         val result = qr.poll(id)
         val uid = result.userid
-        if (result.state == "completed" && uid != null && !result.hasDeviceBinding) {
-            val bound = binding.ensure(uid)
-            result.copy(hasDeviceBinding = bound == DeviceBindingResult.BOUND || bound == DeviceBindingResult.ALREADY_BOUND)
-        } else result
+        if (result.state == "completed" && uid != null) {
+            refreshStore.clearRelogin(uid)
+            if (!result.hasDeviceBinding) {
+                val bound = binding.ensure(uid)
+                return@withContext result.copy(hasDeviceBinding = bound == DeviceBindingResult.BOUND || bound == DeviceBindingResult.ALREADY_BOUND)
+            }
+        }
+        result
     }
 
     fun listBlocking(): List<ConceptVipAccountView> = store.read().map { it.publicView() }
@@ -84,9 +111,101 @@ internal class ConceptVipService(context: Context) {
     suspend fun remove(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
         ConceptVipHistoryStore(appContext).use { it.deleteByUser(userid) }
+        refreshStore.remove(userid)
         val nextAuto = autoConfigStore.removeAccount(userid)
         if (!nextAuto.autoEnabled) ConceptVipAlarmScheduler.cancel(appContext)
         ConceptVipMonitor.remove(appContext, userid) { store.remove(userid, a.credentialRevision) }
+    }
+
+    suspend fun refreshStates(): Map<String, ConceptVipRefreshRecord> = withContext(Dispatchers.IO) {
+        refreshStore.readAll().associateBy { it.userid }
+    }
+
+    fun shouldAutoRefresh(userid: String, nowMillis: Long = System.currentTimeMillis()): Boolean =
+        ConceptVipRefreshPolicy.shouldAutoRefresh(refreshStore.read(userid), nowMillis)
+
+    suspend fun refreshTokenWithContribution(
+        userid: String,
+        contribution: ConceptContributionClient?,
+        forceLocal: Boolean = false,
+        log: (ConceptVipLogEvent) -> Unit = {},
+    ): RefreshFlowResult = withContext(Dispatchers.IO) {
+        val acc = store.read().firstOrNull { it.userid == userid }
+            ?: return@withContext RefreshFlowResult.Failed("账号不存在")
+        val label = acc.nickname.ifBlank { acc.userid }
+        val preflight = if (contribution != null) {
+            runCatching { contribution.beginAutoRenewal(userid) }
+                .getOrElse { AutoRenewalPreflight.Unverifiable(it.message ?: "同步状态不可验证") }
+        } else {
+            AutoRenewalPreflight.NotContributed
+        }
+
+        val renewalCtx = when (preflight) {
+            is AutoRenewalPreflight.NotContributed -> null
+            is AutoRenewalPreflight.Ready -> preflight.context
+            is AutoRenewalPreflight.ServerOwned -> {
+                if (!forceLocal) {
+                    val reason = "账号「$label」由萤火 Server 维护刷新，已跳过本地续票（可在凭据同步开启本机接管）"
+                    log(ConceptVipLogEvent.warn(reason))
+                    return@withContext RefreshFlowResult.Skipped(reason, needsConfirm = true)
+                }
+                null
+            }
+            is AutoRenewalPreflight.BlockedPending -> {
+                if (!forceLocal) {
+                    val reason = "账号「$label」存在未确认或已停用的同步任务，已跳过本地续票"
+                    log(ConceptVipLogEvent.warn(reason))
+                    return@withContext RefreshFlowResult.Skipped(reason, needsConfirm = true)
+                }
+                null
+            }
+            is AutoRenewalPreflight.Unverifiable -> {
+                if (!forceLocal) {
+                    val reason = "账号「$label」无法核实萤火同步责任方（${preflight.reason}），保守跳过续票"
+                    log(ConceptVipLogEvent.warn(reason))
+                    return@withContext RefreshFlowResult.Skipped(reason, needsConfirm = true)
+                }
+                null
+            }
+        }
+
+        log(ConceptVipLogEvent.step("正在续票：$label ..."))
+        when (val outcome = refresher.refresh(userid)) {
+            is TokenRefreshOutcome.Refreshed -> {
+                var syncResult: String? = null
+                if (renewalCtx != null && contribution != null) {
+                    syncResult = runCatching {
+                        contribution.finishRenewal(renewalCtx, outcome.account.credentialRevision)
+                    }.getOrElse { "unconfirmed" }
+                    log(
+                        when (syncResult) {
+                            "synced" -> ConceptVipLogEvent.success("续票成功并已同步至萤火 Server")
+                            "conflict" -> ConceptVipLogEvent.warn("续票成功，但萤火同步发生版本冲突已停止")
+                            else -> ConceptVipLogEvent.warn("续票成功，萤火同步结果待确认")
+                        }
+                    )
+                } else {
+                    log(ConceptVipLogEvent.success("Token 续票成功"))
+                }
+                RefreshFlowResult.Refreshed(syncResult)
+            }
+            is TokenRefreshOutcome.Unchanged -> {
+                log(ConceptVipLogEvent.success("Token 续票检查完成（凭据保持有效）"))
+                RefreshFlowResult.Unchanged(null)
+            }
+            is TokenRefreshOutcome.AuthExpired -> {
+                log(ConceptVipLogEvent.error("账号「$label」凭据已失效，请重新登录"))
+                RefreshFlowResult.AuthExpired(outcome.reason)
+            }
+            is TokenRefreshOutcome.TransientError -> {
+                log(ConceptVipLogEvent.warn("账号「$label」续票暂未成功：${outcome.reason}"))
+                RefreshFlowResult.Failed(outcome.reason)
+            }
+            is TokenRefreshOutcome.Conflict -> {
+                log(ConceptVipLogEvent.warn("账号「$label」续票跳过：${outcome.reason}"))
+                RefreshFlowResult.Failed(outcome.reason)
+            }
+        }
     }
 
     suspend fun history(userid: String) = withContext(Dispatchers.IO) {
@@ -121,6 +240,7 @@ internal class ConceptVipService(context: Context) {
     /** 完整官方直连领取（听歌上报 + 8 次广告随机间隔 + 查 VIP + 领一天 VIP + 升级超级 VIP + 刷新落库）。 */
     suspend fun runCheckinForAccount(
         userid: String,
+        contribution: ConceptContributionClient? = null,
         log: (ConceptVipLogEvent) -> Unit,
     ): ConceptVipCheckinOutcome = withContext(Dispatchers.IO) {
         ConceptVipHistoryStore(appContext).use { historyStore ->
@@ -133,6 +253,20 @@ internal class ConceptVipService(context: Context) {
                     v3BindDevice = { uid ->
                         val res = binding.ensure(uid)
                         res == DeviceBindingResult.BOUND || res == DeviceBindingResult.ALREADY_BOUND
+                    },
+                    tryHealExpiredToken = { uid, healLog ->
+                        val now = System.currentTimeMillis()
+                        if (!refreshStore.canAutoHealToday(uid, now)) {
+                            healLog(ConceptVipLogEvent.warn("今日已尝试过自愈续票，请重新登录"))
+                            null
+                        } else {
+                            refreshStore.markAutoHealAttempted(uid, now)
+                            when (refreshTokenWithContribution(uid, contribution, forceLocal = false, log = healLog)) {
+                                is RefreshFlowResult.Refreshed,
+                                is RefreshFlowResult.Unchanged -> store.read().firstOrNull { it.userid == uid }
+                                else -> null
+                            }
+                        }
                     },
                 )
                 runner.runAccount(userid, log)

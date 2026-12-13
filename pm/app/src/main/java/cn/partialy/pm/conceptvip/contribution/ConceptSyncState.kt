@@ -6,7 +6,13 @@ internal data class ConceptSyncState(
     val credentialId:String,val revision:Long,val enabled:Boolean,val autoSync:Boolean,
     val refreshOwner:String,val loginMode:String,
 )
-internal data class ConceptSyncStateView(val state:ConceptSyncState,val revokeTicket:String?,val pendingSync:Boolean=false,val pendingConflict:Boolean=false)
+internal data class ConceptSyncStateView(
+    val state:ConceptSyncState,
+    val revokeTicket:String?,
+    val pendingSync:Boolean=false,
+    val pendingConflict:Boolean=false,
+    val enableTicket:String?=null,
+)
 internal object ConceptSyncStateParser{
     fun read(raw:JsonObject,expectedId:String):ConceptSyncState{
         fun text(o:JsonObject,key:String)=o.get(key)?.takeIf{it.isJsonPrimitive&&it.asJsonPrimitive.isString}?.asString

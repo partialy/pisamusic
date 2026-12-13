@@ -65,6 +65,14 @@
         <n-switch v-model:value="draft.notify" :disabled="saving" />
       </div>
 
+      <div class="switch-row">
+        <div>
+          <strong>每周日自动刷新 Token（保活防掉登）</strong>
+          <p>北京时间每周日自动续票（超 6 天未刷自动补偿）；已投稿且由 Server 维护的账号自动避让</p>
+        </div>
+        <n-switch v-model:value="draft.autoRefreshWeekly" :disabled="saving" />
+      </div>
+
       <div class="accounts-block">
         <strong>参与自动领取的账号（最多 20 个）</strong>
         <n-empty v-if="!accounts.length" description="暂无本地账号，请先扫码添加" />
@@ -187,7 +195,7 @@ async function save() {
     errText.value = "时间窗口结束时间必须晚于开始时间";
     return;
   }
-  if ((d.autoEnabled || d.openToCheckin) && d.accounts.length === 0) {
+  if ((d.autoEnabled || d.openToCheckin || d.autoRefreshWeekly) && d.accounts.length === 0) {
     errText.value = "请至少选择一个参与自动领取的账号";
     return;
   }

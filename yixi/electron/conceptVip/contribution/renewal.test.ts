@@ -12,6 +12,7 @@ function fixture(){
   let journal:JournalEntry|undefined, current={...initial}, actor={...owner}, state=server();
   let behavior:"success"|"lost"|"reject"="success", posts:unknown[]=[], revocations:unknown[]=[];
   const store:SubmissionJournal={
+    hasAnyContribution:()=>!!journal,
     read:()=>journal,
     replace:(_o,_u,expected,entry)=>{if(journal?.id!==expected)return false;journal=entry;return true;}
   };
@@ -19,13 +20,19 @@ function fixture(){
     if(path==="/login/capabilities")return cap;
     if(path.startsWith("/submissions/")||path==="/contribute")return {decision:"approved",credentialId:"original",revision:7,enabled:true};
     if(path.endsWith("/sync-state"))return state;
-    if(path.endsWith("/sync-consent")&&method==="PUT"){revocations.push(body);state=server(state.revision+1,false);return state;}
+    if(path.endsWith("/sync-consent")&&method==="PUT"){
+      revocations.push(body);
+      const enabled = (body as {enabled?:boolean})?.enabled === true;
+      state=server(state.revision+1,enabled);
+      return state;
+    }
     if(path.endsWith("/sync")){
       posts.push(body);
+      const nextRev=(body as {expectedRevision:number}).expectedRevision+1;
       if(behavior==="reject")throw new SyncRejected();
-      if(behavior==="lost"){state=server(8);throw Error("response lost");}
-      state=server(8);
-      return {...state,appliedRevision:8,replayed:posts.length>1};
+      if(behavior==="lost"){state=server(nextRev);throw Error("response lost");}
+      state=server(nextRev);
+      return {...state,appliedRevision:nextRev,replayed:posts.length>1};
     }
     throw Error("unexpected route");
   },()=>100,store);
@@ -100,5 +107,26 @@ describe("authorized renewal sync",()=>{
     x.setState(server(8));
     await expect(x.f.beginRenewal("123",v!.revokeTicket!)).rejects.toThrow();
     expect(x.posts).toHaveLength(0);
+  });
+  it("supports enabling client sync via sync-consent and avoids server-owned refresh",async()=>{
+    const x=fixture();
+    expect((await x.f.beginAutoRenewal("123")).status).toBe("not_contributed");
+    const c=await x.f.prepare("123");await x.f.submit(c.id,true);
+    x.setState(server(7,false));
+    expect((await x.f.beginAutoRenewal("123")).status).toBe("server_owned");
+
+    const v=await x.f.syncState("123");
+    const consent=await x.f.prepareEnableSync(v!.enableTicket!);
+    expect(consent.consentText).toBe("fixture");
+    const enabled=await x.f.enableSync(v!.enableTicket!,true);
+    expect(enabled.autoSync).toBe(true);
+    expect(enabled.refreshOwner).toBe("client");
+
+    const pre=await x.f.beginAutoRenewal("123");
+    expect(pre.status).toBe("ready");
+    if(pre.status==="ready"){
+      x.renew();
+      expect(await x.f.finishRenewal(pre.context,"r2")).toBe("synced");
+    }
   });
 });

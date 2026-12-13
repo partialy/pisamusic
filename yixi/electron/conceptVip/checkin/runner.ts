@@ -168,6 +168,7 @@ export type ConceptVipRunnerDeps = {
   history: ConceptVipHistoryRepository;
   claimJournal?: ClaimJournal;
   v3BindDevice?: (userid: string) => Promise<boolean>;
+  tryHealExpiredToken?: (userid: string, log: (event: ConceptVipLogEvent) => void) => Promise<ConceptVipAccount | undefined>;
   clock?: () => number;
   sleeper?: (ms: number, signal?: AbortSignal) => Promise<void>;
   randomDelaySec?: () => number;
@@ -184,6 +185,7 @@ export class ConceptVipCheckinRunner {
   private readonly history: ConceptVipHistoryRepository;
   private readonly claimJournal?: ClaimJournal;
   private readonly v3BindDevice?: (userid: string) => Promise<boolean>;
+  private readonly tryHealExpiredToken?: (userid: string, log: (event: ConceptVipLogEvent) => void) => Promise<ConceptVipAccount | undefined>;
   private readonly clock: () => number;
   private readonly sleeper: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly randomDelaySec: () => number;
@@ -194,6 +196,7 @@ export class ConceptVipCheckinRunner {
     this.history = deps.history;
     this.claimJournal = deps.claimJournal;
     this.v3BindDevice = deps.v3BindDevice;
+    this.tryHealExpiredToken = deps.tryHealExpiredToken;
     this.clock = deps.clock ?? Date.now;
     this.sleeper = deps.sleeper ?? abortableSleep;
     this.randomDelaySec = deps.randomDelaySec ?? (() => 25 + randomInt(10));
@@ -306,19 +309,35 @@ export class ConceptVipCheckinRunner {
       }
     }
 
-    const cred: CheckinCred = {
+    let cred: CheckinCred = {
       userid: account.userid,
       token: account.token,
       dfid: account.dfid ?? "",
     };
 
-    // 1. 校验登录态
+    // 1. 校验登录态（失效时允许当日最多 1 次自愈续票）
     log(makeLogEvent("STEP", "校验登录状态 ...", this.clock()));
-    const detail = await this.api.getMyInfo(cred, signal);
-    const detailData = object(detail.data);
-    const nickname = typeof detailData?.nickname === "string" ? detailData.nickname.trim() : "";
+    let detail = await this.api.getMyInfo(cred, signal);
+    let detailData = object(detail.data);
+    let nickname = typeof detailData?.nickname === "string" ? detailData.nickname.trim() : "";
+    if (!nickname && this.tryHealExpiredToken) {
+      log(makeLogEvent("WARN", "登录态疑似失效，尝试自愈续票...", this.clock()));
+      let healed: ConceptVipAccount | undefined;
+      try {
+        healed = await this.tryHealExpiredToken(account.userid, log);
+      } catch (err) {
+        if (isAbortError(err, signal)) throw err;
+      }
+      if (healed) {
+        account = healed;
+        cred = { userid: account.userid, token: account.token, dfid: account.dfid ?? "" };
+        detail = await this.api.getMyInfo(cred, signal);
+        detailData = object(detail.data);
+        nickname = typeof detailData?.nickname === "string" ? detailData.nickname.trim() : "";
+      }
+    }
     if (!nickname) {
-      log(makeLogEvent("ERROR", "token 过期或账号不存在，请重新扫码登录", this.clock()));
+      log(makeLogEvent("ERROR", "token 过期或账号不存在，请重新登录", this.clock()));
       return this.finishOutcome(account, false, "账号无效", 0, 0, "-", "-", [], "token 过期或账号不存在", log);
     }
     if (nickname !== account.nickname) {

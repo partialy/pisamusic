@@ -59,6 +59,7 @@ internal class ConceptContributionClient(context:Context,private val discovery:S
         check(owner()==o){"当前账号或服务已变更"}
         if(response.code()==404&&path.startsWith("/submissions/"))throw MissingSubmission()
         if(path.endsWith("/sync")&&response.code() in setOf(400,403,404,409,422))throw SyncRejected()
+        if(path.endsWith("/sync-consent")&&response.code()==409)error("服务端刷新正在执行或凭据版本已变更，请重新查询")
         val raw=response.body()?:if(response.code()==422&&path=="/contribute")runCatching{
             JsonParser.parseString(response.errorBody()?.string()).asJsonObject
         }.getOrNull()else null
@@ -73,8 +74,12 @@ internal class ConceptContributionClient(context:Context,private val discovery:S
     suspend fun beginRenewal(uid:String,ticket:String)=withContext(Dispatchers.IO){flow.beginRenewal(uid,ticket)}
     suspend fun finishRenewal(context:RenewalContext,revision:String)=withContext(Dispatchers.IO){flow.finishRenewal(context,revision)}
     suspend fun retryRenewal(ticket:String)=withContext(Dispatchers.IO){flow.retryRenewal(ticket)}
+    suspend fun prepareEnableSync(ticket:String)=withContext(Dispatchers.IO){flow.prepareEnableSync(ticket)}
+    suspend fun enableSync(ticket:String)=withContext(Dispatchers.IO){flow.enableSync(ticket,true)}
     suspend fun revokeSync(id:String)=withContext(Dispatchers.IO){flow.revokeSync(id,true)}
     fun cancelRevoke(id:String)=flow.cancelRevoke(id)
+    suspend fun beginAutoRenewal(uid:String)=withContext(Dispatchers.IO){flow.beginAutoRenewal(uid)}
+    suspend fun retryPendingSyncIfAny(uid:String)=withContext(Dispatchers.IO){flow.retryPendingSyncIfAny(uid)}
     suspend fun prepare(uid:String,reauthorize:Boolean=false)=withContext(Dispatchers.IO){flow.prepare(uid,reauthorize)}
     suspend fun submit(id:String)=withContext(Dispatchers.IO){flow.submit(id,true)}
     fun cancel(id:String)=flow.cancel(id)

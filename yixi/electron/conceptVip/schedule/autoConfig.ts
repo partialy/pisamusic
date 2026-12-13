@@ -7,6 +7,7 @@ export type ConceptVipAutoMode = "window" | "fixed";
 export type ConceptVipAutoSettings = {
   autoEnabled: boolean;
   openToCheckin: boolean;
+  autoRefreshWeekly: boolean;
   mode: ConceptVipAutoMode;
   startMinute: number;
   endMinute: number;
@@ -22,6 +23,7 @@ export function defaultAutoSettings(): ConceptVipAutoSettings {
   return {
     autoEnabled: false,
     openToCheckin: false,
+    autoRefreshWeekly: false,
     mode: "window",
     startMinute: 9 * 60,
     endMinute: 10 * 60,
@@ -36,10 +38,12 @@ export function validateAutoSettings(raw: unknown): ConceptVipAutoSettings {
     throw new Error("自动领取设置无效");
   }
   const s = raw as Partial<ConceptVipAutoSettings>;
+  const autoRefreshWeekly = s.autoRefreshWeekly === undefined ? false : s.autoRefreshWeekly;
   const mode = s.mode;
   if (
     typeof s.autoEnabled !== "boolean" ||
     typeof s.openToCheckin !== "boolean" ||
+    typeof autoRefreshWeekly !== "boolean" ||
     typeof s.notify !== "boolean" ||
     (mode !== "window" && mode !== "fixed") ||
     !Number.isInteger(s.startMinute) ||
@@ -59,12 +63,13 @@ export function validateAutoSettings(raw: unknown): ConceptVipAutoSettings {
   ) {
     throw new Error("自动领取设置无效");
   }
-  if ((s.autoEnabled || s.openToCheckin) && s.accounts.length === 0) {
+  if ((s.autoEnabled || s.openToCheckin || autoRefreshWeekly) && s.accounts.length === 0) {
     throw new Error("请至少选择一个参与自动领取的账号");
   }
   return {
     autoEnabled: s.autoEnabled,
     openToCheckin: s.openToCheckin,
+    autoRefreshWeekly,
     mode,
     startMinute: s.startMinute as number,
     endMinute: s.endMinute as number,
@@ -170,6 +175,7 @@ export class FileAutoConfigStore {
       accounts: remaining,
       autoEnabled: current.autoEnabled && remaining.length > 0,
       openToCheckin: current.openToCheckin && remaining.length > 0,
+      autoRefreshWeekly: current.autoRefreshWeekly && remaining.length > 0,
       nextPickEpochMillis: remaining.length > 0 ? current.nextPickEpochMillis : 0,
     });
   }

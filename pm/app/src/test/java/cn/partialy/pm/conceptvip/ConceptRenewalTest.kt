@@ -22,6 +22,7 @@ class ConceptRenewalTest {
         val posts=mutableListOf<JsonObject>()
         val revocations=mutableListOf<JsonObject>()
         val journal=object:SubmissionJournal{
+            override fun hasAnyContribution(uid:String)=entry!=null
             override fun read(owner:ContributionOwner,uid:String)=entry
             override fun replace(owner:ContributionOwner,uid:String,expected:String?,entry:JournalEntry):Boolean{
                 if(this@Fixture.entry?.id!=expected)return false
@@ -36,13 +37,19 @@ class ConceptRenewalTest {
                 path.endsWith("/sync") -> {
                     posts.add(requireNotNull(body).deepCopy())
                     if(behavior=="reject")throw SyncRejected()
-                    state=server(8)
+                    val nextRev=body.get("expectedRevision").asInt+1
+                    state=server(nextRev)
                     if(behavior=="lost")error("response lost")
-                    state.deepCopy().apply{addProperty("appliedRevision",8);addProperty("replayed",posts.size>1)}
+                    state.deepCopy().apply{addProperty("appliedRevision",nextRev);addProperty("replayed",posts.size>1)}
                 }
                 else -> error("unexpected route")
             }
-        },{100},journal,{_,_,body->revocations.add(body.deepCopy());state=server(8,false);state})
+        },{100},journal,{_,_,body->
+            revocations.add(body.deepCopy())
+            val enabled=body.get("enabled")?.asBoolean==true
+            state=server(state.get("revision").asInt+1,enabled)
+            state
+        })
         suspend fun submit(){val c=f.prepare("123");f.submit(c.id,true)}
         fun renew(){current=current.copy(token="fixture-new",credentialRevision="r2")}
     }
@@ -108,5 +115,26 @@ class ConceptRenewalTest {
         x.state=server(8)
         assertTrue(runCatching{x.f.beginRenewal("123",v.revokeTicket!!)}.isFailure)
         assertTrue(x.posts.isEmpty())
+    }
+    @Test fun enableSyncConsentAndAutoRenewalAvoidance()=runBlocking{
+        val x=Fixture()
+        assertTrue(x.f.beginAutoRenewal("123") is AutoRenewalPreflight.NotContributed)
+        x.submit()
+        x.state=server(7,false)
+        assertTrue(x.f.beginAutoRenewal("123") is AutoRenewalPreflight.ServerOwned)
+
+        val v=x.f.syncState("123")!!
+        val enableTicket=v.enableTicket!!
+        val consent=x.f.prepareEnableSync(enableTicket)
+        assertEquals("fixture",consent.consentText)
+        val updated=x.f.enableSync(enableTicket,true)
+        assertTrue(updated.autoSync)
+        assertEquals("client",updated.refreshOwner)
+
+        val preflight=x.f.beginAutoRenewal("123")
+        assertTrue(preflight is AutoRenewalPreflight.Ready)
+        val ctx=(preflight as AutoRenewalPreflight.Ready).context
+        x.renew()
+        assertEquals("synced",x.f.finishRenewal(ctx,"r2"))
     }
 }
