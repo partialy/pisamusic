@@ -204,7 +204,7 @@ class ConfigManager @Inject constructor(
         startupBootstrapActive = true
         processFreshBootstrapCompleted = false
         bootstrapRuntimeCache.setExplicitLocalMode(false)
-        runtimeBootstrapState.value = createUnavailableState()
+        runtimeBootstrapState.value = createUnavailableState(runtimeBootstrapState.value.loggingPolicy)
         startupSnapshotStore.clear()
         sidebarMenuRepository.setLocalMode(false)
     }
@@ -215,7 +215,7 @@ class ConfigManager @Inject constructor(
         startupBootstrapActive = false
         processFreshBootstrapCompleted = false
         bootstrapRuntimeCache.setExplicitLocalMode(true)
-        runtimeBootstrapState.value = createUnavailableState()
+        runtimeBootstrapState.value = createUnavailableState(runtimeBootstrapState.value.loggingPolicy)
         startupSnapshotStore.clear()
         sidebarMenuRepository.setLocalMode(true)
     }
@@ -232,7 +232,7 @@ class ConfigManager @Inject constructor(
             if (isRuntimeAvailable()) return true
             if (bootstrapRuntimeCache.readExplicitLocalMode()) {
                 localMode = true
-                runtimeBootstrapState.value = createUnavailableState()
+                runtimeBootstrapState.value = createUnavailableState(runtimeBootstrapState.value.loggingPolicy)
                 return false
             }
             val cached = bootstrapRuntimeCache.readBootstrap() ?: return false
@@ -1070,10 +1070,13 @@ class ConfigManager @Inject constructor(
             )
         }
 
-        private fun createUnavailableState(): RuntimeBootstrapState = RuntimeBootstrapState(
+        private fun createUnavailableState(
+            loggingPolicy: LogPolicySnapshot = LogPolicySnapshot(),
+        ): RuntimeBootstrapState = RuntimeBootstrapState(
             endpoints = createUnavailableEndpoints(),
             gatewaySign = DEFAULT_GATEWAY_SIGN,
             gatewayEndpointPrefixes = emptySet(),
+            loggingPolicy = loggingPolicy,
         )
 
         private val DEFAULT_GATEWAY_SIGN = RuntimeGatewaySign(

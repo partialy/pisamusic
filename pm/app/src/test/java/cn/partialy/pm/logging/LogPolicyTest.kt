@@ -144,5 +144,9 @@ class LogPolicyTest {
         assertTrue(mapped.manualUploadEnabled)
         assertFalse(mapped.autoUploadEnabled)
         assertFalse(mapped.isAutoUploadEffective())
+        assertEquals(LogLevel.ERROR, mapped.policyFor(LogCategory.SEARCH).captureMinLevel)
+        assertEquals(LogLevel.ERROR, mapped.policyFor(LogCategory.NETWORK).captureMinLevel)
+        assertEquals(LogLevel.WARN, mapped.policyFor(LogCategory.SYSTEM).captureMinLevel)
+        assertEquals(LogLevel.WARN, mapped.policyFor(LogCategory.WEBVIEW).captureMinLevel)
     }
 }

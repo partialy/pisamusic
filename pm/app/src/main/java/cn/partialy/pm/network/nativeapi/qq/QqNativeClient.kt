@@ -51,7 +51,7 @@ class QqNativeClient @Inject constructor(
         .readTimeout(12, TimeUnit.SECONDS)
         .followRedirects(false)
         .followSslRedirects(false)
-        .retryOnConnectionFailure(false)
+        .retryOnConnectionFailure(true)
         .build()
 
     private val qimeiMutex = Mutex()

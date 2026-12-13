@@ -54,7 +54,7 @@ class NativeMusicClient @Inject constructor(
     internal val gson = GsonBuilder().disableHtmlEscaping().create()
     private val http = OkHttpClient.Builder().diagnostic("native_music", context).callTimeout(12, TimeUnit.SECONDS)
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(true).build()
     private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
 
     internal fun cookies(raw: String): Map<String, String> = raw.split(';', '\r', '\n').mapNotNull {

@@ -87,7 +87,7 @@ class NetworkLogInterceptor(
                         if (HttpFailureDetails.isPublic(request, clientName)) business?.message?.let { put("response_message", it) }
                         error?.let {
                             put("error_type", it.javaClass.simpleName)
-                            put("error_message", if (HttpFailureDetails.isPublic(request, clientName)) HttpFailureDetails.message(it.message) else "[PRIVATE_ERROR]")
+                            put("error_message", HttpFailureDetails.message(it.message))
                         }
                         put("failure_stage", when {
                             error is UnknownHostException -> "dns"
