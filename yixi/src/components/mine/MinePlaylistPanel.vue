@@ -78,7 +78,8 @@
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onActivated, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { NButton, NDropdown, NEmpty } from "naive-ui";
 import {
   ArrowLeftRight,
@@ -119,6 +120,8 @@ import {
 import { MUSIC_SERVICE_SOURCES, getSourceTagLabel, getSourceTagColor } from "@/musicQuality/musicSourceRuntime";
 type PlaylistFilter = "all" | CommonPlaylist["source"];
 
+const route = useRoute();
+const router = useRouter();
 const store = useMineLibraryStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const importBuiltin = computed(() => sidebarMenuStore.builtinItem("import_playlists"));
@@ -129,6 +132,21 @@ const createDialogRef = ref<InstanceType<typeof CreatePlaylistDialog> | null>(nu
 const importModalRef = ref<InstanceType<typeof ThirdPartyPlaylistImportModal> | null>(null);
 const activeSource = ref<PlaylistFilter>("all");
 const searchKey = ref("");
+
+function syncPlaylistRouteQuery() {
+  if (route.path !== "/mine") return;
+  if (route.query.source === "local") {
+    activeSource.value = "local";
+  }
+  if (route.query.action === "import") {
+    const nextQuery = { ...route.query };
+    delete nextQuery.action;
+    void router.replace({ path: "/mine", query: nextQuery });
+    void handleOpenImportModal();
+  }
+}
+watch(() => [route.path, route.query.source, route.query.action], syncPlaylistRouteQuery, { immediate: true });
+onActivated(syncPlaylistRouteQuery);
 
 const emit = defineEmits<{
   scroll: [event: Event];

@@ -77,10 +77,12 @@ async function reveal(anchor:string){const id=++generation;clearHighlight();awai
 function selectGroup(group:SettingGroup){active.value=group;search.value="";++generation;clearHighlight();void nextTick(()=>{if(scroll.value)scroll.value.scrollTop=0;});void router.replace({path:"/setting",query:{...route.query,tab:group,anchor:undefined}});}
 function locate(item:SettingEntry){active.value=item.group;if(item.scene)scene.value=item.scene;search.value="";void router.replace({path:"/setting",query:{...route.query,tab:item.group,anchor:item.anchor}});void reveal(item.anchor);}
 function syncRoute(){if(route.path!=="/setting")return;active.value=resolveSettingGroup(route.query.tab);
+  const qScene=route.query.scene;
+  if(active.value==="lyric"&&(qScene==="player"||qScene==="desktop"||qScene==="playerbar"))scene.value=qScene;
   const anchor=typeof route.query.anchor==="string"?route.query.anchor:route.query.tab==="announcements"?"announcements":"";
   const item=SETTING_REGISTRY.find(item=>item.anchor===anchor && item.group===active.value);if(item){if(item.scene)scene.value=item.scene;void reveal(item.anchor);}else{++generation;clearHighlight();void nextTick(()=>{if(scroll.value)scroll.value.scrollTop=0;});}
 }
-watch(()=>[route.path,route.query.tab,route.query.anchor],syncRoute,{immediate:true});onActivated(syncRoute);onBeforeUnmount(()=>{++generation;clearHighlight();});
+watch(()=>[route.path,route.query.tab,route.query.anchor,route.query.scene],syncRoute,{immediate:true});onActivated(syncRoute);onBeforeUnmount(()=>{++generation;clearHighlight();});
 </script>
 <style scoped>
 .settings-center{display:flex;flex:1 1 0%;width:100%;gap:clamp(8px,2%,20px);height:100%;min-height:0;min-width:0;overflow:hidden;container:settings-center / inline-size;}

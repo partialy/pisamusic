@@ -1,54 +1,30 @@
-import type { Router, RouteLocationRaw } from "vue-router";
+import type { Router } from "vue-router";
 import { useThemeStore } from "@/store/theme";
-import { useCommonStore } from "@/store/commonStore";
-import { useUserStore } from "@/store/user";
-import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
-import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { openSharedMediaDetail } from "@/share/mediaDetailRoute";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { useListenTogetherStore } from "@/store/listenTogether";
 import { useActionDialogs } from "./actionDialogs";
+import { isDesktopActionSupportedUri } from "./desktopActionRegistry";
+import { executePageAction, pushDesktopRoute } from "./pageActionRouter";
 import { buildAction } from "./protocol";
-import { ActionDispatcher, parseAction, supportsPlatform, ProtocolError, type ActionResult, type Operation } from "./protocol";
+import { ActionDispatcher, ProtocolError, type ActionResult } from "./protocol";
 
-const pageRoutes: Record<string, RouteLocationRaw> = {
-  discover: "/discover", settings: "/setting",
-  announcements: {path:"/setting",query:{tab:"announcements"}},
-  downloads: "/local-download", favorites: "/favorite",
-  about: "/about", download_settings: {path:"/setting",query:{tab:"download"}},
-  search: "/search", library: "/mine", local_music: "/local-download",
-  credential_contribution: "/credential-contribution",
-};
-const supported: ReadonlySet<Operation> = new Set(["open_page","open_dialog","open_url","copy_text","show_message","open_login","share_app","check_update","join_room","open_share","set_theme","search","open_playlist","playback_control"]);
-
-export function supportsDesktopAction(uri:string):boolean {
-  try {
-    const a=parseAction(uri);
-    if(!supported.has(a.operation)||!supportsPlatform(a,"desktop"))return false;
-    if(a.operation==="open_page")return ["player","profile","login","redemption"].includes(a.params.page)||Object.prototype.hasOwnProperty.call(pageRoutes,a.params.page);
-    if(a.operation==="open_dialog")return ["feedback","sleep_timer","link_import","theme"].includes(a.params.dialog);
-    return true;
-  }catch{return false;}
+export function supportsDesktopAction(uri: string): boolean {
+  return isDesktopActionSupportedUri(uri);
 }
 
 /** Renderer-only entry point; never expose directly to arbitrary webviews. */
-export async function executeDesktopAction(uri:string,router:Router,options?:{menuKey?:string}):Promise<ActionResult>{
-  const dispatcher=new ActionDispatcher("desktop");
-  const push=async(target:RouteLocationRaw)=>{if(router.resolve(target).fullPath!==router.currentRoute.value.fullPath&&await router.push(target))throw new ProtocolError("EXECUTION_FAILED","页面打开失败");};
-  const login=()=>{useAccountLoginDialog().openAccountLogin();};
-  dispatcher.register("open_page",async action=>{
-    if(action.operation!=="open_page")return;
-    const page=action.params.page;
-    if(page==="redemption"){useRedemptionDialog().openRedemptionDialog();return;}
-    if(page==="player"){useCommonStore().openPlayer();return;}
-    if(page==="login"){login();return;}
-    if(page==="profile"){if(useUserStore().isLogin)await push("/user/profile");else login();return;}
-    const target=pageRoutes[page];
-    if(!target)throw new ProtocolError("UNSUPPORTED_PLATFORM","当前平台不支持该页面");
-    await push(target);
+export async function executeDesktopAction(uri: string, router: Router, options?: { menuKey?: string }): Promise<ActionResult> {
+  const dispatcher = new ActionDispatcher("desktop");
+  const push = (target: Parameters<typeof pushDesktopRoute>[1]) => pushDesktopRoute(router, target);
+  const login = () => { useAccountLoginDialog().openAccountLogin(); };
+  dispatcher.register("open_page", async (action) => {
+    if (action.operation !== "open_page") return;
+    await executePageAction(router, action.params);
   });
   dispatcher.register("open_dialog",action=>{
     if(action.operation!=="open_dialog")return;
