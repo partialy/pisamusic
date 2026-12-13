@@ -1,4 +1,4 @@
-export type ListeningSource = "kg" | "wy" | "kw" | "cloud" | "local";
+export type ListeningSource = "kg" | "kg-lite" | "wy" | "kw" | "cloud" | "local";
 export type ListeningTerminalReason = "natural_end" | "manual_next" | "stop" | "error" | "app_exit";
 
 export type ListeningTrackSnapshot = {
@@ -87,7 +87,7 @@ export type ListeningInsights = {
   sources: Array<{source:ListeningSource; listenedMs:number; ratio:number}>;
 };
 export const LISTENING_SOURCE_LABELS: Record<string,string> = {
-  kg:"KG", wy:"WY", kw:"KW", cloud:"C", local:"L",
+  kg:"KG", "kg-lite":"KL", wy:"WY", kw:"KW", cloud:"C", local:"L",
 };
 export function listeningSourceLabel(source:string) {
   return LISTENING_SOURCE_LABELS[source.toLowerCase()] ?? "—";

@@ -146,7 +146,7 @@ describe("kg-lite source runtime & renderer bootstrap sanitization", () => {
     expect(canMusicSource("kg-lite", "favorite", configured)).toBe(false);
     expect(canMusicSource("kg-lite", "playlist", configured)).toBe(false);
     expect(canShareOnlineSong("kg-lite", SAMPLE_HASH, configured)).toBe(false);
-    expect(LISTEN_TOGETHER_ALLOWED_SOURCES).not.toContain("kg-lite");
+    expect(LISTEN_TOGETHER_ALLOWED_SOURCES).toContain("kg-lite");
   });
 
   it("strips serviceBaseUrl in sanitizeBootstrapForRenderer while preserving renderer capability state", () => {
@@ -165,15 +165,16 @@ describe("kg-lite source runtime & renderer bootstrap sanitization", () => {
     expect(canMusicSource("kg-lite", "play", noUrl)).toBe(false);
   });
 
-  it("enables download, lyrics and song sharing through the source capability matrix", () => {
-    const configured = makeBootstrap({ capabilities: ["search", "play", "quality", "download", "lyrics", "share"] });
+  it("enables the core song actions through the source capability matrix", () => {
+    const configured = makeBootstrap({ capabilities: ["search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share"] });
     const renderer = sanitizeBootstrapForRenderer(configured);
     expect(canMusicSource("kg-lite", "download", renderer)).toBe(true);
     expect(canMusicSource("kg-lite", "lyrics", renderer)).toBe(true);
     expect(canShareOnlineSong("kg-lite", SAMPLE_HASH, renderer)).toBe(true);
     expect(canShareOnlineSong("kg-lite", "invalid-hash", renderer)).toBe(false);
-    expect(canMusicSource("kg-lite", "playlist", renderer)).toBe(false);
-    expect(LISTEN_TOGETHER_ALLOWED_SOURCES).not.toContain("kg-lite");
+    expect(canMusicSource("kg-lite", "favorite", renderer)).toBe(true);
+    expect(canMusicSource("kg-lite", "playlist", renderer)).toBe(true);
+    expect(canMusicSource("kg-lite", "playlistTracks", renderer)).toBe(false);
   });
 
   it("whitelists only album_id and album_audio_id in musicServiceExtra", () => {

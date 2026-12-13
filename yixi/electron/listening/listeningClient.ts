@@ -4,6 +4,7 @@ import type {
 } from "../../src/types/listening";
 import { getAccountSession, requestSystem, requestSystemWithStatus, refreshAccountSession, unwrapResponse } from "../system/systemClient";
 import { currentAuthAttempt } from "../account/accountIdentity";
+import { isSupportedListeningSource } from "./listeningRules";
 
 function captureAccount() {
   const owner = getAccountSession();
@@ -56,7 +57,7 @@ export function listeningTracksQuery(params?:ListeningTrackQuery) {
   const offset = Number.isSafeInteger(params?.offset) ? Math.max(0,params!.offset!) : 0;
   const limit = Number.isSafeInteger(params?.limit) ? Math.min(50,Math.max(1,params!.limit!)) : 20;
   const query = new URLSearchParams({offset:String(offset),limit:String(limit)});
-  if (params?.source && ["kg","wy","kw","cloud","local"].includes(params.source)) query.set("source",params.source);
+  if (params?.source && isSupportedListeningSource(params.source)) query.set("source",params.source);
   if (params?.sort && ["listenedMs","playCount","lastListenedAt"].includes(params.sort)) query.set("sort",params.sort);
   return {offset,limit,query};
 }

@@ -12,6 +12,7 @@ import type {
 /** 服务端要求 name/singer 非空，空值用占位文案兜底（仅影响展示，不影响歌曲身份） */
 const FALLBACK_SONG_NAME = "未知歌曲";
 const FALLBACK_SINGER = "未知歌手";
+const KG_LITE_FILE_HASH = /^[a-f0-9]{32}$/i;
 
 function isProtocolSongSource(source: string): source is ListenTogetherSongSource {
   return (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(source);
@@ -25,6 +26,7 @@ function assertProtocolSongSource(source: string): ListenTogetherSongSource {
 /** 是否允许进入一起听房间：必须有 id，且为一起听协议支持且未停用的非本地歌曲 */
 export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | null | undefined): boolean {
   if (!song || !song.id || /^pc:(kg|wy):/.test(song.id)) return false;
+  if (song.source === "kg-lite" && !KG_LITE_FILE_HASH.test(song.id)) return false;
   return (
     song.source !== "local"
     && (LISTEN_TOGETHER_ALLOWED_SOURCES as readonly string[]).includes(song.source)
@@ -39,6 +41,7 @@ export function canShareSong(song: Pick<Song, "id" | "source" | "playable"> | nu
 export function toListenTogetherSong(song: Song): ListenTogetherSong {
   if (/^pc:(kg|wy):/.test(song.id)) throw new Error('私人云盘不支持一起听');
   const source = assertProtocolSongSource(song.source);
+  if (source === "kg-lite" && !KG_LITE_FILE_HASH.test(song.id)) throw new Error("酷狗概念版歌曲标识无效");
   return {
     id: song.id,
     source,
@@ -49,7 +52,7 @@ export function toListenTogetherSong(song: Song): ListenTogetherSong {
     cover: song.cover || "",
     ...(song.coverSize ? { coverSize: { ...song.coverSize } } : {}),
     url: "",
-    duration: Math.max(0, Math.floor(song.duration || 0)),
+    duration: Math.max(0, Math.floor((source === "kg-lite" ? song.durationMs ?? song.duration : song.duration) || 0)),
     ...(typeof song.vip === "boolean" ? { vip: song.vip } : {}),
     ...(song.size ? { size: { ...song.size } } : {}),
     musicServiceExtra: sanitizeMusicServiceExtra(source, song.musicServiceExtra),
@@ -61,6 +64,8 @@ export function toListenTogetherSong(song: Song): ListenTogetherSong {
  * 不信任远端 url（置空，播放时经现有取链逻辑获取本端可播地址），不还原 filePath。
  */
 export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
+  if (remote.source === "kg-lite" && !KG_LITE_FILE_HASH.test(remote.id)) throw new Error("酷狗概念版歌曲标识无效");
+  const duration = Math.max(0, Math.floor(remote.duration || 0));
   return {
     id: remote.id,
     source: assertProtocolSongSource(remote.source),
@@ -71,7 +76,8 @@ export function fromListenTogetherSong(remote: ListenTogetherSong): Song {
     cover: remote.cover || "",
     ...(remote.coverSize ? { coverSize: { ...remote.coverSize } } : {}),
     url: "",
-    duration: Math.max(0, Math.floor(remote.duration || 0)),
+    duration,
+    ...(remote.source === "kg-lite" && duration > 0 ? { durationMs: duration } : {}),
     ...(typeof remote.vip === "boolean" ? { vip: remote.vip } : {}),
     ...(remote.size ? { size: { ...remote.size } } : {}),
     musicServiceExtra: sanitizeMusicServiceExtra(remote.source, remote.musicServiceExtra),

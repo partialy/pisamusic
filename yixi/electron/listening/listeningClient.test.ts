@@ -30,6 +30,7 @@ describe("listening insight and track query",()=>{
     mocks.request.mockResolvedValue(success({list:[],total:0,hasMore:false}));
     await fetchListeningTracks({offset:20,limit:20,source:"kw",sort:"playCount"});
     expect(mocks.request.mock.calls[0][0]).toBe("/api/listening/tracks?offset=20&limit=20&source=kw&sort=playCount");
+    expect(listeningTracksQuery({source:"kg-lite"}).query.get("source")).toBe("kg-lite");
     expect(listeningTracksQuery({offset:-5,limit:100}).query.toString()).toBe("offset=0&limit=50");
   });
   it("does not request tracks for guests",async()=>{

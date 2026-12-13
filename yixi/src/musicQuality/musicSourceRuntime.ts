@@ -147,7 +147,7 @@ export const MUSIC_SERVICE_SOURCES: readonly MusicServiceSource[] = [
 ];
 
 export const LISTEN_TOGETHER_ALLOWED_SOURCES: readonly OnlineMusicSource[] =
-  ALL_SONG_SOURCES.filter((source): source is OnlineMusicSource => source !== "local" && source !== "kg-lite");
+  ALL_SONG_SOURCES.filter((source): source is OnlineMusicSource => source !== "local");
 
 export const KG_LITE_EXTRA_KEYS = [
   "album_id",
@@ -222,13 +222,11 @@ export function getSourceDisplayName(
   return getSourceTagLabel(source, showKuwoMusicServiceLabel) || "未知";
 }
 
-const KG_WY_CAPABILITIES = new Set<MusicCapability>([
+const CORE_SONG_CAPABILITIES: readonly MusicCapability[] = [
   "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
-  "playlistCategories", "playlistCategory",
-]);
-const KG_LITE_CAPABILITIES = new Set<MusicCapability>([
-  "search", "play", "quality", "download", "lyrics", "share",
-]);
+];
+const KG_WY_CAPABILITIES = new Set<MusicCapability>([...CORE_SONG_CAPABILITIES, "playlistCategories", "playlistCategory"]);
+const KG_LITE_CAPABILITIES = new Set(CORE_SONG_CAPABILITIES);
 const KW_CAPABILITIES = new Set<MusicCapability>([
   "search", "play", "quality", "download", "lyrics", "favorite", "playlist", "share",
   "playlistSearch", "playlistTracks", "playlistParse", "playlistRecommended",
