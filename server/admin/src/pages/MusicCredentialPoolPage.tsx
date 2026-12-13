@@ -18,6 +18,7 @@ import SubmissionDiagnosticModal from "../components/musicCredentials/Submission
 import PoolRewardActions from "../components/musicCredentials/PoolRewardActions";
 import PoolTasksPanel from "../components/musicCredentials/PoolTasksPanel";
 import FireflyActivitySettingsPanel from "../components/musicCredentials/FireflyActivitySettingsPanel";
+import ContributionLoginModePanel from "../components/musicCredentials/ContributionLoginModePanel";
 import PoolGrowthSettingsPanel from "../components/musicCredentials/PoolGrowthSettingsPanel";
 
 const labels: Record<string, string> = {
@@ -241,7 +242,12 @@ export default function MusicCredentialPoolPage() {
             onChange={(v) => { setTab(v); setPage(1); setStatus(undefined); setTrigger(undefined); setDay(""); setRows([]); }}
             items={[{key:"activity",label:"活动配置"},{ key: "policy", label: "运行策略" }, ...viewTabs]}
           />
-          {tab === "activity" ? <FireflyActivitySettingsPanel version={version}/> : tab === "policy" ? (
+          {tab === "activity" ? (
+            <>
+              <ContributionLoginModePanel version={version} />
+              <FireflyActivitySettingsPanel version={version} />
+            </>
+          ) : tab === "policy" ? (
             <Form
               form={form}
               layout="vertical"
