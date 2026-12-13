@@ -1,13 +1,20 @@
 package cn.partialy.pm.network.comment
 
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.CookieSessionHttp
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.cache.PublicCacheOperation
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.network.config.logMusicApiRoute
 import cn.partialy.pm.network.cookie.MusicCookieManager
+import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
 import cn.partialy.pm.network.qq.QqApiService
 import cn.partialy.pm.network.qq.isValidQqSongMid
 import com.google.gson.Gson
@@ -72,18 +79,28 @@ class SongCommentRepository @Inject constructor(
     private val wy: WyApiService,
     private val qq: QqApiService,
     private val configManager: ConfigManager,
-    cookieManager: MusicCookieManager,
+    private val cookieManager: MusicCookieManager,
     private val requestCache: RequestCacheManager,
+    private val native: NativeMusicClient,
+    private val qqNative: QqNativeClient,
 ) {
     private val wyHttp = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
     suspend fun resolveId(song: CommentSong): String {
         if (song.source == SongType.WY) return song.id.takeIf(::isValidId) ?: throw CommentIdentityUnavailable()
+        configManager.refreshMusicApiRouteIfDue()
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, song.source.toCanonicalSource(), MusicApiOperation.COMMENTS)
         if (song.source == SongType.QQ) {
             check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAY)) { "QQ 音乐暂不可用" }
             song.qqSongId?.takeIf(::isValidId)?.let { return it }
             song.id.takeIf(::isValidId)?.let { return it }
             val mid = sequenceOf(song.qqSongMid, song.id).filterNotNull().firstOrNull(::isValidQqSongMid)
                 ?: throw CommentIdentityUnavailable()
+            if (decision.route == MusicApiRoute.DIRECT) {
+                val detail = qqNative.querySongDetail(mid) ?: throw CommentIdentityUnavailable()
+                return detail.id?.takeIf { it > 0 }?.toString()?.takeIf(::isValidId)
+                    ?: throw CommentIdentityUnavailable()
+            }
             val tracks = qq.querySong(configManager.getRuntimeBootstrapState(), mid, song.qqSongType)
                 .checkedData("QQ 单曲查询响应无效").tracks.orEmpty()
             return tracks.filter { it.mid == mid }.mapNotNull { it.id?.takeIf { id -> id > 0 }?.toString() }
@@ -93,6 +110,14 @@ class SongCommentRepository @Inject constructor(
         val hash = song.id.takeIf { it.matches(Regex("[0-9a-fA-F]{32}")) } ?: throw CommentIdentityUnavailable()
         val keywords = listOf(song.artist, song.title).filter(String::isNotBlank).joinToString(" ").take(240)
         if (keywords.isBlank()) throw CommentIdentityUnavailable()
+        if (decision.route == MusicApiRoute.DIRECT) {
+            val lists = native.searchKg(keywords, 1, 20, "fixed").lists
+            val matches = lists.filter { row ->
+                listOf(row.fileHash, row.hqFileHash, row.sqFileHash, row.superFileHash)
+                    .any { it.equals(hash, ignoreCase = true) }
+            }.mapNotNull { it.mixSongId?.takeIf(::isValidId) }.distinct()
+            return matches.singleOrNull() ?: throw CommentIdentityUnavailable()
+        }
         val result = kg.searchForCommentId(keywords, 20)
         check(result.string("status") == "1")
         val matches = result.obj("data")?.objects("lists").orEmpty()
@@ -112,33 +137,35 @@ class SongCommentRepository @Inject constructor(
     ): CommentPage {
         // Personalized WY main recommendations retain their original live request path.
         if (source == SongType.QQ) check(MusicSourceRuntime.can(source, MusicCapability.PLAY)) { "QQ 音乐暂不可用" }
-        if (source !in setOf(SongType.KG, SongType.WY, SongType.QQ) ||
+        configManager.refreshMusicApiRouteIfDue()
+        val ticket = configManager.musicApiRouteTicket()
+        val canonicalSource = source.toCanonicalSource()
+        val decision = MusicApiRoutePolicy.decide(ticket, canonicalSource, MusicApiOperation.COMMENTS)
+        logMusicApiRoute(ticket, canonicalSource, MusicApiOperation.COMMENTS, decision.route, protocolSource = decision.protocolSource)
+        if (source !in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ) ||
             !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
             (source == SongType.WY && parent == null && sort == CommentSort.RECOMMEND)) {
-            return readLive(source, id, sort, page, cursor, parent)
+            return readLive(source, decision.route, id, sort, page, cursor, parent)
         }
-        val runtime = configManager.getRuntimeBootstrapState()
-        val endpoints = runtime.endpoints
-        val namespace = configManager.isLocalMode().toString() + "|" +
-            when (source) {
-                SongType.KG -> "kg|${endpoints.kgBaseUrl}"
-                SongType.QQ -> "qq|${endpoints.msBaseUrl}"
-                else -> "wy|${endpoints.wyBaseUrl}"
-            }
+        val namespace = "${configManager.isLocalMode()}|${decision.cacheNamespace}"
         return requestCache.load<CommentPage>(
             if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
-            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, if (source == SongType.QQ) 3 else 2),
+            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, if (source == SongType.QQ) 4 else 3),
             { result -> result.items.isNotEmpty() && result.items.all { item ->
                 item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?')
             } },
-        ) { readLive(source, id, sort, page, cursor, parent) }
+        ) { readLive(source, decision.route, id, sort, page, cursor, parent) }
     }
 
     private suspend fun readLive(
-        source: SongType, id: String, sort: CommentSort, page: Int, cursor: String?, parent: SongComment?,
+        source: SongType, route: MusicApiRoute, id: String, sort: CommentSort, page: Int, cursor: String?, parent: SongComment?,
     ): CommentPage {
         if (source == SongType.QQ) {
             require(sort == CommentSort.HOT || sort == CommentSort.LATEST)
+            if (route == MusicApiRoute.DIRECT) {
+                val data = qqNative.listComments(id, sort == CommentSort.HOT, page, PAGE_SIZE, cursor, parent?.id)
+                return mapQqNativeCommentPage(data, cursor, isReply = parent != null)
+            }
             val runtime = configManager.getRuntimeBootstrapState()
             val result = if (parent == null) {
                 qq.songComments(runtime, id, if (sort == CommentSort.HOT) "hot" else "new", page, PAGE_SIZE, cursor)
@@ -147,9 +174,14 @@ class SongCommentRepository @Inject constructor(
             }
             return mapQqCommentPage(result.checkedData("QQ 评论获取失败"), cursor, isReply = parent != null)
         }
-        if (source == SongType.KG) {
-            val response = if (parent == null) kg.songComments(id, page, PAGE_SIZE)
-                else kg.songCommentReplies(id, parent.specialId, parent.id, page, PAGE_SIZE)
+        if (source == SongType.KG || source == SongType.KGL) {
+            val response = if (route == MusicApiRoute.DIRECT) {
+                native.kgComments(id, page, PAGE_SIZE, parent?.specialId, parent?.id)
+            } else if (parent == null) {
+                kg.songComments(id, page, PAGE_SIZE)
+            } else {
+                kg.songCommentReplies(id, parent.specialId, parent.id, page, PAGE_SIZE)
+            }
             check(response.string("status") == "1" && response.string("err_code") == "0")
             val total = response.number(if (parent == null) "count" else "comments_num")
             val items = response.objects("list").mapNotNull { mapKgWyComment(it, true, parent == null) }
@@ -157,7 +189,11 @@ class SongCommentRepository @Inject constructor(
             val hasMore = if (maxPage > 0) page < maxPage else page.toLong() * PAGE_SIZE < total
             return CommentPage(items, total, items.isNotEmpty() && hasMore)
         }
-        val response = if (parent == null) withContext(Dispatchers.IO) {
+        val response = if (route == MusicApiRoute.DIRECT) {
+            val cookieState = cookieManager.getCookie(MusicCookieManager.SOURCE_WY)
+            val cookie = if (cookieState.exist) cookieState.cookie else ""
+            native.wyComments(id, sort.upstream, page, PAGE_SIZE, cursor, cookie, parent?.id)
+        } else if (parent == null) withContext(Dispatchers.IO) {
             val result = wyHttp.getBlocking(
                 configManager.wyApiTarget("comment/new"),
                 mapOf("id" to id, "type" to "0", "sortType" to sort.upstream.toString(),

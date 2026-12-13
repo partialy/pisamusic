@@ -247,8 +247,9 @@ class SongCommentsActivity : BaseActivity() {
             }
         })
 
-        binding.sortTabsContainer.isVisible = song.source != SongType.KG
-        if (song.source != SongType.KG) {
+        val isKgLike = song.source == SongType.KG || song.source == SongType.KGL
+        binding.sortTabsContainer.isVisible = !isKgLike
+        if (!isKgLike) {
             bindSortTabs()
         }
         syncHeaderChrome(notifyBackdrop = false)
@@ -426,7 +427,7 @@ class SongCommentsActivity : BaseActivity() {
         val rows = buildList<CommentRow> {
             val entries = main.comments.values.toList()
             entries.forEachIndexed { index, comment ->
-                val showRepliesEntry = comment.replyCount > 0 && !(song.source == SongType.KG && comment.specialId.isEmpty())
+                val showRepliesEntry = comment.replyCount > 0 && !((song.source == SongType.KG || song.source == SongType.KGL) && comment.specialId.isEmpty())
                 val isExpanded = comment.id in expanded
                 val replyFeed = if (isExpanded) replies[comment.id] else null
                 add(
@@ -489,18 +490,19 @@ class SongCommentsActivity : BaseActivity() {
         private const val TOP_BAR_HEIGHT_DP = 52f
         private const val STICKY_BAR_HEIGHT_DP = 46f
         private const val DEFAULT_SONG_CARD_HEIGHT_DP = 80f
-        private val COMMENT_SOURCES = setOf(SongType.KG, SongType.WY, SongType.QQ)
+        private val COMMENT_SOURCES = setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)
 
         fun supports(song: SongInfo?) = song?.type in COMMENT_SOURCES
 
         fun start(activity: BaseActivity, song: SongInfo) {
             if (!supports(song)) return
             val qqExtra = song.qqPlaybackExtra()
+            val mixId = song.kgMixSongId ?: song.musicServiceExtra?.get("album_audio_id")
             activity.startActivity(
                 Intent(activity, SongCommentsActivity::class.java)
                     .putExtra("source", song.type.name)
                     .putExtra("id", song.id)
-                    .putExtra("mixId", song.kgMixSongId)
+                    .putExtra("mixId", mixId)
                     .putExtra("qqSongId", qqExtra?.get("song_id"))
                     .putExtra("qqSongMid", qqExtra?.get("songmid"))
                     .putExtra("qqSongType", qqExtra?.get("song_type"))

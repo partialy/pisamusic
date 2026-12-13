@@ -15,6 +15,7 @@ import cn.partialy.pm.network.search.toSearchTrackRow
 import cn.partialy.pm.network.wy.WyCloudSearchResponse
 import cn.partialy.pm.network.wy.WySongDto
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.net.URLEncoder
@@ -224,6 +225,88 @@ class NativeMusicClient @Inject constructor(
             } }
         return r.takeIf { it.text.isNotBlank() }
     }
+    internal suspend fun kgComments(
+        mixSongId: String,
+        page: Int,
+        pageSize: Int,
+        specialChildId: String? = null,
+        parentId: String? = null,
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val raw = if (parentId.isNullOrBlank()) {
+            kg(
+                "/v1/cmtlist",
+                mapOf(
+                    "code" to "fc4be23b4e972707f36b8a828a93ba8a",
+                    "extdata" to mixSongId,
+                    "mixsongid" to mixSongId,
+                    "p" to page.toString(),
+                    "pagesize" to pageSize.toString(),
+                    "ver" to "10",
+                    "show_classify" to "0",
+                    "show_hotword_list" to "0",
+                ),
+                route = "m.comment.service.kugou.com",
+            )
+        } else {
+            kg(
+                "/v1/replylist",
+                mapOf(
+                    "code" to "fc4be23b4e972707f36b8a828a93ba8a",
+                    "childrenid" to specialChildId.orEmpty(),
+                    "tid" to parentId,
+                    "p" to page.toString(),
+                    "pagesize" to pageSize.toString(),
+                ),
+                route = "m.comment.service.kugou.com",
+            )
+        }
+        gson.fromJson(raw.toString(), JsonObject::class.java)
+    }
+
+    internal suspend fun wyComments(
+        songId: String,
+        sortUpstream: Int,
+        page: Int,
+        pageSize: Int,
+        cursor: String?,
+        cookie: String = "",
+        parentId: String? = null,
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val raw = if (parentId.isNullOrBlank()) {
+            val map = cookies(cookie).toMutableMap()
+            map["os"] = "android"
+            map["appver"] = "9.6.22"
+            val effectiveCookie = map.entries.joinToString("; ") { "${it.key}=${it.value}" }
+            wy(
+                "/api/v2/resource/comments",
+                mapOf(
+                    "threadId" to "R_SO_4_$songId",
+                    "pageNo" to page,
+                    "pageSize" to pageSize,
+                    "sortType" to when (sortUpstream) {
+                        1 -> 99
+                        2 -> 2
+                        else -> 3
+                    },
+                    "cursor" to cursor.orEmpty(),
+                ),
+                cookie = effectiveCookie,
+            )
+        } else {
+            wy(
+                "/api/resource/comment/floor/get",
+                mapOf(
+                    "threadId" to "R_SO_4_$songId",
+                    "parentCommentId" to parentId,
+                    "limit" to pageSize,
+                    "time" to (cursor?.toLongOrNull() ?: -1L),
+                ),
+                cookie = cookie,
+            )
+        }
+        gson.fromJson(raw.toString(), JsonObject::class.java)
+    }
+
     internal fun kgCloud(path:String,data:Any,cookie:String,onCall:((Call)->Unit)?=null):JSONObject{
         val c=kgSession(cookie);require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0"){"请先登录酷狗"}
         val key=NativeMusicCrypto.randomText(6,"abcdefghijklmnopqrstuvwxyz0123456789");val t=nowSec()

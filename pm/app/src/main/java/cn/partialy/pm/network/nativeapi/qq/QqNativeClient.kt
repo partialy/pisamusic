@@ -9,6 +9,7 @@ import cn.partialy.pm.network.nativeapi.NativeSourceException
 import cn.partialy.pm.network.qq.QqSongDto
 import cn.partialy.pm.network.qq.QqSongSearchData
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonObject
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -53,6 +54,49 @@ class QqNativeClient @Inject constructor(
     private val sessionMutex = Mutex()
 
     internal enum class Platform { WEB, ANDROID }
+
+    suspend fun querySongDetail(idOrMid: String): QqSongDto? {
+        val clean = idOrMid.trim()
+        if (clean.isEmpty()) return null
+        val param = if (clean.all(Char::isDigit)) {
+            JSONObject().put("song_id", clean.toLong())
+        } else {
+            JSONObject().put("song_mid", clean)
+        }
+        val data = call("music.pf_song_detail_svr", "get_song_detail_yqq", param, Platform.WEB)
+        val track = data.optJSONObject("track_info") ?: return null
+        return gson.fromJson(track.toString(), QqSongDto::class.java)
+    }
+
+    suspend fun listComments(
+        songId: String,
+        isHot: Boolean,
+        page: Int,
+        pageSize: Int,
+        cursor: String?,
+        parentId: String? = null,
+    ): JsonObject {
+        val method: String
+        val param = JSONObject()
+            .put("BizType", 1)
+            .put("BizId", songId)
+            .put("LastCommentSeqNo", cursor.orEmpty())
+            .put("PageSize", pageSize)
+            .put("PageNum", (page - 1).coerceAtLeast(0))
+            .put("PicEnable", 1)
+        if (!parentId.isNullOrBlank()) {
+            method = "GetReplyCommentList"
+            param.put("RootCmId", parentId).put("AudioEnable", 1)
+        } else if (isHot) {
+            method = "GetHotCommentList"
+            param.put("HotType", 1).put("WithAirborne", 0)
+        } else {
+            method = "GetNewCommentList"
+            param.put("HashTagID", "").put("SelfSeeEnable", 1).put("AudioEnable", 1)
+        }
+        val data = call("music.globalComment.CommentRead", method, param, Platform.WEB)
+        return gson.fromJson(data.toString(), JsonObject::class.java)
+    }
 
     suspend fun searchSongs(
         keyword: String,

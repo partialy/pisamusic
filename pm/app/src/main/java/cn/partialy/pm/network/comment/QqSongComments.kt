@@ -43,3 +43,34 @@ private fun mapQqComment(row: JsonObject, isReply: Boolean): SongComment? {
         replyToCommentId = target?.string("CmId")?.let(::commentId),
     )
 }
+
+internal fun mapQqNativeCommentPage(data: JsonObject, cursor: String?, isReply: Boolean = false): CommentPage {
+    val listObj = data.obj("CommentList") ?: throw IllegalStateException("QQ 评论响应格式无效")
+    check(listObj.get("Comments")?.isJsonArray == true) { "QQ 评论响应格式无效" }
+    val rows = listObj.objects("Comments")
+    val comments = rows.mapNotNull { mapQqNativeComment(it, isReply) }.distinctBy { it.id }
+    val nextCursor = rows.lastOrNull()?.string("SeqNo")?.takeIf(sequenceNumber::matches)
+    val hasMore = comments.isNotEmpty() && listObj.string("HasMore") in setOf("1", "true") &&
+        nextCursor != null && nextCursor != cursor
+    val total = if (isReply) listObj.number("Total") else data.number("TotalCmNum")
+    return CommentPage(comments, total, hasMore, nextCursor.takeIf { hasMore })
+}
+
+private fun mapQqNativeComment(row: JsonObject, isReply: Boolean): SongComment? {
+    val id = commentId(row.string("CmId")) ?: return null
+    val target = if (isReply) row.objects("RepliedComments").firstOrNull() else null
+    return SongComment(
+        id = id,
+        author = row.string("Nick"),
+        avatar = avatar(row.string("Avatar")),
+        content = row.string("Content"),
+        time = timestamp(row.number("PubTime")),
+        likes = row.number("PraiseNum"),
+        replyCount = if (isReply) 0 else row.number("ReplyCnt"),
+        specialId = "",
+        replyTo = target?.string("Nick")?.takeIf { it.isNotBlank() },
+        authorId = commentId(row.string("EncryptUin")),
+        replyToAuthorId = target?.string("EncryptUin")?.let(::commentId),
+        replyToCommentId = target?.string("CmId")?.let(::commentId),
+    )
+}
