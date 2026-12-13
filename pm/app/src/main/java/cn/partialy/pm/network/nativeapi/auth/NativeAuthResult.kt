@@ -1,7 +1,7 @@
 package cn.partialy.pm.network.nativeapi.auth
 
 /** 短信登录多账号候选（34175）。 */
-internal data class SmsAccountCandidate(
+data class SmsAccountCandidate(
     val userid: String,
     val nickname: String,
 )

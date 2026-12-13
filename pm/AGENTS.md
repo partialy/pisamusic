@@ -772,6 +772,7 @@
 - KG 搜索热词：NativeMusicClient.hotSearchKg /api/v3/search/hot_tab，KgRepository.getHotSongs 统一服务搜索页与发现页；正常仅官方匿名直连，应急代理恢复旧路径，HOT_SEARCH 缓存按模式版本隔离。
 
 - 萤火计划授权、投稿列表和奖励明细支持 KL，复用 Server 授权能力和既有彩色音源标签；不在本机保存投稿凭据。
+- 2026-12-13 公共 KG/KL 原生协议与萤火本地登录 V1：`network/nativeapi/auth/` 与 `network/nativeapi/kg/` 抽取 KG（`1005/20489`）与 KL（`3116/11440`）无状态直连登录、多账号短信（`34175`）与 V3 设备注册能力，供概念会员与萤火共同复用；`network/credentialcontribution/` 新增 `LocalContributionLoginEngine`、`RemoteContributionLoginEngine`、`ContributionSubmitRepository`（独立脱敏加密通道）；`ContributionAuthBottomSheet` 每次打开默认本地模式（仅 KG/KL 可选，WY/QQ 置灰提示切换远程），遇多账号短信时弹出 `ContributionSmsAccountPickerSheet` 选择账号。
 
 ## 概念会员 V1（开发中）
 

@@ -293,7 +293,8 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - MySQL V43 续迁按实际列名校验带反引号和不带反引号的主键定义。此前误报 `PRIMARY` 不匹配的失败任务沿用原账本和指纹，重新启动后核对并复用已登记的表。
 - 普通 HTTP 502 归为不可确认；设备失败不直接停用 Cookie。现有明确凭据错误码 20017 的判定保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
 
-## KL 双登录及凭据自动同步（开发中）
-- API 统一见 [clientLoginSync.md](../apidoc/musicCredentials/clientLoginSync.md)。原始授权设备字段优先保留；新 KL 客户端投稿由能力配置及用户授权控制，Server 会话路径保留。来源记录不作为身份依据。
-- 自动同步使用独立 consent、idempotencyKey 和 revision CAS，保留旧凭据直到新凭据验证通过；不创建新投稿，不自动启用撤回/停用账号。客户端维护期间暂停 Server 换票任务。
-- V43 未发布，合并前统一迁移编号。Admin 登录模式筛选、渠道基础计数及账号诊断响应白名单脱敏已接入；禁止假设客户端直接登录已实现。
+## 萤火全局双登录模式与本地 DFID 校验（2026-12-13）
+- 全局登录模式由 `runtime_configs` 键 `musicCredentials.contribution.loginMode` 控制四态（`both` / `client_login` / `server_login` / `disabled`，兼容旧 `kg-lite` 配置），Admin 在萤火「活动配置」Tab 提供全局模式设置与生效预览。
+- `/api/music-credentials/login/capabilities` 返回全局 `loginMode` 与各音源 `clientLogin`、`loginModes`、`clientMethods`、`remoteMethods`；本地直连模式目前开放 `kg` 与 `kg-lite`。
+- 新版本地投稿（`clientFlow: "local_v1"` 或 `pm`/`yixi` 的 `client_login`）在 `contributeService.ts` / `kgContributionDevice.ts` 强制要求客户端自带合法 `dfid`，禁止由 Server 兜底注册；历史兼容请求保留原有逻辑。
+- 已下线 `/:id/sync-state`、`/:id/sync-consent`、`/:id/sync` 客户端自动同步接口与 `autoSync` 阻断分支（保留 DB 表结构兼容迁移），所有投稿凭据统一由 Server 维护刷新，概念会员与萤火计划彻底独立。

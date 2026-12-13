@@ -14,6 +14,7 @@ import javax.inject.Inject
 
 data class ContributionLoginUiState(
     val capabilities: ContributionLoginCapabilities? = null,
+    val loginMode: String = "local",
     val source: String = "kg",
     val method: String = "qr",
     val session: ContributionLoginSession? = null,
@@ -24,7 +25,11 @@ data class ContributionLoginUiState(
 )
 
 @HiltViewModel
-class CredentialContributionViewModel @Inject constructor(private val repo: ContributionLoginRepository) : ViewModel() {
+class CredentialContributionViewModel @Inject internal constructor(
+    private val repo: ContributionLoginRepository,
+    private val localEngine: LocalContributionLoginEngine,
+    private val remoteEngine: RemoteContributionLoginEngine,
+) : ViewModel() {
     private val mutable = MutableStateFlow(ContributionLoginUiState())
     val state = mutable.asStateFlow()
     private var owner: ContributionLoginRepository.Owner? = null
@@ -34,128 +39,250 @@ class CredentialContributionViewModel @Inject constructor(private val repo: Cont
     private var refreshedSession: String? = null
     private var updateCredentialId: String? = null
     private val accountListener: () -> Unit = { viewModelScope.launch { load() } }
+
     init { AccountSessionStore.onLibraryAccountChanged(accountListener) }
+
+    private fun engineFor(mode: String): ContributionLoginEngine =
+        if (mode == "local") localEngine else remoteEngine
+
+    private fun isLocalAvailable(cap: ContributionSourceCapability?): Boolean =
+        cap != null && cap.clientLogin && cap.source in setOf("kg", "kg-lite")
+
     fun load(force: Boolean = false) {
         val next = repo.owner()
         if (!force && next == owner && mutable.value.capabilities != null) return
         if (next == owner && action?.isActive == true) return
         generation++; action?.cancel(); owner = next; refreshedSession = null; updateCredentialId = null
-        mutable.value = ContributionLoginUiState(loginRequired = next == null, busy = next != null)
+        mutable.value = ContributionLoginUiState(loginMode = "local", loginRequired = next == null, busy = next != null)
         if (next == null) return
         val g = generation
         action = viewModelScope.launch {
             try {
                 val cap = repo.capabilities(next)
                 if (g == generation && repo.current(next)) {
-                    val available = cap.sources.firstOrNull { it.qr || it.sms }
+                    val localPreferred = cap.sources.firstOrNull { isLocalAvailable(it) }
+                    val remoteFallback = cap.sources.firstOrNull { it.qr || it.sms }
+                    val defaultSource = localPreferred?.source ?: remoteFallback?.source ?: "kg"
+                    val defaultMethod = if (localPreferred != null) "qr" else if (remoteFallback?.qr == false && remoteFallback.sms) "sms" else "qr"
                     mutable.value = ContributionLoginUiState(
                         capabilities = cap,
-                        source = available?.source ?: "kg",
-                        method = if (available?.qr == false && available.sms) "sms" else "qr",
+                        loginMode = "local",
+                        source = defaultSource,
+                        method = defaultMethod,
                     )
                 }
-            } catch (c: CancellationException) { throw c }
-            catch (e: Exception) { if (g == generation) mutable.value = mutable.value.copy(busy=false,error=e.message ?: "加载失败") }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                if (g == generation) mutable.value = mutable.value.copy(busy = false, error = e.message ?: "加载失败")
+            }
         }
     }
-    fun choose(source: String, method: String = "qr") {
-        val cap = mutable.value.capabilities?.sources?.firstOrNull { it.source == source } ?: return
-        if (mutable.value.busy || (method=="qr" && !cap.qr) || (method=="sms" && !cap.sms)) return
-        if (mutable.value.source == source && mutable.value.method == method) return
+
+    fun chooseLoginMode(mode: String) {
+        if (mode != "local" && mode != "remote") return
+        val current = mutable.value
+        if (current.busy || current.loginMode == mode) return
         abandon()
-        if (mutable.value.source != source) updateCredentialId = null
-        mutable.value = mutable.value.copy(source=source,method=method,session=null,error=null)
+        val sources = current.capabilities?.sources.orEmpty()
+        var nextSource = current.source
+        if (mode == "local" && updateCredentialId == null) {
+            val currentCap = sources.firstOrNull { it.source == nextSource }
+            if (!isLocalAvailable(currentCap)) {
+                nextSource = sources.firstOrNull { isLocalAvailable(it) }?.source ?: nextSource
+            }
+        }
+        val cap = sources.firstOrNull { it.source == nextSource }
+        val nextMethod = if (mode == "local") {
+            current.method
+        } else {
+            if (current.method == "sms" && cap?.sms == true) "sms"
+            else if (cap?.qr == true) "qr"
+            else if (cap?.sms == true) "sms"
+            else "qr"
+        }
+        mutable.value = current.copy(
+            loginMode = mode,
+            source = nextSource,
+            method = nextMethod,
+            session = null,
+            error = null,
+        )
     }
+
+    fun choose(source: String, method: String = "qr") {
+        val current = mutable.value
+        val cap = current.capabilities?.sources?.firstOrNull { it.source == source } ?: return
+        if (current.busy) return
+        if (current.loginMode == "local") {
+            if (!isLocalAvailable(cap)) return
+        } else {
+            if ((method == "qr" && !cap.qr) || (method == "sms" && !cap.sms)) return
+        }
+        if (current.source == source && current.method == method) return
+        abandon()
+        if (current.source != source) updateCredentialId = null
+        mutable.value = current.copy(source = source, method = method, session = null, error = null)
+    }
+
     fun prepareUpdate(source: String, credentialId: String?) {
-        val cap = mutable.value.capabilities?.sources?.firstOrNull { it.source == source } ?: return
-        choose(source, if (cap.qr) "qr" else "sms")
-        updateCredentialId = credentialId?.takeIf { mutable.value.source == source }
+        val current = mutable.value
+        val cap = current.capabilities?.sources?.firstOrNull { it.source == source } ?: return
+        abandon()
+        val nextMethod = if (current.loginMode == "local") {
+            "qr"
+        } else {
+            if (cap.qr) "qr" else "sms"
+        }
+        updateCredentialId = credentialId
+        mutable.value = current.copy(source = source, method = nextMethod, session = null, error = null)
     }
-    fun acceptConsent(version: String) { if (mutable.value.capabilities?.consentVersion == version) mutable.value = mutable.value.copy(consentAccepted=true) }
+
+    fun acceptConsent(version: String) {
+        if (mutable.value.capabilities?.consentVersion == version) {
+            mutable.value = mutable.value.copy(consentAccepted = true)
+        }
+    }
+
     private fun abandon() {
         val previous = mutable.value.session
         val oldOwner = owner
         generation++
         action?.cancel()
         if (previous != null && oldOwner != null && previous.state != "COMPLETED") {
-            viewModelScope.launch { repo.cancel(oldOwner, previous.sessionId) }
+            val engine = engineFor(previous.loginMode)
+            viewModelScope.launch { engine.cancel(oldOwner, previous.sessionId) }
         }
     }
+
     fun start() {
         val current = mutable.value
         val cap = current.capabilities ?: return
         if (!current.consentAccepted || current.busy) return
         abandon()
-        mutable.value = current.copy(session=null,error=null)
+        mutable.value = current.copy(session = null, error = null)
         val o = owner ?: return
         val g = generation
-        mutable.value = mutable.value.copy(busy=true)
+        val mode = current.loginMode
+        mutable.value = mutable.value.copy(busy = true)
         action = viewModelScope.launch {
             try {
                 val latest = repo.capabilities(o)
                 if (g != generation || !repo.current(o)) return@launch
                 if (latest.consentVersion != cap.consentVersion) {
-                    mutable.value = mutable.value.copy(capabilities=latest,consentAccepted=false,error="授权规则已更新，请查看萤火计划规则后重新确认")
+                    mutable.value = mutable.value.copy(
+                        capabilities = latest,
+                        consentAccepted = false,
+                        error = "授权规则已更新，请查看萤火计划规则后重新确认",
+                    )
                     return@launch
                 }
-                val result = repo.start(o, ContributionLoginStart(current.source,current.method,cap.consentVersion, updateCredentialId = updateCredentialId))
-                if (g == generation && repo.current(o)) update(result,o)
-            } catch (c: CancellationException) { throw c }
-            catch (e: Exception) {
-                if (g == generation && repo.current(o)) mutable.value = mutable.value.copy(consentAccepted=false,error=e.message ?: "操作失败")
-            } finally { if (g == generation) mutable.value = mutable.value.copy(busy=false) }
+                val sourceCap = latest.sources.firstOrNull { it.source == current.source }
+                if (mode == "local" && !isLocalAvailable(sourceCap)) {
+                    mutable.value = mutable.value.copy(
+                        capabilities = latest,
+                        error = if (current.source in setOf("kg", "kg-lite")) "本地登录模式已关闭，请切换远程登录" else "本地登录暂不支持该音源，请切换远程登录",
+                    )
+                    return@launch
+                }
+                val result = engineFor(mode).start(
+                    o,
+                    ContributionLoginStart(current.source, current.method, cap.consentVersion, updateCredentialId = updateCredentialId),
+                )
+                if (g == generation && repo.current(o)) update(result, o)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                if (g == generation && repo.current(o)) {
+                    mutable.value = mutable.value.copy(consentAccepted = false, error = e.message ?: "操作失败")
+                }
+            } finally {
+                if (g == generation) mutable.value = mutable.value.copy(busy = false)
+            }
         }
     }
+
     fun send(phone: String) {
         val session = mutable.value.session ?: return
-        if (session.state != "READY" || !phone.matches(Regex("1\\d{10}"))) return
-        perform { repo.send(it, session.sessionId, phone) }
+        if (session.state !in setOf("READY", "SMS_SENT", "SELECT_ACCOUNT") || !phone.matches(Regex("1\\d{10}"))) return
+        perform { o -> engineFor(session.loginMode).sendSms(o, session.sessionId, phone) }
     }
+
     fun verify(code: String) {
         val session = mutable.value.session ?: return
-        if (session.state != "SMS_SENT" || !code.matches(Regex("\\d{4,8}"))) return
-        perform { repo.verify(it, session.sessionId, code) }
+        if (session.state !in setOf("SMS_SENT", "SELECT_ACCOUNT") || !code.matches(Regex("\\d{4,8}"))) return
+        perform { o -> engineFor(session.loginMode).verifySms(o, session.sessionId, code) }
     }
+
+    fun selectSmsAccount(userid: String) {
+        val session = mutable.value.session ?: return
+        if (session.state != "SELECT_ACCOUNT" || session.loginMode != "local") return
+        perform { o -> localEngine.verifySms(o, session.sessionId, "", selectedUserid = userid) }
+    }
+
+    fun retryDeviceRegistration() {
+        val session = mutable.value.session ?: return
+        if (session.state != "DEVICE_REGISTRATION_FAILED" || session.loginMode != "local") return
+        perform { o -> localEngine.retryDeviceRegistration(o, session.sessionId) }
+    }
+
+    fun retrySubmit() {
+        val session = mutable.value.session ?: return
+        if (session.state != "SUBMISSION_FAILED" || session.loginMode != "local") return
+        perform { o -> localEngine.retrySubmit(o, session.sessionId) }
+    }
+
     private fun perform(block: suspend (ContributionLoginRepository.Owner) -> ContributionLoginSession) {
         val o = owner ?: return
         if (mutable.value.busy || !repo.current(o)) return
         val g = generation
-        mutable.value = mutable.value.copy(busy=true,error=null)
+        mutable.value = mutable.value.copy(busy = true, error = null)
         action = viewModelScope.launch {
             try {
                 val session = block(o)
-                if (g == generation && repo.current(o)) update(session,o)
-            } catch (c: CancellationException) { throw c }
-            catch (e: Exception) { if (g == generation && repo.current(o)) mutable.value = mutable.value.copy(error=e.message ?: "操作失败") }
-            finally { if (g == generation) mutable.value = mutable.value.copy(busy=false) }
+                if (g == generation && repo.current(o)) update(session, o)
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                if (g == generation && repo.current(o)) mutable.value = mutable.value.copy(error = e.message ?: "操作失败")
+            } finally {
+                if (g == generation) mutable.value = mutable.value.copy(busy = false)
+            }
         }
     }
+
     suspend fun pollOnce() {
         val s = mutable.value.session ?: return
         val o = owner ?: return
-        if (pollInFlight || mutable.value.busy || !repo.current(o) || s.state !in setOf("WAIT_SCAN","WAIT_CONFIRM","VALIDATING","AUTHORIZED")) return
+        if (pollInFlight || mutable.value.busy || !repo.current(o) || s.state !in setOf("WAIT_SCAN", "WAIT_CONFIRM", "VALIDATING", "AUTHORIZED")) return
         val g = generation
         pollInFlight = true
         try {
-            val result = repo.poll(o,s.sessionId)
-            if (g == generation && repo.current(o)) update(result,o)
-        } catch (c: CancellationException) { throw c }
-        catch (e: Exception) {
-            if (g == generation && repo.current(o)) mutable.value=mutable.value.copy(error=e.message ?: "查询失败")
-        } finally { pollInFlight=false }
+            val result = engineFor(s.loginMode).poll(o, s.sessionId)
+            if (g == generation && repo.current(o)) update(result, o)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            if (g == generation && repo.current(o)) mutable.value = mutable.value.copy(error = e.message ?: "查询失败")
+        } finally {
+            pollInFlight = false
+        }
     }
+
     private suspend fun update(session: ContributionLoginSession, o: ContributionLoginRepository.Owner) {
-        mutable.value = mutable.value.copy(session=session,error=session.reason)
-        if (session.state=="COMPLETED" && refreshedSession != session.sessionId) {
-            refreshedSession=session.sessionId
+        mutable.value = mutable.value.copy(session = session, error = session.reason)
+        if (session.state == "COMPLETED" && refreshedSession != session.sessionId) {
+            refreshedSession = session.sessionId
             repo.refreshIdentity(o)
         }
     }
+
     fun leave() {
         updateCredentialId = null
         abandon()
-        mutable.value = mutable.value.copy(session=null,busy=false,consentAccepted=false)
+        mutable.value = mutable.value.copy(session = null, busy = false, consentAccepted = false)
     }
+
     override fun onCleared() {
         AccountSessionStore.removeLibraryAccountChangedListener(accountListener)
         super.onCleared()
