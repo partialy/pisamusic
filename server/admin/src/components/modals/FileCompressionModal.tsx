@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Image, Modal, Progress, Skeleton } from "antd"
 import { completeCompression, readCompressionSource, uploadCompressedImage } from "../../api/files";
 import type { FileRecordInfo } from "../../types/config";
 import { compressManagedImage, readImageCompressionOptions, rememberImageCompressionOptions, type ImageCompressionOptions } from "../../utils/fileImageCompression";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { ModalTitle } from "../ui/ModalTitle";
 import { formatFileSize } from "../../utils/fileRecords";
 import FileCompressionFields from "./FileCompressionFields";
 
@@ -102,7 +104,7 @@ export default function FileCompressionModal({ file, onClose, onChanged }: {
 
   const describe = (dimensions: { width: number; height: number }, bytes: number) =>
     `${dimensions.width} × ${dimensions.height} · ${formatFileSize(bytes)}`;
-  return <Modal open width={720} title="压缩并替换图片"
+  return <Modal open width={MODAL_WIDTH.lg} title={<ModalTitle title="压缩并替换图片" />}
     onOk={() => void confirm()} okText="确认替换" cancelText="取消" onCancel={onClose}
     confirmLoading={saving} okButtonProps={{ disabled: !preview || previewing }} cancelButtonProps={{ disabled: saving }}
     closable={!saving} maskClosable={!saving} keyboard={!saving}>

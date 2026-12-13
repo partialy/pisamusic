@@ -308,6 +308,8 @@ export default function MusicCredentialPoolPage() {
                 {tab === "reward-logs" && <PoolRewardActions onGranted={reload} />}
               </Space>
               <Table
+                size="middle"
+                bordered
                 rowKey={(r) => r.id ?? (r.credential_id ? `${r.credential_id}-${r.day_key}` : r.user_id)}
                 loading={loading}
                 columns={columns}

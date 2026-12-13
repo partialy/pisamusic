@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Modal, Progress, Table, Tag } from "antd";
 import { completeCompression, readCompressionSource, uploadCompressedImage } from "../../api/files";
 import type { FileRecordInfo } from "../../types/config";
 import { compressManagedImage, readImageCompressionOptions, rememberImageCompressionOptions } from "../../utils/fileImageCompression";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { ModalTitle } from "../ui/ModalTitle";
 import { formatFileSize } from "../../utils/fileRecords";
 import FileCompressionFields from "./FileCompressionFields";
 
@@ -100,7 +102,7 @@ export default function FileBatchCompressionModal({ files, onClose, onChanged }:
   }
 
   const close = () => { if (!activeRequest.current) onClose(); };
-  return <Modal open width={720} title="批量压缩图片" onCancel={close}
+  return <Modal open width={MODAL_WIDTH.lg} title={<ModalTitle title="批量压缩图片" />} onCancel={close}
     closable={!running} maskClosable={!running} keyboard={!running}
     footer={[
       <Button key="close" disabled={running} onClick={close}>{started ? "关闭" : "取消"}</Button>,
@@ -124,7 +126,7 @@ export default function FileBatchCompressionModal({ files, onClose, onChanged }:
         {savedBytes > 0 && `，共节省 ${formatFileSize(savedBytes)}`}
       </div>
     </section>}
-    <Table<CompressionItem> rowKey="id" size="small" dataSource={items} pagination={false} scroll={{ y: 300 }} columns={[
+    <Table<CompressionItem> rowKey="id" size="small" bordered dataSource={items} pagination={false} scroll={{ y: 300 }} columns={[
       { title: "文件名", dataIndex: "fileName", ellipsis: true },
       { title: "状态", dataIndex: "status", width: 114, render: (status: CompressionItem["status"]) =>
         <Tag color={statusLabels[status][1]}>{statusLabels[status][0]}</Tag> },

@@ -85,7 +85,7 @@ export default function DatabaseSchemaPanel(){
     <section className="pisa-panel">
       <div className="pisa-panel-head"><h2 className="pisa-panel-title">版本迁移记录</h2></div>
       <div className="pisa-panel-body">
-        <Table size="small" rowKey="version" dataSource={rows} loading={loading} scroll={{x:700}} pagination={{current:page,pageSize:size,total,showSizeChanger:true,onChange:(p,s)=>{setPage(s===size?p:1);setSize(s);}}}
+        <Table size="small" bordered rowKey="version" dataSource={rows} loading={loading} scroll={{x:700}} pagination={{current:page,pageSize:size,total,showSizeChanger:true,onChange:(p,s)=>{setPage(s===size?p:1);setSize(s);}}}
           columns={[
             {title:"版本",dataIndex:"version",render:v=>"V"+v},{title:"升级内容",dataIndex:"name"},
             {title:"状态",dataIndex:"status",render:s=><Tag color={color(s)}>{label(s)}</Tag>},
@@ -113,7 +113,7 @@ export default function DatabaseSchemaPanel(){
       {task?.status==="failed"&&<Alert type="error" showIcon message={task.error??"校验失败"}/>}
       {report&&<Space direction="vertical" className="w-full">
         <Alert type={report.passed?"success":"error"} showIcon message={report.passed?"结构检查通过":"发现结构差异"} description={"检查 "+report.checkedTables+" 张表，耗时 "+report.durationMs+" ms"}/>
-        <Table size="small" rowKey={(_,i)=>String(i)} dataSource={report.issues} pagination={{pageSize:10}} scroll={{x:480}} columns={[
+        <Table size="small" bordered rowKey={(_,i)=>String(i)} dataSource={report.issues} pagination={{pageSize:10}} scroll={{x:480}} columns={[
           {title:"级别",dataIndex:"severity",render:s=><Tag color={s==="error"?"error":"warning"}>{s==="error"?"错误":"警告"}</Tag>},
           {title:"数据表",dataIndex:"table"},{title:"对象",dataIndex:"object"},{title:"差异",dataIndex:"detail"}
         ]}/>

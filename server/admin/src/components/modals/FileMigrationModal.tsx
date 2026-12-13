@@ -3,6 +3,8 @@ import { Alert, List, Modal, Space, Typography, message } from "antd";
 import { previewFileMigration, startFileMigration, type MigrationPreview } from "../../api/fileMigrations";
 import type { FileRecordInfo } from "../../types/config";
 import { fileProviderName } from "../../utils/fileRecords";
+import { MODAL_WIDTH } from "../../constants/theme";
+import { ModalTitle } from "../ui/ModalTitle";
 import { formatFileSize } from "../tabs/FileManagementTab";
 
 export default function FileMigrationModal({ files, onClose, onStarted }: {
@@ -36,7 +38,7 @@ export default function FileMigrationModal({ files, onClose, onStarted }: {
   }
 
   return (
-    <Modal open title="迁移文件" width={640} onCancel={busy ? undefined : onClose}
+    <Modal open title={<ModalTitle title="迁移文件" />} width={MODAL_WIDTH.md} onCancel={busy ? undefined : onClose}
       closable={!busy} maskClosable={!busy} keyboard={!busy}
       okText={preview ? "开始复制" : "检查迁移"} cancelText="取消" cancelButtonProps={{ disabled: busy }}
       confirmLoading={busy} onOk={() => void submit()}>
