@@ -1,11 +1,27 @@
 // Generated from shared/pm-action/schema.json; do not edit generated copies.
 export const schema = __SCHEMA__ as const;
 export type Operation = keyof typeof schema.actions;
+export type Category = keyof typeof schema.categories;
 export type Platform = "android" | "desktop";
 export type ErrorCode = typeof schema.errors[number];
 export type ActionResult = {success:true;code:"SUCCESS"} | {success:false;code:ErrorCode;message:string};
 type Param = {label:string;placeholder:string;type:"string"|"enum"|"web_url";required:boolean;max?:number;pattern?:string;options?:Readonly<Record<string,string>>};
-type Definition = {label:string;params:Readonly<Record<string,Param>>;platforms:readonly Platform[];requiresUserGesture:boolean;optionPlatforms?:Readonly<Record<string,Readonly<Record<string,readonly Platform[]>>>>};
+export type ParamConstraint = {
+  param:string;
+  dependsOn:string;
+  allowedValues:Readonly<Record<string,readonly string[]>>;
+  valuePlatforms?:Readonly<Record<string,Readonly<Record<string,readonly Platform[]>>>>;
+};
+type Definition = {
+  label:string;
+  category:Category;
+  params:Readonly<Record<string,Param>>;
+  platforms:readonly Platform[];
+  requiresUserGesture:boolean;
+  optionGroups?:Readonly<Record<string,Readonly<Record<string,readonly string[]>>>>;
+  optionPlatforms?:Readonly<Record<string,Readonly<Record<string,readonly Platform[]>>>>;
+  paramConstraints?:readonly ParamConstraint[];
+};
 type Params<O extends Operation> = typeof schema.actions[O]["params"];
 type Value<P> = P extends {options:infer T} ? keyof T & string : string;
 export type ActionParams<O extends Operation> = { [K in keyof Params<O> as Params<O>[K] extends {required:true}?K:never]:Value<Params<O>[K]> } & { [K in keyof Params<O> as Params<O>[K] extends {required:false}?K:never]?:Value<Params<O>[K]> };
@@ -19,7 +35,7 @@ function fail(code:ErrorCode,message:string):never {throw new ProtocolError(code
 const own=(obj:object,key:string)=>Object.prototype.hasOwnProperty.call(obj,key);
 const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
 export const isOperation=(x:string):x is Operation=>own(schema.actions,x);
-export function definition(operation:Operation):Definition{return schema.actions[operation];}
+export function definition(operation:Operation):Definition{return schema.actions[operation] as Definition;}
 /** Human-readable summary; wire keys and enum values remain unchanged. */
 export function describeAction(action:Action):string{
   const def=definition(action.operation);
@@ -36,18 +52,30 @@ function validUrl(value:string):boolean{
   try{const u=new URL(value);return (u.protocol==="https:"||u.protocol==="http:")&&!!u.hostname&&!u.username&&!u.password&&!/^https?:\/\/[^/?#]*@/i.test(value);}catch{return false;}
 }
 function validate(operation:Operation,params:Record<string,unknown>):void{
-  const defs=definition(operation).params;
+  const def=definition(operation);
+  const defs=def.params;
   for(const key of Object.keys(params)){
     if(!own(defs,key))fail("INVALID_PARAMS","存在未知参数");
-    const value=params[key], def=defs[key];
-    if(typeof value!=="string"||(!value.trim()&&def.required))fail("INVALID_PARAMS","请正确填写「"+def.label+"」");
-    if(def.max!==undefined&&Array.from(value).length>def.max)fail("INVALID_PARAMS","「"+def.label+"」不能超过 "+def.max+" 个字符");
-    try{encode(value);}catch{fail("INVALID_PARAMS","「"+def.label+"」包含无效字符");}
-    if(def.pattern&&!new RegExp(def.pattern).test(value))fail("INVALID_PARAMS","「"+def.label+"」格式无效");
-    if(def.type==="enum"&&(!def.options||!own(def.options,value)))fail("INVALID_PARAMS","请选择有效的「"+def.label+"」");
-    if(def.type==="web_url"&&!validUrl(value))fail("INVALID_PARAMS","请输入有效的 HTTP 或 HTTPS 网页地址");
+    const value=params[key], pDef=defs[key];
+    if(typeof value!=="string"||(!value.trim()&&pDef.required))fail("INVALID_PARAMS","请正确填写「"+pDef.label+"」");
+    if(pDef.max!==undefined&&Array.from(value).length>pDef.max)fail("INVALID_PARAMS","「"+pDef.label+"」不能超过 "+pDef.max+" 个字符");
+    try{encode(value);}catch{fail("INVALID_PARAMS","「"+pDef.label+"」包含无效字符");}
+    if(pDef.pattern&&!new RegExp(pDef.pattern).test(value))fail("INVALID_PARAMS","「"+pDef.label+"」格式无效");
+    if(pDef.type==="enum"&&(!pDef.options||!own(pDef.options,value)))fail("INVALID_PARAMS","请选择有效的「"+pDef.label+"」");
+    if(pDef.type==="web_url"&&!validUrl(value))fail("INVALID_PARAMS","请输入有效的 HTTP 或 HTTPS 网页地址");
   }
-  for(const [key,def] of Object.entries(defs))if(def.required&&!own(params,key))fail("INVALID_PARAMS","请填写「"+def.label+"」");
+  for(const [key,pDef] of Object.entries(defs))if(pDef.required&&!own(params,key))fail("INVALID_PARAMS","请填写「"+pDef.label+"」");
+  for(const c of def.paramConstraints??[]){
+    const val=params[c.param];
+    if(typeof val!=="string"||!val)continue;
+    const parentVal=params[c.dependsOn];
+    const allowed=typeof parentVal==="string"&&own(c.allowedValues,parentVal)?c.allowedValues[parentVal]:undefined;
+    if(!allowed||!allowed.includes(val)){
+      const pLabel=defs[c.param]?.label??c.param;
+      const dLabel=defs[c.dependsOn]?.label??c.dependsOn;
+      fail("INVALID_PARAMS","当前「"+dLabel+"」不支持所选「"+pLabel+"」");
+    }
+  }
 }
 export function parseAction(uri:string):Action{
   if(typeof uri!=="string")fail("INVALID_PROTOCOL","动作协议必须为字符串");
@@ -73,11 +101,49 @@ export function buildAction<O extends Operation>(operation:O,params:ActionParams
   if(!isOperation(operation))fail("UNKNOWN_ACTION","未知动作");
   if(!record(params))fail("INVALID_PARAMS","动作参数必须为对象");
   validate(operation,params);
-  const query=Object.keys(definition(operation).params).filter(k=>own(params,k)).map(k=>k+"="+encode((params as Record<string,string>)[k])).join("&");
+  const query=Object.keys(definition(operation).params).filter(k=>own(params,k)&&typeof (params as Record<string,unknown>)[k]==="string"&&(params as Record<string,string>)[k]!=="").map(k=>k+"="+encode((params as Record<string,string>)[k])).join("&");
   const uri="pm://action/"+operation+(query?"?"+query:"");
   checkSize(uri);return uri;
 }
-export function supportsPlatform(action:Action,platform:Platform):boolean{const def=definition(action.operation); if(!def.platforms.includes(platform))return false; for(const [key,value] of Object.entries(action.params)){const choices=def.optionPlatforms?.[key];if(choices&&own(choices,value)&&!choices[value].includes(platform))return false;}return true;}
+export function optionSupportedPlatforms(operation:Operation,param:string,value:string,params?:Record<string,string>):readonly Platform[]{
+  const def=definition(operation);
+  let supported:readonly Platform[]=def.platforms;
+  const choices=def.optionPlatforms?.[param];
+  if(choices&&own(choices,value))supported=supported.filter(p=>choices[value].includes(p));
+  if(params){
+    for(const c of def.paramConstraints??[]){
+      if(c.param!==param)continue;
+      const parentVal=params[c.dependsOn];
+      const byParent=parentVal&&c.valuePlatforms&&own(c.valuePlatforms,parentVal)?c.valuePlatforms[parentVal]:undefined;
+      if(byParent&&own(byParent,value))supported=supported.filter(p=>byParent[value].includes(p));
+    }
+  }
+  return supported;
+}
+export function allowedParamValues(operation:Operation,param:string,params:Record<string,string>,platform?:Platform):string[]{
+  const def=definition(operation);
+  const pDef=def.params[param];
+  if(!pDef?.options)return [];
+  let candidates=Object.keys(pDef.options);
+  for(const c of def.paramConstraints??[]){
+    if(c.param!==param)continue;
+    const parentVal=params[c.dependsOn];
+    const allowed=parentVal&&own(c.allowedValues,parentVal)?c.allowedValues[parentVal]:[];
+    candidates=candidates.filter(v=>allowed.includes(v));
+  }
+  if(platform)candidates=candidates.filter(v=>optionSupportedPlatforms(operation,param,v,params).includes(platform));
+  return candidates;
+}
+export function supportsPlatform(action:Action,platform:Platform):boolean{
+  const def=definition(action.operation);
+  if(!def.platforms.includes(platform))return false;
+  const pRecord=action.params as Record<string,string>;
+  for(const [key,value] of Object.entries(pRecord)){
+    if(typeof value!=="string")continue;
+    if(!optionSupportedPlatforms(action.operation,key,value,pRecord).includes(platform))return false;
+  }
+  return true;
+}
 export function parseBinding(value:unknown):ActionBinding{
   if(!record(value)||Object.keys(value).some(k=>k!=="default"&&k!=="overrides")||typeof value.default!=="string")fail("INVALID_PARAMS","动作配置格式无效");
   const base=parseAction(value.default);
