@@ -7,6 +7,7 @@ import cn.partialy.pm.conceptvip.api.ConceptVipResponse
 import cn.partialy.pm.conceptvip.auth.ConceptVipAccountAccess
 import cn.partialy.pm.conceptvip.auth.DeviceRegistrationProtocol
 import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
+import cn.partialy.pm.network.nativeapi.kg.KgDeviceContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
@@ -99,6 +100,29 @@ internal class ConceptVipCheckinRunner(
             ?: "未知"
         parts.add("error_code=$code")
         return parts.joinToString(", ")
+    }
+
+    private fun buildCred(account: ConceptVipAccount): CheckinCred {
+        val mid = account.extraCookieFields["KUGOU_API_MID"]?.takeIf { it.isNotBlank() }
+            ?: account.mid?.takeIf { it.isNotBlank() }
+            ?: account.extraCookieFields["KUGOU_API_GUID"]?.takeIf { it.isNotBlank() }
+                ?.let { KgDeviceContext.fromGuid(it).mid }
+            ?: ""
+        return CheckinCred(
+            userid = account.userid,
+            token = account.token,
+            dfid = account.dfid.orEmpty(),
+            mid = mid,
+        )
+    }
+
+    private fun isMyInfoValid(detail: JsonObject): Boolean =
+        detail.statusInt() == 1 && detail.errorCodeInt() == 0 && detail["data"] is JsonObject
+
+    private fun extractNickname(detail: JsonObject): String? {
+        val data = detail["data"] as? JsonObject ?: return null
+        return data["nickname"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: data["username"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
     }
 
     private fun displayName(account: ConceptVipAccount): String = when {
@@ -198,7 +222,7 @@ internal class ConceptVipCheckinRunner(
             }
             if (!bound && account.dfid.isNullOrBlank()) {
                 val res = runCatching {
-                    api.registerDev(CheckinCred(account.userid, account.token, ""))
+                    api.registerDev(buildCred(account).copy(dfid = ""))
                 }.getOrNull()
                 val dfid = res?.get("data")?.let { runCatching { it.jsonObject }.getOrNull() }
                     ?.get("dfid")?.jsonPrimitive?.contentOrNull
@@ -223,25 +247,25 @@ internal class ConceptVipCheckinRunner(
             }
         }
 
-        var cred = CheckinCred(account.userid, account.token, account.dfid.orEmpty())
+        var cred = buildCred(account)
 
         // 1. 校验 token：取用户详情（失效时允许当日最多 1 次自愈续票）
         log(ConceptVipLogEvent.step("校验登录状态 ...", clock()))
         var detail = api.getMyInfo(cred)
-        var nickname = runCatching { detail["data"]?.jsonObject?.get("nickname")?.jsonPrimitive?.contentOrNull }.getOrNull()
+        var valid = isMyInfoValid(detail)
         val healer = tryHealExpiredToken
-        if (nickname.isNullOrBlank() && healer != null) {
-            log(ConceptVipLogEvent.warn("登录态疑似失效，尝试自愈续票...", clock()))
+        if (!valid && healer != null) {
+            log(ConceptVipLogEvent.warn("登录态疑似失效（${detail.bizErr()}），尝试自愈续票...", clock()))
             val healed = runCatching { healer.invoke(account.userid, log) }.getOrNull()
             if (healed != null) {
                 account = healed
-                cred = CheckinCred(account.userid, account.token, account.dfid.orEmpty())
+                cred = buildCred(account)
                 detail = api.getMyInfo(cred)
-                nickname = runCatching { detail["data"]?.jsonObject?.get("nickname")?.jsonPrimitive?.contentOrNull }.getOrNull()
+                valid = isMyInfoValid(detail)
             }
         }
-        if (nickname.isNullOrBlank()) {
-            log(ConceptVipLogEvent.error("token 过期或账号不存在，请重新登录", clock()))
+        if (!valid) {
+            log(ConceptVipLogEvent.error("token 过期或账号不存在（${detail.bizErr()}），请重新登录", clock()))
             return finishOutcome(
                 account = account,
                 success = false,
@@ -255,12 +279,13 @@ internal class ConceptVipCheckinRunner(
                 log = log,
             )
         }
-        if (nickname != account.nickname) {
+        val nickname = extractNickname(detail)
+        if (nickname != null && nickname != account.nickname) {
             runCatching {
                 accounts.commit(account.copy(nickname = nickname), account.credentialRevision)
             }.getOrNull()?.let { account = it }
         }
-        log(ConceptVipLogEvent.success("登录有效：$nickname", clock()))
+        log(ConceptVipLogEvent.success("登录有效：${nickname ?: displayName(account)}", clock()))
 
         // 2. 听歌上报领取
         log(ConceptVipLogEvent.step("开始听歌领取 VIP ...", clock()))
@@ -466,7 +491,7 @@ internal class ConceptVipCheckinRunner(
         val today = ConceptVipSchedulePolicy.businessDay(now)
         runCatching { history.deleteFuture(today.toString()) }
 
-        val cred = CheckinCred(account.userid, account.token, account.dfid.orEmpty())
+        val cred = buildCred(account)
         val monthParam = targetMonth?.let { "%04d-%02d".format(it.year, it.monthValue) }
         val body = runCatching { api.getMonthVipRecord(cred, monthParam) }.getOrNull() ?: return 0
         if (body.statusInt() != 1) return 0

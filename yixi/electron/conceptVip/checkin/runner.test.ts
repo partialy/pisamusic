@@ -8,11 +8,14 @@ import {
   CHECKIN_CONFIG,
   md5Hex,
   rsaEncryptNoPadding,
+  signAndroid,
   signRegister,
   type CheckinCred,
   type ConceptVipCheckinGateway,
   type JsonRecord,
 } from "../api/checkinApi";
+import { deviceFromGuid } from "../api/directClient";
+import { LITE_ANDROID_SALT, rsaEncryptNoPadding as liteRsaEncryptNoPadding } from "../api/liteCrypto";
 import type { ClaimAttempt, ClaimJournal } from "./coordinator";
 import { createFileHistoryStore, type ConceptVipDailyRecord, type ConceptVipHistoryRepository } from "./historyStore";
 import { FileLogArchive, makeLogEvent, type ConceptVipLogEvent } from "./logStore";
@@ -102,7 +105,7 @@ function makeScriptedGateway() {
       return state.registerRes;
     },
     async getMyInfo(cred: CheckinCred) {
-      calls.push(`getMyInfo:${cred.dfid ?? ""}`);
+      calls.push(`getMyInfo:${cred.dfid ?? ""}:${cred.mid ?? ""}`);
       return state.myInfoRes;
     },
     async reportListenSong() {
@@ -134,33 +137,59 @@ function makeScriptedGateway() {
   return { api, calls, state };
 }
 
-describe("concept VIP direct checkin protocol & runner (Plan A)", () => {
-  it("builds standard 1005/20489 signed request and 256-hex RSA NoPadding", () => {
+describe("concept VIP direct checkin protocol & runner (KL 3116/11440)", () => {
+  it("builds KL 3116/11440 signed request with passthrough mid and gateway headers", () => {
     const req = buildCheckinRequest(
       {
         method: "POST",
         baseUrl: CHECKIN_CONFIG.GATEWAY,
         path: "/youth/v1/recharge/receive_vip_listen_song",
-        extraParams: { source_id: CHECKIN_CONFIG.RECEIVE_VIP_SOURCE_ID },
+        extraParams: { source_id: CHECKIN_CONFIG.RECEIVE_VIP_SOURCE_ID, receive_day: "2026-12-12" },
+        bodyMediaType: "application/x-www-form-urlencoded",
+        cred: { userid: "12345", token: "tok_abc", dfid: "dfid_test_01", mid: "98765432109876543210" },
+      },
+      NOW,
+    );
+
+    expect(req.url.protocol).toBe("https:");
+    expect(req.url.hostname).toBe("gateway.kugou.com");
+    expect(req.url.searchParams.get("appid")).toBe("3116");
+    expect(req.url.searchParams.get("clientver")).toBe("11440");
+    expect(req.url.searchParams.get("source_id")).toBe("90139");
+    expect(req.url.searchParams.get("receive_day")).toBe("2026-12-12");
+    expect(req.url.searchParams.get("mid")).toBe("98765432109876543210");
+    expect(req.url.searchParams.get("uuid")).toBe("-");
+    expect(req.headers["kg-rc"]).toBe("1");
+    expect(req.headers["kg-thash"]).toBe("5d816a0");
+    expect(req.headers["kg-rec"]).toBe("1");
+    expect(req.headers["kg-rf"]).toBe("B9EDA08A64250DEFFBCADDEE00F8F25F");
+
+    const paramsWithoutSig: Record<string, string> = {};
+    req.url.searchParams.forEach((v, k) => {
+      if (k !== "signature") paramsWithoutSig[k] = v;
+    });
+    const canonical = Object.keys(paramsWithoutSig).sort().map((k) => `${k}=${paramsWithoutSig[k]}`).join("");
+    expect(req.url.searchParams.get("signature")).toBe(md5Hex(`${LITE_ANDROID_SALT}${canonical}${LITE_ANDROID_SALT}`));
+    expect(signAndroid(paramsWithoutSig)).toBe(req.url.searchParams.get("signature"));
+
+    const fallbackReq = buildCheckinRequest(
+      {
+        method: "GET",
+        baseUrl: CHECKIN_CONFIG.GATEWAY,
+        path: "/youth/v1/activity/get_month_vip_record",
+        extraParams: { latest_limit: "100" },
         cred: { userid: "12345", token: "tok_abc", dfid: "dfid_test_01" },
       },
       NOW,
     );
-    const expectedMd5 = md5Hex("dfid_test_01");
-    const expectedMid = expectedMd5 + expectedMd5.slice(0, 7);
-    const expectedUuid = md5Hex(`dfid_test_01${expectedMid}`);
+    expect(fallbackReq.url.searchParams.get("mid")).toBe(deviceFromGuid("dfid_test_01").mid);
+    expect(fallbackReq.url.searchParams.get("uuid")).toBe("-");
+    expect(fallbackReq.url.searchParams.get("latest_limit")).toBe("100");
 
-    expect(req.url.protocol).toBe("https:");
-    expect(req.url.hostname).toBe("gateway.kugou.com");
-    expect(req.url.searchParams.get("appid")).toBe("1005");
-    expect(req.url.searchParams.get("clientver")).toBe("20489");
-    expect(req.url.searchParams.get("source_id")).toBe("90137");
-    expect(req.url.searchParams.get("mid")).toBe(expectedMid);
-    expect(req.url.searchParams.get("uuid")).toBe(expectedUuid);
-    expect(req.url.searchParams.get("signature")).toMatch(/^[a-f0-9]{32}$/);
-
-    const rsaHex = rsaEncryptNoPadding(JSON.stringify({ token: "tok_abc", clienttime: 1797040800 }));
+    const rsaPlain = JSON.stringify({ token: "tok_abc", clienttime: 1797040800 });
+    const rsaHex = rsaEncryptNoPadding(rsaPlain);
     expect(rsaHex).toMatch(/^[a-f0-9]{256}$/);
+    expect(rsaHex).toBe(liteRsaEncryptNoPadding(rsaPlain));
     expect(signRegister({ b: "2", a: "1" })).toBe(md5Hex("1014121014"));
   });
 
@@ -168,6 +197,8 @@ describe("concept VIP direct checkin protocol & runner (Plan A)", () => {
     const accounts = makeAccounts({
       userid: "12345",
       token: "tok_1",
+      mid: "mid-from-account",
+      extraCookieFields: { KUGOU_API_MID: "mid-from-extra" },
       nickname: "",
       autoCheckinEnabled: false,
       credentialRevision: "rev-0",
@@ -209,7 +240,7 @@ describe("concept VIP direct checkin protocol & runner (Plan A)", () => {
     expect(sleeps).toEqual([26000, 28000, 30000, 32000, 25000, 34000, 29000]);
     expect(calls).toEqual([
       "registerDev",
-      "getMyInfo:dfid12345678",
+      "getMyInfo:dfid12345678:mid-from-extra",
       "listen",
       "ad#1",
       "ad#2",
@@ -246,7 +277,33 @@ describe("concept VIP direct checkin protocol & runner (Plan A)", () => {
     const outcome = await runner.runAccount("12345", () => {});
     expect(outcome.success).toBe(false);
     expect(outcome.listenStatus).toBe("账号无效");
-    expect(calls).toEqual(["getMyInfo:dfid12345678"]);
+    expect(calls).toEqual(["getMyInfo:dfid12345678:"]);
+  });
+
+  it("treats getMyInfo status=1 with empty nickname as valid", async () => {
+    const accounts = makeAccounts({
+      userid: "12345",
+      token: "tok_1",
+      dfid: "dfid12345678",
+      mid: "mid-123",
+      nickname: "原昵称",
+      autoCheckinEnabled: false,
+      credentialRevision: "rev-0",
+    });
+    const history = makeMemoryHistory();
+    const { api, calls, state } = makeScriptedGateway();
+    state.myInfoRes = { status: 1, error_code: 0, data: {} };
+    state.listenRes = { status: 0, error_code: 130012 };
+    state.adHandler = () => ({ status: 0, error_code: 30002 });
+    state.vipResponses = [
+      { status: 1, data: { busi_vip: [{ product_type: "svip", is_vip: 1, vip_end_time: "2026-12-20 10:00:00" }] } },
+    ];
+
+    const runner = new ConceptVipCheckinRunner({ api, accounts, history, clock: () => NOW, sleeper: async () => {} });
+    const outcome = await runner.runAccount("12345", () => {});
+    expect(outcome.success).toBe(true);
+    expect(accounts.getCurrent().nickname).toBe("原昵称");
+    expect(calls[0]).toBe("getMyInfo:dfid12345678:mid-123");
   });
 
   it("treats 130012 / 30002 / active svip / active tvip + 297000 as idempotent success", async () => {

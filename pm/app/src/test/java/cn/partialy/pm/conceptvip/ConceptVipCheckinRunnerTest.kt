@@ -12,6 +12,10 @@ import cn.partialy.pm.conceptvip.checkin.ConceptVipClaimJournal
 import cn.partialy.pm.conceptvip.checkin.ConceptVipDailyRecord
 import cn.partialy.pm.conceptvip.checkin.ConceptVipHistoryRepository
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogEvent
+import cn.partialy.pm.network.nativeapi.kg.KgDeviceContext
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolCrypto
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolSigner
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -94,7 +98,7 @@ class ConceptVipCheckinRunnerTest {
             return registerRes
         }
         override suspend fun getMyInfo(cred: CheckinCred): JsonObject {
-            calls.add("getMyInfo:${cred.dfid}")
+            calls.add("getMyInfo:${cred.dfid}:${cred.mid}")
             return myInfoRes
         }
         override suspend fun reportListenSong(cred: CheckinCred): JsonObject {
@@ -125,35 +129,69 @@ class ConceptVipCheckinRunnerTest {
     }
 
     @Test
-    fun protocolMatchesStandardSignAndDeviceDerivation() {
-        val cred = CheckinCred(userid = "12345", token = "tok_abc", dfid = "dfid_test_01")
+    fun protocolMatchesConceptLiteSignAndHeaders() {
+        val cred = CheckinCred(
+            userid = "12345",
+            token = "tok_abc",
+            dfid = "dfid_test_01",
+            mid = "98765432109876543210",
+        )
         val req = ConceptVipCheckinProtocol.buildRequest(
             ConceptVipCheckinProtocol.Spec(
                 method = "POST",
                 baseUrl = ConceptVipCheckinProtocol.GATEWAY,
                 path = "/youth/v1/recharge/receive_vip_listen_song",
-                extraParams = mapOf("source_id" to ConceptVipCheckinProtocol.RECEIVE_VIP_SOURCE_ID),
+                extraParams = mapOf(
+                    "source_id" to ConceptVipCheckinProtocol.RECEIVE_VIP_SOURCE_ID,
+                    "receive_day" to "2026-12-12",
+                ),
+                bodyMediaType = "application/x-www-form-urlencoded",
                 signType = CheckinSignType.ANDROID,
                 cred = cred,
             ),
             nowMillis = now,
         )
         val url = req.url
-        val expectedMd5 = ConceptVipCheckinProtocol.md5Hex("dfid_test_01")
-        val expectedMid = expectedMd5 + expectedMd5.substring(0, 7)
-        val expectedUuid = ConceptVipCheckinProtocol.md5Hex("dfid_test_01$expectedMid")
         assertEquals("https", url.scheme)
         assertEquals("gateway.kugou.com", url.host)
-        assertEquals("1005", url.queryParameter("appid"))
-        assertEquals("20489", url.queryParameter("clientver"))
-        assertEquals("90137", url.queryParameter("source_id"))
-        assertEquals(expectedMid, url.queryParameter("mid"))
-        assertEquals(expectedUuid, url.queryParameter("uuid"))
-        assertTrue(url.queryParameter("signature")!!.matches(Regex("[a-f0-9]{32}")))
+        assertEquals("3116", url.queryParameter("appid"))
+        assertEquals("11440", url.queryParameter("clientver"))
+        assertEquals("90139", url.queryParameter("source_id"))
+        assertEquals("2026-12-12", url.queryParameter("receive_day"))
+        assertEquals("98765432109876543210", url.queryParameter("mid"))
+        assertEquals("-", url.queryParameter("uuid"))
+        assertEquals("1", req.header("kg-rc"))
+        assertEquals("5d816a0", req.header("kg-thash"))
+        assertEquals("1", req.header("kg-rec"))
+        assertEquals("B9EDA08A64250DEFFBCADDEE00F8F25F", req.header("kg-rf"))
 
-        val rsaHex = ConceptVipCheckinProtocol.rsaEncryptNoPadding("""{"token":"tok_abc","clienttime":1797040800}""")
+        val paramsWithoutSig = url.queryParameterNames
+            .filter { it != "signature" }
+            .associateWith { url.queryParameter(it).orEmpty() }
+        assertEquals(
+            KgProtocolSigner.signAndroid(KgProtocolProfile.KL, paramsWithoutSig),
+            url.queryParameter("signature"),
+        )
+
+        val fallbackReq = ConceptVipCheckinProtocol.buildRequest(
+            ConceptVipCheckinProtocol.Spec(
+                method = "GET",
+                baseUrl = ConceptVipCheckinProtocol.GATEWAY,
+                path = "/youth/v1/activity/get_month_vip_record",
+                extraParams = mapOf("latest_limit" to "100"),
+                cred = CheckinCred(userid = "12345", token = "tok_abc", dfid = "dfid_test_01"),
+            ),
+            nowMillis = now,
+        )
+        assertEquals(KgDeviceContext.fromGuid("dfid_test_01").mid, fallbackReq.url.queryParameter("mid"))
+        assertEquals("-", fallbackReq.url.queryParameter("uuid"))
+        assertEquals("100", fallbackReq.url.queryParameter("latest_limit"))
+
+        val rsaPlain = """{"token":"tok_abc","clienttime":1797040800}"""
+        val rsaHex = ConceptVipCheckinProtocol.rsaEncryptNoPadding(rsaPlain)
         assertEquals(256, rsaHex.length)
         assertTrue(rsaHex.matches(Regex("[a-f0-9]{256}")))
+        assertEquals(KgProtocolCrypto.rsaEncryptNoPadding(KgProtocolProfile.KL, rsaPlain), rsaHex)
 
         val regSign = ConceptVipCheckinProtocol.signRegister(mapOf("b" to "2", "a" to "1"))
         assertEquals(ConceptVipCheckinProtocol.md5Hex("1014121014"), regSign)
@@ -161,7 +199,16 @@ class ConceptVipCheckinRunnerTest {
 
     @Test
     fun fullHappyPathExecutesAllStepsWithRandomAdDelays() = runBlocking {
-        val accounts = FakeAccounts(ConceptVipAccount(userid = "12345", token = "tok_1", dfid = null, nickname = ""))
+        val accounts = FakeAccounts(
+            ConceptVipAccount(
+                userid = "12345",
+                token = "tok_1",
+                dfid = null,
+                mid = "mid-from-account",
+                nickname = "",
+                extraCookieFields = mapOf("KUGOU_API_MID" to "mid-from-extra"),
+            )
+        )
         val history = FakeHistory()
         val journal = FakeClaimJournal()
         val api = ScriptedGateway().apply {
@@ -198,7 +245,7 @@ class ConceptVipCheckinRunnerTest {
         assertEquals(listOf(26_000L, 28_000L, 30_000L, 32_000L, 25_000L, 34_000L, 29_000L), sleeps)
         assertEquals(
             listOf(
-                "registerDev", "getMyInfo:dfid12345678", "listen",
+                "registerDev", "getMyInfo:dfid12345678:mid-from-extra", "listen",
                 "ad#1", "ad#2", "ad#3", "ad#4", "ad#5", "ad#6", "ad#7", "ad#8",
                 "vip", "receive", "upgrade", "vip",
             ),
@@ -222,8 +269,35 @@ class ConceptVipCheckinRunnerTest {
 
         assertFalse(outcome.success)
         assertEquals("账号无效", outcome.listenStatus)
-        assertEquals(listOf("getMyInfo:dfid12345678"), api.calls)
+        assertEquals(listOf("getMyInfo:dfid12345678:"), api.calls)
         assertFalse(history.findDay("12345", "2026-12-12")!!.success)
+    }
+
+    @Test
+    fun emptyNicknameInValidMyInfoStillPassesAuthCheck() = runBlocking {
+        val accounts = FakeAccounts(
+            ConceptVipAccount(
+                userid = "12345",
+                token = "tok_1",
+                dfid = "dfid12345678",
+                mid = "mid-123",
+                nickname = "原昵称",
+            )
+        )
+        val history = FakeHistory()
+        val api = ScriptedGateway().apply {
+            myInfoRes = json("""{"status":1,"error_code":0,"data":{}}""")
+            listenRes = json("""{"status":0,"error_code":130012}""")
+            adHandler = { json("""{"status":0,"error_code":30002}""") }
+            vipResponses.addLast(json("""{"status":1,"data":{"busi_vip":[{"product_type":"svip","is_vip":1,"vip_end_time":"2026-12-20 10:00:00"}]}}"""))
+        }
+        val runner = ConceptVipCheckinRunner(api, accounts, history, clock = { now }, sleeper = {})
+
+        val outcome = runner.runAccount("12345") {}
+
+        assertTrue(outcome.success)
+        assertEquals("原昵称", accounts.current.nickname)
+        assertEquals("getMyInfo:dfid12345678:mid-123", api.calls.first())
     }
 
     @Test

@@ -1,5 +1,10 @@
 package cn.partialy.pm.conceptvip.api
 
+import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
+import cn.partialy.pm.network.nativeapi.kg.KgDeviceContext
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolCrypto
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile
+import cn.partialy.pm.network.nativeapi.kg.KgProtocolSigner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -19,23 +24,21 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
-import java.security.KeyFactory
 import java.security.MessageDigest
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.concurrent.TimeUnit
-import javax.crypto.Cipher
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * 概念会员官方直连领取协议（方案 A：1005/20489 标准版签名族）。
- * 与扫码登录 / V3 设备注册 / 萤火投稿（3116/11440）隔离，直连酷狗官方接口，不经过 Pisa Server。
+ * KLAUTO 官方直连领取协议（概念版 KL 3116/11440 签名族）。
+ * 复用公共 KG/KL 协议原语，直连酷狗官方接口，不经过 Pisa Server。
  */
 internal data class CheckinCred(
     val userid: String,
     val token: String,
     val dfid: String = "",
+    val mid: String = "",
 ) {
     override fun toString() = "CheckinCred(userid=$userid, redacted)"
 }
@@ -43,8 +46,8 @@ internal data class CheckinCred(
 internal enum class CheckinSignType { ANDROID, REGISTER }
 
 internal object ConceptVipCheckinProtocol {
-    const val APPID = "1005"
-    const val CLIENTVER = "20489"
+    val APPID: String = KgProtocolProfile.KL.appid
+    val CLIENTVER: String = KgProtocolProfile.KL.clientver
     const val GATEWAY = "https://gateway.kugou.com"
     const val USERSERVICE = "https://userservice.kugou.com"
     const val KUGOU_VIP = "https://kugouvip.kugou.com"
@@ -54,43 +57,26 @@ internal object ConceptVipCheckinProtocol {
 
     const val MIX_SONG_ID = 666075191L
     const val AD_ID = 12307537187L
-    const val RECEIVE_VIP_SOURCE_ID = "90137"
+    const val RECEIVE_VIP_SOURCE_ID = "90139"
 
-    private const val ANDROID_SECRET = "OIlwieks28dk2k092lksi2UIkp"
     private const val REGISTER_SECRET = "1014"
-    private const val RSA_PUBLIC_KEY_B64 =
-        "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5" +
-            "HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXng" +
-            "peIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB"
 
     private val ALLOWED_ORIGINS = setOf(GATEWAY, USERSERVICE, KUGOU_VIP)
 
-    fun md5Hex(input: String): String {
-        val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-    }
+    fun md5Hex(input: String): String = KgProtocolCrypto.md5Hex(input)
 
-    fun signAndroid(params: Map<String, String>, data: String): String {
-        val canonical = params.keys.sorted().joinToString("") { key -> "$key=${params[key]}" }
-        return md5Hex(ANDROID_SECRET + canonical + data + ANDROID_SECRET)
-    }
+    fun signAndroid(params: Map<String, String>, data: String): String =
+        KgProtocolSigner.signAndroid(KgProtocolProfile.KL, params, data.toByteArray(Charsets.UTF_8))
 
     fun signRegister(params: Map<String, String>): String {
         val canonical = params.values.sorted().joinToString("")
-        return md5Hex(REGISTER_SECRET + canonical + REGISTER_SECRET)
+        val digest = MessageDigest.getInstance("MD5")
+            .digest((REGISTER_SECRET + canonical + REGISTER_SECRET).toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
     }
 
-    fun rsaEncryptNoPadding(plain: String): String {
-        val keyBytes = Base64.getDecoder().decode(RSA_PUBLIC_KEY_B64)
-        val publicKey = KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(keyBytes))
-        val input = plain.toByteArray(Charsets.UTF_8)
-        require(input.size <= 128) { "RSA 明文超长" }
-        val padded = ByteArray(128)
-        System.arraycopy(input, 0, padded, 0, input.size)
-        val cipher = Cipher.getInstance("RSA/ECB/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, publicKey)
-        return cipher.doFinal(padded).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-    }
+    fun rsaEncryptNoPadding(plain: String): String =
+        KgProtocolCrypto.rsaEncryptNoPadding(KgProtocolProfile.KL, plain)
 
     data class Spec(
         val method: String,
@@ -108,9 +94,8 @@ internal object ConceptVipCheckinProtocol {
     fun buildRequest(spec: Spec, nowMillis: Long): Request {
         require(spec.baseUrl in ALLOWED_ORIGINS) { "不允许的请求域名" }
         val dfid = spec.cred.dfid.ifBlank { "-" }
-        val md5Dfid = md5Hex(dfid)
-        val mid = md5Dfid + md5Dfid.substring(0, 7)
-        val uuid = md5Hex(dfid + mid)
+        val mid = spec.cred.mid.ifBlank { KgDeviceContext.fromGuid(dfid).mid }
+        val uuid = "-"
         val clienttime = (nowMillis / 1000L).toString()
 
         val params = LinkedHashMap<String, String>()
@@ -138,6 +123,10 @@ internal object ConceptVipCheckinProtocol {
             .header("dfid", dfid)
             .header("clienttime", clienttime)
             .header("mid", mid)
+            .header("kg-rc", "1")
+            .header("kg-thash", "5d816a0")
+            .header("kg-rec", "1")
+            .header("kg-rf", "B9EDA08A64250DEFFBCADDEE00F8F25F")
             .header("Cache-Control", "no-store")
             .header("Accept", "application/json")
             .header("User-Agent", spec.userAgent ?: UA_DEFAULT)
@@ -329,7 +318,11 @@ internal class ConceptVipCheckinApi(
             method = "POST",
             baseUrl = ConceptVipCheckinProtocol.GATEWAY,
             path = "/youth/v1/recharge/receive_vip_listen_song",
-            extraParams = mapOf("source_id" to ConceptVipCheckinProtocol.RECEIVE_VIP_SOURCE_ID),
+            extraParams = mapOf(
+                "source_id" to ConceptVipCheckinProtocol.RECEIVE_VIP_SOURCE_ID,
+                "receive_day" to ConceptVipSchedulePolicy.businessDay(clock()).toString(),
+            ),
+            bodyMediaType = "application/x-www-form-urlencoded",
             signType = CheckinSignType.ANDROID,
             cred = cred,
         )
@@ -354,7 +347,10 @@ internal class ConceptVipCheckinApi(
             method = "GET",
             baseUrl = ConceptVipCheckinProtocol.GATEWAY,
             path = "/youth/v1/activity/get_month_vip_record",
-            extraParams = if (month != null) mapOf("month" to month) else emptyMap(),
+            extraParams = buildMap {
+                put("latest_limit", "100")
+                if (month != null) put("month", month)
+            },
             signType = CheckinSignType.ANDROID,
             cred = cred,
         )

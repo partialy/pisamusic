@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 import type { ConceptVipAccount } from "../account/store";
 import { abortableSleep, type CheckinCred, type ConceptVipCheckinGateway, type JsonRecord } from "../api/checkinApi";
+import { deviceFromGuid } from "../api/directClient";
 import { object, parseVipTime } from "../api/response";
 import { businessDay } from "../schedule/policy";
 import type { ClaimJournal } from "./coordinator";
@@ -73,6 +74,32 @@ function bizErr(body: JsonRecord): string {
   const code = body.error_code ?? body.status ?? "未知";
   parts.push(`error_code=${String(code)}`);
   return parts.join(", ");
+}
+
+function buildCred(account: ConceptVipAccount): CheckinCred {
+  const extraMid = account.extraCookieFields?.KUGOU_API_MID?.trim();
+  const guid = account.extraCookieFields?.KUGOU_API_GUID?.trim();
+  const mid = extraMid || account.mid?.trim() || (guid ? deviceFromGuid(guid).mid : "");
+  return {
+    userid: account.userid,
+    token: account.token,
+    dfid: account.dfid ?? "",
+    mid,
+  };
+}
+
+function isMyInfoValid(detail: JsonRecord): boolean {
+  return statusInt(detail) === 1 && errorCodeInt(detail) === 0 && Boolean(object(detail.data));
+}
+
+function extractNickname(detail: JsonRecord): string | undefined {
+  const data = object(detail.data);
+  if (!data) return undefined;
+  for (const key of ["nickname", "username"]) {
+    const val = data[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+  return undefined;
 }
 
 function displayName(account: ConceptVipAccount): string {
@@ -290,7 +317,7 @@ export class ConceptVipCheckinRunner {
       }
       if (!bound && !account.dfid) {
         try {
-          const res = await this.api.registerDev({ userid: account.userid, token: account.token, dfid: "" }, signal);
+          const res = await this.api.registerDev({ ...buildCred(account), dfid: "" }, signal);
           const dataObj = object(res.data);
           const dfid = typeof dataObj?.dfid === "string" ? dataObj.dfid.trim() : "";
           if (statusInt(res) === 1 && VALID_DFID_RE.test(dfid) && !["undefined", "null"].includes(dfid)) {
@@ -309,19 +336,14 @@ export class ConceptVipCheckinRunner {
       }
     }
 
-    let cred: CheckinCred = {
-      userid: account.userid,
-      token: account.token,
-      dfid: account.dfid ?? "",
-    };
+    let cred: CheckinCred = buildCred(account);
 
     // 1. 校验登录态（失效时允许当日最多 1 次自愈续票）
     log(makeLogEvent("STEP", "校验登录状态 ...", this.clock()));
     let detail = await this.api.getMyInfo(cred, signal);
-    let detailData = object(detail.data);
-    let nickname = typeof detailData?.nickname === "string" ? detailData.nickname.trim() : "";
-    if (!nickname && this.tryHealExpiredToken) {
-      log(makeLogEvent("WARN", "登录态疑似失效，尝试自愈续票...", this.clock()));
+    let valid = isMyInfoValid(detail);
+    if (!valid && this.tryHealExpiredToken) {
+      log(makeLogEvent("WARN", `登录态疑似失效（${bizErr(detail)}），尝试自愈续票...`, this.clock()));
       let healed: ConceptVipAccount | undefined;
       try {
         healed = await this.tryHealExpiredToken(account.userid, log);
@@ -330,23 +352,23 @@ export class ConceptVipCheckinRunner {
       }
       if (healed) {
         account = healed;
-        cred = { userid: account.userid, token: account.token, dfid: account.dfid ?? "" };
+        cred = buildCred(account);
         detail = await this.api.getMyInfo(cred, signal);
-        detailData = object(detail.data);
-        nickname = typeof detailData?.nickname === "string" ? detailData.nickname.trim() : "";
+        valid = isMyInfoValid(detail);
       }
     }
-    if (!nickname) {
-      log(makeLogEvent("ERROR", "token 过期或账号不存在，请重新登录", this.clock()));
+    if (!valid) {
+      log(makeLogEvent("ERROR", `token 过期或账号不存在（${bizErr(detail)}），请重新登录`, this.clock()));
       return this.finishOutcome(account, false, "账号无效", 0, 0, "-", "-", [], "token 过期或账号不存在", log);
     }
-    if (nickname !== account.nickname) {
+    const nickname = extractNickname(detail);
+    if (nickname && nickname !== account.nickname) {
       try {
         const committed = this.accounts.commit({ ...account, nickname }, account.credentialRevision);
         if (committed) account = committed;
       } catch {}
     }
-    log(makeLogEvent("SUCCESS", `登录有效：${nickname}`, this.clock()));
+    log(makeLogEvent("SUCCESS", `登录有效：${nickname ?? displayName(account)}`, this.clock()));
 
     // 2. 听歌上报领取
     log(makeLogEvent("STEP", "开始听歌领取 VIP ...", this.clock()));
@@ -539,11 +561,7 @@ export class ConceptVipCheckinRunner {
       this.history.deleteFuture(today);
     } catch {}
 
-    const cred: CheckinCred = {
-      userid: account.userid,
-      token: account.token,
-      dfid: account.dfid ?? "",
-    };
+    const cred: CheckinCred = buildCred(account);
     let body: JsonRecord;
     try {
       body = await this.api.getMonthVipRecord(cred, targetMonth, signal);

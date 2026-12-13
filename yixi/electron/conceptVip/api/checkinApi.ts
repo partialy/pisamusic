@@ -1,20 +1,32 @@
-import { constants, createHash, publicEncrypt } from "node:crypto";
+import { createHash } from "node:crypto";
+import { businessDay } from "../schedule/policy";
+import { deviceFromGuid } from "./directClient";
+import {
+  LITE_ANDROID_SALT,
+  LITE_APPID,
+  LITE_CLIENT_VERSION,
+  md5Hex,
+  rsaEncryptNoPadding,
+} from "./liteCrypto";
+
+export { md5Hex, rsaEncryptNoPadding };
 
 /**
- * 概念会员官方直连领取协议（方案 A：1005/20489 标准版签名族）。
- * 与扫码登录 / V3 设备注册 / 萤火投稿（3116/11440）隔离，直连酷狗官方接口，不经过 Pisa Server。
+ * KLAUTO 官方直连领取协议（概念版 KL 3116/11440 签名族）。
+ * 复用概念版登录与续票同款签名盐、RSA 公钥及设备标识，直连酷狗官方接口，不经过 Pisa Server。
  */
 export type CheckinCred = {
   userid: string;
   token: string;
   dfid?: string;
+  mid?: string;
 };
 
 export type CheckinSignType = "android" | "register";
 
 export const CHECKIN_CONFIG = {
-  APPID: "1005",
-  CLIENTVER: "20489",
+  APPID: LITE_APPID,
+  CLIENTVER: LITE_CLIENT_VERSION,
   GATEWAY: "https://gateway.kugou.com",
   USERSERVICE: "https://userservice.kugou.com",
   KUGOU_VIP: "https://kugouvip.kugou.com",
@@ -22,18 +34,10 @@ export const CHECKIN_CONFIG = {
   UA_LISTEN_SONG: "Android13-1070-10566-201-0-ReportPlaySongToServerProtocol-wifi",
   MIX_SONG_ID: 666075191,
   AD_ID: 12307537187,
-  RECEIVE_VIP_SOURCE_ID: "90137",
+  RECEIVE_VIP_SOURCE_ID: "90139",
 } as const;
 
-const ANDROID_SECRET = "OIlwieks28dk2k092lksi2UIkp";
 const REGISTER_SECRET = "1014";
-const RSA_PUBLIC_KEY_PEM =
-  "-----BEGIN PUBLIC KEY-----\n" +
-  "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/g\n" +
-  "bjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+\n" +
-  "UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE\n" +
-  "5E221wf/4WLFxwAtRQIDAQAB\n" +
-  "-----END PUBLIC KEY-----";
 
 const ALLOWED_ORIGINS = new Set<string>([
   CHECKIN_CONFIG.GATEWAY,
@@ -41,32 +45,17 @@ const ALLOWED_ORIGINS = new Set<string>([
   CHECKIN_CONFIG.KUGOU_VIP,
 ]);
 
-export function md5Hex(input: string): string {
-  return createHash("md5").update(input, "utf8").digest("hex");
-}
-
 export function signAndroid(params: Record<string, string>, data = ""): string {
   const canonical = Object.keys(params)
     .sort()
     .map((key) => `${key}=${params[key]}`)
     .join("");
-  return md5Hex(ANDROID_SECRET + canonical + data + ANDROID_SECRET);
+  return md5Hex(LITE_ANDROID_SALT + canonical + data + LITE_ANDROID_SALT);
 }
 
 export function signRegister(params: Record<string, string>): string {
   const canonical = Object.values(params).sort().join("");
   return md5Hex(REGISTER_SECRET + canonical + REGISTER_SECRET);
-}
-
-export function rsaEncryptNoPadding(plain: string): string {
-  const input = Buffer.from(plain, "utf8");
-  if (input.length > 128) throw new Error("RSA 明文超长");
-  const padded = Buffer.alloc(128, 0);
-  input.copy(padded, 0);
-  return publicEncrypt(
-    { key: RSA_PUBLIC_KEY_PEM, padding: constants.RSA_NO_PADDING },
-    padded,
-  ).toString("hex");
 }
 
 export type CheckinRequestSpec = {
@@ -85,9 +74,8 @@ export type CheckinRequestSpec = {
 export function buildCheckinRequest(spec: CheckinRequestSpec, nowMillis: number) {
   if (!ALLOWED_ORIGINS.has(spec.baseUrl)) throw new Error("不允许的请求域名");
   const dfid = spec.cred.dfid?.trim() ? spec.cred.dfid.trim() : "-";
-  const md5Dfid = md5Hex(dfid);
-  const mid = md5Dfid + md5Dfid.slice(0, 7);
-  const uuid = md5Hex(dfid + mid);
+  const mid = spec.cred.mid?.trim() ? spec.cred.mid.trim() : deviceFromGuid(dfid).mid;
+  const uuid = "-";
   const clienttime = String(Math.floor(nowMillis / 1000));
 
   const params: Record<string, string> = {
@@ -117,6 +105,10 @@ export function buildCheckinRequest(spec: CheckinRequestSpec, nowMillis: number)
     dfid,
     clienttime,
     mid,
+    "kg-rc": "1",
+    "kg-thash": "5d816a0",
+    "kg-rec": "1",
+    "kg-rf": "B9EDA08A64250DEFFBCADDEE00F8F25F",
     "cache-control": "no-store",
     accept: "application/json",
     "user-agent": spec.userAgent ?? CHECKIN_CONFIG.UA_DEFAULT,
@@ -343,7 +335,11 @@ export class ConceptVipCheckinApi implements ConceptVipCheckinGateway {
         method: "POST",
         baseUrl: CHECKIN_CONFIG.GATEWAY,
         path: "/youth/v1/recharge/receive_vip_listen_song",
-        extraParams: { source_id: CHECKIN_CONFIG.RECEIVE_VIP_SOURCE_ID },
+        extraParams: {
+          source_id: CHECKIN_CONFIG.RECEIVE_VIP_SOURCE_ID,
+          receive_day: businessDay(this.clock()),
+        },
+        bodyMediaType: "application/x-www-form-urlencoded",
         signType: "android",
         cred,
       },
@@ -371,7 +367,7 @@ export class ConceptVipCheckinApi implements ConceptVipCheckinGateway {
         method: "GET",
         baseUrl: CHECKIN_CONFIG.GATEWAY,
         path: "/youth/v1/activity/get_month_vip_record",
-        extraParams: month ? { month } : undefined,
+        extraParams: month ? { latest_limit: "100", month } : { latest_limit: "100" },
         signType: "android",
         cred,
       },
