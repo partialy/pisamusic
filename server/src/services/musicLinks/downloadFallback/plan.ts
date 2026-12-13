@@ -13,14 +13,15 @@ export type PreparedDownloadCandidate = { key: string; rank: number; request: Mu
 type QualitySnapshot = DownloadQualityCandidate & { value: string; rank: number };
 export type DownloadFallbackSnapshot = { policyRevision: number; mappingRevision: number; rule: DownloadSourceFallbackRule; qualities: QualitySnapshot[] };
 
-export function createFallbackSnapshot(bootstrap:BootstrapConfig,item:SongDownloadAcquireItemInput):DownloadFallbackSnapshot|undefined {
+export function createFallbackSnapshot(bootstrap:BootstrapConfig,item:SongDownloadAcquireItemInput, supportsKgLite = false):DownloadFallbackSnapshot|undefined {
   if (item.source !== "kg" || !bootstrap.musicSources) return;
   const policy = getDownloadSourcePolicy();
   const rule = policy.rules.kg;
   if (!rule.enabled) return;
   const mapping = getDownloadQualityMappingConfig();
   const catalog = bootstrap.musicSources.qualities;
-  const qualities = planDownloadQualityCandidates({requestedQualityKey:item.qualityKey,mapping:mapping.mapping,catalog,sources:rule.sources,allowQualityDowngrade:rule.allowQualityDowngrade})
+  const sources = supportsKgLite ? rule.sources : rule.sources.filter(source => source !== "kg-lite");
+  const qualities = planDownloadQualityCandidates({requestedQualityKey:item.qualityKey,mapping:mapping.mapping,catalog,sources,allowQualityDowngrade:rule.allowQualityDowngrade})
     .flatMap(candidate=>{
       const tier=catalog[candidate.source].find(t=>t.key===candidate.qualityKey && t.downloadable);
       return tier?[{...candidate,value:tier.value,rank:tier.rank}]:[];
@@ -52,13 +53,14 @@ export async function resolveFallbackCandidates(
     const currentTier=bootstrap.musicSources?.qualities[source].find(t=>t.key===qualityKey && t.downloadable && t.value===value);
     if(!currentTier || !bootstrap.musicSources?.sources[source].capabilities.includes("download"))continue;
     const candidates=source==="kg"
-      ? [{id:item.songId,extra:undefined,score:undefined}]
-      : (matches.get(source)??[]).map(match=>({id:match.candidate.playRef,extra:match.candidate.musicServiceExtra,score:match.score}));
+      ? [{id:item.songId,extra:undefined,score:undefined,durationMs:item.durationMs}]
+      : (matches.get(source)??[]).map(match=>({id:match.candidate.playRef,extra:match.candidate.musicServiceExtra,score:match.score,durationMs:match.candidate.durationMs}));
     for(const candidate of candidates){
       try {
         planned.push({key:qualityKey,rank,band,downgraded,matchScore:candidate.score,
           request:parseLinkRequest(source,candidate.id,value,source==="wy"?(qualityKey.startsWith("wy-br:")?"br":"level"):"quality",{
-            extra:candidate.extra,realIp:source==="wy"?(getPlaybackQualityPolicy().wyRealIp||undefined):undefined,
+            extra:candidate.extra, durationMs: candidate.durationMs ?? undefined,
+            realIp:source==="wy"?(getPlaybackQualityPolicy().wyRealIp||undefined):undefined,
           })});
       } catch { /* 目标源候选参数无效，不参与取链。 */ }
     }

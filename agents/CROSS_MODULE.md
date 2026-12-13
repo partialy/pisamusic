@@ -116,6 +116,8 @@
 - 一起听接受 14 个在线音源，包括 `kg-lite`。KL 以 `kg-lite:FileHash` 保留独立歌曲身份，房间和队列传递原始文件哈希、毫秒时长及 `album_id` 和 `album_audio_id`。收藏、自建歌单和单曲分享复用同一歌曲身份及专辑标识，听歌足迹按 KL 统计。Server 与双端需要共同升级。
 - 一起听 `ListenTogetherSong.musicServiceExtra` 按音源保留 [Socket.IO 协议](../server/apidoc/listenTogether/realtimeEvents.md)中的公开字段。各设备独立取链，房间和队列按白名单转发。
 
+- KG 播放与下载的默认候选顺序为 KL、KW、WY、QQ，优先模式末尾使用 KG 原源。启动配置通过 `sourcesWithKgLite` 下发完整播放顺序，下载 V3 通过 `supportsKgLiteFallback` 协商同档候选。音乐接口代理模式随双端启动或手动刷新首页更新。
+
 ## 萤火成长值 V37
 
 成长值与下载奖励是独立账本，共用有效回源事件去重。API 成长值以数字表示，数据库以万分之一整数存储；客户端必须以 Server 等级/进度为准，并以 isContributor 控制等级标签。本人账户 contributorGrowth 可空，贡献榜昵称脱敏，允许展示账号公开头像 URL，不返回独立用户 ID、联系方式、凭据等账号私有字段。配置比例次日生效；历史比例保持不变。新客户端须兼容旧 Server 字段缺失；投稿、奖励请求绑定当前登录身份。契约见 server/apidoc/musicCredentials/contribute.md、server/apidoc/admin/musicCredentials.md。

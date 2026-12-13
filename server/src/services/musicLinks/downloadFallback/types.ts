@@ -1,8 +1,9 @@
 import type { ArtistMatchPair, TrackMatchMetadata } from "./metadataTypes";
+import type { DownloadFallbackSource } from "./qualityPlanner";
 
 export type FallbackOriginSource = "kg";
 
-export type FallbackCandidateSource = "kw" | "wy" | "qq";
+export type FallbackCandidateSource = Exclude<DownloadFallbackSource, FallbackOriginSource>;
 
 export type FallbackSource = FallbackOriginSource | FallbackCandidateSource;
 

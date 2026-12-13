@@ -149,7 +149,53 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
       }
     });
 
+    await t.test("V3 仅为声明支持的客户端发放 KL 换源，续传锁定 KL 资源", async (sub) => {
+      const plan = require("./downloadFallback/plan") as typeof import("./downloadFallback/plan");
+      const { getDownloadSourcePolicy, saveDownloadSourcePolicy } = await import("../../config/downloadSourcePolicy.js");
+      const current = getDownloadSourcePolicy();
+      const originalSources = (await readStoredMusicSources(db))!;
+      const sources = migrateMusicSources({}, { enabledSources: [] });
+      sources.sources["kg-lite"] = { enabled: true, trial: false, disabledCapabilities: [], serviceBaseUrl: "https://kl.example.test/" };
+      await db.transaction(tx => writeMusicSources(tx, sources));
+      invalidateAppConfigCache();
+      await saveDownloadSourcePolicy({ rules: { kg: { ...current.rules.kg, enabled: true, sources: ["kg-lite", "kg"] } } });
+      const hash = "b".repeat(32);
+      const simulatedMatches: typeof plan.resolveFallbackCandidates = async (_bootstrap, item, snapshot) =>
+        snapshot.qualities.map(quality => ({
+          key: quality.qualityKey, rank: quality.rank, band: quality.band, downgraded: quality.downgraded,
+          request: { source: quality.source, id: quality.source === "kg-lite" ? hash : item.songId, variant: "quality" as const, value: quality.value },
+        }));
+      const match = sub.mock.method(plan, "resolveFallbackCandidates", simulatedMatches);
+      stub.mock.mockImplementation(async input => input.source === "kg-lite"
+        ? { status: 200, probed: true, effectiveQuality: "kg-lite:128", body: {
+          status: 1, priv_status: 1, timeLength: 198, url: ["https://music.kugou.com/kl.mp3"], bitRate: 128000,
+        } }
+        : { status: 200, probed: true, body: { data: { url: ["https://music.kugou.com/kg.mp3"] } } });
+
+      const guest = (name: string) => ({ ...caller, deviceIdentity: { ...caller.deviceIdentity, deviceId: name, fingerprint: name } });
+      const kl = guest("v3-kl-client");
+      const legacy = guest("v3-old-client");
+      try {
+        assert.equal((await prepareMusicDownloads(legacy, request, 3)).allowed, true);
+        assert.equal((await getPreparedDownloadLink(legacy, null, linkRequest, () => false, undefined, 3)).download?.actualSource, "kg");
+        assert.equal((await prepareMusicDownloads(kl, { ...request, supportsKgLiteFallback: true }, 3)).allowed, true);
+        const first = await getPreparedDownloadLink(kl, null, linkRequest, () => false, undefined, 3);
+        assert.equal(first.download?.originSource, "kg");
+        assert.equal(first.download?.actualSource, "kg-lite");
+        assert.equal(first.download?.actualSongId, hash);
+        assert.equal(first.download?.actualQualityKey, "kg-lite:128");
+        const retry = await getPreparedDownloadLink(kl, null, linkRequest, () => false, undefined, 3);
+        assert.equal(retry.download?.resourceIdentity, first.download?.resourceIdentity);
+        assert.equal(match.mock.callCount(), 2);
+      } finally {
+        await saveDownloadSourcePolicy({ rules: current.rules });
+        await db.transaction(tx => writeMusicSources(tx, originalSources));
+        invalidateAppConfigCache();
+      }
+    });
+
     await t.test("关闭探测时 WY 下载跳过完整音频与媒体探测并直接发放链接", async () => {
+      const batchesBefore = (await db.query("SELECT id FROM song_download_batches", [])).length;
       const wySources = migrateMusicSources({}, { enabledSources: [] });
       wySources.sources.wy.enabled = true;
       wySources.linkCache!.probeEnabled = false;
@@ -192,7 +238,7 @@ test("迁移配置、每次成功取链独立扣次、失败不扣次", async t 
       const dl = await getPreparedDownloadLink(wyCaller, "wy", { clientBatchId: wyBatchId, taskId: wyTaskId });
       assert.equal(dl.status, 200);
       assert.equal(dl.quality, "wy-level:standard");
-      assert.equal((await db.query("SELECT id FROM song_download_batches", [])).length, 7);
+      assert.equal((await db.query("SELECT id FROM song_download_batches", [])).length, batchesBefore + 1);
     });
     await t.test("设备与账号双配额、额外次数豁免及单日硬上限",async()=>{
       await configManager.set("songDownload.deviceQuotaLimits",{daily:2,weekly:10,monthly:20,total:null});

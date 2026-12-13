@@ -86,6 +86,7 @@
 | `playbackQuality.wyRealIp` | `string` | 网易云统一 `realIP`（默认 `"116.25.146.177"`，留空表示不携带） |
 | `playbackSourceFallback` | `object`（可选） | 在线播放自动换源策略（含 `schemaVersion`、服务端 `revision` 与 `rules.kg`；默认关闭 `enabled: false`） |
 | `playbackSourceFallback.rules.kg` | `object` | 酷狗自动换源规则：`enabled`、`mode`（`prefer` / `failure`）、`sources`（`kw`/`wy`/`qq` 有序数组）、`minMatchScore`（`0.70~1.00`）、`maxDurationDiffSec`（`0~15`）、`searchLimit`（`1~20`）、`matchCacheTtlSec`（`60~604800`）、`negativeCacheTtlSec`（`0~3600`） |
+| `playbackSourceFallback.rules.kg.sourcesWithKgLite` | `string[]`（可选） | 新版客户端读取的完整候选顺序。配置包含 KL 时下发，默认顺序为 `kg-lite`、`kw`、`wy`、`qq`，兼容字段 `sources` 保留旧版支持的候选源。 |
 
 `musicSources.sources` 以 `kg`、`kg-lite`、`wy`、`kw`、`qq`、`soda`、`migu`、`qianqian`、`fivesing`、`bilibili`、`apple`、`spotify`、`jamendo`、`joox`、`cloud` 为键。每项包含 `enabled`、`trial`、`capabilities`，使用外部微服务的音源还可包含有效的 `serviceBaseUrl`。能力取值为 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`、`playlist`、`share`、`playlistSearch`、`playlistTracks`、`playlistParse`、`playlistRecommended`、`playlistCategories`、`playlistCategory`、`accountLogin`。`kg-lite`（酷狗概念版，展示短标签 `KL`）默认关闭且必须单独配置 `serviceBaseUrl`（禁止回退 `msBaseUrl`，也不投影进旧版 `musicService.enabledSources`），启用后开放 `search`、`play`、`quality`、`download`、`lyrics`、`favorite`（歌曲收藏）、`playlist`（添加到自建歌单）和单曲 `share`。`qualities["kg-lite"]` 含 `128`/`320`/`flac`/`high`/`viper_atmos`/`viper_clear` 六个可下载档位，实际档位以取链结果为准。管理员可单独关闭该音源下载。千千、5sing、哔哩哔哩、Apple Music 和 Spotify 默认关闭，仅通过 `musicSources` 下发。QQ、汽水、咪咕、千千、5sing 和哔哩哔哩可单独控制下载与收藏。Apple Music 的 `play` 和 `quality` 对应试听，支持歌曲收藏。Spotify 暂无生效能力。每个音源可选 `trialLabel`，未填写时 PM 使用“试运行”。PM 仅在 `trial=true` 时把文案附在音源标签后。
 
@@ -133,4 +134,4 @@ TTL defaults (seconds): songSearch 86400, playlistSearch 86400, categories 60480
 
 ### 客户端音乐接口路由 V2
 
-musicSources.apiRouteMode 为 direct 或 proxy，缺省/未知值客户端按 direct 处理；musicSources.apiRouteRevision 为服务端随模式改变递增的版本。新端通过启动配置和 GET /api/config/user-permissions 同步，在线使用已迁移的交互搜索、联想或搜索热词时按需刷新（30 秒节流，非后台定时轮询），失败保留已知配置。普通歌曲搜索仅可在正常模式下按允许故障代理兜底；联想词和搜索热词正常模式不兜底。代理模式直接走等价自建 Gateway。模式与版本隔离缓存并拒收切换前迟到结果。旧端忽略字段。普通播放/下载取链及平台业务保持 Server，个人云盘及本地批量词图保持既有路径。
+musicSources.apiRouteMode 取 direct 或 proxy，旧服务缺省时按 direct 处理。musicSources.apiRouteRevision 在模式变更时递增。客户端启动或手动刷新首页时应用这两个字段，音乐交互只读已有快照。刷新失败保留当前配置，路由版本用于缓存隔离和拒收迟到结果。正常模式仅普通歌曲搜索允许在指定的网络故障下回退代理，已迁移接口在代理模式使用已配置的等价代理。

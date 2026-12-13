@@ -77,7 +77,8 @@ import { getPlaybackQualityPolicy, type PlaybackQualityPolicy } from "../../conf
 import {
   createDefaultPlaybackSourceFallbackPolicy,
   getPlaybackSourceFallbackPolicy,
-  type PlaybackSourceFallbackPolicy,
+  publicPlaybackSourceFallback,
+  type PublicPlaybackSourceFallbackPolicy,
 } from "../../config/playbackSourcePolicy";
 import {
   createDefaultClientLoggingPolicy,
@@ -95,7 +96,7 @@ export type BootstrapConfig = {
   batchDownload?: BatchDownloadPolicyConfig;
   userPermissions?: PublicUserPermissions;
   playbackQuality?: PlaybackQualityPolicy;
-  playbackSourceFallback?: PlaybackSourceFallbackPolicy;
+  playbackSourceFallback?: PublicPlaybackSourceFallbackPolicy;
   downloadProtocolVersion?: 3;
   loggingPolicy?: ClientLoggingPublicPolicy;
   clientRequestCache?: ClientRequestCachePolicy;
@@ -228,7 +229,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
       cloudMusicUserResubmit: "https://pm.hs.partialy.cn/api/cloud-music/submit/resubmit",
     },
     musicService: { enabledSources: [] },
-    playbackSourceFallback: createDefaultPlaybackSourceFallbackPolicy(),
+    playbackSourceFallback: publicPlaybackSourceFallback(createDefaultPlaybackSourceFallbackPolicy()),
     downloadProtocolVersion: 3,
     loggingPolicy: toPublicClientLoggingPolicy(createDefaultClientLoggingPolicy()),
     batchDownload: {
@@ -866,7 +867,7 @@ export async function readAppConfigWithDb(db: DbTransaction): Promise<AppConfig>
       musicService: projectLegacyMusicConfig(managedSources),
       musicSources: effectiveMusicSources(managedSources),
       playbackQuality: getPlaybackQualityPolicy(),
-      playbackSourceFallback: getPlaybackSourceFallbackPolicy(),
+      playbackSourceFallback: publicPlaybackSourceFallback(getPlaybackSourceFallbackPolicy()),
       downloadProtocolVersion: 3,
       loggingPolicy: getPublicClientLoggingPolicy(),
       clientRequestCache: getClientRequestCachePolicy(requestCacheConfigManager),

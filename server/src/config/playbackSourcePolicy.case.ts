@@ -15,6 +15,8 @@ import { configManager, createConfigManager } from "./configManager";
 import {
   createDefaultPlaybackSourceFallbackPolicy,
   getPlaybackSourceFallbackPolicy,
+  parseStoredPlaybackSourceFallbackPolicy,
+  publicPlaybackSourceFallback,
   PlaybackSourcePolicyValidationError,
   savePlaybackSourceFallbackPolicy,
   type PlaybackSourceFallbackPolicy,
@@ -91,7 +93,7 @@ test("默认策略为关闭状态且参数合法，权限投影保留字段", ()
   assert.equal(def.revision, 1);
   assert.equal(def.rules.kg.enabled, false);
   assert.equal(def.rules.kg.mode, "prefer");
-  assert.deepEqual(def.rules.kg.sources, ["kw", "wy", "qq"]);
+  assert.deepEqual(def.rules.kg.sources, ["kg-lite", "kw", "wy", "qq"]);
   assert.equal(def.rules.kg.minMatchScore, 0.85);
   assert.equal(def.rules.kg.maxDurationDiffSec, 5);
   assert.equal(def.rules.kg.searchLimit, 10);
@@ -120,6 +122,16 @@ test("默认策略为关闭状态且参数合法，权限投影保留字段", ()
   assert.deepEqual(denied.playbackSourceFallback, policy);
   const allowed = applyUserPermissionsToBootstrap(dummyBootstrap, { downloadEnabled: true });
   assert.deepEqual(allowed.playbackSourceFallback, policy);
+});
+
+test("旧默认序列加入 KL，兼容字段仍只下发旧版可识别的候选音源", () => {
+  const legacy = createDefaultPlaybackSourceFallbackPolicy();
+  legacy.rules.kg.sources = ["kw", "wy", "qq"];
+  const upgraded = parseStoredPlaybackSourceFallbackPolicy(legacy);
+  const rule = publicPlaybackSourceFallback(upgraded).rules.kg;
+  assert.deepEqual(rule.sources, ["kw", "wy", "qq"]);
+  assert.deepEqual(rule.sourcesWithKgLite, ["kg-lite", "kw", "wy", "qq"]);
+  assert.deepEqual(parseStoredPlaybackSourceFallbackPolicy({ ...legacy, kgLiteOrderConfigured: true }).rules.kg.sources, legacy.rules.kg.sources);
 });
 
 test("校验拒绝非法参数且不覆盖已有配置", async () => {

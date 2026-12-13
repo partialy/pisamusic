@@ -1,6 +1,6 @@
 import type { MusicQualityTier } from "../../../config/musicQualityCatalog";
 
-export const DOWNLOAD_FALLBACK_SOURCES = ["wy", "kw", "qq", "kg"] as const;
+export const DOWNLOAD_FALLBACK_SOURCES = ["kg-lite", "kw", "wy", "qq", "kg"] as const;
 export type DownloadFallbackSource = typeof DOWNLOAD_FALLBACK_SOURCES[number];
 export type DownloadQualityBand = {
   id: string;
@@ -22,10 +22,10 @@ export type DownloadFallbackCatalog = Partial<Record<DownloadFallbackSource, rea
 export function defaultDownloadQualityMapping(): DownloadQualityMapping {
   return {
     bands: [
-      { id: "standard", keys: { kg: ["kg:128"], wy: ["wy-level:standard", "wy-br:128000"], kw: ["kw:standard"], qq: ["qq:standard"] } },
+      { id: "standard", keys: { kg: ["kg:128"], "kg-lite": ["kg-lite:128"], wy: ["wy-level:standard", "wy-br:128000"], kw: ["kw:standard"], qq: ["qq:standard"] } },
       { id: "higher", keys: { wy: ["wy-level:higher"], qq: ["qq:ogg_192", "qq:aac_192"] } },
-      { id: "high", keys: { kg: ["kg:320"], wy: ["wy-level:exhigh", "wy-br:320000"], kw: ["kw:exhigh"], qq: ["qq:high", "qq:ogg_320"] } },
-      { id: "lossless", keys: { kg: ["kg:flac", "kg:high"], wy: ["wy-level:lossless", "wy-br:999000"], kw: ["kw:lossless"], qq: ["qq:lossless"] } },
+      { id: "high", keys: { kg: ["kg:320"], "kg-lite": ["kg-lite:320"], wy: ["wy-level:exhigh", "wy-br:320000"], kw: ["kw:exhigh"], qq: ["qq:high", "qq:ogg_320"] } },
+      { id: "lossless", keys: { kg: ["kg:flac", "kg:high"], "kg-lite": ["kg-lite:flac", "kg-lite:high"], wy: ["wy-level:lossless", "wy-br:999000"], kw: ["kw:lossless"], qq: ["qq:lossless"] } },
       { id: "hires", keys: { wy: ["wy-level:hires"] } },
       { id: "master", keys: { wy: ["wy-level:jymaster"], qq: ["qq:master"] } },
     ],

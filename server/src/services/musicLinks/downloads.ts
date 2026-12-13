@@ -117,6 +117,7 @@ function maximumBatch(caller: SongDownloadCaller): number {
 
 export async function prepareMusicDownloads(caller: SongDownloadCaller, body: unknown, protocol:2|3=2) {
   const input = parseSongDownloadRequest({ ...caller, body });
+  const supportsKgLite = objectValue(body).supportsKgLiteFallback === true;
   if (input.items.some(item => !supports(item.source))) throw new MusicLinkError(403, "批次包含不支持下载的音源");
   await checkPermission(caller);
   const maximum = maximumBatch(caller);
@@ -147,7 +148,7 @@ export async function prepareMusicDownloads(caller: SongDownloadCaller, body: un
       .sort((a, b) => b.rank - a.rank)];
     manifest[taskId] = {
       item,
-      ...(protocol===3?{requestFingerprint,fallback:createFallbackSnapshot(bootstrap,item)}:{}),
+      ...(protocol===3?{requestFingerprint,fallback:createFallbackSnapshot(bootstrap,item,supportsKgLite)}:{}),
       candidates: candidates.map(tier => {
         const variant = source === "wy" ? tier.key.startsWith("wy-br:") ? "br" : "level" : "quality";
         return {
@@ -264,7 +265,7 @@ export async function getPreparedDownloadLink(
     try {
       trace?.setStage("download_attempt"); trace?.effective(candidate.key); trace?.add("download_attempt",{quality:candidate.key,source:candidate.request.source,matchScore:candidate.matchScore??null});
       const liteDownload = source === "kg-lite";
-      const request = liteDownload ? { ...candidate.request, allowFallback: previous === undefined } : candidate.request;
+      const request = liteDownload ? { ...candidate.request, allowFallback: previous === undefined && !fallback } : candidate.request;
       const result = await resolveMusicLink(request, "download", trace, caller.user ? { durationMs: task.item.durationMs } : undefined, deadline);
       if (result.status < 200 || result.status >= 300) continue;
       const extractedUrl = extractMediaUrl(source, result.body);
@@ -279,7 +280,7 @@ export async function getPreparedDownloadLink(
       const quality = liteDownload ? result.effectiveQuality
         : actualQuality(candidate, task, result.body, url) ?? (requireFullMedia ? undefined : candidate.key);
       if (!quality || (task.fallback && quality!==candidate.key)) continue;
-      const issuedCandidate = liteDownload ? task.candidates.find(tier => tier.key === quality && tier.rank <= candidate.rank) : candidate;
+      const issuedCandidate = liteDownload && !fallback ? task.candidates.find(tier => tier.key === quality && tier.rank <= candidate.rank) : candidate;
       if (!issuedCandidate) continue;
       const chosen=protocol===3?issueV3(issuedCandidate,quality,result.assetVersion):issuedCandidate.key+"/"+quality;
       if(previous && (typeof previous==="string" ? previous!==chosen : typeof chosen==="string" || !sameV3Issue(previous,chosen)))continue;

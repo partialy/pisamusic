@@ -60,7 +60,7 @@ export function validateDownloadSourcePolicyUpdate(raw: unknown): DownloadSource
     throw new DownloadSourcePolicyValidationError("下载换源模式或开关无效");
   }
   const sources = rule.sources;
-  if (!Array.isArray(sources) || sources.length < 1 || sources.length > 4 || sources.at(-1) !== "kg" ||
+  if (!Array.isArray(sources) || sources.length < 1 || sources.length > DOWNLOAD_FALLBACK_SOURCES.length || sources.at(-1) !== "kg" ||
       new Set(sources).size !== sources.length ||
       !sources.every(source => typeof source === "string" && (DOWNLOAD_FALLBACK_SOURCES as readonly string[]).includes(source)) ||
       (rule.enabled && sources.length < 2)) {
@@ -83,7 +83,11 @@ export function parseStoredDownloadSourcePolicy(raw: unknown): DownloadSourcePol
   try {
     if (!isRecord(raw) || raw.schemaVersion !== 1) throw new DownloadSourcePolicyValidationError("策略版本无效");
     const revision = integer(raw.revision, 1, Number.MAX_SAFE_INTEGER, "策略 revision");
-    return { schemaVersion: 1, revision, rules: validateDownloadSourcePolicyUpdate({ schemaVersion: 1, rules: raw.rules }) };
+    const rules = validateDownloadSourcePolicyUpdate({ schemaVersion: 1, rules: raw.rules });
+    if (raw.kgLiteOrderConfigured !== true && ["kw,wy,qq,kg", "wy,kw,qq,kg"].includes(rules.kg.sources.join(","))) {
+      rules.kg.sources = [...DOWNLOAD_FALLBACK_SOURCES];
+    }
+    return { schemaVersion: 1, revision, rules };
   } catch { return createDefaultDownloadSourcePolicy(); }
 }
 export function validateStoredDownloadSourcePolicy(raw: ConfigJsonValue): string | null {
@@ -103,6 +107,6 @@ export async function saveDownloadSourcePolicy(raw: unknown, manager: RuntimeCon
   const current = getDownloadSourcePolicy(manager);
   if (JSON.stringify(current.rules) === JSON.stringify(rules)) return current;
   const next: DownloadSourcePolicy = { schemaVersion: 1, revision: current.revision + 1, rules };
-  await manager.set(DOWNLOAD_SOURCE_POLICY_KEY, next as unknown as ConfigJsonValue);
+  await manager.set(DOWNLOAD_SOURCE_POLICY_KEY, { ...next, kgLiteOrderConfigured: true } as unknown as ConfigJsonValue);
   return next;
 }

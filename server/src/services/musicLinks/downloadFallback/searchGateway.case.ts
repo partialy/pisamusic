@@ -19,3 +19,16 @@ test("KG 精确 Hash 与三源真实协议形状的歌曲匹配，拒绝不同�
   const matched=new PlaybackSourceMatcher().rankCandidates(origin,fixtures,.85,5,parsed.value);
   assert.deepEqual(matched.map(x=>x.candidate.source).sort(),["kw","qq","wy"]);
 });
+
+test("KL 候选保留 FileHash、专辑标识和毫秒时长", () => {
+  const hash = "b".repeat(32);
+  const [candidate] = parseSearchCandidates("kg-lite", { status: 1, error_code: 0, data: { lists: [
+    { FileHash: hash, OriSongName: "歌曲", SingerName: "歌手", Duration: 224567, AlbumID: "12", MixSongID: 34, Audioid: 56 },
+    { FileHash: "invalid", OriSongName: "未知来源", SingerName: "歌手", Duration: 225 },
+  ] } }, "kl-route", 10);
+  assert.equal(candidate?.source, "kg-lite");
+  assert.equal(candidate?.playRef, hash);
+  assert.equal(candidate?.durationMs, 224567);
+  assert.deepEqual(candidate?.musicServiceExtra, { album_id: "12", album_audio_id: "34" });
+  assert.throws(() => parseSearchCandidates("kg-lite", { status: 0, error_code: 152 }, "kl-route", 10));
+});

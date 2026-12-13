@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  defaultDownloadQualityMapping, planDownloadQualityCandidates,
+  defaultDownloadQualityMapping, DOWNLOAD_FALLBACK_SOURCES, planDownloadQualityCandidates,
   validateDownloadQualityMapping, type DownloadFallbackCatalog,
 } from "./qualityPlanner";
 
@@ -20,6 +20,17 @@ test("同档跨源优先，按配置顺序尝试，再下降到下一档", () =>
   assert.deepEqual(plan.slice(4, 8).map(x => x.qualityKey), ["wy-level:exhigh", "kw:exhigh", "qq:high", "kg:320"]);
   assert.ok(plan.slice(4).every(x => x.downgraded));
   assert.ok(!plan.some(x => x.qualityKey === "kg:high"));
+});
+
+test("默认同档顺序 KL、KW、WY、QQ、KG，KL 使用本源档位", () => {
+  const plan = planDownloadQualityCandidates({
+    ...defaults,
+    sources: DOWNLOAD_FALLBACK_SOURCES,
+    catalog: { ...catalog, "kg-lite": make(["kg-lite:320"]) },
+    requestedQualityKey: "kg:320",
+    allowQualityDowngrade: false,
+  });
+  assert.deepEqual(plan.map(item => item.qualityKey), ["kg-lite:320", "kw:exhigh", "wy-level:exhigh", "qq:high", "kg:320"]);
 });
 
 test("候选仅使用可下载目录且不静默升档", () => {

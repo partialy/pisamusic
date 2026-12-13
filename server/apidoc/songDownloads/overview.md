@@ -84,7 +84,7 @@
 
 启动配置 `downloadProtocolVersion: 3` 表示支持以下接口。没有该字段的 Server 继续走 V2，已预检的任务固定使用原协议，不跨版本续传。
 
-- `POST /api/song-downloads/v3/prepare`：请求和响应沿用 V2，新增独立批次空间，预检冻结策略与映射版本，不进行搜索/取链、不扣次。
+- `POST /api/song-downloads/v3/prepare` 使用独立批次空间，预检冻结策略与映射版本。能够接收 KL 实际下载源的客户端在请求中传入 `supportsKgLiteFallback: true`。省略时走旧候选列表。预检只登记任务。
 - `POST /api/song-downloads/v3/link`：设备凭证和账号授权规则同上，请求体为 `{clientBatchId,taskId}`。实际候选由 Server 决定，客户端不提供目标音源 ID。
 
 成功响应为标准 `{code:0,success:true,data:{...}}`，data 示例：
@@ -107,7 +107,7 @@
 
 可选诊断字段 `matchScore`、`policyRevision`、`mappingRevision`。首次成功后在同一个配额事务锁定实际音源、歌曲、音质和资源身份；重复发放按现有规则扣次，但不能重新选择其他资源；失败候选不扣次。客户端以资源身份及 HTTP 续传验证器判断是否允许复用部分文件。原曲封面、歌词、歌曲身份不随下载换源改变。
 
-默认策略关闭。启用后仅 KG 下载参与换源，默认同档 WY → KW → QQ → KG，再向低档尝试，具体映射及来源以有效下载目录和后台配置为准。无法确认原 KG hash 或歌曲版本时不换源。与播放换源独立。
+默认策略关闭。启用后 KG 下载默认同档按 KL → KW → WY → QQ → KG 尝试，低档由后台策略控制。KL 使用原始 FileHash、专辑标识和独立音质，确认为同曲且当前支持下载才会参与。播放换源独立保存。
 
 管理员接口：
 

@@ -5,7 +5,8 @@ export const PLAYBACK_SOURCE_FALLBACK_POLICY_KEY = "songPlayback.sourceFallbackP
 
 export type PlaybackSourceFallbackMode = "prefer" | "failure";
 export type PlaybackFallbackOriginSource = "kg";
-export type PlaybackFallbackCandidateSource = "kw" | "wy" | "qq";
+const PLAYBACK_CANDIDATES = ["kg-lite", "kw", "wy", "qq"] as const;
+export type PlaybackFallbackCandidateSource = typeof PLAYBACK_CANDIDATES[number];
 
 export type PlaybackSourceFallbackRule = {
   enabled: boolean;
@@ -24,6 +25,19 @@ export type PlaybackSourceFallbackPolicy = {
   rules: Record<PlaybackFallbackOriginSource, PlaybackSourceFallbackRule>;
 };
 
+export type PublicPlaybackSourceFallbackPolicy = Omit<PlaybackSourceFallbackPolicy, "rules"> & {
+  rules: { kg: PlaybackSourceFallbackRule & { sourcesWithKgLite?: PlaybackFallbackCandidateSource[] } };
+};
+
+export function publicPlaybackSourceFallback(policy: PlaybackSourceFallbackPolicy): PublicPlaybackSourceFallbackPolicy {
+  const rule = policy.rules.kg;
+  if (!rule.sources.includes("kg-lite")) return policy;
+  return {
+    ...policy,
+    rules: { kg: { ...rule, sources: rule.sources.filter(source => source !== "kg-lite"), sourcesWithKgLite: rule.sources } },
+  };
+}
+
 export class PlaybackSourcePolicyValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -32,7 +46,7 @@ export class PlaybackSourcePolicyValidationError extends Error {
 }
 
 const ALLOWED_ORIGINS = new Set<string>(["kg"]);
-const ALLOWED_CANDIDATE_SOURCES = new Set<string>(["kw", "wy", "qq"]);
+const ALLOWED_CANDIDATE_SOURCES = new Set<string>(PLAYBACK_CANDIDATES);
 const ALLOWED_MODES = new Set<string>(["prefer", "failure"]);
 const ALLOWED_TOP_KEYS = new Set<string>(["schemaVersion", "rules"]);
 const ALLOWED_RULE_KEYS = new Set<string>([
@@ -71,7 +85,7 @@ export function createDefaultPlaybackSourceFallbackPolicy(): PlaybackSourceFallb
       kg: {
         enabled: false,
         mode: "prefer",
-        sources: ["kw", "wy", "qq"],
+        sources: [...PLAYBACK_CANDIDATES],
         minMatchScore: 0.85,
         maxDurationDiffSec: 5,
         searchLimit: 10,
@@ -204,6 +218,9 @@ export function parseStoredPlaybackSourceFallbackPolicy(raw: unknown): PlaybackS
       schemaVersion: raw.schemaVersion,
       rules: raw.rules,
     });
+    if (raw.kgLiteOrderConfigured !== true && rules.kg.sources.join(",") === "kw,wy,qq") {
+      rules.kg.sources = [...PLAYBACK_CANDIDATES];
+    }
     return {
       schemaVersion: 1,
       revision,
@@ -257,6 +274,6 @@ export async function savePlaybackSourceFallbackPolicy(
     revision: current.revision + 1,
     rules,
   };
-  await manager.set(PLAYBACK_SOURCE_FALLBACK_POLICY_KEY, next as unknown as ConfigJsonValue);
+  await manager.set(PLAYBACK_SOURCE_FALLBACK_POLICY_KEY, { ...next, kgLiteOrderConfigured: true } as unknown as ConfigJsonValue);
   return clonePolicy(next);
 }

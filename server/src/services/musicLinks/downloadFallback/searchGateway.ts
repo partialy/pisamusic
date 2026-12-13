@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { BootstrapConfig } from "../../../db/configStore";
 import { requestProxyJson } from "../../musicProxy/request";
 import { objectValue } from "../adapter";
+import { isValidKgLiteHash, resolveKgLiteServiceBase, sanitizeKgLiteExtra } from "../kgLiteProtocol";
 import { isValidQqSongMid, sanitizeQqExtra, resolveQqServiceBase } from "../qq";
 import { MusicLinkError } from "../types";
 import type { FallbackCandidateSource, PlaybackMatchCandidate } from "./types";
@@ -67,6 +68,11 @@ export function parseSearchCandidates(source: FallbackCandidateSource, body: unk
   } else if (source === "kw") {
     if (root.code !== 0 || root.success !== true || !Array.isArray(root.data)) throw new MusicLinkError(502,"KW 搜索响应无效");
     rows = arr(root.data);
+  } else if (source === "kg-lite") {
+    const data = objectValue(root.data);
+    const list = data.lists ?? data.songs;
+    if (root.status !== 1 || root.error_code !== 0 || !Array.isArray(list)) throw new MusicLinkError(502, "KL 搜索响应无效");
+    rows = list;
   } else {
     if (root.code !== 0 || !Array.isArray(objectValue(root.data).song)) throw new MusicLinkError(502,"QQ 搜索响应无效");
     rows = arr(objectValue(root.data).song);
@@ -88,6 +94,16 @@ export function parseSearchCandidates(source: FallbackCandidateSource, body: unk
       title = str(item.name); artists = [str(item.artist)].filter(Boolean); album = str(item.album);
       durationMs = duration(item.duration,1000);
       if (!/^[a-zA-Z0-9_:.|\-]{1,191}$/.test(id) || id === "0") continue;
+    } else if (source === "kg-lite") {
+      id = str(item.FileHash);
+      if (!isValidKgLiteHash(id)) continue;
+      const originalTitle = str(item.OriSongName);
+      title = originalTitle ? originalTitle + str(item.Suffix) : str(item.SongName);
+      artists = arr(item.Singers).map(row => str(objectValue(row).name) || str(objectValue(row).author_name)).filter(Boolean);
+      if (!artists.length) artists = str(item.SingerName).split(/[、/]/).map(name => name.trim()).filter(Boolean);
+      album = str(item.AlbumName);
+      durationMs = duration(item.Duration, Number(item.Duration) > 6000 ? 1 : 1000);
+      extra = sanitizeKgLiteExtra({ album_id: item.AlbumID, album_audio_id: item.MixSongID });
     } else {
       id = str(item.mid); title = str(item.name)||str(item.title);
       if (!isValidQqSongMid(id)) continue;
@@ -107,9 +123,11 @@ export function parseSearchCandidates(source: FallbackCandidateSource, body: unk
 
 export async function searchDownloadSource(bootstrap:BootstrapConfig,source:FallbackCandidateSource,keyword:string,limit:number,signal:AbortSignal) {
   if (!canDownloadSearch(bootstrap,source)) return [];
-  const base = source === "wy" ? bootstrap.endpoints.wyBaseUrl : source === "qq" ? resolveQqServiceBase(bootstrap).href : bootstrap.musicSources?.sources.kw.serviceBaseUrl;
+  const base = source === "wy" ? bootstrap.endpoints.wyBaseUrl : source === "qq" ? resolveQqServiceBase(bootstrap).href
+    : source === "kg-lite" ? resolveKgLiteServiceBase(bootstrap).href : bootstrap.musicSources?.sources.kw.serviceBaseUrl;
   const target = source === "wy" ? endpoint(base,"cloudsearch",{keywords:keyword,offset:0,limit,type:1})
     : source === "kw" ? endpoint(base,"api/v1/lib/song/search",{platform:"kw",keyword,page:1,limit})
-      : endpoint(base,"qq/search/search_by_type",{keyword,search_type:0,page:1,num:limit,highlight:"false"});
+      : source === "kg-lite" ? endpoint(base, "search", { keywords: keyword, type: "song", page: 1, pagesize: limit })
+        : endpoint(base,"qq/search/search_by_type",{keyword,search_type:0,page:1,num:limit,highlight:"false"});
   return parseSearchCandidates(source,await getJson(bootstrap,target,signal),sourceRouteFingerprint(bootstrap,source),limit);
 }
