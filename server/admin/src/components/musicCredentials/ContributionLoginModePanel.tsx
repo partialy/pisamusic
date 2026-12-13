@@ -8,12 +8,7 @@ import {
   type GlobalContributionLoginMode,
 } from "../../api/musicCredentials";
 
-const SOURCE_LABELS: Record<ContributionLoginModePreviewSource["source"], string> = {
-  kg: "酷狗音乐（KG）",
-  "kg-lite": "酷狗概念版（KL）",
-  wy: "网易云音乐（WY）",
-  qq: "QQ 音乐（QQ）",
-};
+import { musicSourceFullLabel } from "../../constants/musicSourceMeta";
 
 const MODE_OPTIONS: { label: string; value: GlobalContributionLoginMode }[] = [
   { label: "两种均开放（推荐）", value: "both" },
@@ -113,7 +108,7 @@ export default function ContributionLoginModePanel({ version }: { version: numbe
               pagination={false}
               dataSource={previewRows}
               columns={[
-                { title: "音源", dataIndex: "source", render: (v: ContributionLoginModePreviewSource["source"]) => SOURCE_LABELS[v] },
+                { title: "音源", dataIndex: "source", render: (v: ContributionLoginModePreviewSource["source"]) => musicSourceFullLabel(v) },
                 {
                   title: "本地登录（官方直连）",
                   render: (_, r) =>

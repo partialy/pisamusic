@@ -4,7 +4,7 @@ import { MODAL_WIDTH, MODAL_BODY_SCROLL_CLASS } from "../../constants/theme";
 import { previewPoolRewards, grantHistoricalPoolRewards, type RewardBatch, type RewardBatchMode, type RewardBatchRow } from "../../api/musicCredentials";
 
 const labels: Record<string,string> = { granted:"可发放", zero:"无需发放", failed:"发放失败", skipped:"已跳过" };
-const sources: Record<string,string> = {"kg-lite":"KL",kg:"酷狗音乐",wy:"网易云音乐",qq:"QQ 音乐"};
+import { musicSourceFullLabel } from "../../constants/musicSourceMeta";
 export default function PoolRewardActions({onGranted}:{onGranted:()=>void}) {
   const [mode,setMode] = useState<RewardBatchMode>();
   const [result,setResult] = useState<RewardBatch>();
@@ -46,7 +46,7 @@ export default function PoolRewardActions({onGranted}:{onGranted:()=>void}) {
           <Typography.Text strong>{completed?"实际处理结果":"预览结果"}：{result.date || "全部历史日期"}，本批 {result.list.length} 条，{completed?"新增":"预计新增"} {result.totalAmount} 次</Typography.Text>
           {result.hasMore && <Alert type="info" message="本批最多展示 100 条；历史补发完成后可再次预览下一批。"/>}
           <Table<RewardBatchRow> size="small" bordered rowKey={r=>r.credential_id+"-"+r.day_key} dataSource={result.list} pagination={{pageSize:10,showSizeChanger:false}} scroll={{x:850}} columns={[
-            {title:"用户编号",dataIndex:"user_id"},{title:"凭据编号",dataIndex:"credential_id"},{title:"音源",dataIndex:"source",render:v=>sources[v]||v},{title:"日期",dataIndex:"day_key"},
+            {title:"用户编号",dataIndex:"user_id"},{title:"凭据编号",dataIndex:"credential_id"},{title:"音源",dataIndex:"source",render:v=>musicSourceFullLabel(v)},{title:"日期",dataIndex:"day_key"},
             {title:"有效调用",dataIndex:"eligible_count"},{title:"比例",dataIndex:"ratio_bps",render:v=>Number(v)/100+"%"},{title:"奖励次数",dataIndex:"amount"},
             {title:"结果",render:(_,r)=><Tag color={r.status==="failed"?"red":r.status==="granted"?"green":"default"}>{r.alreadySettled?"已结算":completed&&r.status==="granted"?"已发放":labels[r.status||""]||"未知"}</Tag>},
             {title:"错误标识",dataIndex:"error_code",render:v=>v||"—"}
