@@ -115,6 +115,12 @@ export async function nativeWyDetail(id:string){
  const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify([{id:Number(id)}])},"","weapi"));
  return r.songs?.find((s:any)=>String(s.id)===id);
 }
+const KG_QUERY_QUALITIES = [
+ "128", "320", "flac", "high",
+ "viper_atmos", "viper_clear", "viper_tape", "viper_hifi",
+ "dolby", "multichannel", "acappella", "super",
+];
+
 export async function nativeKgDownloadQualities(
  hash:string,
  albumId?:string,
@@ -129,6 +135,7 @@ export async function nativeKgDownloadQualities(
   clientver:String(profile.clientver),
   need_hash_offset:1,
   relate:1,
+  qualities:KG_QUERY_QUALITIES,
   resource:[{
    album_audio_id:Number(albumAudioId)||0,
    album_id:albumId||"",

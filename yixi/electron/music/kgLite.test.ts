@@ -277,8 +277,8 @@ describe("kg-lite search parsing and direct gateway request", () => {
 });
 
 describe("kg-lite quality catalog, 4-state panel mapper and on-demand fetch", () => {
-  it("supports downloading the six fixed kg-lite tiers and parses their quality keys", () => {
-    expect(KG_LITE_CATALOG).toHaveLength(6);
+  it("supports downloading the twelve fixed kg-lite tiers and parses their quality keys", () => {
+    expect(KG_LITE_CATALOG).toHaveLength(12);
     expect(KG_LITE_CATALOG.every((opt) => canQualityOptionDownload("kg-lite", opt))).toBe(true);
     expect(getVisibleQualityOptions("kg-lite", "vip", mockState.bootstrap, true).map(option => option.key))
       .toEqual(KG_LITE_CATALOG.map(option => option.key));

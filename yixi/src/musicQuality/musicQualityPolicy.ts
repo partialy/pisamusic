@@ -44,6 +44,12 @@ export const KG_VIP_CATALOG: MusicQualityOption[] = [
   { key: "kg:high", source: "kg", label: "无损 (high)", shortLabel: "HQ", kind: "kg", quality: "high", rank: 3, downloadable: true },
   { key: "kg:viper_atmos", source: "kg", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg", quality: "viper_atmos", rank: 4, downloadable: true },
   { key: "kg:viper_clear", source: "kg", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg", quality: "viper_clear", rank: 5, downloadable: true },
+  { key: "kg:viper_tape", source: "kg", label: "蝰蛇母带", shortLabel: "TAPE", kind: "kg", quality: "viper_tape", rank: 6, downloadable: true },
+  { key: "kg:viper_hifi", source: "kg", label: "蝰蛇 HiFi", shortLabel: "HIFI", kind: "kg", quality: "viper_hifi", rank: 7, downloadable: true },
+  { key: "kg:dolby", source: "kg", label: "杜比全景声", shortLabel: "DOLBY", kind: "kg", quality: "dolby", rank: 8, downloadable: true },
+  { key: "kg:multichannel", source: "kg", label: "多声道", shortLabel: "MULTI", kind: "kg", quality: "multichannel", rank: 9, downloadable: true },
+  { key: "kg:acappella", source: "kg", label: "纯人声", shortLabel: "VOCAL", kind: "kg", quality: "acappella", rank: 10, downloadable: true },
+  { key: "kg:super", source: "kg", label: "至臻音质", shortLabel: "SUPER", kind: "kg", quality: "super", rank: 11, downloadable: true },
 ];
 
 export const KG_LITE_CATALOG: MusicQualityOption[] = [
@@ -53,6 +59,12 @@ export const KG_LITE_CATALOG: MusicQualityOption[] = [
   { key: "kg-lite:high", source: "kg-lite", label: "无损 (high)", shortLabel: "HQ", kind: "kg-lite", quality: "high", rank: 3, downloadable: true },
   { key: "kg-lite:viper_atmos", source: "kg-lite", label: "蝰蛇全景声", shortLabel: "VIPER", kind: "kg-lite", quality: "viper_atmos", rank: 4, downloadable: true },
   { key: "kg-lite:viper_clear", source: "kg-lite", label: "蝰蛇超清音质", shortLabel: "CLEAR", kind: "kg-lite", quality: "viper_clear", rank: 5, downloadable: true },
+  { key: "kg-lite:viper_tape", source: "kg-lite", label: "蝰蛇母带", shortLabel: "TAPE", kind: "kg-lite", quality: "viper_tape", rank: 6, downloadable: true },
+  { key: "kg-lite:viper_hifi", source: "kg-lite", label: "蝰蛇 HiFi", shortLabel: "HIFI", kind: "kg-lite", quality: "viper_hifi", rank: 7, downloadable: true },
+  { key: "kg-lite:dolby", source: "kg-lite", label: "杜比全景声", shortLabel: "DOLBY", kind: "kg-lite", quality: "dolby", rank: 8, downloadable: true },
+  { key: "kg-lite:multichannel", source: "kg-lite", label: "多声道", shortLabel: "MULTI", kind: "kg-lite", quality: "multichannel", rank: 9, downloadable: true },
+  { key: "kg-lite:acappella", source: "kg-lite", label: "纯人声", shortLabel: "VOCAL", kind: "kg-lite", quality: "acappella", rank: 10, downloadable: true },
+  { key: "kg-lite:super", source: "kg-lite", label: "至臻音质", shortLabel: "SUPER", kind: "kg-lite", quality: "super", rank: 11, downloadable: true },
 ];
 
 export const WY_VIP_CATALOG: MusicQualityOption[] = [
@@ -68,6 +80,7 @@ export const WY_VIP_CATALOG: MusicQualityOption[] = [
   { key: "wy-level:sky", source: "wy", label: "[音质等级] 沉浸环绕声", shortLabel: "SKY", kind: "wy-level", level: "sky", rank: 6, downloadable: true },
   { key: "wy-level:dolby", source: "wy", label: "[音质等级] 杜比全景声", shortLabel: "DOLBY", kind: "wy-level", level: "dolby", rank: 7, downloadable: true },
   { key: "wy-level:jymaster", source: "wy", label: "[音质等级] 超清母带", shortLabel: "CLEAR", kind: "wy-level", level: "jymaster", rank: 8, downloadable: true },
+  { key: "wy-level:vivid", source: "wy", label: "[音质等级] 臻音全景声", shortLabel: "VIVID", kind: "wy-level", level: "vivid", rank: 9, downloadable: true },
 ];
 
 export const KW_CATALOG: MusicQualityOption[] = [

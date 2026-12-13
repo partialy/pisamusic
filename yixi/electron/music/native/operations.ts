@@ -90,7 +90,7 @@ export async function downloadQualitiesDirect(
  const cleanId=id.trim();
  return publicRequestCache.load(
   "metadata",
-  `${source}|native-v1|quality-info|${suffix}`,
+  `${source}|native-v2|quality-info|${suffix}`,
   [cleanId,albumId??"",albumAudioId??""],
   r=>Array.isArray(r.qualities)&&r.qualities.length>0,
   async()=>{

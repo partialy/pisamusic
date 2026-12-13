@@ -4,7 +4,7 @@ import {decryptQrcHex} from "./qq/qqCrypto";
 import {mapQqNativeCommentPage} from "../songCommentMappers";
 import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
 import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
-import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch} from "./client";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities} from "./client";
 import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
@@ -173,5 +173,21 @@ describe("KG/WY native protocol",()=>{
   expect(qqOpts[0]).toMatchObject({key:"qq:ogg_320",kind:"ms",quality:"ogg_320",enabled:true});
   const wyOpts=await queryDownloadQualityOptions([{id:"1",source:"wy",name:"n",singer:"s"} as any],[]);
   expect(wyOpts[0]).toMatchObject({key:"wy-level:vivid",kind:"wy-level",level:"vivid",enabled:true});
+ });
+ it("queries KG/KL privilege endpoint with full 12 qualities and merges extended tiers",async()=>{
+  const fetchMock=vi.fn(async()=>new Response(JSON.stringify({
+   status:1,
+   error_code:0,
+   data:[{relate_goods:[
+    {quality:"128",info:{filesize:3576668,bitrate:128,extname:"mp3"}},
+    {quality:"viper_clear",info:{filesize:99849591,bitrate:3574,extname:""}},
+    {quality:"viper_tape",info:{filesize:8940938,bitrate:320,extname:""}},
+   ]}],
+  }),{status:200}));
+  vi.stubGlobal("fetch",fetchMock);
+  const res=await nativeKgDownloadQualities("8909e1809908cd8e3bf6cf85d98b93f0");
+  const reqBody=JSON.parse(String((fetchMock.mock.calls[0] as any[])[1]?.body));
+  expect(reqBody.qualities).toEqual(["128","320","flac","high","viper_atmos","viper_clear","viper_tape","viper_hifi","dolby","multichannel","acappella","super"]);
+  expect(res.map(x=>x.quality)).toEqual(["128","viper_clear","viper_tape"]);
  });
 });
