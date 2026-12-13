@@ -18,6 +18,7 @@ import {
   SafetyOutlined,
   SearchOutlined,
   ShareAltOutlined,
+  SoundOutlined,
   StarFilled,
   StarOutlined,
   TeamOutlined,
@@ -49,6 +50,7 @@ const overviewIcons: Partial<Record<AdminRouteKey, typeof DashboardOutlined>> = 
   tasks: CloudUploadOutlined,
   scheduledTasks: ClockCircleOutlined,
   files: FolderOutlined,
+  qualityCatalog: SoundOutlined,
 };
 const subgroupIcons = {
   account_identity: TeamOutlined,

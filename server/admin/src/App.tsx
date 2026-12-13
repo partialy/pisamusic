@@ -33,6 +33,7 @@ const NodeManagementPage = lazy(() => import("./pages/system/NodeManagementPage"
 const SystemStoragePage = lazy(() => import("./pages/system/SystemStoragePage"));
 const UpdateManagementPage = lazy(() => import("./pages/UpdateManagementPage"));
 const FileManagementPage = lazy(() => import("./pages/FileManagementPage"));
+const QualityCatalogPage = lazy(() => import("./pages/QualityCatalogPage"));
 const FeedbackPage = lazy(() => import("./pages/FeedbackPage"));
 const SystemBasicsPage = lazy(() => import("./pages/system/SystemBasicsPage"));
 const SystemGatewayToolsPage = lazy(() => import("./pages/system/SystemGatewayToolsPage"));
@@ -157,6 +158,7 @@ export default function App() {
               <Route path="/music-link-logs" element={<MusicLinkLogsPage />} />
               <Route path="/cloud-music" element={<CloudMusicRoute />} />
               <Route path="/files" element={<FileManagementPage />} />
+              <Route path="/quality-catalog" element={<QualityCatalogPage />} />
               <Route path="/shares" element={<ShareManagementPage />} />
               <Route path="/listen-together" element={<ListenTogetherManagementPage />} />
 

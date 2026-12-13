@@ -20,6 +20,7 @@ export type AdminRouteKey =
   | "playbackSourceTraces"
   | "cloudMusic"
   | "files"
+  | "qualityCatalog"
   | "shares"
   | "listenTogether"
   | "update"
@@ -156,6 +157,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
   { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },
   { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
+  { key: "qualityCatalog", path: "/quality-catalog", title: "音质目录", hideGlobalActions: true },
 
   {
     key: "users",
