@@ -748,7 +748,6 @@ class SearchActivity : BaseDownloadActivity() {
                         viewModel.getSuggestions(keyword)
                         showSuggestions()
                     } else {
-                        suggestionsAdapter.submitSuggestions("", emptyList())
                         showInitialContent()
                     }
                 }
@@ -879,6 +878,7 @@ class SearchActivity : BaseDownloadActivity() {
             PmMessage.warning(this, R.string.search_empty_keyword)
             return
         }
+        viewModel.getSuggestions("")
         viewModel.search(trimmed)
         artistSearch.start(viewModel.searchSource.value?.songType, trimmed)
         binding.searchResultsRecyclerView.scrollToPosition(0)
@@ -942,6 +942,7 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun showInitialContent() {
+        viewModel.getSuggestions("")
         searchScreenMode = SearchScreenMode.INITIAL
         renderSearchScreen()
     }

@@ -16,10 +16,7 @@ data class ContributionLoginCapabilities(
     val rulesText: String? = null,
 )
 
-data class ContributionSourceCapability(
-    val source: String, val qr: Boolean = false, val sms: Boolean = false,
-    val clientLogin: Boolean? = null, val loginModes: List<String>? = null, val defaultLoginMode: String? = null,
-)
+data class ContributionSourceCapability(val source: String, val qr: Boolean = false, val sms: Boolean = false)
 data class ContributionLoginStart(
     val source: String,
     val method: String,

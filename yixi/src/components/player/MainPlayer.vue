@@ -109,17 +109,24 @@
             </div>
         </div>
         <!-- 歌词 -->
-        <AMLyric
-            v-if="showLyric && AMLyricView"
-            ref="playerLyric"
+        <div
+            v-if="showLyric && (AMLyricView || lyricStore.hasLyric || canMatchLyric)"
             class="player-lyric"
             :class="{ 'is-centered': isLyricCentered }"
-        />
-        <CommonLyric
-            v-else-if="showLyric && lyricStore.hasLyric"
-            ref="playerLyric"
-            class="player-lyric"
-            :class="{ 'is-centered': isLyricCentered }"
+            @contextmenu="openLyricContextMenu"
+        >
+            <AMLyric v-if="AMLyricView" />
+            <CommonLyric v-else-if="lyricStore.hasLyric" />
+        </div>
+        <n-dropdown
+            trigger="manual"
+            placement="bottom-start"
+            :show="lyricContextMenu !== null"
+            :x="lyricContextMenu?.x"
+            :y="lyricContextMenu?.y"
+            :options="[{ label: '匹配歌词', key: 'match-lyric' }]"
+            @select="openLyricMatch"
+            @clickoutside="lyricContextMenu = null"
         />
         <!-- 暗夜雨海：歌词上方轻量前景近景雨丝（关闭时零开销） -->
         <MainPlayerRainySeaForeground v-if="showRainySeaForeground" />
@@ -203,12 +210,29 @@
                 >
                     <n-icon :size="20" class="btn-icon" :component="Wrench" />
                 </button>
+                <button
+                    v-if="showLyric && canMatchLyric"
+                    type="button"
+                    class="lyric-side-btn"
+                    :class="{ 'is-active': lyricStore.onlineLyricMatchSource !== null }"
+                    title="匹配歌词"
+                    aria-label="匹配歌词"
+                    @click="openLyricMatch"
+                >
+                    <n-icon :size="20" class="btn-icon" :component="Search" />
+                </button>
             </div>
         </Transition>
 
         <!-- 歌词设置弹窗 -->
         <LyricSettingModal v-model:show="showLyricSettingModal" />
         <LyricParserModal v-model:show="showLyricParserModal" />
+        <LocalLyricMatchModal
+            v-model:show="showLyricMatchModal"
+            :target="lyricMatchTarget"
+            :can-restore-original="lyricStore.onlineLyricMatchSource !== null"
+            @saved="reloadMatchedLyric"
+        />
         <PlaybackTuningModal v-model:show="showPlaybackTuningModal" />
 
         <!-- 换源播放说明与回源弹窗 -->
@@ -237,8 +261,8 @@
 import SongTitle from "@/components/common/SongTitle.vue";
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
-import { NIcon, NButton } from 'naive-ui';
-import { Disc3, Settings, Wrench } from 'lucide-vue-next';
+import { NIcon, NButton, NDropdown } from 'naive-ui';
+import { Disc3, Search, Settings, Wrench } from 'lucide-vue-next';
 import { storeToRefs } from 'pinia';
 import { useAudioStore, useCommonStore, useLyricStore, useThemeStore } from '@/store';
 import { useRuntimeConfigStore } from '@/store/runtimeConfig';
@@ -255,6 +279,7 @@ import MainPlayerThemeStage from './MainPlayerThemeStage.vue';
 import MainPlayerRainySeaForeground from './MainPlayerRainySeaForeground.vue';
 import LyricSettingModal from './LyricSettingModal.vue';
 import LyricParserModal from './LyricParserModal.vue';
+import LocalLyricMatchModal from '@/components/lyricMatch/LocalLyricMatchModal.vue';
 import PlaybackTuningModal from './PlaybackTuningModal.vue';
 import {useSettingStore} from '@/store/settingStore';
 import SongCommentsDrawer from './SongCommentsDrawer.vue';
@@ -382,12 +407,45 @@ const isFullscreen = ref(false);
 let fullscreenHint: MessageHandle | undefined;
 const showLyricSettingModal = ref(false);
 const showLyricParserModal = ref(false);
+const showLyricMatchModal = ref(false);
+const lyricMatchTarget = ref<Song | null>(null);
+const lyricContextMenu = ref<{ x: number; y: number } | null>(null);
+const canMatchLyric = computed(() => Boolean(currentSong.value?.id && currentSong.value.playable !== false));
 const showPlaybackTuningModal=ref(false);
 const tuningSettings=useSettingStore();
 const tuningActive=computed(()=>tuningSettings.playbackTuning.enabled&&!playerStore.tuningRoomActive);
 const commentSong = ref<Song | null>(null);
 const commentInstance = ref(0);
 const controlPanel = ref<InstanceType<typeof ControlPanel>>();
+
+function openLyricMatch() {
+    lyricContextMenu.value = null;
+    if (!canMatchLyric.value || !currentSong.value) return;
+    lyricMatchTarget.value = { ...currentSong.value };
+    showLyricMatchModal.value = true;
+}
+
+function openLyricContextMenu(event: MouseEvent) {
+    if (!canMatchLyric.value) return;
+    event.preventDefault();
+    event.stopPropagation();
+    lyricContextMenu.value = { x: event.clientX, y: event.clientY };
+    isMouseActive.value = true;
+}
+
+function reloadMatchedLyric(song: Song) {
+    if (song.source === 'local') void lyricStore.reloadLocalSongLyric(song);
+    else void lyricStore.reloadOnlineSongLyric({ id: song.id, source: song.source });
+}
+
+watch([() => currentSong.value?.source, () => currentSong.value?.id], () => {
+    lyricContextMenu.value = null;
+    showLyricMatchModal.value = false;
+    lyricMatchTarget.value = null;
+});
+watch(showLyric, visible => {
+    if (!visible) lyricContextMenu.value = null;
+});
 
 function toggleComments() {
     if (commentSong.value) {
@@ -511,7 +569,7 @@ const handleCoverError = (event: Event) => {
 const isMouseActive = ref(true);
 
 const updateMouseActive = (active: boolean) => {
-    if (showLyricSettingModal.value || showLyricParserModal.value || showPlaybackTuningModal.value || commentSong.value) {
+    if (showLyricSettingModal.value || showLyricParserModal.value || showLyricMatchModal.value || lyricContextMenu.value || showPlaybackTuningModal.value || commentSong.value) {
         isMouseActive.value = true;
         return;
     }
@@ -519,9 +577,8 @@ const updateMouseActive = (active: boolean) => {
     isMouseActive.value = active;
 };
 
-watch([showLyricSettingModal, showLyricParserModal, showPlaybackTuningModal], ([lyricOpen, parserOpen, tuningOpen]) => {
-    const open = lyricOpen || parserOpen || tuningOpen;
-    if (open) {
+watch([showLyricSettingModal, showLyricParserModal, showLyricMatchModal, showPlaybackTuningModal], (dialogs) => {
+    if (dialogs.some(Boolean)) {
         isMouseActive.value = true;
     }
 });
@@ -537,6 +594,7 @@ const notifyRendererInteraction = () => {
 };
 
 const handlePlayerKeydown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && lyricContextMenu.value) lyricContextMenu.value = null;
     if (event.key === 'F11' && document.fullscreenElement === document.documentElement) {
         event.preventDefault();
         if (!event.repeat) void commonStore.exitPlayerFullscreen();

@@ -189,10 +189,8 @@ class SearchViewModel @Inject constructor(
         } else {
             ++searchGeneration
             searchJob?.cancel()
-            suggestionJob?.cancel()
             moreLoading = false
             isLastPage = true
-            _suggestions.value = emptyList()
             _searchResults.value = emptyList()
             _isLoadingMore.value = false
             _isLoading.value = false
@@ -223,10 +221,7 @@ class SearchViewModel @Inject constructor(
         source: SearchSource,
         reSearchIfKeywordPresent: Boolean = true,
     ) {
-        suggestionJob?.cancel()
-        suggestionJob = null
         _searchSource.value = source
-        _suggestions.value = emptyList()
         if (reSearchIfKeywordPresent && currentKeyword.isNotEmpty()) {
             search(currentKeyword, isNewSearch = true, recordHistory = false)
         } else {
@@ -290,16 +285,11 @@ class SearchViewModel @Inject constructor(
     fun getSuggestions(keyword: String) {
         suggestionJob?.cancel()
         suggestionJob = null
+        _suggestions.value = emptyList()
         if (keyword.isBlank() || !MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) {
-            _suggestions.value = emptyList()
-            return
-        }
-        if (_searchSource.value != SearchSource.KG) {
-            _suggestions.value = emptyList()
             return
         }
 
-        _suggestions.value = emptyList()
         val sugTrace = LogTrace.newTrace()
         val sugStartMs = System.currentTimeMillis()
         val accountScope = PmLoggerRuntime.currentAccountScope(getApplication())

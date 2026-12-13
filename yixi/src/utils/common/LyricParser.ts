@@ -53,6 +53,7 @@ interface KrcLanguagePayload {
 
 const EXACT_MATCH_TOLERANCE_MS = 50;
 const FALLBACK_MATCH_TOLERANCE_MS = 800;
+const ENHANCED_LRC_TIME_TAG = /<(\d{1,4}:[0-5]?\d(?:\.\d{1,3})?)>/g;
 
 export class LyricParser {
   // ─────────────────────────────────────────────────────────
@@ -136,8 +137,17 @@ export class LyricParser {
     const matched: string[] = new Array(lines.length).fill("");
     const used: boolean[] = new Array(entries.length).fill(false);
 
-    // 第一轮：优先精确/微差匹配（<= 50ms），保证多行同时间戳及 2/3 位毫秒舍入严格对齐
+    // 先占用同时间戳条目，避免相邻的缺词行抢走精确匹配。
     for (let i = 0; i < lines.length; i += 1) {
+      const index = entries.findIndex((entry, j) => !used[j] && entry.time === lines[i].startTime);
+      if (index < 0) continue;
+      used[index] = true;
+      matched[i] = entries[index].text;
+    }
+
+    // 第一轮回退：匹配 50ms 内的时间戳微差。
+    for (let i = 0; i < lines.length; i += 1) {
+      if (matched[i]) continue;
       const targetTime = lines[i].startTime;
       let bestIndex = -1;
       let bestDiff = Infinity;
@@ -155,7 +165,7 @@ export class LyricParser {
       }
     }
 
-    // 第二轮：对第一轮未匹配行在 800ms 容差内就近回退，且不越界抢占相邻主歌词行
+    // 第二轮回退：在 800ms 容差内就近匹配，且不越界抢占相邻主歌词行。
     for (let i = 0; i < lines.length; i += 1) {
       if (matched[i]) continue;
       const targetTime = lines[i].startTime;
@@ -241,6 +251,95 @@ export class LyricParser {
         words: [{ startTime, endTime, word: entry.text }],
       };
     });
+  }
+
+  static parseEnhancedLrc(lrc: string): LyricLine[] {
+    if (!lrc.includes("<")) return [];
+    const entriesByTime = new Map<number, TimedLyricEntry[]>();
+    for (const entry of this.parseLrcEntries(lrc.replace(/^\uFEFF/, ""))) {
+      const group = entriesByTime.get(entry.time);
+      if (group) group.push(entry);
+      else entriesByTime.set(entry.time, [entry]);
+    }
+    const groups = [...entriesByTime.values()];
+    let hasEnhancedLine = false;
+    const lines: LyricLine[] = [];
+    for (const [index, [first, ...secondary]] of groups.entries()) {
+      const entry = { time: first.time, text: this.cleanEnhancedLrcText(first.text) };
+      const fallbackEnd = groups[index + 1]?.[0].time ?? entry.time + 5_000;
+      let line = this.parseEnhancedLrcLine(entry, fallbackEnd);
+      if (line) {
+        hasEnhancedLine = true;
+      } else {
+        const word = entry.text.replace(ENHANCED_LRC_TIME_TAG, "").trim();
+        if (!word) continue;
+        line = { startTime: entry.time, endTime: fallbackEnd, words: [{ startTime: entry.time, endTime: fallbackEnd, word }] };
+      }
+
+      const [firstSecondary, secondSecondary] = secondary.flatMap((row) => {
+        const body = this.cleanEnhancedLrcText(row.text);
+        const untagged = body.replace(ENHANCED_LRC_TIME_TAG, "");
+        const text = untagged.trim();
+        return text ? [{ text, timed: untagged !== body }] : [];
+      });
+      // 两条副词依次为音译和翻译。只有一条时用逐字标签识别音译。
+      if (firstSecondary) {
+        if (secondSecondary || firstSecondary.timed) line.romanLyric = firstSecondary.text;
+        else line.translatedLyric = firstSecondary.text;
+        if (secondSecondary) line.translatedLyric = secondSecondary.text;
+      }
+      lines.push(line);
+    }
+    return hasEnhancedLine ? lines : [];
+  }
+
+  private static cleanEnhancedLrcText(text: string): string {
+    return text.replace(/\\$/, "").replace(/\\([()])/g, "$1").trimEnd();
+  }
+
+  private static parseEnhancedLrcLine(entry: TimedLyricEntry, fallbackEnd: number): LyricLine | null {
+    const words: LyricWord[] = [];
+    let startTime = entry.time;
+    let cursor = 0;
+    for (const tag of entry.text.matchAll(ENHANCED_LRC_TIME_TAG)) {
+      const endTime = this.parseTimestamp(tag[1]);
+      if (endTime < startTime) return null;
+      const word = entry.text.slice(cursor, tag.index);
+      if (word) words.push({ startTime, endTime, word });
+      startTime = endTime;
+      cursor = tag.index + tag[0].length;
+    }
+    if (!cursor) return null;
+    const tail = entry.text.slice(cursor);
+    // 只有时间标签的行尾给上一字收尾。
+    if (tail.trim()) {
+      words.push({ startTime, endTime: Math.max(startTime + 1, fallbackEnd), word: tail });
+    }
+    if (!words.some(({ word }) => word.trim())) return null;
+    const endTime = Math.max(entry.time + 1, startTime, words[words.length - 1].endTime);
+    return { startTime: entry.time, endTime, words };
+  }
+
+  static toLrc(lines: LyricLine[], field?: "translatedLyric" | "romanLyric"): string {
+    return lines.flatMap((line) => {
+      const { startTime, words } = line;
+      const text = field ? line[field] : words.map(({ word }) => word).join("");
+      if (!text) return [];
+      const minutes = String(Math.floor(startTime / 60_000)).padStart(2, "0");
+      const seconds = String(Math.floor(startTime / 1_000) % 60).padStart(2, "0");
+      const millis = String(startTime % 1_000).padStart(3, "0");
+      return [`[${minutes}:${seconds}.${millis}]${text}`];
+    }).join("\n");
+  }
+
+  static toYrc(lines: LyricLine[]): string {
+    return lines.map(line => {
+      const duration = Math.max(1, line.endTime - line.startTime);
+      const words = line.words.map(({ startTime, endTime, word }) => {
+        return `(${startTime},${Math.max(0, endTime - startTime)},0)${word}`;
+      }).join("");
+      return `[${line.startTime},${duration}]${words}`;
+    }).join("\n");
   }
 
   /**

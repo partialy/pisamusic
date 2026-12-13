@@ -170,13 +170,13 @@ export function cancelActiveConceptVipCheckin(): boolean {
   return true;
 }
 
-export async function runManualTokenRefresh(uid: string, forceLocal = false): Promise<RefreshFlowResult> {
+export async function runManualTokenRefresh(uid: string): Promise<RefreshFlowResult> {
   if (running) throw new Error("已有任务正在执行中，请稍候");
   const controller = new AbortController();
   activeController = controller;
   setRunState(true, "manual");
   try {
-    return await conceptVipService.refreshToken(uid, forceLocal, emitLog, controller.signal);
+    return await conceptVipService.refreshToken(uid, emitLog, controller.signal);
   } finally {
     if (activeController === controller) activeController = undefined;
     setRunState(false, "idle");
@@ -253,11 +253,10 @@ async function runScheduled(trigger: "startup" | "alarm"): Promise<boolean> {
     if (settings.autoRefreshWeekly) {
       for (const acc of targets) {
         if (controller.signal.aborted || stopping || !net.isOnline()) break;
-        await conceptVipService.retryPendingSyncIfAny(acc.userid);
         if (conceptVipService.shouldAutoRefresh(acc.userid, now)) {
           weeklyRefreshed = true;
           try {
-            const res = await conceptVipService.refreshToken(acc.userid, false, emitLog, controller.signal);
+            const res = await conceptVipService.refreshToken(acc.userid, emitLog, controller.signal);
             if (res.status === "auth_expired" && settings.notify) {
               notifyReloginNeeded(acc.nickname || acc.userid);
             }

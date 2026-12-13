@@ -65,7 +65,7 @@
           </template>
           登录
         </n-button>
-        <n-button type="primary" secondary round :loading="item.loading || refreshState.refreshing" @click="refreshAccount(item.source)">
+        <n-button type="primary" secondary round :disabled="!item.hasCookie && !item.loggedIn" :loading="item.loading || refreshState.refreshing" @click="refreshAccount(item.source)">
           <template #icon>
             <n-icon :component="Refresh" />
           </template>
@@ -208,9 +208,6 @@ async function loadProfile(source: CookieSource, force = false) {
   try {
     const profile = await refreshCookieAccountStatus(source, force);
     applyProfile(profile);
-    if (!profile.hasCookie && !profile.loggedIn) {
-      window.$message.info(`${item.name}暂未登录`);
-    }
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
   } finally {
@@ -220,10 +217,7 @@ async function loadProfile(source: CookieSource, force = false) {
 
 async function refreshAccount(source: CookieSource) {
   const item = findAccount(source);
-  if (!item.hasCookie && !item.loggedIn) {
-    openLogin(source);
-    return;
-  }
+  if (!item.hasCookie && !item.loggedIn) return;
 
   item.loading = true;
   try {

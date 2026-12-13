@@ -123,83 +123,31 @@
       @synced="refreshTodayRecords"
     />
 
-    <AppModal
-      :show="!!consent"
-      :title="consent?.updating ? '重新授权投稿' : '投稿萤火'"
-      :width="460"
-      @update:show="(v) => { if (!v) closeContribution(); }"
-    >
-      <div v-if="consent" class="contribution-panel">
-        <p>账号 UID：{{ consent.userid }}</p>
-        <p>确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。</p>
-        <p v-if="consent.updating">将更新原投稿，自动同步保持关闭；由服务端按审核结果处理。</p>
-        <div class="consent-text">{{ consent.consentText }}</div>
-        <n-checkbox v-model:checked="consentAccepted" :disabled="submitting">我已阅读并同意授权</n-checkbox>
-        <n-alert v-if="contributionError" type="warning">{{ contributionError }}</n-alert>
-      </div>
-      <template #footer>
-        <n-button secondary :disabled="submitting" @click="closeContribution">取消</n-button>
-        <n-button type="primary" :loading="submitting" :disabled="!consentAccepted" @click="submitContribution">
-          确认投稿
-        </n-button>
-      </template>
-    </AppModal>
-
-    <ConceptVipSyncModal
-      :uid="syncUid"
-      :initial="syncState"
-      @close="closeSync"
-      @start-renewal="onSyncStartRenewal"
-      @notify-renewal="notifyRenewal"
-    />
-
     <ConceptVipLoginModal
       :show="showLoginModal"
       :target="target"
-      :ticket="loginTicket"
       @close="closeLogin"
       @completed="onLoginCompleted"
     />
-
-    <AppModal
-      :show="!!refreshConfirmTarget"
-      title="萤火同步冲突提醒"
-      :width="420"
-      @update:show="(v) => { if (!v) refreshConfirmTarget = undefined; }"
-    >
-      <div v-if="refreshConfirmTarget" class="contribution-panel">
-        <p>{{ refreshConfirmTarget.reason }}</p>
-        <p>若强制仅在本地续票，可能导致服务端旧票据被踢掉。建议先在「凭据同步」开启本机接管。</p>
-      </div>
-      <template #footer>
-        <n-button secondary @click="goSyncFromConfirm">去凭据同步</n-button>
-        <n-button type="warning" @click="forceRefreshLocal">仍仅本地刷新</n-button>
-      </template>
-    </AppModal>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { NAlert, NButton, NCheckbox, NDropdown, NEmpty, NPopconfirm, NSpace, NTag } from "naive-ui";
-import AppModal from "@/components/common/AppModal.vue";
+import { NAlert, NButton, NDropdown, NEmpty, NPopconfirm, NSpace, NTag } from "naive-ui";
 import electronAPI from "@/utils/electron";
 import type {
-  ConceptContributionConsent,
   ConceptVipAccountView,
   ConceptVipAutoSettings,
   ConceptVipDailyRecord,
   ConceptVipLogEvent,
   ConceptVipRefreshState,
-  ConceptVipRenewalResult,
   ConceptVipRunState,
-  ConceptVipSyncState,
   ConceptVipVipView,
 } from "@/types/conceptVip";
 import ConceptVipAutoModal from "./ConceptVipAutoModal.vue";
 import ConceptVipCalendarModal from "./ConceptVipCalendarModal.vue";
 import ConceptVipLoginModal from "./ConceptVipLoginModal.vue";
-import ConceptVipSyncModal from "./ConceptVipSyncModal.vue";
 
 defineOptions({ name: "ConceptVipView" });
 
@@ -210,7 +158,6 @@ const vip = ref<Record<string, ConceptVipVipView>>({});
 const autoSettings = ref<ConceptVipAutoSettings>();
 const autoModalShow = ref(false);
 const calendarAccount = ref<ConceptVipAccountView>();
-const refreshConfirmTarget = ref<{ uid: string; reason: string }>();
 
 const runState = ref<ConceptVipRunState>({ running: false, source: "idle", startedAt: 0, lastDurationMs: 0 });
 const logs = ref<ConceptVipLogEvent[]>([]);
@@ -221,15 +168,6 @@ const busy = ref(false);
 const error = ref("");
 const showLoginModal = ref(false);
 const target = ref<string>();
-const loginTicket = ref<string>();
-
-const consent = ref<ConceptContributionConsent>();
-const consentAccepted = ref(false);
-const submitting = ref(false);
-const contributionError = ref("");
-
-const syncState = ref<ConceptVipSyncState>();
-const syncUid = ref<string>();
 
 let disposed = false;
 const unsubscribers: (() => void)[] = [];
@@ -304,11 +242,7 @@ function moreOptions(account: ConceptVipAccountView) {
   opts.push({ label: "刷新 Token", key: "refreshToken" });
   if (account.hasDeviceBinding) {
     opts.push({ label: "核验今日官方回执", key: "verify" });
-    opts.push({ label: "投稿萤火计划", key: "contribute" });
-    opts.push({ label: "重新授权投稿", key: "reauthorize" });
   }
-  opts.push({ label: "查看投稿状态", key: "contributeStatus" });
-  opts.push({ label: "凭据同步状态", key: "syncState" });
   opts.push({ label: "重新登录", key: "relogin" });
   return opts;
 }
@@ -319,22 +253,10 @@ function handleMoreAction(key: string, account: ConceptVipAccountView) {
       void bindDevice(account.userid);
       break;
     case "refreshToken":
-      void refreshTokenManual(account.userid, false);
+      void refreshTokenManual(account.userid);
       break;
     case "verify":
       void verifyReceipt(account.userid);
-      break;
-    case "contribute":
-      void prepareContribution(account.userid, false);
-      break;
-    case "reauthorize":
-      void prepareContribution(account.userid, true);
-      break;
-    case "contributeStatus":
-      void queryContribution(account.userid);
-      break;
-    case "syncState":
-      void querySync(account.userid);
       break;
     case "relogin":
       void openLogin(account.userid);
@@ -501,120 +423,18 @@ async function verifyReceipt(uid: string) {
   }
 }
 
-async function queryContribution(uid: string) {
-  if (busy.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const r = await electronAPI.conceptVipContributionStatus(uid);
-    const content = !r
-      ? "当前设备暂无关联投稿"
-      : r.decision === "approved"
-        ? r.enabled
-          ? "投稿已通过"
-          : "投稿已通过，当前未启用"
-        : r.decision === "pending"
-          ? "等待审核"
-          : r.decision === "unknown"
-            ? "投稿结果尚未确认"
-            : r.decision === "expired"
-              ? "凭据失效"
-              : r.decision === "no_vip"
-                ? "会员条件不满足"
-                : "投稿未通过";
-    window.$notification?.info({ title: "萤火计划", content });
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "投稿状态查询失败";
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function prepareContribution(uid: string, reauthorize = false) {
-  if (busy.value || consent.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const next = await electronAPI.conceptVipContributionPrepare(uid, reauthorize);
-    if (disposed) {
-      await electronAPI.conceptVipContributionCancel(next.id);
-      return;
-    }
-    consent.value = next;
-    consentAccepted.value = false;
-    contributionError.value = "";
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "暂时无法投稿";
-  } finally {
-    busy.value = false;
-  }
-}
-
-async function closeContribution() {
-  if (submitting.value) return;
-  const old = consent.value;
-  consent.value = undefined;
-  consentAccepted.value = false;
-  contributionError.value = "";
-  if (old) {
-    try {
-      await electronAPI.conceptVipContributionCancel(old.id);
-    } catch {}
-  }
-}
-
-async function submitContribution() {
-  const current = consent.value;
-  if (!current || !consentAccepted.value || submitting.value) return;
-  submitting.value = true;
-  contributionError.value = "";
-  try {
-    const result = await electronAPI.conceptVipContributionSubmit(current.id, true);
-    consent.value = undefined;
-    consentAccepted.value = false;
-    const text =
-      result.decision === "approved"
-        ? result.enabled
-          ? "投稿已通过"
-          : "投稿已通过，当前未启用"
-        : result.decision === "pending"
-          ? "投稿已提交，等待审核"
-          : result.decision === "no_vip"
-            ? "会员权益不满足投稿条件"
-            : result.decision === "expired"
-              ? "账号凭据已失效"
-              : "投稿未通过";
-    if (result.decision === "approved" || result.decision === "pending") {
-      window.$notification?.success({ title: "萤火计划", content: text });
-    } else {
-      window.$notification?.warning({ title: "萤火计划", content: text });
-    }
-  } catch (e) {
-    contributionError.value = e instanceof Error ? e.message : "投稿结果未确认，请勿重复创建申请";
-  } finally {
-    submitting.value = false;
-  }
-}
-
-async function refreshTokenManual(uid: string, forceLocal: boolean) {
+async function refreshTokenManual(uid: string) {
   if (runState.value.running || busy.value) return;
   logExpanded.value = true;
   error.value = "";
   try {
-    const res = await electronAPI.conceptVipRefreshToken(uid, forceLocal);
+    const res = await electronAPI.conceptVipRefreshToken(uid);
     if (disposed) return;
     await refresh();
     if (res.status === "refreshed") {
       window.$notification?.success({ title: "概念会员", content: "Token 续票成功" });
-      if (res.syncResult) notifyRenewal(res.syncResult);
     } else if (res.status === "unchanged") {
       window.$notification?.info({ title: "概念会员", content: "Token 仍有效（无需更新）" });
-    } else if (res.status === "skipped") {
-      if (res.needsConfirm) {
-        refreshConfirmTarget.value = { uid, reason: res.reason };
-      } else {
-        window.$notification?.warning({ title: "概念会员", content: res.reason });
-      }
     } else {
       window.$notification?.warning({ title: "概念会员", content: res.reason });
     }
@@ -623,94 +443,25 @@ async function refreshTokenManual(uid: string, forceLocal: boolean) {
   }
 }
 
-function goSyncFromConfirm() {
-  const uid = refreshConfirmTarget.value?.uid;
-  refreshConfirmTarget.value = undefined;
-  if (uid) void querySync(uid);
-}
-
-function forceRefreshLocal() {
-  const uid = refreshConfirmTarget.value?.uid;
-  refreshConfirmTarget.value = undefined;
-  if (uid) void refreshTokenManual(uid, true);
-}
-
-async function querySync(uid: string) {
-  if (busy.value || syncState.value) return;
-  busy.value = true;
-  error.value = "";
-  try {
-    const state = await electronAPI.conceptVipSyncState(uid);
-    if (disposed) {
-      const ticket = state?.revokeTicket ?? state?.enableTicket;
-      if (ticket) await electronAPI.conceptVipSyncCancel(ticket);
-      return;
-    }
-    if (!state) {
-      window.$notification?.info({ title: "凭据同步", content: "当前设备暂无可关联的已审核投稿" });
-      return;
-    }
-    syncUid.value = uid;
-    syncState.value = state;
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : "同步状态查询失败";
-  } finally {
-    busy.value = false;
-  }
-}
-
-function closeSync() {
-  syncState.value = undefined;
-  syncUid.value = undefined;
-}
-
-function onSyncStartRenewal(uid: string, ticket: string) {
-  syncState.value = undefined;
-  syncUid.value = undefined;
-  void openLogin(uid, ticket);
-}
-
-function notifyRenewal(result: string) {
-  if (result === "synced") window.$notification?.success({ title: "凭据同步", content: "同步已确认" });
-  else if (result === "unchanged") window.$notification?.info({ title: "凭据同步", content: "凭据未变更，无需同步" });
-  else {
-    window.$notification?.warning({
-      title: "凭据同步",
-      content: result === "conflict" ? "同步已停止，请核对授权或重新授权投稿" : "同步未确认，请查询凭据同步状态",
-    });
-  }
-}
-
 async function closeLogin() {
-  const oldTicket = loginTicket.value;
   showLoginModal.value = false;
   target.value = undefined;
-  loginTicket.value = undefined;
-  if (oldTicket) {
-    await electronAPI.conceptVipSyncCancel(oldTicket).catch(() => {});
-  }
 }
 
-async function openLogin(uid?: string, ticket?: string) {
+async function openLogin(uid?: string) {
   await closeLogin();
-  if (disposed) {
-    if (ticket) await electronAPI.conceptVipSyncCancel(ticket).catch(() => {});
-    return;
-  }
+  if (disposed) return;
   target.value = uid;
-  loginTicket.value = ticket;
   showLoginModal.value = true;
 }
 
-async function onLoginCompleted(payload: { hasDeviceBinding: boolean; syncResult?: ConceptVipRenewalResult }) {
+async function onLoginCompleted(payload: { hasDeviceBinding: boolean }) {
   showLoginModal.value = false;
   target.value = undefined;
-  loginTicket.value = undefined;
   window.$notification?.success({
     title: "概念会员",
     content: payload.hasDeviceBinding ? "账号登录成功" : "账号登录成功，设备尚未绑定",
   });
-  if (payload.syncResult) notifyRenewal(payload.syncResult);
   await refresh();
 }
 
@@ -740,8 +491,6 @@ onBeforeUnmount(() => {
   disposed = true;
   for (const off of unsubscribers) off();
   void closeLogin();
-  void closeContribution();
-  void closeSync();
 });
 </script>
 

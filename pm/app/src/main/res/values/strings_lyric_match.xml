@@ -6,6 +6,9 @@
     <string name="lyric_match_remove">解除匹配</string>
     <string name="lyric_match_remove_message">解除匹配后将恢复原本地歌词读取方式。</string>
     <string name="lyric_match_removed">已解除歌词匹配</string>
+    <string name="lyric_match_restore_original">恢复原歌词</string>
+    <string name="lyric_match_restore_message">将移除这首歌曲的手动匹配并恢复原歌词来源。</string>
+    <string name="lyric_match_restored">已恢复原歌词</string>
     <string name="lyric_match_clear">清空关键词</string>
     <string name="lyric_match_search">搜索</string>
     <string name="lyric_match_keyword">输入歌曲名称</string>
@@ -22,7 +25,7 @@
     <string name="lyric_match_expand_card">展开查看全部歌词</string>
     <string name="lyric_match_collapse_card">收起卡片</string>
     <string name="lyric_match_confirm_title">使用该歌词？</string>
-    <string name="lyric_match_confirm_message">将 %1$s 的歌词应用到本地歌曲 %2$s。</string>
+    <string name="lyric_match_confirm_message">将 %1$s 的歌词应用到歌曲 %2$s。</string>
     <string name="lyric_match_version_warning">歌曲版本可能不同，歌词时间轴可能不一致。</string>
     <string name="lyric_match_confirm">确认使用</string>
     <string name="lyric_match_cancel">取消</string>

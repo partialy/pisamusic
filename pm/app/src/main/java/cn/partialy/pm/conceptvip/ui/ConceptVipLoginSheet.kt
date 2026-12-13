@@ -20,8 +20,6 @@ import cn.partialy.pm.conceptvip.ConceptVipService
 import cn.partialy.pm.conceptvip.auth.SmsAccountCandidate
 import cn.partialy.pm.conceptvip.auth.SmsSendResult
 import cn.partialy.pm.conceptvip.auth.SmsVerifyResult
-import cn.partialy.pm.conceptvip.contribution.ConceptContributionClient
-import cn.partialy.pm.conceptvip.contribution.RenewalContext
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
 import cn.partialy.pm.ui.dialog.PmBottomSheet
@@ -42,17 +40,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 概念会员统一登录 BottomSheet（支持扫码登录与短信验证码登录，兼容重登与萤火续登同步）。
+ * 概念会员统一登录 BottomSheet（支持扫码登录与短信验证码登录，兼容重登）。
  */
 internal object ConceptVipLoginSheet {
 
     fun show(
         activity: FragmentActivity,
         service: ConceptVipService,
-        contribution: ConceptContributionClient,
         target: String? = null,
-        syncTicket: String? = null,
-        onCompleted: (syncResult: String?) -> Unit,
+        onCompleted: () -> Unit,
         onDismiss: () -> Unit = {},
     ): BottomSheetDialog {
         val density = activity.resources.displayMetrics.density
@@ -92,11 +88,7 @@ internal object ConceptVipLoginSheet {
         }
         LayoutInflater.from(activity).inflate(R.layout.include_pm_bottom_sheet_handle, root, true)
 
-        val titleText = when {
-            syncTicket != null -> "续登并同步账号"
-            target != null -> "重新登录概念版账号"
-            else -> "添加概念版账号"
-        }
+        val titleText = if (target != null) "重新登录概念版账号" else "添加概念版账号"
         root.addView(label(titleText, size = 18f, bold = true).apply {
             setPadding(0, dp(4), 0, dp(4))
         })
@@ -184,28 +176,12 @@ internal object ConceptVipLoginSheet {
             layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) }
         }
 
-        var renewalContext: RenewalContext? = null
-        var renewalConsumed = false
         var qrJob: Job? = null
         var countdownJob: Job? = null
         var smsBusy = false
         var cooldownUntil = 0L
 
-        suspend fun ensureRenewalContext(): RenewalContext? {
-            if (syncTicket == null) return null
-            renewalContext?.let { return it }
-            val ctx = contribution.beginRenewal(requireNotNull(target), syncTicket)
-            renewalContext = ctx
-            return ctx
-        }
-
-        suspend fun finishSuccess(hasDeviceBinding: Boolean, committedRevision: String?, statusView: TextView) {
-            val ctx = renewalContext
-            val syncResult = if (ctx != null) {
-                statusView.text = "正在确认凭据同步"
-                renewalConsumed = true
-                committedRevision?.let { contribution.finishRenewal(ctx, it) } ?: "skipped"
-            } else null
+        fun finishSuccess(hasDeviceBinding: Boolean) {
             mobileInput.text?.clear()
             codeInput.text?.clear()
             dialog.dismiss()
@@ -217,7 +193,7 @@ internal object ConceptVipLoginSheet {
                     if (hasDeviceBinding) "账号登录成功" else "账号登录成功，设备尚未绑定",
                 ),
             )
-            onCompleted(syncResult)
+            onCompleted()
         }
 
         fun updateSendBtnState() {
@@ -250,12 +226,11 @@ internal object ConceptVipLoginSheet {
             qrStatus.text = "正在获取登录二维码"
             qrJob = activity.lifecycleScope.launch {
                 try {
-                    val context = ensureRenewalContext()
-                    var state = withContext(Dispatchers.IO) { service.qr.start(target, context?.capture?.localRevision) }
+                    var state = withContext(Dispatchers.IO) { service.qr.start(target) }
                     while (dialog.isShowing && currentMode == "qr") {
                         when (state.state) {
                             "completed" -> {
-                                finishSuccess(state.hasDeviceBinding, state.committedRevision, qrStatus)
+                                finishSuccess(state.hasDeviceBinding)
                                 return@launch
                             }
                             "expired" -> {
@@ -317,10 +292,9 @@ internal object ConceptVipLoginSheet {
             smsStatus.text = "正在登录..."
             activity.lifecycleScope.launch {
                 try {
-                    ensureRenewalContext()
                     when (val result = service.verifySms(code, selectedUserid)) {
                         is SmsVerifyResult.Completed -> {
-                            finishSuccess(result.hasDeviceBinding, result.committedRevision, smsStatus)
+                            finishSuccess(result.hasDeviceBinding)
                             return@launch
                         }
                         is SmsVerifyResult.RiskControl -> {
@@ -359,8 +333,7 @@ internal object ConceptVipLoginSheet {
             smsStatus.text = "正在发送验证码..."
             activity.lifecycleScope.launch {
                 try {
-                    val context = ensureRenewalContext()
-                    when (val result = service.sendSms(mobile, target, context?.capture?.localRevision)) {
+                    when (val result = service.sendSms(mobile, target)) {
                         is SmsSendResult.Sent -> {
                             smsStatus.text = "验证码已发送至 ${result.maskedMobile}，请注意查收"
                             startCountdown(result.cooldownUntil)
@@ -441,9 +414,6 @@ internal object ConceptVipLoginSheet {
             qrImage.setImageDrawable(null)
             mobileInput.text?.clear()
             codeInput.text?.clear()
-            if (!renewalConsumed) {
-                syncTicket?.let { contribution.cancelRevoke(it) }
-            }
             activity.lifecycleScope.launch {
                 runCatching { service.qr.cancel() }
                 runCatching { service.cancelSms() }

@@ -292,6 +292,9 @@ const libraryIpc = {
   listLocalLyricMatchKeys: () => ipcRenderer.invoke("library:local:lyric-match:list-keys"),
   saveLocalLyricMatch: (input: import("../src/types/localLyricMatch").SaveLocalLyricMatchPayload) => ipcRenderer.invoke("library:local:lyric-match:save", cloneIpcPayload(input)),
   removeLocalLyricMatch: (input: import("../src/types/localLyricMatch").LocalLyricTarget) => ipcRenderer.invoke("library:local:lyric-match:remove", cloneIpcPayload(input)),
+  getOnlineLyricMatch: (input: import("../src/types/localLyricMatch").OnlineLyricTarget) => ipcRenderer.invoke("library:online:lyric-match:get", cloneIpcPayload(input)),
+  saveOnlineLyricMatch: (input: import("../src/types/localLyricMatch").SaveOnlineLyricMatchPayload) => ipcRenderer.invoke("library:online:lyric-match:save", cloneIpcPayload(input)),
+  removeOnlineLyricMatch: (input: import("../src/types/localLyricMatch").OnlineLyricTarget) => ipcRenderer.invoke("library:online:lyric-match:remove", cloneIpcPayload(input)),
   listLocalSongs: () => ipcRenderer.invoke("library:local:songs:list"),
   getLocalLibraryScanStatus: () => ipcRenderer.invoke("library:local:scan-status"),
   refreshLocalLibrary: () => ipcRenderer.invoke("library:local:refresh"),
@@ -566,11 +569,11 @@ const cookieApiIpc = {
   qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
   conceptVipList: () => ipcRenderer.invoke("concept-vip:list"),
-  conceptVipStartQr: (uid?:string,ticket?:string) => ipcRenderer.invoke("concept-vip:qr-start",uid,ticket),
+  conceptVipStartQr: (uid?:string) => ipcRenderer.invoke("concept-vip:qr-start",uid),
   conceptVipPollQr: (id:string) => ipcRenderer.invoke("concept-vip:qr-poll",id),
   conceptVipCancelQr: (id?:string) => ipcRenderer.invoke("concept-vip:qr-cancel",id),
-  conceptVipSmsSend: (mobile: string, uid?: string, ticket?: string) =>
-    ipcRenderer.invoke("concept-vip:sms-send", mobile, uid, ticket),
+  conceptVipSmsSend: (mobile: string, uid?: string) =>
+    ipcRenderer.invoke("concept-vip:sms-send", mobile, uid),
   conceptVipSmsVerify: (code: string, selectedUserid?: string) =>
     ipcRenderer.invoke("concept-vip:sms-verify", code, selectedUserid),
   conceptVipSmsCancel: () => ipcRenderer.invoke("concept-vip:sms-cancel"),
@@ -598,19 +601,8 @@ const cookieApiIpc = {
   onConceptVipRunState: (cb: (state: import("../src/types/conceptVip").ConceptVipRunState) => void) =>
     on("concept-vip:run-state", cb),
   conceptVipRefreshStates: () => ipcRenderer.invoke("concept-vip:refresh-states"),
-  conceptVipRefreshToken: (uid: string, forceLocal = false) =>
-    ipcRenderer.invoke("concept-vip:refresh-token", uid, forceLocal),
-  conceptVipContributionStatus: (uid:string) => ipcRenderer.invoke("concept-vip:contribute-status",uid),
-  conceptVipSyncState: (uid:string) => ipcRenderer.invoke("concept-vip:sync-state",uid),
-  conceptVipSyncEnablePrepare: (ticket: string) => ipcRenderer.invoke("concept-vip:sync-enable-prepare", ticket),
-  conceptVipSyncEnable: (ticket: string, accepted: boolean) =>
-    ipcRenderer.invoke("concept-vip:sync-enable", ticket, accepted),
-  conceptVipSyncRevoke: (id:string,accepted:boolean) => ipcRenderer.invoke("concept-vip:sync-revoke",id,accepted),
-  conceptVipSyncCancel: (id:string) => ipcRenderer.invoke("concept-vip:sync-cancel",id),
-  conceptVipSyncRetry: (id:string) => ipcRenderer.invoke("concept-vip:sync-retry",id),
-  conceptVipContributionPrepare: (uid:string,reauthorize=false) => ipcRenderer.invoke("concept-vip:contribute-prepare",uid,reauthorize),
-  conceptVipContributionSubmit: (id:string,accepted:boolean) => ipcRenderer.invoke("concept-vip:contribute-submit",id,accepted),
-  conceptVipContributionCancel: (id:string) => ipcRenderer.invoke("concept-vip:contribute-cancel",id),
+  conceptVipRefreshToken: (uid: string) =>
+    ipcRenderer.invoke("concept-vip:refresh-token", uid),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
   discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),

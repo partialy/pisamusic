@@ -863,17 +863,6 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "anchor": "third-party"
   },
   {
-    "id": "search-origin",
-    "group": "playback",
-    "title": "默认搜索音源",
-    "keywords": [
-      "酷狗",
-      "网易",
-      "QQ"
-    ],
-    "anchor": "search-origin"
-  },
-  {
     "id": "tuning",
     "group": "playback",
     "title": "变速变调",

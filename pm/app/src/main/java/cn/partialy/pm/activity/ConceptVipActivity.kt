@@ -31,7 +31,6 @@ import cn.partialy.pm.conceptvip.checkin.ConceptVipLogBus
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogEvent
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogLevel
 import cn.partialy.pm.conceptvip.checkin.ConceptVipRunLock
-import cn.partialy.pm.conceptvip.contribution.ConceptContributionClient
 import cn.partialy.pm.conceptvip.schedule.ConceptVipAutoSettings
 import cn.partialy.pm.conceptvip.schedule.ConceptVipCheckinService
 import cn.partialy.pm.conceptvip.schedule.ConceptVipNotifier
@@ -39,9 +38,7 @@ import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
 import cn.partialy.pm.conceptvip.ui.ConceptVipAutoSettingsSheet
 import cn.partialy.pm.conceptvip.ui.ConceptVipCalendarSheet
 import cn.partialy.pm.conceptvip.ui.ConceptVipLoginSheet
-import cn.partialy.pm.conceptvip.ui.ConceptVipSyncSheet
 import cn.partialy.pm.databinding.ActivityConceptVipBinding
-import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
 import cn.partialy.pm.ui.dialog.PmBottomSheet
@@ -70,15 +67,13 @@ import javax.inject.Inject
 /** 概念会员本地账号管理、真实官方领取、实时日志、月历与自动定时设置页面。 */
 @AndroidEntryPoint
 class ConceptVipActivity : AppCompatActivity() {
-    @Inject lateinit var discovery: ServiceDiscoveryManager
 
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
-    private lateinit var contribution: ConceptContributionClient
     private lateinit var logArchive: ConceptVipLogArchive
     private lateinit var notifier: ConceptVipNotifier
 
-    private var contributionBusy = false
+    private var actionBusy = false
     private var activeSheet: BottomSheetDialog? = null
     private var refreshJob: Job? = null
     private var checkinJob: Job? = null
@@ -104,7 +99,6 @@ class ConceptVipActivity : AppCompatActivity() {
         binding = ActivityConceptVipBinding.inflate(layoutInflater)
         setContentView(binding.root)
         service = ConceptVipService(this)
-        contribution = ConceptContributionClient(this, discovery)
         logArchive = ConceptVipLogArchive(this)
         notifier = ConceptVipNotifier(this)
 
@@ -311,7 +305,7 @@ class ConceptVipActivity : AppCompatActivity() {
             try {
                 emitManualLog(ConceptVipLogEvent.info("==== 开始手动领取（共 ${targetUids.size} 个账号）===="))
                 for (uid in targetUids) {
-                    val outcome = service.runCheckinForAccount(uid, contribution) { event ->
+                    val outcome = service.runCheckinForAccount(uid) { event ->
                         runOnUiThread { emitManualLog(event) }
                     }
                     results.add(outcome)
@@ -354,8 +348,8 @@ class ConceptVipActivity : AppCompatActivity() {
     }
 
     private fun openAutoSettings() {
-        if (activeSheet != null || contributionBusy) return
-        contributionBusy = true
+        if (activeSheet != null || actionBusy) return
+        actionBusy = true
         lifecycleScope.launch {
             try {
                 val settings = service.readAutoSettings()
@@ -377,13 +371,13 @@ class ConceptVipActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 PmMessage.warning(this@ConceptVipActivity, "自动领取设置读取失败")
             } finally {
-                contributionBusy = false
+                actionBusy = false
             }
         }
     }
 
     private fun openCalendar(account: ConceptVipAccountView) {
-        if (activeSheet != null || contributionBusy) return
+        if (activeSheet != null || actionBusy) return
         activeSheet = ConceptVipCalendarSheet.show(
             activity = this,
             service = service,
@@ -393,7 +387,7 @@ class ConceptVipActivity : AppCompatActivity() {
     }
 
     private fun openAccountMoreMenu(account: ConceptVipAccountView) {
-        if (activeSheet != null || contributionBusy) return
+        if (activeSheet != null || actionBusy) return
         val dialog = PmBottomSheet.createDialog(this)
         activeSheet = dialog
         val root = PmSheetLayout(this).apply {
@@ -428,14 +422,10 @@ class ConceptVipActivity : AppCompatActivity() {
         if (!account.hasDeviceBinding) {
             addAction("补绑设备（V3）") { bindDevice(account.userid) }
         }
-        addAction("刷新 Token") { refreshTokenManual(account.userid, forceLocal = false) }
+        addAction("刷新 Token") { refreshTokenManual(account.userid) }
         if (account.hasDeviceBinding) {
             addAction("核验今日官方回执") { verifyReceipt(account.userid) }
-            addAction("投稿萤火计划") { prepareContribution(account.userid) }
-            addAction("重新授权投稿") { prepareContribution(account.userid, reauthorize = true) }
         }
-        addAction("查看投稿状态") { queryContribution(account.userid) }
-        addAction("凭据同步状态") { querySync(account.userid) }
         addAction("重新登录") { login(account.userid) }
         addAction("删除本地账号", PmBottomSheet.ButtonStyle.WEAK) { confirmDeleteAccount(account) }
 
@@ -475,7 +465,7 @@ class ConceptVipActivity : AppCompatActivity() {
         PmMinimalDialog.show(
             this,
             title = "删除账号",
-            message = "仅删除本地账号及本机领取记录，不撤回已有萤火投稿。",
+            message = "仅删除本地账号及本机领取记录。",
             cancelText = "取消",
             confirmText = "删除",
             confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
@@ -495,8 +485,8 @@ class ConceptVipActivity : AppCompatActivity() {
     }
 
     private fun verifyReceipt(uid: String) {
-        if (contributionBusy) return
-        contributionBusy = true
+        if (actionBusy) return
+        actionBusy = true
         lifecycleScope.launch {
             try {
                 val r = service.verifyReceipt(uid)
@@ -512,12 +502,12 @@ class ConceptVipActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 PmMessage.warning(this@ConceptVipActivity, "领取回执核验失败，请稍后重试")
             } finally {
-                contributionBusy = false
+                actionBusy = false
             }
         }
     }
 
-    private fun refreshTokenManual(uid: String, forceLocal: Boolean) {
+    private fun refreshTokenManual(uid: String) {
         if (!ConceptVipRunLock.tryAcquire("manual")) {
             PmMessage.info(this, "已有任务正在执行中，请稍候")
             return
@@ -528,23 +518,17 @@ class ConceptVipActivity : AppCompatActivity() {
             logToggleBtn.text = "收起"
         }
         lifecycleScope.launch {
-            var pendingConfirmReason: String? = null
             try {
                 when (
-                    val res = service.refreshTokenWithContribution(uid, contribution, forceLocal) { event ->
+                    val res = service.refreshToken(uid) { event ->
                         runOnUiThread { emitManualLog(event) }
                     }
                 ) {
                     is ConceptVipService.RefreshFlowResult.Refreshed -> {
                         PmMessage.success(this@ConceptVipActivity, "Token 续票成功")
-                        res.syncResult?.let { notifyRenewal(it) }
                     }
                     is ConceptVipService.RefreshFlowResult.Unchanged -> {
                         PmMessage.success(this@ConceptVipActivity, "Token 仍有效（无需更新）")
-                    }
-                    is ConceptVipService.RefreshFlowResult.Skipped -> {
-                        if (res.needsConfirm) pendingConfirmReason = res.reason
-                        else PmMessage.warning(this@ConceptVipActivity, res.reason)
                     }
                     is ConceptVipService.RefreshFlowResult.AuthExpired -> {
                         PmMessage.warning(this@ConceptVipActivity, res.reason)
@@ -558,135 +542,6 @@ class ConceptVipActivity : AppCompatActivity() {
             } finally {
                 ConceptVipRunLock.release()
                 refresh()
-            }
-            pendingConfirmReason?.let { reason ->
-                PmMinimalDialog.show(
-                    this@ConceptVipActivity,
-                    title = "萤火同步冲突提醒",
-                    message = "$reason\n\n若强制仅在本地续票，可能导致服务端旧票据被踢掉。建议先在「凭据同步」开启本机接管。",
-                    cancelText = "去凭据同步",
-                    confirmText = "仍仅本地刷新",
-                    onCancel = { querySync(uid) },
-                    onConfirm = { refreshTokenManual(uid, forceLocal = true) },
-                )
-            }
-        }
-    }
-
-    private fun querySync(uid: String) {
-        if (contributionBusy || activeSheet != null) return
-        contributionBusy = true
-        lifecycleScope.launch {
-            try {
-                val result = contribution.syncState(uid)
-                if (result == null) {
-                    PmMessage.warning(this@ConceptVipActivity, "当前设备暂无可关联的已审核投稿")
-                    contributionBusy = false
-                    return@launch
-                }
-                contributionBusy = false
-                activeSheet = ConceptVipSyncSheet.show(
-                    activity = this@ConceptVipActivity,
-                    contribution = contribution,
-                    uid = uid,
-                    initialView = result,
-                    onStartRenewal = { ticket -> login(uid, ticket) },
-                    onNotifyRenewal = { syncRes -> notifyRenewal(syncRes) },
-                    onDismiss = { activeSheet = null },
-                )
-            } catch (c: CancellationException) {
-                contributionBusy = false
-                throw c
-            } catch (_: Exception) {
-                contributionBusy = false
-                PmMessage.warning(this@ConceptVipActivity, "同步状态查询失败")
-            }
-        }
-    }
-
-    private fun notifyRenewal(result: String) {
-        when (result) {
-            "synced" -> PmMessage.success(this, "凭据同步已确认")
-            "unchanged" -> PmMessage.success(this, "凭据未变更，无需同步")
-            "conflict" -> PmMessage.warning(this, "同步已停止，请核对授权或重新授权投稿")
-            else -> PmMessage.warning(this, "同步未确认，请查询凭据同步状态")
-        }
-    }
-
-    private fun queryContribution(uid: String) {
-        if (contributionBusy) return
-        contributionBusy = true
-        lifecycleScope.launch {
-            try {
-                val result = contribution.status(uid)
-                val message = when (result?.decision) {
-                    null -> "当前设备暂无关联投稿"
-                    "approved" -> if (result.enabled) "投稿已通过" else "投稿已通过，当前未启用"
-                    "pending" -> "等待审核"
-                    "unknown" -> "投稿结果尚未确认"
-                    "expired" -> "凭据失效"
-                    "no_vip" -> "会员条件不满足"
-                    else -> "投稿未通过"
-                }
-                PmMinimalDialog.show(this@ConceptVipActivity, title = "投稿状态", message = message, singleButton = true)
-            } catch (c: CancellationException) {
-                throw c
-            } catch (_: Exception) {
-                PmMessage.warning(this@ConceptVipActivity, "投稿状态查询失败，请检查登录及网络")
-            } finally {
-                contributionBusy = false
-            }
-        }
-    }
-
-    private fun prepareContribution(uid: String, reauthorize: Boolean = false) {
-        if (contributionBusy) return
-        contributionBusy = true
-        lifecycleScope.launch {
-            try {
-                val consent = contribution.prepare(uid, reauthorize)
-                val dialog = PmMinimalDialog.show(
-                    this@ConceptVipActivity,
-                    title = if (consent.updating) "重新授权投稿" else "投稿萤火",
-                    message = "账号 UID：${consent.userid}\n确认后将向 Pisa Music Server 提交此账号的完整登录凭据及设备标识。请仅授权本人账号。\n" +
-                        "${if (consent.updating) "将更新原投稿，自动同步保持关闭。\n" else ""}\n${consent.consentText}",
-                    cancelText = "取消",
-                    confirmText = "同意并投稿",
-                    messageMaxHeightDp = 320,
-                    onCancel = { contribution.cancel(consent.id); contributionBusy = false },
-                    onConfirm = {
-                        lifecycleScope.launch {
-                            try {
-                                val result = contribution.submit(consent.id)
-                                val message = when (result.decision) {
-                                    "approved" -> if (result.enabled) "投稿已通过" else "投稿已通过，当前未启用"
-                                    "pending" -> "投稿已提交，等待审核"
-                                    "no_vip" -> "会员权益不满足投稿条件"
-                                    "expired" -> "账号凭据已失效"
-                                    else -> "投稿未通过"
-                                }
-                                if (result.decision in setOf("approved", "pending")) {
-                                    PmMessage.success(this@ConceptVipActivity, message)
-                                } else {
-                                    PmMessage.warning(this@ConceptVipActivity, message)
-                                }
-                            } catch (c: CancellationException) {
-                                throw c
-                            } catch (_: Exception) {
-                                PmMessage.warning(this@ConceptVipActivity, "投稿结果未确认，请到萤火计划查询记录")
-                            } finally {
-                                contributionBusy = false
-                            }
-                        }
-                    },
-                )
-                dialog.setOnCancelListener { contribution.cancel(consent.id); contributionBusy = false }
-            } catch (c: CancellationException) {
-                contributionBusy = false
-                throw c
-            } catch (e: Exception) {
-                contributionBusy = false
-                PmMessage.warning(this@ConceptVipActivity, e.message ?: "暂时无法投稿")
             }
         }
     }
@@ -841,19 +696,13 @@ class ConceptVipActivity : AppCompatActivity() {
         card.addView(row2)
     }
 
-    private fun login(target: String?, syncTicket: String? = null) {
-        if (activeSheet != null) {
-            syncTicket?.let { contribution.cancelRevoke(it) }
-            return
-        }
+    private fun login(target: String?) {
+        if (activeSheet != null) return
         activeSheet = ConceptVipLoginSheet.show(
             activity = this,
             service = service,
-            contribution = contribution,
             target = target,
-            syncTicket = syncTicket,
-            onCompleted = { syncResult ->
-                syncResult?.let { notifyRenewal(it) }
+            onCompleted = {
                 refresh()
             },
             onDismiss = {

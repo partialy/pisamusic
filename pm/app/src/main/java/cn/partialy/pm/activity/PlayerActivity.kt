@@ -159,9 +159,9 @@ class PlayerActivity : BaseDownloadActivity() {
                 onDownloadSong = { song -> onDownloadClick(song) },
                 onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
                 onOpenLyricParser = lyricsController::openLyricParserPicker,
-                hasLocalManualMatch = { song -> lyricsController.hasManualLocalMatch(song) },
-                onOpenLocalLyricMatch = { song -> lyricsController.openLocalLyricMatch(song) },
-                onRemoveLocalLyricMatch = { song -> lyricsController.removeLocalLyricMatch(song) },
+                hasLyricMatch = { song -> lyricsController.hasLyricMatch(song) },
+                onOpenLyricMatch = { song -> lyricsController.openLyricMatch(song) },
+                onRemoveLyricMatch = { song -> lyricsController.removeLyricMatch(song) },
                 onButtonTap = { slot, centerX, centerY ->
                     if (::themeController.isInitialized) {
                         themeController.dispatchButtonTap(slot, centerX, centerY)

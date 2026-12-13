@@ -186,7 +186,8 @@
 
 - 顶栏刷新按钮只允许由 `MainLayout` 重建当前子路由内容，不得调用 `window.location.reload()` 或 Electron 窗口重载；刷新过程中必须保留 App 级 PlayerBar、播放状态和一起听连接。
 - `electron/music/` 封装 KG / WY / KW（含 W 旧源与 WN 新源）及 7 个试运行音源的歌曲搜索、搜索建议、播放地址解析、歌词获取，以及主页推荐、KG/WY 歌单搜索、列表、详情、歌曲列表、动态封面等基础接口，renderer 通过 `music:*` IPC 调用；验签、运行端点和后续加密逻辑保留在 main 侧。
-- 顶栏搜索联想经 `music:search-suggest` 请求运行时 KG 的 `/search/suggest`，由 main 签名并统一返回提示文本。新版读取未命名分组的 `HintInfo`，旧版读取 `data.lists` 曲名。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
+- 顶栏搜索联想经 `music:search-suggest` 固定使用酷狗，默认由 main 请求官方匿名接口，应急代理走旧 `/search/suggest`。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
+- 顶栏搜索历史和联想共用卡片，实际搜索音源统一在标题上方的「源」行设置，并保存到 SQLite `basic-setting.defaultSearchOrigin`。选中项和下拉列表仅显示音源标签，千千使用 `QIAN`。搜索结果页保留类别选择，顶栏与结果页通过路由 `tab` 和 `type` 对齐，按类别及运行时能力过滤可选音源。
 - `music:playlist-tracks` 支持 `page/pageSize` 旧分页参数，也支持可选 `offset` 精确偏移；歌单详情页首屏固定快速加载 30 首，后台按最大 1000 首一批继续补齐，避免大量小分页请求。
 - renderer 侧 `src/utils/api/musicAPI.ts` 是音乐搜索、取链、歌词获取、歌单基础接口和动态封面的过渡入口，旧 `directAPI` / `proxyAPI` 仅用于尚未迁移的登录、账号等模块或失败兜底。
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。
@@ -373,6 +374,8 @@
 - 搜索与分页固定每页 20 条，支持最新优先（latest-wins）与 300ms 防抖；歌曲来源为独立 `source: "cloud"`，标签显示青绿色方块 `C`（`--color-source-cloud: #10b981` / `#34d399`），音质固定为唯一默认档 `cloud:default`。
 - 播放取链与歌词获取由 main 侧 `musicService.ts` 直接请求 `/api/music/v2/cloud/song/url?purpose=play` 与 `/api/cloud-music/tracks/:uuid/lyrics-url` 签名 URL；每次播放与下载即时获取，不写入持久媒体缓存（`PlaybackMediaCache`），确保服务端禁用后立即不可播。
 - KRC 播放优先读取取链接口返回的解码文本，KRC/YRC 交给现有逐字歌词解析器。
+- `musicService.ts` 通过 `LyricParser.parseEnhancedLrc` 按内容识别 `<分:秒.小数>` 绝对逐字标签，保留混排逐行歌词和词间空格，使用行尾标签结束末字。播放和下载共用转换后的逐字 YRC 与普通逐行 LRC。
+- 共享云盘增强 LRC 按行首时间戳归组，原词之后依次是可省略的音译和翻译。仅一条副词时按是否带逐字标签识别音译或翻译。主进程用 `romalrc` 和 `tlyric` 传递副词，播放器优先匹配相同时间戳，逐字与逐行模式共用副词。
 - 禁用歌曲（`playable: false`）允许搜索、收藏、加入歌单、分享与查看详情，但双击、播放按钮、下一首、加入队列与下载均被禁用并提示“已禁用/不可播”；批量“播放全部”与“添加到播放列表”自动过滤禁用项并提示跳过数量。
 - 一起听支持 `cloud` 音源，以共享 UUID 为身份，各设备独立获取签名 URL，房间不传真实播放链接；禁用云盘歌曲和 LOCAL 均由统一播放命令层及房间动作守卫拦截。共享云盘下载支持按即时签名直链落盘（`cloud:default`，受 `userPermissions.downloadEnabled` 门控）。
 
@@ -642,7 +645,7 @@
 - **严格三源边界**：歌手主页、独立专辑详情、搜索「歌手」类型与歌曲「查看歌手」入口仅开放 `kg / wy / qq` 三源（同时遵循运行时 `search` 能力开关），严禁包含汽水（`soda`）或其他试运行音源。所有公开读取走现有普通转发（`requestSignedGateway` / `resolveMusicServiceBaseUrl("qq", "search")`）与 `publicRequestCache`，不修改 `music-service` 或 `server/`；WY `artist/follow/count` 含账号态，仅实时读取 `fansCnt` 不入公共缓存；QQ 百科 XML 解析严格拒绝 `<!DOCTYPE` / `<!ENTITY`。
 - **网络层与 IPC**：领域模型集中在 `src/types/artist.ts`，网络适配位于 `electron/music/artist/`（`artistMappers.ts` / `artistResolver.ts` / `artistRepository.ts`），IPC 独立注册于 `electron/ipc/artistIpc.ts` 并在 `preload.ts` / `src/types/electron.d.ts` 暴露最小 typed API；`Song` 末尾向后兼容新增可选 `artists?: ArtistRef[]`，在 KG/WY/QQ 搜索与歌单转换源头及归一化链保留同源歌手 ID。跨源切源仅精确同名匹配并按同源热度排序，无精确同名时保留原页并提示，命中多位同名提供切换入口。
 - **本地收藏歌手（SQLite Schema v12）**：`electron/database/favoriteArtistsSchema.ts` 幂等建表 `favorite_artists`（主键 `(account_id, source, artist_id)`），`FavoriteArtistRepository` 经 `captureAccountLibrary()` 实现游客与登录账号隔离，纯本机持久化，严禁写入 `sync_outbox` 或触发云同步。
-- **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 持久化默认搜索源至 SQLite `basic-setting.defaultSearchOrigin`，清理未实现的 `album / lyric` 选项；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
+- **页面与入口**：新增 `/artist/:source/:id`（`ArtistProfileView.vue`，Hero 头部 + 三源切源下拉 + `歌曲 / 专辑 / 百科` 三 Tab + QQ 6 档创作角色 + 页内筛选已加载项）与 `/album/:source/:id`（`AlbumDetailView.vue`，独立专辑详情不伪装为歌单），复用 `SongList`、`playbackCommands.ts` 与基于 `AppModal.vue` 的 `ArtistPickerModal.vue`；`search.vue` 按顶栏所选音源搜索，支持单曲、歌单和歌手类别；`ContextMenu.vue`、`MainPlayer.vue` 与 `favorite.vue`（新增「收藏歌手」Tab）接入对应入口。验证命令：`pnpm --dir yixi test:artist`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
 
 ## Web Audio 软件 DSP V2（2026-12-09）
 - 配置唯一数据源为 `src/utils/dspConfig.ts` 的深度不可变 V2 状态/快照，`equalizerStore` 串行发布；保留旧 `pisa_equalizer_settings` localStorage 原文，首次迁移使用独立 `pisa_dsp_settings_v2`，不新增 SQLite 表。旧 10 段增益、前级、开关、内置 ID 及首尾 shelf 语义保留；未知 schema 或坏原文只读回退，禁止覆盖。350ms 防抖保存，关闭面板/pagehide flush；A/B 仅运行态，关闭面板恢复音效，不写盘。
@@ -665,10 +668,12 @@
 
 ## 本地词图、个人/共享云盘和三方账号（2026-12-09）
 
-- `pisamusic.db` Schema v13 的 `local_lyric_match` 是独立本机手动记录，按可信本地歌曲 ID/规范路径识别，不进 `sync_outbox`，不改音频和侧车。播放读取优先级：手动匹配 > 原侧车 > 自动匹配；保存/解除触发当前同曲歌词重新读取，保留翻译/音译。匹配菜单只在本地列表启用。
+- `pisamusic.db` Schema v13 的 `local_lyric_match` 是独立本机手动记录，按可信本地歌曲 ID/规范路径识别，不进 `sync_outbox`，不改音频和侧车。播放读取优先级：手动匹配 > 原侧车 > 自动匹配；保存/解除触发当前同曲歌词重新读取，保留翻译/音译。歌曲列表的匹配菜单仅对本地歌曲开放。
+- 主播放器歌词区右侧放大镜及右键「匹配歌词」复用歌词匹配 Modal。Schema v14 的 `online_lyric_match` 按原音源和歌曲 ID 持久保存在线手动匹配，播放优先读取本机记录并按歌词内容识别格式。Modal 的「恢复原歌词」删除对应记录并热重载；匹配仅影响播放歌词，保留原音频和下载歌词流程。
 - 本地批量词图按账号/设备保留任务和单曲检查点，KG/WY 原生直连、1–3 并发，429 共享退避，暂停/取消在在途请求检查点生效，重启恢复暂停任务。人工确认保留 MANUAL、原音频及已有侧车；清理仅删除 AUTO。个人云盘上传、批量词图统一由 `electron/core/releaseFeatures.ts` 控制，打包版默认关闭，主进程 IPC 同时校验。匹配封面以本机压缩资源保存，不覆盖内嵌封面。
 - `MineCloudPanel.vue` 复用 SongList/ContextMenu，当前页搜索、排序、多选删除，上传队列按源/账号隔离、内存维护，暂停与取消不强行中断已发出的单文件上传；私有 `pc:` 禁止公共缓存/同步/公共下载队列/一起听。共享云盘搜索和投稿历史使用 v2 `list,total,offset,limit,hasMore`。
 - QQ 校验与刷新经 QQ Python 私有网关请求（X-Music-Credential、no-store、不记录凭据），刷新后校验账号一致及有效性再原子替换；过期/断网保留原凭据。QQ 加入 24 小时自动刷新，咪咕/5sing/千千仅显式启用 accountLogin 才开放网页登录，按设备/账号/音源加密隔离；未取得校验结果不得显示有效。QQ 与其他网页凭据不进入通用 KG/WY Cookie 导出接口。
+- 进入个人账号时，KG/WY 缺少登录凭据由主进程直接返回状态，卡片显示未登录或过期。缺少凭据的账号不弹未登录提示，无已保存凭据时禁用单独刷新按钮。
 - 验收命令：`pnpm --dir yixi test:music-library`、`pnpm --dir yixi test:kg-wy-native`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。真实账号登录、云盘读写及桌面交互须独立验收。
 
 - 下载配额 V2：配额快照可选 `deviceQuota` 展示设备共享周期余量及单日硬上限，动态跟随当前有效档位（或后台固定设备配置），不因切换账号清空；普通次数取账号及设备余量最小值，永久次数只受余额和单日硬上限，服务端取链权威裁决。旧 Server 省略该字段时兼容原界面。
@@ -731,8 +736,8 @@
 
 ## 概念会员 V1（开发中）
 
-- 本地概念会员凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。
-- 扫码登录、短信验证码登录（`electron/conceptVip/auth/smsLogin.ts`）、Token 续票（`tokenRefresher.ts` + 独立状态文件 `refreshStore.ts`）、V3 设备注册与萤火投稿均保持概念版 `3116/11440` HTTPS 直连协议（公共加密工具 `api/liteCrypto.ts`）；真实官方直连领取由 `electron/conceptVip/api/checkinApi.ts` 与 `electron/conceptVip/checkin/runner.ts` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活（支持当日最多 1 次失效自愈续票）→ 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
+- 本地概念会员凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。概念会员与萤火计划完全独立，不接入萤火投稿或服务端同步。
+- 扫码登录、短信验证码登录（`electron/conceptVip/auth/smsLogin.ts`）、Token 续票（`tokenRefresher.ts` + 独立状态文件 `refreshStore.ts`）与 V3 设备注册保持概念版 `3116/11440` HTTPS 直连协议（公共加密工具 `api/liteCrypto.ts`）；真实官方直连领取由 `electron/conceptVip/api/checkinApi.ts` 与 `electron/conceptVip/checkin/runner.ts` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活（支持当日最多 1 次失效自愈续票）→ 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
 - 本地每日领取历史存储在 `concept-vip/checkin-records.json`（`FileHistoryStore`，原子写入、无凭据），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `concept-vip/logs/YYYY-MM-DD.log`（`FileLogArchive`，保留 30 天，无凭据），经主进程 IPC 事件向渲染层实时推送。
-- 后台调度由 `electron/conceptVip/schedule/autoConfig.ts` 与 `scheduler.ts` 在主进程运行（`main.ts` 入口 `startConceptAutoScheduler()`），默认关闭，支持时间窗口内每日随机抽签与固定时刻、抽定时刻持久化、启动自动补领（1 小时离线补偿）、每分钟轮询与 `powerMonitor.resume` 休眠唤醒补偿、周日/超 6 天自动续票（含萤火 `refreshOwner=server`/离线避让与失效系统通知）、`before-quit` 优雅中止与系统通知摘要；应用完全退出后不执行，删除本地账号同步清理配置、刷新状态与历史。
-- IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）、开启同步接管（`sync-enable-prepare`/`sync-enable`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipSyncModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（复用 `AppModal`、Naive UI 与 `THEME.md` 语义 Token）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
+- 后台调度由 `electron/conceptVip/schedule/autoConfig.ts` 与 `scheduler.ts` 在主进程运行（`main.ts` 入口 `startConceptAutoScheduler()`），默认关闭，支持时间窗口内每日随机抽签与固定时刻、抽定时刻持久化、启动自动补领（1 小时离线补偿）、每分钟轮询与 `powerMonitor.resume` 休眠唤醒补偿、周日/超 6 天自动续票、`before-quit` 优雅中止与系统通知摘要；应用完全退出后不执行，删除本地账号同步清理配置、刷新状态与历史。
+- IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（复用 `AppModal`、Naive UI 与 `THEME.md` 语义 Token）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。

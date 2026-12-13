@@ -13,7 +13,6 @@ export type ConceptVipQrView = {
   nextPollAt: number;
   userid?: string;
   hasDeviceBinding?: boolean;
-  syncResult?: ConceptVipRenewalResult;
 };
 
 export type ConceptVipSmsSendResult =
@@ -27,7 +26,6 @@ export type ConceptVipSmsVerifyResult =
       state: "completed";
       userid: string;
       hasDeviceBinding: boolean;
-      syncResult?: ConceptVipRenewalResult;
     }
   | { state: "select_account"; candidates: ConceptVipSmsAccountCandidate[] }
   | { state: "risk_control"; message: string };
@@ -36,40 +34,11 @@ export type ConceptVipVipView =
   | { state: "known"; entries: { productType: string; active: boolean; endAt: number | null }[]; checkedAt: number }
   | { state: "unknown"; checkedAt: number };
 
-export type ConceptContributionConsent = {
-  id: string;
-  userid: string;
-  consentText: string;
-  expiresAt: number;
-  updating?: boolean;
-};
-
-export type ConceptContributionResult = {
-  decision: string;
-  credentialId?: string;
-  submissionId?: string;
-  revision?: number;
-  enabled: boolean;
-};
-
 export type ConceptVipHistoryView = {
   state: "known" | "unknown";
   month: string;
   records: { date: string; received: boolean }[];
   checkedAt: number;
-};
-
-export type ConceptVipSyncState = {
-  credentialId: string;
-  revision: number;
-  enabled: boolean;
-  autoSync: boolean;
-  refreshOwner: "client" | "server";
-  loginMode: "client_login" | "server_login" | "unknown";
-  revokeTicket?: string;
-  enableTicket?: string;
-  pendingSync?: boolean;
-  pendingConflict?: boolean;
 };
 
 export type ConceptVipRefreshState = {
@@ -82,13 +51,10 @@ export type ConceptVipRefreshState = {
 };
 
 export type ConceptVipRefreshFlowResult =
-  | { status: "refreshed"; syncResult?: string }
-  | { status: "unchanged"; syncResult?: string }
-  | { status: "skipped"; reason: string; needsConfirm?: boolean }
+  | { status: "refreshed" }
+  | { status: "unchanged" }
   | { status: "auth_expired"; reason: string }
   | { status: "failed"; reason: string };
-
-export type ConceptVipRenewalResult = "synced" | "unchanged" | "skipped" | "unconfirmed" | "conflict";
 
 export type ConceptVipMonitorSettings = {
   startup: boolean;

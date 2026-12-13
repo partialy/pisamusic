@@ -109,19 +109,17 @@ import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
 import type {
   ConceptVipQrView,
-  ConceptVipRenewalResult,
   ConceptVipSmsAccountCandidate,
 } from "@/types/conceptVip";
 
 const props = defineProps<{
   show: boolean;
   target?: string;
-  ticket?: string;
 }>();
 
 const emit = defineEmits<{
   close: [];
-  completed: [payload: { hasDeviceBinding: boolean; syncResult?: ConceptVipRenewalResult }];
+  completed: [payload: { hasDeviceBinding: boolean }];
 }>();
 
 const activeTab = ref<"qr" | "sms">("qr");
@@ -151,11 +149,7 @@ const statusText: Record<ConceptVipQrView["state"], string> = {
   cancelled: "已取消",
 };
 
-const modalTitle = computed(() => {
-  if (props.ticket) return "续登并同步账号";
-  if (props.target) return "重新登录概念版账号";
-  return "添加概念版账号";
-});
+const modalTitle = computed(() => (props.target ? "重新登录概念版账号" : "添加概念版账号"));
 
 const cooldownSec = computed(() => {
   const diff = cooldownUntil.value - nowTick.value;
@@ -215,7 +209,7 @@ async function startQr() {
   session.value = undefined;
   qrError.value = "";
   try {
-    const value = await electronAPI.conceptVipStartQr(props.target, props.ticket);
+    const value = await electronAPI.conceptVipStartQr(props.target);
     if (attempt !== qrGeneration || !props.show || activeTab.value !== "qr") {
       await electronAPI.conceptVipCancelQr(value.id).catch(() => {});
       return;
@@ -224,7 +218,7 @@ async function startQr() {
     armPoll(attempt);
   } catch {
     if (attempt === qrGeneration) {
-      qrError.value = "获取二维码或校验同步授权失败，请重试";
+      qrError.value = "获取二维码失败，请重试";
     }
   }
 }
@@ -245,7 +239,7 @@ async function pollQr(attempt: number) {
     if (attempt !== qrGeneration) return;
     session.value = value;
     if (value.state === "completed") {
-      const payload = { hasDeviceBinding: !!value.hasDeviceBinding, syncResult: value.syncResult };
+      const payload = { hasDeviceBinding: !!value.hasDeviceBinding };
       await cleanupAll();
       emit("completed", payload);
       return;
@@ -288,7 +282,7 @@ async function sendSmsCode() {
   riskTriggered.value = false;
   candidates.value = [];
   try {
-    const res = await electronAPI.conceptVipSmsSend(trimmed, props.target, props.ticket);
+    const res = await electronAPI.conceptVipSmsSend(trimmed, props.target);
     if (res.state === "risk_control") {
       smsError.value = res.message;
       riskTriggered.value = true;
@@ -324,7 +318,7 @@ async function verifySmsCode(selectedUserid?: string) {
       candidates.value = res.candidates;
       return;
     }
-    const payload = { hasDeviceBinding: res.hasDeviceBinding, syncResult: res.syncResult };
+    const payload = { hasDeviceBinding: res.hasDeviceBinding };
     await cleanupAll();
     emit("completed", payload);
   } catch (e) {

@@ -1,6 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 import { lyricPreview } from "../../src/lyricMatch/lyricMatchPolicy";
-import { LOCAL_LYRIC_SOURCES, type LocalLyricPayload, type SaveLocalLyricMatchPayload } from "../../src/types/localLyricMatch";
+import { ALL_SONG_SOURCES, type AllSongSource } from "../../src/musicQuality/musicSourceRuntime";
+import {
+  LOCAL_LYRIC_SOURCES,
+  type LocalLyricPayload,
+  type LocalLyricSource,
+  type OnlineLyricMatch,
+  type OnlineLyricTarget,
+  type SaveLocalLyricMatchPayload,
+  type SaveOnlineLyricMatchPayload,
+} from "../../src/types/localLyricMatch";
 
 const fields = ["krc", "lrc", "tlyric", "romalrc", "ytlrc", "yromalrc"] as const;
 export function normalizeLocalLyric(value: unknown): Required<LocalLyricPayload> {
@@ -15,6 +24,20 @@ export function normalizeLocalLyric(value: unknown): Required<LocalLyricPayload>
     throw new Error("歌词为空或超过4MiB");
   }
   return lyric;
+}
+
+function validateCandidate(input: SaveLocalLyricMatchPayload) {
+  if (!LOCAL_LYRIC_SOURCES.includes(input.sourceType) || typeof input.sourceSongId !== "string" || !input.sourceSongId.trim() || input.sourceSongId.length > 512) throw new Error("歌词来源无效");
+  const lyric = normalizeLocalLyric(input.lyrics);
+  if (!lyricPreview(lyric)) throw new Error("歌词正文无效");
+  return lyric;
+}
+
+function validateOnlineTarget(target: { source: AllSongSource; id: string }) {
+  if (!target || target.source === "local" || !ALL_SONG_SOURCES.includes(target.source) ||
+      typeof target.id !== "string" || !target.id.trim() || target.id.length > 512) {
+    throw new Error("在线歌曲标识无效");
+  }
 }
 
 export class LocalLyricMatchRepository {
@@ -33,9 +56,7 @@ export class LocalLyricMatchRepository {
   }
 
   save(songKey: string, pathNorm: string, input: SaveLocalLyricMatchPayload) {
-    if (!LOCAL_LYRIC_SOURCES.includes(input.sourceType) || typeof input.sourceSongId !== "string" || !input.sourceSongId.trim() || input.sourceSongId.length > 512) throw new Error("歌词来源无效");
-    const lyric = normalizeLocalLyric(input.lyrics);
-    if (!lyricPreview(lyric)) throw new Error("歌词正文无效");
+    const lyric = validateCandidate(input);
     const name = typeof input.sourceSongName === "string" ? input.sourceSongName.slice(0,512) : "";
     const artist = typeof input.sourceArtist === "string" ? input.sourceArtist.slice(0,512) : "";
     const duration = typeof input.sourceDurationMs === "number" && Number.isFinite(input.sourceDurationMs) && input.sourceDurationMs > 0 ? Math.round(input.sourceDurationMs) : null;
@@ -54,5 +75,33 @@ export class LocalLyricMatchRepository {
 
   remove(songKey: string, pathNorm: string) {
     return { removed: Number(this.db.prepare("DELETE FROM local_lyric_match WHERE song_key = ? OR file_path_norm = ?").run(songKey,pathNorm).changes) > 0 };
+  }
+
+  findOnline(target: OnlineLyricTarget): OnlineLyricMatch | null {
+    validateOnlineTarget(target);
+    const row = this.db.prepare(`SELECT source_type, lyrics_json FROM online_lyric_match
+      WHERE song_source = ? AND song_id = ?`).get(target.source, target.id) as { source_type: LocalLyricSource; lyrics_json: string } | undefined;
+    if (!row || !LOCAL_LYRIC_SOURCES.includes(row.source_type)) return null;
+    try {
+      return { sourceType: row.source_type, lyrics: normalizeLocalLyric(JSON.parse(row.lyrics_json)) };
+    } catch {
+      return null;
+    }
+  }
+
+  saveOnline(input: SaveOnlineLyricMatchPayload) {
+    validateOnlineTarget(input);
+    const lyric = validateCandidate(input);
+    this.db.prepare(`INSERT INTO online_lyric_match (song_source, song_id, source_type, source_song_id, lyrics_json, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (song_source, song_id) DO UPDATE SET
+      source_type = excluded.source_type, source_song_id = excluded.source_song_id,
+      lyrics_json = excluded.lyrics_json, updated_at = excluded.updated_at`)
+      .run(input.source, input.id, input.sourceType, input.sourceSongId, JSON.stringify(lyric), new Date().toISOString());
+  }
+
+  removeOnline(target: OnlineLyricTarget) {
+    validateOnlineTarget(target);
+    return { removed: Number(this.db.prepare("DELETE FROM online_lyric_match WHERE song_source = ? AND song_id = ?")
+      .run(target.source, target.id).changes) > 0 };
   }
 }

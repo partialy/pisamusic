@@ -1,6 +1,4 @@
 import { publicAccounts, readAccounts, removeAccount, updateAccount, commitAccount } from "./account/store";
-import { conceptContribution } from "./contribution/client";
-import type { RenewalContext } from "./contribution/flow";
 import { ConceptVipDirectClient, deviceFromGuid } from "./api/directClient";
 import { ConceptVipCheckinApi } from "./api/checkinApi";
 import { readVip } from "./api/response";
@@ -25,14 +23,12 @@ const qr = new ConceptVipQrLogin({ read: readAccounts, save: updateAccount, comm
 const sms = new ConceptVipSmsLogin({ read: readAccounts, commit: commitAccount }, client);
 const refreshStore = createRefreshStore(getAppDataPath("concept-vip"));
 const refresher = new ConceptVipTokenRefresher({ read: readAccounts, commit: commitAccount }, client, refreshStore);
-let renewal: { id?: string; uid: string; ticket: string; context: RenewalContext } | undefined;
 let startGeneration = 0;
 const binding = new DeviceBinding({ read: readAccounts, save: updateAccount }, requestDeviceRegistration);
 
 export type RefreshFlowResult =
-  | { status: "refreshed"; syncResult?: string }
-  | { status: "unchanged"; syncResult?: string }
-  | { status: "skipped"; reason: string; needsConfirm?: boolean }
+  | { status: "refreshed" }
+  | { status: "unchanged" }
   | { status: "auth_expired"; reason: string }
   | { status: "failed"; reason: string };
 
@@ -54,38 +50,20 @@ function account(userid: unknown) {
 export const conceptVipService = {
   list: publicAccounts,
 
-  async startQr(target?: string, ticket?: string) {
+  async startQr(target?: string) {
     if (target !== undefined) account(target);
     const generation = ++startGeneration;
-    let context =
-      ticket && target && renewal?.uid === target && renewal.ticket === ticket
-        ? renewal.context
-        : undefined;
-    if (!context && ticket && target) {
-      context = await conceptContribution.beginRenewal(target, ticket);
-    }
-    if (ticket && !context) throw Error("同步授权会话无效");
-    if (generation !== startGeneration) throw Error("登录已取消");
-    const result = await qr.start(target, context?.capture.localRevision);
+    const result = await qr.start(target);
     if (generation !== startGeneration) {
       qr.cancel(result.id);
       throw Error("登录已取消");
     }
-    renewal = context && target && ticket ? { id: result.id, uid: target, ticket, context } : undefined;
     return result;
   },
 
   async pollQr(id: string) {
     if (typeof id !== "string" || id.length > 64) throw new Error("登录会话无效");
-    const { committedRevision, ...result } = await qr.poll(id);
-    const context = renewal?.id === id ? renewal.context : undefined;
-    if (result.state === "expired" || result.state === "completed") {
-      if (renewal?.id === id) renewal = undefined;
-    }
-    if (result.state === "completed" && context && committedRevision) {
-      const syncResult = await conceptContribution.finishRenewal(context, committedRevision);
-      return { ...result, syncResult };
-    }
+    const { committedRevision: _committed, ...result } = await qr.poll(id);
     if (result.state === "completed" && result.userid) {
       refreshStore.clearRelogin(result.userid);
       if (!result.hasDeviceBinding) {
@@ -104,37 +82,20 @@ export const conceptVipService = {
   cancelQr(id?: string) {
     if (!id) {
       startGeneration++;
-      renewal = undefined;
-    } else if (renewal?.id === id) {
-      renewal = { ...renewal, id: undefined };
     }
     qr.cancel(id);
   },
 
-  async sendSms(mobile: string, target?: string, ticket?: string) {
+  async sendSms(mobile: string, target?: string) {
     if (target !== undefined) account(target);
-    let context =
-      ticket && target && renewal?.uid === target && renewal.ticket === ticket
-        ? renewal.context
-        : undefined;
-    if (!context && ticket && target) {
-      context = await conceptContribution.beginRenewal(target, ticket);
-      renewal = { uid: target, ticket, context };
-    }
-    return sms.send(mobile, target, context?.capture.localRevision);
+    return sms.send(mobile, target);
   },
 
   async verifySms(code: string, selectedUserid?: string) {
     const result = await sms.verify(code, selectedUserid);
     if (result.state !== "completed") return result;
-    const { committedRevision, ...pub } = result;
+    const { committedRevision: _committed, ...pub } = result;
     refreshStore.clearRelogin(pub.userid);
-    const context = renewal?.context;
-    renewal = undefined;
-    if (context && committedRevision) {
-      const syncResult = await conceptContribution.finishRenewal(context, committedRevision);
-      return { ...pub, syncResult };
-    }
     if (!pub.hasDeviceBinding) {
       const bound = await binding.ensure(pub.userid);
       return { ...pub, hasDeviceBinding: bound === "bound" || bound === "already_bound" };
@@ -143,7 +104,6 @@ export const conceptVipService = {
   },
 
   cancelSms() {
-    renewal = undefined;
     sms.cancel();
   },
 
@@ -167,65 +127,18 @@ export const conceptVipService = {
     return shouldAutoRefresh(refreshStore.read(userid), nowMillis);
   },
 
-  async retryPendingSyncIfAny(userid: string): Promise<void> {
-    try {
-      await conceptContribution.retryPendingSyncIfAny(userid);
-    } catch {}
-  },
-
   async refreshToken(
     userid: string,
-    forceLocal = false,
     log: (event: ConceptVipLogEvent) => void = () => {},
     signal?: AbortSignal,
   ): Promise<RefreshFlowResult> {
     const acc = account(userid);
     const label = acc.nickname || acc.userid;
-    const preflight = await conceptContribution.beginAutoRenewal(userid);
-    let renewalCtx: RenewalContext | undefined;
-
-    if (preflight.status === "ready") {
-      renewalCtx = preflight.context;
-    } else if (preflight.status === "server_owned") {
-      if (!forceLocal) {
-        const reason = `账号「${label}」由萤火 Server 维护刷新，已跳过本地续票（可在凭据同步开启本机接管）`;
-        log(makeLogEvent("WARN", reason));
-        return { status: "skipped", reason, needsConfirm: true };
-      }
-    } else if (preflight.status === "blocked_pending") {
-      if (!forceLocal) {
-        const reason = `账号「${label}」存在未确认或已停用的同步任务，已跳过本地续票`;
-        log(makeLogEvent("WARN", reason));
-        return { status: "skipped", reason, needsConfirm: true };
-      }
-    } else if (preflight.status === "unverifiable") {
-      if (!forceLocal) {
-        const reason = `账号「${label}」无法核实萤火同步责任方（${preflight.reason}），保守跳过续票`;
-        log(makeLogEvent("WARN", reason));
-        return { status: "skipped", reason, needsConfirm: true };
-      }
-    }
-
     log(makeLogEvent("STEP", `正在续票：${label} ...`));
     const outcome = await refresher.refresh(userid, signal);
     if (outcome.status === "refreshed") {
-      let syncResult: string | undefined;
-      if (renewalCtx) {
-        syncResult = await conceptContribution.finishRenewal(renewalCtx, outcome.account.credentialRevision);
-        log(
-          makeLogEvent(
-            syncResult === "synced" ? "SUCCESS" : "WARN",
-            syncResult === "synced"
-              ? "续票成功并已同步至萤火 Server"
-              : syncResult === "conflict"
-                ? "续票成功，但萤火同步发生版本冲突已停止"
-                : "续票成功，萤火同步结果待确认",
-          ),
-        );
-      } else {
-        log(makeLogEvent("SUCCESS", "Token 续票成功"));
-      }
-      return { status: "refreshed", syncResult };
+      log(makeLogEvent("SUCCESS", "Token 续票成功"));
+      return { status: "refreshed" };
     }
     if (outcome.status === "unchanged") {
       log(makeLogEvent("SUCCESS", "Token 续票检查完成（凭据保持有效）"));
@@ -308,7 +221,7 @@ export const conceptVipService = {
           return undefined;
         }
         refreshStore.markAutoHealAttempted(uid, now);
-        const res = await conceptVipService.refreshToken(uid, false, healLog, signal);
+        const res = await conceptVipService.refreshToken(uid, healLog, signal);
         if (res.status === "refreshed" || res.status === "unchanged") {
           return readAccounts().find((a) => a.userid === uid);
         }

@@ -36,6 +36,7 @@ import { pathToFileURL } from "url";
 import { getUserCookie } from "../cookie/cookieService";
 import { requestSignedGatewayWithCookie } from "../cookie/cookieRequest";
 import { getCloudMusicLyricsUrl, getCloudMusicPlayUrl } from "../cloudMusic/cloudMusicClient";
+import { LyricParser } from "../../src/utils/common/LyricParser";
 import {
   canMusicSource,
   getKuwoRouteConfig,
@@ -767,6 +768,15 @@ async function fetchCloudLyrics(uuid: string): Promise<MusicLyricResult> {
     }
     if (/^\s*<(?:\?xml\b|QrcInfos?\b|Lyric_|LyricContent\b)/i.test(text)) {
       text = await normalizeQqLyricXml(text) || text;
+    }
+    const enhanced = LyricParser.parseEnhancedLrc(text);
+    if (enhanced.length) {
+      return {
+        krc: LyricParser.toYrc(enhanced),
+        lrc: LyricParser.toLrc(enhanced),
+        tlyric: LyricParser.toLrc(enhanced, "translatedLyric"),
+        romalrc: LyricParser.toLrc(enhanced, "romanLyric"),
+      };
     }
     if (lyricsInfo.format === "krc" || lyricsInfo.format === "yrc") return { krc: text, lrc: "" };
     return { krc: "", lrc: text };

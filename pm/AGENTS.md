@@ -282,7 +282,7 @@
 - 中文注释保持可读性，避免无意义注释。
 - 单文件尽量不超过 1000 行；大型 Activity、Fragment、Adapter、工具类要拆分。
 - 新增音乐源时，需要同时包含模型、API、Repository、搜索映射、播放地址解析和 UI 来源标识。
-- `SearchViewModel` 的 KG 搜索提示词必须保持即时请求：每次输入先取消旧 `suggestionJob`，空输入或切换音源同时取消并清空提示；`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W / WN / Q / S / M / 千 / 5 标签，不展示“小蓝 / 小红 / 小黄”。
+- 搜索页联想与热词固定使用酷狗，所选音源用于提交后的搜索结果。`SearchViewModel` 每次输入先取消旧 `suggestionJob`，清空输入或提交时清空提示。`KgRepository.getLinkKeyword` 必须传播 `CancellationException`，不得恢复吞掉取消或阻塞式 Cookie 请求。搜索页音源当前项和下拉选项统一复用 `SongSourceTagBinder` 的 K / Y / W / WN / Q / S / M / 千 / 5 标签，不展示“小蓝 / 小红 / 小黄”。
 - KG 联想通过 `KgSearchSuggestionResponse` 统一生成提示文本。新版使用未命名分组的 `RecordDatas[].HintInfo`，旧版使用 `data.lists` 的曲名，按上游顺序去空和去重。提交后的单曲搜索沿用原搜索模型。
 - 搜索的单曲和歌单结果复用尾部药丸分页项。滚动到尾部与点按加载更多共用 ViewModel 的在途请求门闩，成功后推进页码，失败保留已见结果并由尾部按钮重试。实际向下滚动才触发自动分页，首屏内容不足时也可手动加载。
 - 保持系统后端 Retrofit client 与第三方音乐源 client 分离，不要把系统 AES-GCM 拦截器混入 KG / WY / KW。
@@ -489,6 +489,8 @@
 - Application 在 IO 预热收藏；启动页导航到主界面前异步等待预热完成，读取失败保留启动页提示。同步公开读取方法仍保证返回权威数据，不用空列表替代尚未加载状态；绕过启动页的直接调用仍保留同步加载兼容入口。
 
 - 云盘歌词拉取及下载以内容检测 LRC/KRC/YRC 时间轴，兼容旧资源 TXT/LRC 扩展名错标；无真实时间轴时按纯文本展示、缓存并下载为 TXT，播放器合成的行展示区间不作为同步时间戳保存。云盘 API `durationMs` 转入 `SongInfo.duration` 时换算为秒，与房间毫秒 DTO 边界保持一致。
+- `LyricParser` 自动识别增强 LRC 的 `<分:秒.小数>` 绝对逐字标签，缓存原文也走同一解析。保留混排的普通逐行歌词和词间空格，行尾标签结束末字。云盘下载按设置生成逐字 YRC 或无内嵌时间标签的逐行 LRC，音频内嵌使用逐行版本。
+- 共享云盘增强 LRC 按行首时间戳归组，首行为原词，其后为可省略的音译和翻译。仅一条副词时，带逐字标签的是音译，纯文本是翻译。播放使用现有副歌词设置，下载转换使用归组后的原词。
 
 
 ## P1 账号关系与 LOCAL 跨端占位（2026-11-14）
@@ -574,6 +576,7 @@
 - 每次只按当前选中音源懒加载前 3 条候选并并发拉取歌词（15 秒超时），同一关键词按音源做内存缓存；仅展示成功解析出有效歌词的候选（1~3 张），通过 `LyricMatchCardDeckView` 实现 iOS 后台风格纯阴影不透明卡片堆叠与弹性左右滑动切换（浅色/深色主蓝淡渐变实心卡片、3 卡默认第 1 候选居中、2 卡隐藏左侧、滑出/未入卡线性 30% 透明过渡、封面+歌名+缩放按钮+歌手+时长/模式、5 行歌词预览、底部无边框磨砂「使用此歌词」按钮及胶囊指示点），点击右上角 `ic_scale_max_24` 按钮后卡片以线性动画扩展覆盖搜索框至指示点区域（按钮切换为主蓝色 `ic_scale_min_24`），禁用左右滑动并支持滚动查看带开始时间（`mm:ss`）的全部歌词，点击经 `PmMinimalDialog` 确认后保存。搜索无结果或全部候选解析失败时展示统一的搜索空态插画；连接失败或超时用网络插画，保留切换音源的操作。
 - `LocalMediaIndexDbStore` V3 新增 `local_lyric_match`，按 LOCAL 原始引用保存主词、翻译、音译和候选来源，手动记录优先于旧本地歌词索引、文件及缓存；不再自动按关键词匹配酷狗歌词。清普通歌词缓存不删除手动记录，解除匹配不删除原文件或旧缓存。
 - `LocalLyricMatchRepository` 在数据库写入成功后发布按歌曲身份区分的变更版本，`PlayerActivity` 与 `StatusBarLyricOverlayController` 同曲重读歌词，不 Seek、不重新取链。未改变播放器及歌词渲染算法。
+- 在线歌曲在播放页更多操作中复用匹配歌词 Sheet，无词时也可从歌词页进入。手动匹配按原音源和歌曲 ID 保存在本机，优先用于主播放器、状态栏和蓝牙歌词。恢复原歌词仅删除对应手动记录并同曲重读，本地文件匹配的列表、统计及自动批处理仅处理 `LOCAL` 记录。
 
 ## 本地音乐与目录扫描（2026-12-05）
 
@@ -772,8 +775,8 @@
 
 ## 概念会员 V1（开发中）
 
-- 本地概念会员凭据按设备和三方 userid 独立存储，不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。
-- 扫码登录、短信验证码登录（`ConceptVipSmsLogin`）、Token 续票（`ConceptVipTokenRefresher` + 独立状态库 `ConceptVipRefreshStore`）、V3 设备注册与萤火投稿均保持概念版 `3116/11440` HTTPS 直连协议（公共加密工具 `ConceptVipLiteCrypto`）；真实官方直连领取由 `conceptvip/api/ConceptVipCheckinApi.kt` 与 `conceptvip/checkin/ConceptVipCheckinRunner.kt` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活（支持当日最多 1 次失效自愈续票）→ 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
+- 本地概念会员凭据按设备和三方 userid 独立存储，不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。概念会员与萤火计划完全独立，不接入萤火投稿或服务端同步。
+- 扫码登录、短信验证码登录（`ConceptVipSmsLogin`）、Token 续票（`ConceptVipTokenRefresher` + 独立状态库 `ConceptVipRefreshStore`）与 V3 设备注册保持概念版 `3116/11440` HTTPS 直连协议；真实官方直连领取由 `conceptvip/api/ConceptVipCheckinApi.kt` 与 `conceptvip/checkin/ConceptVipCheckinRunner.kt` 独立采用 `1005/20489` 标准协议直连官方接口（不走 Pisa Server）：`dfid` 补齐（V3 优先、V1 回退）→ `get_my_info` 验活（支持当日最多 1 次失效自愈续票）→ 听歌上报 → 最多 8 次广告上报（每次成功随机延迟 25～34 秒，`30002` 提前终止）→ `get_union_vip` 决策 → 领一天概念 VIP（`source_id=90137`）→ 升级超级 VIP → 刷新权益并落库。
 - 本地领取历史存放在 `noBackupFilesDir/concept-vip-records.db`（`ConceptVipHistoryStore`），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `noBackupFilesDir/concept-vip-logs/`（`ConceptVipLogArchive`，保留 30 天，无凭据），通过 `ConceptVipRunLock` 与 `ConceptVipLogBus` 实现进程级互斥与实时日志流。
-- 后台调度升级为 `AlarmManager` 精确闹钟（`ConceptVipAlarmScheduler` 支持时间窗口每日随机抽签与固定时刻，抽定时刻持久化、Android 12+ 精确闹钟自动降级）+ `ConceptVipBootReceiver` 开机重排 + `ConceptVipCheckinService`（`dataSync` 前台服务，带 `PARTIAL_WAKE_LOCK`、60 秒等网、当日已领跳过留痕、进度取消通知、周日/超 6 天自动续票与萤火 `refreshOwner=server`/离线避让、以及进程级 `NonCancellable` 续排）+ `ConceptVipStartupCoordinator`（`MainStartupCoordinator` 触发启动对表与可选“打开即领”）；默认关闭，删除账号同步清理配置、刷新状态、记录与闹钟。
-- UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipLoginSheet.kt`、`conceptvip/ui/ConceptVipSyncSheet.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（沿用 `PmBottomSheet`/`PmSheetLayout`/`PmMinimalDialog`/`PmSwitch`/`PmSegmentedControl`/`PmMessage`），提供扫码/短信双模式登录（含多账号点选与风控切扫码）、凭据健康状态展示、手动刷新 Token（含服务端接管冲突二次警告）、一键领取全部、单账号立即领取、实时彩色日志、7 列月历与官方同步、自动领取设置（含周日保活开关）以及萤火投稿/开启本机自动同步接管（`PUT /sync-consent`）入口。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
+- 后台调度升级为 `AlarmManager` 精确闹钟（`ConceptVipAlarmScheduler` 支持时间窗口每日随机抽签与固定时刻，抽定时刻持久化、Android 12+ 精确闹钟自动降级）+ `ConceptVipBootReceiver` 开机重排 + `ConceptVipCheckinService`（`dataSync` 前台服务，带 `PARTIAL_WAKE_LOCK`、60 秒等网、当日已领跳过留痕、进度取消通知、周日/超 6 天自动续票、以及进程级 `NonCancellable` 续排）+ `ConceptVipStartupCoordinator`（`MainStartupCoordinator` 触发启动对表与可选“打开即领”）；默认关闭，删除账号同步清理配置、刷新状态、记录与闹钟。
+- UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipLoginSheet.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（沿用 `PmBottomSheet`/`PmSheetLayout`/`PmMinimalDialog`/`PmSwitch`/`PmSegmentedControl`/`PmMessage`），提供扫码/短信双模式登录（含多账号点选与风控切扫码）、凭据健康状态展示、手动刷新 Token、一键领取全部、单账号立即领取、实时彩色日志、7 列月历与官方同步、以及自动领取设置（含周日保活开关）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。

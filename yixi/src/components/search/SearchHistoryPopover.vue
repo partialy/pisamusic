@@ -1,7 +1,9 @@
 <template>
   <div class="search-history-popover" :class="{ open: show }" :style="{ height: show ? `${contentHeight}px` : '0px' }" :inert="!show" :aria-hidden="!show">
     <div ref="content" class="history-natural-content">
-      <TipsHistory :tips="tips" :keywords="keywords" @search="emit('search', $event)" />
+      <TipsHistory :tips="tips" :keywords="keywords" @search="emit('search', $event)">
+        <template #controls><slot name="controls" /></template>
+      </TipsHistory>
     </div>
   </div>
 </template>

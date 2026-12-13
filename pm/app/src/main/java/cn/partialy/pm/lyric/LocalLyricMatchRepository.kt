@@ -11,6 +11,8 @@ import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal const val ONLINE_MANUAL_LYRIC_SOURCE = "online_manual"
+
 data class LocalLyricMatchRecord(val sourceType: String, val sourceSongId: String, val sourceName: String,
     val sourceArtist: String, val durationMs: Long?, val raw: RawLyric,
     val method: LocalMediaMatchMethod = LocalMediaMatchMethod.MANUAL,
@@ -27,7 +29,7 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
     private val mutex = Mutex()
     private val _versions = MutableStateFlow<Map<String, Long>>(emptyMap())
     val versions = _versions.asStateFlow()
-    fun version(song: SongInfo?): Long = song?.takeIf { it.type == SongType.LOCAL }?.let { _versions.value[key(it)] } ?: 0L
+    fun version(song: SongInfo?): Long = song?.let { _versions.value[key(it)] } ?: 0L
     suspend fun get(song: SongInfo): LocalLyricMatchRecord? = withContext(Dispatchers.IO) {
         db.getLocalLyricMatch(song)?.takeIf { db.isCurrentLocalLyricMatch(song,it) }
     }
@@ -80,7 +82,6 @@ class LocalLyricMatchRepository @Inject constructor(private val db: LocalMediaIn
 
     suspend fun remove(target: SongInfo) = mutate(target) { db.removeLocalLyricMatch(target) }
     private suspend fun mutate(target: SongInfo, action: () -> Unit) {
-        require(target.type == SongType.LOCAL)
         withContext(Dispatchers.IO) { mutex.withLock {
             ensureActive()
             withContext(NonCancellable) {

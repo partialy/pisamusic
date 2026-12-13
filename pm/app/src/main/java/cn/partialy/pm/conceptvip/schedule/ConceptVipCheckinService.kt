@@ -17,7 +17,6 @@ import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.ConceptVipActivity
 import cn.partialy.pm.conceptvip.ConceptVipService
-import cn.partialy.pm.conceptvip.contribution.ConceptContributionClient
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogArchive
 import cn.partialy.pm.conceptvip.checkin.ConceptVipLogBus
@@ -142,21 +141,9 @@ class ConceptVipCheckinService : Service() {
         ConceptVipAutoConfigStore(applicationContext).read().notify
     }.getOrDefault(true)
 
-    @dagger.hilt.EntryPoint
-    @dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
-    interface DiscoveryEntryPoint {
-        fun discovery(): ServiceDiscoveryManager
-    }
-
-    private fun resolveContribution(): ConceptContributionClient? = runCatching {
-        val ep = EntryPointAccessors.fromApplication(applicationContext, DiscoveryEntryPoint::class.java)
-        ConceptContributionClient(applicationContext, ep.discovery())
-    }.getOrNull()
-
     private suspend fun runAccounts(trigger: String, label: String) {
         val config = ConceptVipAutoConfigStore(applicationContext).read()
         val service = ConceptVipService(applicationContext)
-        val contribution = resolveContribution()
         val allAccounts = runCatching { service.list() }.getOrDefault(emptyList())
         val targets = allAccounts.filter { it.userid in config.accounts }
         if (targets.isEmpty()) {
@@ -170,13 +157,12 @@ class ConceptVipCheckinService : Service() {
         if (config.autoRefreshWeekly) {
             targets.forEach { acc ->
                 val name = acc.nickname.ifBlank { acc.userid }
-                runCatching { contribution?.retryPendingSyncIfAny(acc.userid) }
                 if (service.shouldAutoRefresh(acc.userid, now)) {
                     weeklyRefreshed = true
                     if (!awaitNetwork()) {
                         postLog(ConceptVipLogEvent.warn("等待网络超时，仍尝试检查周日续票"))
                     }
-                    when (service.refreshTokenWithContribution(acc.userid, contribution, forceLocal = false) { postLog(it) }) {
+                    when (service.refreshToken(acc.userid) { postLog(it) }) {
                         is ConceptVipService.RefreshFlowResult.AuthExpired -> {
                             if (config.notify) notifier.notifyReloginNeeded(name)
                         }
@@ -211,7 +197,7 @@ class ConceptVipCheckinService : Service() {
             val name = acc.nickname.ifBlank { acc.userid }
             updateProgress("领取中：$name（${idx + 1}/${pendingTargets.size}）")
             try {
-                val outcome = service.runCheckinForAccount(acc.userid, contribution) { event -> postLog(event) }
+                val outcome = service.runCheckinForAccount(acc.userid) { event -> postLog(event) }
                 results.add(outcome)
             } catch (e: CancellationException) {
                 throw e
