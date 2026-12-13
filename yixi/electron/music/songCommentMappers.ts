@@ -102,3 +102,25 @@ export function mapQqCommentPage(data: Record<string, unknown>, cursor?: string,
     Boolean(nextCursor && nextCursor !== cursor);
   return { items: [...items.values()], total: count(isThread ? data.total : data.total_cm_num), hasMore, cursor: hasMore ? nextCursor : undefined };
 }
+
+export function mapQqNativeCommentPage(data: Record<string, unknown>, cursor?: string, isThread = false): CommentPage {
+  const listObj = record(data.CommentList);
+  if (!Array.isArray(listObj.Comments)) throw new Error("QQ 评论响应格式无效");
+  const raw = rows(listObj.Comments);
+  const items = new Map<string, SongComment>();
+  for (const row of raw) {
+    const id = qqIdentity(row.CmId);
+    if (!id) continue;
+    items.set(id, {
+      id, author: scalar(row.Nick), avatar: qqAvatar(row.Avatar), content: scalar(row.Content),
+      time: qqTimestamp(row.PubTime), likes: count(row.PraiseNum), specialId: "", authorId: qqIdentity(row.EncryptUin),
+      replyCount: isThread ? 0 : count(row.ReplyCnt),
+      ...(isThread ? qqReplyTarget(rows(row.RepliedComments)[0]) : {}),
+    });
+  }
+  const seq = raw.at(-1)?.SeqNo;
+  const nextCursor = typeof seq === "string" && qqCursorPattern.test(seq) ? seq : undefined;
+  const hasMore = items.size > 0 && (listObj.HasMore === true || ["1", "true"].includes(scalar(listObj.HasMore))) &&
+    Boolean(nextCursor && nextCursor !== cursor);
+  return { items: [...items.values()], total: count(isThread ? listObj.Total : data.TotalCmNum), hasMore, cursor: hasMore ? nextCursor : undefined };
+}

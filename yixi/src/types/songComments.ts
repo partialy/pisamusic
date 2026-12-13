@@ -1,6 +1,6 @@
-export type CommentSource = "kg" | "wy" | "qq";
+export type CommentSource = "kg" | "kg-lite" | "wy" | "qq";
 export function isSongCommentSource(source: unknown): source is CommentSource {
-  return source === "kg" || source === "wy" || source === "qq";
+  return source === "kg" || source === "kg-lite" || source === "wy" || source === "qq";
 }
 export type CommentSort = "recommend" | "hot" | "latest";
 

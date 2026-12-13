@@ -115,6 +115,23 @@ export async function nativeWyDetail(id:string){
  const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify([{id:Number(id)}])},"","weapi"));
  return r.songs?.find((s:any)=>String(s.id)===id);
 }
+export async function nativeKgComments(mixSongId:string,page:number,pageSize:number,specialChildId?:string,parentId?:string){
+ if(!parentId){
+  return kg("/v1/cmtlist",{code:"fc4be23b4e972707f36b8a828a93ba8a",extdata:mixSongId,mixsongid:mixSongId,p:page,pagesize:pageSize,ver:10,show_classify:0,show_hotword_list:0},"","gateway.kugou.com","m.comment.service.kugou.com");
+ }
+ return kg("/v1/replylist",{code:"fc4be23b4e972707f36b8a828a93ba8a",childrenid:specialChildId||"",tid:parentId,p:page,pagesize:pageSize},"","gateway.kugou.com","m.comment.service.kugou.com");
+}
+export async function nativeWyComments(songId:string,sortType:number,page:number,pageSize:number,cursor?:string,cookie="",parentId?:string){
+ if(!parentId){
+  const values=parseNativeCookie(cookie);
+  values.os="android";
+  values.appver="9.6.22";
+  const effectiveCookie=Object.entries(values).map(([k,v])=>`${k}=${v}`).join("; ");
+  const mappedSort=sortType===1?99:sortType===2?2:3;
+  return wy("/api/v2/resource/comments",{threadId:`R_SO_4_${songId}`,pageNo:page,pageSize,sortType:mappedSort,cursor:cursor??""},effectiveCookie);
+ }
+ return wy("/api/resource/comment/floor/get",{threadId:`R_SO_4_${songId}`,parentCommentId:parentId,limit:pageSize,time:cursor?Number(cursor):-1},cookie);
+}
 export async function nativeLyrics(source:Source,id:string){
  if(source==="wy"){
   const r=wyOk(await wy("/api/song/lyric/v1",{id,cp:false,tv:0,lv:0,rv:0,kv:0,yv:0,ytv:0,yrv:0}));

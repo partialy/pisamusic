@@ -27,7 +27,7 @@
           <strong>评论</strong>
           <span v-if="total !== null" class="count-num">{{ totalLabel }}</span>
         </div>
-        <div v-if="source !== 'kg'" class="sort-options" aria-label="评论排序">
+        <div v-if="source !== 'kg' && source !== 'kg-lite'" class="sort-options" aria-label="评论排序">
           <button v-for="item in sorts" :key="item.id" type="button" :aria-pressed="sort === item.id" @click="selectSort(item.id)">
             {{ item.label }}
           </button>
@@ -43,7 +43,7 @@
           @voice="voice.toggle(comment)"
         >
           <div
-            v-if="comment.replyCount && (source !== 'kg' || comment.specialId)"
+            v-if="comment.replyCount && ((source !== 'kg' && source !== 'kg-lite') || comment.specialId)"
             class="replies-slot"
             :class="{ 'replies-box': expanded.has(comment.id) }"
           >
@@ -141,6 +141,7 @@ const total = ref<number | null>(null);
 const unavailable = ref(false);
 const idPattern = /^[1-9][0-9]{0,18}$/;
 let songId = source === "kg" ? props.song.kgMixSongId ?? ""
+  : source === "kg-lite" ? props.song.musicServiceExtra?.album_audio_id ?? props.song.kgMixSongId ?? ""
   : source === "qq" ? props.song.musicServiceExtra?.song_id ?? props.song.id : props.song.id;
 let revision = 0;
 
@@ -153,7 +154,7 @@ async function load(feed: Feed, parent?: SongComment) {
   feed.loading = true;
   feed.error = "";
   try {
-    if (source === "kg" && !idPattern.test(songId)) {
+    if ((source === "kg" || source === "kg-lite") && !idPattern.test(songId)) {
       songId = await electronAPI.resolveKgCommentId({
         id: props.song.id, playRef: props.song.urlParam, title: props.song.name, artist: props.song.singer,
       }) ?? "";

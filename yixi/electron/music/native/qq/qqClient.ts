@@ -214,3 +214,45 @@ export async function nativeSearchQq(
     total,
   };
 }
+
+export async function nativeQqDetail(idOrMid: string): Promise<Record<string, any> | null> {
+  const clean = idOrMid.trim();
+  if (!clean) return null;
+  const param = /^\d+$/.test(clean) ? { song_id: Number(clean) } : { song_mid: clean };
+  const data = await callQqMusicu("music.pf_song_detail_svr", "get_song_detail_yqq", param, "web", false);
+  return data.track_info && typeof data.track_info === "object" ? (data.track_info as Record<string, any>) : null;
+}
+
+export async function nativeQqComments(
+  songId: string,
+  isHot: boolean,
+  page: number,
+  pageSize: number,
+  cursor?: string,
+  parentId?: string,
+): Promise<Record<string, any>> {
+  const param: Record<string, unknown> = {
+    BizType: 1,
+    BizId: songId,
+    LastCommentSeqNo: cursor ?? "",
+    PageSize: pageSize,
+    PageNum: Math.max(0, page - 1),
+    PicEnable: 1,
+  };
+  let method: string;
+  if (parentId) {
+    method = "GetReplyCommentList";
+    param.RootCmId = parentId;
+    param.AudioEnable = 1;
+  } else if (isHot) {
+    method = "GetHotCommentList";
+    param.HotType = 1;
+    param.WithAirborne = 0;
+  } else {
+    method = "GetNewCommentList";
+    param.HashTagID = "";
+    param.SelfSeeEnable = 1;
+    param.AudioEnable = 1;
+  }
+  return callQqMusicu("music.globalComment.CommentRead", method, param, "web", false);
+}
