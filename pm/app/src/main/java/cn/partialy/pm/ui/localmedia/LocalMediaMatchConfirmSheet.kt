@@ -187,13 +187,23 @@ internal object LocalMediaMatchConfirmSheet {
             networkJob = activity.lifecycleScope.launch {
                 try {
                     val results = withTimeoutOrNull(20_000) {
-                        check(SearchSource.KG in search.availableSources())
-                        search.page(SearchSource.KG, keyword, 1, 20, preview = true, directOnly = true).rows
+                        val available = search.availableSources()
+                        val sources = listOf(SearchSource.KG, SearchSource.WY, SearchSource.QQ).filter { it in available }
+                        check(sources.isNotEmpty())
+                        sources.flatMap { source ->
+                            runCatching {
+                                search.page(source, keyword, 1, 20, preview = true, directOnly = true).rows
+                            }.getOrElse { emptyList() }
+                        }
                     } ?: error("timeout")
-                    val ranked = LocalMediaMatcher().rank(target, results).associateBy { it.song.id }
-                    val found = results.filter { it.playRef.isNotBlank() }.distinctBy { it.playRef }.take(5).map {
-                        ranked[it.playRef] ?: LocalMediaCandidate(it.toSongInfo(), 0.0, false, null)
-                    }
+                    val ranked = LocalMediaMatcher().rank(target, results).associateBy { "${it.song.type.name}:${it.song.id}" }
+                    val found = results.filter { it.playRef.isNotBlank() }
+                        .distinctBy { "${it.source.name}:${it.playRef}" }
+                        .sortedByDescending { ranked["${it.source.name}:${it.playRef}"]?.score ?: -1.0 }
+                        .take(5)
+                        .map {
+                            ranked["${it.source.name}:${it.playRef}"] ?: LocalMediaCandidate(it.toSongInfo(), 0.0, false, null)
+                        }
                     if (found.isEmpty()) {
                         PmMessage.info(activity, "未找到歌曲，已保留原候选")
                     } else if (withContext(Dispatchers.IO) { store.replacePendingCandidates(item.jobId, item.recordId, found) }) {
