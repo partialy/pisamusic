@@ -35,6 +35,7 @@ import cn.partialy.pm.player.history.QueueOriginMetadata
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.discover.nativeui.DiscoverSemanticPalette
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.home.MiniPlayerPageTransition
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.listening.ListeningFootprintTrackAdapter
@@ -253,7 +254,19 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
     }
 
     private fun setupMiniPlayer() {
-        miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
+        miniPlayerBinder = HomeMiniPlayerBinder(
+            activity = this,
+            mini = binding.homeMiniPlayer,
+            musicController = musicController,
+            transitionCompanionsProvider = {
+                listOf(binding.topChrome, binding.headerGlassView).map { view ->
+                    MiniPlayerPageTransition.CompanionTarget(
+                        view,
+                        MiniPlayerPageTransition.CompanionTarget.Direction.UP,
+                    )
+                }
+            },
+        ).apply {
             setupClicks()
             startObserving(this@ListeningFootprintActivity)
         }
@@ -731,8 +744,10 @@ class ListeningFootprintActivity : BaseDownloadActivity() {
 
     companion object {
         fun start(context: Context) {
-            context.startActivity(Intent(context, ListeningFootprintActivity::class.java))
-            AppActivityTransitions.applyForward(context)
+            AppActivityTransitions.startMiniPlayerPage(
+                context,
+                Intent(context, ListeningFootprintActivity::class.java),
+            )
         }
     }
 }

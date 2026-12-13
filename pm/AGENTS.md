@@ -120,7 +120,7 @@
 
 ## 播放器规则
 
-- 两个显示迷你播放器的 Activity 之间通过 `AppActivityTransitions.startMiniPlayerPage` 前进，返回由 `BaseActivity.finish()` 处理。旧卡片随页面切换以 170ms 下滑淡出。页面转场结束后，目标卡片以完全不透明的状态从窗口底边外用 500ms 滑入：主界面（含底部 4-Tab 导航栏、磨砂层及首页顶部 Tab 栏同步进退）采用无回弹顺滑曲线，内部二级页采用加强回弹曲线。返回时兼容系统只结束旧 Activity、未发送 `onEnterAnimationComplete()` 的情况，仍需等窗口退场走完再浮入。首页、发现、我的共用主界面卡片，切换时保持常驻。入场等待或入场中再次导航时，先取消旧动画、清除延迟回调并同步复位，再发起新转场；底栏、磨砂及顶栏使用显式静止坐标（默认 0），不得把动画中间坐标当作基准，退出中的重复导航不执行。主播放页继续使用封面转场，系统禁用动效时直接切页。
+- 两个显示迷你播放器的 Activity 之间通过 `AppActivityTransitions.startMiniPlayerPage` 前进，返回由 `BaseActivity.finish()` 处理。旧卡片随页面切换以 170ms 下滑淡出。页面转场结束后，目标卡片以完全不透明的状态从窗口底边外用 500ms 滑入：主界面（含底部 4-Tab 导航栏、磨砂层及首页顶部 Tab 栏同步进退）采用无回弹顺滑曲线，内部二级页采用加强回弹曲线。返回时兼容系统只结束旧 Activity、未发送 `onEnterAnimationComplete()` 的情况，仍需等窗口退场走完再浮入。首页、发现、我的共用主界面卡片，切换时保持常驻。听歌足迹通过同一入口进退，发现页顶部栏/磨砂及主界面底部导航/磨砂随卡片联动，足迹页自身顶部栏与磨砂向上联动，沿用二级页卡片入场曲线。入场等待或入场中再次导航时，先取消旧动画、清除延迟回调并同步复位，再发起新转场；底栏、磨砂及顶栏使用显式静止坐标（默认 0），不得把动画中间坐标当作基准，退出中的重复导航不执行。主播放页继续使用封面转场，系统禁用动效时直接切页。
 - 焕新布局模式下，主界面首页（推荐/云盘/歌单）、发现页（`DiscoverNativeFragment` 9 积木原生引擎）与「我的」容器均穿透延伸至屏幕底部，由 `MainBottomChromeController` + `PmBackdropObservingLayout` + `PmFeatheredGlassView(FeatherEdge.TOP)` 为底部导航栏提供官网同款实时磨砂（「底栏磨砂」开关控制）与上方羽化渐隐（复用「边缘羽化」与 `10–40dp`「羽化程度」），并向子页下发 `bottomContentInsetFlow` 补偿列表底部间距；`DiscoverNativeFragment` 顶部采用范式一 `PmTopAmbientBackdropView` + `PmFeatheredGlassView` 并在 `onResume()` 热同步外观设置（旧 WebView `DiscoverFragment` 仅作历史保留不再作为主入口）；经典布局模式保持约束在底栏上方不穿透。
 - 本地音乐、收藏和歌单详情、各独立搜索页的迷你播放器悬浮在列表上方。列表底部预留卡片高度、底部间距与导航栏安全区，滚动时内容可以穿过卡片两侧。本地音乐的云盘编辑页隐藏卡片，只保留列表常规间距和安全区。
 
