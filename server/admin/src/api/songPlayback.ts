@@ -24,7 +24,7 @@ export const fetchPlaybackQualityPolicy = () => qualityRequest();
 export const savePlaybackQualityPolicy = (policy: PlaybackQualityPolicy) => qualityRequest(policy);
 
 export type PlaybackSourceFallbackMode = "prefer" | "failure";
-export type PlaybackFallbackCandidateSource = "kw" | "wy" | "qq";
+export type PlaybackFallbackCandidateSource = "kg-lite" | "kw" | "wy" | "qq";
 
 export type PlaybackSourceFallbackRule = {
   enabled: boolean;

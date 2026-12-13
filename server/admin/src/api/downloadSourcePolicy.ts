@@ -1,6 +1,6 @@
 import { fetchWithAuth, parseJson } from "./client";
 
-export type DownloadSource = "wy" | "kw" | "qq" | "kg";
+export type DownloadSource = "kg-lite" | "kw" | "wy" | "qq" | "kg";
 export type DownloadSourceRule = {
   enabled: boolean; mode: "prefer" | "failure"; sources: DownloadSource[];
   allowQualityDowngrade: boolean; minMatchScore: number; maxDurationDiffSec: number;

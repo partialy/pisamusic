@@ -20,8 +20,9 @@ export const MUSIC_SOURCE_META: Record<string, MusicSourceMeta> = {
   cloud: { code: "CLOUD", name: "网盘音乐", color: "default" },
 };
 
-export const FALLBACK_SOURCE_COLORS: Record<"kg" | "wy" | "kw" | "qq", string> = {
+export const FALLBACK_SOURCE_COLORS: Record<"kg" | "kg-lite" | "wy" | "kw" | "qq", string> = {
   kg: MUSIC_SOURCE_META.kg.color,
+  "kg-lite": MUSIC_SOURCE_META["kg-lite"].color,
   wy: MUSIC_SOURCE_META.wy.color,
   kw: MUSIC_SOURCE_META.kw.color,
   qq: MUSIC_SOURCE_META.qq.color,

@@ -4,7 +4,7 @@ import type { DownloadQualityMappingConfig, DownloadSource, MappingKeys } from "
 import type { DownloadPolicyEditor } from "../../hooks/useDownloadQuotaWorkspace";
 import { musicSourceCode, musicSourceColor, musicSourceFullLabel } from "../../constants/musicSourceMeta";
 
-const SOURCES: DownloadSource[] = ["kg", "wy", "kw", "qq"];
+const SOURCES: DownloadSource[] = ["kg-lite", "kw", "wy", "qq", "kg"];
 const BAND_NAMES: Record<string, string> = {
   standard: "标准",
   higher: "较高",

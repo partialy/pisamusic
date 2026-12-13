@@ -1,5 +1,6 @@
 export const SOURCE_NAMES: Record<string, string> = {
   kg: "酷狗",
+  "kg-lite": "酷狗概念版",
   kw: "酷我",
   wy: "网易云",
   qq: "QQ 音乐",

@@ -3,6 +3,7 @@ import type { DownloadSource, DownloadSourcePolicy, DownloadSourceRule } from ".
 import type { DownloadPolicyEditor } from "../../hooks/useDownloadQuotaWorkspace";
 import { FALLBACK_SOURCE_COLORS } from "../../constants/musicSourceMeta";
 import SourceFallbackPolicyCard, {
+  ALL_CANDIDATE_SOURCES,
   type FallbackCandidateSource,
   type SharedFallbackRule,
 } from "../songPlayback/SourceFallbackPolicyCard";
@@ -12,7 +13,7 @@ export const DOWNLOAD_SOURCE_COLORS: Record<DownloadSource, string> = FALLBACK_S
 const DEFAULT_DOWNLOAD_RULE: DownloadSourceRule = {
   enabled: false,
   mode: "prefer",
-  sources: ["wy", "kw", "qq", "kg"],
+  sources: [...ALL_CANDIDATE_SOURCES, "kg"],
   allowQualityDowngrade: true,
   minMatchScore: 0.85,
   maxDurationDiffSec: 5,

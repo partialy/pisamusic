@@ -36,6 +36,7 @@ import {
   type PlaybackTracePlatform,
 } from "../api/playbackSourceTraces";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
+import { musicSourceCode } from "../constants/musicSourceMeta";
 import PlaybackSourceTraceDetailDrawer from "../components/playbackSourceTraces/PlaybackSourceTraceDetailDrawer";
 import {
   formatDurationSec,
@@ -60,9 +61,10 @@ type TabState = {
   limit: number;
 };
 
-const SOURCE_OPTIONS = ["kg", "kw", "wy", "qq"].map((k) => ({
+const TRACE_SOURCES = ["kg-lite", "kw", "wy", "qq", "kg"];
+const SOURCE_OPTIONS = TRACE_SOURCES.map((k) => ({
   value: k,
-  label: `${SOURCE_NAMES[k]} (${k.toUpperCase()})`,
+  label: `${SOURCE_NAMES[k]} (${musicSourceCode(k)})`,
 }));
 
 const OUTCOME_OPTIONS = Object.entries(OUTCOME_LABELS).map(([value, label]) => ({
@@ -298,7 +300,7 @@ export default function PlaybackSourceTracesPage() {
             </Tag>
             {r.actualSource ? (
               <Tag color={r.isSwitched ? "green" : "default"} className="pisa-mono" style={{ marginInlineEnd: 0 }}>
-                {r.originSource.toUpperCase()}→{r.actualSource.toUpperCase()}
+                {musicSourceCode(r.originSource)}→{musicSourceCode(r.actualSource)}
               </Tag>
             ) : null}
             {r.fromPhysicalCache ? (
@@ -409,7 +411,7 @@ export default function PlaybackSourceTracesPage() {
             <Tag color="blue" style={{ marginInlineEnd: 0 }}>按命中源</Tag>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {["kw", "wy", "qq", "kg"].map((src) => (
+            {TRACE_SOURCES.map((src) => (
               <Tag
                 key={src}
                 color={filter.actualSource === src ? "processing" : "default"}
@@ -419,7 +421,7 @@ export default function PlaybackSourceTracesPage() {
                   patchFilter({ actualSource: filter.actualSource === src ? undefined : src })
                 }
               >
-                {src.toUpperCase()} {formatCount(summary?.byActualSource?.[src] ?? 0)}
+                {musicSourceCode(src)} {formatCount(summary?.byActualSource?.[src] ?? 0)}
               </Tag>
             ))}
           </div>

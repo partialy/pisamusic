@@ -6,12 +6,12 @@ import type {
   PlaybackSourceFallbackRule,
 } from "../../api/songPlayback";
 import type { DownloadPolicyEditor } from "../../hooks/useDownloadQuotaWorkspace";
-import SourceFallbackPolicyCard, { type SharedFallbackRule } from "./SourceFallbackPolicyCard";
+import SourceFallbackPolicyCard, { ALL_CANDIDATE_SOURCES, type SharedFallbackRule } from "./SourceFallbackPolicyCard";
 
 const DEFAULT_PLAYBACK_RULE: PlaybackSourceFallbackRule = {
   enabled: false,
   mode: "prefer",
-  sources: ["kw", "wy", "qq"],
+  sources: [...ALL_CANDIDATE_SOURCES],
   minMatchScore: 0.85,
   maxDurationDiffSec: 5,
   searchLimit: 10,

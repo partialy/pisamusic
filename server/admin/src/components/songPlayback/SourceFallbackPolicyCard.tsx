@@ -15,7 +15,9 @@ import {
   musicSourceFullLabel,
 } from "../../constants/musicSourceMeta";
 
-export type FallbackCandidateSource = "kw" | "wy" | "qq";
+import type { PlaybackFallbackCandidateSource } from "../../api/songPlayback";
+
+export type FallbackCandidateSource = PlaybackFallbackCandidateSource;
 export type FallbackMode = "prefer" | "failure";
 
 export type SharedFallbackRule = {
@@ -41,7 +43,7 @@ type FallbackFormValues = {
   negativeCacheTtlSec: number;
 };
 
-const ALL_CANDIDATE_SOURCES: FallbackCandidateSource[] = ["kw", "wy", "qq"];
+export const ALL_CANDIDATE_SOURCES: FallbackCandidateSource[] = ["kg-lite", "kw", "wy", "qq"];
 
 function toFormValues(rule: SharedFallbackRule): FallbackFormValues {
   return {

@@ -23,7 +23,6 @@ import { useAdminConfigSection } from "../hooks/useAdminConfigSection";
 import { useMusicSourcesDraft } from "../hooks/useMusicSourcesDraft";
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import EndpointDomainReplaceForm from "../components/tabs/EndpointDomainReplaceForm";
-import MusicQualityCatalogTable from "../components/musicSources/MusicQualityCatalogTable";
 import {
   musicCapabilityLabels,
   musicEndpointKeys,
@@ -135,7 +134,7 @@ export default function MusicSourcesPage() {
             ) : null}
           </div>
           <p className="pisa-page-desc">
-            管理外部音源启用、试运行、下载开关、服务地址与音质档位目录；修改后需点击保存生效
+            管理音源启用、试运行、下载开关、服务地址和代理模式。修改后需保存。
           </p>
         </div>
 
@@ -205,36 +204,16 @@ export default function MusicSourcesPage() {
         <ConfigProvider componentDisabled={saving}>
           <section className="pisa-panel">
             <div className="pisa-panel-head">
-              <h2 className="pisa-panel-title">客户端音乐接口路由</h2>
+              <h2 className="pisa-panel-title">基础服务地址与一键代理</h2>
               <Tag color={baseline.config.apiRouteMode === "proxy" ? "warning" : "default"}>
                 已生效：{baseline.config.apiRouteMode === "proxy" ? "全局代理" : "官方直连"}
               </Tag>
             </div>
-            <div className="pisa-panel-body">
-              <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-                <Space>
-                  <Switch checked={draft.apiRouteMode === "proxy"} onChange={(checked) =>
-                    setDraft({ ...draft, apiRouteMode: checked ? "proxy" : "direct" })} />
-                  <Typography.Text strong>一键启用全局代理</Typography.Text>
-                </Space>
-                <Alert showIcon type={draft.apiRouteMode === "proxy" ? "warning" : "info"}
-                  message={draft.apiRouteMode === "proxy" ? "保存后，已迁移且有等价代理的请求直接使用自建代理。" : "正常模式：已迁移的音乐接口优先或仅访问官方服务器。"}
-                  description="当前覆盖 KG/WY 普通搜索、KG 联想词及搜索热词。其他音源与模块保持原链路，随迁移逐步扩展；普通播放/下载取链、平台接口、个人云盘和本地批量词图不受开关影响。客户端按需刷新，最多约 30 秒检查一次，旧版忽略该字段。" />
-              </Space>
-            </div>
-          </section>
-          <section className="pisa-panel">
-            <div className="pisa-panel-head">
-              <h2 className="pisa-panel-title">基础服务地址</h2>
-              <span className="text-xs pisa-text-tertiary">
-                未单独覆盖的音源默认继承公共 music-service 地址
-              </span>
-            </div>
-            <div className="pisa-panel-body">
+            <div className="pisa-panel-body space-y-4">
               <div className="pisa-panel-grid-2">
                 <div className="space-y-1.5">
                   <div className="text-sm font-medium pisa-text-primary">
-                    公共 music-service 地址
+                    公共 music-service 地址（未配置独立地址的通用音源使用此地址）
                   </div>
                   <Input
                     value={draft.serviceBaseUrl}
@@ -259,6 +238,14 @@ export default function MusicSourcesPage() {
                   />
                 </div>
               </div>
+              <Space>
+                <Switch aria-label="一键启用全局代理" checked={draft.apiRouteMode === "proxy"} onChange={(checked) =>
+                  setDraft({ ...draft, apiRouteMode: checked ? "proxy" : "direct" })} />
+                <Typography.Text strong>一键启用全局代理</Typography.Text>
+              </Space>
+              <Alert showIcon type={draft.apiRouteMode === "proxy" ? "warning" : "info"}
+                message={draft.apiRouteMode === "proxy" ? "代理模式使用已迁移接口的自建代理。" : "正常模式优先访问官方服务器。"}
+                description="覆盖 KG、WY、QQ、KL 的歌曲搜索、评论、歌词和下载音质查询，以及 KG 的联想词和搜索热词。播放、下载取链、平台业务、个人云盘和本地批量词图沿用各自链路。客户端在启动或手动刷新首页时读取此设置。" />
             </div>
           </section>
 
@@ -389,16 +376,9 @@ export default function MusicSourcesPage() {
                     title: "音源",
                     width: 136,
                     render: (_, id) => (
-                      <Space size={6}>
-                        <span className="font-medium pisa-text-primary">
-                          {musicSourceNames[id]}
-                        </span>
-                        {id === "kg-lite" ? (
-                          <Tag color="#A855F7" style={{ marginInlineEnd: 0 }}>
-                            KL
-                          </Tag>
-                        ) : null}
-                      </Space>
+                      <span className="font-medium pisa-text-primary">
+                        {musicSourceNames[id]}
+                      </span>
                     ),
                   },
                   {
@@ -466,7 +446,7 @@ export default function MusicSourcesPage() {
                     align: "center",
                     render: (_, id) =>
                       renderSupportStatus(
-                        id !== "kg-lite" && baseline.supported[id].includes("play"),
+                        baseline.supported[id].includes("play"),
                       ),
                   },
                   {
@@ -475,7 +455,7 @@ export default function MusicSourcesPage() {
                     align: "center",
                     render: (_, id) =>
                       renderSupportStatus(
-                        id !== "kg-lite" && baseline.supported[id].includes("play"),
+                        baseline.supported[id].includes("play"),
                       ),
                   },
                   ...readonlyCapabilityKeys.map((capability) => ({
@@ -525,27 +505,6 @@ export default function MusicSourcesPage() {
               />
             </div>
           </section>
-
-          {baseline.qualityDefaults ? (
-            <MusicQualityCatalogTable
-              defaults={baseline.qualityDefaults}
-              overrides={draft.qualityOverrides}
-              qqPresets={baseline.qqQualityPresets}
-              onChange={(qualityOverrides) =>
-                setDraft(
-                  (current) =>
-                    current && {
-                      ...current,
-                      qualityOverrides:
-                        Object.keys(qualityOverrides).length ||
-                        baseline.config.qualityOverrides
-                          ? qualityOverrides
-                          : undefined,
-                    },
-                )
-              }
-            />
-          ) : null}
 
           <div id="admin-config-source-domains">
             <EndpointDomainReplaceForm
