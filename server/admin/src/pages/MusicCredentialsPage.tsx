@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import CredentialRefreshTaskDialog from "../components/musicCredentials/CredentialRefreshTaskDialog";
+import CredentialTransferDialog from "../components/musicCredentials/CredentialTransferDialog";
 import {
   Alert,
   Button,
@@ -21,6 +22,7 @@ import {
 import {
   CopyOutlined,
   DeleteOutlined,
+  DownloadOutlined,
   EditOutlined,
   ExperimentOutlined,
   EyeOutlined,
@@ -38,6 +40,7 @@ import { CredentialDiagnosticModal } from "../components/modals/CredentialDiagno
 import { useAdminLayout } from "../layouts/AdminLayoutContext";
 import {
   backfillCredentialRefreshTasks,
+  CREDENTIAL_TRANSFER_LIMIT,
   createCredential,
   deleteCredential,
   getCredentialCookie,
@@ -107,6 +110,10 @@ const modes = [
 ];
 const refreshableSources = new Set<CredentialSource>(["kg", "kg-lite", "wy", "qq"]);
 
+function canExportCredential(row: CredentialRow) {
+  return !row.submitted_by_user_id || (row.contribution?.reviewStatus === "approved" && row.contribution.withdrawnAt == null);
+}
+
 function formatDateTime(value: number | null) {
   return value ? new Date(value).toLocaleString("zh-CN", { hour12: false }) : "—";
 }
@@ -124,6 +131,11 @@ export default function MusicCredentialsPage() {
   const [pageSize, setPageSize] = useState(() => savedState?.pageSize ?? 20);
   const [total, setTotal] = useState(0);
   const [rows, setRows] = useState<CredentialRow[]>([]);
+  const [selectedCredentialIds, setSelectedCredentialIds] = useState<string[]>([]);
+  const [transfer, setTransfer] = useState<{ mode: "import" } | {
+    mode: "export"; rows: Array<Pick<CredentialRow, "id" | "name">>;
+  }>();
+  const selectedCredentials = rows.filter(row => canExportCredential(row) && selectedCredentialIds.includes(row.id));
   const [settings, setSettings] = useState<CredentialSettings>();
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -206,6 +218,10 @@ export default function MusicCredentialsPage() {
     registerPageActions({ refresh: triggerReload });
     return () => registerPageActions(null);
   }, [registerPageActions, triggerReload]);
+
+  useEffect(() => {
+    setSelectedCredentialIds([]);
+  }, [source, origin, loginMode, page, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -515,7 +531,7 @@ export default function MusicCredentialsPage() {
             <Tag style={{ marginInlineEnd: 0 }}>资源与文件</Tag>
           </div>
           <p className="pisa-page-desc">
-            管理托管账号 Cookie、调度模式与自动刷新历史；Cookie 默认隐藏，仅 KG / WY / QQ 支持刷新
+            管理托管账号凭据、迁移、平台调度和刷新记录
           </p>
         </div>
 
@@ -526,6 +542,9 @@ export default function MusicCredentialsPage() {
             onClick={() => open({ kind: "create" })}
           >
             添加账号
+          </Button>
+          <Button icon={<UploadOutlined />} onClick={() => setTransfer({ mode: "import" })}>
+            导入迁移包
           </Button>
           <Tooltip title="为登录有效的凭据补建任务。默认随机周期：酷狗 20～26 天、网易云 30～170 天、QQ 40～70 小时。">
             <Button loading={creatingTasks} onClick={() => void createMissingTasks()}>一键创建任务</Button>
@@ -676,6 +695,15 @@ export default function MusicCredentialsPage() {
               />
               <Segmented<"all"|"server_login"|"client_login"|"unknown"> aria-label="登录方式筛选" value={loginMode} options={[{label:"全部登录",value:"all"},{label:"Server 登录",value:"server_login"},{label:"客户端登录",value:"client_login"},{label:"历史未知",value:"unknown"}]} onChange={v=>{setLoginMode(v);setPage(1);setRows([]);}} />
             </div>
+            <Tooltip title={`每个迁移包最多导出 ${CREDENTIAL_TRANSFER_LIMIT} 条凭据`}>
+              <Button
+                icon={<DownloadOutlined />}
+                disabled={loading || !selectedCredentials.length || selectedCredentials.length > CREDENTIAL_TRANSFER_LIMIT}
+                onClick={() => setTransfer({ mode: "export", rows: selectedCredentials })}
+              >
+                导出所选{selectedCredentials.length ? `（${selectedCredentials.length}）` : ""}
+              </Button>
+            </Tooltip>
           </div>
           {authorizationSummary.length>0&&<Space wrap>{authorizationSummary.map(s=><Tag key={s.loginMode}>{s.loginMode==="server_login"?"Server 登录":s.loginMode==="client_login"?"客户端登录":"历史未知"}：{s.total} 个 · 已验证 {s.verified} · 确认失效 {s.confirmedInvalid} · 刷新 {s.refreshSuccess} 成功/{s.refreshFailure} 失败</Tag>)}</Space>}
 
@@ -691,6 +719,7 @@ export default function MusicCredentialsPage() {
             rawEntity="music-credential"
             rawActions={r=>[
               {key:"edit",label:"编辑账号",run:()=>open({kind:"edit",row:r})},
+              ...(canExportCredential(r) ? [{ key: "export", label: "导出凭据", run: () => setTransfer({ mode: "export", rows: [r] }) }] : []),
               ...(refreshableSources.has(r.source)?[
                 {key:"diagnostic",label:"检测",run:()=>setDiagnostic(r)},
                 {key:"refresh",label:"立即刷新",disabled:!r.enabled||!!pending||!!submittingRefresh,run:()=>void startRefresh(r)},
@@ -704,6 +733,11 @@ export default function MusicCredentialsPage() {
             bordered
             loading={loading}
             dataSource={rows}
+            rowSelection={{
+              selectedRowKeys: selectedCredentials.map(row => row.id),
+              onChange: keys => setSelectedCredentialIds(keys.map(String)),
+              getCheckboxProps: row => ({ disabled: !canExportCredential(row) }),
+            }}
             scroll={{ x: 980 }}
             pagination={{
               current: page,
@@ -803,7 +837,7 @@ export default function MusicCredentialsPage() {
               },
               {
                 title: "操作",
-                width: 256,
+                width: 280,
                 fixed: "right",
                 align: "right",
                 render: (_, r) => (
@@ -889,6 +923,17 @@ export default function MusicCredentialsPage() {
                         onClick={() => open({ kind: "cookie", row: r })}
                       />
                     </Tooltip>
+                    {canExportCredential(r) && (
+                      <Tooltip title="导出凭据">
+                        <Button
+                          type="link"
+                          size="small"
+                          aria-label="导出凭据"
+                          icon={<DownloadOutlined />}
+                          onClick={() => setTransfer({ mode: "export", rows: [r] })}
+                        />
+                      </Tooltip>
+                    )}
                     <Popconfirm
                       title="确定删除该账号？"
                       description="删除后将无法恢复，关联的刷新任务也会一并清理。"
@@ -1167,6 +1212,13 @@ export default function MusicCredentialsPage() {
           ) : null}
         </Form>
       </Modal>
+      {transfer && (
+        <CredentialTransferDialog
+          {...(transfer.mode === "import" ? { ...transfer, onImported: triggerReload } : transfer)}
+          sourceLabel={value => SOURCE_OPTIONS.find(option => option.value === value)?.label ?? "未知音源"}
+          onClose={() => setTransfer(undefined)}
+        />
+      )}
     </div>
   );
 }

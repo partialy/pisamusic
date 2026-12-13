@@ -52,6 +52,32 @@ export const createCredential = (body: unknown) => request<CredentialRow>("", { 
 export const updateCredential = (id: string, body: unknown) => request<CredentialRow>("/" + encodeURIComponent(id), { method: "PATCH", body: JSON.stringify(body) });
 export const deleteCredential = (id: string) => request<{ deleted: boolean }>("/" + encodeURIComponent(id), { method: "DELETE" });
 export const refreshCredential = (id: string) => request<RefreshTicket>("/" + encodeURIComponent(id) + "/refresh", { method: "POST" });
+
+export const CREDENTIAL_TRANSFER_LIMIT = 20;
+export const CREDENTIAL_TRANSFER_FILE_BYTES = 700 * 1024;
+export type CredentialTransferStatus = "ready" | "imported" | "duplicate" | "contribution_conflict" | "multiple_matches" | "device_conflict"
+  | "contributor_missing" | "contributor_conflict";
+export type CredentialTransferResult = {
+  exportedAt: number;
+  entries: Array<{
+    source: CredentialSource; name: string; priority: number; hasDevice: boolean; status: CredentialTransferStatus;
+    origin: "admin" | "contributed";
+    targetContributor: { id: string; username: string } | null;
+  }>;
+};
+export type CredentialTransferExport = {
+  bundle: { format: string; version: number; id: string; payload: string };
+  transferKey: string;
+  count: number;
+};
+export const exportCredentials = (ids: string[], signal?: AbortSignal) =>
+  request<CredentialTransferExport>("/transfer/export", { method: "POST", body: JSON.stringify({ ids }), signal, cache: "no-store" });
+export const previewCredentialImport = (bundle: unknown, transferKey: string, signal?: AbortSignal) =>
+  request<CredentialTransferResult>("/transfer/preview", { method: "POST", body: JSON.stringify({ bundle, transferKey }), signal, cache: "no-store" });
+export const importCredentials = (bundle: unknown, transferKey: string, expectedContributorIds: Array<string | null>, signal?: AbortSignal) =>
+  request<CredentialTransferResult>("/transfer/import", { method: "POST",
+    body: JSON.stringify({ bundle, transferKey, expectedContributorIds }), signal, cache: "no-store" });
+
 export type CredentialRefreshBackfill = {
   created: number; invalid: number; unavailable: number; unsupported: number; skipped: number;
   nextCursor: string | null;
