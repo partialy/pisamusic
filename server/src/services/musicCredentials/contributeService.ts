@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { saveAuthorization, activateAuthorization, readCredentialAuthorization, publicAuthorization } from "../../db/musicCredentialAuthorizationStore";
-import { readLoginSettings, supportsClientContribution } from "../../db/system/musicCredentialLoginSettingsStore";
+import { readGlobalContributionLoginMode, supportsClientContribution } from "../../db/system/musicCredentialLoginSettingsStore";
 import { fireflyPublicConfig } from "../../db/system/fireflyActivitySettingsStore";
 import { getAppDb } from "../../db/appDb";
 import type { DbTransaction } from "../../db/core/types";
@@ -52,7 +52,8 @@ function payload(body: unknown, serverLogin = false) {
       idempotencyKey: optionalId(input.idempotencyKey), updateId: optionalId(input.updateCredentialId),
       loginMode:serverLogin?"server_login" as const:"client_login" as const,
       submissionSource:input.submissionSource==="pm"||input.submissionSource==="yixi"?input.submissionSource:serverLogin?"server":"unknown",
-      consentVersion:input.consentVersion,consentAccepted:input.consentAccepted,autoSync:input.autoSync===true,expectedRevision:input.expectedRevision as number|undefined };
+      clientFlow:input.clientFlow==="local_v1"?"local_v1" as const:undefined,
+      consentVersion:input.consentVersion,consentAccepted:input.consentAccepted,expectedRevision:input.expectedRevision as number|undefined };
   } catch (error) {
     throw new CredentialContributeError(error instanceof Error ? error.message : "Cookie 格式无效");
   }
@@ -92,10 +93,17 @@ async function reserveValidation(userId: string, source: SubmissionRow["source"]
   });
 }
 
+function isLocalV1Contribution(input: ReturnType<typeof payload>) {
+  return input.loginMode === "client_login" &&
+    (input.clientFlow === "local_v1" || input.submissionSource === "pm" || input.submissionSource === "yixi");
+}
+
 async function requireClientMode(input:ReturnType<typeof payload>,submit:boolean){
-  if(input.source!=="kg-lite"||input.loginMode!=="client_login")return;
+  if(!isLocalV1Contribution(input))return;
+  if(input.source!=="kg"&&input.source!=="kg-lite")throw new CredentialContributeError("本地登录暂仅支持酷狗音乐与酷狗概念版",400);
   const db=getAppDb();
-  if(!supportsClientContribution(await readLoginSettings(db,"kg-lite"),"kg-lite"))throw new CredentialContributeError("KL 客户端投稿暂未开放",403);
+  const {loginMode}=await readGlobalContributionLoginMode(db);
+  if(!supportsClientContribution(loginMode,input.source))throw new CredentialContributeError("本地授权投稿暂未开放",403);
   if(submit){const consent=await fireflyPublicConfig(db);if(input.consentAccepted!==true||input.consentVersion!==consent.consentVersion)throw new CredentialContributeError("请阅读并同意最新授权说明",422);}
 }
 
@@ -111,8 +119,8 @@ export async function precheckUserCredential(userId: string, raw: unknown) {
 
 export async function contributeUserCredential(user: PublicUser, raw: unknown, authorization?: { consentVersion: string; channel: "server_login" }) {
   const input = payload(raw, authorization?.channel === "server_login");
+  const localV1 = isLocalV1Contribution(input);
   await requireClientMode(input,true);
-  if(input.autoSync&&(input.source!=="kg-lite"||input.loginMode!=="client_login"))throw new CredentialContributeError("该授权方式暂不支持自动同步");
   const { source } = input;
   const db = getAppDb();
   const key = input.idempotencyKey ?? randomUUID();
@@ -121,7 +129,7 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
     if (prior) return currentSubmissionView(db, prior);
   }
   const policy = await reserveValidation(user.id, source, "submit", Date.now());
-  const device = await prepareKgSubmissionDevice(source,input.cookie,user.id,input.updateId).catch(error=>{
+  const device = await prepareKgSubmissionDevice(source,input.cookie,user.id,input.updateId,{requireClientDfid:localV1}).catch(error=>{
     if(error instanceof CredentialContributeError)throw error;
     throw new CredentialContributeError("账号设备注册暂不可用，请稍后重试",503);
   });
@@ -193,7 +201,7 @@ export async function contributeUserCredential(user: PublicUser, raw: unknown, a
       }
       if(verdict==="approved"||verdict==="pending"){
         const authId=verdict==="approved"?row.credential_id!:row.id;
-        await saveAuthorization(tx,authId,{userId:user.id,source,mode:input.loginMode,submissionSource:input.submissionSource,dfidOrigin:device.dfidOrigin==="provided"?(input.loginMode==="server_login"?"server_session":"client_provided"):device.dfidOrigin,consentVersion:typeof input.consentVersion==="string"?input.consentVersion:authorization?.consentVersion??null,autoSync:input.autoSync,passed:check.status==="passed",now,dfidChanged:device.replaceBinding});
+        await saveAuthorization(tx,authId,{userId:user.id,source,mode:input.loginMode,submissionSource:input.submissionSource,dfidOrigin:device.dfidOrigin==="provided"?(input.loginMode==="server_login"?"server_session":"client_provided"):device.dfidOrigin,consentVersion:typeof input.consentVersion==="string"?input.consentVersion:authorization?.consentVersion??null,autoSync:false,passed:check.status==="passed",now,dfidChanged:device.replaceBinding});
         if(verdict==="approved"){const active=await tx.queryOne<{id:string;source:CredentialSource;name:string;enabled:number;revision:number}>("SELECT id,source,name,enabled,revision FROM music_source_credentials WHERE id=?",[authId]);if(active)await syncBoundRefreshTask(tx,active,cookie,{create:check.status==="passed",newCredential:true});}
       }
       await insertContributionSubmission(tx, row);

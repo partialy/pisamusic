@@ -13,8 +13,8 @@ import { CredentialContributeError, decideContributionSubmission } from "../../s
 import { runSubmissionDiagnostic } from "../../services/musicCredentials/submissionDiagnostic";
 import { getContributionPolicy, getPoolTasks, getValidationLogDetail, pageContributionAdmin, recheckContributionByAdmin,
   retryContributionReward, runPoolTask, saveContributionPolicy } from "../../services/musicCredentials/contributionAdminService";
-import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, listAdminCredentials,
-  replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, updateAdminCredential } from "../../services/musicCredentials/adminService";
+import { CredentialAdminError, createAdminCredential, deleteAdminCredential, getAdminCredentialDiagnostic, getAdminCredentialDiagnosticResponse, getAdminCredentialSettings, getContributionLoginMode, listAdminCredentials,
+  replaceAdminCredentialCookie, runAdminCredentialDiagnostic, saveAdminCredentialSettings, saveContributionLoginMode, updateAdminCredential } from "../../services/musicCredentials/adminService";
 
 import { backfillCredentialRefreshTasks, getCredentialRefreshTask, queueCredentialRefresh, saveCredentialRefreshTask, TaskAdminError } from "../../services/scheduledTasks/taskService";
 
@@ -42,6 +42,8 @@ function route(action: (req: Request) => Promise<unknown>) {
 }
 const owner = (req: Request) => loginOwner(getAdminAuth(req).username, req.headers.authorization || "");
 adminMusicCredentialsRouter.get("/login/capabilities", route(() => loginCapabilities()));
+adminMusicCredentialsRouter.get("/contribution/login-mode", route(() => getContributionLoginMode()));
+adminMusicCredentialsRouter.put("/contribution/login-mode", route(req => saveContributionLoginMode(req.body)));
 adminMusicCredentialsRouter.get("/login/settings/:source", route(req => getLoginConfig(req.params.source)));
 adminMusicCredentialsRouter.put("/login/settings/:source", route(req => saveLoginConfig(req.params.source, req.body)));
 adminMusicCredentialsRouter.post("/login/sessions", route(req => startLogin(owner(req),req.body)));

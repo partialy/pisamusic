@@ -59,8 +59,7 @@ export function boundRefreshTask(tx: DbTransaction, id: string, lock = false) {
 export async function createBoundRefreshTask(tx: DbTransaction, credential: RefreshCredentialRow, cookie: string,
   options: { schedule?: RefreshSchedule; name?: string; enabled?: boolean; immediate?: boolean } = {}) {
   const id = randomUUID(), now = Date.now();
-  const clientOwned=Boolean((await readCredentialAuthorization(tx,credential.id))?.auto_sync);
-  const enabled = Boolean(credential.enabled) && options.enabled !== false&&!clientOwned;
+  const enabled = Boolean(credential.enabled) && options.enabled !== false;
   const config: RefreshConfig = { credentialId: credential.id, ...(!enabled && { pauseReason: options.enabled === false ? "manual" : "credential" }) };
   const schedule = options.schedule ?? defaultRefreshSchedule(credential.source);
   const next = enabled ? options.immediate ? now : scheduledRefreshAt(credential.source, schedule, cookie, now) : null;
@@ -80,7 +79,7 @@ export async function pauseBoundRefreshTask(tx: DbTransaction, id: string) {
 export async function syncBoundRefreshTask(tx: DbTransaction, credential: RefreshCredentialRow, cookie: string,
   options: { create?: boolean; newCredential?: boolean } = {}) {
   if (!isRefreshableCredentialSource(credential.source)) return;
-  if (!credential.enabled || (await readCredentialAuthorization(tx,credential.id))?.auto_sync) return pauseBoundRefreshTask(tx, credential.id);
+  if (!credential.enabled) return pauseBoundRefreshTask(tx, credential.id);
   const task = await boundRefreshTask(tx, credential.id);
   if (!task) {
     if (options.create) await createBoundRefreshTask(tx, credential, cookie);
