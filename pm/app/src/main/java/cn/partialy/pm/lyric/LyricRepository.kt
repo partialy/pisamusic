@@ -7,7 +7,14 @@ import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
+import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
 import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
 import cn.partialy.pm.network.musicservice.MusicServiceSource
@@ -35,6 +42,8 @@ class LyricRepository @Inject constructor(
     private val musicServiceRepository: MusicServiceRepository,
     private val downloadTaskRepository: DownloadTaskRepository,
     private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
+    private val qqNative: QqNativeClient,
+    private val configManager: ConfigManager,
 ) {
     private val remoteLoads = LyricRequestCoalescer<LyricContent>()
 
@@ -198,15 +207,68 @@ class LyricRepository @Inject constructor(
         }
     }
 
-    private suspend fun requestRawLyrics(song: SongInfo): RawLyric? = when (song.type) {
-        SongType.KG, SongType.KGL -> kgRepository.getBestLyric(song.id).getOrThrow()
-        SongType.WY -> song.id.toLongOrNull()?.let { wyRepository.getBestLyric(it).getOrThrow() }
-        SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
-        else -> null
+    suspend fun fetchLyricVariants(song: SongInfo, directOnly: Boolean = false): LyricVariants {
+        val type = song.type
+        if (type !in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)) {
+            val raw = when (type) {
+                SongType.KW, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
+                else -> null
+            } ?: return LyricVariants.EMPTY
+            return if (raw.format == LyricFormat.KRC || raw.format == LyricFormat.YRC) {
+                LyricVariants(word = raw)
+            } else {
+                LyricVariants(line = raw)
+            }
+        }
+        if (!directOnly) configManager.refreshMusicApiRouteIfDue()
+        val ticket = configManager.musicApiRouteTicket()
+        val canonical = type.toCanonicalSource()
+        val decision = MusicApiRoutePolicy.decide(ticket, canonical, MusicApiOperation.LYRICS, directOnly)
+        logMusicApiRoute(ticket, canonical, MusicApiOperation.LYRICS, decision.route, protocolSource = decision.protocolSource)
+        if (decision.route == MusicApiRoute.DIRECT) {
+            return when (type) {
+                SongType.KG, SongType.KGL, SongType.WY -> native.lyricVariants(song, decision.cacheNamespace)
+                SongType.QQ -> {
+                    val raw = qqNative.lyrics(song, decision.cacheNamespace) ?: return LyricVariants.EMPTY
+                    if (raw.format == LyricFormat.YRC) {
+                        val lineText = QQLyricParser.toLrc(LyricParser.parseContent(raw).lines)
+                        LyricVariants(word = raw, line = lineText.takeIf { it.isNotBlank() }?.let { raw.copy(text = it, format = LyricFormat.LRC) })
+                    } else {
+                        LyricVariants(line = raw)
+                    }
+                }
+                else -> LyricVariants.EMPTY
+            }
+        }
+        return when (type) {
+            SongType.KG, SongType.KGL -> kgRepository.getLyricVariants(song.id).getOrNull() ?: LyricVariants.EMPTY
+            SongType.WY -> song.id.toLongOrNull()?.let { wyRepository.getLyricVariants(it).getOrNull() } ?: LyricVariants.EMPTY
+            SongType.QQ -> {
+                val raw = musicServiceRepository.getLyrics(song) ?: return LyricVariants.EMPTY
+                if (raw.format == LyricFormat.YRC) {
+                    val lineText = QQLyricParser.toLrc(LyricParser.parseContent(raw).lines)
+                    LyricVariants(word = raw, line = lineText.takeIf { it.isNotBlank() }?.let { raw.copy(text = it, format = LyricFormat.LRC) })
+                } else {
+                    LyricVariants(line = raw)
+                }
+            }
+            else -> LyricVariants.EMPTY
+        }
+    }
+
+    private suspend fun requestRawLyrics(song: SongInfo, directOnly: Boolean = false): RawLyric? {
+        if (song.type in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)) {
+            val variants = fetchLyricVariants(song, directOnly)
+            return variants.word ?: variants.line
+        }
+        return when (song.type) {
+            SongType.KW, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> musicServiceRepository.getLyrics(song)
+            else -> null
+        }
     }
     suspend fun fetchMatchCandidate(song: SongInfo, directOnly: Boolean = false): RawLyric? = withContext(Dispatchers.IO) {
         if (song.type == SongType.LOCAL || !MusicSourceRuntime.can(song.type, MusicCapability.LYRICS)) return@withContext null
-        val raw = (if (directOnly) native.lyrics(song) else requestRawLyrics(song)) ?: return@withContext null
+        val raw = requestRawLyrics(song, directOnly) ?: return@withContext null
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         raw.takeIf { validMatch(it) != null }
     }

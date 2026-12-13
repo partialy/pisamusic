@@ -2,6 +2,7 @@ package cn.partialy.pm.download
 
 import cn.partialy.pm.lyric.LyricFormat
 import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.LyricRepository
 import cn.partialy.pm.lyric.LyricVariants
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SongInfo
@@ -9,9 +10,6 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cloudmusic.CloudMusicRepository
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
-import cn.partialy.pm.network.repository.KgRepository
-import cn.partialy.pm.network.musicservice.MusicServiceRepository
-import cn.partialy.pm.network.wy.WyRepository
 import cn.partialy.pm.utils.SettingsPrefs
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -35,10 +33,8 @@ data class ResolvedDownloadLyrics(
 
 @Singleton
 class DownloadLyricResolver @Inject constructor(
-    private val kgRepository: KgRepository,
-    private val wyRepository: WyRepository,
+    private val lyricRepository: LyricRepository,
     private val cloudMusicRepository: CloudMusicRepository,
-    private val musicServiceRepository: MusicServiceRepository,
 ) {
     suspend fun resolve(
         song: SongInfo,
@@ -70,29 +66,10 @@ class DownloadLyricResolver @Inject constructor(
     }
 
     private suspend fun fetchVariants(song: SongInfo): DownloadLyricVariants = when (song.type) {
-        SongType.KG, SongType.KGL -> kgRepository.getLyricVariants(song.id)
-            .getOrNull()
-            .orEmpty()
-            .toDownloadVariants()
-
-        SongType.WY -> song.id.toLongOrNull()
-            ?.let { wyRepository.getLyricVariants(it).getOrNull() }
-            .orEmpty()
-            .toDownloadVariants()
-
         SongType.CLOUD -> fetchCloudVariants(song)
-        SongType.QQ -> {
-            val raw = musicServiceRepository.getLyrics(song)
-            if (raw == null) DownloadLyricVariants.EMPTY
-            else if (raw.format == LyricFormat.YRC) DownloadLyricVariants(word = raw.toDownloadAsset(), line = DownloadLyricAsset(cn.partialy.pm.lyric.QQLyricParser.toLrc(LyricParser.parseContent(raw).lines), "lrc"))
-            else DownloadLyricVariants(line = raw.toDownloadAsset())
-        }
-        SongType.KW, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX -> {
-            val raw = musicServiceRepository.getLyrics(song)
-            if (raw == null) DownloadLyricVariants.EMPTY
-            else if (raw.format == LyricFormat.KRC || raw.format == LyricFormat.YRC) DownloadLyricVariants(word = raw.toDownloadAsset())
-            else DownloadLyricVariants(line = raw.toDownloadAsset())
-        }
+        SongType.KG, SongType.KGL, SongType.WY, SongType.QQ,
+        SongType.KW, SongType.SODA, SongType.MIGU, SongType.FIVESING, SongType.JOOX ->
+            lyricRepository.fetchLyricVariants(song).toDownloadVariants()
         SongType.LOCAL, SongType.QIANQIAN, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO -> DownloadLyricVariants.EMPTY
     }
 

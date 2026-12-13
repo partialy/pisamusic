@@ -81,6 +81,8 @@ internal class PlayerLyricsController(
         val endpoint: String?,
         val sourceEndpoint: String?,
         val sourceFields: Map<String, String>?,
+        val routeMode: String,
+        val routeRevision: Long,
     )
 
     private lateinit var lyricsAdapter: LyricsAdapter
@@ -358,7 +360,7 @@ internal class PlayerLyricsController(
             MusicSourceRuntime.can(song.type, MusicCapability.LYRICS, runtime, configManager.isLocalMode())
         val endpoint = when (song.type) {
             SongType.LOCAL -> null
-            SongType.KG -> runtime.endpoints.kgBaseUrl
+            SongType.KG, SongType.KGL -> runtime.endpoints.kgBaseUrl
             SongType.WY -> runtime.endpoints.wyBaseUrl
             SongType.CLOUD -> runtime.endpoints.proxyBaseUrl
             else -> runtime.endpoints.msBaseUrl
@@ -368,6 +370,7 @@ internal class PlayerLyricsController(
         } else {
             runtime.musicSources?.sources?.get(song.type.toCanonicalSource())?.serviceBaseUrl
         }
+        val ticket = cn.partialy.pm.network.config.MusicApiRoutePolicy.ticket(runtime.musicSources)
         return LyricLoadKey(
             songKey = songIdentityKey(song),
             playbackRound = round,
@@ -376,6 +379,8 @@ internal class PlayerLyricsController(
             endpoint = endpoint,
             sourceEndpoint = sourceEndpoint,
             sourceFields = song.musicServiceExtra,
+            routeMode = ticket.mode,
+            routeRevision = ticket.revision,
         )
     }
 

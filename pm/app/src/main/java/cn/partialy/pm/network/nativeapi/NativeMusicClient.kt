@@ -2,6 +2,8 @@ package cn.partialy.pm.network.nativeapi
 
 import android.content.Context
 import cn.partialy.pm.lyric.LyricFormat
+import cn.partialy.pm.lyric.LyricParser
+import cn.partialy.pm.lyric.LyricVariants
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SearchSongResponse
 import cn.partialy.pm.model.SongInfo
@@ -199,31 +201,99 @@ class NativeMusicClient @Inject constructor(
         }
         return result.toSearchTrackRow()?.toSongInfo()
     }
-    suspend fun lyrics(song:SongInfo): RawLyric? {
-        if(song.type!=SongType.KG&&song.type!=SongType.WY) return null
-        val r=cache.load<RawLyric>(PublicCacheOperation.LYRICS,"${song.type.toCanonicalSource()}|native-v1|lyrics",listOf(song.id),
-            {it.text.isNotBlank()&&it.format!=LyricFormat.NONE}) { withContext(Dispatchers.IO) {
-                if(song.type==SongType.KG) {
-                    val q=kg("/v1/search",mapOf("album_audio_id" to (song.kgMixSongId ?: "0"),"appid" to NativeMusicCrypto.KG_APP_ID.toString(),
-                        "clientver" to NativeMusicCrypto.KG_VERSION.toString(),"duration" to (song.durationMs?:0L).toString(),"hash" to song.id,
-                        "keyword" to "","lrctxt" to "1","man" to "no"),host="lyrics.kugou.com",clear=true)
-                    if(q.optInt("status")!=200)throw NativeSourceException("酷狗歌词搜索失败")
-                    val c=q.optJSONArray("candidates")?.optJSONObject(0) ?: return@withContext RawLyric("",LyricFormat.NONE,"native_kg")
-                    val v=kg("/download",mapOf("ver" to "1","client" to "android","id" to c.optString("id"),
-                        "accesskey" to c.optString("accesskey"),"fmt" to "krc","charset" to "utf8"),host="lyrics.kugou.com")
-                    if(v.optInt("status")!=200)throw NativeSourceException("酷狗歌词下载失败")
-                    val content=v.optString("content");if(content.isBlank())return@withContext RawLyric("",LyricFormat.NONE,"native_kg")
-                    if(v.optInt("contenttype")==0) RawLyric(NativeMusicCrypto.decodeKrc(content),LyricFormat.KRC,"native_kg")
-                    else RawLyric(Base64.getDecoder().decode(content).toString(Charsets.UTF_8),LyricFormat.LRC,"native_kg")
+    suspend fun lyricVariants(song: SongInfo, routeCacheSuffix: String = "fixed"): LyricVariants {
+        if (song.type != SongType.KG && song.type != SongType.KGL && song.type != SongType.WY) return LyricVariants.EMPTY
+        val sourceKey = song.type.toCanonicalSource()
+        return cache.load<LyricVariants>(
+            PublicCacheOperation.LYRICS,
+            "$sourceKey|native-v1|lyric-variants|$routeCacheSuffix",
+            listOf(song.id),
+            valid = { it.word != null || it.line != null },
+        ) {
+            withContext(Dispatchers.IO) {
+                if (song.type == SongType.KG || song.type == SongType.KGL) {
+                    val albumAudioId = song.kgMixSongId ?: song.musicServiceExtra?.get("album_audio_id") ?: "0"
+                    val q = kg(
+                        "/v1/search",
+                        mapOf(
+                            "album_audio_id" to albumAudioId,
+                            "appid" to KgProtocolProfile.KG.appid,
+                            "clientver" to KgProtocolProfile.KG.clientver,
+                            "duration" to (song.durationMs ?: 0L).toString(),
+                            "hash" to song.id,
+                            "keyword" to "",
+                            "lrctxt" to "1",
+                            "man" to "no",
+                        ),
+                        host = "lyrics.kugou.com",
+                        clear = true,
+                    )
+                    if (q.optInt("status") != 200) throw NativeSourceException("酷狗歌词搜索失败")
+                    val c = q.optJSONArray("candidates")?.optJSONObject(0) ?: return@withContext LyricVariants.EMPTY
+                    val cid = c.optString("id")
+                    val accesskey = c.optString("accesskey")
+                    if (cid.isBlank() || accesskey.isBlank()) return@withContext LyricVariants.EMPTY
+
+                    fun fetchFmt(fmt: String, expectedFormat: LyricFormat, tag: String): RawLyric? {
+                        val v = runCatching {
+                            kg(
+                                "/download",
+                                mapOf("ver" to "1", "client" to "android", "id" to cid, "accesskey" to accesskey, "fmt" to fmt, "charset" to "utf8"),
+                                host = "lyrics.kugou.com",
+                            )
+                        }.getOrNull() ?: return null
+                        if (v.optInt("status") != 200) return null
+                        val content = v.optString("content")
+                        if (content.isBlank()) return null
+                        return if (v.optInt("contenttype") == 0) {
+                            RawLyric(NativeMusicCrypto.decodeKrc(content), LyricFormat.KRC, tag)
+                        } else {
+                            RawLyric(Base64.getDecoder().decode(content).toString(Charsets.UTF_8), expectedFormat, tag)
+                        }
+                    }
+
+                    val krc = fetchFmt("krc", LyricFormat.KRC, "native_kg_krc")
+                    val lrc = fetchFmt("lrc", LyricFormat.LRC, "native_kg_lrc")
+                    val validKrc = krc?.takeIf { LyricParser.parseContent(it).hasWordTiming }
+                    val validLrc = lrc?.takeIf { LyricParser.parseContent(it).hasLyrics }
+                    val mergedLrc = if (validKrc == null && krc != null && validLrc != null) {
+                        val krcParsed = LyricParser.parseContent(krc)
+                        if (krcParsed.hasSecondaryLyric) {
+                            validLrc.copy(
+                                translatedText = krcParsed.lines.joinToString("\n") { line ->
+                                    "[%02d:%02d.%03d]%s".format(
+                                        line.startTime / 60_000L,
+                                        (line.startTime % 60_000L) / 1000L,
+                                        line.startTime % 1000L,
+                                        line.translatedText.orEmpty(),
+                                    )
+                                }.takeIf { krcParsed.hasTranslation },
+                                romanText = krcParsed.lines.joinToString("\n") { line ->
+                                    "[%02d:%02d.%03d]%s".format(
+                                        line.startTime / 60_000L,
+                                        (line.startTime % 60_000L) / 1000L,
+                                        line.startTime % 1000L,
+                                        line.romanText.orEmpty(),
+                                    )
+                                }.takeIf { krcParsed.hasRomanization },
+                            )
+                        } else validLrc
+                    } else validLrc
+                    LyricVariants(word = validKrc, line = mergedLrc ?: validLrc)
                 } else {
-                    val v=wyOk(wy("/api/song/lyric/v1",mapOf("id" to song.id,"cp" to false,"tv" to 0,"lv" to 0,"rv" to 0,"kv" to 0,"yv" to 0,"ytv" to 0,"yrv" to 0)))
-                    fun field(k:String)=v.optJSONObject(k)?.optString("lyric")?.takeIf(String::isNotBlank)
-                    val y=field("yrc")
-                    if(y!=null) RawLyric(y,LyricFormat.YRC,"native_wy",field("ytlrc")?:field("tlyric"),field("yromalrc")?:field("romalrc"))
-                    else RawLyric(field("lrc").orEmpty(),LyricFormat.LRC,"native_wy",field("tlyric"),field("romalrc"))
+                    val v = wyOk(wy("/api/song/lyric/v1", mapOf("id" to song.id, "cp" to false, "tv" to 0, "lv" to 0, "rv" to 0, "kv" to 0, "yv" to 0, "ytv" to 0, "yrv" to 0)))
+                    fun field(k: String) = v.optJSONObject(k)?.optString("lyric")?.takeIf(String::isNotBlank)
+                    val yrc = field("yrc")?.let { RawLyric(it, LyricFormat.YRC, "native_wy", field("ytlrc") ?: field("tlyric"), field("yromalrc") ?: field("romalrc")) }
+                    val lrc = field("lrc")?.let { RawLyric(it, LyricFormat.LRC, "native_wy", field("tlyric"), field("romalrc")) }
+                    LyricVariants(word = yrc, line = lrc)
                 }
-            } }
-        return r.takeIf { it.text.isNotBlank() }
+            }
+        }
+    }
+
+    suspend fun lyrics(song: SongInfo, routeCacheSuffix: String = "fixed"): RawLyric? {
+        val variants = lyricVariants(song, routeCacheSuffix)
+        return variants.word ?: variants.line
     }
     internal suspend fun kgComments(
         mixSongId: String,

@@ -3,6 +3,10 @@ package cn.partialy.pm.network.nativeapi.qq
 import android.content.Context
 import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.trace.withDiagnosticTrace
+import cn.partialy.pm.lyric.LyricFormat
+import cn.partialy.pm.lyric.QQLyricParser
+import cn.partialy.pm.lyric.RawLyric
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.nativeapi.NativeSourceException
@@ -96,6 +100,57 @@ class QqNativeClient @Inject constructor(
         }
         val data = call("music.globalComment.CommentRead", method, param, Platform.WEB)
         return gson.fromJson(data.toString(), JsonObject::class.java)
+    }
+
+    suspend fun lyrics(song: SongInfo, routeCacheSuffix: String = "fixed"): RawLyric? {
+        val rawId = song.musicServiceExtra?.get("songmid")?.takeIf { it.isNotBlank() }
+            ?: song.musicServiceExtra?.get("song_id")?.takeIf { it.isNotBlank() }
+            ?: song.id.trim()
+        if (rawId.isBlank()) return null
+        return cache.load<RawLyric>(
+            PublicCacheOperation.LYRICS,
+            "qq|native-v1|lyrics|$routeCacheSuffix",
+            listOf(rawId),
+            valid = { it.text.isNotBlank() && it.format != LyricFormat.NONE },
+        ) {
+            val param = JSONObject()
+                .put("crypt", 1)
+                .put("lrc_t", 0)
+                .put("qrc", 1)
+                .put("qrc_t", 0)
+                .put("roma", 1)
+                .put("roma_t", 0)
+                .put("trans", 1)
+                .put("trans_t", 0)
+                .put("needSingingAnnotations", false)
+                .put("type", 1)
+            if (rawId.all(Char::isDigit)) {
+                param.put("songId", rawId.toLong())
+            } else {
+                param.put("songMid", rawId)
+            }
+            val data = call("music.musichallSong.PlayLyricInfo", "GetPlayLyricInfo", param, Platform.WEB)
+            fun decodeField(hex: String): String {
+                val clean = hex.trim()
+                if (clean.isEmpty()) return ""
+                val decrypted = runCatching { QqNativeCrypto.decryptQrcHex(clean) }.getOrDefault("")
+                if (decrypted.isBlank()) return ""
+                val trimmed = decrypted.trimStart()
+                return if (trimmed.startsWith("<")) {
+                    QQLyricParser.extractXmlContents(decrypted).firstOrNull().orEmpty()
+                } else {
+                    decrypted
+                }
+            }
+            val orig = decodeField(data.optString("lyric"))
+            if (orig.isBlank()) return@load RawLyric("", LyricFormat.NONE, "native_qq")
+            val trans = decodeField(data.optString("trans")).takeIf { it.isNotBlank() }
+            val roma = decodeField(data.optString("roma")).takeIf { it.isNotBlank() }
+            val isQrc = orig.contains(Regex("\\[\\d+,\\d+]"))
+            QQLyricParser.structured(if (isQrc) "qrc" else "lrc", orig, roma, trans)
+                ?: QQLyricParser.legacy(orig)
+                ?: RawLyric("", LyricFormat.NONE, "native_qq")
+        }.takeIf { it.text.isNotBlank() && it.format != LyricFormat.NONE }
     }
 
     suspend fun searchSongs(
