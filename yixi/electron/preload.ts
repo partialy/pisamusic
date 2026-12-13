@@ -569,6 +569,11 @@ const cookieApiIpc = {
   conceptVipStartQr: (uid?:string,ticket?:string) => ipcRenderer.invoke("concept-vip:qr-start",uid,ticket),
   conceptVipPollQr: (id:string) => ipcRenderer.invoke("concept-vip:qr-poll",id),
   conceptVipCancelQr: (id?:string) => ipcRenderer.invoke("concept-vip:qr-cancel",id),
+  conceptVipSmsSend: (mobile: string, uid?: string, ticket?: string) =>
+    ipcRenderer.invoke("concept-vip:sms-send", mobile, uid, ticket),
+  conceptVipSmsVerify: (code: string, selectedUserid?: string) =>
+    ipcRenderer.invoke("concept-vip:sms-verify", code, selectedUserid),
+  conceptVipSmsCancel: () => ipcRenderer.invoke("concept-vip:sms-cancel"),
   conceptVipRemove: (uid:string) => ipcRenderer.invoke("concept-vip:remove",uid),
   conceptVipQuery: (uid:string) => ipcRenderer.invoke("concept-vip:vip",uid),
   conceptVipHistory: (uid:string) => ipcRenderer.invoke("concept-vip:history",uid),

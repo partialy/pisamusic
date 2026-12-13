@@ -7,8 +7,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,11 +26,17 @@ internal data class DirectDevice(val guid: String, val mid: String, val dfid: St
 internal data class DirectCredential(val userid: String, val token: String) {
     override fun toString() = "DirectCredential(redacted)"
 }
+internal data class DirectPostResult(val body: JsonObject, val ssaCode: String? = null) {
+    override fun toString() = "DirectPostResult(ssaCode=${ssaCode != null})"
+}
 internal enum class ConceptEndpoint(val origin: String, val path: String, val web: Boolean) {
     QR_KEY("https://login-user.kugou.com", "/v2/qrcode", true),
     QR_POLL("https://login-user.kugou.com", "/v2/get_userinfo_qrcode", true),
     UNION_VIP("https://kugouvip.kugou.com", "/v1/get_union_vip", false),
     HISTORY("https://gateway.kugou.com", "/youth/v1/activity/get_month_vip_record", false),
+    SMS_SEND("https://gateway.kugou.com", "/v7/send_mobile_code", false),
+    SMS_LOGIN("https://loginserviceretry.kugou.com", "/v7/login_by_verifycode", false),
+    TOKEN_REFRESH("https://gateway.kugou.com", "/v5/login_by_token", false),
 }
 
 internal object ConceptVipProtocol {
@@ -63,6 +71,9 @@ internal object ConceptVipProtocol {
                 require(!device.dfid.isNullOrBlank()) { "请先绑定设备" }
                 params.putAll(mapOf("userid" to credential.userid, "token" to credential.token, "latest_limit" to "100"))
             }
+            ConceptEndpoint.SMS_SEND, ConceptEndpoint.SMS_LOGIN, ConceptEndpoint.TOKEN_REFRESH -> {
+                error("POST endpoint requires postRequest()")
+            }
         }
         val salt = if (endpoint.web) "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt" else "LnT6xpN3khm36zse0QzvmgTZ3waWdRSA"
         val canonical = params.toSortedMap().entries.joinToString("") { (key, value) -> "$key=$value" }
@@ -75,10 +86,62 @@ internal object ConceptVipProtocol {
             .header("clienttime", time).header("Cache-Control", "no-store")
             .header("Accept", "application/json").build()
     }
+
+    fun postRequest(
+        endpoint: ConceptEndpoint,
+        device: DirectDevice,
+        now: Long,
+        jsonBody: String,
+        credential: DirectCredential? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): Request {
+        require(!endpoint.web) { "不支持的 POST 端点" }
+        val time = (now / 1000).toString()
+        val dfid = device.dfid?.takeIf { it.isNotBlank() } ?: "-"
+        val params = linkedMapOf(
+            "dfid" to dfid,
+            "mid" to device.mid,
+            "uuid" to "-",
+            "appid" to APPID,
+            "clientver" to CLIENT_VERSION,
+            "clienttime" to time,
+        )
+        if (credential != null) {
+            params["userid"] = credential.userid
+            params["token"] = credential.token
+        }
+        val salt = ConceptVipLiteCrypto.ANDROID_SALT
+        val canonical = params.toSortedMap().entries.joinToString("") { (key, value) -> "$key=$value" }
+        params["signature"] = md5(salt + canonical + jsonBody + salt)
+        val url = (endpoint.origin + endpoint.path).toHttpUrl().newBuilder().apply {
+            params.forEach { (key, value) -> addQueryParameter(key, value) }
+        }.build()
+        val builder = Request.Builder()
+            .url(url)
+            .post(jsonBody.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("dfid", dfid)
+            .header("mid", device.mid)
+            .header("clienttime", time)
+            .header("kg-rc", "1")
+            .header("kg-thash", "5d816a0")
+            .header("kg-rec", "1")
+            .header("kg-rf", "B9EDA08A64250DEFFBCADDEE00F8F25F")
+            .header("Cache-Control", "no-store")
+            .header("Accept", "application/json")
+        extraHeaders.forEach { (k, v) -> builder.header(k, v) }
+        return builder.build()
+    }
 }
 
 internal interface ConceptVipAccountApi {
     suspend fun get(endpoint: ConceptEndpoint, device: DirectDevice, qrKey: String? = null, credential: DirectCredential? = null): JsonObject
+    suspend fun post(
+        endpoint: ConceptEndpoint,
+        device: DirectDevice,
+        jsonBody: String,
+        credential: DirectCredential? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
+    ): DirectPostResult = error("POST 未实现")
 }
 
 internal class ConceptVipDirectClient(private val clock: () -> Long = System::currentTimeMillis) : ConceptVipAccountApi {
@@ -86,8 +149,19 @@ internal class ConceptVipDirectClient(private val clock: () -> Long = System::cu
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(15, TimeUnit.SECONDS).build()
     override suspend fun get(endpoint: ConceptEndpoint, device: DirectDevice, qrKey: String?, credential: DirectCredential?): JsonObject =
+        execute(ConceptVipProtocol.request(endpoint, device, clock(), qrKey, credential)).body
+
+    override suspend fun post(
+        endpoint: ConceptEndpoint,
+        device: DirectDevice,
+        jsonBody: String,
+        credential: DirectCredential?,
+        extraHeaders: Map<String, String>,
+    ): DirectPostResult =
+        execute(ConceptVipProtocol.postRequest(endpoint, device, clock(), jsonBody, credential, extraHeaders))
+
+    private suspend fun execute(request: Request): DirectPostResult =
         withContext(Dispatchers.IO) {
-            val request = ConceptVipProtocol.request(endpoint, device, clock(), qrKey, credential)
             try {
                 suspendCancellableCoroutine { continuation ->
                     val call = client.newCall(request)
@@ -100,10 +174,11 @@ internal class ConceptVipDirectClient(private val clock: () -> Long = System::cu
                             try {
                                 val result = response.use { res ->
                                     check(res.isSuccessful)
+                                    val ssaCode = res.header("ssa-code")?.takeIf { it.isNotBlank() }
                                     val source = requireNotNull(res.body).source()
                                     val limit = 512L * 1024L
                                     check(!source.request(limit + 1)) { "上游响应过大" }
-                                    Json.parseToJsonElement(source.readUtf8()) as JsonObject
+                                    DirectPostResult(Json.parseToJsonElement(source.readUtf8()) as JsonObject, ssaCode)
                                 }
                                 if (continuation.isActive) continuation.resume(result)
                             } catch (_: Exception) {

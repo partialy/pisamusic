@@ -15,7 +15,9 @@ import cn.partialy.pm.conceptvip.auth.ConceptVipAccountAccess
 import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceBinding
 import cn.partialy.pm.conceptvip.auth.ConceptVipDeviceRegistration
 import cn.partialy.pm.conceptvip.auth.ConceptVipQrLogin
+import cn.partialy.pm.conceptvip.auth.ConceptVipSmsLogin
 import cn.partialy.pm.conceptvip.auth.DeviceBindingResult
+import cn.partialy.pm.conceptvip.auth.SmsVerifyResult
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinOutcome
 import cn.partialy.pm.conceptvip.checkin.ConceptVipCheckinRunner
 import cn.partialy.pm.conceptvip.checkin.ConceptVipClaimStore
@@ -45,10 +47,24 @@ internal class ConceptVipService(context: Context) {
         override fun commit(account: ConceptVipAccount, expectedRevision: String?) = store.commit(account, expectedRevision)
     }
     val qr = ConceptVipQrLogin(access, client)
+    val sms = ConceptVipSmsLogin(access, client)
     private val registration = ConceptVipDeviceRegistration(appContext)
     private val binding = ConceptVipDeviceBinding(access, registration::register)
 
     suspend fun bindDevice(userid: String) = withContext(Dispatchers.IO) { binding.ensure(userid) }
+
+    suspend fun sendSms(mobile: String, targetUserid: String? = null, expectedRevision: String? = null) =
+        withContext(Dispatchers.IO) { sms.send(mobile, targetUserid, expectedRevision) }
+
+    suspend fun verifySms(code: String, selectedUserid: String? = null): SmsVerifyResult = withContext(Dispatchers.IO) {
+        val result = sms.verify(code, selectedUserid)
+        if (result is SmsVerifyResult.Completed && !result.hasDeviceBinding) {
+            val bound = binding.ensure(result.userid)
+            result.copy(hasDeviceBinding = bound == DeviceBindingResult.BOUND || bound == DeviceBindingResult.ALREADY_BOUND)
+        } else result
+    }
+
+    suspend fun cancelSms() = withContext(Dispatchers.IO) { sms.cancel() }
 
     suspend fun pollQr(id: String) = withContext(Dispatchers.IO) {
         val result = qr.poll(id)

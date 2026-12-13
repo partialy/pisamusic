@@ -37,6 +37,7 @@ import cn.partialy.pm.conceptvip.schedule.ConceptVipNotifier
 import cn.partialy.pm.conceptvip.schedule.ConceptVipSchedulePolicy
 import cn.partialy.pm.conceptvip.ui.ConceptVipAutoSettingsSheet
 import cn.partialy.pm.conceptvip.ui.ConceptVipCalendarSheet
+import cn.partialy.pm.conceptvip.ui.ConceptVipLoginSheet
 import cn.partialy.pm.databinding.ActivityConceptVipBinding
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 import cn.partialy.pm.ui.banner.BannerSpec
@@ -858,96 +859,20 @@ class ConceptVipActivity : AppCompatActivity() {
             syncTicket?.let { contribution.cancelRevoke(it) }
             return
         }
-        val dialog = PmBottomSheet.createDialog(this)
-        activeSheet = dialog
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundResource(R.drawable.bg_bottom_sheet)
-            setPadding(dp(20), dp(12), dp(20), dp(16))
-        }
-        LayoutInflater.from(this).inflate(R.layout.include_pm_bottom_sheet_handle, content, true)
-        content.addView(label("扫码登录", 18f, bold = true))
-        val status = label("正在获取登录二维码", secondary = true)
-        content.addView(status)
-        val image = ImageView(this).apply {
-            contentDescription = "概念版登录二维码"
-            isVisible = false
-            setBackgroundColor(Color.WHITE)
-        }
-        content.addView(image, LinearLayout.LayoutParams(dp(216), dp(216)).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(12)
-        })
-        content.addView(PmBottomSheet.createActionButton(this, "关闭", PmBottomSheet.ButtonStyle.SECONDARY) { dialog.dismiss() })
-        dialog.setContentView(content)
-        PmBottomSheet.applyNavigationBarInsetPadding(content)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.9f) }
-        var job: Job? = null
-        dialog.setOnDismissListener {
-            job?.cancel()
-            image.setImageDrawable(null)
-            syncTicket?.let { contribution.cancelRevoke(it) }
-            lifecycleScope.launch { service.qr.cancel(); activeSheet = null }
-        }
-        dialog.show()
-        PmMessage.register(dialog)
-        job = lifecycleScope.launch {
-            try {
-                val context = syncTicket?.let { contribution.beginRenewal(requireNotNull(target), it) }
-                var state = withContext(Dispatchers.IO) { service.qr.start(target, context?.capture?.localRevision) }
-                while (dialog.isShowing) {
-                    when (state.state) {
-                        "completed" -> {
-                            val syncResult = if (context != null) {
-                                status.text = "正在确认凭据同步"
-                                state.committedRevision?.let { contribution.finishRenewal(context, it) } ?: "skipped"
-                            } else null
-                            dialog.dismiss()
-                            PmNotificationBanner.show(
-                                this@ConceptVipActivity,
-                                BannerSpec(
-                                    "concept-vip-login",
-                                    "概念会员",
-                                    if (state.hasDeviceBinding) "账号登录成功" else "账号登录成功，设备尚未绑定",
-                                ),
-                            )
-                            syncResult?.let { notifyRenewal(it) }
-                            refresh()
-                            return@launch
-                        }
-                        "expired" -> {
-                            status.text = "二维码已过期，请关闭后重新获取"
-                            image.isVisible = false
-                            return@launch
-                        }
-                        "confirming" -> status.text = "已扫码，请在手机上确认"
-                        "unknown" -> status.text = "登录状态暂无法确认"
-                        else -> status.text = "请使用酷狗扫码登录"
-                    }
-                    if (!image.isVisible && state.qrUrl != null) {
-                        val qrUrl = requireNotNull(state.qrUrl)
-                        val bitmap = withContext(Dispatchers.Default) { qrBitmap(qrUrl) }
-                        image.setImageBitmap(bitmap)
-                        image.isVisible = true
-                    }
-                    delay(maxOf(500L, state.nextPollAt - System.currentTimeMillis()))
-                    state = service.pollQr(state.id)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                status.text = "登录请求失败，请关闭后重新尝试"
-                image.isVisible = false
-            }
-        }
-    }
-
-    private fun qrBitmap(value: String): Bitmap {
-        val size = 540
-        val matrix = QRCodeWriter().encode(value, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 3))
-        val pixels = IntArray(size * size) { if (matrix[it % size, it / size]) Color.BLACK else Color.WHITE }
-        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.RGB_565)
+        activeSheet = ConceptVipLoginSheet.show(
+            activity = this,
+            service = service,
+            contribution = contribution,
+            target = target,
+            syncTicket = syncTicket,
+            onCompleted = { syncResult ->
+                syncResult?.let { notifyRenewal(it) }
+                refresh()
+            },
+            onDismiss = {
+                activeSheet = null
+            },
+        )
     }
 
     override fun onDestroy() {

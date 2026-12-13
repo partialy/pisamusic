@@ -21,6 +21,13 @@ export function setupConceptVipIpc() {
   ipcMain.handle("concept-vip:qr-start", (_event, uid?: string, ticket?: string) => service.startQr(uid, ticket));
   ipcMain.handle("concept-vip:qr-poll", (_event, id: string) => service.pollQr(id));
   ipcMain.handle("concept-vip:qr-cancel", (_event, id?: string) => service.cancelQr(id));
+  ipcMain.handle("concept-vip:sms-send", (_event, mobile: string, uid?: string, ticket?: string) =>
+    service.sendSms(mobile, uid, ticket),
+  );
+  ipcMain.handle("concept-vip:sms-verify", (_event, code: string, selectedUserid?: string) =>
+    service.verifySms(code, selectedUserid),
+  );
+  ipcMain.handle("concept-vip:sms-cancel", () => service.cancelSms());
   ipcMain.handle("concept-vip:remove", (_event, uid: string) => {
     if (!service.list().some((a) => a.userid === uid)) throw Error("账号不存在");
     removeAutoCheckinAccount(uid);

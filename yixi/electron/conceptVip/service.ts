@@ -13,13 +13,15 @@ import { ConceptVipCheckinRunner, type ConceptVipCheckinOutcome } from "./checki
 import type { ConceptVipLogEvent } from "./checkin/logStore";
 import { getAppDataPath } from "../core/appPaths";
 import { ConceptVipQrLogin } from "./auth/qrLogin";
+import { ConceptVipSmsLogin } from "./auth/smsLogin";
 import { DeviceBinding } from "./auth/deviceBinding";
 import { requestDeviceRegistration } from "./auth/deviceRegistration";
 
 const client = new ConceptVipDirectClient();
 const checkinApi = new ConceptVipCheckinApi();
 const qr = new ConceptVipQrLogin({ read: readAccounts, save: updateAccount, commit: commitAccount }, client);
-let renewal: { id: string; context: RenewalContext } | undefined;
+const sms = new ConceptVipSmsLogin({ read: readAccounts, commit: commitAccount }, client);
+let renewal: { id?: string; uid: string; ticket: string; context: RenewalContext } | undefined;
 let startGeneration = 0;
 const binding = new DeviceBinding({ read: readAccounts, save: updateAccount }, requestDeviceRegistration);
 
@@ -44,7 +46,13 @@ export const conceptVipService = {
   async startQr(target?: string, ticket?: string) {
     if (target !== undefined) account(target);
     const generation = ++startGeneration;
-    const context = ticket && target ? await conceptContribution.beginRenewal(target, ticket) : undefined;
+    let context =
+      ticket && target && renewal?.uid === target && renewal.ticket === ticket
+        ? renewal.context
+        : undefined;
+    if (!context && ticket && target) {
+      context = await conceptContribution.beginRenewal(target, ticket);
+    }
     if (ticket && !context) throw Error("同步授权会话无效");
     if (generation !== startGeneration) throw Error("登录已取消");
     const result = await qr.start(target, context?.capture.localRevision);
@@ -52,7 +60,7 @@ export const conceptVipService = {
       qr.cancel(result.id);
       throw Error("登录已取消");
     }
-    renewal = context ? { id: result.id, context } : undefined;
+    renewal = context && target && ticket ? { id: result.id, uid: target, ticket, context } : undefined;
     return result;
   },
 
@@ -80,9 +88,48 @@ export const conceptVipService = {
   },
 
   cancelQr(id?: string) {
-    if (!id) startGeneration++;
-    if (!id || renewal?.id === id) renewal = undefined;
+    if (!id) {
+      startGeneration++;
+      renewal = undefined;
+    } else if (renewal?.id === id) {
+      renewal = { ...renewal, id: undefined };
+    }
     qr.cancel(id);
+  },
+
+  async sendSms(mobile: string, target?: string, ticket?: string) {
+    if (target !== undefined) account(target);
+    let context =
+      ticket && target && renewal?.uid === target && renewal.ticket === ticket
+        ? renewal.context
+        : undefined;
+    if (!context && ticket && target) {
+      context = await conceptContribution.beginRenewal(target, ticket);
+      renewal = { uid: target, ticket, context };
+    }
+    return sms.send(mobile, target, context?.capture.localRevision);
+  },
+
+  async verifySms(code: string, selectedUserid?: string) {
+    const result = await sms.verify(code, selectedUserid);
+    if (result.state !== "completed") return result;
+    const { committedRevision, ...pub } = result;
+    const context = renewal?.context;
+    renewal = undefined;
+    if (context && committedRevision) {
+      const syncResult = await conceptContribution.finishRenewal(context, committedRevision);
+      return { ...pub, syncResult };
+    }
+    if (!pub.hasDeviceBinding) {
+      const bound = await binding.ensure(pub.userid);
+      return { ...pub, hasDeviceBinding: bound === "bound" || bound === "already_bound" };
+    }
+    return pub;
+  },
+
+  cancelSms() {
+    renewal = undefined;
+    sms.cancel();
   },
 
   remove(userid: string) {

@@ -207,37 +207,19 @@
       </template>
     </AppModal>
 
-    <AppModal
-      :show="showQr"
-      title="扫码登录"
-      :width="400"
-      @update:show="(v) => { if (!v) closeLogin(); }"
-    >
-      <div class="qr-panel">
-        <n-spin v-if="!session && !loginError" />
-        <div v-if="session?.qrUrl" class="qr-quiet">
-          <QrcodeVue :value="session.qrUrl" :size="220" :margin="3" />
-        </div>
-        <p v-if="session">{{ statusText[session.state] }}</p>
-        <n-alert v-if="loginError" type="warning" :bordered="false">{{ loginError }}</n-alert>
-        <p v-if="renewalMode && (loginError || session?.state === 'expired')">
-          请关闭后重新进入凭据同步，重新确认当前授权。
-        </p>
-        <n-button v-else-if="loginError || session?.state === 'expired'" secondary @click="openLogin(target)">
-          重新获取二维码
-        </n-button>
-      </div>
-      <template #footer>
-        <n-button secondary @click="closeLogin">关闭</n-button>
-      </template>
-    </AppModal>
+    <ConceptVipLoginModal
+      :show="showLoginModal"
+      :target="target"
+      :ticket="loginTicket"
+      @close="closeLogin"
+      @completed="onLoginCompleted"
+    />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { NAlert, NButton, NCheckbox, NDropdown, NEmpty, NPopconfirm, NSpace, NSpin, NTag } from "naive-ui";
-import QrcodeVue from "qrcode.vue";
+import { NAlert, NButton, NCheckbox, NDropdown, NEmpty, NPopconfirm, NSpace, NTag } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import electronAPI from "@/utils/electron";
 import type {
@@ -246,13 +228,14 @@ import type {
   ConceptVipAutoSettings,
   ConceptVipDailyRecord,
   ConceptVipLogEvent,
-  ConceptVipQrView,
+  ConceptVipRenewalResult,
   ConceptVipRunState,
   ConceptVipSyncState,
   ConceptVipVipView,
 } from "@/types/conceptVip";
 import ConceptVipAutoModal from "./ConceptVipAutoModal.vue";
 import ConceptVipCalendarModal from "./ConceptVipCalendarModal.vue";
+import ConceptVipLoginModal from "./ConceptVipLoginModal.vue";
 
 defineOptions({ name: "ConceptVipView" });
 
@@ -270,11 +253,9 @@ const logContainerRef = ref<HTMLElement | null>(null);
 
 const busy = ref(false);
 const error = ref("");
-const showQr = ref(false);
-const loginError = ref("");
-const session = ref<ConceptVipQrView>();
+const showLoginModal = ref(false);
 const target = ref<string>();
-const renewalMode = ref(false);
+const loginTicket = ref<string>();
 
 const consent = ref<ConceptContributionConsent>();
 const consentAccepted = ref(false);
@@ -287,19 +268,8 @@ const revoking = ref(false);
 const revokeAccepted = ref(false);
 const syncError = ref("");
 
-let generation = 0;
-let timer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
 const unsubscribers: (() => void)[] = [];
-
-const statusText: Record<ConceptVipQrView["state"], string> = {
-  waiting: "请使用酷狗扫码登录",
-  confirming: "已扫码，请在手机上确认",
-  expired: "二维码已过期",
-  unknown: "登录状态暂无法确认",
-  completed: "登录成功",
-  cancelled: "已取消",
-};
 
 const autoSummaryText = computed(() => {
   const s = autoSettings.value;
@@ -735,20 +705,14 @@ async function revokeSync() {
   }
 }
 
-function stopTimer() {
-  if (timer !== undefined) clearTimeout(timer);
-  timer = undefined;
-}
-
 async function closeLogin() {
-  generation++;
-  stopTimer();
-  showQr.value = false;
-  session.value = undefined;
-  loginError.value = "";
-  try {
-    await electronAPI.conceptVipCancelQr();
-  } catch {}
+  const oldTicket = loginTicket.value;
+  showLoginModal.value = false;
+  target.value = undefined;
+  loginTicket.value = undefined;
+  if (oldTicket) {
+    await electronAPI.conceptVipSyncCancel(oldTicket).catch(() => {});
+  }
 }
 
 async function openLogin(uid?: string, ticket?: string) {
@@ -757,54 +721,21 @@ async function openLogin(uid?: string, ticket?: string) {
     if (ticket) await electronAPI.conceptVipSyncCancel(ticket).catch(() => {});
     return;
   }
-  const attempt = ++generation;
   target.value = uid;
-  renewalMode.value = !!ticket;
-  showQr.value = true;
-  try {
-    const value = await electronAPI.conceptVipStartQr(uid, ticket);
-    if (attempt !== generation) {
-      await electronAPI.conceptVipCancelQr(value.id);
-      return;
-    }
-    session.value = value;
-    arm(attempt);
-  } catch {
-    if (ticket) await electronAPI.conceptVipSyncCancel(ticket).catch(() => {});
-    if (attempt === generation) loginError.value = "获取二维码或校验同步授权失败，请重试";
-  }
+  loginTicket.value = ticket;
+  showLoginModal.value = true;
 }
 
-function arm(attempt: number) {
-  stopTimer();
-  if (!session.value || !showQr.value || attempt !== generation || session.value.state === "expired") return;
-  timer = setTimeout(() => void poll(attempt), Math.max(500, session.value.nextPollAt - Date.now()));
-}
-
-async function poll(attempt: number) {
-  const id = session.value?.id;
-  if (!id || attempt !== generation) return;
-  try {
-    const value = await electronAPI.conceptVipPollQr(id);
-    if (attempt !== generation) return;
-    session.value = value;
-    if (value.state === "completed") {
-      await closeLogin();
-      window.$notification?.success({
-        title: "概念会员",
-        content: value.hasDeviceBinding ? "账号登录成功" : "账号登录成功，设备尚未绑定",
-      });
-      if (value.syncResult) notifyRenewal(value.syncResult);
-      await refresh();
-      return;
-    }
-    if (value.state !== "expired") arm(attempt);
-  } catch {
-    if (attempt === generation) {
-      stopTimer();
-      loginError.value = "扫码状态查询失败，请重新获取二维码";
-    }
-  }
+async function onLoginCompleted(payload: { hasDeviceBinding: boolean; syncResult?: ConceptVipRenewalResult }) {
+  showLoginModal.value = false;
+  target.value = undefined;
+  loginTicket.value = undefined;
+  window.$notification?.success({
+    title: "概念会员",
+    content: payload.hasDeviceBinding ? "账号登录成功" : "账号登录成功，设备尚未绑定",
+  });
+  if (payload.syncResult) notifyRenewal(payload.syncResult);
+  await refresh();
 }
 
 onMounted(async () => {

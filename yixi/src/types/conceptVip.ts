@@ -16,6 +16,22 @@ export type ConceptVipQrView = {
   syncResult?: ConceptVipRenewalResult;
 };
 
+export type ConceptVipSmsSendResult =
+  | { state: "sent"; maskedMobile: string; cooldownUntil: number }
+  | { state: "risk_control"; message: string };
+
+export type ConceptVipSmsAccountCandidate = { userid: string; nickname: string };
+
+export type ConceptVipSmsVerifyResult =
+  | {
+      state: "completed";
+      userid: string;
+      hasDeviceBinding: boolean;
+      syncResult?: ConceptVipRenewalResult;
+    }
+  | { state: "select_account"; candidates: ConceptVipSmsAccountCandidate[] }
+  | { state: "risk_control"; message: string };
+
 export type ConceptVipVipView =
   | { state: "known"; entries: { productType: string; active: boolean; endAt: number | null }[]; checkedAt: number }
   | { state: "unknown"; checkedAt: number };
