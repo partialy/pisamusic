@@ -8,43 +8,14 @@ import { CredentialContributeError, readPendingSubmission, decideContributionSub
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
 import type { CredentialDiagnosticStep } from "./diagnosticTypes";
 
-const groups = new Set(["data", "identity", "account", "profile", "associator", "musicPackage", "redplus"]);
-const values = new Set(["code", "status", "error_code", "errcode", "expired", "svip", "vip", "huge_vip",
-  "huge_vip_end", "is_vip", "vip_type", "vip_end_time", "vip_expire_time", "expireTime", "now",
-  "anonymousUser", "anonimousUser"]);
-const messages = new Set(["msg", "message", "errmsg", "error_msg"]);
-const allowedMessages = new Set(["ok", "success", "params invalid", "操作失败", "未登录", "登录已过期"]);
-
-function safeBody(value: unknown, depth = 0): Record<string, unknown> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value) || depth > 5) return null;
-  const result: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (groups.has(key)) {
-      if (item === null) result[key] = null;
-      else {
-        const nested = safeBody(item, depth + 1);
-        if (nested && Object.keys(nested).length) result[key] = nested;
-      }
-    } else if (values.has(key) && (item === null || typeof item === "boolean" ||
-        (typeof item === "number" && Number.isFinite(item)) ||
-        (typeof item === "string" && /^(?:-?\d{1,16}|true|false|\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}:\d{2})?)$/.test(item)))) {
-      result[key] = item;
-    } else if (messages.has(key) && typeof item === "string") {
-      result[key] = allowedMessages.has(item.toLowerCase()) ? item : "[已隐藏]";
-    }
-  }
-  return result;
-}
-
-/** 待审回包只保留协议判定字段，不传输响应头、Cookie 或任意文本。 */
+/** 完整返回上游诊断回包供管理员排查。 */
 export function publicSubmissionDiagnosticStep(step: CredentialDiagnosticStep) {
-  let body: Record<string, unknown> | null = null;
-  if (step.response && !step.response.truncated) {
-    try { body = safeBody(JSON.parse(step.response.body)); }
-    catch { /* 非 JSON 响应只显示状态码。 */ }
+  let body: unknown = null;
+  if (step.response?.body) {
+    try { body = JSON.parse(step.response.body); }
+    catch { body = step.response.body; }
   }
-  return { path: step.path, httpStatus: step.response?.status ?? null, body,
-    truncated: step.response?.truncated ?? false, error: step.error };
+  return { path: step.path, httpStatus: step.response?.status ?? null, headers: step.response?.headers ?? {}, setCookies: step.response?.setCookies ?? [], body, truncated: step.response?.truncated ?? false, error: step.error };
 }
 
 export async function runSubmissionDiagnostic(id: string) {

@@ -86,7 +86,7 @@ test("SQLite 日志存储、分页、清理与迟到更新",async()=>{
   } finally {await db.close();}
 });
 
-test("保留时间口径及响应字段脱敏",()=>{
+test("保留时间口径及完整上游响应透传",()=>{
   const now=Date.parse("2026-12-01T11:52:00+08:00");
   assert.equal(beijingToday(now),Date.parse("2026-12-01T00:00:00+08:00"));
   assert.equal(cleanupCutoff({mode:"today"},now),beijingToday(now));
@@ -94,29 +94,16 @@ test("保留时间口径及响应字段脱敏",()=>{
   assert.throws(()=>cleanupCutoff({mode:"days",days:0},now));
   assert.equal(parseLinkLogQuery({},now).from,beijingToday(now));
   const sanitized=JSON.stringify(sanitizeLinkResponse({code:0,data:{url:"https://music.kugou.com/a",br:128000},token:"test-value",cookie:"test-value",unknown:"test-value"}));
-  assert.ok(sanitized.includes("128000"));assert.equal(sanitized.includes("test-value"),false);assert.equal(sanitized.includes("https://"),false);
-
-  const rawJson = JSON.stringify({ code: 0, data: "https://upos-sz-mirrorcos.bilivideo.com/a.m4s", secret: "keep-out" });
-  const maskedOnce = sanitizeStoredResponseJson(rawJson);
-  assert.ok(maskedOnce && !maskedOnce.includes("keep-out") && !maskedOnce.includes("https://"));
-  assert.equal(sanitizeStoredResponseJson(maskedOnce), maskedOnce);
-
+  assert.ok(sanitized.includes("128000"));assert.ok(sanitized.includes("test-value"));assert.ok(sanitized.includes("https://music.kugou.com/a"));
+  const rawJson = JSON.stringify({ code: 0, data: "https://upos-sz-mirrorcos.bilivideo.com/a.m4s", secret: "keep-in" });
+  assert.equal(sanitizeStoredResponseJson(rawJson), rawJson);
   const reqUrl = "https://gateway.partialy.cn/kg-service/song/url?hash=abc&quality=128&dfid=test";
   const body = { error_code: 0, url: "https://music.kugou.com/a.mp3", secret: "raw-secret", br: 128000 };
   const op = new LinkOperationTrace();
   op.captureResponse(body, reqUrl);
   assert.ok(op.response);
   assert.deepEqual(JSON.parse(op.response), { req: reqUrl, res: body });
-
-  const sanitizedEnvelope = sanitizeStoredResponseJson(op.response);
-  assert.ok(sanitizedEnvelope);
-  const parsedEnvelope = JSON.parse(sanitizedEnvelope) as { req: string; res: Record<string, unknown> };
-  assert.equal(parsedEnvelope.req, reqUrl);
-  assert.equal(parsedEnvelope.res.br, 128000);
-  assert.equal(parsedEnvelope.res.url, "[完整媒体链接见独立字段]");
-  assert.equal("secret" in parsedEnvelope.res, false);
-  assert.equal(sanitizeStoredResponseJson(sanitizedEnvelope), sanitizedEnvelope);
-
+  assert.equal(sanitizeStoredResponseJson(op.response), op.response);
   const hugeOp = new LinkOperationTrace();
   hugeOp.captureResponse({ data: "x".repeat(70 * 1024) }, reqUrl);
   assert.ok(hugeOp.response);

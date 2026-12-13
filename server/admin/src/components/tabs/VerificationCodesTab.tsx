@@ -210,6 +210,7 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
     menuDivider("copy-separator"),
     {key:"copy-id",label:"复制记录 ID",icon:<CopyOutlined/>,run:()=>copyRowValue(record.id)},
     {key:"copy-target",label:"复制联系人",icon:<CopyOutlined/>,disabled:!record.target,run:()=>copyRowValue(record.target)},
+    {key:"copy-code",label:"复制验证码",icon:<CopyOutlined/>,disabled:!record.code,run:()=>copyRowValue(record.code)},
     {key:"copy-ip",label:"复制客户端 IP",icon:<CopyOutlined/>,disabled:!record.clientIp,run:()=>copyRowValue(record.clientIp)},
     {key:"copy-device",label:"复制设备 ID",icon:<CopyOutlined/>,disabled:!record.deviceId,run:()=>copyRowValue(record.deviceId)},
     menuDivider("danger-separator"),
@@ -244,6 +245,19 @@ export default function VerificationCodesTab({ themeColor: _ }: Props) {
           </div>
         );
       },
+    },
+    {
+      title: "验证码",
+      key: "code",
+      width: 124,
+      render: (_, record) => record.code ? (
+        <div className="flex items-center gap-1 min-w-0">
+          <Text strong className="pisa-mono">{record.code}</Text>
+          <Tooltip title="复制验证码">
+            <Button type="text" size="small" aria-label="复制验证码" icon={<CopyOutlined className="pisa-text-tertiary" style={{ fontSize: 12 }} />} onClick={() => copyText(record.code, "验证码已复制")} />
+          </Tooltip>
+        </div>
+      ) : <span className="pisa-text-tertiary">-</span>,
     },
     {
       title: "验证类型",

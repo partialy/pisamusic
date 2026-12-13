@@ -22,7 +22,7 @@ import { musicLinkTtl, musicLinkUsesPersistentCache, remainingMusicLinkTtl } fro
 import { configuredKgDfid } from "./kgRegistration";
 import { extractKgLiteMediaUrl, resolveKgLiteLink } from "./kgLite";
 import { probeMusicMediaWithPolicy, trustedMusicMediaUrl } from "./mediaProbe";
-import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse, scrubQqBody, scrubQqMediaUrl } from "./qq";
+import { enrichQqRequest, normalizeQqPublicResponse, parseQqLinkResponse } from "./qq";
 import { fullMusicMediaUrl } from "./fullMedia";
 import { recordMusicLinkStats } from "./stats";
 import { LinkOperationTrace, type MusicLinkTrace } from "./trace";
@@ -168,18 +168,12 @@ async function fetchUpstream(source: LinkSource, target: ReturnType<typeof build
   }
 }
 
-function loggedMediaUrl(source: LinkSource, value: string): string {
-  if (source === "qq") return scrubQqMediaUrl(value);
-  if (source !== "cloud") return value;
-  const url = new URL(value);
-  return url.origin + url.pathname;
+function loggedMediaUrl(_source: LinkSource, value: string): string {
+  return value;
 }
 
-function loggedLinkBody(source: LinkSource, body: unknown): unknown {
-  if (source === "qq") return scrubQqBody(body);
-  if (source !== "cloud" || body === null || typeof body !== "object") return body;
-  const { url, ...fields } = body as Record<string, unknown>;
-  return typeof url === "string" ? { ...fields, url: loggedMediaUrl(source, url) } : fields;
+function loggedLinkBody(_source: LinkSource, body: unknown): unknown {
+  return body;
 }
 
 export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkPurpose = "play", trace?: MusicLinkTrace, contribution?: { durationMs?: number | null }): Promise<MusicLinkResponse & {
@@ -276,9 +270,9 @@ export async function executeMusicLink(request: MusicLinkRequest, purpose: LinkP
         const rawReply: MusicLinkResponse = audioFile
           ? { status: 200, body: await createPublicPlayUrl(request.id, audioFile) }
           : await fetchLink(activeTarget!, qqContext);
-        op.captureResponse(loggedLinkBody(source, rawReply.body), audioFile ? "" : requestUrl);
+        op.captureResponse(loggedLinkBody(source, rawReply.rawBody ?? rawReply.body), audioFile ? "" : requestUrl);
         op.add("upstream",{status:rawReply.status,durationMs:Date.now()-upstreamStart,credentialId:rawReply.credentialId??null,host:activeTarget?.url.hostname??null});
-        let { contributionUsage, completeCredentialAttempt, ...response }: MusicLinkResponse = rawReply;
+        let { contributionUsage, completeCredentialAttempt, rawBody: _rawBody, ...response }: MusicLinkResponse = rawReply;
         let credentialSuccess = false;
         try {
         if (source === "qq" && qqContext) {

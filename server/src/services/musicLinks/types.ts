@@ -27,6 +27,8 @@ export class RemoteMusicLinkUncertainError extends MusicLinkError {
 export type MusicLinkResponse = {
   status: number;
   body: unknown;
+  /** 上游原始响应，仅用于服务端取链日志落库，不得下发客户端或写入缓存。 */
+  rawBody?: unknown;
   effectiveQuality?: string;
   credentialId?: string;
   contributionUsage?: import("../../db/musicContributionRewardStore").ContributionUsage;

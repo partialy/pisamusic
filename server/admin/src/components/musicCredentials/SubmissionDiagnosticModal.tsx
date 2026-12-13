@@ -70,8 +70,8 @@ export default function SubmissionDiagnosticModal({ id, onClose }: { id: string;
             {result.vipExpiresAt !== null && <Descriptions.Item label="会员到期">{time(result.vipExpiresAt)}</Descriptions.Item>}
             <Descriptions.Item label="检查时间">{time(result.checkedAt)} · {result.durationMs} ms</Descriptions.Item>
           </Descriptions>
-          <section className="mt-3 space-y-2" aria-label="上游接口响应（脱敏）">
-            <h3 className="font-semibold">上游接口响应（脱敏）</h3>
+          <section className="mt-3 space-y-2" aria-label="上游原始响应">
+            <h3 className="font-semibold">上游原始响应</h3>
             {result.steps.length ? (
               <Collapse
                 defaultActiveKey={result.steps.flatMap((step, index) =>
@@ -81,9 +81,17 @@ export default function SubmissionDiagnosticModal({ id, onClose }: { id: string;
                   label: <span className="break-all">{step.path} · {step.httpStatus === null ? "未收到响应" : `HTTP ${step.httpStatus}`}</span>,
                   children: <>
                     {step.error && <div className="pisa-text-secondary">{step.error}</div>}
-                    {step.body && Object.keys(step.body).length ? (
-                      <pre className="pisa-mono m-0 max-h-80 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(step.body, null, 2)}</pre>
-                    ) : <div className="pisa-text-secondary">{step.truncated ? "响应已截断" : "无可展示的响应字段"}</div>}
+                    {(() => {
+                      const headerLines = [
+                        ...Object.entries(step.headers ?? {}).filter(([k]) => k.toLowerCase() !== "set-cookie").map(([k, v]) => k + ": " + v),
+                        ...(step.setCookies ?? []).map(v => "Set-Cookie: " + v),
+                      ];
+                      const bodyText = step.body == null ? "" : typeof step.body === "string" ? step.body : JSON.stringify(step.body, null, 2);
+                      const fullText = [headerLines.join("\n"), bodyText].filter(Boolean).join("\n\n");
+                      return fullText ? (
+                        <pre className="pisa-mono m-0 max-h-80 overflow-auto whitespace-pre-wrap break-all">{fullText}</pre>
+                      ) : <div className="pisa-text-secondary">{step.truncated ? "响应已截断" : "无响应内容"}</div>;
+                    })()}
                   </>,
                 }))}
               />

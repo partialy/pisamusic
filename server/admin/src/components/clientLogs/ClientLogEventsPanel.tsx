@@ -88,7 +88,7 @@ export default function ClientLogEventsPanel({ category }: Props) {
       a.download = `client_logs_${category}_${dayjs().format("YYYYMMDD_HHmmss")}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      message.success(`已导出 ${data.count} 条脱敏日志`);
+      message.success(`已导出 ${data.count} 条诊断日志`);
     } catch (err) {
       message.error(err instanceof Error ? err.message : "导出失败");
     }
@@ -207,7 +207,7 @@ export default function ClientLogEventsPanel({ category }: Props) {
           刷新
         </Button>
         <Button icon={<DownloadOutlined />} onClick={() => void handleExport()}>
-          导出脱敏 JSON
+          导出 JSON
         </Button>
       </Space>
 

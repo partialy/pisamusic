@@ -471,7 +471,7 @@ export default function MusicLinkLogDetail({
 
             <section className="pisa-panel">
               <div className="pisa-panel-head">
-                <h3 className="pisa-panel-title">上游响应（脱敏）</h3>
+                <h3 className="pisa-panel-title">上游原始响应</h3>
                 {canDownloadRaw ? (
                   <Button
                     size="small"

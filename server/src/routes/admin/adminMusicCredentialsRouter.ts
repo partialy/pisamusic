@@ -33,7 +33,7 @@ function route(action: (req: Request) => Promise<unknown>) {
       // 只记录经过白名单筛选的数据库错误标识，不记录原始异常、SQL、参数或 Cookie。
       const code = error && typeof error === "object" && "code" in error && typeof error.code === "string" ? error.code : "";
       const known = /^(?:DB_[A-Z_]+|ER_[A-Z_]+|SQLITE_[A-Z_]+|ERR_SQLITE_ERROR|ECONNREFUSED|ETIMEDOUT)$/.test(code) ? code : "UNKNOWN";
-      console.warn("[music-credentials] 管理操作失败", { code: known });
+      console.warn("[music-credentials] 管理操作失败", { code: known, error: error instanceof Error ? { message: error.message, stack: error.stack } : error });
       if (known === "DB_SCHEMA_NOT_READY" || known === "ER_NO_SUCH_TABLE" || (known === "ERR_SQLITE_ERROR" && error instanceof Error && /no such table: (?:music_source_credentials|music_source_credential_logs|music_contributors|music_credential_contributions|music_credential_identities|music_credential_submissions|music_credential_validation_logs|music_credential_usage_events|music_credential_daily_stats|music_credential_reward_logs|music_credential_reward_policies|music_contributor_growth|music_credential_growth_daily_stats|music_contributor_growth_policies|music_contributor_growth_audit|scheduled_tasks|runtime_configs)\b/.test(error.message))) {
         return res.status(503).json(fail("音源凭据数据库结构未就绪，请检查 Schema 迁移状态", 503));
       }

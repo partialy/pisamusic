@@ -122,7 +122,7 @@ function mapRowToRecord(row: VerificationCodeRow): VerificationCodeRecord {
     channel: row.channel,
     target: row.target,
     purpose: row.purpose,
-    code: "",
+    code: row.code,
     userId: row.user_id,
     user,
     deviceId: row.device_id,

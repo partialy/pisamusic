@@ -70,7 +70,8 @@ test("KG/KL 按凭据注册、并发复用、取链与换票保持 DFID，拒绝
         await assert.rejects(ensureKgCredentialDevice(db,{row:next.row,cookie:next.cookie.replace("userid="+uid,"userid=999")},baseFor(source),signing,fixture));
         const summary=await readKgCredentialDeviceSummary(db,id);
         assert.ok(summary);
-        assert.notEqual(summary.maskedDfid,dfidFor(source,uid));
+        assert.equal(summary.dfid,dfidFor(source,uid));
+        assert.equal(summary.maskedDfid,dfidFor(source,uid));
         assert.doesNotMatch(JSON.stringify(await db.queryOne("SELECT * FROM music_credential_devices WHERE id=?",[id])),new RegExp(dfidFor(source,uid)));
       }
     }

@@ -175,7 +175,7 @@ export async function resolveKgLiteLink(
         let credentialSuccess = false;
         try {
         const cleanBody = publicProxyBody(rawReply.body);
-        op.captureResponse(cleanBody, target.url.href);
+        op.captureResponse(rawReply.rawBody ?? rawReply.body, target.url.href);
         op.add("upstream", { status: rawReply.status, durationMs: Date.now() - start, host: target.url.hostname });
 
         const mediaUrl = rawReply.status >= 200 && rawReply.status < 300 ? extractKgLiteMediaUrl(cleanBody) : undefined;
