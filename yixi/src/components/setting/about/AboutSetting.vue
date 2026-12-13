@@ -42,11 +42,14 @@
           </div>
         </div>
         <div class="update-actions">
-          <n-button round :loading="checking" secondary @click="checkUpdate">检查更新</n-button>
+          <n-button round :loading="checking" :disabled="updateDownloadPending" secondary @click="checkUpdate">
+            检查更新
+          </n-button>
           <n-button
             v-if="developmentRuntime"
             round
             :loading="checking"
+            :disabled="updateDownloadPending"
             tertiary
             type="primary"
             @click="simulateCheckUpdate"
@@ -54,7 +57,9 @@
             模拟检查更新
           </n-button>
           <n-button v-if="canViewNotes" round secondary @click="openUpdateDialog">更新日志</n-button>
-          <n-button v-if="canDownload" round type="primary" @click="downloadUpdate">下载更新</n-button>
+          <n-button v-if="canDownload" round type="primary" :loading="updateDownloadPending" @click="downloadUpdate">
+            下载更新
+          </n-button>
           <n-button v-if="canInstall" round type="primary" @click="installUpdate">重启安装</n-button>
         </div>
       </div>
@@ -198,6 +203,7 @@
           <n-button
             class="update-primary-button"
             type="primary"
+            :loading="updateDownloadPending"
             :disabled="Boolean(updateDialogState?.simulated)"
             @click="updateImmediately"
           >
@@ -247,6 +253,7 @@ import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "@/utils/updaterNotes";
+import { requestUpdateDownload, updateDownloadPending } from "@/utils/updaterDownload";
 
 defineOptions({ name: "AboutSetting" });
 const { openAppShare } = useAppShareDialog();
@@ -434,6 +441,7 @@ async function openWebsite() {
 }
 
 async function checkUpdate() {
+  if (updateDownloadPending.value) return;
   lastHandledManualResult = "";
   const next = await electronAPI.checkForUpdates({ manual: true });
   state.value = next;
@@ -448,7 +456,8 @@ async function simulateCheckUpdate() {
 }
 
 async function downloadUpdate() {
-  state.value = await electronAPI.downloadUpdate();
+  const next = await requestUpdateDownload();
+  if (next) state.value = next;
 }
 
 async function updateImmediately() {

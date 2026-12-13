@@ -140,6 +140,7 @@ import { message } from "./utils/pure/message";
 import { normalizeSong } from "./utils/song";
 import { setupPlaybackBridge, usePlaybackCommands } from "./listenTogether/playbackCommands";
 import { normalizeReleaseNotes, normalizeVersionLabel } from "./utils/updaterNotes";
+import { requestUpdateDownload, syncUpdateDownloadMessage, updateDownloadPending } from "./utils/updaterDownload";
 import { openSharedMediaDetail } from "./share/mediaDetailRoute";
 import { executeDesktopAction } from "./action/desktopDispatcher";
 import { listeningPlaybackAdapter } from "./listening/listeningPlaybackAdapter";
@@ -346,8 +347,6 @@ function setupListeners() {
   );
 }
 
-let updaterProgressMessage: ReturnType<typeof message.loading> | null = null;
-let lastUpdaterProgressPercent = -1;
 let stopShareInviteListener: (() => void) | null = null;
 let stopWebHostActionListener: (()=>void)|null = null;
 let stopRouteSettingsListener: (() => void) | null = null;
@@ -440,21 +439,9 @@ function setupConceptVipListeners() {
   document.addEventListener("visibilitychange", handleConceptVipVisibilityChange);
 }
 
-function resetUpdaterProgressMessage(
-  finalText?: string,
-  finalType?: "success" | "error" | "info" | "warning",
-) {
-  if (finalText) {
-    updaterProgressMessage?.update(finalText, finalType);
-  } else {
-    updaterProgressMessage?.close();
-  }
-  updaterProgressMessage = null;
-  lastUpdaterProgressPercent = -1;
-}
-
 function setupUpdaterNotifications() {
   let lastNotifiedAvailableKey = "";
+  let availableNotification: ReturnType<typeof notification.info> | undefined;
 
   const renderAvailableContent = (versionLabel: string, notes: string) =>
     h("div", { style: "display: grid; gap: 6px;" }, [
@@ -470,8 +457,8 @@ function setupUpdaterNotifications() {
     ]);
 
   electronAPI.onUpdaterState?.((state) => {
+    syncUpdateDownloadMessage(state);
     if (state.status === "available") {
-      resetUpdaterProgressMessage();
       if (state.manual) return;
       const versionLabel = normalizeVersionLabel(state.updateInfo?.version);
       const notes = normalizeReleaseNotes(state.updateInfo?.releaseNotes);
@@ -487,7 +474,8 @@ function setupUpdaterNotifications() {
         });
         return;
       }
-      window.$notification.info({
+      availableNotification?.destroy();
+      availableNotification = window.$notification.info({
         title: state.forceUpdate ? `发现必须更新版本 v${versionLabel}` : `发现新版本 v${versionLabel}`,
         content: () => renderAvailableContent(versionLabel, notes),
         duration: state.forceUpdate ? 0 : 10000,
@@ -497,25 +485,16 @@ function setupUpdaterNotifications() {
             {
               size: "small",
               type: "primary",
-              onClick: () => void electronAPI.downloadUpdate?.(),
+              loading: updateDownloadPending.value,
+              onClick: () => void requestUpdateDownload(),
             },
             { default: () => "下载更新" },
           ),
       });
-    } else if (state.status === "downloading") {
-      const percent = Math.round(state.progress?.percent ?? 0);
-      if (percent !== lastUpdaterProgressPercent) {
-        lastUpdaterProgressPercent = percent;
-        const content = `更新下载中 ${percent}%`;
-        if (updaterProgressMessage) {
-          updaterProgressMessage.update(content);
-        } else {
-          updaterProgressMessage = window.$message.loading(content);
-        }
-      }
     } else if (state.status === "downloaded") {
+      availableNotification?.destroy();
+      availableNotification = undefined;
       const versionLabel = normalizeVersionLabel(state.updateInfo?.version);
-      resetUpdaterProgressMessage("更新下载完成", "success");
       window.$notification.success({
         title: versionLabel !== "-" ? `新版本 v${versionLabel} 下载完成` : "更新下载完成",
         content: "重启应用后将安装新版本",
@@ -532,19 +511,17 @@ function setupUpdaterNotifications() {
           ),
       });
     } else if (state.status === "error") {
-      resetUpdaterProgressMessage(state.error || "更新下载失败", "error");
-      if (state.manual) {
+      if (updateDownloadPending.value) {
+        availableNotification?.destroy();
+        availableNotification = undefined;
+      } else if (state.manual) {
         window.$notification.warning({
           title: "检查更新失败",
           content: state.error || "请稍后重试",
           duration: 5000,
         });
       }
-    } else if (state.status === "not-available" && state.manual) {
-      resetUpdaterProgressMessage();
-      return;
     } else if (state.status === "disabled" && state.manual) {
-      resetUpdaterProgressMessage();
       window.$notification.info({
         title: "无法检查更新",
         content: state.error || "当前环境不支持自动更新",
