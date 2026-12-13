@@ -59,6 +59,31 @@ class LyricParserTest {
     }
 
     @Test
+    fun parseBestGroupsEnhancedLrcSecondaryRowsAtTheSameTime() {
+        val content = LyricParser.parseBest(
+            """
+            [00:20.699]<00:20.699>初<00:21.133>め<00:21.302>て<00:21.386>\
+            [00:20.699]<00:20.698>ha  <00:20.718>ji  <00:21.133>me  <00:21.302>te <00:21.386>\
+            [00:20.699]第一次\
+            [00:47.751]<00:47.751>Can <00:48.193>you?<00:48.408>\
+            [00:47.751]\(可以吗?)\
+            [00:52.399]<00:52.399>忘<00:52.935>れ\
+            [00:52.399]<00:52.399>wa  <00:52.649>su  <00:52.935>re\
+            [00:55.225]<00:55.225>Oh<00:56.033>\
+            """.trimIndent(),
+            source = "legacy_file",
+        )
+
+        assertEquals(listOf(20_699L, 47_751L, 52_399L, 55_225L), content.lines.map { it.startTime })
+        assertEquals(listOf("初めて", "Can you?", "忘れ", "Oh"), content.lines.map { it.lineText })
+        assertEquals(listOf("ha  ji  me  te", null, "wa  su  re", null), content.lines.map { it.romanText })
+        assertEquals(listOf("第一次", "(可以吗?)", null, null), content.lines.map { it.translatedText })
+        assertEquals(LyricWord(20_699, 21_133, "初"), content.lines.first().words.first())
+        assertEquals(21_386L, content.lines.first().endTime)
+        assertEquals(LyricWord(52_935, 55_225, "れ"), content.lines[2].words.last())
+    }
+
+    @Test
     fun parseKrcBuildsWordTiming() {
         val rows = LyricParser.parseKrc("[19340,3650]<0,500,0>今<500,600,0>天<1100,800,0>我")
 

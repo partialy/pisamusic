@@ -134,6 +134,7 @@ object LyricParser {
     private val lrcLineRegex = Regex("""((?:\[\d+:\d+(?:\.\d+)?])+)(.*)$""")
     private val lrcTimeTagRegex = Regex("""\[(\d+:\d+(?:\.\d+)?)\]""")
     private val enhancedLrcTimeTagRegex = Regex("""<(\d{1,4}:[0-5]?\d(?:\.\d{1,3})?)>""")
+    private val enhancedLrcEscapedParenthesisRegex = Regex("""\\([()])""")
     private val krcHeaderRegex = Regex("""^\[(\d+),(\d+)\]""")
     private val krcWordRegex = Regex("""<(\d+),(\d+),\d+>([^<]*)""")
     private val yrcHeaderRegex = Regex("""^\[(\d+),(\d+)\]""")
@@ -245,20 +246,36 @@ object LyricParser {
 
     internal fun parseEnhancedLrc(lrc: String): List<LyricLine> {
         if (!enhancedLrcTimeTagRegex.containsMatchIn(lrc)) return emptyList()
-        val entries = parseLrcEntries(lrc.removePrefix("\uFEFF"))
+        val groups = parseLrcEntries(lrc.removePrefix("\uFEFF")).groupBy { it.timeMs }.values.toList()
         var hasEnhancedLine = false
-        val lines = entries.mapIndexedNotNull { index, entry ->
-            val end = entries.getOrNull(index + 1)?.timeMs ?: (entry.timeMs + LAST_LINE_FALLBACK_DURATION_MS)
-            parseEnhancedLrcLine(entry, end)?.also { hasEnhancedLine = true } ?: run {
+        val lines = groups.mapIndexedNotNull { index, group ->
+            val first = group.first()
+            val entry = first.copy(text = cleanEnhancedLrcText(first.text))
+            val end = groups.getOrNull(index + 1)?.first()?.timeMs ?: (entry.timeMs + LAST_LINE_FALLBACK_DURATION_MS)
+            val line = parseEnhancedLrcLine(entry, end)?.also { hasEnhancedLine = true } ?: run {
                 val text = enhancedLrcTimeTagRegex.replace(entry.text, "").trim()
-                val lineEnd = maxOf(entry.timeMs + 1, end)
-                text.takeIf { it.isNotEmpty() }?.let {
-                    LyricLine(listOf(LyricWord(entry.timeMs, lineEnd, it)), entry.timeMs, lineEnd)
-                }
+                if (text.isEmpty()) return@mapIndexedNotNull null
+                LyricLine(listOf(LyricWord(entry.timeMs, end, text)), entry.timeMs, end)
+            }
+            val secondary = group.drop(1).mapNotNull { row ->
+                val body = cleanEnhancedLrcText(row.text)
+                val untagged = enhancedLrcTimeTagRegex.replace(body, "")
+                untagged.trim().takeIf { it.isNotEmpty() }?.let { it to (untagged != body) }
+            }
+            val (text, timed) = secondary.firstOrNull() ?: return@mapIndexedNotNull line
+            val translation = secondary.getOrNull(1)?.first
+            // 两条副词依次为音译和翻译。只有一条时用逐字标签识别音译。
+            when {
+                translation != null -> line.copy(romanText = text, translatedText = translation)
+                timed -> line.copy(romanText = text)
+                else -> line.copy(translatedText = text)
             }
         }
         return if (hasEnhancedLine) lines else emptyList()
     }
+
+    private fun cleanEnhancedLrcText(text: String): String =
+        enhancedLrcEscapedParenthesisRegex.replace(text.removeSuffix("\\"), "$1").trimEnd()
 
     private fun parseEnhancedLrcLine(entry: TimedSecondaryEntry, fallbackEnd: Long): LyricLine? {
         val tags = enhancedLrcTimeTagRegex.findAll(entry.text).toList()
@@ -275,8 +292,8 @@ object LyricParser {
             cursor = tag.range.last + 1
         }
         val tail = entry.text.substring(cursor)
-        // 只有时间标签的行尾给上一字收尾，部分文件还附带一个反斜杠。
-        if (tail.isNotBlank() && tail.trim() != "\\") {
+        // 只有时间标签的行尾给上一字收尾。
+        if (tail.isNotBlank()) {
             words += LyricWord(start, maxOf(start + 1, fallbackEnd), tail)
         }
         if (words.none { it.word.isNotBlank() }) return null
