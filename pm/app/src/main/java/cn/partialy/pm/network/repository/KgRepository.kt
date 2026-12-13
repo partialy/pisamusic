@@ -526,60 +526,6 @@ class KgRepository @Inject constructor(
     suspend fun getLyric(hash: String):Result<String> =
         getBestLyric(hash).map { it.text }
 
-    suspend fun getLyricByKeywords(keywords: String): Result<String> {
-        return getBestLyricByKeywords(keywords).map { it.text }
-    }
-
-    suspend fun getBestLyricByKeywords(keywords: String): Result<RawLyric> {
-        val kw = keywords.trim()
-        if (kw.isEmpty()) return Result.success(RawLyric("", LyricFormat.NONE, "network_kg_empty"))
-        return try {
-            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
-            val result = requestCache.load<RawLyric>(
-                PublicCacheOperation.LYRICS, "kg|keyword|getBestLyricByKeywords" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
-                listOf(kw), { it.text.isNotBlank() }
-            ) {
-                val response = cookieFirst(
-                    operationName = "kg search/lyric keywords",
-                    cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                    anonymousCall = { api.searchLyricByKeywords(kw) },
-                )
-                val candidate = response.candidates.firstOrNull()
-                    ?: return@load RawLyric("", LyricFormat.NONE, "network_kg_empty")
-                val result = requestBestLyric(candidate.id, candidate.accesskey).getOrThrow()
-                result
-            }
-            Result.success(result)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
-    suspend fun getLyricVariantsByKeywords(keywords: String): Result<LyricVariants> {
-        val kw = keywords.trim()
-        if (kw.isEmpty()) return Result.success(LyricVariants())
-        return try {
-            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.LYRICS))
-            val result = requestCache.load<LyricVariants>(
-                PublicCacheOperation.LYRICS, "kg|keyword|getLyricVariantsByKeywords" + "|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
-                listOf(kw), { it.word != null || it.line != null }
-            ) {
-                val response = cookieFirst(
-                    operationName = "kg search/lyric keywords",
-                    cookieCall = { cookieRepository.searchLyricByKeywords(kw) },
-                    anonymousCall = { api.searchLyricByKeywords(kw) },
-                )
-                val c = response.candidates.firstOrNull()
-                    ?: return@load LyricVariants()
-                val result = requestLyricVariants(c.id, c.accesskey).getOrThrow()
-                result
-            }
-            Result.success(result)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     private suspend fun requestBestLyric(id: String, accesskey: String): Result<RawLyric> {
         val krc = requestLyric(id, accesskey, LyricFormat.KRC, "krc", "network_kg_krc")
         if (krc != null && LyricParser.parseContent(krc).hasWordTiming) return Result.success(krc)

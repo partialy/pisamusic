@@ -81,12 +81,6 @@ interface KgApiService {
         @Query("man") man: String? = null,
     ): SearchLyricResponse
 
-    @GET("search/lyric")
-    suspend fun searchLyricByKeywords(
-        @Query("keywords") keywords: String,
-        @Query("man") man: String? = null,
-    ): SearchLyricResponse
-
     @GET("lyric")
     suspend fun getLyric(
         @Query("id") id: String,
