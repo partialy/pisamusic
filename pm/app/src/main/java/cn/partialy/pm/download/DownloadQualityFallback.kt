@@ -26,14 +26,20 @@ internal fun downloadQualityRank(choice: DownloadQualityChoice): Int {
 private fun legacyQualityRank(choice: DownloadQualityChoice): Int = when (choice) {
     is DownloadQualityChoice.MusicService ->
         MusicServicePlaybackQuality.rank(choice.type, choice.quality)
-    is DownloadQualityChoice.Kugou -> listOf("128", "320", "flac", "high", "viper_atmos", "viper_clear").indexOf(choice.quality)
-    is DownloadQualityChoice.KugouLite -> listOf("128", "320", "flac", "high", "viper_atmos", "viper_clear").indexOf(choice.quality)
+    is DownloadQualityChoice.Kugou -> listOf(
+        "128", "320", "flac", "high", "viper_atmos", "viper_clear",
+        "viper_tape", "viper_hifi", "dolby", "multichannel", "acappella", "super",
+    ).indexOf(choice.quality)
+    is DownloadQualityChoice.KugouLite -> listOf(
+        "128", "320", "flac", "high", "viper_atmos", "viper_clear",
+        "viper_tape", "viper_hifi", "dolby", "multichannel", "acappella", "super",
+    ).indexOf(choice.quality)
     is DownloadQualityChoice.NeteaseBr -> when {
         choice.br <= 128_000 -> 0
         choice.br <= 320_000 -> 2
         else -> 3
     }
-    is DownloadQualityChoice.NeteaseLevel -> listOf("standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "dolby", "jymaster").indexOf(choice.level)
+    is DownloadQualityChoice.NeteaseLevel -> listOf("standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "dolby", "jymaster", "vivid").indexOf(choice.level)
     is DownloadQualityChoice.Kuwo -> listOf("standard", "exhigh", "lossless").indexOf(choice.quality)
     DownloadQualityChoice.CloudDefault -> 0
 }

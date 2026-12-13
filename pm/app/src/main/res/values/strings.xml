@@ -1395,6 +1395,12 @@
     <string name="quality_kg_high">无损 (high)</string>
     <string name="quality_kg_viper_atmos">蝰蛇全景声</string>
     <string name="quality_kg_viper_clear">蝰蛇超清音质</string>
+    <string name="quality_kg_viper_tape">蝰蛇母带</string>
+    <string name="quality_kg_viper_hifi">蝰蛇 HiFi</string>
+    <string name="quality_kg_dolby">杜比全景声</string>
+    <string name="quality_kg_multichannel">多声道</string>
+    <string name="quality_kg_acappella">纯人声</string>
+    <string name="quality_kg_super">至臻音质</string>
     <string name="quality_wy_br_128">[码率] 128 kbps</string>
     <string name="quality_wy_br_320">[码率] 320 kbps</string>
     <string name="quality_wy_br_max">[码率] 999000（最大）</string>

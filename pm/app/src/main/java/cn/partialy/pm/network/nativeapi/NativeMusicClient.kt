@@ -305,7 +305,7 @@ class NativeMusicClient @Inject constructor(
         val cleanHash = hash.trim().lowercase(java.util.Locale.ROOT)
         val rawStr = cache.load<String>(
             PublicCacheOperation.METADATA,
-            "${profile.source}|native-v1|quality-info|$routeCacheSuffix",
+            "${profile.source}|native-v2|quality-info|$routeCacheSuffix",
             listOf(cleanHash, albumId.orEmpty(), albumAudioId.orEmpty()),
             valid = { it.isNotBlank() },
         ) {
@@ -325,6 +325,7 @@ class NativeMusicClient @Inject constructor(
                     .put("clientver", profile.clientver)
                     .put("need_hash_offset", 1)
                     .put("relate", 1)
+                    .put("qualities", org.json.JSONArray(KG_QUERY_QUALITIES))
                     .put("resource", org.json.JSONArray().put(resItem))
                     .put("token", "")
                     .put("userid", "0")
@@ -366,6 +367,14 @@ class NativeMusicClient @Inject constructor(
         return (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let { gson.fromJson(it.toString(), JsonObject::class.java) }
         }
+    }
+
+    private companion object {
+        private val KG_QUERY_QUALITIES = listOf(
+            "128", "320", "flac", "high",
+            "viper_atmos", "viper_clear", "viper_tape", "viper_hifi",
+            "dolby", "multichannel", "acappella", "super",
+        )
     }
 
     internal suspend fun queryWyDownloadQualities(

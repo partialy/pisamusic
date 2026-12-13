@@ -180,10 +180,16 @@ private val kgLitePlaybackOptions = listOf(
     DownloadQualityOption(R.string.quality_kg_high, DownloadQualityChoice.KugouLite("high")),
     DownloadQualityOption(R.string.quality_kg_viper_atmos, DownloadQualityChoice.KugouLite("viper_atmos")),
     DownloadQualityOption(R.string.quality_kg_viper_clear, DownloadQualityChoice.KugouLite("viper_clear")),
+    DownloadQualityOption(R.string.quality_kg_viper_tape, DownloadQualityChoice.KugouLite("viper_tape")),
+    DownloadQualityOption(R.string.quality_kg_viper_hifi, DownloadQualityChoice.KugouLite("viper_hifi")),
+    DownloadQualityOption(R.string.quality_kg_dolby, DownloadQualityChoice.KugouLite("dolby")),
+    DownloadQualityOption(R.string.quality_kg_multichannel, DownloadQualityChoice.KugouLite("multichannel")),
+    DownloadQualityOption(R.string.quality_kg_acappella, DownloadQualityChoice.KugouLite("acappella")),
+    DownloadQualityOption(R.string.quality_kg_super, DownloadQualityChoice.KugouLite("super")),
 )
 private val kgLiteQualityChoices = kgLitePlaybackOptions.map { it.choice }.toSet()
 
-/** apidoc：128 / 320 / flac / high / viper_atmos / viper_clear */
+/** 12 档：128 / 320 / flac / high / viper_atmos / viper_clear / viper_tape / viper_hifi / dolby / multichannel / acappella / super */
 private val kgDownloadOptions = listOf(
     DownloadQualityOption(R.string.quality_kg_128, DownloadQualityChoice.Kugou("128")),
     DownloadQualityOption(R.string.quality_kg_320, DownloadQualityChoice.Kugou("320")),
@@ -191,6 +197,12 @@ private val kgDownloadOptions = listOf(
     DownloadQualityOption(R.string.quality_kg_high, DownloadQualityChoice.Kugou("high")),
     DownloadQualityOption(R.string.quality_kg_viper_atmos, DownloadQualityChoice.Kugou("viper_atmos")),
     DownloadQualityOption(R.string.quality_kg_viper_clear, DownloadQualityChoice.Kugou("viper_clear")),
+    DownloadQualityOption(R.string.quality_kg_viper_tape, DownloadQualityChoice.Kugou("viper_tape")),
+    DownloadQualityOption(R.string.quality_kg_viper_hifi, DownloadQualityChoice.Kugou("viper_hifi")),
+    DownloadQualityOption(R.string.quality_kg_dolby, DownloadQualityChoice.Kugou("dolby")),
+    DownloadQualityOption(R.string.quality_kg_multichannel, DownloadQualityChoice.Kugou("multichannel")),
+    DownloadQualityOption(R.string.quality_kg_acappella, DownloadQualityChoice.Kugou("acappella")),
+    DownloadQualityOption(R.string.quality_kg_super, DownloadQualityChoice.Kugou("super")),
 )
 
 private val wyDownloadOptions = listOf(

@@ -30,8 +30,12 @@ class V3NativeProtocolTest {
         assertTrue("vivid" in wyLevels)
         assertTrue("jymaster" in wyLevels)
 
+        val kgQualities = downloadCatalogForDynamicQuery(SongType.KG)
+            .mapNotNull { (it.choice as? DownloadQualityChoice.Kugou)?.quality }
+        assertTrue(listOf("viper_atmos", "viper_clear", "viper_tape", "viper_hifi", "dolby", "multichannel", "acappella", "super").all { it in kgQualities })
+
         val klQualities = downloadCatalogForDynamicQuery(SongType.KGL)
             .mapNotNull { (it.choice as? DownloadQualityChoice.KugouLite)?.quality }
-        assertTrue("flac" in klQualities)
+        assertTrue(listOf("flac", "viper_atmos", "viper_clear", "viper_tape", "viper_hifi", "dolby", "multichannel", "acappella", "super").all { it in klQualities })
     }
 }
