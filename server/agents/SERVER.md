@@ -299,3 +299,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - `/api/music-credentials/login/capabilities` 返回全局 `loginMode` 与各音源 `clientLogin`、`loginModes`、`clientMethods`、`remoteMethods`；本地直连模式目前开放 `kg` 与 `kg-lite`。
 - 新版本地投稿（`clientFlow: "local_v1"` 或 `pm`/`yixi` 的 `client_login`）在 `contributeService.ts` / `kgContributionDevice.ts` 强制要求客户端自带合法 `dfid`，禁止由 Server 兜底注册；历史兼容请求保留原有逻辑。
 - 已下线 `/:id/sync-state`、`/:id/sync-consent`、`/:id/sync` 客户端自动同步接口与 `autoSync` 阻断分支（保留 DB 表结构兼容迁移），所有投稿凭据统一由 Server 维护刷新，概念会员与萤火计划彻底独立。
+
+## 动态 4 源下载音质白名单放开与旧端兼容（2026-12-13）
+- `services/musicLinks/downloads.ts`（`resolveRequestedDownloadTier`）对客户端已切直连动态音质查询的 4 个音源（`kg`、`kg-lite`、`wy`、`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，只要请求音质通过 `parseLinkRequest`、`QQ_QUALITY_PRESET_MAP`、`KG_LITE_QUALITY_VALUE_SET` 等协议与来源校验即可放行；其余音源（`kw`/`soda`/`migu` 等）与禁止下载源（`apple`）继续严格执行白名单校验。
+- 为保持旧版客户端与管理端兼容，继续保留 `bootstrap.musicSources.qualities`、`/api/music/v2/:source/song/download-qualities` 及 Admin 音质目录配置，不删除历史接口。

@@ -224,3 +224,9 @@
 
 ## KL 概念会员与萤火计划双登录（开发中，2026-12-12）
 - Server 契约：[clientLoginSync.md](server/apidoc/musicCredentials/clientLoginSync.md)。PM/Yixi 概念会员工作树负责直接本地登录及本地加密设备存储，只调用统一投稿和同步接口；普通萤火入口后续复用该登录能力。当前未完成双端适配，未发布。
+
+## 客户端音源直连 V3 及动态下载音质查询（2026-12-13）
+- **状态**：`[x] 双端与 Server 代码已适配`（待 Pisa Music桌面端打包环境最终手工验收后合入 `dev`）。
+- **Pisa Music手机端**（已完成）：`MusicApiRoutePolicy` 统一协议映射与 KL 复用规则；接入 QQ/KL 官方搜索、KG/WY/QQ/KL 评论与楼中楼、四源统一歌词（含 QQ QRC 3DES 解密）、KG/KL/WY/QQ 官方下载音质直连与 QQ 本地批量词图匹配。
+- **Pisa Music桌面端**（已完成）：`routePolicy.ts` 与 `qq/` 协议适配实现 QQ/KL 搜索、四源评论与楼中楼、统一歌词与 QRC 3DES 解密、KG/KL/WY/QQ 动态下载音质直连与 QQ 本地批量词图；`releaseFeatures.ts` 已开放本地批量词图与个人云盘上传开关。
+- **Server**（已完成）：`downloads.ts` 对动态 4 源（`kg`/`kg-lite`/`wy`/`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，保留协议校验与旧端查询接口兼容。

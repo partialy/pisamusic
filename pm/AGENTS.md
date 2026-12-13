@@ -774,6 +774,12 @@
 - 萤火计划授权、投稿列表和奖励明细支持 KL，复用 Server 授权能力和既有彩色音源标签；不在本机保存投稿凭据。
 - 2026-12-13 公共 KG/KL 原生协议与萤火本地登录 V1：`network/nativeapi/auth/` 与 `network/nativeapi/kg/` 抽取 KG（`1005/20489`）与 KL（`3116/11440`）无状态直连登录、多账号短信（`34175`）与 V3 设备注册能力，供概念会员与萤火共同复用；`network/credentialcontribution/` 新增 `LocalContributionLoginEngine`、`RemoteContributionLoginEngine`、`ContributionSubmitRepository`（独立脱敏加密通道）；`ContributionAuthBottomSheet` 每次打开默认本地模式（仅 KG/KL 可选，WY/QQ 置灰提示切换远程），遇多账号短信时弹出 `ContributionSmsAccountPickerSheet` 选择账号。
 
+- 2026-12-13 客户端音源直连 V3：
+  - `MusicApiRoutePolicy` 扩展 `MusicApiRouteDecision`，分离音源身份与 `protocolSource`：KL 评论/歌词/热词/联想词复用 `kg` 协议，KL 搜索与下载音质保持 `kg-lite` 独立协议与缓存命名空间；`MusicSourceRuntime` 解耦 `KGL` 的 `SEARCH`/`LYRICS`/`QUALITY` 与 `kgLiteServiceBaseUrl` 强绑定。
+  - `network/nativeapi/qq/` 新增 `QqNativeCrypto`（含 `zzc` 签名与 QRC 自定义 3DES-ECB + Zlib 解密）、`QqDeviceSessionStore` 与 `QqNativeClient`，接入 QQ 搜索、详情、评论/楼中楼、逐字 QRC 歌词与下载音质直连，并接入 KL 官方搜索直连；`SongCommentsActivity` 开放 `KGL` 评论入口。
+  - `LyricRepository` 与 `DownloadLyricResolver` 统一播放/下载/手动匹配歌词入口；`SongDownloadQualityRepository` 对 `KG`/`KGL`/`WY`/`QQ` 接入官方动态音质查询直连（`downloadCatalogForDynamicQuery`），`KGL` 播放 4 态权益查询仍走 Server。
+  - `LocalMediaSourceResolver`、`LocalMediaMatcher` 与 `LocalMediaMatchConfirmSheet` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ，KL 不加入），并修复 `LocalMediaMatcher.rank` 过滤掉 WY 的问题及跨源去重键前缀。
+
 ## KLAUTO（原概念会员 V1）
 
 - 本地 KLAUTO（原“概念会员”）凭据按设备和三方 userid 独立存储，不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。KLAUTO 与萤火计划完全独立，不接入萤火投稿或服务端同步。

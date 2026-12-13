@@ -734,6 +734,13 @@
 
 - 萤火计划支持 KL 授权及投稿、奖励明细，沿用 Server 能力开关、会话隔离及短码标签，不在本机保存投稿凭据。
 
+- 2026-12-13 客户端音源直连 V3：
+  - `electron/music/native/routePolicy.ts` 引入 `resolveMusicApiRouteDecision` 与 `protocolMusicSource`，分离歌曲音源与 `protocolSource`：KL 评论/歌词/热词/联想词复用 `kg` 协议并保持 `kg-lite` 身份与独立缓存命名空间；`musicSourceRuntime.ts` 解耦 `kg-lite` 的 `search`/`lyrics`/`quality` 与 `kgLiteServiceBaseUrl`。
+  - 新增 `electron/music/native/qq/{qqCrypto.ts, qqSession.ts, qqClient.ts}`，接入 QQ 官方搜索、详情、评论/楼中楼（含 `SongCommentsDrawer.vue` 开放 `kg-lite` 评论）、QRC 自定义 3DES 解密歌词与下载音质直连；同时接入 KL 搜索直连并修正换源搜索网关 `preview: true`。
+  - `musicService.ts` 与 `operations.ts` 统一歌词及 KG/KL/WY/QQ 下载音质直连查询（`songDownloadQualities.ts` 动态合并非常规档位并放开 `isKnownQualityKey(..., forDownload=true)` 校验）；`kg-lite` 4 态播放权益查询仍走 Server。
+  - `batchMediaMatch.ts`、`matchedCover.ts`（补充 `y.gtimg.cn`）与 `operations.ts` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ）。
+  - `electron/core/releaseFeatures.ts` 已正式开放 `{ batchLocalMediaMatch: true, personalCloudUpload: true }`（打包环境手工验收后随分支合入）。
+
 ## KLAUTO（原概念会员 V1）
 
 - 本地 KLAUTO（原“概念会员”）凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。KLAUTO 与萤火计划完全独立，不接入萤火投稿或服务端同步。
