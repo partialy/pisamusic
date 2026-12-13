@@ -53,3 +53,4 @@ MySQL 批量校验包含默认值、自增属性、生成列及表达式、额�
 - V43：新增 music_credential_devices（独立设备绑定、加密 DFID 与音源+DFID 摘要唯一约束）；SQLite/MySQL 迁移保留 V42 指纹和已有凭据，不复制历史全局 DFID。
 
 - 未发布 V43 同时纳入 music_credential_authorizations（授权方式及最近观察周期）和 music_credential_sync_receipts（同步回执）。与并行工作树合并时按最终账本协调版本；旧凭据来源不回填猜测。
+- MySQL 校验按实际索引列名识别 V43 的 `PRIMARY KEY (id)`。旧校验器曾误报并中断时，更新服务后由原任务账本续迁，已登记的表通过结构核对后复用。

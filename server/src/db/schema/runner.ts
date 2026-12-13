@@ -183,7 +183,7 @@ export async function validateRecoveryTable(client: DbClient, name: string, ddl:
   for (const column of expected) if (/PRIMARY KEY/i.test(column[3]!)) required.push(["", "PRIMARY KEY", undefined, undefined, "`" + column[1] + "`"] as unknown as RegExpExecArray);
   for (const match of required) {
     const indexName = match[1] === "PRIMARY KEY" ? "PRIMARY" : (match[2] ?? match[3])!;
-    const fields = [...match[4]!.matchAll(/`([^`]+)`/g)].map(item => item[1]);
+    const fields = match[4]!.split(",").map(field => field.trim().replace(/^`([^`]+)`$/, "$1"));
     const actual = indexes.filter(item => item.name === indexName).sort((a,b)=>Number(a.position)-Number(b.position));
     if (actual.length !== fields.length || actual.some((item,i)=>item.column !== fields[i] || item.prefix !== null || Boolean(Number(item.nonUnique)) !== !/^(PRIMARY|UNIQUE)/.test(match[1]!))) throw new DatabaseError("DB_SCHEMA_RECOVERY", `表 ${name} 索引 ${indexName} 不匹配`);
   }
