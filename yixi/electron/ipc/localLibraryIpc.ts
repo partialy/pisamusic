@@ -1,5 +1,8 @@
 import { ipcMain } from "electron";
-import { listLocalLyricMatchKeys, saveLocalLyricMatch, removeLocalLyricMatch } from "../localLibrary/localLyricMatchService";
+import {
+  getOnlineLyricMatch, listLocalLyricMatchKeys, removeLocalLyricMatch, removeOnlineLyricMatch,
+  saveLocalLyricMatch, saveOnlineLyricMatch,
+} from "../localLibrary/localLyricMatchService";
 import { localMediaMatchEnabled,getMediaMatchTask,startMediaMatchTask,controlMediaMatchTask,getMediaMatchStorage,clearMediaMatchStorage,searchMediaMatchReview,previewMediaMatchCandidate,confirmMediaMatchCandidate } from "../localLibrary/batchMediaMatch";
 import {
   getLocalLibraryScanStatus,
@@ -17,6 +20,9 @@ export function setupLocalLibraryIpc() {
   ipcMain.handle("library:local:lyric-match:list-keys", () => listLocalLyricMatchKeys());
   ipcMain.handle("library:local:lyric-match:save", (_event, input) => saveLocalLyricMatch(input));
   ipcMain.handle("library:local:lyric-match:remove", (_event, input) => removeLocalLyricMatch(input));
+  ipcMain.handle("library:online:lyric-match:get", (_event, input) => getOnlineLyricMatch(input));
+  ipcMain.handle("library:online:lyric-match:save", (_event, input) => saveOnlineLyricMatch(input));
+  ipcMain.handle("library:online:lyric-match:remove", (_event, input) => removeOnlineLyricMatch(input));
   ipcMain.handle('library:local:match-enabled',()=>localMediaMatchEnabled());
   ipcMain.handle("library:local:media-task:get",()=>getMediaMatchTask());
   ipcMain.handle("library:local:media-task:start",(_event,input)=>startMediaMatchTask(input));

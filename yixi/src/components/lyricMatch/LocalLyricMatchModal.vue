@@ -8,6 +8,7 @@
       </div>
     </template>
     <div class="match-body">
+      <div v-if="!groups.length" class="group-status">{{ runtime.localMode ? '联网后可匹配歌词' : '暂无可用歌词音源' }}</div>
       <section v-for="group in groups" :key="group.source" class="match-group">
         <div class="group-header">
           <strong>音源：{{ getSourceTagLabel(group.source,group.source==='kw') }}</strong>
@@ -26,6 +27,9 @@
         </div>
       </section>
     </div>
+    <template v-if="canRestoreOriginal" #footer>
+      <n-button round :disabled="saving" @click="restoreOriginal">恢复原歌词</n-button>
+    </template>
   </AppModal>
 </template>
 <script setup lang="ts">
@@ -43,7 +47,7 @@ import type { LocalLyricPayload,LocalLyricSource } from "@/types/localLyricMatch
 import type { Song } from "@/types/song";
 type Card={song:Song;status:"loading"|"ready"|"empty"|"error";revision:number;lyrics?:LocalLyricPayload;preview?:NonNullable<ReturnType<typeof lyricPreview>>};
 type Group={source:LocalLyricSource;status:"loading"|"ready"|"empty"|"error";revision:number;cards:Card[]};
-const props=defineProps<{show:boolean;target:Song|null}>();
+const props=defineProps<{show:boolean;target:Song|null;canRestoreOriginal?:boolean}>();
 const emit=defineEmits<{"update:show":[boolean];saved:[Song]}>();
 const runtime=useRuntimeConfigStore(),keyword=ref(""),groups=ref<Group[]>([]),saving=ref(false);
 const searchLimit=makeLimiter(3),lyricLimit=makeLimiter(6);
@@ -95,22 +99,56 @@ async function confirmCard(group:Group,card:Card){
   const target=props.target,lyrics=card.lyrics,g=generation,rev=group.revision,attempt=card.revision;
   if(!target||!lyrics||card.status!=="ready"||saving.value)return;
   const identity=await captureLibraryRevision();
-  const valid=()=>current(g,group,rev)&&card.revision===attempt&&props.target?.id===target.id&&isCurrentLibraryRevision(identity)&&!runtime.localMode;
+  const valid=()=>current(g,group,rev)&&card.revision===attempt&&props.target?.id===target.id&&props.target.source===target.source&&isCurrentLibraryRevision(identity)&&!runtime.localMode;
   if(!valid())return;
   const song=card.song;
-  window.$dialog.warning({title:"使用该歌词？",content:"将「"+song.name+"」的歌词应用到本地歌曲「"+target.name+"」。\n"+song.singer+" · "+card.preview?.format+
+  window.$dialog.warning({title:"使用该歌词？",content:"将「"+song.name+"」的歌词应用到歌曲「"+target.name+"」。\n"+song.singer+" · "+card.preview?.format+
     (hasDurationMismatch(target.durationMs||target.duration,song.durationMs||song.duration)?"\n\n歌曲版本可能不同，歌词时间轴可能不一致。":""),
     positiveText:"确认使用",negativeText:"取消",onPositiveClick:async()=>{
       if(!valid()||saving.value)return false;
       saving.value=true;
       try{
-        await window.electronAPI.saveLocalLyricMatch({id:target.id,sourceType:group.source,sourceSongId:song.id,sourceSongName:song.name,sourceArtist:song.singer,sourceDurationMs:song.durationMs||song.duration,lyrics:{...lyrics}});
+        const input = {id:target.id,sourceType:group.source,sourceSongId:song.id,sourceSongName:song.name,sourceArtist:song.singer,sourceDurationMs:song.durationMs||song.duration,lyrics:{...lyrics}};
+        if (target.source === "local") await window.electronAPI.saveLocalLyricMatch(input);
+        else await window.electronAPI.saveOnlineLyricMatch({...input, source:target.source});
         if(valid()){emit("saved",target);emit("update:show",false);window.$message.success("歌词匹配成功");}
       }catch{window.$message.error("歌词保存失败，请重试");return false;}
       finally{saving.value=false;}
     }});
 }
-watch(()=>[props.show,props.target?.id] as const,([show])=>{
+
+function restoreOriginal() {
+  const target = props.target;
+  if (!target || target.source === "local" || !props.canRestoreOriginal || saving.value) return;
+  const { id, source } = target;
+  const revision = generation;
+  const valid = () => props.show && generation === revision && props.target?.id === id && props.target.source === source;
+  window.$dialog.warning({
+    title: "恢复原歌词？",
+    content: "将移除这首歌曲的手动匹配并恢复原歌词来源。",
+    positiveText: "恢复原歌词",
+    negativeText: "取消",
+    onPositiveClick: async () => {
+      if (!valid() || saving.value) return;
+      saving.value = true;
+      try {
+        await window.electronAPI.removeOnlineLyricMatch({ id, source });
+        if (valid()) {
+          emit("saved", target);
+          emit("update:show", false);
+          window.$message.success("已恢复原歌词");
+        }
+      } catch {
+        window.$message.error("恢复原歌词失败，请重试");
+        return false;
+      } finally {
+        saving.value = false;
+      }
+    },
+  });
+}
+
+watch(()=>[props.show,props.target?.source,props.target?.id] as const,([show])=>{
   generation++;
   if(!show||!props.target)return;
   keyword.value=props.target.name?.trim()||(props.target.filePath||"").split(/[\\/]/).pop()?.replace(/\.[^.]+$/,"")||"";

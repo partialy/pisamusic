@@ -20,4 +20,16 @@ export function migrateLocalLyricMatches(db: DatabaseSync) {
     );
   `);
   db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (13, 'local manual lyric match', ?) ON CONFLICT(version) DO NOTHING").run(new Date().toISOString());
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS online_lyric_match (
+      song_source TEXT NOT NULL,
+      song_id TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      source_song_id TEXT NOT NULL,
+      lyrics_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (song_source, song_id)
+    );
+  `);
+  db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (14, 'online manual lyric match', ?) ON CONFLICT(version) DO NOTHING").run(new Date().toISOString());
 }

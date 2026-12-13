@@ -3,7 +3,7 @@ import { getAppDatabase } from "../database";
 import { captureAccountLibrary } from "../account/accountLibraryContext";
 import { resolveLocalTrack } from "./localTrackAccess";
 import type { TrackSnapshot } from "../database/types";
-import type { LocalLyricTarget, SaveLocalLyricMatchPayload } from "../../src/types/localLyricMatch";
+import type { LocalLyricTarget, OnlineLyricTarget, SaveLocalLyricMatchPayload, SaveOnlineLyricMatchPayload } from "../../src/types/localLyricMatch";
 
 export function normalizeLyricPath(filePath: string) {
   const value = path.resolve(filePath);
@@ -29,4 +29,16 @@ export function saveLocalLyricMatch(input: SaveLocalLyricMatchPayload) {
 export function removeLocalLyricMatch(input: LocalLyricTarget) {
   const target = resolveTarget(input);
   return getAppDatabase().localLyricMatches.remove(target.key, target.path);
+}
+
+export function getOnlineLyricMatch(target: OnlineLyricTarget) {
+  return getAppDatabase().localLyricMatches.findOnline(target);
+}
+
+export function saveOnlineLyricMatch(input: SaveOnlineLyricMatchPayload) {
+  getAppDatabase().localLyricMatches.saveOnline(input);
+}
+
+export function removeOnlineLyricMatch(target: OnlineLyricTarget) {
+  return getAppDatabase().localLyricMatches.removeOnline(target);
 }

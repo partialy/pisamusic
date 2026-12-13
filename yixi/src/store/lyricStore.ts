@@ -3,6 +3,7 @@ import { getDefaultBackgroundConfig, type PlayerBackgroundPatch } from "@/player
 import type { LyricLine as AMLyricLine } from "@applemusic-like-lyrics/core";
 import { defineStore } from "pinia";
 import type { Song } from "@/types/song";
+import type { LocalLyricSource, OnlineLyricTarget } from "@/types/localLyricMatch";
 import { fetchLyricsByMusicApi } from "@/utils/api/musicAPI";
 import { LyricParser, type LyricLine, type SecondaryLyricMode } from "@/utils/common/LyricParser";
 import { parsePlaybackWordLyrics, type PlaybackLyricParser } from "@/utils/common/playbackLyricParser";
@@ -27,6 +28,8 @@ type LyricPayload = {
   ytlrc?: string;
   yromalrc?: string;
 };
+
+type LoadedLyric = { payload: LyricPayload; matchedSource?: LocalLyricSource };
 
 type PreferredLyricSource = "word" | "line" | "none";
 
@@ -73,6 +76,7 @@ export const useLyricStore = defineStore("lyric", {
     playbackLyricRevision: 0,
     playbackLyricParser: "default" as PlaybackLyricParser,
     rawLyricPayload: null as LyricPayload | null,
+    onlineLyricMatchSource: null as LocalLyricSource | null,
     currentSong: null as Song | null,
     setting: getDefaultLyricSetting(),
   }),
@@ -164,11 +168,12 @@ export const useLyricStore = defineStore("lyric", {
       if (!newRound && !keyChanged) return;
 
       const previous = keyChanged ? null : this.rawLyricPayload;
+      const matchedSource = this.onlineLyricMatchSource;
       this.resetLyricData();
       if (song && key && previous) {
         this.currentId = song.id;
         this.currentLyricKey = key;
-        this.receiveLyricPayload(song, previous);
+        this.receiveLyricPayload(song, previous, matchedSource);
       }
     },
     async initLyric() {
@@ -190,7 +195,7 @@ export const useLyricStore = defineStore("lyric", {
         return;
       }
 
-      this.receiveLyricPayload(song, lyric);
+      this.receiveLyricPayload(song, lyric.payload, lyric.matchedSource);
       this.lyricLoading = false;
     },
 
@@ -198,17 +203,29 @@ export const useLyricStore = defineStore("lyric", {
       const song = this.currentSong;
       const norm = (p?: string) => p ? normalizeLocalPath(p) : "";
       if (!song || song.source !== "local" || (song.id !== target.id && !(target.filePath && norm(song.filePath) === norm(target.filePath)))) return;
+      await this.reloadCurrentSongLyric(song);
+    },
+    async reloadOnlineSongLyric(target: OnlineLyricTarget) {
+      const song = this.currentSong;
+      if (!song || song.source !== target.source || song.id !== target.id) return;
+      // 重播与保存或恢复交错时，从数据库重读最新记录。
+      this.rawLyricPayload = null;
+      await this.reloadCurrentSongLyric(song, true);
+    },
+    async reloadCurrentSongLyric(song: Song, resetParser = false) {
       const revision = ++this.lyricRequestRevision;
       const key = buildLyricKey(song);
       const lyric = await fetchSongLyric(song);
       if (revision !== this.lyricRequestRevision || !this.currentSong || buildLyricKey(this.currentSong) !== key) return;
       this.currentId = song.id;
       this.currentLyricKey = key;
-      this.receiveLyricPayload(song, lyric);
+      if (resetParser) this.playbackLyricParser = "default";
+      this.receiveLyricPayload(song, lyric.payload, lyric.matchedSource);
       this.lyricLoading = false;
     },
-    receiveLyricPayload(song: Song, lyric: LyricPayload) {
+    receiveLyricPayload(song: Song, lyric: LyricPayload, matchedSource: LocalLyricSource | null = null) {
       this.rawLyricPayload = lyric;
+      this.onlineLyricMatchSource = matchedSource;
       if (!this.applyLyricPayload(song, lyric, this.playbackLyricParser)) {
         this.playbackLyricParser = "default";
         this.applyLyricPayload(song, lyric, "default");
@@ -222,11 +239,11 @@ export const useLyricStore = defineStore("lyric", {
       return true;
     },
     applyLyricPayload(song: Song, lyric: LyricPayload, parser: PlaybackLyricParser) {
-      const defaultWordFormat = getWordLyricFormat(song.source, lyric.krc);
+      const defaultWordFormat = getWordLyricFormat(song.source, lyric.krc, this.onlineLyricMatchSource !== null);
       const wordFormat = parser === "default" ? defaultWordFormat
         : parser === "kg" ? "krc" : parser === "wy" ? "yrc" : "qrc";
       let wordLyrics = parser === "default" ? parseWordLyrics(lyric.krc, defaultWordFormat)
-        : parsePlaybackWordLyrics(parser, lyric.krc, lyric.lrc, song.source === "qq");
+        : parsePlaybackWordLyrics(parser, lyric.krc, lyric.lrc, (this.onlineLyricMatchSource ?? song.source) === "qq");
       if (parser !== "default" && !wordLyrics.length) return false;
       let lineLyrics = parser === "default"
         ? (lyric.lrc ? LyricParser.parseLrc(lyric.lrc) : [])
@@ -303,6 +320,7 @@ export const useLyricStore = defineStore("lyric", {
       this.playbackLyricRevision++;
       this.playbackLyricParser = "default";
       this.rawLyricPayload = null;
+      this.onlineLyricMatchSource = null;
       this.rawWordLyric = "";
       this.rawLineLyric = "";
       this.wordLyricFormat = null;
@@ -356,13 +374,12 @@ export const useLyricStore = defineStore("lyric", {
   },
 });
 
-function getWordLyricFormat(source: Song["source"], rawLyric: string): Exclude<WordLyricFormat, "qrc"> {
+function getWordLyricFormat(source: Song["source"], rawLyric: string, matched: boolean): Exclude<WordLyricFormat, "qrc"> {
   if (!rawLyric.trim()) return null;
-  if (source === "kg" || source === "kg-lite") return "krc";
-  if (source === "wy") return "yrc";
-  if (source === "cloud" || source === "local") return /^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric) ? "yrc" : "krc";
+  if (!matched && (source === "kg" || source === "kg-lite")) return "krc";
+  if (!matched && source === "wy") return "yrc";
   if (/^\s*\[\d+,\d+\]\(\d+,\d+,\d+\)/m.test(rawLyric)) return "yrc";
-  if (/^\s*\[\d+,\d+\]<\d+,\d+,\d+>/m.test(rawLyric)) return "krc";
+  if (matched || source === "cloud" || source === "local" || /^\s*\[\d+,\d+\]<\d+,\d+,\d+>/m.test(rawLyric)) return "krc";
   return null;
 }
 
@@ -375,13 +392,21 @@ function buildLyricKey(song: Song) {
   return `${song.source}:${song.id}:${song.urlParam || ""}`;
 }
 
-async function fetchSongLyric(song: Song): Promise<LyricPayload> {
+async function fetchSongLyric(song: Song): Promise<LoadedLyric> {
+  if (song.source !== "local") {
+    try {
+      const match = await electronAPI.getOnlineLyricMatch?.({ id: song.id, source: song.source });
+      if (match) return { payload: match.lyrics, matchedSource: match.sourceType };
+    } catch (error) {
+      void electronAPI.reportError(error, { scope: "lyric", action: "getOnlineLyricMatch", songId: song.id, source: song.source });
+    }
+  }
   try {
     const runtimeConfig = useRuntimeConfigStore();
     if (song.source !== "local" && !runtimeConfig.can(song.source, "lyrics")) {
-      return emptyLyric();
+      return { payload: emptyLyric() };
     }
-    return await fetchLyricsByMusicApi(song);
+    return { payload: await fetchLyricsByMusicApi(song) };
   } catch (error: any) {
     void electronAPI.reportError(error, {
       scope: "lyric",
@@ -389,6 +414,6 @@ async function fetchSongLyric(song: Song): Promise<LyricPayload> {
       songId: song.id,
       source: song.source,
     });
-    return emptyLyric();
+    return { payload: emptyLyric() };
   }
 }
