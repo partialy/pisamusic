@@ -40,10 +40,17 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.trace.withDiagnosticTrace
+import cn.partialy.pm.network.kg.DfidHolder
 import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -52,6 +59,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONObject
 
 internal class NativeSourceException(message: String, val status: Int? = null, val retryableTransport: Boolean = false) : IOException(message)
@@ -61,6 +69,9 @@ class NativeMusicClient @Inject internal constructor(
     @ApplicationContext context: Context,
     private val cache: RequestCacheManager,
     private val accounts: javax.inject.Provider<cn.partialy.pm.network.comment.CommentAccountResolver>,
+    private val dfidHolder: DfidHolder = DfidHolder(),
+    sharedConnectionPool: ConnectionPool = ConnectionPool(16, 5, TimeUnit.MINUTES),
+    sharedDispatcher: Dispatcher = Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 12 },
 ) {
     private val registration = cn.partialy.pm.network.nativeapi.kg.KgDeviceRegistration(context)
     private val prefs = context.getSharedPreferences("native_music_device_v1", Context.MODE_PRIVATE)
@@ -68,11 +79,25 @@ class NativeMusicClient @Inject internal constructor(
         ?: NativeMusicCrypto.randomText(32, "0123456789abcdef").also { prefs.edit().putString("id", it).apply() }
     private val mid = NativeMusicCrypto.mid(device)
     internal val gson = GsonBuilder().disableHtmlEscaping().create()
-    private val http = OkHttpClient.Builder().diagnostic("native_music", context).callTimeout(12, TimeUnit.SECONDS)
-        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(true).build()
-    private val privateReadHttp = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
+    private val http = OkHttpClient.Builder()
+        .connectionPool(sharedConnectionPool)
+        .dispatcher(sharedDispatcher)
+        .diagnostic("native_music", context)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(true)
+        .build()
+    private val privateReadHttp = OkHttpClient.Builder()
+        .connectionPool(sharedConnectionPool)
+        .dispatcher(sharedDispatcher)
+        .callTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .build()
     private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
     private val privateUploadHttp = privateReadHttp.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
 
@@ -82,7 +107,8 @@ class NativeMusicClient @Inject internal constructor(
     }.toMap()
     internal fun kgSession(raw: String): Map<String, String> {
         val c = cookies(raw)
-        return mapOf("dfid" to (c["dfid"] ?: "-"), "mid" to (c["KUGOU_API_MID"] ?: mid),
+        val defaultDfid = dfidHolder.dfid?.takeIf { it.isNotBlank() } ?: "-"
+        return mapOf("dfid" to (c["dfid"] ?: defaultDfid), "mid" to (c["KUGOU_API_MID"] ?: mid),
             "uuid" to (c["KUGOU_API_GUID"] ?: device), "token" to c["token"].orEmpty(), "userid" to (c["userid"] ?: "0"))
     }
     internal fun bindKgPersonalCookie(profile: KgProtocolProfile, raw: String): String {
@@ -95,19 +121,46 @@ class NativeMusicClient @Inject internal constructor(
         val call = (if (privateRead && uploading) privateUploadHttp else if (privateRead) privateReadHttp else if (uploading) uploadHttp else http).newCall(if (privateRead) request else request.withDiagnosticTrace())
         onCall?.invoke(call)
         try {
-            call.execute().use { r ->
-                if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code, retryableTransport = !privateRead)
-                if (r.header("ssa-code") != null) throw NativeSourceException("音源要求安全验证", 403)
-                val body = r.body ?: throw NativeSourceException("音源响应为空")
-                val source = body.source()
-                if (source.request(8L * 1024 * 1024 + 1)) throw NativeSourceException("音源响应过大")
-                return source.readByteArray()
-            }
+            call.execute().use { r -> return readResponseBytes(r, privateRead) }
         } catch (e: NativeSourceException) { throw e }
         catch (_: IOException) { throw NativeSourceException("音源网络请求失败", 502, retryableTransport = !privateRead) }
     }
+    private suspend fun executeCancellable(request: Request, privateRead: Boolean = false): ByteArray {
+        require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty()) { "不安全的音源地址" }
+        val call = (if (privateRead) privateReadHttp else http).newCall(if (privateRead) request else request.withDiagnosticTrace())
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { runCatching { call.cancel() } }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isCancelled || call.isCanceled()) return
+                    cont.resumeWithException(NativeSourceException("音源网络请求失败", 502, retryableTransport = !privateRead))
+                }
+                override fun onResponse(call: Call, response: Response) {
+                    try {
+                        val bytes = response.use { readResponseBytes(it, privateRead) }
+                        if (cont.isActive) cont.resume(bytes)
+                    } catch (t: Throwable) {
+                        if (!cont.isCancelled && cont.isActive) cont.resumeWithException(t)
+                    }
+                }
+            })
+        }
+    }
+    private fun readResponseBytes(r: Response, privateRead: Boolean): ByteArray {
+        if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code, retryableTransport = !privateRead)
+        if (r.header("ssa-code") != null) throw NativeSourceException("音源要求安全验证", 403)
+        val body = r.body ?: throw NativeSourceException("音源响应为空")
+        val source = body.source()
+        if (source.request(8L * 1024 * 1024 + 1)) throw NativeSourceException("音源响应过大")
+        return source.readByteArray()
+    }
     internal fun json(bytes: ByteArray): JSONObject = try { JSONObject(bytes.toString(Charsets.UTF_8)) }
         catch (_: Exception) { throw NativeSourceException("音源响应无效") }
+    private fun <T> parseGson(bytes: ByteArray, type: Class<T>): T = try {
+        bytes.inputStream().reader(Charsets.UTF_8).use { gson.fromJson(it, type) }
+            ?: throw NativeSourceException("音源响应无效")
+    } catch (e: NativeSourceException) { throw e }
+    catch (_: Exception) { throw NativeSourceException("音源响应无效") }
     internal fun request(url: HttpUrl, params: Map<String, String> = emptyMap(), body: RequestBody? = null,
         headers: Map<String, String> = emptyMap(), method: String = if (body == null) "GET" else "POST"): Request {
         val target = url.newBuilder().apply { params.forEach { (k,v) -> addQueryParameter(k,v) } }.build()
@@ -178,10 +231,59 @@ class NativeMusicClient @Inject internal constructor(
             "User-Agent" to "Mozilla/5.0", "Cookie" to sent.entries.joinToString("; ") { enc(it.key)+"="+enc(it.value) })),onCall=onCall, privateRead=privateRead || effectiveCookie.isNotBlank()))
             .also { if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" } }
     }
+    private suspend fun kgRawBytes(path: String, params: Map<String, String>, cookie: String? = null, host: String = "gateway.kugou.com",
+        route: String? = null, data: String? = null, clear: Boolean = false,
+        profile: KgProtocolProfile = KgProtocolProfile.KG, privateRead: Boolean = false, kgTid: Int? = null): ByteArray {
+        require(host == "kugou.com" || host.endsWith(".kugou.com"))
+        val source = if (profile.isLite) SongType.KGL else SongType.KG
+        val session = if (cookie == null) accounts.get().captureGeneral(source) else null
+        val rawCookie = cookie ?: session?.cookie.orEmpty()
+        val effectiveCookie = if (rawCookie.isNotBlank()) bindKgPersonalCookie(profile, rawCookie) else ""
+        val authenticated = effectiveCookie.isNotBlank()
+        val personal = cookies(effectiveCookie)
+        val c = kgSession(effectiveCookie); val t = nowSec()
+        if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" }
+        val p = linkedMapOf<String,String>()
+        if (!clear) {
+            p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to (if (authenticated) c.getValue("uuid") else "-"),
+                "appid" to profile.appid, "clientver" to profile.clientver, "clienttime" to t))
+            if (c.getValue("token").isNotBlank()) { p["token"] = c.getValue("token"); p["userid"] = c.getValue("userid") }
+        }
+        p.putAll(params)
+        if (authenticated && !clear) {
+            for (key in listOf("userid", "token", "dfid", "mid", "uuid")) p[key] = c.getValue(key)
+        }
+        val actualData = if (authenticated && data != null) {
+            JSONObject(data).apply {
+                if (has("userid")) put("userid", c.getValue("userid").toLongOrNull() ?: c.getValue("userid"))
+                for (key in listOf("token", "mid", "dfid", "uuid")) if (has(key)) put(key, c.getValue(key))
+            }.toString()
+        } else data
+        p["signature"] = KgProtocolSigner.signAndroid(profile, p, actualData?.toByteArray() ?: byteArrayOf())
+        val headers = mutableMapOf("User-Agent" to "PisaMusic", "kg-rc" to "1", "dfid" to c.getValue("dfid"),
+            "mid" to c.getValue("mid"), "clienttime" to (p["clienttime"] ?: t))
+        if (profile.isLite) {
+            headers["kg-thash"] = "5d816a0"
+            headers["kg-rec"] = "1"
+            headers["kg-rf"] = "B9EDA08A64250DEFFBCADDEE00F8F25F"
+        }
+        if (route != null) headers["x-router"] = route
+        if (kgTid != null) headers["KG-TID"] = kgTid.toString()
+        if (authenticated) headers["Cookie"] = (personal.filterKeys { it !in setOf("dfid","mid","uuid","kg_dfid","kg_mid","KUGOU_API_GUID","KUGOU_API_MID") } +
+            mapOf("dfid" to c.getValue("dfid"), "KUGOU_API_MID" to c.getValue("mid"), "KUGOU_API_GUID" to c.getValue("uuid")))
+            .entries.joinToString("; ") { (k,v) -> "$k=$v" }
+        return executeCancellable(
+            request(("https://"+host+path).toHttpUrl(), p, actualData?.toRequestBody("application/json".toMediaType()), headers),
+            privateRead = privateRead || authenticated,
+        ).also { if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" } }
+    }
     internal fun kgOk(root: JSONObject): JSONObject {
         val code=root.optInt("error_code",-1)
         if (root.optInt("status",-1)!=1 || code!=0) throw NativeSourceException("酷狗请求失败 ($code)",code)
         return root
+    }
+    private fun kgOkStatus(status: Int, errorCode: Int) {
+        if (status != 1 || errorCode != 0) throw NativeSourceException("酷狗请求失败 ($errorCode)", errorCode)
     }
     internal fun wyOk(root: JSONObject): JSONObject {
         val code=root.optInt("code",-1)
@@ -189,16 +291,18 @@ class NativeMusicClient @Inject internal constructor(
         return root
     }
     suspend fun hotSearchKg(): cn.partialy.pm.model.HotSearchResponse = withContext(Dispatchers.IO) {
-        KgHotSearchParser.parse(kg("/api/v3/search/hot_tab", mapOf("navid" to "1", "plat" to "2"),
-            route = "msearch.kugou.com").toString())
+        KgHotSearchParser.parse(kgRawBytes("/api/v3/search/hot_tab", mapOf("navid" to "1", "plat" to "2"),
+            route = "msearch.kugou.com").toString(Charsets.UTF_8))
     }
 
     suspend fun suggestKg(keyword: String): List<String> = withContext(Dispatchers.IO) {
-        val root = kgOk(kg("/v2/getSearchTip", mapOf(
+        val bytes = kgRawBytes("/v2/getSearchTip", mapOf(
             "keyword" to keyword, "AlbumTipCount" to "10", "CorrectTipCount" to "10",
             "MVTipCount" to "10", "MusicTipCount" to "10", "radiotip" to "1",
-        ), route = "searchtip.kugou.com"))
-        gson.fromJson(root.toString(), cn.partialy.pm.model.KgSearchSuggestionResponse::class.java).keywords()
+        ), route = "searchtip.kugou.com")
+        val parsed = parseGson(bytes, cn.partialy.pm.model.KgSearchSuggestionResponse::class.java)
+        kgOkStatus(parsed.status ?: -1, parsed.errorCode ?: -1)
+        parsed.keywords()
     }
 
     suspend fun searchKg(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed", fresh: Boolean = false, guard: () -> Unit = {}): SearchSongResponse =
@@ -211,12 +315,14 @@ class NativeMusicClient @Inject internal constructor(
         cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"${profile.source}|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.lists.isNotEmpty()},forceRefresh=fresh,negative={it.total==0&&it.lists.isEmpty()}) {
             withContext(Dispatchers.IO) {
-                val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
-                    "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1","dopicfull" to "1"),
-                    route="complexsearch.kugou.com", profile=profile, cookie=cookie)).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
-                require(r.optJSONArray("lists")!=null) { "酷狗搜索响应结构异常" }
+                val bytes = kgRawBytes("/v2/search/song", mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
+                    "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1"),
+                    route="complexsearch.kugou.com", profile=profile, cookie=cookie)
+                val envelope = parseGson(bytes, cn.partialy.pm.model.KgLiteSearchEnvelope::class.java)
+                kgOkStatus(envelope.status, envelope.errorCode)
+                val data = envelope.data ?: throw NativeSourceException("酷狗搜索响应结构异常")
                 guard()
-                gson.fromJson(r.toString(),SearchSongResponse::class.java)
+                data
             }
         }.also { guard() }
     suspend fun searchWy(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): WyCloudSearchResponse =
@@ -259,23 +365,45 @@ class NativeMusicClient @Inject internal constructor(
     suspend fun kgPlaylistDetail(ids: List<String>): KgPlaylistDetailApiResponse = withContext(Dispatchers.IO) {
         require(ids.isNotEmpty() && ids.size <= 100 && ids.distinct().size == ids.size)
         val body = gson.toJson(mapOf("data" to ids.map { mapOf("global_collection_id" to it) }, "userid" to 0, "token" to ""))
-        val r = kgOk(kg("/v3/get_list_info", emptyMap(), route = "pubsongs.kugou.com", data = body))
-        val dto = gson.fromJson(r.toString(), KgPlaylistDetailApiResponse::class.java)
+        val bytes = kgRawBytes("/v3/get_list_info", emptyMap(), route = "pubsongs.kugou.com", data = body)
+        val dto = parseGson(bytes, KgPlaylistDetailApiResponse::class.java)
+        kgOkStatus(dto.status, dto.errorCode)
         check(dto.data.size == ids.size && dto.data.map { it.globalCollectionId }.sorted() == ids.sorted() && dto.data.all { it.isPublic() }) { "歌单身份或公开性未确认" }
         dto
     }
-    suspend fun kgPlaylistTracks(id: String, page: Int, size: Int): KgPlaylistTrackAllApiResponse = withContext(Dispatchers.IO) {
+    suspend fun kgPlaylistTracks(
+        id: String,
+        page: Int,
+        size: Int,
+        offsetOverride: Long? = null,
+        skipProof: Boolean = false,
+    ): KgPlaylistTrackAllApiResponse = withContext(Dispatchers.IO) {
         require(page in 1..10000 && size in 1..200)
-        val proof = kgPlaylistDetail(listOf(id)).data.single()
-        val offset = (page - 1L) * size
-        val r = kgOk(kg("/pubsongs/v2/get_other_list_file_nofilt", mapOf("area_code" to "1", "begin_idx" to offset.toString(), "plat" to "1", "type" to "1", "mode" to "1", "personal_switch" to "1", "extend_fields" to "abtags,hot_cmt,popularization", "pagesize" to size.toString(), "global_collection_id" to id)))
-        val dto = gson.fromJson(r.toString(), KgPlaylistTrackAllApiResponse::class.java)
+        val offset = offsetOverride ?: (page - 1L) * size
+        require(offset >= 0L)
+        if (!skipProof) {
+            val proof = kgPlaylistDetail(listOf(id)).data.single()
+            check(proof.globalCollectionId == id)
+        }
+        val bytes = kgRawBytes(
+            "/pubsongs/v2/get_other_list_file_nofilt",
+            mapOf(
+                "area_code" to "1",
+                "begin_idx" to offset.toString(),
+                "plat" to "1",
+                "type" to "1",
+                "mode" to "1",
+                "personal_switch" to "1",
+                "pagesize" to size.toString(),
+                "global_collection_id" to id,
+            ),
+        )
+        val dto = parseGson(bytes, KgPlaylistTrackAllApiResponse::class.java)
+        kgOkStatus(dto.status, dto.errorCode)
         val data = requireNotNull(dto.data)
-        check(data.beginIndex == offset && data.matchesPage(page, size)) { "歌单分页位置异常" }
+        check(data.beginIndex == offset && data.matchesOffset(offset, size)) { "歌单分页位置异常" }
         val info = data.listInfo
         if (!info?.globalCollectionId.isNullOrBlank()) check(info?.globalCollectionId == id && info.isPublic()) { "歌单身份或公开性变化" }
-        // 后页 list_info 为空时保留原始结果，不据详情替造页级身份或写入公共缓存。
-        check(proof.globalCollectionId == id)
         dto
     }
     suspend fun wyPlaylistDetail(id: String): WyPlaylistDetailAuthorityResponse = withContext(Dispatchers.IO) {

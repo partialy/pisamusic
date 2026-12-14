@@ -307,6 +307,13 @@ class KgRepository @Inject constructor(
         Result.failure(error)
     }
 
+    fun supportsPlaylistOffsetPaging(publicOnly: Boolean = false): Boolean {
+        val public = publicOnly || !cookieRepository.hasCookie()
+        if (!public) return false
+        val ticket = configManager.musicApiRouteTicket()
+        return MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.PLAYLIST_TRACKS).route == MusicApiRoute.DIRECT
+    }
+
     /** 歌单全部歌曲：/playlist/track/all?id=... */
     suspend fun getPlaylistTrackAll(
         id: String,
@@ -314,6 +321,7 @@ class KgRepository @Inject constructor(
         pagesize: Int = 30,
         forceRefresh: Boolean = false,
         publicOnly: Boolean = false,
+        offsetOverride: Long? = null,
     ): Result<KgPlaylistTrackAllApiResponse> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
@@ -321,22 +329,36 @@ class KgRepository @Inject constructor(
         val pid = id.trim()
         if (pid.isEmpty()) return Result.failure(IllegalArgumentException("id is empty"))
         if (page <= 0 || pagesize <= 0) return Result.failure(IllegalArgumentException("Invalid playlist page"))
+        val actualOffset = offsetOverride ?: (page - 1L) * pagesize
+        if (actualOffset < 0L) return Result.failure(IllegalArgumentException("Invalid playlist offset"))
         fun isValid(response: KgPlaylistTrackAllApiResponse): Boolean =
-            response.status == 1 && response.errorCode == 0 && response.data?.matchesPage(page, pagesize) == true
+            response.status == 1 && response.errorCode == 0 && response.data?.matchesOffset(actualOffset, pagesize) == true
         return try {
             val public = publicOnly || !cookieRepository.hasCookie()
             val ticket = configManager.musicApiRouteTicket()
             val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.PLAYLIST_TRACKS)
             val guard = { if (public) configManager.requireMusicApiRouteCurrent(ticket) }
             if (public) logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val directRoute = public && decision.route == MusicApiRoute.DIRECT
+            if (directRoute) {
+                val proofResp = getPlaylistDetail(
+                    ids = listOf(pid),
+                    forceRefresh = forceRefresh && actualOffset == 0L,
+                    publicOnly = true,
+                ).getOrThrow()
+                val proofItem = proofResp.data.singleOrNull { it.globalCollectionId == pid && it.isPublic() }
+                check(proofItem != null) { "歌单身份或公开性未确认" }
+            }
             val resp = requestCache.load<KgPlaylistTrackAllApiResponse>(
                 PublicCacheOperation.PLAYLIST_TRACKS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + if (public) "|" + decision.cacheNamespace else "|legacy",
-                listOf(pid, page, pagesize), { response -> isValid(response) &&
-                    response.data?.listInfo?.let { it.isPublic() && it.globalCollectionId == pid } == true &&
-                    !response.data.tracks.isNullOrEmpty() },
-                coalesce = false, forceRefresh = forceRefresh,
+                listOf(pid, actualOffset, pagesize), { response ->
+                    isValid(response) &&
+                        !response.data?.tracks.isNullOrEmpty() &&
+                        (actualOffset > 0L || response.data?.listInfo?.let { it.isPublic() && it.globalCollectionId == pid } == true)
+                },
+                coalesce = public, forceRefresh = forceRefresh,
             ) {
-                (if (public && decision.route == MusicApiRoute.DIRECT) native.kgPlaylistTracks(pid, page, pagesize)
+                (if (directRoute) native.kgPlaylistTracks(pid, page, pagesize, offsetOverride = actualOffset, skipProof = true)
                 else if (public) api.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize, bypassCache = if (forceRefresh) "1" else null)
                 else cookieFirst(
                     operationName = "kg playlist/track/all",

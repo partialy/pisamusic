@@ -539,7 +539,7 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
     recordDiagnostic("music_api_route","ok",{source:params.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
     if(decision.route==="direct"){
       const source=params.source;prepareNativeDevice();
-      const result=await publicRequestCache.load<any>("playlistDetail","native-v4|"+decision.cacheNamespace,[params.id],r=>source==="kg"?r?.data?.length===1&&isPublicKgPlaylist(r.data[0],params.id):isPublicWyPlaylist(r?.playlist,params.id),async()=>{const r=await nativePublicPlaylistDetail(source,params.id);guard();return r;},r=>projectPublicGatewayPayload(r,source,"playlistDetail"),false,params.forceRefresh===true);
+      const result=await publicRequestCache.load<any>("playlistDetail","native-v4|"+decision.cacheNamespace,[params.id],r=>source==="kg"?r?.data?.length===1&&isPublicKgPlaylist(r.data[0],params.id):isPublicWyPlaylist(r?.playlist,params.id),async()=>{const r=await nativePublicPlaylistDetail(source,params.id);guard();return r;},r=>projectPublicGatewayPayload(r,source,"playlistDetail"),true,params.forceRefresh===true);
       guard();return result;
     }
   }
@@ -579,7 +579,15 @@ export async function getPlaylistTracks(params: PlaylistTracksParams) {
       recordDiagnostic("music_api_route","ok",{source:params.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
       if(decision.route==="direct"){
         const source=params.source;prepareNativeDevice();
-        const result=await publicRequestCache.load<any>("playlistTracks","native-v4|"+decision.cacheNamespace,[params.id,offset,pageSize],r=>source==="kg"?isPublicKgPlaylist(r?.data?.list_info,params.id)&&r.data.begin_idx===offset&&Array.isArray(r.data.songs??r.data.info)&&(r.data.songs??r.data.info).length>0:Array.isArray(r?.songs)&&r.code===200&&r.songs.length>0,async()=>{const r=await nativePublicPlaylistTracks(source,params.id,offset,pageSize);guard();return r;},r=>source==="kg"?projectPublicGatewayPayload(r,source,"playlistTracks"):projectWyTrackPage(r),false,params.forceRefresh===true);
+        const proof=await getPlaylistDetail({source,id:params.id,publicOnly:true,forceRefresh:params.forceRefresh===true&&offset===0});
+        guard();
+        const result=await publicRequestCache.load<any>("playlistTracks","native-v4|"+decision.cacheNamespace,[params.id,offset,pageSize],r=>{
+          if(source!=="kg")return Array.isArray(r?.songs)&&r.code===200&&r.songs.length>0;
+          const rows=r?.data?.songs??r?.data?.info;
+          if(r?.data?.begin_idx!==offset||!Array.isArray(rows)||rows.length===0)return false;
+          const info=r?.data?.list_info;
+          return offset>0?(!info?.global_collection_id||isPublicKgPlaylist(info,params.id)):isPublicKgPlaylist(info,params.id);
+        },async()=>{const r=await nativePublicPlaylistTracks(source,params.id,offset,pageSize,proof);guard();return r;},r=>source==="kg"?projectPublicGatewayPayload(r,source,"playlistTracks"):projectWyTrackPage(r),true,params.forceRefresh===true);
         guard();return result;
       }
       const endpoints=await getRuntimeEndpointsCached();

@@ -179,18 +179,22 @@ export async function nativePublicPlaylistDetail(source:Source,id:string){
  const r=wyOk(await wy("/api/v6/playlist/detail",{id,n:100000,s:3}));
  const row=r.playlist;if(String(row?.id)!==id||row.privacy!==0||row.cloudTrackCount!==0)throw apiError("歌单身份或公开性未确认");return r;
 }
-export async function nativePublicPlaylistTracks(source:Source,id:string,offset:number,size:number){
+export async function nativePublicPlaylistTracks(source:Source,id:string,offset:number,size:number,verifiedProof?:any){
  if(!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(size)||size<=0||size>200)throw apiError("无效歌单分页");
- const proof=await nativePublicPlaylistDetail(source,id);
+ const proof=verifiedProof ?? await nativePublicPlaylistDetail(source,id);
  if(source==="kg"){
-  const r=kgOk(await kg("/pubsongs/v2/get_other_list_file_nofilt",{area_code:1,begin_idx:offset,plat:1,type:1,mode:1,personal_switch:1,extend_fields:"abtags,hot_cmt,popularization",pagesize:size,global_collection_id:id}));
+  const row=proof?.data?.[0];
+  if(proof?.data?.length!==1||String(row?.global_collection_id)!==id||row.is_pri!==0||row.is_publish!==1||row.is_drop!==0)throw apiError("歌单身份或公开性未确认");
+  const r=kgOk(await kg("/pubsongs/v2/get_other_list_file_nofilt",{area_code:1,begin_idx:offset,plat:1,type:1,mode:1,personal_switch:1,pagesize:size,global_collection_id:id}));
   const d=r.data,rows=d?.songs??d?.info,info=d?.list_info;
   if(d?.begin_idx!==offset||!Array.isArray(rows)||rows.length>size)throw apiError("歌单分页位置异常");
   if(info?.global_collection_id&&(String(info.global_collection_id)!==id||info.is_pri!==0||info.is_publish!==1||info.is_drop!==0))throw apiError("歌单身份或公开性变化");
   return r;
  }
- const ids=proof.playlist?.trackIds?.map((x:any)=>x?.id);
- if(!Array.isArray(ids)||ids.length!==proof.playlist.trackCount||ids.some((v:any)=>!Number.isSafeInteger(v)||v<=0))throw apiError("歌单完整曲目ID未确认");
+ const list=proof?.playlist;
+ if(String(list?.id)!==id||list.privacy!==0||list.cloudTrackCount!==0)throw apiError("歌单身份或公开性未确认");
+ const ids=list?.trackIds?.map((x:any)=>x?.id);
+ if(!Array.isArray(ids)||ids.length!==list.trackCount||ids.some((v:any)=>!Number.isSafeInteger(v)||v<=0))throw apiError("歌单完整曲目ID未确认");
  const expected=ids.slice(offset,offset+size);if(!expected.length)return {code:200,songs:[]};
  const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify(expected.map((id:number)=>({id})))},"","weapi"));
  if(!Array.isArray(r.songs)||r.songs.length!==expected.length||!r.songs.every((s:any,i:number)=>s?.id===expected[i]))throw apiError("歌单曲目ID或顺序异常");return r;

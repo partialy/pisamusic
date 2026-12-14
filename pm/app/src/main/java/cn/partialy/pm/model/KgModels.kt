@@ -162,6 +162,13 @@ data class KgPlaylistTrackAllData(
         return beginIndex?.let { it == (requestedPage - 1L) * requestedSize }
             ?: (page == null || page == requestedPage)
     }
+
+    fun matchesOffset(requestedOffset: Long, requestedSize: Int): Boolean {
+        if (requestedOffset < 0L || requestedSize <= 0) return false
+        val rows = tracks ?: return false
+        if (rows.size > requestedSize) return false
+        return beginIndex?.let { it == requestedOffset } ?: true
+    }
 }
 
 data class KgPlaylistTrackRow(

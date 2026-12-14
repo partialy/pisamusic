@@ -33,6 +33,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Named
 import javax.inject.Singleton
+import java.util.concurrent.TimeUnit
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
@@ -75,14 +78,30 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideSharedConnectionPool(): ConnectionPool =
+        ConnectionPool(16, 5, TimeUnit.MINUTES)
+
+    @Provides
+    @Singleton
+    fun provideSharedDispatcher(): Dispatcher = Dispatcher().apply {
+        maxRequests = 64
+        maxRequestsPerHost = 12
+    }
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(
         @ApplicationContext context: Context,
+        connectionPool: ConnectionPool,
+        dispatcher: Dispatcher,
         runtimeEndpointInterceptor: RuntimeEndpointInterceptor,
         gatewaySignInterceptor: GatewaySignInterceptor,
         playbackTraceInterceptor: PlaybackTraceInterceptor,
         timingFactory: NetworkLogEventListenerFactory,
     ): OkHttpClient {
         return OkHttpClient.Builder()
+            .connectionPool(connectionPool)
+            .dispatcher(dispatcher)
             .eventListenerFactory(timingFactory)
             .addInterceptor(runtimeEndpointInterceptor)
             .addInterceptor(AuthInterceptor(attachAccountToken = false))

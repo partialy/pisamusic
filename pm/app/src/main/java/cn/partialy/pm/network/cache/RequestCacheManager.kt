@@ -52,6 +52,9 @@ class RequestCacheManager internal constructor(
     internal fun closeForTest() { scope.cancel(); db.close() }
     private data class Entry(val payload: String, val created: Long, val expires: Long, val stale: Long, var lastTouched: Long = created)
     private val db = object : SQLiteOpenHelper(context, databaseName, null, 1) {
+        init {
+            setWriteAheadLoggingEnabled(true)
+        }
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE entries (k TEXT PRIMARY KEY, payload TEXT NOT NULL, created INTEGER NOT NULL, expires INTEGER NOT NULL, stale INTEGER NOT NULL, accessed INTEGER NOT NULL, bytes INTEGER NOT NULL)")
             db.execSQL("CREATE INDEX entries_accessed ON entries(accessed)")
@@ -62,6 +65,7 @@ class RequestCacheManager internal constructor(
         }
     }
     private var lastMaintenance = 0L
+    private var writesSincePrune = 0
     private fun diskBytes(): Long {
         val file = context.getDatabasePath(databaseName)
         return listOf("", "-wal", "-shm").sumOf { java.io.File(file.path + it).length() }
@@ -71,10 +75,10 @@ class RequestCacheManager internal constructor(
         if (!force && now - lastMaintenance < 60_000) return
         lastMaintenance = now
         val budget = policy().pmDiskMb.coerceIn(10, 500).toLong() * 1024 * 1024
-        sql.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+        sql.rawQuery("PRAGMA wal_checkpoint(PASSIVE)", null).use { it.moveToFirst() }
         val free = sql.rawQuery("PRAGMA freelist_count", null).use { it.moveToFirst(); it.getLong(0) }
         val page = sql.pageSize
-        if (force || free * page >= 1024 * 1024 || diskBytes() > budget) {
+        if (force || free * page >= 4L * 1024 * 1024 || diskBytes() > budget) {
             sql.execSQL("VACUUM")
             sql.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
         }
@@ -194,14 +198,19 @@ class RequestCacheManager internal constructor(
         runCatching {
             val sql = db.writableDatabase
             sql.execSQL("INSERT OR REPLACE INTO entries VALUES(?,?,?,?,?,?,?)", arrayOf<Any>(key, payload, now, expires, entry.stale, now, size))
-            sql.execSQL("DELETE FROM entries WHERE stale<=?", arrayOf(now))
-            sql.execSQL("DELETE FROM entries WHERE k IN (SELECT k FROM entries ORDER BY accessed DESC LIMIT -1 OFFSET 5000)")
-            var total = sql.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { it.moveToFirst(); it.getLong(0) }
-            while (total > policy.pmDiskMb.coerceIn(10, 500).toLong() * 1024 * 1024) {
-                sql.execSQL("DELETE FROM entries WHERE k IN (SELECT k FROM entries ORDER BY accessed LIMIT 100)")
-                total = sql.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { it.moveToFirst(); it.getLong(0) }
+            writesSincePrune++
+            if (writesSincePrune >= 25) {
+                writesSincePrune = 0
+                sql.execSQL("DELETE FROM entries WHERE stale<=?", arrayOf(now))
+                sql.execSQL("DELETE FROM entries WHERE k IN (SELECT k FROM entries ORDER BY accessed DESC LIMIT -1 OFFSET 5000)")
+                val budgetBytes = policy.pmDiskMb.coerceIn(10, 500).toLong() * 1024 * 1024
+                var total = sql.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { it.moveToFirst(); it.getLong(0) }
+                while (total > budgetBytes) {
+                    sql.execSQL("DELETE FROM entries WHERE k IN (SELECT k FROM entries ORDER BY accessed LIMIT 100)")
+                    total = sql.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM entries", null).use { it.moveToFirst(); it.getLong(0) }
+                }
+                maintain(sql, diskBytes() > budgetBytes)
             }
-            maintain(sql, diskBytes() > policy.pmDiskMb.coerceIn(10, 500).toLong() * 1024 * 1024)
         }
     }
 
@@ -236,13 +245,14 @@ class RequestCacheManager internal constructor(
                     val result = loader()
                     val positive = runCatching { valid(result) }.getOrDefault(false)
                     val empty = !positive && runCatching { negative(result) }.getOrDefault(false)
+                    val serializedPayload = if (positive || empty) runCatching { gson.toJson(result, type) }.getOrNull() else null
                     if (positive || empty || forceRefresh) mutex.withLock {
                         // A response that crosses midnight must not populate the next day's cache.
                         val completed = clock()
                         val currentPolicy = policy()
                         if (generation == startedGeneration && latestWrite[key] == writeId && currentPolicy.epoch == policy.epoch && allowed(operation, currentPolicy, namespace) &&
                             (operation != PublicCacheOperation.DAILY || (now + offset) / day == (completed + offset) / day)) {
-                            if (positive || empty) runCatching { write(key, operation, gson.toJson(result, type), completed, currentPolicy, namespace, empty) }
+                            if ((positive || empty) && serializedPayload != null) runCatching { write(key, operation, serializedPayload, completed, currentPolicy, namespace, empty) }
                             else if (forceRefresh && operation in setOf(PublicCacheOperation.PLAYLIST_DETAIL, PublicCacheOperation.PLAYLIST_TRACKS)) {
                                 memoryBytes -= memory.remove(key)?.payload?.toByteArray()?.size ?: 0
                                 runCatching { db.writableDatabase.delete("entries", "k=?", arrayOf(key)) }
