@@ -236,7 +236,8 @@
 - [x] 共享 LX 基础事件/HTTP/工具桥接、双端注册表与导入/更新/回滚管理。
 - [x] Yixi 独立 Worker/WASM、有界队列、按版本熔断、管理 IPC；PM QuickJS 1.1.3、isolatedProcess Service、网络代理、Hilt 管理单例和 StateFlow（源码实现）。
 - [x] 双端 ResourceProviderRouter、授权门及旧任务取消；KG/WY/QQ/KW/MG musicInfo 严格转换及共享测试；运行诊断接入既有 system 分类。
-- [x] 专项验证：PM Windows JVM/JNI 12/12、Yixi 20/20，专项 TypeScript 检查通过。
+- [x] 专项验证：PM Windows JVM/JNI 15/15、Yixi 23/23，专项 TypeScript 检查通过。
 - [ ] PM Android 完整构建/隔离 Service 真机回归、Yixi 安装包 Worker/WASM、实际公网音源及媒体安全验收。
-- [ ] 实际歌曲字段生产者、现有播放路由、缓存身份、Server/API Key 外部 Provider 授权与计次闭环；当前未开放真实外部取链。
-- [ ] 完整 LX 脚本兼容及 updateAlert 产品提示；UI 由用户并行实现，V1.1 下载后续处理。
+- [ ] MG 逐首音质及 QQ 缺失媒体 MID 补全、现有播放路由、缓存身份、Server/API Key 外部 Provider 授权与计次闭环；当前未开放真实外部取链。
+- [ ] 完整 LX 脚本兼容及 updateAlert 产品提示；V1.1 下载后续处理。
+- [x] 双端 UI 已合入（d77fd1af），PM Hilt/StateFlow/隔离测试、Yixi IPC 对接；KG/WY/QQ/KW 逐首元数据适配已编码；真实播放仍未开放。

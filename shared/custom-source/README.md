@@ -3,7 +3,7 @@
 - LX musicUrl、平台映射、路由枚举见 protocol-manifest.json。
 - lx-preload.js 仅由隔离 Runtime 执行，主端保留 dispatch/deliver 引用；禁止主进程、Renderer 或业务进程直接 eval 用户脚本。
 - 基础 LX 事件、HTTP 回调、取消、Crypto、Buffer、Zlib、Timer 已实现；updateAlert 产品提示、完整脚本兼容仍需验收。
-- KG/WY/QQ/KW/MG musicInfo 转换已实现，共享 fixtures/music-info-cases.json 双端验证；要求真实 ID 和音质事实，缺失拒绝，不猜测。歌曲生产者和播放链尚未接入。
+- KG/WY/QQ/KW/MG musicInfo 转换已实现，共享 fixtures/music-info-cases.json 双端验证；要求真实 ID 和音质事实，缺失拒绝，不猜测。新增 KG/WY/QQ/KW 逐首元数据适配，MG 逐首音质待补全；生产播放链尚未接入。
 - 官方协议：https://lxmusic.toside.cn/desktop/custom-source
 
 ## 管理接口（UI 对接）
@@ -21,6 +21,9 @@
 - 运行诊断沿用现有 system 日志分类，事件 custom_source_operation；只记录固定事件/结果、耗时、版本指纹前缀等白名单字段，PM 捕获账号作用域，不记录脚本、原始错误、凭据或 URL。独立日志分类及 UI 不在本轮范围。
 
 ## 验证状态
-- PM：Kotlin 模块专项编译（Android 37.2 API stubs）、QuickJS 1.1.3 Windows JVM/JNI JUnit 12/12。不是 Android 真机验收；完整 APK 构建前轮受 JVM 原生内存不足阻塞。
-- Yixi：test:custom-source 20/20，专项 TypeScript 检查通过。安装包 Worker/WASM、真实公网音源仍待验收。
-- 待完成：真实歌曲字段生产者/补全、播放入口及缓存身份接入、实际媒体连接安全、Server 授权计次闭环、Android 隔离进程真机回归、桌面安装包验收；UI 并行独立实现，下载归 V1.1。
+- PM：Kotlin 模块专项编译（Android 37.2 API stubs）、QuickJS 1.1.3 Windows JVM/JNI JUnit 15/15。不是 Android 真机验收；完整 APK 构建前轮受 JVM 原生内存不足阻塞。
+- Yixi：test:custom-source 23/23，专项 TypeScript 检查通过。安装包 Worker/WASM、真实公网音源仍待验收。
+- 待完成：MG 音质、QQ 缺失媒体 MID 补全、播放入口及缓存身份接入、实际媒体连接安全、Server 授权计次闭环、Android 隔离进程真机回归、桌面安装包验收；UI 并行独立实现，下载归 V1.1。
+
+## 双端 UI 合入
+- UI 分支 ddb688ec 已合入逻辑分支（d77fd1af）；PM Gateway 使用 Hilt 单例及隔离测试，StateFlow 同步；Yixi 保留 IPC 并拒绝旧 revision 回包。实际播放仍待接入。
