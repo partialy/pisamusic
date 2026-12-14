@@ -51,7 +51,7 @@ class ExactSongMetadataRepository @Inject constructor(
         val runtime = config.getRuntimeBootstrapState()
         val ticket = config.musicApiRouteTicket()
         val decision = MusicApiRoutePolicy.decide(ticket, type.toCanonicalSource(), MusicApiOperation.METADATA)
-        if (type == SongType.WY || type == SongType.QQ) {
+        if (type in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)) {
             logMusicApiRoute(ticket, decision.source, decision.operation, decision.route)
         }
         val song = when (type) {
@@ -61,7 +61,9 @@ class ExactSongMetadataRepository @Inject constructor(
                 ExactKwSongMatcher.find(result.list, id)
                     ?.toSearchTrackRow()?.toSongInfo() ?: error("前20首搜索结果中未找到该歌曲")
             }
-            SongType.KG, SongType.KGL -> resolveKg(type, id, runtime)
+            SongType.KG, SongType.KGL -> if (decision.route == MusicApiRoute.DIRECT) {
+                native.exactKgHash(type, id, decision.cacheNamespace, fresh) { config.requireMusicApiRouteCurrent(ticket) }
+            } else resolveKg(type, id, runtime)
             SongType.WY -> if (decision.route == MusicApiRoute.DIRECT) {
                 native.exactWy(id, decision.cacheNamespace, fresh) { config.requireMusicApiRouteCurrent(ticket) }
                     ?: error("未找到指定歌曲")
@@ -88,7 +90,7 @@ class ExactSongMetadataRepository @Inject constructor(
             }
             else -> error("暂不支持该音源")
         }
-        if (type == SongType.WY || type == SongType.QQ) config.requireMusicApiRouteCurrent(ticket)
+        if (type in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)) config.requireMusicApiRouteCurrent(ticket)
         check(matches(type, id, song) && song.name.isNotBlank()) { "歌曲信息不完整或 ID 不一致" }
         return song
     }

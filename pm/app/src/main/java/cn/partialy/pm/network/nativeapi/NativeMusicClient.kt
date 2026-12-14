@@ -167,23 +167,24 @@ class NativeMusicClient @Inject constructor(
         gson.fromJson(root.toString(), cn.partialy.pm.model.KgSearchSuggestionResponse::class.java).keywords()
     }
 
-    suspend fun searchKg(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
-        searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KG)
+    suspend fun searchKg(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed", fresh: Boolean = false, guard: () -> Unit = {}): SearchSongResponse =
+        searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KG, fresh, guard)
 
     suspend fun searchKl(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
         searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KL)
 
-    private suspend fun searchKgInternal(keyword:String,page:Int,limit:Int,routeCacheSuffix:String, profile: KgProtocolProfile): SearchSongResponse =
+    private suspend fun searchKgInternal(keyword:String,page:Int,limit:Int,routeCacheSuffix:String, profile: KgProtocolProfile, fresh: Boolean = false, guard: () -> Unit = {}): SearchSongResponse =
         cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"${profile.source}|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
-            {it.lists.isNotEmpty()},negative={it.total==0&&it.lists.isEmpty()}) {
+            {it.lists.isNotEmpty()},forceRefresh=fresh,negative={it.total==0&&it.lists.isEmpty()}) {
             withContext(Dispatchers.IO) {
                 val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
                     "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1","dopicfull" to "1"),
                     route="complexsearch.kugou.com", profile=profile)).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
                 require(r.optJSONArray("lists")!=null) { "酷狗搜索响应结构异常" }
+                guard()
                 gson.fromJson(r.toString(),SearchSongResponse::class.java)
             }
-        }
+        }.also { guard() }
     suspend fun searchWy(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): WyCloudSearchResponse =
         cache.load<WyCloudSearchResponse>(PublicCacheOperation.SONG_SEARCH,"wy|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.result?.songs?.isNotEmpty()==true},negative={it.isConfirmedEmptySongSearch()}) {
@@ -289,6 +290,37 @@ class NativeMusicClient @Inject constructor(
         check(r.optJSONArray("result") != null)
         gson.fromJson(r.toString(), WyPersonalizedNewSongResponse::class.java)
     }
+    /** Hash 权威查询只提供音频字段；使用官方搜索补全，必须再按原 Hash 精确匹配。 */
+    internal suspend fun exactKgHash(type: SongType, id: String, suffix: String, fresh: Boolean, guard: () -> Unit): SongInfo {
+        require(type == SongType.KG || type == SongType.KGL)
+        require(id.matches(Regex("[a-fA-F0-9]{32}"))) { "无效歌曲Hash" }
+        val hash = id.lowercase(java.util.Locale.ROOT)
+        val result = cache.load<SongInfo>(PublicCacheOperation.METADATA, "${type.toCanonicalSource()}|kg|hash-v4|$suffix", listOf(hash),
+            { it.type == type && it.id.equals(hash, true) && it.name.isNotBlank() }, forceRefresh = fresh) {
+            val audio = withContext(Dispatchers.IO) {
+                val t = System.currentTimeMillis()
+                val body = gson.toJson(mapOf("appid" to 1005, "clienttime" to t, "clientver" to 20489,
+                    "data" to listOf(mapOf("hash" to hash, "audio_id" to 0)), "dfid" to "-",
+                    "key" to NativeMusicCrypto.kgParamsKey(t.toString()), "mid" to mid))
+                val raw = kgOk(kg("/v1/audio/audio", emptyMap(), route = "kmr.service.kugou.com", data = body))
+                val rows = raw.getJSONArray("data")
+                (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                    .singleOrNull { it.optString("hash").equals(hash, true) } ?: error("未找到指定歌曲")
+            }
+            val keyword = audio.optString("audio_name").trim()
+            val durationMs = audio.optString("timelength").toLongOrNull()?.takeIf { it > 0 }
+            check(keyword.isNotBlank()) { "歌曲信息不完整" }
+            guard()
+            val rows = searchKg(keyword, 1, 30, "hash-v4|$suffix", fresh, guard).lists
+            guard()
+            val song = KgExactHashMapper.resolve(type, hash, rows, durationMs)
+            guard()
+            song
+        }
+        guard()
+        return result.copy(id = id)
+    }
+
     suspend fun exact(song:SongInfo):SongInfo? {
         if(song.type==SongType.KG) {
             val rows=searchKg(listOf(song.name,song.artist).filter(String::isNotBlank).joinToString(" "),1,20).lists

@@ -52,8 +52,11 @@ class MusicApiRoutePolicyTest {
             assertEquals(MusicApiRoute.DIRECT, p.route(normal, source, MusicApiOperation.METADATA))
             assertEquals(MusicApiRoute.PROXY, p.route(proxy, source, MusicApiOperation.METADATA))
         }
-        assertEquals(MusicApiRoute.LEGACY, p.route(normal, "kg", MusicApiOperation.METADATA))
-        assertEquals(MusicApiRoute.LEGACY, p.route(normal, "kg-lite", MusicApiOperation.METADATA))
+        for (source in listOf("kg", "kg-lite")) {
+            assertEquals(MusicApiRoute.DIRECT, p.route(normal, source, MusicApiOperation.METADATA))
+            assertEquals(MusicApiRoute.PROXY, p.route(proxy, source, MusicApiOperation.METADATA))
+            assertEquals("kg", p.decide(normal, source, MusicApiOperation.METADATA).protocolSource)
+        }
         assertEquals(MusicApiRoute.DIRECT, p.route(normal, "kg", MusicApiOperation.METADATA_AUX))
         assertEquals(MusicApiRoute.PROXY, p.route(proxy, "kg", MusicApiOperation.METADATA_AUX))
         assertEquals(MusicApiRoute.LEGACY, p.route(normal, "kw", MusicApiOperation.METADATA_AUX))

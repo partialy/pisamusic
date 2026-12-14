@@ -30,6 +30,7 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.LYRICS,
         MusicApiOperation.SUGGEST,
         MusicApiOperation.HOT_SEARCH,
+        MusicApiOperation.METADATA,
     )
     private val migrated = mapOf(
         MusicApiOperation.SONG_SEARCH to setOf("kg", "wy", "qq", "kg-lite"),
@@ -40,7 +41,7 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.QUALITY_INFO to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.PLAYLIST_SEARCH to setOf("kg", "wy", "qq"),
         MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy", "qq"),
-        MusicApiOperation.METADATA to setOf("wy", "qq"),
+        MusicApiOperation.METADATA to setOf("kg", "kg-lite", "wy", "qq"),
         MusicApiOperation.METADATA_AUX to setOf("kg"),
         MusicApiOperation.PLAYLIST_DETAIL to setOf("kg", "wy"),
         MusicApiOperation.PLAYLIST_TRACKS to setOf("kg", "wy", "qq"),
