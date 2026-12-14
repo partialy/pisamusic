@@ -753,4 +753,5 @@
 - IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）、完成广播（`onConceptVipCheckinCompleted`、`onConceptVipOpenPage`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（切出页面不影响主进程领取，重进自动展开运行中日志）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
 
 
-- 自定义音源 V1（逻辑实现，真实播放未开放）：electron/customSource/ 负责注册表、管理 IPC、musicInfo 严格转换、QuickJS-WASM 独立子进程、受控 HTTP、有界调度及按版本熔断；UI 使用现有 window.electronAPI.customSource*，禁止 Renderer/主进程直接执行脚本或播放返回 URL。实际歌曲生产者、授权计次、媒体连接和安装包验收待完成。见 ../shared/custom-source/README.md。
+- 自定义音源 V1（逻辑实现，真实播放未开放）：electron/customSource/ 负责注册表、管理 IPC、musicInfo 严格转换、QuickJS-WASM 独立子进程、受控 HTTP、有界调度及按版本熔断；UI 使用现有 window.electronAPI.customSource*，禁止 Renderer/主进程直接执行脚本或播放返回 URL。实际歌曲生产者、播放器/下载分流、媒体连接和安装包验收待完成。见 ../shared/custom-source/README.md。
+- 自定义音源计次：本地脚本播放与下载不计次，仅 Server 代理取链沿用现有成功计次。下载模式独立，默认 builtin；本地下载必须在 Server 预检前分流，保留资源权限与身份校验，不复用代理缓存/断点。

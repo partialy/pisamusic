@@ -238,6 +238,8 @@
 - [x] 双端 ResourceProviderRouter、授权门及旧任务取消；KG/WY/QQ/KW/MG musicInfo 严格转换及共享测试；运行诊断接入既有 system 分类。
 - [x] 专项验证：PM Windows JVM/JNI 15/15、Yixi 23/23，专项 TypeScript 检查通过。
 - [ ] PM Android 完整构建/隔离 Service 真机回归、Yixi 安装包 Worker/WASM、实际公网音源及媒体安全验收。
-- [ ] MG 逐首音质及 QQ 缺失媒体 MID 补全、现有播放路由、缓存身份、Server/API Key 外部 Provider 授权与计次闭环；当前未开放真实外部取链。
+- [ ] MG 逐首音质及 QQ 缺失媒体 MID 补全、现有播放路由、缓存身份、本地下载预检分流与安全媒体传输接入；当前未开放真实外部取链。
 - [ ] 完整 LX 脚本兼容及 updateAlert 产品提示；V1.1 下载后续处理。
 - [x] 双端 UI 已合入（d77fd1af），PM Hilt/StateFlow/隔离测试、Yixi IPC 对接；KG/WY/QQ/KW 逐首元数据适配已编码；真实播放仍未开放。
+- [x] 计次规则：本地自定义播放、下载免计次；Server 代理成功计次规则不变。独立 downloadMode（默认 builtin）、路由结果计次归属与安全媒体传输原语已实现。
+- [ ] 实际播放器、下载任务与本地媒体传输适配；本地任务必须在 Server 预检前分流，不复用代理缓存或断点。
