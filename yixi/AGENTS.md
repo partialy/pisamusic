@@ -761,3 +761,5 @@
 - `electron/music/musicService.ts` / `musicServiceClient.ts` 与 `native/client.ts` / `native/qq/qqClient.ts`：KG/WY/QQ 公共歌单搜索、分类、推荐、曲目、匿名首页资源按已验证子路径迁移；QQ 全量曲目拒绝身份、总数、页重复异常。
 - `artist/artistRepository.ts`：公开歌手、专辑已验证子路径直连，QQ 数字专辑 ID 经官方详情核对 ID/MID 后读取曲目并保留原请求身份；`sourceFallback/metadataGateway.ts` 保持原有 KG 精确匹配与预算。桌面没有独立 Hash-only 元数据恢复入口，不新增 UI 或无调用入口。
 - KG 每日推荐匿名官方返回 200103、WY 匿名相似歌手返回 301，保留原路径；个人推荐、账号、分享解析、播放与下载取链、KW/W/WN 均不迁移。未发现独立音乐榜单页面，不新增。公开匿名请求遵循音源能力、路由代次、缓存和诊断规则。
+
+- V4 收尾：公开歌单卡片播放全部、右键追加队列、推荐/广场随机播放均透传 publicOnly 至详情和分页请求；收藏及个人歌单继续走原路径。

@@ -92,7 +92,8 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         onSongLongClick = { song ->
             if (!isFinishing && !isDestroyed && batchLongPressGuard.acquire()) {
                 OnlinePlaylistBatchActivity.start(this, SongType.WY, pagingPlaylistId, headerController.state.title,
-                    contentAdapter.currentSongs, playlistTrackTotalHint, cn.partialy.pm.ui.mine.playlistSongKey(song))
+                    contentAdapter.currentSongs, playlistTrackTotalHint, cn.partialy.pm.ui.mine.playlistSongKey(song),
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             }
         },
     )
@@ -181,7 +182,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildWyCollectedPlaylistForStorage().toCanonicalPlaylist(),
-                        contentAdapter.currentSongs)
+                        contentAdapter.currentSongs, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
                 },
             )
         }
@@ -227,7 +228,8 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             onToggleCollect = ::togglePlaylistCollect,
             onBatchRequested = {
                 OnlinePlaylistBatchActivity.start(this, SongType.WY, pagingPlaylistId,
-                    headerController.state.title, contentAdapter.currentSongs, playlistTrackTotalHint)
+                    headerController.state.title, contentAdapter.currentSongs, playlistTrackTotalHint,
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             },
             onSearchRequested = {
                 val songs = contentAdapter.currentSongs

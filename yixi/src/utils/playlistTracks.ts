@@ -20,7 +20,7 @@ import { isMusicServiceSource } from "@/musicQuality/musicSourceRuntime";
 type SupportedPlaylistSource = "kg" | "wy" | "local";
 type NetworkPlaylistSource = Exclude<SupportedPlaylistSource, "local">;
 
-export async function fetchAllPlaylistTracks(playlist: CommonPlaylist): Promise<Song[]> {
+export async function fetchAllPlaylistTracks(playlist: CommonPlaylist, publicOnly = false): Promise<Song[]> {
   if (isMusicServiceSource(playlist.source)) {
     const result = await getPlaylistTracks<{ items: Song[] }>({ source: playlist.source, id: playlist.id });
     return result.items;
@@ -30,10 +30,10 @@ export async function fetchAllPlaylistTracks(playlist: CommonPlaylist): Promise<
     return listMinePlaylistSongs(playlist.id);
   }
 
-  const total = await fetchPlaylistTotal(playlist, source);
+  const total = await fetchPlaylistTotal(playlist, source, publicOnly);
   const result = await traversePlaylistPages({
     pageSize: resolveDynamicBatchSize(total),
-    fetchPage: (offset, size) => fetchPlaylistTrackPageResult(playlist.id, source, offset, size),
+    fetchPage: (offset, size) => fetchPlaylistTrackPageResult(playlist.id, source, offset, size, false, publicOnly),
     key: song => song.source === source && song.id ? source + ":" + song.id : undefined,
   });
   if (result.warning) window.$message.warning("部分曲目读取失败，仍可使用已加载歌曲");
@@ -45,11 +45,12 @@ function assertSupportedSource(source: CommonPlaylist["source"]): SupportedPlayl
   throw new Error("暂不支持该来源歌单播放");
 }
 
-async function fetchPlaylistTotal(playlist: CommonPlaylist, source: NetworkPlaylistSource) {
+async function fetchPlaylistTotal(playlist: CommonPlaylist, source: NetworkPlaylistSource, publicOnly: boolean) {
   try {
     const detail: any = await getPlaylistDetail({
       source,
       id: playlist.id,
+      publicOnly,
     });
 
     if (source === "wy") {

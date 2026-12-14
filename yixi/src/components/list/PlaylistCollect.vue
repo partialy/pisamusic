@@ -24,6 +24,7 @@
     <ContextMenu
       ref="contextMenu"
       :playlist-editable="playlistEditable"
+      :public-playlist-only="publicOnly"
       @edit-playlist="emit('editPlaylist', $event)"
       @delete-playlist="emit('deletePlaylist', $event)" />
   </div>

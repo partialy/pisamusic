@@ -134,7 +134,7 @@ async function handleRandomPlay() {
   if (!playlist) return;
   playingRandom.value = true;
   try {
-    const songs = await fetchAllPlaylistTracks(playlist);
+    const songs = await fetchAllPlaylistTracks(playlist, true);
     if (!songs.length) {
       window.$message?.warning("歌单暂无可播放歌曲");
       return;

@@ -43,15 +43,17 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
     private var playlist: CanonicalPlaylist? = null
     private var initial = emptyList<SongInfo>()
     private var completeSnapshot = false
+    private var publicOnly = false
     private var expectedGeneration: Long = AccountSessionStore.libraryGeneration
     private var job: Job? = null
 
-    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>, snapshotComplete: Boolean = false) {
+    fun request(playlist: CanonicalPlaylist, initial: List<SongInfo>, snapshotComplete: Boolean = false, publicOnly: Boolean = false) {
         if (mutableState.value.stage != PlaylistConversionStage.IDLE) return
         if (playlist.id.isBlank() || playlist.source.lowercase() !in listOf("kg", "wy") && cn.partialy.pm.network.musicservice.MusicServiceSource.entries.none { it.platform == playlist.source }) return
         this.playlist = playlist.copy()
         this.initial = initial.map { it.copy() }
         this.completeSnapshot = snapshotComplete
+        this.publicOnly = publicOnly
         this.expectedGeneration = AccountSessionStore.libraryGeneration
         mutableState.value = PlaylistConversionState(PlaylistConversionStage.CONFIRMING)
     }
@@ -75,7 +77,7 @@ class OnlinePlaylistToLocalViewModel @Inject constructor(
         job = viewModelScope.launch {
             try {
                 var result: OnlinePlaylistLoadState? = if (completeSnapshot) OnlinePlaylistLoadState(seed, complete = true, readCount = seed.size) else null
-                if (!completeSnapshot) loader.load(source, metadata.id, metadata.song_count, seed) { loaded ->
+                if (!completeSnapshot) loader.load(source, metadata.id, metadata.song_count, seed, publicOnly = publicOnly) { loaded ->
                     withContext(Dispatchers.Main.immediate) {
                         result = loaded
                         mutableState.value = PlaylistConversionState(PlaylistConversionStage.LOADING,

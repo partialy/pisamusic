@@ -82,7 +82,8 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         onSongLongClick = { song ->
             if (!isFinishing && !isDestroyed && batchLongPressGuard.acquire()) {
                 OnlinePlaylistBatchActivity.start(this, SongType.KG, pagingPlaylistId, headerController.state.title,
-                    contentAdapter.currentSongs, playlistApiTotalCount, cn.partialy.pm.ui.mine.playlistSongKey(song))
+                    contentAdapter.currentSongs, playlistApiTotalCount, cn.partialy.pm.ui.mine.playlistSongKey(song),
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             }
         },
     )
@@ -132,7 +133,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildKgCollectedPlaylistForStorage().toCanonicalPlaylist(),
-                        contentAdapter.currentSongs)
+                        contentAdapter.currentSongs, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
                 },
             )
         }
@@ -176,7 +177,8 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             onToggleCollect = ::togglePlaylistCollect,
             onBatchRequested = {
                 OnlinePlaylistBatchActivity.start(this, SongType.KG, pagingPlaylistId,
-                    headerController.state.title, contentAdapter.currentSongs, playlistApiTotalCount)
+                    headerController.state.title, contentAdapter.currentSongs, playlistApiTotalCount,
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             },
             onSearchRequested = {
                 val songs = contentAdapter.currentSongs

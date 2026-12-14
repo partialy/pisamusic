@@ -35,6 +35,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
         playlistId: String,
         totalHint: Int,
         initial: List<SongInfo>,
+        publicOnly: Boolean = false,
         publish: suspend (OnlinePlaylistLoadState) -> Unit,
     ) = withContext(Dispatchers.IO) {
         val musicSource = cn.partialy.pm.network.musicservice.MusicServiceSource.forSongType(source)
@@ -66,7 +67,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                 when (source) {
                     SongType.KG -> {
                         val response = withTimeout(60000) {
-                            kgRepository.getPlaylistTrackAll(playlistId, page, PAGE_SIZE).getOrThrow().data
+                            kgRepository.getPlaylistTrackAll(playlistId, page, PAGE_SIZE, publicOnly = publicOnly).getOrThrow().data
                         } ?: error("Missing playlist data")
                         total = response.count
                         val raw = response.tracks ?: error("Missing playlist rows")
@@ -76,7 +77,7 @@ class OnlinePlaylistBatchTrackLoader @Inject constructor(
                     }
                     SongType.WY -> {
                         val response = withTimeout(60000) {
-                            wyRepository.getPlaylistTrackAll(playlistId, PAGE_SIZE, offset).getOrThrow()
+                            wyRepository.getPlaylistTrackAll(playlistId, PAGE_SIZE, offset, publicOnly = publicOnly).getOrThrow()
                         }
                         check(response.code == null || response.code == 200) { "Missing successful playlist response" }
                         val raw = response.songs ?: error("Missing playlist songs")

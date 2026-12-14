@@ -188,8 +188,8 @@ class KgRepository @Inject constructor(
         return getPublicPlaylistPage(categoryId, page, pagesize, forceRefresh).map { it.list }
     }
 
-    suspend fun getRecommendPlaylistsPage(categoryId: Int = 0, page: Int = 1): Result<TopPlaylistPageResult> =
-        getPublicPlaylistPage(categoryId, page, null)
+    suspend fun getRecommendPlaylistsPage(categoryId: Int = 0, page: Int = 1, pagesize: Int? = null): Result<TopPlaylistPageResult> =
+        getPublicPlaylistPage(categoryId, page, pagesize)
 
     private suspend fun getPublicPlaylistPage(categoryId: Int, page: Int, pagesize: Int?, forceRefresh: Boolean = false): Result<TopPlaylistPageResult> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST) ||

@@ -59,6 +59,7 @@ const props = withDefaults(defineProps<{
   isLyricMatched?: (song: Song) => boolean;
   showDownload?: boolean;
   playlistEditable?: boolean;
+  publicPlaylistOnly?: boolean;
 }>(), {
   removable: false,
   showDownload: true,
@@ -378,7 +379,7 @@ const createPlaylistOptions = (playlist: CommonPlaylist) => {
 const handlePlayPlaylist = async (playlist: CommonPlaylist) => {
   const loading = window.$message.loading("正在获取歌单歌曲...");
   try {
-    const songs = await fetchAllPlaylistTracks(playlist);
+    const songs = await fetchAllPlaylistTracks(playlist, props.publicPlaylistOnly === true);
     if (!songs.length) {
       window.$message.warning("歌单暂无可播放歌曲");
       return;
@@ -397,7 +398,7 @@ const handlePlayPlaylist = async (playlist: CommonPlaylist) => {
 const handleAddPlaylist = async (playlist: CommonPlaylist) => {
   const loading = window.$message.loading("正在获取歌单歌曲...");
   try {
-    const songs = await fetchAllPlaylistTracks(playlist);
+    const songs = await fetchAllPlaylistTracks(playlist, props.publicPlaylistOnly === true);
     if (!songs.length) {
       window.$message.warning("歌单暂无可添加歌曲");
       return;
