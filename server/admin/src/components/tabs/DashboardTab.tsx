@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Alert, Button, Empty, Segmented, Skeleton, Tag, theme } from "antd";
-import { ReloadOutlined, StarFilled } from "@ant-design/icons";
+import { Alert, Button, Checkbox, Empty, Segmented, Skeleton, theme } from "antd";
+import { ReloadOutlined } from "@ant-design/icons";
 import {
   Area,
   AreaChart,
@@ -33,7 +33,8 @@ import type {
 } from "../../types/dashboard";
 import { useFavoriteRoutes } from "../../utils/favoriteRoutes";
 import DashboardChartTooltip from "../dashboard/DashboardChartTooltip";
-import DashboardMetricCard, { formatBytes } from "../dashboard/DashboardMetricCard";
+import DashboardOpsSection from "../dashboard/DashboardOpsSection";
+import DashboardThemeCard, { type DashboardStripMetric } from "../dashboard/DashboardThemeCard";
 import DashboardTrendCard from "../dashboard/DashboardTrendCard";
 import "../dashboard/dashboard.css";
 
@@ -41,11 +42,12 @@ interface DashboardTabProps {
   themeColor: string;
 }
 
-type PrimaryChartMode = "users" | "devices";
+type RegistrationChartMode = "daily" | "cumulative";
 
 type DashboardTabState = {
   rangeDays: DashboardRangeDays;
-  primaryChart: PrimaryChartMode;
+  regMode: RegistrationChartMode;
+  showPv: boolean;
 };
 
 const RANGE_OPTIONS: Array<{ label: string; value: DashboardRangeDays }> = [
@@ -54,9 +56,9 @@ const RANGE_OPTIONS: Array<{ label: string; value: DashboardRangeDays }> = [
   { label: "近 90 天", value: 90 },
 ];
 
-const PRIMARY_CHART_OPTIONS: Array<{ label: string; value: PrimaryChartMode }> = [
-  { label: "用户增长", value: "users" },
-  { label: "设备活跃", value: "devices" },
+const REG_MODE_OPTIONS: Array<{ label: string; value: RegistrationChartMode }> = [
+  { label: "每日新增", value: "daily" },
+  { label: "累计曲线", value: "cumulative" },
 ];
 
 const DEFAULT_QUICK_ROUTE_KEYS: readonly AdminRouteKey[] = [
@@ -85,16 +87,22 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
   const { favorites } = useFavoriteRoutes();
 
   const savedTabState = getTabState<DashboardTabState>("dashboard");
-  const [rangeDays, setRangeDays] = useState<DashboardRangeDays>(() => savedTabState?.rangeDays ?? 30);
-  const [primaryChart, setPrimaryChart] = useState<PrimaryChartMode>(() => savedTabState?.primaryChart ?? "users");
+  const [rangeDays, setRangeDays] = useState<DashboardRangeDays>(
+    () => savedTabState?.rangeDays ?? 30,
+  );
+  const [regMode, setRegMode] = useState<RegistrationChartMode>(
+    () => savedTabState?.regMode ?? "daily",
+  );
+  const [showPv, setShowPv] = useState<boolean>(() => savedTabState?.showPv ?? false);
+  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
   const [refreshKey, setRefreshKey] = useState(0);
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setTabState<DashboardTabState>("dashboard", { rangeDays, primaryChart });
-  }, [primaryChart, rangeDays, setTabState]);
+    setTabState<DashboardTabState>("dashboard", { rangeDays, regMode, showPv });
+  }, [rangeDays, regMode, showPv, setTabState]);
 
   const [reducedMotion] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -103,6 +111,10 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
 
   const handleRefresh = useCallback(() => {
     setRefreshKey((k) => k + 1);
+  }, []);
+
+  const toggleSeries = useCallback((seriesKey: string) => {
+    setHiddenSeries((prev) => ({ ...prev, [seriesKey]: !prev[seriesKey] }));
   }, []);
 
   useEffect(() => {
@@ -162,15 +174,187 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
     return (data?.distributions.devicePlatforms ?? []).reduce((sum, item) => sum + item.value, 0);
   }, [data]);
 
+  const registrationMetrics = useMemo<DashboardStripMetric[]>(() => {
+    if (!data) return [];
+    const s = data.summary;
+    const regRate = s.newDevicesToday > 0 ? Math.round((s.newUsersToday / s.newDevicesToday) * 100) : 0;
+    return [
+      {
+        key: "reg-today-dev",
+        label: "今日设备",
+        value: s.newDevicesToday,
+        delta: { current: s.newDevicesToday, previous: s.newDevicesYesterday },
+        sub: `Android ${formatNum(s.newAndroidDevicesToday)} · PC ${formatNum(s.newDesktopDevicesToday)}`,
+        onClick: () => navigate("/devices"),
+      },
+      {
+        key: "reg-today-user",
+        label: "今日用户",
+        value: s.newUsersToday,
+        delta: { current: s.newUsersToday, previous: s.newUsersYesterday },
+        sub: s.newDevicesToday > 0 ? `注册 / 新设备比 ${regRate}%` : `近 7 日新增 ${formatNum(s.newUsers7d)}`,
+        onClick: () => navigate("/users"),
+      },
+      {
+        key: "reg-yest-dev",
+        label: "昨日设备",
+        value: s.newDevicesYesterday,
+        sub: `Android ${formatNum(s.newAndroidDevicesYesterday)} · PC ${formatNum(s.newDesktopDevicesYesterday)}`,
+        onClick: () => navigate("/devices"),
+      },
+      {
+        key: "reg-yest-user",
+        label: "昨日用户",
+        value: s.newUsersYesterday,
+        sub: `近 7 日新增 ${formatNum(s.newUsers7d)}`,
+        onClick: () => navigate("/users"),
+      },
+      {
+        key: "reg-total",
+        label: "累计总数（用户 / 设备）",
+        dual: {
+          primary: s.totalUsers,
+          primarySuffix: "户",
+          secondary: s.totalDevices,
+          secondarySuffix: "台",
+        },
+        sub: `Android ${formatNum(s.androidDevices)} · PC ${formatNum(s.desktopDevices)}`,
+        isTotal: true,
+        onClick: () => navigate("/users"),
+      },
+    ];
+  }, [data, navigate]);
+
+  const activeMetrics = useMemo<DashboardStripMetric[]>(() => {
+    if (!data) return [];
+    const s = data.summary;
+    const todayLoginPct =
+      s.activeDevicesToday > 0 ? Math.round((s.activeUsersToday / s.activeDevicesToday) * 100) : 0;
+    const yestLoginPct =
+      s.activeDevicesYesterday > 0
+        ? Math.round((s.activeUsersYesterday / s.activeDevicesYesterday) * 100)
+        : 0;
+    return [
+      {
+        key: "act-today-dev",
+        label: "今日活跃设备",
+        value: s.activeDevicesToday,
+        delta: { current: s.activeDevicesToday, previous: s.activeDevicesYesterday },
+        sub: `Android ${formatNum(s.activeAndroidDevicesToday)} · PC ${formatNum(s.activeDesktopDevicesToday)}`,
+        onClick: () => navigate("/devices"),
+      },
+      {
+        key: "act-today-user",
+        label: "今日活跃用户",
+        value: s.activeUsersToday,
+        delta: { current: s.activeUsersToday, previous: s.activeUsersYesterday },
+        sub: s.activeDevicesToday > 0 ? `登录态占比 ${todayLoginPct}%` : "今日账号日活",
+        onClick: () => navigate("/users"),
+      },
+      {
+        key: "act-yest-dev",
+        label: "昨日活跃设备",
+        value: s.activeDevicesYesterday,
+        sub: `Android ${formatNum(s.activeAndroidDevicesYesterday)} · PC ${formatNum(s.activeDesktopDevicesYesterday)}`,
+        onClick: () => navigate("/devices"),
+      },
+      {
+        key: "act-yest-user",
+        label: "昨日活跃用户",
+        value: s.activeUsersYesterday,
+        sub: s.activeDevicesYesterday > 0 ? `登录态占比 ${yestLoginPct}%` : "昨日账号日活",
+        onClick: () => navigate("/users"),
+      },
+      {
+        key: "act-range-total",
+        label: `近 ${data.rangeDays} 日去重活跃`,
+        dual: {
+          primary: s.activeDevicesRange,
+          primarySuffix: "台",
+          secondary: s.activeUsersRange,
+          secondarySuffix: "户",
+        },
+        sub: `周期去重设备 / 账号（7 日设备 ${formatNum(s.activeDevices7d)}）`,
+        isTotal: true,
+        onClick: () => navigate("/devices"),
+      },
+    ];
+  }, [data, navigate]);
+
+  const websiteMetrics = useMemo<DashboardStripMetric[]>(() => {
+    if (!data) return [];
+    const s = data.summary;
+    return [
+      {
+        key: "web-today-uv",
+        label: "今日访客 (UV)",
+        value: s.siteVisitsToday,
+        delta: { current: s.siteVisitsToday, previous: s.siteVisitsYesterday },
+        sub: `今日 PV ${formatNum(s.sitePageViewsToday)}`,
+        onClick: () => navigate("/website-records"),
+      },
+      {
+        key: "web-today-dl",
+        label: "今日下载",
+        value: s.downloadsToday,
+        delta: { current: s.downloadsToday, previous: s.downloadsYesterday },
+        sub: `Android ${formatNum(s.androidDownloadsToday)} · PC ${formatNum(s.desktopDownloadsToday)}`,
+        onClick: () => navigate("/website-records"),
+      },
+      {
+        key: "web-yest-uv",
+        label: "昨日访客 (UV)",
+        value: s.siteVisitsYesterday,
+        sub: `昨日 PV ${formatNum(s.sitePageViewsYesterday)}`,
+        onClick: () => navigate("/website-records"),
+      },
+      {
+        key: "web-yest-dl",
+        label: "昨日下载",
+        value: s.downloadsYesterday,
+        sub: `Android ${formatNum(s.androidDownloadsYesterday)} · PC ${formatNum(s.desktopDownloadsYesterday)}`,
+        onClick: () => navigate("/website-records"),
+      },
+      {
+        key: "web-range-total",
+        label: `近 ${data.rangeDays} 日总计（UV / 下载）`,
+        dual: {
+          primary: s.siteVisitsRange,
+          secondary: s.downloadsRange,
+        },
+        sub: `转化率 ${s.downloadConversionRange}% · PV ${formatNum(s.sitePageViewsRange)}`,
+        isTotal: true,
+        onClick: () => navigate("/website-records"),
+      },
+    ];
+  }, [data, navigate]);
+
   const queueActive = uploadStats.active + releaseStats.active;
   const queueFailed = uploadStats.failed + releaseStats.failed;
   const primaryColor = themeColor || token.colorPrimary;
   const gridStroke = token.colorBorderSecondary;
   const axisTick = { fontSize: 11, fill: token.colorTextTertiary };
 
+  const renderLegendToggle = (key: string, label: string, color: string, shape: "dot" | "square" = "dot") => {
+    const muted = Boolean(hiddenSeries[key]);
+    return (
+      <button
+        key={key}
+        type="button"
+        className={`pisa-dash-legend-item pisa-dash-legend-item--toggle ${muted ? "pisa-dash-legend-item--muted" : ""}`}
+        onClick={() => toggleSeries(key)}
+      >
+        <span
+          className={shape === "square" ? "pisa-dash-legend-square" : "pisa-dash-legend-dot"}
+          style={{ backgroundColor: color }}
+        />
+        <span>{label}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="pisa-dashboard">
-      {/* Page Header */}
       <header className="pisa-dash-header">
         <div>
           <h1 className="pisa-dash-title">仪表盘</h1>
@@ -189,17 +373,12 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
             value={rangeDays}
             onChange={(value) => setRangeDays(value)}
           />
-          <Button
-            icon={<ReloadOutlined />}
-            loading={loading}
-            onClick={handleRefresh}
-          >
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={handleRefresh}>
             刷新
           </Button>
         </div>
       </header>
 
-      {/* Error State */}
       {error ? (
         <Alert
           type="error"
@@ -214,404 +393,101 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
         />
       ) : null}
 
-      {/* Initial Loading Skeleton */}
       {!data && loading ? (
         <>
-          <div className="pisa-dash-kpi-grid">
-            {Array.from({ length: 4 }).map((_, idx) => (
-              <div key={idx} className="pisa-dash-kpi">
-                <Skeleton active paragraph={{ rows: 2 }} title={{ width: "45%" }} />
-              </div>
-            ))}
-          </div>
-          <div className="pisa-dash-primary-grid">
-            <div className="pisa-dash-card">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="pisa-dash-card">
               <div className="pisa-dash-card-body">
-                <Skeleton active paragraph={{ rows: 7 }} />
+                <Skeleton active paragraph={{ rows: 5 }} />
               </div>
             </div>
-            <div className="pisa-dash-card">
-              <div className="pisa-dash-card-body">
-                <Skeleton active paragraph={{ rows: 7 }} />
-              </div>
-            </div>
-          </div>
+          ))}
         </>
       ) : null}
 
       {data ? (
         <>
-          {/* Section 1: 1-Row 4 Aggregated KPI Cards */}
-          <div className="pisa-dash-kpi-grid">
-            <DashboardMetricCard
-              label="用户总数"
-              value={data.summary.totalUsers}
-              badge="用户"
-              badgeColor="blue"
-              hint={`今日 +${formatNum(data.summary.newUsersToday)} · 近 7 日新增 ${formatNum(data.summary.newUsers7d)}（登录 ${formatNum(data.summary.loggedInUsers7d)}）`}
-              onClick={() => navigate("/users")}
-            />
-            <DashboardMetricCard
-              label="7 日活跃设备"
-              value={data.summary.activeDevices7d}
-              badge="设备"
-              badgeColor="cyan"
-              hint={`累计 ${formatNum(data.summary.totalDevices)}（Android ${formatNum(data.summary.androidDevices)} / PC ${formatNum(data.summary.desktopDevices)}）`}
-              onClick={() => navigate("/devices")}
-            />
-            <DashboardMetricCard
-              label="7 日官网访客"
-              value={data.summary.siteVisits7d}
-              badge="官网"
-              badgeColor="geekblue"
-              hint={`今日 ${formatNum(data.summary.siteVisitsToday)} · 各域名自然日 UV 合计`}
-              onClick={() => navigate("/website-records")}
-            />
-            <DashboardMetricCard
-              label="7 日官网下载"
-              value={data.summary.downloads7d}
-              badge="下载"
-              badgeColor="green"
-              hint={`今日 ${formatNum(data.summary.downloadsToday)} · 下载转化率 ${data.summary.downloadConversion7d}%`}
-              onClick={() => navigate("/website-records")}
-            />
-          </div>
-
-          {/* Section 2: Primary 1.5fr : 1fr Split */}
-          <div className="pisa-dash-primary-grid">
-            {/* Left: Main Trend Chart with User / Device Switcher */}
-            <DashboardTrendCard
-              title={primaryChart === "users" ? "用户增长趋势" : "设备增长与活跃"}
-              description={
-                primaryChart === "users"
-                  ? "每日新增注册用户与累计用户"
-                  : "每日新增设备（柱状）与每日活跃设备（折线）"
-              }
-              extra={
-                <Segmented<PrimaryChartMode>
-                  size="small"
-                  aria-label="主趋势视图切换"
-                  options={PRIMARY_CHART_OPTIONS}
-                  value={primaryChart}
-                  onChange={(value) => setPrimaryChart(value)}
+          {/* Row 1: 注册增长一体化大卡 */}
+          <DashboardThemeCard
+            title="注册增长"
+            description="设备首次上报与用户新注册"
+            accentColor="#722ed1"
+            extra={
+              <Segmented<RegistrationChartMode>
+                size="small"
+                aria-label="注册趋势模式"
+                options={REG_MODE_OPTIONS}
+                value={regMode}
+                onChange={(value) => setRegMode(value)}
+              />
+            }
+            metrics={registrationMetrics}
+            animBaseDelay={0}
+            legend={
+              regMode === "daily" ? (
+                <>
+                  {renderLegendToggle("newAndroidDevices", "Android 新增设备", "#22c55e", "square")}
+                  {renderLegendToggle("newDesktopDevices", "PC 新增设备", "#0ea5e9", "square")}
+                  {renderLegendToggle("newUsers", "新增用户", "#722ed1", "dot")}
+                </>
+              ) : (
+                <>
+                  {renderLegendToggle("totalDevices", "累计设备", "#0ea5e9", "dot")}
+                  {renderLegendToggle("totalUsers", "累计用户", "#722ed1", "dot")}
+                </>
+              )
+            }
+            chartHint={`近 ${data.rangeDays} 天 · 点击图例可显隐曲线`}
+          >
+            {regMode === "daily" ? (
+              <ComposedChart
+                data={data.daily}
+                accessibilityLayer
+                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={shortDate}
+                  minTickGap={24}
+                  tick={axisTick}
+                  axisLine={{ stroke: gridStroke }}
+                  tickLine={false}
                 />
-              }
-              legend={
-                primaryChart === "users" ? (
-                  <>
-                    <span className="pisa-dash-legend-item">
-                      <span className="pisa-dash-legend-dot" style={{ backgroundColor: primaryColor }} />
-                      <span>新增用户</span>
-                    </span>
-                    <span className="pisa-dash-legend-item">
-                      <span className="pisa-dash-legend-dot" style={{ backgroundColor: "#722ed1" }} />
-                      <span>累计用户</span>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="pisa-dash-legend-item">
-                      <span className="pisa-dash-legend-square" style={{ backgroundColor: "#22c55e" }} />
-                      <span>Android 新增</span>
-                    </span>
-                    <span className="pisa-dash-legend-item">
-                      <span className="pisa-dash-legend-square" style={{ backgroundColor: "#0ea5e9" }} />
-                      <span>PC 新增</span>
-                    </span>
-                    <span className="pisa-dash-legend-item">
-                      <span className="pisa-dash-legend-dot" style={{ backgroundColor: "#16a34a" }} />
-                      <span>Android 活跃</span>
-                    </span>
-                    <span className="pisa-dash-legend-item">
-                      <span className="pisa-dash-legend-dot" style={{ backgroundColor: "#0284c7" }} />
-                      <span>PC 活跃</span>
-                    </span>
-                  </>
-                )
-              }
-              heightClass="min-h-[300px]"
-            >
-              {primaryChart === "users" ? (
-                <AreaChart
-                  data={data.daily}
-                  accessibilityLayer
-                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    tickFormatter={shortDate}
-                    minTickGap={24}
-                    tick={axisTick}
-                    axisLine={{ stroke: gridStroke }}
-                    tickLine={false}
+                <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} />
+                <Tooltip content={<DashboardChartTooltip />} />
+                {!hiddenSeries.newAndroidDevices ? (
+                  <Bar
+                    dataKey="newAndroidDevices"
+                    name="newAndroidDevices"
+                    stackId="newDev"
+                    fill="#22c55e"
+                    isAnimationActive={!reducedMotion}
                   />
-                  <YAxis
-                    yAxisId="left"
-                    allowDecimals={false}
-                    tick={axisTick}
-                    axisLine={false}
-                    tickLine={false}
+                ) : null}
+                {!hiddenSeries.newDesktopDevices ? (
+                  <Bar
+                    dataKey="newDesktopDevices"
+                    name="newDesktopDevices"
+                    stackId="newDev"
+                    fill="#0ea5e9"
+                    radius={[3, 3, 0, 0]}
+                    isAnimationActive={!reducedMotion}
                   />
-                  <YAxis
-                    yAxisId="right"
-                    orientation="right"
-                    allowDecimals={false}
-                    tick={axisTick}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip content={<DashboardChartTooltip />} />
-                  <Area
-                    yAxisId="left"
+                ) : null}
+                {!hiddenSeries.newUsers ? (
+                  <Line
                     type="monotone"
                     dataKey="newUsers"
                     name="newUsers"
-                    stroke={primaryColor}
-                    fill={primaryColor}
-                    fillOpacity={0.14}
-                    strokeWidth={2}
-                    isAnimationActive={!reducedMotion}
-                  />
-                  <Line
-                    yAxisId="right"
-                    type="monotone"
-                    dataKey="totalUsers"
-                    name="totalUsers"
                     stroke="#722ed1"
                     strokeWidth={2}
                     dot={false}
                     isAnimationActive={!reducedMotion}
                   />
-                </AreaChart>
-              ) : (
-                <ComposedChart
-                  data={data.daily}
-                  accessibilityLayer
-                  margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                  <XAxis
-                    dataKey="date"
-                    tickFormatter={shortDate}
-                    minTickGap={24}
-                    tick={axisTick}
-                    axisLine={{ stroke: gridStroke }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={axisTick}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip content={<DashboardChartTooltip />} />
-                  <Bar
-                    dataKey="newAndroidDevices"
-                    name="newAndroidDevices"
-                    fill="#22c55e"
-                    radius={[3, 3, 0, 0]}
-                    isAnimationActive={!reducedMotion}
-                  />
-                  <Bar
-                    dataKey="newDesktopDevices"
-                    name="newDesktopDevices"
-                    fill="#0ea5e9"
-                    radius={[3, 3, 0, 0]}
-                    isAnimationActive={!reducedMotion}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="activeAndroidDevices"
-                    name="activeAndroidDevices"
-                    stroke="#16a34a"
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={!reducedMotion}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="activeDesktopDevices"
-                    name="activeDesktopDevices"
-                    stroke="#0284c7"
-                    strokeWidth={2}
-                    dot={false}
-                    isAnimationActive={!reducedMotion}
-                  />
-                </ComposedChart>
-              )}
-            </DashboardTrendCard>
-
-            {/* Right: Operations & Health + Starred Quick Jump */}
-            <div className="pisa-dash-side-stack">
-              <section className="pisa-dash-card">
-                <div className="pisa-dash-card-head">
-                  <div className="pisa-dash-card-title-wrap">
-                    <h3 className="pisa-dash-card-title">待办与资源</h3>
-                  </div>
-                  <span className="pisa-dash-card-desc">点击直达处理</span>
-                </div>
-                <div className="pisa-dash-card-body">
-                  <div className="pisa-dash-ops-grid">
-                    <button
-                      type="button"
-                      className={`pisa-dash-ops-item ${data.summary.pendingFeedback > 0 ? "pisa-dash-ops-item--warning" : ""}`}
-                      onClick={() => navigate("/feedback")}
-                    >
-                      <div className="pisa-dash-ops-top">
-                        <span className="pisa-dash-ops-label">待处理反馈</span>
-                        {data.summary.pendingFeedback > 0 ? (
-                          <Tag color="warning" style={{ marginInlineEnd: 0 }}>待处理</Tag>
-                        ) : null}
-                      </div>
-                      <div className="pisa-dash-ops-val">{formatNum(data.summary.pendingFeedback)}</div>
-                      <span className="pisa-dash-ops-sub">
-                        {data.summary.pendingFeedback > 0 ? "前往反馈管理" : "当前已清零"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`pisa-dash-ops-item ${data.summary.pendingFaultReports > 0 ? "pisa-dash-ops-item--error" : ""}`}
-                      onClick={() => navigate("/fault-reports")}
-                    >
-                      <div className="pisa-dash-ops-top">
-                        <span className="pisa-dash-ops-label">待处理故障</span>
-                        {data.summary.pendingFaultReports > 0 ? (
-                          <Tag color="error" style={{ marginInlineEnd: 0 }}>待排查</Tag>
-                        ) : null}
-                      </div>
-                      <div className="pisa-dash-ops-val">{formatNum(data.summary.pendingFaultReports)}</div>
-                      <span className="pisa-dash-ops-sub">
-                        {data.summary.pendingFaultReports > 0 ? "前往故障管理" : "当前已清零"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`pisa-dash-ops-item ${
-                        queueFailed > 0
-                          ? "pisa-dash-ops-item--error"
-                          : queueActive > 0
-                            ? "pisa-dash-ops-item--warning"
-                            : ""
-                      }`}
-                      onClick={() => navigate("/tasks")}
-                    >
-                      <div className="pisa-dash-ops-top">
-                        <span className="pisa-dash-ops-label">后台队列</span>
-                        {queueFailed > 0 ? (
-                          <Tag color="error" style={{ marginInlineEnd: 0 }}>有失败</Tag>
-                        ) : queueActive > 0 ? (
-                          <Tag color="processing" style={{ marginInlineEnd: 0 }}>运行中</Tag>
-                        ) : null}
-                      </div>
-                      <div className="pisa-dash-ops-val">
-                        {queueFailed > 0
-                          ? `${formatNum(queueFailed)} 项失败`
-                          : queueActive > 0
-                            ? `${formatNum(queueActive)} 项进行中`
-                            : "空闲"}
-                      </div>
-                      <span className="pisa-dash-ops-sub">
-                        {queueActive > 0 || queueFailed > 0
-                          ? `网盘 ${uploadStats.active}/${uploadStats.failed} · 发布 ${releaseStats.active}/${releaseStats.failed}`
-                          : "网盘上传与版本发布"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="pisa-dash-ops-item"
-                      onClick={() => navigate("/shares")}
-                    >
-                      <span className="pisa-dash-ops-label">有效分享</span>
-                      <div className="pisa-dash-ops-val">{formatNum(data.summary.validShares)}</div>
-                      <span className="pisa-dash-ops-sub">累计访问 {formatNum(data.summary.shareAccesses)} 次</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`pisa-dash-ops-item ${data.summary.pendingCloudMusic > 0 ? "pisa-dash-ops-item--warning" : ""}`}
-                      onClick={() => navigate("/cloud-music?status=pending_review")}
-                    >
-                      <div className="pisa-dash-ops-top">
-                        <span className="pisa-dash-ops-label">云盘待审</span>
-                        {data.summary.pendingCloudMusic > 0 && <Tag color="warning" style={{ marginInlineEnd: 0 }}>待审核</Tag>}
-                      </div>
-                      <div className="pisa-dash-ops-val">{formatNum(data.summary.pendingCloudMusic)}</div>
-                      <span className="pisa-dash-ops-sub">
-                        {data.summary.pendingCloudMusic > 0 ? "前往审核歌曲" : "当前已清零"}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="pisa-dash-ops-item"
-                      onClick={() => navigate("/files")}
-                    >
-                      <span className="pisa-dash-ops-label">对象存储</span>
-                      <div className="pisa-dash-ops-val">{formatBytes(data.summary.uploadedFileBytes)}</div>
-                      <span className="pisa-dash-ops-sub">
-                        已上传 {formatNum(data.summary.uploadedFiles)} 个（七牛 / R2）
-                      </span>
-                    </button>
-                  </div>
-                </div>
-              </section>
-
-              <section className="pisa-dash-card">
-                <div className="pisa-dash-card-head">
-                  <div className="pisa-dash-card-title-wrap">
-                    <h3 className="pisa-dash-card-title">常用直达</h3>
-                  </div>
-                  <span className="pisa-dash-card-desc">
-                    {quickRoutes.fromFavorites
-                      ? `已星标 ${quickRoutes.items.length} 项`
-                      : "推荐入口 · 点侧栏星标可自定义"}
-                  </span>
-                </div>
-                <div className="pisa-dash-card-body">
-                  <div className="pisa-dash-quick-grid">
-                    {quickRoutes.items.map((route) => {
-                      const subLabel =
-                        [route.groupTitle, route.subGroupTitle].filter(Boolean).join(" · ") || "概览";
-                      return (
-                        <button
-                          key={route.key}
-                          type="button"
-                          className="pisa-dash-quick-item"
-                          onClick={() => navigate(route.path)}
-                        >
-                          <div className="pisa-dash-quick-title">
-                            {quickRoutes.fromFavorites ? (
-                              <StarFilled className="pisa-dash-quick-star" aria-hidden="true" />
-                            ) : null}
-                            <span>{route.title}</span>
-                          </div>
-                          <span className="pisa-dash-quick-sub">{subLabel}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </section>
-            </div>
-          </div>
-
-          {/* Section 3: Site Visits & Downloads Trend */}
-          <div className="pisa-dash-two-col">
-            <DashboardTrendCard
-              title="官网访问量趋势"
-              description="北京时间各域名每日 UV 合计；同一人跨域访问可能重复计算"
-              legend={
-                <span className="pisa-dash-legend-item">
-                  <span className="pisa-dash-legend-dot" style={{ backgroundColor: primaryColor }} />
-                  <span>独立访客 (UV)</span>
-                </span>
-              }
-              heightClass="h-[240px]"
-            >
+                ) : null}
+              </ComposedChart>
+            ) : (
               <AreaChart
                 data={data.daily}
                 accessibilityLayer
@@ -626,89 +502,235 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
                   axisLine={{ stroke: gridStroke }}
                   tickLine={false}
                 />
-                <YAxis
-                  allowDecimals={false}
-                  tick={axisTick}
-                  axisLine={false}
-                  tickLine={false}
-                />
+                <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} />
                 <Tooltip content={<DashboardChartTooltip />} />
+                {!hiddenSeries.totalDevices ? (
+                  <Area
+                    type="monotone"
+                    dataKey="totalDevices"
+                    name="totalDevices"
+                    stroke="#0ea5e9"
+                    fill="#0ea5e9"
+                    fillOpacity={0.14}
+                    strokeWidth={2}
+                    isAnimationActive={!reducedMotion}
+                  />
+                ) : null}
+                {!hiddenSeries.totalUsers ? (
+                  <Line
+                    type="monotone"
+                    dataKey="totalUsers"
+                    name="totalUsers"
+                    stroke="#722ed1"
+                    strokeWidth={2}
+                    dot={false}
+                    isAnimationActive={!reducedMotion}
+                  />
+                ) : null}
+              </AreaChart>
+            )}
+          </DashboardThemeCard>
+
+          {/* Row 2: 活跃表现一体化大卡 */}
+          <DashboardThemeCard
+            title="活跃表现"
+            description="每日活跃设备与活跃账号（DAU）"
+            accentColor="#16a34a"
+            extra={
+              <span className="pisa-dash-card-desc">
+                近 {data.rangeDays} 日账号活跃率{" "}
+                {data.summary.totalUsers > 0
+                  ? Math.round((data.summary.activeUsersRange / data.summary.totalUsers) * 100)
+                  : 0}
+                %
+              </span>
+            }
+            metrics={activeMetrics}
+            animBaseDelay={70}
+            legend={
+              <>
+                {renderLegendToggle("activeAndroidDevices", "Android 活跃设备", "#16a34a", "dot")}
+                {renderLegendToggle("activeDesktopDevices", "PC 活跃设备", "#0284c7", "dot")}
+                {renderLegendToggle("activeUsers", "活跃用户 (DAU)", "#722ed1", "dot")}
+              </>
+            }
+            chartHint={`近 ${data.rangeDays} 天 · 历史未采集前为 0`}
+          >
+            <ComposedChart
+              data={data.daily}
+              accessibilityLayer
+              margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+              <XAxis
+                dataKey="date"
+                tickFormatter={shortDate}
+                minTickGap={24}
+                tick={axisTick}
+                axisLine={{ stroke: gridStroke }}
+                tickLine={false}
+              />
+              <YAxis allowDecimals={false} tick={axisTick} axisLine={false} tickLine={false} />
+              <Tooltip content={<DashboardChartTooltip />} />
+              {!hiddenSeries.activeUsers ? (
                 <Area
+                  type="monotone"
+                  dataKey="activeUsers"
+                  name="activeUsers"
+                  stroke="#722ed1"
+                  fill="#722ed1"
+                  fillOpacity={0.12}
+                  strokeWidth={2}
+                  isAnimationActive={!reducedMotion}
+                />
+              ) : null}
+              {!hiddenSeries.activeAndroidDevices ? (
+                <Line
+                  type="monotone"
+                  dataKey="activeAndroidDevices"
+                  name="activeAndroidDevices"
+                  stroke="#16a34a"
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={!reducedMotion}
+                />
+              ) : null}
+              {!hiddenSeries.activeDesktopDevices ? (
+                <Line
+                  type="monotone"
+                  dataKey="activeDesktopDevices"
+                  name="activeDesktopDevices"
+                  stroke="#0284c7"
+                  strokeWidth={2}
+                  dot={false}
+                  isAnimationActive={!reducedMotion}
+                />
+              ) : null}
+            </ComposedChart>
+          </DashboardThemeCard>
+
+          {/* Row 3: 官网访客与安装包下载一体化大卡 */}
+          <DashboardThemeCard
+            title="官网访客与安装包下载"
+            description="左轴官网日 UV（各域名自然日合计），右轴 Android / PC 下载触发"
+            accentColor={primaryColor}
+            extra={
+              <Checkbox checked={showPv} onChange={(e) => setShowPv(e.target.checked)}>
+                叠加 PV
+              </Checkbox>
+            }
+            metrics={websiteMetrics}
+            animBaseDelay={140}
+            legend={
+              <>
+                {renderLegendToggle("siteVisits", "官网访客 (UV)", primaryColor, "dot")}
+                {showPv ? renderLegendToggle("sitePageViews", "页面浏览 (PV)", "#94a3b8", "dot") : null}
+                {renderLegendToggle("androidDownloads", "Android 下载", "#22c55e", "square")}
+                {renderLegendToggle("desktopDownloads", "PC 下载", "#0ea5e9", "square")}
+              </>
+            }
+            chartHint={`区间下载 Android ${formatNum(downloadsRangeSummary.android)} / PC ${formatNum(downloadsRangeSummary.desktop)}`}
+          >
+            <ComposedChart
+              data={data.daily}
+              accessibilityLayer
+              margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+              <XAxis
+                dataKey="date"
+                tickFormatter={shortDate}
+                minTickGap={24}
+                tick={axisTick}
+                axisLine={{ stroke: gridStroke }}
+                tickLine={false}
+              />
+              <YAxis
+                yAxisId="left"
+                allowDecimals={false}
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                allowDecimals={false}
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip content={<DashboardChartTooltip />} />
+              {!hiddenSeries.siteVisits ? (
+                <Area
+                  yAxisId="left"
                   type="monotone"
                   dataKey="siteVisits"
                   name="siteVisits"
                   stroke={primaryColor}
                   fill={primaryColor}
-                  fillOpacity={0.16}
+                  fillOpacity={0.14}
                   strokeWidth={2}
                   isAnimationActive={!reducedMotion}
                 />
-              </AreaChart>
-            </DashboardTrendCard>
-
-            <DashboardTrendCard
-              title="官网下载趋势"
-              description="每日通过官网进入服务端的下载重定向次数"
-              extra={
-                <span className="pisa-dash-card-desc">
-                  区间共 {formatNum(downloadsRangeSummary.total)}（Android {formatNum(downloadsRangeSummary.android)} / PC {formatNum(downloadsRangeSummary.desktop)}）
-                </span>
-              }
-              legend={
-                <>
-                  <span className="pisa-dash-legend-item">
-                    <span className="pisa-dash-legend-square" style={{ backgroundColor: "#22c55e" }} />
-                    <span>Android</span>
-                  </span>
-                  <span className="pisa-dash-legend-item">
-                    <span className="pisa-dash-legend-square" style={{ backgroundColor: "#0ea5e9" }} />
-                    <span>PC</span>
-                  </span>
-                </>
-              }
-              heightClass="h-[240px]"
-            >
-              <BarChart
-                data={data.daily}
-                accessibilityLayer
-                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={shortDate}
-                  minTickGap={24}
-                  tick={axisTick}
-                  axisLine={{ stroke: gridStroke }}
-                  tickLine={false}
+              ) : null}
+              {showPv && !hiddenSeries.sitePageViews ? (
+                <Line
+                  yAxisId="left"
+                  type="monotone"
+                  dataKey="sitePageViews"
+                  name="sitePageViews"
+                  stroke="#94a3b8"
+                  strokeWidth={1.6}
+                  strokeDasharray="4 3"
+                  dot={false}
+                  isAnimationActive={!reducedMotion}
                 />
-                <YAxis
-                  allowDecimals={false}
-                  tick={axisTick}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip content={<DashboardChartTooltip />} />
+              ) : null}
+              {!hiddenSeries.androidDownloads ? (
                 <Bar
+                  yAxisId="right"
                   dataKey="androidDownloads"
                   name="androidDownloads"
                   stackId="dl"
                   fill="#22c55e"
+                  fillOpacity={0.85}
                   isAnimationActive={!reducedMotion}
                 />
+              ) : null}
+              {!hiddenSeries.desktopDownloads ? (
                 <Bar
+                  yAxisId="right"
                   dataKey="desktopDownloads"
                   name="desktopDownloads"
                   stackId="dl"
                   fill="#0ea5e9"
+                  fillOpacity={0.85}
                   radius={[3, 3, 0, 0]}
                   isAnimationActive={!reducedMotion}
                 />
-              </BarChart>
-            </DashboardTrendCard>
-          </div>
+              ) : null}
+            </ComposedChart>
+          </DashboardThemeCard>
 
-          {/* Section 4: Platform & Version Distributions */}
+          {/* 待办增强 + 音乐业务双栏 + 常用直达 */}
+          <DashboardOpsSection
+            data={data}
+            queueActive={queueActive}
+            queueFailed={queueFailed}
+            uploadActive={uploadStats.active}
+            uploadFailed={uploadStats.failed}
+            releaseActive={releaseStats.active}
+            releaseFailed={releaseStats.failed}
+            quickRoutes={quickRoutes}
+            primaryColor={primaryColor}
+            gridStroke={gridStroke}
+            axisTick={axisTick}
+            shortDate={shortDate}
+            reducedMotion={reducedMotion}
+          />
+
+          {/* 底部：设备平台占比 + Android / PC 版本分布 */}
           <div className="pisa-dash-three-col">
             <section className="pisa-dash-card">
               <div className="pisa-dash-card-head">
@@ -735,7 +757,10 @@ export default function DashboardTab({ themeColor }: DashboardTabProps) {
                             isAnimationActive={!reducedMotion}
                           >
                             {data.distributions.devicePlatforms.map((entry) => (
-                              <Cell key={entry.name} fill={PLATFORM_COLORS[entry.name] || "#94a3b8"} />
+                              <Cell
+                                key={entry.name}
+                                fill={PLATFORM_COLORS[entry.name] || "#94a3b8"}
+                              />
                             ))}
                           </Pie>
                           <Tooltip content={<DashboardChartTooltip />} />
