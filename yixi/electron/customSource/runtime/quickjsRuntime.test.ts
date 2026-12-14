@@ -12,3 +12,27 @@ test("QuickJS WASM 初始化与 Promise 取链",async()=>{
 test("QuickJS 中断死循环",async()=>{
  await assert.rejects(runIsolatedLx(preload,"/**\n * @name dead\n */\nwhile(true){}",undefined,50),/SCRIPT_TIMEOUT/);
 });
+
+test("LX request callback, body and abort function",async()=>{
+ const networkScript=`/**
+ * @name HTTP fixture
+ */
+ const {on,send,request,EVENT_NAMES}=lx;
+ on(EVENT_NAMES.request,()=>new Promise((resolve,reject)=>{
+  const cancel=request("https://example.com/api",{method:"GET"},(error,response,body)=>{
+    if(error)reject(error);else if(response.statusCode===200&&body===response.body)resolve(body.url);else reject(Error("bad response"));
+  });
+  if(typeof cancel!=="function")reject(Error("bad cancel"));
+ }));
+ send(EVENT_NAMES.inited,{sources:{wy:{type:"music",actions:["musicUrl"],qualitys:["128k"]}}});`;
+ let calls=0;
+ const result=await runIsolatedLx(preload,networkScript,{source:"wy",action:"musicUrl",info:{type:"128k",musicInfo:{songmid:"1"}}},2000,async(url,opts)=>{
+  calls++;assert.equal(url,"https://example.com/api");assert.equal(opts.method,"GET");
+  return {statusCode:200,headers:{},body:{url:"https://example.com/fixture.mp3"}};
+ });
+ assert.equal(calls,1);assert.equal(result.url,"https://example.com/fixture.mp3");
+ await assert.rejects(runIsolatedLx(preload,networkScript,{source:"wy",action:"musicUrl",info:{type:"128k",musicInfo:{songmid:"1"}}}),/SCRIPT_RUNTIME_ERROR|BRIDGE_UNAVAILABLE/);
+});
+test("media URL local target blocked",async()=>{
+ await assert.rejects(runIsolatedLx(preload,script.replace("https://example.com/test-audio.mp3","http://127.0.0.1/audio"),{source:"wy",action:"musicUrl",info:{type:"128k",musicInfo:{songmid:"1"}}}),/SECURITY_VIOLATION/);
+});
