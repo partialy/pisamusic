@@ -1,7 +1,7 @@
 import {platforms,qualities} from "./types.ts";
 import type {Capability,LxPlatform,LxQuality,ScriptMetadata} from "./types.ts";
 export function parseMetadata(script:string):ScriptMetadata {
- const head=script.match(/^\uFEFF?\s*\/\*\*([\s\S]*?)\*\//)?.[1]??"";
+ const head=script.match(/^\uFEFF?\s*\/\*[*!]?([\s\S]*?)\*\//)?.[1]??"";
  const field=(key:string)=>head.match(new RegExp("^\\s*\\*?\\s*@"+key+"[ \\t]+([^\\r\\n]+)","m"))?.[1].trim().slice(0,1024)??"";
  const name=field("name"); if(!name)throw Error("INVALID_METADATA");
  return {name,description:field("description"),version:field("version"),author:field("author"),homepage:field("homepage")};

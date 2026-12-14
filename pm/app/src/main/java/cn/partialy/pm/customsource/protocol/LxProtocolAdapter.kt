@@ -4,7 +4,7 @@ import com.google.gson.JsonObject
 
 object LxProtocolAdapter {
     fun parseMetadata(script: String): ScriptMetadata {
-        val head = Regex("""^\uFEFF?\s*/\*\*([\s\S]*?)\*/""").find(script)?.groupValues?.get(1).orEmpty()
+        val head = Regex("""^\uFEFF?\s*/\*[*!]?([\s\S]*?)\*/""").find(script)?.groupValues?.get(1).orEmpty()
         fun field(name: String) = Regex("""^\s*\*?\s*@$name[ \t]+([^\r\n]+)""", RegexOption.MULTILINE)
             .find(head)?.groupValues?.get(1)?.trim()?.take(1024).orEmpty()
         val name = field("name")

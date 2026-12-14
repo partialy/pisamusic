@@ -5,7 +5,7 @@
   // Scripts commonly use console for debugging. Never forward script text or arguments to host logs.
   if(typeof globalThis.console==="undefined"){
     const noop=()=>{};
-    Object.defineProperty(globalThis,"console",{value:Object.freeze({log:noop,debug:noop,info:noop,warn:noop,error:noop}),writable:false,configurable:false});
+    Object.defineProperty(globalThis,"console",{value:Object.freeze({log:noop,debug:noop,info:noop,warn:noop,error:noop,group:noop,groupCollapsed:noop,groupEnd:noop}),writable:false,configurable:false});
   }
   const callbacks=new Map();
   const parse=JSON.parse.bind(JSON), stringify=JSON.stringify.bind(JSON);

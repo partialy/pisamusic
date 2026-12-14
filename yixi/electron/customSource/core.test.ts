@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {ScriptStore} from "./scriptStore.ts";
 import {CustomSourceManager} from "./manager.ts";
-import {parseCapabilities,toLxPlatform} from "./protocol.ts";
+import {parseMetadata,parseCapabilities,toLxPlatform} from "./protocol.ts";
 import {planCandidates} from "./routingPolicy.ts";
 const caps=parseCapabilities({sources:{wy:{type:"music",actions:["musicUrl"],qualitys:["128k","bad"]}}});
 test("store, ordering, persistence, routing and integrity",()=>{
@@ -67,4 +67,13 @@ test("file and HTTPS previews never execute until confirmation; remote origin pe
   const updated=await manager.confirmImport(update.token);assert.equal(updated.version,"2");assert.equal(updated.importUrl,record.importUrl);
   fs.writeFileSync(file,Buffer.from([0xff,0xfe]));await assert.rejects(manager.previewFile(file));
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
+});
+
+test("LX metadata accepts leading license and documentation comments",()=>{
+ for(const start of ["/*!","/**","/*"]){
+  const metadata=parseMetadata("\uFEFF \r\n"+start+"\r\n * @name Test LX\r\n * @version 1.2.0\r\n * @author Fixture\r\n */\n");
+  assert.equal(metadata.name,"Test LX");assert.equal(metadata.version,"1.2.0");assert.equal(metadata.author,"Fixture");
+ }
+ assert.throws(()=>parseMetadata("/*! no metadata */"),/INVALID_METADATA/);
+ assert.throws(()=>parseMetadata("const x=1; /*! @name Later */"),/INVALID_METADATA/);
 });
