@@ -41,6 +41,7 @@ test("LX tool bridge and timer execute inside WASM",async()=>{
  const fixture=`/**
  * @name tools
  */
+ console.log("isolated fixture");
  const {on,send,EVENT_NAMES,utils}=lx;
  on(EVENT_NAMES.request,async()=>{
   if(utils.crypto.md5("abc")!=="900150983cd24fb0d6963f7d28e17f72")throw Error("md5");

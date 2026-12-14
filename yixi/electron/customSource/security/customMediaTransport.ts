@@ -61,6 +61,8 @@ export async function openCustomMedia(raw:string,range:MediaRange|undefined,sign
     transform(chunk:Buffer,_encoding,callback){remaining-=chunk.length;callback(remaining<0?invalid():null,chunk);},
     flush(callback){callback(remaining===0?null:Error("PREMATURE_EOF"));}
    });
+   // The response can fail before the consumer attaches a reader. Keep errors on the stream, not the process.
+   stream.on("error",()=>{});
    res.on("error",error=>stream.destroy(error));res.on("aborted",()=>stream.destroy(Error("PREMATURE_EOF")));
    stream.once("close",()=>res.destroy());
    res.pipe(stream);

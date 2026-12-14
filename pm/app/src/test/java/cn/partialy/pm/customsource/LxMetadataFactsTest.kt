@@ -18,6 +18,7 @@ class LxMetadataFactsTest {
         assertEquals(rows[0].get("FileHash").asString,info["hash"])
         assertEquals("123",info["songmid"]);assertEquals("456",info["albumAudioId"])
         assertEquals(4,f.qualityFacts.size)
+        assertEquals(3,LxMetadataFacts.kg(input("kg"),listOf(rows[0].deepCopy().apply{addProperty("ResFileHash","0".repeat(32))})).qualityFacts.size)
         assertFalse(gson.toJson(info).contains("not exported"))
         val missing=rows[0].deepCopy().apply{remove("Audioid")}
         assertTrue(runCatching{LxMetadataFacts.kg(input("kg"),listOf(missing))}.isFailure)

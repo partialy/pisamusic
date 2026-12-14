@@ -2,6 +2,11 @@
 (function (host, info, env, version) {
   "use strict";
   const events = Object.freeze({inited:"inited",request:"request",updateAlert:"updateAlert"});
+  // Scripts commonly use console for debugging. Never forward script text or arguments to host logs.
+  if(typeof globalThis.console==="undefined"){
+    const noop=()=>{};
+    Object.defineProperty(globalThis,"console",{value:Object.freeze({log:noop,debug:noop,info:noop,warn:noop,error:noop}),writable:false,configurable:false});
+  }
   const callbacks=new Map();
   const parse=JSON.parse.bind(JSON), stringify=JSON.stringify.bind(JSON);
   let handler, initialized=false, updateSent=false, nextRequest=0;

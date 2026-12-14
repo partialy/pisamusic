@@ -217,7 +217,7 @@ class MediaItemFactory(
                     val resolved = playUrlGetter.getUrl(song, choice, allowFallback = true)
                     if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {
                         val traceError = resolved.trace?.errorMessage?.takeIf { it.isNotBlank() }
-                        if(mode==ProviderMode.builtin_first&&resolved.trace?.responseCode in setOf(404,502))throw NoAvailableSourceException()
+                        if(mode==ProviderMode.builtin_first&&isExplicitNoMediaResponse(resolved.trace))throw NoAvailableSourceException()
                         throw IllegalStateException(traceError ?: "原音源播放地址获取失败")
                     }
                     val bindKey = resolved.effectiveQualityKey?.let { playUrlGetter.cacheQualityKey(song, it) } ?: qualityKey
@@ -358,7 +358,7 @@ class MediaItemFactory(
                 if(mode==ProviderMode.builtin_first){
                     val resolved=playUrlGetter.getUrl(song,effectiveChoice,allowFallback=false)
                     if(!resolved.url.startsWith("http://")&&!resolved.url.startsWith("https://")){
-                        if(resolved.trace?.responseCode in setOf(404,502))throw NoAvailableSourceException()
+                        if(isExplicitNoMediaResponse(resolved.trace))throw NoAvailableSourceException()
                         throw IllegalStateException("原音源播放地址获取失败")
                     }
                     playbackMediaCache.bindResolvedOrigin(song,qualityKey,resolved.url)

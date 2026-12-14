@@ -8,7 +8,7 @@ object LxMetadataFacts {
     private fun JsonObject.text(key:String):String?=get(key)?.takeIf{it.isJsonPrimitive}?.asString?.trim()?.takeIf{it.isNotEmpty()}
     private fun JsonObject.obj(key:String):JsonObject?=get(key)?.takeIf{it.isJsonObject}?.asJsonObject
     private fun id(value:String?)=value?.takeIf{it.matches(Regex("[1-9][0-9]{0,19}"))}
-    private fun hash(value:String?)=value?.takeIf{it.matches(Regex("[a-fA-F0-9]{32}"))}?.lowercase(Locale.ROOT)
+    private fun hash(value:String?)=value?.takeIf{it.matches(Regex("[a-fA-F0-9]{32}"))&&it.any{c->c!='0'}}?.lowercase(Locale.ROOT)
     private fun sizeText(bytes:Long?):String?=bytes?.takeIf{it>0}?.let{
         String.format(Locale.ROOT,"%.2fMB",it/1048576.0)
     }

@@ -38,7 +38,8 @@ export function canFallbackFromServer(error:unknown){
   if(data?.reason==="DAILY_DOWNLOAD_LIMIT_EXCEEDED"||data?.reason==="DOWNLOAD_QUOTA_EXCEEDED"||data?.subjectType&&data.daily&&typeof data.extraRemaining==="number")return true;
  }
  if(error instanceof SystemPayloadError&&error.status===502&&["所选及可用的较低音质暂无完整音频","候选音源暂不可下载"].includes(error.message))return true;
- return NoAvailableSourceError.isNoAvailableSourceError(error)||isExplicitNoSourceError(error);
+ if(NoAvailableSourceError.isNoAvailableSourceError(error))return Array.isArray(error.attempts)&&!error.attempts.some(a=>["timeout","error","quality_changed_rejected"].includes(a.outcome));
+ return isExplicitNoSourceError(error);
 }
 export async function resolveLocalResource(track:BusinessTrack,purpose:ResourcePurpose,signal:AbortSignal,lockedIdentity?:string):Promise<LocalResource|undefined>{
  const service=getCustomSourceService(),source=toLxPlatform(track.source),quality=qualityForKey(track.qualityKey),id=trackId(track);

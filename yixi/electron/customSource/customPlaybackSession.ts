@@ -2,15 +2,17 @@ import {randomUUID} from "node:crypto";
 import {Readable} from "node:stream";
 import {openCustomMedia} from "./security/customMediaTransport.ts";
 import type {LocalResource} from "./businessRouting";
-import {parseByteRange} from "../mediaCache/range";
+import {parseByteRange} from "../mediaCache/range.ts";
 
 /** Active-session-only media handle. No disk cache or raw URL in the renderer. */
 export class CustomPlaybackSession{
- private session?:{token:string;resource:LocalResource;signal:AbortSignal;total?:number;etag?:string};
- clear(){this.session=undefined;}
+ private session?:{token:string;resource:LocalResource;signal:AbortSignal;controller:AbortController;total?:number;etag?:string};
+ private readonly openMedia:typeof openCustomMedia;
+ constructor(openMedia:typeof openCustomMedia=openCustomMedia){this.openMedia=openMedia;}
+ clear(){const previous=this.session;this.session=undefined;previous?.controller.abort();}
  register(resource:LocalResource,signal:AbortSignal){
   signal.throwIfAborted();if(!resource.allowed())throw Error("ACCESS_DENIED");
-  const token=randomUUID();this.session={token,resource,signal};
+  this.clear();const token=randomUUID(),controller=new AbortController();this.session={token,resource,controller,signal:AbortSignal.any([signal,controller.signal])};
   return "pisacache://custom/"+token;
  }
  async handle(request:Request):Promise<Response>{
@@ -25,7 +27,7 @@ export class CustomPlaybackSession{
   if(rangeHeader&&!range)return new Response(null,{status:416,headers:session.total?{"content-range":"bytes */"+session.total}:undefined});
   const signal=AbortSignal.any([request.signal,session.signal]);
   try{
-   const opened=await openCustomMedia(session.resource.url,range?{start:range.start,endInclusive:range.end??undefined}:undefined,signal);
+   const opened=await this.openMedia(session.resource.url,range?{start:range.start,endInclusive:range.end??undefined}:undefined,signal);
    const rep=opened.representation;
    if(!allowed()||session.total!==undefined&&session.total!==rep.total||session.etag!==undefined&&session.etag!==opened.etag){
     opened.close();return new Response(null,{status:410});

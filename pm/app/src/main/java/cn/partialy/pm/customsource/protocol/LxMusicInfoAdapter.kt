@@ -14,7 +14,7 @@ data class LxTrackFacts(
 object LxMusicInfoAdapter {
     private fun numeric(value:String?)=value?.takeIf{it.matches(Regex("[1-9]\\d{0,19}"))}
     private fun mid(value:String?)=value?.takeIf{it.matches(Regex("[a-zA-Z0-9]{1,32}"))}
-    private fun hash(value:String?)=value?.takeIf{it.matches(Regex("[0-9a-fA-F]{32}"))}
+    private fun hash(value:String?)=value?.takeIf{it.matches(Regex("[0-9a-fA-F]{32}"))&&it.any{c->c!='0'}}
     private fun miguId(value:String?)=value?.takeIf{it.matches(Regex("[a-zA-Z0-9_-]{1,191}"))}
     private fun required(value:String?)=value?:error("METADATA_INCOMPLETE")
     fun build(input:LxTrackFacts,requested:String):Map<String,Any?> {

@@ -8,7 +8,7 @@ export type LxQualityFact={type:LxQuality;size?:string|null;hash?:string};
 export type LxTrackFacts={source:string;id:string;name:string;singer:string;album?:string;durationMs?:number;coverUrl?:string;extra?:Record<string,string>;qualityFacts:LxQualityFact[]};
 const numeric=(value:unknown)=>typeof value==="string"&&/^[1-9]\d{0,19}$/.test(value)?value:undefined;
 const mid=(value:unknown)=>typeof value==="string"&&/^[a-zA-Z0-9]{1,32}$/.test(value)?value:undefined;
-const hash=(value:unknown)=>typeof value==="string"&&/^[0-9a-f]{32}$/i.test(value)?value:undefined;
+const hash=(value:unknown)=>typeof value==="string"&&/^[0-9a-f]{32}$/i.test(value)&&!/^0+$/.test(value)?value:undefined;
 const miguId=(value:unknown)=>typeof value==="string"&&/^[a-zA-Z0-9_-]{1,191}$/.test(value)?value:undefined;
 function publicImage(value:string|undefined):string|undefined{
  if(!value)return undefined;

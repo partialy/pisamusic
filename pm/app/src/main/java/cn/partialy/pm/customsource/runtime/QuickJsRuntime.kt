@@ -67,6 +67,12 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                         }
                         Unit
                     }
+                    function("checkRequest") { args ->
+                        authenticate(args)
+                        val caps=capabilities?:error("NOT_INITIALIZED")
+                        if(request!=null)require(caps.any{it.source==request.source&&request.quality in it.qualities}){"SOURCE_UNSUPPORTED"}
+                        true
+                    }
                     function("tool") { args ->
                         authenticate(args);
                         require(toolCount.incrementAndGet()<=128){"TOOL_LIMIT"}
@@ -119,7 +125,7 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                     const native=globalThis[${gson.toJson(binding)}];
                                         const secret=${gson.toJson(secret)};
                     // 库的全局绑定不可删除。只保留已绑定的原生函数；所有入口强制验证模块私有 token。
-                    const emitNative=native.emit.bind(native), toolNative=native.tool.bind(native);
+                    const emitNative=native.emit.bind(native), toolNative=native.tool.bind(native), checkNative=native.checkRequest.bind(native);
                     const requestNative=native.request.bind(native), sleepNative=native.sleep.bind(native), cancelNative=native.cancel.bind(native);
                     Object.freeze(native);
                     const parse=JSON.parse.bind(JSON), stringify=JSON.stringify.bind(JSON);
@@ -142,6 +148,7 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                     api=($preload)(host,$info,"mobile","0.0.0-preview");
                     (0,eval)(${gson.toJson(script)});
                     while(pending.size) await Promise.race(Array.from(pending.values()));
+                    checkNative(secret);
                     const result=${if(payload==null)"null" else "await api.dispatch("+gson.toJson(payload)+")"};
                     emitNative(secret,"result",stringify(result));
                 """.trimIndent()

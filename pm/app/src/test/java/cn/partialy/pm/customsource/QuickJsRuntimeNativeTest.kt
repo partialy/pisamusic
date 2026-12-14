@@ -43,6 +43,18 @@ class QuickJsRuntimeNativeTest {
         assertNotNull(error)
         assertTrue(error.toString(), error.toString().contains("HOST_ACCESS_DENIED"))
     }
+    @Test fun unsupportedRequestNeverDispatches()=runBlocking {
+        val preloadCode=preload()
+        var requests=0
+        val transport=cn.partialy.pm.customsource.bridge.ScriptRequestTransport{_,_->
+            requests++
+            error("unexpected network")
+        }
+        val fixture=script.replace("async()=>{","async()=>{ lx.request('https://example.com/check',{},()=>{});")
+        val runtime=QuickJsRuntime(preloadCode,transport=transport)
+        assertTrue(runCatching{runtime.run(fixture,LxRuntimeRequest("wy","flac","{}"),3000)}.isFailure)
+        assertEquals(0,requests)
+    }
     @Test fun nativeInterrupt()=runBlocking {
         val runtime=QuickJsRuntime(preload())
         val start=System.nanoTime()

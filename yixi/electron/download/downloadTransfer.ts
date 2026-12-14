@@ -60,6 +60,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
   const lease = await acquireFileLock(part, `transfer:${task.taskId}`, "exclusive", true);
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let closeLocal:(()=>void)|undefined;
   try {
     const actual = await readPartSize(task.taskId);
     const canRange = !localAllowed && actual > 0 && actual === task.receivedBytes && task.totalBytes > actual && Boolean(task.validator && task.validatorKind);
@@ -73,6 +74,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
       if(!localAllowed)return diagnosticFetch(url,{headers,signal},fetch,true);
       if(!localAllowed())throw new DownloadFailure("自定义音源访问权限已变化");
       const opened=await openCustomMedia(url,undefined,signal);
+      closeLocal=opened.close;
       if(!localAllowed()){opened.close();throw new DownloadFailure("自定义音源访问权限已变化");}
       return new Response(Readable.toWeb(opened.stream) as ReadableStream<Uint8Array>,{status:200,headers:{"content-type":opened.contentType,"content-length":String(opened.representation.length)}});
     };
@@ -133,6 +135,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     throw new DownloadFailure(localAllowed?"自定义音源媒体传输失败":error instanceof Error ? error.message : String(error), true);
   } finally {
     try {
+      closeLocal?.();
       await reader?.cancel().catch(() => undefined);
       await handle?.close();
       task.receivedBytes = await readPartSize(task.taskId);

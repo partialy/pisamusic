@@ -7,6 +7,7 @@ const f=JSON.parse(fs.readFileSync(new URL("../../../shared/custom-source/fixtur
 test("KG exact hash, Audioid and independent quality hashes",()=>{
  const {rows,...input}=f.kg;const fact=kgMetadataFacts(input,rows),info=buildLxMusicInfo(fact,"320k");
  assert.equal(info.hash,rows[0].FileHash);assert.equal(info.songmid,"123");assert.equal(info.albumAudioId,"456");
+ assert.equal(kgMetadataFacts(input,[{...rows[0],ResFileHash:"0".repeat(32)}]).qualityFacts.length,3);
  assert.equal(fact.qualityFacts.length,4);assert.ok(!JSON.stringify(info).includes("not exported"));
  assert.throws(()=>kgMetadataFacts(input,[{...rows[0],Audioid:undefined}]),/METADATA_INCOMPLETE/);
  assert.throws(()=>kgMetadataFacts(input,[rows[0],{...rows[0],Audioid:"321"}]),/METADATA_INCOMPLETE/);

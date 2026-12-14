@@ -4,7 +4,7 @@ type Row=Record<string,unknown>;
 const obj=(v:unknown):Row=>v&&typeof v==="object"&&!Array.isArray(v)?v as Row:{};
 const text=(v:unknown):string|undefined=>typeof v==="string"?v.trim()||undefined:typeof v==="number"&&Number.isSafeInteger(v)?String(v):undefined;
 const id=(v:unknown)=>{const s=text(v);return s&&/^[1-9]\d{0,19}$/.test(s)?s:undefined;};
-const hash=(v:unknown)=>{const s=text(v);return s&&/^[a-f0-9]{32}$/i.test(s)?s.toLowerCase():undefined;};
+const hash=(v:unknown)=>{const s=text(v);return s&&/^[a-f0-9]{32}$/i.test(s)&&!/^0+$/.test(s)?s.toLowerCase():undefined;};
 const sizeText=(v:unknown)=>{const s=text(v),n=s&&/^\d+$/.test(s)?Number(s):0;return Number.isSafeInteger(n)&&n>0?(n/1048576).toFixed(2)+"MB":undefined;};
 const kgFields=[["128k","FileHash"],["320k","HQFileHash"],["flac","SQFileHash"],["flac24bit","ResFileHash"]] as const;
 const wire:Record<string,Record<string,LxQuality>>={

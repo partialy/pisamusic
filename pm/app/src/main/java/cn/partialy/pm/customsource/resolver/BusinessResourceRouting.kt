@@ -27,8 +27,19 @@ fun isLocalResourceIdentity(value:String?)=value?.matches(Regex("custom:[a-f0-9]
 fun canFallbackFromServer(error:Throwable):Boolean =
     GuestPlaybackQuotaException.find(error)?.exhausted==true ||
     (error is ConfigManager.ApiException && error.code==409 && error.errorKey in setOf(DAILY_DOWNLOAD_LIMIT_EXCEEDED,"DOWNLOAD_QUOTA_EXCEEDED")) ||
-    NoAvailableSourceException.find(error)!=null ||
+    NoAvailableSourceException.find(error)?.let{it.cause==null&&it.attempts.none{attempt->attempt.outcome in setOf("timeout","error","quality_changed_rejected")}}==true ||
     (error is DownloadResolutionException && error.kind==DownloadFailureKind.UNAVAILABLE)
+
+/** Only confirmed no-resource responses permit a second Provider; a generic 502 is ambiguous. */
+fun isExplicitNoMediaResponse(trace:cn.partialy.pm.fault.PlaybackRequestTrace?):Boolean {
+    if(trace==null)return false
+    val text=trace.errorMessage+" "+trace.responseBody
+    return when(trace.responseCode){
+        404->listOf("QQ 歌曲不存在或已下架","未找到对应的 QQ 歌曲信息","QQ 歌曲媒体标识缺失").any{text.contains(it)}
+        502->listOf("没有可用的媒体链接","音源返回无效的媒体地址","音源刷新未返回可用链接").any{text.contains(it)}
+        else->false
+    }
+}
 
 @Singleton
 class BusinessResourceRouting @Inject constructor(

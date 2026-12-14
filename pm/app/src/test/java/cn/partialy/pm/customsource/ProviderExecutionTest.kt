@@ -5,6 +5,12 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 class ProviderExecutionTest {
+    @Test fun onlyConfirmedServerFailureAllowsLocalFallback(){
+        val trace=cn.partialy.pm.fault.PlaybackRequestTrace("","","","","","",502,"","","gateway timeout","")
+        assertFalse(isExplicitNoMediaResponse(trace))
+        assertTrue(isExplicitNoMediaResponse(trace.copy(errorMessage="音源返回无效的媒体地址")))
+        assertFalse(canFallbackFromServer(cn.partialy.pm.player.source.NoAvailableSourceException(attempts=listOf(cn.partialy.pm.player.source.PlaybackSourceAttempt(cn.partialy.pm.model.SongType.KG,stage="resolve_url",outcome="timeout")))))
+    }
     @Test fun sixLocalFourServer()=runBlocking {
         var server=0
         var local=0
