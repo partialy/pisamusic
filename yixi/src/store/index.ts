@@ -19,6 +19,7 @@ import { useSidebarMenuStore } from "./sidebarMenu";
 import { useDiscoverStore } from "./discover";
 import { useFavoriteArtistsStore } from "./favoriteArtists";
 import { useQaStore } from "./qa";
+import { useCustomSourceStore } from "./customSourceStore";
 
 export {
   useSettingStore,
@@ -42,4 +43,5 @@ export {
   useDiscoverStore,
   useFavoriteArtistsStore,
   useQaStore,
+  useCustomSourceStore,
 };
