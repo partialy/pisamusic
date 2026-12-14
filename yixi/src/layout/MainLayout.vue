@@ -33,6 +33,7 @@
     <AppAnnouncementAutoPopup />
     <MediaDetailDialog />
     <RedemptionCodeModal />
+    <SettingsModal />
     <LyricSettingModal
       v-model:show="actionDialogs.lyricSettingVisible.value"
       :initial-section="actionDialogs.lyricSettingSection.value"
@@ -60,13 +61,13 @@ import {
   Heart,
   Home,
   ListMusic,
-  Settings,
   UserRound,
   Wrench,
 } from "lucide-vue-next";
 import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
 import RedemptionCodeModal from "@/views/redeem/RedemptionCodeModal.vue";
+import SettingsModal from "@/components/setting/SettingsModal.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
 import LyricSettingModal from "@/components/player/LyricSettingModal.vue";
 import CheckinHistoryModal from "@/components/discover/CheckinHistoryModal.vue";
@@ -170,11 +171,10 @@ const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/mine")) return "mine";
   if (path.startsWith("/kg")) return "kg";
   if (path.startsWith("/wy")) return "wy";
-  if (path.startsWith("/setting") || path === "/audio-analysis-lab") return "setting";
   if (path === "/discover") return "discover";
   if (path.startsWith("/concept-vip")) return "conceptVip";
   if (path.startsWith("/credential-contribution")) return "firefly";
-  if (path === "/web" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
+  if (path === "/web" || path === "/audio-analysis-lab" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
   if (path.startsWith("/debugger")) return "debugger";
   return "home";
 };
@@ -225,7 +225,6 @@ const menuOptions = computed<MenuOption[]>(() => {
     { label: "收藏", key: "favorite", icon: renderMenuIcon(Heart) },
     { label: "云盘", key: "cloud", icon: renderMenuIcon(Cloud) },
     { label: "我的", key: "mine", icon: renderMenuIcon(UserRound) },
-    { label: "设置", key: "setting", icon: renderMenuIcon(Settings) },
     ...cookieAccountMenuOptions.value,
   ];
 
@@ -295,7 +294,6 @@ function handleChangeMenu(key: string) {
     mine: "/mine",
     kg: "/kg",
     wy: "/wy",
-    setting: "/setting",
     discover: "/discover",
     firefly: "/credential-contribution",
     conceptVip: "/concept-vip",

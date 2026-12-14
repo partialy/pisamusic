@@ -94,26 +94,54 @@
           <n-icon :component="DebugIcon" class="icon" />
         </template>
       </n-button>
-      <!-- 顶栏快捷入口（位于定时关闭左侧） -->
+      <!-- 顶栏快捷入口（位于快捷设置左侧） -->
       <HeaderGridMenuEntry />
       <!-- 反馈未读入口：有未读才显示，无未读完全不渲染 -->
       <FeedbackUnreadEntry v-if="feedbackHasUnread" />
-      <!-- 定时关闭入口（位于设置左侧） -->
-      <SleepTimerEntry class="sleep-timer-entry" />
+      <!-- 快捷设置（合并定时关闭与原设置下拉功能） -->
       <n-dropdown
-        :options="settingOptions"
+        :options="quickSettingOptions"
         @select="handleSetting"
         trigger="click"
         show-arrow
       >
-        <n-button secondary circle class="setting-btn">
-          <template #icon>
-            <n-icon :component="SettingIcon" class="icon" />
+        <n-tooltip trigger="hover" placement="bottom">
+          <template #trigger>
+            <n-button
+              secondary
+              circle
+              aria-label="快捷设置"
+              class="quick-setting-btn"
+              :class="{ 'has-active-timer': sleepTimerStore.isActive }"
+            >
+              <template #icon>
+                <n-icon :component="WrenchIcon" class="icon" />
+              </template>
+            </n-button>
           </template>
-        </n-button>
+          <span>快捷设置</span>
+        </n-tooltip>
       </n-dropdown>
+      <!-- 设置中心 Modal 入口 -->
+      <n-tooltip trigger="hover" placement="bottom">
+        <template #trigger>
+          <n-button
+            secondary
+            circle
+            aria-label="设置"
+            class="setting-btn"
+            @click="openSettingsDialog()"
+          >
+            <template #icon>
+              <n-icon :component="SettingIcon" class="icon" />
+            </template>
+          </n-button>
+        </template>
+        <span>设置</span>
+      </n-tooltip>
       <ElectronOperation></ElectronOperation>
     </div>
+    <SleepTimerModal v-model:show="sleepTimerVisible" />
     <PlaylistLinkImportDialog v-model:show="playlistImportVisible" />
     <n-modal v-model:show="themeVisible" preset="card" title="主题外观" style="width: min(360px, 90vw)">
       <ThemeModeSegmented :model-value="themeStore.mode" @update:model-value="handleActionTheme" />
@@ -132,12 +160,13 @@ import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
 import { useSearchOrigins, type SearchOriginOption } from "./search/useSearchOrigins";
 import ElectronOperation from "./ElectronOperation.vue";
-import { SleepTimerEntry } from "./sleepTimer";
+import { SleepTimerModal } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
 import FeedbackUnreadEntry from "./feedback/FeedbackUnreadEntry.vue";
 import PlaylistLinkImportDialog from "./playList/PlaylistLinkImportDialog.vue";
 import ThemeModeSegmented from "./setting/basic/ThemeModeSegmented.vue";
 import { useActionDialogs } from "@/action/actionDialogs";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import type { ThemeMode } from "@/store/theme";
 import AppShareDialog from "./common/AppShareDialog.vue";
 import AboutFeedbackDialog from "./about/AboutFeedbackDialog.vue";
@@ -154,6 +183,7 @@ import {
   NDropdown,
   NModal,
   NSelect,
+  NTooltip,
   type DropdownOption,
   type SelectOption,
   type SelectGroupOption,
@@ -172,6 +202,7 @@ import {
   SearchIcon,
   SettingIcon,
   ShareAppIcon,
+  SleepTimerIcon,
   SunIcon,
 } from "@/icons";
 import {
@@ -180,14 +211,22 @@ import {
   LogOutOutline as LogoutIcon,
   PersonCircleOutline as UserIcon,
 } from "@vicons/ionicons5";
-import { Sliders as EqualizerIcon } from "lucide-vue-next";
+import { Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
 import { computed, h, onMounted, ref, watch } from "vue";
 import type { ListeningSummary } from "@/types/listening";
 import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
 import electronAPI from "@/utils/electron";
 import { searchSuggest } from "@/utils/api/musicAPI";
-import { useEqualizerStore, useThemeStore, useUserStore, useSidebarMenuStore, useRuntimeConfigStore, useSettingStore } from "@/store";
+import {
+  useEqualizerStore,
+  useThemeStore,
+  useUserStore,
+  useSidebarMenuStore,
+  useRuntimeConfigStore,
+  useSettingStore,
+  useSleepTimerStore,
+} from "@/store";
 import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
 import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { useFeedbackUnreadStore } from "@/store/feedbackUnread";
@@ -198,6 +237,8 @@ const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
 const sidebarMenuStore = useSidebarMenuStore();
+const sleepTimerStore = useSleepTimerStore();
+const { openSettingsDialog } = useSettingsDialog();
 const { isLogin, userInfo } = storeToRefs(userStore);
 const { hasUnread: feedbackHasUnread, sync: syncFeedbackUnread } = useFeedbackUnreadStore();
 
@@ -247,7 +288,11 @@ const refresh = () => {
 };
 
 const searchFocus = ref(false);
-const { linkImportVisible: playlistImportVisible, themeVisible } = useActionDialogs();
+const {
+  sleepTimerVisible,
+  linkImportVisible: playlistImportVisible,
+  themeVisible,
+} = useActionDialogs();
 function handleActionTheme(value: ThemeMode) {
   void themeStore.setMode(value);
   themeVisible.value = false;
@@ -425,11 +470,29 @@ const dropDownOptions = computed<DropdownOption[]>(() => [
   },
 ]);
 
-const settingOptions = computed(() => {
+const quickSettingOptions = computed(() => {
+  const sleepBuiltin = sidebarMenuStore.builtinItem("sleep_timer");
+  const showSleepEntry = sleepTimerStore.isActive || sidebarMenuStore.showBuiltinEntry("sleep_timer");
+  const sleepBaseLabel = sidebarBuiltinLabel(sleepBuiltin, "定时关闭");
+  const sleepLabel = sleepTimerStore.isActive
+    ? `${sleepBaseLabel}（${sleepTimerStore.isWaitingForSongEnd ? "播完停止" : sleepTimerStore.formattedRemaining}）`
+    : sleepBaseLabel;
   const link = sidebarMenuStore.builtinItem("link_import");
   const theme = sidebarMenuStore.builtinItem("theme");
   const dark = themeStore.resolvedColorScheme === "dark";
   const options: DropdownOption[] = [
+    ...(showSleepEntry
+      ? [
+          {
+            label: sleepLabel,
+            key: "sleep-timer",
+            icon:
+              sleepBuiltin?.iconType === "none"
+                ? undefined
+                : renderIcon(sidebarBuiltinIcon(sleepBuiltin, SleepTimerIcon, 16)),
+          },
+        ]
+      : []),
     ...(sidebarMenuStore.showBuiltinEntry("link_import") ? [{
       label: sidebarBuiltinLabel(link, "链接导入歌单"),
       key: "playlist-import",
@@ -450,22 +513,20 @@ const settingOptions = computed(() => {
       type: "divider",
     },
     {
-      label: "基本设置",
-      key: "setting",
-      icon: renderIcon(SettingIcon),
-    },
-    {
       label: "查看公告",
       key: "announcements",
       icon: renderIcon(AnnouncementIcon),
     },
-
     {
       label: "关于",
       key: "about",
       icon: renderIcon(AboutIcon),
     },
     { label: "分享 PisaMusic", key: "app-share", icon: renderIcon(ShareAppIcon) },
+    {
+      key: "header-divider-system",
+      type: "divider",
+    },
     {
       label: "热重载",
       props: {
@@ -504,20 +565,20 @@ const handleSelect = async (key: string) => {
 };
 
 const handleSetting = (key: string) => {
-  if (key === "playlist-import") {
+  if (key === "sleep-timer") {
+    sleepTimerVisible.value = true;
+  } else if (key === "playlist-import") {
     playlistImportVisible.value = true;
   } else if (key === "app-share") {
     openAppShare();
   } else if (key == "equalizer") {
     equalizerStore.openModal();
-  } else if (key == "setting") {
-    router.push("/setting");
   } else if (key == "announcements") {
-    void router.push({ path: "/setting", query: { tab: "announcements" } });
+    openSettingsDialog({ group: "about", anchor: "announcements" });
   } else if (key == "theme") {
     void themeStore.toggleLightDark();
   } else if (key == "about") {
-    void router.push({ path: "/setting", query: { tab: "about" } });
+    openSettingsDialog({ group: "about" });
   } else if (key == "exit") {
     electronAPI.reloadWindow();
   } else if (key == "reconnect") {
@@ -693,6 +754,35 @@ onMounted(async () => {
       margin-right: 16px;
       cursor: pointer;
       background-color: var(--color-primary);
+    }
+
+    .quick-setting-btn {
+      position: relative;
+      -webkit-app-region: no-drag;
+      margin-right: 16px;
+      cursor: pointer;
+
+      .icon {
+        transition: color 0.2s ease-in-out;
+      }
+
+      &:hover {
+        .icon {
+          color: var(--color-primary);
+        }
+      }
+
+      &.has-active-timer::after {
+        content: "";
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--color-primary);
+        box-shadow: 0 0 0 2px var(--surface-solid);
+      }
     }
 
     .setting-btn {

@@ -2,7 +2,7 @@
   <div class="settings-stack advance-setting">
     <ClientLogSection data-setting-id="logs" />
     <SettingSection data-setting-id="analysis-slot" title="音频分析实验室" description="查看当前歌曲实时波形、频谱、节拍与采样质量。">
-      <template #actions><n-button secondary @click="$router.push('/audio-analysis-lab')">打开实验室</n-button></template>
+      <template #actions><n-button secondary @click="openAudioAnalysisLab">打开实验室</n-button></template>
     </SettingSection>
 
     <template v-if="isDev">
@@ -132,6 +132,8 @@ import {
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 import { storeToRefs } from "pinia";
+import { useRouter } from "vue-router";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import ClientLogSection from "./ClientLogSection.vue";
 
@@ -159,9 +161,16 @@ type NetworkErrorRecordPage = {
   pageSize: number;
 };
 
+const router = useRouter();
+const { closeSettingsDialog } = useSettingsDialog();
 const { isDev } = storeToRefs(useRuntimeConfigStore());
 const loading = ref(false);
 const exporting = ref(false);
+
+function openAudioAnalysisLab() {
+  closeSettingsDialog();
+  void router.push("/audio-analysis-lab");
+}
 const cookieExporting = ref(false);
 const cookieApiLoading = ref<CookieSource | "">("");
 const cookieDebugOutput = ref("");

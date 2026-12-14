@@ -247,6 +247,7 @@ import {
 import type { AnnouncementContent } from "@/types/announcement";
 import AboutContentDialog from "@/components/about/AboutContentDialog.vue";
 import { QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE } from "@/composables/useQualityUnlockFeedback";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import electronAPI from "@/utils/electron";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
@@ -260,6 +261,12 @@ const { openAppShare } = useAppShareDialog();
 const { openFeedbackDialog } = useFeedbackDialog();
 const { openFeedbackHistory } = useFeedbackHistoryDialog();
 const { requireLogin: requireFeedbackLogin } = useFeedbackLoginGate();
+const {
+  pendingAutoCheckUpdate,
+  pendingFeedback,
+  consumePendingAutoCheckUpdate,
+  consumePendingFeedback,
+} = useSettingsDialog();
 // 记录页要求登录，未登录先弹登录，登录成功后直接打开记录
 function openHistory() {
   requireFeedbackLogin(() => openFeedbackHistory());
@@ -506,6 +513,19 @@ watch(
   { immediate: true },
 );
 
+watch(
+  pendingFeedback,
+  (value) => {
+    if (!value) return;
+    const consumed = consumePendingFeedback();
+    if (consumed === QUALITY_UNLOCK_FEEDBACK_QUERY_VALUE) {
+      openFeedbackDialog("account");
+      window.$message?.info("请输入需求并提交，等待作者审核。");
+    }
+  },
+  { immediate: true },
+);
+
 let aboutMounted = false;
 let lastAutoCheckToken = "";
 
@@ -514,9 +534,11 @@ async function handleAutoCheckUpdateQuery(value: unknown) {
   if (typeof token !== "string" || !token || token === lastAutoCheckToken) return;
   lastAutoCheckToken = token;
 
-  const query = { ...route.query };
-  delete query.autoCheckUpdate;
-  await router.replace({ path: route.path, query });
+  if (route.query.autoCheckUpdate) {
+    const query = { ...route.query };
+    delete query.autoCheckUpdate;
+    await router.replace({ path: route.path, query });
+  }
   await checkUpdate();
 }
 
@@ -527,6 +549,12 @@ watch(
     void handleAutoCheckUpdateQuery(value);
   },
 );
+
+watch(pendingAutoCheckUpdate, (value) => {
+  if (!aboutMounted || !value) return;
+  const token = consumePendingAutoCheckUpdate();
+  if (token) void handleAutoCheckUpdateQuery(token);
+});
 
 async function openContentDialog(type: "contact" | "agreement" | "privacy") {
   const fallbackTitle = type === "contact" ? "联系我们" : type === "agreement" ? "用户协议" : "隐私政策";
@@ -586,7 +614,7 @@ onMounted(async () => {
     state.value = next;
     handleManualCheckResult(next);
   });
-  void handleAutoCheckUpdateQuery(route.query.autoCheckUpdate);
+  void handleAutoCheckUpdateQuery(consumePendingAutoCheckUpdate() ?? route.query.autoCheckUpdate);
 });
 
 onBeforeUnmount(() => {

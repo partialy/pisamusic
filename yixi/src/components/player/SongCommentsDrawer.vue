@@ -134,8 +134,8 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
-import { useRouter } from "vue-router";
 import { useCommonStore } from "@/store";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { NButton, NInput, NSelect, type InputInst } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import { X, ChevronDown, ChevronUp } from "lucide-vue-next";
@@ -160,8 +160,8 @@ const createFeed = (): Feed => ({ items: [], page: 1, hasMore: true, loading: fa
 const props = defineProps<{ song: Song }>();
 const voice = useCommentVoice(props.song.source + ":" + props.song.id);
 const emit = defineEmits<{ close: [] }>();
-const router = useRouter();
 const commonStore = useCommonStore();
+const { openSettingsDialog } = useSettingsDialog();
 const source: CommentSource = isSongCommentSource(props.song.source) ? props.song.source : "kg";
 const sorts: { id: CommentSort; label: string }[] = [{ id: "hot", label: "最热" }, { id: "latest", label: "最新" }];
 if (source === "wy") sorts.unshift({ id: "recommend", label: "推荐" });
@@ -331,7 +331,7 @@ async function openCommentLogin() {
   // KL uses its independent personal account store in the third-party settings.
   emit("close");
   if (commonStore.showPlayer) await commonStore.hidePlayer();
-  await router.push({ path:"/setting",query:{tab:"account",anchor:"third-party"} });
+  openSettingsDialog({ group: "account", anchor: source === "kg-lite" ? "kl-accounts" : "third-party" });
 }
 function sendDraft(){
   if(!canSubmit.value)return;
