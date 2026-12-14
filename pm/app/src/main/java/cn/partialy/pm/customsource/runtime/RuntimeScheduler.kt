@@ -1,6 +1,7 @@
 package cn.partialy.pm.customsource.runtime
 
 import cn.partialy.pm.customsource.CustomSourceDiagnostics
+import cn.partialy.pm.customsource.model.CustomSourceLimits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -16,7 +17,7 @@ class RuntimeScheduler(private val runner:suspend (String,LxRuntimeRequest?,Long
     private fun nowMs()=(System.nanoTime()-clockOrigin)/1_000_000
     private val breaker=LinkedHashMap<String,State>()
     private val active=mutableMapOf<String,MutableSet<Job>>()
-    private val recoverable=setOf("SCRIPT_TIMEOUT","SCRIPT_RUNTIME_ERROR","HTTP_NETWORK_ERROR","RUNTIME_EXITED","RUNTIME_START_FAILED","BRIDGE_UNAVAILABLE","INVALID_MEDIA_URL","NO_RESOURCE")
+    private val recoverable=setOf("SCRIPT_TIMEOUT","SCRIPT_RUNTIME_ERROR","HTTP_NETWORK_ERROR","HTTP_TIMEOUT","RUNTIME_EXITED","RUNTIME_START_FAILED","BRIDGE_UNAVAILABLE","INVALID_MEDIA_URL","NO_RESOURCE")
     companion object {
         fun fingerprint(script:String):String=MessageDigest.getInstance("SHA-256").digest(script.toByteArray(Charsets.UTF_8)).joinToString(""){"%02x".format(it.toInt() and 255)}
     }
@@ -32,7 +33,7 @@ class RuntimeScheduler(private val runner:suspend (String,LxRuntimeRequest?,Long
                 (previous.enabled&&!next.enabled)||(previous.playbackMode!=cn.partialy.pm.customsource.model.ProviderMode.builtin&&next.playbackMode==cn.partialy.pm.customsource.model.ProviderMode.builtin)||(previous.downloadMode!=cn.partialy.pm.customsource.model.ProviderMode.builtin&&next.downloadMode==cn.partialy.pm.customsource.model.ProviderMode.builtin)
         }.forEach{cancelVersion(it.sha256)}
     }
-    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000,network:Boolean=false):LxRuntimeResult{
+    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=CustomSourceLimits.TIMEOUT_MS,network:Boolean=false):LxRuntimeResult{
         val key=fingerprint(script)
         return CustomSourceDiagnostics.track(if(request==null)"script_init" else "script_resolve",key,request?.source){coroutineScope{
         val job=currentCoroutineContext()[Job]?:error("RUNTIME_START_FAILED")
@@ -44,7 +45,7 @@ class RuntimeScheduler(private val runner:suspend (String,LxRuntimeRequest?,Long
             active.getOrPut(key){mutableSetOf()}.add(job)
         }
         try{
-            val result=runner(script,request,timeoutMs,network)
+            val result=runner(script,request,timeoutMs.coerceIn(1,CustomSourceLimits.TIMEOUT_MS),network)
             currentCoroutineContext().ensureActive()
             synchronized(guard){breaker.remove(key)}
             result

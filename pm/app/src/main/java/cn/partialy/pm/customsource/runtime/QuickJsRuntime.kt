@@ -17,12 +17,17 @@ import com.dokar.quickjs.evaluate
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,12 +38,12 @@ data class LxRuntimeResult(val capabilities:List<SourceCapability>,val url:Strin
 /** 单次 Native Runtime。只供隔离服务或可信测试使用，不在 UI/播放进程直接执行用户脚本。 */
 class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,private val transport:ScriptRequestTransport?=http?.let{client->ScriptRequestTransport{url,options->client.request(url,options)}}) {
     private val gson=Gson()
-    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000):LxRuntimeResult =
+    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=CustomSourceLimits.TIMEOUT_MS):LxRuntimeResult =
         withContext(Dispatchers.Default) {
             require(script.toByteArray(Charsets.UTF_8).size<=CustomSourceLimits.MAX_SCRIPT_BYTES){"SCRIPT_TOO_LARGE"}
             val metadata=LxProtocolAdapter.parseMetadata(script)
             require(preload.length<=128*1024){"INVALID_PRELOAD"}
-            val timeout=timeoutMs.coerceIn(1,8000)
+            val timeout=timeoutMs.coerceIn(1,CustomSourceLimits.TIMEOUT_MS)
             val binding="__pisa_"+UUID.randomUUID().toString().replace("-","")
             val secret=UUID.randomUUID().toString()+UUID.randomUUID().toString()
             fun authenticate(args:Array<Any?>) { require(args.firstOrNull()==secret){"HOST_ACCESS_DENIED"} }
@@ -46,6 +51,7 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
             val toolCount=AtomicInteger();val httpCount=AtomicInteger();val timerCount=AtomicInteger()
             var capabilities:List<SourceCapability>?=null
             var resultUrl:String?=null
+            val completed=CompletableDeferred<Unit>()
             val js=QuickJs.create(Dispatchers.IO)
             try {
                 js.memoryLimit=32L*1024*1024
@@ -60,10 +66,13 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                         if(event=="inited"){
                             check(capabilities==null){"INVALID_CAPABILITY"}
                             capabilities=LxProtocolAdapter.parseCapabilities(JsonParser.parseString(raw).asJsonObject)
-                        } else if(event=="result" && request!=null){
-                            val value=JsonParser.parseString(raw)
-                            require(value.isJsonPrimitive&&value.asJsonPrimitive.isString){"INVALID_MEDIA_URL"}
-                            resultUrl=ScriptNetworkPolicy.parseUrl(value.asString).toString()
+                        } else if(event=="result"){
+                            if(request!=null){
+                                val value=JsonParser.parseString(raw)
+                                require(value.isJsonPrimitive&&value.asJsonPrimitive.isString){"INVALID_MEDIA_URL"}
+                                resultUrl=ScriptNetworkPolicy.parseUrl(value.asString).toString()
+                            }
+                            completed.complete(Unit)
                         }
                         Unit
                     }
@@ -95,12 +104,12 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                             val method=json.get("method")?.asString ?: "GET"
                             val headers=json.getAsJsonObject("headers")?.entrySet()?.associate{it.key to it.value.asString}.orEmpty()
                             val form=json.getAsJsonObject("form")?.entrySet()?.associate{it.key to it.value.asString}
-                            val timeoutValue=json.get("timeout")?.asLong ?: 10000
+                            val timeoutValue=json.get("timeout")?.asLong ?: CustomSourceLimits.TIMEOUT_MS
                             val response=(transport?:error("BRIDGE_UNAVAILABLE")).request(url,ScriptHttpOptions(method,headers,opts.body,form,timeoutValue))
                             gson.toJson(mapOf("ok" to true,"response" to response))
                         }catch(e:CancellationException){throw e}
                         catch(e:Exception){
-                            val code=e.message?.takeIf{it in setOf("SECURITY_VIOLATION","INVALID_URL","INVALID_HEADERS","INVALID_METHOD","INVALID_BODY","RESPONSE_TOO_LARGE","REDIRECT_BLOCKED","UNSUPPORTED_ENCODING","BRIDGE_UNAVAILABLE")} ?: "HTTP_NETWORK_ERROR"
+                            val code=e.message?.takeIf{it in setOf("SECURITY_VIOLATION","INVALID_URL","INVALID_HEADERS","INVALID_METHOD","INVALID_BODY","RESPONSE_TOO_LARGE","REDIRECT_BLOCKED","UNSUPPORTED_ENCODING","BRIDGE_UNAVAILABLE","HTTP_TIMEOUT")} ?: "HTTP_NETWORK_ERROR"
                             gson.toJson(mapOf("ok" to false,"code" to code))
                         }finally{jobs.remove(id,activeJob)}
                     }
@@ -110,7 +119,7 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                         require(id<0&&ms.isFinite()&&timerCount.incrementAndGet()<=128){"TIMER_LIMIT"}
                         val job=currentCoroutineContext()[Job]?:error("INVALID_TIMER")
                         check(jobs.putIfAbsent(id,job)==null){"INVALID_TIMER"}
-                        try {require(jobs.keys.count{it<0}<=16){"TIMER_LIMIT"};delay(ms.toLong().coerceIn(0,8000));true}
+                        try {require(jobs.keys.count{it<0}<=16){"TIMER_LIMIT"};delay(ms.toLong().coerceIn(0,CustomSourceLimits.TIMEOUT_MS));true}
                         finally{jobs.remove(id,job)}
                     }
                     function("cancel") { args -> authenticate(args); jobs[(args[1] as Number).toInt()]?.cancel();Unit }
@@ -130,7 +139,7 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                     Object.freeze(native);
                     const parse=JSON.parse.bind(JSON), stringify=JSON.stringify.bind(JSON);
                     const pending=new Map();
-                    let api;
+                    let api, initialized=false;
                     function schedule(id,promise){
                       const task=Promise.resolve(promise).then(
                         raw=>{if(pending.delete(id)) api.deliver(id,typeof raw==="string"?raw:'{"ok":false,"code":"TIMER"}');},
@@ -139,20 +148,40 @@ class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,priv
                       pending.set(id,task);
                     }
                     const host={
-                      emit:(event,data)=>emitNative(secret,event,data),
+                      emit:(event,data)=>{emitNative(secret,event,data);if(event==="inited")initialized=true;},
                       tool:(name,args)=>toolNative(secret,name,args),
                       startRequest:(id,url,options)=>schedule(id,requestNative(secret,id,url,options)),
                       startTimer:(id,ms)=>schedule(id,sleepNative(secret,id,ms)),
                       cancelRequest:id=>{pending.delete(id);cancelNative(secret,id);}
                     };
                     api=($preload)(host,$info,"mobile","0.0.0-preview");
-                    (0,eval)(${gson.toJson(script)});
-                    while(pending.size) await Promise.race(Array.from(pending.values()));
-                    checkNative(secret);
-                    const result=${if(payload==null)"null" else "await api.dispatch("+gson.toJson(payload)+")"};
-                    emitNative(secret,"result",stringify(result));
+                    try {
+                      (0,eval)(${gson.toJson(script)});
+                      // LX inited marks readiness; unrelated background checks must not delay import.
+                      while(!initialized && pending.size) await Promise.race(Array.from(pending.values()));
+                      checkNative(secret);
+                      const result=${if(payload==null)"null" else "await api.dispatch("+gson.toJson(payload)+")"};
+                      emitNative(secret,"result",stringify(result));
+                    } finally {
+                      for(const id of Array.from(pending.keys())) host.cancelRequest(id);
+                    }
                 """.trimIndent()
-                withTimeout(timeout){js.evaluate<Any?>(setup,filename="lx-entry",asModule=true)}
+                withTimeoutOrNull(timeout) {
+                    supervisorScope {
+                        val evaluation=async { js.evaluate<Any?>(setup,filename="lx-entry",asModule=true) }
+                        try {
+                            // The binding also waits for its own async-job queue. Once the trusted
+                            // entry has emitted a validated result, cancel unrelated remaining work.
+                            select<Unit> {
+                                completed.onAwait { }
+                                evaluation.onAwait { }
+                            }
+                        } finally {
+                            evaluation.cancelAndJoin()
+                        }
+                    }
+                    true
+                } ?: error("SCRIPT_TIMEOUT")
                 val caps=capabilities?:error("NOT_INITIALIZED")
                 if(request!=null){
                     require(caps.any{it.source==request.source&&request.quality in it.qualities}){"SOURCE_UNSUPPORTED"}

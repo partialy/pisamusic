@@ -28,4 +28,12 @@ class RuntimeSchedulerTest {
         }
         assertNotNull(scheduler.run("a"))
     }
+    @Test fun thirtySecondDefaultAndMaximum()=runBlocking{
+        val received=mutableListOf<Long>()
+        val scheduler=RuntimeScheduler{_,_,timeout,_->received.add(timeout);LxRuntimeResult(emptyList())}
+        scheduler.run("a")
+        scheduler.run("a",timeoutMs=60_000)
+        scheduler.run("a",timeoutMs=6000)
+        assertEquals(listOf(30_000L,30_000L,6000L),received)
+    }
 }

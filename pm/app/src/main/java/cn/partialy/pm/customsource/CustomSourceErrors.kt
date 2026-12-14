@@ -45,6 +45,8 @@ internal object CustomSourceErrors {
         "HTTPS_REQUIRED" to "仅支持 HTTPS 链接导入",
         "INVALID_URL" to "链接格式、协议或凭据不符合要求",
         "HTTP_NETWORK_ERROR" to "脚本网络请求失败",
+        "HTTP_TIMEOUT" to "脚本 HTTP 请求超时",
+        "IMPORT_TIMEOUT" to "远程脚本下载超时（30 秒）",
         "HTTP_BUSY" to "脚本网络请求数量或并发超限",
         "INVALID_METHOD" to "脚本使用了不支持的 HTTP 请求方法",
         "INVALID_HEADERS" to "脚本请求头不符合安全限制",

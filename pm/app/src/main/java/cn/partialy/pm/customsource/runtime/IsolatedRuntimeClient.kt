@@ -28,11 +28,11 @@ class IsolatedRuntimeClient(context:Context,private val http:ScriptHttpBridge=Sc
     private val gson=Gson()
     private val slot=Semaphore(1)
     private val queued=AtomicInteger()
-    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000,network:Boolean=false):LxRuntimeResult {
+    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=CustomSourceLimits.TIMEOUT_MS,network:Boolean=false):LxRuntimeResult {
         require(script.toByteArray(Charsets.UTF_8).size in 1..CustomSourceLimits.MAX_SCRIPT_BYTES){"SCRIPT_TOO_LARGE"}
         if(queued.incrementAndGet()>5){queued.decrementAndGet();error("RUNTIME_BUSY")}
         try{
-            return withTimeout(timeoutMs.coerceIn(1,8000)){
+            return withTimeout(timeoutMs.coerceIn(1,CustomSourceLimits.TIMEOUT_MS)){
                 slot.withPermit{withContext(Dispatchers.Main.immediate){execute(script,request,timeoutMs,network)}}
             }
         }catch(e:TimeoutCancellationException){
@@ -53,7 +53,7 @@ class IsolatedRuntimeClient(context:Context,private val http:ScriptHttpBridge=Sc
         fun map(key:String):Map<String,String>?=options.get(key)?.takeUnless{it.isJsonNull}?.asJsonObject?.entrySet()?.associate{
             require(it.value.isJsonPrimitive&&it.value.asJsonPrimitive.isString){"INVALID_REQUEST"};it.key to it.value.asString
         }
-        return url to ScriptHttpOptions(text("method")?:"GET",map("headers").orEmpty(),text("body"),map("form"),options.get("timeoutMs")?.asLong?:10000)
+        return url to ScriptHttpOptions(text("method")?:"GET",map("headers").orEmpty(),text("body"),map("form"),options.get("timeoutMs")?.asLong?:CustomSourceLimits.TIMEOUT_MS)
     }
     private suspend fun execute(script:String,request:LxRuntimeRequest?,timeoutMs:Long,network:Boolean):LxRuntimeResult=coroutineScope {
         val session=UUID.randomUUID().toString()

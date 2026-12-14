@@ -50,7 +50,7 @@ class CustomSourceRuntimeService : Service() {
                 try{
                     val script=withContext(Dispatchers.IO){RuntimeWire.read(memory,CustomSourceLimits.MAX_SCRIPT_BYTES)}
                     val request=data.getString("request")?.let{gson.fromJson(it,LxRuntimeRequest::class.java)}
-                    val timeout=data.getLong("timeout",8000).coerceIn(1,8000)
+                    val timeout=data.getLong("timeout",CustomSourceLimits.TIMEOUT_MS).coerceIn(1,CustomSourceLimits.TIMEOUT_MS)
                     val preload=withContext(Dispatchers.IO){assets.open("lx-preload.js").bufferedReader().use{it.readText()}}
                     val transport=if(data.getBoolean("network")) ScriptRequestTransport{url,options->broker(session,url,options)} else null
                     val result=QuickJsRuntime(preload,transport=transport).run(script,request,timeout)

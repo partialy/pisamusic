@@ -84,7 +84,7 @@ class BusinessResourceRouting @Inject constructor(
         val candidates=CustomSourceCandidatePlanner.plan(manager.snapshot(),source,quality,true,purpose)
             .filterIsInstance<ResourceCandidate.Custom>().filter{lockedIdentity==null||identity(it)==lockedIdentity}
         if(candidates.isEmpty()){if(lockedIdentity!=null)throw ResourceResolveException("ROUTE_CHANGED");return null}
-        val result=withTimeoutOrNull(20_000){
+        val result=withTimeoutOrNull(CustomSourceLimits.TIMEOUT_MS){
             val request=try{metadata.prepare(song,quality)}catch(e:CancellationException){throw e}catch(e:Exception){
                 if(!allowed())throw ResourceResolveException("ACCESS_DENIED")
                 return@withTimeoutOrNull null
@@ -96,7 +96,7 @@ class BusinessResourceRouting @Inject constructor(
                     allowed()&&state.enabled&&state.modeFor(purpose)!=ProviderMode.builtin&&state.scripts.any{it.id==candidate.id&&it.sha256==candidate.sha256&&it.enabled}
                 }
                 try{
-                    val url=resolver.resolve(candidate,request,8000,purpose){current()}
+                    val url=resolver.resolve(candidate,request,CustomSourceLimits.TIMEOUT_MS,purpose){current()}
                     if(!current())throw ResourceResolveException("ROUTE_CHANGED")
                     return@withTimeoutOrNull LocalResource(url,identity(candidate),current)
                 }catch(e:CancellationException){throw e}catch(e:Exception){

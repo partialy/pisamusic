@@ -11,7 +11,7 @@ data class CustomSourceDiagnosticEvent(
 /** Only allowlisted metadata can cross the diagnostic boundary. No raw errors, URLs or JS. */
 object CustomSourceDiagnostics {
     private val actions=setOf("script_init","script_resolve","script_import","script_update","script_test","script_delete","script_enable","script_reorder","script_configure")
-    private val codes=setOf("CANCELLED","SCRIPT_TIMEOUT","SCRIPT_RUNTIME_ERROR","HTTP_NETWORK_ERROR","RUNTIME_EXITED","RUNTIME_START_FAILED","BRIDGE_UNAVAILABLE","INVALID_MEDIA_URL","NO_RESOURCE","RUNTIME_BUSY","CIRCUIT_OPEN","SECURITY_VIOLATION","HOST_ACCESS_DENIED","IMPORT_STALE","IMPORT_EXPIRED","AUTHORIZATION_REQUIRED","ACCESS_DENIED","QUOTA_EXHAUSTED","METADATA_INCOMPLETE","SOURCE_UNSUPPORTED","QUALITY_UNSUPPORTED","ROUTE_CHANGED","DUPLICATE_SCRIPT","SCRIPT_TOO_LARGE","INVALID_METADATA","NOT_INITIALIZED")
+    private val codes=setOf("CANCELLED","SCRIPT_TIMEOUT","SCRIPT_RUNTIME_ERROR","HTTP_NETWORK_ERROR","HTTP_TIMEOUT","IMPORT_TIMEOUT","RUNTIME_EXITED","RUNTIME_START_FAILED","BRIDGE_UNAVAILABLE","INVALID_MEDIA_URL","NO_RESOURCE","RUNTIME_BUSY","CIRCUIT_OPEN","SECURITY_VIOLATION","HOST_ACCESS_DENIED","IMPORT_STALE","IMPORT_EXPIRED","AUTHORIZATION_REQUIRED","ACCESS_DENIED","QUOTA_EXHAUSTED","METADATA_INCOMPLETE","SOURCE_UNSUPPORTED","QUALITY_UNSUPPORTED","ROUTE_CHANGED","DUPLICATE_SCRIPT","SCRIPT_TOO_LARGE","INVALID_METADATA","NOT_INITIALIZED")
     @Volatile private var sinkFactory:(()->(CustomSourceDiagnosticEvent)->Unit)?=null
     fun bind(factory:()->(CustomSourceDiagnosticEvent)->Unit){sinkFactory=factory}
     suspend fun <T> track(action:String,sha:String?=null,source:String?=null,block:suspend ()->T):T {

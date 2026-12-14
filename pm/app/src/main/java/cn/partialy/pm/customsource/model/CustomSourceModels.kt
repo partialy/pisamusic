@@ -10,6 +10,7 @@ data class CustomSourceRegistry(val schemaVersion: Int = 1, val enabled: Boolean
 object CustomSourceLimits {
     const val MAX_SCRIPTS = 50
     const val MAX_SCRIPT_BYTES = 5 * 1024 * 1024
+    const val TIMEOUT_MS = 30_000L
     val platforms = setOf("kg", "wy", "tx", "kw", "mg")
     val qualities = listOf("128k", "320k", "flac", "flac24bit")
 }

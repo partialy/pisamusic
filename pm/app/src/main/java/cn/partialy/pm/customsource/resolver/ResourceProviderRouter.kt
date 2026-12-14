@@ -1,6 +1,7 @@
 package cn.partialy.pm.customsource.resolver
 
 import cn.partialy.pm.customsource.model.CustomSourceRegistry
+import cn.partialy.pm.customsource.model.CustomSourceLimits
 import cn.partialy.pm.customsource.model.ResourcePurpose
 import cn.partialy.pm.customsource.model.modeFor
 import kotlinx.coroutines.CancellationException
@@ -37,10 +38,10 @@ class ResourceProviderRouter(
             throw ResourceResolveException(if(e.message=="SECURITY_VIOLATION") "SECURITY_VIOLATION" else "INVALID_MEDIA_URL")
         }
     }
-    suspend fun resolve(input: ResourceResolveInput, totalMs: Long = 20_000): ResolvedResource {
+    suspend fun resolve(input: ResourceResolveInput, totalMs: Long = CustomSourceLimits.TIMEOUT_MS): ResolvedResource {
         val initial = snapshot()
         val started = System.nanoTime()
-        val budget = totalMs.coerceIn(1,20_000)
+        val budget = totalMs.coerceIn(1,CustomSourceLimits.TIMEOUT_MS)
         fun remaining() = budget - (System.nanoTime() - started) / 1_000_000
         suspend fun allowed(): Boolean {
             val ms = remaining()
@@ -67,7 +68,7 @@ class ResourceProviderRouter(
                     is ResourceCandidate.Custom -> {
                         if(!stillEnabled(candidate,input.purpose)) { report("skipped","ROUTE_CHANGED"); continue }
                         if(!allowed()) throw ResourceResolveException("AUTHORIZATION_REQUIRED")
-                        val timeout=remaining().coerceAtMost(8000)
+                        val timeout=remaining().coerceAtMost(CustomSourceLimits.TIMEOUT_MS)
                         if(timeout<=0) throw ResourceResolveException("SCRIPT_TIMEOUT")
                         val result=withTimeout(timeout) { custom(candidate,input,timeout) }
                         if(!stillEnabled(candidate,input.purpose)) throw ResourceResolveException("ROUTE_CHANGED")

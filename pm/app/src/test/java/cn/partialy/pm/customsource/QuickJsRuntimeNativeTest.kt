@@ -61,6 +61,41 @@ class QuickJsRuntimeNativeTest {
         assertTrue(runCatching{runtime.run("/**\n * @name dead\n */\nwhile(true){}",timeoutMs=100)}.isFailure)
         assertTrue((System.nanoTime()-start)/1_000_000<3000)
     }
+    @Test fun initedAndResultDoNotWaitForBackgroundTasks()=runBlocking {
+        val runtime=QuickJsRuntime(preload(),transport=cn.partialy.pm.customsource.bridge.ScriptRequestTransport{_,_->
+            kotlinx.coroutines.delay(20_000)
+            error("background request should be cancelled")
+        })
+        val fixture=script+"\nsetTimeout(()=>{}, 20000);lx.request('https://example.com/check',{},()=>{});"
+        val start=System.nanoTime()
+        assertEquals("wy",runtime.run(fixture,timeoutMs=3000).capabilities.single().source)
+        assertEquals("https://example.com/audio.mp3",runtime.run(fixture,LxRuntimeRequest("wy","128k","{}"),3000).url)
+        assertTrue((System.nanoTime()-start)/1_000_000<6000)
+    }
+    @Test fun slowInitializationCanUseTheThirtySecondBudget()=runBlocking {
+        val preloadCode=preload()
+        val fixture="""
+            /*! @name Slow initialization */
+            const {on,send,EVENT_NAMES}=lx;
+            on(EVENT_NAMES.request,()=>Promise.resolve("https://example.com/audio.mp3"));
+            setTimeout(()=>send(EVENT_NAMES.inited,{sources:{wy:{type:"music",actions:["musicUrl"],qualitys:["128k"]}}}),8500);
+        """.trimIndent()
+        val start=System.nanoTime()
+        assertEquals("wy",QuickJsRuntime(preloadCode).run(fixture).capabilities.single().source)
+        assertTrue((System.nanoTime()-start)/1_000_000>=8000)
+    }
+    @Test fun outerCancellationIsNotReportedAsTimeout()=runBlocking {
+        val preloadCode=preload()
+        val fixture="""
+            /*! @name Cancellation test */
+            const {on,send,EVENT_NAMES}=lx;
+            on(EVENT_NAMES.request,()=>Promise.resolve("https://example.com/audio.mp3"));
+            setTimeout(()=>send(EVENT_NAMES.inited,{sources:{wy:{type:"music",actions:["musicUrl"],qualitys:["128k"]}}}),20000);
+        """.trimIndent()
+        val error=runCatching { kotlinx.coroutines.withTimeout(100) { QuickJsRuntime(preloadCode).run(fixture) } }.exceptionOrNull()
+        assertTrue(error.toString(),error is kotlinx.coroutines.TimeoutCancellationException)
+    }
+
     @Test fun toolsPureJvm(){
         fun call(method:String,raw:String)=ScriptToolBridge.call(method,JsonParser.parseString(raw).asJsonArray)
         assertEquals("900150983cd24fb0d6963f7d28e17f72",call("crypto.md5","[\"abc\"]"))

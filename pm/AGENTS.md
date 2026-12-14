@@ -839,5 +839,5 @@
 - KG/WY/QQ/KL 原生业务请求复用对应个人登录凭据，不使用投稿池或 KLAUTO 的 Token。KL 通用读取选择稳定的有效个人账号，评论支持显式账号选择。公共请求缓存不依赖登录状态，按现有音源、资源、路由代次与 TTL 规则复用；登录态评论、个人推荐等账号专属数据不进入公共缓存，账号变化由相关业务拒绝旧结果。匿名请求保持原有协议；CDN 不转发个人 Cookie。WY 推荐已登录分支改走原生。
 - KG 每日推荐既有匿名 200103 阻塞尚未消除，仍按原边界保留；真实登录态官方验证及双端完整构建待集中验收。新增合成账号隔离与并发复用测试，不使用真实凭据。
 
-- 自定义音源 V1（主业务入口已接入，待验收）：customsource/ 负责注册表、预览确认、musicInfo 严格转换和 Provider 路由；UI 注入 CustomSourceManager 单例，订阅 registry StateFlow，test(id) 仅验证初始化能力；脚本仅在非导出 isolatedProcess Service 执行，网络由安全代理处理，禁止主进程 eval 或直接播放返回 URL。实际播放/下载已接入独立安全媒体传输，真实音源、实际计次及真机验收待完成。见 ../shared/custom-source/README.md。
+- 自定义音源 V1（主业务入口已接入，待验收）：customsource/ 负责注册表、预览确认、musicInfo 严格转换和 Provider 路由；UI 注入 CustomSourceManager 单例，订阅 registry StateFlow，test(id) 仅验证初始化能力；脚本仅在非导出 isolatedProcess Service 执行，网络由安全代理处理，禁止主进程 eval 或直接播放返回 URL。实际播放/下载已接入独立安全媒体传输，真实音源、实际计次及真机验收待完成。PM 脚本下载、单次运行及本地取链总预算统一为 30 秒；脚本显式 HTTP 超时仍遵守其指定值（上限 30 秒）。初始化以有效 LX inited 为准，取得可信结果后取消剩余异步任务，不等待无关更新检查或定时器；网络超时回传 HTTP_TIMEOUT，外部取消保持取消语义。见 ../shared/custom-source/README.md。
 - 自定义音源计次：本地脚本播放与下载不计次，仅 Server 代理取链沿用现有成功计次。下载模式独立，默认 builtin；混合批次在 worker 中逐首按设置串行取链，仅 Server 候选进入预检，纯内置批次沿用旧预检。自定义资源身份锁定，保留权限校验，不复用代理缓存/断点，恢复从零下载；不开发自定义下载断点续传，不保留其续传校验器；本地播放暂不写物理缓存。

@@ -76,7 +76,8 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
     }
     suspend fun previewUrl(raw:String,updateId:String?=null):ScriptImportPreview=readPreview {
         val url=ScriptNetworkPolicy.parseUrl(raw,true).toString()
-        val response=http.request(url,httpsOnly=true)
+        val response=try { http.request(url,httpsOnly=true) }
+        catch(e:IllegalStateException) { if(e.message=="HTTP_TIMEOUT") error("IMPORT_TIMEOUT");throw e }
         require(response.statusCode==200) { "IMPORT_HTTP_ERROR:${response.statusCode}" }
         val script=response.body as? String ?: error("IMPORT_HTTP_ERROR")
         currentCoroutineContext().ensureActive()

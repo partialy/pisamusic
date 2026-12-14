@@ -3,7 +3,8 @@ package cn.partialy.pm.customsource.bridge
 import cn.partialy.pm.customsource.security.ScriptNetworkPolicy
 import com.google.gson.JsonParser
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import cn.partialy.pm.customsource.model.CustomSourceLimits
 import okhttp3.*
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -16,7 +17,7 @@ import kotlin.coroutines.resumeWithException
 
 data class ScriptHttpOptions(
     val method:String="GET",val headers:Map<String,String> = emptyMap(),
-    val body:String?=null,val form:Map<String,String>?=null,val timeoutMs:Long=10_000,
+    val body:String?=null,val form:Map<String,String>?=null,val timeoutMs:Long=CustomSourceLimits.TIMEOUT_MS,
 )
 data class ScriptHttpResponse(val statusCode:Int,val headers:Map<String,List<String>>,val body:Any)
 fun interface ScriptRequestTransport { suspend fun request(url:String,options:ScriptHttpOptions):ScriptHttpResponse }
@@ -27,7 +28,11 @@ class ScriptHttpBridge {
         .proxy(Proxy.NO_PROXY).dns(ScriptNetworkPolicy.guardedDns())
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
-        .connectionPool(ConnectionPool(0,1,TimeUnit.SECONDS)).callTimeout(10,TimeUnit.SECONDS)
+        .connectionPool(ConnectionPool(0,1,TimeUnit.SECONDS))
+        .connectTimeout(CustomSourceLimits.TIMEOUT_MS,TimeUnit.MILLISECONDS)
+        .readTimeout(CustomSourceLimits.TIMEOUT_MS,TimeUnit.MILLISECONDS)
+        .writeTimeout(CustomSourceLimits.TIMEOUT_MS,TimeUnit.MILLISECONDS)
+        .callTimeout(CustomSourceLimits.TIMEOUT_MS,TimeUnit.MILLISECONDS)
         .build()
     private val blocked=Regex("^(host|cookie|authorization|proxy-.*|connection|transfer-encoding|content-length|upgrade|te|trailer|expect|x-pm-.*)$",RegexOption.IGNORE_CASE)
     private val methods=setOf("GET","POST","HEAD","PUT","DELETE","PATCH","OPTIONS")
@@ -37,7 +42,9 @@ class ScriptHttpBridge {
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object:Callback {
             override fun onFailure(call:Call,e:IOException) {
-                if(continuation.isActive) continuation.resumeWithException(IllegalStateException("HTTP_NETWORK_ERROR"))
+                if(continuation.isActive) continuation.resumeWithException(IllegalStateException(
+                    if(e is java.io.InterruptedIOException) "HTTP_TIMEOUT"
+                    else if(e.message=="SECURITY_VIOLATION") "SECURITY_VIOLATION" else "HTTP_NETWORK_ERROR"))
             }
             override fun onResponse(call:Call,response:Response) {
                 try {
@@ -61,13 +68,13 @@ class ScriptHttpBridge {
                     if(continuation.isActive) continuation.resume(result)
                 } catch(e:Exception) {
                     if(continuation.isActive) continuation.resumeWithException(IllegalStateException(
-                        e.message?.takeIf { it in setOf("RESPONSE_TOO_LARGE","UNSUPPORTED_ENCODING") } ?: "HTTP_NETWORK_ERROR"))
+                        if(e is java.io.InterruptedIOException) "HTTP_TIMEOUT" else e.message?.takeIf { it in setOf("RESPONSE_TOO_LARGE","UNSUPPORTED_ENCODING") } ?: "HTTP_NETWORK_ERROR"))
                 }
             }
         })
     }
     suspend fun request(raw:String, options:ScriptHttpOptions=ScriptHttpOptions(), httpsOnly:Boolean=false):ScriptHttpResponse =
-        withTimeout(options.timeoutMs.coerceIn(1,10_000)) {
+        withTimeoutOrNull(options.timeoutMs.coerceIn(1,CustomSourceLimits.TIMEOUT_MS)) {
             val method=options.method.uppercase(java.util.Locale.ROOT)
             require(method in methods) { "INVALID_METHOD" }
             require(options.headers.size<=32) { "INVALID_HEADERS" }
@@ -108,9 +115,9 @@ class ScriptHttpBridge {
                 } else {
                     val safeHeaders=res.headers.toMultimap().filterKeys { !it.equals("Set-Cookie",true) }
                     val parsed=if(httpsOnly) res.text else runCatching { JsonParser.parseString(res.text) }.getOrNull() ?: res.text
-                    return@withTimeout ScriptHttpResponse(res.status,safeHeaders,parsed)
+                    return@withTimeoutOrNull ScriptHttpResponse(res.status,safeHeaders,parsed)
                 }
             }
             error("REDIRECT_BLOCKED")
-        }
+        } ?: error("HTTP_TIMEOUT")
 }
