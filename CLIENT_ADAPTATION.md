@@ -240,4 +240,3 @@
 - [ ] PM Android 完整构建/隔离 Service 真机回归、Yixi 安装包 Worker/WASM、实际公网音源及媒体安全验收。
 - [ ] 实际歌曲字段生产者、现有播放路由、缓存身份、Server/API Key 外部 Provider 授权与计次闭环；当前未开放真实外部取链。
 - [ ] 完整 LX 脚本兼容及 updateAlert 产品提示；UI 由用户并行实现，V1.1 下载后续处理。
-
