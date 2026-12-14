@@ -5,8 +5,6 @@ import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Intent
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
 import androidx.core.widget.doAfterTextChanged
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.network.nativeapi.CommentWriteAction
@@ -17,8 +15,6 @@ import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -49,6 +45,12 @@ import cn.partialy.pm.ui.comment.CommentRow
 import cn.partialy.pm.ui.comment.CommentTextFormatter
 import cn.partialy.pm.ui.comment.SongCommentAdapter
 import cn.partialy.pm.ui.comment.SongCommentHeaderAdapter
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.utils.SongCoverUrl
@@ -105,6 +107,7 @@ class SongCommentsActivity : BaseActivity() {
 
     private var statusBarTopPx: Int = 0
     private var navBarBottomPx: Int = 0
+    private var composerBasePaddingBottomPx: Int = 0
     private var topChromeHeightPx: Int = 0
     private var stickyBarHeightPx: Int = 0
     private var songCardHeightPx: Int = 0
@@ -214,18 +217,27 @@ class SongCommentsActivity : BaseActivity() {
         binding.headerGlassView.applyAppearanceFromPrefs()
         binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            statusBarTopPx = bars.top
-            navBarBottomPx = maxOf(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
-            binding.commentComposer.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin = navBarBottomPx }
-            binding.statusSpacer.updateLayoutParams { height = bars.top }
-            val topBarH = binding.commentTopBar.height.takeIf { it > 0 }
-                ?: (TOP_BAR_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
-            updateChromeMetrics(topBarH + bars.top, stickyBarHeightPx)
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.root)
+        composerBasePaddingBottomPx = binding.commentComposer.paddingBottom
+        binding.root.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.commentComposer)),
+            onSystemBarsChanged = { bars ->
+                statusBarTopPx = bars.top
+                navBarBottomPx = bars.bottom
+                val desiredComposerBottom = composerBasePaddingBottomPx + navBarBottomPx
+                if (binding.commentComposer.paddingBottom != desiredComposerBottom) {
+                    binding.commentComposer.updatePadding(bottom = desiredComposerBottom)
+                }
+                if (binding.statusSpacer.layoutParams.height != bars.top) {
+                    binding.statusSpacer.updateLayoutParams { height = bars.top }
+                }
+                val topBarH = binding.commentTopBar.height.takeIf { it > 0 }
+                    ?: (TOP_BAR_HEIGHT_DP * resources.displayMetrics.density).roundToInt()
+                updateChromeMetrics(topBarH + bars.top, stickyBarHeightPx)
+            },
+        )
 
         binding.commentTopChrome.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
             val h = bottom - top
@@ -284,10 +296,11 @@ class SongCommentsActivity : BaseActivity() {
         topChromeHeightPx = newTopChromeH.coerceAtLeast(0)
         stickyBarHeightPx = newStickyBarH.coerceAtLeast(0)
 
+        val desiredBottom = listBottomPaddingPx()
         if (binding.commentList.paddingTop != topChromeHeightPx ||
-            binding.commentList.paddingBottom != navBarBottomPx + composerHeight()
+            binding.commentList.paddingBottom != desiredBottom
         ) {
-            binding.commentList.updatePadding(top = topChromeHeightPx, bottom = navBarBottomPx + composerHeight())
+            binding.commentList.updatePadding(top = topChromeHeightPx, bottom = desiredBottom)
         }
 
         binding.stickySortBar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
@@ -344,13 +357,25 @@ class SongCommentsActivity : BaseActivity() {
         }
     }
 
-    private fun composerHeight(): Int = if (binding.commentComposer.isVisible) binding.commentComposer.height else 0
+    private fun listBottomPaddingPx(): Int =
+        if (binding.commentComposer.isVisible) {
+            binding.commentComposer.height.takeIf { it > 0 } ?: navBarBottomPx
+        } else {
+            navBarBottomPx
+        }
+
+    private fun updateListBottomPadding() {
+        val desiredBottom = listBottomPaddingPx()
+        if (binding.commentList.paddingBottom != desiredBottom) {
+            binding.commentList.updatePadding(bottom = desiredBottom)
+        }
+    }
 
     private fun bindComposer() {
         binding.commentComposer.isVisible = BuildConfig.DEBUG
         if (!BuildConfig.DEBUG) return
-        binding.commentComposer.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ ->
-            updateChromeMetrics(topChromeHeightPx, stickyBarHeightPx)
+        binding.commentComposer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateListBottomPadding()
         }
         binding.commentDraft.doAfterTextChanged { syncComposer() }
         binding.commentReplyTarget.setOnClickListener { if (!writeBusy) { replyTarget = null; syncComposer() } }
@@ -447,7 +472,7 @@ class SongCommentsActivity : BaseActivity() {
         replyTarget = root to target
         syncComposer()
         binding.commentDraft.requestFocus()
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(binding.commentDraft, InputMethodManager.SHOW_IMPLICIT)
+        PmImeActions.showPost(binding.commentDraft)
     }
 
     private fun confirmDelete(root: SongComment, target: SongComment) {
@@ -472,7 +497,10 @@ class SongCommentsActivity : BaseActivity() {
                 val result = repository.write(song.source, id, expected, action, root?.id, target?.id, draft, selectedLiteId)
                 when (result.status) {
                     "SUCCESS" -> {
-                        if (posting) binding.commentDraft.text?.clear()
+                        if (posting) {
+                            binding.commentDraft.text?.clear()
+                            PmImeActions.hide(binding.commentDraft, clearFocus = true)
+                        }
                         PmMessage.success(this@SongCommentsActivity, "操作成功")
                         refreshComments(reopenRoot = root?.id)
                     }

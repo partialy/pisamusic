@@ -23,6 +23,8 @@ import cn.partialy.pm.network.search.SongSearchRepository
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.AnchoredPressHelper
@@ -53,7 +55,13 @@ internal object LocalMediaMatchConfirmSheet {
         val dialog = PmBottomSheet.createDialog(activity)
         val b = BottomSheetLocalMediaMatchConfirmBinding.inflate(activity.layoutInflater)
         dialog.setContentView(b.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(b.root)
+        PmBottomSheet.bindIme(
+            dialog = dialog,
+            contentRoot = b.root,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            maxHeightFraction = 0.90f,
+            alwaysHiddenOnShow = true,
+        )
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.90f)
             PmMessage.register(dialog)
@@ -182,6 +190,7 @@ internal object LocalMediaMatchConfirmSheet {
         fun triggerSearch() {
             val keyword = b.searchInput.text?.toString()?.trim().orEmpty()
             if (keyword.isEmpty() || busy) return
+            PmImeActions.hide(b.searchInput, clearFocus = true)
             setLoading(true)
             updateState()
             networkJob = activity.lifecycleScope.launch {
