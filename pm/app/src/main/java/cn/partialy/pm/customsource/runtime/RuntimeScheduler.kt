@@ -29,7 +29,7 @@ class RuntimeScheduler(private val runner:suspend (String,LxRuntimeRequest?,Long
         previous.scripts.filter{old->
             val current=now[old.id]
             current==null||current.sha256!=old.sha256||(old.enabled&&!current.enabled)||
-                (previous.enabled&&!next.enabled)||(previous.playbackMode!=cn.partialy.pm.customsource.model.ProviderMode.builtin&&next.playbackMode==cn.partialy.pm.customsource.model.ProviderMode.builtin)
+                (previous.enabled&&!next.enabled)||(previous.playbackMode!=cn.partialy.pm.customsource.model.ProviderMode.builtin&&next.playbackMode==cn.partialy.pm.customsource.model.ProviderMode.builtin)||(previous.downloadMode!=cn.partialy.pm.customsource.model.ProviderMode.builtin&&next.downloadMode==cn.partialy.pm.customsource.model.ProviderMode.builtin)
         }.forEach{cancelVersion(it.sha256)}
     }
     suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000,network:Boolean=false):LxRuntimeResult{

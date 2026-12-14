@@ -29,6 +29,7 @@ export class CustomSourceManager{
  snapshot(){return this.store.snapshot();}
  private mutate<T>(action:()=>T):T{const previous=this.store.snapshot();const result=action();this.onChanged(previous,this.store.snapshot());return result;}
  configure(enabled:boolean,mode:ProviderMode){this.mutate(()=>this.store.configure(enabled,mode));}
+ configureDownload(mode:ProviderMode){this.mutate(()=>this.store.configureDownload(mode));}
  setEnabled(id:string,enabled:boolean){this.mutate(()=>this.store.setEnabled(id,enabled));}
  reorder(ids:string[]){this.mutate(()=>this.store.reorder(ids));}
  delete(id:string){this.mutate(()=>this.store.remove(id));}

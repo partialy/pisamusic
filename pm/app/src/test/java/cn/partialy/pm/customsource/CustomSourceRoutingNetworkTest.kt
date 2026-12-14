@@ -48,4 +48,41 @@ class CustomSourceRoutingNetworkTest {
         registry=registry.copy(playbackMode=ProviderMode.custom_only)
         assertEquals("AUTHORIZATION_REQUIRED",(runCatching{router.resolve(input)}.exceptionOrNull() as ResourceResolveException).code)
     }
+
+    @Test fun localQuotaExemptionAndServerOnlyFallback()=runBlocking {
+        val row=CustomSourceRecord("a","a",ScriptMetadata("a"),true,0,listOf(SourceCapability("wy",listOf("128k"))),importedAt=0,updatedAt=0)
+        var registry=CustomSourceRegistry(enabled=true,playbackMode=ProviderMode.builtin_first,scripts=listOf(row))
+        var proxyCalls=0
+        var localCalls=0
+        var proxyError="SERVER_PROXY_QUOTA_EXHAUSTED"
+        var localAllowed=true
+        val router=ResourceProviderRouter({registry},{localAllowed},{proxyCalls++;throw ResourceResolveException(proxyError)},{_,_,_->localCalls++;"https://example.com/audio"})
+        val input=ResourceResolveInput("wy","128k","{}")
+        assertEquals(ResourceQuotaAccounting.LOCAL_EXEMPT,router.resolve(input).quotaAccounting)
+        assertEquals(1,proxyCalls);assertEquals(1,localCalls)
+        registry=registry.copy(playbackMode=ProviderMode.custom_first)
+        assertEquals(ResourceQuotaAccounting.LOCAL_EXEMPT,router.resolve(input).quotaAccounting)
+        assertEquals(1,proxyCalls);assertEquals(2,localCalls)
+        registry=registry.copy(playbackMode=ProviderMode.builtin_first)
+        proxyError="ACCESS_DENIED"
+        assertEquals("ACCESS_DENIED",(runCatching{router.resolve(input)}.exceptionOrNull() as ResourceResolveException).code)
+        assertEquals(2,localCalls)
+        proxyError="SERVER_PROXY_QUOTA_EXHAUSTED";localAllowed=false
+        assertEquals("SERVER_PROXY_QUOTA_EXHAUSTED",(runCatching{router.resolve(input)}.exceptionOrNull() as ResourceResolveException).code)
+        assertEquals(2,localCalls)
+    }
+
+    @Test fun downloadPolicyIsIndependentAndLocalIsExempt()=runBlocking {
+        val row=CustomSourceRecord("a","a",ScriptMetadata("a"),true,0,listOf(SourceCapability("wy",listOf("128k"))),importedAt=0,updatedAt=0)
+        var registry=CustomSourceRegistry(enabled=true,playbackMode=ProviderMode.custom_only,scripts=listOf(row))
+        var proxyCalls=0
+        val router=ResourceProviderRouter({registry},{true},{proxyCalls++;"builtin"},{_,_,_->"https://example.com/audio"})
+        val play=ResourceResolveInput("wy","128k","{}")
+        val download=play.copy(purpose=ResourcePurpose.DOWNLOAD)
+        assertEquals(ResourceQuotaAccounting.LOCAL_EXEMPT,router.resolve(play).quotaAccounting)
+        assertEquals(ResourceQuotaAccounting.BUILTIN_MANAGED,router.resolve(download).quotaAccounting)
+        registry=registry.copy(downloadMode=ProviderMode.custom_only)
+        assertEquals(ResourceQuotaAccounting.LOCAL_EXEMPT,router.resolve(download).quotaAccounting)
+        assertEquals(1,proxyCalls)
+    }
 }

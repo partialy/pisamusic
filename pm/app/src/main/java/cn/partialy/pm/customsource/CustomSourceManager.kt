@@ -32,6 +32,7 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
     @Synchronized private fun publish(){ val latest=store.snapshot();val previous=mutableRegistry.value;if(previous.revision<latest.revision){mutableRegistry.value=latest;onRegistryChanged(previous,latest)} }
     fun snapshot() = store.snapshot()
     fun configure(enabled: Boolean, mode: ProviderMode) = store.configure(enabled, mode).also{publish()}
+    fun configureDownload(mode: ProviderMode) = store.configureDownload(mode).also{publish()}
     fun setEnabled(id: String, enabled: Boolean) = store.setEnabled(id, enabled).also{publish()}
     fun reorder(ids: List<String>) = store.reorder(ids).also{publish()}
     fun delete(id: String) = store.remove(id).also{publish()}

@@ -58,6 +58,7 @@ class CustomSourceStore(private val root: File) {
         return snapshot().scripts.last()
     }
     @Synchronized fun configure(enabled: Boolean, mode: ProviderMode) = commit(state.copy(enabled = enabled, playbackMode = mode))
+    @Synchronized fun configureDownload(mode: ProviderMode) = commit(state.copy(downloadMode = mode))
     @Synchronized fun setEnabled(id: String, enabled: Boolean) { row(id); commit(state.copy(scripts = state.scripts.map { if(it.id == id) it.copy(enabled = enabled) else it })) }
     @Synchronized fun reorder(ids: List<String>) {
         require(ids.size == state.scripts.size && ids.toSet() == state.scripts.map { it.id }.toSet()) { "INVALID_ORDER" }

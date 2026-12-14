@@ -3,6 +3,8 @@ import {currentAuthAttempt} from "../account/accountIdentity";
 import {canMusicSource} from "../../src/musicQuality/musicSourceRuntime";
 import {DefaultPlaybackSourceMetadataGateway} from "../music/sourceFallback/metadataGateway";
 import {getDownloadSongQualities} from "../music/songDownloadQualities";
+import {nativeQqDetail} from "../music/native/qq/qqClient";
+import {mapQqSearchTrack} from "../music/qqSearchAdapter";
 
 
 import {buildLxMusicInfo} from "./musicInfoAdapter.ts";
@@ -53,7 +55,7 @@ export async function prepareLxPlaybackMetadata(track:PlaybackTrackFacts,quality
     if(getCachedBootstrapSync()?.musicSources?.kuwo?.legacySearch===false)throw Error("ACCESS_DENIED");
     const query=new URLSearchParams({keywords:track.name,offset:"0",limit:"20"});
     const response=await requestSystem<{list:unknown[]}>("/api/music/v2/kw/song/search?"+query.toString(),{signal});check("search");
-    if(response.code!==0||response.success===false||!Array.isArray(response.data?.list))throw Error("METADATA_INCOMPLETE");
+    if(!response.success||!Array.isArray(response.data?.list))throw Error("METADATA_INCOMPLETE");
     evidence=kwMetadataFacts(evidence,response.data.list);break;
    }
    default:throw Error("METADATA_INCOMPLETE");

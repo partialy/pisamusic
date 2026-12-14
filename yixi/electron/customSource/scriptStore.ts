@@ -20,6 +20,8 @@ export class ScriptStore {
   const file=path.join(root,"registry.json");
   this.state=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,"utf8")):initialRegistry();
   const s=this.state;
+  if(s.downloadMode===undefined)s.downloadMode="builtin";
+  if(!isMode(s.downloadMode))throw Error("INVALID_REGISTRY");
   if(s.schemaVersion!==1||!isMode(s.playbackMode)||typeof s.enabled!=="boolean"||!Number.isSafeInteger(s.revision)||!Array.isArray(s.scripts)||s.scripts.length>limits.scripts||new Set(s.scripts.map(r=>r.id)).size!==s.scripts.length||s.scripts.some(r=>!uuid.test(r.id)||!digest.test(r.sha256)||!Number.isSafeInteger(r.priority)||typeof r.enabled!=="boolean"))throw Error("INVALID_REGISTRY");
   for(const r of s.scripts)checkCapabilities(r.capabilities);
  }
@@ -50,6 +52,7 @@ export class ScriptStore {
  }
  setEnabled(id:string,enabled:boolean){this.mutate(s=>{this.record(s,id).enabled=enabled;});}
  configure(enabled:boolean,playbackMode:ProviderMode){if(typeof enabled!=="boolean"||!isMode(playbackMode))throw Error("INVALID_SETTINGS");this.mutate(s=>{s.enabled=enabled;s.playbackMode=playbackMode;});}
+ configureDownload(mode:ProviderMode){if(!isMode(mode))throw Error("INVALID_SETTINGS");this.mutate(s=>{s.downloadMode=mode;});}
  reorder(ids:string[]){if(ids.length!==this.state.scripts.length||new Set(ids).size!==ids.length)throw Error("INVALID_ORDER");this.mutate(s=>{ids.forEach((id,i)=>{this.record(s,id).priority=i;});s.scripts.sort((a,b)=>a.priority-b.priority);});}
  private readVersion(id:string,sha:string):string{
   if(!uuid.test(id)||!digest.test(sha))throw Error("INVALID_SCRIPT_IDENTITY");

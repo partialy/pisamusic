@@ -6,7 +6,9 @@ export type ProviderMode = "builtin" | "custom_first" | "builtin_first" | "custo
 export type Capability = { source:LxPlatform; qualities:LxQuality[] };
 export type ScriptMetadata = { name:string; description:string; version:string; author:string; homepage:string };
 export type ScriptRecord = ScriptMetadata & { id:string; sha256:string; previousSha256?:string; enabled:boolean; priority:number; capabilities:Capability[]; importUrl?:string; importedAt:number; updatedAt:number };
-export type Registry = { schemaVersion:1; enabled:boolean; playbackMode:ProviderMode; revision:number; scripts:ScriptRecord[] };
-export const initialRegistry = ():Registry => ({schemaVersion:1,enabled:false,playbackMode:"custom_first",revision:0,scripts:[]});
+export type ResourcePurpose = "play" | "download";
+export type Registry = { schemaVersion:1; enabled:boolean; playbackMode:ProviderMode; downloadMode?:ProviderMode; revision:number; scripts:ScriptRecord[] };
+export const initialRegistry = ():Registry => ({schemaVersion:1,enabled:false,playbackMode:"custom_first",downloadMode:"builtin",revision:0,scripts:[]});
+export const modeFor=(registry:Registry,purpose:ResourcePurpose):ProviderMode=>purpose==="download"?registry.downloadMode??"builtin":registry.playbackMode;
 export const limits = {scriptBytes:5*1024*1024, scripts:50} as const;
 export const isMode=(s:unknown):s is ProviderMode=>["builtin","custom_first","builtin_first","custom_only"].includes(String(s));

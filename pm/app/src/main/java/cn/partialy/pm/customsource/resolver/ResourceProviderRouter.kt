@@ -1,6 +1,8 @@
 package cn.partialy.pm.customsource.resolver
 
 import cn.partialy.pm.customsource.model.CustomSourceRegistry
+import cn.partialy.pm.customsource.model.ResourcePurpose
+import cn.partialy.pm.customsource.model.modeFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -8,12 +10,15 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import cn.partialy.pm.customsource.security.ScriptNetworkPolicy
 
-data class ResourceResolveInput(val source: String?, val quality: String?, val musicInfoJson: String)
-data class ResolvedResource(val url: String, val provider: ResourceCandidate, val revision: Long)
+data class ResourceResolveInput(val source: String?, val quality: String?, val musicInfoJson: String, val purpose: ResourcePurpose = ResourcePurpose.PLAY)
+enum class ResourceQuotaAccounting { LOCAL_EXEMPT, BUILTIN_MANAGED }
+data class ResolvedResource(val url: String, val provider: ResourceCandidate, val revision: Long) {
+    val quotaAccounting: ResourceQuotaAccounting get() = if (provider is ResourceCandidate.Custom) ResourceQuotaAccounting.LOCAL_EXEMPT else ResourceQuotaAccounting.BUILTIN_MANAGED
+}
 data class ResourceAttempt(val provider: ResourceCandidate, val outcome: String, val code: String?, val elapsedMs: Long)
 class ResourceResolveException(val code: String): Exception(code)
 
-/** 仅逻辑路由，不直接接入播放器。授权由可信业务层注入，禁止用 UI 开关代替。 */
+/** 本地脚本不申请 Server 取链配额。授权仅检查可信业务层的资源访问策略，不使用配额作为本地授权条件。 */
 class ResourceProviderRouter(
     private val snapshot: () -> CustomSourceRegistry,
     private val authorizeExternal: suspend (ResourceResolveInput) -> Boolean,
@@ -21,9 +26,9 @@ class ResourceProviderRouter(
     private val custom: suspend (ResourceCandidate.Custom, ResourceResolveInput, Long) -> String,
     private val onAttempt: (ResourceAttempt) -> Unit = {},
 ) {
-    private fun stillEnabled(candidate: ResourceCandidate.Custom): Boolean {
+    private fun stillEnabled(candidate: ResourceCandidate.Custom, purpose: ResourcePurpose): Boolean {
         val current = snapshot()
-        return current.enabled && current.playbackMode.name != "builtin" && current.scripts.any {
+        return current.enabled && current.modeFor(purpose).name != "builtin" && current.scripts.any {
             it.id == candidate.id && it.sha256 == candidate.sha256 && it.enabled
         }
     }
@@ -45,9 +50,10 @@ class ResourceProviderRouter(
                 throw ResourceResolveException("SCRIPT_TIMEOUT")
             }
         }
-        val authorized = initial.enabled && initial.playbackMode.name != "builtin" && input.source != null && allowed()
-        val candidates = CustomSourceCandidatePlanner.plan(initial,input.source,input.quality,authorized)
+        val authorized = initial.enabled && initial.modeFor(input.purpose).name != "builtin" && input.source != null && allowed()
+        val candidates = CustomSourceCandidatePlanner.plan(initial,input.source,input.quality,authorized,input.purpose)
         if(candidates.isEmpty()) throw ResourceResolveException(if(authorized) "NO_RESOURCE" else "AUTHORIZATION_REQUIRED")
+        var proxyQuotaDenied = false
         for(candidate in candidates) {
             currentCoroutineContext().ensureActive()
             if(remaining() <= 0) throw ResourceResolveException("SCRIPT_TIMEOUT")
@@ -59,12 +65,12 @@ class ResourceProviderRouter(
                 val url = when(candidate) {
                     ResourceCandidate.Builtin -> withTimeout(remaining().coerceAtLeast(1)) { builtin(input) }.takeIf { it.isNotBlank() && it!="error" } ?: throw ResourceResolveException("NO_RESOURCE")
                     is ResourceCandidate.Custom -> {
-                        if(!stillEnabled(candidate)) { report("skipped","ROUTE_CHANGED"); continue }
+                        if(!stillEnabled(candidate,input.purpose)) { report("skipped","ROUTE_CHANGED"); continue }
                         if(!allowed()) throw ResourceResolveException("AUTHORIZATION_REQUIRED")
                         val timeout=remaining().coerceAtMost(8000)
                         if(timeout<=0) throw ResourceResolveException("SCRIPT_TIMEOUT")
                         val result=withTimeout(timeout) { custom(candidate,input,timeout) }
-                        if(!stillEnabled(candidate)) throw ResourceResolveException("ROUTE_CHANGED")
+                        if(!stillEnabled(candidate,input.purpose)) throw ResourceResolveException("ROUTE_CHANGED")
                         if(!allowed()) throw ResourceResolveException("AUTHORIZATION_REQUIRED")
                         validateUrl(result)
                     }
@@ -79,9 +85,14 @@ class ResourceProviderRouter(
             catch(e: Exception) {
                 val code=(e as? ResourceResolveException)?.code ?: "SCRIPT_RUNTIME_ERROR"
                 report("failed",code)
-                if(code in CustomSourceCandidatePlanner.terminalErrors) throw ResourceResolveException(code)
+                // 仅明确标记的 Server 代理配额不足允许尝试剩余本地候选；不吞掉全局权限拒绝。
+                if (candidate == ResourceCandidate.Builtin && code == "SERVER_PROXY_QUOTA_EXHAUSTED") {
+                    proxyQuotaDenied = true
+                    continue
+                }
+                if(code in CustomSourceCandidatePlanner.terminalErrors || code == "SERVER_PROXY_QUOTA_EXHAUSTED") throw ResourceResolveException(code)
             }
         }
-        throw ResourceResolveException(if(remaining()<=0) "SCRIPT_TIMEOUT" else "NO_RESOURCE")
+        throw ResourceResolveException(if(remaining()<=0) "SCRIPT_TIMEOUT" else if(proxyQuotaDenied) "SERVER_PROXY_QUOTA_EXHAUSTED" else "NO_RESOURCE")
     }
 }
