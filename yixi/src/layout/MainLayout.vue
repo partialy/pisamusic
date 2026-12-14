@@ -57,6 +57,7 @@ import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
 import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
 import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
+import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
 import "@/css/pageTransitions.css";
@@ -67,6 +68,7 @@ import { useSidebarMenuStore } from "@/store";
 import { useThemeStore } from "@/store/theme";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import electronAPI from "@/utils/electron";
+import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
 
 const router = useRouter();
 const route = useRoute();
@@ -212,7 +214,14 @@ const menuOptions = computed<MenuOption[]>(() => {
   }
 
   items.push({ label: "发现", key: "discover", icon: renderMenuIcon(Compass) });
-  items.push({ label: "KLAUTO", key: "conceptVip", icon: renderMenuIcon(KGIcon) });
+  if (sidebarMenuStore.showBuiltinEntry("kl_auto")) {
+    const builtin = sidebarMenuStore.builtinItem("kl_auto");
+    items.push({
+      label: sidebarBuiltinLabel(builtin, "KLAUTO"),
+      key: "conceptVip",
+      icon: builtin?.iconType === "none" ? undefined : renderMenuIcon(sidebarBuiltinIcon(builtin, KGIcon)),
+    });
+  }
 
   if (sidebarMenuStore.showFireflyEntry) {
     const builtin = sidebarMenuStore.fireflyBuiltinItem;

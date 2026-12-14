@@ -8,7 +8,6 @@ export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarGridPosition = "top" | "bottom";
 export const SIDEBAR_GRID_COLUMNS = 4;
 export type SidebarGridColumns = typeof SIDEBAR_GRID_COLUMNS;
-export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme" | "firefly";
 
 export type SidebarBadgeMode = "off" | "always" | "scheduled";
 export type SidebarBadgePeriod = "hourly" | "daily" | "weekly" | "monthly";
@@ -35,13 +34,19 @@ export const DEFAULT_SIDEBAR_BADGE_RULE: Readonly<SidebarBadgeRule> = Object.fre
   endMinute: 0,
 });
 
-export const SIDEBAR_BUILTIN_KEYS: readonly SidebarBuiltinKey[] = [
+export const SIDEBAR_BUILTIN_KEYS = [
   "import_playlists",
   "firefly",
+  "kl_auto",
   "link_import",
   "sleep_timer",
   "theme",
 ] as const;
+export type SidebarBuiltinKey = typeof SIDEBAR_BUILTIN_KEYS[number];
+
+export function sidebarBuiltinEnabled(key: SidebarBuiltinKey, value?: unknown): boolean {
+  return key === "kl_auto" ? value === true : value === undefined || Boolean(value);
+}
 
 export type SidebarBuiltinItemStored = {
   key: SidebarBuiltinKey;
@@ -94,7 +99,7 @@ export type SidebarMenuStoredConfig = {
 export function createDefaultBuiltinItems(): SidebarBuiltinItemStored[] {
   return SIDEBAR_BUILTIN_KEYS.map((key) => ({
     key,
-    enabled: true,
+    enabled: sidebarBuiltinEnabled(key),
     name: "",
     iconType: "default",
     iconFileId: null,
@@ -194,7 +199,7 @@ function normalizeStoredBuiltinItems(rawList: unknown): SidebarBuiltinItemStored
         : "default";
     return {
       key,
-      enabled: raw?.enabled === undefined ? true : Boolean(raw.enabled),
+      enabled: sidebarBuiltinEnabled(key, raw?.enabled),
       name: typeof raw?.name === "string" ? raw.name : "",
       iconType,
       iconFileId: typeof raw?.iconFileId === "string" && raw.iconFileId ? raw.iconFileId : null,

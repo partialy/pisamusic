@@ -20,7 +20,7 @@ data class SidebarMenuConfigDto(
 
 data class SidebarBuiltinItemDto(
     val key: String = "",
-    val enabled: Boolean = true,
+    val enabled: Boolean? = null,
     val name: String = "",
     val iconType: String = "default",
     val iconValue: String = "",

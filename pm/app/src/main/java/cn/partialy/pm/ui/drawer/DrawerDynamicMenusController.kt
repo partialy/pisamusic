@@ -60,6 +60,14 @@ class DrawerDynamicMenusController(
             defaultIconResId = R.drawable.ic_share_24,
         )
         applyBuiltinRow(
+            rowView = binding.drawerConceptVipRow,
+            iconView = binding.drawerConceptVipIcon,
+            titleView = binding.drawerConceptVipTitle,
+            item = state.findBuiltin(SidebarBuiltinKeys.KL_AUTO),
+            defaultTitleResId = R.string.drawer_kl_auto,
+            defaultIconResId = R.drawable.ic_firefly_crown,
+        )
+        applyBuiltinRow(
             rowView = binding.drawerLinkImportRow,
             iconView = binding.drawerLinkImportIcon,
             titleView = binding.drawerLinkImportTitle,
@@ -93,8 +101,9 @@ class DrawerDynamicMenusController(
         @StringRes defaultTitleResId: Int,
         @DrawableRes defaultIconResId: Int,
     ) {
-        rowView.isVisible = item.enabled
-        if (!item.enabled) return
+        val enabled = item.enabled ?: SidebarBuiltinKeys.defaultEnabled(item.key)
+        rowView.isVisible = enabled
+        if (!enabled) return
         val displayName = item.name.trim().ifEmpty { activity.getString(defaultTitleResId) }
         titleView.text = displayName
         if (rowView !== binding.drawerThemeRow) {
