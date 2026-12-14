@@ -11,6 +11,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
@@ -29,6 +30,7 @@ data class CustomSourceCapabilityFlags(
  */
 interface CustomSourceGateway {
     val capabilityFlags: CustomSourceCapabilityFlags
+    val registry: StateFlow<CustomSourceRegistry>
 
     suspend fun snapshot(): CustomSourceRegistry
     suspend fun configure(enabled: Boolean, mode: ProviderMode): CustomSourceRegistry
@@ -51,6 +53,7 @@ class DefaultCustomSourceGateway @Inject constructor(
     private val manager: CustomSourceManager,
 ) : CustomSourceGateway {
 
+    override val registry: StateFlow<CustomSourceRegistry> get() = manager.registry
     override val capabilityFlags = CustomSourceCapabilityFlags(
         isolatedRuntimeReady = true,
         playbackRoutingReady = false,

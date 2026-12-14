@@ -23,7 +23,7 @@
           :value="record.enabled"
           :loading="busyAction === 'toggle'"
           :disabled="busy"
-          @update:value="(val) => emit('toggle', record.id, val)"
+          @update:value="handleToggle"
         />
       </div>
 
@@ -224,6 +224,10 @@ const emit = defineEmits<{
   (event: "exportScript", record: CustomSourceRecord): void;
   (event: "deleteScript", record: CustomSourceRecord): void;
 }>();
+
+function handleToggle(value: boolean) {
+  if (props.record) emit("toggle", props.record.id, value);
+}
 
 const sortedCapabilities = computed(() =>
   props.record ? sortCapabilities(props.record.capabilities) : []

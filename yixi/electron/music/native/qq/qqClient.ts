@@ -12,7 +12,8 @@ import {
   rsaEncryptQimei,
   zzcSign,
 } from "./qqCrypto";
-import { mapQqSearchTrack, type CanonicalMusicServiceTrack } from "../../qqSearchAdapter";
+import { mapQqSearchTrack } from "../../qqSearchAdapter";
+import type { CanonicalMusicServiceTrack } from "../../musicServiceClient";
 import { normalizeQqLyricXml } from "../../qqLyricXml";
 import { parseQQStructured, parseQQLegacy } from "../../../../src/utils/common/QQLyricParser";
 import {

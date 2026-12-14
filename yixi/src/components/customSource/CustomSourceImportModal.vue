@@ -25,7 +25,7 @@
               {{ updateTarget ? `选择本地 JS 文件以更新「${updateTarget.name || "未命名音源"}」` : "选择本地 JS 音源脚本" }}
             </div>
             <div class="cs-file-hint">仅支持 UTF-8 编码的 .js 文件，最大 5 MB；预览阶段不会执行脚本。</div>
-            <n-button type="primary" :loading="store.previewLoading" :disabled="busy" @click="handlePickFile">
+            <n-button type="primary" :loading="previewLoading" :disabled="busy" @click="handlePickFile">
               <template #icon><FolderOpen :size="15" /></template>
               选择 JS 文件
             </n-button>
@@ -47,7 +47,7 @@
       </div>
     </template>
 
-    <template v-else>
+    <template v-if="activePreview">
       <div class="cs-preview-body">
         <div class="cs-preview-grid">
           <div class="cs-preview-cell">
@@ -102,7 +102,7 @@
         <n-button
           v-if="method === 'url'"
           type="primary"
-          :loading="store.previewLoading"
+          :loading="previewLoading"
           :disabled="busy || !urlInput.trim()"
           @click="handleFetchUrl"
         >
@@ -111,12 +111,12 @@
         </n-button>
       </template>
 
-      <template v-else>
-        <n-button secondary :disabled="store.confirming" @click="handleCancelPreview">
+      <template v-if="activePreview">
+        <n-button secondary :disabled="confirming" @click="handleCancelPreview">
           <template #icon><X :size="15" /></template>
           取消
         </n-button>
-        <n-button type="primary" :loading="store.confirming" :disabled="store.confirming" @click="handleConfirm">
+        <n-button type="primary" :loading="confirming" :disabled="confirming" @click="handleConfirm">
           <template #icon><Check :size="15" /></template>
           {{ confirmButtonText }}
         </n-button>
@@ -169,7 +169,9 @@ const methodOptions = [
 ];
 
 const activePreview = computed(() => store.activePreview);
-const busy = computed(() => store.previewLoading || store.confirming);
+const previewLoading = computed(() => store.previewLoading);
+const confirming = computed(() => store.confirming);
+const busy = computed(() => store.previewLoading || confirming.value);
 const isNewImport = computed(
   () => activePreview.value?.intent === "import_file" || activePreview.value?.intent === "import_url"
 );

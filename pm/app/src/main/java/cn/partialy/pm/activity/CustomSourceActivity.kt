@@ -185,7 +185,7 @@ class CustomSourceActivity : BaseActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 viewModel.events.collect { event ->
                     when (event) {
-                        is CustomSourceUiEvent.ShowMessage -> showMessage(event.type, event.text)
+                        is CustomSourceUiEvent.ShowMessage -> displaySourceNotice(event.type, event.text)
                         CustomSourceUiEvent.ShowPreviewSheet -> {
                             val ui = viewModel.uiState.value
                             if (importSheet?.isShowing() == true) {
@@ -313,7 +313,7 @@ class CustomSourceActivity : BaseActivity() {
         )
     }
 
-    private fun showMessage(type: CustomSourceMessageType, text: String) {
+    private fun displaySourceNotice(type: CustomSourceMessageType, text: String) {
         when (type) {
             CustomSourceMessageType.INFO -> PmMessage.info(this, text)
             CustomSourceMessageType.SUCCESS -> PmMessage.success(this, text)

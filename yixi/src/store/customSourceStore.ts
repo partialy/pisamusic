@@ -76,6 +76,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
   }
 
   function applyRegistry(next: CustomSourceRegistry) {
+    if (initialized.value && next.revision < registry.value.revision) return;
     registry.value = {
       ...next,
       scripts: [...next.scripts].sort((a, b) => a.priority - b.priority),
@@ -98,7 +99,7 @@ export const useCustomSourceStore = defineStore("customSource", () => {
       loadError.value = formatCustomSourceError(error);
       return false;
     } finally {
-      if (gen === loadGeneration && !silent) loading.value = false;
+      if (gen === loadGeneration) loading.value = false;
     }
   }
 

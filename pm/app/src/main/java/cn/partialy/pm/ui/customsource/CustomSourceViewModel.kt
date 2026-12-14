@@ -44,6 +44,13 @@ class CustomSourceViewModel @Inject constructor(
     private var loadGeneration = 0L
 
     init {
+        viewModelScope.launch {
+            gateway.registry.collect { snapshot ->
+                _uiState.update { state ->
+                    if (snapshot.revision > state.registry.revision) state.copy(registry = snapshot) else state
+                }
+            }
+        }
         refresh(silent = false)
     }
 
@@ -58,7 +65,7 @@ class CustomSourceViewModel @Inject constructor(
                 if (generation != loadGeneration) return@launch
                 _uiState.update {
                     it.copy(
-                        registry = snapshot,
+                        registry = if (snapshot.revision >= it.registry.revision) snapshot else it.registry,
                         loading = false,
                         loadError = null,
                         capabilities = gateway.capabilityFlags,
