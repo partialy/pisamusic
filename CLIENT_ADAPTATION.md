@@ -230,3 +230,11 @@
 - **Pisa Music手机端**（已完成）：`MusicApiRoutePolicy` 统一协议映射与 KL 复用规则；接入 QQ/KL 官方搜索、KG/WY/QQ/KL 评论与楼中楼、四源统一歌词（含 QQ QRC 3DES 解密）、KG/KL/WY/QQ 官方下载音质直连与 QQ 本地批量词图匹配。
 - **Pisa Music桌面端**（已完成）：`routePolicy.ts` 与 `qq/` 协议适配实现 QQ/KL 搜索、四源评论与楼中楼、统一歌词与 QRC 3DES 解密、KG/KL/WY/QQ 动态下载音质直连与 QQ 本地批量词图；`releaseFeatures.ts` 已开放本地批量词图与个人云盘上传开关。
 - **Server**（已完成）：`downloads.ts` 对动态 4 源（`kg`/`kg-lite`/`wy`/`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，保留协议校验与旧端查询接口兼容。
+
+
+## 自定义音源 V1 逻辑基础（2026-12-14）
+- [x] 共享 LX 初始化事件与测试夹具，双端元数据、能力解析、版本化注册表、预览确认、启停、排序及四模式候选规则。
+- [x] 桌面端 QuickJS-WASM 无网络执行验证：初始化、Promise 取链、死循环中断。
+- [ ] 手机端 QuickJS Native、双端隔离进程、网络/工具 Bridge、Runtime 池及完整歌曲字段适配。
+- [ ] 管理 IPC、文件/HTTPS 导入、播放路由、缓存身份、API Key/权限闭环及日志中心。
+- [ ] UI 由用户独立实现，V1.1 下载后续处理。当前未开放真实外部取链。

@@ -791,3 +791,6 @@
 - 本地领取历史存放在 `noBackupFilesDir/concept-vip-records.db`（`ConceptVipHistoryStore`），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `noBackupFilesDir/concept-vip-logs/`（`ConceptVipLogArchive`，保留 30 天，无凭据），通过 `ConceptVipRunLock` 与 `ConceptVipLogBus` 实现进程级互斥与实时日志流。
 - 后台调度与手动后台执行统一由 `AlarmManager` 精确闹钟（`ConceptVipAlarmScheduler` 支持时间窗口每日随机抽签与固定时刻，抽定时刻持久化、Android 12+ 精确闹钟自动降级）+ `ConceptVipBootReceiver` 开机重排 + `ConceptVipCheckinService`（`dataSync` 前台服务，承接手动点击领取 `startManual` 与定时/启动补领，带 `PARTIAL_WAKE_LOCK`、60 秒等网、进度取消通知、周日/超 6 天自动续票及 `NonCancellable` 续排）+ `ConceptVipStartupCoordinator` 协作；手动领取默认发送系统结果通知（不受自动设置通知开关限制），并由 `ConceptVipBannerDispatcher` 在 App 前台或系统通知未开启时弹出 `PmNotificationBanner` 结果卡片（点击直达 `ConceptVipActivity`）。
 - UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipLoginSheet.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（页面只负责派发指令与订阅 `ConceptVipRunLock` / 带递增序号的 `ConceptVipLogBus.sequencedEvents`，返回首页不取消后台领取，重进自动展开日志并无缝衔接）；当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
+
+
+- 自定义音源 V1（逻辑基础，未开放播放）：customsource/ 持有模型、注册表、LX 能力解析、候选排序及 CustomSourceManager 预览/确认/版本管理。UI 不在当前专项实现；Native Runtime、Bridge、权限和播放接入完成前不得执行用户脚本或开放取链。详见 ../shared/custom-source/README.md。
