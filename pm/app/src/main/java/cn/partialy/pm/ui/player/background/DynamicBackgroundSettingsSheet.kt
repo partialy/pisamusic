@@ -20,7 +20,6 @@ internal object DynamicBackgroundSettingsSheet {
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val binding = BottomSheetDynamicBackgroundSettingsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
-        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         var draft = SettingsPrefs.getPlayerFlowBackgroundConfig(activity)
         var syncing = false
         val preview = PlayerBackgroundController(

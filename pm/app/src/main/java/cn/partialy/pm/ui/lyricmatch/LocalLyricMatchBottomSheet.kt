@@ -5,17 +5,12 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.LayoutInflater
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
@@ -31,15 +26,16 @@ import cn.partialy.pm.network.search.SearchSource
 import cn.partialy.pm.network.search.SongSearchRepository
 import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.player.songIdentityKey
+import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -73,7 +69,7 @@ class LocalLyricMatchBottomSheet private constructor(
     private val configManager: ConfigManager,
 ) {
     private val binding = BottomSheetLyricMatchBinding.inflate(activity.layoutInflater)
-    private val dialog = BottomSheetDialog(activity, R.style.ThemeOverlay_Pm_BottomSheetDialog)
+    private val dialog = PmBottomSheet.createDialog(activity)
     private val sheetScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var availableSources: List<SearchSource> = songSearch.lyricSources()
@@ -117,20 +113,15 @@ class LocalLyricMatchBottomSheet private constructor(
 
     private fun setupWindowAndBehavior() {
         dialog.setContentView(binding.root)
-        dialog.behavior.apply {
-            state = BottomSheetBehavior.STATE_EXPANDED
-            skipCollapsed = true
-            isDraggable = true
-        }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-
-        val baseBottomPadding = binding.root.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
-            val navInsets = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            view.updatePadding(bottom = baseBottomPadding + navInsets.bottom)
-            insets
-        }
+        PmBottomSheet.bindIme(
+            dialog = dialog,
+            contentRoot = binding.root,
+            mode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+            maxHeightFraction = 0.90f,
+            alwaysHiddenOnShow = true,
+        )
         dialog.setOnShowListener {
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.90f)
             PmMessage.register(dialog)
         }
         dialog.onBackPressedDispatcher.addCallback(
@@ -344,8 +335,7 @@ class LocalLyricMatchBottomSheet private constructor(
     }
 
     private fun hideKeyboard() {
-        activity.getSystemService(InputMethodManager::class.java)
-            ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        PmImeActions.hide(binding.searchInput)
     }
 
     private fun loadCurrentSource() {

@@ -45,7 +45,6 @@ object LyricSettingsSheet {
         val binding = BottomSheetLyricSettingsBinding.inflate(activity.layoutInflater)
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         dialog.setContentView(binding.root)
-        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         dialog.installLyricComposeOwners()
 
         val content = LyricSettingsContentBinder.bind(activity, binding, { dialog.isShowing }, onChanged)

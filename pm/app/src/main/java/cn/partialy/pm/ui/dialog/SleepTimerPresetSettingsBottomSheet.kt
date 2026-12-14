@@ -1,18 +1,15 @@
 package cn.partialy.pm.ui.dialog
 
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import androidx.appcompat.app.AppCompatActivity
-import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetSleepTimerPresetsBinding
 import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.player.SleepTimerRules
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import kotlin.math.roundToInt
 
 object SleepTimerPresetSettingsBottomSheet {
     fun show(
@@ -40,7 +37,10 @@ object SleepTimerPresetSettingsBottomSheet {
             inputs[index].setSelectAllOnFocus(true)
         }
 
-        binding.sleepTimerPresetCancel.setOnClickListener { dialog.dismiss() }
+        binding.sleepTimerPresetCancel.setOnClickListener {
+            PmImeActions.hide(dialog, clearFocus = true)
+            dialog.dismiss()
+        }
         binding.sleepTimerPresetSave.setOnClickListener {
             val values = inputs.map { it.text?.toString()?.toIntOrNull() }
             var valid = true
@@ -57,13 +57,18 @@ object SleepTimerPresetSettingsBottomSheet {
             if (!valid) return@setOnClickListener
             sleepTimerManager.setPresets(values.filterNotNull())
             onSaved()
+            PmImeActions.hide(dialog, clearFocus = true)
             dialog.dismiss()
         }
 
         dialog.setContentView(binding.root)
-        @Suppress("DEPRECATION")
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.bindIme(
+            dialog = dialog,
+            contentRoot = binding.root,
+            mode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+            maxHeightFraction = 0.78f,
+            alwaysHiddenOnShow = true,
+        )
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.78f)
         }

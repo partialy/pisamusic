@@ -4,9 +4,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.content.Context
 import android.widget.EditText
+import cn.partialy.pm.ui.insets.PmImeActions
 
 /** 数值编辑与长按步进共用同一有效值，非法输入回退到最后一次提交。 */
 internal class LyricSettingsStepper(
@@ -38,9 +37,7 @@ internal class LyricSettingsStepper(
             val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
             if (enter || actionId == EditorInfo.IME_ACTION_DONE) {
                 commit()
-                input.clearFocus()
-                (input.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                    ?.hideSoftInputFromWindow(input.windowToken, 0)
+                PmImeActions.hide(input, clearFocus = true)
                 true
             } else false
         }

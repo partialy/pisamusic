@@ -15,23 +15,19 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.os.Build
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
-import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import androidx.core.view.isVisible
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetColorPickerBinding
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.colorpicker.CheckerboardDrawable
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -73,10 +69,13 @@ object ColorPickerBottomSheet {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetColorPickerBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
-        @Suppress("DEPRECATION")
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        PmMessage.register(dialog)
+        PmBottomSheet.bindIme(
+            dialog = dialog,
+            contentRoot = binding.root,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            maxHeightFraction = 0.88f,
+            alwaysHiddenOnShow = true,
+        )
 
         binding.colorPickerTitle.text = title ?: activity.getString(R.string.lyric_color_picker_title)
         binding.colorPickerAlphaRow.isVisible = allowAlpha
@@ -271,6 +270,7 @@ object ColorPickerBottomSheet {
                 return false
             }
             onConfirm(currentArgb())
+            PmImeActions.hide(binding.colorPickerHexInput, clearFocus = true)
             dialog.dismiss()
             return true
         }
@@ -292,13 +292,17 @@ object ColorPickerBottomSheet {
 
         syncAllControls(updateHex = true)
 
-        binding.colorPickerCancel.setOnClickListener { dialog.dismiss() }
+        binding.colorPickerCancel.setOnClickListener {
+            PmImeActions.hide(binding.colorPickerHexInput, clearFocus = true)
+            dialog.dismiss()
+        }
         binding.colorPickerConfirm.setOnClickListener { tryCommit() }
 
         dialog.setOnShowListener {
-            PmBottomSheet.configureExpanded(dialog)
+            PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.88f)
         }
         dialog.show()
+        PmMessage.register(dialog)
     }
 
     private fun buildQuickSwatches(

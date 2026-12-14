@@ -15,14 +15,14 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.BottomSheetSleepTimerBinding
 import cn.partialy.pm.player.SleepTimerManager
 import cn.partialy.pm.player.SleepTimerRules
 import cn.partialy.pm.player.SleepTimerState
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -181,7 +181,7 @@ object SleepTimerBottomSheet {
         binding.sleepTimerMinutesInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
                 normalizeInputs()
-                binding.sleepTimerMinutesInput.clearFocus()
+                PmImeActions.hide(binding.sleepTimerMinutesInput, clearFocus = true)
                 true
             } else false
         }
@@ -229,9 +229,13 @@ object SleepTimerBottomSheet {
         }
 
         dialog.setContentView(binding.root)
-        @Suppress("DEPRECATION")
-        dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.bindIme(
+            dialog = dialog,
+            contentRoot = binding.root,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            maxHeightFraction = 0.82f,
+            alwaysHiddenOnShow = true,
+        )
         dialog.setOnShowListener {
             PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.82f)
         }
