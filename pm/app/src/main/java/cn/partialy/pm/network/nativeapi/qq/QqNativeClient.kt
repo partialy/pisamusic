@@ -465,7 +465,7 @@ class QqNativeClient @Inject constructor(
             .build()
         try {
             http.newCall(req.withDiagnosticTrace()).execute().use { resp ->
-                if (!resp.isSuccessful) throw NativeSourceException("QQ 请求失败 (${resp.code})", resp.code)
+                if (!resp.isSuccessful) throw NativeSourceException("QQ 请求失败 (${resp.code})", resp.code, retryableTransport = true)
                 val body = resp.body ?: throw NativeSourceException("QQ 响应为空")
                 val source = body.source()
                 if (source.request(8L * 1024 * 1024 + 1)) throw NativeSourceException("QQ 响应过大")
@@ -474,7 +474,7 @@ class QqNativeClient @Inject constructor(
         } catch (e: NativeSourceException) {
             throw e
         } catch (_: IOException) {
-            throw NativeSourceException("QQ 网络请求失败", 502)
+            throw NativeSourceException("QQ 网络请求失败", 502, retryableTransport = true)
         } catch (e: Exception) {
             throw NativeSourceException(e.message ?: "QQ 响应无效")
         }

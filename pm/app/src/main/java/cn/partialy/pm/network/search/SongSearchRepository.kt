@@ -28,7 +28,7 @@ class SongSearchRepository @Inject constructor(
             coroutineContext.ensureActive()
             config.requireMusicApiRouteCurrent(ticket)
             if (route != MusicApiRoute.DIRECT_WITH_SEARCH_FALLBACK ||
-                e is NativeSourceException && !MusicApiRoutePolicy.canFallback(e.status)) throw e
+                e !is NativeSourceException || !e.retryableTransport || !MusicApiRoutePolicy.canFallback(e.status)) throw e
             logMusicApiRoute(ticket, source, MusicApiOperation.SONG_SEARCH, MusicApiRoute.PROXY, fallback = true)
             remote()
         }

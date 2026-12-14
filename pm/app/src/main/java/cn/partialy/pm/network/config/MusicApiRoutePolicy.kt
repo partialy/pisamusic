@@ -5,7 +5,7 @@ import cn.partialy.pm.model.BootstrapMusicSources
 internal enum class MusicApiRoute { DIRECT, PROXY, DIRECT_WITH_SEARCH_FALLBACK, LEGACY, SERVER }
 internal enum class MusicApiOperation {
     SONG_SEARCH, SUGGEST, HOT_SEARCH, MATCH, PERSONAL_CLOUD, PLAYBACK_LINK, DOWNLOAD_LINK, SYSTEM,
-    COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, ACCOUNT_PLAYLIST,
+    COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, PLAYLIST_CATEGORIES, ACCOUNT_PLAYLIST,
     DAILY, ARTIST, ALBUM, METADATA, LYRICS, FAVORITE, ACCOUNT, REFRESH, LOGIN, SHARE_PARSE, HOME
 }
 
@@ -38,6 +38,8 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.COMMENTS to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.LYRICS to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.QUALITY_INFO to setOf("kg", "wy", "qq", "kg-lite"),
+        MusicApiOperation.PLAYLIST_SEARCH to setOf("kg", "wy"),
+        MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy"),
     )
 
     fun protocolSource(source: String, operation: MusicApiOperation): String =
@@ -83,7 +85,7 @@ internal object MusicApiRoutePolicy {
         )
     }
 
-    fun canFallback(status: Int?): Boolean = status == null || status in 500..599 || status == 408
+    fun canFallback(status: Int?): Boolean = status != null && (status in 500..599 || status == 408)
 }
 
 internal fun logMusicApiRoute(

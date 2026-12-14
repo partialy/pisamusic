@@ -143,7 +143,9 @@ class SongCommentRepository @Inject constructor(
         if (source !in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ) ||
             !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
             (source == SongType.WY && parent == null && sort == CommentSort.RECOMMEND)) {
-            return readLive(source, decision.route, id, sort, page, cursor, parent)
+            return readLive(source, decision.route, id, sort, page, cursor, parent).also {
+                configManager.requireMusicApiRouteCurrent(ticket)
+            }
         }
         val namespace = "${configManager.isLocalMode()}|${decision.cacheNamespace}"
         return requestCache.load<CommentPage>(
@@ -152,7 +154,11 @@ class SongCommentRepository @Inject constructor(
             { result -> result.items.isNotEmpty() && result.items.all { item ->
                 item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?')
             } },
-        ) { readLive(source, decision.route, id, sort, page, cursor, parent) }
+        ) {
+            readLive(source, decision.route, id, sort, page, cursor, parent).also {
+                configManager.requireMusicApiRouteCurrent(ticket)
+            }
+        }.also { configManager.requireMusicApiRouteCurrent(ticket) }
     }
 
     private suspend fun readLive(

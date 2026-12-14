@@ -209,19 +209,19 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "kg", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_CATEGORIES)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val tags = requestCache.load<List<KgPlaylistTagParent>>(
-                PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 emptyList(), { it.isNotEmpty() }
             ) {
-                val response = cookieFirst(
-                    operationName = "kg playlist/tags",
-                    cookieCall = { cookieRepository.getPlaylistTags() },
-                    isValid = { it.status == 1 && it.errorCode == 0 },
-                    anonymousCall = { api.getPlaylistTags() },
-                )
+                val response = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.kgPlaylistCategories() else api.getPlaylistTags()
                 check(response.status == 1 && response.errorCode == 0)
+                configManager.requireMusicApiRouteCurrent(ticket)
                 response.data.sortedBy { it.sort.toIntOrNull() ?: Int.MAX_VALUE }
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(tags)
         } catch (e: Exception) {
             Result.failure(e)
@@ -423,22 +423,17 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "kg", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_SEARCH)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val result = requestCache.load<SearchPlaylistResponse>(
-                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 listOf(keyword, page, pagesize), { it.lists.isNotEmpty() }
             ) {
-                val data = cookieFirst(
-                    operationName = "kg search special",
-                    cookieCall = { cookieRepository.searchPlaylist(keyword, page, pagesize, type = "special") },
-                    anonymousCall = {
-                        api.searchPlaylist(
-                            keyword = keyword,
-                            page = page,
-                            pagesize = pagesize,
-                            type = "special",
-                        ).also { check(it.code == 0) }.data
-                    },
-                )
+                val data = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.searchKgPlaylists(keyword, page, pagesize) else api.searchPlaylist(
+                    keyword = keyword, page = page, pagesize = pagesize, type = "special",
+                ).also { check(it.code == 0) }.data
+                configManager.requireMusicApiRouteCurrent(ticket)
                 val mapped = data.lists.map { item ->
                     val cover = item.img
                     val includeName = item.contain.substringBefore("、")
@@ -466,6 +461,7 @@ class KgRepository @Inject constructor(
                         total = data.total,
                 )
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)

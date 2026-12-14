@@ -61,6 +61,7 @@ class SongDownloadQualityRepository @Inject constructor(
                 SongType.QQ -> qqNative.queryDownloadQualities(id.trim(), decision.cacheNamespace)
                 else -> emptyList()
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             return indexQualities(source, entries)
         }
 
@@ -80,7 +81,7 @@ class SongDownloadQualityRepository @Inject constructor(
             check(data.get("source")?.asString == source && data.get("songId")?.asString.equals(id.trim(), true))
             val entries = data.getAsJsonArray("qualities").map { it.asJsonObject }
             indexQualities(source, entries)
-        }
+        }.also { configManager.requireMusicApiRouteCurrent(ticket) }
     }
 
     private fun indexQualities(source: String, entries: List<JsonObject>): Map<String, JsonObject> {

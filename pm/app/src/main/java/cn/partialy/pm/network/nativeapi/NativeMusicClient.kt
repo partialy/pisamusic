@@ -6,6 +6,9 @@ import cn.partialy.pm.lyric.LyricParser
 import cn.partialy.pm.lyric.LyricVariants
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SearchSongResponse
+import cn.partialy.pm.model.KgSearchPlaylistResponse
+import cn.partialy.pm.model.KgPlaylistTagsApiResponse
+import cn.partialy.pm.network.wy.WyPlaylistCategoriesResponse
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.model.toCanonicalSource
@@ -40,7 +43,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 
-internal class NativeSourceException(message: String, val status: Int? = null) : IOException(message)
+internal class NativeSourceException(message: String, val status: Int? = null, val retryableTransport: Boolean = false) : IOException(message)
 
 @Singleton
 class NativeMusicClient @Inject constructor(
@@ -73,7 +76,7 @@ class NativeMusicClient @Inject constructor(
         onCall?.invoke(call)
         try {
             call.execute().use { r ->
-                if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code)
+                if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code, retryableTransport = true)
                 if (r.header("ssa-code") != null) throw NativeSourceException("音源要求安全验证", 403)
                 val body = r.body ?: throw NativeSourceException("音源响应为空")
                 val source = body.source()
@@ -81,7 +84,7 @@ class NativeMusicClient @Inject constructor(
                 return source.readByteArray()
             }
         } catch (e: NativeSourceException) { throw e }
-        catch (_: IOException) { throw NativeSourceException("音源网络请求失败", 502) }
+        catch (_: IOException) { throw NativeSourceException("音源网络请求失败", 502, retryableTransport = true) }
     }
     internal fun json(bytes: ByteArray): JSONObject = try { JSONObject(bytes.toString(Charsets.UTF_8)) }
         catch (_: Exception) { throw NativeSourceException("音源响应无效") }
@@ -182,6 +185,30 @@ class NativeMusicClient @Inject constructor(
                 gson.fromJson(r.toString(),WyCloudSearchResponse::class.java)
             }
         }
+    suspend fun searchKgPlaylists(keyword: String, page: Int, limit: Int): KgSearchPlaylistResponse = withContext(Dispatchers.IO) {
+        val data = kgOk(kg("/v1/search/special", mapOf("albumhide" to "0", "iscorrection" to "1",
+            "keyword" to keyword, "nocollect" to "0", "page" to page.toString(), "pagesize" to limit.toString(),
+            "platform" to "AndroidFilter"), route = "complexsearch.kugou.com")).optJSONObject("data")
+            ?: throw NativeSourceException("酷狗歌单搜索响应结构异常")
+        check(data.optJSONArray("lists") != null && data.optInt("page") == page) { "酷狗歌单搜索分页响应异常" }
+        gson.fromJson(data.toString(), KgSearchPlaylistResponse::class.java)
+    }
+    suspend fun kgPlaylistCategories(): KgPlaylistTagsApiResponse = withContext(Dispatchers.IO) {
+        val data = gson.toJson(mapOf("tag_type" to "collection", "tag_id" to 0, "source" to 3))
+        val response = kgOk(kg("/pubsongs/v1/get_tags_by_type", emptyMap(), data = data))
+        check(response.optJSONArray("data") != null) { "酷狗歌单分类响应异常" }
+        gson.fromJson(response.toString(), KgPlaylistTagsApiResponse::class.java)
+    }
+    suspend fun searchWyPlaylists(keyword: String, offset: Int, limit: Int): WyCloudSearchResponse = withContext(Dispatchers.IO) {
+        val response = wyOk(wy("/api/cloudsearch/pc", mapOf("s" to keyword, "type" to 1000, "limit" to limit, "offset" to offset, "total" to true)))
+        check(response.optJSONObject("result")?.optJSONArray("playlists") != null) { "网易歌单搜索响应结构异常" }
+        gson.fromJson(response.toString(), WyCloudSearchResponse::class.java)
+    }
+    suspend fun wyPlaylistCategories(): WyPlaylistCategoriesResponse = withContext(Dispatchers.IO) {
+        val response = wyOk(wy("/api/playlist/catalogue", emptyMap()))
+        check(response.optJSONArray("sub") != null) { "网易歌单分类响应异常" }
+        gson.fromJson(response.toString(), WyPlaylistCategoriesResponse::class.java)
+    }
     suspend fun exact(song:SongInfo):SongInfo? {
         if(song.type==SongType.KG) {
             val rows=searchKg(listOf(song.name,song.artist).filter(String::isNotBlank).joinToString(" "),1,20).lists

@@ -27,6 +27,7 @@ class WyRepository @Inject constructor(
     private val configManager: ConfigManager,
     private val requestCache: RequestCacheManager,
     private val cookieRepository: WyCookieRepository,
+    private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
 ) {
 
     suspend fun cloudSearch(
@@ -66,20 +67,20 @@ class WyRepository @Inject constructor(
             return Result.failure(IllegalStateException("网易歌单已停用"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_SEARCH)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
             val body = requestCache.load<WyCloudSearchResponse>(
-                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
                 listOf(keywords, limit, offset), { it.code == 200 && it.result?.playlists?.isNotEmpty() == true },
                 negative = { it.isConfirmedEmptyPlaylistSearch() }
             ) {
-                val body = cookieFirst(
-                    operationName = "wy cloudSearch playlist",
-                    cookieCall = { cookieRepository.cloudSearch(keywords, limit, offset, type = 1000) },
-                    isValid = { it.code == null || it.code == 200 },
-                    anonymousCall = { api.cloudSearch(keywords, limit, offset, type = 1000) },
-                )
+                val body = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.searchWyPlaylists(keywords, offset ?: 0, limit ?: 30) else api.cloudSearch(keywords, limit, offset, type = 1000)
                 check(body.code == null || body.code == 200)
+                configManager.requireMusicApiRouteCurrent(ticket)
                 body
             }
+                configManager.requireMusicApiRouteCurrent(ticket)
                 val result = body.result
                 val playlists = result?.playlists.orEmpty().mapNotNull { dto ->
                     val id = dto.id.toString()
@@ -108,14 +109,18 @@ class WyRepository @Inject constructor(
 
     suspend fun getPlaylistCategories(): List<WyPlaylistCategoryDto> {
         check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORIES))
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_CATEGORIES)
+        cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
         return requestCache.load<List<WyPlaylistCategoryDto>>(
-            PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+            PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
             emptyList(), { it.isNotEmpty() }
         ) {
-            val response = api.playlistCategories()
+            val response = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPlaylistCategories() else api.playlistCategories()
             check(response.code == 200)
+            configManager.requireMusicApiRouteCurrent(ticket)
             response.sub.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.name }
-        }
+        }.also { configManager.requireMusicApiRouteCurrent(ticket) }
     }
 
     suspend fun getCategoryPlaylists(category: String, page: Int, limit: Int): Pair<List<HomeRecommendPlaylist>, Boolean> {

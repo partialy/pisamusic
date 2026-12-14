@@ -4,8 +4,8 @@ import {decryptQrcHex} from "./qq/qqCrypto";
 import {mapQqNativeCommentPage} from "../songCommentMappers";
 import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
 import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
-import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities} from "./client";
-import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities,nativePlaylistSearch,nativePlaylistCategories} from "./client";
+import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch,requireMusicApiRouteCurrent} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
  afterEach(()=>vi.unstubAllGlobals());
@@ -65,6 +65,20 @@ describe("KG/WY native protocol",()=>{
   expect(()=>parseKgHotSearch({status:1,errcode:0,data:{}})).toThrow();
   expect(()=>parseKgHotSearch({status:0,errcode:403,data:{list:[]}})).toThrow();
  });
+ it("queries KG/WY official playlist search and categories and validates structure",async()=>{
+  const replies=[{status:1,error_code:0,data:{page:2,total:3,lists:[{gid:"collection_1"}]}},{status:1,error_code:0,data:[{tag_id:"1"}]},{code:200,result:{playlistCount:3,playlists:[{id:3}]}},{code:200,sub:[{name:"test"}]}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  await nativePlaylistSearch("kg","test",2,2);
+  await nativePlaylistCategories("kg");
+  await nativePlaylistSearch("wy","test",2,2);
+  await nativePlaylistCategories("wy");
+  expect(fetch.mock.calls.map(([url])=>url.origin+url.pathname)).toEqual(["https://gateway.kugou.com/v1/search/special","https://gateway.kugou.com/pubsongs/v1/get_tags_by_type","https://interfacepc.music.163.com/eapi/cloudsearch/pc","https://interfacepc.music.163.com/eapi/playlist/catalogue"]);
+  expect(fetch.mock.calls[0][0].searchParams.get("page")).toBe("2");
+  expect(new Headers(fetch.mock.calls[0][1].headers).has("cookie")).toBe(false);
+  fetch.mockImplementationOnce(async()=>new Response(JSON.stringify({status:1,error_code:0,data:{page:1,lists:[]}}),{status:200}));
+  await expect(nativePlaylistSearch("kg","test",2,2)).rejects.toThrow();
+ });
  it("routes migrated operations only and retains server and personal-cloud boundaries",()=>{
   const normal=musicApiRouteTicket();
   const proxy=musicApiRouteTicket({apiRouteMode:"proxy",apiRouteRevision:1});
@@ -97,6 +111,23 @@ describe("KG/WY native protocol",()=>{
   expect(routeCacheSuffix(normal)).not.toBe(routeCacheSuffix(musicApiRouteTicket({apiRouteMode:"direct",apiRouteRevision:2})));
   expect([401,403,429,400].every(status=>!canFallbackSearch({status}))).toBe(true);
   expect(canFallbackSearch({status:502})).toBe(true);
+  expect(canFallbackSearch(new Error("unknown business error"))).toBe(false);
+  for (const source of ["kg","wy"] as const) {
+    for (const operation of ["playlistSearch","playlistCategories"] as const) {
+      expect(resolveMusicApiRoute(normal,source,operation)).toBe("direct");
+      expect(resolveMusicApiRoute(proxy,source,operation)).toBe("proxy");
+      expect(resolveMusicApiRouteDecision(normal,source,operation).allowFallback).toBe(false);
+    }
+  }
+  expect(resolveMusicApiRoute(normal,"qq","playlistSearch")).toBe("legacy");
+  expect(()=>requireMusicApiRouteCurrent(normal,{mode:"direct",revision:0})).not.toThrow();
+  expect(()=>requireMusicApiRouteCurrent(normal,{mode:"direct",revision:1})).toThrow("音乐接口路由已切换");
+  expect(()=>requireMusicApiRouteCurrent(normal,proxy)).toThrow("音乐接口路由已切换");
+  for (const mode of ["direct", "proxy"] as const) {
+    for (const operation of ["metadata", "playlist", "playlistSearch", "playlistCategories", "hotRank", "artist", "album", "home", "songSearch"] as const) {
+      expect(resolveMusicApiRoute({mode,revision:1},"kw",operation)).toBe("legacy");
+    }
+  }
   expect(canFallbackSearch({name:"AbortError"})).toBe(false);
   expect(parseKgSuggest({status:1,error_code:0,data:{lists:[{SongName:"晴天"}]}})).toEqual(["晴天"]);
  });

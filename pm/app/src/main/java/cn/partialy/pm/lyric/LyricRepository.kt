@@ -225,10 +225,12 @@ class LyricRepository @Inject constructor(
         val decision = MusicApiRoutePolicy.decide(ticket, canonical, MusicApiOperation.LYRICS, directOnly)
         logMusicApiRoute(ticket, canonical, MusicApiOperation.LYRICS, decision.route, protocolSource = decision.protocolSource)
         if (decision.route == MusicApiRoute.DIRECT) {
-            return when (type) {
+            val result = when (type) {
                 SongType.KG, SongType.KGL, SongType.WY -> native.lyricVariants(song, decision.cacheNamespace)
                 SongType.QQ -> {
-                    val raw = qqNative.lyrics(song, decision.cacheNamespace) ?: return LyricVariants.EMPTY
+                    val raw = qqNative.lyrics(song, decision.cacheNamespace) ?: return LyricVariants.EMPTY.also {
+                        if (!directOnly) configManager.requireMusicApiRouteCurrent(ticket)
+                    }
                     if (raw.format == LyricFormat.YRC) {
                         val lineText = QQLyricParser.toLrc(LyricParser.parseContent(raw).lines)
                         LyricVariants(word = raw, line = lineText.takeIf { it.isNotBlank() }?.let { raw.copy(text = it, format = LyricFormat.LRC) })
@@ -238,12 +240,16 @@ class LyricRepository @Inject constructor(
                 }
                 else -> LyricVariants.EMPTY
             }
+            if (!directOnly) configManager.requireMusicApiRouteCurrent(ticket)
+            return result
         }
-        return when (type) {
+        val result = when (type) {
             SongType.KG, SongType.KGL -> kgRepository.getLyricVariants(song.id).getOrNull() ?: LyricVariants.EMPTY
             SongType.WY -> song.id.toLongOrNull()?.let { wyRepository.getLyricVariants(it).getOrNull() } ?: LyricVariants.EMPTY
             SongType.QQ -> {
-                val raw = musicServiceRepository.getLyrics(song) ?: return LyricVariants.EMPTY
+                val raw = musicServiceRepository.getLyrics(song) ?: return LyricVariants.EMPTY.also {
+                    configManager.requireMusicApiRouteCurrent(ticket)
+                }
                 if (raw.format == LyricFormat.YRC) {
                     val lineText = QQLyricParser.toLrc(LyricParser.parseContent(raw).lines)
                     LyricVariants(word = raw, line = lineText.takeIf { it.isNotBlank() }?.let { raw.copy(text = it, format = LyricFormat.LRC) })
@@ -253,6 +259,8 @@ class LyricRepository @Inject constructor(
             }
             else -> LyricVariants.EMPTY
         }
+        configManager.requireMusicApiRouteCurrent(ticket)
+        return result
     }
 
     private suspend fun requestRawLyrics(song: SongInfo, directOnly: Boolean = false): RawLyric? {

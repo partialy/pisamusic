@@ -7,7 +7,7 @@ import { getUserCookie } from "../cookie/cookieService";
 import { parseCookieHeader } from "../cookie/cookieStore";
 import { recordDiagnostic } from "../clientLogs/capture";
 import type { CommentPage, CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
-import { musicApiRouteTicket, resolveMusicApiRouteDecision } from "./native/routePolicy";
+import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent } from "./native/routePolicy";
 import { nativeKgComments, nativeWyComments, nativeSearchRaw } from "./native/client";
 import { nativeQqComments, nativeQqDetail } from "./native/qq/qqClient";
 import { resolveMusicServiceBaseUrl } from "./musicServiceClient";
@@ -105,7 +105,8 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     routeOperation: "comments",
   });
 
-  const loader = async () => {
+  const guard = () => requireMusicApiRouteCurrent(ticket, musicApiRouteTicket(getCachedBootstrapSync()?.musicSources));
+  const loadLive = async () => {
     if (decision.route === "direct") {
       if (source === "qq") {
         const data = await nativeQqComments(songId, sort === "hot", page, pageSize, cursor, parent?.id);
@@ -139,15 +140,18 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     return qqServer ? readQqComments(input, qqServer) : readLiveComments(input, kgServer, wyServer);
   };
 
+  const loader = async () => { const result = await loadLive(); guard(); return result; };
   const localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(source, "play", getCachedBootstrapSync(), localMode) ||
       (source === "wy" && !parent && sort === "recommend")) return loader();
   const namespace = (localMode ? "local" : "online") + "|" + decision.cacheNamespace;
-  return publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
+  const result = await publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
     [songId, sort, page, cursor, parent?.id, parent?.specialId, source === "qq" ? 5 : 3],
     result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length &&
       !item.avatar.includes("?")),
     loader);
+  guard();
+  return result;
 }
 
 async function readQqComments({ songId, sort, page, cursor, parent }: CommentRequest, base: string): Promise<CommentPage> {

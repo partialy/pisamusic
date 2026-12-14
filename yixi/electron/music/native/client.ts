@@ -103,6 +103,26 @@ export async function nativeSearchRaw(source:Source,keyword:string,page:number,l
  if(!Array.isArray(r.result?.songs))throw apiError("网易云搜索响应结构异常");
  return {...r,result:{...r.result,songs:r.result.songs.map((s:any)=>({...s,ar:s.ar??s.artists??[],al:s.al??s.album,dt:s.dt??s.duration}))}};
 }
+export async function nativePlaylistSearch(source:Source,keyword:string,page:number,limit:number){
+ if(source==="kg"){
+  const r=kgOk(await kg("/v1/search/special",{albumhide:0,iscorrection:1,keyword,nocollect:0,page,pagesize:limit,platform:"AndroidFilter"},"","gateway.kugou.com","complexsearch.kugou.com"));
+  if(!Array.isArray(r.data?.lists)||Number(r.data?.page)!==page)throw apiError("酷狗歌单搜索分页响应异常");
+  return r;
+ }
+ const r=wyOk(await wy("/api/cloudsearch/pc",{s:keyword,type:1000,limit,offset:(page-1)*limit,total:true}));
+ if(!Array.isArray(r.result?.playlists))throw apiError("网易歌单搜索响应异常");
+ return r;
+}
+export async function nativePlaylistCategories(source:Source){
+ if(source==="kg"){
+  const r=kgOk(await kg("/pubsongs/v1/get_tags_by_type",{},"","gateway.kugou.com",undefined,JSON.stringify({tag_type:"collection",tag_id:0,source:3})));
+  if(!Array.isArray(r.data))throw apiError("酷狗歌单分类响应异常");
+  return r;
+ }
+ const r=wyOk(await wy("/api/playlist/catalogue",{}));
+ if(!Array.isArray(r.sub))throw apiError("网易歌单分类响应异常");
+ return r;
+}
 export async function nativeSearchTracks(source:Source,keyword:string,page:number,limit:number){
  return mapNativeSearchTracks(source,await nativeSearchRaw(source,keyword,page,limit));
 }
@@ -126,7 +146,7 @@ export async function nativeKgDownloadQualities(
  albumId?:string,
  albumAudioId?:string,
  profile:KgProtocolProfile=KG_PROFILE,
-){
+):Promise<Array<{quality:string;exists:true;size:number;bitrate?:number;extname?:string}>>{
  const cleanHash=hash.trim().toLowerCase();
  const body=JSON.stringify({
   appid:Number(profile.appid)||1005,

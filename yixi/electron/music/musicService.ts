@@ -5,9 +5,9 @@ import { normalizeLyricPath } from "../localLibrary/localLyricMatchService";
 import { matchLyricsDirect } from "./native/operations";
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
 import { resolveLocalLyricPriority } from "../localLibrary/localLyricPriority";
-import { searchDirect, searchSuggestDirect, hotSearchDirect } from "./native/operations";
+import { searchDirect, searchSuggestDirect, hotSearchDirect, playlistSearchDirect, playlistCategoriesDirect } from "./native/operations";
 import { parseKgSuggest, parseKgHotSearch } from "./native/client";
-import { musicApiRouteTicket, resolveMusicApiRoute, resolveMusicApiRouteDecision, routeCacheSuffix, canFallbackSearch, type MusicApiRouteTicket } from "./native/routePolicy";
+import { musicApiRouteTicket, resolveMusicApiRoute, resolveMusicApiRouteDecision, routeCacheSuffix, canFallbackSearch, requireMusicApiRouteCurrent, type MusicApiRouteTicket } from "./native/routePolicy";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "../requestCache/publicGatewayPayload";
@@ -97,9 +97,7 @@ function currentRouteTicket(): MusicApiRouteTicket {
 }
 
 function requireRouteCurrent(ticket: MusicApiRouteTicket) {
-  if (routeCacheSuffix(ticket) !== routeCacheSuffix(currentRouteTicket())) {
-    throw Object.assign(new Error("音乐接口路由已切换"), { name: "MusicApiRouteChanged" });
-  }
+  requireMusicApiRouteCurrent(ticket, currentRouteTicket());
 }
 
 export async function searchMusic(params: MusicSearchParams) {
@@ -320,10 +318,19 @@ export async function searchPlaylists(params: PlaylistSearchParams) {
     const items = rows.map(row => toCommonPlaylist(source, row));
     return { route: "music-service", items, hasMore: false };
   }
-  const endpoints = await getRuntimeEndpointsCached();
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 30;
-
+  const ticket = currentRouteTicket();
+  const decision = resolveMusicApiRouteDecision(ticket, params.source, "playlistSearch");
+  const guard = () => requireRouteCurrent(ticket);
+  if (params.source === "kg" || params.source === "wy") {
+    if (!canMusicSource(params.source, "playlist", getCachedBootstrapSync(), Boolean(getStartupServiceState().localMode))) throw new Error("歌单搜索未启用");
+    recordDiagnostic("music_api_route", "ok", {source:params.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:"playlistSearch"});
+    if (decision.route === "direct") {
+      const result = await playlistSearchDirect(params.source,params.keywords,page,pageSize,decision.cacheNamespace,guard); guard(); return result;
+    }
+  }
+  const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
       return requestMusicGateway(
@@ -333,7 +340,7 @@ export async function searchPlaylists(params: PlaylistSearchParams) {
           page,
           pagesize: pageSize,
           type: "special",
-        })
+        }), {anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard}
       );
     case "wy":
       return requestMusicGateway(
@@ -343,7 +350,7 @@ export async function searchPlaylists(params: PlaylistSearchParams) {
           offset: (page - 1) * pageSize,
           limit: pageSize,
           type: 1000,
-        })
+        }), {anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard}
       );
   }
 }
@@ -371,12 +378,19 @@ export async function getPlaylistTags(params: PlaylistTagsParams) {
   }
   const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
   if (!canMusicSource(params.source, "playlistCategories", bootstrap, localMode) || !canMusicSource(params.source, "playlistCategory", bootstrap, localMode)) return {};
+  const ticket = currentRouteTicket();
+  const decision = resolveMusicApiRouteDecision(ticket,params.source,"playlistCategories");
+  const guard = () => requireRouteCurrent(ticket);
+  if (params.source === "kg" || params.source === "wy") {
+    recordDiagnostic("music_api_route", "ok", {source:params.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:"playlistCategories"});
+    if (decision.route === "direct") { const result = await playlistCategoriesDirect(params.source,decision.cacheNamespace,guard); guard(); return result; }
+  }
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
-      return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/playlist/tags", {}));
+      return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/playlist/tags", {}), {anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard});
     case "wy":
-      return requestMusicGateway("wy", buildUrl(endpoints.wyServer, "/playlist/catlist", {}));
+      return requestMusicGateway("wy", buildUrl(endpoints.wyServer, "/playlist/catlist", {}), {anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard});
   }
 }
 
@@ -693,9 +707,12 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
   if (!id) return emptyLyrics();
   if (source === "kg-lite" && !/^[a-f0-9]{32}$/i.test(id)) return emptyLyrics();
 
-  if (isMigrated) {
-    const ticket = currentRouteTicket();
-    const decision = resolveMusicApiRouteDecision(ticket, source, "lyrics", Boolean(params.preview));
+  const lyricTicket = isMigrated ? currentRouteTicket() : undefined;
+  const lyricDecision = lyricTicket ? resolveMusicApiRouteDecision(lyricTicket, source, "lyrics", Boolean(params.preview)) : undefined;
+  const lyricGuard = () => { if (lyricTicket && !params.preview) requireRouteCurrent(lyricTicket); };
+  if (lyricTicket && lyricDecision) {
+    const ticket = lyricTicket;
+    const decision = lyricDecision;
     recordDiagnostic("music_api_route", "ok", {
       source,
       protocolSource: decision.protocolSource,
@@ -704,7 +721,9 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
       routeOperation: "lyrics",
     });
     if (decision.route === "direct") {
-      return matchLyricsDirect(source as "kg" | "kg-lite" | "wy" | "qq", id, decision.cacheNamespace);
+      const result = await matchLyricsDirect(source as "kg" | "kg-lite" | "wy" | "qq", id, decision.cacheNamespace, lyricGuard);
+      lyricGuard();
+      return result;
     }
   }
 
@@ -713,9 +732,10 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
     isMusicServiceSource(source) ? resolveMusicServiceBaseUrl(source, "lyrics") : null;
   if (!namespace) return emptyLyrics();
   const extra = isMusicServiceSource(source) ? sanitizeMusicServiceExtra(source, params.musicServiceExtra) : undefined;
-  return publicRequestCache.load<MusicLyricResult>("lyrics", source + "|" + namespace,
+  const result = await publicRequestCache.load<MusicLyricResult>("lyrics", source + "|" + namespace + (lyricDecision ? "|" + lyricDecision.cacheNamespace : ""),
     [id, extra ? Object.entries(extra).sort(([a], [b]) => a.localeCompare(b)) : null],
     result => Boolean(result.krc?.trim() || result.lrc?.trim()), async () => {
+    const value = await (async (): Promise<MusicLyricResult> => {
     switch (params.source) {
       case "kg":
       case "kg-lite":
@@ -734,7 +754,12 @@ export async function fetchLyrics(params: MusicLyricParams): Promise<MusicLyricR
         return { krc: "", lrc: text };
       }
     }
+    })();
+    lyricGuard();
+    return value;
   });
+  lyricGuard();
+  return result;
 }
 
 const MAX_LOCAL_SIDE_LYRIC_BYTES = 2 * 1024 * 1024;
@@ -938,8 +963,10 @@ async function requestMusicGateway<T>(
   };
   if (isDaily) parsed.searchParams.delete("timestamp");
   const query = Array.from(parsed.searchParams.entries()).sort(([a], [b]) => a.localeCompare(b));
-  return publicRequestCache.load(operation, [getStartupServiceState().localMode ? "local" : "online", source, parsed.origin, pathname, isDaily ? "public-daily" : "", ...(options.routeCacheSuffix ? [options.routeCacheSuffix] : [])].join("|"),
+  const result = await publicRequestCache.load(operation, [getStartupServiceState().localMode ? "local" : "online", source, parsed.origin, pathname, isDaily ? "public-daily" : "", ...(options.routeCacheSuffix ? [options.routeCacheSuffix] : [])].join("|"),
     query, valid, request, project, !isDetail && !isTracks, options.forceRefresh === true, negative);
+  options.routeGuard?.();
+  return result;
 }
 
 function buildUrl(baseUrl: string, path: string, params: Record<string, string | number | undefined>) {

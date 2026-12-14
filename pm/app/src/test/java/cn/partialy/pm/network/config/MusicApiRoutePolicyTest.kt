@@ -40,5 +40,19 @@ class MusicApiRoutePolicyTest {
         assertNotEquals(normal.cacheSuffix, normal.copy(revision = 2).cacheSuffix)
         assertFalse(listOf(400, 401, 403, 429).any(p::canFallback))
         assertTrue(p.canFallback(502))
+        assertFalse(p.canFallback(null))
+        for (source in listOf("kg", "wy")) {
+            for (operation in listOf(MusicApiOperation.PLAYLIST_SEARCH, MusicApiOperation.PLAYLIST_CATEGORIES)) {
+                assertEquals(MusicApiRoute.DIRECT, p.route(normal, source, operation))
+                assertEquals(MusicApiRoute.PROXY, p.route(proxy, source, operation))
+                assertFalse(p.decide(normal, source, operation).allowFallback)
+            }
+        }
+        assertEquals(MusicApiRoute.LEGACY, p.route(normal, "qq", MusicApiOperation.PLAYLIST_SEARCH))
+        for (mode in listOf(normal, proxy)) {
+            for (operation in listOf(MusicApiOperation.METADATA, MusicApiOperation.PLAYLIST, MusicApiOperation.PLAYLIST_SEARCH, MusicApiOperation.PLAYLIST_CATEGORIES, MusicApiOperation.HOT_RANK, MusicApiOperation.ARTIST, MusicApiOperation.ALBUM, MusicApiOperation.HOME, MusicApiOperation.SONG_SEARCH)) {
+                assertEquals(MusicApiRoute.LEGACY, p.route(mode, "kw", operation))
+            }
+        }
     }
 }
