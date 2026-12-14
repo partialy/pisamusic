@@ -129,6 +129,7 @@ export class MediaCacheManager {
     if (!isCacheableSource(track.source)) {this.fullCache.activate("");return { url: await resolvePlayableUrl(track) };}
     this.cancelBackground();
     const generation=this.playbackGeneration;
+    const signal=this.playbackController.signal;
     const revision = identityRevision();
     const policy = await this.getPolicy();
     const fallbackResolver = getPlaybackSourceResolver();
@@ -294,7 +295,7 @@ export class MediaCacheManager {
     this.registerDescriptor(descriptor);
     return { url: `pisacache://media/${cacheKey}`, qualityKey: track.qualityKey };
     };
-    const signal=this.playbackController.signal;
+    this.checkGeneration(generation);
     const mode=original&&!track.excludedCandidates?.includes(original.source+"_"+getMediaCacheIdentity(original).songId)?customMode(original,"play"):"builtin";
     const result=await executeProviderOrder(mode,async()=>original?resolveLocalResource(original,"play",signal):undefined,builtin,canFallbackFromServer,signal);
     this.checkGeneration(generation);

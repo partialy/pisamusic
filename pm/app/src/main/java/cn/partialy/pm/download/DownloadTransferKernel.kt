@@ -529,7 +529,7 @@ object DownloadTransferKernel {
                                 callback.onCheckpoint(etag, modified, total, part.lastModified())
                                 val buffer = ByteArray(32768)
                                 while (true) {
-                        if(localAllowed!=null&&!localAllowed())throw IOException("ACCESS_DENIED")
+                                    if(localAllowed!=null&&!localAllowed())throw IOException("ACCESS_DENIED")
                                     val size = input.read(buffer)
                                     if(localAllowed!=null&&!localAllowed())throw IOException("ACCESS_DENIED")
                                     if (size == -1) break

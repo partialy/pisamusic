@@ -654,7 +654,7 @@ class DownloadQueueCoordinator @Inject constructor(
                 val task = repository.find(id)!!
                 var stagedResult: FinishedStaging? = null
                 val identity = currentResource.resourceIdentity ?: "${task.source}:${task.songId}:${task.qualityKey}"
-                val resumeInfo = if (task.resumeQualityKey == task.qualityKey && task.resumeResourceIdentity == identity) DownloadResumeInfo(task.resumeEtag, task.resumeLastModified, task.resumeTotalBytes ?: -1, task.downloadedBytes, task.resumeFileModified ?: -1) else null
+                val resumeInfo = if (currentResource.localAllowed == null && task.resumeQualityKey == task.qualityKey && task.resumeResourceIdentity == identity) DownloadResumeInfo(task.resumeEtag, task.resumeLastModified, task.resumeTotalBytes ?: -1, task.downloadedBytes, task.resumeFileModified ?: -1) else null
                 logDownload(
                     taskId = id,
                     generation = request.generation,
@@ -665,7 +665,7 @@ class DownloadQueueCoordinator @Inject constructor(
                 DownloadManager.getInstance(context).startDownload(
                     taskId = kernelToken, url = currentResource.url, fileName = target.name, songInfo = request.song,
                     resolvedLyrics = lyrics, targetDirectory = target.parentFile!!.absolutePath,
-                    resumeInfo = resumeInfo.takeIf { currentResource.localAllowed==null },
+                    resumeInfo = resumeInfo,
                     localAllowed = currentResource.localAllowed,
                     downloadSource = currentResource.actualSource ?: request.song.type,
                     callback = object : DownloadManager.DownloadCallback {
@@ -695,7 +695,7 @@ class DownloadQueueCoordinator @Inject constructor(
                             )
                         }
                         override fun onCheckpoint(etag: String?, modified: String?, total: Long, fileModified: Long) {
-                            repository.saveResume(id, request.generation, etag, modified, total, identity, fileModified)
+                            if (currentResource.localAllowed == null) repository.saveResume(id, request.generation, etag, modified, total, identity, fileModified)
                         }
                         override fun onPaused(downloadedBytes: Long) {
                             repository.markPaused(id, request.generation)

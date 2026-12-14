@@ -69,7 +69,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
       ...musicServiceMediaHeaders(task.downloadResolution?.actualSource??task.source, url),
     };
     if (offset) { headers.Range = `bytes=${offset}-`; headers["If-Range"] = task.validator; }
-        const request = async () => {
+    const request = async () => {
       if(!localAllowed)return diagnosticFetch(url,{headers,signal},fetch,true);
       if(!localAllowed())throw new DownloadFailure("自定义音源访问权限已变化");
       const opened=await openCustomMedia(url,undefined,signal);
@@ -103,7 +103,7 @@ export async function transferDownload(task: PersistedDownloadTask, url: string,
     task.partPath = part;
     task.totalBytes = offset ? task.totalBytes : Number(response.headers.get("content-length")) || 0;
     task.receivedBytes = offset;
-    Object.assign(task,current,{ status: "running", transferComplete: false });
+    Object.assign(task,localAllowed?{validator:"",validatorKind:""}:current,{ status: "running", transferComplete: false });
     checkpoint();
     handle = await open(part, offset ? "a" : "w");
     reader = response.body?.getReader();

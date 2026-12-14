@@ -365,6 +365,7 @@ async function executeTraced(task: PersistedDownloadTask, run: Active) {
         if(task.resourceIdentity && task.resourceIdentity!==resolved.resourceIdentity)throw new DownloadFailure("下载资源已变化，请重新下载");
         if(!task.resourceIdentity){task.validator="";task.validatorKind="";}
         task.resourceIdentity=resolved.resourceIdentity; task.actualSongId=resolved.actualSongId;
+        if(localResource){task.serverDownloadBatchId=undefined;task.serverDownloadTaskId=undefined;task.validator="";task.validatorKind="";}
         task.downloadResolution={actualSource:resolved.actualSource,actualQualityKey:resolved.actualQualityKey,switched:!!resolved.switched,downgraded:!!resolved.downgraded};
         checkpoint(task);
       } else if (source === "kg-lite") {

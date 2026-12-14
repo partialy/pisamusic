@@ -291,13 +291,14 @@ class DownloadTaskRepository @Inject constructor(
             actualDownloadSongId = resource.actualSongId,
             actualDownloadQualityKey = resource.choice.toPlaybackQualityKey(),
             downloadResourceIdentity = identity,
+            serverDownloadBatchId = if(resource.localAllowed!=null)null else task.serverDownloadBatchId,
             downloadDowngraded = resource.downgraded,
-            resumeEtag = if (first) null else task.resumeEtag,
-            resumeLastModified = if (first) null else task.resumeLastModified,
-            resumeTotalBytes = if (first) null else task.resumeTotalBytes,
-            resumeQualityKey = if (first) null else task.resumeQualityKey,
-            resumeResourceIdentity = if (first) null else task.resumeResourceIdentity,
-            resumeFileModified = if (first) null else task.resumeFileModified,
+            resumeEtag = if (first || resource.localAllowed != null) null else task.resumeEtag,
+            resumeLastModified = if (first || resource.localAllowed != null) null else task.resumeLastModified,
+            resumeTotalBytes = if (first || resource.localAllowed != null) null else task.resumeTotalBytes,
+            resumeQualityKey = if (first || resource.localAllowed != null) null else task.resumeQualityKey,
+            resumeResourceIdentity = if (first || resource.localAllowed != null) null else task.resumeResourceIdentity,
+            resumeFileModified = if (first || resource.localAllowed != null) null else task.resumeFileModified,
         ))
         true
     }
