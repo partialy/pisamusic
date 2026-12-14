@@ -260,6 +260,71 @@ export async function nativeQqRecommendedPlaylists() {
   return data.List.map(row=>{const item=mapQqSearchPlaylist(row?.Playlist?.basic);if(!item)throw new Error("QQ 推荐歌单身份无效");return item;});
 }
 
+export async function nativeQqPublicArtistRead(path: string, params: Record<string,string|number|undefined>) {
+  if(path==="search/search_by_type"){
+    const page=Number(params.page??1),size=Number(params.num??30),keyword=String(params.keyword??"");
+    if(!keyword.trim()||Number(params.search_type)!==1||!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(size)||size<1||size>100)throw new Error("无效QQ歌手搜索");
+    const raw=await callQqMusicu("music.search.SearchCgiService","DoSearchForQQMusicMobile",{searchid:getSearchId(),query:keyword,search_type:1,num_per_page:size,page_num:page,highlight:0,grp:1,selectors:{},vec_selectors:[]},"android",false);
+    const rows=raw.body?.singer??(raw.meta?.sum===0?[]:undefined);
+    if(!Array.isArray(rows)||!Number.isSafeInteger(raw.meta?.sum))throw new Error("QQ歌手搜索响应无效");
+    return {code:0,data:{singer:rows.map((row:any)=>({mid:row.mid??row.singerMID??row.singerMid,name:row.name??row.singerName,pic:row.singerPic,song_num:row.songNum,album_num:row.albumNum})),total_num:raw.meta.sum,nextpage:raw.meta.nextpage}};
+  }
+  const [kind,id,op,...rest] = path.split("/");
+  if(rest.length>1||!id||!(/^[a-zA-Z0-9]{5,30}$/.test(id))||/^\d+$/.test(id))throw new Error("无效QQ资源MID");
+  const call=(module:string,method:string,body:Record<string,unknown>)=>callQqMusicu(module,method,body,"web",false);
+  let data: any;
+  const android=(module:string,method:string,body:Record<string,unknown>)=>callQqMusicu(module,method,body,"android",false);
+  if(kind==="singer"&&op==="info"&&!rest.length){
+    const raw=await android("music.UnifiedHomepage.UnifiedHomepageSrv","GetHomepageHeader",{SingerMid:id});
+    const singer=raw.Info?.Singer,base=raw.Info?.BaseInfo;
+    if(raw.Status!==0||(singer?.SingerMid??singer?.singerMid??singer?.singer_mid)!==id||!base)throw new Error("QQ歌手身份不一致");
+    data={singer:{mid:id,name:singer.Name??singer.name??singer.singerName,singer_pic:singer.SingerPic},base_info:{avatar:base.Avatar,background_image:base.BackgroundImage}};
+  }else if(kind==="singer"&&op==="desc"&&!rest.length){
+    const raw=await android("music.musichallSinger.SingerInfoInter","GetSingerDetail",{singer_mids:[id],group_singer:true,wiki_singer:true,ex_singer:true,pic:true,photos:true});
+    const rows=raw.singer_list;
+    if(!Array.isArray(rows))throw new Error("QQ歌手简介响应无效");
+    const matched=rows.filter((row:any)=>row.basic_info?.singer_mid===id);
+    if(matched.length!==1)throw new Error("QQ歌手简介身份不一致");
+    data={singer_list:matched.map((row:any)=>({...row,basic_info:{...row.basic_info,mid:id}}))};
+  }else if(kind==="singer"&&(op==="songs"||op==="tabs")){
+    const role=op==="songs"?"song":rest[0];
+    const tab=({song:"song_sing",composer:"song_composing",lyricist:"song_lyric",arranger:"arranger",producer:"producer",musician:"musician",album:"album",wiki:"wiki"} as Record<string,string>)[role];
+    const page=Number(params.page??1),size=Number(params.num??30),order=Number(params.order??(["album","wiki"].includes(role)?0:1));
+    if(!tab||!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(size)||size<1||size>100||![0,1].includes(order))throw new Error("无效QQ歌手分页");
+    const raw=await android("music.UnifiedHomepage.UnifiedHomepageSrv","GetHomepageTabDetail",{SingerMid:id,IsQueryTabDetail:1,TabID:tab,PageNum:page-1,PageSize:size,Order:order});
+    if(raw.TabID!==tab||![0,1].includes(raw.HasMore))throw new Error("QQ歌手标签响应异常");
+    if(role==="album"){
+      const rows=raw.AlbumTab?.AlbumList;
+      if(!Array.isArray(rows)||rows.length>size)throw new Error("QQ歌手专辑分页异常");
+      data={album_tab:{albums:rows.map((row:any)=>({...row,mid:row.albumMid,name:row.albumName,total_num:row.totalNum}))},has_more:raw.HasMore===1};
+    }else if(role==="wiki"){
+      if(!Array.isArray(raw.IntroductionTab?.List))throw new Error("QQ歌手百科响应无效");
+      data={introduction_tab:raw.IntroductionTab.List};
+    }else{
+      const rows=raw.SongTab?.List;
+      if(!Array.isArray(rows)||rows.length>size||(raw.HasMore===1&&!rows.length))throw new Error("QQ歌手歌曲分页异常");
+      const songs=rows.map((row:any)=>row.songInfo??row);
+      data=role==="song"?{song_list:songs,has_more:raw.HasMore===1}:{song_tab:{songs},has_more:raw.HasMore===1};
+    }
+  }else if(kind==="singer"&&op==="similar"){
+    const raw=await call("music.SimilarSingerSvr","GetSimilarSingerList",{singerMid:id,number:10});
+    if(!Array.isArray(raw.singerlist))throw new Error("相似歌手响应无效");
+    data={singerlist:raw.singerlist.map((row:any)=>({mid:row.singerMid,name:row.singerName,singer_pic:row.singerPic}))};
+  }else if(kind==="album"&&op==="detail"){
+    const raw=await call("music.musichallAlbum.AlbumInfoServer","GetAlbumDetail",{albumMId:id});
+    if(raw.basicInfo?.albumMid!==id)throw new Error("专辑身份不一致");
+    data={album:{...raw.basicInfo,mid:id,name:raw.basicInfo.albumName,song_count:raw.basicInfo.recordNum,artists:raw.singer?.singerList??[]}};
+  }else if(kind==="album"&&op==="songs"){
+    const page=Number(params.page??1),size=Number(params.num??30),offset=(page-1)*size;
+    if(!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(size)||size<1||size>100)throw new Error("无效QQ专辑分页");
+    const raw=await call("music.musichallAlbum.AlbumSongList","GetAlbumSongList",{albumMid:id,begin:offset,num:size});
+    const total=raw.totalNum,rows=raw.songList;
+    if(raw.albumMid!==id||!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length!==Math.min(size,Math.max(0,total-offset))||rows.some((row:any)=>!row?.songInfo))throw new Error("专辑身份或分页异常");
+    data={song_list:rows.map((row:any)=>row.songInfo),total_num:total,has_more:offset+rows.length<total};
+  }else throw new Error("未验证的QQ歌手接口");
+  return {code:0,data};
+}
+
 export async function nativeQqPlaylistDetailPage(id:string,page:number,size:number) {
   const numeric=Number(id), offset=(page-1)*size;
   if(!Number.isSafeInteger(numeric)||numeric<=0||String(numeric)!==id||!Number.isInteger(page)||page<1||page>200||!Number.isInteger(size)||size<1||size>100)throw new Error("QQ 歌单分页参数无效");

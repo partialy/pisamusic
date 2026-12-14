@@ -50,8 +50,8 @@ import {
   readStr,
 } from "./artistMappers";
 import { resolveArtistsFromSong, resolveCrossSourceSwitch } from "./artistResolver";
-import { nativeKgMixMetadata, nativeWyDetail } from "../native/client";
-import { nativeQqDetail } from "../native/qq/qqClient";
+import { nativeKgMixMetadata, nativeWyDetail, nativePublicArtistRead } from "../native/client";
+import { nativeQqDetail, nativeQqPublicArtistRead } from "../native/qq/qqClient";
 import { prepareNativeDevice } from "../native/identity";
 import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent } from "../native/routePolicy";
 import { recordDiagnostic } from "../../clientLogs/capture";
@@ -60,6 +60,7 @@ type RuntimeSourceContext = {
   source: ArtistSource;
   baseUrl: string;
   namespace: string;
+  ticket: ReturnType<typeof musicApiRouteTicket>;
 };
 
 function assertArtistSource(source: unknown): ArtistSource {
@@ -84,15 +85,16 @@ async function captureRuntimeContext(source: ArtistSource): Promise<RuntimeSourc
   if (!isArtistSourceAvailable(source)) {
     throw new Error("当前音源已停用");
   }
+  const ticket = musicApiRouteTicket(getCachedBootstrapSync()?.musicSources);
   if (source === "qq") {
     const baseUrl = resolveMusicServiceBaseUrl("qq", "search");
     if (!baseUrl) throw new Error("QQ 音乐已停用");
-    return { source, baseUrl, namespace: `artist-v1|qq|${baseUrl}` };
+    return { source, baseUrl, ticket, namespace: `artist-v4|qq|${baseUrl}|${ticket.mode}|${ticket.revision}` };
   }
   const endpoints = await getRuntimeEndpointsCached();
   const baseUrl = source === "kg" ? endpoints.kgServer : endpoints.wyServer;
   if (!baseUrl) throw new Error("当前音源端点不可用");
-  return { source, baseUrl, namespace: `artist-v1|${source}|${baseUrl}` };
+  return { source, baseUrl, ticket, namespace: `artist-v4|${source}|${baseUrl}|${ticket.mode}|${ticket.revision}` };
 }
 
 async function verifyRuntimeContext(ctx: RuntimeSourceContext): Promise<void> {
@@ -117,6 +119,20 @@ function buildGatewayUrl(
   return url.toString();
 }
 
+function publicArtistOperation(source: ArtistSource, path: string): "artist" | "album" | undefined {
+  if(source==="kg"){
+    if(["search","artist/detail","artist/audios/new","artist/albums","artist/honour"].includes(path))return "artist";
+    if(["album/detail","album/songs"].includes(path))return "album";
+  }else if(source==="wy"){
+    if(["cloudsearch","artist/detail","artist/songs","artist/album","artist/desc","artist/follow/count"].includes(path))return "artist";
+    if(path==="album")return "album";
+  }else{
+    if(path==="search/search_by_type"||/^singer\/[a-zA-Z0-9]{5,30}\/(similar|info|songs|desc|tabs\/(album|wiki|composer|lyricist|arranger|producer|musician))$/.test(path))return "artist";
+    if(/^album\/[a-zA-Z0-9]{5,30}\/(detail|songs)$/.test(path)&&!/^\d+$/.test(path.split("/")[1]))return "album";
+  }
+  return undefined;
+}
+
 async function readArtistGateway(
   ctx: RuntimeSourceContext,
   routePath: string,
@@ -124,7 +140,14 @@ async function readArtistGateway(
 ) {
   await verifyRuntimeContext(ctx);
   const fullPath = ctx.source === "qq" ? `qq/${routePath.replace(/^\//, "")}` : routePath;
-  const raw = await requestSignedGateway<unknown>(buildGatewayUrl(ctx.baseUrl, fullPath, params));
+  const op = publicArtistOperation(ctx.source, routePath);
+  const decision = op ? resolveMusicApiRouteDecision(ctx.ticket,ctx.source,op) : undefined;
+  if(decision)recordDiagnostic("music_api_route","ok",{source:ctx.source,protocolSource:decision.protocolSource,routeMode:ctx.ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+  let raw: unknown;
+  if(decision?.route==="direct"){
+    if(ctx.source==="qq")raw=await nativeQqPublicArtistRead(routePath,params);
+    else { prepareNativeDevice();raw=await nativePublicArtistRead(ctx.source,routePath,params); }
+  }else raw=await requestSignedGateway<unknown>(buildGatewayUrl(ctx.baseUrl,fullPath,params));
   await verifyRuntimeContext(ctx);
   return checkArtistEnvelope(ctx.source, raw);
 }
@@ -143,7 +166,7 @@ async function cachedPublicLoad<T>(
     ctx.namespace,
     params,
     valid,
-    () => loader(ctx),
+    async () => { const value = await loader(ctx); await verifyRuntimeContext(ctx); return value; },
     (value) => value,
     true,
     forceRefresh,

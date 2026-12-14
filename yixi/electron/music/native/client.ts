@@ -176,6 +176,68 @@ export async function nativeKgMixMetadata(id:string){
  if(!Array.isArray(r.data)||!r.data.some((row:any)=>row?.__status===1&&String(row.base?.album_audio_id)===id))throw apiError("酷狗歌曲元数据ID不一致");
  return r;
 }
+/** Only the anonymous, live-verified public artist/album paths. */
+export async function nativePublicArtistRead(source: Source, path: string, params: Record<string, string | number | undefined>) {
+  const id = String(params.id ?? ""), page = Number(params.page ?? 1), offset = Number(params.offset ?? 0), size = Number(params.pagesize ?? params.limit ?? 30);
+  if (path !== "search" && path !== "cloudsearch" && !/^[1-9][0-9]{0,19}$/.test(id)) throw apiError("无效资源ID");
+  if (!Number.isInteger(page) || page < 1 || page > 100000 || !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(size) || size < 1 || size > 100) throw apiError("无效分页");
+  const fields = "album_id,album_name,publish_date,sizable_cover,intro,language,is_publish,heat,type,quality,authors,exclusive,author_name,trans_param";
+  const post = (url: string, body: object, tid: number) => kg(url, {}, "", "gateway.kugou.com", "openapi.kugou.com", JSON.stringify(body), false, KG_PROFILE, tid);
+  let r: any;
+  if (source === "kg") {
+    switch (path) {
+      case "search":
+        if (params.type !== "author" || !String(params.keywords ?? "").trim()) throw apiError("无效歌手搜索");
+        r = kgOk(await kg("/v1/search/author", {albumhide:0,iscorrection:1,keyword:String(params.keywords),nocollect:0,page,pagesize:size,platform:"AndroidFilter"}, "", "gateway.kugou.com", "complexsearch.kugou.com"));
+        if (!Array.isArray(r.data?.lists)) throw apiError("歌手搜索响应无效"); break;
+      case "artist/detail": return nativeKgArtistMetadata(id);
+      case "artist/audios/new":
+        r = kgOk(await kg("/openapi/kmr/v2/audio_group/author", {author_id:id,area_code:"all",sort:params.sort==="hot"?1:2,page,pagesize:size,replace_api_version:1,mvdata_need:1,show_audio_honor:1,show_audio_tag:1,replace_need:1}, "", "gateway.kugou.com", undefined, undefined, false, KG_PROFILE, 36));
+        if (!Array.isArray(r.data?.songs)) throw apiError("歌手歌曲响应无效"); break;
+      case "artist/honour":
+        r=kgOk(await kg("/v1/query_singer_honour_detail",{singer_id:id,pagesize:30,page:1},"","h5activity.kugou.com",undefined,"{}"));
+        if(!Array.isArray(r.data?.info_list))throw apiError("歌手荣誉响应无效"); break;
+      case "artist/albums":
+        r=kgOk(await post("/kmr/v1/author/albums",{author_id:id,pagesize:size,page,sort:1,category:1,area_code:"all"},36));
+        if (!Array.isArray(r.data)) throw apiError("歌手专辑响应无效"); break;
+      case "album/detail":
+        r=kgOk(await post("/kmr/v2/albums",{data:[{album_id:id}],is_buy:0,fields},255));
+        if (!Array.isArray(r.data)||r.data.length!==1||String(r.data[0]?.album_id)!==id) throw apiError("专辑身份不一致"); break;
+      case "album/songs":
+        r=kgOk(await post("/v1/album_audio/lite",{album_id:id,is_buy:"",page,pagesize:size},255));
+        if(!Array.isArray(r.data?.songs))throw apiError("专辑歌曲响应无效"); break;
+      default: throw apiError("未验证的酷狗歌手接口");
+    }
+  } else {
+    switch(path){
+      case "cloudsearch":
+        if(Number(params.type)!==100||!String(params.keywords??"").trim())throw apiError("无效歌手搜索");
+        r=wyOk(await wy("/api/cloudsearch/pc",{s:String(params.keywords),type:100,limit:size,offset,total:true}));
+        if(!Array.isArray(r.result?.artists))throw apiError("歌手搜索响应无效"); break;
+      case "artist/detail":
+        r=wyOk(await wy("/api/artist/head/info/get",{id}));
+        if(String(r.data?.artist?.id)!==id)throw apiError("歌手身份不一致"); break;
+      case "artist/songs":
+        r=wyOk(await wy("/api/v1/artist/songs",{id,private_cloud:"false",work_type:1,order:params.order==="hot"?"hot":"time",offset,limit:size}));
+        if(!Array.isArray(r.songs))throw apiError("歌手歌曲响应无效"); break;
+      case "artist/album":
+        r=wyOk(await wy("/api/artist/albums/"+id,{limit:size,offset,total:true},"","weapi"));
+        if(String(r.artist?.id)!==id||!Array.isArray(r.hotAlbums))throw apiError("歌手专辑响应无效"); break;
+      case "artist/desc":
+        r=wyOk(await wy("/api/artist/introduction",{id},"","weapi"));
+        if(!Array.isArray(r.introduction))throw apiError("歌手简介响应无效"); break;
+      case "artist/follow/count":
+        r=wyOk(await wy("/api/artist/follow/count/get",{id},"","weapi"));
+        if(!Number.isFinite(Number(r.data?.fansCnt)))throw apiError("粉丝数响应无效"); break;
+      case "album":
+        r=wyOk(await wy("/api/v1/album/"+id,{},"","weapi"));
+        if(String(r.album?.id)!==id||!Array.isArray(r.songs))throw apiError("专辑身份或曲目不一致"); break;
+      default: throw apiError("未验证的网易云歌手接口");
+    }
+  }
+  return r;
+}
+
 export async function nativeKgArtistMetadata(id:string){
  if(!/^[1-9][0-9]{0,19}$/.test(id))throw apiError("无效歌手ID");
  const r=kgOk(await kg("/kmr/v3/author",{},"","gateway.kugou.com","openapi.kugou.com",JSON.stringify({author_id:id}),false,KG_PROFILE,36));

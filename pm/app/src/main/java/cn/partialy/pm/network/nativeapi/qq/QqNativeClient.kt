@@ -342,6 +342,134 @@ class QqNativeClient @Inject constructor(
             total = total, hasmore = more)
     }
 
+    internal suspend fun publicArtistRead(path: String, params: Map<String, String>): com.google.gson.JsonObject {
+        if (path == "search/search_by_type") {
+            val page = params["page"]?.toIntOrNull() ?: 1
+            val size = params["num"]?.toIntOrNull() ?: 30
+            val keyword = params["keyword"].orEmpty()
+            require(keyword.isNotBlank() && params["search_type"] == "1" && page in 1..100000 && size in 1..100)
+            val raw = call("music.search.SearchCgiService", "DoSearchForQQMusicMobile", JSONObject()
+                .put("searchid", QqNativeCrypto.getSearchId()).put("query", keyword).put("search_type", 1)
+                .put("num_per_page", size).put("page_num", page).put("highlight", 0).put("grp", 1)
+                .put("selectors", JSONObject()).put("vec_selectors", org.json.JSONArray()), Platform.ANDROID)
+            val meta = raw.getJSONObject("meta")
+            val rows = raw.optJSONObject("body")?.optJSONArray("singer") ?: if (meta.optInt("sum", -1) == 0) org.json.JSONArray() else error("QQ歌手搜索响应无效")
+            val normalized = org.json.JSONArray()
+            for (i in 0 until rows.length()) {
+                val row = rows.getJSONObject(i)
+                normalized.put(JSONObject().put("mid", row.optString("mid", row.optString("singerMID", row.optString("singerMid"))))
+                    .put("name", row.optString("name", row.optString("singerName"))).put("pic", row.optString("singerPic"))
+                    .put("song_num", row.optInt("songNum")).put("album_num", row.optInt("albumNum")))
+            }
+            return gson.fromJson(JSONObject().put("code", 0).put("data", JSONObject().put("singer", normalized)
+                .put("total_num", meta.getInt("sum")).put("nextpage", meta.optInt("nextpage", -1))).toString(), com.google.gson.JsonObject::class.java)
+        }
+        val parts = path.split("/")
+        require(parts.size in 3..4)
+        val id = parts[1]
+        require(id.matches(Regex("[a-zA-Z0-9]{5,30}")) && !id.all(Char::isDigit))
+        val data = when {
+            parts[0] == "singer" && parts[2] == "info" && parts.size == 3 -> {
+                val raw = call("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageHeader", JSONObject().put("SingerMid", id), Platform.ANDROID)
+                val info = raw.getJSONObject("Info")
+                val singer = info.getJSONObject("Singer")
+                check(raw.getInt("Status") == 0 && singer.optString("SingerMid", singer.optString("singerMid", singer.optString("singer_mid"))) == id)
+                val base = info.getJSONObject("BaseInfo")
+                JSONObject().put("singer", JSONObject().put("mid", id).put("name", singer.optString("Name", singer.optString("name", singer.optString("singerName")))).put("singer_pic", singer.optString("SingerPic")))
+                    .put("base_info", JSONObject().put("avatar", base.optString("Avatar")).put("background_image", base.optString("BackgroundImage")))
+            }
+            parts[0] == "singer" && parts[2] == "desc" && parts.size == 3 -> {
+                val raw = call("music.musichallSinger.SingerInfoInter", "GetSingerDetail", JSONObject()
+                    .put("singer_mids", org.json.JSONArray().put(id)).put("group_singer", true).put("wiki_singer", true)
+                    .put("ex_singer", true).put("pic", true).put("photos", true), Platform.ANDROID)
+                val rows = raw.getJSONArray("singer_list")
+                val normalized = org.json.JSONArray()
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    val basic = row.getJSONObject("basic_info")
+                    if (basic.optString("singer_mid") == id) {
+                        basic.put("mid", id)
+                        normalized.put(row)
+                    }
+                }
+                check(normalized.length() == 1) { "QQ歌手简介身份不一致" }
+                JSONObject().put("singer_list", normalized)
+            }
+            parts[0] == "singer" && (parts[2] == "songs" || parts[2] == "tabs") -> {
+                val role = if (parts[2] == "songs") "song" else parts.getOrNull(3).orEmpty()
+                val tab = mapOf("song" to "song_sing", "composer" to "song_composing", "lyricist" to "song_lyric",
+                    "arranger" to "arranger", "producer" to "producer", "musician" to "musician", "album" to "album", "wiki" to "wiki")[role]
+                    ?: error("未验证的QQ歌手角色")
+                val page = params["page"]?.toIntOrNull() ?: 1
+                val size = params["num"]?.toIntOrNull() ?: 30
+                require(page in 1..100000 && size in 1..100)
+                val order = params["order"]?.toIntOrNull()?.coerceIn(0, 1) ?: if (role == "album" || role == "wiki") 0 else 1
+                val raw = call("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageTabDetail", JSONObject().put("SingerMid", id)
+                    .put("IsQueryTabDetail", 1).put("TabID", tab).put("PageNum", page - 1).put("PageSize", size).put("Order", order), Platform.ANDROID)
+                check(raw.getString("TabID") == tab)
+                val more = raw.getInt("HasMore")
+                check(more in 0..1)
+                when (role) {
+                    "album" -> {
+                        val rows = raw.getJSONObject("AlbumTab").getJSONArray("AlbumList")
+                        check(rows.length() <= size)
+                        for (i in 0 until rows.length()) {
+                            val row = rows.getJSONObject(i)
+                            row.put("mid", row.getString("albumMid")).put("name", row.getString("albumName")).put("total_num", row.optInt("totalNum"))
+                        }
+                        JSONObject().put("album_tab", JSONObject().put("albums", rows)).put("has_more", more == 1)
+                    }
+                    "wiki" -> JSONObject().put("introduction_tab", raw.getJSONObject("IntroductionTab").getJSONArray("List"))
+                    else -> {
+                        val rows = raw.getJSONObject("SongTab").getJSONArray("List")
+                        check(rows.length() <= size && (more == 0 || rows.length() > 0))
+                        val songs = org.json.JSONArray()
+                        for (i in 0 until rows.length()) {
+                            val row = rows.getJSONObject(i)
+                            songs.put(row.optJSONObject("songInfo") ?: row)
+                        }
+                        if (role == "song") JSONObject().put("song_list", songs).put("has_more", more == 1)
+                        else JSONObject().put("song_tab", JSONObject().put("songs", songs)).put("has_more", more == 1)
+                    }
+                }
+            }
+            parts[0] == "singer" && parts[2] == "similar" -> {
+                val raw = call("music.SimilarSingerSvr", "GetSimilarSingerList", JSONObject().put("singerMid", id).put("number", 10))
+                val rows = raw.getJSONArray("singerlist")
+                val normalized = org.json.JSONArray()
+                for (i in 0 until rows.length()) {
+                    val row = rows.getJSONObject(i)
+                    normalized.put(JSONObject().put("mid", row.getString("singerMid")).put("name", row.getString("singerName")).put("singer_pic", row.optString("singerPic")))
+                }
+                JSONObject().put("singerlist", normalized)
+            }
+            parts[0] == "album" && parts[2] == "detail" -> {
+                val raw = call("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail", JSONObject().put("albumMId", id))
+                val info = raw.getJSONObject("basicInfo")
+                check(info.getString("albumMid") == id)
+                val singers = raw.optJSONObject("singer")?.optJSONArray("singerList") ?: org.json.JSONArray()
+                info.put("mid", id).put("name", info.getString("albumName")).put("song_count", info.optInt("recordNum")).put("artists", singers)
+                JSONObject().put("album", info)
+            }
+            parts[0] == "album" && parts[2] == "songs" -> {
+                val page = params["page"]?.toIntOrNull() ?: 1
+                val size = params["num"]?.toIntOrNull() ?: 30
+                require(page in 1..100000 && size in 1..100)
+                val offset = (page - 1) * size
+                val raw = call("music.musichallAlbum.AlbumSongList", "GetAlbumSongList", JSONObject().put("albumMid", id).put("begin", offset).put("num", size))
+                check(raw.getString("albumMid") == id)
+                val total = raw.getInt("totalNum")
+                val rows = raw.getJSONArray("songList")
+                check(total >= 0 && rows.length() == minOf(size, (total - offset).coerceAtLeast(0)))
+                val songs = org.json.JSONArray()
+                for (i in 0 until rows.length()) songs.put(rows.getJSONObject(i).getJSONObject("songInfo"))
+                JSONObject().put("song_list", songs).put("total_num", total).put("has_more", offset + rows.length() < total)
+            }
+            else -> error("未验证的QQ歌手接口")
+        }
+        return gson.fromJson(JSONObject().put("code", 0).put("data", data).toString(), com.google.gson.JsonObject::class.java)
+    }
+
     internal suspend fun call(
         module: String,
         method: String,

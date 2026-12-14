@@ -146,7 +146,17 @@ class KgRepository @Inject constructor(
 
     suspend fun getTopCardSongs(cardId: Int): Result<TopCardData> {
         return try {
-            val response = cookieFirst(
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.HOME)
+            val anonymousPublic = cardId in 3..5 && !cookieRepository.hasCookie()
+            val response = if (anonymousPublic) {
+                logMusicApiRoute(ticket, "kg", MusicApiOperation.HOME, decision.route)
+                val result = if (decision.route == MusicApiRoute.DIRECT) native.kgPublicTopCard(cardId)
+                    else api.getTopCard(cardId = cardId)
+                configManager.requireMusicApiRouteCurrent(ticket)
+                result
+            } else cookieFirst(
                 operationName = "kg top/card",
                 cookieCall = { cookieRepository.getTopCard(cardId) },
                 isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },

@@ -31,6 +31,8 @@ const migrated: Partial<Record<MusicApiOperation, ReadonlySet<string>>> = {
   playlistTracks: new Set(["kg","wy","qq"]),
   playlistList: new Set(["kg","wy","qq"]),
   home: new Set(["kg","wy"]),
+  artist: new Set(["kg","wy","qq"]),
+  album: new Set(["kg","wy","qq"]),
 };
 export function protocolMusicSource(source: string, operation: MusicApiOperation): string {
   return source === "kg-lite" && kgProtocolOperationsForKl.has(operation) ? "kg" : source;

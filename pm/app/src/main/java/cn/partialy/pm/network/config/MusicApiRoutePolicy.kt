@@ -46,6 +46,8 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.PLAYLIST_TRACKS to setOf("kg", "wy", "qq"),
         MusicApiOperation.PLAYLIST_LIST to setOf("kg", "wy", "qq"),
         MusicApiOperation.HOME to setOf("kg", "wy"),
+        MusicApiOperation.ARTIST to setOf("kg", "wy", "qq"),
+        MusicApiOperation.ALBUM to setOf("kg", "wy", "qq"),
     )
 
     fun protocolSource(source: String, operation: MusicApiOperation): String =

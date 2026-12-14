@@ -321,6 +321,79 @@ class NativeMusicClient @Inject constructor(
         check(dto.data.orEmpty().any { it.itemStatus == 1 && it.base?.albumAudioId == id }) { "酷狗歌曲元数据ID不一致" }
         dto
     }
+    internal suspend fun kgPublicTopCard(cardId: Int): cn.partialy.pm.model.TopCardApiResponse = withContext(Dispatchers.IO) {
+        require(cardId in 3..5)
+        val t = System.currentTimeMillis()
+        val fakem = "60f7ebf1f812edbac3c63a7310001701760f"
+        val body = gson.toJson(mapOf("appid" to 1005, "clientver" to 20489, "platform" to "android",
+            "clienttime" to t, "userid" to 0, "key" to NativeMusicCrypto.kgParamsKey(t.toString()),
+            "fakem" to fakem, "area_code" to 1, "mid" to mid, "uuid" to "-", "client_playlist" to emptyList<String>(),
+            "u_info" to "a0c35cd40af564444b5584c2754dedec"))
+        val raw = kgOk(kg("/singlecardrec.service/v1/single_card_recommend",
+            mapOf("card_id" to cardId.toString(), "fakem" to fakem, "area_code" to "1", "platform" to "ios"), data = body))
+        val data = raw.getJSONObject("data")
+        check(data.getInt("card_id") == cardId && data.getJSONArray("song_list").length() == data.getInt("song_list_size"))
+        gson.fromJson(raw.toString(), cn.partialy.pm.model.TopCardApiResponse::class.java)
+    }
+
+    /** Verified anonymous public artist/album endpoints only. */
+    internal suspend fun publicArtistRead(source: SongType, path: String, params: Map<String, String>): JsonObject = withContext(Dispatchers.IO) {
+        val id = params["id"].orEmpty()
+        if (path != "search" && path != "cloudSearch") require(id.matches(Regex("[1-9][0-9]{0,19}")))
+        val page = params["page"]?.toIntOrNull() ?: 1
+        val offset = params["offset"]?.toIntOrNull() ?: 0
+        val size = (params["pagesize"] ?: params["limit"])?.toIntOrNull() ?: 30
+        require(page in 1..100000 && offset >= 0 && size in 1..100)
+        val fields = "album_id,album_name,publish_date,sizable_cover,intro,language,is_publish,heat,type,quality,authors,exclusive,author_name,trans_param"
+        val raw = when (source) {
+            SongType.KG -> kgOk(when (path) {
+                "search" -> {
+                    require(params["type"] == "author" && !params["keywords"].isNullOrBlank())
+                    kg("/v1/search/author", mapOf("albumhide" to "0", "iscorrection" to "1", "keyword" to params.getValue("keywords"), "nocollect" to "0", "page" to "$page", "pagesize" to "$size", "platform" to "AndroidFilter"), route = "complexsearch.kugou.com")
+                }
+                "artist/detail" -> kg("/kmr/v3/author", emptyMap(), route = "openapi.kugou.com", data = gson.toJson(mapOf("author_id" to id)), kgTid = 36)
+                "artist/audios/new" -> kg("/openapi/kmr/v2/audio_group/author", mapOf("author_id" to id, "area_code" to "all", "sort" to if (params["sort"] == "hot") "1" else "2", "page" to "$page", "pagesize" to "$size", "replace_api_version" to "1", "mvdata_need" to "1", "show_audio_honor" to "1", "show_audio_tag" to "1", "replace_need" to "1"), kgTid = 36)
+                "artist/honour" -> kg("/v1/query_singer_honour_detail", mapOf("singer_id" to id, "pagesize" to "30", "page" to "1"), host = "h5activity.kugou.com", data = "{}")
+                "artist/albums" -> kg("/kmr/v1/author/albums", emptyMap(), route = "openapi.kugou.com", data = gson.toJson(mapOf("author_id" to id, "pagesize" to size, "page" to page, "sort" to 1, "category" to 1, "area_code" to "all")), kgTid = 36)
+                "album/detail" -> kg("/kmr/v2/albums", emptyMap(), route = "openapi.kugou.com", data = gson.toJson(mapOf("data" to listOf(mapOf("album_id" to id)), "is_buy" to 0, "fields" to fields)), kgTid = 255)
+                "album/songs" -> kg("/v1/album_audio/lite", emptyMap(), route = "openapi.kugou.com", data = gson.toJson(mapOf("album_id" to id, "is_buy" to "", "page" to page, "pagesize" to size)), kgTid = 255)
+                else -> error("未验证的酷狗歌手接口")
+            })
+            SongType.WY -> wyOk(when (path) {
+                "cloudSearch" -> {
+                    require(params["type"] == "100" && !params["keywords"].isNullOrBlank())
+                    wy("/api/cloudsearch/pc", mapOf("s" to params.getValue("keywords"), "type" to 100, "limit" to size, "offset" to offset, "total" to true))
+                }
+                "artist/detail" -> wy("/api/artist/head/info/get", mapOf("id" to id))
+                "artist/songs" -> wy("/api/v1/artist/songs", mapOf("id" to id, "private_cloud" to "false", "work_type" to 1, "order" to if (params["order"] == "hot") "hot" else "time", "offset" to offset, "limit" to size))
+                "artist/album" -> wy("/api/artist/albums/$id", mapOf("limit" to size, "offset" to offset, "total" to true), weapi = true)
+                "artist/desc" -> wy("/api/artist/introduction", mapOf("id" to id), weapi = true)
+                "artist/follow/count" -> wy("/api/artist/follow/count/get", mapOf("id" to id), weapi = true)
+                "album" -> wy("/api/v1/album/$id", emptyMap(), weapi = true)
+                else -> error("未验证的网易云歌手接口")
+            })
+            else -> error("不支持的音源")
+        }
+        // Reject a missing payload or mismatched resource instead of caching an empty success.
+        if (source == SongType.KG) when (path) {
+            "search" -> raw.getJSONObject("data").getJSONArray("lists")
+            "artist/detail" -> check(raw.getJSONObject("data").getString("author_id") == id)
+            "artist/audios/new", "album/songs" -> raw.getJSONObject("data").getJSONArray("songs")
+            "artist/albums" -> raw.getJSONArray("data")
+            "artist/honour" -> raw.getJSONObject("data").getJSONArray("info_list")
+            "album/detail" -> check(raw.getJSONArray("data").let { it.length() == 1 && it.getJSONObject(0).getString("album_id") == id })
+        } else when (path) {
+            "cloudSearch" -> raw.getJSONObject("result").getJSONArray("artists")
+            "artist/detail" -> check(raw.getJSONObject("data").getJSONObject("artist").getString("id") == id)
+            "artist/songs" -> raw.getJSONArray("songs")
+            "artist/album" -> { check(raw.getJSONObject("artist").getString("id") == id); raw.getJSONArray("hotAlbums") }
+            "artist/desc" -> raw.getJSONArray("introduction")
+            "artist/follow/count" -> raw.getJSONObject("data").getLong("fansCnt")
+            "album" -> { check(raw.getJSONObject("album").getString("id") == id); raw.getJSONArray("songs") }
+        }
+        gson.fromJson(raw.toString(), JsonObject::class.java)
+    }
+
     suspend fun kgArtistMetadata(id: String): KgArtistDetailResponse = withContext(Dispatchers.IO) {
         require(id.matches(Regex("[1-9][0-9]{0,19}")))
         val response = kgOk(kg("/kmr/v3/author", emptyMap(), route = "openapi.kugou.com", data = gson.toJson(mapOf("author_id" to id)), kgTid = 36))

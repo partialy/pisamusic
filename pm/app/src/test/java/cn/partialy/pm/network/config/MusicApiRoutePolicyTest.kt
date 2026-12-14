@@ -69,6 +69,11 @@ class MusicApiRoutePolicyTest {
             assertEquals(MusicApiRoute.PROXY, p.route(proxy, "qq", op))
             assertEquals(MusicApiRoute.LEGACY, p.route(normal, "kw", op))
         }
+        for (source in listOf("kg", "wy", "qq")) for (op in listOf(MusicApiOperation.ARTIST, MusicApiOperation.ALBUM)) {
+            assertEquals(MusicApiRoute.DIRECT, p.route(normal, source, op))
+            assertEquals(MusicApiRoute.PROXY, p.route(proxy, source, op))
+            assertFalse(p.decide(normal, source, op).allowFallback)
+        }
         for (mode in listOf(normal, proxy)) {
             for (operation in listOf(MusicApiOperation.METADATA, MusicApiOperation.PLAYLIST, MusicApiOperation.PLAYLIST_SEARCH, MusicApiOperation.PLAYLIST_CATEGORIES, MusicApiOperation.HOT_RANK, MusicApiOperation.ARTIST, MusicApiOperation.ALBUM, MusicApiOperation.HOME, MusicApiOperation.SONG_SEARCH)) {
                 assertEquals(MusicApiRoute.LEGACY, p.route(mode, "kw", operation))
