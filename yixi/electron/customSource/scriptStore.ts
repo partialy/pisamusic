@@ -39,7 +39,8 @@ export class ScriptStore {
   if(hash(fs.readFileSync(file,"utf8"))!==sha)throw Error("SCRIPT_INTEGRITY");
  }
  // 只接受宿主隔离初始化后验证过的能力；不得由 Renderer 直接调用。
- importValidated(script:string,capabilities:Capability[],importUrl?:string):ScriptRecord{
+ importValidated(script:string,capabilities:Capability[],importUrl?:string,expectedRevision?:number):ScriptRecord{
+  if(expectedRevision!==undefined&&this.state.revision!==expectedRevision)throw Error("IMPORT_STALE");
   if(Buffer.byteLength(script,"utf8")>limits.scriptBytes)throw Error("SCRIPT_TOO_LARGE");
   if(this.state.scripts.length>=limits.scripts)throw Error("SCRIPT_LIMIT");
   if(importUrl){const u=new URL(importUrl);if(u.protocol!=="https:"||u.username||u.password)throw Error("INVALID_IMPORT_URL");}
@@ -50,6 +51,33 @@ export class ScriptStore {
  setEnabled(id:string,enabled:boolean){this.mutate(s=>{this.record(s,id).enabled=enabled;});}
  configure(enabled:boolean,playbackMode:ProviderMode){if(typeof enabled!=="boolean"||!isMode(playbackMode))throw Error("INVALID_SETTINGS");this.mutate(s=>{s.enabled=enabled;s.playbackMode=playbackMode;});}
  reorder(ids:string[]){if(ids.length!==this.state.scripts.length||new Set(ids).size!==ids.length)throw Error("INVALID_ORDER");this.mutate(s=>{ids.forEach((id,i)=>{this.record(s,id).priority=i;});s.scripts.sort((a,b)=>a.priority-b.priority);});}
- readCode(id:string):string{const row=this.record(this.state,id);const file=path.join(this.root,"scripts",row.id,row.sha256+".js");const code=fs.readFileSync(file,"utf8");if(hash(code)!==row.sha256)throw Error("SCRIPT_INTEGRITY");return code;}
- remove(id:string){this.mutate(s=>{this.record(s,id);s.scripts=s.scripts.filter(r=>r.id!==id);s.scripts.forEach((r,i)=>r.priority=i);});}
+ private readVersion(id:string,sha:string):string{
+  if(!uuid.test(id)||!digest.test(sha))throw Error("INVALID_SCRIPT_IDENTITY");
+  const file=path.join(this.root,"scripts",id,sha+".js");
+  if(fs.statSync(file).size>limits.scriptBytes)throw Error("SCRIPT_TOO_LARGE");
+  const code=fs.readFileSync(file,"utf8");
+  if(hash(code)!==sha)throw Error("SCRIPT_INTEGRITY");
+  return code;
+ }
+ readCode(id:string):string{const row=this.record(this.state,id);return this.readVersion(row.id,row.sha256);}
+ readPreviousCode(id:string):string{const row=this.record(this.state,id);if(!row.previousSha256)throw Error("NO_PREVIOUS_VERSION");return this.readVersion(row.id,row.previousSha256);}
+ updateValidated(id:string,script:string,capabilities:Capability[],expectedRevision:number):ScriptRecord{
+  if(this.state.revision!==expectedRevision)throw Error("IMPORT_STALE");
+  if(Buffer.byteLength(script,"utf8")>limits.scriptBytes)throw Error("SCRIPT_TOO_LARGE");
+  const old=this.record(this.state,id), sha256=hash(script);
+  if(this.state.scripts.some(r=>r.sha256===sha256))throw Error("DUPLICATE_SCRIPT");
+  const row:ScriptRecord={...old,...parseMetadata(script),sha256,previousSha256:old.sha256,capabilities:checkCapabilities(capabilities),updatedAt:Date.now()};
+  this.writeVersion(id,sha256,script);
+  this.mutate(s=>{s.scripts=s.scripts.map(r=>r.id===id?row:r);});
+  // 仅在提交后清理已不再引用的旧版本。
+  if(old.previousSha256&&old.previousSha256!==sha256&&digest.test(old.previousSha256)){
+   try{fs.rmSync(path.join(this.root,"scripts",id,old.previousSha256+".js"),{force:true});}catch{/* 后续清理孤立版本 */}
+  }
+  return structuredClone(row);
+ }
+ remove(id:string){
+  const row=this.record(this.state,id);
+  this.mutate(s=>{s.scripts=s.scripts.filter(r=>r.id!==id);s.scripts.forEach((r,i)=>r.priority=i);});
+  for(const sha of [row.sha256,row.previousSha256])if(sha&&digest.test(sha)){try{fs.rmSync(path.join(this.root,"scripts",id,sha+".js"),{force:true})}catch{/* 后续清理孤立版本 */}}
+ }
 }

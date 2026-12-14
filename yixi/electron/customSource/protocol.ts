@@ -23,8 +23,8 @@ export function parseCapabilities(payload:unknown):Capability[]{
  return result;
 }
 export function toLxPlatform(source:string):LxPlatform|undefined {
- return ({kg:"kg",wy:"wy",qq:"tx",kw:"kw",migu:"mg"} as Record<string,LxPlatform>)[source];
+ switch(source){case "kg":case "wy":case "kw":return source;case "qq":return "tx";case "migu":return "mg";default:return undefined;}
 }
 export function toLxQuality(tier:string):LxQuality|undefined {
- return ({standard:"128k",high:"320k",lossless:"flac",hires:"flac24bit"} as Record<string,LxQuality>)[tier];
+ switch(tier){case "standard":return "128k";case "high":return "320k";case "lossless":return "flac";case "hires":return "flac24bit";default:return undefined;}
 }

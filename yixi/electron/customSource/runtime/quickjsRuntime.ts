@@ -1,5 +1,5 @@
 import { getQuickJS } from "quickjs-emscripten";
-import type { QuickJSHandle, QuickJSContextResult } from "quickjs-emscripten";
+import type { QuickJSHandle, QuickJSContext } from "quickjs-emscripten";
 import { parseCapabilities, parseMetadata } from "../protocol.ts";
 import { limits } from "../types.ts";
 import type { Capability, LxPlatform, LxQuality } from "../types.ts";
@@ -23,7 +23,7 @@ export async function runIsolatedLx(preload:string,script:string,request?:LxRequ
   rt.setInterruptHandler(()=>performance.now()>=deadline);
   const vm=rt.newContext();
   let capabilities:Capability[]|undefined;
-  const take=(r:QuickJSContextResult<QuickJSHandle>):QuickJSHandle=>{
+  const take=(r:ReturnType<QuickJSContext["evalCode"]>):QuickJSHandle=>{
     if(r.error){r.error.dispose();throw Error(performance.now()>=deadline?"SCRIPT_TIMEOUT":"SCRIPT_RUNTIME_ERROR")}
     return r.value;
   };

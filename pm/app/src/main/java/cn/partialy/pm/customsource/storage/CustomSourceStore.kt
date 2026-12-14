@@ -37,7 +37,8 @@ class CustomSourceStore(private val root: File) {
         catch (e: Throwable) { registryFile.failWrite(out); throw e }
     }
     private fun row(id: String) = state.scripts.firstOrNull { it.id == id } ?: error("SCRIPT_NOT_FOUND")
-    @Synchronized fun importValidated(script: String, caps: List<SourceCapability>, importUrl: String? = null): CustomSourceRecord {
+    @Synchronized fun importValidated(script: String, caps: List<SourceCapability>, importUrl: String? = null, expectedRevision: Long? = null): CustomSourceRecord {
+        require(expectedRevision == null || expectedRevision == state.revision) { "IMPORT_STALE" }
         require(script.toByteArray(Charsets.UTF_8).size <= CustomSourceLimits.MAX_SCRIPT_BYTES) { "SCRIPT_TOO_LARGE" }
         require(state.scripts.size < CustomSourceLimits.MAX_SCRIPTS) { "SCRIPT_LIMIT" }
         if(importUrl != null) { val uri = URI(importUrl); require(uri.scheme == "https" && uri.host != null && uri.userInfo == null) { "INVALID_IMPORT_URL" } }
@@ -62,9 +63,36 @@ class CustomSourceStore(private val root: File) {
         require(ids.size == state.scripts.size && ids.toSet() == state.scripts.map { it.id }.toSet()) { "INVALID_ORDER" }
         commit(state.copy(scripts = ids.mapIndexed { index, id -> row(id).copy(priority = index) }))
     }
-    @Synchronized fun readCode(id: String): String {
-        val row = row(id); val code = File(root, "scripts/${row.id}/${row.sha256}.js").readText(Charsets.UTF_8)
-        require(hash(code) == row.sha256) { "SCRIPT_INTEGRITY" }; return code
+    private fun readVersion(id: String, sha: String): String {
+        require(UUID.fromString(id).toString() == id && sha.matches(Regex("[a-f0-9]{64}"))) { "INVALID_SCRIPT_IDENTITY" }
+        val file = File(root, "scripts/$id/$sha.js")
+        require(file.length() <= CustomSourceLimits.MAX_SCRIPT_BYTES) { "SCRIPT_TOO_LARGE" }
+        val code = file.readText(Charsets.UTF_8)
+        require(hash(code) == sha) { "SCRIPT_INTEGRITY" }
+        return code
     }
-    @Synchronized fun remove(id: String) { row(id); commit(state.copy(scripts = state.scripts.filterNot { it.id == id }.mapIndexed { index, row -> row.copy(priority = index) })) }
+    @Synchronized fun readCode(id: String): String = row(id).let { readVersion(it.id, it.sha256) }
+    @Synchronized fun readPreviousCode(id: String): String = row(id).let { readVersion(it.id, it.previousSha256 ?: error("NO_PREVIOUS_VERSION")) }
+    @Synchronized fun updateValidated(id: String, script: String, caps: List<SourceCapability>, expectedRevision: Long): CustomSourceRecord {
+        require(state.revision == expectedRevision) { "IMPORT_STALE" }
+        require(script.toByteArray(Charsets.UTF_8).size <= CustomSourceLimits.MAX_SCRIPT_BYTES) { "SCRIPT_TOO_LARGE" }
+        validateCapabilities(caps)
+        val old = row(id); val sha = hash(script)
+        require(state.scripts.none { it.sha256 == sha }) { "DUPLICATE_SCRIPT" }
+        val updated = old.copy(sha256 = sha, previousSha256 = old.sha256,
+            metadata = LxProtocolAdapter.parseMetadata(script), capabilities = caps.map { it.copy(qualities = it.qualities.toList()) },
+            updatedAt = System.currentTimeMillis())
+        val atomic = AtomicFile(File(root, "scripts/$id/$sha.js"))
+        val out = atomic.startWrite()
+        try { out.write(script.toByteArray(Charsets.UTF_8)); atomic.finishWrite(out) }
+        catch (e: Throwable) { atomic.failWrite(out); throw e }
+        commit(state.copy(scripts = state.scripts.map { if(it.id == id) updated else it }))
+        old.previousSha256?.takeIf { it != sha && it.matches(Regex("[a-f0-9]{64}")) }?.let { File(root, "scripts/$id/$it.js").delete() }
+        return snapshot().scripts.first { it.id == id }
+    }
+    @Synchronized fun remove(id: String) {
+        val old = row(id)
+        commit(state.copy(scripts = state.scripts.filterNot { it.id == id }.mapIndexed { index, row -> row.copy(priority = index) }))
+        listOfNotNull(old.sha256, old.previousSha256).filter { it.matches(Regex("[a-f0-9]{64}")) }.forEach { File(root, "scripts/$id/$it.js").delete() }
+    }
 }
