@@ -23,7 +23,11 @@ import cn.partialy.pm.player.cache.PlaybackMediaCache
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.download.DownloadQualityLabelFormatter
 import cn.partialy.pm.ui.download.DownloadStatusTagBinder
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.PmSegmentStyle
@@ -59,10 +63,16 @@ class PlaybackCacheSongsActivity : BaseActivity() {
         setContentView(binding.root)
         val light = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK != Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(light,light)
-        binding.root.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.cacheStatusSpacer.updateLayoutParams { height = insets.top }
-            binding.cacheFooter.updatePadding(bottom = insets.bottom + (8 * resources.displayMetrics.density).toInt())
-        }
+        binding.root.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.cacheFooter)),
+            onSystemBarsChanged = { insets ->
+                binding.cacheStatusSpacer.updateLayoutParams { height = insets.top }
+                binding.cacheFooter.updatePadding(bottom = insets.bottom + (8 * resources.displayMetrics.density).toInt())
+            },
+        )
         binding.cacheToolbar.setNavigationOnClickListener { finish() }
         binding.cacheList.layoutManager = LinearLayoutManager(this)
         binding.cacheList.adapter = adapter

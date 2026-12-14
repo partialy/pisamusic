@@ -29,7 +29,11 @@ import coil.transform.CircleCropTransformation
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -80,17 +84,23 @@ class PlaylistImportActivity : BaseActivity() {
             lightStatusBarIcons = !isNight,
             lightNavigationBarIcons = !isNight,
         )
-        binding.playlistImportRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            val lp = binding.playlistImportStatusBarSpacer.layoutParams
-            lp.height = insets.top
-            binding.playlistImportStatusBarSpacer.layoutParams = lp
-            binding.bottomPanel.setPadding(
-                binding.bottomPanel.paddingLeft,
-                binding.bottomPanel.paddingTop,
-                binding.bottomPanel.paddingRight,
-                insets.bottom + (12 * resources.displayMetrics.density).toInt(),
-            )
-        }
+        binding.playlistImportRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.bottomPanel)),
+            onSystemBarsChanged = { insets ->
+                val lp = binding.playlistImportStatusBarSpacer.layoutParams
+                lp.height = insets.top
+                binding.playlistImportStatusBarSpacer.layoutParams = lp
+                binding.bottomPanel.setPadding(
+                    binding.bottomPanel.paddingLeft,
+                    binding.bottomPanel.paddingTop,
+                    binding.bottomPanel.paddingRight,
+                    insets.bottom + (12 * resources.displayMetrics.density).toInt(),
+                )
+            },
+        )
 
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)

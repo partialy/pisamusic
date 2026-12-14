@@ -22,6 +22,7 @@ import cn.partialy.pm.model.CollectedPlaylistType
 import cn.partialy.pm.model.HomeRecommendPlaylist
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -78,9 +79,7 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
         shouldRequestInitialFocus = false
         binding.searchInput.post {
             if (isFinishing || isDestroyed) return@post
-            binding.searchInput.requestFocus()
-            getSystemService(InputMethodManager::class.java)
-                ?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
+            PmImeActions.show(binding.searchInput, requestFocus = true)
         }
     }
 
@@ -94,9 +93,7 @@ class FavoritePlaylistsSearchActivity : BaseActivity() {
         }
         binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
-            getSystemService(InputMethodManager::class.java)
-                ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
-            binding.searchInput.clearFocus()
+            PmImeActions.hide(binding.searchInput, clearFocus = true)
             true
         }
     }

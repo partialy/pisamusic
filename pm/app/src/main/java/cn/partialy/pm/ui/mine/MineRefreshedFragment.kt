@@ -9,8 +9,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -732,9 +732,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         if (open) {
             b.playlistSearchInput.postDelayed({
                 val input = _binding?.playlistSearchInput ?: return@postDelayed
-                input.requestFocus()
-                context?.getSystemService(InputMethodManager::class.java)
-                    ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                PmImeActions.show(input, requestFocus = true)
             }, 140L)
         }
     }
@@ -855,8 +853,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private fun hideKeyboard() {
         val input = _binding?.playlistSearchInput ?: return
         if (!input.hasFocus()) return
-        input.clearFocus()
-        context?.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+        PmImeActions.hide(input, clearFocus = true)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()

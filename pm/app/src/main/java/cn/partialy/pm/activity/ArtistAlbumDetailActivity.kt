@@ -30,6 +30,7 @@ import cn.partialy.pm.ui.dialog.ArtistPickerBottomSheet
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
@@ -407,11 +408,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
         searchOpen = true
         binding.btnInlineSearch.setColorFilter(getColor(R.color.search_brand))
         searchExpand.show(true, true)
-        binding.inlineSearchInput.requestFocus()
-        binding.inlineSearchInput.post {
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(binding.inlineSearchInput, InputMethodManager.SHOW_IMPLICIT)
-        }
+        PmImeActions.showPost(binding.inlineSearchInput)
     }
 
     private fun closeSearch(): Boolean {
@@ -426,8 +423,7 @@ internal class ArtistAlbumDetailActivity : BaseDownloadActivity() {
     }
 
     private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(binding.inlineSearchInput.windowToken, 0)
+        PmImeActions.hide(binding.inlineSearchInput)
     }
 
     private fun updateGlassBounds() {

@@ -25,6 +25,7 @@ import cn.partialy.pm.model.HomeRecommendPlaylist
 import cn.partialy.pm.model.toCanonicalSource
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
 import cn.partialy.pm.ui.home.adapters.HomePlaylistGridAdapter
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.mine.FavoritePlaylistGridAdapter
@@ -340,11 +341,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
         searchOpen = true
         binding.btnInlineSearch.setColorFilter(getColor(R.color.search_brand))
         searchExpand?.show(true, true)
-        binding.inlineSearchInput.requestFocus()
-        binding.inlineSearchInput.post {
-            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-            imm.showSoftInput(binding.inlineSearchInput, InputMethodManager.SHOW_IMPLICIT)
-        }
+        PmImeActions.showPost(binding.inlineSearchInput)
     }
 
     private fun closeSearch(): Boolean {
@@ -361,8 +358,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
 
     private fun hideKeyboard() {
         val binding = refreshedBinding ?: return
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(binding.inlineSearchInput.windowToken, 0)
+        PmImeActions.hide(binding.inlineSearchInput)
     }
 
     private fun CollectedPlaylist.toHomePlaylist(): HomeRecommendPlaylist {

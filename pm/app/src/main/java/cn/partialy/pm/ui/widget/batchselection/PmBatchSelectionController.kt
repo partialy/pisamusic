@@ -12,7 +12,11 @@ import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.LayoutPmBatchSelectionBinding
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.PmStateKind
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
@@ -67,10 +71,16 @@ class PmBatchSelectionController(
             lightStatusBarIcons = !isNight,
             lightNavigationBarIcons = !isNight,
         )
-        binding.batchRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.statusBarSpacer.updateLayoutParams { height = insets.top }
-            binding.bottomActionSurface.updatePadding(bottom = baseBottomBarPaddingBottom + insets.bottom)
-        }
+        binding.batchRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.bottomActionSurface)),
+            onSystemBarsChanged = { insets ->
+                binding.statusBarSpacer.updateLayoutParams { height = insets.top }
+                binding.bottomActionSurface.updatePadding(bottom = baseBottomBarPaddingBottom + insets.bottom)
+            },
+        )
     }
 
     fun onResume() {

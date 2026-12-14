@@ -31,6 +31,7 @@ import cn.partialy.pm.ui.cloudmusic.CloudMusicViewModel
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
@@ -83,9 +84,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
         shouldRequestInitialFocus = false
         binding.searchInput.post {
             if (isFinishing || isDestroyed) return@post
-            binding.searchInput.requestFocus()
-            getSystemService(InputMethodManager::class.java)
-                ?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
+            PmImeActions.show(binding.searchInput, requestFocus = true)
         }
     }
 
@@ -250,8 +249,7 @@ class CloudMusicSearchActivity : BaseDownloadActivity() {
     }
 
     private fun hideKeyboard(view: android.view.View) {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        PmImeActions.hide(view)
     }
 
     override fun onDestroy() {

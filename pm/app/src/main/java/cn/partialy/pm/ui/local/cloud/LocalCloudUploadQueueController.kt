@@ -8,7 +8,6 @@ import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -112,9 +111,7 @@ internal class LocalCloudUploadQueueController(
     }
 
     fun hideKeyboard() {
-        activity.getSystemService<InputMethodManager>()
-            ?.hideSoftInputFromWindow(binding.uploadSearchInput.windowToken, 0)
-        binding.uploadSearchInput.clearFocus()
+        cn.partialy.pm.ui.insets.PmImeActions.hide(binding.uploadSearchInput, clearFocus = true)
     }
 
     fun dispose() {

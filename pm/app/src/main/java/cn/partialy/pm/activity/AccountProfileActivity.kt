@@ -48,6 +48,7 @@ import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showAccountPasswordDialog
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.imageupload.ImageUploadController
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
@@ -543,8 +544,7 @@ class AccountProfileActivity : BaseActivity() {
         if (nickname == null && username == null && fields.isEmpty()) return
         refreshedView?.binding?.profileBioInput?.let { input ->
             if (input.hasFocus()) {
-                WindowCompat.getInsetsController(window, input).hide(WindowInsetsCompat.Type.ime())
-                input.clearFocus()
+                PmImeActions.hide(input, clearFocus = true)
             }
         }
         commitProfile(username = username, nickname = nickname, profileFields = fields)

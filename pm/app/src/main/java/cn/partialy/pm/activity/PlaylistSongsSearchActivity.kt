@@ -25,6 +25,7 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.playlistdetail.PlaylistDetailContentAdapter
@@ -94,9 +95,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
         shouldRequestInitialFocus = false
         binding.searchInput.post {
             if (isFinishing || isDestroyed) return@post
-            binding.searchInput.requestFocus()
-            getSystemService(InputMethodManager::class.java)
-                ?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
+            PmImeActions.show(binding.searchInput, requestFocus = true)
         }
     }
 
@@ -111,9 +110,7 @@ class PlaylistSongsSearchActivity : BaseDownloadActivity() {
         }
         binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
-            getSystemService(InputMethodManager::class.java)
-                ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
-            binding.searchInput.clearFocus()
+            PmImeActions.hide(binding.searchInput, clearFocus = true)
             true
         }
     }

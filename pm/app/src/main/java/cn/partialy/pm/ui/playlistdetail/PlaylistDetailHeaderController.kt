@@ -2,9 +2,8 @@ package cn.partialy.pm.ui.playlistdetail
 
 import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.core.widget.doAfterTextChanged
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemPlaylistDetailHeaderBinding
@@ -80,9 +79,7 @@ class PlaylistDetailHeaderController(
         }
         binding.playlistSearchInput.setOnEditorActionListener { view, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_SEARCH) return@setOnEditorActionListener false
-            view.clearFocus()
-            view.context.getSystemService<InputMethodManager>()
-                ?.hideSoftInputFromWindow(view.windowToken, 0)
+            PmImeActions.hide(view, clearFocus = true)
             true
         }
         render()
@@ -202,9 +199,7 @@ class PlaylistDetailHeaderController(
         if (state.searchExpanded && requestFocus) {
             binding.playlistSearchInput.post {
                 if (disposed || !state.searchExpanded) return@post
-                binding.playlistSearchInput.requestFocus()
-                binding.playlistSearchInput.context.getSystemService<InputMethodManager>()
-                    ?.showSoftInput(binding.playlistSearchInput, InputMethodManager.SHOW_IMPLICIT)
+                PmImeActions.show(binding.playlistSearchInput, requestFocus = true)
             }
         }
     }

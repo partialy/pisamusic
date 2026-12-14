@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import cn.partialy.pm.ui.widget.PmStateMessageView
 import cn.partialy.pm.ui.widget.PmStateKind
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.settings.SettingsHeaderController
 import cn.partialy.pm.ui.settings.SettingsSearchIndex
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -203,9 +204,7 @@ class SettingsActivity : BaseActivity() {
             doAfterTextChanged { renderSearch(it?.toString().orEmpty()) }
             setText(pendingSearch)
             setOnEditorActionListener { v, _, _ ->
-                (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-                    .hideSoftInputFromWindow(v.windowToken, 0)
-                v.clearFocus()
+                PmImeActions.hide(v, clearFocus = true)
                 true
             }
         }
@@ -287,9 +286,7 @@ class SettingsActivity : BaseActivity() {
             }
             results.addView(row)
             row.setOnClickListener {
-                (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-                    .hideSoftInputFromWindow(input.windowToken, 0)
-                input.clearFocus()
+                PmImeActions.hide(input, clearFocus = true)
                 cn.partialy.pm.ui.settings.SettingsNavigator.open(this, entry)
             }
         }
