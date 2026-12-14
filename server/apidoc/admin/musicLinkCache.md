@@ -13,7 +13,8 @@
 | `series[]` | 趋势点，含 `bucket`（桶起点毫秒时间戳）、`requests`、`hits`、`misses`、`hitRate`。 |
 | `totals` | 所选区间的 `requests` / `hits` / `misses` / `hitRate`。 |
 | `bySource[]` | 分音源区间统计，按请求量倒序。 |
-| `cumulative` | 进程启动以来的累计口径，来自 `music_link_cache_stats`。 |
+| `cumulative` | 持久化累计统计，来自 `music_link_cache_stats`。 |
+| `requestCounts` | `today` 和 `yesterday` 为北京时间日期，`total` 为所有音源持久化累计请求数，`bySource` 每行包含 `source`、`today`、`yesterday`、`total` 次数。此字段独立于 `days`。 |
 | `top[]` | 累计命中 Top 10，含 `key`、`source`、`songId`、`variant`、`quality` 与计数。 |
 
 统计只覆盖进入缓存流程的取链请求；启用取链探测时缓存直链探测通过才计为命中；关闭探测时按可信媒体域名及缓存有效期判断命中，未命中即视为一次真实取链。小时维度写入内存缓冲后按 30 秒批量落库到 `music_link_cache_stats_hourly`，保留 31 天。

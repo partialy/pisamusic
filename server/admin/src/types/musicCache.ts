@@ -28,6 +28,12 @@ export type MusicCacheOverview = {
   totals: MusicCacheTotals;
   cumulative: MusicCacheTotals;
   bySource: MusicCacheSourceRow[];
+  requestCounts?: {
+    today: string;
+    yesterday: string;
+    total: number;
+    bySource: { source: string; today: number; yesterday: number; total: number }[];
+  };
   top: MusicCacheTopRow[];
   generatedAt: number;
 };

@@ -40,8 +40,10 @@
 | PUT | /settings | kgMode、wyMode、qqMode、miguMode、fivesingMode、qianqianMode、wyOs、wyAppver |
 
 列表返回 `{list,total,offset,limit,hasMore}`；账号字段包括 id/source/name/enabled/status/priority/revision/submitted_by_user_id/account_fingerprint、冷却与时间字段和计数，不含 Cookie。用户投稿在确认有效且完成审核后自动启用并关联刷新任务。管理员已停用的投稿保留停用状态。编辑/替换成功返回新账号元数据；版本冲突 409，参数错误 400，服务端密钥或数据库异常 500（脱敏消息）。
-`request_count` 与 `success_count` 均表示真实回源 HTTP 200 且业务取链成功、媒体地址有效并通过已启用的探测的次数；失败、超时、其他状态码只更新独立失败计数与健康状态，不计入成功调用。缓存命中不增加凭据调用次数。旧记录读取以已有 `success_count` 为准，下一次回源同步旧计数列，不重算已结算贡献奖励。
+
 `keyword` 按账号名称、凭据编号、投稿人用户名、显示名或编号做包含匹配，最多 128 字符。`status` 支持 `pending`、`healthy`、`cooldown`、`invalid`。`enabled` 支持 `1` 和 `0`。`origin` 支持 `all`、`contributed`、`admin`，`loginMode` 支持 `all`、`server_login`、`client_login`、`unknown`。组合条件在分页前生效。
+
+`request_count` 与 `success_count` 均表示真实回源 HTTP 200 且业务取链成功、媒体地址有效并通过已启用的探测的次数；失败、超时、其他状态码只更新独立失败计数与健康状态，不计入成功调用。缓存命中不增加凭据调用次数。旧记录读取以已有 `success_count` 为准，下一次回源同步旧计数列，不重算已结算贡献奖励。
 
 设置默认各音源调度模式均为 `round-robin`，wyOs=android，wyAppver=9.6.22；模式支持 `priority`。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
 

@@ -2,7 +2,8 @@ import {
   deleteHourlyMusicLinkStatsBefore, incrementHourlyMusicLinkStats, incrementMusicLinkStats,
   readHourlyMusicLinkStats, readMusicLinkStats,
 } from "../../db/musicLinkStatsStore";
-import type { MusicLinkRequest } from "./types";
+import { shiftBeijingDayKey } from "../../utils/beijingTime";
+import { LINK_SOURCES, type MusicLinkRequest } from "./types";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -110,12 +111,38 @@ export type MusicLinkCacheTotals = ReturnType<typeof summarize>;
 export async function getMusicLinkOverview(daysRaw: unknown) {
   const days = parseMusicLinkRangeDays(daysRaw);
   await flushMusicLinkStats();
+  const now = Date.now();
   const bucketMs = granularityOf(days);
-  const sinceBucket = Math.floor((Date.now() - days * DAY) / bucketMs) * bucketMs;
-  const hourly = await readHourlyMusicLinkStats(sinceBucket);
+  const sinceBucket = Math.floor((now - days * DAY) / bucketMs) * bucketMs;
+  const today = shiftBeijingDayKey(now, 0);
+  const yesterday = shiftBeijingDayKey(now, -1);
+  const todayStart = Date.parse(`${today}T00:00:00+08:00`);
+  const yesterdayStart = todayStart - DAY;
+  const [hourly, { bySource: cumulativeSources, top }] = await Promise.all([
+    readHourlyMusicLinkStats(Math.min(sinceBucket, yesterdayStart)),
+    readMusicLinkStats(),
+  ]);
   const buckets = new Map<number, { requests: number; hits: number }>();
   const bySource = new Map<string, { requests: number; hits: number }>();
+  const requestCounts = new Map<string, { source: string; today: number; yesterday: number; total: number }>();
+  for (const source of LINK_SOURCES) requestCounts.set(source, { source, today: 0, yesterday: 0, total: 0 });
+  const countsFor = (source: string) => {
+    const counts = requestCounts.get(source) ?? { source, today: 0, yesterday: 0, total: 0 };
+    requestCounts.set(source, counts);
+    return counts;
+  };
+  let totalHits = 0;
+  for (const row of cumulativeSources) {
+    countsFor(row.source).total = Number(row.requests);
+    totalHits += Number(row.hits);
+  }
   for (const row of hourly) {
+    if (row.hourBucket >= yesterdayStart && row.hourBucket <= now) {
+      const counts = countsFor(row.source);
+      if (row.hourBucket >= todayStart) counts.today += row.requests;
+      else counts.yesterday += row.requests;
+    }
+    if (row.hourBucket < sinceBucket) continue;
     const bucket = Math.floor(row.hourBucket / bucketMs) * bucketMs;
     const series = buckets.get(bucket) ?? { requests: 0, hits: 0 };
     series.requests += row.requests;
@@ -131,7 +158,7 @@ export async function getMusicLinkOverview(daysRaw: unknown) {
     .map(([bucket, counts]) => ({ bucket, ...summarize(counts.requests, counts.hits) }));
   const rangeRequests = series.reduce((total, point) => total + point.requests, 0);
   const rangeHits = series.reduce((total, point) => total + point.hits, 0);
-  const { totals, top } = await readMusicLinkStats();
+  const cumulativeRequests = [...requestCounts.values()].reduce((sum, row) => sum + row.total, 0);
   return {
     days,
     bucketMs,
@@ -140,7 +167,8 @@ export async function getMusicLinkOverview(daysRaw: unknown) {
     bySource: [...bySource.entries()]
       .map(([source, counts]) => ({ source, ...summarize(counts.requests, counts.hits) }))
       .sort((left, right) => right.requests - left.requests),
-    cumulative: summarize(Number(totals?.requests ?? 0), Number(totals?.hits ?? 0)),
+    cumulative: summarize(cumulativeRequests, totalHits),
+    requestCounts: { today, yesterday, total: cumulativeRequests, bySource: [...requestCounts.values()] },
     top: top.map(row => ({
       key: row.cache_key,
       source: row.source,

@@ -21,13 +21,13 @@ type TopRow = Counts & {
 
 export function readMusicLinkStats() {
   return getAppDb().transaction(async tx => {
-    const totals = await tx.queryOne<Counts>(
-      "SELECT COALESCE(SUM(requests),0) AS requests, COALESCE(SUM(hits),0) AS hits FROM music_link_cache_stats",
+    const bySource = await tx.query<Counts & { source: string }>(
+      "SELECT source,SUM(requests) AS requests,SUM(hits) AS hits FROM music_link_cache_stats GROUP BY source",
     );
     const top = await tx.query<TopRow>(
       "SELECT cache_key,source,song_id,variant,quality,requests,hits FROM music_link_cache_stats WHERE hits>0 ORDER BY hits DESC,cache_key DESC LIMIT 10",
     );
-    return { totals, top };
+    return { bySource, top };
   });
 }
 

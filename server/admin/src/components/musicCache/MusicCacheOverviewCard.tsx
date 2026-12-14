@@ -30,10 +30,10 @@ const formatRate = (rate: number | null) =>
 const formatCount = (value: number) =>
   new Intl.NumberFormat("zh-CN").format(value);
 
-const sourceLabel = (source: MusicSourceId | "cloud" | "unknown") => {
+const sourceLabel = (source: string) => {
   if (source === "cloud") return "网盘";
   if (source === "unknown") return "未知";
-  return musicSourceNames[source] ?? source;
+  return musicSourceNames[source as MusicSourceId] ?? source;
 };
 
 const formatQuality = (row: MusicCacheTopRow) => {
@@ -103,10 +103,39 @@ export default function MusicCacheOverviewCard({
   const primaryColor = themeColor || token.colorPrimary;
   const gridStroke = token.colorBorderSecondary;
   const axisTick = { fontSize: 11, fill: token.colorTextTertiary };
+  const requestCounts = data?.requestCounts;
 
   return (
     <>
       {error ? <Alert showIcon type="error" message={error} /> : null}
+
+      {requestCounts && (
+        <section className="pisa-panel">
+          <div className="pisa-panel-head">
+            <h2 className="pisa-panel-title">各音源取链次数</h2>
+            <Typography.Text strong>所有音源累计 {formatCount(requestCounts.total)} 次</Typography.Text>
+          </div>
+          <div className="pisa-panel-body">
+            <Typography.Text type="secondary">
+              按北京时间统计进入缓存流程的取链请求，含缓存命中和未命中。
+            </Typography.Text>
+            <Table
+              size="middle"
+              bordered
+              loading={loading}
+              pagination={false}
+              rowKey="source"
+              dataSource={requestCounts.bySource}
+              columns={[
+                { title: "音源", dataIndex: "source", render: sourceLabel },
+                { title: `今日（${requestCounts.today.slice(5)}）`, dataIndex: "today", align: "right", render: formatCount },
+                { title: `昨日（${requestCounts.yesterday.slice(5)}）`, dataIndex: "yesterday", align: "right", render: formatCount },
+                { title: "累计次数", dataIndex: "total", align: "right", render: formatCount },
+              ]}
+            />
+          </div>
+        </section>
+      )}
 
       <div className="pisa-kpi-row">
         <div className="pisa-kpi-card">
