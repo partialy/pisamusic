@@ -1,6 +1,6 @@
 [versions]
 jtransforms = "3.2"
-agp = "8.13.2"
+agp = "9.4.0"
 coil = "2.5.0"
 documentfileVersion = "1.0.1"
 glide = "4.12.0"
