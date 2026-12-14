@@ -1,4 +1,5 @@
 import {createHash} from "node:crypto";
+import {withCustomSourceDiagnostic} from "./diagnostics.ts";
 import {ScriptStore} from "./scriptStore.ts";
 import {CustomSourceManager} from "./manager.ts";
 import {CustomSourceWorkerManager} from "./runtime/workerManager.ts";
@@ -10,7 +11,7 @@ export function createCustomSourceService(root:string,preload:string,workerPath:
  const store=new ScriptStore(root);
  const scheduler=new RuntimeScheduler(new CustomSourceWorkerManager(preload,workerPath));
  const hash=(script:string)=>createHash("sha256").update(script,"utf8").digest("hex");
- const manager=new CustomSourceManager(store,async script=>(await scheduler.run("validate:"+hash(script),script,undefined,undefined,8000,true)).capabilities,undefined,(previous,next)=>{
+ const manager=new CustomSourceManager(store,async script=>withCustomSourceDiagnostic("script_init",async()=>(await scheduler.run("validate:"+hash(script),script,undefined,undefined,8000,true)).capabilities,hash(script)),undefined,(previous,next)=>{
   const changed=new Map(next.scripts.map(s=>[s.id,s]));
   for(const row of previous.scripts){
    const current=changed.get(row.id);
@@ -22,14 +23,14 @@ export function createCustomSourceService(root:string,preload:string,workerPath:
  async function test(id:string){
   const record=store.snapshot().scripts.find(s=>s.id===id);if(!record)throw Error("SCRIPT_NOT_FOUND");
   const code=store.readCode(id);
-  return (await scheduler.run(id+":"+record.sha256,code,undefined,undefined,8000,true)).capabilities;
+  return withCustomSourceDiagnostic("script_test",async()=>(await scheduler.run(id+":"+record.sha256,code,undefined,undefined,8000,true)).capabilities,record.sha256);
  }
  // 此方法不对 IPC 暴露；只有未来完成授权的 Provider 才允许调用。
  async function resolveAuthorized(id:string,sha256:string,request:LxRequest,signal:AbortSignal,timeoutMs:number,authorized:()=>Promise<boolean>){
   if(!await authorized())throw Error("AUTHORIZATION_REQUIRED");
   const current=()=>{const state=store.snapshot();return state.enabled&&state.playbackMode!=="builtin"&&state.scripts.some(s=>s.id===id&&s.sha256===sha256&&s.enabled&&s.capabilities.some(c=>c.source===request.source&&c.qualities.includes(request.info.type)));};
   if(!current())throw Error("ROUTE_CHANGED");
-  const result=await scheduler.run(id+":"+sha256,store.readCode(id),request,signal,timeoutMs,true);
+  const result=await withCustomSourceDiagnostic("script_resolve",()=>scheduler.run(id+":"+sha256,store.readCode(id),request,signal,timeoutMs,true),sha256,request.source);
   if(!current())throw Error("ROUTE_CHANGED");
   if(!await authorized())throw Error("AUTHORIZATION_REQUIRED");
   if(signal.aborted)throw Error("CANCELLED");

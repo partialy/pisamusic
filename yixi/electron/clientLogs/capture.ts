@@ -1,3 +1,4 @@
+import {safeCustomSourceFields} from "../customSource/diagnosticFields";
 import { randomUUID } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { boundedHttpFailure, type HttpFailureInput } from "./httpFailure";
@@ -11,11 +12,11 @@ const eventDefs={
  search_playlists:{category:"search",message:"搜索歌单"},search_suggest:{category:"search",message:"搜索联想"},music_api_route:{category:"search",message:"音乐接口路由"},
  download_task:{category:"download",message:"下载任务"},network_system:{category:"network",message:"系统请求"},
  network_gateway:{category:"network",message:"网关请求"},comment_replies:{category:"network",message:"歌曲楼中楼加载"},renderer_error:{category:"crash",message:"渲染进程异常"},
- main_error:{category:"crash",message:"主进程异常"},main_start:{category:"system",message:"主进程启动"},
+ main_error:{category:"crash",message:"主进程异常"},main_start:{category:"system",message:"主进程启动"},custom_source_operation:{category:"system",message:"自定义音源"},
 } as const;
 type EventName=keyof typeof eventDefs;
 type Outcome="ok"|"failed"|"paused"|"cancelled"|"queued"|"playing"|"stopped"|"unavailable";
-type Details=SearchHttpDetails & {source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;apiRoute?:unknown;routeOperation?:unknown;routeReason?:unknown};
+type Details=SearchHttpDetails & {customAction?:unknown;customVersion?:unknown;customCode?:unknown;source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;apiRoute?:unknown;routeOperation?:unknown;routeReason?:unknown};
 type Sink={scope:()=>string;write:(scope:string,event:ClientLogEvent)=>void};
 let sink:Sink|undefined;
 export type DiagnosticTraceContext=Readonly<{traceId:string;scope:string;search?:{lastHttp?:SearchHttpDetails;lastRequest?:HttpFailureInput}}>;
@@ -36,6 +37,10 @@ export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Det
  const def=eventDefs[name];
  const level:ClientLogLevel=outcome==="failed"?"ERROR":outcome==="unavailable"?"WARN":"INFO";
  const source=typeof details.source==="string"&&SOURCES.has(details.source.toLowerCase())?details.source.toLowerCase():null;
+ if(name==="custom_source_operation"){
+  const safe=safeCustomSourceFields(outcome,details);
+  return {eventId:randomUUID(),traceId,spanId:randomUUID(),parentSpanId:null,sessionId,occurredAt:Date.now(),elapsedMs:Date.now()-started,category:"system",level,eventName:name,outcome,source,durationMs:safeNumber(durationMs),...safe,message:def.message,schemaVersion:1};
+ }
  const status=safeNumber(details.status),count=safeNumber(details.count);
  const extra=safeSearchDetails(details);
  const routeFields=name==="music_api_route"?{

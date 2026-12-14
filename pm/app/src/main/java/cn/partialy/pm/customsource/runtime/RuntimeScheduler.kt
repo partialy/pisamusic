@@ -1,5 +1,6 @@
 package cn.partialy.pm.customsource.runtime
 
+import cn.partialy.pm.customsource.CustomSourceDiagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -31,8 +32,9 @@ class RuntimeScheduler(private val runner:suspend (String,LxRuntimeRequest?,Long
                 (previous.enabled&&!next.enabled)||(previous.playbackMode!=cn.partialy.pm.customsource.model.ProviderMode.builtin&&next.playbackMode==cn.partialy.pm.customsource.model.ProviderMode.builtin)
         }.forEach{cancelVersion(it.sha256)}
     }
-    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000,network:Boolean=false):LxRuntimeResult=coroutineScope{
+    suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000,network:Boolean=false):LxRuntimeResult{
         val key=fingerprint(script)
+        return CustomSourceDiagnostics.track(if(request==null)"script_init" else "script_resolve",key,request?.source){coroutineScope{
         val job=currentCoroutineContext()[Job]?:error("RUNTIME_START_FAILED")
         synchronized(guard){
             val now=nowMs()
@@ -55,5 +57,6 @@ class RuntimeScheduler(private val runner:suspend (String,LxRuntimeRequest?,Long
             }
             throw e
         }finally{synchronized(guard){active[key]?.let{jobs->jobs.remove(job);if(jobs.isEmpty())active.remove(key)}}}
+        }}
     }
 }
