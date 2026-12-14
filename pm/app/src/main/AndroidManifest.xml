@@ -75,6 +75,7 @@
         <activity android:name=".activity.BluetoothLyricSettingsActivity" android:exported="false" />
         <activity android:name=".activity.BluetoothLyricDevicesActivity" android:exported="false" />
         <activity android:name=".activity.LabsSettingsActivity" android:exported="false" />
+        <activity android:name=".activity.CustomSourceActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioAnalysisActivity" android:exported="false" />
         <activity android:name=".activity.LocalMediaMatchActivity" android:exported="false" />
 
