@@ -230,6 +230,7 @@ async function checkWy(read: Read, cookies: Map<string, string>, mode: Credentia
   const id = accountId || profileId;
   if (!id) return unavailable(reply);
   if (mode === "login") return valid;
+  const productKeys = ["associator", "musicPackage", "redplus"];
   const vipReply = await optional(read("vip/info/v2", { uid: id, ...(mode === "membership" ? { timestamp: String(Date.now()) } : {}) }));
   const vipBody = objectValue(vipReply?.body), data = objectValue(vipBody.data);
   const v2Confirmed = Boolean(vipReply && available(vipReply) && Number(vipBody.code) === 200);
@@ -246,19 +247,21 @@ async function checkWy(read: Read, cookies: Map<string, string>, mode: Credentia
         confirmed = true;
       }
     }
-    const expiry = ["associator", "musicPackage", "redplus"].map(key => objectValue(activeData[key]).expireTime)
+    const products = productKeys.filter(key => Object.hasOwn(activeData, key)).map(key => activeData[key]);
+    const expiry = products.map(product => objectValue(product).expireTime)
       .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
     const now = Number(activeData.now) > 0 ? Number(activeData.now) : Date.now();
     const end = Math.max(0, ...expiry);
-    const complete = !usedV1 && ["associator", "musicPackage", "redplus"].every(key =>
-      Object.prototype.hasOwnProperty.call(activeData, key) && (activeData[key] === null || Number.isFinite(objectValue(activeData[key]).expireTime)));
-    const membership = confirmed && end > now ? true : !usedV1 && confirmed && complete ? false : null;
+    // v2 可省略部分音乐会员产品。判定无会员时，至少有一项明确状态，且返回的每一项都可判定。
+    const knownProductStatuses = products.length > 0 && products.every(product =>
+      product === null || Number.isFinite(objectValue(product).expireTime));
+    const membership = confirmed && end > now ? true : confirmed && !usedV1 && knownProductStatuses ? false : null;
     return finishProfile(id, { nickname: null, avatarUrl: null }, membership, {
       vipExpiresAt: membership ? end : undefined,
       detail: { sourceEndpoint: usedV1 ? "v1" : "v2", vipEnd: end || null },
     });
   }
-  const expiry = ["associator", "musicPackage", "redplus"].map(key => objectValue(data[key]).expireTime)
+  const expiry = productKeys.map(key => objectValue(data[key]).expireTime)
     .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
   const now = Number(data.now) > 0 ? Number(data.now) : Date.now();
   const isVip = v2Confirmed && expiry.length ? expiry.some(value => value > now) : null;
