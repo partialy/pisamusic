@@ -10,6 +10,9 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.nativeapi.NativeSourceException
+import cn.partialy.pm.network.qq.QqPlaylistDto
+import cn.partialy.pm.network.qq.QqPlaylistDetailData
+import cn.partialy.pm.network.qq.QqPlaylistInfoDto
 import cn.partialy.pm.network.qq.QqSongDto
 import cn.partialy.pm.network.qq.QqSongSearchData
 import com.google.gson.GsonBuilder
@@ -29,6 +32,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import cn.partialy.pm.network.musicservice.MusicServicePlaylistCategory
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -240,6 +245,101 @@ class QqNativeClient @Inject constructor(
             totalNum = meta?.optInt("sum", songs.size) ?: songs.size,
             song = songs,
         )
+    }
+
+    private fun JSONObject.scalar(vararg keys: String): String? = keys.firstNotNullOfOrNull { key ->
+        val value = opt(key)
+        if (value is String || value is Number) value.toString().trim().takeIf { it.isNotEmpty() } else null
+    }
+
+    private fun playlistRow(row: JSONObject): QqPlaylistDto {
+        val id = row.scalar("id", "tid", "dissid", "diss_id")?.toLongOrNull()?.takeIf { it > 0 }
+        val name = row.scalar("title", "dissname", "name", "dirName")
+        check(id != null && !name.isNullOrBlank()) { "QQ 歌单身份或标题无效" }
+        return QqPlaylistDto(id = id, title = name,
+            picurl = row.optJSONObject("cover")?.scalar("default_url") ?: row.scalar("picurl", "logo", "cover", "picUrl", "imgurl"),
+            desc = row.scalar("desc", "description", "introduction"),
+            songnum = row.scalar("songnum", "songNum", "song_cnt", "song_count", "song_num")?.toLongOrNull(),
+            listennum = row.scalar("listennum", "playCnt", "play_cnt", "play_count")?.toLongOrNull(),
+            creatorNick = row.optJSONObject("creator")?.scalar("nick", "name") ?: row.scalar("nickname", "creator_nick"))
+    }
+
+    suspend fun searchPlaylists(keyword: String, page: Int, limit: Int): List<QqPlaylistDto> {
+        require(keyword.isNotBlank() && page > 0 && limit in 1..200)
+        val data = call("music.search.SearchCgiService", "DoSearchForQQMusicMobile", JSONObject()
+            .put("searchid", QqNativeCrypto.getSearchId()).put("query", keyword).put("search_type", 3)
+            .put("num_per_page", limit).put("page_num", page).put("highlight", 0).put("grp", 1)
+            .put("selectors", JSONObject()).put("vec_selectors", JSONArray()), Platform.ANDROID)
+        val rows = data.optJSONObject("body")?.optJSONArray("item_songlist")
+        if (rows == null && data.optJSONObject("meta")?.optInt("sum", -1) == 0) return emptyList()
+        check(rows != null) { "QQ 歌单搜索响应无效" }
+        return (0 until rows.length()).map { playlistRow(rows.getJSONObject(it)) }
+    }
+
+    private suspend fun publicPlaylistGet(path: String, params: Map<String, String>): JSONObject = withContext(Dispatchers.IO) {
+        val url = ("https://c.y.qq.com/splcloud/fcgi-bin/" + path).toHttpUrl().newBuilder().apply {
+            params.forEach { (k,v) -> addQueryParameter(k,v) }
+        }.build()
+        val request = Request.Builder().url(url).header("User-Agent", WEB_UA).header("Referer", "https://y.qq.com/").build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw NativeSourceException("QQ 分类请求失败", response.code)
+            val raw = requireNotNull(response.body).string()
+            check(raw.length <= 8 * 1024 * 1024)
+            val root = JSONObject(raw)
+            check(root.optInt("code", -1) == 0) { "QQ 分类接口失败" }
+            root.getJSONObject("data")
+        }
+    }
+
+    suspend fun playlistCategories(): List<MusicServicePlaylistCategory> {
+        val groups = publicPlaylistGet("fcg_get_diss_tag_conf.fcg", mapOf("format" to "json","inCharset" to "utf8","outCharset" to "utf-8")).getJSONArray("categories")
+        return (0 until groups.length()).flatMap { i ->
+            val group = groups.getJSONObject(i)
+            val items = group.getJSONArray("items")
+            (0 until items.length()).mapNotNull { j ->
+                val item = items.getJSONObject(j)
+                val id = item.optInt("categoryId")
+                val name = item.optString("categoryName").trim()
+                if (item.optInt("usable") == 0 || id <= 0 || id == 10000000 || name.isEmpty()) null
+                else MusicServicePlaylistCategory(id = id.toString(), name = name, group = group.optString("categoryGroupName"), source = "qq", count = null, hot = null, extra = null)
+            }
+        }.distinctBy { it.id }
+    }
+
+    suspend fun categoryPlaylists(categoryId: String, page: Int, limit: Int): List<QqPlaylistDto> {
+        require(categoryId.toIntOrNull()?.let { it > 0 } == true && page in 1..10000 && limit in 1..200)
+        val offset = (page - 1) * limit
+        val params = mapOf("picmid" to "1", "rnd" to "0.1", "g_tk" to "5381", "loginUin" to "0", "hostUin" to "0",
+            "format" to "json", "inCharset" to "utf8", "outCharset" to "utf-8", "notice" to "0",
+            "platform" to "yqq.json", "needNewCode" to "0", "categoryId" to categoryId, "sortId" to "5",
+            "sin" to offset.toString(), "ein" to (offset+limit-1).toString())
+        val rows = publicPlaylistGet("fcg_get_diss_by_tag.fcg", params).getJSONArray("list")
+        return (0 until rows.length()).map { playlistRow(rows.getJSONObject(it)) }
+    }
+
+    suspend fun recommendedPlaylists(): List<QqPlaylistDto> {
+        val data = call("music.playlist.PlaylistSquare", "GetRecommendFeed", JSONObject().put("From", 0).put("Size", 20))
+        val rows = data.getJSONArray("List")
+        return (0 until rows.length()).map { playlistRow(rows.getJSONObject(it).getJSONObject("Playlist").getJSONObject("basic")) }
+    }
+
+    suspend fun playlistDetailPage(id: String, page: Int, size: Int): QqPlaylistDetailData {
+        val numeric = id.toLongOrNull()?.takeIf { it > 0 && it.toString() == id }
+        require(numeric != null && page in 1..200 && size in 1..100)
+        val offset = (page - 1) * size
+        val data = call("music.srfDissInfo.DissInfo", "CgiGetDiss", JSONObject()
+            .put("disstid", numeric).put("dirid", 0).put("tag", true).put("song_begin", offset)
+            .put("song_num", size).put("userinfo", true).put("orderlist", true).put("onlysonglist", false))
+        val info = data.getJSONObject("dirinfo")
+        val rows = data.getJSONArray("songlist")
+        val total = data.getInt("total_song_num")
+        val more = data.getInt("hasmore")
+        check(info.optLong("id") == numeric && total >= 0 && rows.length() == data.getInt("songlist_size") &&
+            rows.length() == (total - offset).coerceIn(0, size) && more in 0..1 &&
+            (more == 1) == (offset + rows.length() < total)) { "QQ 歌单分页身份或数量异常" }
+        return QqPlaylistDetailData(info = gson.fromJson(info.toString(), QqPlaylistInfoDto::class.java),
+            songs = (0 until rows.length()).map { gson.fromJson(rows.getJSONObject(it).toString(), QqSongDto::class.java) },
+            total = total, hasmore = more)
     }
 
     internal suspend fun call(

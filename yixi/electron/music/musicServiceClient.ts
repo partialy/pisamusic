@@ -12,9 +12,12 @@ import {
   type MusicCapability,
   type MusicServiceSource,
 } from "../../src/musicQuality/musicSourceRuntime";
+import { recordDiagnostic } from "../clientLogs/capture";
 import { requestMusicProxy } from "./playbackLinkClient";
 import { mapQqSearchTrack, mapQqSearchPlaylist, unwrapQqSearchData, unwrapQqData, loadQqPlaylistPages } from "./qqSearchAdapter";
 import { parseMusicServicePlaylistLink } from "../../src/playlist/musicServicePlaylistLink";
+import { nativeQqPlaylistSearch, nativeQqRecommendedPlaylists, nativeQqPlaylistDetailPage, nativeQqPlaylistCategories, nativeQqCategoryPlaylists } from "./native/qq/qqClient";
+import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent, type MusicApiOperation } from "./native/routePolicy";
 import { normalizeQqLyricXml } from "./qqLyricXml";
 
 import { parseQQStructured, type QQStructuredLyrics } from "../../src/utils/common/QQLyricParser";
@@ -478,10 +481,23 @@ function mapPlaylistTracks(source: MusicServiceSource, rows: MusicServiceSong[])
   return items;
 }
 
+function qqPlaylistRoute(operation: MusicApiOperation, capability: OnlinePlaylistCapability) {
+  const current=()=>musicApiRouteTicket(getStartupServiceState().localMode?undefined:getCachedBootstrapSync()?.musicSources);
+  if(!canMusicSource("qq",capability,getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("在线歌单能力未启用");
+  const ticket=current(), decision=resolveMusicApiRouteDecision(ticket,"qq",operation);
+  recordDiagnostic("music_api_route","ok",{source:"qq",protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:operation});
+  return {decision,guard:()=>requireMusicApiRouteCurrent(ticket,current())};
+}
+
 export async function searchMusicServicePlaylists(source: MusicServiceSource, keyword: string, limit = 20) {
+  const route=source==="qq"?qqPlaylistRoute("playlistSearch","playlistSearch"):undefined;
+  if(route?.decision.route==="direct"){
+    const result=await publicRequestCache.load<MusicServicePlaylist[]>("playlistSearch","native-v4|"+route.decision.cacheNamespace,[keyword.trim(),limit],rows=>rows.length>0,async()=>{const rows=await nativeQqPlaylistSearch(keyword.trim(),1,limit);route.guard();return rows;},rows=>rows.map(({extra:_extra,link:_link,...row})=>row));
+    route.guard();return result;
+  }
   const baseUrl = resolveMusicServiceBaseUrl(source, "playlistSearch");
   if (!baseUrl) throw new Error("Playlist search unavailable");
-  return publicRequestCache.load("playlistSearch", "ms|" + source + "|" + baseUrl, [keyword.trim(), limit],
+  const result = await publicRequestCache.load("playlistSearch", "ms|" + source + "|" + baseUrl + (route?"|"+route.decision.cacheNamespace:""), [keyword.trim(), limit],
     (rows: MusicServicePlaylist[]) => rows.length > 0, async () => {
     if (source === "qq") {
       if (!baseUrl) throw new Error("在线歌单能力未启用");
@@ -494,14 +510,22 @@ export async function searchMusicServicePlaylists(source: MusicServiceSource, ke
         return playlist ? [playlist] : [];
       });
       if (rows.length && !playlists.length) throw new Error("QQ 歌单搜索数据格式无效");
-      return playlists;
+      route?.guard();return playlists;
     }
     return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistSearch", "search", { keyword: keyword.trim(), page: 1, limit }));
   }, rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
+  route?.guard();return result;
 
 }
 export async function getMusicServicePlaylistTracks(source: MusicServiceSource, id: string) {
-  if (source === "qq") return (await getNativeQqPlaylist(id, "playlistTracks")).songs;
+  if (source === "qq") {
+    const route=qqPlaylistRoute("playlistTracks","playlistTracks");
+    if(route.decision.route==="direct"){
+      const result=await loadQqPlaylistPages(id,async(page,num)=>{route.guard();const data=await nativeQqPlaylistDetailPage(id,page,num);route.guard();return data;});
+      route.guard();return result.songs;
+    }
+    const result=await getNativeQqPlaylist(id,"playlistTracks");route.guard();return result.songs;
+  }
   return mapPlaylistTracks(source, await requestOnlinePlaylist<MusicServiceSong[]>(source, "playlistTracks", "tracks", { id }));
 }
 export async function parseMusicServicePlaylist(source: MusicServiceSource, link: string) {
@@ -525,20 +549,31 @@ async function getNativeQqPlaylist(id: string, capability: OnlinePlaylistCapabil
   )));
 }
 export async function getMusicServiceRecommendedPlaylists(source: MusicServiceSource) {
+  const route=source==="qq"?qqPlaylistRoute("playlistList","playlistRecommended"):undefined;
+  if(route?.decision.route==="direct"){
+    const result=await publicRequestCache.load<MusicServicePlaylist[]>("recommended","native-v4|"+route.decision.cacheNamespace,[],rows=>rows.length>0,async()=>{const rows=await nativeQqRecommendedPlaylists();route.guard();return rows;},rows=>rows.map(({extra:_extra,link:_link,...row})=>row));
+    route.guard();return result;
+  }
   const baseUrl = resolveMusicServiceBaseUrl(source, "playlistRecommended");
   if (!baseUrl) throw new Error("Playlist capability unavailable");
-  return publicRequestCache.load("recommended", "ms|" + source + "|" + baseUrl, [],
+  const result = await publicRequestCache.load("recommended", "ms|" + source + "|" + baseUrl + (route?"|"+route.decision.cacheNamespace:""), [],
     (rows: MusicServicePlaylist[]) => rows.length > 0,
     async () => {
       if (source === "qq") {
         const data = unwrapQqData(await requestSignedGateway<unknown>(buildServiceUrl(baseUrl, "qq/recommend/get_recommend_songlist", { page: 1, num: 20 })));
         if (!Array.isArray(data.songlists)) throw new Error("QQ 推荐歌单响应无效");
-        return data.songlists.flatMap(row => { const mapped = mapQqSearchPlaylist(row); return mapped ? [mapped] : []; });
+        route?.guard();return data.songlists.flatMap(row => { const mapped = mapQqSearchPlaylist(row); return mapped ? [mapped] : []; });
       }
       return validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylist[]>(source, "playlistRecommended", "recommended"));
     }, rows => rows.map(({ extra: _extra, link: _link, ...row }) => row));
+  route?.guard();return result;
 }
 export async function getMusicServicePlaylistCategories(source: MusicServiceSource) {
+  const route=source==="qq"?qqPlaylistRoute("playlistCategories","playlistCategories"):undefined;
+  if(route?.decision.route==="direct"){
+    const rows=await publicRequestCache.load<MusicServicePlaylistCategory[]>("categories","native-v4|"+route.decision.cacheNamespace,[],rows=>rows.length>0,async()=>{const result=await nativeQqPlaylistCategories();route.guard();return result;});
+    route.guard();return rows;
+  }
   const baseUrl = resolveMusicServiceBaseUrl(source, "playlistCategories");
   if (!baseUrl) throw new Error("Playlist capability unavailable");
   return publicRequestCache.load("categories", "ms|" + source + "|" + baseUrl, [],
@@ -546,6 +581,11 @@ export async function getMusicServicePlaylistCategories(source: MusicServiceSour
     async () => validPlaylistRows(source, await requestOnlinePlaylist<MusicServicePlaylistCategory[]>(source, "playlistCategories", "categories")), rows => rows.map(({ extra: _extra, ...row }) => row));
 }
 export async function getMusicServiceCategoryPlaylists(source: MusicServiceSource, categoryId: string, limit = 20, page = 1) {
+  const route=source==="qq"?qqPlaylistRoute("playlistList","playlistCategory"):undefined;
+  if(route?.decision.route==="direct"){
+    const rows=await publicRequestCache.load<MusicServicePlaylist[]>("categoryList","native-v4|"+route.decision.cacheNamespace,[categoryId,limit,page],rows=>rows.length>0,async()=>{const result=await nativeQqCategoryPlaylists(categoryId,page,limit);route.guard();return result;},rows=>rows.map(({extra:_extra,link:_link,...row})=>row));
+    route.guard();return rows;
+  }
   const baseUrl = resolveMusicServiceBaseUrl(source, "playlistCategory");
   if (!baseUrl) throw new Error("Playlist capability unavailable");
   return publicRequestCache.load("categoryList", "ms|" + source + "|" + baseUrl, [categoryId, limit, page],

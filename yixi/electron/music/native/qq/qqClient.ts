@@ -12,7 +12,7 @@ import {
   rsaEncryptQimei,
   zzcSign,
 } from "./qqCrypto";
-import { mapQqSearchTrack } from "../../qqSearchAdapter";
+import { mapQqSearchTrack, mapQqSearchPlaylist } from "../../qqSearchAdapter";
 import type { CanonicalMusicServiceTrack } from "../../musicServiceClient";
 import { normalizeQqLyricXml } from "../../qqLyricXml";
 import { parseQQStructured, parseQQLegacy } from "../../../../src/utils/common/QQLyricParser";
@@ -217,6 +217,56 @@ export async function nativeSearchQq(
     hasMore: items.length > 0 && nextpage > 0,
     total,
   };
+}
+
+export async function nativeQqPlaylistSearch(keyword: string, page: number, limit: number) {
+  if (!keyword.trim() || !Number.isInteger(page) || page<1 || !Number.isInteger(limit) || limit<1 || limit>200) throw new Error("QQ 歌单查询参数无效");
+  const data = await callQqMusicu("music.search.SearchCgiService","DoSearchForQQMusicMobile",{
+    searchid:getSearchId(),query:keyword,search_type:3,num_per_page:limit,page_num:page,highlight:0,grp:1,selectors:{},vec_selectors:[],
+  },"android",false);
+  const rows=data.body?.item_songlist;
+  if(!Array.isArray(rows)){if(data.meta?.sum===0)return [];throw new Error("QQ 歌单搜索响应无效");}
+  return rows.map(row=>{const item=mapQqSearchPlaylist(row);if(!item)throw new Error("QQ 歌单身份无效");return item;});
+}
+
+async function qqPublicPlaylistGet(path:string,params:Record<string,string>){
+  const response=await fetch("https://c.y.qq.com/splcloud/fcgi-bin/"+path+"?"+new URLSearchParams(params),{headers:{"User-Agent":WEB_UA,Referer:"https://y.qq.com/"},redirect:"error",signal:AbortSignal.timeout(12000)});
+  if(!response.ok)throw qqApiError("QQ 分类请求失败",response.status);
+  const text=await response.text();if(text.length>8*1024*1024)throw new Error("QQ 分类响应过大");
+  const root=JSON.parse(text);if(root.code!==0||!root.data)throw new Error("QQ 分类接口失败");return root.data;
+}
+
+export async function nativeQqPlaylistCategories(){
+  const data=await qqPublicPlaylistGet("fcg_get_diss_tag_conf.fcg",{format:"json",inCharset:"utf8",outCharset:"utf-8"});
+  if(!Array.isArray(data.categories))throw new Error("QQ 分类响应无效");
+  const rows=data.categories.flatMap((group:any)=>{
+    if(!Array.isArray(group.items))throw new Error("QQ 分类组响应无效");
+    return group.items.filter((item:any)=>item.usable&&Number.isSafeInteger(item.categoryId)&&item.categoryId>0&&item.categoryId!==10000000&&typeof item.categoryName==="string"&&item.categoryName.trim()).map((item:any)=>({source:"qq",id:String(item.categoryId),name:item.categoryName,group:String(group.categoryGroupName??"")}));
+  }) as Array<{source:string;id:string;name:string;group:string}>;
+  return Array.from(new Map(rows.map(row=>[row.id,row])).values());
+}
+
+export async function nativeQqCategoryPlaylists(categoryId:string,page:number,limit:number){
+  if(!/^[1-9][0-9]{0,9}$/.test(categoryId)||!Number.isInteger(page)||page<1||page>10000||!Number.isInteger(limit)||limit<1||limit>200)throw new Error("QQ 分类分页参数无效");
+  const offset=(page-1)*limit;
+  const data=await qqPublicPlaylistGet("fcg_get_diss_by_tag.fcg",{picmid:"1",rnd:"0.1",g_tk:"5381",loginUin:"0",hostUin:"0",format:"json",inCharset:"utf8",outCharset:"utf-8",notice:"0",platform:"yqq.json",needNewCode:"0",categoryId,sortId:"5",sin:String(offset),ein:String(offset+limit-1)});
+  if(!Array.isArray(data.list))throw new Error("QQ 分类歌单响应无效");
+  return data.list.map((row:any)=>{const item=mapQqSearchPlaylist(row);if(!item)throw new Error("QQ 分类歌单身份无效");return item;}) as import("../../musicServiceClient").MusicServicePlaylist[];
+}
+
+export async function nativeQqRecommendedPlaylists() {
+  const data=await callQqMusicu("music.playlist.PlaylistSquare","GetRecommendFeed",{From:0,Size:20},"web",false);
+  if(!Array.isArray(data.List))throw new Error("QQ 推荐歌单响应无效");
+  return data.List.map(row=>{const item=mapQqSearchPlaylist(row?.Playlist?.basic);if(!item)throw new Error("QQ 推荐歌单身份无效");return item;});
+}
+
+export async function nativeQqPlaylistDetailPage(id:string,page:number,size:number) {
+  const numeric=Number(id), offset=(page-1)*size;
+  if(!Number.isSafeInteger(numeric)||numeric<=0||String(numeric)!==id||!Number.isInteger(page)||page<1||page>200||!Number.isInteger(size)||size<1||size>100)throw new Error("QQ 歌单分页参数无效");
+  const data=await callQqMusicu("music.srfDissInfo.DissInfo","CgiGetDiss",{disstid:numeric,dirid:0,tag:true,song_begin:offset,song_num:size,userinfo:true,orderlist:true,onlysonglist:false},"web",false);
+  const rows=data.songlist,total=data.total_song_num,more=data.hasmore;
+  if(String(data.dirinfo?.id)!==id||!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length!==data.songlist_size||rows.length!==Math.max(0,Math.min(size,total-offset))||![0,1].includes(more)||(more===1)!==(offset+rows.length<total))throw new Error("QQ 歌单分页身份或数量异常");
+  return {info:data.dirinfo,songs:rows,total,hasmore:more};
 }
 
 export async function nativeQqDetail(idOrMid: string): Promise<Record<string, any> | null> {

@@ -60,16 +60,16 @@ export function mapQqSearchTrack(value: unknown): CanonicalMusicServiceTrack | n
 export function mapQqSearchPlaylist(value: unknown): MusicServicePlaylist | null {
   const item = record(value);
   const id = numericId(item.id) || numericId(item.dissid) || numericId(item.diss_id) || numericId(item.tid);
-  const name = text(item.title) || text(item.name);
+  const name = text(item.title) || text(item.name) || text(item.dissname) || text(item.dirName);
   if (!id || !name) return null;
-  const cover = (text(item.picurl) || text(item.logo) || text(item.cover)).replace(/^\/\//, "https://").replace(/^http:\/\//, "https://");
+  const cover = (text(item.picurl) || text(item.logo) || text(item.cover) || text(item.picUrl) || text(item.imgurl) || text(record(item.cover).default_url)).replace(/^\/\//, "https://").replace(/^http:\/\//, "https://");
   return {
     id, source: "qq", name, cover,
     creator: text(item.creator_nick) || text(item.nickname) || text(record(item.creator).nick) || text(record(item.creator).name),
     description: text(item.desc) || text(item.introduction),
     link: "https://y.qq.com/n/ryqq/playlist/" + id,
-    track_count: count(item.songnum) ?? count(item.song_count),
-    play_count: count(item.listennum) ?? count(item.visitnum) ?? count(item.play_count),
+    track_count: count(item.songnum) ?? count(item.song_count) ?? count(item.songNum) ?? count(item.song_cnt) ?? count(item.song_num),
+    play_count: count(item.listennum) ?? count(item.visitnum) ?? count(item.play_count) ?? count(item.playCnt) ?? count(item.play_cnt),
   };
 }
 

@@ -1,6 +1,8 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {kgSign,wyEapi,wyWeapi,kgCloudEncrypt,kgCloudDecrypt,decodeKrc} from "./protocol";
 import {decryptQrcHex} from "./qq/qqCrypto";
+import {nativeQqPlaylistDetailPage,nativeQqPlaylistCategories,nativeQqCategoryPlaylists,nativeQqRecommendedPlaylists,nativeQqPlaylistSearch} from "./qq/qqClient";
+import {saveQqQimei,saveQqSession} from "./qq/qqSession";
 import {mapQqNativeCommentPage} from "../songCommentMappers";
 import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
 import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
@@ -9,6 +11,27 @@ import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,pr
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
  afterEach(()=>vi.unstubAllGlobals());
+ it("validates QQ anonymous playlist pages, category and recommendation fields",async()=>{
+  const envelope=(data:unknown)=>({code:0,req_0:{code:0,data}});
+  const fetchMock=vi.fn(async(url:string,options?:RequestInit)=>{
+    const u=new URL(url);
+    if(u.pathname.endsWith("fcg_get_diss_tag_conf.fcg"))return new Response(JSON.stringify({code:0,data:{categories:[{categoryGroupName:"language",items:[{categoryId:165,categoryName:"Chinese",usable:1},{categoryId:0,categoryName:"invalid",usable:1}]}]}}));
+    if(u.pathname.endsWith("fcg_get_diss_by_tag.fcg")){expect(u.searchParams.get("sin")).toBe("20");return new Response(JSON.stringify({code:0,data:{list:[{dissid:"123",dissname:"list",imgurl:"http://example.org/a.jpg"}]}}));}
+    const req=JSON.parse(String(options?.body)).req_0;
+    if(req.method==="GetRecommendFeed")return new Response(JSON.stringify(envelope({List:[{Playlist:{basic:{tid:123,title:"recommended",cover:{default_url:"https://example.org/a.jpg"},song_cnt:20}}}]})));
+    if(req.method==="DoSearchForQQMusicMobile"){expect(req.param.search_type).toBe(3);return new Response(JSON.stringify(envelope({meta:{sum:1},body:{item_songlist:[{dissid:"123",dissname:"search"}]}})));}
+    return new Response(JSON.stringify(envelope({dirinfo:{id:123},total_song_num:101,songlist_size:1,songlist:[{mid:"a"}],hasmore:0})));
+  });
+  vi.stubGlobal("fetch",fetchMock);
+  saveQqQimei("q16","q36");saveQqSession("uid","sid");
+  expect(await nativeQqPlaylistCategories()).toEqual([{source:"qq",id:"165",name:"Chinese",group:"language"}]);
+  expect((await nativeQqCategoryPlaylists("165",2,20))[0]).toMatchObject({id:"123",cover:"https://example.org/a.jpg"});
+  expect((await nativeQqRecommendedPlaylists())[0]).toMatchObject({id:"123",track_count:20});
+  expect((await nativeQqPlaylistSearch("test",1,20))[0]).toMatchObject({id:"123"});
+  expect(await nativeQqPlaylistDetailPage("123",2,100)).toMatchObject({total:101,hasmore:0,songs:[{mid:"a"}]});
+  await expect(nativeQqPlaylistDetailPage("124",2,100)).rejects.toThrow();
+  await expect(nativeQqPlaylistDetailPage("123",1,100)).rejects.toThrow();
+ });
  it("matches shared Kotlin protocol vectors",()=>{
   expect(kgSign(sample)).toBe("a0038ef29665541297d1ac032db58f64");
   expect(wyEapi("/api/search/get",sample).params).toBe("1AF0E93B0E3EA03CE4E7F1B6AD7BD32BF17699956A99C1B1A9C1433FF5EC273B8D2E0A00D87977239D5EF893704746A9DD026B75F38307D0339D4BC87C4B217B11D21F307ECE77963603DFAB40867B7FCC7634DF2085A46AEF0291C8BDC30FF691ACF5A904B49A8284E9517CE26347F4");
@@ -156,7 +179,7 @@ describe("KG/WY native protocol",()=>{
       expect(resolveMusicApiRouteDecision(normal,source,operation).allowFallback).toBe(false);
     }
   }
-  expect(resolveMusicApiRoute(normal,"qq","playlistSearch")).toBe("legacy");
+  for(const op of ["playlistSearch","playlistTracks","playlistList","playlistCategories"] as const){expect(resolveMusicApiRoute(normal,"qq",op)).toBe("direct");expect(resolveMusicApiRoute(proxy,"qq",op)).toBe("proxy");expect(resolveMusicApiRoute(normal,"kw",op)).toBe("legacy");}
   expect(()=>requireMusicApiRouteCurrent(normal,{mode:"direct",revision:0})).not.toThrow();
   expect(()=>requireMusicApiRouteCurrent(normal,{mode:"direct",revision:1})).toThrow("音乐接口路由已切换");
   expect(()=>requireMusicApiRouteCurrent(normal,proxy)).toThrow("音乐接口路由已切换");

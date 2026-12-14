@@ -23,13 +23,13 @@ const migrated: Partial<Record<MusicApiOperation, ReadonlySet<string>>> = {
   comments: new Set(["kg", "wy", "qq", "kg-lite"]),
   lyrics: new Set(["kg", "wy", "qq", "kg-lite"]),
   qualityInfo: new Set(["kg", "wy", "qq", "kg-lite"]),
-  playlistSearch: new Set(["kg", "wy"]),
-  playlistCategories: new Set(["kg", "wy"]),
+  playlistSearch: new Set(["kg", "wy", "qq"]),
+  playlistCategories: new Set(["kg", "wy", "qq"]),
   metadata: new Set(["wy", "qq"]),
   metadataAux: new Set(["kg"]),
   playlistDetail: new Set(["kg","wy"]),
-  playlistTracks: new Set(["kg","wy"]),
-  playlistList: new Set(["kg","wy"]),
+  playlistTracks: new Set(["kg","wy","qq"]),
+  playlistList: new Set(["kg","wy","qq"]),
   home: new Set(["kg","wy"]),
 };
 export function protocolMusicSource(source: string, operation: MusicApiOperation): string {

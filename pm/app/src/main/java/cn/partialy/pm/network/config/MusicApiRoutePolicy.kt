@@ -38,13 +38,13 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.COMMENTS to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.LYRICS to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.QUALITY_INFO to setOf("kg", "wy", "qq", "kg-lite"),
-        MusicApiOperation.PLAYLIST_SEARCH to setOf("kg", "wy"),
-        MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy"),
+        MusicApiOperation.PLAYLIST_SEARCH to setOf("kg", "wy", "qq"),
+        MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy", "qq"),
         MusicApiOperation.METADATA to setOf("wy", "qq"),
         MusicApiOperation.METADATA_AUX to setOf("kg"),
         MusicApiOperation.PLAYLIST_DETAIL to setOf("kg", "wy"),
-        MusicApiOperation.PLAYLIST_TRACKS to setOf("kg", "wy"),
-        MusicApiOperation.PLAYLIST_LIST to setOf("kg", "wy"),
+        MusicApiOperation.PLAYLIST_TRACKS to setOf("kg", "wy", "qq"),
+        MusicApiOperation.PLAYLIST_LIST to setOf("kg", "wy", "qq"),
         MusicApiOperation.HOME to setOf("kg", "wy"),
     )
 

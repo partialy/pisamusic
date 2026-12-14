@@ -12,6 +12,11 @@ import cn.partialy.pm.model.miguPlaybackFields
 import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
+import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.api.MusicLinkPlayRequest
@@ -67,6 +72,7 @@ enum class MusicServiceSource(
 class MusicServiceRepository @Inject constructor(
     private val api: MusicServiceApi,
     private val qqApi: QqApiService,
+    private val qqNative: QqNativeClient,
     private val systemApi: SystemApiService,
     private val deviceRequest: DeviceBoundSystemRequest,
     private val configManager: ConfigManager,
@@ -293,9 +299,24 @@ class MusicServiceRepository @Inject constructor(
         runtimeFor(source, capability) ?: throw MusicServiceException("在线歌单能力未启用")
 
     suspend fun searchPlaylists(source: MusicServiceSource, keyword: String, limit: Int = 20): List<MusicServicePlaylist> {
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, source.platform, MusicApiOperation.PLAYLIST_SEARCH)
+        if (source == MusicServiceSource.QQ) {
+            check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_SEARCH) && !configManager.isLocalMode())
+            logMusicApiRoute(ticket, "qq", decision.operation, decision.route)
+            if (decision.route == MusicApiRoute.DIRECT) {
+                val rows = requestCache.load<List<MusicServicePlaylist>>(PublicCacheOperation.PLAYLIST_SEARCH,
+                    "native-v4|" + decision.cacheNamespace, listOf(keyword.trim(), limit), { it.isNotEmpty() }) {
+                    qqNative.searchPlaylists(keyword.trim(), 1, limit).mapNotNull(QqTrackMapper::toMusicServicePlaylist)
+                        .map { it.copy(extra = null, link = null) }.also { configManager.requireMusicApiRouteCurrent(ticket) }
+                }
+                configManager.requireMusicApiRouteCurrent(ticket)
+                return rows
+            }
+        }
         val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_SEARCH)
         return requestCache.load<List<MusicServicePlaylist>>(
-            PublicCacheOperation.PLAYLIST_SEARCH, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            PublicCacheOperation.PLAYLIST_SEARCH, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl + if (source == MusicServiceSource.QQ) "|" + decision.cacheNamespace else "",
             listOf(keyword.trim(), limit), { it.isNotEmpty() }
         ) {
             require(keyword.isNotBlank() && limit in 1..200)
@@ -308,6 +329,7 @@ class MusicServiceRepository @Inject constructor(
                     num = limit,
                     highlight = false,
                 ).checkedData("QQ 歌单搜索响应无效")
+                configManager.requireMusicApiRouteCurrent(ticket)
                 return@load data.songlist.orEmpty().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
                     .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
             }
@@ -320,7 +342,34 @@ class MusicServiceRepository @Inject constructor(
     suspend fun playlistTracks(source: MusicServiceSource, id: String): List<SearchTrackRow> {
         require(id.isNotBlank())
         if (source == MusicServiceSource.QQ) {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "qq", MusicApiOperation.PLAYLIST_TRACKS)
+            check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_TRACKS) && !configManager.isLocalMode())
+            logMusicApiRoute(ticket, "qq", decision.operation, decision.route)
+            if (decision.route == MusicApiRoute.DIRECT) {
+                val collected = ArrayList<SearchTrackRow>()
+                val fingerprints = HashSet<List<String>>()
+                var expected: Int? = null
+                for (page in 1..200) {
+                    configManager.requireMusicApiRouteCurrent(ticket)
+                    val detail = qqNative.playlistDetailPage(id.trim(), page, QQ_PLAYLIST_BATCH_SIZE)
+                    configManager.requireMusicApiRouteCurrent(ticket)
+                    val total = requireNotNull(detail.total)
+                    check(expected == null || expected == total) { "QQ 歌单曲目数量变化" }
+                    expected = total
+                    val raw = requireNotNull(detail.songs)
+                    val mapped = raw.map { requireNotNull(QqTrackMapper.toSearchTrackRow(it)) }
+                    check(mapped.isEmpty() || fingerprints.add(mapped.map { it.stableId })) { "QQ 歌单分页重复" }
+                    collected.addAll(mapped)
+                    if (detail.hasmore == 0) {
+                        check(collected.size == total) { "QQ 歌单未完整加载" }
+                        return collected
+                    }
+                }
+                error("QQ 歌单超过分页安全上限")
+            }
             return fetchQqPlaylistAllTracks(playlistRuntime(source, MusicCapability.PLAYLIST_TRACKS), id.trim())
+                .also { configManager.requireMusicApiRouteCurrent(ticket) }
         }
         val songs = api.playlistTracks(playlistRuntime(source, MusicCapability.PLAYLIST_TRACKS),
             source.platform, id).checkedData() ?: throw MusicServiceException("歌单曲目响应无效")
@@ -360,9 +409,24 @@ class MusicServiceRepository @Inject constructor(
     }
 
     suspend fun recommendedPlaylists(source: MusicServiceSource): List<MusicServicePlaylist> {
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, source.platform, MusicApiOperation.PLAYLIST_LIST)
+        if (source == MusicServiceSource.QQ) {
+            check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_RECOMMENDED) && !configManager.isLocalMode())
+            logMusicApiRoute(ticket, "qq", decision.operation, decision.route)
+            if (decision.route == MusicApiRoute.DIRECT) {
+                val rows = requestCache.load<List<MusicServicePlaylist>>(PublicCacheOperation.RECOMMENDED,
+                    "native-v4|" + decision.cacheNamespace, emptyList(), { it.isNotEmpty() }) {
+                    qqNative.recommendedPlaylists().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
+                        .map { it.copy(extra = null, link = null) }.also { configManager.requireMusicApiRouteCurrent(ticket) }
+                }
+                configManager.requireMusicApiRouteCurrent(ticket)
+                return rows
+            }
+        }
         val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_RECOMMENDED)
         return requestCache.load<List<MusicServicePlaylist>>(
-            PublicCacheOperation.RECOMMENDED, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            PublicCacheOperation.RECOMMENDED, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl + if (source == MusicServiceSource.QQ) "|" + decision.cacheNamespace else "",
             emptyList(), { it.isNotEmpty() }
         ) {
             if (source == MusicServiceSource.QQ) {
@@ -371,6 +435,7 @@ class MusicServiceRepository @Inject constructor(
                     page = 1,
                     num = 20,
                 ).checkedData("QQ 推荐歌单响应无效")
+                configManager.requireMusicApiRouteCurrent(ticket)
                 return@load data.songlists.orEmpty().mapNotNull(QqTrackMapper::toMusicServicePlaylist)
                     .filter { it.source == source.wireSource && !it.id.isNullOrBlank() }.map { it.copy(extra = null, link = null) }
             }
@@ -380,9 +445,23 @@ class MusicServiceRepository @Inject constructor(
     }
 
     suspend fun playlistCategories(source: MusicServiceSource): List<MusicServicePlaylistCategory> {
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, source.platform, MusicApiOperation.PLAYLIST_CATEGORIES)
+        if (source == MusicServiceSource.QQ) {
+            check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_CATEGORIES) && !configManager.isLocalMode())
+            logMusicApiRoute(ticket, "qq", decision.operation, decision.route)
+            if (decision.route == MusicApiRoute.DIRECT) {
+                val rows = requestCache.load<List<MusicServicePlaylistCategory>>(PublicCacheOperation.CATEGORIES,
+                    "native-v4|" + decision.cacheNamespace, emptyList(), { it.isNotEmpty() }) {
+                    qqNative.playlistCategories().also { configManager.requireMusicApiRouteCurrent(ticket) }
+                }
+                configManager.requireMusicApiRouteCurrent(ticket)
+                return rows
+            }
+        }
         val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORIES)
         return requestCache.load<List<MusicServicePlaylistCategory>>(
-            PublicCacheOperation.CATEGORIES, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            PublicCacheOperation.CATEGORIES, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl + if (source == MusicServiceSource.QQ) "|" + decision.cacheNamespace else "",
             emptyList(), { it.isNotEmpty() }
         ) {
             api.playlistCategories(runtime, source.platform).checkedData().orEmpty()
@@ -392,9 +471,24 @@ class MusicServiceRepository @Inject constructor(
     }
 
     suspend fun categoryPlaylists(source: MusicServiceSource, categoryId: String, limit: Int = 20, page: Int = 1): List<MusicServicePlaylist> {
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, source.platform, MusicApiOperation.PLAYLIST_LIST)
+        if (source == MusicServiceSource.QQ) {
+            check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_CATEGORY) && !configManager.isLocalMode())
+            logMusicApiRoute(ticket, "qq", decision.operation, decision.route)
+            if (decision.route == MusicApiRoute.DIRECT) {
+                val rows = requestCache.load<List<MusicServicePlaylist>>(PublicCacheOperation.CATEGORY_LIST,
+                    "native-v4|" + decision.cacheNamespace, listOf(categoryId, limit, page), { it.isNotEmpty() }) {
+                    qqNative.categoryPlaylists(categoryId, page, limit).mapNotNull(QqTrackMapper::toMusicServicePlaylist)
+                        .map { it.copy(extra = null, link = null) }.also { configManager.requireMusicApiRouteCurrent(ticket) }
+                }
+                configManager.requireMusicApiRouteCurrent(ticket)
+                return rows
+            }
+        }
         val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_CATEGORY)
         return requestCache.load<List<MusicServicePlaylist>>(
-            PublicCacheOperation.CATEGORY_LIST, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl,
+            PublicCacheOperation.CATEGORY_LIST, "ms|" + source.platform + "|" + runtime.endpoints.msBaseUrl + if (source == MusicServiceSource.QQ) "|" + decision.cacheNamespace else "",
             listOf(categoryId, limit, page), { it.isNotEmpty() }
         ) {
             require(categoryId.isNotBlank() && limit in 1..200 && page in 1..10000)
