@@ -19,4 +19,4 @@
 
 横栏与宫格使用 action: { default: pm://action/open_page?page=discover, overrides?: { android?: string, desktop?: string } }（URI 值均为字符串）。Server 严格校验所有分支，Admin 通过统一编辑器生成协议，无需手填；旧动作字段不再接受。
 
-内置项新增 `firefly`（萤火计划），支持显隐、名称和图标覆盖。所有受控内置项、横栏与宫格可提交 `iconColor`（`#RRGGBB` 或空字符串），Server 校验并存入既有 JSON 配置，不需要数据库结构迁移。
+内置项包含 `firefly`（萤火计划）和 `kl_auto`（KLAUTO），支持显隐、名称和图标覆盖。`kl_auto` 缺省为关闭，管理员可显式启用双端侧栏入口。所有受控内置项、横栏与宫格可提交 `iconColor`（`#RRGGBB` 或空字符串），Server 校验并存入既有 JSON 配置，无需数据库迁移。

@@ -81,13 +81,19 @@ export function legacyCookie(value: unknown): string {
   }).join("; ");
   return cookie(raw);
 }
-export async function listAdminCredentials(rawSource: unknown, offset: unknown, limit: unknown, rawOrigin?: unknown, rawLoginMode?: unknown) {
-  const page = normalizePagination(offset, limit);
+export async function listAdminCredentials(query: Record<string, unknown>) {
+  const { source: rawSource, origin: rawOrigin, loginMode: rawLoginMode, keyword: rawKeyword, status: rawStatus, enabled: rawEnabled } = query;
+  const page = normalizePagination(query.offset, query.limit);
   const db = getAppDb();
   const origin = rawOrigin === "contributed" || rawOrigin === "admin" ? rawOrigin : "all";
   const platform=source(rawSource);
-  const allRows = await new MusicCredentialStore(db).list(platform);
-  const authorizations=await db.query<AuthorizationRow>("SELECT a.* FROM music_credential_authorizations a JOIN music_source_credentials m ON a.id=m.id WHERE m.source=?",[platform]);
+  const keyword = typeof rawKeyword === "string" ? rawKeyword.trim().slice(0, 128) : undefined;
+  const status = rawStatus === "pending" || rawStatus === "healthy" || rawStatus === "cooldown" || rawStatus === "invalid" ? rawStatus : undefined;
+  const enabled = rawEnabled === "1" ? 1 : rawEnabled === "0" ? 0 : undefined;
+  const [allRows, authorizations] = await Promise.all([
+    new MusicCredentialStore(db).list(platform, { keyword, status, enabled }),
+    db.query<AuthorizationRow>("SELECT a.* FROM music_credential_authorizations a JOIN music_source_credentials m ON a.id=m.id WHERE m.source=?", [platform]),
+  ]);
   const authById=new Map(authorizations.map(a=>[a.id,a]));
   const mode=rawLoginMode==="server_login"||rawLoginMode==="client_login"||rawLoginMode==="unknown"?rawLoginMode:"all";
   const byOrigin = origin === "contributed"

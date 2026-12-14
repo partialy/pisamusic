@@ -7,10 +7,11 @@ import { DatabaseSync } from "node:sqlite";
 import { initializeDatabase, initSchema } from "../../db/appDb";
 import { SqliteClient } from "../../db/core/sqliteClient";
 import { MusicCredentialStore } from "../../db/musicCredentialStore";
-import { readUnsettledContributions } from "../../db/musicContributionRewardStore";
+import { contributionRewardCutoff, readUnsettledContributions } from "../../db/musicContributionRewardStore";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import {
-  beijingDay, contributionDefaults, DAY_MS, dayAt, validateContributionPolicy, writeContributionPolicy, yesterdayBeijingDay,
+  beijingDay, contributionDefaults, contributionPatrolAt, DAY_MS, dayAt, nextContributionPatrolAt,
+  validateContributionPolicy, writeContributionPolicy, yesterdayBeijingDay,
 } from "../../db/system/credentialContributionPolicyStore";
 import {
   CONTRIBUTION_CHECK_TASK, CONTRIBUTION_REWARD_TASK, contributionCheckHandler, ensureContributionTasks, syncContributionTaskSchedule,
@@ -63,6 +64,18 @@ test("contribution policy validates dailyMin <= dailyCap and ignores legacy fiel
   }), /保底/);
 });
 
+test("巡检和奖励共享当天随机时间，零点窗口不跨日", () => {
+  const start = dayAt("2026-12-14", 0);
+  const slot = contributionPatrolAt("2026-12-14", 4);
+  assert.ok(slot >= start + 3.5 * 3600_000 && slot <= start + 4.5 * 3600_000);
+  assert.equal(nextContributionPatrolAt(start, 4), slot);
+  assert.equal(nextContributionPatrolAt(start, 4, "2026-12-14"), contributionPatrolAt("2026-12-15", 4));
+  assert.equal(contributionRewardCutoff(slot - 1, 4), "2026-12-13");
+  assert.equal(contributionRewardCutoff(slot, 4), "2026-12-14");
+  const midnightSlot = contributionPatrolAt("2026-12-14", 0);
+  assert.ok(midnightSlot >= start && midnightSlot <= start + 30 * 60_000);
+});
+
 test("patrol sleeps until next daily run, settles min/cap reward, and handles unknown 10m retry", async () => {
   makeTempDb("pisa-contrib-jobs-");
   const db = await initializeDatabase();
@@ -96,7 +109,7 @@ test("patrol sleeps until next daily run, settles min/cap reward, and handles un
   // 模拟保存策略：不应将 next_run_at 设为 now
   await db.transaction(tx => syncContributionTaskSchedule(tx, policy, now));
   const afterSync = await new ScheduledTaskStore(db).read(CONTRIBUTION_CHECK_TASK);
-  assert.ok(afterSync && Number(afterSync.next_run_at) > now + 60_000);
+  assert.equal(afterSync?.next_run_at, nextContributionPatrolAt(now, 4));
 
   // 第一轮：c-pass 通过，c-unk 首次 unknown，c-exp 直接 expired
   let mode: "first" | "retry-pass" | "retry-still-unknown" = "first";
@@ -142,12 +155,14 @@ test("patrol sleeps until next daily run, settles min/cap reward, and handles un
   const expMsg = await db.queryOne<{ content: string }>("SELECT content FROM direct_messages WHERE user_id='u-exp'");
   assert.ok(expMsg?.content.includes("禁用"));
 
-  // 3) c-unk 保持启用但进入 10 分钟复试，nextDelayMs 约 10 分钟且任务 config.mode === 'retry'
-  const unkCred1 = await db.queryOne<{ enabled: number }>("SELECT enabled FROM music_source_credentials WHERE id='c-unk'");
+  // 3) c-unk 保持启用，任务切到同一条复试时间。
+  const unkCred1 = await db.queryOne<{ enabled: number; next_check_at: number }>(
+    "SELECT m.enabled,c.next_check_at FROM music_source_credentials m JOIN music_credential_contributions c ON c.credential_id=m.id WHERE m.id='c-unk'",
+  );
   assert.equal(Number(unkCred1?.enabled), 1);
-  assert.ok(res1.nextDelayMs && res1.nextDelayMs <= 10 * 60_000 + 2000 && res1.nextDelayMs >= 9 * 60_000);
   const taskAfter1 = (await new ScheduledTaskStore(db).read(CONTRIBUTION_CHECK_TASK))!;
   assert.equal(JSON.parse(taskAfter1.config_json).mode, "retry");
+  assert.equal(taskAfter1.next_run_at, unkCred1?.next_check_at);
 
   // 模拟 10 分钟到期后，第二轮复试仍 unknown -> 应禁用并写明原因在日志中，且切回次日巡检
   await db.execute("UPDATE music_credential_contributions SET next_check_at=? WHERE credential_id='c-unk'", [Date.now() - 1000]);
@@ -170,17 +185,16 @@ test("patrol sleeps until next daily run, settles min/cap reward, and handles un
   const unkMsg = await db.queryOne<{ content: string }>("SELECT content FROM direct_messages WHERE user_id='u-unk'");
   assert.ok(unkMsg?.content.includes("复试校验仍无法确认"));
 
-  // 切回次日定点巡检，nextDelayMs 应大于 10 分钟（直至明日 4:00），不再每 5 分钟空跑
+  // 复试后切回下一次每日巡检。
   const taskAfter2 = (await new ScheduledTaskStore(db).read(CONTRIBUTION_CHECK_TASK))!;
   assert.equal(JSON.parse(taskAfter2.config_json).mode, "patrol");
-  assert.ok(res2.nextDelayMs && res2.nextDelayMs > 15 * 60_000);
-  assert.equal(beijingDay(Date.now() + res2.nextDelayMs) >= beijingDay(Date.now()), true);
+  assert.equal(taskAfter2.next_run_at, nextContributionPatrolAt(Date.now(), 4, beijingDay(now)));
 });
 
 test("daily patrol pays outstanding usage even when the credential is disabled or expires during patrol", async () => {
   const realNow = Date.now;
   const originalKey = process.env.MUSIC_CREDENTIALS_KEY;
-  const now = dayAt(beijingDay(realNow()), 4) + 60_000;
+  const now = contributionPatrolAt("2026-12-14", 4);
   const raw = new DatabaseSync(":memory:");
   const db = new SqliteClient(raw);
   Date.now = () => now;
@@ -219,15 +233,28 @@ test("daily patrol pays outstanding usage even when the credential is disabled o
     const secondPage = await readUnsettledContributions(db, today, now, 2, firstPage[1]);
     assert.deepEqual(firstPage.map(row => row.day_key), [dayOfFailedReward, older]);
     assert.deepEqual(secondPage.map(row => row.credential_id), ["disabled", "expires"]);
+    const tasks = new ScheduledTaskStore(db);
+    Date.now = () => now - 60_000;
+    await tasks.create({
+      id: CONTRIBUTION_CHECK_TASK, type: "CREDENTIAL_VIP_CHECK", name: "旧定点巡检", config: { mode: "patrol" },
+      scheduleType: "fixed", intervalMs: DAY_MS, enabled: true, nextRunAt: dayAt(today, 4),
+    });
     await ensureContributionTasks(db);
-    const task = await new ScheduledTaskStore(db).read(CONTRIBUTION_CHECK_TASK);
+    await db.transaction(tx => syncContributionTaskSchedule(tx, policy));
+    assert.equal((await tasks.read(CONTRIBUTION_CHECK_TASK))?.next_run_at, now);
+    assert.equal(await tasks.claim(), null);
+    Date.now = () => now;
+    const task = await tasks.claim();
     assert.ok(task);
+    assert.equal(task.id, CONTRIBUTION_CHECK_TASK);
     let checks = 0;
     const handler = contributionCheckHandler(db, async () => {
       checks++;
       return { status: "expired", reason: "登录已过期" };
     });
     const result = await handler(task, new AbortController().signal);
+    assert.equal(await tasks.finish(task, result), true);
+    assert.equal((await tasks.read(CONTRIBUTION_CHECK_TASK))?.next_run_at, contributionPatrolAt("2026-12-15", 4));
     assert.equal(result.detail.disabled, 1);
     assert.equal(result.detail.rewarded, 4);
     assert.equal(result.detail.granted, 18);

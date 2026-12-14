@@ -11,7 +11,7 @@ object LogHardLimits {
     const val HARD_LIMIT_MIB = 80
     const val MIN_SOFT_LIMIT_MIB = 10
 
-    const val MAX_EVENT_PAYLOAD_BYTES = 8 * 1024
+    const val MAX_EVENT_PAYLOAD_BYTES = 16 * 1024
     const val MAX_MESSAGE_LENGTH = 1024
 
     const val QUEUE_CAPACITY = 2048
@@ -40,7 +40,7 @@ object LogHardLimits {
  */
 data class ModuleLogPolicy(
     val enabled: Boolean = true,
-    val captureMinLevel: LogLevel = LogLevel.INFO,
+    val captureMinLevel: LogLevel = LogLevel.ERROR,
     val manualUploadEnabled: Boolean = true,
     val autoUploadEnabled: Boolean = false,
     val autoUploadMinLevel: LogLevel = LogLevel.ERROR,
@@ -159,7 +159,7 @@ data class LogPolicySnapshot(
             LogCategory.SEARCH,
             -> ModuleLogPolicy(
                 enabled = true,
-                captureMinLevel = LogLevel.INFO,
+                captureMinLevel = LogLevel.ERROR,
                 manualUploadEnabled = true,
                 autoUploadEnabled = true,
                 autoUploadMinLevel = LogLevel.ERROR,
@@ -169,7 +169,7 @@ data class LogPolicySnapshot(
 
             LogCategory.NETWORK -> ModuleLogPolicy(
                 enabled = true,
-                captureMinLevel = LogLevel.INFO,
+                captureMinLevel = LogLevel.ERROR,
                 manualUploadEnabled = true,
                 autoUploadEnabled = false,
                 autoUploadMinLevel = LogLevel.ERROR,
@@ -179,10 +179,10 @@ data class LogPolicySnapshot(
 
             LogCategory.SOURCE_MATCH -> ModuleLogPolicy(
                 enabled = true,
-                captureMinLevel = LogLevel.INFO,
+                captureMinLevel = LogLevel.ERROR,
                 manualUploadEnabled = true,
                 autoUploadEnabled = true,
-                autoUploadMinLevel = LogLevel.WARN,
+                autoUploadMinLevel = LogLevel.ERROR,
                 trigger = "periodic",
                 localRetentionDays = 7,
             )

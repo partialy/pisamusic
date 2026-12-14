@@ -54,3 +54,4 @@ MySQL 批量校验包含默认值、自增属性、生成列及表达式、额�
 
 - 未发布 V43 同时纳入 music_credential_authorizations（授权方式及最近观察周期）和 music_credential_sync_receipts（同步回执）。与并行工作树合并时按最终账本协调版本；旧凭据来源不回填猜测。
 - MySQL 校验按实际索引列名识别 V43 的 `PRIMARY KEY (id)`。旧校验器曾误报并中断时，更新服务后由原任务账本续迁，已登记的表通过结构核对后复用。
+- V44：新增 `user_daily_activity`（`activity_day`、`user_id` 联合主键及 `idx_user_daily_last_seen`、`idx_user_daily_user` 索引），在用户注册、登录、冷启动静默刷新与 Token 刷新时记录北京时间自然日活跃，并纳入 `ANALYTICS_RETENTION_DAYS` 留存清理；SQLite/MySQL 迁移保留 V43 指纹，不伪造历史活跃记录。

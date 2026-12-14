@@ -56,4 +56,6 @@ import { adminLoginAuditTable } from "../adminLoginAuditSchema";
 export const MYSQL_TABLES_V42: readonly SchemaTable[] = [...MYSQL_TABLES_V41, adminLoginAuditTable];
 import { kgCredentialDeviceTable } from "../kgCredentialDeviceSchema";
 import { credentialAuthorizationTables } from "../credentialAuthorizationSchema";
-export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V42, kgCredentialDeviceTable, ...credentialAuthorizationTables];
+export const MYSQL_TABLES_V43: readonly SchemaTable[] = [...MYSQL_TABLES_V42, kgCredentialDeviceTable, ...credentialAuthorizationTables];
+import { userDailyActivityTable } from "../userDailyActivitySchema";
+export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V43, userDailyActivityTable];

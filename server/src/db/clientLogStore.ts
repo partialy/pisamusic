@@ -190,7 +190,7 @@ export async function ingestClientLogBatch(
   for (const evt of input.events) {
     if (policy) {
       const modPolicy = policy.modules[evt.category];
-      if (!modPolicy || !modPolicy.enabled) {
+      if (!modPolicy || !modPolicy.enabled || LEVEL_ORDER[evt.level] < LEVEL_ORDER[modPolicy.captureMinLevel]) {
         rejectedIds.push(evt.eventId);
         continue;
       }

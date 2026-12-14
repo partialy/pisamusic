@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DbTransaction } from "../core/types";
 import { shiftBeijingDayKey } from "../../utils/beijingTime";
 
@@ -18,6 +19,29 @@ export const dayAt = (key: string, hour: number) => Date.parse(key + "T00:00:00+
 export function nextDailyRunAt(now: number, hour: number) {
   const target = dayAt(beijingDay(now), hour);
   return target > now ? target : target + DAY_MS;
+}
+
+const MINUTE_MS = 60_000;
+function patrolWindowMinutes(hour: number): [number, number] {
+  return [Math.max(0, hour * 60 - 30), hour * 60 + 30];
+}
+
+export function contributionPatrolAt(day: string, hour: number) {
+  const [start, end] = patrolWindowMinutes(hour);
+  // 同一天与同一配置复用同一个随机分钟，重启或保存其他设置时沿用。
+  const draw = createHash("sha256").update(`firefly-patrol:${day}:${hour}`).digest().readUInt32BE(0);
+  return dayAt(day, 0) + (start + draw % (end - start + 1)) * MINUTE_MS;
+}
+
+export function nextContributionPatrolAt(now: number, hour: number, lastPatrolDay?: string) {
+  const today = beijingDay(now);
+  const target = contributionPatrolAt(today, hour);
+  return lastPatrolDay !== today && target > now ? target : contributionPatrolAt(shiftBeijingDayKey(now, 1), hour);
+}
+
+export function contributionPatrolWindowLabel(hour: number) {
+  const time = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  return patrolWindowMinutes(hour).map(time).join("–");
 }
 
 export function validateContributionPolicy(input: unknown): ContributionPolicy {

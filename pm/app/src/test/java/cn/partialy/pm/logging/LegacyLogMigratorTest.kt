@@ -19,15 +19,15 @@ class LegacyLogMigratorTest {
     }
 
     @Test
-    fun `crash spool record maps to sanitized crash LogEvent`() {
+    fun `crash spool record maps to crash LogEvent and redacts password`() {
         val record = CrashSpoolRecord(
             eventId = "crash-evt-1",
             occurredAt = 1_700_000_000_000L,
             elapsedMs = 1234L,
             scene = "app_crash",
             errorType = "java.lang.IllegalStateException",
-            errorMessage = "failed with Bearer super_secret_jwt",
-            stackTrace = "at Foo.bar(Foo.kt:10) token=abc123",
+            errorMessage = "failed with password=super_secret_pw",
+            stackTrace = "at Foo.bar(Foo.kt:10) dfid=diag123 password=stack_pw",
             appVersion = "3.1.0",
             accountScope = "u_1234",
         )
@@ -37,8 +37,9 @@ class LegacyLogMigratorTest {
         assertEquals(LogLevel.FATAL, event.level)
         assertEquals("app_crash", event.eventName)
         assertEquals("u_1234", event.accountScope)
-        assertFalse(event.message.contains("super_secret_jwt"))
+        assertFalse(event.message.contains("super_secret_pw"))
         assertTrue(event.payloadJson.contains("java.lang.IllegalStateException"))
-        assertFalse(event.payloadJson.contains("abc123"))
+        assertTrue(event.payloadJson.contains("diag123"))
+        assertFalse(event.payloadJson.contains("stack_pw"))
     }
 }

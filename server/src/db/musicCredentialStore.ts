@@ -138,9 +138,28 @@ function validPriority(priority: number) {
 export class MusicCredentialStore {
   constructor(private readonly db: DbClient) {}
 
-  list(source: CredentialSource): Promise<PublicCredential[]> {
+  list(source: CredentialSource, filters: { keyword?: string; status?: CredentialStatus; enabled?: number } = {}): Promise<PublicCredential[]> {
     validSource(source);
-    return this.db.query<PublicCredential>("SELECT " + fields + " FROM music_source_credentials WHERE source=? ORDER BY priority,id", [source]);
+    const where = ["source=?"];
+    const params: Array<string | number> = [source];
+    if (filters.status) {
+      where.push("status=?");
+      params.push(filters.status);
+    }
+    if (filters.enabled !== undefined) {
+      where.push("enabled=?");
+      params.push(filters.enabled);
+    }
+    if (filters.keyword) {
+      const pattern = `%${filters.keyword.toLowerCase().replace(/[!%_]/g, "!$&")}%`;
+      where.push(`(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(id) LIKE ? ESCAPE '!'
+        OR LOWER(submitted_by_user_id) LIKE ? ESCAPE '!'
+        OR submitted_by_user_id IN (SELECT id FROM users WHERE LOWER(username) LIKE ? ESCAPE '!' OR LOWER(display_name) LIKE ? ESCAPE '!'))`);
+      params.push(pattern, pattern, pattern, pattern, pattern);
+    }
+    return this.db.query<PublicCredential>(
+      "SELECT " + fields + " FROM music_source_credentials WHERE " + where.join(" AND ") + " ORDER BY priority,id", params,
+    );
   }
 
   async read(id: string): Promise<PublicCredential | null> {

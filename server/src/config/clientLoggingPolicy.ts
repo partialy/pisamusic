@@ -113,7 +113,7 @@ export function createDefaultClientLoggingPolicy(now = Date.now()): ClientLoggin
     modules: {
       playback: {
         enabled: true,
-        captureMinLevel: "INFO",
+        captureMinLevel: "ERROR",
         manualUploadEnabled: true,
         autoUploadEnabled: true,
         autoUploadMinLevel: "ERROR",
@@ -125,7 +125,7 @@ export function createDefaultClientLoggingPolicy(now = Date.now()): ClientLoggin
       },
       download: {
         enabled: true,
-        captureMinLevel: "INFO",
+        captureMinLevel: "ERROR",
         manualUploadEnabled: true,
         autoUploadEnabled: true,
         autoUploadMinLevel: "ERROR",
@@ -137,7 +137,7 @@ export function createDefaultClientLoggingPolicy(now = Date.now()): ClientLoggin
       },
       search: {
         enabled: true,
-        captureMinLevel: "INFO",
+        captureMinLevel: "ERROR",
         manualUploadEnabled: true,
         autoUploadEnabled: true,
         autoUploadMinLevel: "ERROR",
@@ -149,7 +149,7 @@ export function createDefaultClientLoggingPolicy(now = Date.now()): ClientLoggin
       },
       network: {
         enabled: true,
-        captureMinLevel: "INFO",
+        captureMinLevel: "ERROR",
         manualUploadEnabled: true,
         autoUploadEnabled: false,
         autoUploadMinLevel: "ERROR",
@@ -162,10 +162,10 @@ export function createDefaultClientLoggingPolicy(now = Date.now()): ClientLoggin
       },
       source_match: {
         enabled: true,
-        captureMinLevel: "INFO",
+        captureMinLevel: "ERROR",
         manualUploadEnabled: true,
         autoUploadEnabled: true,
-        autoUploadMinLevel: "WARN",
+        autoUploadMinLevel: "ERROR",
         trigger: "periodic",
         localRetentionDays: 7,
         serverRetentionDays: 30,

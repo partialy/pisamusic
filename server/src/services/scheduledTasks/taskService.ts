@@ -13,6 +13,7 @@ import { isRefreshableCredentialSource, type RefreshableCredentialSource } from 
 import { diagnoseCredential } from "../musicCredentials/diagnosticUpstream";
 import type { CredentialDiagnosticResult } from "../musicCredentials/diagnosticTypes";
 import { readQqIdentity } from "../musicCredentials/qqCredential";
+import { CONTRIBUTION_CHECK_TASK, manualContributionTaskConfig } from "../musicCredentials/contributionJobs";
 import { parseLinkRequest } from "../musicLinks/adapter";
 import { trustedMusicMediaUrl } from "../musicLinks/mediaProbe";
 import { LINK_SOURCES, type LinkSource, type LinkVariant } from "../musicLinks/types";
@@ -216,7 +217,8 @@ export async function controlScheduledTask(id: string, revision: number, action:
     }
     return saveCredentialRefreshTask(credentialId, { taskId: id, revision, enabled: action === "resume" });
   }
-  if (!await store.control(id, revision, action)) throw new TaskAdminError("任务状态已变化，请重新加载", 409);
+  const runConfig = action === "run" && task.id === CONTRIBUTION_CHECK_TASK ? manualContributionTaskConfig(task.config_json) : undefined;
+  if (!await store.control(id, revision, action, runConfig)) throw new TaskAdminError("任务状态已变化，请重新加载", 409);
   const updated = await store.read(id);
   if (!updated) throw new TaskAdminError("任务已删除", 409);
   return publicTask(updated);

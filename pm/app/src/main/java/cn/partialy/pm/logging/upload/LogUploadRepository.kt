@@ -272,6 +272,7 @@ class LogUploadRepository @Inject constructor(
                 val level = cn.partialy.pm.logging.LogLevel.fromPriority(levelPri)
                 val modPolicy = policy.policyFor(cat)
                 if (!modPolicy.enabled) continue
+                if (level.priority < modPolicy.captureMinLevel.priority) continue
                 if (triggerMode == "auto") {
                     if (!modPolicy.autoUploadEnabled) continue
                     if (level.priority < modPolicy.autoUploadMinLevel.priority) continue

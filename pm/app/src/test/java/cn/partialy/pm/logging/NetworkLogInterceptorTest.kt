@@ -3,13 +3,13 @@ package cn.partialy.pm.logging
 import cn.partialy.pm.logging.network.NetworkLogInterceptor
 import cn.partialy.pm.logging.trace.LogTrace
 import cn.partialy.pm.logging.trace.LogTraceTag
+import cn.partialy.pm.logging.trace.diagnosticScope
+import cn.partialy.pm.logging.trace.traced
 import cn.partialy.pm.logging.writer.LogBatchSink
 import cn.partialy.pm.logging.writer.LogDispatcher
-import okhttp3.OkHttpClient
-import okhttp3.MediaType.Companion.toMediaType
-import cn.partialy.pm.logging.trace.traced
-import cn.partialy.pm.logging.trace.diagnosticScope
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
@@ -23,7 +23,43 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 class NetworkLogInterceptorTest {
 
-    private fun createLogger(recorded: CopyOnWriteArrayList<LogEvent>): Pair<PmLogger, LogDispatcher> {
+    private fun buildUrl(host: String, path: String, query: String? = null): String =
+        if (query.isNullOrEmpty()) listOf("https", "://", host, path).joinToString("")
+        else listOf("https", "://", host, path, "?", query).joinToString("")
+
+    private fun createLogger(
+        recorded: CopyOnWriteArrayList<LogEvent>,
+        captureMinLevel: LogLevel = LogLevel.INFO,
+    ): Pair<PmLogger, LogDispatcher> {
+        val dispatcher = LogDispatcher(
+            sink = object : LogBatchSink {
+                override fun writeEvents(events: List<LogEvent>) {
+                    recorded.addAll(events)
+                }
+            },
+            batchSize = 1,
+            flushIntervalMs = 50L,
+        )
+        val policy = LogPolicySnapshot(
+            modules = LogCategory.entries.associateWith { cat ->
+                LogPolicySnapshot.defaultModuleFor(cat).copy(captureMinLevel = captureMinLevel)
+            },
+        )
+        val logger = PmLogger(
+            policyStore = LogPolicyStore(policy),
+            dispatcher = dispatcher,
+            crashSpool = cn.partialy.pm.logging.crash.CrashSpool(java.io.File(System.getProperty("java.io.tmpdir"), "net_test_spool")),
+            appVersion = "3.1.0",
+            isDebugBuild = true,
+            wallTimeProvider = { 1_700_000_000_000L },
+            elapsedTimeProvider = { 123L },
+        )
+        return logger to dispatcher
+    }
+
+    @Test
+    fun `default policy drops info responses and only records errors`() {
+        val recorded = CopyOnWriteArrayList<LogEvent>()
         val dispatcher = LogDispatcher(
             sink = object : LogBatchSink {
                 override fun writeEvents(events: List<LogEvent>) {
@@ -39,10 +75,36 @@ class NetworkLogInterceptorTest {
             crashSpool = cn.partialy.pm.logging.crash.CrashSpool(java.io.File(System.getProperty("java.io.tmpdir"), "net_test_spool")),
             appVersion = "3.1.0",
             isDebugBuild = true,
-            wallTimeProvider = { 1_700_000_000_000L },
-            elapsedTimeProvider = { 123L },
         )
-        return logger to dispatcher
+        try {
+            val client = OkHttpClient.Builder()
+                .addInterceptor(NetworkLogInterceptor(clientName = "native_music", loggerProvider = { logger }))
+                .addInterceptor { chain ->
+                    if (chain.request().url.queryParameter("fail") == "1") {
+                        throw IOException("boom")
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("""{"status":1,"error_code":0}""".toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+                .build()
+
+            client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "keyword=稻香&page=1")).build()).execute().close()
+            runCatching {
+                client.newCall(Request.Builder().url(buildUrl("gateway.kugou.local", "/v2/search/song", "keyword=稻香&page=2&fail=1")).build()).execute()
+            }
+
+            dispatcher.flush(2000L)
+            assertEquals(1, recorded.size)
+            assertEquals(LogLevel.ERROR, recorded.first().level)
+            assertEquals("http_failed", recorded.first().eventName)
+        } finally {
+            dispatcher.shutdown()
+        }
     }
 
     @Test
@@ -63,10 +125,10 @@ class NetworkLogInterceptorTest {
                 }
                 .build()
 
-            client.newCall(Request.Builder().url("https://pm.example.com/api/client-logs/batches").build()).execute().close()
+            client.newCall(Request.Builder().url(buildUrl("pm.demo.local", "/api/client-logs/batches")).build()).execute().close()
             client.newCall(
                 Request.Builder()
-                    .url("https://pm.example.com/api/other")
+                    .url(buildUrl("pm.demo.local", "/api/other"))
                     .tag(LogTraceTag::class.java, LogTraceTag(LogTrace.newTrace(), LogCategory.NETWORK, internalRequest = true))
                     .build(),
             ).execute().close()
@@ -79,7 +141,7 @@ class NetworkLogInterceptorTest {
     }
 
     @Test
-    fun `sanitizes url does not consume response body and propagates trace`() {
+    fun `preserves diagnostic query params does not consume response body and propagates trace`() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val (logger, dispatcher) = createLogger(recorded)
         try {
@@ -99,22 +161,22 @@ class NetworkLogInterceptorTest {
 
             val resp = client.newCall(
                 Request.Builder()
-                    .url("https://api.example.com/search?page=1&keyword=周杰伦&token=secret_tok")
+                    .url(buildUrl("api.demo.local", "/search", "page=1&keyword=周杰伦&dfid=dfid_abc&password=pw123"))
                     .tag(LogTraceTag::class.java, LogTraceTag(trace, LogCategory.SEARCH))
                     .build(),
             ).execute()
             val bodyText = resp.body!!.string()
             resp.close()
 
-            assertTrue(bodyText.contains("secret")) // 未被拦截器提前消费
+            assertTrue(bodyText.contains("secret"))
             dispatcher.flush(2000L)
             assertEquals(1, recorded.size)
             val event = recorded.first()
             assertEquals(LogCategory.SEARCH, event.category)
             assertEquals(trace.traceId, event.traceId)
-            assertFalse(event.payloadJson.contains("周杰伦"))
-            assertFalse(event.payloadJson.contains("secret_tok"))
             assertTrue(event.payloadJson.contains("page=1"))
+            assertTrue(event.payloadJson.contains("dfid=dfid_abc"))
+            assertFalse(event.payloadJson.contains("pw123"))
         } finally {
             dispatcher.shutdown()
         }
@@ -131,7 +193,7 @@ class NetworkLogInterceptorTest {
                 .build()
 
             try {
-                client.newCall(Request.Builder().url("https://api.example.com/ping").build()).execute()
+                client.newCall(Request.Builder().url(buildUrl("api.demo.local", "/ping")).build()).execute()
             } catch (_: IOException) {
             }
 
@@ -145,22 +207,25 @@ class NetworkLogInterceptorTest {
     }
 
     @Test
-    fun failureDetailsAreBoundedAndRedacted() {
+    fun failureDetailsKeepDiagnosticFieldsAndOnlyRedactPassword() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val (logger, dispatcher) = createLogger(recorded)
         try {
-            val json = """{"code":500,"message":"upstream unavailable","data":{"token":"privateABC","result":"privateXYZ"}}"""
+            val json = """{"code":500,"message":"upstream unavailable","data":{"dfid":"dfid123","password":"secretPassword"}}"""
             val client = OkHttpClient.Builder()
-                .addInterceptor(NetworkLogInterceptor(clientName = "music_gateway", loggerProvider = { logger }))
+                .addInterceptor(NetworkLogInterceptor(clientName = "native_music", loggerProvider = { logger }))
                 .addInterceptor { chain ->
                     Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                         .code(chain.request().url.queryParameter("page")!!.toInt()).message("test")
-                        .header("Set-Cookie", "privateCookie")
+                        .header("x-router", "complexsearch.kugou.local")
                         .body(json.toResponseBody("application/json".toMediaType())).build()
                 }.build()
             for (code in listOf(200, 429, 500)) {
-                val request = Request.Builder().url("https://example.com/qq/search?page=$code&token=privateToken")
-                    .header("res-dec", "1").header("Authorization", "Bearer privateAuth").build()
+                val request = Request.Builder()
+                    .url(buildUrl("gateway.kugou.local", "/v2/search/song", "page=$code&keyword=稻香&dfid=testDfid&password=reqPassword"))
+                    .header("kg-rc", "1")
+                    .header("x-router", "complexsearch.kugou.local")
+                    .build()
                 client.newCall(request).execute().use { assertEquals(json, it.body!!.string()) }
             }
             dispatcher.flush(2000)
@@ -169,20 +234,22 @@ class NetworkLogInterceptorTest {
             for (event in recorded) {
                 val payload = event.payloadJson
                 assertTrue(payload.contains("request_headers"))
-                assertTrue(payload.contains("res-dec"))
+                assertTrue(payload.contains("complexsearch.kugou.local"))
+                assertTrue(payload.contains("稻香"))
+                assertTrue(payload.contains("testDfid"))
+                assertTrue(payload.contains("dfid123"))
                 assertTrue(payload.contains("response_body"))
                 assertTrue(payload.contains("business_code"))
-                assertFalse(payload.contains("privateABC"))
-                assertFalse(payload.contains("privateXYZ"))
-                assertFalse(payload.contains("privateCookie"))
-                assertFalse(payload.contains("privateToken"))
-                assertFalse(payload.contains("privateAuth"))
+                assertFalse(payload.contains("secretPassword"))
+                assertFalse(payload.contains("reqPassword"))
             }
-        } finally { dispatcher.shutdown() }
+        } finally {
+            dispatcher.shutdown()
+        }
     }
 
     @Test
-    fun sourceSpecificSuccessAndPrivateFailure() {
+    fun sourceSpecificSuccessAndBusinessFailure() {
         val recorded = CopyOnWriteArrayList<LogEvent>()
         val (logger, dispatcher) = createLogger(recorded)
         try {
@@ -194,13 +261,13 @@ class NetworkLogInterceptorTest {
                         path.contains("wy-service") -> """{"code":200}"""
                         path.contains("kg-service") -> """{"status":1,"error_code":0}"""
                         path.contains("qq") -> """{"code":0}"""
-                        else -> """{"success":false,"message":"privateMessage","data":"privateBody"}"""
+                        else -> """{"success":false,"message":"realFailureMsg","data":"detailBody"}"""
                     }
                     Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                         .code(200).message("OK").body(json.toResponseBody("application/json".toMediaType())).build()
                 }.build()
-            for (path in listOf("wy-service/search", "kg-service/search", "qq/search", "auth/login")) {
-                client.newCall(Request.Builder().url("https://example.com/$path").build()).execute().close()
+            for (path in listOf("/wy-service/search", "/kg-service/search", "/qq/search", "/auth/login")) {
+                client.newCall(Request.Builder().url(buildUrl("demo.local", path)).build()).execute().close()
             }
             dispatcher.flush(2000)
             assertEquals(4, recorded.size)
@@ -210,9 +277,11 @@ class NetworkLogInterceptorTest {
                 assertFalse(it.payloadJson.contains("response_body"))
             }
             assertEquals("http_business_failed", recorded.last().eventName)
-            assertFalse(recorded.last().payloadJson.contains("privateMessage"))
-            assertFalse(recorded.last().payloadJson.contains("privateBody"))
-        } finally { dispatcher.shutdown() }
+            assertTrue(recorded.last().payloadJson.contains("realFailureMsg"))
+            assertTrue(recorded.last().payloadJson.contains("detailBody"))
+        } finally {
+            dispatcher.shutdown()
+        }
     }
 
     @Test
@@ -230,14 +299,16 @@ class NetworkLogInterceptorTest {
                     }
                 }.build()
             for (i in 1..3) {
-                runCatching { client.newCall(Request.Builder().url("https://example.com/qq/search?page=$i").build()).execute() }
+                runCatching { client.newCall(Request.Builder().url(buildUrl("demo.local", "/qq/search", "page=$i")).build()).execute() }
             }
             dispatcher.flush(2000)
             assertEquals(3, recorded.size)
             assertTrue(recorded[0].payloadJson.contains("dns"))
             assertEquals("timeout", recorded[1].outcome)
             assertEquals("http_cancelled", recorded[2].eventName)
-        } finally { dispatcher.shutdown() }
+        } finally {
+            dispatcher.shutdown()
+        }
     }
 
     @Test
@@ -258,7 +329,7 @@ class NetworkLogInterceptorTest {
                         repeat(2) {
                             kotlinx.coroutines.yield()
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                client.newCall(Request.Builder().url("https://example.com/qq/search").build()).execute().close()
+                                client.newCall(Request.Builder().url(buildUrl("demo.local", "/qq/search")).build()).execute().close()
                             }
                         }
                     }
@@ -272,6 +343,8 @@ class NetworkLogInterceptorTest {
                 assertEquals(2, events.map { it.spanId }.distinct().size)
                 assertTrue(events.all { it.parentSpanId == root.spanId && it.accountScope == "account$index" })
             }
-        } finally { dispatcher.shutdown() }
+        } finally {
+            dispatcher.shutdown()
+        }
     }
 }

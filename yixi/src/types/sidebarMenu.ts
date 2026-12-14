@@ -5,7 +5,7 @@ export type SidebarIconType = "none" | "image" | "svg" | "preset";
 export type SidebarBuiltinIconType = "default" | SidebarIconType;
 export type SidebarBadgeType = "none" | "text" | "dot_once" | "dot_always";
 export type SidebarGridPosition = "top" | "bottom";
-export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme" | "firefly";
+export type SidebarBuiltinKey = "import_playlists" | "link_import" | "sleep_timer" | "theme" | "firefly" | "kl_auto";
 
 export type PublicSidebarBuiltinItem = {
   key: SidebarBuiltinKey;

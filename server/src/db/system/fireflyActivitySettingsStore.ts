@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { DbTransaction } from "../core/types";
-import { beijingDay, readContributionPolicy } from "./credentialContributionPolicyStore";
+import { beijingDay, contributionPatrolWindowLabel, readContributionPolicy } from "./credentialContributionPolicyStore";
 import { readGrowthRatio } from "./credentialGrowthPolicyStore";
 
 const KEY = "musicCredentials.firefly";
@@ -45,7 +45,7 @@ export async function fireflyVariables(tx: DbTransaction, settings: FireflySetti
   const ratio = await readGrowthRatio(tx,beijingDay());
   return {
     leaderboardLimit: String(settings.leaderboardLimit), rewardRatio: p.ratioBps / 100 + "%",
-    settlementTime: String(p.recheckHour).padStart(2,"0") + ":00", dailyMin: p.dailyMin === null ? "不设" : String(p.dailyMin),
+    settlementTime: contributionPatrolWindowLabel(p.recheckHour), dailyMin: p.dailyMin === null ? "不设" : String(p.dailyMin),
     dailyCap: p.dailyCap === null ? "不限" : String(p.dailyCap),
     nicknamePrivacy: settings.maskNickname ? "脱敏昵称" : "公开昵称",
     avatarPrivacy: settings.maskAvatar ? "匿名头像" : "公开头像",

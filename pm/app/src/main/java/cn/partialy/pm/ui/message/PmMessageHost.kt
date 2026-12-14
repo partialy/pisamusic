@@ -5,14 +5,17 @@ import android.app.Activity
 import android.app.Application
 import android.app.Dialog
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -158,9 +161,11 @@ internal object PmMessageHost {
             capsule.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             capsule.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             val icon = if (type == MessageType.LOADING) {
-                capsule.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(activity, R.color.pm_loading_surface))
+                (capsule.background.mutate() as GradientDrawable).setColor(
+                    ContextCompat.getColor(activity, R.color.pm_message_loading_surface),
+                )
                 capsule.elevation = dp(4).toFloat()
-                PmLoadingAnimationView(activity).also { loadingAnimation = it }
+                createLoadingAnimation().also { loadingAnimation = it }
             } else {
                 ImageView(activity).apply {
                     setImageResource(type.icon)
@@ -171,7 +176,7 @@ internal object PmMessageHost {
             capsule.addView(icon, LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)))
             val label = TextView(activity).apply {
                 this.text = this@Overlay.text
-                setTextColor(if (type == MessageType.LOADING) ContextCompat.getColor(activity, R.color.pm_loading_on_surface) else Color.WHITE)
+                setTextColor(if (type == MessageType.LOADING) ContextCompat.getColor(activity, R.color.pm_message_loading_text) else Color.WHITE)
                 textSize = 14f
                 maxLines = 3
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -206,6 +211,20 @@ internal object PmMessageHost {
                 main.postDelayed(timeout, maxOf(duration, adjusted.toLong()))
             }
             return true
+        }
+
+        private fun createLoadingAnimation(): PmLoadingAnimationView {
+            // 胶囊的明暗与页面相反，动画和静态回退都按胶囊底色选资源。
+            val config = Configuration(activity.resources.configuration)
+            val nightMask = Configuration.UI_MODE_NIGHT_MASK
+            val animationNightMode = if ((config.uiMode and nightMask) == Configuration.UI_MODE_NIGHT_YES) {
+                Configuration.UI_MODE_NIGHT_NO
+            } else {
+                Configuration.UI_MODE_NIGHT_YES
+            }
+            config.uiMode = (config.uiMode and nightMask.inv()) or animationNightMode
+            val themedContext = ContextThemeWrapper(activity.createConfigurationContext(config), R.style.Theme_Pm)
+            return PmLoadingAnimationView(themedContext)
         }
 
         private fun position() {

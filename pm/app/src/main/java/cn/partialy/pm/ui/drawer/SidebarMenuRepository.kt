@@ -89,21 +89,24 @@ private class AppConfigSidebarMenuCache(context: Context) : SidebarMenuCache {
 object SidebarBuiltinKeys {
     const val IMPORT_PLAYLISTS = "import_playlists"
     const val FIREFLY = "firefly"
+    const val KL_AUTO = "kl_auto"
     const val LINK_IMPORT = "link_import"
     const val SLEEP_TIMER = "sleep_timer"
     const val THEME = "theme"
 
-    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, LINK_IMPORT, SLEEP_TIMER, THEME)
+    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, KL_AUTO, LINK_IMPORT, SLEEP_TIMER, THEME)
 
-    fun defaultItems(): List<SidebarBuiltinItemDto> = ORDERED.map { key ->
-        SidebarBuiltinItemDto(
-            key = key,
-            enabled = true,
-            name = "",
-            iconType = "default",
-            iconValue = "",
-        )
-    }
+    fun defaultItems(): List<SidebarBuiltinItemDto> = ORDERED.map(::defaultItem)
+
+    fun defaultEnabled(key: String): Boolean = key != KL_AUTO
+
+    fun defaultItem(key: String): SidebarBuiltinItemDto = SidebarBuiltinItemDto(
+        key = key,
+        enabled = defaultEnabled(key),
+        name = "",
+        iconType = "default",
+        iconValue = "",
+    )
 }
 
 data class SidebarMenuUiState(
@@ -138,7 +141,7 @@ data class SidebarMenuUiState(
 
     fun findBuiltin(key: String): SidebarBuiltinItemDto {
         return builtinItems.firstOrNull { it.key == key }
-            ?: SidebarBuiltinItemDto(key = key, enabled = true, name = "", iconType = "default", iconValue = "")
+            ?: SidebarBuiltinKeys.defaultItem(key)
     }
 
     /** 红点显隐唯一入口：规则命中窗口且本周期未点击才显示，否则兼容旧 badgeType。 */
@@ -268,7 +271,7 @@ class SidebarMenuRepository(
         val builtinItems = SidebarBuiltinKeys.ORDERED.map { key ->
             val found = rawBuiltinByKey[key]
             if (found == null) {
-                SidebarBuiltinItemDto(key = key, enabled = true, name = "", iconType = "default", iconValue = "")
+                SidebarBuiltinKeys.defaultItem(key)
             } else {
                 found.copy(
                     name = found.name.trim(),

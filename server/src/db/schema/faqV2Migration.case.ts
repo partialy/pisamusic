@@ -24,6 +24,7 @@ test("SQLite v40 -> v41：旧文字与图文原样保留，迁移到可读取的
   try {
     initSchema(raw);
     await initializeSqliteSchemaMetadata(db);
+    await db.execute("DROP TABLE user_daily_activity");
     await db.execute("DROP TABLE admin_login_audit_logs");
     await db.execute("DROP TABLE qa_comments");
     await db.execute("DROP TABLE qa_user_questions");

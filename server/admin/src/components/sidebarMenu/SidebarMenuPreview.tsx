@@ -4,6 +4,7 @@ import {
   AppstoreOutlined,
   BulbOutlined,
   ClockCircleOutlined,
+  CrownOutlined,
   DownloadOutlined,
   HistoryOutlined,
   InfoCircleOutlined,
@@ -109,6 +110,8 @@ function PresetIcon({ iconKey, className }: { iconKey: string; className?: strin
       return <InfoCircleOutlined className={className} />;
     case "share":
       return <ShareAltOutlined className={className} />;
+    case "crown":
+      return <CrownOutlined className={className} />;
     case "download":
       return <DownloadOutlined className={className} />;
     case "audio_quality":
@@ -145,7 +148,7 @@ function PreviewIcon({
   sizeClass: string;
 }) {
   const palette = ["#2196F3", "#8B5CF6", "#14A68B", "#E69A24", "#D9579A", "#5275D9", "#0B9EAC", "#E47C35", "#3DA65A"];
-  const fixed: Record<string, number> = { import_playlists: 2, firefly: 3, link_import: 0, sleep_timer: 1, theme: 4 };
+  const fixed: Record<string, number> = { import_playlists: 2, firefly: 3, kl_auto: 3, link_import: 0, sleep_timer: 1, theme: 4 };
   const hash = iconId.split("").reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 0);
   const darkPalette = ["#64B5F6", "#B39DFF", "#4DD6B5", "#FFC46B", "#F18DBF", "#91AAFF", "#55D1DF", "#FFAB73", "#75D990"];
   const index = Object.prototype.hasOwnProperty.call(fixed, iconId) ? fixed[iconId] : ((hash % palette.length + palette.length) % palette.length);
@@ -326,7 +329,6 @@ export default function SidebarMenuPreview({ config }: { config: SidebarMenuConf
               />
             )}
 
-            {/* 4 个固定顺序内置项 */}
             {visibleBuiltinItems.map((item) => (
               <BuiltinRowPreview key={item.key} item={item} />
             ))}

@@ -1,10 +1,8 @@
 package cn.partialy.pm.conceptvip.ui
 
 import android.graphics.Bitmap
-import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
@@ -19,7 +17,9 @@ import cn.partialy.pm.ui.credentialcontribution.ContributionQrAlbumSaver
 import cn.partialy.pm.ui.credentialcontribution.ContributionSmsAccountPickerSheet
 import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.PmBottomSheet
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.dialog.bindEditorActions
+import cn.partialy.pm.ui.dialog.configureSmsLoginSheet
+import cn.partialy.pm.ui.dialog.hideKeyboard
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -44,6 +44,10 @@ internal object ConceptVipLoginSheet {
     ): BottomSheetDialog {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = LayoutConceptVipLoginSheetBinding.inflate(dialog.layoutInflater)
+        val smsFields = binding.smsFields
+        val verifySms = binding.smsAction.verifySms
+        smsFields.bindEditorActions(verifySms)
+        verifySms.setText(R.string.pm_sms_confirm_login)
 
         binding.loginTitle.text = if (target != null) "重新登录" else "添加账号"
         if (target != null) {
@@ -86,9 +90,14 @@ internal object ConceptVipLoginSheet {
             binding.hintText.isVisible = text.isNotBlank()
         }
 
+        fun setStatus(text: String) {
+            binding.statusText.text = text
+            binding.statusText.isVisible = text.isNotBlank()
+        }
+
         fun finishSuccess(hasDeviceBinding: Boolean) {
-            binding.phoneInput.text?.clear()
-            binding.codeInput.text?.clear()
+            smsFields.phoneInput.text?.clear()
+            smsFields.codeInput.text?.clear()
             pickerDialog?.dismiss()
             pickerDialog = null
             dialog.dismiss()
@@ -106,11 +115,11 @@ internal object ConceptVipLoginSheet {
         fun updateSendBtnState() {
             val left = ((cooldownUntil - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L)
             if (left > 0) {
-                binding.sendSms.isEnabled = false
-                binding.sendSms.text = "重新发送（${left}s）"
+                smsFields.sendSms.isEnabled = false
+                smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, left)
             } else {
-                binding.sendSms.isEnabled = !smsBusy
-                binding.sendSms.text = "获取验证码"
+                smsFields.sendSms.isEnabled = !smsBusy
+                smsFields.sendSms.setText(R.string.account_profile_send_code)
             }
         }
 
@@ -137,7 +146,7 @@ internal object ConceptVipLoginSheet {
             binding.primaryButton.isVisible = true
             binding.primaryButton.isEnabled = false
             binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
-            binding.statusText.text = "正在获取二维码"
+            setStatus("正在获取二维码")
             setHint("")
 
             qrJob = activity.lifecycleScope.launch {
@@ -155,16 +164,16 @@ internal object ConceptVipLoginSheet {
                                 qrExpiredOrFailed = true
                                 binding.loadingView.isVisible = false
                                 binding.qrFrame.isVisible = false
-                                binding.statusText.text = "二维码已过期"
+                                setStatus("二维码已过期")
                                 setHint("")
                                 binding.primaryButton.text = "重新获取二维码"
                                 binding.primaryButton.isEnabled = true
                                 binding.refreshButton.isVisible = false
                                 return@launch
                             }
-                            "confirming" -> binding.statusText.text = "已扫码，请在手机上确认"
-                            "unknown" -> binding.statusText.text = "登录状态暂无法确认"
-                            else -> binding.statusText.text = "等待扫码"
+                            "confirming" -> setStatus("已扫码，请在手机上确认")
+                            "unknown" -> setStatus("登录状态暂无法确认")
+                            else -> setStatus("等待扫码")
                         }
                         if (qrBitmap == null && state.qrUrl != null) {
                             val url = requireNotNull(state.qrUrl)
@@ -191,7 +200,7 @@ internal object ConceptVipLoginSheet {
                     qrExpiredOrFailed = true
                     binding.loadingView.isVisible = false
                     binding.qrFrame.isVisible = false
-                    binding.statusText.text = "获取二维码失败"
+                    setStatus("获取二维码失败")
                     setHint(e.message ?: "请检查网络后重试")
                     binding.primaryButton.text = "重新获取二维码"
                     binding.primaryButton.isEnabled = true
@@ -235,16 +244,17 @@ internal object ConceptVipLoginSheet {
 
         fun executeVerify(selectedUserid: String? = null) {
             if (smsBusy) return
-            val code = binding.codeInput.text?.toString()?.trim().orEmpty()
+            val code = smsFields.codeInput.text?.toString()?.trim().orEmpty()
             if (!code.matches(Regex("^\\d{4,8}$"))) {
                 PmMessage.warning(activity, "请输入有效验证码")
                 return
             }
             smsBusy = true
-            binding.verifySms.isEnabled = false
-            binding.sendSms.isEnabled = false
+            smsFields.hideKeyboard()
+            verifySms.isEnabled = false
+            smsFields.sendSms.isEnabled = false
             binding.switchQrButton.isVisible = false
-            binding.statusText.text = "正在登录"
+            setStatus("正在登录")
             setHint("")
             activity.lifecycleScope.launch {
                 try {
@@ -254,12 +264,12 @@ internal object ConceptVipLoginSheet {
                             return@launch
                         }
                         is SmsVerifyResult.RiskControl -> {
-                            binding.statusText.text = "需要额外安全验证"
+                            setStatus("需要额外安全验证")
                             setHint(result.message)
-                            binding.switchQrButton.isVisible = true
+                            binding.switchQrButton.isVisible = currentMode == "sms"
                         }
                         is SmsVerifyResult.SelectAccount -> {
-                            binding.statusText.text = "请选择要登录的账号"
+                            setStatus("请选择要登录的账号")
                             val host = activity as? AppCompatActivity
                             if (host != null && pickerDialog?.isShowing != true) {
                                 pickerDialog = ContributionSmsAccountPickerSheet.show(
@@ -277,65 +287,71 @@ internal object ConceptVipLoginSheet {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    binding.statusText.text = "登录失败"
+                    setStatus("登录失败")
                     setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false
-                    binding.verifySms.isEnabled = true
+                    verifySms.isEnabled = true
                     updateSendBtnState()
                 }
             }
         }
 
-        binding.sendSms.setOnClickListener {
+        smsFields.sendSms.setOnClickListener {
             if (smsBusy) return@setOnClickListener
-            val mobile = binding.phoneInput.text?.toString()?.trim().orEmpty()
+            val mobile = smsFields.phoneInput.text?.toString()?.trim().orEmpty()
             if (!mobile.matches(Regex("^1[3-9]\\d{9}$"))) {
                 PmMessage.warning(activity, "请输入有效手机号")
                 return@setOnClickListener
             }
             smsBusy = true
-            binding.sendSms.isEnabled = false
-            binding.verifySms.isEnabled = false
+            smsFields.sendSms.isEnabled = false
+            verifySms.isEnabled = false
             binding.switchQrButton.isVisible = false
-            binding.statusText.text = "正在发送验证码"
+            setStatus("正在发送验证码")
             setHint("")
             activity.lifecycleScope.launch {
                 try {
                     when (val result = service.sendSms(mobile, target)) {
                         is SmsSendResult.Sent -> {
-                            binding.statusText.text = "请输入短信验证码"
+                            setStatus("")
                             setHint("验证码已发送至 ${result.maskedMobile}")
                             startCountdown(result.cooldownUntil)
+                            if (currentMode == "sms" && smsFields.phoneInput.hasFocus()) {
+                                smsFields.codeInput.requestFocus()
+                            }
                         }
                         is SmsSendResult.RiskControl -> {
-                            binding.statusText.text = "需要额外安全验证"
+                            setStatus("需要额外安全验证")
                             setHint(result.message)
-                            binding.switchQrButton.isVisible = true
+                            binding.switchQrButton.isVisible = currentMode == "sms"
                         }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    binding.statusText.text = "验证码发送失败"
+                    setStatus("验证码发送失败")
                     setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false
-                    binding.verifySms.isEnabled = true
+                    verifySms.isEnabled = true
                     updateSendBtnState()
                 }
             }
         }
 
-        binding.verifySms.setOnClickListener { executeVerify(null) }
+        verifySms.setOnClickListener { executeVerify(null) }
 
         fun applyModeSwitch(nextMode: String) {
             if (currentMode == nextMode) return
             currentMode = nextMode
             pickerDialog?.dismiss()
             pickerDialog = null
+            smsFields.hideKeyboard()
+            smsFields.root.isVisible = currentMode == "sms"
+            verifySms.isVisible = currentMode == "sms"
+            binding.switchQrButton.isVisible = false
             if (currentMode == "qr") {
-                binding.smsFields.isVisible = false
                 startQrFlow()
             } else {
                 qrJob?.cancel()
@@ -344,8 +360,7 @@ internal object ConceptVipLoginSheet {
                 binding.qrFrame.isVisible = false
                 binding.primaryButton.isVisible = false
                 binding.refreshButton.isVisible = false
-                binding.smsFields.isVisible = true
-                binding.statusText.text = "输入手机号"
+                setStatus("")
                 setHint("")
                 activity.lifecycleScope.launch { runCatching { service.qr.cancel() } }
             }
@@ -361,20 +376,15 @@ internal object ConceptVipLoginSheet {
             applyModeSwitch(item.id)
         }
 
-        dialog.setContentView(binding.root)
-        binding.root.applySystemBarsInsets(protectIme = true) { bars ->
-            binding.contentScroll.updatePadding(bottom = bars.bottom)
-        }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.92f) }
+        configureSmsLoginSheet(dialog, binding.root)
         dialog.setOnDismissListener {
             qrJob?.cancel()
             countdownJob?.cancel()
             pickerDialog?.dismiss()
             pickerDialog = null
             clearQrBitmap()
-            binding.phoneInput.text?.clear()
-            binding.codeInput.text?.clear()
+            smsFields.phoneInput.text?.clear()
+            smsFields.codeInput.text?.clear()
             activity.lifecycleScope.launch {
                 runCatching { service.qr.cancel() }
                 runCatching { service.cancelSms() }

@@ -1,7 +1,7 @@
 import type { DeviceCredential } from "./kgCredentialDevice";
 import { createHash } from "node:crypto";
 import { readAppConfig } from "../../db/configStore";
-import { nextDailyRunAt, type ContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
+import { nextContributionPatrolAt, type ContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
 import type { CheckStatus } from "../../db/musicContributionStore";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
 import type { CredentialDiagnosticResult } from "./diagnosticTypes";
@@ -47,5 +47,5 @@ export function contributionFingerprint(source: CredentialSource, cookie: string
 }
 
 export function checkWindow(policy: ContributionPolicy, check: ContributionCheck, now: number) {
-  return { validUntil: check.expiresAt ?? null, nextCheckAt: nextDailyRunAt(now, policy.recheckHour) };
+  return { validUntil: check.expiresAt ?? null, nextCheckAt: nextContributionPatrolAt(now, policy.recheckHour) };
 }

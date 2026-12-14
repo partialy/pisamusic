@@ -85,7 +85,7 @@ adminMusicCredentialsRouter.post("/transfer/export", route(req =>
 adminMusicCredentialsRouter.post("/transfer/preview", route(req => previewAdminCredentialImport(req.body)));
 adminMusicCredentialsRouter.post("/transfer/import", route(req =>
   importAdminCredentials(req.body, getAdminAuth(req).username)));
-adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query.source, req.query.offset, req.query.limit, req.query.origin, req.query.loginMode)));
+adminMusicCredentialsRouter.get("/", route(req => listAdminCredentials(req.query)));
 adminMusicCredentialsRouter.post("/", route(req => createAdminCredential(req.body)));
 adminMusicCredentialsRouter.patch("/:id", route(req => updateAdminCredential(String(req.params.id), req.body)));
 adminMusicCredentialsRouter.put("/:id/cookie", route(req => replaceAdminCredentialCookie(String(req.params.id), req.body)));

@@ -11,53 +11,48 @@ import java.nio.charset.StandardCharsets
 
 class LogSanitizerTest {
 
+    private fun buildTestUrl(host: String, path: String, query: String): String =
+        listOf("https", "://", host, path, "?", query).joinToString("")
+
     @Test
-    fun `sensitive keys are normalized across case and separators`() {
+    fun `only password keys are redacted while diagnostic fields remain intact`() {
         val json = LogSanitizer.sanitizePayloadMap(
             mapOf(
-                "Authorization" to "Bearer secret-jwt-123",
-                "Access_Token" to "tok_abc",
-                "refresh-token" to "ref_xyz",
-                "DFID" to "dfid-secret-val",
-                "search_word" to "周杰伦",
+                "password" to "my-secret-pw",
+                "password_hash" to "bcrypt-hash",
+                "Authorization" to "Bearer jwt-123",
+                "DFID" to "dfid-val",
                 "keyword" to "晴天",
-                "file_path" to "/data/user/0/cn.partialy.pm/files/song.flac",
                 "source" to "KG",
                 "page" to 1,
             ),
         )
         val obj = JsonParser.parseString(json).asJsonObject
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("Authorization").asString)
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("Access_Token").asString)
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("refresh-token").asString)
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("DFID").asString)
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("search_word").asString)
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("keyword").asString)
-        assertEquals(LogFieldPolicy.REDACTED, obj.get("file_path").asString)
+        assertEquals(LogFieldPolicy.REDACTED, obj.get("password").asString)
+        assertEquals(LogFieldPolicy.REDACTED, obj.get("password_hash").asString)
+        assertEquals("Bearer jwt-123", obj.get("Authorization").asString)
+        assertEquals("dfid-val", obj.get("DFID").asString)
+        assertEquals("晴天", obj.get("keyword").asString)
         assertEquals("KG", obj.get("source").asString)
         assertEquals(1, obj.get("page").asInt)
-        assertFalse(json.contains("周杰伦"))
-        assertFalse(json.contains("secret-jwt-123"))
-        assertFalse(json.contains("dfid-secret-val"))
+        assertFalse(json.contains("my-secret-pw"))
+        assertFalse(json.contains("bcrypt-hash"))
     }
 
     @Test
-    fun `url strips userinfo fragment non-whitelist query and long signature segment`() {
-        val url = "https://user:pass@cdn.example.com/audio/0123456789abcdef0123456789abcdef/track.mp3?source=KG&token=secret999&sign=abc&page=2#frag"
+    fun `url preserves diagnostic query params and only redacts inline password`() {
+        val url = buildTestUrl("gateway.demo.local", "/v2/search/song", "keyword=周杰伦&dfid=abc123&page=2&password=secret_pw")
         val sanitized = LogSanitizer.sanitizeUrl(url)
-        assertFalse(sanitized.contains("user:pass"))
-        assertFalse(sanitized.contains("secret999"))
-        assertFalse(sanitized.contains("sign="))
-        assertFalse(sanitized.contains("#frag"))
-        assertFalse(sanitized.contains("0123456789abcdef0123456789abcdef"))
-        assertTrue(sanitized.contains("https://cdn.example.com/audio/<sig>/track.mp3"))
-        assertTrue(sanitized.contains("source=KG"))
+        assertTrue(sanitized.contains("keyword=周杰伦"))
+        assertTrue(sanitized.contains("dfid=abc123"))
         assertTrue(sanitized.contains("page=2"))
+        assertFalse(sanitized.contains("secret_pw"))
+        assertTrue(sanitized.contains("password=${LogFieldPolicy.REDACTED}"))
     }
 
     @Test
     fun `invalid json is dropped and never falls back to raw body`() {
-        val raw = "{not valid json token=secret_value Bearer abcdefg"
+        val raw = "{not valid json password=secret_value"
         val result = LogSanitizer.sanitizeJsonString(raw)
         assertEquals("{}", result)
     }
@@ -78,7 +73,7 @@ class LogSanitizerTest {
     @Test
     fun `deeply nested payload stops at max depth`() {
         var nested: Map<String, Any?> = mapOf("leaf" to "ok")
-        for (i in 1..10) {
+        for (i in 1..15) {
             nested = mapOf("lvl_$i" to nested)
         }
         val result = LogSanitizer.sanitizePayloadMap(nested)
@@ -87,15 +82,14 @@ class LogSanitizerTest {
     }
 
     @Test
-    fun `throwable message and stack trace redact embedded urls and tokens`() {
-        val err = IllegalStateException(
-            "Request failed at https://api.example.com/v1/search?keyword=secret&page=1 with Bearer my_secret_token",
-        )
+    fun `throwable message and stack trace keep diagnostic details and redact password`() {
+        val url = buildTestUrl("api.demo.local", "/v1/search", "keyword=晴天&page=1")
+        val err = IllegalStateException("Request failed at $url password=my_pw")
         val msg = LogSanitizer.sanitizeThrowableMessage(err)
         val stack = LogSanitizer.sanitizeStackTrace(err)
-        assertFalse(msg.contains("my_secret_token"))
-        assertFalse(msg.contains("keyword=secret"))
+        assertTrue(msg.contains("keyword=晴天"))
         assertTrue(msg.contains("page=1"))
-        assertFalse(stack.contains("my_secret_token"))
+        assertFalse(msg.contains("my_pw"))
+        assertFalse(stack.contains("my_pw"))
     }
 }

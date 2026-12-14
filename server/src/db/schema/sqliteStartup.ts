@@ -1,12 +1,13 @@
 import type { DbClient } from "../core/types";
 import { DatabaseError } from "../core/types";
+import { USER_DAILY_ACTIVITY_SQL } from "./userDailyActivitySchema";
 import { CREDENTIAL_AUTHORIZATION_SQL } from "./credentialAuthorizationSchema";
 import { KG_CREDENTIAL_DEVICE_SQL } from "./kgCredentialDeviceSchema";
 import { ADMIN_LOGIN_AUDIT_SQL } from "./adminLoginAuditSchema";
 import { DOWNLOAD_SOURCE_MATCH_SQL } from "./downloadSourceMatchSchema";
 import { upgradeSqliteFaqV2 } from './faqV2Migration';
 import { upgradeSqliteListeningCovers } from "./listeningCoverMigration";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39, schemaFingerprintV40, schemaFingerprintV41, schemaFingerprintV42 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39, schemaFingerprintV40, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43 } from "./version";
 import { assertAppliedCurrent, assertNoUnresolvedMigrations, assertReadyMarker, assertVersionBounds, hasTrustedBaseline, readLatestLedger, recordVerifiedBaseline, startupValidationMode } from "./ledger";
 import { verifySqliteCatalog } from "./sqliteBaseline";
 import { assertReportPassed } from "./validator";
@@ -21,8 +22,11 @@ const incremental = [
   { version: 42, previousFingerprint: schemaFingerprintV41, fingerprint: schemaFingerprintV42, up: async (db: DbClient) => {
     for (const sql of ADMIN_LOGIN_AUDIT_SQL.split(";")) if (sql.trim()) await db.execute(sql);
   } },
-  { version: 43, previousFingerprint: schemaFingerprintV42, fingerprint: schemaFingerprint, up: async (db: DbClient) => {
+  { version: 43, previousFingerprint: schemaFingerprintV42, fingerprint: schemaFingerprintV43, up: async (db: DbClient) => {
     for (const sql of (KG_CREDENTIAL_DEVICE_SQL+CREDENTIAL_AUTHORIZATION_SQL).split(";")) if (sql.trim()) await db.execute(sql);
+  } },
+  { version: 44, previousFingerprint: schemaFingerprintV43, fingerprint: schemaFingerprint, up: async (db: DbClient) => {
+    for (const sql of USER_DAILY_ACTIVITY_SQL.split(";")) if (sql.trim()) await db.execute(sql);
   } },
 ];
 

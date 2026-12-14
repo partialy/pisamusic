@@ -190,9 +190,13 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
     assert.equal((await boundRefreshTask(db,cid))?.enabled,1);
     assert.equal(registrations,1);
     assert.match((await store.readSecret(cid))!.cookie,/dfid=client-original-device/);
-    const clientRows=await listAdminCredentials("kg-lite",0,20,"contributed","client_login");
+    const clientFilters = { source: "kg-lite", origin: "contributed", loginMode: "client_login", keyword: cid.toUpperCase(), enabled: "1" };
+    const clientRows = await listAdminCredentials({ ...clientFilters, offset: "0", limit: "1" });
     assert.equal(clientRows.total,1);
     assert.equal(clientRows.list[0]?.id,cid);
+    assert.equal((await listAdminCredentials({ ...clientFilters, enabled: "0" })).total, 0);
+    assert.equal((await listAdminCredentials({ ...clientFilters, status: "invalid" })).total, 0);
+    assert.equal((await listAdminCredentials({ ...clientFilters, keyword: "%" })).total, 0);
     const diagnosis=await runAdminCredentialDiagnostic(cid,{mode:"login"});
     const diagnosticResponse=await getAdminCredentialDiagnosticResponse(cid,String(diagnosis.checkedAt));
     assert.doesNotMatch(JSON.stringify(diagnosticResponse),/client-original-device|original-mid|original-uuid/);

@@ -110,16 +110,19 @@ export class ScheduledTaskStore {
       await tx.execute("UPDATE scheduled_task_runs SET outcome='interrupted',finished_at=? WHERE id=? AND outcome='running'", [now, task.lease_owner]);
     });
   }
-  async control(id: string, revision: number, action: "pause" | "resume" | "stop" | "run"): Promise<boolean> {
+  async control(id: string, revision: number, action: "pause" | "resume" | "stop" | "run", runConfig?: unknown): Promise<boolean> {
     const now = Date.now();
     if (action === "pause" || action === "stop") {
       const task = await this.read(id);
       if (task?.type === "CREDENTIAL_GROWTH_SETTLEMENT") return false;
     }
     const status = action === "pause" ? "paused" : action === "stop" ? "stopped" : "waiting";
+    const configJson = action === "run" && runConfig !== undefined ? JSON.stringify(runConfig) : null;
     return this.db.transaction(async tx => {
-      const result = await tx.execute("UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')",
-        [status === "waiting" ? 1 : 0, status, status === "waiting" ? now : null, status === "stopped" ? 1 : 0, now, id, revision]);
+      const result = await tx.execute(
+        "UPDATE scheduled_tasks SET enabled=?,status=?,next_run_at=?,resource_key=CASE WHEN ?=1 THEN NULL ELSE resource_key END,config_json=COALESCE(?,config_json),revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status NOT IN ('completed','failed','stopped')"
+          + (configJson == null ? "" : " AND status<>'running' AND lease_owner IS NULL"),
+        [status === "waiting" ? 1 : 0, status, status === "waiting" ? now : null, status === "stopped" ? 1 : 0, configJson, now, id, revision]);
       if (result.affectedRows !== 1) return false;
       if (status === "stopped") await tx.execute("UPDATE link_probe_sessions SET completed_at=?,end_reason='manual_stop' WHERE task_id=? AND completed_at IS NULL", [now, id]);
       return true;

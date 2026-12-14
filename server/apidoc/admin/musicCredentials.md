@@ -4,7 +4,7 @@
 
 | Method | 路径（/api/admin/music-credentials） | 参数 |
 |---|---|---|
-| GET | / | source=kg/kg-lite/wy/qq/migu/fivesing/qianqian，offset，limit，origin=all/contributed/admin（可选） |
+| GET | / | `source`（上述托管音源）、`offset`、`limit`，可选 `origin`、`loginMode`、`keyword`、`status`、`enabled` |
 | GET | /pool-settings | 读取号池自动审核、复检、奖励与预查限流策略 |
 | PUT | /pool-settings | 更新号池策略（奖励比例变更从下一北京时间自然日起生效） |
 | GET | /submissions | 分页查询用户投稿审核记录（userId、source、status） |
@@ -16,7 +16,7 @@
 | POST | /reward-logs/:id/:day/retry | 重试发放失败的奖励记录 |
 | GET | /contributors | 分页查询投稿人汇总列表（userId） |
 | GET | /pool-tasks | 查询投稿复检与每日结算系统任务及近期执行记录 |
-| POST | /pool-tasks/:kind/run | 手动触发系统任务（kind: check / settlement） |
+| POST | /pool-tasks/:kind/run | 手动触发系统任务（`kind=check` 或 `growth`） |
 | POST | /:id/validate | 管理员触发指定投稿账号重新校验（可传 `{ "resume": true }`） |
 | POST | / | source、name、cookie、priority（可选）；旧 JSON 导入用 legacy:{cookies:[{name,value}]} 代替 cookie |
 | POST | /transfer/export | ids，1 至 20 个管理员凭据或已审核且未撤回的投稿凭据 ID |
@@ -40,6 +40,9 @@
 | PUT | /settings | kgMode、wyMode、qqMode、miguMode、fivesingMode、qianqianMode、wyOs、wyAppver |
 
 列表返回 `{list,total,offset,limit,hasMore}`；账号字段包括 id/source/name/enabled/status/priority/revision/submitted_by_user_id/account_fingerprint、冷却与时间字段和计数，不含 Cookie。用户投稿在确认有效且完成审核后自动启用并关联刷新任务。管理员已停用的投稿保留停用状态。编辑/替换成功返回新账号元数据；版本冲突 409，参数错误 400，服务端密钥或数据库异常 500（脱敏消息）。
+
+`keyword` 按账号名称、凭据编号、投稿人用户名、显示名或编号做包含匹配，最多 128 字符。`status` 支持 `pending`、`healthy`、`cooldown`、`invalid`。`enabled` 支持 `1` 和 `0`。`origin` 支持 `all`、`contributed`、`admin`，`loginMode` 支持 `all`、`server_login`、`client_login`、`unknown`。组合条件在分页前生效。
+
 `request_count` 与 `success_count` 均表示真实回源 HTTP 200 且业务取链成功、媒体地址有效并通过已启用的探测的次数；失败、超时、其他状态码只更新独立失败计数与健康状态，不计入成功调用。缓存命中不增加凭据调用次数。旧记录读取以已有 `success_count` 为准，下一次回源同步旧计数列，不重算已结算贡献奖励。
 
 设置默认各音源调度模式均为 `round-robin`，wyOs=android，wyAppver=9.6.22；模式支持 `priority`。旧 JSON 只转换已有键值，无法还原已被旧服务裁切的字段。
@@ -97,7 +100,7 @@ QQ 刷新使用 QQMusicApi-py。优先使用 Admin 已配置的 QQ 登录服务�
 - 一键创建任务按游标逐批扫描，每批最多检查 4 个账号。返回 `created`、`invalid`（本次确认失效）、`unavailable`、`unsupported`、`skipped`（检查期间有变更）与 `nextCursor`。`nextCursor` 为 `null` 时完成，其他值用于下一批的 `after`。创建时在事务内二次检查凭证版本、启用状态和绑定任务，已有任务保留其状态与周期。
 - 审核通过后授予用户独立投稿人身份（`PublicUser.isContributor`），不修改付费 VIP 等级与到期时间；任一投稿账号有效即保留身份，全部撤回或失效后自动撤销。
 - 仅统计业务真实回源成功且非试听/片段的调用，通过 `music_credential_usage_events` 去重并按北京时间每日结算永久额外下载次数（`sourceType: "credential_contribution"`）。
-- 每日定点任务在巡检前结算已到期的成功调用和发放失败记录。账号后续停用、失效、撤回或删除时，仍按原投稿用户结算其已入账记录。零调用保底继续要求该次巡检通过，已完成记录不会重复发放。
+- 每日任务在 `recheckHour`（默认 4）前后 30 分钟内随机执行，按北京时间取整分钟。基准为 0 时使用 00:00–00:30。巡检前结算已到期的成功调用和发放失败记录。账号后续停用、失效、撤回或删除时，仍按原投稿用户结算其已入账记录。零调用保底继续要求该次巡检通过，已完成记录不会重复发放。
 - 复检失效或连续异常暂停时发送确定性 ID 系统私信通知，区分「仍有其他有效投稿账号」与「全部失效」。
 
 刷新状态按 taskRevision 或 runId 关联本次执行，返回 waiting/running/success/failure/interrupted。历史按账号分页，包括开始和结束时间、结果、原因以及是否有原始响应。历史沿用任务执行记录，保留 30 天，无需升级 Schema。旧记录仍可查看结果，但不能补录未保存的原始响应。

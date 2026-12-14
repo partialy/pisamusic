@@ -3,7 +3,9 @@ package cn.partialy.pm.di
 import android.content.Context
 import android.util.Log
 import cn.partialy.pm.BuildConfig
+import cn.partialy.pm.logging.LogPolicyMapper
 import cn.partialy.pm.logging.LogPolicyStore
+import cn.partialy.pm.network.config.BootstrapRuntimePrefs
 import cn.partialy.pm.logging.PmLogger
 import cn.partialy.pm.logging.cleanup.LogRetentionManager
 import cn.partialy.pm.logging.crash.CrashSpool
@@ -27,7 +29,12 @@ object LoggingModule {
 
     @Provides
     @Singleton
-    fun provideLogPolicyStore(): LogPolicyStore = LogPolicyStore()
+    fun provideLogPolicyStore(@ApplicationContext context: Context): LogPolicyStore {
+        val cachedPolicy = runCatching {
+            BootstrapRuntimePrefs(context).readBootstrap()?.loggingPolicy?.let(LogPolicyMapper::fromDto)
+        }.getOrNull()
+        return if (cachedPolicy != null) LogPolicyStore(cachedPolicy) else LogPolicyStore()
+    }
 
     @Provides
     @Singleton
