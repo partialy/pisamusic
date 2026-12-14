@@ -205,7 +205,7 @@ describe("KG/WY native protocol",()=>{
     if(req.method==="DoSearchForQQMusicMobile")data={meta:{sum:1,nextpage:-1},body:{singer:[{singerMID:singer,singerName:"test",songNum:1}]}};
     else if(req.method==="GetHomepageHeader")data={Status:0,Info:{Singer:{SingerMid:singer,Name:"test"},BaseInfo:{Avatar:""}}};
     else if(req.method==="GetHomepageTabDetail")data={TabID:req.param.TabID,HasMore:0,SongTab:{List:[{mid:"song-mid"}]},AlbumTab:{AlbumList:[{albumMid:id,albumName:"test",totalNum:1}]}};
-    else if(req.method==="GetAlbumDetail")data={basicInfo:{albumMid:id,albumName:"test",recordNum:1},singer:{singerList:[]}};
+    else if(req.method==="GetAlbumDetail")data={basicInfo:{albumMid:id,albumID:60671,albumName:"test",recordNum:1},singer:{singerList:[]}};
     else if(req.method==="GetAlbumSongList")data={albumMid:id,totalNum:1,songList:[{songInfo:{mid:"song-mid"}}]};
     else throw Error("unexpected request");
     return new Response(JSON.stringify({code:0,req_0:{code:0,data}}));
@@ -221,6 +221,9 @@ describe("KG/WY native protocol",()=>{
   expect(await nativeQqPublicArtistRead("singer/"+singer+"/tabs/album",{num:3})).toMatchObject({data:{album_tab:{albums:[{mid:id}]}}});
   expect(await nativeQqPublicArtistRead("album/"+id+"/songs",{num:3})).toMatchObject({data:{total_num:1,song_list:[{mid:"song-mid"}]}});
   await expect(nativeQqPublicArtistRead("album/invalidmid/songs",{num:3})).rejects.toThrow();
+  expect(await nativeQqPublicArtistRead("album/60671/detail",{})).toMatchObject({data:{album:{mid:"60671",albumMid:id,albumID:60671}}});
+  expect(await nativeQqPublicArtistRead("album/60671/songs",{num:3})).toMatchObject({data:{total_num:1,song_list:[{mid:"song-mid"}]}});
+  await expect(nativeQqPublicArtistRead("album/60672/songs",{num:3})).rejects.toThrow();
   for(const source of ["kg","wy","qq"])for(const op of ["artist","album"] as const){
     expect(resolveMusicApiRoute({mode:"direct",revision:0},source,op)).toBe("direct");
     expect(resolveMusicApiRoute({mode:"proxy",revision:0},source,op)).toBe("proxy");

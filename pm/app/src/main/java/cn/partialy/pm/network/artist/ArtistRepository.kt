@@ -79,7 +79,7 @@ class ArtistRepository @Inject constructor(
         }
         SongType.QQ -> when {
             path == "search/search_by_type" || path.matches(Regex("singer/[a-zA-Z0-9]{5,30}/(similar|info|songs|desc|tabs/(album|wiki|composer|lyricist|arranger|producer|musician))")) -> MusicApiOperation.ARTIST
-            path.matches(Regex("album/[a-zA-Z0-9]{5,30}/(detail|songs)")) && !path.split("/")[1].all(Char::isDigit) -> MusicApiOperation.ALBUM
+            path.matches(Regex("album/([1-9][0-9]{0,9}|[a-zA-Z0-9]{5,30})/(detail|songs)")) -> MusicApiOperation.ALBUM
             else -> null
         }
         else -> null

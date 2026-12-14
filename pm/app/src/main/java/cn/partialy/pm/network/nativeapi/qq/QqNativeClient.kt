@@ -367,7 +367,17 @@ class QqNativeClient @Inject constructor(
         val parts = path.split("/")
         require(parts.size in 3..4)
         val id = parts[1]
-        require(id.matches(Regex("[a-zA-Z0-9]{5,30}")) && !id.all(Char::isDigit))
+        val numericAlbumId = if (parts[0] == "album" && id.matches(Regex("[1-9][0-9]{0,9}"))) id.toLong() else null
+        require(numericAlbumId != null || (id.matches(Regex("[a-zA-Z0-9]{5,30}")) && !id.all(Char::isDigit)))
+        suspend fun albumInfo(): JSONObject {
+            val request = if (numericAlbumId != null) JSONObject().put("albumId", numericAlbumId) else JSONObject().put("albumMId", id)
+            val raw = call("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail", request)
+            val info = raw.getJSONObject("basicInfo")
+            val mid = info.getString("albumMid")
+            check(mid.matches(Regex("[a-zA-Z0-9]{5,30}")) && !mid.all(Char::isDigit))
+            check(if (numericAlbumId != null) info.optLong("albumID") == numericAlbumId else mid == id) { "QQ专辑身份不一致" }
+            return raw
+        }
         val data = when {
             parts[0] == "singer" && parts[2] == "info" && parts.size == 3 -> {
                 val raw = call("music.UnifiedHomepage.UnifiedHomepageSrv", "GetHomepageHeader", JSONObject().put("SingerMid", id), Platform.ANDROID)
@@ -444,11 +454,12 @@ class QqNativeClient @Inject constructor(
                 JSONObject().put("singerlist", normalized)
             }
             parts[0] == "album" && parts[2] == "detail" -> {
-                val raw = call("music.musichallAlbum.AlbumInfoServer", "GetAlbumDetail", JSONObject().put("albumMId", id))
+                val raw = albumInfo()
                 val info = raw.getJSONObject("basicInfo")
-                check(info.getString("albumMid") == id)
+                val mid = info.getString("albumMid")
                 val singers = raw.optJSONObject("singer")?.optJSONArray("singerList") ?: org.json.JSONArray()
                 info.put("mid", id).put("name", info.getString("albumName")).put("song_count", info.optInt("recordNum")).put("artists", singers)
+                    .put("pic", "https://y.gtimg.cn/music/photo_new/T002R300x300M000$mid.jpg")
                 JSONObject().put("album", info)
             }
             parts[0] == "album" && parts[2] == "songs" -> {
@@ -456,8 +467,10 @@ class QqNativeClient @Inject constructor(
                 val size = params["num"]?.toIntOrNull() ?: 30
                 require(page in 1..100000 && size in 1..100)
                 val offset = (page - 1) * size
-                val raw = call("music.musichallAlbum.AlbumSongList", "GetAlbumSongList", JSONObject().put("albumMid", id).put("begin", offset).put("num", size))
-                check(raw.getString("albumMid") == id)
+                // 数字 ID 的曲目响应只返回 MID，先用详情权威核验映射，再按 MID 请求。
+                val mid = if (numericAlbumId != null) albumInfo().getJSONObject("basicInfo").getString("albumMid") else id
+                val raw = call("music.musichallAlbum.AlbumSongList", "GetAlbumSongList", JSONObject().put("albumMid", mid).put("begin", offset).put("num", size))
+                check(raw.getString("albumMid") == mid)
                 val total = raw.getInt("totalNum")
                 val rows = raw.getJSONArray("songList")
                 check(total >= 0 && rows.length() == minOf(size, (total - offset).coerceAtLeast(0)))

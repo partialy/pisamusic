@@ -128,7 +128,7 @@ function publicArtistOperation(source: ArtistSource, path: string): "artist" | "
     if(path==="album")return "album";
   }else{
     if(path==="search/search_by_type"||/^singer\/[a-zA-Z0-9]{5,30}\/(similar|info|songs|desc|tabs\/(album|wiki|composer|lyricist|arranger|producer|musician))$/.test(path))return "artist";
-    if(/^album\/[a-zA-Z0-9]{5,30}\/(detail|songs)$/.test(path)&&!/^\d+$/.test(path.split("/")[1]))return "album";
+    if(/^album\/([1-9][0-9]{0,9}|[a-zA-Z0-9]{5,30})\/(detail|songs)$/.test(path))return "album";
   }
   return undefined;
 }

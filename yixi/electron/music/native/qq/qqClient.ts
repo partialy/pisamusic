@@ -270,8 +270,15 @@ export async function nativeQqPublicArtistRead(path: string, params: Record<stri
     return {code:0,data:{singer:rows.map((row:any)=>({mid:row.mid??row.singerMID??row.singerMid,name:row.name??row.singerName,pic:row.singerPic,song_num:row.songNum,album_num:row.albumNum})),total_num:raw.meta.sum,nextpage:raw.meta.nextpage}};
   }
   const [kind,id,op,...rest] = path.split("/");
-  if(rest.length>1||!id||!(/^[a-zA-Z0-9]{5,30}$/.test(id))||/^\d+$/.test(id))throw new Error("无效QQ资源MID");
+  const numericAlbumId=kind==="album"&&/^[1-9][0-9]{0,9}$/.test(id)?Number(id):undefined;
+  if(rest.length>1||!id||(numericAlbumId===undefined&&(!/^[a-zA-Z0-9]{5,30}$/.test(id)||/^\d+$/.test(id))))throw new Error("无效QQ资源MID");
   const call=(module:string,method:string,body:Record<string,unknown>)=>callQqMusicu(module,method,body,"web",false);
+  const albumInfo=async()=>{
+    const raw=await call("music.musichallAlbum.AlbumInfoServer","GetAlbumDetail",numericAlbumId===undefined?{albumMId:id}:{albumId:numericAlbumId});
+    const info=raw.basicInfo,mid=info?.albumMid;
+    if(typeof mid!=="string"||!/^[a-zA-Z0-9]{5,30}$/.test(mid)||/^\d+$/.test(mid)||(numericAlbumId===undefined?mid!==id:Number(info.albumID)!==numericAlbumId))throw new Error("QQ专辑身份不一致");
+    return raw;
+  };
   let data: any;
   const android=(module:string,method:string,body:Record<string,unknown>)=>callQqMusicu(module,method,body,"android",false);
   if(kind==="singer"&&op==="info"&&!rest.length){
@@ -311,15 +318,15 @@ export async function nativeQqPublicArtistRead(path: string, params: Record<stri
     if(!Array.isArray(raw.singerlist))throw new Error("相似歌手响应无效");
     data={singerlist:raw.singerlist.map((row:any)=>({mid:row.singerMid,name:row.singerName,singer_pic:row.singerPic}))};
   }else if(kind==="album"&&op==="detail"){
-    const raw=await call("music.musichallAlbum.AlbumInfoServer","GetAlbumDetail",{albumMId:id});
-    if(raw.basicInfo?.albumMid!==id)throw new Error("专辑身份不一致");
-    data={album:{...raw.basicInfo,mid:id,name:raw.basicInfo.albumName,song_count:raw.basicInfo.recordNum,artists:raw.singer?.singerList??[]}};
+    const raw=await albumInfo();
+    data={album:{...raw.basicInfo,mid:id,name:raw.basicInfo.albumName,song_count:raw.basicInfo.recordNum,artists:raw.singer?.singerList??[],pic:"https://y.gtimg.cn/music/photo_new/T002R300x300M000"+raw.basicInfo.albumMid+".jpg"}};
   }else if(kind==="album"&&op==="songs"){
     const page=Number(params.page??1),size=Number(params.num??30),offset=(page-1)*size;
     if(!Number.isInteger(page)||page<1||page>100000||!Number.isInteger(size)||size<1||size>100)throw new Error("无效QQ专辑分页");
-    const raw=await call("music.musichallAlbum.AlbumSongList","GetAlbumSongList",{albumMid:id,begin:offset,num:size});
+    const mid=numericAlbumId===undefined?id:(await albumInfo()).basicInfo.albumMid;
+    const raw=await call("music.musichallAlbum.AlbumSongList","GetAlbumSongList",{albumMid:mid,begin:offset,num:size});
     const total=raw.totalNum,rows=raw.songList;
-    if(raw.albumMid!==id||!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length!==Math.min(size,Math.max(0,total-offset))||rows.some((row:any)=>!row?.songInfo))throw new Error("专辑身份或分页异常");
+    if(raw.albumMid!==mid||!Number.isSafeInteger(total)||total<0||!Array.isArray(rows)||rows.length!==Math.min(size,Math.max(0,total-offset))||rows.some((row:any)=>!row?.songInfo))throw new Error("专辑身份或分页异常");
     data={song_list:rows.map((row:any)=>row.songInfo),total_num:total,has_more:offset+rows.length<total};
   }else throw new Error("未验证的QQ歌手接口");
   return {code:0,data};
