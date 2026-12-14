@@ -61,12 +61,13 @@ export class ScriptStore {
  }
  readCode(id:string):string{const row=this.record(this.state,id);return this.readVersion(row.id,row.sha256);}
  readPreviousCode(id:string):string{const row=this.record(this.state,id);if(!row.previousSha256)throw Error("NO_PREVIOUS_VERSION");return this.readVersion(row.id,row.previousSha256);}
- updateValidated(id:string,script:string,capabilities:Capability[],expectedRevision:number):ScriptRecord{
+ updateValidated(id:string,script:string,capabilities:Capability[],expectedRevision:number,importUrl?:string):ScriptRecord{
   if(this.state.revision!==expectedRevision)throw Error("IMPORT_STALE");
   if(Buffer.byteLength(script,"utf8")>limits.scriptBytes)throw Error("SCRIPT_TOO_LARGE");
   const old=this.record(this.state,id), sha256=hash(script);
+  if(importUrl){const u=new URL(importUrl);if(u.protocol!=="https:"||u.username||u.password)throw Error("INVALID_IMPORT_URL");}
   if(this.state.scripts.some(r=>r.sha256===sha256))throw Error("DUPLICATE_SCRIPT");
-  const row:ScriptRecord={...old,...parseMetadata(script),sha256,previousSha256:old.sha256,capabilities:checkCapabilities(capabilities),updatedAt:Date.now()};
+  const row:ScriptRecord={...old,...parseMetadata(script),sha256,previousSha256:old.sha256,importUrl:importUrl??old.importUrl,capabilities:checkCapabilities(capabilities),updatedAt:Date.now()};
   this.writeVersion(id,sha256,script);
   this.mutate(s=>{s.scripts=s.scripts.map(r=>r.id===id?row:r);});
   // 仅在提交后清理已不再引用的旧版本。

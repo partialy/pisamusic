@@ -73,13 +73,14 @@ class CustomSourceStore(private val root: File) {
     }
     @Synchronized fun readCode(id: String): String = row(id).let { readVersion(it.id, it.sha256) }
     @Synchronized fun readPreviousCode(id: String): String = row(id).let { readVersion(it.id, it.previousSha256 ?: error("NO_PREVIOUS_VERSION")) }
-    @Synchronized fun updateValidated(id: String, script: String, caps: List<SourceCapability>, expectedRevision: Long): CustomSourceRecord {
+    @Synchronized fun updateValidated(id: String, script: String, caps: List<SourceCapability>, expectedRevision: Long, importUrl: String? = null): CustomSourceRecord {
         require(state.revision == expectedRevision) { "IMPORT_STALE" }
         require(script.toByteArray(Charsets.UTF_8).size <= CustomSourceLimits.MAX_SCRIPT_BYTES) { "SCRIPT_TOO_LARGE" }
         validateCapabilities(caps)
         val old = row(id); val sha = hash(script)
+        if(importUrl != null) { val uri = URI(importUrl); require(uri.scheme == "https" && uri.host != null && uri.userInfo == null) { "INVALID_IMPORT_URL" } }
         require(state.scripts.none { it.sha256 == sha }) { "DUPLICATE_SCRIPT" }
-        val updated = old.copy(sha256 = sha, previousSha256 = old.sha256,
+        val updated = old.copy(sha256 = sha, previousSha256 = old.sha256, importUrl = importUrl ?: old.importUrl,
             metadata = LxProtocolAdapter.parseMetadata(script), capabilities = caps.map { it.copy(qualities = it.qualities.toList()) },
             updatedAt = System.currentTimeMillis())
         val atomic = AtomicFile(File(root, "scripts/$id/$sha.js"))

@@ -50,3 +50,21 @@ test("preview is inert; confirmation, update and rollback are versioned",async()
   manager.delete(record.id);assert.equal(manager.snapshot().scripts.length,0);
  }finally{fs.rmSync(dir,{recursive:true,force:true})}
 });
+test("file and HTTPS previews never execute until confirmation; remote origin persists",async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"pisa-source-test-"));
+ try{
+  const store=new ScriptStore(path.join(dir,"store"));
+  let validation=0,downloads=0,version=1;
+  const make=()=>"/**\n * @name remote\n * @version "+version+"\n */";
+  const manager=new CustomSourceManager(store,async()=>{validation++;return caps},async()=>{downloads++;return make()});
+  const file=path.join(dir,"local.js");fs.writeFileSync(file,"/**\n * @name local\n */");
+  const preview=await manager.previewFile(file);assert.equal(preview.metadata.name,"local");assert.equal(validation,0);
+  manager.cancel(preview.token);
+  await assert.rejects(manager.previewUrl("http://example.com/x.js"));assert.equal(downloads,0);
+  const remote=await manager.previewUrl("https://example.com/x.js");assert.equal(downloads,1);assert.equal(validation,0);
+  const record=await manager.confirmImport(remote.token);assert.equal(record.importUrl,"https://example.com/x.js");
+  version=2;const update=await manager.checkUpdate(record.id);assert.equal(validation,1);
+  const updated=await manager.confirmImport(update.token);assert.equal(updated.version,"2");assert.equal(updated.importUrl,record.importUrl);
+  fs.writeFileSync(file,Buffer.from([0xff,0xfe]));await assert.rejects(manager.previewFile(file));
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+});

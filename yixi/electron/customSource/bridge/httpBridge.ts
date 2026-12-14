@@ -21,7 +21,7 @@ function headersOf(raw:unknown):Record<string,string>{
  out["Accept-Encoding"]="identity";
  return out;
 }
-async function one(url:URL,method:string,headers:Record<string,string>,body:string|undefined,signal:AbortSignal):Promise<{statusCode:number;headers:http.IncomingHttpHeaders;body:Buffer}>{
+async function one(url:URL,method:string,headers:Record<string,string>,body:string|undefined,signal:AbortSignal,responseLimit:number):Promise<{statusCode:number;headers:http.IncomingHttpHeaders;body:Buffer}>{
  // 解析、验证并固定实际 TCP 地址，不再交由底层重新解析 DNS。
  const target=await new Promise<Awaited<ReturnType<typeof resolvePublicTarget>>>((resolve,reject)=>{
   const abort=()=>reject(Error("HTTP_NETWORK_ERROR"));
@@ -41,7 +41,7 @@ async function one(url:URL,method:string,headers:Record<string,string>,body:stri
    const statusCode=res.statusCode??0;
    if(statusCode>=300&&statusCode<400){res.destroy();resolve({statusCode,headers:res.headers,body:Buffer.alloc(0)});return;}
    const chunks:Buffer[]=[];let count=0;
-   res.on("data",(chunk:Buffer)=>{count+=chunk.length;if(count>maxResponse){res.destroy(Error("RESPONSE_TOO_LARGE"));return;}chunks.push(chunk);});
+   res.on("data",(chunk:Buffer)=>{count+=chunk.length;if(count>responseLimit){res.destroy(Error("RESPONSE_TOO_LARGE"));return;}chunks.push(chunk);});
    res.once("error",reject);res.once("aborted",()=>reject(Error("HTTP_NETWORK_ERROR")));
    res.once("end",()=>resolve({statusCode,headers:res.headers,body:Buffer.concat(chunks)}));
   });
@@ -69,7 +69,7 @@ export async function requestPublic(raw:string,options:HttpOptions={},signal?:Ab
  let url=parseNetworkUrl(raw,httpsOnly);
  for(let n=0;n<=5;n++){
   combined.throwIfAborted();
-  const result=await one(url,method,headers,payload,combined);
+  const result=await one(url,method,headers,payload,combined,httpsOnly?5*1024*1024:maxResponse);
   if([301,302,303,307,308].includes(result.statusCode)&&typeof result.headers.location==="string"){
    if(n===5||!["GET","HEAD"].includes(method))throw Error("REDIRECT_BLOCKED");
    const next=parseNetworkUrl(new URL(result.headers.location,url).href,httpsOnly);
@@ -79,7 +79,7 @@ export async function requestPublic(raw:string,options:HttpOptions={},signal?:Ab
    url=next;continue;
   }
   if(result.headers["content-encoding"]&&result.headers["content-encoding"]!=="identity")throw Error("UNSUPPORTED_ENCODING");
-  const text=result.body.toString("utf8");let body:unknown=text;
+  const text=httpsOnly?new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(result.body):result.body.toString("utf8");let body:unknown=text;
   if(!httpsOnly){try{body=JSON.parse(text);}catch{/* 普通文本 */}}
   const safeHeaders={...result.headers};delete safeHeaders["set-cookie"];
   return {statusCode:result.statusCode,headers:safeHeaders,body};

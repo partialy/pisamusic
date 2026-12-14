@@ -31,7 +31,7 @@ class ScriptHttpBridge {
     private val blocked=Regex("^(host|cookie|authorization|proxy-.*|connection|transfer-encoding|content-length|upgrade|te|trailer|expect|x-pm-.*)$",RegexOption.IGNORE_CASE)
     private val methods=setOf("GET","POST","HEAD","PUT","DELETE","PATCH","OPTIONS")
     private data class Wire(val status:Int,val headers:Headers,val text:String)
-    private suspend fun execute(request:Request):Wire=suspendCancellableCoroutine { continuation ->
+    private suspend fun execute(request:Request, responseLimit:Int, strictUtf8:Boolean):Wire=suspendCancellableCoroutine { continuation ->
         val call=client.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object:Callback {
@@ -49,11 +49,12 @@ class ScriptHttpBridge {
                                 val buf=ByteArray(8192)
                                 while(true) {
                                     val count=input.read(buf);if(count<0) break
-                                    require(output.size()+count<=4*1024*1024) { "RESPONSE_TOO_LARGE" }
+                                    require(output.size()+count<=responseLimit) { "RESPONSE_TOO_LARGE" }
                                     output.write(buf,0,count)
                                 }
                             }
-                            Wire(res.code,res.headers,output.toString(Charsets.UTF_8.name()))
+                            val text=if(strictUtf8) Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT).decode(java.nio.ByteBuffer.wrap(output.toByteArray())).toString() else output.toString(Charsets.UTF_8.name())
+                            Wire(res.code,res.headers,text)
                         }
                     }
                     if(continuation.isActive) continuation.resume(result)
@@ -93,7 +94,7 @@ class ScriptHttpBridge {
             }
             var url=ScriptNetworkPolicy.parseUrl(raw,httpsOnly)
             repeat(6) { hop ->
-                val res=execute(Request.Builder().url(url).headers(headers.build()).method(method,body).build())
+                val res=execute(Request.Builder().url(url).headers(headers.build()).method(method,body).build(),if(httpsOnly)5*1024*1024 else 4*1024*1024,httpsOnly)
                 val location=res.headers["Location"]
                 if(res.status in setOf(301,302,303,307,308)&&location!=null) {
                     require(hop<5&&method in setOf("GET","HEAD")) { "REDIRECT_BLOCKED" }
