@@ -1,24 +1,26 @@
 # 自定义音源 V1 共享协议
 
-- 仅 LX musicUrl，平台映射与路由枚举见 protocol-manifest.json。
-- lx-preload.js 由隔离引擎执行，宿主保留 dispatch/deliver 引用；禁止在业务进程直接 eval 用户脚本。
-- 已实现 inited/request/updateAlert 基础事件、HTTP 回调及取消协议；双端 Crypto、Buffer、Zlib、Timer 基础桥接已实现；完整协议兼容和平台 musicInfo 待适配。
+- LX musicUrl、平台映射、路由枚举见 protocol-manifest.json。
+- lx-preload.js 仅由隔离 Runtime 执行，主端保留 dispatch/deliver 引用；禁止主进程、Renderer 或业务进程直接 eval 用户脚本。
+- 基础 LX 事件、HTTP 回调、取消、Crypto、Buffer、Zlib、Timer 已实现；updateAlert 产品提示、完整脚本兼容仍需验收。
+- KG/WY/QQ/KW/MG musicInfo 转换已实现，共享 fixtures/music-info-cases.json 双端验证；要求真实 ID 和音质事实，缺失拒绝，不猜测。歌曲生产者和播放链尚未接入。
 - 官方协议：https://lxmusic.toside.cn/desktop/custom-source
 
-## 当前管理接口（非 UI）
-- 手机端：customsource/CustomSourceManager.kt；桌面端：electron/customSource/manager.ts。
-- snapshot / configure / setEnabled / reorder / delete / readCode。
-- preview(script, updateId?)、previewFile(可信宿主输入流/文件路径)、previewUrl(HTTPS URL)、checkUpdate(id)、previewRollback(id)：返回候选预览与一次性 token，不执行脚本。
-- confirmImport(token) 交给注入的隔离验证器，验证后原子提交；cancel(token) 取消。更新保留 ID、排序及启用状态。
-- 本地及远程脚本严格 UTF-8、5 MiB 上限。网络使用独立客户端，拒绝私网及危险重定向。桌面端已接入主窗口受限 IPC、系统文件选择与导出；手机端产品级实例与 ViewModel 待绑定。
+## 管理接口（UI 对接）
+- PM：Hilt 注入 CustomSourceManager 单例，registry 为只读 StateFlow<CustomSourceRegistry>；snapshot() 可取快照。实例和隔离验证器由 CustomSourceModule 提供，无需 UI 创建 Runtime。同步磁盘操作放 IO dispatcher；test(id) 仅初始化测试并返回能力，不代表真实播放成功。
+- Yixi：window.electronAPI.customSource*，主窗口受限 IPC；见 electron/customSource/manager.ts、IPC 类型声明及 preload。保留现有 API，不让 Renderer 直接访问脚本 Runtime。
+- 双端支持 snapshot / configure / setEnabled / reorder / delete / readCode。
+- preview(script, updateId?)、previewFile（可信选择器输入流/文件）、previewUrl（HTTPS）、checkUpdate(id)、previewRollback(id) 仅预览，返回一次性 token；confirmImport(token) 经隔离初始化验证后提交，cancel(token) 放弃；更新保留 ID、排序和启用状态。
+- 本地/远程脚本严格 UTF-8、5 MiB 上限；独立 HTTP 客户端检查公网地址与重定向，不携带业务凭据。
 
-## 运行与调度
-- 桌面端 workerManager.ts / worker.ts：开发环境独立子进程，一次一 Runtime，最多 3 个运行任务；取消/超时终止。默认关闭脚本网络，显式注入 HTTP Bridge 才可用。
-- 双端安全网络原语：不附带业务凭据、DNS 全答案检查、重定向检查、响应上限；桌面端 LX HTTP 回调已通过注入测试响应验证。实际公网音源与媒体连接仍待验收。
-- 双端 ResourceProviderRouter：授权门、串行候选执行、总预算、终止错误与过时响应保护。未绑定现有播放链路，不得当作授权凭据或直接播放外部 URL。
-- 手机端 QuickJS Native 及基础工具/HTTP/Timer 桥接已编码，隔离 Service、产品级绑定和真机验收待完成。桌面端新增有界队列、按版本熔断、管理 IPC 和构建 Worker 入口；正式安装包仍待验收。
-- 两端均待完整 musicInfo 适配、播放入口、媒体传输安全、API Key/权限闭环、日志与 UI（用户负责）；V1.1 下载不在当前范围。
+## Runtime、安全与播放边界
+- PM：QuickJS Native 1.1.3、非导出 isolatedProcess Service、每次执行绑定独立实例、只读共享内存传输脚本/HTTP 数据；脚本网络由主端安全代理处理。单 Runtime + 最多 4 个排队任务，按版本熔断；退出、超时和版本失效取消。新增设备测试，未运行真机。
+- Yixi：QuickJS-WASM、独立子进程、有界队列、最多 3 个运行任务、超时/取消和按版本熔断，音源失效时取消旧任务。
+- 双端 HTTP Bridge 拦截私网、校验全部 DNS 结果及重定向、限制响应；媒体实际连接仍待安全接入。
+- 双端 ResourceProviderRouter/授权 resolver 已有独立逻辑；Server/API Key 独立外部 Provider 授权契约尚未建立，不开放真实外部播放、不绕过计次或直接播放返回 URL。
+- 运行诊断沿用现有 system 日志分类，事件 custom_source_operation；只记录固定事件/结果、耗时、版本指纹前缀等白名单字段，PM 捕获账号作用域，不记录脚本、原始错误、凭据或 URL。独立日志分类及 UI 不在本轮范围。
 
-## 验证
-- 桌面：pnpm --dir yixi test:custom-source（17 项通过），专项 TypeScript 类型检查通过。
-- 手机：CustomSourceCoreTest、CustomSourceRoutingNetworkTest（Kotlin 独立编译与 JUnit 3 项通过）；新增 Native JNI 真实执行测试（1.0.13 JVM 验证 7 项通过）；现已切换 1.1.3、compileSdk 37.2 / AGP 9.4.0 / Gradle 9.6.0，AAR 检查通过，最新完整 APK/真机验收未完成。
+## 验证状态
+- PM：Kotlin 模块专项编译（Android 37.2 API stubs）、QuickJS 1.1.3 Windows JVM/JNI JUnit 12/12。不是 Android 真机验收；完整 APK 构建前轮受 JVM 原生内存不足阻塞。
+- Yixi：test:custom-source 20/20，专项 TypeScript 检查通过。安装包 Worker/WASM、真实公网音源仍待验收。
+- 待完成：真实歌曲字段生产者/补全、播放入口及缓存身份接入、实际媒体连接安全、Server 授权计次闭环、Android 隔离进程真机回归、桌面安装包验收；UI 并行独立实现，下载归 V1.1。

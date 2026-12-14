@@ -233,10 +233,11 @@
 
 
 ## 自定义音源 V1 逻辑基础（2026-12-14）
-- [x] 共享 LX 事件及 HTTP 回调基础；双端注册表、启停、排序、预览确认、文件/HTTPS 导入、更新与回滚。
-- [x] 桌面端 QuickJS-WASM、独立子进程、超时/取消、LX HTTP 回调（注入响应测试）。
-- [x] 双端独立网络原语、安全地址策略和 ResourceProviderRouter 执行规则（未绑定播放链路）。
-- [x] 双端基础工具桥接；桌面端有界调度、按版本熔断及管理 IPC；手机端 Native Runtime 实现（隔离 Service 待接入）。
-- [ ] 手机端隔离 Service、产品级绑定与真机验收；桌面端安装包 Worker/WASM 验收。
-- [ ] 完整 LX musicInfo 与音质适配、手机端管理实例绑定、现有播放路由、实际媒体网络安全、API Key/权限闭环及日志。
-- [ ] UI 由用户独立实现，V1.1 下载后续处理。当前未开放真实外部取链。
+- [x] 共享 LX 基础事件/HTTP/工具桥接、双端注册表与导入/更新/回滚管理。
+- [x] Yixi 独立 Worker/WASM、有界队列、按版本熔断、管理 IPC；PM QuickJS 1.1.3、isolatedProcess Service、网络代理、Hilt 管理单例和 StateFlow（源码实现）。
+- [x] 双端 ResourceProviderRouter、授权门及旧任务取消；KG/WY/QQ/KW/MG musicInfo 严格转换及共享测试；运行诊断接入既有 system 分类。
+- [x] 专项验证：PM Windows JVM/JNI 12/12、Yixi 20/20，专项 TypeScript 检查通过。
+- [ ] PM Android 完整构建/隔离 Service 真机回归、Yixi 安装包 Worker/WASM、实际公网音源及媒体安全验收。
+- [ ] 实际歌曲字段生产者、现有播放路由、缓存身份、Server/API Key 外部 Provider 授权与计次闭环；当前未开放真实外部取链。
+- [ ] 完整 LX 脚本兼容及 updateAlert 产品提示；UI 由用户并行实现，V1.1 下载后续处理。
+
