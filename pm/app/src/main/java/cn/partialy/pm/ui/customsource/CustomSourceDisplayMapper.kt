@@ -129,59 +129,7 @@ internal object CustomSourceDisplayMapper {
         return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestampMs))
     }
 
-    fun formatError(error: Throwable): String {
-        val message = error.message.orEmpty().trim()
-        val code = when {
-            message.contains("ISOLATED_RUNTIME_PENDING") ->
-                "隔离运行服务待接入，暂不执行第三方脚本校验"
-            message.contains("TEST_RUNTIME_PENDING") ->
-                "隔离运行服务待接入，暂不支持音源能力测试"
-            message.contains("SCRIPT_TOO_LARGE") ->
-                "脚本体积超过 5 MB 限制"
-            message.contains("SCRIPT_LIMIT") ->
-                "已达到自定义音源数量上限（50 个）"
-            message.contains("DUPLICATE_SCRIPT") ->
-                "已存在内容完全相同的脚本，无需重复导入"
-            message.contains("SCRIPT_NOT_FOUND") ->
-                "未找到该音源，可能已被删除"
-            message.contains("SCRIPT_INTEGRITY") ->
-                "脚本文件校验失败，本地文件可能已损坏"
-            message.contains("INVALID_SCRIPT_IDENTITY") ->
-                "脚本版本标识无效"
-            message.contains("NO_UPDATE_URL") ->
-                "该音源未记录 HTTPS 导入地址，无法在线检查更新"
-            message.contains("NO_PREVIOUS_VERSION") ->
-                "当前没有可回滚的上一版本"
-            message.contains("IMPORT_BUSY") ->
-                "已有导入或校验任务正在进行，请稍候"
-            message.contains("IMPORT_EXPIRED") ->
-                "预览已过期，请重新选择文件或拉取链接"
-            message.contains("IMPORT_STALE") ->
-                "音源列表已发生变化，请重新预览后再确认"
-            message.contains("IMPORT_HTTP_ERROR") ->
-                "无法下载远程脚本，请检查链接是否可访问"
-            message.contains("PRIVATE_HOST_BLOCKED") || message.contains("LOOPBACK") ->
-                "出于安全限制，已拦截本地或内网地址"
-            message.contains("REDIRECT_BLOCKED") ->
-                "目标链接包含不安全的重定向，已拦截"
-            message.contains("INVALID_IMPORT_URL") || message.contains("INVALID_URL") || message.contains("HTTPS_REQUIRED") ->
-                "仅支持有效的 HTTPS 链接地址"
-            message.contains("INVALID_CAPABILITY") ->
-                "脚本未声明受支持的音源平台（KG/WY/QQ/KW/MG）或音质"
-            message.contains("INVALID_ORDER") ->
-                "排序参数无效，请刷新列表后重试"
-            message.contains("ONLY_JS_FILE") ->
-                "仅支持选择 .js 脚本文件"
-            error is java.nio.charset.CharacterCodingException ->
-                "脚本文件编码无效，仅支持 UTF-8 编码的 JS 文件"
-            error is java.net.SocketTimeoutException ->
-                "请求超时，请检查网络后重试"
-            error is java.net.UnknownHostException ->
-                "无法解析目标域名，请检查网络连接"
-            else -> "操作失败，请稍后重试"
-        }
-        return code
-    }
+    fun formatError(error: Throwable): String = cn.partialy.pm.customsource.CustomSourceErrors.describe(error)
 
     private fun dp(context: Context, value: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, context.resources.displayMetrics)

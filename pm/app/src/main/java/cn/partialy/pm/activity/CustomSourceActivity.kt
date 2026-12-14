@@ -1,6 +1,8 @@
 package cn.partialy.pm.activity
 
+import android.app.Dialog
 import android.os.Bundle
+import android.view.Gravity
 import android.view.ViewGroup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -51,6 +53,7 @@ class CustomSourceActivity : BaseActivity() {
     private var importSheet: CustomSourceImportSheet? = null
     private var detailSheet: CustomSourceDetailSheet? = null
     private var codeDialog: BottomSheetDialog? = null
+    private var errorDialog: Dialog? = null
     private var loadingHandle: MessageHandle? = null
 
     private var pendingSafUpdateTarget: CustomSourceRecord? = null
@@ -151,6 +154,8 @@ class CustomSourceActivity : BaseActivity() {
         importSheet?.dismiss()
         detailSheet?.dismiss()
         codeDialog?.dismiss()
+        errorDialog?.dismiss()
+        errorDialog = null
         dragCallback?.release()
         headerController?.release()
         super.onDestroy()
@@ -258,6 +263,7 @@ class CustomSourceActivity : BaseActivity() {
                 )
             },
             onPreviewUrl = viewModel::previewFromUrl,
+            onInputError = { displaySourceNotice(CustomSourceMessageType.ERROR, it) },
             onConfirmImport = viewModel::confirmActivePreview,
             onCancelPreview = viewModel::cancelActivePreview,
             onDismissed = { if (importSheet === sheet) importSheet = null },
@@ -319,7 +325,18 @@ class CustomSourceActivity : BaseActivity() {
             CustomSourceMessageType.INFO -> PmMessage.info(this, text)
             CustomSourceMessageType.SUCCESS -> PmMessage.success(this, text)
             CustomSourceMessageType.WARNING -> PmMessage.warning(this, text)
-            CustomSourceMessageType.ERROR -> PmMessage.error(this, text)
+            CustomSourceMessageType.ERROR -> {
+                if (isFinishing || isDestroyed) return
+                errorDialog?.dismiss()
+                errorDialog = PmMinimalDialog.Builder(this)
+                    .setTitle(getString(R.string.common_operation_failed))
+                    .setMessage(text)
+                    .setMessageGravity(Gravity.START)
+                    .setMessageSelectable(true)
+                    .setMessageMaxHeightDp(320)
+                    .setSingleButton()
+                    .show()
+            }
         }
     }
 }

@@ -20,6 +20,7 @@ internal class CustomSourceImportSheet(
     private val updateTarget: CustomSourceRecord?,
     private val onPickSafFile: (CustomSourceRecord?) -> Unit,
     private val onPreviewUrl: (String, CustomSourceRecord?) -> Unit,
+    private val onInputError: (String) -> Unit,
     private val onConfirmImport: () -> Unit,
     private val onCancelPreview: () -> Unit,
     private val onDismissed: () -> Unit,
@@ -50,9 +51,17 @@ internal class CustomSourceImportSheet(
             animate = false,
         )
         viewBinding.importMethodSegment.isVisible = !lockMethod
-        viewBinding.importMethodSegment.onItemSelected = { item ->
+        viewBinding.importMethodSegment.onItemSelected = onSelect@{ item ->
+            val ui = lastState ?: return@onSelect
+            if (lockMethod || ui.previewLoading || ui.confirming || ui.activePreview != null) return@onSelect
             currentMethod = if (item.id == Method.URL.id) Method.URL else Method.FILE
-            lastState?.let(::render)
+            viewBinding.importMethodSegment.setSelectedId(currentMethod.id, animate = true)
+            if (currentMethod == Method.FILE) {
+                viewBinding.urlEditText.clearFocus()
+                (activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                    ?.hideSoftInputFromWindow(viewBinding.urlEditText.windowToken, 0)
+            }
+            render(ui)
         }
 
         if (updateTarget != null) {
@@ -141,6 +150,7 @@ internal class CustomSourceImportSheet(
                     activity.getString(R.string.custom_source_import_title)
             }
             b.importMethodSegment.isEnabled = !busy
+            b.importMethodSegment.setSelectedId(currentMethod.id, animate = true)
             b.fileMethodContainer.isVisible = currentMethod == Method.FILE
             b.urlMethodContainer.isVisible = currentMethod == Method.URL
             b.urlEditText.isEnabled = !busy
@@ -211,10 +221,12 @@ internal class CustomSourceImportSheet(
     }
 
     private fun submitUrl(b: SheetCustomSourceImportBinding) {
+        val state = lastState ?: return
+        if (currentMethod != Method.URL || state.previewLoading || state.confirming || state.activePreview != null) return
         val raw = b.urlEditText.text?.toString().orEmpty()
         val error = CustomSourceDisplayMapper.validateHttpsUrl(raw)
         if (error != null) {
-            b.urlInputLayout.error = error
+            onInputError(error)
             return
         }
         b.urlInputLayout.error = null

@@ -45,8 +45,5 @@ internal object RuntimeWire {
         finally{SharedMemory.unmap(buffer)}
     }
     fun closePayload(bundle:Bundle){runCatching{takeMemory(bundle)?.close()}}
-    fun errorCode(error:Throwable):String {
-        val code=error.message.orEmpty()
-        return if(code in setOf("CANCELLED","SCRIPT_TIMEOUT","NOT_INITIALIZED","INVALID_MEDIA_URL","INVALID_CAPABILITY","NO_SUPPORTED_CAPABILITY","SOURCE_UNSUPPORTED","INVALID_METADATA","SCRIPT_TOO_LARGE","SECURITY_VIOLATION","HOST_ACCESS_DENIED","BRIDGE_UNAVAILABLE","PAYLOAD_LIMIT","HTTP_BUSY","HTTP_NETWORK_ERROR","RUNTIME_BUSY","RUNTIME_EXITED","RUNTIME_START_FAILED","INVALID_RUNTIME_REPLY"))code else "SCRIPT_RUNTIME_ERROR"
-    }
+    fun errorCode(error:Throwable):String = cn.partialy.pm.customsource.CustomSourceErrors.runtimeCode(error)
 }

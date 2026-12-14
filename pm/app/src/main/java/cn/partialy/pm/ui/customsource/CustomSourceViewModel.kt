@@ -75,12 +75,9 @@ class CustomSourceViewModel @Inject constructor(
                 throw e
             } catch (e: Throwable) {
                 if (generation != loadGeneration) return@launch
-                _uiState.update {
-                    it.copy(
-                        loading = false,
-                        loadError = CustomSourceDisplayMapper.formatError(e),
-                    )
-                }
+                val detail = CustomSourceDisplayMapper.formatError(e)
+                _uiState.update { it.copy(loading = false, loadError = detail) }
+                if (!silent) emitMessage(CustomSourceMessageType.ERROR, detail)
             }
         }
     }
@@ -237,7 +234,7 @@ class CustomSourceViewModel @Inject constructor(
         if (current.previewLoading || current.confirming) return
         val validationError = CustomSourceDisplayMapper.validateHttpsUrl(rawUrl)
         if (validationError != null) {
-            emitMessage(CustomSourceMessageType.WARNING, validationError)
+            emitMessage(CustomSourceMessageType.ERROR, validationError)
             return
         }
         val trimmed = rawUrl.trim()

@@ -77,8 +77,8 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
     suspend fun previewUrl(raw:String,updateId:String?=null):ScriptImportPreview=readPreview {
         val url=ScriptNetworkPolicy.parseUrl(raw,true).toString()
         val response=http.request(url,httpsOnly=true)
+        require(response.statusCode==200) { "IMPORT_HTTP_ERROR:${response.statusCode}" }
         val script=response.body as? String ?: error("IMPORT_HTTP_ERROR")
-        require(response.statusCode==200) { "IMPORT_HTTP_ERROR" }
         currentCoroutineContext().ensureActive()
         previewWithOrigin(script,updateId,url)
     }
