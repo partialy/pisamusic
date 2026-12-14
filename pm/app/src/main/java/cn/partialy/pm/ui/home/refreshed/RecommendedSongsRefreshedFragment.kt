@@ -360,6 +360,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                         playCountLabel = item.playCountLabel,
                         trackCount = item.trackCount,
                         storageType = CollectedPlaylistType.WY,
+                        publicOnly = true,
                     )
                 }
                 else -> {
@@ -370,6 +371,7 @@ class RecommendedSongsRefreshedFragment : BaseSongFragment(), HomeRefreshedAppea
                         coverUrl = item.coverUrl,
                         playCountLabel = item.playCountLabel,
                         trackCount = item.trackCount,
+                        publicOnly = true,
                     )
                 }
             }

@@ -610,12 +610,14 @@ type OpenUrlParams = {
 type PlaylistDetailParams = {
   source: "kg" | "wy";
   id: string;
+  publicOnly?: boolean;
   forceRefresh?: boolean;
 };
 
 type PlaylistTracksParams = {
   source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
+  publicOnly?: boolean;
   forceRefresh?: boolean;
   offset?: number;
   page?: number;

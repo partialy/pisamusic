@@ -144,6 +144,7 @@ class RecommendedSongsFragment : BaseSongFragment() {
                         playCountLabel = item.playCountLabel,
                         trackCount = item.trackCount,
                         storageType = CollectedPlaylistType.WY,
+                        publicOnly = true,
                     )
                 }
                 else -> {
@@ -154,6 +155,7 @@ class RecommendedSongsFragment : BaseSongFragment() {
                         coverUrl = item.coverUrl,
                         playCountLabel = item.playCountLabel,
                         trackCount = item.trackCount,
+                        publicOnly = true,
                     )
                 }
             }

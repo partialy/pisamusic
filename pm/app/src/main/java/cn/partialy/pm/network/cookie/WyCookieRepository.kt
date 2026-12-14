@@ -7,6 +7,10 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
 import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.cookie.model.VerifiedWyPlaylistPage
@@ -40,6 +44,7 @@ class WyCookieRepository @Inject constructor(
     private val cookieManager: MusicCookieManager,
     private val configManager: ConfigManager,
     private val requestCache: RequestCacheManager,
+    private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
 ) {
 
     private val http = CookieSessionHttp(MusicCookieManager.SOURCE_WY, cookieManager)
@@ -221,16 +226,29 @@ class WyCookieRepository @Inject constructor(
     }
 
     /** 新鲜成员身份快照，用于校验分页没有提前结束或漏页。 */
-    suspend fun getPlaylistDetailAuthority(id: String): Result<WyPlaylistDetailAuthorityResponse> {
+    suspend fun getPlaylistDetailAuthority(id: String, publicOnly: Boolean = false): Result<WyPlaylistDetailAuthorityResponse> {
         if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("网易歌单已停用"))
         }
-        return requestJson(
+        val public = publicOnly || !hasCookie()
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, "wy", MusicApiOperation.PLAYLIST_DETAIL)
+        if (public) logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
+        if (public && decision.route == MusicApiRoute.DIRECT) return try {
+            Result.success(native.wyPlaylistDetail(id).also { configManager.requireMusicApiRouteCurrent(ticket) })
+        } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { Result.failure(e) }
+        return requestJson<WyPlaylistDetailAuthorityResponse>(
             path = "playlist/detail",
             params = mapOf("id" to id, "s" to "0", "timestamp" to System.currentTimeMillis().toString()),
             type = WyPlaylistDetailAuthorityResponse::class.java,
-            extraHeaders = mapOf("x-apicache-bypass" to "1"),
-        )
+            extraHeaders = mapOf("x-apicache-bypass" to "1"), anonymous = public,
+        ).mapCatching { response ->
+            if (public) {
+                configManager.requireMusicApiRouteCurrent(ticket)
+                check(response.code == 200 && response.playlist?.id?.toString() == id && response.playlist.privacy == 0 && response.playlist.cloudTrackCount == 0) { "歌单身份或公开性未确认" }
+            }
+            response
+        }
     }
 
     /** 分享链接打开前校验元信息，不要求完整歌曲列表或非关键展示字段。 */
@@ -259,9 +277,25 @@ class WyCookieRepository @Inject constructor(
         limit: Int? = null,
         offset: Int = 0,
         forceRefresh: Boolean = false,
+        publicOnly: Boolean = false,
     ): Result<WyPlaylistTrackAllResponse> = withContext(Dispatchers.IO) {
         if (!MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST)) {
             return@withContext Result.failure(IllegalStateException("网易歌单已停用"))
+        }
+        val public = publicOnly || !hasCookie()
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, "wy", MusicApiOperation.PLAYLIST_TRACKS)
+        if (public && decision.route == MusicApiRoute.DIRECT) {
+            logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
+            return@withContext try {
+                require(limit != null && limit in 1..200 && offset >= 0) { "公开歌单必须指定有效分页" }
+                val response = requestCache.load<WyPlaylistTrackAllResponse>(
+                    PublicCacheOperation.PLAYLIST_TRACKS, "wy|native-v4|" + decision.cacheNamespace,
+                    listOf(id, limit, offset), { it.code == 200 && !it.songs.isNullOrEmpty() }, coalesce = false, forceRefresh = forceRefresh,
+                ) { native.wyPlaylistTracks(id, offset, limit).also { configManager.requireMusicApiRouteCurrent(ticket) } }
+                configManager.requireMusicApiRouteCurrent(ticket)
+                Result.success(response)
+            } catch (cancelled: CancellationException) { throw cancelled } catch (e: Exception) { Result.failure(e) }
         }
         val fetchPage: suspend () -> WyPlaylistTrackAllResponse = {
             val params = buildMap {
@@ -270,11 +304,15 @@ class WyCookieRepository @Inject constructor(
                 put("timestamp", System.currentTimeMillis().toString())
                 limit?.let { put("limit", it.toString()) }
             }
-            val result = http.getBlocking(configManager.wyApiTarget("playlist/track/all"), params, extraHeaders = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap())
+            val target = configManager.wyApiTarget("playlist/track/all")
+            val headers = if (forceRefresh) mapOf("x-apicache-bypass" to "1") else emptyMap()
+            val result = if (public) CookieRequest.getBlocking(target.url, params, cookie = null, extraHeaders = headers, mergeResponseSetCookie = false, runtimeState = target.state)
+                else http.getBlocking(target, params, extraHeaders = headers)
+            if (public) configManager.requireMusicApiRouteCurrent(ticket)
             result.parseTrackAllOrThrow()
         }
         try {
-            val namespace = configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl
+            val namespace = configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + if (public) "|" + decision.cacheNamespace else "|legacy"
             if (limit == null || limit <= 0 || offset < 0) return@withContext Result.success(fetchPage())
             val page = requestCache.load<VerifiedWyPlaylistPage>(
                 PublicCacheOperation.PLAYLIST_TRACKS, namespace, listOf(id, limit, offset),
@@ -284,13 +322,14 @@ class WyCookieRepository @Inject constructor(
                 val response = fetchPage()
                 val verified = if (requestCache.canCache(PublicCacheOperation.PLAYLIST_TRACKS, namespace) &&
                     response.code == 200 && !response.songs.isNullOrEmpty()) {
-                    val authority = getPlaylistDetailAuthority(id)
+                    val authority = getPlaylistDetailAuthority(id, publicOnly = public)
                     val error = authority.exceptionOrNull()
                     if (error is CancellationException) throw error
                     authority.getOrNull()?.provesPublicPage(id, limit, offset, response) == true
                 } else false
                 VerifiedWyPlaylistPage(response, verified)
             }
+            if (public) configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(page.response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -382,9 +421,12 @@ class WyCookieRepository @Inject constructor(
         params: Map<String, String?>,
         type: Type,
         extraHeaders: Map<String, String> = emptyMap(),
+        anonymous: Boolean = false,
     ): Result<T> = withContext(Dispatchers.IO) {
         runCatching {
-            val result = http.getBlocking(configManager.wyApiTarget(path), params, extraHeaders = extraHeaders)
+            val target = configManager.wyApiTarget(path)
+            val result = if (anonymous) CookieRequest.getBlocking(target.url, params, cookie = null, extraHeaders = extraHeaders, mergeResponseSetCookie = false, runtimeState = target.state)
+                else http.getBlocking(target, params, extraHeaders = extraHeaders)
             if (!result.isSuccessful) throw cn.partialy.pm.network.cache.CacheHttpStatusException(result.code)
             gson.fromJson<T>(result.body, type) ?: error("empty json")
         }

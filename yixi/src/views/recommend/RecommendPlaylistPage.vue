@@ -30,7 +30,7 @@
       </div>
     </header>
 
-    <PlaylistCollect
+    <PlaylistCollect public-only
       :playlist="playlists"
       :loading="loading"
       :skeleton-count="24" />

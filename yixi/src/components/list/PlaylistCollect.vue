@@ -14,6 +14,7 @@
         v-for="i in visiblePlaylist"
         :key="`${i.source}:${i.id}`"
         :item="i"
+        :public-only="publicOnly"
         :selectable="selectable"
         :selected="isPlaylistSelected(i)"
         @toggle-select="(item, event) => emit('toggleSelect', item, event)"
@@ -37,6 +38,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 
 const props = withDefaults(defineProps<{
   playlist: CommonPlaylist[];
+  publicOnly?: boolean;
   loading?: boolean;
   skeletonCount?: number;
   maxRows?: number;

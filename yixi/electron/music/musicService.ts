@@ -6,7 +6,8 @@ import { matchLyricsDirect } from "./native/operations";
 import {readMatchedMedia} from "../localLibrary/matchedMediaStore";
 import { resolveLocalLyricPriority } from "../localLibrary/localLyricPriority";
 import { searchDirect, searchSuggestDirect, hotSearchDirect, playlistSearchDirect, playlistCategoriesDirect } from "./native/operations";
-import { parseKgSuggest, parseKgHotSearch } from "./native/client";
+import { parseKgSuggest, parseKgHotSearch, nativePublicPlaylistDetail, nativePublicPlaylistTracks, nativePublicPlaylistList, nativeKgPublicNewSongs, nativeWyPublicRecommendations } from "./native/client";
+import { prepareNativeDevice } from "./native/identity";
 import { musicApiRouteTicket, resolveMusicApiRoute, resolveMusicApiRouteDecision, routeCacheSuffix, canFallbackSearch, requireMusicApiRouteCurrent, type MusicApiRouteTicket } from "./native/routePolicy";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { publicRequestCache } from "../requestCache/cacheManager";
@@ -405,6 +406,15 @@ export async function getTopPlaylists(params: TopPlaylistParams) {
   const categoryRequested = params.source === "kg" ? String(params.categoryId ?? 0) !== "0" : Boolean(params.cat && params.cat !== "全部");
   const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
   if (categoryRequested && (!canMusicSource(params.source, "playlistCategories", bootstrap, localMode) || !canMusicSource(params.source, "playlistCategory", bootstrap, localMode))) throw new Error("歌单分类未启用");
+  const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,params.source,"playlistList"),guard=()=>requireRouteCurrent(ticket);
+  const migrated=params.source==="wy"||(params.source==="kg"&&(categoryRequested||(params.page??1)===1||(params.pageSize??30)===30));
+  if(migrated && !canMusicSource(params.source,"playlist",bootstrap,localMode))throw new Error("歌单未启用");
+  if(migrated && decision.route==="direct" && (params.source==="kg"||params.source==="wy")){
+    const source=params.source,category=source==="kg"?String(params.categoryId??0):params.cat??"全部",page=params.page??1,size=params.pageSize??(source==="kg"?30:24),order=params.order??"hot";
+    const operation=source==="kg"&&category==="0"?"recommended":"categoryList";
+    recordDiagnostic("music_api_route","ok",{source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+    prepareNativeDevice();const result=await publicRequestCache.load<any>(operation,"native-v4|"+decision.cacheNamespace,[category,page,size,order],r=>source==="kg"?Array.isArray(r?.data?.special_list)&&r.data.special_list.length>0:Array.isArray(r?.playlists)&&r.playlists.length>0,async()=>{const r=await nativePublicPlaylistList(source,category,page,size,order);guard();return r;},r=>projectPublicGatewayPayload(r,source,operation),true,params.forceRefresh===true);guard();return result;
+  }
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
@@ -416,7 +426,7 @@ export async function getTopPlaylists(params: TopPlaylistParams) {
           withtag: 1,
           page: params.page ?? 1,
           pagesize: params.pageSize,
-        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh, ...(migrated?{anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard}:{}) }
       );
     case "wy":
       return requestMusicGateway(
@@ -426,14 +436,18 @@ export async function getTopPlaylists(params: TopPlaylistParams) {
           order: params.order ?? "hot",
           limit: params.pageSize ?? 24,
           offset: ((params.page ?? 1) - 1) * (params.pageSize ?? 24),
-        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh, ...(migrated?{anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard}:{}) }
       );
   }
 }
 
 export async function getTopSongs(_params: TopSongsParams = { source: "kg" }) {
+  if (!canMusicSource("kg","play",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode))) throw new Error("KG 新歌已停用");
+  const ticket=currentRouteTicket(), decision=resolveMusicApiRouteDecision(ticket,"kg","home"), guard=()=>requireRouteCurrent(ticket);
+  recordDiagnostic("music_api_route","ok",{source:"kg",protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+  if(decision.route==="direct"){prepareNativeDevice();const result=await publicRequestCache.load<any>("newSongs","native-v4|"+decision.cacheNamespace,[],r=>Array.isArray(r?.data)&&r.data.length>0,async()=>{const r=await nativeKgPublicNewSongs();guard();return r;},r=>projectPublicGatewayPayload(r,"kg","newSongs"));guard();return result;}
   const endpoints = await getRuntimeEndpointsCached();
-  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/top/song", {}));
+  return requestMusicGateway("kg", buildUrl(endpoints.kgServer, "/top/song", {}),{anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard});
 }
 
 export async function getKgHotSearch() {
@@ -460,6 +474,8 @@ export async function getKgHotSearch() {
 }
 
 export async function getWyPersonalizedPlaylists(params: WyPersonalizedPlaylistParams = {}) {
+  const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,"wy","home");
+  if(!getUserCookie("wy")&&decision.route==="direct"&&canMusicSource("wy","playlist",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode))){prepareNativeDevice();const result=await nativeWyPublicRecommendations(params.limit??24);requireRouteCurrent(ticket);return result;}
   const endpoints = await getRuntimeEndpointsCached();
   return requestMusicGateway(
     "wy",
@@ -470,6 +486,8 @@ export async function getWyPersonalizedPlaylists(params: WyPersonalizedPlaylistP
 }
 
 export async function getWyPersonalizedNewSongs(params: WyPersonalizedNewSongParams = {}) {
+  const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,"wy","home");
+  if(!getUserCookie("wy")&&decision.route==="direct"&&canMusicSource("wy","play",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode))){prepareNativeDevice();const result=await nativeWyPublicRecommendations(params.limit??12,true);requireRouteCurrent(ticket);return result;}
   const endpoints = await getRuntimeEndpointsCached();
   return requestMusicGateway(
     "wy",
@@ -504,6 +522,17 @@ export async function getHomeRecommendations(forceRefresh = false) {
 }
 
 export async function getPlaylistDetail(params: PlaylistDetailParams) {
+  const publicOnly=params.publicOnly===true||!getUserCookie(params.source);
+  const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,params.source,"playlistDetail"),guard=()=>requireRouteCurrent(ticket);
+  if(publicOnly){
+    if(!canMusicSource(params.source,"playlist",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("歌单未启用");
+    recordDiagnostic("music_api_route","ok",{source:params.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+    if(decision.route==="direct"){
+      const source=params.source;prepareNativeDevice();
+      const result=await publicRequestCache.load<any>("playlistDetail","native-v4|"+decision.cacheNamespace,[params.id],r=>source==="kg"?r?.data?.length===1&&isPublicKgPlaylist(r.data[0],params.id):isPublicWyPlaylist(r?.playlist,params.id),async()=>{const r=await nativePublicPlaylistDetail(source,params.id);guard();return r;},r=>projectPublicGatewayPayload(r,source,"playlistDetail"),false,params.forceRefresh===true);
+      guard();return result;
+    }
+  }
   const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
@@ -511,7 +540,7 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
         "kg",
         buildUrl(endpoints.kgServer, "/playlist/detail", {
           ids: params.id,
-        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh, ...(publicOnly ? {anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard} : {}) }
       );
     case "wy":
       return requestMusicGateway(
@@ -519,7 +548,7 @@ export async function getPlaylistDetail(params: PlaylistDetailParams) {
         buildUrl(endpoints.wyServer, "/playlist/detail", {
           id: params.id,
           s: 3,
-        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh }
+        }), { forceRefresh: params.forceRefresh, bypassCache: params.forceRefresh, ...(publicOnly ? {anonymous:true,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard} : {}) }
       );
   }
 }
@@ -529,11 +558,25 @@ export async function getPlaylistTracks(params: PlaylistTracksParams) {
     const tracks = await getMusicServicePlaylistTracks(params.source, params.id);
     return { route: "music-service", items: tracks.map(track => ({ ...track, duration: track.durationMs })), hasMore: false };
   }
-  const endpoints = await getRuntimeEndpointsCached();
   const page = params.page ?? 1;
   const pageSize = params.pageSize ?? 30;
   const offset = params.offset ?? pageSize * (page - 1);
-
+  if(params.source==="kg"||params.source==="wy"){
+    const publicOnly=params.publicOnly===true||!getUserCookie(params.source);
+    const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,params.source,"playlistTracks"),guard=()=>requireRouteCurrent(ticket);
+    if(publicOnly){
+      if(!canMusicSource(params.source,"playlist",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("歌单未启用");
+      recordDiagnostic("music_api_route","ok",{source:params.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+      if(decision.route==="direct"){
+        const source=params.source;prepareNativeDevice();
+        const result=await publicRequestCache.load<any>("playlistTracks","native-v4|"+decision.cacheNamespace,[params.id,offset,pageSize],r=>source==="kg"?isPublicKgPlaylist(r?.data?.list_info,params.id)&&r.data.begin_idx===offset&&Array.isArray(r.data.songs??r.data.info)&&(r.data.songs??r.data.info).length>0:Array.isArray(r?.songs)&&r.code===200&&r.songs.length>0,async()=>{const r=await nativePublicPlaylistTracks(source,params.id,offset,pageSize);guard();return r;},r=>source==="kg"?projectPublicGatewayPayload(r,source,"playlistTracks"):projectWyTrackPage(r),false,params.forceRefresh===true);
+        guard();return result;
+      }
+      const endpoints=await getRuntimeEndpointsCached();
+      const result=await requestMusicGateway(params.source,params.source==="kg"?buildUrl(endpoints.kgServer,"/playlist/track/all",{id:params.id,page:params.page??Math.floor(offset/pageSize)+1,pagesize:pageSize}):buildUrl(endpoints.wyServer,"/playlist/track/all",{id:params.id,limit:pageSize,offset}),{anonymous:true,bypassCache:params.forceRefresh,forceRefresh:params.forceRefresh,routeCacheSuffix:decision.cacheNamespace,routeGuard:guard});guard();return result;
+    }
+  }
+  const endpoints = await getRuntimeEndpointsCached();
   switch (params.source) {
     case "kg":
       return requestMusicGateway(

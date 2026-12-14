@@ -613,6 +613,7 @@ class SearchActivity : BaseDownloadActivity() {
                         title = item.name,
                         coverUrl = item.coverUrl,
                         playCountLabel = buildPlaylistPlayCountLabel(item.playCount),
+                        publicOnly = true,
                     )
                 }
                 SongType.WY -> {
@@ -624,6 +625,7 @@ class SearchActivity : BaseDownloadActivity() {
                         playCountLabel = buildPlaylistPlayCountLabel(item.playCount),
                         trackCount = item.songCount,
                         storageType = CollectedPlaylistType.WY,
+                        publicOnly = true,
                     )
                 }
                 else -> {

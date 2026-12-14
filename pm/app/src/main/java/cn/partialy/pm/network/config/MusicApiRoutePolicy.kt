@@ -5,7 +5,7 @@ import cn.partialy.pm.model.BootstrapMusicSources
 internal enum class MusicApiRoute { DIRECT, PROXY, DIRECT_WITH_SEARCH_FALLBACK, LEGACY, SERVER }
 internal enum class MusicApiOperation {
     SONG_SEARCH, SUGGEST, HOT_SEARCH, MATCH, PERSONAL_CLOUD, PLAYBACK_LINK, DOWNLOAD_LINK, SYSTEM,
-    COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, PLAYLIST_CATEGORIES, ACCOUNT_PLAYLIST,
+    COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, PLAYLIST_CATEGORIES, PLAYLIST_DETAIL, PLAYLIST_TRACKS, PLAYLIST_LIST, ACCOUNT_PLAYLIST,
     DAILY, ARTIST, ALBUM, METADATA, METADATA_AUX, LYRICS, FAVORITE, ACCOUNT, REFRESH, LOGIN, SHARE_PARSE, HOME
 }
 
@@ -42,6 +42,10 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy"),
         MusicApiOperation.METADATA to setOf("wy", "qq"),
         MusicApiOperation.METADATA_AUX to setOf("kg"),
+        MusicApiOperation.PLAYLIST_DETAIL to setOf("kg", "wy"),
+        MusicApiOperation.PLAYLIST_TRACKS to setOf("kg", "wy"),
+        MusicApiOperation.PLAYLIST_LIST to setOf("kg", "wy"),
+        MusicApiOperation.HOME to setOf("kg", "wy"),
     )
 
     fun protocolSource(source: String, operation: MusicApiOperation): String =

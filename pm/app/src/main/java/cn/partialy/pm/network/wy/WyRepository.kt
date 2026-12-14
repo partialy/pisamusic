@@ -126,22 +126,30 @@ class WyRepository @Inject constructor(
     suspend fun getCategoryPlaylists(category: String, page: Int, limit: Int): Pair<List<HomeRecommendPlaylist>, Boolean> {
         check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORY))
         require(category.isNotBlank() && page in 1..10000 && limit in 1..100)
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_LIST)
+        cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
         return requestCache.load<Pair<List<HomeRecommendPlaylist>, Boolean>>(
-            PublicCacheOperation.CATEGORY_LIST, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+            PublicCacheOperation.CATEGORY_LIST, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
             listOf(category, page, limit), { it.first.isNotEmpty() }
         ) {
-            val response = api.categoryPlaylists(category, limit, (page - 1) * limit)
+            val response = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicPlaylists(category, page, limit) else api.categoryPlaylists(category, limit, (page - 1) * limit)
+            configManager.requireMusicApiRouteCurrent(ticket)
             check(response.code == 200 && response.playlists != null) { "歌单分类加载失败" }
             val rows = response.playlists.filter { it.id > 0 && it.name.isNotBlank() }.map {
                 HomeRecommendPlaylist(it.id.toString(), it.name, it.coverImgUrl, "", it.trackCount, CollectedPlaylistType.WY)
             }
             rows to (response.more && response.playlists.size >= limit)
-        }
+        }.also { configManager.requireMusicApiRouteCurrent(ticket) }
     }
 
     suspend fun getRecommendPlaylists(limit: Int = 30): Result<List<HomeRecommendPlaylist>> {
         return try {
-            val body = cookieFirst(
+            val ticket = configManager.musicApiRouteTicket()
+            val public = !cookieRepository.hasCookie()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.HOME)
+            val body = if (public && decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicRecommendations(limit)
+                else cookieFirst(
                 operationName = "wy personalized",
                 cookieCall = { cookieRepository.personalizedPlaylists(limit = limit) },
                 isValid = { it.code == 200 },
@@ -150,6 +158,7 @@ class WyRepository @Inject constructor(
             if (body.code != 200) {
                 return Result.failure(IllegalStateException("wy personalized failed: code=${body.code}"))
             }
+            if (public) configManager.requireMusicApiRouteCurrent(ticket)
             val playlists = body.result.mapNotNull { it.toHomeRecommendPlaylistOrNull() }
             Result.success(playlists)
         } catch (e: Exception) {
@@ -159,6 +168,13 @@ class WyRepository @Inject constructor(
 
     suspend fun getRecommendNewSongs(limit: Int = 30, daily: Boolean = false): Result<List<RecommendSongInfo>> {
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.HOME)
+            if (!cookieRepository.hasCookie() && decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) {
+                val body = native.wyPublicNewSongs(limit)
+                configManager.requireMusicApiRouteCurrent(ticket)
+                return Result.success(body.result.mapNotNull { it.toRecommendSongInfoOrNull() })
+            }
             val loader: suspend () -> List<RecommendSongInfo> = {
                 val body = cookieFirst(
                     operationName = "wy personalized/newsong",

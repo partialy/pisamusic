@@ -50,7 +50,7 @@
 
     <div ref="contentRef" class="playlist-content" @scroll.passive="handleScrollableContentScroll"
       @wheel.passive="handleScrollableContentWheel">
-      <PlaylistCollect :playlist="filteredPlaylists" :loading="initialLoading" :skeleton-count="24" />
+      <PlaylistCollect public-only :playlist="filteredPlaylists" :loading="initialLoading" :skeleton-count="24" />
 
       <n-empty v-if="!initialLoading && !filteredPlaylists.length" class="empty-state" description="暂无歌单" />
 

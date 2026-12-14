@@ -10,6 +10,15 @@ import cn.partialy.pm.model.KgSearchPlaylistResponse
 import cn.partialy.pm.model.KgKrmAudioResponse
 import cn.partialy.pm.model.KgArtistDetailResponse
 import cn.partialy.pm.model.KgPlaylistTagsApiResponse
+import cn.partialy.pm.model.KgPlaylistDetailApiResponse
+import cn.partialy.pm.model.KgPlaylistTrackAllApiResponse
+import cn.partialy.pm.model.TopPlaylistApiResponse
+import cn.partialy.pm.model.NewSongInfo
+import cn.partialy.pm.network.cookie.model.WyPlaylistDetailAuthorityResponse
+import cn.partialy.pm.network.cookie.model.WyPlaylistTrackAllResponse
+import cn.partialy.pm.network.wy.WyCategoryPlaylistsResponse
+import cn.partialy.pm.network.wy.WyPersonalizedPlaylistResponse
+import cn.partialy.pm.network.wy.WyPersonalizedNewSongResponse
 import cn.partialy.pm.network.wy.WyPlaylistCategoriesResponse
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
@@ -211,6 +220,74 @@ class NativeMusicClient @Inject constructor(
         val response = wyOk(wy("/api/playlist/catalogue", emptyMap()))
         check(response.optJSONArray("sub") != null) { "网易歌单分类响应异常" }
         gson.fromJson(response.toString(), WyPlaylistCategoriesResponse::class.java)
+    }
+    suspend fun kgPlaylistDetail(ids: List<String>): KgPlaylistDetailApiResponse = withContext(Dispatchers.IO) {
+        require(ids.isNotEmpty() && ids.size <= 100 && ids.distinct().size == ids.size)
+        val body = gson.toJson(mapOf("data" to ids.map { mapOf("global_collection_id" to it) }, "userid" to 0, "token" to ""))
+        val r = kgOk(kg("/v3/get_list_info", emptyMap(), route = "pubsongs.kugou.com", data = body))
+        val dto = gson.fromJson(r.toString(), KgPlaylistDetailApiResponse::class.java)
+        check(dto.data.size == ids.size && dto.data.map { it.globalCollectionId }.sorted() == ids.sorted() && dto.data.all { it.isPublic() }) { "歌单身份或公开性未确认" }
+        dto
+    }
+    suspend fun kgPlaylistTracks(id: String, page: Int, size: Int): KgPlaylistTrackAllApiResponse = withContext(Dispatchers.IO) {
+        require(page in 1..10000 && size in 1..200)
+        val proof = kgPlaylistDetail(listOf(id)).data.single()
+        val offset = (page - 1L) * size
+        val r = kgOk(kg("/pubsongs/v2/get_other_list_file_nofilt", mapOf("area_code" to "1", "begin_idx" to offset.toString(), "plat" to "1", "type" to "1", "mode" to "1", "personal_switch" to "1", "extend_fields" to "abtags,hot_cmt,popularization", "pagesize" to size.toString(), "global_collection_id" to id)))
+        val dto = gson.fromJson(r.toString(), KgPlaylistTrackAllApiResponse::class.java)
+        val data = requireNotNull(dto.data)
+        check(data.beginIndex == offset && data.matchesPage(page, size)) { "歌单分页位置异常" }
+        val info = data.listInfo
+        if (!info?.globalCollectionId.isNullOrBlank()) check(info?.globalCollectionId == id && info.isPublic()) { "歌单身份或公开性变化" }
+        // 后页 list_info 为空时保留原始结果，不据详情替造页级身份或写入公共缓存。
+        check(proof.globalCollectionId == id)
+        dto
+    }
+    suspend fun wyPlaylistDetail(id: String): WyPlaylistDetailAuthorityResponse = withContext(Dispatchers.IO) {
+        val r = wyOk(wy("/api/v6/playlist/detail", mapOf("id" to id, "n" to 100000, "s" to 0)))
+        val dto = gson.fromJson(r.toString(), WyPlaylistDetailAuthorityResponse::class.java)
+        val list = requireNotNull(dto.playlist)
+        check(list.id?.toString() == id && list.privacy == 0 && list.cloudTrackCount == 0) { "歌单身份或公开性未确认" }
+        dto
+    }
+    suspend fun wyPlaylistTracks(id: String, offset: Int, size: Int): WyPlaylistTrackAllResponse = withContext(Dispatchers.IO) {
+        require(offset >= 0 && size in 1..200)
+        val list = requireNotNull(wyPlaylistDetail(id).playlist)
+        val ids = requireNotNull(list.trackIds).map { requireNotNull(it?.id).also { value -> require(value > 0) } }
+        check(ids.size == list.trackCount) { "歌单完整曲目ID未确认" }
+        val expected = ids.drop(offset).take(size)
+        if (expected.isEmpty()) return@withContext WyPlaylistTrackAllResponse(emptyList(), 200)
+        val r = wyOk(wy("/api/v3/song/detail", mapOf("c" to gson.toJson(expected.map { mapOf("id" to it) })), weapi = true))
+        val dto = gson.fromJson(r.toString(), WyPlaylistTrackAllResponse::class.java)
+        check(dto.songs?.map { it.id } == expected) { "歌单曲目ID或顺序异常" }
+        dto
+    }
+    suspend fun kgPublicPlaylists(category: Int, page: Int, size: Int): TopPlaylistApiResponse = withContext(Dispatchers.IO) {
+        val t = nowSec()
+        val body = gson.toJson(mapOf("appid" to 1005, "mid" to mid, "clientver" to 20489, "platform" to "android", "clienttime" to t, "userid" to 0, "module_id" to 1, "page" to page, "pagesize" to size, "key" to NativeMusicCrypto.kgParamsKey(t), "special_recommend" to mapOf("withtag" to 1,"withsong" to 1,"sort" to 1,"ugc" to 1,"is_selected" to 0,"withrecommend" to 1,"area_code" to 1,"categoryid" to category), "req_multi" to 1, "retrun_min" to 5, "return_special_falg" to 1))
+        val r = kgOk(kg("/v2/special_recommend", emptyMap(), route = "specialrec.service.kugou.com", data = body))
+        check(r.optJSONObject("data")?.optJSONArray("special_list") != null) { "歌单推荐分页响应未确认" }
+        gson.fromJson(r.toString(), TopPlaylistApiResponse::class.java)
+    }
+    suspend fun wyPublicPlaylists(category: String, page: Int, size: Int): WyCategoryPlaylistsResponse = withContext(Dispatchers.IO) {
+        val r = wyOk(wy("/api/playlist/list", mapOf("cat" to category,"order" to "hot","limit" to size,"offset" to (page-1)*size,"total" to true), weapi = true))
+        check(r.optJSONArray("playlists") != null)
+        gson.fromJson(r.toString(), WyCategoryPlaylistsResponse::class.java)
+    }
+    suspend fun kgPublicNewSongs(): List<NewSongInfo> = withContext(Dispatchers.IO) {
+        val r = kgOk(kg("/musicadservice/container/v1/newsong_publish", emptyMap(), data = gson.toJson(mapOf("rank_id" to 21608,"userid" to 0,"page" to 1,"pagesize" to 30,"tags" to emptyList<String>()))))
+        val rows = requireNotNull(r.optJSONArray("data"))
+        (0 until rows.length()).map { gson.fromJson(rows.getJSONObject(it).toString(), NewSongInfo::class.java) }
+    }
+    suspend fun wyPublicRecommendations(limit: Int): WyPersonalizedPlaylistResponse = withContext(Dispatchers.IO) {
+        val r = wyOk(wy("/api/personalized/playlist", mapOf("limit" to limit,"total" to true,"n" to 1000), weapi = true))
+        check(r.optJSONArray("result") != null)
+        gson.fromJson(r.toString(), WyPersonalizedPlaylistResponse::class.java)
+    }
+    suspend fun wyPublicNewSongs(limit: Int): WyPersonalizedNewSongResponse = withContext(Dispatchers.IO) {
+        val r = wyOk(wy("/api/personalized/newsong", mapOf("type" to "recommend","limit" to limit,"areaId" to 0), weapi = true))
+        check(r.optJSONArray("result") != null)
+        gson.fromJson(r.toString(), WyPersonalizedNewSongResponse::class.java)
     }
     suspend fun exact(song:SongInfo):SongInfo? {
         if(song.type==SongType.KG) {

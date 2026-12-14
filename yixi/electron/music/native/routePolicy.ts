@@ -1,7 +1,7 @@
 import type { BootstrapMusicSources } from "../../system/types";
 
 export type MusicApiOperation = "songSearch" | "suggest" | "hotSearch" | "match" | "personalCloud" | "playbackLink" | "downloadLink" | "system"
-  | "comments" | "qualityInfo" | "hotRank" | "playlist" | "playlistSearch" | "playlistCategories" | "accountPlaylist" | "daily" | "artist" | "album"
+  | "comments" | "qualityInfo" | "hotRank" | "playlist" | "playlistSearch" | "playlistCategories" | "playlistDetail" | "playlistTracks" | "playlistList" | "accountPlaylist" | "daily" | "artist" | "album"
   | "metadata" | "metadataAux" | "lyrics" | "favorite" | "account" | "refresh" | "login" | "shareParse" | "home";
 export type MusicApiRoute = "direct" | "proxy" | "direct-with-search-fallback" | "legacy" | "server";
 export type MusicApiRouteTicket = { mode: "direct" | "proxy"; revision: number };
@@ -27,6 +27,10 @@ const migrated: Partial<Record<MusicApiOperation, ReadonlySet<string>>> = {
   playlistCategories: new Set(["kg", "wy"]),
   metadata: new Set(["wy", "qq"]),
   metadataAux: new Set(["kg"]),
+  playlistDetail: new Set(["kg","wy"]),
+  playlistTracks: new Set(["kg","wy"]),
+  playlistList: new Set(["kg","wy"]),
+  home: new Set(["kg","wy"]),
 };
 export function protocolMusicSource(source: string, operation: MusicApiOperation): string {
   return source === "kg-lite" && kgProtocolOperationsForKl.has(operation) ? "kg" : source;

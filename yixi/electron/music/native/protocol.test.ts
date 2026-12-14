@@ -4,7 +4,7 @@ import {decryptQrcHex} from "./qq/qqCrypto";
 import {mapQqNativeCommentPage} from "../songCommentMappers";
 import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
 import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
-import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities,nativePlaylistSearch,nativePlaylistCategories,nativeKgMixMetadata,nativeKgArtistMetadata} from "./client";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities,nativePlaylistSearch,nativePlaylistCategories,nativeKgMixMetadata,nativeKgArtistMetadata,nativePublicPlaylistDetail,nativePublicPlaylistTracks,nativePublicPlaylistList,nativeKgPublicNewSongs} from "./client";
 import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch,requireMusicApiRouteCurrent} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
@@ -89,6 +89,23 @@ describe("KG/WY native protocol",()=>{
   expect(new Headers(fetch.mock.calls[1][1].headers).get("kg-tid")).toBe("36");
   await expect(nativeKgMixMetadata("32042828")).rejects.toThrow();
  });
+ it("validates public playlist identity, KG offsets, and WY exact page order",async()=>{
+  const kgProof={status:1,error_code:0,data:[{global_collection_id:"test",is_pri:0,is_publish:1,is_drop:0}]};
+  const wyProof={code:200,playlist:{id:42,privacy:0,cloudTrackCount:0,trackCount:3,trackIds:[{id:1},{id:2},{id:3}]}};
+  const replies=[kgProof,{status:1,error_code:0,data:{begin_idx:2,songs:[{hash:"a"}],list_info:{}}},wyProof,{code:200,songs:[{id:2},{id:3}]},wyProof,{code:200,songs:[{id:3},{id:2}]},{...wyProof,playlist:{...wyProof.playlist,privacy:10}}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));vi.stubGlobal("fetch",fetch);
+  await expect(nativePublicPlaylistTracks("kg","test",2,2)).resolves.toMatchObject({data:{begin_idx:2,list_info:{}}});
+  await expect(nativePublicPlaylistTracks("wy","42",1,2)).resolves.toMatchObject({songs:[{id:2},{id:3}]});
+  await expect(nativePublicPlaylistTracks("wy","42",1,2)).rejects.toThrow();
+  await expect(nativePublicPlaylistDetail("wy","42")).rejects.toThrow();
+  expect(fetch.mock.calls[1][0].searchParams.get("begin_idx")).toBe("2");
+ });
+ it("requests official KG/WY public list and KG new songs",async()=>{
+  const replies=[{status:1,error_code:0,data:{special_list:[]}},{code:200,playlists:[]},{status:1,error_code:0,data:[]}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));vi.stubGlobal("fetch",fetch);
+  await nativePublicPlaylistList("kg","11292",2,5);await nativePublicPlaylistList("wy","华语",2,5);await nativeKgPublicNewSongs();
+  expect(fetch.mock.calls.map(([url])=>url.pathname)).toEqual(["/v2/special_recommend","/weapi/playlist/list","/musicadservice/container/v1/newsong_publish"]);
+ });
  it("routes migrated operations only and retains server and personal-cloud boundaries",()=>{
   const normal=musicApiRouteTicket();
   const proxy=musicApiRouteTicket({apiRouteMode:"proxy",apiRouteRevision:1});
@@ -122,6 +139,7 @@ describe("KG/WY native protocol",()=>{
   expect([401,403,429,400].every(status=>!canFallbackSearch({status}))).toBe(true);
   expect(canFallbackSearch({status:502})).toBe(true);
   expect(canFallbackSearch(new Error("unknown business error"))).toBe(false);
+  for(const operation of ["playlistDetail","playlistTracks","playlistList","home"] as const){for(const source of ["kg","wy"]){expect(resolveMusicApiRoute(normal,source,operation)).toBe("direct");expect(resolveMusicApiRoute(proxy,source,operation)).toBe("proxy");}expect(resolveMusicApiRoute(normal,"kw",operation)).toBe("legacy");}
   for (const source of ["wy","qq"]) {
     expect(resolveMusicApiRoute(normal,source,"metadata")).toBe("direct");
     expect(resolveMusicApiRoute(proxy,source,"metadata")).toBe("proxy");

@@ -41,7 +41,7 @@ export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Det
  const routeFields=name==="music_api_route"?{
   routeMode:details.routeMode==="direct"||details.routeMode==="proxy"?details.routeMode:undefined,
   apiRoute:typeof details.apiRoute==="string"&&["direct","proxy","direct-with-search-fallback","legacy","server"].includes(details.apiRoute)?details.apiRoute:undefined,
-  routeOperation:typeof details.routeOperation==="string"&&["songSearch","suggest","hotSearch","comments","lyrics","qualityInfo","metadata","metadataAux","playlist","playlistSearch","playlistCategories","hotRank","artist","album","home"].includes(details.routeOperation)?details.routeOperation:undefined,
+  routeOperation:typeof details.routeOperation==="string"&&["songSearch","suggest","hotSearch","comments","lyrics","qualityInfo","metadata","metadataAux","playlist","playlistSearch","playlistCategories","playlistDetail","playlistTracks","playlistList","hotRank","artist","album","home"].includes(details.routeOperation)?details.routeOperation:undefined,
   protocolSource:typeof details.protocolSource==="string"&&SOURCES.has(details.protocolSource)?details.protocolSource:undefined,
   routeReason:details.routeReason==="search-fallback"?details.routeReason:undefined,
  }:{};

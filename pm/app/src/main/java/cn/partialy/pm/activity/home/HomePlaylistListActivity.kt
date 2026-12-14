@@ -82,6 +82,7 @@ class HomePlaylistListActivity : BaseActivity() {
                 title = item.name,
                 coverUrl = item.coverUrl,
                 playCountLabel = item.playCountLabel,
+                publicOnly = true,
             )
         }
         binding.playlistRecyclerView.apply {
