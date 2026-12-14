@@ -751,3 +751,8 @@
 - 本地每日领取历史存储在 `concept-vip/checkin-records.json`（`FileHistoryStore`，原子写入、无凭据），支持从官方 `get_month_vip_record` 按月补缺且过滤未来日期；执行日志按北京时间分天存放在 `concept-vip/logs/YYYY-MM-DD.log`（`FileLogArchive`，保留 30 天，无凭据），经主进程 IPC 事件向渲染层实时推送。
 - 后台调度由 `electron/conceptVip/schedule/autoConfig.ts` 与 `scheduler.ts` 在主进程运行（`main.ts` 入口 `startConceptAutoScheduler()`），支持时间窗口内每日随机抽签与固定时刻、抽定时刻持久化、启动自动补领、每分钟轮询与休眠唤醒补偿、周日/超 6 天自动续票、`before-quit` 优雅中止与系统通知（手动领取默认发系统通知，点击通知聚焦窗口并跳转 KLAUTO 页）；完成后主进程广播 `concept-vip:checkin-completed`，由 `src/App.vue` 在页面可见或系统通知未发出时全局弹出结果通知卡片（含「查看日志」直达按钮）。
 - IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）、完成广播（`onConceptVipCheckinCompleted`、`onConceptVipOpenPage`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（切出页面不影响主进程领取，重进自动展开运行中日志）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
+
+## 原生歌曲评论交互 V1（实施中）
+
+- `electron/music/songComments.ts` 的四源公开读取、楼中楼及歌曲 ID 解析固定官方原生直连，不调用 Server/音乐代理；WY 登录态读取不进入公共缓存，拒绝账号改变后的旧响应。
+- `electron/music/native/commentWrites.ts`、`songCommentAccount.ts`、`songCommentWrites.ts` 组成 main-only 写入底座；KG/KL 共用评论池但凭据与签名独立，多个 KL 账号时须明确选择。禁止自动代理、换源或应用层重试，不向 renderer 暴露 Cookie。尚未接入写入 IPC 和 UI，真实归属校验、写入后缓存失效及点赞能力待补齐和联调。
