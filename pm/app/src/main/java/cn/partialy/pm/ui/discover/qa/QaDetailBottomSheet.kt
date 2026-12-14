@@ -8,7 +8,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -28,6 +27,7 @@ import cn.partialy.pm.network.qa.QaContentParser
 import cn.partialy.pm.network.qa.QaReplyDto
 import cn.partialy.pm.network.qa.QaTimeFormatter
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -294,11 +294,13 @@ class QaDetailBottomSheet(
         root.addView(composerContainer)
 
         sheet.setContentView(root)
-        sheet.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+        PmBottomSheet.bindIme(
+            dialog = sheet,
+            contentRoot = root,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            fixedHeightFraction = 0.90f,
+            alwaysHiddenOnShow = true,
         )
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
 
         // 仅允许顶部标题栏拖动收起
         sheet.behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {

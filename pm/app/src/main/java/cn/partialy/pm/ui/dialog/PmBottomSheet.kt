@@ -4,10 +4,12 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.Space
@@ -15,17 +17,37 @@ import android.widget.TextView
 import androidx.appcompat.widget.AppCompatTextView
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.insets.PmImeAnimationController
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImeInsetsPolicy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeTargetRole
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlin.math.roundToInt
 
 /**
+ * Opt-in BottomSheet IME 接入配置（默认不启用，不影响无输入弹窗）。
+ */
+data class PmSheetImeConfig(
+    val mode: PmImeWindowMode,
+    val maxHeightFraction: Float? = null,
+    val fixedHeightFraction: Float? = null,
+    val alwaysHiddenOnShow: Boolean = true,
+)
+
+/**
  * 全站 BottomSheet 通用辅助封装：
- * 统一 24dp 顶部圆角容器主题、展开行为、底部导航栏安全区与 44dp 主/次胶囊按钮创建。
+ * 统一 24dp 顶部圆角容器主题、展开行为、动态窗口高度上限、底部导航栏安全区、
+ * Opt-in IME 动画所有权接入与 44dp 主/次胶囊按钮创建。
  */
 object PmBottomSheet {
 
@@ -39,6 +61,7 @@ object PmBottomSheet {
         context: Context,
         cancelable: Boolean = true,
         draggable: Boolean = cancelable,
+        imeConfig: PmSheetImeConfig? = null,
     ): BottomSheetDialog = BottomSheetDialog(
         context,
         R.style.ThemeOverlay_Pm_BottomSheetDialog,
@@ -51,6 +74,133 @@ object PmBottomSheet {
             isDraggable = draggable
             state = BottomSheetBehavior.STATE_EXPANDED
         }
+        if (imeConfig != null) {
+            configureDialogWindowForIme(this, imeConfig.alwaysHiddenOnShow)
+        }
+    }
+
+    /**
+     * 统一在 `design_bottom_sheet` 层接管 Material 1.12.0 内置的 `InsetsAnimationCallback(DISPATCH_MODE_STOP)`，
+     * 协调导航栏、动态可用高度上限与键盘逐帧动画：
+     * - [PmImeWindowMode.SHEET_WHOLE_TRANSLATE]：整张 Sheet 逐帧平滑上移，禁止内部按钮再叠加平移。
+     * - [PmImeWindowMode.SHEET_INTERNAL_COMPRESS]：外壳按可用窗口动态限高且不顶出屏幕，内部滚动区逐帧压缩。
+     *
+     * 不占用 `dialog.setOnShowListener` / `dialog.setOnDismissListener` 单槽位，
+     * 通过 `design_bottom_sheet` attach/detach 自动重绑与释放。
+     */
+    fun bindIme(
+        dialog: BottomSheetDialog,
+        contentRoot: View,
+        mode: PmImeWindowMode,
+        maxHeightFraction: Float? = null,
+        fixedHeightFraction: Float? = null,
+        alwaysHiddenOnShow: Boolean = true,
+        onImeStateChanged: ((cn.partialy.pm.ui.insets.PmImeState) -> Unit)? = null,
+    ): PmImeBindingHandle? {
+        require(
+            mode == PmImeWindowMode.SHEET_WHOLE_TRANSLATE ||
+                mode == PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+        ) { "Unsupported BottomSheet IME mode: $mode" }
+
+        configureDialogWindowForIme(dialog, alwaysHiddenOnShow)
+        // 若此前在 contentRoot 上挂过独立导航栏 listener，统一清理，避免与 design_bottom_sheet 冲突或重复累计。
+        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, null)
+
+        val bottomSheet = dialog.findViewById<FrameLayout>(
+            com.google.android.material.R.id.design_bottom_sheet,
+        ) ?: return null
+        bottomSheet.setBackgroundColor(Color.TRANSPARENT)
+
+        var lastStatusBarTop = 0
+        val strategy = when (mode) {
+            PmImeWindowMode.SHEET_WHOLE_TRANSLATE -> PmImeAnimationStrategy.TRANSLATE_DEFERRED
+            PmImeWindowMode.SHEET_INTERNAL_COMPRESS -> PmImeAnimationStrategy.ANIMATED_PADDING
+            PmImeWindowMode.ROOT_IME_PADDING,
+            PmImeWindowMode.DIALOG_SYSTEM_RESIZE,
+            PmImeWindowMode.OBSERVE_ONLY -> PmImeAnimationStrategy.NONE
+        }
+        val targets = if (mode == PmImeWindowMode.SHEET_WHOLE_TRANSLATE) {
+            listOf(
+                PmImeTarget(
+                    view = bottomSheet,
+                    role = PmImeTargetRole.FOLLOW_IME,
+                    maxUpwardPx = { (bottomSheet.top - lastStatusBarTop).coerceAtLeast(0) },
+                ),
+            )
+        } else {
+            emptyList()
+        }
+
+        fun applySheetHeightBounds(statusBarTopPx: Int) {
+            val windowHeight = resolveAvailableWindowHeightPx(dialog, bottomSheet)
+            applyExpandedHeightLimits(
+                bottomSheet = bottomSheet,
+                windowHeightPx = windowHeight,
+                statusBarTopPx = statusBarTopPx,
+                maxHeightFraction = maxHeightFraction,
+                fixedHeightFraction = fixedHeightFraction,
+            )
+        }
+
+        // 先应用一次初始高度上限，避免首帧闪动。
+        val initialStatusTop = ViewCompat.getRootWindowInsets(bottomSheet)
+            ?.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
+            ?.top
+            ?: 0
+        lastStatusBarTop = initialStatusTop
+        applySheetHeightBounds(initialStatusTop)
+
+        val handle = PmImeAnimationController.bind(
+            root = bottomSheet,
+            paddingTarget = contentRoot,
+            windowMode = mode,
+            paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+            strategy = strategy,
+            targets = targets,
+            autoDisposeOnDetach = true,
+            onInsetsApplied = { insets, state ->
+                val statusTop = insets.getInsets(
+                    WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout(),
+                ).top
+                lastStatusBarTop = statusTop
+                applySheetHeightBounds(statusTop)
+                onImeStateChanged?.invoke(state)
+            },
+            onFrameUpdate = onImeStateChanged,
+        )
+
+        // Material 1.12.0 可能在 onAttachedToWindow 中重新设置 InsetsAnimationCallback，
+        // attach 后顺延重绑一次，确保本控制器独占 design_bottom_sheet 回调且不截断子树。
+        bottomSheet.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                v.removeOnAttachStateChangeListener(this)
+                v.post {
+                    if (!v.isAttachedToWindow) return@post
+                    PmImeAnimationController.bind(
+                        root = bottomSheet,
+                        paddingTarget = contentRoot,
+                        windowMode = mode,
+                        paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+                        strategy = strategy,
+                        targets = targets,
+                        autoDisposeOnDetach = true,
+                        onInsetsApplied = { insets, state ->
+                            val statusTop = insets.getInsets(
+                                WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout(),
+                            ).top
+                            lastStatusBarTop = statusTop
+                            applySheetHeightBounds(statusTop)
+                            onImeStateChanged?.invoke(state)
+                        },
+                        onFrameUpdate = onImeStateChanged,
+                    )
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        })
+
+        return handle
     }
 
     fun configureExpanded(
@@ -62,37 +212,130 @@ object PmBottomSheet {
             com.google.android.material.R.id.design_bottom_sheet,
         ) ?: return
         bottomSheet.setBackgroundColor(Color.TRANSPARENT)
-        val screenHeight = dialog.context.resources.displayMetrics.heightPixels
-        if (fixedHeightFraction != null) {
-            val fixedHeight = (screenHeight * fixedHeightFraction).roundToInt()
-            bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
-                height = fixedHeight
-            }
-        }
-        val effectiveMaxHeight = (fixedHeightFraction ?: maxHeightFraction)?.let { fraction ->
-            (screenHeight * fraction).roundToInt()
-        }
-        BottomSheetBehavior.from(bottomSheet).apply {
-            skipCollapsed = true
-            if (effectiveMaxHeight != null) {
-                if (maxHeight != effectiveMaxHeight) {
-                    maxHeight = effectiveMaxHeight
-                    bottomSheet.requestLayout()
-                }
-            }
-            state = BottomSheetBehavior.STATE_EXPANDED
-        }
+        val statusBarTop = ViewCompat.getRootWindowInsets(bottomSheet)
+            ?.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
+            ?.top
+            ?: 0
+        val windowHeight = resolveAvailableWindowHeightPx(dialog, bottomSheet)
+        applyExpandedHeightLimits(
+            bottomSheet = bottomSheet,
+            windowHeightPx = windowHeight,
+            statusBarTopPx = statusBarTop,
+            maxHeightFraction = maxHeightFraction,
+            fixedHeightFraction = fixedHeightFraction,
+        )
     }
 
+    /**
+     * 供无输入 BottomSheet 补充底部导航栏安全区；基于首次记录的初始 padding 计算，重复调用不会累计。
+     */
     fun applyNavigationBarInsetPadding(target: View) {
-        val baseBottom = target.paddingBottom
+        val baseBottom = (target.getTag(R.id.tag_pm_ime_initial_padding_bottom) as? Int)
+            ?: target.paddingBottom.also {
+                target.setTag(R.id.tag_pm_ime_initial_padding_bottom, it)
+            }
         ViewCompat.setOnApplyWindowInsetsListener(target) { view, insets ->
             val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            view.updatePadding(bottom = baseBottom + navBottom)
+            val desired = baseBottom + navBottom
+            if (view.paddingBottom != desired) {
+                view.updatePadding(bottom = desired)
+            }
             insets
         }
         if (target.isAttachedToWindow) {
             ViewCompat.requestApplyInsets(target)
+        } else {
+            target.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    v.removeOnAttachStateChangeListener(this)
+                    ViewCompat.requestApplyInsets(v)
+                }
+
+                override fun onViewDetachedFromWindow(v: View) = Unit
+            })
+        }
+    }
+
+    private fun configureDialogWindowForIme(
+        dialog: BottomSheetDialog,
+        alwaysHiddenOnShow: Boolean,
+    ) {
+        val window = dialog.window ?: return
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        val mode = if (alwaysHiddenOnShow) {
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        } else {
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        window.setSoftInputMode(mode)
+    }
+
+    private fun resolveAvailableWindowHeightPx(
+        dialog: BottomSheetDialog,
+        bottomSheet: View,
+    ): Int {
+        val parentHeight = (bottomSheet.parent as? View)?.height ?: 0
+        if (parentHeight > 0) return parentHeight
+        val decorHeight = dialog.window?.decorView?.height ?: 0
+        if (decorHeight > 0) return decorHeight
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = dialog.window?.windowManager
+            val metricsHeight = wm?.currentWindowMetrics?.bounds?.height() ?: 0
+            if (metricsHeight > 0) return metricsHeight
+        }
+        return dialog.context.resources.displayMetrics.heightPixels
+    }
+
+    private fun applyExpandedHeightLimits(
+        bottomSheet: FrameLayout,
+        windowHeightPx: Int,
+        statusBarTopPx: Int,
+        maxHeightFraction: Float?,
+        fixedHeightFraction: Float?,
+    ) {
+        if (windowHeightPx <= 0) return
+        var layoutChanged = false
+        if (fixedHeightFraction != null) {
+            val fixedHeight = PmImeInsetsPolicy.computeSheetHeightLimitPx(
+                windowHeightPx = windowHeightPx,
+                statusBarTopPx = statusBarTopPx,
+                imeBottomPx = 0,
+                fraction = fixedHeightFraction,
+                deductIme = false,
+            )
+            val params = bottomSheet.layoutParams
+            if (params != null && params.height != fixedHeight) {
+                params.height = fixedHeight
+                bottomSheet.layoutParams = params
+                layoutChanged = true
+            }
+        }
+        val effectiveMaxHeight = (fixedHeightFraction ?: maxHeightFraction)?.let { fraction ->
+            PmImeInsetsPolicy.computeSheetHeightLimitPx(
+                windowHeightPx = windowHeightPx,
+                statusBarTopPx = statusBarTopPx,
+                imeBottomPx = 0,
+                fraction = fraction,
+                deductIme = false,
+            )
+        }
+        BottomSheetBehavior.from(bottomSheet).apply {
+            skipCollapsed = true
+            if (effectiveMaxHeight != null && maxHeight != effectiveMaxHeight) {
+                maxHeight = effectiveMaxHeight
+                layoutChanged = true
+            }
+            if (state != BottomSheetBehavior.STATE_EXPANDED &&
+                state != BottomSheetBehavior.STATE_DRAGGING &&
+                state != BottomSheetBehavior.STATE_SETTLING
+            ) {
+                state = BottomSheetBehavior.STATE_EXPANDED
+            }
+        }
+        if (layoutChanged) {
+            bottomSheet.requestLayout()
         }
     }
 

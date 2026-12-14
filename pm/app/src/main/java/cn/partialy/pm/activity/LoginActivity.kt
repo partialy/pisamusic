@@ -13,9 +13,9 @@ import android.text.method.ScrollingMovementMethod
 import android.view.View
 import android.widget.ImageButton
 import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
@@ -26,6 +26,10 @@ import cn.partialy.pm.model.AccountAuthResult
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.ui.account.formatLoginPageNotice
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.widget.LoadingTextButtonRenderer
 import cn.partialy.pm.listening.ListeningManager
 import cn.partialy.pm.sync.SyncManager
@@ -112,14 +116,17 @@ class LoginActivity : BaseActivity() {
             isAppearanceLightStatusBars = !isNight
             isAppearanceLightNavigationBars = !isNight
         }
-        ViewCompat.setOnApplyWindowInsetsListener(binding.accountLoginScroll) { view, insets ->
-            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()).top
-            val navigationBar = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            view.setPadding(0, top, 0, maxOf(navigationBar.bottom, ime.bottom))
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.accountLoginScroll)
+        binding.accountLoginScroll.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            onInsetsApplied = { insets, _ ->
+                val top = insets.getInsets(
+                    WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout(),
+                ).top
+                binding.accountLoginScroll.updatePadding(left = 0, top = top, right = 0)
+            },
+        )
     }
 
     private fun bindActions() {

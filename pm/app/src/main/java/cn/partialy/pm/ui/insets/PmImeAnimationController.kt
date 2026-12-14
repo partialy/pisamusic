@@ -226,6 +226,9 @@ class PmImeAnimationController private constructor(
         if (disposed) {
             disposed = false
             installListeners()
+        } else {
+            // 防止 Material 1.12.0 BottomSheetDialog 在 onAttachedToWindow 中覆写动画回调
+            ViewCompat.setWindowInsetsAnimationCallback(root, animationCallback)
         }
         this.paddingTarget = paddingTarget
         this.requestedStrategy = strategy
