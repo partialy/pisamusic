@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { identityRevision } from "../account/accountIdentity";
-import { getUserCookie } from "../cookie/cookieService";
+import { getUserCookie, hasValidKgCredentials, hasValidWyMusicU } from "../cookie/cookieService";
 import { readQqMusicSession } from "../cookie/qqWebLogin";
 import { readAccounts } from "../conceptVip/account/store";
 import { buildCookie } from "../conceptVip/account/cookie";
@@ -35,7 +35,7 @@ export function captureCommentAccount(source: CommentWriteSource, selectedLiteId
   }
   if (source !== "kg" && source !== "wy") return null;
   const cookie=getUserCookie(source);
-  if(!cookie)return null;
+  if(!cookie||(source==="kg"?!hasValidKgCredentials(cookie):!hasValidWyMusicU(cookie)))return null;
   const uid=cookie.split(";").map(s=>s.trim()).find(s=>/^userid=/i.test(s))?.slice(7)??"";
   return {source,userId:/^[1-9][0-9]{0,29}$/.test(uid)?uid:"",cookie,revision:revision(source,cookie)};
 }

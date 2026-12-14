@@ -25,6 +25,8 @@ export interface SongComment {
   authorId?: string | null;
   replyToAuthorId?: string | null;
   replyToCommentId?: string | null;
+  ownedByMe?: boolean;
+  likedByMe?: boolean;
 }
 
 export interface CommentRequest {
@@ -34,6 +36,7 @@ export interface CommentRequest {
   page: number;
   cursor?: string;
   parent?: Pick<SongComment, "id" | "specialId">;
+  selectedLiteId?: string;
 }
 
 export interface CommentPage {
@@ -41,7 +44,23 @@ export interface CommentPage {
   total: number;
   hasMore: boolean;
   cursor?: string;
+  resourceId?: string;
+  accountRevision?: string;
+  canSend?: boolean;
 }
+
+export interface CommentWriteRequest {
+  source: CommentSource;
+  songId: string;
+  accountRevision: string;
+  action: "send" | "reply" | "delete" | "like" | "unlike";
+  selectedLiteId?: string;
+  rootId?: string;
+  commentId?: string;
+  content?: string;
+}
+export interface CommentWriteResult { status: string; commentId?: string; code?: string }
+export interface CommentAccountChoice { id: string; nickname: string }
 
 export interface KgCommentIdentity {
   id: string;

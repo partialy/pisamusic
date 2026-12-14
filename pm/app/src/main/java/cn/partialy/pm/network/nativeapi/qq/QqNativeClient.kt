@@ -44,6 +44,8 @@ class QqNativeClient @Inject constructor(
     private val cache: RequestCacheManager,
 ) {
     private val gson = GsonBuilder().disableHtmlEscaping().create()
+    private val privateReadHttp = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private val http = OkHttpClient.Builder()
         .diagnostic("qq_native", context)
         .callTimeout(12, TimeUnit.SECONDS)
@@ -131,6 +133,7 @@ class QqNativeClient @Inject constructor(
         pageSize: Int,
         cursor: String?,
         parentId: String? = null,
+        cookie: String = "",
     ): JsonObject {
         val method: String
         val param = JSONObject()
@@ -150,7 +153,7 @@ class QqNativeClient @Inject constructor(
             method = "GetNewCommentList"
             param.put("HashTagID", "").put("SelfSeeEnable", 1).put("AudioEnable", 1)
         }
-        val data = call("music.globalComment.CommentRead", method, param, Platform.WEB)
+        val data = call("music.globalComment.CommentRead", method, param, Platform.WEB, personalCookie = cookie)
         return gson.fromJson(data.toString(), JsonObject::class.java)
     }
 
@@ -248,10 +251,26 @@ class QqNativeClient @Inject constructor(
         param: JSONObject,
         platform: Platform = Platform.WEB,
         signed: Boolean = false,
+        personalCookie: String = "",
     ): JSONObject = withContext(Dispatchers.IO) {
         val comm = when (platform) {
             Platform.WEB -> buildWebComm()
             Platform.ANDROID -> buildAndroidComm()
+        }
+        val authHeaders = mutableMapOf<String, String>()
+        if (personalCookie.isNotBlank()) {
+            require(platform == Platform.WEB)
+            val values = personalCookie.split(";").mapNotNull { part ->
+                val i = part.indexOf('='); if (i <= 0) null else part.substring(0, i).trim() to part.substring(i+1).trim()
+            }.toMap()
+            val uid = (values["musicid"] ?: values["str_musicid"] ?: values["uin"] ?: values["wxuin"]).orEmpty().replace(Regex("^[oO]?0*"), "")
+            val key = values["musickey"] ?: values["qm_keyst"] ?: values["qqmusic_key"] ?: values["music_key"]
+            require(uid.matches(Regex("[1-9][0-9]{0,29}")) && !key.isNullOrBlank() && key.none { it == ';' || it.code < 33 })
+            var hash = 5381
+            key.forEach { hash = hash * 33 + it.code }
+            val gtk = (hash and Int.MAX_VALUE).toString()
+            comm.put("uin", uid).put("g_tk", gtk).put("g_tk_new_20200303", gtk)
+            authHeaders["Cookie"] = "uin=$uid; qqmusic_uin=$uid; qm_keyst=$key; qqmusic_key=$key"
         }
         val req0 = JSONObject()
             .put("module", module)
@@ -268,7 +287,7 @@ class QqNativeClient @Inject constructor(
             UNSIGNED_CGI
         }
         val ua = if (platform == Platform.ANDROID) ANDROID_UA else WEB_UA
-        val root = postJson(url, bodyStr, mapOf("User-Agent" to ua))
+        val root = postJson(url, bodyStr, mapOf("User-Agent" to ua) + authHeaders, personalCookie.isNotBlank())
         val topCode = root.optInt("code", -1)
         if (topCode != 0) throw mapCodeError("QQ 请求失败 ($topCode)", topCode)
         val sub = root.optJSONObject("req_0") ?: throw NativeSourceException("QQ 响应缺少 req_0")
@@ -457,14 +476,14 @@ class QqNativeClient @Inject constructor(
         }
     }
 
-    private fun postJson(url: String, jsonBody: String, headers: Map<String, String>): JSONObject {
+    private fun postJson(url: String, jsonBody: String, headers: Map<String, String>, privateRead: Boolean = false): JSONObject {
         val req = Request.Builder()
             .url(url)
             .post(jsonBody.toRequestBody(JSON_MEDIA))
             .apply { headers.forEach { (k, v) -> header(k, v) } }
             .build()
         try {
-            http.newCall(req.withDiagnosticTrace()).execute().use { resp ->
+            (if (privateRead) privateReadHttp else http).newCall(if (privateRead) req else req.withDiagnosticTrace()).execute().use { resp ->
                 if (!resp.isSuccessful) throw NativeSourceException("QQ 请求失败 (${resp.code})", resp.code)
                 val body = resp.body ?: throw NativeSourceException("QQ 响应为空")
                 val source = body.source()

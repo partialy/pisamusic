@@ -950,6 +950,8 @@ type ElectronIpcApi = {
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
   getTopSongs: <T = any>(payload: TopSongsParams) => Promise<T>;
   listSongComments: (payload: import("./songComments").CommentRequest) => Promise<import("./songComments").CommentPage>;
+  writeSongComment: (payload: import("./songComments").CommentWriteRequest) => Promise<import("./songComments").CommentWriteResult>;
+  listCommentAccounts: () => Promise<import("./songComments").CommentAccountChoice[]>;
   resolveKgCommentId: (payload: import("./songComments").KgCommentIdentity) => Promise<string | null>;
   resolveQqCommentId: (payload: import("./songComments").QqCommentIdentity) => Promise<string | null>;
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;

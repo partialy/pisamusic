@@ -435,6 +435,8 @@ const musicApiIpc = {
     ipcRenderer.invoke("music:top-songs", cloneIpcPayload(payload)),
   getKgHotSearch: () => ipcRenderer.invoke("music:kg-hot-search"),
   listSongComments: (payload: import("../src/types/songComments").CommentRequest) => ipcRenderer.invoke("music:comments", payload),
+  writeSongComment: (payload: import("../src/types/songComments").CommentWriteRequest) => ipcRenderer.invoke("music:comment-write", payload),
+  listCommentAccounts: () => ipcRenderer.invoke("music:comment-accounts"),
   resolveKgCommentId: (payload: import("../src/types/songComments").KgCommentIdentity) => ipcRenderer.invoke("music:kg-comment-id", payload),
   resolveQqCommentId: (payload: import("../src/types/songComments").QqCommentIdentity) => ipcRenderer.invoke("music:qq-comment-id", payload),
   getWyPersonalizedPlaylists: (payload?: { limit?: number }) =>

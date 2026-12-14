@@ -792,7 +792,8 @@
 - 后台调度与手动后台执行统一由 `AlarmManager` 精确闹钟（`ConceptVipAlarmScheduler` 支持时间窗口每日随机抽签与固定时刻，抽定时刻持久化、Android 12+ 精确闹钟自动降级）+ `ConceptVipBootReceiver` 开机重排 + `ConceptVipCheckinService`（`dataSync` 前台服务，承接手动点击领取 `startManual` 与定时/启动补领，带 `PARTIAL_WAKE_LOCK`、60 秒等网、进度取消通知、周日/超 6 天自动续票及 `NonCancellable` 续排）+ `ConceptVipStartupCoordinator` 协作；手动领取默认发送系统结果通知（不受自动设置通知开关限制），并由 `ConceptVipBannerDispatcher` 在 App 前台或系统通知未开启时弹出 `PmNotificationBanner` 结果卡片（点击直达 `ConceptVipActivity`）。
 - UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipLoginSheet.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（页面只负责派发指令与订阅 `ConceptVipRunLock` / 带递增序号的 `ConceptVipLogBus.sequencedEvents`，返回首页不取消后台领取，重进自动展开日志并无缝衔接）；当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
 
-## 原生歌曲评论交互 V1（实施中）
+## 原生歌曲评论交互 V1（开发联调）
 
-- 四源评论读取、楼中楼、歌曲评论 ID 解析仅走原生直连，不受全局 proxy 路由切换影响；KL 公开读取复用 KG。WY 登录态读取不进入公共缓存，捕获会话并拒绝旧身份迟到结果。
-- `network/nativeapi/NativeCommentWriteClient.kt` 承担原生写入协议及严格响应解析，`network/comment/CommentAccountResolver.kt` 与 `CommentWriteCoordinator.kt` 处理个人账号、源隔离及单次提交。删除权限必须由同身份原生读取的真实目标证明，不接受 UI 自报归属。当前写入尚未接入页面；KG/KL 点赞与真实账号写入待验收。
+- 四源评论读取、楼中楼及歌曲 ID 解析固定官方原生直连，KL 匿名读取复用 KG、认证读取使用独立个人概念账号。认证请求跳过公共缓存和普通 HTTP 诊断；拒绝账号世代变化及资源失效前的迟到响应。
+- `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除、WY 点赞走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
+- `SongCommentsActivity` 底部输入栏、回复目标、本人删除确认、WY 点赞及 KL 多账号选择仅在 Debug 构建开放，协调层同样校验 BuildConfig.DEBUG。提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。尚未真实账号联调，不解除正式包只读门槛；KG/KL/QQ 点赞待验证。

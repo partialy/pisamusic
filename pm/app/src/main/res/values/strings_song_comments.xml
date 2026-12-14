@@ -39,4 +39,13 @@
     <string name="player_actions_effects">音效</string>
     <string name="player_pitch_placeholder">变速变调</string>
     <string name="player_pitch_unavailable">变调功能暂未开放</string>
+    <string name="song_comment_account">账号</string>
+    <string name="song_comment_refresh">刷新</string>
+    <string name="song_comment_write_hint">写下你的评论</string>
+    <string name="song_comment_send">发送</string>
+    <string name="song_comment_reply">回复</string>
+    <string name="song_comment_delete">删除</string>
+    <string name="song_comment_like">点赞</string>
+    <string name="song_comment_unlike">取消点赞</string>
+    <string name="song_comment_reply_target">回复 @%1$s · 点击取消</string>
 </resources>

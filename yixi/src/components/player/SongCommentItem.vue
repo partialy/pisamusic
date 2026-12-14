@@ -61,6 +61,14 @@
         </div>
       </div>
       <time v-if="isReply && displayTime" class="reply-time">{{ displayTime }}</time>
+      <div v-if="interactive" class="comment-write-actions">
+        <button type="button" :disabled="busy" @click="emit('reply')">回复</button>
+        <n-popconfirm v-if="comment.ownedByMe === true" @positive-click="emit('delete')">
+          <template #trigger><button type="button" :disabled="busy" class="comment-delete">删除</button></template>
+          确定删除这条本人评论？
+        </n-popconfirm>
+        <button v-if="allowLike && comment.likedByMe !== undefined" type="button" :disabled="busy" @click="emit('like')">{{ comment.likedByMe ? '取消点赞' : '点赞' }}</button>
+      </div>
       <slot />
     </div>
   </article>
@@ -68,6 +76,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { NPopconfirm } from "naive-ui";
 import { ThumbsUp, Play, Pause, LoaderCircle } from "lucide-vue-next";
 import CommentMediaImage from "./CommentMediaImage.vue";
 import type { SongComment, CommentVoiceState } from "@/types/songComments";
@@ -88,6 +97,9 @@ const props = withDefaults(
     voiceElapsedSec?: number;
     parentComment?: Pick<SongComment, "id" | "authorId">;
     isReply?: boolean;
+    interactive?: boolean;
+    allowLike?: boolean;
+    busy?: boolean;
   }>(),
   {
     voiceState: "IDLE",
@@ -95,7 +107,7 @@ const props = withDefaults(
     isReply: false,
   },
 );
-const emit = defineEmits<{ voice: [] }>();
+const emit = defineEmits<{ voice: []; reply: []; delete: []; like: [] }>();
 
 const imageFailed = ref(false);
 watch(() => props.comment.avatar, () => { imageFailed.value = false; });
@@ -272,4 +284,8 @@ time, .likes { color: var(--comment-muted); font-size: 11.5px; font-variant-nume
 
 .voice-loading { animation: voice-spin 0.9s linear infinite; }
 @keyframes voice-spin { to { transform: rotate(360deg); } }
+.comment-write-actions { display:flex; gap:12px; align-items:center; margin-top:6px; }
+.comment-write-actions button { border:0; background:none; color:var(--text-accent); font:inherit; font-size:12px; padding:6px 0; cursor:pointer; }
+.comment-write-actions .comment-delete { color:var(--text-secondary); }
+.comment-write-actions button:disabled { opacity:.55; cursor:default; }
 </style>

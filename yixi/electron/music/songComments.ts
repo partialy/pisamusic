@@ -1,11 +1,12 @@
 import { publicRequestCache } from "../requestCache/cacheManager";
 import { getCachedBootstrapSync, getStartupServiceState } from "../system/systemClient";
 import { canMusicSource, sanitizeMusicServiceExtra } from "../../src/musicQuality/musicSourceRuntime";
-import { getUserCookie } from "../cookie/cookieService";
+import { captureCommentAccount, isCurrentCommentAccount } from "./songCommentAccount";
+import { commentEpoch, commentResource, recordCommentEvidence } from "./songCommentEvidence";
 import { recordDiagnostic } from "../clientLogs/capture";
 import type { CommentPage, CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
 import { musicApiRouteTicket, resolveMusicApiRouteDecision } from "./native/routePolicy";
-import { nativeKgComments, nativeWyComments, nativeSearchRaw } from "./native/client";
+import { nativeKgComments, nativeWyComments, nativeWyCommentAccountId, nativeSearchRaw } from "./native/client";
 import { nativeQqComments, nativeQqDetail } from "./native/qq/qqClient";
 import { count, idPattern, mapComments, mapQqNativeCommentPage, numericIdentity, qqCursorPattern, qqIdentity, record, rows, scalar } from "./songCommentMappers";
 
@@ -60,33 +61,36 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
   const decision = resolveMusicApiRouteDecision(ticket, source, "comments", true);
   recordDiagnostic("music_api_route", "ok", {
     source,
-    protocolSource: decision.protocolSource,
     routeMode: ticket.mode,
     apiRoute: decision.route,
     routeOperation: "comments",
   });
 
-  const wyCookie = source === "wy" ? getUserCookie("wy") : "";
-  const loader = async () => {
+  if(input.selectedLiteId!==undefined&&(source!=="kg-lite"||typeof input.selectedLiteId!=="string"||!/^[1-9][0-9]{0,29}$/.test(input.selectedLiteId)))throw new Error("评论账号无效");
+  const session = captureCommentAccount(source,input.selectedLiteId);
+  const cookie=session?.cookie??"";
+  const epoch=commentEpoch(source,songId);
+  const ownerId=source==="wy"&&session ? await nativeWyCommentAccountId(cookie).catch(()=>null)??undefined : session?.userId||undefined;
+  const readLive = async ():Promise<CommentPage> => {
     if (source === "qq") {
-      const data = await nativeQqComments(songId, sort === "hot", page, pageSize, cursor, parent?.id);
-      return mapQqNativeCommentPage(data, cursor, Boolean(parent));
+      const data = await nativeQqComments(songId, sort === "hot", page, pageSize, cursor, parent?.id,cookie);
+      return mapQqNativeCommentPage(data, cursor, Boolean(parent),Boolean(session));
     }
     if (source === "kg" || source === "kg-lite") {
-      const result = record(await nativeKgComments(songId, page, pageSize, parent?.specialId, parent?.id));
+      const result = record(await nativeKgComments(songId, page, pageSize, parent?.specialId, parent?.id,cookie,source==="kg-lite"));
       if (scalar(result.status) !== "1" || scalar(result.err_code) !== "0") throw new Error("酷狗评论获取失败");
       const total = count(parent ? result.comments_num : result.count);
-      const items = mapComments(result.list, true, !parent);
+      const items = mapComments(result.list, true, !parent, ownerId, Boolean(session));
       const maxPage = count(result.maxPage);
-      return { items, total, hasMore: !!items.length && (maxPage ? page < maxPage : page * pageSize < total) };
+      const resources=[...new Set([numericIdentity(result.childrenid),...items.map(item=>numericIdentity(item.specialId))].filter((v):v is string=>Boolean(v)))];
+      return { items, total, hasMore: !!items.length && (maxPage ? page < maxPage : page * pageSize < total),resourceId:resources.length===1?resources[0]:undefined };
     }
-    const result = record(await nativeWyComments(songId, sortTypes[sort], page, pageSize, cursor, wyCookie, parent?.id));
-    if (getUserCookie("wy") !== wyCookie) throw new Error("评论账号已变化，请刷新");
+    const result = record(await nativeWyComments(songId, sortTypes[sort], page, pageSize, cursor, cookie, parent?.id));
     if (scalar(result.code) !== "200" || !result.data) throw new Error("网易评论获取失败");
     const data = record(result.data);
     const nextCursor = scalar(parent ? data.time : data.cursor);
     const needsCursor = Boolean(parent || sort === "latest");
-    const items = mapComments(data.comments, false, !parent);
+    const items = mapComments(data.comments, false, !parent, ownerId, Boolean(session));
     return {
       items,
       total: count(data.totalCount),
@@ -95,13 +99,26 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
     };
   };
 
+  const loader = async ():Promise<CommentPage> => {
+    const result=await readLive();
+    if(commentEpoch(source,songId)!==epoch)throw new Error("评论已更新，请刷新");
+    if(session){
+      if(!isCurrentCommentAccount(session))throw new Error("评论账号已变化，请刷新");
+      if(source==="wy"&&!ownerId)return result;
+      if(!recordCommentEvidence(session,songId,parent?.id,parent?.specialId,result,epoch))throw new Error("评论已更新，请刷新");
+      return {...result,accountRevision:session.revision,canSend:commentResource(session,songId)!==undefined};
+    }
+    return result;
+  };
   const localMode = Boolean(getStartupServiceState().localMode);
-  if (!canMusicSource(source, "play", getCachedBootstrapSync(), localMode) ||
-      (source === "wy" && (sort === "recommend" || Boolean(wyCookie)))) return loader();
+  if (session || !canMusicSource(source, "play", getCachedBootstrapSync(), localMode) ||
+      (source === "wy" && sort === "recommend")) return loader();
   const namespace = (localMode ? "local" : "online") + "|" + decision.cacheNamespace;
-  return publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
-    [songId, sort, page, cursor, parent?.id, parent?.specialId, source === "qq" ? 6 : 4],
+  const cached=await publicRequestCache.load<CommentPage>(parent ? "commentReplies" : "comments", namespace,
+    [songId, sort, page, cursor, parent?.id, parent?.specialId, source === "qq" ? 7 : 5,epoch],
     result => result.items.length > 0 && result.items.every(item => !item.audioUrl && !item.images?.length &&
       !item.avatar.includes("?")),
     loader);
+  if(commentEpoch(source,songId)!==epoch||captureCommentAccount(source,input.selectedLiteId))throw new Error("评论已变化，请刷新");
+  return cached;
 }

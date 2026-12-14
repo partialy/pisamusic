@@ -117,6 +117,43 @@
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/comment_text_tertiary"
                 android:textSize="11sp" />
+            <LinearLayout
+                android:id="@+id/floorWriteActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:visibility="gone">
+                <TextView
+                    android:id="@+id/floorReplyAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="8dp"
+                    android:text="@string/song_comment_reply"
+                    android:textColor="@color/comment_accent"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/floorDeleteAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="8dp"
+                    android:text="@string/song_comment_delete"
+                    android:textColor="@color/pm_dialog_danger"
+                    android:textSize="12sp" />
+                <TextView
+                    android:id="@+id/floorLikeAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="8dp"
+                    android:text="@string/song_comment_like"
+                    android:textColor="@color/comment_accent"
+                    android:textSize="12sp" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

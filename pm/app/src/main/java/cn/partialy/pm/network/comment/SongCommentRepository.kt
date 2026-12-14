@@ -10,8 +10,10 @@ import cn.partialy.pm.network.config.MusicApiRoutePolicy
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.logMusicApiRoute
-import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.CommentWriteAction
+import cn.partialy.pm.network.nativeapi.NativeCommentResult
+import kotlinx.coroutines.CancellationException
 import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
 import cn.partialy.pm.network.qq.isValidQqSongMid
 import com.google.gson.JsonObject
@@ -50,6 +52,8 @@ data class SongComment(
     val authorId: String? = null,
     val replyToAuthorId: String? = null,
     val replyToCommentId: String? = null,
+    val ownedByMe: Boolean? = null,
+    val likedByMe: Boolean? = null,
 )
 
 internal fun SongComment.isByThreadOwner(parent: SongComment): Boolean = authorId != null && authorId == parent.authorId
@@ -62,16 +66,21 @@ data class CommentPage(
     val total: Long,
     val hasMore: Boolean,
     val cursor: String? = null,
+    val resourceId: String? = null,
+    val accountRevision: String? = null,
+    val canSend: Boolean = false,
 )
 
 class CommentIdentityUnavailable : IllegalStateException()
 
-class SongCommentRepository @Inject constructor(
+class SongCommentRepository @Inject internal constructor(
     private val configManager: ConfigManager,
-    private val cookieManager: MusicCookieManager,
     private val requestCache: RequestCacheManager,
     private val native: NativeMusicClient,
     private val qqNative: QqNativeClient,
+    private val accounts: CommentAccountResolver,
+    private val evidence: CommentEvidence,
+    private val writes: CommentWriteCoordinator,
 ) {
     suspend fun resolveId(song: CommentSong): String {
         if (song.source == SongType.WY) return song.id.takeIf(::isValidId) ?: throw CommentIdentityUnavailable()
@@ -104,6 +113,7 @@ class SongCommentRepository @Inject constructor(
         page: Int,
         cursor: String?,
         parent: SongComment? = null,
+        selectedLiteId: String? = null,
     ): CommentPage {
         // Authenticated WY responses must never enter the public cache.
         require(source in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ))
@@ -112,50 +122,70 @@ class SongCommentRepository @Inject constructor(
         val canonicalSource = source.toCanonicalSource()
         val decision = MusicApiRoutePolicy.decide(ticket, canonicalSource, MusicApiOperation.COMMENTS, directOnly = true)
         logMusicApiRoute(ticket, canonicalSource, MusicApiOperation.COMMENTS, decision.route, protocolSource = decision.protocolSource)
-        val wySession = if (source == SongType.WY) cookieManager.snapshot(MusicCookieManager.SOURCE_WY) else null
-        val cookie = wySession?.cookie.orEmpty()
-        val loader: suspend () -> CommentPage = {
-            val result = readLive(source, id, sort, page, cursor, parent, cookie)
-            if (wySession != null) check(cookieManager.snapshot(MusicCookieManager.SOURCE_WY).sessionKey == wySession.sessionKey) {
-                "评论账号已变化，请刷新"
-            }
-            result
+        val session = accounts.capture(source, selectedLiteId)
+        val epoch = evidence.epoch(source, id)
+        val cookie = session?.cookie.orEmpty()
+        val loader: suspend () -> CommentPage = loader@{
+            val ownerId = if (session != null && source == SongType.WY) {
+                try { native.wyCommentAccountId(cookie) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+            } else session?.userId?.takeIf(::isValidId)
+            val result = readLive(source, id, sort, page, cursor, parent, cookie, ownerId)
+            check(evidence.epoch(source, id) == epoch) { "评论已更新，请刷新" }
+            if (session != null) {
+                check(accounts.isCurrent(session)) { "评论账号已变化，请刷新" }
+                if (source == SongType.WY && ownerId == null) return@loader result
+                check(evidence.record(session, id, parent, result, epoch)) { "评论已更新，请刷新" }
+                result.copy(accountRevision = session.revision, canSend = evidence.rootResource(session, id) != null)
+            } else result
         }
-        if (!MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
-            (source == SongType.WY && (sort == CommentSort.RECOMMEND || cookie.isNotBlank()))) {
-            return loader()
-        }
+        if (session != null || !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
+            (source == SongType.WY && sort == CommentSort.RECOMMEND)) return loader()
         val namespace = "${configManager.isLocalMode()}|${decision.cacheNamespace}"
-        return requestCache.load<CommentPage>(
+        val cached = requestCache.load<CommentPage>(
             if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
-            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, if (source == SongType.QQ) 5 else 4),
+            namespace, listOf(id, sort.name, page, cursor, parent?.id, parent?.specialId, if (source == SongType.QQ) 7 else 5, epoch),
             { result -> result.items.isNotEmpty() && result.items.all { item ->
                 item.audioUrl.isNullOrBlank() && item.images.isNullOrEmpty() && !item.avatar.contains('?')
             } },
         ) { loader() }
+        check(evidence.epoch(source, id) == epoch) { "评论已更新，请刷新" }
+        check(accounts.capture(source, selectedLiteId) == null) { "评论账号已变化，请刷新" }
+        return cached
+    }
+
+    internal fun liteCommentAccounts() = accounts.liteChoices()
+
+    internal suspend fun write(source: SongType, songId: String, revision: String, action: CommentWriteAction,
+        rootId: String?, commentId: String?, content: String?, selectedLiteId: String? = null): NativeCommentResult {
+        val session = accounts.capture(source, selectedLiteId) ?: return NativeCommentResult("AUTH_REQUIRED")
+        if (revision != session.revision) return NativeCommentResult("ACCOUNT_CHANGED")
+        return writes.write(session, songId, action, rootId, commentId, content)
     }
 
     private suspend fun readLive(
-        source: SongType, id: String, sort: CommentSort, page: Int, cursor: String?, parent: SongComment?, cookie: String,
+        source: SongType, id: String, sort: CommentSort, page: Int, cursor: String?, parent: SongComment?, cookie: String, ownerId: String?,
     ): CommentPage {
         if (source == SongType.QQ) {
             require(sort == CommentSort.HOT || sort == CommentSort.LATEST)
-            val data = qqNative.listComments(id, sort == CommentSort.HOT, page, PAGE_SIZE, cursor, parent?.id)
-            return mapQqNativeCommentPage(data, cursor, isReply = parent != null)
+            val data = qqNative.listComments(id, sort == CommentSort.HOT, page, PAGE_SIZE, cursor, parent?.id, cookie)
+            return mapQqNativeCommentPage(data, cursor, isReply = parent != null, authenticated = cookie.isNotBlank())
         }
         if (source == SongType.KG || source == SongType.KGL) {
-            val response = native.kgComments(id, page, PAGE_SIZE, parent?.specialId, parent?.id)
+            val response = native.kgComments(id, page, PAGE_SIZE, parent?.specialId, parent?.id, cookie, source == SongType.KGL)
             check(response.string("status") == "1" && response.string("err_code") == "0")
             val total = response.number(if (parent == null) "count" else "comments_num")
-            val items = response.objects("list").mapNotNull { mapKgWyComment(it, true, parent == null) }
+            val items = response.objects("list").mapNotNull { mapKgWyComment(it, true, parent == null, ownerId, cookie.isNotBlank()) }
             val maxPage = response.number("maxPage")
             val hasMore = if (maxPage > 0) page < maxPage else page.toLong() * PAGE_SIZE < total
-            return CommentPage(items, total, items.isNotEmpty() && hasMore)
+            val resourceIds = (listOf(response.string("childrenid")) + items.map { it.specialId }).filter(::isValidId).distinct()
+            return CommentPage(items, total, items.isNotEmpty() && hasMore, resourceId = resourceIds.singleOrNull())
         }
         val response = native.wyComments(id, sort.upstream, page, PAGE_SIZE, cursor, cookie, parent?.id)
         check(response.string("code") == "200")
         val data = checkNotNull(response.obj("data"))
-        val items = data.objects("comments").mapNotNull { mapKgWyComment(it, false, parent == null) }
+        val items = data.objects("comments").mapNotNull { mapKgWyComment(it, false, parent == null, ownerId, cookie.isNotBlank()) }
         val nextCursor = data.string(if (parent == null) "cursor" else "time").takeIf(::isValidId)
         val needsCursor = parent != null || sort == CommentSort.LATEST
         return CommentPage(
@@ -172,6 +202,7 @@ private val commentNumericId = Regex("[1-9][0-9]{0,18}")
 internal fun isValidId(value: String): Boolean = commentNumericId.matches(value)
 
 internal fun JsonObject.string(key: String): String = get(key)?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+internal fun JsonObject.bool(key: String): Boolean? = when (string(key)) { "1", "true" -> true; "0", "false" -> false; else -> null }
 internal fun JsonObject.number(key: String): Long = string(key).toLongOrNull()?.coerceAtLeast(0) ?: 0
 internal fun JsonObject.obj(key: String): JsonObject? = get(key)?.takeIf { it.isJsonObject }?.asJsonObject
 internal fun JsonObject.objects(key: String): List<JsonObject> =
@@ -179,7 +210,7 @@ internal fun JsonObject.objects(key: String): List<JsonObject> =
         element.takeIf { it.isJsonObject }?.asJsonObject
     }.orEmpty()
 
-internal fun mapKgWyComment(row: JsonObject, isKg: Boolean, main: Boolean): SongComment? {
+internal fun mapKgWyComment(row: JsonObject, isKg: Boolean, main: Boolean, ownerId: String? = null, authenticated: Boolean = false): SongComment? {
     val id = row.string(if (isKg) "id" else "commentId").takeIf(::isValidId) ?: return null
     val user = row.obj("user")
     val seconds = row.number("addtimestamp")
@@ -198,6 +229,7 @@ internal fun mapKgWyComment(row: JsonObject, isKg: Boolean, main: Boolean): Song
     val targetUser = target?.obj("user")
     val targetCommentId = if (isKg && !main) row.string("pid").let { if (it == "0") row.string("tid") else it }
         else target?.string("beRepliedCommentId").orEmpty()
+    val authorId = (if (isKg) row.string("user_id") else user?.string("userId"))?.takeIf(::isValidId)
     return SongComment(
         id = id,
         author = if (isKg) row.string("user_name") else user?.string("nickname").orEmpty(),
@@ -210,7 +242,9 @@ internal fun mapKgWyComment(row: JsonObject, isKg: Boolean, main: Boolean): Song
         replyTo = targetUser?.string("nickname")?.takeIf { it.isNotBlank() },
         images = images, audioUrl = audioUrl, durationMs = duration,
         transcript = voiceExt?.takeIf { it.string("asrFinished") == "true" }?.string("asrText")?.takeIf { it.isNotBlank() },
-        authorId = (if (isKg) row.string("user_id") else user?.string("userId"))?.takeIf(::isValidId),
+        authorId = authorId,
+        ownedByMe = if (authenticated && ownerId != null && authorId != null) ownerId == authorId else null,
+        likedByMe = if (authenticated && !isKg && ownerId != null) row.bool("liked") else null,
         replyToAuthorId = (if (isKg && !main) row.string("puser_id") else targetUser?.string("userId"))?.takeIf(::isValidId),
         replyToCommentId = targetCommentId.takeIf(::isValidId),
     )

@@ -150,6 +150,7 @@ export async function callQqMusicu(
   param: Record<string, unknown>,
   platform: QqPlatform = "web",
   signed = false,
+  personalCookie = "",
 ): Promise<Record<string, any>> {
   let comm: Record<string, string>;
   if (platform === "web") {
@@ -170,9 +171,20 @@ export async function callQqMusicu(
       uid: sess.uid, sid: sess.sid, os_ver: "15", phonetype: "V2408A",
     };
   }
+  const authHeaders: Record<string,string> = {};
+  if (personalCookie) {
+    if (platform !== "web" || /[\r\n]/.test(personalCookie)) throw qqApiError("QQ 账号无效");
+    const c = Object.fromEntries(personalCookie.split(";").flatMap(part=>{const i=part.indexOf("=");return i>0?[[part.slice(0,i).trim(),part.slice(i+1).trim()]]:[];}));
+    const uid=(c.musicid||c.str_musicid||c.uin||c.wxuin||"").replace(/^[oO]?0*/,"");
+    const key=c.musickey||c.qm_keyst||c.qqmusic_key||c.music_key;
+    if(!/^[1-9][0-9]{0,29}$/.test(uid)||!key||/[;\s]/.test(key))throw qqApiError("QQ 账号无效");
+    let hash=5381;for(let i=0;i<key.length;i++)hash=(hash*33+key.charCodeAt(i))|0;
+    comm.uin=uid;comm.g_tk=comm.g_tk_new_20200303=String(hash&0x7fffffff);
+    authHeaders.Cookie="uin="+uid+"; qqmusic_uin="+uid+"; qm_keyst="+key+"; qqmusic_key="+key;
+  }
   const body = JSON.stringify({ comm, req_0: { module, method, param } });
   const url = signed ? `${SIGNED_CGI}?_=${Date.now()}&sign=${zzcSign(body)}` : UNSIGNED_CGI;
-  const root = await postJson(url, body, { "User-Agent": platform === "android" ? ANDROID_UA : WEB_UA });
+  const root = await postJson(url, body, { "User-Agent": platform === "android" ? ANDROID_UA : WEB_UA, ...authHeaders });
   const topCode = Number(root.code ?? -1);
   if (topCode !== 0) throw mapQqCodeError(`QQ 请求失败 (${topCode})`, topCode);
   const req0 = root.req_0 as { code?: number; data?: Record<string, any> } | undefined;
@@ -308,6 +320,7 @@ export async function nativeQqComments(
   pageSize: number,
   cursor?: string,
   parentId?: string,
+  cookie = "",
 ): Promise<Record<string, any>> {
   const param: Record<string, unknown> = {
     BizType: 1,
@@ -332,5 +345,5 @@ export async function nativeQqComments(
     param.SelfSeeEnable = 1;
     param.AudioEnable = 1;
   }
-  return callQqMusicu("music.globalComment.CommentRead", method, param, "web", false);
+  return callQqMusicu("music.globalComment.CommentRead", method, param, "web", false, cookie);
 }

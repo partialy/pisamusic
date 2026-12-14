@@ -6,6 +6,7 @@ import cn.partialy.pm.conceptvip.account.ConceptVipCookie
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.QqMusicSessionStore
+import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -49,8 +50,13 @@ internal class CommentAccountResolver @Inject constructor(
             SongType.KG, SongType.WY -> {
                 val key = if (source == SongType.KG) MusicCookieManager.SOURCE_KG else MusicCookieManager.SOURCE_WY
                 val snap = manager.snapshot(key)
-                if (snap.cookie.isBlank()) null
-                else CommentAccountSession(source, snap.profile?.userId.orEmpty(), snap.cookie, snap.sessionKey)
+                if (!ThirdPartyCookiePolicy.hasValidSessionCredentials(key, snap.cookie)) null
+                else {
+                    val id = if (source == SongType.KG) snap.cookie.split(";").map { it.trim() }
+                        .firstOrNull { it.startsWith("userid=") }?.substringAfter("=")?.takeIf(::isValidId).orEmpty()
+                        else snap.profile?.userId.orEmpty()
+                    CommentAccountSession(source, id, snap.cookie, snap.sessionKey)
+                }
             }
             else -> null
         }
