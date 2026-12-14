@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-internal enum class CommentWriteAction { SEND, REPLY, DELETE, LIKE, UNLIKE }
+internal enum class CommentWriteAction { SEND, REPLY, DELETE }
 internal data class NativeCommentTarget(
     val songId: String,
     val specialId: String? = null,
@@ -50,6 +50,11 @@ internal object NativeCommentRequests {
     private fun qqCommentId(value: String?): String = requireNotNull(value).also {
         require(qqId.matches(it)) { "评论标识无效" }
     }
+    private fun deviceField(cookie: Map<String,String>, vararg keys: String): String {
+        val values = keys.mapNotNull { cookie[it]?.trim()?.takeIf { v -> v.isNotBlank() && v !in setOf("-", "null", "undefined") } }.distinct()
+        require(values.size == 1) { "账号设备凭据缺失或冲突" }
+        return values.single()
+    }
     private fun jsonBody(value: String) = value.toRequestBody("application/json; charset=UTF-8".toMediaType())
 
     fun kg(profile: KgProtocolProfile, rawCookie: String, target: NativeCommentTarget,
@@ -57,8 +62,8 @@ internal object NativeCommentRequests {
         val c = cookie(rawCookie)
         val userid = id(c["userid"])
         val token = requireNotNull(c["token"]).also { require(it.isNotBlank()) }
-        val mid = requireNotNull(c["mid"] ?: c["KUGOU_API_MID"]).also { require(it.isNotBlank()) }
-        val dfid = requireNotNull(c["dfid"]).also { require(it.isNotBlank() && it != "-") }
+        val mid = deviceField(c, "mid", "KUGOU_API_MID", "kg_mid")
+        val dfid = deviceField(c, "dfid", "kg_dfid")
         require((c["KUGOU_API_PLATFORM"] == "lite") == profile.isLite) { "账号协议不匹配" }
         val special = id(target.specialId)
         id(target.songId)
@@ -91,7 +96,6 @@ internal object NativeCommentRequests {
                 q["cid"] = id(target.commentId)
                 target.rootId?.takeIf { it != target.commentId }?.let { q["tid"] = id(it) }
             }
-            else -> error("该音源点赞协议待验证")
         }
         q["key"] = NativeMusicCrypto.md5(profile.appid + profile.androidSalt + profile.clientver + now + mid + body.orEmpty())
         val url = "https://gateway.kugou.com/index.php".toHttpUrl().newBuilder()
@@ -112,10 +116,6 @@ internal object NativeCommentRequests {
             CommentWriteAction.SEND -> { payload["content"] = text(content); "resource/comments/add" }
             CommentWriteAction.REPLY -> { payload["content"] = text(content); payload["commentId"] = id(target.commentId); "resource/comments/reply" }
             CommentWriteAction.DELETE -> { payload["commentId"] = id(target.commentId); "resource/comments/delete" }
-            CommentWriteAction.LIKE, CommentWriteAction.UNLIKE -> {
-                payload["commentId"] = id(target.commentId)
-                if (action == CommentWriteAction.LIKE) "v1/comment/like" else "v1/comment/unlike"
-            }
         }
         val body = FormBody.Builder().apply { NativeMusicCrypto.wyWeapi(gson.toJson(payload)).forEach { (k,v) -> add(k,v) } }.build()
         return Request.Builder().url("https://music.163.com/weapi/$path").header("Cookie", rawCookie)
@@ -141,7 +141,6 @@ internal object NativeCommentRequests {
                 "AddComment"
             }
             CommentWriteAction.DELETE -> { param["CommentId"] = qqCommentId(target.commentId); "DelComment" }
-            else -> error("QQ 点赞暂未支持")
         }
         val body = gson.toJson(mapOf("comm" to comm, "req_0" to mapOf("module" to "music.globalComment.CommentWriteServer", "method" to method, "param" to param)))
         return Request.Builder().url("https://u.y.qq.com/cgi-bin/musicu.fcg")
@@ -156,10 +155,10 @@ internal object NativeCommentRequests {
 
     fun parse(source: String, action: CommentWriteAction, root: JsonObject): NativeCommentResult {
         val data = if (source == "qq") {
-            if (!root.has("code")) return NativeCommentResult("UNKNOWN_OUTCOME")
+            if (root.scalar("code").isBlank()) return NativeCommentResult("UNKNOWN_OUTCOME")
             if (root.scalar("code") != "0") return NativeCommentResult("FAILED", code = root.scalar("code"))
             val sub = root.obj("req_0") ?: return NativeCommentResult("UNKNOWN_OUTCOME")
-            if (!sub.has("code")) return NativeCommentResult("UNKNOWN_OUTCOME")
+            if (sub.scalar("code").isBlank()) return NativeCommentResult("UNKNOWN_OUTCOME")
             if (sub.scalar("code") != "0") return NativeCommentResult("FAILED", code = sub.scalar("code"))
             sub.obj("data") ?: return NativeCommentResult("UNKNOWN_OUTCOME")
         } else root
@@ -169,14 +168,14 @@ internal object NativeCommentRequests {
             else -> data.scalar("error_code").ifBlank { data.scalar("err_code") }
         }
         if (source == "qq" && data.scalar("VerifyUrl").isNotBlank()) return NativeCommentResult("VERIFICATION_REQUIRED", code = code)
-        if (code.isBlank()) return NativeCommentResult("UNKNOWN_OUTCOME")
+        if (code.isBlank() || ((source == "kg" || source == "kg-lite") && code == "0" && data.scalar("status") !in setOf("0", "1"))) return NativeCommentResult("UNKNOWN_OUTCOME")
         val success = when (source) { "qq" -> code == "0"; "wy" -> code == "200"; else -> code == "0" && data.scalar("status") == "1" }
         if (!success) return NativeCommentResult("FAILED", code = code)
         val nested = data.obj("data") ?: data
         val created = when(source) {
             "qq" -> data.scalar("AddedCmId")
             "wy" -> (data.obj("comment") ?: nested).scalar("commentId")
-            else -> listOf("cid","id","cmtid","reply_id").firstNotNullOfOrNull { nested.scalar(it).takeIf(numericId::matches) }.orEmpty()
+            else -> listOf("cid","id","cmtid","reply_id").firstNotNullOfOrNull { nested.scalar(it).ifBlank { data.scalar(it) }.takeIf(numericId::matches) }.orEmpty()
         }.takeIf { if (source == "qq") qqId.matches(it) else numericId.matches(it) }
         if ((action == CommentWriteAction.SEND || action == CommentWriteAction.REPLY) && created == null)
             return NativeCommentResult("UNKNOWN_OUTCOME", code = code)

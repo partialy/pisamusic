@@ -795,5 +795,5 @@
 ## 原生歌曲评论交互 V1（开发联调）
 
 - 四源评论读取、楼中楼及歌曲 ID 解析固定官方原生直连，KL 匿名读取复用 KG、认证读取使用独立个人概念账号。认证请求跳过公共缓存和普通 HTTP 诊断；拒绝账号世代变化及资源失效前的迟到响应。
-- `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除、WY 点赞走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
-- `SongCommentsActivity` 底部输入栏、回复目标、本人删除确认、WY 点赞及 KL 多账号选择仅在 Debug 构建开放，协调层同样校验 BuildConfig.DEBUG。提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。尚未真实账号联调，不解除正式包只读门槛；KG/KL/QQ 点赞待验证。
+- `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
+- `SongCommentsActivity` 底部输入栏、回复目标、本人删除确认及 KL 多账号选择仅在 Debug 构建开放，协调层同样校验 BuildConfig.DEBUG。提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。尚未真实账号联调，不解除正式包只读门槛；全部音源点赞/取消点赞不纳入 V1，点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。

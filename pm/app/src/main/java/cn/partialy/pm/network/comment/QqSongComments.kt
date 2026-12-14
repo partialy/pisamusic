@@ -71,7 +71,6 @@ private fun mapQqNativeComment(row: JsonObject, isReply: Boolean, authenticated:
         replyTo = target?.string("Nick")?.takeIf { it.isNotBlank() },
         authorId = commentId(row.string("EncryptUin")),
         ownedByMe = if (authenticated) row.bool("IsSelf") else null,
-        likedByMe = if (authenticated) row.bool("IsPraised") else null,
         replyToAuthorId = target?.string("EncryptUin")?.let(::commentId),
         replyToCommentId = target?.string("CmId")?.let(::commentId),
     )

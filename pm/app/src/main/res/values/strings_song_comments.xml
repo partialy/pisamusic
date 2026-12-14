@@ -45,7 +45,5 @@
     <string name="song_comment_send">发送</string>
     <string name="song_comment_reply">回复</string>
     <string name="song_comment_delete">删除</string>
-    <string name="song_comment_like">点赞</string>
-    <string name="song_comment_unlike">取消点赞</string>
     <string name="song_comment_reply_target">回复 @%1$s · 点击取消</string>
 </resources>

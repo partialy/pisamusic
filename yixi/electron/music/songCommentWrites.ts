@@ -8,7 +8,7 @@ import { canMusicSource } from "../../src/musicQuality/musicSourceRuntime";
 
 const inFlight = new Set<string>();
 const numeric=/^[1-9][0-9]{0,18}$/;
-const actions=new Set(["send","reply","delete","like","unlike"]);
+const actions=new Set(["send","reply","delete"]);
 export function listCommentAccounts(){return app.isPackaged ? [] : listLiteCommentAccounts();}
 
 /** Strict main-only entry; renderer supplies identifiers, never target data, ownership, cookies or URLs. */
@@ -21,8 +21,6 @@ export async function writePersonalComment(input: CommentWriteRequest): Promise<
     (input.content!==undefined&&(typeof input.content!=="string"||input.content.length>2000)))return {status:"VALIDATION_ERROR"};
   const {source,songId,action,rootId,commentId,content}=input;
   if(!canMusicSource(source,"play",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))return {status:"UNSUPPORTED"};
-  const like=action==="like"||action==="unlike";
-  if(like&&source!=="wy")return {status:"UNSUPPORTED"};
   const session=captureCommentAccount(source,input.selectedLiteId);
   if(!session)return {status:"AUTH_REQUIRED"};
   if(session.revision!==input.accountRevision||!isCurrentCommentAccount(session))return {status:"ACCOUNT_CHANGED"};
@@ -35,7 +33,7 @@ export async function writePersonalComment(input: CommentWriteRequest): Promise<
     target={songId,specialId:kg?specialId:undefined};
   }else{
     if(!commentId)return {status:"INVALID_TARGET"};
-    target=verifiedCommentTarget(session,songId,rootId,commentId,action==="delete",like);
+    target=verifiedCommentTarget(session,songId,rootId,commentId,action==="delete");
     if(!target)return {status:action==="delete"?"PERMISSION_DENIED":"INVALID_TARGET"};
   }
   const key=[source,session.revision,songId].join("|");

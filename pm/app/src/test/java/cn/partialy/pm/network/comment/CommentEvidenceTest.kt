@@ -17,14 +17,14 @@ class CommentEvidenceTest {
     @Test fun ownershipRequiresRealReadAndSameAccountSongAndRoot() {
         val root=row("1",true)
         assertTrue(index.record(account,"10",null,page(root,row("2",false)),"0"))
-        assertNotNull(index.verifiedTarget(account,"10",null,"1",true,false))
-        assertNull(index.verifiedTarget(account,"10",null,"2",true,false))
-        assertNull(index.verifiedTarget(account,"11",null,"1",true,false))
-        assertNull(index.verifiedTarget(CommentAccountSession(SongType.KG,"123","fixture","revision-2"),"10",null,"1",true,false))
+        assertNotNull(index.verifiedTarget(account,"10",null,"1",true))
+        assertNull(index.verifiedTarget(account,"10",null,"2",true))
+        assertNull(index.verifiedTarget(account,"11",null,"1",true))
+        assertNull(index.verifiedTarget(CommentAccountSession(SongType.KG,"123","fixture","revision-2"),"10",null,"1",true))
         index.record(account,"10",row("9",false),page(row("3",true)),"0")
-        assertNull(index.verifiedTarget(account,"10","9","3",true,false))
+        assertNull(index.verifiedTarget(account,"10","9","3",true))
         index.record(account,"10",root,page(row("3",true)),"0")
-        assertEquals("1",index.verifiedTarget(account,"10","1","3",true,false)?.rootId)
+        assertEquals("1",index.verifiedTarget(account,"10","1","3",true)?.rootId)
     }
     @Test fun invalidationIsSongScopedAndRejectsLateRead() {
         index.record(account,"10",null,page(row("1",true)),"0")
@@ -33,14 +33,14 @@ class CommentEvidenceTest {
         assertNotEquals("0",index.epoch(SongType.KG,"10"))
         assertEquals(index.epoch(SongType.KG,"10"),index.epoch(SongType.KGL,"10"))
         assertEquals("0",index.epoch(SongType.KG,"11"))
-        assertNull(index.verifiedTarget(account,"10",null,"1",true,false))
-        assertNotNull(index.verifiedTarget(account,"11",null,"2",true,false))
+        assertNull(index.verifiedTarget(account,"10",null,"1",true))
+        assertNotNull(index.verifiedTarget(account,"11",null,"2",true))
         assertFalse(index.record(account,"10",null,page(row("1",true)),"0"))
     }
     @Test fun evidenceExpiresAndAnonymousNeverGetsOwnership() {
         index.record(account,"10",null,page(row("1",true)),"0")
         now+=10*60_000L+1
-        assertNull(index.verifiedTarget(account,"10",null,"1",true,false))
+        assertNull(index.verifiedTarget(account,"10",null,"1",true))
         val kg=JsonParser.parseString("""{"id":"1","user_id":"123","content":"test"}""").asJsonObject
         assertNull(mapKgWyComment(kg,true,true)?.ownedByMe)
         assertEquals(true,mapKgWyComment(kg,true,true,"123",true)?.ownedByMe)

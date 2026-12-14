@@ -42,11 +42,11 @@
           :voice-elapsed-sec="voice.elapsedFor(comment)"
           @voice="voice.toggle(comment)"
           :interactive="canInteract"
-          :allow-like="source === 'wy'"
+
           :busy="writeBusy || writeUnknown"
           @reply="beginReply(comment, comment)"
           @delete="submitWrite('delete', comment, comment)"
-          @like="submitWrite(comment.likedByMe ? 'unlike' : 'like', comment, comment)"
+
         >
           <div
             v-if="comment.replyCount && ((source !== 'kg' && source !== 'kg-lite') || comment.specialId)"
@@ -66,11 +66,11 @@
                 :parent-comment="comment"
                 :is-reply="true"
                 :interactive="canInteract"
-                :allow-like="source === 'wy'"
+
                 :busy="writeBusy || writeUnknown"
                 @reply="beginReply(comment, reply)"
                 @delete="submitWrite('delete', comment, reply)"
-                @like="submitWrite(reply.likedByMe ? 'unlike' : 'like', comment, reply)"
+
               />
               <p v-if="replyFeeds.get(comment.id)?.error" class="status compact">{{ replyFeeds.get(comment.id)?.error }}</p>
               <p v-else-if="!replyFeeds.get(comment.id)?.hasMore && !replyFeeds.get(comment.id)?.items.length" class="status compact">

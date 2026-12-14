@@ -28,8 +28,8 @@ describe("native comment write protocol",()=>{
     expect(()=>buildNativeCommentWrite("kg",cookie,target,"delete",undefined,100)).toThrow();
   });
   it("builds WY and QQ authenticated native operations",()=>{
-    const wy=buildNativeCommentWrite("wy","MUSIC_U=fixture; __csrf=fixture",target,"like");
-    expect(wy.url.href).toBe("https://music.163.com/weapi/v1/comment/like");
+    const wy=buildNativeCommentWrite("wy","MUSIC_U=fixture; __csrf=fixture",target,"delete");
+    expect(wy.url.href).toBe("https://music.163.com/weapi/resource/comments/delete");
     const qq=buildNativeCommentWrite("qq","musicid=123; musickey=fixture",target,"reply","回复");
     expect(qq.url.hostname).toBe("u.y.qq.com");
     const body=JSON.parse(String(qq.init.body));
@@ -49,5 +49,43 @@ describe("native comment write protocol",()=>{
     const fetcher=vi.fn(async()=>{throw new Error("timeout");});
     expect((await executeNativeCommentWrite("kg","send",wire,fetcher as typeof fetch)).status).toBe("UNKNOWN_OUTCOME");
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("covers send, root reply and delete across four sources, including saved KG device aliases",()=>{
+    const root={...target,rootId:"88",commentId:"88"};
+    for(const source of ["kg","kg-lite"] as const){
+      const cookie="userid=123; token=fixture; kg_dfid=device123; kg_mid=987"+(source==="kg-lite"?"; KUGOU_API_PLATFORM=lite":"");
+      const send=buildNativeCommentWrite(source,cookie,root,"send","测试",100);
+      expect(send.url.searchParams.get("mid")).toBe("987");
+      expect(send.url.searchParams.get("dfid")).toBe("device123");
+      const reply=buildNativeCommentWrite(source,cookie,root,"reply","回复",100);
+      expect(reply.url.searchParams.get("pid")).toBe("0");
+      expect(reply.url.searchParams.get("is_t")).toBe("1");
+      const del=buildNativeCommentWrite(source,cookie,root,"delete",undefined,100);
+      expect(del.url.searchParams.has("tid")).toBe(false);
+      expect(()=>buildNativeCommentWrite(source,cookie+"; mid=other",root,"delete")).toThrow();
+    }
+    for(const [action,path] of [["send","add"],["reply","reply"],["delete","delete"]] as const){
+      const wy=buildNativeCommentWrite("wy","MUSIC_U=fixture; __csrf=fixture",root,action,"测试");
+      expect(wy.url.pathname).toBe("/weapi/resource/comments/"+path);
+      expect(wy.init.method).toBe("POST");
+      const qq=buildNativeCommentWrite("qq","musicid=123; musickey=fixture",root,action,"测试");
+      const req=JSON.parse(String(qq.init.body)).req_0;
+      expect(req.method).toBe(action==="delete"?"DelComment":"AddComment");
+      if(action==="reply")expect(req.param.RepliedCmId).toBe("88");
+      if(action==="delete")expect(req.param.CommentId).toBe("88");
+      if(action==="send")expect(req.param).not.toHaveProperty("RepliedCmId");
+    }
+  });
+  it("rejects obsolete like actions even when passed by untyped callers",()=>{
+    for(const [source,cookie] of [["kg",kg],["kg-lite",kg+"; KUGOU_API_PLATFORM=lite"],["wy","MUSIC_U=fixture"],["qq","musicid=123; musickey=fixture"]] as const){
+      expect(()=>buildNativeCommentWrite(source,cookie,target,"like" as never)).toThrow();
+      expect(()=>buildNativeCommentWrite(source,cookie,target,"unlike" as never)).toThrow();
+    }
+  });
+  it("does not label incomplete success responses as definite failures",()=>{
+    expect(parseNativeCommentWrite("kg","delete",{error_code:0}).status).toBe("UNKNOWN_OUTCOME");
+    expect(parseNativeCommentWrite("qq","delete",{code:null}).status).toBe("UNKNOWN_OUTCOME");
+    expect(parseNativeCommentWrite("qq","delete",{code:0,req_0:{code:null}}).status).toBe("UNKNOWN_OUTCOME");
   });
 });

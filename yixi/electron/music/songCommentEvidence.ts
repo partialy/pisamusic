@@ -4,7 +4,7 @@ import type { NativeCommentTarget } from "./native/commentWrites";
 import type { CommentPage, CommentSource } from "../../src/types/songComments";
 import { publicRequestCache } from "../requestCache/cacheManager";
 
-type Entry = { source:CommentSource; song:string; target:NativeCommentTarget; own:boolean; liked:boolean|undefined; expires:number };
+type Entry = { source:CommentSource; song:string; target:NativeCommentTarget; own:boolean; expires:number };
 const entries = new Map<string,Entry>();
 const resources = new Map<string,{id:string; expires:number}>();
 const group = (source:CommentSource,song:string) => (source==="kg-lite"?"kg":source)+":"+song;
@@ -31,7 +31,7 @@ export function recordCommentEvidence(session:CommentAccountSession,song:string,
     if(kg&&(!isId(special)||(comment.specialId&&comment.specialId!==special)))continue;
     entries.set(key(session,song,parent,comment.id),{source:session.source,song,target:{songId:song,specialId:special,
       rootId:parent||comment.id,commentId:comment.id,replyUser:comment.author,replyContent:comment.content},
-      own:comment.ownedByMe===true,liked:comment.likedByMe,expires});
+      own:comment.ownedByMe===true,expires});
   }
   while(entries.size>2500)entries.delete(entries.keys().next().value!);
   while(resources.size>256)resources.delete(resources.keys().next().value!);
@@ -40,7 +40,7 @@ export function recordCommentEvidence(session:CommentAccountSession,song:string,
 export function commentResource(session:CommentAccountSession,song:string):string|undefined {
   const value=resources.get(key(session,song));return value&&value.expires>=Date.now()?value.id:undefined;
 }
-export function verifiedCommentTarget(session:CommentAccountSession,song:string,root:string|undefined,id:string,own:boolean,like:boolean):NativeCommentTarget|undefined{
+export function verifiedCommentTarget(session:CommentAccountSession,song:string,root:string|undefined,id:string,own:boolean):NativeCommentTarget|undefined{
   const entry=entries.get(key(session,song,root===id?undefined:root,id));
-  return entry&&entry.expires>=Date.now()&&(!own||entry.own)&&(!like||entry.liked!==undefined)?entry.target:undefined;
+  return entry&&entry.expires>=Date.now()&&(!own||entry.own)?entry.target:undefined;
 }

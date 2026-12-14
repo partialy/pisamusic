@@ -100,7 +100,7 @@
 - 楼主徽章比较主评与回复的 `authorId`。省略回复称呼时，比较 `replyToAuthorId` 或 `replyToCommentId` 与楼主对应 ID，缺少身份字段时保留可用称呼。KG 使用 `user_id`、`puser_id` 与 `pid`（为 0 时取楼层 `tid`）；WY 使用 `user.userId`、`beReplied[0].user.userId` 和 `beReplied[0].beRepliedCommentId`。
 - QQ 直连 music.globalComment.CommentRead 的 GetHotCommentList、GetNewCommentList、GetReplyCommentList，BizId 为歌曲数字 ID；RootCmId 为主评 CmId 原字符串，作者与回复目标使用 EncryptUin、RepliedComments、Nick。旧代理 DTO 保留兼容映射，不作为运行时回退。
 - QQ 每个楼层独立分页，客户端 page 从 1 开始、原生 PageNum 从 0 开始，PageSize=20，LastCommentSeqNo 原样传上一页末条 SeqNo 字符串。按 CmId 去重，HasMore、有效不重复游标共同决定续页。
-- 四源评论读取与写入均仅使用客户端官方原生接口，与 Server 取链、配额、代理隔离。认证读取捕获个人会话，不进公共缓存；KG/KL 独立账号与签名、共用公开池。SongComment 新增可选 ownedByMe、likedByMe，匿名或未知不得推断为本人；CommentPage 新增可选 resourceId、accountRevision、canSend。写入必须基于同账号、歌曲及楼层真实读取证据，删除仅允许已确认本人评论。写成功或结果未知按歌曲更新缓存 epoch，旧请求不得覆盖新状态。写入当前仅开发环境开放；正式包须真实账号联调后解锁。
+- 四源评论读取与写入均仅使用客户端官方原生接口，与 Server 取链、配额、代理隔离。认证读取捕获个人会话，不进公共缓存；KG/KL 独立账号与签名、共用公开池。SongComment 新增可选 ownedByMe，匿名或未知不得推断为本人；CommentPage 新增可选 resourceId、accountRevision、canSend。写入必须基于同账号、歌曲及楼层真实读取证据，删除仅允许已确认本人评论。写成功或结果未知按歌曲更新缓存 epoch，旧请求不得覆盖新状态。V1 写入仅发评、回复、删除；点赞数保留只读，不接入点赞或取消点赞。写入当前仅开发环境开放；正式包须真实账号联调后解锁。
 - 评论媒体仅允许实测 CDN 的 HTTPS URL，保留原始 path/query，独立匿名请求、不跟随重定向、不附加账号凭据；图片 16 MiB、语音 12 MiB 的传输上限，语音只在内存中使用，不入歌曲队列、历史、均衡器、频谱或一起听。
 - 语音独立播放器通过主播放器接管令牌与意图代次进行条件恢复；外部播放意图、定时到点、加入一起听等取消接管且不恢复。滚动、分页、楼层展开与预览不停止，切排序、关闭、后台/最小化、播完或失败按条件恢复。一起听期间禁止语音播放，正文与转写仍可读。各端具体实现以对应 AGENTS.md 为准。
 

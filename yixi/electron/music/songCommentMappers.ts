@@ -57,7 +57,7 @@ export function mapComments(value: unknown, kg: boolean, main: boolean, ownerId?
       specialId: scalar(row.special_child_id),
       replyTo: scalar(targetUser.nickname).trim() || null,
       authorId,
-      ...(authenticated ? {ownedByMe: ownerId && authorId ? ownerId===authorId : undefined, likedByMe: !kg && ownerId ? explicitCommentBool(row.liked) : undefined} : {}),
+      ...(authenticated ? {ownedByMe: ownerId && authorId ? ownerId===authorId : undefined} : {}),
       replyToAuthorId: !main ? numericIdentity(kg ? row.puser_id : targetUser.userId) : null,
       replyToCommentId: !main ? numericIdentity(kg
         ? (scalar(row.pid) === "0" ? row.tid : row.pid) : firstBeReplied?.beRepliedCommentId) : null,
@@ -120,7 +120,7 @@ export function mapQqNativeCommentPage(data: Record<string, unknown>, cursor?: s
       id, author: scalar(row.Nick), avatar: qqAvatar(row.Avatar), content: scalar(row.Content),
       time: qqTimestamp(row.PubTime), likes: count(row.PraiseNum), specialId: "", authorId: qqIdentity(row.EncryptUin),
       replyCount: isThread ? 0 : count(row.ReplyCnt),
-      ...(authenticated?{ownedByMe:explicitCommentBool(row.IsSelf),likedByMe:explicitCommentBool(row.IsPraised)}:{}),
+      ...(authenticated?{ownedByMe:explicitCommentBool(row.IsSelf)}:{}),
       ...(isThread ? qqReplyTarget(rows(row.RepliedComments)[0]) : {}),
     });
   }

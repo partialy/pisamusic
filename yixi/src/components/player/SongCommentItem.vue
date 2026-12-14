@@ -67,7 +67,6 @@
           <template #trigger><button type="button" :disabled="busy" class="comment-delete">删除</button></template>
           确定删除这条本人评论？
         </n-popconfirm>
-        <button v-if="allowLike && comment.likedByMe !== undefined" type="button" :disabled="busy" @click="emit('like')">{{ comment.likedByMe ? '取消点赞' : '点赞' }}</button>
       </div>
       <slot />
     </div>
@@ -98,7 +97,7 @@ const props = withDefaults(
     parentComment?: Pick<SongComment, "id" | "authorId">;
     isReply?: boolean;
     interactive?: boolean;
-    allowLike?: boolean;
+
     busy?: boolean;
   }>(),
   {
@@ -107,7 +106,7 @@ const props = withDefaults(
     isReply: false,
   },
 );
-const emit = defineEmits<{ voice: []; reply: []; delete: []; like: [] }>();
+const emit = defineEmits<{ voice: []; reply: []; delete: [] }>();
 
 const imageFailed = ref(false);
 watch(() => props.comment.avatar, () => { imageFailed.value = false; });

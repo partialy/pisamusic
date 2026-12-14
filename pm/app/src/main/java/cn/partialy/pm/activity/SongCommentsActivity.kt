@@ -148,7 +148,6 @@ class SongCommentsActivity : BaseActivity() {
             onVoice = { voice?.toggle(it) },
             onReply = { root, target -> beginReply(root, target) },
             onDelete = { root, target -> confirmDelete(root, target) },
-            onLike = { root, target -> submitWrite(if (target.likedByMe == true) CommentWriteAction.UNLIKE else CommentWriteAction.LIKE, root, target) },
             onToggleReplies = { toggleReplies(it) },
             onLoadMoreReplies = { parent ->
                 val feed = replies.getOrPut(parent.id, ::Feed)
@@ -624,7 +623,6 @@ class SongCommentsActivity : BaseActivity() {
                         repliesHasMore = replyFeed?.hasMore == true,
                         repliesError = replyFeed?.error?.let(::getString),
                         interactive = BuildConfig.DEBUG && accountRevision != null && !writeBusy && !writeUnknown,
-                        allowLike = song.source == SongType.WY,
                     ),
                 )
             }

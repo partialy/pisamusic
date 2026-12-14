@@ -53,7 +53,6 @@ data class SongComment(
     val replyToAuthorId: String? = null,
     val replyToCommentId: String? = null,
     val ownedByMe: Boolean? = null,
-    val likedByMe: Boolean? = null,
 )
 
 internal fun SongComment.isByThreadOwner(parent: SongComment): Boolean = authorId != null && authorId == parent.authorId
@@ -244,7 +243,6 @@ internal fun mapKgWyComment(row: JsonObject, isKg: Boolean, main: Boolean, owner
         transcript = voiceExt?.takeIf { it.string("asrFinished") == "true" }?.string("asrText")?.takeIf { it.isNotBlank() },
         authorId = authorId,
         ownedByMe = if (authenticated && ownerId != null && authorId != null) ownerId == authorId else null,
-        likedByMe = if (authenticated && !isKg && ownerId != null) row.bool("liked") else null,
         replyToAuthorId = (if (isKg && !main) row.string("puser_id") else targetUser?.string("userId"))?.takeIf(::isValidId),
         replyToCommentId = targetCommentId.takeIf(::isValidId),
     )

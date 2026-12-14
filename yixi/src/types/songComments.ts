@@ -26,7 +26,6 @@ export interface SongComment {
   replyToAuthorId?: string | null;
   replyToCommentId?: string | null;
   ownedByMe?: boolean;
-  likedByMe?: boolean;
 }
 
 export interface CommentRequest {
@@ -53,7 +52,7 @@ export interface CommentWriteRequest {
   source: CommentSource;
   songId: string;
   accountRevision: string;
-  action: "send" | "reply" | "delete" | "like" | "unlike";
+  action: "send" | "reply" | "delete";
   selectedLiteId?: string;
   rootId?: string;
   commentId?: string;

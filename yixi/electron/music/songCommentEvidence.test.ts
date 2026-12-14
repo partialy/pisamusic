@@ -14,14 +14,14 @@ const page=(...items:SongComment[]):CommentPage=>({items,total:items.length,hasM
 describe("trusted comment evidence",()=>{
   it("only permits actual own comments under the same account/song/root",()=>{
     recordCommentEvidence(account,"100",undefined,undefined,page(row("1",true),row("2",false)),"0");
-    expect(verifiedCommentTarget(account,"100",undefined,"1",true,false)?.commentId).toBe("1");
-    expect(verifiedCommentTarget(account,"100",undefined,"2",true,false)).toBeUndefined();
-    expect(verifiedCommentTarget({...account,revision:"rev2"},"100",undefined,"1",true,false)).toBeUndefined();
-    expect(verifiedCommentTarget(account,"101",undefined,"1",true,false)).toBeUndefined();
+    expect(verifiedCommentTarget(account,"100",undefined,"1",true)?.commentId).toBe("1");
+    expect(verifiedCommentTarget(account,"100",undefined,"2",true)).toBeUndefined();
+    expect(verifiedCommentTarget({...account,revision:"rev2"},"100",undefined,"1",true)).toBeUndefined();
+    expect(verifiedCommentTarget(account,"101",undefined,"1",true)).toBeUndefined();
     recordCommentEvidence(account,"100","9","456",page(row("3",true)),"0");
-    expect(verifiedCommentTarget(account,"100","9","3",true,false)).toBeUndefined();
+    expect(verifiedCommentTarget(account,"100","9","3",true)).toBeUndefined();
     recordCommentEvidence(account,"100","1","456",page(row("3",true)),"0");
-    expect(verifiedCommentTarget(account,"100","1","3",true,false)?.rootId).toBe("1");
+    expect(verifiedCommentTarget(account,"100","1","3",true)?.rootId).toBe("1");
   });
   it("invalidates only the shared KG/KL song and rejects stale in-flight reads",()=>{
     recordCommentEvidence(account,"200",undefined,undefined,page(row("1",true)),"0");
@@ -31,8 +31,8 @@ describe("trusted comment evidence",()=>{
     expect(commentEpoch("kg","200")).not.toBe("0");
     expect(commentEpoch("kg","201")).toBe("0");
     expect(commentResource(account,"200")).toBeUndefined();
-    expect(verifiedCommentTarget(account,"200",undefined,"1",true,false)).toBeUndefined();
-    expect(verifiedCommentTarget(account,"201",undefined,"2",true,false)).toBeDefined();
+    expect(verifiedCommentTarget(account,"200",undefined,"1",true)).toBeUndefined();
+    expect(verifiedCommentTarget(account,"201",undefined,"2",true)).toBeDefined();
     expect(recordCommentEvidence(account,"200",undefined,undefined,page(row("1",true)),"0")).toBe(false);
   });
   it("never assigns anonymous ownership or a rounded id",()=>{
@@ -41,6 +41,6 @@ describe("trusted comment evidence",()=>{
     expect(mapComments([{id:9007199254740992,user_id:"123"}],true,true,"123",true)).toEqual([]);
     const qq={CommentList:{Comments:[{CmId:"x",IsSelf:1,IsPraised:0}]}};
     expect(mapQqNativeCommentPage(qq).items[0].ownedByMe).toBeUndefined();
-    expect(mapQqNativeCommentPage(qq,undefined,false,true).items[0]).toMatchObject({ownedByMe:true,likedByMe:false});
+    expect(mapQqNativeCommentPage(qq,undefined,false,true).items[0]).toMatchObject({ownedByMe:true});
   });
 });

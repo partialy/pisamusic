@@ -98,7 +98,8 @@ class NativeMusicClient @Inject constructor(
         profile: KgProtocolProfile = KgProtocolProfile.KG, onCall: ((Call)->Unit)? = null, privateRead: Boolean = false): JSONObject {
         val c = kgSession(cookie).toMutableMap(); val t = nowSec()
         val personal = if (privateRead) cookies(cookie) else emptyMap()
-        personal["mid"]?.takeIf { it.isNotBlank() }?.let { c["mid"] = it }
+        (personal["mid"] ?: personal["KUGOU_API_MID"] ?: personal["kg_mid"])?.takeIf { it.isNotBlank() }?.let { c["mid"] = it }
+        (personal["dfid"] ?: personal["kg_dfid"])?.takeIf { it.isNotBlank() }?.let { c["dfid"] = it }
         val p = linkedMapOf<String,String>()
         if (!clear) {
             p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to (if (privateRead) personal["uuid"] ?: personal["KUGOU_API_GUID"] ?: "-" else "-"),

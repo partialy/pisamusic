@@ -1,6 +1,6 @@
 import { KG_PROFILE, KL_PROFILE, md5, wyWeapi } from "./protocol";
 
-export type CommentWriteAction = "send" | "reply" | "delete" | "like" | "unlike";
+export type CommentWriteAction = "send" | "reply" | "delete";
 export type CommentWriteSource = "kg" | "kg-lite" | "wy" | "qq";
 export interface NativeCommentTarget {
   songId: string;
@@ -38,6 +38,12 @@ function required(value?: string): string {
   return value;
 }
 
+function deviceField(cookie:Record<string,string>, ...keys:string[]):string {
+  const values=[...new Set(keys.map(k=>cookie[k]?.trim()).filter(v=>v&&!["-","null","undefined"].includes(v)))];
+  if(values.length!==1)throw new Error("账号设备凭据缺失或冲突");
+  return required(values[0]);
+}
+
 /** Main-process only. Cookie and signed wire request must never be returned to renderer or logs. */
 export function buildNativeCommentWrite(source: CommentWriteSource, rawCookie: string, target: NativeCommentTarget,
   action: CommentWriteAction, content?: string, now = Math.floor(Date.now()/1000)): Wire {
@@ -45,12 +51,12 @@ export function buildNativeCommentWrite(source: CommentWriteSource, rawCookie: s
   if (source === "kg" || source === "kg-lite") {
     const profile = source === "kg-lite" ? KL_PROFILE : KG_PROFILE;
     if ((c.KUGOU_API_PLATFORM === "lite") !== profile.isLite) throw new Error("账号协议不匹配");
-    const mid = required(c.mid || c.KUGOU_API_MID);
+    const mid = deviceField(c, "mid", "KUGOU_API_MID", "kg_mid");
     const q: Record<string, string> = {
       code: songPool, childrenid: id(target.specialId), kugouid: id(c.userid),
       clienttoken: required(c.token), ver: "6", appid: String(profile.appid),
       clientver: String(profile.clientver), mid, clienttime: String(now),
-      uuid: c.uuid || c.KUGOU_API_GUID || "-", dfid: required(c.dfid),
+      uuid: c.uuid || c.KUGOU_API_GUID || "-", dfid: deviceField(c, "dfid", "kg_dfid"),
     };
     id(target.songId);
     if (target.resourceName?.trim()) q.childrenname = target.resourceName;
@@ -72,7 +78,7 @@ export function buildNativeCommentWrite(source: CommentWriteSource, rawCookie: s
       q.r = "commentsv2/delcomment";
       q.cid = id(target.commentId);
       if (target.rootId && target.rootId !== q.cid) q.tid = id(target.rootId);
-    } else throw new Error("该音源点赞协议待验证");
+    } else throw new Error("不支持的评论操作");
     q.key = md5(String(profile.appid) + profile.salt + String(profile.clientver) + String(now) + mid + (body ?? ""));
     const url = new URL("https://gateway.kugou.com/index.php");
     url.search = new URLSearchParams(q).toString();
@@ -90,7 +96,6 @@ export function buildNativeCommentWrite(source: CommentWriteSource, rawCookie: s
       case "send": payload.content = message(content); path = "resource/comments/add"; break;
       case "reply": payload.content = message(content); payload.commentId = id(target.commentId); path = "resource/comments/reply"; break;
       case "delete": payload.commentId = id(target.commentId); path = "resource/comments/delete"; break;
-      case "like": case "unlike": payload.commentId = id(target.commentId); path = "v1/comment/" + action; break;
       default: throw new Error("不支持的评论操作");
     }
     return { url: new URL("https://music.163.com/weapi/" + path), init: {
@@ -115,7 +120,7 @@ export function buildNativeCommentWrite(source: CommentWriteSource, rawCookie: s
     if (action === "reply") param.RepliedCmId = id(target.commentId,qqId);
   } else if(action === "delete") {
     method = "DelComment"; param.CommentId = id(target.commentId,qqId);
-  } else throw new Error("QQ 点赞暂未支持");
+  } else throw new Error("不支持的评论操作");
   return {url:new URL("https://u.y.qq.com/cgi-bin/musicu.fcg"),init:{method:"POST",
     headers:{"Content-Type":"application/json","User-Agent":"Mozilla/5.0",
       Cookie:"uin="+uid+"; qqmusic_uin="+uid+"; qm_keyst="+key+"; qqmusic_key="+key},
@@ -142,7 +147,7 @@ export function parseNativeCommentWrite(source: CommentWriteSource, action: Comm
   }
   const code = codeOf(source === "qq" ? data.SubCode : source === "wy" ? data.code : data.error_code ?? data.err_code);
   if (source === "qq" && typeof data.VerifyUrl === "string" && data.VerifyUrl.trim()) return {status:"VERIFICATION_REQUIRED",code};
-  if (!code) return {status:"UNKNOWN_OUTCOME"};
+  if (!code || ((source==="kg"||source==="kg-lite") && code==="0" && !["0","1"].includes(codeOf(data.status)))) return {status:"UNKNOWN_OUTCOME"};
   const success = source === "qq" ? code === "0" : source === "wy" ? code === "200" : code === "0" && codeOf(data.status) === "1";
   if (!success) return {status:"FAILED",code};
   const nested = record(data.data);

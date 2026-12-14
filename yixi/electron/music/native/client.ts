@@ -57,7 +57,7 @@ function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {toke
 async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE,privateRead=false){
  const c=kgSession(cookie),t=Math.floor(Date.now()/1000);
  const personal=privateRead?parseNativeCookie(cookie):{};
- if(privateRead&&personal.mid)c.mid=personal.mid;
+ if(privateRead){c.mid=personal.mid||personal.KUGOU_API_MID||personal.kg_mid||c.mid;c.dfid=personal.dfid||personal.kg_dfid||c.dfid;}
  const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:privateRead?(personal.uuid||personal.KUGOU_API_GUID||"-"):"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
  p.signature=kgSign(p,body??"",profile.salt);const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
  const liteHeaders:Record<string,string>=profile.isLite?{"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"}:{};

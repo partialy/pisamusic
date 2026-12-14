@@ -54,7 +54,7 @@ sealed interface CommentRow {
         val repliesHasMore: Boolean,
         val repliesError: String?,
         val interactive: Boolean = false,
-        val allowLike: Boolean = false,
+
     ) : CommentRow {
         override val key: String = "thread:${comment.id}"
     }
@@ -80,7 +80,7 @@ class SongCommentAdapter(
     private val onLoadMoreReplies: (SongComment) -> Unit = {},
     private val onReply: (SongComment, SongComment) -> Unit = { _, _ -> },
     private val onDelete: (SongComment, SongComment) -> Unit = { _, _ -> },
-    private val onLike: (SongComment, SongComment) -> Unit = { _, _ -> },
+
 ) : ListAdapter<CommentRow, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
@@ -98,7 +98,7 @@ class SongCommentAdapter(
                 onVoice = onVoice,
                 onToggleReplies = onToggleReplies,
                 onLoadMoreReplies = onLoadMoreReplies,
-                onReply = onReply, onDelete = onDelete, onLike = onLike,
+                onReply = onReply, onDelete = onDelete,
             )
             VIEW_TYPE_STATUS -> StatusHolder(
                 ItemPlaylistDetailStatusBinding.inflate(inflater, parent, false),
@@ -155,7 +155,7 @@ class SongCommentAdapter(
         private val onLoadMoreReplies: (SongComment) -> Unit,
         private val onReply: (SongComment, SongComment) -> Unit,
         private val onDelete: (SongComment, SongComment) -> Unit,
-        private val onLike: (SongComment, SongComment) -> Unit,
+
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private val context: Context = binding.root.context
@@ -172,8 +172,8 @@ class SongCommentAdapter(
             binding.commentTime.text = CommentTextFormatter.formatCommentTime(comment.time)
             binding.likeCount.text = CommentTextFormatter.formatLikes(comment.likes)
             binding.likeContainer.contentDescription = context.getString(R.string.song_comment_likes, comment.likes)
-            bindWriteActions(binding.threadWriteActions, binding.threadReplyAction, binding.threadDeleteAction, binding.threadLikeAction,
-                row.interactive, row.allowLike, comment, comment, onReply, onDelete, onLike)
+            bindWriteActions(binding.threadWriteActions, binding.threadReplyAction, binding.threadDeleteAction,
+                row.interactive, comment, comment, onReply, onDelete)
 
             if (comment.content.isNotEmpty()) {
                 binding.commentBody.isVisible = true
@@ -384,7 +384,7 @@ class SongCommentAdapter(
                     newHolder
                 }
                 holder.bind(reply = reply, parent = parent, isFirst = index == 0)
-                holder.bindActions(row.interactive,row.allowLike,reply,parent,onReply,onDelete,onLike)
+                holder.bindActions(row.interactive,reply,parent,onReply,onDelete)
             }
 
             binding.repliesLoadingRow.isVisible = row.repliesLoading
@@ -510,10 +510,10 @@ class SongCommentAdapter(
             }
         }
 
-        fun bindActions(interactive:Boolean, allowLike:Boolean, reply:SongComment,parent:SongComment,
-            onReply:(SongComment,SongComment)->Unit,onDelete:(SongComment,SongComment)->Unit,onLike:(SongComment,SongComment)->Unit) {
-            bindWriteActions(binding.floorWriteActions,binding.floorReplyAction,binding.floorDeleteAction,binding.floorLikeAction,
-                interactive,allowLike,parent,reply,onReply,onDelete,onLike)
+        fun bindActions(interactive:Boolean, reply:SongComment,parent:SongComment,
+            onReply:(SongComment,SongComment)->Unit,onDelete:(SongComment,SongComment)->Unit) {
+            bindWriteActions(binding.floorWriteActions,binding.floorReplyAction,binding.floorDeleteAction,
+                interactive,parent,reply,onReply,onDelete)
         }
         fun recycle() {
             binding.replyAvatarView.dispose()
@@ -581,7 +581,7 @@ class SongCommentAdapter(
                 if (oldItem !is CommentRow.Thread || newItem !is CommentRow.Thread) return null
                 if (oldItem.comment != newItem.comment ||
                     oldItem.isFirst != newItem.isFirst ||
-                    oldItem.showRepliesEntry != newItem.showRepliesEntry || oldItem.interactive != newItem.interactive || oldItem.allowLike != newItem.allowLike
+                    oldItem.showRepliesEntry != newItem.showRepliesEntry || oldItem.interactive != newItem.interactive
                 ) {
                     return null
                 }
@@ -603,16 +603,13 @@ class SongCommentAdapter(
     }
 }
 
-private fun bindWriteActions(container: View, reply: TextView, delete: TextView, like: TextView,
-    interactive:Boolean, allowLike:Boolean, root:SongComment, target:SongComment,
-    onReply:(SongComment,SongComment)->Unit,onDelete:(SongComment,SongComment)->Unit,onLike:(SongComment,SongComment)->Unit) {
+private fun bindWriteActions(container: View, reply: TextView, delete: TextView,
+    interactive:Boolean, root:SongComment, target:SongComment,
+    onReply:(SongComment,SongComment)->Unit,onDelete:(SongComment,SongComment)->Unit) {
     container.isVisible = interactive
     delete.isVisible = interactive && target.ownedByMe == true
-    like.isVisible = interactive && allowLike && target.likedByMe != null
-    like.setText(if(target.likedByMe == true) R.string.song_comment_unlike else R.string.song_comment_like)
     reply.setOnClickListener { onReply(root,target) }
     delete.setOnClickListener { onDelete(root,target) }
-    like.setOnClickListener { onLike(root,target) }
 }
 
 internal fun Context.dp(value: Int): Int =

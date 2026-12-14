@@ -35,8 +35,6 @@ internal class CommentWriteCoordinator @Inject constructor(
             else -> return NativeCommentResult("UNSUPPORTED")
         }
         if (!MusicSourceRuntime.can(session.source, MusicCapability.PLAY)) return NativeCommentResult("UNSUPPORTED")
-        val like = action == CommentWriteAction.LIKE || action == CommentWriteAction.UNLIKE
-        if (like && source != "wy") return NativeCommentResult("UNSUPPORTED")
         if (!accounts.isCurrent(session)) return NativeCommentResult("ACCOUNT_CHANGED")
         val kg = source == "kg" || source == "kg-lite"
         val target = if (action == CommentWriteAction.SEND) {
@@ -46,7 +44,7 @@ internal class CommentWriteCoordinator @Inject constructor(
             NativeCommentTarget(songId, special.takeIf { kg })
         } else {
             if (commentId == null) return NativeCommentResult("INVALID_TARGET")
-            evidence.verifiedTarget(session, songId, rootId, commentId, action == CommentWriteAction.DELETE, like)
+            evidence.verifiedTarget(session, songId, rootId, commentId, action == CommentWriteAction.DELETE)
                 ?: return NativeCommentResult(if (action == CommentWriteAction.DELETE) "PERMISSION_DENIED" else "INVALID_TARGET")
         }
         val key = "$source|"+session.revision+"|"+songId

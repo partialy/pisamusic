@@ -20,7 +20,7 @@ internal class CommentEvidence internal constructor(
         { key, value -> context.getSharedPreferences("comment_resource_epoch_v1", Context.MODE_PRIVATE).edit().putString(key, value).apply() },
     )
     private data class Key(val source: SongType, val song: String, val revision: String, val root: String?, val id: String)
-    private data class Entry(val target: NativeCommentTarget, val own: Boolean, val liked: Boolean?, val expires: Long)
+    private data class Entry(val target: NativeCommentTarget, val own: Boolean, val expires: Long)
     private val entries = LinkedHashMap<Key, Entry>(16, 0.75f, true)
     private val resourceIds = LinkedHashMap<String, Pair<String, Long>>(16, 0.75f, true)
     private fun group(source: SongType, song: String) = (if (source == SongType.KGL) SongType.KG else source).name + ":" + song
@@ -51,7 +51,7 @@ internal class CommentEvidence internal constructor(
                 rootId = parent?.id ?: comment.id, commentId = comment.id,
                 replyUser = comment.author, replyContent = comment.content)
             entries[Key(session.source, song, session.revision, parent?.id, comment.id)] =
-                Entry(target, comment.ownedByMe == true, comment.likedByMe, expires)
+                Entry(target, comment.ownedByMe == true, expires)
         }
         while (entries.size > 2500) entries.remove(entries.keys.first())
         while (resourceIds.size > 256) resourceIds.remove(resourceIds.keys.first())
@@ -60,10 +60,10 @@ internal class CommentEvidence internal constructor(
     @Synchronized fun rootResource(session: CommentAccountSession, song: String): String? =
         resourceIds[resourceKey(session, song)]?.takeIf { it.second >= clock() }?.first
     @Synchronized fun verifiedTarget(session: CommentAccountSession, song: String, root: String?, id: String,
-        requireOwn: Boolean, requireLikeState: Boolean): NativeCommentTarget? {
+        requireOwn: Boolean): NativeCommentTarget? {
         val entry = entries[Key(session.source, song, session.revision, root?.takeUnless { it == id }, id)] ?: return null
         return entry.target.takeIf {
-            entry.expires >= clock() && (!requireOwn || entry.own) && (!requireLikeState || entry.liked != null)
+            entry.expires >= clock() && (!requireOwn || entry.own)
         }
     }
 }
