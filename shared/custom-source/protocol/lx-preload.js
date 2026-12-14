@@ -5,6 +5,44 @@
   const callbacks=new Map();
   const parse=JSON.parse.bind(JSON), stringify=JSON.stringify.bind(JSON);
   let handler, initialized=false, updateSent=false, nextRequest=0;
+  const toBytes=value=>{
+    if(value instanceof ArrayBuffer)return Array.from(new Uint8Array(value));
+    if(ArrayBuffer.isView(value))return Array.from(new Uint8Array(value.buffer,value.byteOffset,value.byteLength));
+    if(Array.isArray(value))return value;
+    if(value && value.type==="Buffer" && Array.isArray(value.data))return value.data;
+    throw Error("INVALID_BYTES");
+  };
+  const invoke=(name,args)=>parse(host.tool(name,stringify(args)));
+  const from=(value,encoding)=>Uint8Array.from(invoke("buffer.from",[typeof value==="string"?value:toBytes(value),encoding||"utf8"]));
+  const utils=typeof host.tool==="function"?Object.freeze({
+    buffer:Object.freeze({
+      from,
+      bufToString:(value,encoding)=>invoke("buffer.toString",[toBytes(value),encoding||"utf8"])
+    }),
+    crypto:Object.freeze({
+      md5:value=>invoke("crypto.md5",[typeof value==="string"?value:toBytes(value)]),
+      randomBytes:n=>Uint8Array.from(invoke("crypto.randomBytes",[n])),
+      aesEncrypt:(value,mode,key,iv)=>Uint8Array.from(invoke("crypto.aesEncrypt",[toBytes(value),mode,toBytes(key),iv==null?null:toBytes(iv)])),
+      rsaEncrypt:(value,key)=>Uint8Array.from(invoke("crypto.rsaEncrypt",[toBytes(value),key]))
+    }),
+    zlib:Object.freeze({
+      inflate:async value=>Uint8Array.from(invoke("zlib.inflate",[toBytes(value)])),
+      deflate:async value=>Uint8Array.from(invoke("zlib.deflate",[toBytes(value)]))
+    })
+  }):host.utils;
+  const timers=new Map();let timerId=0;
+  if(typeof host.startTimer==="function"){
+    Object.defineProperty(globalThis,"setTimeout",{configurable:false,writable:false,value:(fn,ms=0,...args)=>{
+      if(typeof fn!=="function"||timers.size>=16)throw Error("TIMER_LIMIT");
+      const id=--timerId;
+      timers.set(id,()=>fn(...args));
+      try{host.startTimer(id,Number(ms)||0);}catch(e){timers.delete(id);throw e;}
+      return id;
+    }});
+    Object.defineProperty(globalThis,"clearTimeout",{configurable:false,writable:false,value:id=>{
+      if(timers.delete(id))host.cancelRequest(id);
+    }});
+  }
   const lx=Object.freeze({
     env,version,currentScriptInfo:Object.freeze(info),EVENT_NAMES:events,
     on(event,fn){
@@ -32,7 +70,7 @@
         if(callbacks.delete(id))host.cancelRequest(id);
       };
     },
-    utils:host.utils
+    utils
   });
   Object.defineProperty(globalThis,"lx",{value:lx,writable:false,configurable:false});
   return Object.freeze({
@@ -41,6 +79,7 @@
       return Promise.resolve().then(()=>handler(parse(payload)));
     },
     deliver(id,payload){
+      if(id<0){const fn=timers.get(id);if(fn){timers.delete(id);fn();}return;}
       const callback=callbacks.get(id);
       if(!callback)return;
       callbacks.delete(id);

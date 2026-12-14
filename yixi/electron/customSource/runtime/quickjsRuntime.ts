@@ -5,6 +5,7 @@ import {limits} from "../types.ts";
 import type {Capability,LxPlatform,LxQuality} from "../types.ts";
 import type {HttpOptions,HttpResponse} from "../bridge/httpBridge.ts";
 import {parseNetworkUrl} from "../security/networkPolicy.ts";
+import {callTool} from "../bridge/toolBridge.ts";
 
 export type LxRequest={source:LxPlatform;action:"musicUrl";info:{type:LxQuality;musicInfo:Record<string,unknown>}};
 export type LxRunResult={capabilities:Capability[];url?:string};
@@ -26,7 +27,7 @@ export async function runIsolatedLx(preload:string,script:string,request?:LxRequ
  const vm=rt.newContext();
  let capabilities:Capability[]|undefined;
  const pending=new Map<number,Pending>();
- let httpCount=0;
+ let httpCount=0,toolCount=0,timerCount=0;
  const resetSlice=()=>{sliceDeadline=Math.min(deadline,performance.now()+2000)};
  const timedOut=()=>performance.now()>=Math.min(deadline,sliceDeadline);
  const take=(r:ReturnType<QuickJSContext["evalCode"]>):QuickJSHandle=>{
@@ -55,7 +56,7 @@ export async function runIsolatedLx(preload:string,script:string,request?:LxRequ
    if(!transport)throw Error("BRIDGE_UNAVAILABLE");
    if(vm.typeof(key)!=="number"||vm.typeof(url)!=="string"||vm.typeof(options)!=="string")throw Error("INVALID_REQUEST");
    const id=vm.getNumber(key),raw=vm.getString(url),opts=vm.getString(options);
-   if(!Number.isSafeInteger(id)||id<1||pending.has(id)||pending.size>=4||++httpCount>32||raw.length>8192||opts.length>1024*1024+65536)throw Error("HTTP_BUSY");
+   if(!Number.isSafeInteger(id)||id<1||pending.has(id)||Array.from(pending.keys()).filter(k=>k>0).length>=4||++httpCount>32||raw.length>8192||opts.length>1024*1024+65536)throw Error("HTTP_BUSY");
    const parsed=JSON.parse(opts);
    if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.keys(parsed).some(k=>!["method","headers","body","timeout","form"].includes(k)))throw Error("INVALID_REQUEST");
    const controller=new AbortController();
@@ -68,6 +69,23 @@ export async function runIsolatedLx(preload:string,script:string,request?:LxRequ
   const cancel=own(vm.newFunction("cancelRequest",key=>{
    const id=vm.getNumber(key);pending.get(id)?.controller.abort();pending.delete(id);return vm.undefined;
   }));
+  const tool=own(vm.newFunction("tool",(name,args)=>{
+   if(++toolCount>128||vm.typeof(name)!=="string"||vm.typeof(args)!=="string")throw Error("TOOL_LIMIT");
+   const raw=vm.getString(args);if(raw.length>5*1024*1024)throw Error("TOOL_LIMIT");
+   const values=JSON.parse(raw);if(!Array.isArray(values))throw Error("INVALID_TOOL");
+   return vm.newString(JSON.stringify(callTool(vm.getString(name),values)));
+  }));
+  const startTimer=own(vm.newFunction("startTimer",(key,delay)=>{
+   const id=vm.getNumber(key),ms=vm.getNumber(delay);
+   if(!Number.isSafeInteger(id)||id>=0||pending.has(id)||++timerCount>128||Array.from(pending.keys()).filter(k=>k<0).length>=16||!Number.isFinite(ms))throw Error("TIMER_LIMIT");
+   const controller=new AbortController();
+   const done=new Promise<{id:number;result:NetworkResult}>(resolve=>{
+    const timer=setTimeout(()=>resolve({id,result:{ok:false,code:"TIMER"}}),Math.max(0,Math.min(8000,ms)));
+    controller.signal.addEventListener("abort",()=>{clearTimeout(timer);resolve({id,result:{ok:false,code:"CANCELLED"}})},{once:true});
+   });
+   pending.set(id,{controller,done});return vm.undefined;
+  }));
+  vm.setProp(host,"tool",tool);vm.setProp(host,"startTimer",startTimer);
   const utils=own(vm.newObject());
   vm.setProp(host,"emit",emit);vm.setProp(host,"startRequest",start);vm.setProp(host,"cancelRequest",cancel);vm.setProp(host,"utils",utils);
   const info=own(evaluate("("+JSON.stringify({...metadata,rawScript:script})+")"));

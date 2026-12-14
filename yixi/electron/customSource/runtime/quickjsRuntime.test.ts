@@ -36,3 +36,19 @@ test("LX request callback, body and abort function",async()=>{
 test("media URL local target blocked",async()=>{
  await assert.rejects(runIsolatedLx(preload,script.replace("https://example.com/test-audio.mp3","http://127.0.0.1/audio"),{source:"wy",action:"musicUrl",info:{type:"128k",musicInfo:{songmid:"1"}}}),/SECURITY_VIOLATION/);
 });
+
+test("LX tool bridge and timer execute inside WASM",async()=>{
+ const fixture=`/**
+ * @name tools
+ */
+ const {on,send,EVENT_NAMES,utils}=lx;
+ on(EVENT_NAMES.request,async()=>{
+  if(utils.crypto.md5("abc")!=="900150983cd24fb0d6963f7d28e17f72")throw Error("md5");
+  const compressed=await utils.zlib.deflate(utils.buffer.from("music"));
+  if(utils.buffer.bufToString(await utils.zlib.inflate(compressed))!=="music")throw Error("zlib");
+  await new Promise(resolve=>setTimeout(resolve,10));
+  return "https://example.com/audio.mp3";
+ });
+ send(EVENT_NAMES.inited,{sources:{wy:{type:"music",actions:["musicUrl"],qualitys:["128k"]}}});`;
+ assert.equal((await runIsolatedLx(preload,fixture,{source:"wy",action:"musicUrl",info:{type:"128k",musicInfo:{}}})).url,"https://example.com/audio.mp3");
+});
