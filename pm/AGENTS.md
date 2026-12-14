@@ -796,3 +796,8 @@
 ### V4 公共查询首批（2026-12-14）
 - KG/WY 歌单搜索、分类查询已接入 V4 统一路由（PLAYLIST_SEARCH、PLAYLIST_CATEGORIES），正常模式仅官方，Proxy 模式使用匿名旧代理；路由代次与缓存隔离，不自动回退。其他歌单业务按逐项验证迁移，KW/W/WN 保持原路径。
 - 新增公共官方查询必须先保存脱敏的真实接口成功及失败/空结果证据，未验证的能力不提前登记为直连。普通搜索仅明确网络或可恢复 HTTP 错误允许兜底，未知异常不兜底；评论、歌词、下载音质请求返回时核验路由代次。
+
+### V4 公共查询收口（2026-12-14）
+- `ExactSongMetadataRepository` 的 KG/KL Hash-only 元数据走 `NativeMusicClient.exactKgHash`：先用 KG 官方 HTTPS Hash 查询确认音频身份，再用官方搜索精确 Hash 补全专辑与 MixSongID；`KgExactHashMapper` 拒绝不匹配或歧义，KL 保留 source、Hash 和 album_id/album_audio_id。Proxy 模式使用既有详情接口，缓存按源与路由代次隔离。
+- KG/WY/QQ 公开歌单搜索、分类、推荐、详情/曲目与歌手专辑已按验证子路径接入；QQ 数字专辑 ID 先通过详情核验 MID，再读取曲目。匿名首页 KG 卡片 3/4/5 和 WY 每日公开新歌按路由切换；会员卡片、个人推荐、账号和取链不迁移。KG 每日推荐匿名官方未通过（200103）、WY 匿名相似歌手未通过（301），保留原入口。未发现独立音乐榜单页面，不新增。KW 全部原样。
+- 真实接口样本、剩余边界和测试见 V4 实施记录；当前实机与最终 Android 构建待验收。

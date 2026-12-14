@@ -756,3 +756,8 @@
 ### V4 公共查询首批（2026-12-14）
 - Electron main 的 KG/WY 歌单搜索、分类查询接入 V4 路由（playlistSearch、playlistCategories），正常模式仅官方、Proxy 模式匿名旧代理；按模式与代次隔离缓存。KW/W/WN 路由与业务不迁移，其他歌单能力逐项验证后再登记。
 - 原生新增接口先做真实官方探测并保存脱敏证据，未知异常不得触发普通搜索的代理兜底；评论、歌词、下载音质核验路由代次。诊断只允许白名单协议源及操作字段。
+
+### V4 公共查询收口（2026-12-14）
+- `electron/music/musicService.ts` / `musicServiceClient.ts` 与 `native/client.ts` / `native/qq/qqClient.ts`：KG/WY/QQ 公共歌单搜索、分类、推荐、曲目、匿名首页资源按已验证子路径迁移；QQ 全量曲目拒绝身份、总数、页重复异常。
+- `artist/artistRepository.ts`：公开歌手、专辑已验证子路径直连，QQ 数字专辑 ID 经官方详情核对 ID/MID 后读取曲目并保留原请求身份；`sourceFallback/metadataGateway.ts` 保持原有 KG 精确匹配与预算。桌面没有独立 Hash-only 元数据恢复入口，不新增 UI 或无调用入口。
+- KG 每日推荐匿名官方返回 200103、WY 匿名相似歌手返回 301，保留原路径；个人推荐、账号、分享解析、播放与下载取链、KW/W/WN 均不迁移。未发现独立音乐榜单页面，不新增。公开匿名请求遵循音源能力、路由代次、缓存和诊断规则。
