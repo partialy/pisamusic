@@ -12,6 +12,14 @@
     android:paddingHorizontal="@dimen/sub_settings_row_horizontal_padding"
     android:paddingVertical="10dp">
 
+    <ImageView
+        android:id="@+id/classicIcon"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="10dp"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"

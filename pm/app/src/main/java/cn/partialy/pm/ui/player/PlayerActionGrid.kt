@@ -26,6 +26,7 @@ object PlayerActionGrid {
         @param:StringRes val label: Int,
         val enabled: Boolean = true,
         val emphasis: Boolean = false,
+        val tintIcon: Boolean = true,
         val onClick: () -> Unit,
     )
 
@@ -61,9 +62,11 @@ object PlayerActionGrid {
                         val icon = ContextCompat.getDrawable(activity, item.icon)?.mutate()
                         icon?.setBounds(0, 0, context.dp(24), context.dp(24))
                         setCompoundDrawables(null, icon, null, null)
-                        compoundDrawableTintList = ColorStateList.valueOf(
-                            if (item.emphasis) ContextCompat.getColor(activity, R.color.red) else normalColor,
-                        )
+                        if (item.tintIcon) {
+                            compoundDrawableTintList = ColorStateList.valueOf(
+                                if (item.emphasis) ContextCompat.getColor(activity, R.color.red) else normalColor,
+                            )
+                        }
                         val surface = TypedValue()
                         if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, surface, true)) {
                             setBackgroundResource(surface.resourceId)

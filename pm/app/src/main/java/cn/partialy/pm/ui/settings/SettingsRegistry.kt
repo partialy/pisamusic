@@ -10,12 +10,18 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.ui.settings.SettingsSearchIndex.Entry
+import cn.partialy.pm.utils.SettingsPrefs
 
 /** 首页及搜索共享同一入口元数据；业务操作仍在各自页面。 */
 internal object SettingsRegistry {
-    data class HomeEntry(val row: Int, val title: Int, val classicIcon: Int, val icon: Int, val tint: Int, val group: Int)
+    data class HomeEntry(val row: Int, val title: Int, val classicIcon: Int, val icon: Int, val tint: Int, val group: Int) {
+        fun iconFor(layoutMode: SettingsPrefs.LayoutMode): Int =
+            if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) icon else classicIcon
+    }
+
+    val playbackHome = HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.settings_ic_playback, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music)
     val regularHome = listOf(
-        HomeEntry(R.id.playbackSettings, R.string.settings_playback_title, R.drawable.settings_ic_playback, R.drawable.ic_play_24, R.color.settings_home_icon_playback, R.string.settings_group_music),
+        playbackHome,
         HomeEntry(R.id.audioEffectsSettings, R.string.audio_effects_title, R.drawable.settings_ic_developer, R.drawable.ic_equalizer_24, R.color.settings_home_icon_audio, R.string.settings_group_music),
         HomeEntry(R.id.lyricSettings, R.string.settings_lyrics_center, R.drawable.ic_status_bar_lyric_24, R.drawable.ic_status_bar_lyric_24, R.color.settings_home_icon_lyrics, R.string.settings_group_music),
         HomeEntry(R.id.downloadSettings, R.string.settings_download_title, R.drawable.settings_ic_download_settings, R.drawable.ic_download_24, R.color.settings_home_icon_download, R.string.settings_group_music),
@@ -60,9 +66,10 @@ internal object SettingsRegistry {
         items += Entry("个人账号", context.getString(R.string.settings), homeRow = R.id.settingsAccountRow, keywords = "个人资料 账号安全 登录")
         if (MusicSourceRuntime.can(SongType.KG, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_kg", R.string.settings_default_playback_quality, "KG")
         if (MusicSourceRuntime.can(SongType.WY, MusicCapability.QUALITY)) item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "playback_quality_wy", R.string.settings_default_playback_quality, "WY")
-        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "auto_switch_list", R.string.settings_playback_switch, aliases = "自动切歌 播放列表 歌曲切换 播放切换")
-        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "auto_next_no_source", R.string.settings_auto_next_no_source, summary = R.string.settings_auto_next_no_source_summary, aliases = "无源 换源 自动下一曲")
-        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "audio_coexistence", R.string.settings_audio_coexistence, aliases = "音频焦点 混音")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.KEEP_SCREEN_ON, R.string.settings_playback_keep_screen_on, summary = R.string.settings_playback_keep_screen_on_summary, aliases = "亮屏 熄屏 锁屏")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUTO_SWITCH_LIST, R.string.settings_playback_switch, aliases = "自动切歌 播放列表 歌曲切换 播放切换")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUTO_NEXT_NO_SOURCE, R.string.settings_auto_next_no_source, summary = R.string.settings_auto_next_no_source_summary, aliases = "无源 换源 自动下一曲")
+        item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, PlaybackSettingsControls.AUDIO_COEXISTENCE, R.string.settings_audio_coexistence, aliases = "音频焦点 混音")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_appearance", R.string.settings_player_appearance_title, aliases = "播放器主题 播放页皮肤 背景 黑胶 按钮 动态流光 气泡水 星球 冬日")
         item(PlayerSettingsActivity::class.java, R.string.settings_player_title, "player_cover_linkage", R.string.settings_player_cover_linkage, summary = R.string.settings_player_cover_linkage_summary)
         item(PlaybackSettingsActivity::class.java, R.string.settings_playback_title, "sleep_timer_config", R.string.settings_sleep_timer_config, aliases = "睡眠 定时 停止")
@@ -184,7 +191,12 @@ internal object SettingsRegistry {
     fun groupsFor(sectionId: String): List<Pair<Int, Set<String>>> = when (sectionId) {
         "playback" -> listOf(
             R.string.settings_group_quality to setOf("playback_quality_kg", "playback_quality_wy"),
-            R.string.settings_group_playback_behavior to setOf("auto_switch_list", "auto_next_no_source", "audio_coexistence"),
+            R.string.settings_group_playback_behavior to setOf(
+                PlaybackSettingsControls.KEEP_SCREEN_ON,
+                PlaybackSettingsControls.AUTO_SWITCH_LIST,
+                PlaybackSettingsControls.AUTO_NEXT_NO_SOURCE,
+                PlaybackSettingsControls.AUDIO_COEXISTENCE,
+            ),
             R.string.settings_group_timer to setOf("sleep_timer_config"))
         "download" -> listOf(
             R.string.settings_group_quality to setOf("download_quality_kg", "download_quality_wy"),

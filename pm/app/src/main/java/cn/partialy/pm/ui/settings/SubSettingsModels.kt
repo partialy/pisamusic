@@ -72,6 +72,7 @@ sealed interface SubSettingsItem {
         val systemManaged: Boolean = false,
         @DrawableRes override val iconRes: Int = 0,
         override val iconTone: SettingsTone = SettingsTone.NEUTRAL,
+        val showClassicIcon: Boolean = false,
     ) : SubSettingsItem
 
     data class Stepper(

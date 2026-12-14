@@ -158,6 +158,10 @@ class SubSettingsAdapter(
 
         private fun createClassicSwitchView(parent: ViewGroup, item: SubSettingsItem.Switch): View {
             val row = ItemSubSettingsSwitchBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+            if (item.showClassicIcon && item.iconRes != 0) {
+                row.classicIcon.setImageResource(item.iconRes)
+                row.classicIcon.visibility = View.VISIBLE
+            }
             row.titleTextView.text = item.title
             bindOptionalText(row.summaryTextView, item.summary)
             row.switchView.isChecked = item.checked

@@ -1,0 +1,128 @@
+package cn.partialy.pm.ui.settings
+
+import android.app.Dialog
+import android.content.Context
+import cn.partialy.pm.R
+import cn.partialy.pm.player.MusicController
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.SettingsOption
+import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.utils.SettingsPrefs
+import cn.partialy.pm.utils.SettingsPrefs.AudioCoexistenceMode
+import cn.partialy.pm.utils.SettingsPrefs.AutoSwitchListMode
+
+internal class PlaybackSettingsControls(
+    private val context: Context,
+    private val musicController: MusicController,
+) {
+    fun items(): List<SubSettingsItem> = listOf(
+        SubSettingsItem.Switch(
+            id = KEEP_SCREEN_ON,
+            title = context.getString(R.string.settings_playback_keep_screen_on),
+            summary = context.getString(R.string.settings_playback_keep_screen_on_summary),
+            checked = SettingsPrefs.isPlayerKeepScreenOnEnabled(context),
+            iconRes = R.drawable.ic_lighting_24,
+            iconTone = SettingsTone.AMBER,
+            showClassicIcon = true,
+        ),
+        SubSettingsItem.Option(
+            id = AUTO_SWITCH_LIST,
+            title = context.getString(R.string.settings_playback_switch),
+            value = failureOptions.getValue(SettingsPrefs.getAutoSwitchListMode(context)).label,
+            iconRes = R.drawable.ic_shuffle_24,
+            iconTone = SettingsTone.VIOLET,
+        ),
+        SubSettingsItem.Switch(
+            id = AUTO_NEXT_NO_SOURCE,
+            title = context.getString(R.string.settings_auto_next_no_source),
+            summary = context.getString(R.string.settings_auto_next_no_source_summary),
+            checked = SettingsPrefs.isAutoNextNoSourceEnabled(context),
+            iconRes = R.drawable.ic_next_24,
+            iconTone = SettingsTone.SKY,
+        ),
+        SubSettingsItem.Option(
+            id = AUDIO_COEXISTENCE,
+            title = context.getString(R.string.settings_audio_coexistence),
+            value = coexistenceOptions.getValue(SettingsPrefs.getAudioCoexistenceMode(context)).label,
+            iconRes = R.drawable.ic_listen_together_equalizer,
+            iconTone = SettingsTone.EMERALD,
+        ),
+    )
+
+    fun setSwitch(item: SubSettingsItem.Switch, checked: Boolean) {
+        when (item.id) {
+            KEEP_SCREEN_ON -> SettingsPrefs.setPlayerKeepScreenOnEnabled(context, checked)
+            AUTO_NEXT_NO_SOURCE -> SettingsPrefs.setAutoNextNoSourceEnabled(context, checked)
+        }
+    }
+
+    suspend fun pickOption(item: SubSettingsItem, onChanged: () -> Unit): Dialog? = when (item.id) {
+        AUTO_SWITCH_LIST -> pickPlaybackFailureMode(onChanged)
+        AUDIO_COEXISTENCE -> {
+            val mode = pickMode(
+                context.getString(R.string.settings_coexistence_picker_title),
+                coexistenceOptions,
+                SettingsPrefs.getAudioCoexistenceMode(context),
+            )
+            if (mode != null) {
+                musicController.applyAudioCoexistenceMode(mode)
+                onChanged()
+            }
+            null
+        }
+        else -> null
+    }
+
+    private suspend fun pickPlaybackFailureMode(onChanged: () -> Unit): Dialog? {
+        val mode = pickMode(
+            context.getString(R.string.settings_playback_switch),
+            failureOptions,
+            SettingsPrefs.getAutoSwitchListMode(context),
+        ) ?: return null
+        SettingsPrefs.setAutoSwitchListMode(context, mode)
+        onChanged()
+        return PmMinimalDialog.show(
+            context = context,
+            message = context.getString(
+                if (mode == AutoSwitchListMode.Off) R.string.settings_switch_failure_pause
+                else R.string.settings_switch_failure_list,
+            ),
+            confirmText = context.getString(R.string.dialog_i_know),
+            singleButton = true,
+        )
+    }
+
+    private suspend fun <T> pickMode(title: String, options: Map<T, SettingsOption>, current: T): T? {
+        val picked = showSettingsOptionPicker(
+            context = context,
+            title = title,
+            options = options.values.toList(),
+            selectedIndex = options.keys.indexOf(current),
+        ) ?: return null
+        return options.entries.firstOrNull { it.value.id == picked.id }?.key
+    }
+
+    private val failureOptions = mapOf(
+        AutoSwitchListMode.Off to SettingsOption("off", context.getString(R.string.settings_auto_switch_off)),
+        AutoSwitchListMode.Local to SettingsOption("local", context.getString(R.string.settings_auto_switch_local)),
+        AutoSwitchListMode.Cached to SettingsOption("cached", context.getString(R.string.settings_auto_switch_cached)),
+        AutoSwitchListMode.Downloaded to SettingsOption("downloaded", context.getString(R.string.settings_auto_switch_downloaded)),
+    )
+
+    private val coexistenceOptions = mapOf(
+        AudioCoexistenceMode.All to SettingsOption(
+            "all", context.getString(R.string.settings_coexistence_all), context.getString(R.string.settings_coexistence_all_summary),
+        ),
+        AudioCoexistenceMode.Partial to SettingsOption(
+            "partial", context.getString(R.string.settings_coexistence_partial), context.getString(R.string.settings_coexistence_partial_summary),
+        ),
+        AudioCoexistenceMode.Off to SettingsOption("off", context.getString(R.string.settings_coexistence_off)),
+    )
+
+    companion object {
+        const val KEEP_SCREEN_ON = "keep_screen_on"
+        const val AUTO_SWITCH_LIST = "auto_switch_list"
+        const val AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
+        const val AUDIO_COEXISTENCE = "audio_coexistence"
+    }
+}

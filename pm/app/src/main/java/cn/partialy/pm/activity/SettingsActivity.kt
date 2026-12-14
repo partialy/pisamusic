@@ -139,8 +139,7 @@ class SettingsActivity : BaseActivity() {
         buildHomeRows()
         SettingsRegistry.visibleHome().forEach { entry ->
             val row = findViewById<View>(entry.row)
-            bindNavRow(row, if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) entry.icon else entry.classicIcon,
-                getString(entry.title), null)
+            bindNavRow(row, entry.iconFor(layoutMode), getString(entry.title), null)
             if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
                 row.findViewById<ImageView>(R.id.iconImageView).setColorFilter(ContextCompat.getColor(this, entry.tint))
             }
