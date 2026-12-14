@@ -3,7 +3,7 @@ import {createReadStream} from "node:fs";
 import {ScriptStore} from "./scriptStore.ts";
 import {parseMetadata} from "./protocol.ts";
 import {limits} from "./types.ts";
-import type {Capability,ProviderMode,ScriptMetadata} from "./types.ts";
+import type {Capability,ProviderMode,ScriptMetadata,Registry} from "./types.ts";
 import {requestPublic} from "./bridge/httpBridge.ts";
 import {parseNetworkUrl} from "./security/networkPolicy.ts";
 
@@ -24,12 +24,14 @@ export class CustomSourceManager{
  private readonly validate:ScriptValidator;
  private readonly download:FetchScript;
  private importing=false;
- constructor(store:ScriptStore,validate:ScriptValidator,download:FetchScript=fetchScript){this.store=store;this.validate=validate;this.download=download;}
+ private readonly onChanged:(previous:Registry,next:Registry)=>void;
+ constructor(store:ScriptStore,validate:ScriptValidator,download:FetchScript=fetchScript,onChanged:(previous:Registry,next:Registry)=>void=()=>{}){this.store=store;this.validate=validate;this.download=download;this.onChanged=onChanged;}
  snapshot(){return this.store.snapshot();}
- configure(enabled:boolean,mode:ProviderMode){this.store.configure(enabled,mode);}
- setEnabled(id:string,enabled:boolean){this.store.setEnabled(id,enabled);}
- reorder(ids:string[]){this.store.reorder(ids);}
- delete(id:string){this.store.remove(id);}
+ private mutate<T>(action:()=>T):T{const previous=this.store.snapshot();const result=action();this.onChanged(previous,this.store.snapshot());return result;}
+ configure(enabled:boolean,mode:ProviderMode){this.mutate(()=>this.store.configure(enabled,mode));}
+ setEnabled(id:string,enabled:boolean){this.mutate(()=>this.store.setEnabled(id,enabled));}
+ reorder(ids:string[]){this.mutate(()=>this.store.reorder(ids));}
+ delete(id:string){this.mutate(()=>this.store.remove(id));}
  readCode(id:string){return this.store.readCode(id);}
  preview(script:string,updateId?:string):Preview{return this.previewWithOrigin(script,updateId);}
  private previewWithOrigin(script:string,updateId?:string,importUrl?:string):Preview{
@@ -82,6 +84,6 @@ export class CustomSourceManager{
   if(pending.revision!==this.store.snapshot().revision)throw Error("IMPORT_STALE");
   const caps=await this.validate(pending.script);
   if(pending.revision!==this.store.snapshot().revision)throw Error("IMPORT_STALE");
-  return pending.updateId?this.store.updateValidated(pending.updateId,pending.script,caps,pending.revision,pending.importUrl):this.store.importValidated(pending.script,caps,pending.importUrl,pending.revision);
+  return this.mutate(()=>pending.updateId?this.store.updateValidated(pending.updateId,pending.script,caps,pending.revision,pending.importUrl):this.store.importValidated(pending.script,caps,pending.importUrl,pending.revision));
  }
 }
