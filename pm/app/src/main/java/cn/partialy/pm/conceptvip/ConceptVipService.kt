@@ -40,9 +40,9 @@ import kotlinx.coroutines.withContext
 import java.time.YearMonth
 
 /** Device-local account service. Authenticated requests never enter the Pisa gateway. */
-internal class ConceptVipService(context: Context) {
+internal class ConceptVipService(context: Context, private val personal: Boolean = false) {
     private val appContext = context.applicationContext
-    private val store = ConceptVipAccountStore(appContext)
+    private val store = ConceptVipAccountStore(appContext, personal)
     private val client = ConceptVipDirectClient()
     private val checkinApi = ConceptVipCheckinApi()
     private val autoConfigStore = ConceptVipAutoConfigStore(appContext)
@@ -53,10 +53,30 @@ internal class ConceptVipService(context: Context) {
     }
     val qr = ConceptVipQrLogin(access, client)
     val sms = ConceptVipSmsLogin(access, client)
-    private val refreshStore = ConceptVipRefreshStore(appContext)
+    private val refreshStore = refreshStore(personal)
     private val refresher = ConceptVipTokenRefresher(access, client, refreshStore)
     private val registration = ConceptVipDeviceRegistration(appContext)
     private val binding = ConceptVipDeviceBinding(access, registration::register)
+
+    private fun refreshStore(personal: Boolean) = ConceptVipRefreshStore(java.io.File(appContext.noBackupFilesDir,
+        if (personal) "kl-personal-refresh-state.json" else "concept-vip-refresh-state.json"))
+    internal data class TransferChoice(val userid: String, val nickname: String, val sourceRevision: String, val targetRevision: String?)
+    suspend fun transferChoices(): List<TransferChoice> = withContext(Dispatchers.IO) {
+        val other = ConceptVipAccountStore(appContext, !personal)
+        val target = store.read().associateBy { it.userid }
+        val state = refreshStore(!personal)
+        other.read().filter { state.read(it.userid)?.needsRelogin != true }.map {
+            TransferChoice(it.userid, it.nickname, it.credentialRevision, target[it.userid]?.credentialRevision)
+        }
+    }
+    suspend fun importAccount(choice: TransferChoice): Boolean = withContext(Dispatchers.IO) {
+        if (!personal && cn.partialy.pm.conceptvip.checkin.ConceptVipRunLock.running.value) return@withContext false
+        val other = ConceptVipAccountStore(appContext, !personal)
+        if (refreshStore(!personal).read(choice.userid)?.needsRelogin == true) return@withContext false
+        val ok = store.importFrom(other, choice.userid, choice.sourceRevision, choice.targetRevision)
+        if (ok) refreshStore.clearRelogin(choice.userid)
+        ok
+    }
 
     sealed interface RefreshFlowResult {
         data object Refreshed : RefreshFlowResult
@@ -107,6 +127,11 @@ internal class ConceptVipService(context: Context) {
 
     suspend fun remove(userid: String) = withContext(Dispatchers.IO) {
         val a = account(userid)
+        if (personal) {
+            check(store.remove(userid, a.credentialRevision)) { "账号已变更" }
+            refreshStore.remove(userid)
+            return@withContext true
+        }
         ConceptVipHistoryStore(appContext).use { it.deleteByUser(userid) }
         refreshStore.remove(userid)
         val nextAuto = autoConfigStore.removeAccount(userid)

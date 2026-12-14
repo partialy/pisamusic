@@ -3,7 +3,9 @@ export type ConceptVipAccountView = {
   nickname: string;
   hasDeviceBinding: boolean;
   autoCheckinEnabled: boolean;
+  expired?: boolean;
 };
+export type KlImportChoice = {userid:string;nickname:string;sourceRevision:string;targetRevision:string|null};
 
 export type ConceptVipQrView = {
   id: string;

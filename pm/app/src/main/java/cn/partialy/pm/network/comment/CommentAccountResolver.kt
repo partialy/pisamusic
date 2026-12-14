@@ -3,6 +3,7 @@ package cn.partialy.pm.network.comment
 import android.content.Context
 import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
 import cn.partialy.pm.conceptvip.account.ConceptVipCookie
+import cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.QqMusicSessionStore
@@ -31,10 +32,13 @@ internal class CommentAccountResolver @Inject constructor(
     private val thirdPartyAccounts: ThirdPartyAccountsRepository,
     @ApplicationContext context: Context,
 ) {
-    private val liteAccounts = ConceptVipAccountStore(context)
+    private val liteAccounts = ConceptVipAccountStore(context, personal = true)
+
+    private val liteRefresh = ConceptVipRefreshStore(java.io.File(context.applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
+    private fun usableLiteAccounts() = liteAccounts.read().filter { liteRefresh.read(it.userid)?.needsRelogin != true }
 
     fun liteChoices(): List<CommentAccountChoice> =
-        liteAccounts.read().map { CommentAccountChoice(it.userid, it.nickname) }
+        usableLiteAccounts().map { CommentAccountChoice(it.userid, it.nickname) }
 
     private fun isExpired(source: String, revision: String): Boolean = thirdPartyAccounts.states.value.any {
         it.source == source && it.sessionKey == revision && it.validity == ThirdPartyLoginValidity.EXPIRED
@@ -43,7 +47,7 @@ internal class CommentAccountResolver @Inject constructor(
     fun capture(source: SongType, selectedLiteId: String? = null): CommentAccountSession? {
         return when (source) {
             SongType.KGL -> {
-                val accounts = liteAccounts.read()
+                val accounts = usableLiteAccounts()
                 val account = if (selectedLiteId == null) accounts.singleOrNull()
                     else accounts.singleOrNull { it.userid == selectedLiteId }
                 account?.let {

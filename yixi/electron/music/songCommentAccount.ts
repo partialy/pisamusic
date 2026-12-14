@@ -3,6 +3,7 @@ import { identityRevision } from "../account/accountIdentity";
 import { getUserCookie, hasValidKgCredentials, hasValidWyMusicU } from "../cookie/cookieService";
 import { readQqMusicSession } from "../cookie/qqWebLogin";
 import { readAccounts } from "../conceptVip/account/store";
+import { isPersonalKlExpired } from "../conceptVip/personalAccountService";
 import { buildCookie } from "../conceptVip/account/cookie";
 import type { CommentWriteSource } from "./native/commentWrites";
 
@@ -15,13 +16,13 @@ function revision(source: CommentWriteSource, cookie: string, accountRevision = 
     .update(JSON.stringify([source, identityRevision(), accountRevision, cookie])).digest("hex");
 }
 export function listLiteCommentAccounts(): CommentAccountChoice[] {
-  return readAccounts().map(a=>({id:a.userid,nickname:a.nickname}));
+  return readAccounts("personal").filter(a=>!isPersonalKlExpired(a.userid)).map(a=>({id:a.userid,nickname:a.nickname}));
 }
 
 /** Private to main. Do not expose CommentAccountSession or Cookie to preload/renderer. */
 export function captureCommentAccount(source: CommentWriteSource, selectedLiteId?: string): CommentAccountSession | null {
   if (source === "kg-lite") {
-    const accounts = readAccounts();
+    const accounts = readAccounts("personal").filter(a=>!isPersonalKlExpired(a.userid));
     const account = selectedLiteId === undefined
       ? (accounts.length===1 ? accounts[0] : undefined)
       : accounts.find(a=>a.userid===selectedLiteId);

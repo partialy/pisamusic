@@ -799,3 +799,9 @@
 - `SongCommentsActivity` 底部输入栏、回复目标、本人删除确认及 KL 多账号选择仅在 Debug 构建开放，协调层同样校验 BuildConfig.DEBUG。提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。尚未真实账号联调，不解除正式包只读门槛；全部音源点赞/取消点赞不纳入 V1，点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论登录统一复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，开发联调输入栏显示「去登录」，KG/WY/QQ 跳转对应既有登录流程，KL 跳转/选择既有独立概念账号。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。
 - 侧栏「导入歌单」右侧固定 K / Y / L / Q 四个登录状态标签，复用 SongSourceTagBinder 的 accountStatus 模式（不受音源试用标签影响）。本地已保存且未明确过期的三方会话点亮；KL 以独立个人账号存储非空为准；侧栏打开、回前台与三方状态变化刷新。三方账号页新增 KL 管理入口，不改歌单导入支持范围。
+
+## KL 三方账号与 KLAUTO 双向导入
+
+- KL 三方账号独立使用 noBackupFilesDir/kl-personal-accounts-v1.enc、独立 Android Keystore alias、kl-personal-refresh-state.json；KLAUTO 保留原加密库及状态库。扫码/短信登录、刷新、删除、补绑均只作用当前库。禁止将两库加入通用 Cookie 同步或萤火投稿。
+- 三方账号页 KL 入口打开 ConceptVipActivity 的 personal 账号管理模式；KLAUTO 保留领取、日志、日历和调度。两页均可显式从另一库选择账号导入。按 userid 匹配并提示覆盖；来源与目标凭据世代均需匹配，完整复制 Token/DFID/MID/UUID 等凭据，不混用设备字段，保持目标账号的自动设置与历史记录，不自动启用新账号的领取。
+- 评论与侧栏 L 登录状态仅使用 KL 三方个人库，已知过期排除；旧 KLAUTO 账号须用户手动导入，不自动迁移。KLAUTO 运行中拒绝导入到 KLAUTO。

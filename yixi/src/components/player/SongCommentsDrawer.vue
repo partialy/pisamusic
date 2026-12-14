@@ -328,10 +328,10 @@ function beginReply(root:SongComment,target:SongComment){
 }
 async function openCommentLogin() {
   if (writeBusy.value || writeUnknown.value) return;
-  // KL uses the existing on-device concept account manager, not the KG login.
+  // KL uses its independent personal account store in the third-party settings.
   emit("close");
   if (commonStore.showPlayer) await commonStore.hidePlayer();
-  await router.push(source === "kg-lite" ? { name:"ConceptVip" } : { path:"/setting",query:{tab:"account",anchor:"third-party"} });
+  await router.push({ path:"/setting",query:{tab:"account",anchor:"third-party"} });
 }
 function sendDraft(){
   if(!canSubmit.value)return;

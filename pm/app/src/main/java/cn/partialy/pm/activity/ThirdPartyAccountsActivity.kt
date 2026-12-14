@@ -175,10 +175,13 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         row.vipTag.isVisible = false
         row.moreButton.isVisible = false
         row.checkingProgress.isVisible = false
-        row.root.setOnClickListener { startActivity(Intent(this, ConceptVipActivity::class.java)) }
+        row.root.setOnClickListener { ConceptVipActivity.openPersonal(this) }
         lifecycleScope.launch {
             val count = withContext(Dispatchers.IO) {
-                runCatching { ConceptVipAccountStore(applicationContext).read().size }.getOrDefault(0)
+                runCatching {
+                    val state = cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore(java.io.File(applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
+                    ConceptVipAccountStore(applicationContext, personal = true).read().count { state.read(it.userid)?.needsRelogin != true }
+                }.getOrDefault(0)
             }
             row.statusTextView.isVisible = count > 0
             row.statusTextView.text = getString(R.string.third_party_kl_saved_accounts, count)

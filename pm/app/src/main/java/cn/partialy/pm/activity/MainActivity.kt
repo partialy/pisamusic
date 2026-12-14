@@ -875,7 +875,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         drawerLiteStatusJob?.cancel()
         drawerLiteStatusJob = lifecycleScope.launch {
             val signedIn = withContext(Dispatchers.IO) {
-                runCatching { ConceptVipAccountStore(applicationContext).read().isNotEmpty() }.getOrDefault(false)
+                runCatching {
+                    val state = cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore(java.io.File(applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
+                    ConceptVipAccountStore(applicationContext, personal = true).read().any { state.read(it.userid)?.needsRelogin != true }
+                }.getOrDefault(false)
             }
             if (drawerContentBinding === b) bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn)
         }

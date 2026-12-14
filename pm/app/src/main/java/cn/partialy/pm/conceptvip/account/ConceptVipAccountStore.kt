@@ -40,16 +40,28 @@ internal data class ConceptVipAccount(
 
 data class ConceptVipAccountView(val userid: String, val nickname: String, val hasDeviceBinding: Boolean, val autoCheckinEnabled: Boolean)
 
+/** Pure merge policy used by explicit imports; never combine credentials from different sessions. */
+internal fun planKlImport(accounts: List<ConceptVipAccount>, incoming: ConceptVipAccount, targetRevision: String?, personal: Boolean): List<ConceptVipAccount>? {
+    val current = accounts.singleOrNull { it.userid == incoming.userid }
+    if (current?.credentialRevision != targetRevision) return null
+    val candidate = incoming.copy(autoCheckinEnabled = if (personal) false else current?.autoCheckinEnabled ?: false,
+        credentialRevision = UUID.randomUUID().toString())
+    candidate.validate()
+    check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
+    return accounts.filterNot { it.userid == candidate.userid } + candidate
+}
+
 /** Device scope, independent of Pisa account identity. No plaintext fallback. */
-internal class ConceptVipAccountStore(context: Context) {
-    private val target = AtomicFile(File(context.applicationContext.noBackupFilesDir, "concept-vip-accounts-v1.enc"))
+internal class ConceptVipAccountStore(context: Context, private val personal: Boolean = false) {
+    private val alias = if (personal) "pisa-kl-personal-accounts-v1" else ALIAS
+    private val target = AtomicFile(File(context.applicationContext.noBackupFilesDir, if (personal) "kl-personal-accounts-v1.enc" else "concept-vip-accounts-v1.enc"))
     private val json = Json { ignoreUnknownKeys = true }
     private fun key(create: Boolean): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
         check(create) { "概念会员安全存储密钥不可用" }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
-            init(KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256).setRandomizedEncryptionRequired(true).build())
         }.generateKey()
@@ -94,6 +106,19 @@ internal class ConceptVipAccountStore(context: Context) {
         check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
         save(accounts.filterNot { it.userid == account.userid } + candidate)
         candidate
+    }
+
+    /** Explicit transfer only: replace the complete credential tuple, not a token/device mixture. */
+    fun importFrom(source: ConceptVipAccountStore, userid: String, sourceRevision: String, targetRevision: String?): Boolean = synchronized(LOCK) {
+        require(source.personal != personal)
+        val incoming = source.read().singleOrNull { it.userid == userid && it.credentialRevision == sourceRevision }
+            ?: return@synchronized false
+        val accounts = read()
+        val current = accounts.singleOrNull { it.userid == userid }
+        if (current?.credentialRevision != targetRevision) return@synchronized false
+        val next = planKlImport(accounts, incoming, targetRevision, personal) ?: return@synchronized false
+        save(next)
+        true
     }
 
     fun remove(userid: String, expectedRevision: String): Boolean = synchronized(LOCK) {

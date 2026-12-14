@@ -407,7 +407,7 @@ class SongCommentsActivity : BaseActivity() {
             val choices = try { repository.liteCommentAccounts() } catch (_: Exception) { emptyList() }
             if (choices.isEmpty()) {
                 returningFromLogin = true
-                startActivity(Intent(this@SongCommentsActivity, ConceptVipActivity::class.java))
+                ConceptVipActivity.openPersonal(this@SongCommentsActivity)
             } else {
                 val selected = showSettingsOptionPicker(this@SongCommentsActivity, "选择 KL 评论账号",
                     choices.map { SettingsOption(it.id, it.nickname.ifBlank { it.id }, it.id) },
