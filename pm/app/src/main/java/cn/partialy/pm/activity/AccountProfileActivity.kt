@@ -441,6 +441,10 @@ class AccountProfileActivity : BaseActivity() {
                 )
                 view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.emailInputLayout).hint =
                     getString(if (phone) R.string.account_profile_edit_phone_hint else R.string.account_profile_edit_email_hint)
+                if (phone) {
+                    view.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.codeInputLayout).hint =
+                        getString(R.string.pm_sms_code_hint)
+                }
                 emailInput.inputType = if (phone) android.text.InputType.TYPE_CLASS_PHONE
                 else android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                 emailInput.filters = arrayOf(android.text.InputFilter.LengthFilter(if (phone) 11 else 64))
@@ -494,7 +498,9 @@ class AccountProfileActivity : BaseActivity() {
                     return@setConfirmButton
                 }
                 if (code.isBlank()) {
-                    PmMessage.warning(this@AccountProfileActivity, getString(R.string.account_profile_email_code_required))
+                    PmMessage.warning(this@AccountProfileActivity, getString(
+                        if (phone) R.string.pm_sms_code_required else R.string.account_profile_email_code_required,
+                    ))
                     return@setConfirmButton
                 }
                 commitProfile(
