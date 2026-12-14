@@ -127,7 +127,7 @@
 - 本地音乐、收藏和歌单详情、各独立搜索页的迷你播放器悬浮在列表上方。列表底部预留卡片高度、底部间距与导航栏安全区，滚动时内容可以穿过卡片两侧。本地音乐的云盘编辑页隐藏卡片，只保留列表常规间距和安全区。
 
 - 播放器原下载位使用侧栏反馈矢量图标打开「查看评论」，原歌词设置位改为固定四列的 `PlayerActionGrid`，顶栏右上使用独立分享入口。宫格沿用现有收藏、一起听、添加、定时关闭、下载、音效、音质、详情、分享和歌词动作。变调保留占位，状态栏歌词格直接打开对应设置页。
-- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 请求 KG/WY/QQ 签名网关，QQ 展示热评、最新评论和可分页的楼中楼。页面采用纯原生重构：歌曲信息卡片右侧展示音源标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 由作者 ID 判断 `楼主` 徽章，通过回复目标的用户 ID 或评论 ID 判断是否省略称呼，再由 `CommentTextFormatter` 解析正文并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
+- `SongCommentsActivity` 从播放器携带歌曲快照，使用 `SongCommentRepository` 直连 KG/KL/WY/QQ 官方评论接口，QQ 展示热评、最新评论和可分页的楼中楼。页面采用纯原生重构：歌曲信息卡片右侧展示音源标签，滚出后顶栏渐显迷你封面与歌名，评论数和胶囊排序栏吸顶。每条主评对应稳定槽位与内置柔和圆角卡片楼中楼（22dp 头像、`楼主` 徽章及底栏同行「展开更多回复 / 收起」），展开/收起与语音进度经 `DiffUtil` Payload 局部更新且头像/图片缓存守卫避免重绑闪图标，长楼中楼收起后自动锚定回主评顶部；楼中楼 `yyyyy//@xxxx:zzzzzz` 与 `beReplied` 由作者 ID 判断 `楼主` 徽章，通过回复目标的用户 ID 或评论 ID 判断是否省略称呼，再由 `CommentTextFormatter` 解析正文并渲染为「回复（次要色） xxxx：yyyy」，时间采用 4 档不带秒格式（今日 `HH:mm` / 昨日 `昨天 HH:mm` / 今年 `MM-dd HH:mm` / 非今年 `yyyy-MM-dd HH:mm`），中括号表情映射系统 Emoji + 平台专属贴纸淡底徽章（未知括号保留原文）；语音药丸使用 `CommentVoiceWaveView` 5 根动态声波、`00:05 / 00:16` 实时进度与转写卡片。全站图片预览（评论多图、云盘投稿封面、反馈已选/历史图）统一复用 `ImagePreviewDialog` + `ZoomableImageView`（支持双指 1x–4x 缩放、双击放大/还原、拖拽及多图左右滑动）。KG 搜索与歌单保留 `kgMixSongId`，旧快照只用精确 Hash 匹配补齐。
 - QQ 评论使用歌曲数字 ID，历史 MID 通过 `query_song` 精确匹配补齐。热评和最新评论按页码及字符串 `seq_no` 续页，楼中楼收起时只显示展开入口，点击「共 X 条回复」按主评 `cmid` 请求独立分页，沿用 `COMMENT_REPLIES` 缓存，以 `has_more` 和有效续页游标判断结束。加载失败时写入 comment_replies_failed 网络日志，记录页码及可用的 HTTP 状态或业务码。字段见[评论契约](../agents/CROSS_MODULE.md#歌曲评论契约)。
 
 - 通用歌曲、歌单及播放器缺图统一使用 `R.drawable.default_music_cover`，`drawable-nodpi` 为白天草地披萨、`drawable-night-nodpi` 为黑夜窗台披萨，跟随 App 深浅色配置自动选择；只作为展示兜底，不写入歌曲/歌单数据，不替换用户已选模板、自定义封面、收藏特色图或品牌/头像图标。
@@ -803,3 +803,17 @@
 - 真实接口样本、剩余边界和测试见 V4 实施记录；当前实机与最终 Android 构建待验收。
 
 - V4 收尾：公开歌单 publicOnly 贯穿详情、批量曲目加载与转本地歌单，不持久化为私人歌单属性；KG 歌单广场使用上游 has_next，不按单页条数推断分页结束。
+
+## 原生歌曲评论交互 V1（开发联调）
+
+- 四源评论读取、楼中楼及歌曲 ID 解析固定官方原生直连，KL 匿名读取复用 KG、认证读取使用独立个人概念账号。认证请求跳过公共缓存和普通 HTTP 诊断；拒绝账号世代变化及资源失效前的迟到响应。
+- `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
+- `SongCommentsActivity` 底部输入栏、回复目标、本人删除确认及 KL 多账号选择仅在 Debug 构建开放，协调层同样校验 BuildConfig.DEBUG。提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。尚未真实账号联调，不解除正式包只读门槛；全部音源点赞/取消点赞不纳入 V1，点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
+- 评论登录统一复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，开发联调输入栏显示「去登录」，KG/WY/QQ 跳转对应既有登录流程，KL 跳转/选择既有独立概念账号。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。
+- 侧栏「导入歌单」右侧固定 K / Y / L / Q 四个登录状态标签，复用 SongSourceTagBinder 的 accountStatus 模式（不受音源试用标签影响）。本地已保存且未明确过期的三方会话点亮；KL 以独立个人账号存储非空为准；侧栏打开、回前台与三方状态变化刷新。三方账号页新增 KL 管理入口，不改歌单导入支持范围。
+
+## KL 三方账号与 KLAUTO 双向导入
+
+- KL 三方账号独立使用 noBackupFilesDir/kl-personal-accounts-v1.enc、独立 Android Keystore alias、kl-personal-refresh-state.json；KLAUTO 保留原加密库及状态库。扫码/短信登录、刷新、删除、补绑均只作用当前库。禁止将两库加入通用 Cookie 同步或萤火投稿。
+- 三方账号页 KL 入口打开 ConceptVipActivity 的 personal 账号管理模式；KLAUTO 保留领取、日志、日历和调度。两页均可显式从另一库选择账号导入。按 userid 匹配并提示覆盖；来源与目标凭据世代均需匹配，完整复制 Token/DFID/MID/UUID 等凭据，不混用设备字段，保持目标账号的自动设置与历史记录，不自动启用新账号的领取。
+- 评论与侧栏 L 登录状态仅使用 KL 三方个人库，已知过期排除；旧 KLAUTO 账号须用户手动导入，不自动迁移。KLAUTO 运行中拒绝导入到 KLAUTO。

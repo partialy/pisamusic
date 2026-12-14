@@ -38,6 +38,10 @@ internal object ThirdPartyCookiePolicy {
         "vip_token",
         "dfid",
         "t",
+        "mid",
+        "uuid",
+        "KUGOU_API_MID",
+        "KUGOU_API_GUID",
         "kg_mid",
         "kg_dfid",
     )

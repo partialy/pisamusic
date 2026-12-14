@@ -763,3 +763,16 @@
 - KG 每日推荐匿名官方返回 200103、WY 匿名相似歌手返回 301，保留原路径；个人推荐、账号、分享解析、播放与下载取链、KW/W/WN 均不迁移。未发现独立音乐榜单页面，不新增。公开匿名请求遵循音源能力、路由代次、缓存和诊断规则。
 
 - V4 收尾：公开歌单卡片播放全部、右键追加队列、推荐/广场随机播放均透传 publicOnly 至详情和分页请求；收藏及个人歌单继续走原路径。
+
+## 原生歌曲评论交互 V1（开发联调）
+
+- `electron/music/songComments.ts` 四源公开和个人认证读取、楼中楼及歌曲 ID 解析固定官方原生直连；认证请求不进公共缓存或普通 HTTP 诊断。WY 使用官方账号接口确认本人 ID；QQ 使用本人请求 IsSelf，KG/KL 使用个人 userid。
+- `songCommentEvidence.ts` 保存 main-only 有界、短期目标证据，`songCommentWrites.ts` 经 typed IPC 接收仅标识与期望账号世代，不接受 renderer 自报归属、Cookie 或请求 URL。成功/未知结果通过歌曲级持久化 epoch 定向失效主评与楼层缓存，KG/KL 共用公开池；不自动重试、代理或换源。
+- `SongCommentsDrawer.vue` / `SongCommentItem.vue` 提供固定输入栏、回复、本人删除确认与 KL 账号选择。写入 IPC 与 UI 均限制开发运行环境，正式包保持只读；真实账号写入仍待验证。V1 不支持点赞或取消点赞，点赞数仅展示；KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
+- 评论未登录时保留匿名阅读，开发联调输入栏禁用编辑并提供「去登录」；KG/WY/QQ 打开现有设置-个人账号-三方账号，KL 打开独立概念账号管理。退出播放器后导航，重新进入评论时读取个人本地会话。首页推荐不在本专项范围。
+
+## KL 三方账号与 KLAUTO 双向导入
+
+- electron/conceptVip/account/store.ts 按 auto/personal scope 分离加密凭据文件（concept-vip/accounts-v1.enc 与 kl-personal/accounts-v1.enc），个人刷新状态也独立。personalAccountService.ts 复用原生 QR/SMS、设备注册协议，不触发领取、自动任务或投稿。既有 KLAUTO 默认 scope 不变。
+- 设置-三方账号内 KlPersonalAccounts 与 KLAUTO 页各有导入入口；KlImportModal 按 UID 提供导入/覆盖确认，主进程校验来源/目标 revision 与目标设备冲突，只复制完整凭据、保留目标领取配置，不传明文凭据给 renderer。KLAUTO 运行时拒绝导入到 KLAUTO。
+- KL 评论只读 personal scope，未登录引导三方账号设置；不得直接使用 KLAUTO 库。两个库分别登录、退出、刷新，显式导入才产生另一份副本。

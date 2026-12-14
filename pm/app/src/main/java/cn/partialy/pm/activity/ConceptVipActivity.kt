@@ -44,6 +44,8 @@ import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.SettingsOption
+import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
@@ -70,6 +72,7 @@ class ConceptVipActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
+    private val personal by lazy { intent.getBooleanExtra("kl_personal_accounts", false) }
     private lateinit var logArchive: ConceptVipLogArchive
 
     private var actionBusy = false
@@ -97,8 +100,8 @@ class ConceptVipActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityConceptVipBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        service = ConceptVipService(this)
-        logArchive = ConceptVipLogArchive(this)
+        service = ConceptVipService(this, personal)
+        if (!personal) logArchive = ConceptVipLogArchive(this)
 
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -108,10 +111,20 @@ class ConceptVipActivity : AppCompatActivity() {
         binding.addButton.setOnClickListener { login(null) }
         binding.autoSettingsButton.setOnClickListener { openAutoSettings() }
 
-        buildTopActions()
-        buildLogSection()
-        observeRunStateAndLogs()
-        loadInitialLogs()
+        binding.importAccountButton.contentDescription = if (personal) "从 KLAUTO 导入" else "从三方账号导入"
+        binding.importAccountButton.setOnClickListener { chooseImport() }
+        if (personal) {
+            binding.accountPageTitle.text = "KL 三方账号"
+            binding.autoSettingsButton.isVisible = false
+            binding.summaryBanner.isVisible = false
+            binding.actionRow.isVisible = false
+            binding.logSection.isVisible = false
+        } else {
+            buildTopActions()
+            buildLogSection()
+            observeRunStateAndLogs()
+            loadInitialLogs()
+        }
         refresh()
     }
 
@@ -366,7 +379,7 @@ class ConceptVipActivity : AppCompatActivity() {
                 add(ActionMenuItem(R.drawable.ic_settings_24, "补绑设备") { bindDevice(account.userid) })
             }
             add(ActionMenuItem(R.drawable.ic_refresh_24, "刷新 Token") { refreshTokenManual(account.userid) })
-            if (account.hasDeviceBinding) {
+            if (!personal && account.hasDeviceBinding) {
                 add(ActionMenuItem(R.drawable.ic_list_check_24, "核验今日回执") { verifyReceipt(account.userid) })
             }
             add(ActionMenuItem(R.drawable.ic_login_24, "重新登录") { login(account.userid) })
@@ -393,7 +406,7 @@ class ConceptVipActivity : AppCompatActivity() {
                     ContextCompat.getColorStateList(this, R.color.primary),
                 )
                 root.findViewById<TextView>(R.id.songInfoTitleView).text =
-                    account.nickname.ifBlank { "KLAUTO 账号" }
+                    account.nickname.ifBlank { if (personal) "KL 账号" else "KLAUTO 账号" }
                 root.findViewById<TextView>(R.id.songInfoArtistView).text =
                     "UID ${account.userid}"
             },
@@ -424,7 +437,7 @@ class ConceptVipActivity : AppCompatActivity() {
         PmMinimalDialog.show(
             this,
             title = "删除账号",
-            message = "仅删除本地账号及本机领取记录。",
+            message = if (personal) "仅删除三方账号副本，不影响 KLAUTO。" else "仅删除 KLAUTO 账号及本机领取记录，不影响三方账号。",
             cancelText = "取消",
             confirmText = "删除",
             confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
@@ -467,6 +480,23 @@ class ConceptVipActivity : AppCompatActivity() {
     }
 
     private fun refreshTokenManual(uid: String) {
+        if (personal) {
+            if (actionBusy) return
+            actionBusy = true
+            lifecycleScope.launch {
+                try {
+                    when (val result = service.refreshToken(uid)) {
+                        is ConceptVipService.RefreshFlowResult.Refreshed, is ConceptVipService.RefreshFlowResult.Unchanged ->
+                            PmMessage.success(this@ConceptVipActivity, "Token 有效")
+                        is ConceptVipService.RefreshFlowResult.AuthExpired -> PmMessage.warning(this@ConceptVipActivity, result.reason)
+                        is ConceptVipService.RefreshFlowResult.Failed -> PmMessage.warning(this@ConceptVipActivity, result.reason)
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { PmMessage.warning(this@ConceptVipActivity, "刷新失败") }
+                finally { actionBusy = false; refresh() }
+            }
+            return
+        }
         if (!ConceptVipRunLock.tryAcquire("manual")) {
             PmMessage.info(this, "已有任务正在执行中，请稍候")
             return
@@ -561,6 +591,15 @@ class ConceptVipActivity : AppCompatActivity() {
         refreshJob = lifecycleScope.launch {
             try {
                 val accounts = service.list()
+                if (personal) {
+                    cachedAccounts = accounts
+                    binding.emptyStateView.isVisible = accounts.isEmpty()
+                    binding.accounts.isVisible = accounts.isNotEmpty()
+                    binding.accounts.removeAllViews()
+                    val states = service.refreshStates()
+                    accounts.forEach { renderPersonalAccount(it, states[it.userid]?.needsRelogin == true) }
+                    return@launch
+                }
                 val settings = service.readAutoSettings()
                 val refreshMap = service.refreshStates()
                 val today = ConceptVipSchedulePolicy.businessDay(System.currentTimeMillis()).toString()
@@ -618,7 +657,7 @@ class ConceptVipActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         headRow.addView(
-            label(account.nickname.ifBlank { "KLAUTO 账号" }, size = 16f, bold = true).apply {
+            label(account.nickname.ifBlank { if (personal) "KL 账号" else "KLAUTO 账号" }, size = 16f, bold = true).apply {
                 setPadding(0, 0, 0, 0)
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             },
@@ -727,6 +766,57 @@ class ConceptVipActivity : AppCompatActivity() {
         }
         actionRow.addView(moreBtn)
         card.addView(actionRow)
+    }
+
+    private fun renderPersonalAccount(account: ConceptVipAccountView, expired: Boolean) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = cardBackground(20)
+        }
+        binding.accounts.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        card.addView(label(account.nickname.ifBlank { "KL 账号" }, size = 16f, bold = true))
+        card.addView(label("UID ${account.userid}" + if (expired) " · 已过期" else "", size = 13f, secondary = true))
+        val button = PmBottomSheet.createActionButton(this, "管理账号", PmBottomSheet.ButtonStyle.SECONDARY) {
+            openAccountMoreMenu(account)
+        }
+        card.addView(button, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(8) })
+    }
+
+    private fun chooseImport() {
+        if (actionBusy || activeSheet != null) return
+        lifecycleScope.launch {
+            try {
+                val choices = service.transferChoices()
+                if (choices.isEmpty()) {
+                    PmMessage.info(this@ConceptVipActivity, "另一处没有可导入的账号")
+                    return@launch
+                }
+                val from = if (personal) "KLAUTO" else "三方账号"
+                val selected = showSettingsOptionPicker(this@ConceptVipActivity, "从 $from 导入",
+                    choices.map { SettingsOption(it.userid, it.nickname.ifBlank { it.userid }, it.userid + if (it.targetRevision != null) " · 已存在" else "") }, -1)
+                val choice = choices.singleOrNull { it.userid == selected?.id } ?: return@launch
+                PmMinimalDialog.show(this@ConceptVipActivity,
+                    title = if (choice.targetRevision != null) "覆盖账号凭据" else "导入账号",
+                    message = "导入 ${choice.nickname.ifBlank { choice.userid }} 的完整凭据。只修改当前账号库，不影响来源账号及自动设置。",
+                    confirmText = "导入", onConfirm = {
+                        lifecycleScope.launch {
+                            try {
+                                if (service.importAccount(choice)) { PmMessage.success(this@ConceptVipActivity, "导入成功"); refresh() }
+                                else PmMessage.warning(this@ConceptVipActivity, "账号已变化，请重新选择")
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) { PmMessage.warning(this@ConceptVipActivity, "导入失败，请检查账号设备信息") }
+                        }
+                    })
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { PmMessage.warning(this@ConceptVipActivity, "无法读取可导入账号") }
+        }
+    }
+
+    companion object {
+        fun openPersonal(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java).putExtra("kl_personal_accounts", true))
+        }
     }
 
     private fun login(target: String?) {

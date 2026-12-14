@@ -22,7 +22,20 @@ async function response(url:URL,options:RequestInit={},timeout=12000){
   return r;
  }catch(e){if(e instanceof Error&&"status" in e)throw e;throw apiError("音源网络请求失败",502);}
 }
-async function json(url:URL,options:RequestInit={}):Promise<any>{
+async function json(url:URL,options:RequestInit={},privateRead=false):Promise<any>{
+ if(privateRead){
+  try {
+   if(url.protocol!=="https:"||url.username||url.password)throw apiError("不安全的音源地址");
+   const r=await fetch(url,{...options,redirect:"error",signal:AbortSignal.timeout(12000)});
+   if(!r.ok||r.headers.has("ssa-code"))throw apiError("认证音源请求失败",r.status);
+   const reader=r.body?.getReader();if(!reader)throw apiError("音源响应为空");
+   const chunks:Uint8Array[]=[];let size=0;
+   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;
+    if(size>8*1024*1024){await reader.cancel();throw apiError("音源响应过大");}chunks.push(value);}}
+   finally{reader.releaseLock();}
+   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  }catch{throw apiError("认证音源请求失败");}
+ }
  const method=options.method??"GET";
  const finish=beginDiagnostic("network_gateway");
  let r:Response|undefined;
@@ -41,19 +54,22 @@ async function json(url:URL,options:RequestInit={}):Promise<any>{
  }
 }
 function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||mid};}
-async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE,kgTid?:number){
+async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE,kgTid?:number|boolean,privateRead=false){
+ if(typeof kgTid==="boolean")privateRead=kgTid;
  const c=kgSession(cookie),t=Math.floor(Date.now()/1000);
- const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
+ const personal=privateRead?parseNativeCookie(cookie):{};
+ if(privateRead){c.mid=personal.mid||personal.KUGOU_API_MID||personal.kg_mid||c.mid;c.dfid=personal.dfid||personal.kg_dfid||c.dfid;}
+ const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:privateRead?(personal.uuid||personal.KUGOU_API_GUID||"-"):"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
  p.signature=kgSign(p,body??"",profile.salt);const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
  const liteHeaders:Record<string,string>=profile.isLite?{"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"}:{};
- return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(kgTid===undefined?{}:{"KG-TID":String(kgTid)}),...(body?{"Content-Type":"application/json"}:{})}});
+ return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(typeof kgTid!=="number"?{}:{"KG-TID":String(kgTid)}),...(body?{"Content-Type":"application/json"}:{})}},privateRead);
 }
-async function wy(uri:string,data:Record<string,unknown>,cookie="",mode:"eapi"|"weapi"="eapi"){
+async function wy(uri:string,data:Record<string,unknown>,cookie="",mode:"eapi"|"weapi"="eapi",privateRead=false){
  const c=parseNativeCookie(cookie),csrf=c.__csrf||"",now=Date.now();
  const header={osver:c.osver||"Microsoft-Windows-10-Professional-build-19045-64bit",deviceId:c.deviceId||device,os:c.os||"pc",appver:c.appver||"3.1.17.204416",versioncode:"140",buildver:String(Math.floor(now/1000)),resolution:"1920x1080",__csrf:csrf,channel:c.channel||"netease",requestId:now+"_0001",...(c.MUSIC_U?{MUSIC_U:c.MUSIC_U}:{}),...(c.MUSIC_A?{MUSIC_A:c.MUSIC_A}:{}),...(c.NMTID?{NMTID:c.NMTID}:{})};
  const h=mode==="weapi"?{...c,__csrf:csrf}:header;
  const payload=mode==="weapi"?wyWeapi({...data,e_r:false,csrf_token:csrf}):wyEapi(uri,{...data,e_r:false,header});
- return json(new URL((mode==="weapi"?"https://music.163.com/weapi/":"https://interfacepc.music.163.com/eapi/")+uri.slice(5)),{method:"POST",body:new URLSearchParams(payload),headers:{"Content-Type":"application/x-www-form-urlencoded",Referer:"https://music.163.com/","User-Agent":"Mozilla/5.0",Cookie:Object.entries(h).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(String(v))).join("; ")}});
+ return json(new URL((mode==="weapi"?"https://music.163.com/weapi/":"https://interfacepc.music.163.com/eapi/")+uri.slice(5)),{method:"POST",body:new URLSearchParams(payload),headers:{"Content-Type":"application/x-www-form-urlencoded",Referer:"https://music.163.com/","User-Agent":"Mozilla/5.0",Cookie:Object.entries(h).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(String(v))).join("; ")}},privateRead);
 }
 function kgOk(r:any){if(r?.status!==1||r?.error_code!==0)throw apiError("酷狗请求失败（"+String(r?.error_code??"未知")+")");return r;}
 function wyOk(r:any){if(r?.code!==200)throw apiError("网易云请求失败（"+String(r?.code??"未知")+")");return r;}
@@ -311,11 +327,12 @@ export async function nativeWyDownloadQualities(songId:string){
   return [{quality,exists:true,size,...(br>0?{bitrate:br}:{}) }];
  });
 }
-export async function nativeKgComments(mixSongId:string,page:number,pageSize:number,specialChildId?:string,parentId?:string){
+export async function nativeKgComments(mixSongId:string,page:number,pageSize:number,specialChildId?:string,parentId?:string,cookie="",lite=false){
+ const profile=lite&&cookie?KL_PROFILE:KG_PROFILE;
  if(!parentId){
-  return kg("/v1/cmtlist",{code:"fc4be23b4e972707f36b8a828a93ba8a",extdata:mixSongId,mixsongid:mixSongId,p:page,pagesize:pageSize,ver:10,show_classify:0,show_hotword_list:0},"","gateway.kugou.com","m.comment.service.kugou.com");
+  return kg("/v1/cmtlist",{code:"fc4be23b4e972707f36b8a828a93ba8a",extdata:mixSongId,mixsongid:mixSongId,p:page,pagesize:pageSize,ver:10,show_classify:0,show_hotword_list:0},cookie,"gateway.kugou.com","m.comment.service.kugou.com",undefined,false,profile,Boolean(cookie));
  }
- return kg("/v1/replylist",{code:"fc4be23b4e972707f36b8a828a93ba8a",childrenid:specialChildId||"",tid:parentId,p:page,pagesize:pageSize},"","gateway.kugou.com","m.comment.service.kugou.com");
+ return kg("/v1/replylist",{code:"fc4be23b4e972707f36b8a828a93ba8a",childrenid:specialChildId||"",tid:parentId,p:page,pagesize:pageSize},cookie,"gateway.kugou.com","m.comment.service.kugou.com",undefined,false,profile,Boolean(cookie));
 }
 export async function nativeWyComments(songId:string,sortType:number,page:number,pageSize:number,cursor?:string,cookie="",parentId?:string){
  if(!parentId){
@@ -324,9 +341,13 @@ export async function nativeWyComments(songId:string,sortType:number,page:number
   values.appver="9.6.22";
   const effectiveCookie=Object.entries(values).map(([k,v])=>`${k}=${v}`).join("; ");
   const mappedSort=sortType===1?99:sortType===2?2:3;
-  return wy("/api/v2/resource/comments",{threadId:`R_SO_4_${songId}`,pageNo:page,pageSize,sortType:mappedSort,cursor:cursor??""},effectiveCookie);
+  return wy("/api/v2/resource/comments",{threadId:`R_SO_4_${songId}`,pageNo:page,pageSize,sortType:mappedSort,cursor:cursor??""},effectiveCookie,"eapi",Boolean(cookie));
  }
- return wy("/api/resource/comment/floor/get",{threadId:`R_SO_4_${songId}`,parentCommentId:parentId,limit:pageSize,time:cursor?Number(cursor):-1},cookie);
+ return wy("/api/resource/comment/floor/get",{threadId:`R_SO_4_${songId}`,parentCommentId:parentId,limit:pageSize,time:cursor?Number(cursor):-1},cookie,"eapi",Boolean(cookie));
+}
+export async function nativeWyCommentAccountId(cookie:string):Promise<string|null>{
+ const r=await wy("/api/nuser/account/get",{},cookie,"weapi",true);
+ const id=r?.account?.id;return r?.code===200&&(typeof id==="string"||Number.isSafeInteger(id))&&/^[1-9][0-9]{0,18}$/.test(String(id))?String(id):null;
 }
 export async function nativeLyrics(source:Source,id:string){
  if(source==="wy"){

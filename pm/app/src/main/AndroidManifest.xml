@@ -271,6 +271,7 @@
 
         <activity
             android:name=".activity.SongCommentsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:theme="@style/Theme.Pm" />
 

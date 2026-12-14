@@ -76,6 +76,7 @@ import cn.partialy.pm.ui.home.drawerSwipeContains
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
 import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -652,6 +653,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (nfcCoordinator.initialized) nfcCoordinator.consume(this)
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
+        bindDrawerThirdPartyUi()
         updateDrawerReconnectButton()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
         sidebarMenuRepository.recomputeForNow()
@@ -856,12 +858,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
+    private var drawerLiteStatusJob: Job? = null
     private fun bindDrawerThirdPartyUi() {
         val b = drawerContentBinding ?: return
         val accounts = thirdPartyAccountsRepository.states.value
-        fun valid(source: String) = accounts.any { it.source == source && it.loggedIn && it.validity == ThirdPartyLoginValidity.VALID }
-        SongSourceTagBinder.bind(b.drawerKgSourceTag, SongType.KG, active = valid(MusicCookieManager.SOURCE_KG))
-        SongSourceTagBinder.bind(b.drawerWySourceTag, SongType.WY, active = valid(MusicCookieManager.SOURCE_WY))
+        // Local saved session is a login indicator, not a real-time upstream validation.
+        fun signedIn(source: String) = accounts.any { it.source == source && it.loggedIn && it.validity != ThirdPartyLoginValidity.EXPIRED }
+        fun bindTag(view: android.widget.TextView, type: SongType, active: Boolean) {
+            SongSourceTagBinder.bind(view, type, active = active, accountStatus = true)
+            view.contentDescription = view.text.toString() + if (active) " 已登录" else " 未登录"
+        }
+        bindTag(b.drawerKgSourceTag, SongType.KG, signedIn(MusicCookieManager.SOURCE_KG))
+        bindTag(b.drawerWySourceTag, SongType.WY, signedIn(MusicCookieManager.SOURCE_WY))
+        bindTag(b.drawerQqSourceTag, SongType.QQ, signedIn("qq"))
+        if (b.drawerKlSourceTag.text.isNullOrEmpty()) bindTag(b.drawerKlSourceTag, SongType.KGL, false)
+        drawerLiteStatusJob?.cancel()
+        drawerLiteStatusJob = lifecycleScope.launch {
+            val signedIn = withContext(Dispatchers.IO) {
+                runCatching {
+                    val state = cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore(java.io.File(applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
+                    ConceptVipAccountStore(applicationContext, personal = true).read().any { state.read(it.userid)?.needsRelogin != true }
+                }.getOrDefault(false)
+            }
+            if (drawerContentBinding === b) bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn)
+        }
     }
 
     private fun observeThirdPartyAccounts() {

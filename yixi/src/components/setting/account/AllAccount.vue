@@ -82,6 +82,7 @@
         </n-button>
       </div>
     </section>
+    <KlPersonalAccounts />
     <WebMusicAccountCards :refreshing="refreshState.refreshing" :last-attempt-at="refreshState.lastAttemptAt" />
   </div>
 </template>
@@ -90,6 +91,7 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, h, onMounted, reactive } from "vue";
 import WebMusicAccountCards from "./WebMusicAccountCards.vue";
+import KlPersonalAccounts from "./KlPersonalAccounts.vue";
 import { useCookieContribution } from "@/composables/useCookieContribution";
 import { LogInOutline, Refresh, LogOutOutline } from "@vicons/ionicons5";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";

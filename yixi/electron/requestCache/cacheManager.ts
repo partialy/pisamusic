@@ -116,6 +116,19 @@ export class PublicRequestCache {
   private expiry(operation: Operation, created: number, namespace: string) {
     return operation === "daily" ? cacheExpiry(operation, created) : created + this.ttl(operation, namespace);
   }
+  private resourceEpochs = new Map<string,string>();
+  resourceEpoch(scope: string): string {
+    const value = this.resourceEpochs.get(scope);
+    if(value!==undefined)return value;
+    try{return String(this.database().prepare("SELECT value FROM settings WHERE k=?").get("resource-epoch:"+scope)?.value??"0");}
+    catch{return "unavailable";}
+  }
+  bumpResourceEpoch(scope:string, epoch:string): void {
+    this.resourceEpochs.set(scope,epoch);
+    try{this.database().prepare("INSERT OR REPLACE INTO settings VALUES(?,?)").run("resource-epoch:"+scope,epoch);}
+    catch{/* Keep this process on a new epoch even if disk is unavailable. */}
+    if(this.resourceEpochs.size>2048)this.resourceEpochs.delete(this.resourceEpochs.keys().next().value!);
+  }
   clear(operation?: Operation) {
     this.generation++;
     if (operation) {

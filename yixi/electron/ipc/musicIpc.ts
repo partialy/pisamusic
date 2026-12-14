@@ -1,7 +1,8 @@
 import { getDownloadSongQualities } from "../music/songDownloadQualities";
 import { ipcMain } from "electron";
 import { listSongComments, resolveKgCommentId, resolveQqCommentId } from "../music/songComments";
-import type { CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
+import { writePersonalComment, listCommentAccounts } from "../music/songCommentWrites";
+import type { CommentRequest, CommentWriteRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
 import {
   fetchLyrics,
   getDynamicCover,
@@ -54,6 +55,8 @@ export function setupMusicApiIpc() {
   ipcMain.handle("music:comments", (_event, params: CommentRequest) => params?.parent
     ? withDiagnostic("comment_replies", { source: params.source }, () => listSongComments(params))
     : listSongComments(params));
+  ipcMain.handle("music:comment-write", (_event, input: CommentWriteRequest) => writePersonalComment(input));
+  ipcMain.handle("music:comment-accounts", () => listCommentAccounts());
   ipcMain.handle("music:kg-comment-id", (_event, song: KgCommentIdentity) => resolveKgCommentId(song));
   ipcMain.handle("music:qq-comment-id", (_event, song: QqCommentIdentity) => resolveQqCommentId(song));
   ipcMain.handle("music:search", (_event, params: MusicSearchParams) => withDiagnostic("search_songs",{source:params.source},()=>searchMusic(params)));

@@ -36,12 +36,16 @@ function mediaFields(row: Record<string, unknown>, kg: boolean, main: boolean): 
     transcript: ext.asrFinished === true && typeof ext.asrText === "string" && ext.asrText.trim() ? ext.asrText : null };
 }
 
-export function mapComments(value: unknown, kg: boolean, main: boolean): SongComment[] {
+export function explicitCommentBool(value:unknown):boolean|undefined {
+  return value===true||value===1||value==="1"||value==="true"?true:value===false||value===0||value==="0"||value==="false"?false:undefined;
+}
+export function mapComments(value: unknown, kg: boolean, main: boolean, ownerId?: string, authenticated=false): SongComment[] {
   return rows(value).map((row) => {
     const user = record(row.user);
     const avatar = scalar(kg ? row.user_pic : user.avatarUrl);
     const firstBeReplied = !kg && !main ? rows(row.beReplied)[0] : undefined;
     const targetUser = record(firstBeReplied?.user);
+    const authorId = numericIdentity(kg ? row.user_id : user.userId);
     return {
       id: numericIdentity(kg ? row.id : row.commentId) ?? "",
       author: scalar(kg ? row.user_name : user.nickname),
@@ -52,7 +56,8 @@ export function mapComments(value: unknown, kg: boolean, main: boolean): SongCom
       replyCount: count(kg ? row.reply_num : record(row.showFloorComment).replyCount),
       specialId: scalar(row.special_child_id),
       replyTo: scalar(targetUser.nickname).trim() || null,
-      authorId: numericIdentity(kg ? row.user_id : user.userId),
+      authorId,
+      ...(authenticated ? {ownedByMe: ownerId && authorId ? ownerId===authorId : undefined} : {}),
       replyToAuthorId: !main ? numericIdentity(kg ? row.puser_id : targetUser.userId) : null,
       replyToCommentId: !main ? numericIdentity(kg
         ? (scalar(row.pid) === "0" ? row.tid : row.pid) : firstBeReplied?.beRepliedCommentId) : null,
@@ -103,7 +108,7 @@ export function mapQqCommentPage(data: Record<string, unknown>, cursor?: string,
   return { items: [...items.values()], total: count(isThread ? data.total : data.total_cm_num), hasMore, cursor: hasMore ? nextCursor : undefined };
 }
 
-export function mapQqNativeCommentPage(data: Record<string, unknown>, cursor?: string, isThread = false): CommentPage {
+export function mapQqNativeCommentPage(data: Record<string, unknown>, cursor?: string, isThread = false, authenticated=false): CommentPage {
   const listObj = record(data.CommentList);
   if (!Array.isArray(listObj.Comments)) throw new Error("QQ 评论响应格式无效");
   const raw = rows(listObj.Comments);
@@ -115,6 +120,7 @@ export function mapQqNativeCommentPage(data: Record<string, unknown>, cursor?: s
       id, author: scalar(row.Nick), avatar: qqAvatar(row.Avatar), content: scalar(row.Content),
       time: qqTimestamp(row.PubTime), likes: count(row.PraiseNum), specialId: "", authorId: qqIdentity(row.EncryptUin),
       replyCount: isThread ? 0 : count(row.ReplyCnt),
+      ...(authenticated?{ownedByMe:explicitCommentBool(row.IsSelf)}:{}),
       ...(isThread ? qqReplyTarget(rows(row.RepliedComments)[0]) : {}),
     });
   }
