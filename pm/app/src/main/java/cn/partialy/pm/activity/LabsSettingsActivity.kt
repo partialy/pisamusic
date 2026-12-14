@@ -14,6 +14,9 @@ class LabsSettingsActivity : SubSettingsActivity() {
 
     override fun createSettingsSections() = listOf(
         SubSettingsSection("labs", items = listOf(
+            SubSettingsItem.Navigation("custom_source", getString(R.string.custom_source_title),
+                summary = getString(R.string.custom_source_entry_summary),
+                iconRes = R.drawable.ic_link_24, iconTone = SettingsTone.EMERALD),
             SubSettingsItem.Navigation("audio_analysis", getString(R.string.audio_analysis_title),
                 summary = getString(R.string.audio_analysis_entry_summary),
                 iconRes = R.drawable.ic_equalizer_24, iconTone = SettingsTone.SKY),
@@ -25,6 +28,7 @@ class LabsSettingsActivity : SubSettingsActivity() {
 
     override fun onSettingsItemClick(item: SubSettingsItem) {
         val target = when (item.id) {
+            "custom_source" -> CustomSourceActivity::class.java
             "audio_analysis" -> AudioAnalysisActivity::class.java
             "nfc" -> NfcCenterActivity::class.java
             else -> return

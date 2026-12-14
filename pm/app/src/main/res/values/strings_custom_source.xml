@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="custom_source_title">自定义音源</string>
+    <string name="custom_source_entry_summary">导入第三方 JS 音源脚本，按优先级解析音频资源</string>
+    <string name="custom_source_section_basic">基础设置</string>
+    <string name="custom_source_section_manage">音源管理</string>
+    <string name="custom_source_section_manage_count">音源管理（%1$d）</string>
+    <string name="custom_source_master_enable">启用自定义音源</string>
+    <string name="custom_source_master_enable_summary">关闭后保留音源列表及原配置，不删除已有脚本</string>
+    <string name="custom_source_playback_mode">播放取链策略</string>
+    <string name="custom_source_playback_mode_pending">真实播放链路尚未接通，当前选择仅作为配置保存</string>
+    <string name="custom_source_scope_note">自定义音源仅参与音频资源解析，不替换现有搜索、歌词、评论等功能。</string>
+    <string name="custom_source_badge_playback_pending">播放链路待适配</string>
+    <string name="custom_source_badge_runtime_pending">隔离服务待接入</string>
+    <string name="custom_source_import_btn">导入</string>
+    <string name="custom_source_drag_hint">按住左侧手柄拖动排序，按优先级依次尝试</string>
+    <string name="custom_source_empty">暂未导入自定义音源</string>
+    <string name="custom_source_retry">重新加载</string>
+    <string name="custom_source_unnamed">未命名音源</string>
+    <string name="custom_source_status_enabled">已启用</string>
+    <string name="custom_source_status_disabled">已停用</string>
+    <string name="custom_source_priority_label">优先级 #%1$d</string>
+
+    <string name="custom_source_import_title">导入自定义音源</string>
+    <string name="custom_source_import_confirm_title">确认导入音源</string>
+    <string name="custom_source_update_confirm_title">确认更新音源</string>
+    <string name="custom_source_rollback_confirm_title">确认回滚上一版本</string>
+    <string name="custom_source_import_tab_file">本地 JS 文件</string>
+    <string name="custom_source_import_tab_url">HTTPS 链接</string>
+    <string name="custom_source_import_file_title">选择本地 JS 音源脚本</string>
+    <string name="custom_source_import_file_hint">通过系统文件选择器读取 UTF-8 编码的 .js 文件（最大 5 MB），预览阶段不执行脚本。</string>
+    <string name="custom_source_import_pick_file">选择 JS 文件</string>
+    <string name="custom_source_import_url_hint">HTTPS 脚本地址</string>
+    <string name="custom_source_import_url_note">仅允许 HTTPS 地址，不附加登录凭据并拦截内网地址；预览阶段不执行脚本。</string>
+    <string name="custom_source_import_fetch_preview">获取并预览</string>
+    <string name="custom_source_risk_title">第三方脚本安全提示</string>
+    <string name="custom_source_risk_body">仅导入可信来源脚本；脚本可能在网络请求中向第三方发送歌曲信息。预览阶段未执行代码，确认后才进入隔离初始化及能力校验。新导入音源默认不启用。</string>
+    <string name="custom_source_runtime_pending_note">当前版本隔离运行服务尚未完成绑定，确认校验与音源测试暂不可执行，待逻辑分支接入后自动生效。</string>
+    <string name="custom_source_confirm_import">确认导入</string>
+    <string name="custom_source_confirm_update">确认更新</string>
+    <string name="custom_source_confirm_rollback">确认回滚</string>
+    <string name="custom_source_confirm_pending">待隔离服务接入</string>
+
+    <string name="custom_source_field_name">名称</string>
+    <string name="custom_source_field_version">版本</string>
+    <string name="custom_source_field_author">作者</string>
+    <string name="custom_source_field_size">文件大小</string>
+    <string name="custom_source_field_desc">描述</string>
+    <string name="custom_source_field_capabilities">支持平台与音质</string>
+    <string name="custom_source_field_import_url">导入地址</string>
+    <string name="custom_source_field_imported_at">导入时间</string>
+    <string name="custom_source_field_updated_at">更新时间</string>
+    <string name="custom_source_field_sha256">SHA-256</string>
+
+    <string name="custom_source_action_test">测试音源</string>
+    <string name="custom_source_action_test_pending">测试音源（待接入）</string>
+    <string name="custom_source_action_check_update">检查更新</string>
+    <string name="custom_source_action_update_file">本地文件更新</string>
+    <string name="custom_source_action_update_url">HTTPS 更新</string>
+    <string name="custom_source_action_rollback">回滚上一版本</string>
+    <string name="custom_source_action_view_code">查看源码</string>
+    <string name="custom_source_action_export">导出脚本</string>
+    <string name="custom_source_action_delete">删除音源</string>
+    <string name="custom_source_delete_confirm_title">删除自定义音源</string>
+    <string name="custom_source_delete_confirm_message">确定删除「%1$s」吗？本地脚本文件将被移除，此操作不可撤销。</string>
+    <string name="custom_source_delete_confirm_ok">确认删除</string>
+
+    <string name="custom_source_code_title">查看源码</string>
+    <string name="custom_source_code_readonly_hint">只读文本展示，不会执行脚本代码</string>
+    <string name="custom_source_code_copy">复制源码</string>
+    <string name="custom_source_copied">已复制到剪贴板</string>
+    <string name="custom_source_close">关闭</string>
+</resources>

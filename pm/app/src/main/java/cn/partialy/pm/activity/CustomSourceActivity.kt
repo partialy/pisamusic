@@ -1,0 +1,324 @@
+package cn.partialy.pm.activity
+
+import android.os.Bundle
+import android.view.ViewGroup
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.customsource.model.CustomSourceRecord
+import cn.partialy.pm.customsource.model.ProviderMode
+import cn.partialy.pm.ui.customsource.CustomSourceCodeSheet
+import cn.partialy.pm.ui.customsource.CustomSourceDetailSheet
+import cn.partialy.pm.ui.customsource.CustomSourceDisplayMapper
+import cn.partialy.pm.ui.customsource.CustomSourceDragCallback
+import cn.partialy.pm.ui.customsource.CustomSourceHeaderAdapter
+import cn.partialy.pm.ui.customsource.CustomSourceImportSheet
+import cn.partialy.pm.ui.customsource.CustomSourceListAdapter
+import cn.partialy.pm.ui.customsource.CustomSourceMessageType
+import cn.partialy.pm.ui.customsource.CustomSourceUiEvent
+import cn.partialy.pm.ui.customsource.CustomSourceViewModel
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.SettingsOption
+import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.message.MessageHandle
+import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.settings.SettingsHeaderController
+import cn.partialy.pm.utils.SettingsPrefs
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+
+@AndroidEntryPoint
+class CustomSourceActivity : BaseActivity() {
+
+    private val viewModel: CustomSourceViewModel by viewModels()
+
+    private lateinit var layoutMode: SettingsPrefs.LayoutMode
+    private var headerController: SettingsHeaderController? = null
+    private lateinit var headerAdapter: CustomSourceHeaderAdapter
+    private lateinit var listAdapter: CustomSourceListAdapter
+    private var dragCallback: CustomSourceDragCallback? = null
+
+    private var importSheet: CustomSourceImportSheet? = null
+    private var detailSheet: CustomSourceDetailSheet? = null
+    private var codeDialog: BottomSheetDialog? = null
+    private var loadingHandle: MessageHandle? = null
+
+    private var pendingSafUpdateTarget: CustomSourceRecord? = null
+    private var pendingSafExportScriptId: String? = null
+
+    private val openJsFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        val target = pendingSafUpdateTarget
+        pendingSafUpdateTarget = null
+        if (uri != null) {
+            viewModel.previewFromSafUri(uri, target)
+        }
+    }
+
+    private val createJsExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/javascript"),
+    ) { uri ->
+        val scriptId = pendingSafExportScriptId
+        pendingSafExportScriptId = null
+        if (uri != null && scriptId != null) {
+            viewModel.exportToSafUri(scriptId, uri)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        layoutMode = SettingsPrefs.getLayoutMode(this)
+        val refreshed = layoutMode == SettingsPrefs.LayoutMode.Refreshed
+        val root = layoutInflater.inflate(
+            if (refreshed) R.layout.activity_custom_source_refreshed else R.layout.activity_custom_source,
+            null,
+        ) as ViewGroup
+        setContentView(root)
+        super.onCreate(savedInstanceState)
+
+        val toolbar = root.findViewById<MaterialToolbar>(R.id.toolbar)
+        if (!refreshed) {
+            setSupportActionBar(toolbar)
+            supportActionBar?.setDisplayHomeAsUpEnabled(true)
+            supportActionBar?.setDisplayShowTitleEnabled(true)
+        }
+        toolbar.setTitle(R.string.custom_source_title)
+        toolbar.setNavigationOnClickListener { finish() }
+
+        val recycler = root.findViewById<RecyclerView>(R.id.customSourceRecycler)
+        recycler.layoutManager = LinearLayoutManager(this)
+
+        headerAdapter = CustomSourceHeaderAdapter(
+            onToggleMaster = viewModel::setMasterEnabled,
+            onPickMode = ::openPlaybackModePicker,
+            onImportClick = {
+                openImportSheet(
+                    method = CustomSourceImportSheet.Method.FILE,
+                    lockMethod = false,
+                    updateTarget = null,
+                )
+            },
+            onRetryClick = { viewModel.refresh(silent = false) },
+        )
+
+        listAdapter = CustomSourceListAdapter(
+            onItemClick = ::openDetailSheet,
+            onToggleEnabled = viewModel::setScriptEnabled,
+        )
+
+        recycler.adapter = ConcatAdapter(headerAdapter, listAdapter)
+        dragCallback = CustomSourceDragCallback(
+            recyclerView = recycler,
+            adapter = listAdapter,
+            canSort = {
+                val ui = viewModel.uiState.value
+                ui.scripts.size > 1 && !ui.reordering && ui.busyScriptId == null
+            },
+            onCommitOrder = viewModel::reorder,
+        )
+
+        if (refreshed) {
+            headerController = SettingsHeaderController(this, root, recycler, protectIme = true)
+        }
+
+        collectState()
+        collectEvents()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::layoutMode.isInitialized && layoutMode != SettingsPrefs.getLayoutMode(this)) {
+            recreate()
+            return
+        }
+        headerController?.refresh()
+    }
+
+    override fun onDestroy() {
+        loadingHandle?.dismiss()
+        loadingHandle = null
+        importSheet?.dismiss()
+        detailSheet?.dismiss()
+        codeDialog?.dismiss()
+        dragCallback?.release()
+        headerController?.release()
+        super.onDestroy()
+    }
+
+    private fun collectState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.uiState.collect { ui ->
+                    headerAdapter.submitState(ui)
+                    listAdapter.submit(
+                        records = ui.scripts,
+                        masterEnabled = ui.registry.enabled,
+                        busyScriptId = ui.busyScriptId,
+                        reordering = ui.reordering,
+                    )
+                    importSheet?.render(ui)
+                    detailSheet?.render(ui)
+                    val needMessageLoading = ui.previewLoading && importSheet?.isShowing() != true
+                    if (needMessageLoading && loadingHandle == null) {
+                        loadingHandle = PmMessage.loading(this@CustomSourceActivity, "正在加载脚本...")
+                    } else if (!needMessageLoading && loadingHandle != null) {
+                        loadingHandle?.dismiss()
+                        loadingHandle = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun collectEvents() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.events.collect { event ->
+                    when (event) {
+                        is CustomSourceUiEvent.ShowMessage -> showMessage(event.type, event.text)
+                        CustomSourceUiEvent.ShowPreviewSheet -> {
+                            val ui = viewModel.uiState.value
+                            if (importSheet?.isShowing() == true) {
+                                importSheet?.render(ui)
+                            } else {
+                                openImportSheet(
+                                    method = CustomSourceImportSheet.Method.FILE,
+                                    lockMethod = true,
+                                    updateTarget = ui.activePreview?.targetId?.let(ui::findScript),
+                                )
+                            }
+                        }
+                        CustomSourceUiEvent.CloseImportSheet -> importSheet?.dismiss()
+                        is CustomSourceUiEvent.OpenCodeSheet -> {
+                            codeDialog?.dismiss()
+                            codeDialog = CustomSourceCodeSheet.show(this@CustomSourceActivity, event.title, event.code)
+                        }
+                        is CustomSourceUiEvent.RequestSafExport -> {
+                            pendingSafExportScriptId = event.scriptId
+                            createJsExportLauncher.launch(event.suggestedFileName)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openPlaybackModePicker() {
+        val currentMode = viewModel.uiState.value.registry.playbackMode
+        val options = CustomSourceDisplayMapper.providerModes.map { item ->
+            SettingsOption(
+                id = item.mode.name,
+                label = item.label,
+                summary = item.summary,
+            )
+        }
+        val selectedIndex = CustomSourceDisplayMapper.providerModes
+            .indexOfFirst { it.mode == currentMode }
+            .coerceAtLeast(0)
+
+        lifecycleScope.launch {
+            val picked = showSettingsOptionPicker(
+                context = this@CustomSourceActivity,
+                title = getString(R.string.custom_source_playback_mode),
+                options = options,
+                selectedIndex = selectedIndex,
+            ) ?: return@launch
+            val mode = runCatching { ProviderMode.valueOf(picked.id) }.getOrNull() ?: return@launch
+            viewModel.setPlaybackMode(mode)
+        }
+    }
+
+    private fun openImportSheet(
+        method: CustomSourceImportSheet.Method,
+        lockMethod: Boolean,
+        updateTarget: CustomSourceRecord?,
+    ) {
+        importSheet?.dismiss()
+        lateinit var sheet: CustomSourceImportSheet
+        sheet = CustomSourceImportSheet(
+            activity = this,
+            initialMethod = method,
+            lockMethod = lockMethod,
+            updateTarget = updateTarget,
+            onPickSafFile = { target ->
+                pendingSafUpdateTarget = target
+                openJsFileLauncher.launch(
+                    arrayOf("text/javascript", "application/javascript", "application/x-javascript", "text/plain", "*/*"),
+                )
+            },
+            onPreviewUrl = viewModel::previewFromUrl,
+            onConfirmImport = viewModel::confirmActivePreview,
+            onCancelPreview = viewModel::cancelActivePreview,
+            onDismissed = { if (importSheet === sheet) importSheet = null },
+        )
+        importSheet = sheet
+        sheet.show(viewModel.uiState.value)
+    }
+
+    private fun openDetailSheet(record: CustomSourceRecord) {
+        detailSheet?.dismiss()
+        lateinit var sheet: CustomSourceDetailSheet
+        sheet = CustomSourceDetailSheet(
+            activity = this,
+            scriptId = record.id,
+            onToggleEnabled = viewModel::setScriptEnabled,
+            onTest = viewModel::testSource,
+            onCheckUpdate = viewModel::checkUpdate,
+            onUpdateFile = { target ->
+                pendingSafUpdateTarget = target
+                openJsFileLauncher.launch(
+                    arrayOf("text/javascript", "application/javascript", "application/x-javascript", "text/plain", "*/*"),
+                )
+            },
+            onUpdateUrl = { target ->
+                openImportSheet(
+                    method = CustomSourceImportSheet.Method.URL,
+                    lockMethod = true,
+                    updateTarget = target,
+                )
+            },
+            onRollback = viewModel::previewRollback,
+            onViewCode = viewModel::readCode,
+            onExport = viewModel::requestExport,
+            onDelete = ::confirmDelete,
+            onDismissed = { if (detailSheet === sheet) detailSheet = null },
+        )
+        detailSheet = sheet
+        sheet.show(viewModel.uiState.value)
+    }
+
+    private fun confirmDelete(record: CustomSourceRecord) {
+        val name = record.metadata.name.ifBlank { getString(R.string.custom_source_unnamed) }
+        PmMinimalDialog.show(
+            context = this,
+            title = getString(R.string.custom_source_delete_confirm_title),
+            message = getString(R.string.custom_source_delete_confirm_message, name),
+            cancelText = getString(R.string.cancel),
+            confirmText = getString(R.string.custom_source_delete_confirm_ok),
+            confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
+            onConfirm = {
+                detailSheet?.dismiss()
+                viewModel.deleteScript(record.id)
+            },
+        )
+    }
+
+    private fun showMessage(type: CustomSourceMessageType, text: String) {
+        when (type) {
+            CustomSourceMessageType.INFO -> PmMessage.info(this, text)
+            CustomSourceMessageType.SUCCESS -> PmMessage.success(this, text)
+            CustomSourceMessageType.WARNING -> PmMessage.warning(this, text)
+            CustomSourceMessageType.ERROR -> PmMessage.error(this, text)
+        }
+    }
+}
