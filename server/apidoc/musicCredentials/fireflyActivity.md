@@ -21,6 +21,8 @@ GET /api/admin/music-credentials/activity-settings 返回以下可编辑字段�
 
 活动规则支持 {{leaderboardLimit}}、{{rewardRatio}}、{{settlementTime}}、{{dailyMin}}、{{dailyCap}}、{{nicknamePrivacy}}、{{avatarPrivacy}}、{{rewardPrivacy}}、{{growthRatio}}，仅纯文本插值，不执行表达式或 HTML。授权说明不使用模板；版本由实际正文哈希确定，默认正文保持旧版本。授权会话记录创建时同意的版本。
 
+`{{settlementTime}}` 显示北京时间的每日巡检与下载奖励区间，默认 `03:30–04:30`。
+
 ## 客户端
 
 GET /api/music-credentials/v2/leaderboard（User JWT）返回 list、limit、updatedAt、enabled、revision、rankGap。rankGap 为数值或 null；列表项目沿用 V1 字段并新增 rewardDisplay，totalDownloadsEarned 在其他人次数脱敏时返回 null，rewardDisplay 为四个星号。排名使用真实累计奖励，先过滤历史贡献者，再取前 N。本人私有成长值、累计奖励及明细不受影响。

@@ -4,7 +4,7 @@ import { readContributionAdminPage, readContributionValidationLogById, type Cont
 import { settleContributionInTx } from "../../db/musicContributionRewardStore";
 import { ScheduledTaskStore } from "../../db/scheduledTaskStore";
 import { readContributionPolicy, validateContributionPolicy, writeContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
-import { CONTRIBUTION_CHECK_TASK, ensureContributionTasks, manuallyRecheckContribution, syncContributionTaskSchedule } from "./contributionJobs";
+import { CONTRIBUTION_CHECK_TASK, ensureContributionTasks, manualContributionTaskConfig, manuallyRecheckContribution, syncContributionTaskSchedule } from "./contributionJobs";
 import { bodyRecord, CredentialContributeError } from "./contributeService";
 
 export function getContributionPolicy() {
@@ -70,9 +70,8 @@ export async function runPoolTask(kind: string) {
   if (task.status === "running" || task.lease_owner) {
     return { queued: false, message: "任务正在执行中", taskId: task.id };
   }
-  if(kind==="check") await db.execute("UPDATE scheduled_tasks SET config_json=?,updated_at=? WHERE id=? AND revision=?",
-    [JSON.stringify({ mode: "patrol", trigger: "manual" }), Date.now(), task.id, task.revision]);
-  if (!await store.control(task.id, task.revision, "run")) {
+  const runConfig = kind === "check" ? manualContributionTaskConfig(task.config_json) : undefined;
+  if (!await store.control(task.id, task.revision, "run", runConfig)) {
     throw new CredentialContributeError("任务状态已变更，请刷新后重试", 409);
   }
   return { queued: true, message: "已触发立即执行", taskId: task.id };

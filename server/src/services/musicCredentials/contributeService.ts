@@ -11,7 +11,7 @@ import {
 } from "../../db/musicContributionStore";
 import { readContributorGrowth } from "../../db/musicContributorGrowthStore";
 import { lockContributionUser, readContributorSummary } from "../../db/musicContributorStore";
-import { beijingDay, dayAt, nextDailyRunAt, readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
+import { beijingDay, dayAt, nextContributionPatrolAt, readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
 import { type PublicUser } from "../../db/userStore";
 import { buildPaginatedList, normalizePagination } from "../../utils/pagination";
 import { checkWindow, contributionFingerprint, validateContribution, type ContributionCheck } from "./contributionValidation";
@@ -300,7 +300,7 @@ export async function decideContributionSubmission(id: string, raw: unknown, act
         if(target&&(await boundRefreshTask(tx,target.id,true))?.lease_owner)throw new CredentialContributeError("凭据刷新正在执行，请稍后重试",409);
         const credentialId = row.credential_id ?? randomUUID();
         const user = await tx.queryOne<{ username: string; email: string; phone: string | null }>("SELECT username,email,phone FROM users WHERE id=?", [row.user_id]);
-        const window = check.status === "passed" ? checkWindow(policy, check, now) : { validUntil: null, nextCheckAt: nextDailyRunAt(now, policy.recheckHour) };
+        const window = check.status === "passed" ? checkWindow(policy, check, now) : { validUntil: null, nextCheckAt: nextContributionPatrolAt(now, policy.recheckHour) };
         if (!await activateContribution(tx, row, {
           cookie: candidateCookie, fingerprint: canonical, name: user?.email && !user.email.endsWith("@phone.invalid") ? user.email : user?.phone || user?.username || row.user_id,
           mode: automatic?"auto":"manual", check: check.status === "passed" ? "passed" : "manual", ...window, now,

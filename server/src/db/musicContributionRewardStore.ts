@@ -4,7 +4,7 @@ import type { DbClient, DbTransaction } from "./core/types";
 import { forUpdate } from "./musicContributionStore";
 import { ACTIVE_CONTRIBUTION, lockContributionUser } from "./musicContributorStore";
 import { adjustExtraQuotaInTx } from "./songDownloadStore";
-import { beijingDay, contributionDefaults, DAY_MS, dayAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy } from "./system/credentialContributionPolicyStore";
+import { beijingDay, contributionDefaults, contributionPatrolAt, DAY_MS, dayAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy } from "./system/credentialContributionPolicyStore";
 
 export type ContributionUsage = { credentialId: string; revision: number; occurredAt: number };
 export type DailyContribution = { credential_id: string; day_key: string; user_id: string; source: string; rewardable_count: number };
@@ -19,7 +19,7 @@ export type SettleContributionOptions = {
 
 export function contributionRewardCutoff(now: number, recheckHour: number) {
   const today = beijingDay(now);
-  return now < dayAt(today, recheckHour) ? yesterdayBeijingDay(now) : today;
+  return now < contributionPatrolAt(today, recheckHour) ? yesterdayBeijingDay(now) : today;
 }
 
 export async function recordContributionUsage(db: DbClient, eventId: string, usage: ContributionUsage) {

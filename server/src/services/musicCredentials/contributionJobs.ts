@@ -10,9 +10,9 @@ import { MusicCredentialStore } from "../../db/musicCredentialStore";
 import { pauseBoundRefreshTask, syncBoundRefreshTask } from "./credentialRefreshSchedule";
 import { contributionRewardCutoff, readUnsettledContributions, settleContributionInTx, type DailyContribution } from "../../db/musicContributionRewardStore";
 import {
-  beijingDay, DAY_MS, dayAt, nextDailyRunAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
+  beijingDay, contributionPatrolAt, DAY_MS, dayAt, nextContributionPatrolAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy,
 } from "../../db/system/credentialContributionPolicyStore";
-import type { TaskHandler } from "../scheduledTasks/types";
+import type { TaskHandler, TaskRow } from "../scheduledTasks/types";
 import { ensureGrowthTask, syncGrowthTaskSchedule } from "./contributorGrowthJobs";
 import { noteAuthorizationValidation } from "../../db/musicCredentialAuthorizationStore";
 import { CredentialContributeError } from "./contributeService";
@@ -30,6 +30,8 @@ export type ContributionValidator = typeof validateContribution;
 type PatrolTaskConfig = {
   mode?: "patrol" | "retry";
   trigger?: "manual";
+  schedule?: "daily-jitter";
+  lastPatrolDay?: string;
 };
 
 function parseTaskConfig(raw: string): PatrolTaskConfig {
@@ -38,10 +40,16 @@ function parseTaskConfig(raw: string): PatrolTaskConfig {
     return {
       mode: parsed.mode === "retry" ? "retry" : "patrol",
       trigger: parsed.trigger === "manual" ? "manual" : undefined,
+      schedule: parsed.schedule === "daily-jitter" ? "daily-jitter" : undefined,
+      lastPatrolDay: typeof parsed.lastPatrolDay === "string" ? parsed.lastPatrolDay : undefined,
     };
   } catch {
     return { mode: "patrol" };
   }
+}
+
+export function manualContributionTaskConfig(raw: string): PatrolTaskConfig {
+  return { ...parseTaskConfig(raw), mode: "patrol", trigger: "manual" };
 }
 
 async function findEarliestRetryAt(tx: DbTransaction): Promise<number | null> {
@@ -58,23 +66,24 @@ export async function ensureContributionTasks(db: DbClient) {
   await ensureGrowthTask(db);
   const now = Date.now();
   const policy = await readContributionPolicy(db);
-  const nextAt = nextDailyRunAt(now, policy.recheckHour);
-  const existing = await db.queryOne<{ id: string; interval_ms: number | null; status: string }>(
-    "SELECT id,interval_ms,status FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK],
-  );
+  const existing = await db.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK]);
   if (!existing) {
     const insert = (db.dialect === "mysql" ? "INSERT IGNORE" : "INSERT OR IGNORE") + " INTO scheduled_tasks";
     await db.execute(
       insert + "(id,type,name,config_json,schedule_type,interval_ms,enabled,status,next_run_at,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?)",
-      [CONTRIBUTION_CHECK_TASK, "CREDENTIAL_VIP_CHECK", TASK_NAME, JSON.stringify({ mode: "patrol" }), "fixed", DAY_MS,
-        policy.recheckEnabled ? 1 : 0, policy.recheckEnabled ? "waiting" : "paused", policy.recheckEnabled ? nextAt : null, now, now],
+      [CONTRIBUTION_CHECK_TASK, "CREDENTIAL_VIP_CHECK", TASK_NAME, JSON.stringify({ mode: "patrol", schedule: "daily-jitter" }), "fixed", DAY_MS,
+        policy.recheckEnabled ? 1 : 0, policy.recheckEnabled ? "waiting" : "paused",
+        policy.recheckEnabled ? nextContributionPatrolAt(now, policy.recheckHour) : null, now, now],
     );
-  } else if (Number(existing.interval_ms) !== DAY_MS) {
-    await db.execute(
-      "UPDATE scheduled_tasks SET name=?,config_json=?,interval_ms=?,enabled=CASE WHEN status='running' THEN enabled ELSE ? END,status=CASE WHEN status='running' THEN status ELSE ? END,next_run_at=CASE WHEN status='running' THEN next_run_at ELSE ? END,updated_at=? WHERE id=?",
-      [TASK_NAME, JSON.stringify({ mode: "patrol" }), DAY_MS,
-        policy.recheckEnabled ? 1 : 0, policy.recheckEnabled ? "waiting" : "paused", policy.recheckEnabled ? nextAt : null, now, CONTRIBUTION_CHECK_TASK],
-    );
+  } else {
+    const config = parseTaskConfig(existing.config_json);
+    if (config.schedule !== "daily-jitter" && config.trigger !== "manual" && existing.status !== "running") {
+      // 保留旧方案尚未执行的巡检日期，避免升级时跳过应结算的一天。
+      const oldRunAt = existing.enabled && config.mode === "patrol" && existing.next_run_at != null
+        ? Number(existing.next_run_at) : null;
+      const nextPatrol = oldRunAt == null ? undefined : Math.max(now, contributionPatrolAt(beijingDay(oldRunAt), policy.recheckHour));
+      await writePatrolSchedule(db, existing, config, policy, now, nextPatrol);
+    }
   }
   await db.execute(
     "UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,updated_at=? WHERE id=? AND (enabled=1 OR status='waiting')",
@@ -82,23 +91,31 @@ export async function ensureContributionTasks(db: DbClient) {
   );
 }
 
+async function writePatrolSchedule(
+  tx: DbTransaction, task: TaskRow, config: PatrolTaskConfig, policy: ContributionPolicy, now: number,
+  nextPatrol = nextContributionPatrolAt(now, policy.recheckHour, config.lastPatrolDay), allowRetryWhenDisabled = false,
+) {
+  const retryAt = policy.recheckEnabled || allowRetryWhenDisabled ? await findEarliestRetryAt(tx) : null;
+  const useRetry = retryAt !== null && retryAt < nextPatrol;
+  const enabled = policy.recheckEnabled || useRetry;
+  const nextRunAt = enabled ? (useRetry ? Math.max(now, retryAt) : nextPatrol) : null;
+  await tx.execute(
+    "UPDATE scheduled_tasks SET name=?,config_json=?,schedule_type='fixed',interval_ms=?,enabled=?,status=?,next_run_at=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status<>'running' AND lease_owner IS NULL",
+    [TASK_NAME, JSON.stringify({ mode: useRetry ? "retry" : "patrol", schedule: "daily-jitter", lastPatrolDay: config.lastPatrolDay }),
+      DAY_MS, enabled ? 1 : 0, enabled ? "waiting" : "paused", nextRunAt, now, task.id, task.revision],
+  );
+}
+
 export async function syncContributionTaskSchedule(tx: DbTransaction, policy: ContributionPolicy, now = Date.now()) {
   await syncGrowthTaskSchedule(tx,policy,now);
-  const task = await tx.queryOne<{ status: string }>("SELECT status FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK]);
+  const task = await tx.queryOne<TaskRow>("SELECT * FROM scheduled_tasks WHERE id=?", [CONTRIBUTION_CHECK_TASK]);
   if (task && task.status !== "running") {
-    if (policy.recheckEnabled) {
-      const nextDaily = nextDailyRunAt(now, policy.recheckHour);
-      const retryAt = await findEarliestRetryAt(tx);
-      const useRetry = retryAt !== null && retryAt < nextDaily;
-      await tx.execute(
-        "UPDATE scheduled_tasks SET name=?,config_json=?,interval_ms=?,enabled=1,status='waiting',next_run_at=?,updated_at=? WHERE id=?",
-        [TASK_NAME, JSON.stringify({ mode: useRetry ? "retry" : "patrol" }), DAY_MS, useRetry ? Math.max(now, retryAt) : nextDaily, now, CONTRIBUTION_CHECK_TASK],
-      );
-    } else {
-      await tx.execute(
-        "UPDATE scheduled_tasks SET name=?,config_json=?,interval_ms=?,enabled=0,status='paused',next_run_at=NULL,updated_at=? WHERE id=?",
-        [TASK_NAME, JSON.stringify({ mode: "patrol" }), DAY_MS, now, CONTRIBUTION_CHECK_TASK],
-      );
+    const config = parseTaskConfig(task.config_json);
+    if (config.trigger !== "manual") {
+      const queuedAt = Number(task.next_run_at);
+      const samePatrol = config.mode === "patrol" && task.next_run_at != null &&
+        queuedAt === contributionPatrolAt(beijingDay(queuedAt), policy.recheckHour);
+      await writePatrolSchedule(tx, task, config, policy, now, samePatrol ? queuedAt : undefined);
     }
   }
   await tx.execute(
@@ -132,10 +149,9 @@ type SettlementTotals = {
 };
 type PatrolApplyResult = SettlementTotals & { outcome: PatrolOutcome };
 
-async function settlePendingRewards(db: DbClient, policy: ContributionPolicy, now: number, signal: AbortSignal) {
+async function settlePendingRewards(db: DbClient, policy: ContributionPolicy, now: number, cutoff: string, signal: AbortSignal) {
   const totals: SettlementTotals = { rewarded: 0, granted: 0, rewardFailures: 0 };
   if (!policy.rewardsEnabled) return totals;
-  const cutoff = contributionRewardCutoff(now, policy.recheckHour);
   const yesterday = yesterdayBeijingDay(now);
   let cursor: Pick<DailyContribution, "day_key" | "credential_id"> | undefined;
   while (!signal.aborted) {
@@ -168,7 +184,7 @@ async function applyPatrolResult(
   check: ContributionCheck,
   policy: ContributionPolicy,
   now: number,
-  options: { isManual: boolean; isRetryOnly: boolean },
+  options: { isManual: boolean; isRetryOnly: boolean; lastPatrolDay?: string; rewardDay: string },
 ): Promise<PatrolApplyResult> {
   const userId = credential.submitted_by_user_id;
   if (!userId || !await lockContributionUser(tx, userId)) {
@@ -189,7 +205,7 @@ async function applyPatrolResult(
   const attempt = options.isRetryOnly ? 2 : 1;
 
   if (check.status === "passed") {
-    const nextDaily = nextDailyRunAt(now, policy.recheckHour);
+    const nextDaily = nextContributionPatrolAt(now, policy.recheckHour, options.lastPatrolDay);
     await tx.execute(
       "UPDATE music_source_credentials SET enabled=1,status='healthy',cooldown_until=NULL,last_error=NULL,revision=revision+1,updated_at=? WHERE id=?",
       [now, credential.id],
@@ -208,10 +224,9 @@ async function applyPatrolResult(
     await syncContributorCounts(tx, userId, now, true);
     let rewarded = 0, granted = 0, rewardFailures = 0;
     if (policy.rewardsEnabled) {
-      const rewardDay = yesterdayBeijingDay(now);
       const reward = await settleContributionInTx(
         tx,
-        { credential_id: credential.id, day_key: rewardDay, user_id: userId, source: credential.source },
+        { credential_id: credential.id, day_key: options.rewardDay, user_id: userId, source: credential.source },
         now,
         { skipCutoffCheck: true, scheduled: true, policyOverride: policy },
       );
@@ -288,23 +303,21 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
     const config = parseTaskConfig(task.config_json);
     const isManual = config.trigger === "manual";
     const isRetryOnly = !isManual && config.mode === "retry";
+    const isPatrol = !isManual && !isRetryOnly;
 
-    if (!isManual && !isRetryOnly && !policy.recheckEnabled) {
+    if (isPatrol && !policy.recheckEnabled) {
       return {
         success: true,
         detail: { mode: "patrol", skipped: "disabled" },
-        nextDelayMs: DAY_MS,
-        commit: async tx => {
-          await tx.execute(
-            "UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,config_json=?,updated_at=? WHERE id=?",
-            [JSON.stringify({ mode: "patrol" }), Date.now(), CONTRIBUTION_CHECK_TASK],
-          );
-        },
+        pause: true,
       };
     }
 
     // 已入账奖励按账本发放，账号失效或无可用凭据仍可结算。
-    const rewards = await settlePendingRewards(db, policy, now, signal);
+    const lastPatrolDay = isPatrol ? beijingDay(now) : config.lastPatrolDay;
+    const cutoff = isPatrol ? beijingDay(now) : contributionRewardCutoff(now, policy.recheckHour);
+    const rewardDay = yesterdayBeijingDay(now);
+    const rewards = await settlePendingRewards(db, policy, now, cutoff, signal);
     const targets = isRetryOnly
       ? await db.query<ContributionRow>(
         `SELECT c.* FROM music_credential_contributions c
@@ -347,7 +360,7 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
       }
       detail.checked++;
       const applied = await db.transaction(async tx=>{
-        const result=await applyPatrolResult(tx,row!,credential?.cookie??"",check,policy,Date.now(),{isManual,isRetryOnly});
+        const result=await applyPatrolResult(tx,row!,credential?.cookie??"",check,policy,Date.now(),{isManual,isRetryOnly,lastPatrolDay,rewardDay});
         if(result.outcome!=="skipped"){
           if(check.status==="passed")await noteAuthorizationValidation(tx,row!.id,"passed",Date.now());
           else if(check.detail?.diagnosticStatus==="expired"||check.detail?.diagnosticStatus==="invalid")await noteAuthorizationValidation(tx,row!.id,"invalid",Date.now(),String(check.detail.diagnosticStatus));
@@ -367,30 +380,14 @@ export function contributionCheckHandler(db: DbClient, validator: ContributionVa
     }
 
     const finishNow = Date.now();
-    const earliestRetry = await findEarliestRetryAt(db);
-    const nextDaily = nextDailyRunAt(finishNow, policy.recheckHour);
-    const useRetry = earliestRetry !== null && earliestRetry < nextDaily;
-    const nextMode = useRetry ? "retry" : "patrol";
-    const nextDelayMs = Math.max(1000, (useRetry ? earliestRetry : nextDaily) - finishNow);
-
     return {
       success: detail.rewardFailures === 0,
       detail: { ...detail, ...(detail.rewardFailures ? { reason: "部分奖励发放失败，请查看发放记录" } : {}) },
-      nextDelayMs,
       commit: async tx => {
         await tx.execute("DELETE FROM music_credential_validation_logs WHERE created_at<?", [finishNow - 90 * DAY_MS]);
         // Usage event cleanup belongs to the independent growth task.
-        if (!policy.recheckEnabled && nextMode === "patrol") {
-          await tx.execute(
-            "UPDATE scheduled_tasks SET enabled=0,status='paused',next_run_at=NULL,config_json=?,updated_at=? WHERE id=?",
-            [JSON.stringify({ mode: "patrol" }), finishNow, CONTRIBUTION_CHECK_TASK],
-          );
-        } else {
-          await tx.execute(
-            "UPDATE scheduled_tasks SET config_json=?,updated_at=? WHERE id=?",
-            [JSON.stringify({ mode: nextMode }), finishNow, CONTRIBUTION_CHECK_TASK],
-          );
-        }
+        const currentPolicy = await readContributionPolicy(tx);
+        await writePatrolSchedule(tx, task, { lastPatrolDay }, currentPolicy, finishNow, undefined, !policy.recheckEnabled && !isPatrol);
       },
     };
   };
@@ -436,7 +433,7 @@ async function applyManualRecheck(
     );
     await tx.execute(
       "UPDATE music_credential_contributions SET check_status='passed',valid_until=?,next_check_at=?,checked_at=?,check_failures=0,manual_disabled=?,updated_at=? WHERE credential_id=?",
-      [check.expiresAt ?? null, nextDailyRunAt(now, policy.recheckHour), now, resume ? 0 : state.manual_disabled, now, credential.id],
+      [check.expiresAt ?? null, nextContributionPatrolAt(now, policy.recheckHour), now, resume ? 0 : state.manual_disabled, now, credential.id],
     );
     await addContributionValidationLog(tx, {
       credentialId: credential.id, userId, source: credential.source, trigger: "manual_recheck",

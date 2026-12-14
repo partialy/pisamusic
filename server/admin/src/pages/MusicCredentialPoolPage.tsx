@@ -273,7 +273,14 @@ export default function MusicCredentialPoolPage() {
               </Space>
               <Form.Item name="autoSources" label="自动校验音源"><Select mode="multiple" options={sources} style={{ maxWidth: 500 }} /></Form.Item>
               <Space wrap>
-                {numberField("recheckHour", "每日巡检时间（小时）", 0, 23)}
+                <Form.Item
+                  name="recheckHour"
+                  label="每日巡检与发奖基准时间（小时）"
+                  extra="北京时间前后 30 分钟内随机执行。设为 4 时，窗口为 03:30–04:30。0 点从当天 00:00 起算。"
+                  rules={[{ required: true, message: "请输入巡检基准时间" }]}
+                >
+                  <InputNumber min={0} max={23} precision={0} />
+                </Form.Item>
                 {numberField("retryMinutes", "异常复试等待（分钟）", 1, 60)}
                 {numberField("ratioBps", "奖励比例（基点，1000 = 10%）", 0, 10000)}
                 <Form.Item name="dailyMin" label="每账号日保底（留空不设）"><InputNumber min={0} max={1000000000} precision={0} /></Form.Item>
