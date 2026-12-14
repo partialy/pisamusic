@@ -7,6 +7,8 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.cookie.MusicCookieManager
 import cn.partialy.pm.network.cookie.QqMusicSessionStore
 import cn.partialy.pm.network.cookie.ThirdPartyCookiePolicy
+import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
+import cn.partialy.pm.network.cookie.ThirdPartyLoginValidity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,12 +28,17 @@ internal class CommentAccountSession(
 internal class CommentAccountResolver @Inject constructor(
     private val manager: MusicCookieManager,
     private val qqStore: QqMusicSessionStore,
+    private val thirdPartyAccounts: ThirdPartyAccountsRepository,
     @ApplicationContext context: Context,
 ) {
     private val liteAccounts = ConceptVipAccountStore(context)
 
     fun liteChoices(): List<CommentAccountChoice> =
         liteAccounts.read().map { CommentAccountChoice(it.userid, it.nickname) }
+
+    private fun isExpired(source: String, revision: String): Boolean = thirdPartyAccounts.states.value.any {
+        it.source == source && it.sessionKey == revision && it.validity == ThirdPartyLoginValidity.EXPIRED
+    }
 
     fun capture(source: SongType, selectedLiteId: String? = null): CommentAccountSession? {
         return when (source) {
@@ -45,12 +52,12 @@ internal class CommentAccountResolver @Inject constructor(
             }
             SongType.QQ -> {
                 val (attempt, session) = qqStore.snapshot()
-                session?.let { CommentAccountSession(source, it.userId, it.cookie, attempt.sessionKey) }
+                session?.takeUnless { isExpired("qq", attempt.sessionKey) }?.let { CommentAccountSession(source, it.userId, it.cookie, attempt.sessionKey) }
             }
             SongType.KG, SongType.WY -> {
                 val key = if (source == SongType.KG) MusicCookieManager.SOURCE_KG else MusicCookieManager.SOURCE_WY
                 val snap = manager.snapshot(key)
-                if (!ThirdPartyCookiePolicy.hasValidSessionCredentials(key, snap.cookie)) null
+                if (!ThirdPartyCookiePolicy.hasValidSessionCredentials(key, snap.cookie) || isExpired(key, snap.sessionKey)) null
                 else {
                     val id = if (source == SongType.KG) snap.cookie.split(";").map { it.trim() }
                         .firstOrNull { it.startsWith("userid=") }?.substringAfter("=")?.takeIf(::isValidId).orEmpty()

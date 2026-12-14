@@ -46,6 +46,9 @@ import coil.request.Disposable
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.imageview.ShapeableImageView
 import dagger.hilt.android.AndroidEntryPoint
+import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -125,6 +128,14 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         super.onResume()
         renderWebAccounts(model.clearing.value || model.refreshState.value.refreshing)
         model.validateOnResume(recreated = firstResume && recreated)
+        refreshLiteAccount()
+        if (firstResume && !recreated) {
+            val requested = intent.getStringExtra(EXTRA_LOGIN_SOURCE)
+            intent.removeExtra(EXTRA_LOGIN_SOURCE)
+            requested?.let { value -> SongType.entries.firstOrNull { it.name == value } }
+                ?.takeIf { it in setOf(SongType.KG, SongType.WY, SongType.QQ) }
+                ?.let(::openLogin)
+        }
         firstResume = false
     }
 
@@ -154,6 +165,25 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         if (busy) {
             menu?.dismissImmediate()
             accountMenu?.dismiss()
+        }
+    }
+
+    private fun refreshLiteAccount() {
+        val row = binding.klAccount
+        row.nameTextView.text = "KL"
+        row.avatarView.setImageResource(R.drawable.third_party_kg)
+        row.vipTag.isVisible = false
+        row.moreButton.isVisible = false
+        row.checkingProgress.isVisible = false
+        row.root.setOnClickListener { startActivity(Intent(this, ConceptVipActivity::class.java)) }
+        lifecycleScope.launch {
+            val count = withContext(Dispatchers.IO) {
+                runCatching { ConceptVipAccountStore(applicationContext).read().size }.getOrDefault(0)
+            }
+            row.statusTextView.isVisible = count > 0
+            row.statusTextView.text = getString(R.string.third_party_kl_saved_accounts, count)
+            row.notLoggedInTextView.isVisible = count == 0
+            SongSourceTagBinder.bind(row.sourceTag, SongType.KGL, active = count > 0, accountStatus = true)
         }
     }
 
@@ -380,8 +410,12 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         internal const val EXTRA_LOGGED_IN_SOURCE = "third_party_logged_in_source"
         internal const val EXTRA_CHECKED_SESSION_KEY = "third_party_checked_session_key"
 
-        fun start(context: Context) {
-            context.startActivity(Intent(context, ThirdPartyAccountsActivity::class.java))
+        private const val EXTRA_LOGIN_SOURCE = "third_party_login_source"
+
+        fun start(context: Context, loginSource: SongType? = null) {
+            context.startActivity(Intent(context, ThirdPartyAccountsActivity::class.java).apply {
+                loginSource?.let { putExtra(EXTRA_LOGIN_SOURCE, it.name) }
+            })
             AppActivityTransitions.applyForward(context)
         }
     }

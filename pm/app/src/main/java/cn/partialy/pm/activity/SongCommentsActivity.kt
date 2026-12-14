@@ -364,6 +364,10 @@ class SongCommentsActivity : BaseActivity() {
             }
         }
         binding.commentSend.setOnClickListener {
+            if (accountRevision == null) {
+                chooseCommentAccount()
+                return@setOnClickListener
+            }
             val target = replyTarget
             if (target == null) submitWrite(CommentWriteAction.SEND, null, null)
             else submitWrite(CommentWriteAction.REPLY, target.first, target.second)
@@ -376,26 +380,27 @@ class SongCommentsActivity : BaseActivity() {
         binding.commentWriteStatus.text = when {
             writeBusy -> "提交中…"
             writeUnknown -> "结果未确认，请核对"
-            accountRevision == null -> "请先登录对应音源账号"
+            accountRevision == null -> getString(R.string.song_comment_login_hint)
             !canSendComment && replyTarget == null -> "无法确认歌曲评论资源"
             else -> "原生直连 · 联调"
         }
         binding.commentRefresh.text = if (writeUnknown) "核对后解锁" else getString(R.string.song_comment_refresh)
         binding.commentAccount.isEnabled = !writeBusy
         binding.commentRefresh.isEnabled = !writeBusy
-        binding.commentDraft.isEnabled = !writeBusy && !writeUnknown
+        binding.commentDraft.isEnabled = accountRevision != null && !writeBusy && !writeUnknown
         binding.commentReplyTarget.isVisible = replyTarget != null
         binding.commentReplyTarget.text = replyTarget?.second?.let { getString(R.string.song_comment_reply_target, it.author) }
         val draft = binding.commentDraft.text?.toString()?.trim().orEmpty()
-        binding.commentSend.isEnabled = accountRevision != null && (canSendComment || replyTarget != null) &&
-            !writeBusy && !writeUnknown && draft.isNotBlank() && draft.codePointCount(0, draft.length) <= 500
+        binding.commentSend.setText(if (accountRevision == null) R.string.song_comment_login else R.string.song_comment_send)
+        binding.commentSend.isEnabled = !writeBusy && !writeUnknown && if (accountRevision == null) !main.loading
+            else (canSendComment || replyTarget != null) && draft.isNotBlank() && draft.codePointCount(0, draft.length) <= 500
     }
 
     private fun chooseCommentAccount() {
         if (writeBusy) return
         if (song.source != SongType.KGL) {
             returningFromLogin = true
-            startActivity(Intent(this, ThirdPartyAccountsActivity::class.java))
+            ThirdPartyAccountsActivity.start(this, song.source.takeIf { accountRevision == null })
             return
         }
         lifecycleScope.launch {
@@ -477,7 +482,7 @@ class SongCommentsActivity : BaseActivity() {
                         refreshComments(reopenRoot = root?.id)
                     }
                     "ACCOUNT_CHANGED", "AUTH_REQUIRED" -> {
-                        PmMessage.info(this@SongCommentsActivity, "评论账号已变化或登录失效")
+                        PmMessage.info(this@SongCommentsActivity, "评论账号已变化或登录失效，请重新登录")
                         refreshComments(clearDraft = true)
                     }
                     "VERIFICATION_REQUIRED" -> PmMessage.info(this@SongCommentsActivity, "平台要求验证，请通过官方客户端完成")

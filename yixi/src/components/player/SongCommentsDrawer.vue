@@ -117,8 +117,9 @@
       <button v-if="replyTarget" class="reply-target-line" type="button" :disabled="writeBusy" @click="replyTarget = null">回复 @{{ replyTarget.target.author }} · 点击取消</button>
       <div class="composer-input">
         <n-input ref="draftInput" v-model:value="draft" type="textarea" placeholder="写下你的评论" :autosize="{ minRows: 1, maxRows: 3 }"
-          :disabled="writeBusy || writeUnknown" :maxlength="1000" @keydown.ctrl.enter.prevent="sendDraft" />
-        <n-button type="primary" size="small" :disabled="!canSubmit" @click="sendDraft">发送</n-button>
+          :disabled="!accountRevision || writeBusy || writeUnknown" :maxlength="1000" @keydown.ctrl.enter.prevent="sendDraft" />
+        <n-button v-if="!accountRevision" type="primary" size="small" :disabled="writeBusy || writeUnknown || main.loading" @click="openCommentLogin">{{ source === 'kg-lite' && liteAccounts.length > 1 ? '管理账号' : '去登录' }}</n-button>
+        <n-button v-else type="primary" size="small" :disabled="!canSubmit" @click="sendDraft">发送</n-button>
       </div>
       <p v-if="writeFeedback" class="composer-feedback" role="status">{{ writeFeedback }}</p>
     </div>
@@ -133,6 +134,8 @@
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { useRouter } from "vue-router";
+import { useCommonStore } from "@/store";
 import { NButton, NInput, NSelect, type InputInst } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import { X, ChevronDown, ChevronUp } from "lucide-vue-next";
@@ -157,6 +160,8 @@ const createFeed = (): Feed => ({ items: [], page: 1, hasMore: true, loading: fa
 const props = defineProps<{ song: Song }>();
 const voice = useCommentVoice(props.song.source + ":" + props.song.id);
 const emit = defineEmits<{ close: [] }>();
+const router = useRouter();
+const commonStore = useCommonStore();
 const source: CommentSource = isSongCommentSource(props.song.source) ? props.song.source : "kg";
 const sorts: { id: CommentSort; label: string }[] = [{ id: "hot", label: "最热" }, { id: "latest", label: "最新" }];
 if (source === "wy") sorts.unshift({ id: "recommend", label: "推荐" });
@@ -193,7 +198,7 @@ const writeFeedback = ref("");
 const unlockVisible = ref(false);
 const canInteract = computed(() => writeEnabled.value && !!accountRevision.value && !writeBusy.value && !writeUnknown.value);
 const canSubmit = computed(() => canInteract.value && (canSend.value || !!replyTarget.value) && !!draft.value.trim() && [...draft.value.trim()].length<=500);
-const composerStatus = computed(() => writeBusy.value ? "提交中…" : writeUnknown.value ? "结果未确认，请核对" : !accountRevision.value ? "请在第三方账号中登录后刷新" : !canSend.value && !replyTarget.value ? "无法确认歌曲评论资源" : "原生直连 · 联调");
+const composerStatus = computed(() => writeBusy.value ? "提交中…" : writeUnknown.value ? "结果未确认，请核对" : !accountRevision.value ? "登录对应音源账号后发表评论" : !canSend.value && !replyTarget.value ? "无法确认歌曲评论资源" : "原生直连 · 联调");
 
 const miniSongTitle = computed(() => [props.song.name, props.song.singer].filter(Boolean).join(" · "));
 const totalLabel = computed(() => (total.value === null ? "" : formatCommentLikes(total.value)));
@@ -320,6 +325,13 @@ function selectLiteAccount(id:string|null){
 function beginReply(root:SongComment,target:SongComment){
   if(!canInteract.value)return;
   replyTarget.value={root,target};draftInput.value?.focus();
+}
+async function openCommentLogin() {
+  if (writeBusy.value || writeUnknown.value) return;
+  // KL uses the existing on-device concept account manager, not the KG login.
+  emit("close");
+  if (commonStore.showPlayer) await commonStore.hidePlayer();
+  await router.push(source === "kg-lite" ? { name:"ConceptVip" } : { path:"/setting",query:{tab:"account",anchor:"third-party"} });
 }
 function sendDraft(){
   if(!canSubmit.value)return;

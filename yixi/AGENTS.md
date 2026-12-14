@@ -757,3 +757,4 @@
 - `electron/music/songComments.ts` 四源公开和个人认证读取、楼中楼及歌曲 ID 解析固定官方原生直连；认证请求不进公共缓存或普通 HTTP 诊断。WY 使用官方账号接口确认本人 ID；QQ 使用本人请求 IsSelf，KG/KL 使用个人 userid。
 - `songCommentEvidence.ts` 保存 main-only 有界、短期目标证据，`songCommentWrites.ts` 经 typed IPC 接收仅标识与期望账号世代，不接受 renderer 自报归属、Cookie 或请求 URL。成功/未知结果通过歌曲级持久化 epoch 定向失效主评与楼层缓存，KG/KL 共用公开池；不自动重试、代理或换源。
 - `SongCommentsDrawer.vue` / `SongCommentItem.vue` 提供固定输入栏、回复、本人删除确认与 KL 账号选择。写入 IPC 与 UI 均限制开发运行环境，正式包保持只读；真实账号写入仍待验证。V1 不支持点赞或取消点赞，点赞数仅展示；KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
+- 评论未登录时保留匿名阅读，开发联调输入栏禁用编辑并提供「去登录」；KG/WY/QQ 打开现有设置-个人账号-三方账号，KL 打开独立概念账号管理。退出播放器后导航，重新进入评论时读取个人本地会话。首页推荐不在本专项范围。

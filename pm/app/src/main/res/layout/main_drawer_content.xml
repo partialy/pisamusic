@@ -183,7 +183,19 @@
                                 android:id="@+id/drawerWySourceTag"
                                 android:layout_width="16dp"
                                 android:layout_height="16dp"
-                                android:layout_marginStart="6dp" />
+                                android:layout_marginStart="4dp" />
+
+                            <TextView
+                                android:id="@+id/drawerKlSourceTag"
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_marginStart="4dp" />
+
+                            <TextView
+                                android:id="@+id/drawerQqSourceTag"
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:layout_marginStart="4dp" />
 
                             <androidx.appcompat.widget.AppCompatImageView
                                 android:layout_width="20dp"
