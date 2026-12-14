@@ -236,6 +236,7 @@
 - [x] 共享 LX 事件及 HTTP 回调基础；双端注册表、启停、排序、预览确认、文件/HTTPS 导入、更新与回滚。
 - [x] 桌面端 QuickJS-WASM、独立子进程、超时/取消、LX HTTP 回调（注入响应测试）。
 - [x] 双端独立网络原语、安全地址策略和 ResourceProviderRouter 执行规则（未绑定播放链路）。
-- [ ] 手机端 QuickJS Native、隔离 Service、HTTP Bridge 绑定；桌面端工具 Bridge、Runtime 池、熔断、正式包 Worker/WASM。
-- [ ] 完整 LX musicInfo 与音质适配、管理 IPC/实例绑定、现有播放路由、实际媒体网络安全、API Key/权限闭环及日志。
+- [x] 双端基础工具桥接；桌面端有界调度、按版本熔断及管理 IPC；手机端 Native Runtime 实现（隔离 Service 待接入）。
+- [ ] 手机端隔离 Service、产品级绑定与真机验收；桌面端安装包 Worker/WASM 验收。
+- [ ] 完整 LX musicInfo 与音质适配、手机端管理实例绑定、现有播放路由、实际媒体网络安全、API Key/权限闭环及日志。
 - [ ] UI 由用户独立实现，V1.1 下载后续处理。当前未开放真实外部取链。
