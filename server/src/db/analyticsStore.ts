@@ -65,6 +65,7 @@ export async function maybeCleanupAnalytics(now = Date.now()): Promise<void> {
     await db.execute("DELETE FROM site_page_view_records WHERE created_at < ?", [cutoffTimestamp]);
     (await db.execute("DELETE FROM download_records WHERE created_at < ?", [cutoffTimestamp]));
     (await db.execute("DELETE FROM device_daily_activity WHERE last_seen_at < ?", [cutoffTimestamp]));
+    (await db.execute("DELETE FROM user_daily_activity WHERE last_seen_at < ?", [cutoffTimestamp]));
     (await db.execute("DELETE FROM app_share_visits WHERE received_at < ?", [cutoffTimestamp]));
     (await db.execute("DELETE FROM app_share_downloads WHERE triggered_at < ?", [cutoffTimestamp]));
     lastCleanupDay = today;
@@ -132,6 +133,27 @@ export async function recordDeviceDailyActivity(input: DeviceDailyActivityInput)
       app_version = excluded.app_version,
       last_seen_at = excluded.last_seen_at
   `, [activityDay, input.deviceType, input.deviceId, input.appVersion || "", now, now]));
+}
+
+export async function recordUserDailyActivity(userId: string, occurredAt?: number): Promise<void> {
+  const cleanUserId = userId.trim();
+  if (!cleanUserId) return;
+  const now = occurredAt ?? Date.now();
+  const activityDay = toShanghaiDay(now);
+
+  await maybeCleanupAnalytics(now);
+
+  const db = getAppDb();
+  await db.execute(
+    db.dialect === "mysql"
+      ? `INSERT INTO user_daily_activity (activity_day, user_id, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE last_seen_at = GREATEST(last_seen_at, VALUES(last_seen_at))`
+      : `INSERT INTO user_daily_activity (activity_day, user_id, first_seen_at, last_seen_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(activity_day, user_id) DO UPDATE SET last_seen_at = MAX(last_seen_at, excluded.last_seen_at)`,
+    [activityDay, cleanUserId, now, now],
+  );
 }
 
 export async function recordDownload(input: DownloadRecordInput): Promise<void> {

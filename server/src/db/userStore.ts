@@ -15,6 +15,7 @@ import {
 import { getBeijingPeriodKeys } from "../utils/beijingTime";
 import type { ContributorGrowth } from "./musicContributorGrowthStore";
 import { readContributorIdentity } from "./musicContributorStore";
+import { recordUserDailyActivity } from "./analyticsStore";
 
 export type UserRecord = AccountProfile & AccountRestriction & {
   id: string;
@@ -210,14 +211,26 @@ export async function readUserByIdentifier(identifier: string): Promise<UserReco
 }
 
 export async function touchUserLogin(id: string): Promise<void> {
-  await getAppDb().execute("UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?", [Date.now(), Date.now(), id]);
+  const now = Date.now();
+  await getAppDb().execute("UPDATE users SET last_login_at = ?, updated_at = ? WHERE id = ?", [now, now, id]);
+  try {
+    await recordUserDailyActivity(id, now);
+  } catch (err) {
+    console.warn("[analytics] recordUserDailyActivity (login) failed:", err);
+  }
 }
 
 /**
  * 仅刷新用户最近登录/活跃时间戳，不修改 updated_at（避免自定义头像防缓存版本参数失效）。
  */
 export async function touchUserLastLoginAt(id: string): Promise<void> {
-  await getAppDb().execute("UPDATE users SET last_login_at = ? WHERE id = ?", [Date.now(), id]);
+  const now = Date.now();
+  await getAppDb().execute("UPDATE users SET last_login_at = ? WHERE id = ?", [now, id]);
+  try {
+    await recordUserDailyActivity(id, now);
+  } catch (err) {
+    console.warn("[analytics] recordUserDailyActivity (refresh) failed:", err);
+  }
 }
 
 export async function userExistsForRegister(

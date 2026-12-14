@@ -43,6 +43,7 @@ import { contributorGrowthTables } from './contributorGrowthSchema';
 import { migrateContributorGrowth } from './contributorGrowthMigration';
 import { userDeviceAuditTables } from "./userDeviceAuditSchema";
 import { downloadSourceMatchTable } from "./downloadSourceMatchSchema";
+import { userDailyActivityTable } from "./userDailyActivitySchema";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
 import { kgCredentialDeviceTable } from "./kgCredentialDeviceSchema";
 import { adminLoginAuditTable } from "./adminLoginAuditSchema";
@@ -55,6 +56,7 @@ import {
   schemaFingerprintV40,
   schemaFingerprintV41,
   schemaFingerprintV42,
+  schemaFingerprintV43,
   schemaFingerprintV38,
   schemaFingerprintV37,
   schemaFingerprintV36,
@@ -256,7 +258,11 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 43, up: async (row) => {
       if (Number(row.version) === 42 && row.fingerprint !== schemaFingerprintV42) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v42 Schema 指纹不匹配");
-      await upgradeMysqlTables(client,schemaFingerprint,validateRecoveryTable,43,"upgrade-v43-credential-devices",[kgCredentialDeviceTable,...credentialAuthorizationTables]);
+      await upgradeMysqlTables(client,schemaFingerprintV43,validateRecoveryTable,43,"upgrade-v43-credential-devices",[kgCredentialDeviceTable,...credentialAuthorizationTables]);
+    } },
+    { version: 44, up: async (row) => {
+      if (Number(row.version) === 43 && row.fingerprint !== schemaFingerprintV43) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v43 Schema 指纹不匹配");
+      await upgradeMysqlTables(client,schemaFingerprint,validateRecoveryTable,44,"upgrade-v44-user-daily-activity",[userDailyActivityTable]);
     } },
   ];
 }
