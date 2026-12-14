@@ -52,6 +52,18 @@
           </div>
         </div>
 
+        <div v-if="availableModes.length" class="field-group">
+          <span class="field-label">登录模式</span>
+          <div class="segment-row" role="radiogroup" aria-label="登录模式">
+            <button v-for="mode in availableModes" :key="mode" type="button" role="radio"
+              class="segment-pill" :class="{'is-active':selectedMode===mode}"
+              :aria-checked="selectedMode===mode" :disabled="busy" @click="selectMode(mode)">
+              {{ mode === "client_login" ? "本地登录" : "服务端登录" }}
+            </button>
+          </div>
+          <p v-if="selectedMode==='client_login'" class="unavailable-hint">在本机完成登录及设备绑定，仅在本次明确授权后提交投稿。</p>
+        </div>
+
         <!-- 认证方式切换（仅当该音源支持短信时显示） -->
         <div v-if="selectedCapability?.sms" class="field-group">
           <span class="field-label">授权方式</span>
@@ -100,9 +112,10 @@
           </div>
 
           <!-- 二维码容器：浅色/深色双主题均强制固定 #FFFFFF 静区 -->
-          <div v-if="displayQrImage" class="qr-stage">
+          <div v-if="displayQrImage || displayLocalQr" class="qr-stage">
             <div class="qr-quiet-zone">
-              <img
+              <QrcodeVue v-if="displayLocalQr" :value="displayLocalQr" :size="220" :margin="3" />
+              <img v-else
                 :src="displayQrImage"
                 alt="请使用对应音乐应用扫描二维码"
                 class="qr-image"
@@ -165,6 +178,17 @@
             </div>
           </div>
 
+          <div v-if="session.state === 'SELECT_ACCOUNT'" class="field-group">
+            <span class="field-label">请选择本次授权账号</span>
+            <n-button v-for="item in session.candidates" :key="item.userid" :disabled="busy"
+              @click="runSmsAction('verify',item.userid)">
+              {{ item.nickname || "账号" }} · {{ item.userid }}
+            </n-button>
+          </div>
+          <n-button v-if="session.state==='SUBMIT_UNCERTAIN'" :loading="busy" :disabled="busy" @click="pollOnce(true)">
+            重试本次投稿
+          </n-button>
+
           <!-- 校验中 -->
           <div v-if="isValidating" class="validating-box">
             <n-spin size="small" />
@@ -215,6 +239,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import QrcodeVue from "qrcode.vue";
 import { NAlert, NButton, NIcon, NInput, NSpin } from "naive-ui";
 import { Check, QrCode, RefreshCw, Send, Smartphone, Sparkles, X } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
@@ -223,6 +248,8 @@ import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import type {
   ContributionCapabilities,
   ContributionMethod,
+  ContributionLoginMode,
+  ContributionSourceCapability,
   ContributionSession,
   ContributionSource,
 } from "@/types/credentialContribution";
@@ -258,6 +285,7 @@ const localCaps = ref<ContributionCapabilities | undefined>(props.capabilities);
 const loadingCaps = ref(false);
 const selectedSource = ref<ContributionSource>("kg");
 const selectedMethod = ref<ContributionMethod>("qr");
+const selectedMode = ref<ContributionLoginMode>("server_login");
 const session = ref<ContributionSession | undefined>(undefined);
 const phone = ref("");
 const code = ref("");
@@ -277,18 +305,32 @@ const modalTitle = computed(() =>
 const isSourceLocked = computed(() => Boolean(props.updateCredentialId));
 
 const capabilityMap = computed(() => {
-  const map = new Map<ContributionSource, { source: ContributionSource; qr: boolean; sms: boolean }>();
+  const map = new Map<ContributionSource, ContributionSourceCapability>();
   for (const item of localCaps.value?.sources ?? []) {
     map.set(item.source, item);
   }
   return map;
 });
 
-const hasAnyAvailableSource = computed(() =>
-  (localCaps.value?.sources ?? []).some((s) => s.qr || s.sms),
-);
-
-const selectedCapability = computed(() => capabilityMap.value.get(selectedSource.value));
+function modes(cap?: ContributionSourceCapability): ContributionLoginMode[] {
+  if(!cap)return [];
+  const result:ContributionLoginMode[]=[];
+  if((cap.source==="kg"||cap.source==="kg-lite")&&cap.loginModes?.includes("client_login")&&cap.clientMethods?.length)result.push("client_login");
+  if((!cap.loginModes||cap.loginModes.includes("server_login"))&&(cap.remoteMethods?.length||cap.qr||cap.sms))result.push("server_login");
+  return result;
+}
+function methods(cap:ContributionSourceCapability|undefined, mode:ContributionLoginMode):ContributionMethod[]{
+  if(!cap||!modes(cap).includes(mode))return [];
+  return mode==="client_login"?(cap.clientMethods??[]):(cap.remoteMethods??[...(cap.qr?["qr" as const]:[]),...(cap.sms?["sms" as const]:[])]);
+}
+const hasAnyAvailableSource = computed(() => (localCaps.value?.sources??[]).some(s=>modes(s).length>0));
+const availableModes=computed(()=>modes(capabilityMap.value.get(selectedSource.value)));
+const selectedCapability=computed(()=>{
+  const cap=capabilityMap.value.get(selectedSource.value);
+  if(!cap)return undefined;
+  const available=methods(cap,selectedMode.value);
+  return {...cap,qr:available.includes("qr"),sms:available.includes("sms")};
+});
 
 const isSelectedMethodAvailable = computed(() => {
   const cap = selectedCapability.value;
@@ -331,6 +373,11 @@ const displayQrImage = computed(() => {
   return isValidQrDataUrl(s.qrImage) ? s.qrImage! : "";
 });
 
+const displayLocalQr = computed(()=>{
+  const s=session.value;
+  return s?.loginMode==="client_login" && !isQrExpired.value && ["WAIT_SCAN","WAIT_CONFIRM"].includes(s.state) && /^https:\/\/h5\.kugou\.com\/apps\/loginQRCode\/html\/index\.html\?qrcode=/.test(s.qrUrl??"") ? s.qrUrl! : "";
+});
+
 const sessionStatusText = computed(() => {
   const s = session.value;
   if (!s) return "";
@@ -355,20 +402,37 @@ const decisionToneClass = computed(() => {
 
 function isSourceEnabled(source: ContributionSource): boolean {
   const cap = capabilityMap.value.get(source);
-  return Boolean(cap && (cap.qr || cap.sms));
+  return modes(cap).length>0;
 }
 
 function pickInitialSelection(caps: ContributionCapabilities | undefined) {
   if (!caps) return;
   const preferred = props.initialSource;
   const preferredCap = preferred ? caps.sources.find((s) => s.source === preferred) : undefined;
+  if(props.updateCredentialId && preferred){
+    selectedSource.value=preferred;
+    if(preferredCap)applyMode(preferredCap);
+    return;
+  }
   const target =
-    preferredCap && (preferredCap.qr || preferredCap.sms)
+    preferredCap && modes(preferredCap).length
       ? preferredCap
-      : caps.sources.find((s) => s.qr || s.sms) ?? caps.sources[0];
+      : caps.sources.find((s) => modes(s).length) ?? caps.sources[0];
   if (!target) return;
   selectedSource.value = target.source;
-  selectedMethod.value = target.qr ? "qr" : "sms";
+  applyMode(target);
+}
+
+function applyMode(cap:ContributionSourceCapability){
+  const available=modes(cap);
+  selectedMode.value=cap.defaultLoginMode&&available.includes(cap.defaultLoginMode)?cap.defaultLoginMode:available[0]??"server_login";
+  selectedMethod.value=methods(cap,selectedMode.value).includes("qr")?"qr":"sms";
+}
+async function selectMode(mode:ContributionLoginMode){
+  if(busy.value||selectedMode.value===mode||!availableModes.value.includes(mode))return;
+  await cancelCurrentSessionIfAny();
+  selectedMode.value=mode;
+  selectedMethod.value=methods(capabilityMap.value.get(selectedSource.value),mode).includes("qr")?"qr":"sms";
 }
 
 function stopTimers() {
@@ -393,6 +457,10 @@ function ensureTickTimer() {
         clearTimeout(pollTimer);
         pollTimer = undefined;
       }
+      if(!busy.value){
+        session.value={...s,state:"EXPIRED",qrUrl:undefined,qrImage:undefined,candidates:undefined};
+        void api.contributionCancel(s.sessionId).catch(()=>{});
+      }
     }
   }, 1000);
 }
@@ -403,7 +471,7 @@ function schedulePoll() {
     pollTimer = undefined;
   }
   const s = session.value;
-  if (!s || isTerminalSessionState(s.state)) return;
+  if (!s || isTerminalSessionState(s.state) || ["SUBMIT_UNCERTAIN","SELECT_ACCOUNT"].includes(s.state)) return;
   if (s.expiresAt > 0 && Date.now() >= s.expiresAt) return;
   pollTimer = setTimeout(() => {
     void pollOnce();
@@ -439,10 +507,10 @@ async function cancelCurrentSessionIfAny() {
 async function selectSource(source: ContributionSource) {
   if (selectedSource.value === source || isSourceLocked.value || busy.value) return;
   const cap = capabilityMap.value.get(source);
-  if (!cap || (!cap.qr && !cap.sms)) return;
+  if (!cap || !modes(cap).length) return;
   await cancelCurrentSessionIfAny();
   selectedSource.value = source;
-  selectedMethod.value = cap.qr ? "qr" : "sms";
+  applyMode(cap);
   phone.value = "";
   code.value = "";
   errorMessage.value = "";
@@ -501,7 +569,7 @@ async function applySession(next: ContributionSession, gen: number) {
   }
 }
 
-async function pollOnce() {
+async function pollOnce(retry=false) {
   const active = session.value;
   if (!active || isTerminalSessionState(active.state)) return;
   if (busy.value) {
@@ -512,7 +580,7 @@ async function pollOnce() {
   const ownerId = user.userInfo.id;
   busy.value = true;
   try {
-    const next = await api.contributionStatus(active.sessionId);
+    const next = await api.contributionStatus(active.sessionId,retry);
     if (gen !== modalGen || !user.isLogin || user.userInfo.id !== ownerId) return;
     await applySession(next, gen);
   } catch (err) {
@@ -555,6 +623,7 @@ async function startSession() {
     const created = await api.contributionStart({
       source: selectedSource.value,
       method: selectedMethod.value,
+      loginMode:selectedMode.value,
       consentVersion: check.consentVersion,
       consentAccepted: true,
       ...(props.updateCredentialId ? { updateCredentialId: props.updateCredentialId } : {}),
@@ -590,7 +659,7 @@ function prepareRestart() {
   errorMessage.value = "";
 }
 
-async function runSmsAction(action: "send" | "verify") {
+async function runSmsAction(action: "send" | "verify", selectedUserid?:string) {
   const active = session.value;
   if (!active || busy.value) return;
   const gen = modalGen;
@@ -606,7 +675,7 @@ async function runSmsAction(action: "send" | "verify") {
     const next =
       action === "send"
         ? await api.contributionSendSms(active.sessionId, phone.value.trim())
-        : await api.contributionVerifySms(active.sessionId, code.value.trim());
+        : await api.contributionVerifySms(active.sessionId, code.value.trim(), selectedUserid);
     if (gen !== modalGen || !user.isLogin || user.userInfo.id !== ownerId) return;
     if (action === "verify") code.value = "";
     await applySession(next, gen);

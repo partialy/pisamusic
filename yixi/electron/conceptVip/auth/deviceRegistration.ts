@@ -65,6 +65,13 @@ export async function registerKgAccountBinding(source:KgAccountSource,uid:string
   const register=(d:KgAccountDevice)=>registerUnbound({userid:uid,token,nickname:"",autoCheckinEnabled:false,credentialRevision:"registration",mid:d.mid,extraCookieFields:{KUGOU_API_GUID:d.guid,KUGOU_API_MID:d.mid}},fetcher,signal,source);
   const store=accountDeviceStore();
   if(store){
+    if(source==="kg"&&!store.find(source,uid)){
+      const {getUserCookie}=await import("../../cookie/cookieService");
+      const {parseCookieHeader}=await import("../../cookie/cookieStore");
+      const old=parseCookieHeader(getUserCookie("kg"));
+      const guid=old.get("KUGOU_API_GUID")||old.get("uuid"),mid=old.get("KUGOU_API_MID")||old.get("mid")||old.get("kg_mid"),dfid=old.get("dfid")||old.get("kg_dfid");
+      if(old.get("userid")===uid&&old.get("KUGOU_API_PLATFORM")!=="lite"&&guid&&mid&&validDfid(dfid))store.adopt(source,uid,{guid,mid,dfid});
+    }
     if(source==="kg-lite"&&!store.find(source,uid)){
       const {readAccounts}=await import("../account/store");
       readAccounts("auto"); readAccounts("personal");

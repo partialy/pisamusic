@@ -1,3 +1,4 @@
+import { configureKgAccountDeviceStore, accountDeviceStore } from "../../music/native/accountDeviceStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,5 +48,17 @@ describe("independent KL account scopes",()=>{
     commitAccount({...fixture,userid:"456"},undefined,"personal");
     expect(()=>importKlAccount("personal",auto.userid,auto.credentialRevision,null)).toThrow();
     expect(readAccounts("personal")).toHaveLength(1);
+  });
+});
+
+describe("canonical KL device import",()=>{
+  it("keeps the first complete tuple across both account scopes",()=>{
+    configureKgAccountDeviceStore(()=>join(env.root,"device-bindings.json"));
+    const auto=commitAccount({...fixture,mid:"first-mid",dfid:"first-dfid",extraCookieFields:{KUGOU_API_GUID:"first-guid",KUGOU_API_MID:"first-mid"}})!;
+    const personal=commitAccount({...fixture,token:"personal-token",dfid:"second-dfid",mid:"second-mid",extraCookieFields:{KUGOU_API_GUID:"second-guid",KUGOU_API_MID:"second-mid"}},undefined,"personal")!;
+    expect(personal).toMatchObject({dfid:auto.dfid,mid:auto.mid,extraCookieFields:{KUGOU_API_GUID:"first-guid",KUGOU_API_MID:"first-mid"}});
+    expect(importKlAccount("auto",personal.userid,personal.credentialRevision,auto.credentialRevision)).toBe(true);
+    expect(readAccounts("auto")[0]).toMatchObject({dfid:"first-dfid",mid:"first-mid",token:"personal-token",autoCheckinEnabled:true});
+    expect(accountDeviceStore()?.find("kg-lite","123")).toMatchObject({dfid:"first-dfid",mid:"first-mid",guid:"first-guid"});
   });
 });

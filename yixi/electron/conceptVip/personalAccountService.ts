@@ -3,6 +3,7 @@ import { ConceptVipQrLogin } from "./auth/qrLogin";
 import { ConceptVipSmsLogin } from "./auth/smsLogin";
 import { DeviceBinding } from "./auth/deviceBinding";
 import { requestDeviceRegistration } from "./auth/deviceRegistration";
+import { accountDeviceStore } from "../music/native/accountDeviceStore";
 import { createRefreshStore } from "./auth/refreshStore";
 import { getAppDataPath } from "../core/appPaths";
 
@@ -27,9 +28,14 @@ export function klImportChoices(scope: KlAccountScope) {
     userid:a.userid,nickname:a.nickname,sourceRevision:a.credentialRevision,targetRevision:current.get(a.userid)?.credentialRevision??null,
   }));
 }
-export function transferKlAccount(scope: KlAccountScope, userid: string, sourceRevision: string, targetRevision: string|null): boolean {
+export async function transferKlAccount(scope: KlAccountScope, userid: string, sourceRevision: string, targetRevision: string|null): Promise<boolean> {
   if(typeof userid!=="string"||!(/^[1-9]\d{0,29}$/).test(userid)||typeof sourceRevision!=="string"||sourceRevision.length>128||
     (targetRevision!==null&&(typeof targetRevision!=="string"||targetRevision.length>128)))throw Error("账号标识无效");
+  if(refresh(other(scope)).read(userid)?.needsRelogin)return false;
+  const incoming=readAccounts(other(scope)).find(a=>a.userid===userid&&a.credentialRevision===sourceRevision);
+  if(!incoming)return false;
+  if(!accountDeviceStore()?.find("kg-lite",userid))await requestDeviceRegistration(incoming);
+  // Registration does not change either credential revision; import reads the canonical tuple.
   if(refresh(other(scope)).read(userid)?.needsRelogin)return false;
   const ok=importKlAccount(scope,userid,sourceRevision,targetRevision);
   if(ok)refresh(scope).clearRelogin(userid);

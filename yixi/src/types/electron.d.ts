@@ -732,6 +732,7 @@ type CookieBatchRefreshResult = {
 type KgQrLoginSnapshot = {
   loginId: string;
   qrcodeImg: string;
+  qrUrl?:string;
 };
 
 type KgQrLoginStatus = {
@@ -1011,7 +1012,8 @@ type ElectronIpcApi = {
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
-  kgLoginWithCode: (payload: { mobile: string; code: string }) => Promise<CookieAccountProfile>;
+  kgLoginWithCode: (payload: { mobile: string; code: string; selectedUserid?:string }) => Promise<CookieAccountProfile | {state:"select_account";candidates:{userid:string;nickname:string}[]}>;
+  kgCancelLocalLogin: () => Promise<void>;
   kgStartQrLogin: () => Promise<KgQrLoginSnapshot>;
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
@@ -1054,9 +1056,9 @@ type ElectronIpcApi = {
   discoverContributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
-  contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionStatus: (id: string, retry?:boolean) => Promise<import("./credentialContribution").ContributionSession>;
   contributionSendSms: (id: string, phone: string) => Promise<import("./credentialContribution").ContributionSession>;
-  contributionVerifySms: (id: string, code: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionVerifySms: (id: string, code: string, selectedUserid?:string) => Promise<import("./credentialContribution").ContributionSession>;
   contributionCancel: (id: string) => Promise<import("./credentialContribution").ContributionSession | { canceled: boolean }>;
   contributionRewards: (offset: number, source?: import("./credentialContribution").ContributionSource | "") => Promise<import("./credentialContribution").RewardPage>;
   listMyCookieContributions: (offset: number) => Promise<import("./credentialContribution").ContributionMinePage>;

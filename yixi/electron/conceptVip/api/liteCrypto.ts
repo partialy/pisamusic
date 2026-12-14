@@ -34,8 +34,8 @@ export function randomTempKey(length = 16): string {
   return out;
 }
 
-export function signParamsKey(dateTimeMs: number): string {
-  return md5Hex(`${LITE_APPID}${LITE_ANDROID_SALT}${LITE_CLIENT_VERSION}${dateTimeMs}`);
+export function signParamsKey(dateTimeMs: number, profile = {appid: LITE_APPID as string|number, salt: LITE_ANDROID_SALT, clientver: LITE_CLIENT_VERSION as string|number}): string {
+  return md5Hex(`${profile.appid}${profile.salt}${profile.clientver}${dateTimeMs}`);
 }
 
 export function aesEncryptFixed(plain: string, keyUtf8: string, ivUtf8: string): string {
@@ -91,13 +91,13 @@ export function mergeSecuParams(data: Record<string, unknown>, tempKey: string):
   return data;
 }
 
-export function rsaEncryptNoPadding(plain: string): string {
+export function rsaEncryptNoPadding(plain: string, source: "kg" | "kg-lite" = "kg-lite"): string {
   const input = Buffer.from(plain, "utf8");
   if (input.byteLength > 128) throw new Error("RSA 明文超长");
   const padded = Buffer.alloc(128);
   input.copy(padded, 0);
   return publicEncrypt(
-    { key: PUBLIC_LITE_RSA_PEM, padding: constants.RSA_NO_PADDING },
+    { key: source === "kg-lite" ? PUBLIC_LITE_RSA_PEM : "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDIAG7QOELSYoIJvTFJhMpe1s/gbjDJX51HBNnEl5HXqTW6lQ7LC8jr9fWZTwusknp+sVGzwd40MwP6U5yDE27M/X1+UR4tvOGOqp94TJtQ1EPnWGWXngpeIW5GxoQGao1rmYWAu6oi1z9XkChrsUdC6DJE5E221wf/4WLFxwAtRQIDAQAB\n-----END PUBLIC KEY-----", padding: constants.RSA_NO_PADDING },
     padded,
   ).toString("hex");
 }

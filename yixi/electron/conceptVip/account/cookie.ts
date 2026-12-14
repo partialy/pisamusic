@@ -27,10 +27,10 @@ export function mergeExtras(old?: Record<string,string>, incoming?: Record<strin
   }
   return Object.fromEntries(result);
 }
-export function buildCookie(a: CredentialFields): string {
+export function buildCookie(a: CredentialFields, source:"kg"|"kg-lite"="kg-lite"): string {
   if (typeof a.userid !== "string" || !/^[1-9]\d{0,29}$/.test(a.userid) ||
       typeof a.token !== "string" || !a.token.trim() || ["undefined","null"].includes(a.token)) throw new Error("账号凭据无效");
-  const fields = new Map<string,string>([["userid",a.userid],["token",a.token],["KUGOU_API_PLATFORM","lite"]]);
+  const fields = new Map<string,string>([["userid",a.userid],["token",a.token],["KUGOU_API_PLATFORM",source==="kg-lite"?"lite":"undefined"]]);
   if (a.dfid) {
     if (!/^[a-zA-Z0-9_-]{8,64}$/.test(a.dfid) || a.dfid === "undefined") throw new Error("DFID 格式无效");
     fields.set("dfid",a.dfid);

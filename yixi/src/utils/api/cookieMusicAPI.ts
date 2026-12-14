@@ -44,6 +44,7 @@ export type CookieBatchRefreshResult = {
 export type KgQrLoginSnapshot = {
   loginId: string;
   qrcodeImg: string;
+  qrUrl?:string;
 };
 
 export type KgQrLoginStatus = {
@@ -82,9 +83,11 @@ export function kgSendCaptcha(mobile: string) {
   return invokeCookieApi("kgSendCaptcha", { mobile }, () => window.electronAPI.kgSendCaptcha({ mobile }));
 }
 
-export function kgLoginWithCode(mobile: string, code: string) {
+export function kgCancelLocalLogin(){return window.electronAPI.kgCancelLocalLogin();}
+
+export function kgLoginWithCode(mobile: string, code: string, selectedUserid?:string) {
   return invokeCookieApi("kgLoginWithCode", { mobile }, () =>
-    window.electronAPI.kgLoginWithCode({ mobile, code })
+    window.electronAPI.kgLoginWithCode({ mobile, code, selectedUserid })
   );
 }
 

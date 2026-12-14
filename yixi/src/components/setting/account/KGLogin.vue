@@ -15,7 +15,7 @@
                 v-model:value="phoneForm.code"
                 maxlength="8"
                 placeholder="请输入验证码"
-                @keyup.enter="submitPhoneLogin" />
+                @keyup.enter="submitPhoneLogin()" />
               <n-button
                 secondary
                 :disabled="!canSendCode || countdown > 0"
@@ -30,9 +30,14 @@
             type="primary"
             :disabled="!canSubmitPhone"
             :loading="phoneLoading"
-            @click="submitPhoneLogin">
+            @click="submitPhoneLogin()">
             登录并保存 Cookie
           </n-button>
+          <div v-if="smsCandidates.length" class="code-row">
+            <n-button v-for="item in smsCandidates" :key="item.userid" :disabled="phoneLoading" @click="submitPhoneLogin(item.userid)">
+              {{ item.nickname || "账号" }} · {{ item.userid }}
+            </n-button>
+          </div>
         </n-form>
       </n-tab-pane>
 
@@ -40,6 +45,7 @@
         <div class="qr-panel">
           <div class="qr-box" :class="{ confirming: qrStatus === 'confirming' }">
             <n-spin v-if="qrLoading" />
+            <QrcodeVue v-else-if="qrUrl" :value="qrUrl" :size="200" :margin="3" />
             <img v-else-if="qrImage" :src="qrImage" alt="酷狗登录二维码" />
             <div v-else class="qr-placeholder">二维码未加载</div>
             <div v-if="qrExpired" class="qr-mask">
@@ -62,9 +68,11 @@
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { computed, onUnmounted, reactive, ref } from "vue";
+import QrcodeVue from "qrcode.vue";
 import { NButton, NForm, NFormItem, NInput, NSpin, NTabPane, NTabs } from "naive-ui";
 import {
   kgCheckQrLogin,
+  kgCancelLocalLogin,
   kgLoginWithCode,
   kgSendCaptcha,
   kgStartQrLogin,
@@ -85,12 +93,16 @@ const phoneLoading = ref(false);
 const countdown = ref(0);
 const qrLoading = ref(false);
 const qrImage = ref("");
+const qrUrl=ref("");
+const smsCandidates=ref<{userid:string;nickname:string}[]>([]);
 const qrLoginId = ref("");
 const qrStatus = ref<"waiting" | "confirming" | "expired" | "success" | "failed">("waiting");
 const qrMessage = ref("打开酷狗音乐 App 扫码登录");
 const qrAvatar = ref("");
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 let qrTimer: ReturnType<typeof setInterval> | null = null;
+let qrGeneration=0;
+let qrChecking=false;
 
 const canSendCode = computed(() => /^1\d{10}$/.test(phoneForm.mobile));
 const canSubmitPhone = computed(() => canSendCode.value && phoneForm.code.trim().length > 0);
@@ -110,6 +122,8 @@ async function sendCode() {
   }
   sendingCode.value = true;
   try {
+    smsCandidates.value=[];
+    phoneForm.code="";
     await kgSendCaptcha(phoneForm.mobile);
     window.$message.success("验证码已发送");
     startCountdown();
@@ -120,11 +134,13 @@ async function sendCode() {
   }
 }
 
-async function submitPhoneLogin() {
+async function submitPhoneLogin(selectedUserid?:string) {
   if (!canSubmitPhone.value) return;
   phoneLoading.value = true;
   try {
-    const profile = await kgLoginWithCode(phoneForm.mobile, phoneForm.code.trim());
+    const profile = await kgLoginWithCode(phoneForm.mobile, phoneForm.code.trim(),selectedUserid);
+    if("state" in profile){smsCandidates.value=profile.candidates;return;}
+    smsCandidates.value=[];phoneForm.code="";
     window.$message.success("酷狗登录 Cookie 已保存");
     emit("loginSuccess", profile);
   } catch (error) {
@@ -136,31 +152,36 @@ async function submitPhoneLogin() {
 
 async function startQrLogin() {
   clearQrTimer();
+  const generation=++qrGeneration;
   qrLoading.value = true;
   qrImage.value = "";
+  qrUrl.value="";
   qrAvatar.value = "";
   qrStatus.value = "waiting";
   qrMessage.value = "正在获取二维码...";
   try {
     const snapshot = await kgStartQrLogin();
-    qrImage.value = snapshot.qrcodeImg;
+    if(generation!==qrGeneration)return;
+    qrImage.value = snapshot.qrcodeImg;qrUrl.value=snapshot.qrUrl??"";
     qrLoginId.value = snapshot.loginId;
     qrMessage.value = "打开酷狗音乐 App 扫码登录";
     qrTimer = setInterval(() => {
       void checkQrStatus();
     }, 3000);
   } catch (error) {
-    qrStatus.value = "failed";
-    qrMessage.value = getUserErrorMessage(error);
+    if(generation===qrGeneration){qrStatus.value = "failed";qrMessage.value = getUserErrorMessage(error);}
   } finally {
-    qrLoading.value = false;
+    if(generation===qrGeneration)qrLoading.value = false;
   }
 }
 
 async function checkQrStatus() {
-  if (!qrLoginId.value) return;
+  if (!qrLoginId.value||qrChecking) return;
+  const generation=qrGeneration;
+  qrChecking=true;
   try {
     const result = await kgCheckQrLogin(qrLoginId.value);
+    if(generation!==qrGeneration)return;
     qrStatus.value = result.status;
     qrMessage.value = result.message || qrMessage.value;
     qrAvatar.value = result.avatar || qrAvatar.value;
@@ -183,17 +204,17 @@ async function checkQrStatus() {
       });
     }
   } catch (error) {
-    qrStatus.value = "failed";
-    qrMessage.value = getUserErrorMessage(error);
-    clearQrTimer();
-  }
+    if(generation===qrGeneration){qrStatus.value = "failed";qrMessage.value = getUserErrorMessage(error);clearQrTimer();}
+  } finally{qrChecking=false;}
 }
 
 function handleTabChange(value: string | number) {
   if (value === "qr") {
     void startQrLogin();
   } else {
+    qrGeneration++;qrLoading.value=false;
     clearQrTimer();
+    void kgCancelLocalLogin().catch(()=>{});
   }
 }
 
@@ -221,6 +242,8 @@ function clearQrTimer() {
 }
 
 onUnmounted(() => {
+  qrGeneration++;
+  void kgCancelLocalLogin().catch(()=>{});
   clearCountdownTimer();
   clearQrTimer();
 });

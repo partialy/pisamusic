@@ -615,9 +615,9 @@ const cookieApiIpc = {
   discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
   contributionStart: (input: import("../src/types/credentialContribution").ContributionStart) => ipcRenderer.invoke("contribution:start", cloneIpcPayload(input)),
-  contributionStatus: (id: string) => ipcRenderer.invoke("contribution:status", id),
+  contributionStatus: (id: string, retry?:boolean) => ipcRenderer.invoke("contribution:status", id, retry),
   contributionSendSms: (id: string, phone: string) => ipcRenderer.invoke("contribution:sms-send", id, phone),
-  contributionVerifySms: (id: string, code: string) => ipcRenderer.invoke("contribution:sms-verify", id, code),
+  contributionVerifySms: (id: string, code: string, selectedUserid?:string) => ipcRenderer.invoke("contribution:sms-verify", id, code, selectedUserid),
   contributionCancel: (id: string) => ipcRenderer.invoke("contribution:cancel", id),
   contributionRewards: (offset: number, source?: string) => ipcRenderer.invoke("contribution:rewards", offset, source),
   listMyCookieContributions: (offset:number) => ipcRenderer.invoke("cookie:contributions", offset),
@@ -626,8 +626,9 @@ const cookieApiIpc = {
   clearUserCookie: (source: "kg" | "wy") => ipcRenderer.invoke("cookie:clear-cookie", source),
   kgSendCaptcha: (payload: { mobile: string }) =>
     ipcRenderer.invoke("cookie:kg-send-captcha", cloneIpcPayload(payload)),
-  kgLoginWithCode: (payload: { mobile: string; code: string }) =>
+  kgLoginWithCode: (payload: { mobile: string; code: string; selectedUserid?:string }) =>
     ipcRenderer.invoke("cookie:kg-login-with-code", cloneIpcPayload(payload)),
+  kgCancelLocalLogin: () => ipcRenderer.invoke("cookie:kg-cancel-local-login"),
   kgStartQrLogin: () => ipcRenderer.invoke("cookie:kg-start-qr-login"),
   kgCheckQrLogin: (payload: { loginId: string }) =>
     ipcRenderer.invoke("cookie:kg-check-qr-login", cloneIpcPayload(payload)),

@@ -1,3 +1,5 @@
+import { directPostRequest } from "./directClient";
+import { KG_PROFILE, KL_PROFILE } from "../../music/native/protocol";
 import { describe, expect, it, vi } from "vitest";
 import { ConceptVipDirectClient, deviceFromGuid, directRequest } from "./directClient";
 import { readQrKey, readQrPoll, readVip, parseVipTime } from "./response";
@@ -35,5 +37,22 @@ describe("direct upstream account protocol",()=>{
     expect(readVip({status:1,data:{busi_vip:[]}},now)).toMatchObject({state:"known",entries:[]});
     expect(readVip({status:1,data:{}},now)).toMatchObject({state:"unknown"});
     expect(readVip({status:1,data:{busi_vip:[{product_type:"svip",is_vip:1}]}},now)).toMatchObject({state:"unknown"});
+  });
+});
+
+describe("KG and KL login profiles",()=> {
+  it("keeps app identity and signatures separate",()=>{
+    const device=deviceFromGuid("fixture-device");
+    const kg=directRequest("qrKey",device,1700000000000,undefined,undefined,KG_PROFILE);
+    const kl=directRequest("qrKey",device,1700000000000,undefined,undefined,KL_PROFILE);
+    expect(kg.url.searchParams.get("qrcode_txt")).toContain("appid=1005");
+    expect(kl.url.searchParams.get("qrcode_txt")).toContain("appid=3116");
+    const a=directPostRequest("smsSend",device,1700000000000,"{}",undefined,{},KG_PROFILE);
+    const b=directPostRequest("smsSend",device,1700000000000,"{}",undefined,{},KL_PROFILE);
+    expect(a.url.searchParams.get("appid")).toBe("1005");
+    expect(b.url.searchParams.get("appid")).toBe("3116");
+    expect(a.url.searchParams.get("signature")).not.toBe(b.url.searchParams.get("signature"));
+    expect(a.headers["kg-thash"]).toBeUndefined();
+    expect(b.headers["kg-thash"]).toBeDefined();
   });
 });

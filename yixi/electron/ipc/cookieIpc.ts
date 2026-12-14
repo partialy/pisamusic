@@ -12,6 +12,7 @@ import {
   getUserCookie,
   getWyCloudSongs,
   kgCheckQrLogin,
+  kgCancelLocalLogin,
   kgLoginWithCode,
   kgSendCaptcha,
   kgStartQrLogin,
@@ -43,9 +44,10 @@ export function setupCookieIpc() {
   ipcMain.handle("cookie:kg-send-captcha", (_event, payload: { mobile: string }) =>
     kgSendCaptcha(payload)
   );
-  ipcMain.handle("cookie:kg-login-with-code", (_event, payload: { mobile: string; code: string }) =>
+  ipcMain.handle("cookie:kg-login-with-code", (_event, payload: { mobile: string; code: string; selectedUserid?:string }) =>
     kgLoginWithCode(payload)
   );
+  ipcMain.handle("cookie:kg-cancel-local-login", () => kgCancelLocalLogin());
   ipcMain.handle("cookie:kg-start-qr-login", () => kgStartQrLogin());
   ipcMain.handle("cookie:kg-check-qr-login", (_event, payload: { loginId: string }) =>
     kgCheckQrLogin(payload)
