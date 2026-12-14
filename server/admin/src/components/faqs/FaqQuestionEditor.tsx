@@ -1,12 +1,15 @@
-
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Drawer, Input, Modal, Progress, Space, Typography, message } from "antd";
+import { Alert, Button, Drawer, Input, Modal, Space, Tabs, Typography, message } from "antd";
 import { discardFaqImages, publishFaqQuestion, replyFaqQuestion, unpublishFaqQuestion, uploadFaqImage } from "../../api/faqs";
-import type { QaQuestionDetail } from "../../types/faq";
+import type { QaBlock, QaQuestionDetail } from "../../types/faq";
 import { buildQaFaqPayload, canSaveQaFaq, createQaFaqDraft, unusedFaqFiles } from "../../utils/faqV2";
-import { FaqBlocksEditor } from "./FaqBlocksEditor";
+import { ContentBlocksWorkspace } from "../contentBlocks/ContentBlocksWorkspace";
+import { fromQaBlocks, toQaBlocks } from "../contentBlocks/adapters";
+import { capabilitiesForMode, type UnifiedBlock } from "../contentBlocks/types";
 import { FaqDraftFields } from "./FaqEditModal";
 import { FaqV2Preview } from "./FaqV2Preview";
+
+const FAQ_CAPS = capabilitiesForMode("faq");
 
 function draftFor(question: QaQuestionDetail) {
   const draft = createQaFaqDraft(question.publicFaq ?? undefined, question.draftFaqId);
@@ -28,8 +31,10 @@ export function FaqQuestionEditor({ initial, onClose, onSaved, onDirtyChange }: 
   const [pending, setPending] = useState<"upload" | "reply" | "publish" | "withdraw" | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState<"question" | "public_blocks" | "public_meta">("question");
   const reserved = useRef(new Set<string>());
   const busy = useRef(false);
+  const runtimeBlocksRef = useRef<UnifiedBlock[] | undefined>(undefined);
   const published = question.publicAvailable;
   const dirty = privateReply !== question.privateReply || JSON.stringify(draft) !== JSON.stringify(draftFor(question)) ||
     reserved.current.size > 0 || pending !== null;
@@ -47,31 +52,48 @@ export function FaqQuestionEditor({ initial, onClose, onSaved, onDirtyChange }: 
     }
   }
 
-  async function run(operation: NonNullable<typeof pending>, task: () => Promise<void>) {
-    if (busy.current) return;
+  async function run<T>(operation: NonNullable<typeof pending>, task: () => Promise<T>): Promise<T | undefined> {
+    if (busy.current) return undefined;
     busy.current = true;
     setPending(operation);
     setError("");
-    try { await task(); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : "操作失败，请重试"); }
-    finally { busy.current = false; setPending(null); }
+    try { return await task(); }
+    catch (failure) {
+      setError(failure instanceof Error ? failure.message : "操作失败，请重试");
+      return undefined;
+    } finally { busy.current = false; setPending(null); }
   }
 
-  async function upload(file: File) {
-    if (draft.content.length >= 60) return;
-    await run("upload", async () => {
+  async function upload(file: File, onProgress?: (percent: number) => void): Promise<{ fileId: string; url: string }> {
+    const result = await run("upload", async () => {
       let fileId: string | undefined;
       setProgress(0);
       try {
-        const result = await uploadFaqImage(draft.id, file, id => { fileId = id; reserved.current.add(id); }, setProgress);
-        setDraft(previous => ({ ...previous, content: [...previous.content, {
-          type: "image", fileId: result.fileId, content: result.url, alt: "", sort: previous.content.length, end_wrap: 1,
-        }] }));
+        return await uploadFaqImage(
+          draft.id,
+          file,
+          (id) => { fileId = id; reserved.current.add(id); },
+          (p) => { setProgress(p); onProgress?.(p); },
+        );
       } catch (failure) {
         if (fileId) await cleanup([fileId]);
         throw failure;
       }
     });
+    if (!result) {
+      throw new Error("图片上传失败");
+    }
+    return result;
+  }
+
+  function handleBlocksChange(nextBlocks: QaBlock[]) {
+    const prevBlocks = draft.content;
+    const retained = new Set(nextBlocks.flatMap((b) => (b.type === "image" ? [b.fileId] : [])));
+    const removed = prevBlocks.flatMap((b) =>
+      b.type === "image" && reserved.current.has(b.fileId) && !retained.has(b.fileId) ? [b.fileId] : [],
+    );
+    setDraft((previous) => ({ ...previous, content: nextBlocks }));
+    if (removed.length) void cleanup(removed);
   }
 
   function close() {
@@ -124,8 +146,11 @@ export function FaqQuestionEditor({ initial, onClose, onSaved, onDirtyChange }: 
     });
   }
 
+  const unifiedBlocks = fromQaBlocks(draft.content, runtimeBlocksRef.current);
+  runtimeBlocksRef.current = unifiedBlocks;
+
   return (
-    <Drawer open width="min(1160px, 100vw)" title="处理用户提问" onClose={close} maskClosable={false}
+    <Drawer open width="min(1480px, 96vw)" title="处理用户提问" onClose={close} maskClosable={false}
       keyboard={pending === null} footer={
         <Space wrap>
           {!published && <Button loading={pending === "reply"} disabled={Boolean(pending) || !privateReply.trim()}
@@ -139,25 +164,80 @@ export function FaqQuestionEditor({ initial, onClose, onSaved, onDirtyChange }: 
       }>
       {holder}
       {error && <Alert className="mb-3" type="error" showIcon message={error} />}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className="min-w-0 space-y-3">
-          <h3 className="font-semibold">用户原始提问</h3>
-          <Typography.Text strong className="break-words">{question.title}</Typography.Text>
-          <p className="whitespace-pre-wrap break-words">{question.description || "用户仅填写了标题"}</p>
-          <label className="block text-sm">私有答复（仅提问人可见）
-            <Input.TextArea rows={7} maxLength={10000} showCount value={privateReply} disabled={Boolean(pending) || published}
-              onChange={event => setPrivateReply(event.target.value)} />
-          </label>
-        </section>
-        <section className="min-w-0 space-y-4">
-          <h3 className="font-semibold">对外公开稿</h3>
-          <FaqDraftFields draft={draft} disabled={Boolean(pending)} onChange={setDraft} />
-          {pending === "upload" && <Progress percent={progress} />}
-          <FaqBlocksEditor blocks={draft.content} disabled={Boolean(pending)} onUpload={upload}
-            onChange={content => setDraft(previous => ({ ...previous, content }))} />
-          <FaqV2Preview title={draft.title} blocks={draft.content} />
-        </section>
-      </div>
+      <Tabs
+        activeKey={activeTab}
+        onChange={(key) => setActiveTab(key as typeof activeTab)}
+        items={[
+          {
+            key: "question",
+            label: "用户提问与私有答复",
+            children: (
+              <section className="max-w-3xl space-y-4">
+                <div className="rounded-lg border border-[var(--pisa-page-line)] p-4 space-y-2">
+                  <Typography.Text type="secondary" className="text-xs">用户原始提问</Typography.Text>
+                  <div className="text-base font-semibold break-words">{question.title}</div>
+                  <p className="m-0 whitespace-pre-wrap break-words text-sm pisa-text-secondary">
+                    {question.description || "用户仅填写了标题"}
+                  </p>
+                </div>
+                <label className="block text-sm space-y-1.5">
+                  <span className="font-medium">私有答复（仅提问人可见）</span>
+                  <Input.TextArea
+                    rows={8}
+                    maxLength={10000}
+                    showCount
+                    value={privateReply}
+                    disabled={Boolean(pending) || published}
+                    onChange={event => setPrivateReply(event.target.value)}
+                  />
+                </label>
+              </section>
+            ),
+          },
+          {
+            key: "public_blocks",
+            label: `对外公开稿 · 答案编排 (${draft.content.length})`,
+            children: (
+              <div className="space-y-3">
+                <Input
+                  disabled={Boolean(pending)}
+                  value={draft.title}
+                  maxLength={200}
+                  addonBefore="公开问题标题"
+                  onChange={event => setDraft(previous => ({ ...previous, title: event.target.value }))}
+                />
+                <ContentBlocksWorkspace
+                  blocks={unifiedBlocks}
+                  capabilities={FAQ_CAPS}
+                  disabled={Boolean(pending && pending !== "upload")}
+                  imageUploader={{
+                    uploading: pending === "upload",
+                    uploadProgress: progress,
+                    upload,
+                  }}
+                  onChange={(next) => {
+                    runtimeBlocksRef.current = next;
+                    handleBlocksChange(toQaBlocks(next));
+                  }}
+                  renderPreview={({ platform }) => (
+                    <FaqV2Preview title={draft.title} blocks={draft.content} platform={platform} />
+                  )}
+                />
+              </div>
+            ),
+          },
+          {
+            key: "public_meta",
+            label: "对外公开稿 · 基础信息",
+            children: (
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+                <FaqDraftFields draft={draft} disabled={Boolean(pending)} onChange={setDraft} />
+                <FaqV2Preview title={draft.title} blocks={draft.content} />
+              </div>
+            ),
+          },
+        ]}
+      />
     </Drawer>
   );
 }

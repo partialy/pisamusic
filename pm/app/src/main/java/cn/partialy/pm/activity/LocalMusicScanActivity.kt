@@ -536,5 +536,10 @@ class LocalMusicScanActivity : BaseActivity() {
         const val EXTRA_UNAVAILABLE = "cn.partialy.pm.extra.LOCAL_UNAVAILABLE"
         private const val PREF_FILTER_SHORT = "filter_short_songs"
         private const val KEY_INTERRUPTED = "scan_interrupted"
+
+        fun start(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, LocalMusicScanActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
     }
 }

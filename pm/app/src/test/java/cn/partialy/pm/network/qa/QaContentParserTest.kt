@@ -62,7 +62,7 @@ class QaContentParserTest {
 
     @Test
     fun `normalizeBlocks degrades unsupported android action to plain highlighted text`() {
-        val desktopOnly = JsonParser.parseString("""{"default":"pm://action/open_page?page=library"}""")
+        val desktopOnly = JsonParser.parseString("""{"default":"pm://action/open_setting?section=lyric&item=desktop_lyric"}""")
         val copyAction = JsonParser.parseString("""{"default":"pm://action/copy_text?text=PM-HELP"}""")
 
         val blocks = QaContentParser.normalizeBlocks(

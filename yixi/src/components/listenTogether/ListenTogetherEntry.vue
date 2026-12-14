@@ -44,6 +44,7 @@ import {
 import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
 import ListenTogetherLobbyPanel from "./ListenTogetherLobbyPanel.vue";
 import ListenTogetherRoomPanel from "./ListenTogetherRoomPanel.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
 
 const props = withDefaults(defineProps<{
   variant?: "default" | "overlay";
@@ -54,7 +55,23 @@ const props = withDefaults(defineProps<{
 const listenTogether = useListenTogetherStore();
 const userStore = useUserStore();
 const { openAccountLogin } = useAccountLoginDialog();
-const showPanel = ref(false);
+const actionDialogs = useActionDialogs();
+const localShowPanel = ref(false);
+const showPanel = computed({
+  get: () => (props.variant === "default" ? actionDialogs.listenTogetherVisible.value : localShowPanel.value),
+  set: (value: boolean) => {
+    if (props.variant === "default") {
+      if (value && serviceUnavailable.value) {
+        window.$message?.warning?.("在线服务不可用，一起听暂不可用");
+        actionDialogs.listenTogetherVisible.value = false;
+        return;
+      }
+      actionDialogs.listenTogetherVisible.value = value;
+    } else {
+      localShowPanel.value = value;
+    }
+  },
+});
 const inviteRoomId = ref("");
 const pendingInvite = ref<ListenTogetherInvite | null>(null);
 const visibleMembers = computed(() => listenTogether.displayMembers.slice(0, 2));

@@ -36,6 +36,7 @@ internal class LyricSettingsSheetWindow(
     private val preview: LyricPreviewController,
     private val steppers: List<LyricSettingsStepper>,
     private val reload: () -> Unit,
+    private val onDismiss: (() -> Unit)? = null,
 ) : DefaultLifecycleObserver {
     private var disposed = false
     private var imeVisible = false
@@ -81,7 +82,10 @@ internal class LyricSettingsSheetWindow(
             updateSize()
             preview.setVisible(hostVisible && !imeVisible && !compactPreviewHidden)
         }
-        dialog.setOnDismissListener { dispose() }
+        dialog.setOnDismissListener {
+            dispose()
+            onDismiss?.invoke()
+        }
         dialog.show()
         PmMessage.register(dialog)
     }

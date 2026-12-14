@@ -25,6 +25,7 @@ import {
   AnnouncementContentValidationError,
   parseAnnouncementContent,
 } from "../../services/announcementContent";
+import { ProtocolError } from "../../shared/pmAction/protocol";
 import {
   cleanupUnreferencedAnnouncementImages,
   reconcileAnnouncementImages,
@@ -381,7 +382,10 @@ function normalizeAppConfigSections(
     } catch (error) {
       return {
         ok: false,
-        msg: error instanceof AnnouncementContentValidationError ? error.message : "联系我们内容格式无效",
+        msg:
+          error instanceof AnnouncementContentValidationError || error instanceof ProtocolError
+            ? error.message
+            : "联系我们内容格式无效",
       };
     }
   }

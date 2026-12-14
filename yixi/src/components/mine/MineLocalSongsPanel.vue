@@ -87,7 +87,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch,onMounted, onBeforeUnmount } from "vue";
+import { computed, ref, watch, onMounted, onActivated, onBeforeUnmount } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { NAlert, NButton, NEmpty, NIcon } from "naive-ui";
 import { Play, RefreshCw, Sparkles, SquarePen } from "lucide-vue-next";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
@@ -164,8 +165,21 @@ function unmatchLyric(song:Song){
     catch{window.$message.error("解除匹配失败，请重试");return false;}
   }});
 }
+const route = useRoute();
+const router = useRouter();
 const matchEnabled=ref(false),mediaTaskShow=ref(false),mediaSelected=ref<Song[]>([]);
 onMounted(()=>void window.electronAPI.localMediaMatchEnabled().then(v=>matchEnabled.value=v));
+async function syncLocalMediaRouteAction() {
+  if (route.path !== "/mine" || route.query.action !== "media-match") return;
+  const nextQuery = { ...route.query };
+  delete nextQuery.action;
+  void router.replace({ path: "/mine", query: nextQuery });
+  const enabled = matchEnabled.value || await window.electronAPI.localMediaMatchEnabled().catch(() => false);
+  matchEnabled.value = enabled;
+  if (enabled) openMediaTasks();
+}
+watch(() => [route.path, route.query.action], () => { void syncLocalMediaRouteAction(); }, { immediate: true });
+onActivated(() => { void syncLocalMediaRouteAction(); });
 function openMediaTasks(){mediaSelected.value=[...(songListRef.value?.getSelectedSongs()||[])];mediaTaskShow.value=true;}
 async function onMediaChanged(){notifyLocalMediaChanged();await refreshLyricKeys();await refreshData(true);const song=lyricStore.currentSong;if(song?.source==="local")await lyricStore.reloadLocalSongLyric(song);}
 const isBatchMode = ref(false);

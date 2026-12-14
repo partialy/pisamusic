@@ -1008,3 +1008,40 @@ export function searchSettings(query: string, backgroundMode: string): SettingEn
   if (!tokens.length) return [];
   return SETTING_REGISTRY.filter(item => (!item.visible || item.visible === backgroundMode) && tokens.every(token => [item.title, item.id, ...item.keywords, SETTING_GROUPS.find(group => group.id === item.group)?.title, item.scene === "desktop" ? "桌面歌词" : item.scene === "playerbar" ? "底栏歌词 播放栏" : ""].join(" ").toLowerCase().includes(token)));
 }
+
+export type SettingProtocolTarget = {
+  group: SettingGroup;
+  anchor: string;
+  scene?: LyricScene;
+};
+
+export const SETTING_PROTOCOL_MAP: Readonly<Record<string, SettingProtocolTarget>> = {
+  "playback:auto_next_no_source": { group: "playback", anchor: "skip-no-source" },
+  "playback:source_policy": { group: "playback", anchor: "source-policy" },
+  "playback:tuning": { group: "playback", anchor: "tuning" },
+  "download:download_location": { group: "download", anchor: "download-path" },
+  "download:file_naming_rule": { group: "download", anchor: "download-naming" },
+  "download:download_lyrics": { group: "download", anchor: "download-lyric" },
+  "download:write_cover": { group: "download", anchor: "download-cover" },
+  "download:write_tags": { group: "download", anchor: "download-tags" },
+  "download:download_concurrency": { group: "download", anchor: "download-concurrency" },
+  "appearance:theme_mode": { group: "appearance", anchor: "theme-mode" },
+  "appearance:app_background": { group: "appearance", anchor: "app-background" },
+  "appearance:low_power": { group: "appearance", anchor: "low-power" },
+  "appearance:logo_animation": { group: "appearance", anchor: "logo-animation" },
+  "player:player_appearance": { group: "lyric", anchor: "player-theme-mode", scene: "player" },
+  "player:dynamic_background_settings": { group: "lyric", anchor: "player-background", scene: "player" },
+  "lyric:lyric_style": { group: "lyric", anchor: "player-style", scene: "player" },
+  "lyric:lyric_colors": { group: "lyric", anchor: "player-presets", scene: "player" },
+  "lyric:desktop_lyric": { group: "lyric", anchor: "desktop-enabled", scene: "desktop" },
+  "lyric:playerbar_lyric": { group: "lyric", anchor: "bar-enabled", scene: "playerbar" },
+  "storage:song_cache": { group: "storage", anchor: "cache-limit" },
+  "storage:request_cache": { group: "storage", anchor: "request-enabled" },
+  "storage:local_media_scan": { group: "storage", anchor: "scan-path" },
+  "data:account_sync": { group: "account", anchor: "account-sync" },
+  "data:backup_restore": { group: "data", anchor: "backup" },
+  "data:third_party_accounts": { group: "account", anchor: "third-party" },
+  "diagnostics:audio_analysis": { group: "lab", anchor: "analysis-slot" },
+  "diagnostics:log_center": { group: "lab", anchor: "logs" },
+  "diagnostics:shortcuts": { group: "shortcut", anchor: "shortcut-bind" },
+};

@@ -68,14 +68,28 @@ object PmActionProtocol {
         val def = definition(action.operation)
         if (def.getAsJsonArray("platforms").none { it.asString == platform }) return false
         val options = def.getAsJsonObject("optionPlatforms")
+        val constraints = def.getAsJsonArray("paramConstraints")
         return action.params.all { (key, value) ->
             val allowed = options?.getAsJsonObject(key)?.getAsJsonArray(value)
-            allowed == null || allowed.any { it.asString == platform }
+            if (allowed != null && allowed.none { it.asString == platform }) return@all false
+            if (constraints != null) {
+                for (element in constraints) {
+                    val c = element.asJsonObject
+                    if (c.get("param").asString != key) continue
+                    val parentVal = action.params[c.get("dependsOn").asString] ?: continue
+                    val byParent = c.getAsJsonObject("valuePlatforms")
+                        ?.getAsJsonObject(parentVal)
+                        ?.getAsJsonArray(value)
+                    if (byParent != null && byParent.none { it.asString == platform }) return@all false
+                }
+            }
+            true
         }
     }
 
     private fun validate(operation: String, params: Map<String, String>) {
-        val defs = definition(operation).getAsJsonObject("params")
+        val defObj = definition(operation)
+        val defs = defObj.getAsJsonObject("params")
         for ((key, value) in params) {
             val def = defs.getAsJsonObject(key) ?: fail("INVALID_PARAMS", "存在未知参数")
             val label = def.get("label").asString
@@ -89,6 +103,23 @@ object PmActionProtocol {
             }
         }
         for ((key, def) in defs.entrySet()) if (def.asJsonObject.get("required").asBoolean && !params.containsKey(key)) fail("INVALID_PARAMS", "请填写「${def.asJsonObject.get("label").asString}」")
+        val constraints = defObj.getAsJsonArray("paramConstraints")
+        if (constraints != null) {
+            for (element in constraints) {
+                val c = element.asJsonObject
+                val param = c.get("param").asString
+                val value = params[param] ?: continue
+                if (value.isEmpty()) continue
+                val dependsOn = c.get("dependsOn").asString
+                val parentVal = params[dependsOn]
+                val allowed = parentVal?.let { c.getAsJsonObject("allowedValues")?.getAsJsonArray(it) }
+                if (allowed == null || allowed.none { it.asString == value }) {
+                    val pLabel = defs.getAsJsonObject(param)?.get("label")?.asString ?: param
+                    val dLabel = defs.getAsJsonObject(dependsOn)?.get("label")?.asString ?: dependsOn
+                    fail("INVALID_PARAMS", "当前「$dLabel」不支持所选「$pLabel」")
+                }
+            }
+        }
     }
 
     private fun validUrl(value: String): Boolean = runCatching {

@@ -35,17 +35,28 @@ function Answer({ blocks, platform }: { blocks: QaBlock[]; platform: Platform })
   );
 }
 
-export function FaqV2Preview({ title, blocks }: { title: string; blocks: QaBlock[] }) {
+export function FaqV2Preview({
+  title,
+  blocks,
+  platform,
+}: {
+  title: string;
+  blocks: QaBlock[];
+  platform?: Platform;
+}) {
+  const platforms: readonly Platform[] = platform ? [platform] : (["android", "desktop"] as const);
   return (
     <aside aria-label="双端预览" className="space-y-4">
-      {(["android", "desktop"] as const).map(platform => (
-        <section key={platform} className="space-y-2">
-          <Typography.Text type="secondary">{platform === "android" ? "手机端预览" : "桌面端预览"}</Typography.Text>
+      {platforms.map((targetPlatform) => (
+        <section key={targetPlatform} className="space-y-2">
+          <Typography.Text type="secondary">
+            {targetPlatform === "android" ? "Pisa Music手机端预览" : "Pisa Music桌面端预览"}
+          </Typography.Text>
           <div className="rounded-lg border p-4" style={{
-            borderColor: "var(--pisa-page-line)", maxWidth: platform === "android" ? 360 : undefined,
+            borderColor: "var(--pisa-page-line)", maxWidth: targetPlatform === "android" ? 360 : undefined,
           }}>
             {title && <h3 className="mb-2 break-words font-semibold">{title}</h3>}
-            <Answer blocks={blocks} platform={platform} />
+            <Answer blocks={blocks} platform={targetPlatform} />
           </div>
         </section>
       ))}

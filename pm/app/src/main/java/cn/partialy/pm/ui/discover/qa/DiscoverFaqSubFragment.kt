@@ -193,6 +193,11 @@ class DiscoverFaqSubFragment : Fragment() {
                     if (!pendingId.isNullOrBlank()) {
                         openDetailSheet(pendingId)
                     }
+                    when (viewModel.consumePendingFaqSheet()) {
+                        cn.partialy.pm.activity.MainFaqSheetTarget.MY_QUESTIONS -> handleOpenMine()
+                        cn.partialy.pm.activity.MainFaqSheetTarget.ASK_QUESTION -> handleOpenAsk()
+                        null -> Unit
+                    }
                 }
             }
         }

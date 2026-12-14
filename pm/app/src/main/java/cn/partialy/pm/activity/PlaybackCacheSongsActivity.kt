@@ -201,4 +201,11 @@ class PlaybackCacheSongsActivity : BaseActivity() {
         }
         class Holder(val binding: ItemPlaybackCacheSongBinding):RecyclerView.ViewHolder(binding.root)
     }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, PlaybackCacheSongsActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
+    }
 }

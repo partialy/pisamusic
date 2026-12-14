@@ -40,6 +40,7 @@ object ExtraQuotaHistorySheet {
         activity: Activity,
         scope: CoroutineScope,
         repository: SongDownloadQuotaRepository,
+        onDismiss: (() -> Unit)? = null,
     ): BottomSheetDialog {
         val session = AccountSessionStore.read(activity)
         require(session.loggedIn) { "请先登录" }
@@ -169,6 +170,7 @@ object ExtraQuotaHistorySheet {
             balanceJob?.cancel()
             AccountSessionStore.removeLibraryAccountChangedListener(accountListener)
             PmMessage.unregister(sheet)
+            onDismiss?.invoke()
         }
         sheet.show()
         PmMessage.register(sheet)

@@ -299,12 +299,15 @@ export default function FaqManagementPage() {
     if (removed.length) void discardReserved(current.editing.value.id, removed);
   }
 
-  async function handleUploadImage(file: File) {
+  async function handleUploadImage(
+    file: File,
+    onProgress?: (percent: number) => void,
+  ): Promise<{ fileId: string; url: string }> {
     const current = read();
     const activeEditing = current.editing;
-    if (!activeEditing || uploadLock.current || saveLock.current) return;
-    const blocks = activeEditing.value.content;
-    if (blocks.length >= 60) return;
+    if (!activeEditing || uploadLock.current || saveLock.current) {
+      throw new Error("当前正在保存或上传，请稍后再试");
+    }
 
     uploadLock.current = true;
     update({ uploading: true, uploadProgress: 0, saveError: undefined });
@@ -329,26 +332,16 @@ export default function FaqManagementPage() {
             syncDirty();
           }
         },
-        (progress) => update({ uploadProgress: progress }),
+        (progress) => {
+          update({ uploadProgress: progress });
+          onProgress?.(progress);
+        },
       );
-      const latest = read().editing;
-      if (latest && latest.value.id === activeEditing.value.id) {
-        update({
-          editing: {
-            ...latest,
-            value: {
-              ...latest.value,
-              content: [...latest.value.content, {
-                type: "image", fileId: result.fileId, alt: "", content: result.url,
-                sort: latest.value.content.length, end_wrap: 1,
-              }],
-            },
-          },
-        });
-      }
+      return result;
     } catch (e) {
       update({ saveError: e instanceof Error ? e.message : "图片上传失败" });
       if (fileId) await discardReserved(activeEditing.value.id, [fileId]);
+      throw e;
     } finally {
       uploadLock.current = false;
       update({ uploading: false, uploadProgress: 0 });

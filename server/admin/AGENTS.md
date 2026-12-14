@@ -1,5 +1,6 @@
 # Admin 管理后台规范
 
+- **统一三栏内容块编辑器 & 快捷动作 V2（2026-12-13）**：`components/contentBlocks/`（`ContentBlocksWorkspace.tsx`、`BlockListPane.tsx`、`BlockInspectorPane.tsx`、`adapters.ts`、`ContactContentPreview.tsx`）统一公告编辑弹窗、关于/联系我们正文、FAQ 编辑弹窗与用户提问转公开草稿抽屉，采用「左侧块列表（支持上下插入文本/图片/高亮）+ 中间属性与动作配置 + 右侧实时预览」三栏布局，`MODAL_WIDTH.wide` 配合顶部分类 Tab。`components/pmAction/PmActionEditor.tsx` 与 `ActionBindingField.tsx` 升级支持 17 种动作、分类分组搜索、平台标签、动态 `paramConstraints` 级联筛选与 `Segmented` 平台覆盖。
 - 「音源配置」按「酷狗概念版」展示音源名称，歌曲分享和一起听均显示支持。基础服务地址和一键代理合用一张配置卡。音质目录在「文件管理 → 音质目录」查看。
 
 适用于 `server/admin/`。继承[根通用规范](../../AGENTS.md)，[Server 入口](../AGENTS.md)仅用于导航；后端实现细则不适用于纯前端页面任务。

@@ -69,6 +69,7 @@ data class DiscoverFaqUiState(
     val askSubmitting: Boolean = false,
 
     val pendingOpenFaqId: String? = null,
+    val pendingFaqSheet: cn.partialy.pm.activity.MainFaqSheetTarget? = null,
 ) {
     val hasRepliedMine: Boolean
         get() = loggedIn && myQuestions.any { it.status == "replied" || it.status == "published" }
@@ -115,6 +116,16 @@ class DiscoverFaqViewModel @Inject constructor(
         val id = _uiState.value.pendingOpenFaqId ?: return null
         _uiState.update { it.copy(pendingOpenFaqId = null) }
         return id
+    }
+
+    internal fun requestOpenFaqSheet(sheet: cn.partialy.pm.activity.MainFaqSheetTarget) {
+        _uiState.update { it.copy(pendingFaqSheet = sheet) }
+    }
+
+    internal fun consumePendingFaqSheet(): cn.partialy.pm.activity.MainFaqSheetTarget? {
+        val sheet = _uiState.value.pendingFaqSheet ?: return null
+        _uiState.update { it.copy(pendingFaqSheet = null) }
+        return sheet
     }
 
     fun setKeyword(keyword: String) {

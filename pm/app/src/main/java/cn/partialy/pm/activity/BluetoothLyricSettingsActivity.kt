@@ -35,6 +35,11 @@ class BluetoothLyricSettingsActivity : SubSettingsActivity() {
 
     companion object {
         const val EXTRA_DEVICE_ADDRESS = "bluetooth_lyric_device_address"
+
+        fun start(context: android.content.Context) {
+            context.startActivity(Intent(context, BluetoothLyricSettingsActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
     }
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {

@@ -148,4 +148,11 @@ class NfcCenterActivity : SubSettingsActivity() {
             "read" -> NfcUiLauncher.read(this)
         }
     }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(Intent(context, NfcCenterActivity::class.java))
+            cn.partialy.pm.activity.AppActivityTransitions.applyForward(context)
+        }
+    }
 }

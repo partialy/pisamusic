@@ -1,4 +1,4 @@
-import { definition, parseAction } from "../../shared/pmAction/protocol";
+import { definition, parseAction, selectAction, supportsPlatform, type Platform } from "../../shared/pmAction/protocol";
 import { Button, Space, Tag, Typography, message } from "antd";
 import { CopyOutlined, LinkOutlined } from "@ant-design/icons";
 import type { Announcement, AnnouncementContent } from "../../types/config";
@@ -17,7 +17,13 @@ function blockCount(content: AnnouncementContent): string {
   return `${content.blocks.length} 个内容块${images ? ` · ${images} 张图片` : ""}${highlights ? ` · ${highlights} 个高亮` : ""}`;
 }
 
-export default function AnnouncementPreview({ announcement }: { announcement: Announcement }) {
+export default function AnnouncementPreview({
+  announcement,
+  platform = "android",
+}: {
+  announcement: Announcement;
+  platform?: Platform;
+}) {
   const gotoDescription = describeAnnouncementGoto(announcement);
   const waitSeconds = announcement.waitSeconds ?? 0;
   return (
@@ -64,24 +70,28 @@ export default function AnnouncementPreview({ announcement }: { announcement: An
             </span>;
           }
           let action: ReturnType<typeof parseAction> | null = null;
+          let supported = false;
           try {
-            if (block.action) action = parseAction(block.action.default);
+            if (block.action) {
+              action = parseAction(selectAction(block.action, platform));
+              supported = supportsPlatform(action, platform);
+            }
           } catch {
             // 草稿中可能有尚未填完的动作，预览保留文字。
           }
           return (
             <span
               key={index}
-              className={`font-medium ${action ? "cursor-pointer underline decoration-1 underline-offset-2" : ""}`}
+              className={`font-medium ${action && supported ? "cursor-pointer underline decoration-1 underline-offset-2" : ""}`}
               style={{ color: announcementColorHex(block.color) }}
               title={block.actionLabel ?? (action ? definition(action.operation).label : undefined)}
               onClick={() => {
-                if (action) void message.info("预览："+definition(action.operation).label);
+                if (action && supported) void message.info("预览："+definition(action.operation).label);
               }}
             >
               {block.text}
               {action?.operation === "copy_text" && <CopyOutlined className="ml-1 text-xs" />}
-              {(action?.operation === "open_url" || action?.operation === "open_page") && <LinkOutlined className="ml-1 text-xs" />}
+              {action && action.operation !== "copy_text" && supported && <LinkOutlined className="ml-1 text-xs" />}
             </span>
           );
         })}

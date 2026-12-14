@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import cn.partialy.pm.R
+import cn.partialy.pm.action.PmActionOverlayCoordinator
 import cn.partialy.pm.model.AnnouncementItem
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.message.PmMessage
@@ -45,12 +46,22 @@ object AnnouncementDetailBottomSheet {
         }
 
         var confirmed = false
+        var hostController: PmActionOverlayCoordinator.HostController? = null
         fun confirm() {
             if (confirmed || !sheet.isShowing) return
             confirmed = true
+            hostController?.markHostDismissed()
             onConfirmed()
             sheet.dismiss()
         }
+
+        val scrollTarget = PmActionOverlayCoordinator.findScrollableChild(root)
+        hostController = PmActionOverlayCoordinator.HostController(
+            activity = activity,
+            dialog = sheet,
+            scrollView = scrollTarget,
+            expandedFraction = 0.85f,
+        )
 
         sheet.findViewById<TextView>(R.id.announcementTitle)?.text =
             activity.getString(R.string.announcement_system_title)
@@ -68,9 +79,15 @@ object AnnouncementDetailBottomSheet {
                 container = container,
                 content = item.content,
                 onAction = { action ->
-                    if (sheet.isShowing && !confirmed && AnnouncementActionExecutor.execute(activity, action) &&
-                        announcementOperation(action) == "open_page"
-                    ) {
+                    if (!sheet.isShowing || confirmed) return@render
+                    val result = hostController.execute(action)
+                    if (!result.success) {
+                        if (result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
+                            PmMessage.error(activity, result.message ?: activity.getString(R.string.common_operation_failed))
+                        }
+                        return@render
+                    }
+                    if (PmActionOverlayCoordinator.shouldConfirmAnnouncementAfterAction(action)) {
                         confirm()
                     }
                 },
@@ -97,7 +114,15 @@ object AnnouncementDetailBottomSheet {
         gotoButton?.visibility = if (showGoto) View.VISIBLE else View.GONE
         buttonSpacer?.visibility = if (showGoto) View.VISIBLE else View.GONE
         gotoButton?.setOnClickListener {
-            if (showGoto && sheet.isShowing && !confirmed && AnnouncementActionExecutor.execute(activity, gotoAction)) {
+            if (!showGoto || !sheet.isShowing || confirmed || gotoAction == null) return@setOnClickListener
+            val result = hostController.execute(gotoAction)
+            if (!result.success) {
+                if (result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
+                    PmMessage.error(activity, result.message ?: activity.getString(R.string.common_operation_failed))
+                }
+                return@setOnClickListener
+            }
+            if (!PmActionOverlayCoordinator.isOverlayAction(gotoAction)) {
                 confirm()
             }
         }
@@ -121,6 +146,7 @@ object AnnouncementDetailBottomSheet {
             PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f)
         }
         sheet.setOnDismissListener {
+            hostController.markHostDismissed()
             confirmButton?.removeCallbacks(refreshCountdown)
             if (!confirmed) onCancelled()
         }

@@ -73,6 +73,7 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         currentSong: SongInfo?,
         onSaved: () -> Unit,
         targetId: Int = 0,
+        onDismiss: (() -> Unit)? = null,
     ) {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetMiniPlayerWaterSettingsBinding.inflate(dialog.layoutInflater)
@@ -533,6 +534,7 @@ internal object MiniPlayerWaterSettingsBottomSheet {
                 preview.miniPlayerProgressRing.release()
                 preview.miniPlayerWaterView.release()
                 preview.miniPlayerCard.onTouchDownListener = null
+                onDismiss?.invoke()
             },
         ).show()
         cn.partialy.pm.ui.settings.SettingsDeepTarget.locate(binding.waterSettingsScroll, targetId)

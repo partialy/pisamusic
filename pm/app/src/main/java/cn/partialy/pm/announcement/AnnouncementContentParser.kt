@@ -31,7 +31,7 @@ fun announcementOperation(action: PmActionBinding?): String? =
     runCatching { action?.select("android")?.let(PmActionProtocol::parse)?.takeIf { PmActionProtocol.supports(it,"android") }?.operation }.getOrNull()
 
 fun shouldUnderlineAnnouncementAction(action: PmActionBinding?): Boolean =
-    announcementOperation(action) in setOf("open_url", "open_page", "join_room", "open_share")
+    announcementOperation(action) in setOf("open_url", "open_page", "open_setting", "open_faq", "join_room", "open_share")
 
 fun resolveAnnouncementColor(color: String?, defaultColor: Int): Int {
     if (color.isNullOrBlank()) return defaultColor

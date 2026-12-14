@@ -52,6 +52,7 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
     private var statusBarTopPx = 0
     private var topChromeHeightPx = 0
     private var currentTabIndex = 0
+    private var pendingTabIndex: Int? = null
     private val tabScrollOffsets = IntArray(3)
 
     private val _topChromeInsetFlow = MutableStateFlow(0)
@@ -71,7 +72,8 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        currentTabIndex = savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 2) ?: 0
+        currentTabIndex = pendingTabIndex ?: savedInstanceState?.getInt(STATE_TAB_INDEX, 0)?.coerceIn(0, 2) ?: 0
+        pendingTabIndex = null
         topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
         _topChromeInsetFlow.value = topChromeHeightPx
 
@@ -117,7 +119,11 @@ class HomeRefreshedFragment : Fragment(), HomeRefreshedTabHost {
 
     override fun selectTab(position: Int, smoothScroll: Boolean) {
         val target = position.coerceIn(0, 2)
-        if (_binding == null) return
+        if (_binding == null) {
+            pendingTabIndex = target
+            return
+        }
+        pendingTabIndex = null
         if (binding.homeRefreshedViewPager.currentItem != target) {
             binding.homeRefreshedViewPager.setCurrentItem(target, smoothScroll)
         }

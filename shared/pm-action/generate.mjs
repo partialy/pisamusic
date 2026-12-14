@@ -6,11 +6,30 @@ const repo=resolve(here,'../..');
 const schema=JSON.parse(readFileSync(resolve(here,'schema.json'),'utf8'));
 // Human-facing labels must never fall back to wire keys or untranslated enum values.
 const hasChinese=value=>typeof value==='string'&&/[\u3400-\u9fff]/u.test(value);
+for(const [cat,label] of Object.entries(schema.categories??{})){
+ if(!hasChinese(label))throw Error('Missing Chinese category label: '+cat);
+}
 for(const [operation,action] of Object.entries(schema.actions)){
  if(!hasChinese(action.label))throw Error('Missing Chinese action label: '+operation);
+ if(!action.category||!schema.categories?.[action.category])throw Error('Invalid category on action: '+operation);
  for(const [key,param] of Object.entries(action.params)){
   if(!hasChinese(param.label)||!hasChinese(param.placeholder))throw Error('Missing Chinese field metadata: '+operation+'.'+key);
   for(const [value,label] of Object.entries(param.options??{}))if(!hasChinese(label))throw Error('Missing Chinese option label: '+operation+'.'+key+'.'+value);
+ }
+ for(const [paramKey,groups] of Object.entries(action.optionGroups??{})){
+  const opts=action.params?.[paramKey]?.options??{};
+  for(const [groupName,values] of Object.entries(groups)){
+   if(!hasChinese(groupName))throw Error('Missing Chinese group label: '+operation+'.'+paramKey+'.'+groupName);
+   for(const v of values)if(!Object.prototype.hasOwnProperty.call(opts,v))throw Error('Unknown option in optionGroups: '+operation+'.'+paramKey+'.'+v);
+  }
+ }
+ for(const constraint of action.paramConstraints??[]){
+  const targetOpts=action.params?.[constraint.param]?.options??{};
+  const parentOpts=action.params?.[constraint.dependsOn]?.options??{};
+  for(const [parentVal,allowed] of Object.entries(constraint.allowedValues??{})){
+   if(!Object.prototype.hasOwnProperty.call(parentOpts,parentVal))throw Error('Unknown dependsOn value in paramConstraints: '+operation+'.'+constraint.dependsOn+'.'+parentVal);
+   for(const v of allowed)if(!Object.prototype.hasOwnProperty.call(targetOpts,v))throw Error('Unknown allowed value in paramConstraints: '+operation+'.'+constraint.param+'.'+v);
+  }
  }
 }
 const template=readFileSync(resolve(here,'protocol.ts.template'),'utf8');

@@ -95,4 +95,11 @@ class AudioAnalysisActivity : BaseActivity() {
         header?.release()
         super.onDestroy()
     }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, AudioAnalysisActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
+    }
 }

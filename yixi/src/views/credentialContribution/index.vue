@@ -86,7 +86,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, type Component } from "vue";
+import { computed, onActivated, onBeforeUnmount, ref, watch, type Component } from "vue";
+import { useRoute } from "vue-router";
 import { NAlert, NIcon, NTab, NTabs } from "naive-ui";
 import { Award, BookOpen, Gift, ListChecks, LogIn, RefreshCw, Sparkles } from "lucide-vue-next";
 import { useUserStore } from "@/store/user";
@@ -117,11 +118,22 @@ import {
 
 defineOptions({ name: "CredentialContributionView" });
 
+const route = useRoute();
 const user = useUserStore();
 const login = useAccountLoginDialog();
 const api = window.electronAPI;
 
 const activeTab = ref<FireflyTabKey>("leaderboard");
+function syncFireflyTabFromRoute() {
+  const tab = route.query.tab;
+  if (tab === "leaderboard") {
+    activeTab.value = tabVisibility.value.showLeaderboard ? "leaderboard" : "mine";
+  } else if (tab === "mine" || tab === "rewards") {
+    activeTab.value = tab;
+  }
+}
+watch(() => route.query.tab, syncFireflyTabFromRoute, { immediate: true });
+onActivated(syncFireflyTabFromRoute);
 const refreshing = ref(false);
 const globalError = ref("");
 const headerActions = computed<SegmentedActionItem[]>(() => user.isLogin ? [

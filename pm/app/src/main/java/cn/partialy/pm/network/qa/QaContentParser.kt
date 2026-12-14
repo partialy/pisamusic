@@ -1,7 +1,11 @@
 package cn.partialy.pm.network.qa
 
 import cn.partialy.pm.action.PmActionBinding
+import cn.partialy.pm.action.PmActionOverlayCoordinator
 import cn.partialy.pm.action.PmActionProtocol
+import cn.partialy.pm.action.PmActionRegistry
+import cn.partialy.pm.action.PmPageActionRouter
+import cn.partialy.pm.action.PmSettingActionRouter
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -25,29 +29,7 @@ object QaContentParser {
         "warning" to "#D97706",
         "danger" to "#E11D48",
     )
-    private val LINK_OPERATIONS = setOf("open_url", "open_page", "join_room", "open_share")
-    private val ANDROID_SUPPORTED_PAGES = setOf(
-        "player",
-        "discover",
-        "settings",
-        "announcements",
-        "profile",
-        "downloads",
-        "favorites",
-        "about",
-        "data_management",
-        "download_settings",
-        "playback_settings",
-        "login",
-        "search",
-        "local_music",
-        "playlist_management",
-        "third_party_accounts",
-        "credential_contribution",
-        "redemption",
-    )
-    private val ANDROID_OVERLAY_PAGES = setOf("redemption")
-    private val ANDROID_OVERLAY_OPERATIONS = setOf("share_app")
+    private val LINK_OPERATIONS = setOf("open_url", "open_page", "open_setting", "open_faq", "join_room", "open_share")
 
     private val gson = Gson()
 
@@ -89,10 +71,12 @@ object QaContentParser {
     fun isAndroidActionSupportedUri(uri: String): Boolean = runCatching {
         val action = PmActionProtocol.parse(uri)
         if (!PmActionProtocol.supports(action, "android")) return@runCatching false
-        if (action.operation == "open_page") {
-            return@runCatching ANDROID_SUPPORTED_PAGES.contains(action.params["page"])
+        if (!PmActionRegistry.isRegisteredOperation(action.operation)) return@runCatching false
+        when (action.operation) {
+            "open_page" -> PmPageActionRouter.supports(action.params["page"])
+            "open_setting" -> PmSettingActionRouter.supports(action.params["section"], action.params["item"])
+            else -> true
         }
-        true
     }.getOrDefault(false)
 
     fun parseAndroidAction(json: JsonElement?): PmActionBinding? {
@@ -126,15 +110,8 @@ object QaContentParser {
     fun isCopyAction(action: PmActionBinding?): Boolean =
         androidActionOperation(action) == "copy_text"
 
-    fun isSheetOverlayAction(action: PmActionBinding?): Boolean = runCatching {
-        val uri = action?.select("android") ?: return@runCatching false
-        val parsed = PmActionProtocol.parse(uri)
-        when {
-            parsed.operation == "open_page" -> parsed.params["page"] in ANDROID_OVERLAY_PAGES
-            parsed.operation in ANDROID_OVERLAY_OPERATIONS -> true
-            else -> false
-        }
-    }.getOrDefault(false)
+    fun isSheetOverlayAction(action: PmActionBinding?): Boolean =
+        PmActionOverlayCoordinator.isOverlayAction(action)
 
     fun normalizeBlocks(
         rawBlocks: List<QaBlockRawDto>?,

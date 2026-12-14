@@ -20,6 +20,7 @@ internal object PlayerQueueBottomSheet {
         musicController: MusicController,
         loveManager: LoveManager,
         listenTogetherManager: ListenTogetherManager,
+        onDismiss: (() -> Unit)? = null,
     ): BottomSheetDialog {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetPlaylistBinding.inflate(dialog.layoutInflater)
@@ -47,6 +48,7 @@ internal object PlayerQueueBottomSheet {
         dialog.setOnDismissListener {
             activity.lifecycle.removeObserver(observer)
             panel.dispose()
+            onDismiss?.invoke()
         }
         dialog.show()
         return dialog
