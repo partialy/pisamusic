@@ -4,11 +4,32 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 vi.mock("../core/appPaths", () => ({ getDatabasePath: () => ":memory:" }));
 import { PublicRequestCache, cacheExpiry } from "./cacheManager";
+import { configureNativePersonalAccounts } from "../music/native/personalAccounts";
 import { projectPublicGatewayPayload, isPublicKgPlaylist, isPublicWyPlaylist, verifiesWyPublicPage, projectWyTrackPage } from "./publicGatewayPayload";
 
 const valid = (rows: string[]) => rows.length > 0;
 
 describe("public request cache", () => {
+  it("keeps public cache hits across personal account login and switching", async () => {
+    const cache = new PublicRequestCache(() => ":memory:");
+    const loader = vi.fn(async () => ["public song"]);
+    let uid: string | null = null;
+    configureNativePersonalAccounts(source => source === "kg" && uid
+      ? { source, userId: uid, cookie: "synthetic", revision: uid } : null);
+    try {
+      await cache.load("songSearch", "kg", ["keyword"], valid, loader);
+      await cache.load("songSearch", "wy", ["keyword"], valid, loader);
+      uid = "101";
+      expect(await cache.load("songSearch", "kg", ["keyword"], valid, loader)).toEqual(["public song"]);
+      expect(await cache.load("songSearch", "wy", ["keyword"], valid, loader)).toEqual(["public song"]);
+      uid = "102";
+      await cache.load("songSearch", "kg", ["keyword"], valid, loader);
+      await cache.load("songSearch", "wy", ["keyword"], valid, loader);
+      uid = null;
+      await cache.load("songSearch", "kg", ["keyword"], valid, loader);
+      expect(loader).toHaveBeenCalledTimes(2);
+    } finally { configureNativePersonalAccounts(() => null); cache.close(); }
+  });
   it("persists across instance restarts and isolates page/source", async () => {
     const dir = mkdtempSync(join(tmpdir(), "pm-request-cache-"));
     const filename = () => join(dir, "cache.db");

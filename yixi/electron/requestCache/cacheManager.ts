@@ -3,7 +3,6 @@ import { statSync, renameSync, unlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { getDatabasePath } from "../core/appPaths";
-import { nativePersonalRevision } from "../music/native/personalAccounts";
 
 const HOUR = 3600000, DAY = HOUR * 24;
 export const publicCacheTtl = { songSearch: DAY, playlistSearch: DAY, categories: 7 * DAY,
@@ -207,9 +206,7 @@ export class PublicRequestCache {
   }
   async load<T>(operation: Operation, namespace: string, params: readonly unknown[],
                 valid: (value: T) => boolean, loader: () => Promise<T>, project: (value: T) => T = value => value, coalesce = true, forceRefresh = false, negative: (value: T) => boolean = () => false): Promise<T> {
-    const revision = nativePersonalRevision();
-    const guard=()=>{if(nativePersonalRevision()!==revision)throw Error("Music source account changed");};
-    if (revision!=="[]" || !this.allowed(operation, namespace)) {const result=await loader();guard();return result;}
+    if (!this.allowed(operation, namespace)) return loader();
     this.loadCounters();
     const generation = this.generation;
     const key = operation + "|" + createHash("sha256").update(JSON.stringify([3, this.policy.epoch ?? 1, operation, namespace, params])).digest("hex");
@@ -228,25 +225,24 @@ export class PublicRequestCache {
     if ((!forceRefresh || operation === "daily") && entry && now >= entry.created && now < this.expiry(operation, entry.created, namespace)) {
       try {
         const value = JSON.parse(entry.payload) as T;
-        if (valid(value) || (negative(value) && now < Math.min(entry.expires, entry.created + 120000))) { guard(); this.hits++; this.persistCounters(); this.remember(key, entry); return value; }
+        if (valid(value) || (negative(value) && now < Math.min(entry.expires, entry.created + 120000))) { this.hits++; this.persistCounters(); this.remember(key, entry); return value; }
       } catch { /* Invalid cached payload is a miss. */ }
     }
     const flightKey = key + "|" + generation + (forceRefresh && operation !== "daily" ? "|refresh" : "") + (operation === "daily" ? "|" + cacheExpiry(operation, now) : "") + (coalesce ? "" : "|private-probe|" + ++this.sequence);
     this.misses++; this.persistCounters();
     const flight = this.flights.get(flightKey);
-    if (flight) { this.coalesced++; this.persistCounters(); const value=await (flight as Promise<T>);guard();return value; }
+    if (flight) { this.coalesced++; this.persistCounters(); return flight as Promise<T>; }
     const refreshPrefix = key + "|" + generation + "|refresh";
     const refreshInProgress = operation !== "daily" && !forceRefresh &&
       [...this.flights.keys()].some(key => key === refreshPrefix || key.startsWith(refreshPrefix + "|"));
     const refresh = refreshInProgress && coalesce ? this.flights.get(refreshPrefix) : undefined;
-    if (refresh) { this.coalesced++; this.persistCounters(); const value=await (refresh as Promise<T>);guard();return value; }
+    if (refresh) { this.coalesced++; this.persistCounters(); return refresh as Promise<T>; }
     const writeId = ++this.sequence;
     if (!refreshInProgress) this.latestWrite.set(key, writeId);
-    const pending = Promise.resolve().then(()=>{guard();return loader();}).then(value => {
-      guard();
+    const pending = Promise.resolve().then(loader).then(value => {
       try {
         const completed = this.clock();
-        if (nativePersonalRevision()===revision && generation === this.generation && this.latestWrite.get(key) === writeId && this.allowed(operation, namespace) && (operation !== "daily" || completed < cacheExpiry(operation, now))) {
+        if (generation === this.generation && this.latestWrite.get(key) === writeId && this.allowed(operation, namespace) && (operation !== "daily" || completed < cacheExpiry(operation, now))) {
           if (!valid(value) && !negative(value)) {
             if (forceRefresh && (operation === "playlistDetail" || operation === "playlistTracks")) {
               const previous = this.memory.get(key);
@@ -292,7 +288,7 @@ export class PublicRequestCache {
       if (![...this.flights.keys()].some(flight => flight.startsWith(key + "|"))) this.latestWrite.delete(key);
     });
     this.flights.set(flightKey, pending);
-    const result=await pending;guard();return result;
+    return pending;
   }
   close() { this.db?.close(); this.db = undefined; }
 }

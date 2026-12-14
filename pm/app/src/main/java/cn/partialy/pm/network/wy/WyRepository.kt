@@ -174,9 +174,9 @@ class WyRepository @Inject constructor(
             check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY))
             val ticket = configManager.musicApiRouteTicket()
             val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.HOME)
-            val publicLoader: suspend () -> List<RecommendSongInfo> = {
+            val publicLoader: suspend (Boolean) -> List<RecommendSongInfo> = { anonymous ->
                 cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
-                val body = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicNewSongs(limit)
+                val body = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicNewSongs(limit, anonymous = anonymous)
                     else api.personalizedNewSongs(limit = limit)
                 check(body.code == 200)
                 configManager.requireMusicApiRouteCurrent(ticket)
@@ -195,13 +195,13 @@ class WyRepository @Inject constructor(
                 body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
             }
             val songs = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT && (!daily || cookieRepository.hasCookie())) {
-                publicLoader()
+                publicLoader(false)
             } else if (daily) {
                 // 首页匿名每日缓存无论用户是否登录都遵循路由代次，且不缓存账号结果。
                 val publicRows = requestCache.load<List<RecommendSongInfo>>(
                     PublicCacheOperation.DAILY, "wy|public-home-daily|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
                     listOf(limit), { it.isNotEmpty() }
-                ) { publicLoader() }
+                ) { publicLoader(true) }
                 configManager.requireMusicApiRouteCurrent(ticket)
                 // 仅保留既有的个人推荐分支；匿名查询异常不静默改走代理。
                 if (publicRows.isEmpty() && cookieRepository.hasCookie() && decision.route != cn.partialy.pm.network.config.MusicApiRoute.DIRECT) {
@@ -209,7 +209,7 @@ class WyRepository @Inject constructor(
                     check(personal.code == 200)
                     personal.result.mapNotNull { it.toRecommendSongInfoOrNull() }
                 } else publicRows
-            } else if (!cookieRepository.hasCookie()) publicLoader() else loader()
+            } else if (!cookieRepository.hasCookie()) publicLoader(true) else loader()
             configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(songs)
         } catch (e: Exception) {

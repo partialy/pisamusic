@@ -7,8 +7,3 @@ export function requireNativeAccountCurrent(session: NativePersonalSession) {
   const current = resolve(session.source);
   if (!current || current.userId !== session.userId || current.revision !== session.revision || current.cookie !== session.cookie) throw Error("Music source account changed");
 }
-export function nativePersonalRevision() {
-  return JSON.stringify((["kg","kg-lite","wy","qq"] as const).flatMap(s => {
-    const a=resolve(s); return a ? [[s,a.userId,a.revision]] : [];
-  }));
-}

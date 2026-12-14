@@ -319,8 +319,8 @@ class NativeMusicClient @Inject internal constructor(
         check(r.optJSONArray("result") != null)
         gson.fromJson(r.toString(), WyPersonalizedPlaylistResponse::class.java)
     }
-    suspend fun wyPublicNewSongs(limit: Int): WyPersonalizedNewSongResponse = withContext(Dispatchers.IO) {
-        val r = wyOk(wy("/api/personalized/newsong", mapOf("type" to "recommend","limit" to limit,"areaId" to 0), weapi = true))
+    suspend fun wyPublicNewSongs(limit: Int, anonymous: Boolean = false): WyPersonalizedNewSongResponse = withContext(Dispatchers.IO) {
+        val r = wyOk(wy("/api/personalized/newsong", mapOf("type" to "recommend","limit" to limit,"areaId" to 0), cookie = if (anonymous) "" else null, weapi = true))
         check(r.optJSONArray("result") != null)
         gson.fromJson(r.toString(), WyPersonalizedNewSongResponse::class.java)
     }

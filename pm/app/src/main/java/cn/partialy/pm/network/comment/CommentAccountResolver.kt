@@ -76,9 +76,6 @@ internal class CommentAccountResolver @Inject constructor(
     fun captureGeneral(source: SongType): CommentAccountSession? =
         if (source == SongType.KGL) capture(source, liteChoices().minByOrNull { it.id }?.id) else capture(source)
 
-    fun generalRevision(): List<List<String>> = listOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)
-        .mapNotNull { captureGeneral(it)?.let { session -> listOf(session.source.name, session.userId, session.revision) } }
-
     fun isCurrent(session: CommentAccountSession): Boolean {
         val latest = capture(session.source, session.userId.takeIf { session.source == SongType.KGL })
         return latest != null && latest.userId == session.userId && latest.revision == session.revision &&
