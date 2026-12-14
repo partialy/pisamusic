@@ -27,7 +27,11 @@ import cn.partialy.pm.databinding.SheetLocalMusicScanFilterBinding
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.PmBottomSheet
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.local.LocalAudioGrade
 import cn.partialy.pm.ui.local.LocalCoverLoader
@@ -43,8 +47,6 @@ import cn.partialy.pm.ui.widget.batchselection.PmBatchSongAdapter
 import cn.partialy.pm.ui.widget.batchselection.PmBatchSongItem
 import cn.partialy.pm.utils.LocalMusicTreeAccess
 import cn.partialy.pm.utils.LocalSongScanCandidate
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -93,13 +95,19 @@ class LocalMusicScanActivity : BaseActivity() {
 
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isNight, lightNavigationBarIcons = !isNight)
-        binding.localMusicScanRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            navigationBarInsetBottom = insets.bottom
-            binding.localMusicScanStatusBarSpacer.updateLayoutParams { height = insets.top }
-            binding.scanInitialInner.updatePadding(bottom = baseInitialPaddingBottom + insets.bottom)
-            binding.scanLoadingContent.updatePadding(bottom = baseLoadingPaddingBottom + insets.bottom)
-            binding.scanImportBar.updatePadding(bottom = baseImportBarPaddingBottom + insets.bottom)
-        }
+        binding.localMusicScanRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.scanImportBar)),
+            onSystemBarsChanged = { insets ->
+                navigationBarInsetBottom = insets.bottom
+                binding.localMusicScanStatusBarSpacer.updateLayoutParams { height = insets.top }
+                binding.scanInitialInner.updatePadding(bottom = baseInitialPaddingBottom + insets.bottom)
+                binding.scanLoadingContent.updatePadding(bottom = baseLoadingPaddingBottom + insets.bottom)
+                binding.scanImportBar.updatePadding(bottom = baseImportBarPaddingBottom + insets.bottom)
+            },
+        )
 
         coverLoader = LocalCoverLoader(applicationContext, lifecycleScope)
         adapter = PmBatchSongAdapter(localCoverLoader = coverLoader) { item ->
@@ -528,5 +536,10 @@ class LocalMusicScanActivity : BaseActivity() {
         const val EXTRA_UNAVAILABLE = "cn.partialy.pm.extra.LOCAL_UNAVAILABLE"
         private const val PREF_FILTER_SHORT = "filter_short_songs"
         private const val KEY_INTERRUPTED = "scan_interrupted"
+
+        fun start(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, LocalMusicScanActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
     }
 }

@@ -1,10 +1,25 @@
 import { publicRequestCache } from "../../requestCache/cacheManager";
 import {
   getRuntimeEndpointsCached,
+  getCachedBootstrapSync,
   getStartupServiceState,
   requestSignedGateway,
 } from "../../system/systemClient";
 import { sha256Hex } from "./policy";
+import { canMusicSource } from "../../../src/musicQuality/musicSourceRuntime";
+import { nativeKgMixMetadata, nativeKgArtistMetadata, nativeSearchRaw } from "../native/client";
+import { prepareNativeDevice } from "../native/identity";
+import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent } from "../native/routePolicy";
+import { recordDiagnostic } from "../../clientLogs/capture";
+
+function currentTicket() { return musicApiRouteTicket(getStartupServiceState().localMode ? undefined : getCachedBootstrapSync()?.musicSources); }
+function metadataContext() {
+  const ticket = currentTicket();
+  const decision = resolveMusicApiRouteDecision(ticket, "kg", "metadataAux");
+  const guard = () => requireMusicApiRouteCurrent(ticket, currentTicket());
+  recordDiagnostic("music_api_route", "ok", {source:"kg",protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+  return {decision,guard};
+}
 
 export interface PlaybackSourceMetadataGateway {
   canFetchMetadata(source: string): boolean;
@@ -26,51 +41,55 @@ function buildGatewayUrl(baseUrl: string, pathStr: string, query: Record<string,
 export class DefaultPlaybackSourceMetadataGateway implements PlaybackSourceMetadataGateway {
   canFetchMetadata(source: string): boolean {
     if (source !== "kg") return false;
-    return !getStartupServiceState().localMode;
+    return !getStartupServiceState().localMode && canMusicSource("kg","search",getCachedBootstrapSync(),false);
   }
 
   routeFingerprint(source: string): string {
-    return sha256Hex(`metadata|${source}|kgServer`);
+    const ticket = currentTicket();
+    return sha256Hex(`metadata|${source}|kgServer|${ticket.mode}|${ticket.revision}`);
   }
 
   async fetchKrmAudio(mixSongId: string): Promise<any> {
-    const { kgServer } = await getRuntimeEndpointsCached();
-    const url = buildGatewayUrl(kgServer, "/krm/audio", {
-      album_audio_id: mixSongId,
-      fields: "album_info,base,authors.base,audio_info,extra",
-    });
-    const loader = () => requestSignedGateway<any>(url);
-    if (!this.canFetchMetadata("kg")) return loader();
-    return publicRequestCache.load("metadata", "kg|krm|" + kgServer, [mixSongId],
+    if (!this.canFetchMetadata("kg")) throw new Error("KG 元数据不可用");
+    const {decision,guard} = metadataContext();
+    const kgServer = decision.route === "direct" ? "" : (await getRuntimeEndpointsCached()).kgServer;
+    const loader = async () => {
+      prepareNativeDevice();
+      const result = decision.route === "direct" ? await nativeKgMixMetadata(mixSongId) : await requestSignedGateway<any>(buildGatewayUrl(kgServer, "/krm/audio", {album_audio_id:mixSongId,fields:"album_info,base,authors.base,audio_info,extra"}));
+      guard(); return result;
+    };
+    const result = await publicRequestCache.load("metadata", "kg|krm|" + kgServer + "|" + decision.cacheNamespace, [mixSongId],
       value => value?.status === 1 && value?.error_code === 0 && Array.isArray(value?.data) &&
         value.data.some((item: any) => item?.__status === 1 && String(item?.base?.album_audio_id ?? "") === mixSongId), loader,
       value => ({ status: value.status, error_code: value.error_code, data: value.data.map(projectKrm) }));
+    guard(); return result;
   }
 
   async searchKgForHash(keyword: string, limit: number): Promise<any[]> {
-    const { kgServer } = await getRuntimeEndpointsCached();
-    const url = buildGatewayUrl(kgServer, "/search", {
-      keywords: keyword,
-      page: 1,
-      pagesize: limit,
-      type: "song",
-    });
-    const resp = await requestSignedGateway<any>(url);
+    if (!this.canFetchMetadata("kg")) throw new Error("KG 元数据不可用");
+    const {decision,guard} = metadataContext();
+    prepareNativeDevice();
+    const resp = decision.route === "direct" ? await nativeSearchRaw("kg",keyword,1,limit) : await requestSignedGateway<any>(buildGatewayUrl((await getRuntimeEndpointsCached()).kgServer,"/search",{keywords:keyword,page:1,pagesize:limit,type:"song"}));
+    guard();
     return Array.isArray(resp?.data?.lists) ? resp.data.lists : [];
   }
 
   async fetchArtistDetail(authorId: string): Promise<any> {
-    const { kgServer } = await getRuntimeEndpointsCached();
-    const url = buildGatewayUrl(kgServer, "/artist/detail", { id: authorId });
-    const loader = () => requestSignedGateway<any>(url);
-    if (!this.canFetchMetadata("kg")) return loader();
-    return publicRequestCache.load("metadata", "kg|artist|" + kgServer, [authorId],
+    if (!this.canFetchMetadata("kg")) throw new Error("KG 元数据不可用");
+    const {decision,guard} = metadataContext();
+    const kgServer = decision.route === "direct" ? "" : (await getRuntimeEndpointsCached()).kgServer;
+    const loader = async () => {
+      prepareNativeDevice();
+      const result = decision.route === "direct" ? await nativeKgArtistMetadata(authorId) : await requestSignedGateway<any>(buildGatewayUrl(kgServer,"/artist/detail",{id:authorId}));
+      guard(); return result;
+    };
+    const result = await publicRequestCache.load("metadata", "kg|artist|" + kgServer + "|" + decision.cacheNamespace, [authorId],
       value => value?.status === 1 && value?.error_code === 0 && String(value?.data?.author_id ?? "") === authorId, loader,
       value => ({ status: value.status, error_code: value.error_code, data: {
         ...pick(value.data, ["author_id","author_name"]),
         long_intro: Array.isArray(value.data.long_intro) ? value.data.long_intro.map((row: unknown) => pick(row, ["title","content"])) : [],
       } }));
-
+    guard(); return result;
   }
 }
 

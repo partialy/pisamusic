@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.widget.ImageView
 import androidx.activity.addCallback
 import androidx.annotation.OptIn
@@ -45,6 +46,7 @@ import cn.partialy.pm.ui.player.theme.engine.PlayerThemeController
 import cn.partialy.pm.ui.player.theme.settings.PlayerThemeQuickSheet
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
+import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
 import com.journeyapps.barcodescanner.ScanContract
@@ -158,6 +160,7 @@ class PlayerActivity : BaseDownloadActivity() {
                 onOpenQueue = { queueController.open() },
                 onDownloadSong = { song -> onDownloadClick(song) },
                 onLyricSettingsChanged = { lyricsController.onLyricSettingsChanged() },
+                onKeepScreenOnChanged = ::updateKeepScreenOn,
                 onOpenLyricParser = lyricsController::openLyricParserPicker,
                 hasLyricMatch = { song -> lyricsController.hasLyricMatch(song) },
                 onOpenLyricMatch = { song -> lyricsController.openLyricMatch(song) },
@@ -236,6 +239,7 @@ class PlayerActivity : BaseDownloadActivity() {
 
     override fun onResume() {
         super.onResume()
+        updateKeepScreenOn()
         if (::themeController.isInitialized) {
             themeController.onResume()
         }
@@ -261,9 +265,18 @@ class PlayerActivity : BaseDownloadActivity() {
     }
 
     override fun onPause() {
+        window.clearFlags(FLAG_KEEP_SCREEN_ON)
         if (::themeController.isInitialized) themeController.onPause()
         if (isFinishing) pauseActiveRendering()
         super.onPause()
+    }
+
+    private fun updateKeepScreenOn() {
+        if (SettingsPrefs.isPlayerKeepScreenOnEnabled(this)) {
+            window.addFlags(FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(FLAG_KEEP_SCREEN_ON)
+        }
     }
 
     override fun onStop() {

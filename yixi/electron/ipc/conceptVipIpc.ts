@@ -1,5 +1,7 @@
 import { ipcMain } from "electron";
 import { conceptVipService as service } from "../conceptVip/service";
+import { personalKlService, checkedKlScope, klImportChoices, transferKlAccount } from "../conceptVip/personalAccountService";
+const scoped = (scope: unknown = "auto") => checkedKlScope(scope) === "personal" ? personalKlService : service;
 import { monitorView, saveMonitorSettings, removeMonitorAccount } from "../conceptVip/schedule/monitor";
 import {
   cancelActiveConceptVipCheckin,
@@ -17,18 +19,25 @@ let registered = false;
 export function setupConceptVipIpc() {
   if (registered) return;
   registered = true;
-  ipcMain.handle("concept-vip:list", () => service.list());
-  ipcMain.handle("concept-vip:qr-start", (_event, uid?: string) => service.startQr(uid));
-  ipcMain.handle("concept-vip:qr-poll", (_event, id: string) => service.pollQr(id));
-  ipcMain.handle("concept-vip:qr-cancel", (_event, id?: string) => service.cancelQr(id));
-  ipcMain.handle("concept-vip:sms-send", (_event, mobile: string, uid?: string) =>
-    service.sendSms(mobile, uid),
+  ipcMain.handle("concept-vip:list", (_event, scope?: unknown) => scoped(scope).list());
+  ipcMain.handle("concept-vip:import-choices", (_event, scope: unknown) => klImportChoices(checkedKlScope(scope)));
+  ipcMain.handle("concept-vip:import-account", (_event, scope: unknown, uid: string, from: string, to: string|null) => {
+    const target=checkedKlScope(scope);
+    if(target==="auto"&&getConceptVipRunState().running)throw Error("KLAUTO 正在运行，请结束后导入");
+    return transferKlAccount(target,uid,from,to);
+  });
+  ipcMain.handle("concept-vip:qr-start", (_event, uid?: string, scope?: unknown) => scoped(scope).startQr(uid));
+  ipcMain.handle("concept-vip:qr-poll", (_event, id: string, scope?: unknown) => scoped(scope).pollQr(id));
+  ipcMain.handle("concept-vip:qr-cancel", (_event, id?: string, scope?: unknown) => scoped(scope).cancelQr(id));
+  ipcMain.handle("concept-vip:sms-send", (_event, mobile: string, uid?: string, scope?: unknown) =>
+    scoped(scope).sendSms(mobile, uid),
   );
-  ipcMain.handle("concept-vip:sms-verify", (_event, code: string, selectedUserid?: string) =>
-    service.verifySms(code, selectedUserid),
+  ipcMain.handle("concept-vip:sms-verify", (_event, code: string, selectedUserid?: string, scope?: unknown) =>
+    scoped(scope).verifySms(code, selectedUserid),
   );
-  ipcMain.handle("concept-vip:sms-cancel", () => service.cancelSms());
-  ipcMain.handle("concept-vip:remove", (_event, uid: string) => {
+  ipcMain.handle("concept-vip:sms-cancel", (_event, scope?: unknown) => scoped(scope).cancelSms());
+  ipcMain.handle("concept-vip:remove", (_event, uid: string, scope: unknown = "auto") => {
+    if(checkedKlScope(scope)==="personal")return personalKlService.remove(uid);
     if (!service.list().some((a) => a.userid === uid)) throw Error("账号不存在");
     removeAutoCheckinAccount(uid);
     removeMonitorAccount(uid);

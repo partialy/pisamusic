@@ -23,13 +23,20 @@ export function validateAnnouncementDraft(draft: Announcement): string | undefin
   if (draft.showGotoButton && !draft.gotoAction) return "请选择前往动作";
   try { if(draft.gotoAction)parseBinding(draft.gotoAction); } catch { return "前往动作无效"; }
 
-  if (!draft.content.blocks.length) return "公告至少需要一个内容块";
-  for (const [index, block] of draft.content.blocks.entries()) {
+  return validateAnnouncementBlocks(draft.content.blocks, "公告");
+}
+
+export function validateAnnouncementBlocks(
+  blocks: Announcement["content"]["blocks"],
+  sceneName = "内容",
+): string | undefined {
+  if (!blocks.length) return `${sceneName}至少需要一个内容块`;
+  for (const [index, block] of blocks.entries()) {
     const prefix = `第 ${index + 1} 个内容块`;
     if (block.type === "text" && !block.text) return `${prefix}缺少文字`;
     if (block.type === "image" && !block.fileId) return `${prefix}缺少图片`;
     if (block.type !== "highlight") continue;
     if (!block.text.trim()) return `${prefix}缺少高亮文字`;
-    try { if(block.action)parseBinding(block.action); } catch { return prefix+"动作无效"; }
+    try { if (block.action) parseBinding(block.action); } catch { return `${prefix}动作无效`; }
   }
 }

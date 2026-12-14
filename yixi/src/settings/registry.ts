@@ -1,50 +1,75 @@
 export const SETTING_GROUPS = [
   {
     "id": "account",
-    "title": "个人账号"
-  },
-  {
-    "id": "playback",
-    "title": "播放设置"
-  },
-  {
-    "id": "sound",
-    "title": "音效设置"
-  },
-  {
-    "id": "lyric",
-    "title": "歌词与播放器设置"
-  },
-  {
-    "id": "download",
-    "title": "下载设置"
+    "title": "个人账号",
+    "subtitle": "云同步与三方音源凭据",
+    "section": "账号"
   },
   {
     "id": "appearance",
-    "title": "外观设置"
+    "title": "外观设置",
+    "subtitle": "主题模式、背景与动效",
+    "section": "听歌与体验"
   },
   {
-    "id": "data",
-    "title": "数据管理"
+    "id": "playback",
+    "title": "播放与音效",
+    "subtitle": "变速变调、换源策略与 DSP V2",
+    "section": "听歌与体验"
   },
   {
-    "id": "storage",
-    "title": "存储与缓存"
+    "id": "lyric",
+    "title": "歌词与播放器",
+    "subtitle": "主播放器、桌面与底栏歌词",
+    "section": "听歌与体验"
+  },
+  {
+    "id": "download",
+    "title": "下载设置",
+    "subtitle": "目录、并发与元信息写入",
+    "section": "听歌与体验"
   },
   {
     "id": "shortcut",
-    "title": "快捷键"
+    "title": "快捷键",
+    "subtitle": "应用内与全局热键绑定",
+    "section": "听歌与体验"
+  },
+  {
+    "id": "storage",
+    "title": "存储与数据",
+    "subtitle": "缓存统计、本地目录与备份恢复",
+    "section": "系统与数据"
   },
   {
     "id": "lab",
-    "title": "实验室"
+    "title": "实验室",
+    "subtitle": "诊断日志与音频分析",
+    "section": "系统与数据"
   },
   {
     "id": "about",
-    "title": "关于与公告"
+    "title": "关于与公告",
+    "subtitle": "版本更新、反馈与系统公告",
+    "section": "系统与数据"
   }
 ] as const;
 export type SettingGroup = typeof SETTING_GROUPS[number]["id"];
+export type SettingGroupMeta = typeof SETTING_GROUPS[number];
+export const SETTING_NAV_SECTIONS: readonly { label: string; items: readonly SettingGroupMeta[] }[] = [
+  {
+    label: "账号",
+    items: SETTING_GROUPS.filter((g) => g.section === "账号"),
+  },
+  {
+    label: "听歌与体验",
+    items: SETTING_GROUPS.filter((g) => g.section === "听歌与体验"),
+  },
+  {
+    label: "系统与数据",
+    items: SETTING_GROUPS.filter((g) => g.section === "系统与数据"),
+  },
+];
 export type LyricScene = "player" | "desktop" | "playerbar";
 export type SettingEntry = { id: string; group: SettingGroup; title: string; keywords: readonly string[]; anchor: string; scene?: LyricScene; visible?: "color" | "image" | "refreshed" };
 export const SETTING_REGISTRY: readonly SettingEntry[] = [
@@ -858,9 +883,23 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
       "酷狗",
       "网易",
       "QQ",
+      "KL",
       "凭证"
     ],
     "anchor": "third-party"
+  },
+  {
+    "id": "kl-accounts",
+    "group": "account",
+    "title": "KL 多账号与 KLAUTO 导入",
+    "keywords": [
+      "KL",
+      "概念版",
+      "KLAUTO",
+      "导入",
+      "多账号"
+    ],
+    "anchor": "kl-accounts"
   },
   {
     "id": "tuning",
@@ -884,7 +923,7 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   },
   {
     "id": "dsp",
-    "group": "sound",
+    "group": "playback",
     "title": "DSP V2 音效",
     "keywords": [
       "均衡器",
@@ -963,7 +1002,7 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
   },
   {
     "id": "backup",
-    "group": "data",
+    "group": "storage",
     "title": "本地备份与恢复",
     "keywords": [
       "收藏",
@@ -1010,14 +1049,59 @@ export const SETTING_REGISTRY: readonly SettingEntry[] = [
     "scene": "desktop"
   }
 ];
-const aliases: Record<string, SettingGroup> = { basic:"appearance", local:"storage", sync:"account", advance:"lab", announcements:"about" };
-export function resolveSettingGroup(value: unknown): SettingGroup {
+const aliases: Record<string, SettingGroup> = {
+  basic: "appearance",
+  local: "storage",
+  sync: "account",
+  advance: "lab",
+  announcements: "about",
+  sound: "playback",
+  data: "storage",
+};
+export function resolveSettingGroup(value: unknown, fallback: SettingGroup = "appearance"): SettingGroup {
   const tab = Array.isArray(value) ? value[0] : value;
-  if (typeof tab !== "string") return "appearance";
-  return SETTING_GROUPS.find(group => group.id === tab)?.id ?? (Object.prototype.hasOwnProperty.call(aliases, tab) ? aliases[tab] : "appearance");
+  if (typeof tab !== "string") return fallback;
+  return SETTING_GROUPS.find(group => group.id === tab)?.id ?? (Object.prototype.hasOwnProperty.call(aliases, tab) ? aliases[tab] : fallback);
 }
 export function searchSettings(query: string, backgroundMode: string): SettingEntry[] {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
   return SETTING_REGISTRY.filter(item => (!item.visible || item.visible === backgroundMode) && tokens.every(token => [item.title, item.id, ...item.keywords, SETTING_GROUPS.find(group => group.id === item.group)?.title, item.scene === "desktop" ? "桌面歌词" : item.scene === "playerbar" ? "底栏歌词 播放栏" : ""].join(" ").toLowerCase().includes(token)));
 }
+
+export type SettingProtocolTarget = {
+  group: SettingGroup;
+  anchor: string;
+  scene?: LyricScene;
+};
+
+export const SETTING_PROTOCOL_MAP: Readonly<Record<string, SettingProtocolTarget>> = {
+  "playback:auto_next_no_source": { group: "playback", anchor: "skip-no-source" },
+  "playback:source_policy": { group: "playback", anchor: "source-policy" },
+  "playback:tuning": { group: "playback", anchor: "tuning" },
+  "download:download_location": { group: "download", anchor: "download-path" },
+  "download:file_naming_rule": { group: "download", anchor: "download-naming" },
+  "download:download_lyrics": { group: "download", anchor: "download-lyric" },
+  "download:write_cover": { group: "download", anchor: "download-cover" },
+  "download:write_tags": { group: "download", anchor: "download-tags" },
+  "download:download_concurrency": { group: "download", anchor: "download-concurrency" },
+  "appearance:theme_mode": { group: "appearance", anchor: "theme-mode" },
+  "appearance:app_background": { group: "appearance", anchor: "app-background" },
+  "appearance:low_power": { group: "appearance", anchor: "low-power" },
+  "appearance:logo_animation": { group: "appearance", anchor: "logo-animation" },
+  "player:player_appearance": { group: "lyric", anchor: "player-theme-mode", scene: "player" },
+  "player:dynamic_background_settings": { group: "lyric", anchor: "player-background", scene: "player" },
+  "lyric:lyric_style": { group: "lyric", anchor: "player-style", scene: "player" },
+  "lyric:lyric_colors": { group: "lyric", anchor: "player-presets", scene: "player" },
+  "lyric:desktop_lyric": { group: "lyric", anchor: "desktop-enabled", scene: "desktop" },
+  "lyric:playerbar_lyric": { group: "lyric", anchor: "bar-enabled", scene: "playerbar" },
+  "storage:song_cache": { group: "storage", anchor: "cache-limit" },
+  "storage:request_cache": { group: "storage", anchor: "request-enabled" },
+  "storage:local_media_scan": { group: "storage", anchor: "scan-path" },
+  "data:account_sync": { group: "account", anchor: "account-sync" },
+  "data:backup_restore": { group: "storage", anchor: "backup" },
+  "data:third_party_accounts": { group: "account", anchor: "third-party" },
+  "diagnostics:audio_analysis": { group: "lab", anchor: "analysis-slot" },
+  "diagnostics:log_center": { group: "lab", anchor: "logs" },
+  "diagnostics:shortcuts": { group: "shortcut", anchor: "shortcut-bind" },
+};

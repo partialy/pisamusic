@@ -47,7 +47,8 @@
     "test:webhost": "vitest run --config vitest.webhost.config.ts",
     "test:firefly-sidebar": "vitest run --config vitest.firefly-sidebar.config.ts",
     "test:settings-center": "vitest run --config vitest.settings-center.config.ts",
-    "test:artist": "vitest run --config vitest.artist.config.ts"
+    "test:artist": "vitest run --config vitest.artist.config.ts",
+    "test:action": "vitest run --config vitest.action.config.ts"
   },
   "dependencies": {
     "@applemusic-like-lyrics/core": "^0.1.3",

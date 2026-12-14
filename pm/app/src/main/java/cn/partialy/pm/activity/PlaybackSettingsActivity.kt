@@ -10,8 +10,6 @@ import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.model.toPlaybackQualityKey
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
-import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.SleepTimerPresetSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.displayPlaybackQualityChoice
 import cn.partialy.pm.ui.dialog.effectivePlaybackQualityChoice
@@ -20,8 +18,8 @@ import cn.partialy.pm.ui.dialog.openQualityRestrictionAction
 import cn.partialy.pm.ui.dialog.qualitySourceDisplayName
 import cn.partialy.pm.ui.dialog.readMusicQualityAccessState
 import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
-import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.player.SleepTimerManager
+import cn.partialy.pm.ui.settings.PlaybackSettingsControls
 import cn.partialy.pm.ui.settings.SettingsTone
 import cn.partialy.pm.ui.settings.SubSettingsItem
 import cn.partialy.pm.ui.settings.SubSettingsSection
@@ -36,6 +34,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
     lateinit var sleepTimerManager: SleepTimerManager
 
     override val settingsPageTitle: CharSequence by lazy { getString(R.string.settings_playback_title) }
+    private val playbackControls by lazy { PlaybackSettingsControls(this, musicController) }
 
     override fun createSettingsSections(): List<SubSettingsSection> = listOf(
         SubSettingsSection(
@@ -59,28 +58,7 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
                     iconTone = SettingsTone.ROSE,
                     accentValue = true,
                 ),
-                SubSettingsItem.Option(
-                    id = ITEM_AUTO_SWITCH_LIST,
-                    title = getString(R.string.settings_playback_switch),
-                    value = autoSwitchListModeSummary(SettingsPrefs.getAutoSwitchListMode(this)),
-                    iconRes = R.drawable.ic_shuffle_24,
-                    iconTone = SettingsTone.VIOLET,
-                ),
-                SubSettingsItem.Switch(
-                    id = ITEM_AUTO_NEXT_NO_SOURCE,
-                    title = getString(R.string.settings_auto_next_no_source),
-                    summary = getString(R.string.settings_auto_next_no_source_summary),
-                    checked = SettingsPrefs.isAutoNextNoSourceEnabled(this),
-                    iconRes = R.drawable.ic_next_24,
-                    iconTone = SettingsTone.SKY,
-                ),
-                SubSettingsItem.Option(
-                    id = ITEM_AUDIO_COEXISTENCE,
-                    title = getString(R.string.settings_audio_coexistence),
-                    value = audioCoexistenceModeSummary(SettingsPrefs.getAudioCoexistenceMode(this)),
-                    iconRes = R.drawable.ic_listen_together_equalizer,
-                    iconTone = SettingsTone.EMERALD,
-                ),
+            ).plus(playbackControls.items()).plus(
                 SubSettingsItem.Navigation(
                     id = ITEM_SLEEP_TIMER_CONFIG,
                     title = getString(R.string.settings_sleep_timer_config),
@@ -102,21 +80,18 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             ITEM_PLAYBACK_QUALITY_KG -> showDefaultPlaybackQualityPicker(SongType.KG)
             ITEM_PLAYBACK_QUALITY_WY -> showDefaultPlaybackQualityPicker(SongType.WY)
-            ITEM_AUTO_SWITCH_LIST -> showAutoSwitchListPicker()
-            ITEM_AUDIO_COEXISTENCE -> showAudioCoexistencePicker()
             ITEM_SLEEP_TIMER_CONFIG -> SleepTimerPresetSettingsBottomSheet.show(
                 activity = this,
                 sleepTimerManager = sleepTimerManager,
                 onSaved = ::refreshSettings,
             )
+            else -> lifecycleScope.launch { playbackControls.pickOption(item, ::refreshSettings) }
         }
     }
 
     override fun onSettingsSwitchChanged(item: SubSettingsItem.Switch, checked: Boolean) {
-        if (item.id == ITEM_AUTO_NEXT_NO_SOURCE) {
-            SettingsPrefs.setAutoNextNoSourceEnabled(this, checked)
-            refreshSettings()
-        }
+        playbackControls.setSwitch(item, checked)
+        refreshSettings()
     }
 
     private fun playbackQualitySummary(type: SongType): String =
@@ -149,106 +124,9 @@ class PlaybackSettingsActivity : SubSettingsActivity() {
         }
     }
 
-    private fun showAutoSwitchListPicker() {
-        lifecycleScope.launch {
-            val current = SettingsPrefs.getAutoSwitchListMode(this@PlaybackSettingsActivity)
-            val picked = showSettingsOptionPicker(
-                context = this@PlaybackSettingsActivity,
-                title = getString(R.string.settings_playback_switch),
-                options = listOf(
-                    SettingsOption("off", getString(R.string.settings_auto_switch_off)),
-                    SettingsOption("local", getString(R.string.settings_auto_switch_local)),
-                    SettingsOption("cached", getString(R.string.settings_auto_switch_cached)),
-                    SettingsOption("downloaded", getString(R.string.settings_auto_switch_downloaded)),
-                ),
-                selectedIndex = when (current) {
-                    SettingsPrefs.AutoSwitchListMode.Off -> 0
-                    SettingsPrefs.AutoSwitchListMode.Local -> 1
-                    SettingsPrefs.AutoSwitchListMode.Cached -> 2
-                    SettingsPrefs.AutoSwitchListMode.Downloaded -> 3
-                },
-            )
-            val mode = when (picked?.id) {
-                "off" -> SettingsPrefs.AutoSwitchListMode.Off
-                "local" -> SettingsPrefs.AutoSwitchListMode.Local
-                "cached" -> SettingsPrefs.AutoSwitchListMode.Cached
-                "downloaded" -> SettingsPrefs.AutoSwitchListMode.Downloaded
-                else -> return@launch
-            }
-            SettingsPrefs.setAutoSwitchListMode(this@PlaybackSettingsActivity, mode)
-            refreshSettings()
-            showAutoSwitchModeSavedDialog(mode)
-        }
-    }
-
-    private fun showAudioCoexistencePicker() {
-        lifecycleScope.launch {
-            val current = SettingsPrefs.getAudioCoexistenceMode(this@PlaybackSettingsActivity)
-            val picked = showSettingsOptionPicker(
-                context = this@PlaybackSettingsActivity,
-                title = getString(R.string.settings_coexistence_picker_title),
-                options = listOf(
-                    SettingsOption(
-                        id = "all",
-                        label = getString(R.string.settings_coexistence_all),
-                        summary = getString(R.string.settings_coexistence_all_summary),
-                    ),
-                    SettingsOption(
-                        id = "partial",
-                        label = getString(R.string.settings_coexistence_partial),
-                        summary = getString(R.string.settings_coexistence_partial_summary),
-                    ),
-                    SettingsOption(id = "off", label = getString(R.string.settings_coexistence_off)),
-                ),
-                selectedIndex = when (current) {
-                    SettingsPrefs.AudioCoexistenceMode.All -> 0
-                    SettingsPrefs.AudioCoexistenceMode.Partial -> 1
-                    SettingsPrefs.AudioCoexistenceMode.Off -> 2
-                },
-            )
-            val mode = when (picked?.id) {
-                "all" -> SettingsPrefs.AudioCoexistenceMode.All
-                "partial" -> SettingsPrefs.AudioCoexistenceMode.Partial
-                "off" -> SettingsPrefs.AudioCoexistenceMode.Off
-                else -> return@launch
-            }
-            musicController.applyAudioCoexistenceMode(mode)
-            refreshSettings()
-        }
-    }
-
-    private fun autoSwitchListModeSummary(mode: SettingsPrefs.AutoSwitchListMode): String = when (mode) {
-        SettingsPrefs.AutoSwitchListMode.Off -> getString(R.string.settings_auto_switch_off)
-        SettingsPrefs.AutoSwitchListMode.Local -> getString(R.string.settings_auto_switch_local)
-        SettingsPrefs.AutoSwitchListMode.Cached -> getString(R.string.settings_auto_switch_cached)
-        SettingsPrefs.AutoSwitchListMode.Downloaded -> getString(R.string.settings_auto_switch_downloaded)
-    }
-
-    private fun audioCoexistenceModeSummary(mode: SettingsPrefs.AudioCoexistenceMode): String = when (mode) {
-        SettingsPrefs.AudioCoexistenceMode.All -> getString(R.string.settings_coexistence_all)
-        SettingsPrefs.AudioCoexistenceMode.Partial -> getString(R.string.settings_coexistence_partial)
-        SettingsPrefs.AudioCoexistenceMode.Off -> getString(R.string.settings_coexistence_off)
-    }
-
-    private fun showAutoSwitchModeSavedDialog(mode: SettingsPrefs.AutoSwitchListMode) {
-        PmMinimalDialog.show(
-            context = this,
-            message = if (mode == SettingsPrefs.AutoSwitchListMode.Off) {
-                getString(R.string.settings_switch_failure_pause)
-            } else {
-                getString(R.string.settings_switch_failure_list)
-            },
-            confirmText = getString(R.string.dialog_i_know),
-            singleButton = true,
-        )
-    }
-
     companion object {
         private const val ITEM_PLAYBACK_QUALITY_KG = "playback_quality_kg"
         private const val ITEM_PLAYBACK_QUALITY_WY = "playback_quality_wy"
-        private const val ITEM_AUTO_SWITCH_LIST = "auto_switch_list"
-        private const val ITEM_AUTO_NEXT_NO_SOURCE = "auto_next_no_source"
-        private const val ITEM_AUDIO_COEXISTENCE = "audio_coexistence"
         private const val ITEM_SLEEP_TIMER_CONFIG = "sleep_timer_config"
 
         fun start(context: Context) {

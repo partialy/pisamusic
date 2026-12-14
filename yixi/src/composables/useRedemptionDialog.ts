@@ -9,12 +9,21 @@ export function createRedemptionDialogState() {
   const visible = ref(false);
   const busy = ref(false);
   const generation = ref(0);
+  const returnToCodeAfterChild = ref(true);
   let next: NextPanel = "closed";
 
   function openRedemptionDialog() {
     if (panel.value !== null) return;
     generation.value++;
+    returnToCodeAfterChild.value = true;
     panel.value = "code";
+    visible.value = true;
+  }
+  function openRedemptionHistory(isLoggedIn: boolean) {
+    if (panel.value !== null) return;
+    generation.value++;
+    returnToCodeAfterChild.value = false;
+    panel.value = isLoggedIn ? "history" : "login";
     visible.value = true;
   }
   function switchPanel(target: NextPanel) {
@@ -39,7 +48,8 @@ export function createRedemptionDialogState() {
     }
   }
   return { panel: readonly(panel), visible: readonly(visible), busy, generation: readonly(generation),
-    openRedemptionDialog, switchPanel, afterLeave, invalidate,
+    returnToCodeAfterChild: readonly(returnToCodeAfterChild),
+    openRedemptionDialog, openRedemptionHistory, switchPanel, afterLeave, invalidate,
     closeRedemptionDialog: () => switchPanel("closed") };
 }
 const state = createRedemptionDialogState();

@@ -137,4 +137,11 @@ class BluetoothLyricDevicesActivity : SubSettingsActivity() {
         if (item.id.startsWith("device:")) prefs.authorize(item.id.removePrefix("device:"), checked)
         refreshSettings()
     }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(Intent(context, BluetoothLyricDevicesActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
+    }
 }

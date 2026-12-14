@@ -610,12 +610,14 @@ type OpenUrlParams = {
 type PlaylistDetailParams = {
   source: "kg" | "wy";
   id: string;
+  publicOnly?: boolean;
   forceRefresh?: boolean;
 };
 
 type PlaylistTracksParams = {
   source: "kg" | "wy" | import("../musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
+  publicOnly?: boolean;
   forceRefresh?: boolean;
   offset?: number;
   page?: number;
@@ -730,6 +732,7 @@ type CookieBatchRefreshResult = {
 type KgQrLoginSnapshot = {
   loginId: string;
   qrcodeImg: string;
+  qrUrl?:string;
 };
 
 type KgQrLoginStatus = {
@@ -972,6 +975,8 @@ type ElectronIpcApi = {
   getTopPlaylists: <T = any>(payload: TopPlaylistParams) => Promise<T>;
   getTopSongs: <T = any>(payload: TopSongsParams) => Promise<T>;
   listSongComments: (payload: import("./songComments").CommentRequest) => Promise<import("./songComments").CommentPage>;
+  writeSongComment: (payload: import("./songComments").CommentWriteRequest) => Promise<import("./songComments").CommentWriteResult>;
+  listCommentAccounts: () => Promise<import("./songComments").CommentAccountChoice[]>;
   resolveKgCommentId: (payload: import("./songComments").KgCommentIdentity) => Promise<string | null>;
   resolveQqCommentId: (payload: import("./songComments").QqCommentIdentity) => Promise<string | null>;
   getWyPersonalizedPlaylists: <T = any>(payload?: WyPersonalizedPlaylistParams) => Promise<T>;
@@ -1029,18 +1034,21 @@ type ElectronIpcApi = {
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
-  kgLoginWithCode: (payload: { mobile: string; code: string }) => Promise<CookieAccountProfile>;
+  kgLoginWithCode: (payload: { mobile: string; code: string; selectedUserid?:string }) => Promise<CookieAccountProfile | {state:"select_account";candidates:{userid:string;nickname:string}[]}>;
+  kgCancelLocalLogin: () => Promise<void>;
   kgStartQrLogin: () => Promise<KgQrLoginSnapshot>;
   kgCheckQrLogin: (payload: { loginId: string }) => Promise<KgQrLoginStatus>;
   wyOpenLoginWindow: (payload: { mode: "pc" | "mobile" }) => Promise<WyLoginWindowResult>;
-  conceptVipList: () => Promise<import("./conceptVip").ConceptVipAccountView[]>;
-  conceptVipStartQr: (uid?:string) => Promise<import("./conceptVip").ConceptVipQrView>;
-  conceptVipPollQr: (id:string) => Promise<import("./conceptVip").ConceptVipQrView>;
-  conceptVipCancelQr: (id?:string) => Promise<void>;
-  conceptVipSmsSend: (mobile: string, uid?: string) => Promise<import("./conceptVip").ConceptVipSmsSendResult>;
-  conceptVipSmsVerify: (code: string, selectedUserid?: string) => Promise<import("./conceptVip").ConceptVipSmsVerifyResult>;
-  conceptVipSmsCancel: () => Promise<void>;
-  conceptVipRemove: (uid:string) => Promise<import("./conceptVip").ConceptVipAccountView[]>;
+  conceptVipList: (scope?:"auto"|"personal") => Promise<import("./conceptVip").ConceptVipAccountView[]>;
+  klImportChoices: (scope:"auto"|"personal") => Promise<import("./conceptVip").KlImportChoice[]>;
+  klImportAccount: (scope:"auto"|"personal",uid:string,from:string,to:string|null) => Promise<boolean>;
+  conceptVipStartQr: (uid?:string,scope?:"auto"|"personal") => Promise<import("./conceptVip").ConceptVipQrView>;
+  conceptVipPollQr: (id:string,scope?:"auto"|"personal") => Promise<import("./conceptVip").ConceptVipQrView>;
+  conceptVipCancelQr: (id?:string,scope?:"auto"|"personal") => Promise<void>;
+  conceptVipSmsSend: (mobile: string, uid?: string,scope?:"auto"|"personal") => Promise<import("./conceptVip").ConceptVipSmsSendResult>;
+  conceptVipSmsVerify: (code: string, selectedUserid?: string,scope?:"auto"|"personal") => Promise<import("./conceptVip").ConceptVipSmsVerifyResult>;
+  conceptVipSmsCancel: (scope?:"auto"|"personal") => Promise<void>;
+  conceptVipRemove: (uid:string,scope?:"auto"|"personal") => Promise<import("./conceptVip").ConceptVipAccountView[]>;
   conceptVipQuery: (uid:string) => Promise<import("./conceptVip").ConceptVipVipView>;
   conceptVipHistory: (uid:string) => Promise<import("./conceptVip").ConceptVipHistoryView>;
   conceptVipVerifyReceipt: (uid:string) => Promise<import("./conceptVip").ConceptVipReceiptView>;
@@ -1070,9 +1078,9 @@ type ElectronIpcApi = {
   discoverContributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionLeaderboard: () => Promise<import("./credentialContribution").ContributionLeaderboard | null>;
   contributionStart: (input: import("./credentialContribution").ContributionStart) => Promise<import("./credentialContribution").ContributionSession>;
-  contributionStatus: (id: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionStatus: (id: string, retry?:boolean) => Promise<import("./credentialContribution").ContributionSession>;
   contributionSendSms: (id: string, phone: string) => Promise<import("./credentialContribution").ContributionSession>;
-  contributionVerifySms: (id: string, code: string) => Promise<import("./credentialContribution").ContributionSession>;
+  contributionVerifySms: (id: string, code: string, selectedUserid?:string) => Promise<import("./credentialContribution").ContributionSession>;
   contributionCancel: (id: string) => Promise<import("./credentialContribution").ContributionSession | { canceled: boolean }>;
   contributionRewards: (offset: number, source?: import("./credentialContribution").ContributionSource | "") => Promise<import("./credentialContribution").RewardPage>;
   listMyCookieContributions: (offset: number) => Promise<import("./credentialContribution").ContributionMinePage>;

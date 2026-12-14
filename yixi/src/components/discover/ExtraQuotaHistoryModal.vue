@@ -1,7 +1,7 @@
 <template>
   <AppModal :show="show" title="永久额外配额流水" :width="560" @update:show="emit('update:show', $event)">
     <div class="ledger">
-      <div class="balance">当前余额 <strong>{{ balance ?? "—" }}</strong> 次</div>
+      <div class="balance">当前余额 <strong>{{ displayBalance ?? "—" }}</strong> 次</div>
       <div v-if="!user.isLogin">请先登录后查看个人流水。</div>
       <div v-else-if="loading && !rows.length">正在加载…</div>
       <div v-else-if="!rows.length && !error">暂无永久额外配额流水</div>
@@ -17,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onBeforeUnmount } from "vue";
+import { computed, ref, watch, onBeforeUnmount } from "vue";
 import { NButton } from "naive-ui";
 import AppModal from "@/components/common/AppModal.vue";
 import { useUserStore } from "@/store";
@@ -26,6 +26,8 @@ const props = defineProps<{show: boolean; balance: number | null; revision: numb
 const emit = defineEmits<{"update:show": [value: boolean]}>();
 const user = useUserStore();
 const rows = ref<ExtraQuotaLog[]>([]);
+const fetchedBalance = ref<number | null>(null);
+const displayBalance = computed(() => props.balance ?? fetchedBalance.value);
 const loading = ref(false);
 const more = ref(false);
 const error = ref("");
@@ -33,13 +35,20 @@ let generation = 0;
 let offset = 0;
 function reset() {
   generation++;
-  rows.value = []; offset = 0; more.value = false; loading.value = false; error.value = "";
+  rows.value = []; offset = 0; more.value = false; loading.value = false; error.value = ""; fetchedBalance.value = null;
 }
 async function load() {
   if (!props.show || !user.isLogin || loading.value) return;
   const ticket = ++generation;
   loading.value = true; error.value = "";
   try {
+    if (props.balance === null) {
+      void window.electronAPI.getCheckinStatus().then((status) => {
+        if (ticket === generation && status && typeof status.extraRemaining === "number") {
+          fetchedBalance.value = status.extraRemaining;
+        }
+      }).catch(() => undefined);
+    }
     const page = await window.electronAPI.getExtraQuotaHistory({offset, limit: 20});
     if (ticket !== generation) return;
     rows.value.push(...page.list); offset += page.list.length;

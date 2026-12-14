@@ -1,7 +1,7 @@
 import { publicRequestCache } from "../../requestCache/cacheManager";
 import { projectPublicGatewayPayload } from "../../requestCache/publicGatewayPayload";
 import { KG_PROFILE, KL_PROFILE } from "./protocol";
-import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,nativeKgDownloadQualities,nativeWyDownloadQualities,type KgHotSearchResponse } from "./client";
+import { nativeSearchRaw,nativeSearchKlRaw,mapNativeSearchTracks,nativeLyrics,nativeWyDetail,nativeKgSuggest,nativeKgHotSearch,nativeKgDownloadQualities,nativeWyDownloadQualities,nativePlaylistSearch,nativePlaylistCategories,type KgHotSearchResponse, type NativeSearchTrack } from "./client";
 import { nativeSearchQq, nativeQqLyrics, nativeQqDownloadQualities, nativeQqDetail } from "./qq/qqClient";
 import { parseKgLiteSearchResponse } from "../kgLiteClient";
 import { prepareNativeDevice } from "./identity";
@@ -45,7 +45,23 @@ export async function searchDirect(source:"kg"|"wy"|"qq"|"kg-lite",keyword:strin
   r=>projectPublicGatewayPayload(r,source,"songSearch"),true,false,
   r=>count(r)===0&&Array.isArray(rows(r))&&rows(r).length===0);
 }
-export async function matchSearchDirect(source:"kg"|"wy"|"qq",keyword:string,page:number,limit:number){
+export async function playlistSearchDirect(source:"kg"|"wy",keyword:string,page:number,limit:number,suffix:string,guard:()=>void){
+ prepareNativeDevice();
+ const list=(r:any)=>source==="kg"?r?.data?.lists:r?.result?.playlists;
+ const count=(r:any)=>source==="kg"?r?.data?.total:r?.result?.playlistCount;
+ return publicRequestCache.load<any>("playlistSearch",source+"|native-v4|"+suffix,[keyword,page,limit],
+  r=>Array.isArray(list(r))&&list(r).length>0,
+  async()=>{const r=await nativePlaylistSearch(source,keyword,page,limit);guard();return r;},
+  r=>projectPublicGatewayPayload(r,source,"playlistSearch"),true,false,r=>count(r)===0&&Array.isArray(list(r))&&list(r).length===0);
+}
+export async function playlistCategoriesDirect(source:"kg"|"wy",suffix:string,guard:()=>void){
+ prepareNativeDevice();
+ return publicRequestCache.load<any>("categories",source+"|native-v4|"+suffix,[],
+  r=>Array.isArray(source==="kg"?r?.data:r?.sub)&&(source==="kg"?r.data:r.sub).length>0,
+  async()=>{const r=await nativePlaylistCategories(source);guard();return r;},
+  r=>projectPublicGatewayPayload(r,source,"categories"));
+}
+export async function matchSearchDirect(source:"kg"|"wy"|"qq",keyword:string,page:number,limit:number):Promise<NativeSearchTrack[]>{
  if(source==="qq"){
   const res=await searchDirect("qq",keyword,page,limit);
   const items=Array.isArray(res?.items)?res.items:[];
@@ -60,11 +76,11 @@ export async function matchSearchDirect(source:"kg"|"wy"|"qq",keyword:string,pag
  }
  return mapNativeSearchTracks(source,await searchDirect(source,keyword,page,limit));
 }
-export async function matchLyricsDirect(source:"kg"|"kg-lite"|"wy"|"qq",id:string,suffix="fixed"){
+export async function matchLyricsDirect(source:"kg"|"kg-lite"|"wy"|"qq",id:string,suffix="fixed",guard=()=>{}){
  prepareNativeDevice();
  const protocolSource = source === "kg-lite" ? "kg" : source;
  return publicRequestCache.load("lyrics",`${source}|native-v1|lyrics|${suffix}`,[id],r=>Boolean(r.krc||r.lrc),
-  ()=>protocolSource==="qq"?nativeQqLyrics(id):nativeLyrics(protocolSource as "kg"|"wy",id));
+  async()=>{const result=await (protocolSource==="qq"?nativeQqLyrics(id):nativeLyrics(source as "kg"|"kg-lite"|"wy",id));guard();return result;});
 }
 export async function matchCoverDirect(id:string,source:"wy"|"qq"="wy"){
  prepareNativeDevice();
@@ -85,6 +101,7 @@ export async function downloadQualitiesDirect(
  albumId?:string,
  albumAudioId?:string,
  suffix="fixed",
+ guard=()=>{},
 ){
  prepareNativeDevice();
  const cleanId=id.trim();
@@ -99,6 +116,7 @@ export async function downloadQualitiesDirect(
    else if(source==="kg-lite")qualities=await nativeKgDownloadQualities(cleanId,albumId,albumAudioId,KL_PROFILE);
    else if(source==="wy")qualities=await nativeWyDownloadQualities(cleanId);
    else qualities=await nativeQqDownloadQualities(cleanId);
+   guard();
    return {source,songId:cleanId,qualities};
   },
  );

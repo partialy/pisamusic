@@ -1,7 +1,9 @@
+import { createLocalKgLogin } from "../credentialContribution/localKgLogin";
+import { bindKgPersonalCookie } from "../music/native/client";
 import { randomUUID } from "node:crypto";
 import { getQqWebLoginStatus, refreshQqWebLogin } from "./qqWebLogin";
 import { qqAccountBaseUrl } from "./qqAccountClient";
-import { currentAuthAttempt } from "../account/accountIdentity";
+import { currentAuthAttempt, onAccountIdentityChanged } from "../account/accountIdentity";
 import type { ContributorGrowth } from "../../src/types/account";
 import { copyFile, stat } from "node:fs/promises";
 import path from "node:path";
@@ -27,7 +29,43 @@ import type {
 } from "./types";
 
 const stores: Partial<Record<CookieSource, UserCookieStore>> = {};
-const kgQrSessions = new Map<string, { key: string; expiresAt: number }>();
+type PersonalKgLogin = { login:ReturnType<typeof createLocalKgLogin>; expectedCookie:string; attempt:ReturnType<typeof currentAuthAttempt>; expiresAt:number; mobile?:string; qrId?:string; busy:boolean; controller:AbortController };
+let personalKgLogin:PersonalKgLogin|undefined;
+let personalKgExpiry:ReturnType<typeof setTimeout>|undefined;
+onAccountIdentityChanged(event=>{if(event.kind==="identity")kgCancelLocalLogin();});
+export function kgCancelLocalLogin() {
+  if(personalKgExpiry)clearTimeout(personalKgExpiry);personalKgExpiry=undefined;
+  personalKgLogin?.controller.abort();
+  personalKgLogin?.login.cancel();
+  personalKgLogin=undefined;
+}
+function beginKgLogin():PersonalKgLogin {
+  kgCancelLocalLogin();
+  const s={login:createLocalKgLogin("kg"),expectedCookie:getUserCookie("kg"),attempt:currentAuthAttempt(),expiresAt:Date.now()+300000,busy:false,controller:new AbortController()};
+  personalKgLogin=s;
+  extendKgLogin(s,300000);
+  return s;
+}
+function extendKgLogin(s:PersonalKgLogin,ttl:number){
+  if(personalKgExpiry)clearTimeout(personalKgExpiry);
+  s.expiresAt=Date.now()+ttl;
+  personalKgExpiry=setTimeout(()=>{if(personalKgLogin===s)kgCancelLocalLogin();},ttl);
+  personalKgExpiry.unref();
+}
+function checkKgLogin(s:PersonalKgLogin){
+  if(personalKgLogin!==s||s.controller.signal.aborted||s.attempt!==currentAuthAttempt()||s.expectedCookie!==getUserCookie("kg")||Date.now()>=s.expiresAt){
+    if(personalKgLogin===s)kgCancelLocalLogin();
+    throw Error("登录会话已失效，请重新登录");
+  }
+}
+async function saveKgLocalLogin(s:PersonalKgLogin){
+  const result=await s.login.bind(()=>checkKgLogin(s),s.controller.signal);
+  checkKgLogin(s);
+  getStore("kg").replaceCookie(result.cookie);
+  recordKgRefreshTime();
+  kgCancelLocalLogin();
+  return result.nickname;
+}
 const KG_REFRESH_SETTING_KEY = "cookie-kg-refresh-state";
 const COOKIE_AUTO_REFRESH_SETTING_KEY = "cookie-auto-refresh-state";
 const KG_REFRESH_INTERVAL_MS = 12 * 60 * 60 * 1000;
@@ -44,109 +82,76 @@ export function getUserCookie(source: CookieSource) {
 
 export function clearUserCookie(source: CookieSource) {
   const cleared = getStore(source).clear();
-  if (source === "kg") clearKgRefreshState();
+  if (source === "kg") {kgCancelLocalLogin();clearKgRefreshState();}
   return cleared;
 }
 
 export async function kgSendCaptcha(payload: { mobile: string }) {
   const mobile = normalizeMobile(payload.mobile);
-  const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGateway<KgEnvelope>(
-    buildUrl(endpoints.kgServer, "/captcha/sent", { mobile })
-  );
-  assertKgSuccess(response);
-  return response;
+  const s = personalKgLogin?.mobile===mobile && !personalKgLogin.qrId && personalKgLogin.expiresAt>Date.now()
+    ? personalKgLogin : beginKgLogin();
+  checkKgLogin(s);
+  if(s.busy)throw Error("登录请求处理中");
+  s.busy=true;
+  try {
+    const result=await s.login.sms.send(mobile);
+    checkKgLogin(s);
+    if(result.state==="risk_control"){kgCancelLocalLogin();throw Error(result.message);}
+    s.mobile=mobile;extendKgLogin(s,300000);
+    return {state:"sent",cooldownUntil:result.cooldownUntil};
+  } finally {s.busy=false;}
 }
 
-export async function kgLoginWithCode(payload: { mobile: string; code: string }) {
-  const mobile = normalizeMobile(payload.mobile);
-  const code = payload.code.trim();
-  if (!code) throw new Error("code is required");
-  const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGateway<KgEnvelope>(
-    buildUrl(endpoints.kgServer, "/login/cellphone", { mobile, code })
-  );
-  assertKgSuccess(response, "login failed");
-  const token = scalar(response.data?.token);
-  const userid = scalar(response.data?.userid);
-  if (!token || !userid) throw new Error("login response missing token or userid");
-  await finalizeKgLoginSession(token, userid);
-  return getCookieAccountProfile({ source: "kg" });
+export async function kgLoginWithCode(payload: { mobile: string; code: string; selectedUserid?:string }) {
+  const s=personalKgLogin;
+  if(!s||s.mobile!==normalizeMobile(payload.mobile)||s.qrId)throw Error("请先获取短信验证码");
+  checkKgLogin(s);
+  if(s.busy)throw Error("登录请求处理中");
+  s.busy=true;
+  try {
+    const result=await s.login.sms.verify(payload.code,payload.selectedUserid);
+    checkKgLogin(s);
+    if(result.state==="select_account")return result;
+    if(result.state==="risk_control"){kgCancelLocalLogin();throw Error(result.message);}
+    await saveKgLocalLogin(s);
+    return getCookieAccountProfile({ source: "kg" });
+  } finally {s.busy=false;}
 }
 
 export async function kgStartQrLogin(): Promise<KgQrLoginSnapshot> {
-  const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGateway<KgQrKeyEnvelope>(
-    buildUrl(endpoints.kgServer, "/login/qr/key", { timestamp: Date.now() })
-  );
-  const envelope = requireKgQrKeyEnvelope(response);
-  const key = envelope.data.qrcode;
-  let qrcodeImg = normalizeQrImage(envelope.data.qrcode_img || "");
-
-  if (!qrcodeImg) {
-    const createResponse = await requestSignedGateway<KgQrCreateEnvelope>(
-      buildUrl(endpoints.kgServer, "/login/qr/create", { key, timestamp: Date.now() })
-    );
-    qrcodeImg = normalizeQrImage(createResponse.data?.base64 || createResponse.data?.url || "");
-  }
-
-  if (!qrcodeImg) {
-    throw new Error("qr image missing from kg login api");
-  }
-
-  const loginId = randomUUID();
-  kgQrSessions.set(loginId, {
-    key,
-    expiresAt: Date.now() + 3 * 60 * 1000,
-  });
-  return { loginId, qrcodeImg };
+  const s=beginKgLogin();
+  try{
+    const result=await s.login.qr.start();
+    checkKgLogin(s);
+    s.qrId=result.id;extendKgLogin(s,Math.max(1,result.expiresAt-Date.now()));
+    return {loginId:result.id,qrcodeImg:"",qrUrl:result.qrUrl};
+  }catch {if(personalKgLogin===s)kgCancelLocalLogin();throw Error("获取本地登录二维码失败");}
 }
 
 export async function kgCheckQrLogin(payload: { loginId: string }): Promise<KgQrLoginStatus> {
-  const state = kgQrSessions.get(payload.loginId);
-  if (!state) return { status: "expired", saved: false, message: "二维码已过期" };
-  if (state.expiresAt < Date.now()) {
-    kgQrSessions.delete(payload.loginId);
-    return { status: "expired", saved: false, message: "二维码已过期" };
+  const s=personalKgLogin;
+  if(!s||s.qrId!==payload.loginId||Date.now()>=s.expiresAt){
+    if(s?.qrId===payload.loginId)kgCancelLocalLogin();
+    return {status:"expired",saved:false,message:"二维码已过期"};
   }
-
-  const endpoints = await getRuntimeEndpointsCached();
-  const response = await requestSignedGateway<KgEnvelope>(
-    buildUrl(endpoints.kgServer, "/login/qr/check", { key: state.key, timestamp: Date.now() })
-  );
-  const data = response.data ?? {};
-  const status = Number(data.status ?? 1);
-
-  if (status === 0) {
-    kgQrSessions.delete(payload.loginId);
-    return { status: "expired", saved: false, message: "二维码已过期" };
-  }
-  if (status === 2) {
-    return {
-      status: "confirming",
-      saved: false,
-      nickname: scalar(data.nickname),
-      avatar: scalar(data.pic),
-      message: "请在手机上确认登录",
-    };
-  }
-  if (status === 4) {
-    const token = scalar(data.token);
-    const userid = scalar(data.userid);
-    if (!token || !userid) {
-      return { status: "failed", saved: false, message: "登录响应缺少 token 或 userid" };
+  checkKgLogin(s);
+  if(s.busy)return {status:"confirming",saved:false,message:"等待确认"};
+  s.busy=true;
+  try{
+    const result=await s.login.qr.poll(payload.loginId);
+    checkKgLogin(s);
+    if(result.state==="completed"){
+      // The upstream QR has been consumed. Keep the authorized account only until binding completes.
+      extendKgLogin(s,300000);
+      const nickname=await saveKgLocalLogin(s);
+      return {status:"success",saved:true,nickname,message:"登录成功"};
     }
-    await finalizeKgLoginSession(token, userid);
-    kgQrSessions.delete(payload.loginId);
-    return {
-      status: "success",
-      saved: true,
-      nickname: scalar(data.nickname),
-      avatar: scalar(data.pic),
-      message: "登录成功",
-    };
-  }
-  return { status: "waiting", saved: false, message: response.message || response.msg || "等待扫码" };
+    if(result.state==="expired"||result.state==="cancelled"){
+      kgCancelLocalLogin();return {status:"expired",saved:false,message:"二维码已过期"};
+    }
+    return {status:result.state==="confirming"?"confirming":"waiting",saved:false,message:result.state==="confirming"?"请在手机上确认登录":"等待扫码"};
+  } catch {if(personalKgLogin===s)kgCancelLocalLogin();throw Error("本地登录或设备绑定未确认，请重新登录");}
+  finally{s.busy=false;}
 }
 
 export async function wyOpenLoginWindow(payload: { mode: WyLoginWindowMode }): Promise<WyLoginWindowResult> {
@@ -698,6 +703,7 @@ async function getWyAccountProfile(): Promise<CookieAccountProfile> {
 }
 
 async function finalizeKgLoginSession(token: string, userid: string) {
+  const attempt=currentAuthAttempt(), previousCookie=getUserCookie("kg");
   const endpoints = await getRuntimeEndpointsCached();
   const response = await requestSignedGateway<KgEnvelope>(
     buildUrl(endpoints.kgServer, "/login/token", { token, userid, timestamp: Date.now() }),
@@ -711,9 +717,13 @@ async function finalizeKgLoginSession(token: string, userid: string) {
   const nextToken = scalar(data.token);
   if (!vipToken || !uid || !nextToken) throw new Error("login/token missing vip_token/userid/token");
 
-  getStore("kg").replaceCookie(
-    `KUGOU_API_PLATFORM=undefined; token=${nextToken}; userid=${uid}; vip_type=${vipType}; vip_token=${vipToken}`
-  );
+  const loginCookie=`KUGOU_API_PLATFORM=undefined; token=${nextToken}; userid=${uid}; vip_type=${vipType}; vip_token=${vipToken}`;
+  if(uid!==userid)throw Error("Music source account changed");
+  let boundCookie=loginCookie;
+  try { boundCookie=await bindKgPersonalCookie("kg",loginCookie); }
+  catch { /* Login remains usable; the next native read retries account-local binding. */ }
+  if(attempt!==currentAuthAttempt() || getUserCookie("kg")!==previousCookie)throw Error("Current account changed");
+  getStore("kg").replaceCookie(boundCookie);
   return recordKgRefreshTime();
 }
 
@@ -799,19 +809,7 @@ function assertKgSuccess(response: KgEnvelope | null, fallback?: string) {
   }
 }
 
-function requireKgQrKeyEnvelope(response: KgQrKeyEnvelope | null) {
-  if (!response || response.status !== 1 || !response.data?.qrcode) {
-    throw new Error("kg qr key api returned empty response");
-  }
-  return response as KgQrKeyEnvelope & { data: { qrcode: string; qrcode_img?: string } };
-}
 
-function normalizeQrImage(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  if (trimmed.startsWith("data:image") || trimmed.startsWith("http")) return trimmed;
-  return `data:image/png;base64,${trimmed}`;
-}
 
 function scalar(value: unknown) {
   if (typeof value === "string") return value.trim();
@@ -910,22 +908,7 @@ type KgEnvelope = {
   message?: string;
 };
 
-type KgQrKeyEnvelope = {
-  status: number;
-  data?: {
-    qrcode: string;
-    qrcode_img?: string;
-  };
-};
 
-type KgQrCreateEnvelope = {
-  code?: number;
-  status?: number;
-  data?: {
-    url?: string;
-    base64?: string;
-  };
-};
 
 type WyAccountResponse = {
   code: number;
@@ -944,7 +927,7 @@ type WyAccountResponse = {
 };
 
 app.on("before-quit", () => {
-  kgQrSessions.clear();
+  kgCancelLocalLogin();
 });
 
 type ContributionAccount = {id:string;source:string;enabled:number;next_check_at?:number|null;withdrawn_at:number|null;todayCount:number};

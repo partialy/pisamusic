@@ -1,8 +1,8 @@
 import type { BootstrapMusicSources } from "../../system/types";
 
 export type MusicApiOperation = "songSearch" | "suggest" | "hotSearch" | "match" | "personalCloud" | "playbackLink" | "downloadLink" | "system"
-  | "comments" | "qualityInfo" | "hotRank" | "playlist" | "playlistSearch" | "accountPlaylist" | "daily" | "artist" | "album"
-  | "metadata" | "lyrics" | "favorite" | "account" | "refresh" | "login" | "shareParse" | "home";
+  | "comments" | "qualityInfo" | "hotRank" | "playlist" | "playlistSearch" | "playlistCategories" | "playlistDetail" | "playlistTracks" | "playlistList" | "accountPlaylist" | "daily" | "artist" | "album"
+  | "metadata" | "metadataAux" | "lyrics" | "favorite" | "account" | "refresh" | "login" | "shareParse" | "home";
 export type MusicApiRoute = "direct" | "proxy" | "direct-with-search-fallback" | "legacy" | "server";
 export type MusicApiRouteTicket = { mode: "direct" | "proxy"; revision: number };
 export type MusicApiRouteDecision = {
@@ -23,6 +23,16 @@ const migrated: Partial<Record<MusicApiOperation, ReadonlySet<string>>> = {
   comments: new Set(["kg", "wy", "qq", "kg-lite"]),
   lyrics: new Set(["kg", "wy", "qq", "kg-lite"]),
   qualityInfo: new Set(["kg", "wy", "qq", "kg-lite"]),
+  playlistSearch: new Set(["kg", "wy", "qq"]),
+  playlistCategories: new Set(["kg", "wy", "qq"]),
+  metadata: new Set(["wy", "qq"]),
+  metadataAux: new Set(["kg"]),
+  playlistDetail: new Set(["kg","wy"]),
+  playlistTracks: new Set(["kg","wy","qq"]),
+  playlistList: new Set(["kg","wy","qq"]),
+  home: new Set(["kg","wy"]),
+  artist: new Set(["kg","wy","qq"]),
+  album: new Set(["kg","wy","qq"]),
 };
 export function protocolMusicSource(source: string, operation: MusicApiOperation): string {
   return source === "kg-lite" && kgProtocolOperationsForKl.has(operation) ? "kg" : source;
@@ -60,9 +70,14 @@ export function resolveMusicApiRouteDecision(
     cacheNamespace: `${source}|${protocolSource}|${route}|${routeCacheSuffix(ticket)}`,
   };
 }
+export function requireMusicApiRouteCurrent(ticket: MusicApiRouteTicket, current: MusicApiRouteTicket): void {
+  if (routeCacheSuffix(ticket) !== routeCacheSuffix(current)) {
+    throw Object.assign(new Error("音乐接口路由已切换"), { name: "MusicApiRouteChanged" });
+  }
+}
 export function canFallbackSearch(error: unknown): boolean {
   const e = error as { status?: number; name?: string } | undefined;
   if (e?.name === "AbortError" || e?.name === "MusicApiRouteChanged") return false;
   const status = e?.status;
-  return status === undefined || status === 408 || status >= 500 && status <= 599;
+  return typeof status === "number" && (status === 408 || status >= 500 && status <= 599);
 }

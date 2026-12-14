@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { isDesktopActionSupportedUri, DESKTOP_SUPPORTED_PAGES, DESKTOP_SUPPORTED_DIALOGS } from "./desktopActionRegistry";
+import {
+  isDesktopAnnouncementClosingAction,
+  isDesktopOverlayAction,
+  resolveDesktopOverlaySuspendMode,
+} from "./actionOverlayCoordinator";
+
+describe("Yixi Native Quick Actions V2", () => {
+  it("validates desktop-supported pages, dialogs, settings, and faq URIs", () => {
+    expect(DESKTOP_SUPPORTED_PAGES.has("home")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("downloads")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("status_bar_lyric")).toBe(false);
+    expect(DESKTOP_SUPPORTED_DIALOGS.has("listen_together")).toBe(true);
+    expect(DESKTOP_SUPPORTED_DIALOGS.has("mini_player_water_settings")).toBe(false);
+
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=home&tab=cloud")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=discover&tab=checkin")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=permission_settings")).toBe(false);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=download_settings&tab=faq")).toBe(false);
+
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=playback&item=source_policy")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=appearance&item=layout_mode")).toBe(false);
+
+    expect(isDesktopActionSupportedUri("pm://action/open_faq?id=123")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_faq?id=bad/id")).toBe(false);
+  });
+
+  it("classifies overlay actions, suspend modes, and announcement closing actions", () => {
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_dialog?dialog=checkin_history" })).toBe(
+      "actionDialogs",
+    );
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_dialog?dialog=redemption_history" })).toBe(
+      "redemption",
+    );
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_page?page=feedback_history" })).toBe(
+      "feedbackHistory",
+    );
+
+    expect(isDesktopOverlayAction({ default: "pm://action/open_dialog?dialog=play_queue" })).toBe(true);
+    expect(isDesktopAnnouncementClosingAction({ default: "pm://action/open_dialog?dialog=play_queue" })).toBe(false);
+
+    // 设置中心已改为全局 Modal 覆盖层，支持挂起恢复且不误标公告已读
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_setting?section=playback&item=source_policy" })).toBe(
+      "actionDialogs",
+    );
+    expect(isDesktopOverlayAction({ default: "pm://action/open_setting?section=playback&item=source_policy" })).toBe(
+      true,
+    );
+    expect(
+      isDesktopAnnouncementClosingAction({
+        default: "pm://action/open_setting?section=playback&item=source_policy",
+      }),
+    ).toBe(false);
+
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_page?page=third_party_accounts" })).toBe(
+      "actionDialogs",
+    );
+    expect(isDesktopOverlayAction({ default: "pm://action/open_page?page=third_party_accounts" })).toBe(true);
+
+    expect(
+      isDesktopAnnouncementClosingAction({
+        default: "pm://action/open_dialog?dialog=my_questions",
+      }),
+    ).toBe(true);
+    expect(
+      isDesktopAnnouncementClosingAction({
+        default: "pm://action/open_page?page=discover",
+      }),
+    ).toBe(true);
+  });
+});

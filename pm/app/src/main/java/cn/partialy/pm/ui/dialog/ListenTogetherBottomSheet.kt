@@ -42,6 +42,7 @@ class ListenTogetherBottomSheet(
     private val musicController: MusicController,
     private val listenTogetherManager: ListenTogetherManager,
     private val onOpenScanner: () -> Unit,
+    private val onDismiss: (() -> Unit)? = null,
 ) {
     private var dialog: BottomSheetDialog? = null
     private var sheetBinding: LayoutListenTogetherBottomSheetBinding? = null
@@ -190,6 +191,7 @@ class ListenTogetherBottomSheet(
                 dialog = null
                 sheetBinding = null
             }
+            onDismiss?.invoke()
         }
         bsDialog.show()
         PmMessage.register(bsDialog)

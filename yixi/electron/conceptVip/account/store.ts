@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { dirname, join } from "node:path";
 import { getAppDataPath } from "../../core/appPaths";
 import { buildCookie, mergeExtras, stableDeviceField } from "./cookie";
+import { accountDeviceStore } from "../../music/native/accountDeviceStore";
 
 export interface ConceptVipAccount {
   userid: string;
@@ -22,7 +23,8 @@ function assertEncryption() {
     throw new Error("系统安全存储不可用");
   }
 }
-function filePath() { return join(getAppDataPath("concept-vip"), "accounts-v1.enc"); }
+export type KlAccountScope = "auto" | "personal";
+function filePath(scope: KlAccountScope = "auto") { return join(getAppDataPath(scope === "personal" ? "kl-personal" : "concept-vip"), "accounts-v1.enc"); }
 function valid(value: unknown): value is ConceptVipAccount {
   if (!value || typeof value !== "object") return false;
   const a = value as ConceptVipAccount;
@@ -34,8 +36,8 @@ function valid(value: unknown): value is ConceptVipAccount {
     && [a.dfid, a.mid, a.uuid].every(v => v === undefined || typeof v === "string");
 }
 /** Main-process only, intentionally independent of Pisa account identity. */
-export function readAccounts(): ConceptVipAccount[] {
-  const target = filePath();
+export function readAccounts(scope: KlAccountScope = "auto"): ConceptVipAccount[] {
+  const target = filePath(scope);
   if (!existsSync(target)) return [];
   assertEncryption();
   let data: unknown;
@@ -44,40 +46,66 @@ export function readAccounts(): ConceptVipAccount[] {
   if (!Array.isArray(data) || !data.every(valid) || new Set(data.map(a => a.userid)).size !== data.length) {
     throw new Error("概念会员凭据存储格式错误");
   }
-  return data;
+  for(const a of data) rememberBinding(a);
+  return data.map(a => {
+    const known=accountDeviceStore()?.find("kg-lite",a.userid);
+    return known?{...a,dfid:known.dfid,mid:known.mid,uuid:known.guid,
+      extraCookieFields:{...a.extraCookieFields,KUGOU_API_GUID:known.guid,KUGOU_API_MID:known.mid}}:a;
+  });
 }
-function writeAccounts(accounts: ConceptVipAccount[]) {
+function rememberBinding(a:ConceptVipAccount) {
+  const guid=a.extraCookieFields?.KUGOU_API_GUID,mid=a.extraCookieFields?.KUGOU_API_MID??a.mid;
+  if(a.dfid&&guid&&mid)accountDeviceStore()?.adopt("kg-lite",a.userid,{guid,mid,dfid:a.dfid});
+}
+function writeAccounts(accounts: ConceptVipAccount[], scope: KlAccountScope = "auto") {
   assertEncryption();
-  const target = filePath(), temp = target + "." + randomUUID() + ".tmp";
+  const target = filePath(scope), temp = target + "." + randomUUID() + ".tmp";
   mkdirSync(dirname(target), { recursive: true });
   try {
     writeFileSync(temp, safeStorage.encryptString(JSON.stringify(accounts)), { mode: 0o600, flag: "wx" });
     renameSync(temp, target);
   } finally { if (existsSync(temp)) unlinkSync(temp); }
 }
-export function commitAccount(candidate: ConceptVipAccount, expectedRevision?: string): ConceptVipAccount | undefined {
+export function commitAccount(candidate: ConceptVipAccount, expectedRevision?: string, scope: KlAccountScope = "auto"): ConceptVipAccount | undefined {
   if (!valid(candidate)) throw new Error("概念会员账号信息不完整");
-  const all = readAccounts(), current = all.find(a => a.userid === candidate.userid);
+  const all = readAccounts(scope), current = all.find(a => a.userid === candidate.userid);
   if (current?.credentialRevision !== expectedRevision) return undefined;
-  const next = { ...candidate, dfid: stableDeviceField(current?.dfid, candidate.dfid),
+  if(!accountDeviceStore()?.find("kg-lite",candidate.userid))readAccounts(scope==="auto"?"personal":"auto");
+  const known=accountDeviceStore()?.find("kg-lite",candidate.userid);
+  const next = known ? {...candidate,dfid:known.dfid,mid:known.mid,uuid:known.guid,
+    extraCookieFields:{...current?.extraCookieFields,...candidate.extraCookieFields,KUGOU_API_GUID:known.guid,KUGOU_API_MID:known.mid},credentialRevision:randomUUID()}
+    : { ...candidate, dfid: stableDeviceField(current?.dfid, candidate.dfid),
     mid: stableDeviceField(current?.mid, candidate.mid), uuid: stableDeviceField(current?.uuid, candidate.uuid),
     extraCookieFields: mergeExtras(current?.extraCookieFields, candidate.extraCookieFields), credentialRevision: randomUUID() };
   if (!valid(next)) throw new Error("概念会员账号信息不完整");
   if (next.dfid && all.some(a=>a.userid!==next.userid&&a.dfid===next.dfid)) throw new Error("设备绑定与其他账号冲突");
-  writeAccounts([...all.filter(a => a.userid !== next.userid), next]);
+  rememberBinding(next);
+  writeAccounts([...all.filter(a => a.userid !== next.userid), next],scope);
   return next;
 }
-export function updateAccount(candidate: ConceptVipAccount, expectedRevision?: string): boolean {
-  return !!commitAccount(candidate,expectedRevision);
+export function updateAccount(candidate: ConceptVipAccount, expectedRevision?: string, scope: KlAccountScope = "auto"): boolean {
+  return !!commitAccount(candidate,expectedRevision,scope);
 }
-export function removeAccount(userid: string, expectedRevision: string): boolean {
-  const all = readAccounts();
+export function removeAccount(userid: string, expectedRevision: string, scope: KlAccountScope = "auto"): boolean {
+  const all = readAccounts(scope);
   if (!all.some(a => a.userid === userid && a.credentialRevision === expectedRevision)) return false;
-  writeAccounts(all.filter(a => a.userid !== userid));
+  writeAccounts(all.filter(a => a.userid !== userid),scope);
   return true;
 }
-export function publicAccounts() {
-  return readAccounts().map(({userid, nickname, dfid, autoCheckinEnabled}) => ({
+export function publicAccounts(scope: KlAccountScope = "auto") {
+  return readAccounts(scope).map(({userid, nickname, dfid, autoCheckinEnabled}) => ({
     userid, nickname, hasDeviceBinding: Boolean(dfid), autoCheckinEnabled,
   }));
+}
+/** Local explicit import; source/target revisions are checked at the synchronous commit boundary. */
+export function importKlAccount(scope: KlAccountScope, userid: string, sourceRevision: string, targetRevision: string | null): boolean {
+  const other = scope === "personal" ? "auto" : "personal";
+  const incoming = readAccounts(other).find(a => a.userid === userid && a.credentialRevision === sourceRevision);
+  if (!incoming) return false;
+  const all = readAccounts(scope), current = all.find(a => a.userid === userid);
+  if ((current?.credentialRevision ?? null) !== targetRevision) return false;
+  const next = {...incoming, autoCheckinEnabled: scope === "personal" ? false : current?.autoCheckinEnabled ?? false, credentialRevision:randomUUID()};
+  if (!valid(next) || (next.dfid && all.some(a=>a.userid!==userid&&a.dfid===next.dfid))) throw Error("设备绑定冲突");
+  writeAccounts([...all.filter(a=>a.userid!==userid),next],scope);
+  return true;
 }

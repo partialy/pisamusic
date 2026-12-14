@@ -114,6 +114,7 @@ import type {
 const props = defineProps<{
   show: boolean;
   target?: string;
+  scope?: "auto" | "personal";
 }>();
 
 const emit = defineEmits<{
@@ -194,10 +195,10 @@ async function cleanupAll() {
   candidates.value = [];
   cooldownUntil.value = 0;
   try {
-    await electronAPI.conceptVipCancelQr();
+    await electronAPI.conceptVipCancelQr(undefined,props.scope);
   } catch {}
   try {
-    await electronAPI.conceptVipSmsCancel();
+    await electronAPI.conceptVipSmsCancel(props.scope);
   } catch {}
 }
 
@@ -208,9 +209,9 @@ async function startQr() {
   session.value = undefined;
   qrError.value = "";
   try {
-    const value = await electronAPI.conceptVipStartQr(props.target);
+    const value = await electronAPI.conceptVipStartQr(props.target,props.scope);
     if (attempt !== qrGeneration || !props.show || activeTab.value !== "qr") {
-      await electronAPI.conceptVipCancelQr(value.id).catch(() => {});
+      await electronAPI.conceptVipCancelQr(value.id,props.scope).catch(() => {});
       return;
     }
     session.value = value;
@@ -234,7 +235,7 @@ async function pollQr(attempt: number) {
   const id = session.value?.id;
   if (!id || attempt !== qrGeneration || activeTab.value !== "qr") return;
   try {
-    const value = await electronAPI.conceptVipPollQr(id);
+    const value = await electronAPI.conceptVipPollQr(id,props.scope);
     if (attempt !== qrGeneration) return;
     session.value = value;
     if (value.state === "completed") {
@@ -260,7 +261,7 @@ function onTabChange(tab: string | number) {
     stopPoll();
     session.value = undefined;
     qrError.value = "";
-    void electronAPI.conceptVipCancelQr().catch(() => {});
+    void electronAPI.conceptVipCancelQr(undefined,props.scope).catch(() => {});
   }
 }
 
@@ -281,7 +282,7 @@ async function sendSmsCode() {
   riskTriggered.value = false;
   candidates.value = [];
   try {
-    const res = await electronAPI.conceptVipSmsSend(trimmed, props.target);
+    const res = await electronAPI.conceptVipSmsSend(trimmed, props.target,props.scope);
     if (res.state === "risk_control") {
       smsError.value = res.message;
       riskTriggered.value = true;
@@ -307,7 +308,7 @@ async function verifySmsCode(selectedUserid?: string) {
   smsError.value = "";
   riskTriggered.value = false;
   try {
-    const res = await electronAPI.conceptVipSmsVerify(trimmedCode, selectedUserid);
+    const res = await electronAPI.conceptVipSmsVerify(trimmedCode, selectedUserid,props.scope);
     if (res.state === "risk_control") {
       smsError.value = res.message;
       riskTriggered.value = true;

@@ -101,6 +101,9 @@ class PermissionSettingsActivity : SubSettingsActivity() {
     }
 
     companion object {
-        fun start(context: Context) = context.startActivity(Intent(context, PermissionSettingsActivity::class.java))
+        fun start(context: Context) {
+            context.startActivity(Intent(context, PermissionSettingsActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
     }
 }

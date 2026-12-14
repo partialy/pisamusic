@@ -31,6 +31,8 @@ import cn.partialy.pm.logging.ui.LogListAdapter
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
@@ -144,6 +146,8 @@ class LogCenterActivity : BaseActivity() {
                     rb.logCenterContent.updatePadding(top = topPx)
                     rb.bottomActionsBar.updatePadding(bottom = baseBottom + bottomPx)
                 },
+                imeStrategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+                imeTargets = listOf(PmImeTarget(rb.bottomActionsBar)),
             )
             return
         }
@@ -425,6 +429,7 @@ class LogCenterActivity : BaseActivity() {
     companion object {
         fun start(context: Context) {
             context.startActivity(Intent(context, LogCenterActivity::class.java))
+            AppActivityTransitions.applyForward(context)
         }
     }
 }

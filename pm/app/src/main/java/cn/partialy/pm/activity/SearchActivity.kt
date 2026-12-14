@@ -11,9 +11,9 @@ import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.FrameLayout
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import android.view.Gravity
 import android.graphics.drawable.GradientDrawable
@@ -613,6 +613,7 @@ class SearchActivity : BaseDownloadActivity() {
                         title = item.name,
                         coverUrl = item.coverUrl,
                         playCountLabel = buildPlaylistPlayCountLabel(item.playCount),
+                        publicOnly = true,
                     )
                 }
                 SongType.WY -> {
@@ -624,6 +625,7 @@ class SearchActivity : BaseDownloadActivity() {
                         playCountLabel = buildPlaylistPlayCountLabel(item.playCount),
                         trackCount = item.songCount,
                         storageType = CollectedPlaylistType.WY,
+                        publicOnly = true,
                     )
                 }
                 else -> {
@@ -1093,14 +1095,11 @@ class SearchActivity : BaseDownloadActivity() {
     }
 
     private fun showKeyboardForSearchInput() {
-        binding.searchEditText.requestFocus()
-        val inputMethodManager = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        inputMethodManager.showSoftInput(binding.searchEditText, InputMethodManager.SHOW_IMPLICIT)
+        PmImeActions.show(binding.searchEditText, requestFocus = true)
     }
 
     private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(binding.searchEditText.windowToken, 0)
+        PmImeActions.hide(binding.searchEditText)
     }
 
     private fun buildPlaylistPlayCountLabel(playCount: Long): String {

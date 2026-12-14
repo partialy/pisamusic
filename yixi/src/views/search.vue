@@ -26,7 +26,7 @@
         @scroll-to-bottom="handleToBottom" />
 
       <template v-else-if="searchType === 'playlist'">
-        <PlaylistCollect
+        <PlaylistCollect public-only
           style="margin-top: 1rem"
           :playlist="playlist"
           :loading="playlistLoading" />

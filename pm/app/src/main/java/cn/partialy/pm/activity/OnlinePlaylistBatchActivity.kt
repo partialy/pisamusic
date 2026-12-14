@@ -210,7 +210,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         loadFailed = false
         render()
         loadJob = lifecycleScope.launch {
-            trackLoader.load(source, playlistId, intent.getIntExtra(TOTAL, 0), sourceSongs) { state ->
+            trackLoader.load(source, playlistId, intent.getIntExtra(TOTAL, 0), sourceSongs, publicOnly = intent.getBooleanExtra(PUBLIC_ONLY, false)) { state ->
                 withContext(Dispatchers.Main) {
                     sourceSongs = state.songs
                     complete = state.complete
@@ -433,6 +433,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
         private const val ID = "playlistId"
         private const val TITLE = "title"
         private const val TOTAL = "total"
+        private const val PUBLIC_ONLY = "public_only"
         private const val TOKEN = "sessionToken"
         private const val QUERY = "query"
         private const val SELECTED = "selectedKeys"
@@ -448,6 +449,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
             total: Int,
             initialSelectedKey: String? = null,
             snapshotComplete: Boolean = false,
+            publicOnly: Boolean = false,
         ) {
             context.startActivity(
                 Intent(context, OnlinePlaylistBatchActivity::class.java).apply {
@@ -455,6 +457,7 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                     putExtra(ID, playlistId)
                     putExtra(TITLE, title)
                     putExtra(TOTAL, total)
+                    putExtra(PUBLIC_ONLY, publicOnly)
                     putExtra(
                         TOKEN,
                         if (snapshotComplete) OnlinePlaylistBatchSessionStore.put(songs, source, playlistId)

@@ -77,6 +77,7 @@ const collector = useCollectStore();
 
 const props = defineProps<{
   item: CommonPlaylist;
+  publicOnly?: boolean;
   selectable?: boolean;
   selected?: boolean;
 }>();
@@ -116,7 +117,7 @@ const handleClick = (event: MouseEvent) => {
   }
   router.push({
     path: "/playlist/detail",
-    query: { id: props.item.id, origin: props.item.source, ...(props.item.source !== "kg" && props.item.source !== "wy" && props.item.source !== "local" ? { name: props.item.name, desc: props.item.desc, cover: props.item.cover, songCount: String(props.item.song_count ?? 0) } : {}) },
+    query: { id: props.item.id, origin: props.item.source, ...(props.publicOnly ? {publicOnly:"1"} : {}), ...(props.item.source !== "kg" && props.item.source !== "wy" && props.item.source !== "local" ? { name: props.item.name, desc: props.item.desc, cover: props.item.cover, songCount: String(props.item.song_count ?? 0) } : {}) },
   });
 };
 

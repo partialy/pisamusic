@@ -1,7 +1,7 @@
 package cn.partialy.pm.network.artist
 
 import cn.partialy.pm.model.*
-import cn.partialy.pm.network.api.KgApiService
+import cn.partialy.pm.network.repository.KgRepository
 import cn.partialy.pm.network.metadata.ExactSongMetadataRepository
 import cn.partialy.pm.network.personalcloud.isPersonalCloud
 import kotlinx.coroutines.CancellationException
@@ -12,7 +12,7 @@ import javax.inject.Singleton
 class ArtistResolver @Inject constructor(
     private val repository: ArtistRepository,
     private val metadata: ExactSongMetadataRepository,
-    private val kg: KgApiService,
+    private val kg: KgRepository,
 ) {
     fun canOpen(song: SongInfo): Boolean = !song.isPersonalCloud && repository.available(song.type.artistLookupSource)
 
@@ -26,7 +26,7 @@ class ArtistResolver @Inject constructor(
         validated(song.artists).takeIf { it.isNotEmpty() }?.let { return it }
         if (source == SongType.KG && !mixSongId.isNullOrBlank()) {
             val refs = optional {
-                val data = kg.getKrmAudio(mixSongId)
+                val data = kg.getKrmAudio(mixSongId).getOrThrow()
                 if (data.status != 1 || data.errorCode != 0) emptyList()
                 else data.data.orEmpty().filter { it.base?.albumAudioId == mixSongId }
                     .flatMap { it.authors.orEmpty() }

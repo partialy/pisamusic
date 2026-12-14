@@ -1,14 +1,37 @@
 import {describe,it,expect,vi,afterEach} from "vitest";
 import {kgSign,wyEapi,wyWeapi,kgCloudEncrypt,kgCloudDecrypt,decodeKrc} from "./protocol";
 import {decryptQrcHex} from "./qq/qqCrypto";
+import {nativeQqPlaylistDetailPage,nativeQqPlaylistCategories,nativeQqCategoryPlaylists,nativeQqRecommendedPlaylists,nativeQqPlaylistSearch,nativeQqPublicArtistRead} from "./qq/qqClient";
+import {saveQqQimei,saveQqSession} from "./qq/qqSession";
 import {mapQqNativeCommentPage} from "../songCommentMappers";
 import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
 import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
-import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities} from "./client";
-import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch} from "./routePolicy";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities,nativePlaylistSearch,nativePlaylistCategories,nativeKgMixMetadata,nativeKgArtistMetadata,nativePublicPlaylistDetail,nativePublicPlaylistTracks,nativePublicPlaylistList,nativeKgPublicNewSongs,nativePublicArtistRead} from "./client";
+import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch,requireMusicApiRouteCurrent} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
  afterEach(()=>vi.unstubAllGlobals());
+ it("validates QQ anonymous playlist pages, category and recommendation fields",async()=>{
+  const envelope=(data:unknown)=>({code:0,req_0:{code:0,data}});
+  const fetchMock=vi.fn(async(url:string,options?:RequestInit)=>{
+    const u=new URL(url);
+    if(u.pathname.endsWith("fcg_get_diss_tag_conf.fcg"))return new Response(JSON.stringify({code:0,data:{categories:[{categoryGroupName:"language",items:[{categoryId:165,categoryName:"Chinese",usable:1},{categoryId:0,categoryName:"invalid",usable:1}]}]}}));
+    if(u.pathname.endsWith("fcg_get_diss_by_tag.fcg")){expect(u.searchParams.get("sin")).toBe("20");return new Response(JSON.stringify({code:0,data:{list:[{dissid:"123",dissname:"list",imgurl:"http://example.org/a.jpg"}]}}));}
+    const req=JSON.parse(String(options?.body)).req_0;
+    if(req.method==="GetRecommendFeed")return new Response(JSON.stringify(envelope({List:[{Playlist:{basic:{tid:123,title:"recommended",cover:{default_url:"https://example.org/a.jpg"},song_cnt:20}}}]})));
+    if(req.method==="DoSearchForQQMusicMobile"){expect(req.param.search_type).toBe(3);return new Response(JSON.stringify(envelope({meta:{sum:1},body:{item_songlist:[{dissid:"123",dissname:"search"}]}})));}
+    return new Response(JSON.stringify(envelope({dirinfo:{id:123},total_song_num:101,songlist_size:1,songlist:[{mid:"a"}],hasmore:0})));
+  });
+  vi.stubGlobal("fetch",fetchMock);
+  saveQqQimei("q16","q36");saveQqSession("uid","sid");
+  expect(await nativeQqPlaylistCategories()).toEqual([{source:"qq",id:"165",name:"Chinese",group:"language"}]);
+  expect((await nativeQqCategoryPlaylists("165",2,20))[0]).toMatchObject({id:"123",cover:"https://example.org/a.jpg"});
+  expect((await nativeQqRecommendedPlaylists())[0]).toMatchObject({id:"123",track_count:20});
+  expect((await nativeQqPlaylistSearch("test",1,20))[0]).toMatchObject({id:"123"});
+  expect(await nativeQqPlaylistDetailPage("123",2,100)).toMatchObject({total:101,hasmore:0,songs:[{mid:"a"}]});
+  await expect(nativeQqPlaylistDetailPage("124",2,100)).rejects.toThrow();
+  await expect(nativeQqPlaylistDetailPage("123",1,100)).rejects.toThrow();
+ });
  it("matches shared Kotlin protocol vectors",()=>{
   expect(kgSign(sample)).toBe("a0038ef29665541297d1ac032db58f64");
   expect(wyEapi("/api/search/get",sample).params).toBe("1AF0E93B0E3EA03CE4E7F1B6AD7BD32BF17699956A99C1B1A9C1433FF5EC273B8D2E0A00D87977239D5EF893704746A9DD026B75F38307D0339D4BC87C4B217B11D21F307ECE77963603DFAB40867B7FCC7634DF2085A46AEF0291C8BDC30FF691ACF5A904B49A8284E9517CE26347F4");
@@ -65,6 +88,47 @@ describe("KG/WY native protocol",()=>{
   expect(()=>parseKgHotSearch({status:1,errcode:0,data:{}})).toThrow();
   expect(()=>parseKgHotSearch({status:0,errcode:403,data:{list:[]}})).toThrow();
  });
+ it("queries KG/WY official playlist search and categories and validates structure",async()=>{
+  const replies=[{status:1,error_code:0,data:{page:2,total:3,lists:[{gid:"collection_1"}]}},{status:1,error_code:0,data:[{tag_id:"1"}]},{code:200,result:{playlistCount:3,playlists:[{id:3}]}},{code:200,sub:[{name:"test"}]}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  await nativePlaylistSearch("kg","test",2,2);
+  await nativePlaylistCategories("kg");
+  await nativePlaylistSearch("wy","test",2,2);
+  await nativePlaylistCategories("wy");
+  expect(fetch.mock.calls.map(([url])=>url.origin+url.pathname)).toEqual(["https://gateway.kugou.com/v1/search/special","https://gateway.kugou.com/pubsongs/v1/get_tags_by_type","https://interfacepc.music.163.com/eapi/cloudsearch/pc","https://interfacepc.music.163.com/eapi/playlist/catalogue"]);
+  expect(fetch.mock.calls[0][0].searchParams.get("page")).toBe("2");
+  expect(new Headers(fetch.mock.calls[0][1].headers).has("cookie")).toBe(false);
+  fetch.mockImplementationOnce(async()=>new Response(JSON.stringify({status:1,error_code:0,data:{page:1,lists:[]}}),{status:200}));
+  await expect(nativePlaylistSearch("kg","test",2,2)).rejects.toThrow();
+ });
+ it("queries KG metadata using official paths and rejects mismatched identities",async()=>{
+  const replies=[{status:1,error_code:0,data:[{__status:1,base:{album_audio_id:32042828}}]},{status:1,error_code:0,data:{author_id:"3520"}},{status:1,error_code:0,data:[{__status:1,base:{album_audio_id:42}}]}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  await nativeKgMixMetadata("32042828"); await nativeKgArtistMetadata("3520");
+  expect(fetch.mock.calls.map(([url])=>url.origin+url.pathname)).toEqual(["https://gateway.kugou.com/kmr/v2/audio","https://gateway.kugou.com/kmr/v3/author"]);
+  expect(new Headers(fetch.mock.calls[0][1].headers).get("kg-tid")).toBe("238");
+  expect(new Headers(fetch.mock.calls[1][1].headers).get("kg-tid")).toBe("36");
+  await expect(nativeKgMixMetadata("32042828")).rejects.toThrow();
+ });
+ it("validates public playlist identity, KG offsets, and WY exact page order",async()=>{
+  const kgProof={status:1,error_code:0,data:[{global_collection_id:"test",is_pri:0,is_publish:1,is_drop:0}]};
+  const wyProof={code:200,playlist:{id:42,privacy:0,cloudTrackCount:0,trackCount:3,trackIds:[{id:1},{id:2},{id:3}]}};
+  const replies=[kgProof,{status:1,error_code:0,data:{begin_idx:2,songs:[{hash:"a"}],list_info:{}}},wyProof,{code:200,songs:[{id:2},{id:3}]},wyProof,{code:200,songs:[{id:3},{id:2}]},{...wyProof,playlist:{...wyProof.playlist,privacy:10}}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));vi.stubGlobal("fetch",fetch);
+  await expect(nativePublicPlaylistTracks("kg","test",2,2)).resolves.toMatchObject({data:{begin_idx:2,list_info:{}}});
+  await expect(nativePublicPlaylistTracks("wy","42",1,2)).resolves.toMatchObject({songs:[{id:2},{id:3}]});
+  await expect(nativePublicPlaylistTracks("wy","42",1,2)).rejects.toThrow();
+  await expect(nativePublicPlaylistDetail("wy","42")).rejects.toThrow();
+  expect(fetch.mock.calls[1][0].searchParams.get("begin_idx")).toBe("2");
+ });
+ it("requests official KG/WY public list and KG new songs",async()=>{
+  const replies=[{status:1,error_code:0,data:{special_list:[]}},{code:200,playlists:[]},{status:1,error_code:0,data:[]}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));vi.stubGlobal("fetch",fetch);
+  await nativePublicPlaylistList("kg","11292",2,5);await nativePublicPlaylistList("wy","华语",2,5);await nativeKgPublicNewSongs();
+  expect(fetch.mock.calls.map(([url])=>url.pathname)).toEqual(["/v2/special_recommend","/weapi/playlist/list","/musicadservice/container/v1/newsong_publish"]);
+ });
  it("routes migrated operations only and retains server and personal-cloud boundaries",()=>{
   const normal=musicApiRouteTicket();
   const proxy=musicApiRouteTicket({apiRouteMode:"proxy",apiRouteRevision:1});
@@ -97,8 +161,73 @@ describe("KG/WY native protocol",()=>{
   expect(routeCacheSuffix(normal)).not.toBe(routeCacheSuffix(musicApiRouteTicket({apiRouteMode:"direct",apiRouteRevision:2})));
   expect([401,403,429,400].every(status=>!canFallbackSearch({status}))).toBe(true);
   expect(canFallbackSearch({status:502})).toBe(true);
+  expect(canFallbackSearch(new Error("unknown business error"))).toBe(false);
+  for(const operation of ["playlistDetail","playlistTracks","playlistList","home"] as const){for(const source of ["kg","wy"]){expect(resolveMusicApiRoute(normal,source,operation)).toBe("direct");expect(resolveMusicApiRoute(proxy,source,operation)).toBe("proxy");}expect(resolveMusicApiRoute(normal,"kw",operation)).toBe("legacy");}
+  for (const source of ["wy","qq"]) {
+    expect(resolveMusicApiRoute(normal,source,"metadata")).toBe("direct");
+    expect(resolveMusicApiRoute(proxy,source,"metadata")).toBe("proxy");
+  }
+  expect(resolveMusicApiRoute(normal,"kg","metadata")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg-lite","metadata")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg","metadataAux")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","metadataAux")).toBe("proxy");
+  expect(resolveMusicApiRoute(normal,"kw","metadataAux")).toBe("legacy");
+  for (const source of ["kg","wy"] as const) {
+    for (const operation of ["playlistSearch","playlistCategories"] as const) {
+      expect(resolveMusicApiRoute(normal,source,operation)).toBe("direct");
+      expect(resolveMusicApiRoute(proxy,source,operation)).toBe("proxy");
+      expect(resolveMusicApiRouteDecision(normal,source,operation).allowFallback).toBe(false);
+    }
+  }
+  for(const op of ["playlistSearch","playlistTracks","playlistList","playlistCategories"] as const){expect(resolveMusicApiRoute(normal,"qq",op)).toBe("direct");expect(resolveMusicApiRoute(proxy,"qq",op)).toBe("proxy");expect(resolveMusicApiRoute(normal,"kw",op)).toBe("legacy");}
+  expect(()=>requireMusicApiRouteCurrent(normal,{mode:"direct",revision:0})).not.toThrow();
+  expect(()=>requireMusicApiRouteCurrent(normal,{mode:"direct",revision:1})).toThrow("音乐接口路由已切换");
+  expect(()=>requireMusicApiRouteCurrent(normal,proxy)).toThrow("音乐接口路由已切换");
+  for (const mode of ["direct", "proxy"] as const) {
+    for (const operation of ["metadata", "playlist", "playlistSearch", "playlistCategories", "hotRank", "artist", "album", "home", "songSearch"] as const) {
+      expect(resolveMusicApiRoute({mode,revision:1},"kw",operation)).toBe("legacy");
+    }
+  }
   expect(canFallbackSearch({name:"AbortError"})).toBe(false);
   expect(parseKgSuggest({status:1,error_code:0,data:{lists:[{SongName:"晴天"}]}})).toEqual(["晴天"]);
+ });
+ it("routes verified public artist and album operations and validates response identities",async()=>{
+  const id="0024bjiL2aocxT", singer="0025NhlN2yWrP4";
+  const mock=vi.fn(async(url:string,options?:RequestInit)=>{
+    const u=new URL(url);
+    if(u.hostname==="gateway.kugou.com"){
+      if(u.pathname==="/kmr/v3/author")return new Response(JSON.stringify({status:1,error_code:0,data:{author_id:"3520",author_name:"test"}}));
+      return new Response(JSON.stringify({status:1,error_code:0,data:[{album_id:"179652761"}]}));
+    }
+    if(u.hostname.includes("163.com"))return new Response(JSON.stringify({code:200,album:{id:403900711},songs:[]}));
+    const req=JSON.parse(String(options?.body)).req_0;
+    let data:any;
+    if(req.method==="DoSearchForQQMusicMobile")data={meta:{sum:1,nextpage:-1},body:{singer:[{singerMID:singer,singerName:"test",songNum:1}]}};
+    else if(req.method==="GetHomepageHeader")data={Status:0,Info:{Singer:{SingerMid:singer,Name:"test"},BaseInfo:{Avatar:""}}};
+    else if(req.method==="GetHomepageTabDetail")data={TabID:req.param.TabID,HasMore:0,SongTab:{List:[{mid:"song-mid"}]},AlbumTab:{AlbumList:[{albumMid:id,albumName:"test",totalNum:1}]}};
+    else if(req.method==="GetAlbumDetail")data={basicInfo:{albumMid:id,albumID:60671,albumName:"test",recordNum:1},singer:{singerList:[]}};
+    else if(req.method==="GetAlbumSongList")data={albumMid:id,totalNum:1,songList:[{songInfo:{mid:"song-mid"}}]};
+    else throw Error("unexpected request");
+    return new Response(JSON.stringify({code:0,req_0:{code:0,data}}));
+  });
+  vi.stubGlobal("fetch",mock);
+  saveQqQimei("q16","q36");saveQqSession("uid","sid");
+  expect(await nativePublicArtistRead("kg","artist/detail",{id:"3520"})).toMatchObject({data:{author_id:"3520"}});
+  await expect(nativePublicArtistRead("kg","album/detail",{id:"42"})).rejects.toThrow();
+  expect(await nativePublicArtistRead("wy","album",{id:"403900711"})).toMatchObject({album:{id:403900711}});
+  expect(await nativeQqPublicArtistRead("search/search_by_type",{keyword:"test",search_type:1})).toMatchObject({data:{singer:[{mid:singer}],total_num:1}});
+  expect(await nativeQqPublicArtistRead("singer/"+singer+"/info",{})).toMatchObject({data:{singer:{mid:singer}}});
+  expect(await nativeQqPublicArtistRead("singer/"+singer+"/tabs/composer",{num:3})).toMatchObject({data:{song_tab:{songs:[{mid:"song-mid"}]},has_more:false}});
+  expect(await nativeQqPublicArtistRead("singer/"+singer+"/tabs/album",{num:3})).toMatchObject({data:{album_tab:{albums:[{mid:id}]}}});
+  expect(await nativeQqPublicArtistRead("album/"+id+"/songs",{num:3})).toMatchObject({data:{total_num:1,song_list:[{mid:"song-mid"}]}});
+  await expect(nativeQqPublicArtistRead("album/invalidmid/songs",{num:3})).rejects.toThrow();
+  expect(await nativeQqPublicArtistRead("album/60671/detail",{})).toMatchObject({data:{album:{mid:"60671",albumMid:id,albumID:60671}}});
+  expect(await nativeQqPublicArtistRead("album/60671/songs",{num:3})).toMatchObject({data:{total_num:1,song_list:[{mid:"song-mid"}]}});
+  await expect(nativeQqPublicArtistRead("album/60672/songs",{num:3})).rejects.toThrow();
+  for(const source of ["kg","wy","qq"])for(const op of ["artist","album"] as const){
+    expect(resolveMusicApiRoute({mode:"direct",revision:0},source,op)).toBe("direct");
+    expect(resolveMusicApiRoute({mode:"proxy",revision:0},source,op)).toBe("proxy");
+  }
  });
  it("requires personal session for cloud list",async()=>{
   const fetch=vi.fn();vi.stubGlobal("fetch",fetch);

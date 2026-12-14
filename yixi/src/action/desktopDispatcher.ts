@@ -1,64 +1,43 @@
-import type { Router, RouteLocationRaw } from "vue-router";
+import type { Router } from "vue-router";
 import { useThemeStore } from "@/store/theme";
-import { useCommonStore } from "@/store/commonStore";
-import { useUserStore } from "@/store/user";
-import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
-import { useAppShareDialog } from "@/composables/useAppShareDialog";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
-import { useFeedbackDialog } from "@/composables/useFeedbackDialog";
+import { useAppShareDialog } from "@/composables/useAppShareDialog";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { openSharedMediaDetail } from "@/share/mediaDetailRoute";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import { useListenTogetherStore } from "@/store/listenTogether";
-import { useActionDialogs } from "./actionDialogs";
+import { isDesktopActionSupportedUri } from "./desktopActionRegistry";
+import { executeDialogAction } from "./dialogActionRouter";
+import { executePageAction, pushDesktopRoute } from "./pageActionRouter";
+import { executeSettingAction } from "./settingActionRouter";
 import { buildAction } from "./protocol";
-import { ActionDispatcher, parseAction, supportsPlatform, ProtocolError, type ActionResult, type Operation } from "./protocol";
+import { ActionDispatcher, ProtocolError, type ActionResult } from "./protocol";
 
-const pageRoutes: Record<string, RouteLocationRaw> = {
-  discover: "/discover", settings: "/setting",
-  announcements: {path:"/setting",query:{tab:"announcements"}},
-  downloads: "/local-download", favorites: "/favorite",
-  about: "/about", download_settings: {path:"/setting",query:{tab:"download"}},
-  search: "/search", library: "/mine", local_music: "/local-download",
-  credential_contribution: "/credential-contribution",
-};
-const supported: ReadonlySet<Operation> = new Set(["open_page","open_dialog","open_url","copy_text","show_message","open_login","share_app","check_update","join_room","open_share","set_theme","search","open_playlist","playback_control"]);
-
-export function supportsDesktopAction(uri:string):boolean {
-  try {
-    const a=parseAction(uri);
-    if(!supported.has(a.operation)||!supportsPlatform(a,"desktop"))return false;
-    if(a.operation==="open_page")return ["player","profile","login","redemption"].includes(a.params.page)||Object.prototype.hasOwnProperty.call(pageRoutes,a.params.page);
-    if(a.operation==="open_dialog")return ["feedback","sleep_timer","link_import","theme"].includes(a.params.dialog);
-    return true;
-  }catch{return false;}
+export function supportsDesktopAction(uri: string): boolean {
+  return isDesktopActionSupportedUri(uri);
 }
 
 /** Renderer-only entry point; never expose directly to arbitrary webviews. */
-export async function executeDesktopAction(uri:string,router:Router,options?:{menuKey?:string}):Promise<ActionResult>{
-  const dispatcher=new ActionDispatcher("desktop");
-  const push=async(target:RouteLocationRaw)=>{if(router.resolve(target).fullPath!==router.currentRoute.value.fullPath&&await router.push(target))throw new ProtocolError("EXECUTION_FAILED","页面打开失败");};
-  const login=()=>{useAccountLoginDialog().openAccountLogin();};
-  dispatcher.register("open_page",async action=>{
-    if(action.operation!=="open_page")return;
-    const page=action.params.page;
-    if(page==="redemption"){useRedemptionDialog().openRedemptionDialog();return;}
-    if(page==="player"){useCommonStore().openPlayer();return;}
-    if(page==="login"){login();return;}
-    if(page==="profile"){if(useUserStore().isLogin)await push("/user/profile");else login();return;}
-    const target=pageRoutes[page];
-    if(!target)throw new ProtocolError("UNSUPPORTED_PLATFORM","当前平台不支持该页面");
-    await push(target);
+export async function executeDesktopAction(uri: string, router: Router, options?: { menuKey?: string }): Promise<ActionResult> {
+  const dispatcher = new ActionDispatcher("desktop");
+  const push = (target: Parameters<typeof pushDesktopRoute>[1]) => pushDesktopRoute(router, target);
+  const login = () => { useAccountLoginDialog().openAccountLogin(); };
+  dispatcher.register("open_page", async (action) => {
+    if (action.operation !== "open_page") return;
+    await executePageAction(router, action.params);
   });
-  dispatcher.register("open_dialog",action=>{
-    if(action.operation!=="open_dialog")return;
-    const dialogs=useActionDialogs();
-    switch(action.params.dialog){
-      case "feedback":useFeedbackDialog().openFeedbackDialog("bug");break;
-      case "sleep_timer":dialogs.openSleepTimer();break;
-      case "link_import":dialogs.openLinkImport();break;
-      case "theme":dialogs.openTheme();break;
-    }
+  dispatcher.register("open_setting", async (action) => {
+    if (action.operation !== "open_setting") return;
+    await executeSettingAction(router, action.params);
+  });
+  dispatcher.register("open_faq", async (action) => {
+    if (action.operation !== "open_faq") return;
+    await push({ path: "/discover", query: { tab: "faq", qaId: action.params.id } });
+  });
+  dispatcher.register("open_dialog", async (action) => {
+    if (action.operation !== "open_dialog") return;
+    await executeDialogAction(router, action.params);
   });
   dispatcher.register("open_url",async action=>{
     if(action.operation!=="open_url")return;
@@ -113,7 +92,7 @@ export async function executeDesktopAction(uri:string,router:Router,options?:{me
   });
   dispatcher.register("open_login",login);
   dispatcher.register("share_app",()=>{useAppShareDialog().openAppShare();});
-  dispatcher.register("check_update",()=>push({path:"/setting",query:{tab:"about",autoCheckUpdate:String(Date.now())}}));
+  dispatcher.register("check_update",()=>{useSettingsDialog().openSettingsDialog({group:"about",autoCheckUpdate:String(Date.now())});});
   dispatcher.register("join_room",async action=>{
     if(action.operation!=="join_room")return;
     if(!await window.electronAPI.executeWindowAction(buildAction("join_room",action.params)))throw new ProtocolError("EXECUTION_FAILED","加入房间失败");

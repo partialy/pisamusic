@@ -37,6 +37,7 @@ type SmsSession = {
   target?: ConceptVipAccount;
   expectedRevision?: string;
   cooldownUntil: number;
+  candidateUids?: string[];
 };
 
 const MOBILE_RE = /^1[3-9]\d{9}$/;
@@ -117,6 +118,7 @@ export class ConceptVipSmsLogin {
   private readonly tempKeyProvider: () => string;
   private busy = false;
   private session?: SmsSession;
+  private generation = 0;
 
   constructor(
     accounts: SmsAccountAccess,
@@ -163,6 +165,7 @@ export class ConceptVipSmsLogin {
         ? this.session.device
         : this.buildDevice(target);
     const existingCooldown = this.session?.cooldownUntil ?? 0;
+    const generation=this.generation;
 
     this.busy = true;
     try {
@@ -183,6 +186,7 @@ export class ConceptVipSmsLogin {
         }
         throw new Error("验证码发送失败，请稍后重试");
       }
+      if(generation!==this.generation)throw Error("登录已取消");
       const cooldownUntil = Math.max(existingCooldown, this.clock() + COOLDOWN_MS);
       if (this.session) this.session.mobile = "";
       this.session = { mobile, device, target, expectedRevision, cooldownUntil };
@@ -201,6 +205,7 @@ export class ConceptVipSmsLogin {
     if (this.busy) throw new Error("登录请求处理中，请稍候");
     const active = this.session;
     if (!active || !MOBILE_RE.test(active.mobile)) throw new Error("请先获取短信验证码");
+    if(selectedUserid && !active.target && !active.candidateUids?.includes(selectedUserid))throw Error("请选择本次登录返回的账号");
     if (active.target && selectedUserid && selectedUserid !== active.target.userid) {
       throw new Error("所选账号与当前重登目标不一致");
     }
@@ -210,7 +215,8 @@ export class ConceptVipSmsLogin {
       const nowMs = this.clock();
       const tempKey = this.tempKeyProvider();
       const encParams = aesEncryptWithTempKey(JSON.stringify({ mobile: active.mobile, code }), tempKey);
-      const pkHex = rsaEncryptNoPadding(JSON.stringify({ clienttime_ms: nowMs, key: tempKey })).toUpperCase();
+      const profile=this.client.profile;
+      const pkHex = rsaEncryptNoPadding(JSON.stringify({ clienttime_ms: nowMs, key: tempKey }),profile.source).toUpperCase();
       const mac = active.target?.extraCookieFields?.KUGOU_API_MAC ?? "";
       const dev = active.device.dev ?? "";
       const t1 = aesEncryptFixed(`|${nowMs}`, LITE_T1_KEY, LITE_T1_IV);
@@ -222,17 +228,14 @@ export class ConceptVipSmsLogin {
       const payload: Record<string, unknown> = {
         plat: 1,
         support_multi: 1,
-        t1,
-        t2,
+        ...(profile.isLite?{t1,t2,dfid:active.device.dfid||"-",gitversion:"5f0b7c4"}:{t1:0,t2:0,t3:"MCwwLDAsMCwwLDAsMCwwLDA="}),
         clienttime_ms: nowMs,
         mobile: formatProtocolMobile(active.mobile),
-        key: signParamsKey(nowMs),
+        key: signParamsKey(nowMs,profile),
         pk: pkHex,
         params: encParams,
-        dfid: active.device.dfid || "-",
-        gitversion: "5f0b7c4",
       };
-      if (dev) payload.dev = dev;
+      if (profile.isLite && dev) payload.dev = dev;
       const targetUid = selectedUserid ?? active.target?.userid;
       if (targetUid) payload.userid = targetUid;
 
@@ -251,6 +254,8 @@ export class ConceptVipSmsLogin {
       if (errCode === 34175) {
         const candidates = parseCandidates(rawData);
         if (candidates.length > 0 && !active.target) {
+          if(this.session!==active)throw Error("登录已取消");
+          active.candidateUids=candidates.map(a=>a.userid);
           return { state: "select_account", candidates };
         }
         throw new Error("该手机号绑定了多个酷狗账号，请使用扫码登录");
@@ -282,6 +287,7 @@ export class ConceptVipSmsLogin {
       extras.KUGOU_API_GUID = active.device.guid;
       extras.KUGOU_API_MID = active.device.mid;
 
+      if(selectedUserid && selectedUserid!==uid)throw Error("登录账号与所选账号不一致");
       const current = this.accounts.read().find((a) => a.userid === uid);
       const target = active.target;
       if (target && (target.userid !== uid || current?.credentialRevision !== target.credentialRevision)) {
@@ -302,8 +308,9 @@ export class ConceptVipSmsLogin {
         autoCheckinEnabled: target?.autoCheckinEnabled ?? false,
         credentialRevision: randomUUID(),
       };
+      if(this.session !== active) throw new Error("登录已取消");
       const committed = this.accounts.commit(candidate, target?.credentialRevision);
-      if (!committed) throw new Error("账号已变更，请重新登录");
+      if (!committed || this.session !== active) throw new Error("账号已变更，请重新登录");
       active.mobile = "";
       this.session = undefined;
       return {
@@ -318,6 +325,7 @@ export class ConceptVipSmsLogin {
   }
 
   cancel(): void {
+    this.generation++;
     if (this.session) {
       this.session.mobile = "";
       this.session = undefined;

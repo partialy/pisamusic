@@ -153,7 +153,7 @@ const batchToolbarTarget = ref<HTMLElement | null>(null);
 const batchMode = ref(false);
 const batchMorph = useBatchToolbarMorph(batchMode, batchToolbarTarget);
 function enterPlaylistBatch(event: MouseEvent) { batchMorph.captureOrigin(event); void songListRef.value?.enterBatch(); }
-watch(() => [route.query.id, route.query.origin], () => {
+watch(() => [route.query.id, route.query.origin, route.query.publicOnly], () => {
   if (route.path !== "/playlist/detail") return;
   batchMorph.reset();
   batchMode.value = false;
@@ -308,11 +308,11 @@ const ramdomTagType = ():
     | "error";
 };
 
-type DetailRequest = { version: number; id: string; origin: DetailOrigin; forceRefresh?: boolean };
+type DetailRequest = { version: number; id: string; origin: DetailOrigin; forceRefresh?: boolean; publicOnly: boolean };
 let forcePlaylistRefresh = false;
 const refreshingPlaylist = ref(false);
-const captureDetailRequest = (): DetailRequest => ({ version: loadVersion.value, id: String(route.query.id || ""), origin: getDetailOrigin(), forceRefresh: forcePlaylistRefresh });
-const isCurrentDetailRequest = (request: DetailRequest) => request.version === loadVersion.value && request.id === route.query.id && request.origin === getDetailOrigin();
+const captureDetailRequest = (): DetailRequest => ({ version: loadVersion.value, id: String(route.query.id || ""), origin: getDetailOrigin(), forceRefresh: forcePlaylistRefresh, publicOnly: route.query.publicOnly === "1" });
+const isCurrentDetailRequest = (request: DetailRequest) => request.version === loadVersion.value && request.id === route.query.id && request.origin === getDetailOrigin() && request.publicOnly === (route.query.publicOnly === "1");
 
 const getListDetail = async (request: DetailRequest) => {
   const { origin, id } = request;
@@ -345,6 +345,7 @@ const getListDetail = async (request: DetailRequest) => {
       source: "wy",
       id: id as string,
       forceRefresh: request.forceRefresh,
+      publicOnly: request.publicOnly,
     });
     if (!isCurrentDetailRequest(request)) return;
     if (String(res?.playlist?.id) !== id) throw new Error("歌单不存在或身份不匹配");
@@ -355,6 +356,7 @@ const getListDetail = async (request: DetailRequest) => {
       source: "kg",
       id: id as string,
       forceRefresh: request.forceRefresh,
+      publicOnly: request.publicOnly,
     });
     if (!isCurrentDetailRequest(request)) return;
     if (String(res?.data?.[0]?.global_collection_id) !== id) throw new Error("歌单不存在或身份不匹配");
@@ -374,7 +376,7 @@ function finishLoadedTracks() {
 const getSongList = async (batchSize: number, request: DetailRequest) => {
   const origin = request.origin;
   const snapshot = origin === "local" || isMusicServiceSource(origin);
-  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize, request.forceRefresh);
+  const result = snapshot ? { items: localSongCache.value, rawCount: localSongCache.value.length, fingerprint: "" } : await fetchPlaylistTrackPageResult(request.id, origin, 0, batchSize, request.forceRefresh, request.publicOnly);
   if (!isCurrentDetailRequest(request)) return;
   initialRawCount = result.rawCount;
   if ("totalHint" in result && result.totalHint !== undefined) page.value.total = result.totalHint;
@@ -528,7 +530,7 @@ const loadAll = async (batchSize: number = page.value.size) => {
       const origin = request.origin;
       if (origin !== "kg" && origin !== "wy") return;
       for (let guard = 0; guard < 10000 && isCurrentDetailRequest(request); guard++) {
-        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize, request.forceRefresh);
+        const result = await fetchPlaylistTrackPageResult(request.id, origin, initialRawCount, batchSize, request.forceRefresh, request.publicOnly);
         if (!isCurrentDetailRequest(request)) return;
         if (result.rawCount > batchSize || (result.rawCount && seenPlaylistPages.has(result.fingerprint))) throw new Error("重复或异常分页");
         if (result.rawCount) seenPlaylistPages.add(result.fingerprint);
@@ -750,7 +752,7 @@ const onToTop = () => {
 };
 
 watch(
-  () => [route.query.id, route.query.origin],
+  () => [route.query.id, route.query.origin, route.query.publicOnly],
   async () => {
     if (route.path !== "/playlist/detail") return;
     savedListScrollTop = 0;

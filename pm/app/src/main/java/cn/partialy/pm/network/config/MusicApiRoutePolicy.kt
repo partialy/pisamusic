@@ -5,8 +5,8 @@ import cn.partialy.pm.model.BootstrapMusicSources
 internal enum class MusicApiRoute { DIRECT, PROXY, DIRECT_WITH_SEARCH_FALLBACK, LEGACY, SERVER }
 internal enum class MusicApiOperation {
     SONG_SEARCH, SUGGEST, HOT_SEARCH, MATCH, PERSONAL_CLOUD, PLAYBACK_LINK, DOWNLOAD_LINK, SYSTEM,
-    COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, ACCOUNT_PLAYLIST,
-    DAILY, ARTIST, ALBUM, METADATA, LYRICS, FAVORITE, ACCOUNT, REFRESH, LOGIN, SHARE_PARSE, HOME
+    COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, PLAYLIST_CATEGORIES, PLAYLIST_DETAIL, PLAYLIST_TRACKS, PLAYLIST_LIST, ACCOUNT_PLAYLIST,
+    DAILY, ARTIST, ALBUM, METADATA, METADATA_AUX, LYRICS, FAVORITE, ACCOUNT, REFRESH, LOGIN, SHARE_PARSE, HOME
 }
 
 internal data class MusicApiRouteTicket(val mode: String, val revision: Long) {
@@ -30,6 +30,7 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.LYRICS,
         MusicApiOperation.SUGGEST,
         MusicApiOperation.HOT_SEARCH,
+        MusicApiOperation.METADATA,
     )
     private val migrated = mapOf(
         MusicApiOperation.SONG_SEARCH to setOf("kg", "wy", "qq", "kg-lite"),
@@ -38,6 +39,16 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.COMMENTS to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.LYRICS to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.QUALITY_INFO to setOf("kg", "wy", "qq", "kg-lite"),
+        MusicApiOperation.PLAYLIST_SEARCH to setOf("kg", "wy", "qq"),
+        MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy", "qq"),
+        MusicApiOperation.METADATA to setOf("kg", "kg-lite", "wy", "qq"),
+        MusicApiOperation.METADATA_AUX to setOf("kg"),
+        MusicApiOperation.PLAYLIST_DETAIL to setOf("kg", "wy"),
+        MusicApiOperation.PLAYLIST_TRACKS to setOf("kg", "wy", "qq"),
+        MusicApiOperation.PLAYLIST_LIST to setOf("kg", "wy", "qq"),
+        MusicApiOperation.HOME to setOf("kg", "wy"),
+        MusicApiOperation.ARTIST to setOf("kg", "wy", "qq"),
+        MusicApiOperation.ALBUM to setOf("kg", "wy", "qq"),
     )
 
     fun protocolSource(source: String, operation: MusicApiOperation): String =
@@ -83,7 +94,7 @@ internal object MusicApiRoutePolicy {
         )
     }
 
-    fun canFallback(status: Int?): Boolean = status == null || status in 500..599 || status == 408
+    fun canFallback(status: Int?): Boolean = status != null && (status in 500..599 || status == 408)
 }
 
 internal fun logMusicApiRoute(

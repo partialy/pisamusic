@@ -10,8 +10,8 @@ import android.text.TextWatcher
 import android.view.View
 import android.view.LayoutInflater
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
@@ -281,9 +281,7 @@ internal class QueuePanelController(
         updateSearchTint()
         if (value) binding.searchInput.post {
             if (searchOpen && opened) {
-                binding.searchInput.requestFocus()
-                (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-                    ?.showSoftInput(binding.searchInput, 0)
+                PmImeActions.show(binding.searchInput, requestFocus = true)
             }
         } else {
             binding.searchInput.text?.clear()
@@ -293,9 +291,7 @@ internal class QueuePanelController(
     }
 
     private fun hideKeyboard() {
-        binding.searchInput.clearFocus()
-        (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
+        PmImeActions.hide(binding.searchInput, clearFocus = true)
     }
 
     private fun updateSearchTint() {

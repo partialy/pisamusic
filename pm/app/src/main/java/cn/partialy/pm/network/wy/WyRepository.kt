@@ -27,6 +27,7 @@ class WyRepository @Inject constructor(
     private val configManager: ConfigManager,
     private val requestCache: RequestCacheManager,
     private val cookieRepository: WyCookieRepository,
+    private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
 ) {
 
     suspend fun cloudSearch(
@@ -66,20 +67,20 @@ class WyRepository @Inject constructor(
             return Result.failure(IllegalStateException("网易歌单已停用"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_SEARCH)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
             val body = requestCache.load<WyCloudSearchResponse>(
-                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|wy|search-v2|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
                 listOf(keywords, limit, offset), { it.code == 200 && it.result?.playlists?.isNotEmpty() == true },
                 negative = { it.isConfirmedEmptyPlaylistSearch() }
             ) {
-                val body = cookieFirst(
-                    operationName = "wy cloudSearch playlist",
-                    cookieCall = { cookieRepository.cloudSearch(keywords, limit, offset, type = 1000) },
-                    isValid = { it.code == null || it.code == 200 },
-                    anonymousCall = { api.cloudSearch(keywords, limit, offset, type = 1000) },
-                )
+                val body = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.searchWyPlaylists(keywords, offset ?: 0, limit ?: 30) else api.cloudSearch(keywords, limit, offset, type = 1000)
                 check(body.code == null || body.code == 200)
+                configManager.requireMusicApiRouteCurrent(ticket)
                 body
             }
+                configManager.requireMusicApiRouteCurrent(ticket)
                 val result = body.result
                 val playlists = result?.playlists.orEmpty().mapNotNull { dto ->
                     val id = dto.id.toString()
@@ -108,35 +109,50 @@ class WyRepository @Inject constructor(
 
     suspend fun getPlaylistCategories(): List<WyPlaylistCategoryDto> {
         check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORIES))
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_CATEGORIES)
+        cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
         return requestCache.load<List<WyPlaylistCategoryDto>>(
-            PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+            PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
             emptyList(), { it.isNotEmpty() }
         ) {
-            val response = api.playlistCategories()
+            val response = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPlaylistCategories() else api.playlistCategories()
             check(response.code == 200)
+            configManager.requireMusicApiRouteCurrent(ticket)
             response.sub.orEmpty().filter { it.name.isNotBlank() }.distinctBy { it.name }
-        }
+        }.also { configManager.requireMusicApiRouteCurrent(ticket) }
     }
 
     suspend fun getCategoryPlaylists(category: String, page: Int, limit: Int): Pair<List<HomeRecommendPlaylist>, Boolean> {
         check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST_CATEGORY))
         require(category.isNotBlank() && page in 1..10000 && limit in 1..100)
+        val ticket = configManager.musicApiRouteTicket()
+        val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_LIST)
+        cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
         return requestCache.load<Pair<List<HomeRecommendPlaylist>, Boolean>>(
-            PublicCacheOperation.CATEGORY_LIST, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
+            PublicCacheOperation.CATEGORY_LIST, configManager.isLocalMode().toString() + "|wy|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
             listOf(category, page, limit), { it.first.isNotEmpty() }
         ) {
-            val response = api.categoryPlaylists(category, limit, (page - 1) * limit)
+            val response = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicPlaylists(category, page, limit) else api.categoryPlaylists(category, limit, (page - 1) * limit)
+            configManager.requireMusicApiRouteCurrent(ticket)
             check(response.code == 200 && response.playlists != null) { "歌单分类加载失败" }
             val rows = response.playlists.filter { it.id > 0 && it.name.isNotBlank() }.map {
                 HomeRecommendPlaylist(it.id.toString(), it.name, it.coverImgUrl, "", it.trackCount, CollectedPlaylistType.WY)
             }
             rows to (response.more && response.playlists.size >= limit)
-        }
+        }.also { configManager.requireMusicApiRouteCurrent(ticket) }
     }
 
     suspend fun getRecommendPlaylists(limit: Int = 30): Result<List<HomeRecommendPlaylist>> {
         return try {
-            val body = cookieFirst(
+            check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAYLIST))
+            val ticket = configManager.musicApiRouteTicket()
+            val public = !cookieRepository.hasCookie()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.HOME)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
+            val body = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicRecommendations(limit)
+            else if (public) api.personalizedPlaylists(limit = limit)
+            else cookieFirst(
                 operationName = "wy personalized",
                 cookieCall = { cookieRepository.personalizedPlaylists(limit = limit) },
                 isValid = { it.code == 200 },
@@ -145,6 +161,7 @@ class WyRepository @Inject constructor(
             if (body.code != 200) {
                 return Result.failure(IllegalStateException("wy personalized failed: code=${body.code}"))
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             val playlists = body.result.mapNotNull { it.toHomeRecommendPlaylistOrNull() }
             Result.success(playlists)
         } catch (e: Exception) {
@@ -154,6 +171,17 @@ class WyRepository @Inject constructor(
 
     suspend fun getRecommendNewSongs(limit: Int = 30, daily: Boolean = false): Result<List<RecommendSongInfo>> {
         return try {
+            check(MusicSourceRuntime.can(SongType.WY, MusicCapability.PLAY))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "wy", cn.partialy.pm.network.config.MusicApiOperation.HOME)
+            val publicLoader: suspend (Boolean) -> List<RecommendSongInfo> = { anonymous ->
+                cn.partialy.pm.network.config.logMusicApiRoute(ticket, "wy", decision.operation, decision.route)
+                val body = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.wyPublicNewSongs(limit, anonymous = anonymous)
+                    else api.personalizedNewSongs(limit = limit)
+                check(body.code == 200)
+                configManager.requireMusicApiRouteCurrent(ticket)
+                body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
+            }
             val loader: suspend () -> List<RecommendSongInfo> = {
                 val body = cookieFirst(
                     operationName = "wy personalized/newsong",
@@ -166,20 +194,23 @@ class WyRepository @Inject constructor(
                 }
                 body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
             }
-            val songs = if (daily) {
-                val publicRows = try {
-                    requestCache.load<List<RecommendSongInfo>>(
-                        PublicCacheOperation.DAILY, "wy|public-home-daily|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl,
-                        listOf(limit), { it.isNotEmpty() }
-                    ) {
-                        val body = api.personalizedNewSongs(limit = limit)
-                        check(body.code == 200)
-                        body.result.mapNotNull { it.toRecommendSongInfoOrNull() }
-                    }
-                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                catch (_: Exception) { emptyList() }
-                publicRows.ifEmpty { loader() }
-            } else loader()
+            val songs = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT && (!daily || cookieRepository.hasCookie())) {
+                publicLoader(false)
+            } else if (daily) {
+                // 首页匿名每日缓存无论用户是否登录都遵循路由代次，且不缓存账号结果。
+                val publicRows = requestCache.load<List<RecommendSongInfo>>(
+                    PublicCacheOperation.DAILY, "wy|public-home-daily|" + configManager.getRuntimeBootstrapState().endpoints.wyBaseUrl + "|" + decision.cacheNamespace,
+                    listOf(limit), { it.isNotEmpty() }
+                ) { publicLoader(true) }
+                configManager.requireMusicApiRouteCurrent(ticket)
+                // 仅保留既有的个人推荐分支；匿名查询异常不静默改走代理。
+                if (publicRows.isEmpty() && cookieRepository.hasCookie() && decision.route != cn.partialy.pm.network.config.MusicApiRoute.DIRECT) {
+                    val personal = cookieRepository.personalizedNewSongs(limit = limit).getOrThrow()
+                    check(personal.code == 200)
+                    personal.result.mapNotNull { it.toRecommendSongInfoOrNull() }
+                } else publicRows
+            } else if (!cookieRepository.hasCookie()) publicLoader(true) else loader()
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(songs)
         } catch (e: Exception) {
             Result.failure(e)

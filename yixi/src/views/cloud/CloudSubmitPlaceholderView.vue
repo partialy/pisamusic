@@ -960,6 +960,8 @@ watch(
     if (tab === "history") {
       activeTab.value = "history";
       void loadHistory();
+    } else if (tab === "submit" || tab === undefined) {
+      activeTab.value = "submit";
     }
   },
   { immediate: true }

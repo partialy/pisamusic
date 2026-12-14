@@ -23,4 +23,6 @@ test('invalid input messages are localized without exposing wire parameter names
   assert.throws(()=>buildAction('show_message',{type:'bad',text:'测试'}),e=>e.code==='INVALID_PARAMS'&&e.message==='请选择有效的「类型」');
   assert.throws(()=>buildAction('open_url',{mode:'header',url:'ftp://example.com'}),e=>e.code==='INVALID_PARAMS'&&chinese.test(e.message));
   assert.throws(()=>parseBinding({default:'pm://action/scan',overrides:{desktop:'pm://action/scan'}}),e=>e.code==='UNSUPPORTED_PLATFORM'&&chinese.test(e.message));
+  assert.throws(()=>parseAction('pm://action/open_page?page=download_settings&tab=faq'),e=>e.code==='INVALID_PARAMS'&&chinese.test(e.message));
+  assert.throws(()=>parseAction('pm://action/open_setting?section=playback&item=folder_access'),e=>e.code==='INVALID_PARAMS'&&chinese.test(e.message));
 });

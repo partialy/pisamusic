@@ -127,8 +127,8 @@
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onActivated, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 
 defineOptions({ name: "FavoriteView" });
 import { NButton, NDropdown, NEmpty, NIcon } from "naive-ui";
@@ -157,6 +157,7 @@ import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChan
 import { runBatchAction } from "@/batch/BatchActionCoordinator";
 import { useBatchSelection } from "@/composables/useBatchSelection";
 
+const route = useRoute();
 const router = useRouter();
 const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
@@ -165,6 +166,14 @@ const { songs, playlists } = storeToRefs(collector);
 const { artists: favoriteArtists } = storeToRefs(favoriteArtistsStore);
 
 const activeTab = ref<"songs" | "playlists" | "artists">("songs");
+function syncFavoriteTabFromRoute() {
+  const tab = route.query.tab;
+  if (tab === "songs" || tab === "playlists" || tab === "artists") {
+    switchFavoriteTab(tab);
+  }
+}
+watch(() => route.query.tab, syncFavoriteTabFromRoute, { immediate: true });
+onActivated(syncFavoriteTabFromRoute);
 const searchKey = ref("");
 const isBatchMode = ref(false);
 const batchToolbarTarget = ref<HTMLElement | null>(null);

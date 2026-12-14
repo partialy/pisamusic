@@ -9,8 +9,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -111,6 +111,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private var stickyBarHeightPx = 0
     private var currentVerticalOffset = 0
     private var currentTabIndex = 0
+    private var pendingTabIndex: Int? = null
     private var hasPhotoBackground = true
     private var usePhotoWhiteIcons = true
     private var miniTitleShown = false
@@ -134,6 +135,23 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         uri?.let { backgroundController?.importImage(it) }
     }
 
+    override fun selectTab(tabKey: String, smoothScroll: Boolean) {
+        val target = when (tabKey) {
+            "custom_playlists" -> 0
+            "favorite_playlists", "playlist" -> 1
+            else -> return
+        }
+        val b = _binding
+        if (b == null) {
+            pendingTabIndex = target
+            return
+        }
+        pendingTabIndex = null
+        if (b.mineTabViewPager.currentItem != target) {
+            b.mineTabViewPager.setCurrentItem(target, smoothScroll)
+        }
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -151,6 +169,10 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             _searchQueryFlow.value = it.getString(STATE_SEARCH_QUERY).orEmpty()
             _collectedSourceFlow.value = it.getString(STATE_SELECTED_SOURCE)
                 ?: MineRefreshedPlaylistRules.SOURCE_ALL
+        }
+        pendingTabIndex?.let {
+            currentTabIndex = it.coerceIn(0, 1)
+            pendingTabIndex = null
         }
 
         topChromeHeightPx = resources.getDimensionPixelSize(R.dimen.home_header_bar_height)
@@ -732,9 +754,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
         if (open) {
             b.playlistSearchInput.postDelayed({
                 val input = _binding?.playlistSearchInput ?: return@postDelayed
-                input.requestFocus()
-                context?.getSystemService(InputMethodManager::class.java)
-                    ?.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                PmImeActions.show(input, requestFocus = true)
             }, 140L)
         }
     }
@@ -855,8 +875,7 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
     private fun hideKeyboard() {
         val input = _binding?.playlistSearchInput ?: return
         if (!input.hasFocus()) return
-        input.clearFocus()
-        context?.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+        PmImeActions.hide(input, clearFocus = true)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()

@@ -2,10 +2,12 @@ import {
   parseAction,
   parseBinding,
   selectAction,
-  supportsPlatform,
   type ActionBinding,
-  type Operation,
 } from "../action/protocol";
+import {
+  DESKTOP_OVERLAY_PAGES,
+  isDesktopActionSupportedUri as isSupportedDesktopUri,
+} from "../action/desktopActionRegistry";
 import type {
   QaCommentItem,
   QaContentBlock,
@@ -27,44 +29,7 @@ const COLOR_MAP: Record<string, string> = {
 
 const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const HTTPS_URL = /^https:\/\/[^\s]+$/i;
-const LINK_OPERATIONS = new Set(["open_url", "open_page", "join_room", "open_share"]);
-
-const DESKTOP_SUPPORTED_OPERATIONS: ReadonlySet<Operation> = new Set([
-  "open_page",
-  "open_dialog",
-  "open_url",
-  "copy_text",
-  "show_message",
-  "open_login",
-  "share_app",
-  "check_update",
-  "join_room",
-  "open_share",
-  "set_theme",
-  "search",
-  "open_playlist",
-  "playback_control",
-]);
-
-const DESKTOP_SUPPORTED_PAGES = new Set([
-  "discover",
-  "settings",
-  "announcements",
-  "downloads",
-  "favorites",
-  "about",
-  "download_settings",
-  "search",
-  "library",
-  "local_music",
-  "credential_contribution",
-  "redemption",
-  "player",
-  "profile",
-  "login",
-]);
-
-const DESKTOP_SUPPORTED_DIALOGS = new Set(["feedback", "sleep_timer", "link_import", "theme"]);
+const LINK_OPERATIONS = new Set(["open_url", "open_page", "open_setting", "open_faq", "join_room", "open_share"]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -99,21 +64,7 @@ export function resolveQaColor(color?: string | null): string | undefined {
 }
 
 export function isDesktopActionSupportedUri(uri: string): boolean {
-  try {
-    const parsed = parseAction(uri);
-    if (!DESKTOP_SUPPORTED_OPERATIONS.has(parsed.operation) || !supportsPlatform(parsed, "desktop")) {
-      return false;
-    }
-    if (parsed.operation === "open_page") {
-      return DESKTOP_SUPPORTED_PAGES.has(parsed.params.page);
-    }
-    if (parsed.operation === "open_dialog") {
-      return DESKTOP_SUPPORTED_DIALOGS.has(parsed.params.dialog);
-    }
-    return true;
-  } catch {
-    return false;
-  }
+  return isSupportedDesktopUri(uri);
 }
 
 export function parseDesktopQaAction(value: unknown): ActionBinding | null {
@@ -154,9 +105,14 @@ export function isRouteLeavingDesktopAction(action?: ActionBinding | null): bool
     if (!isDesktopActionSupportedUri(uri)) return false;
     const parsed = parseAction(uri);
     if (parsed.operation === "open_page") {
-      return !["player", "login", "discover", "redemption"].includes(parsed.params.page);
+      const page = parsed.params.page;
+      if (DESKTOP_OVERLAY_PAGES.has(page)) return false;
+      return page !== "discover" && page !== "checkin" && page !== "faq";
     }
-    return parsed.operation === "search" || parsed.operation === "open_playlist" || parsed.operation === "check_update";
+    return (
+      parsed.operation === "search" ||
+      parsed.operation === "open_playlist"
+    );
   } catch {
     return false;
   }

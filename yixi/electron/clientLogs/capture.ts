@@ -16,7 +16,7 @@ const eventDefs={
 } as const;
 type EventName=keyof typeof eventDefs;
 type Outcome="ok"|"failed"|"paused"|"cancelled"|"queued"|"playing"|"stopped"|"unavailable";
-type Details=SearchHttpDetails & {customAction?:unknown;customVersion?:unknown;customCode?:unknown;source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;protocolSource?:unknown;apiRoute?:unknown;routeOperation?:unknown;routeReason?:unknown};
+type Details=SearchHttpDetails & {customAction?:unknown;customVersion?:unknown;customCode?:unknown;source?:unknown;count?:unknown;switched?:unknown;legacyLogId?:unknown;httpFailure?:HttpFailureInput;cacheKey?:unknown;qualityKey?:unknown;routeMode?:unknown;apiRoute?:unknown;routeOperation?:unknown;protocolSource?:unknown;routeReason?:unknown};
 type Sink={scope:()=>string;write:(scope:string,event:ClientLogEvent)=>void};
 let sink:Sink|undefined;
 export type DiagnosticTraceContext=Readonly<{traceId:string;scope:string;search?:{lastHttp?:SearchHttpDetails;lastRequest?:HttpFailureInput}}>;
@@ -46,7 +46,8 @@ export function createDiagnosticEvent(name:EventName,outcome:Outcome,details:Det
  const routeFields=name==="music_api_route"?{
   routeMode:details.routeMode==="direct"||details.routeMode==="proxy"?details.routeMode:undefined,
   apiRoute:typeof details.apiRoute==="string"&&["direct","proxy","direct-with-search-fallback","legacy","server"].includes(details.apiRoute)?details.apiRoute:undefined,
-  routeOperation:details.routeOperation==="songSearch"||details.routeOperation==="suggest"||details.routeOperation==="hotSearch"||details.routeOperation==="qualityInfo"?details.routeOperation:undefined,
+  routeOperation:typeof details.routeOperation==="string"&&["songSearch","suggest","hotSearch","comments","lyrics","qualityInfo","metadata","metadataAux","playlist","playlistSearch","playlistCategories","playlistDetail","playlistTracks","playlistList","hotRank","artist","album","home"].includes(details.routeOperation)?details.routeOperation:undefined,
+  protocolSource:typeof details.protocolSource==="string"&&SOURCES.has(details.protocolSource)?details.protocolSource:undefined,
   routeReason:details.routeReason==="search-fallback"?details.routeReason:undefined,
  }:{};
 

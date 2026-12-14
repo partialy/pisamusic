@@ -9,7 +9,7 @@
     </div>
 
     <HomeSectionTitle title="推荐歌单" show-more show-refresh :refreshing="homeLoading" @refresh="refreshHomePlaylists" @more="goRecommendPlaylists('kg-top', '推荐歌单')" />
-    <PlaylistCollect :playlist="recPlaylist" :loading="homeLoading && !recPlaylist.length" :skeleton-count="24" :max-rows="4" />
+    <PlaylistCollect public-only :playlist="recPlaylist" :loading="homeLoading && !recPlaylist.length" :skeleton-count="24" :max-rows="4" />
     
     <HomeReveal>
       <HomeSectionTitle title="推荐音乐" show-more @more="goRecommendSongs('kg-daily', '推荐音乐')" />
@@ -35,7 +35,7 @@
 
     <HomeReveal>
       <HomeSectionTitle title="网友精选碟" show-more @more="goRecommendPlaylists('wy-top', '网友精选碟')" />
-      <PlaylistCollect :playlist="wyTopPlaylists" :loading="wyTopPlaylistLoading" :skeleton-count="24" :max-rows="4" />
+      <PlaylistCollect public-only :playlist="wyTopPlaylists" :loading="wyTopPlaylistLoading" :skeleton-count="24" :max-rows="4" />
     </HomeReveal>
 
     <HomeReveal>
@@ -51,7 +51,7 @@
 
     <HomeReveal>
       <HomeSectionTitle title="WY推荐歌单" show-more @more="goRecommendPlaylists('wy-personalized', 'WY推荐歌单')" />
-      <PlaylistCollect
+      <PlaylistCollect public-only
         :playlist="wyPersonalizedPlaylists"
         :loading="wyPersonalizedPlaylistLoading"
         :skeleton-count="24"

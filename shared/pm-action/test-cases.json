@@ -208,5 +208,79 @@
   {
     "uri": "pm://action/play_song?source=kg&id=123",
     "error": "UNKNOWN_ACTION"
+  },
+  {
+    "uri": "pm://action/open_page?page=home&tab=cloud",
+    "operation": "open_page",
+    "params": { "page": "home", "tab": "cloud" }
+  },
+  {
+    "uri": "pm://action/open_page?page=discover&tab=checkin",
+    "operation": "open_page",
+    "params": { "page": "discover", "tab": "checkin" }
+  },
+  {
+    "uri": "pm://action/open_page?page=local_music&tab=cloud",
+    "operation": "open_page",
+    "params": { "page": "local_music", "tab": "cloud" }
+  },
+  {
+    "uri": "pm://action/open_page?page=credential_contribution&tab=rewards",
+    "operation": "open_page",
+    "params": { "page": "credential_contribution", "tab": "rewards" }
+  },
+  {
+    "uri": "pm://action/open_page?page=download_settings&tab=faq",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_page?page=home&tab=faq",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_setting?section=download&item=folder_access",
+    "operation": "open_setting",
+    "params": { "section": "download", "item": "folder_access" }
+  },
+  {
+    "uri": "pm://action/open_setting?section=playback&item=auto_next_no_source",
+    "operation": "open_setting",
+    "params": { "section": "playback", "item": "auto_next_no_source" }
+  },
+  {
+    "uri": "pm://action/open_setting?section=playback&item=folder_access",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_setting?section=playback",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_faq?id=123",
+    "operation": "open_faq",
+    "params": { "id": "123" }
+  },
+  {
+    "uri": "pm://action/open_faq?id=faq_2026-01",
+    "operation": "open_faq",
+    "params": { "id": "faq_2026-01" }
+  },
+  {
+    "uri": "pm://action/open_faq",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_faq?id=123%2F456",
+    "error": "INVALID_PARAMS"
+  },
+  {
+    "uri": "pm://action/open_dialog?dialog=listen_together",
+    "operation": "open_dialog",
+    "params": { "dialog": "listen_together" }
+  },
+  {
+    "uri": "pm://action/open_dialog?dialog=mini_player_water_settings",
+    "operation": "open_dialog",
+    "params": { "dialog": "mini_player_water_settings" }
   }
 ]

@@ -38,11 +38,13 @@ import cn.partialy.pm.ui.dialog.showDownloadQualityPicker
 import cn.partialy.pm.ui.dialog.showKgLitePlaybackQualityPicker
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.LyricSettingsSheet
+import cn.partialy.pm.ui.player.PlaybackSettingsSheet
 import cn.partialy.pm.ui.player.PlaybackTuningSheet
 import cn.partialy.pm.ui.player.PlayerActionGrid
 import cn.partialy.pm.ui.player.theme.model.ResolvedThemePlan
 import cn.partialy.pm.ui.player.theme.widget.PlayerButtonThemeBinder
 import cn.partialy.pm.ui.player.theme.widget.ThemePlayerButton
+import cn.partialy.pm.ui.settings.SettingsRegistry
 import cn.partialy.pm.ui.widget.PlaybackButtonStateRenderer
 import cn.partialy.pm.utils.LyricDisplayPrefs
 import cn.partialy.pm.utils.SettingsPrefs
@@ -69,6 +71,7 @@ internal class PlayerControlsController(
     private val onOpenQueue: () -> Unit,
     private val onDownloadSong: (SongInfo) -> Unit,
     private val onLyricSettingsChanged: () -> Unit,
+    private val onKeepScreenOnChanged: () -> Unit,
     private val onOpenLyricParser: (SongInfo) -> Unit,
     private val hasLyricMatch: (SongInfo) -> Boolean,
     private val onOpenLyricMatch: (SongInfo) -> Unit,
@@ -81,6 +84,7 @@ internal class PlayerControlsController(
         binding, musicController.playbackClockSnapshot, listenTogetherManager::requestSeek,
     )
     private var playerActionsDialog: BottomSheetDialog? = null
+    private var playbackSettingsDialog: BottomSheetDialog? = null
     private var playbackTuningDialog: BottomSheetDialog? = null
 
     @OptIn(UnstableApi::class)
@@ -239,6 +243,8 @@ internal class PlayerControlsController(
     fun dismissDialogs() {
         playerActionsDialog?.dismiss()
         playerActionsDialog = null
+        playbackSettingsDialog?.dismiss()
+        playbackSettingsDialog = null
         playbackTuningDialog?.dismiss()
         playbackTuningDialog = null
     }
@@ -247,6 +253,13 @@ internal class PlayerControlsController(
         if (activity.isFinishing || activity.isDestroyed || playbackTuningDialog?.isShowing == true) return
         playbackTuningDialog = PlaybackTuningSheet.show(activity, musicController) {
             playbackTuningDialog = null
+        }
+    }
+
+    private fun openPlaybackSettings() {
+        if (activity.isFinishing || activity.isDestroyed || playbackSettingsDialog?.isShowing == true) return
+        playbackSettingsDialog = PlaybackSettingsSheet.show(activity, musicController, onKeepScreenOnChanged) {
+            playbackSettingsDialog = null
         }
     }
 
@@ -452,6 +465,8 @@ internal class PlayerControlsController(
                 }
             },
         )
+        val layoutMode = SettingsPrefs.getLayoutMode(activity)
+        val playbackSettings = SettingsRegistry.playbackHome
         val lower = listOf(
             PlayerActionGrid.Item(
                 R.drawable.ic_info_24,
@@ -474,6 +489,11 @@ internal class PlayerControlsController(
                 R.drawable.ic_settings_24,
                 R.string.player_lyric_parser,
             ) { onOpenLyricParser(song) },
+            PlayerActionGrid.Item(
+                playbackSettings.iconFor(layoutMode),
+                playbackSettings.title,
+                tintIcon = layoutMode == SettingsPrefs.LayoutMode.Refreshed,
+            ) { openPlaybackSettings() },
             PlayerActionGrid.Item(
                 R.drawable.ic_sider_feedback_24,
                 R.string.view_song_comments,

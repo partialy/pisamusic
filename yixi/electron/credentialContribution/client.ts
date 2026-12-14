@@ -1,3 +1,4 @@
+import { LocalContributionEngine, isLocalContributionId } from "./localLogin";
 import { currentAuthAttempt } from "../account/accountIdentity";
 import { getServiceDiscoverySnapshot } from "../system/serviceDiscovery";
 import { getAccountSession, requestSystem, requestSystemWithStatus } from "../system/systemClient";
@@ -30,6 +31,7 @@ async function request<T>(path: string, method: "GET" | "POST" | "DELETE" = "GET
   return result.data;
 }
 
+const local = new LocalContributionEngine(() => request<ContributionCapabilities>("/login/capabilities"));
 export const contributionClient = {
   capabilities: () => request<ContributionCapabilities>("/login/capabilities"),
   leaderboard(allowGuest = false): Promise<ContributionLeaderboard | null> {
@@ -50,18 +52,20 @@ export const contributionClient = {
       || input.consentAccepted !== true || typeof input.consentVersion !== "string") throw new Error("请阅读并同意授权说明");
     const body: ContributionStart = { source: input.source, method: input.method, consentVersion: input.consentVersion, consentAccepted: true };
     if (input.updateCredentialId !== undefined) { safeId(input.updateCredentialId); body.updateCredentialId = input.updateCredentialId; }
+    if(input.loginMode==="client_login")return local.start({...body,loginMode:"client_login"});
+    if(input.loginMode!==undefined&&input.loginMode!=="server_login")throw Error("授权模式无效");
     return request<ContributionSession>("/login/sessions", "POST", body);
   },
-  status: (id: string) => request<ContributionSession>("/login/sessions/" + safeId(id)),
+  status: (id: string, retry=false) => isLocalContributionId(id)?local.status(id,retry):request<ContributionSession>("/login/sessions/" + safeId(id)),
   sendSms(id: string, phone: string) {
     if (typeof phone !== "string" || !/^1\d{10}$/.test(phone.trim())) throw new Error("请输入有效手机号");
-    return request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/send", "POST", { phone: phone.trim() });
+    return isLocalContributionId(id)?local.sendSms(id,phone.trim()):request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/send", "POST", { phone: phone.trim() });
   },
-  verifySms(id: string, code: string) {
-    if (typeof code !== "string" || !/^\d{4,8}$/.test(code.trim())) throw new Error("请输入有效验证码");
-    return request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/verify", "POST", { code: code.trim() });
+  verifySms(id: string, code: string, selectedUserid?:string) {
+    if (typeof code !== "string" || (!/^\d{4,8}$/.test(code.trim()) && !(isLocalContributionId(id)&&selectedUserid))) throw new Error("请输入有效验证码");
+    return isLocalContributionId(id)?local.verifySms(id,code.trim(),selectedUserid):request<ContributionSession>("/login/sessions/" + safeId(id) + "/sms/verify", "POST", { code: code.trim() });
   },
-  cancel: (id: string) => request<ContributionSession | { canceled: boolean }>("/login/sessions/" + safeId(id), "DELETE"),
+  cancel: (id: string) => isLocalContributionId(id)?local.cancel(id):request<ContributionSession | { canceled: boolean }>("/login/sessions/" + safeId(id), "DELETE"),
   rewards(offset: number, source?: string) {
     const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
     const normalizedSource = typeof source === "string" ? source.trim().toLowerCase() : "";

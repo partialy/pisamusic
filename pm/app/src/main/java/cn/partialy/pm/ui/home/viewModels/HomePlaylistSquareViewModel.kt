@@ -119,10 +119,10 @@ class HomePlaylistSquareViewModel @Inject constructor(
         if (category == null) check(recommendedAllowed(type)) else check(categoriesAllowed(type))
         return when (type) {
             SongType.KG -> {
-                val rows = kgRepository.getRecommendPlaylists(
+                val result = kgRepository.getRecommendPlaylistsPage(
                     categoryId = category?.toIntOrNull() ?: 0, page = currentPage, pagesize = PAGE_SIZE
                 ).getOrThrow()
-                rows to (rows.size >= PAGE_SIZE)
+                result.list to result.hasNext
             }
             SongType.WY -> if (category == null) {
                 wyRepository.getRecommendPlaylists(PAGE_SIZE).getOrThrow() to false

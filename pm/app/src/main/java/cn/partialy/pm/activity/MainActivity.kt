@@ -76,6 +76,7 @@ import cn.partialy.pm.ui.home.drawerSwipeContains
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.SongSourceTagBinder
+import cn.partialy.pm.conceptvip.account.ConceptVipAccountStore
 import cn.partialy.pm.utils.DownloadPathManager
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.playlistUtil.PlaylistCollectionManager
@@ -224,7 +225,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             coordinator.startIfNeeded(
                 savedInstanceState = savedInstanceState,
                 skipStartupNotices = intent.getStringExtra(EXTRA_SETTINGS_ACTION) == ACTION_SETTINGS_ANNOUNCEMENTS ||
-                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) || nfcCoordinator.hasPending() || savedInstanceState != null,
+                    intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false) ||
+                    MainNavigationRequest.hasPending(intent) ||
+                    nfcCoordinator.hasPending() ||
+                    savedInstanceState != null,
                 needsStartupReady = nfcCoordinator.hasPending() || (savedInstanceState != null && !startupNoticesFinished),
             )
         }
@@ -245,6 +249,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         musicController.ensurePlaybackService()
 
         handlePendingDiscover(intent)
+        handlePendingNavigation(intent)
         handlePendingSettingsAction(intent)
         handlePendingScanLink(intent)
         showLocalModeNoticeIfNeeded()
@@ -257,6 +262,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (isLocalMode() && !configManager.isLocalMode()) configManager.enterLocalMode()
         updateDrawerReconnectButton()
         handlePendingDiscover(intent)
+        handlePendingNavigation(intent)
         handlePendingSettingsAction(intent)
         handlePendingScanLink(intent)
         showLocalModeNoticeIfNeeded()
@@ -319,10 +325,43 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
+    private var lastConsumedNavigationRequestId: String? = null
+
     private fun handlePendingDiscover(intent: Intent) {
         if (!intent.getBooleanExtra(EXTRA_OPEN_DISCOVER, false)) return
         intent.removeExtra(EXTRA_OPEN_DISCOVER)
         showDiscoverContent()
+    }
+
+    private fun handlePendingNavigation(intent: Intent) {
+        val request = MainNavigationRequest.fromIntent(intent) ?: return
+        MainNavigationRequest.clearFromIntent(intent)
+        applyNavigationRequest(request)
+    }
+
+    internal fun applyNavigationRequest(request: MainNavigationRequest) {
+        if (request.requestId == lastConsumedNavigationRequestId) return
+        lastConsumedNavigationRequestId = request.requestId
+        when (request.destination) {
+            MainTopLevelDestination.HOME -> {
+                showHomeContent()
+                request.homeTab?.let { selectHomeTab(it, true) }
+            }
+            MainTopLevelDestination.DISCOVER -> {
+                val discover = showDiscoverContent()
+                if (discover != null) {
+                    when {
+                        !request.faqId.isNullOrBlank() -> discover.openFaqDetail(request.faqId)
+                        request.faqSheet != null -> discover.openFaqSheet(request.faqSheet)
+                        request.discoverTab != null -> discover.selectTab(request.discoverTab, true)
+                    }
+                }
+            }
+            MainTopLevelDestination.MINE -> {
+                val mineHost = showMineContent()
+                request.mineTabKey?.let { mineHost?.selectTab(it, true) }
+            }
+        }
     }
 
     private fun handlePendingSettingsAction(intent: Intent?) {
@@ -487,7 +526,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         controller.isAppearanceLightNavigationBars = !isNight
     }
 
-    private fun showMineContent() {
+    private fun showMineContent(): MinePageHost? {
         currentTopLevelDestination = MainTopLevelDestination.MINE
         selectBottomNavigation(R.id.navMineContainer)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
@@ -496,6 +535,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         mineHost?.refreshProfileBackground()
         mineHost?.refreshAccountHeader()
         mineHost?.restoreSystemBarStyleForCurrentHeader()
+        return mineHost
     }
 
     private fun ensureMineFragmentForCurrentLayoutMode(): MinePageHost? {
@@ -542,7 +582,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         SettingsPrefs.LayoutMode.Refreshed -> MineRefreshedFragment()
     }
 
-    private fun showDiscoverContent() {
+    private fun showDiscoverContent(): DiscoverNativeFragment? {
         currentTopLevelDestination = MainTopLevelDestination.DISCOVER
         selectBottomNavigation(R.id.navNoteContainer)
         applyTopLevelContainerVisibility(currentTopLevelDestination)
@@ -557,6 +597,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                 supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment
         }
         discoverFragment?.applyAppearanceSettings()
+        return discoverFragment
     }
 
     private fun applyTopLevelContainerVisibility(destination: MainTopLevelDestination) {
@@ -652,6 +693,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         if (nfcCoordinator.initialized) nfcCoordinator.consume(this)
         startupCoordinator?.onResume()
         drawerQuickActions?.refresh()
+        bindDrawerThirdPartyUi()
         updateDrawerReconnectButton()
         // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
         sidebarMenuRepository.recomputeForNow()
@@ -856,12 +898,30 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
+    private var drawerLiteStatusJob: Job? = null
     private fun bindDrawerThirdPartyUi() {
         val b = drawerContentBinding ?: return
         val accounts = thirdPartyAccountsRepository.states.value
-        fun valid(source: String) = accounts.any { it.source == source && it.loggedIn && it.validity == ThirdPartyLoginValidity.VALID }
-        SongSourceTagBinder.bind(b.drawerKgSourceTag, SongType.KG, active = valid(MusicCookieManager.SOURCE_KG))
-        SongSourceTagBinder.bind(b.drawerWySourceTag, SongType.WY, active = valid(MusicCookieManager.SOURCE_WY))
+        // Local saved session is a login indicator, not a real-time upstream validation.
+        fun signedIn(source: String) = accounts.any { it.source == source && it.loggedIn && it.validity != ThirdPartyLoginValidity.EXPIRED }
+        fun bindTag(view: android.widget.TextView, type: SongType, active: Boolean) {
+            SongSourceTagBinder.bind(view, type, active = active, accountStatus = true)
+            view.contentDescription = view.text.toString() + if (active) " 已登录" else " 未登录"
+        }
+        bindTag(b.drawerKgSourceTag, SongType.KG, signedIn(MusicCookieManager.SOURCE_KG))
+        bindTag(b.drawerWySourceTag, SongType.WY, signedIn(MusicCookieManager.SOURCE_WY))
+        bindTag(b.drawerQqSourceTag, SongType.QQ, signedIn("qq"))
+        if (b.drawerKlSourceTag.text.isNullOrEmpty()) bindTag(b.drawerKlSourceTag, SongType.KGL, false)
+        drawerLiteStatusJob?.cancel()
+        drawerLiteStatusJob = lifecycleScope.launch {
+            val signedIn = withContext(Dispatchers.IO) {
+                runCatching {
+                    val state = cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore(java.io.File(applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
+                    ConceptVipAccountStore(applicationContext, personal = true).read().any { state.read(it.userid)?.needsRelogin != true }
+                }.getOrDefault(false)
+            }
+            if (drawerContentBinding === b) bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn)
+        }
     }
 
     private fun observeThirdPartyAccounts() {
@@ -1152,6 +1212,17 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             activity.startActivity(Intent(activity, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_OPEN_DISCOVER, true)
+            })
+        }
+
+        internal fun openNavigation(activity: Activity, request: MainNavigationRequest) {
+            if (activity is MainActivity) {
+                activity.applyNavigationRequest(request)
+                return
+            }
+            activity.startActivity(Intent(activity, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                request.writeToIntent(this)
             })
         }
 

@@ -2,6 +2,13 @@ package cn.partialy.pm.network.metadata
 
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
+import cn.partialy.pm.model.toCanonicalSource
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
+import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
 import cn.partialy.pm.model.kglPlaybackFields
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.config.MusicCapability
@@ -33,6 +40,8 @@ class ExactSongMetadataRepository @Inject constructor(
     private val music: MusicServiceRepository,
     private val kw: KwRepository,
     private val config: ConfigManager,
+    private val native: NativeMusicClient,
+    private val qqNative: QqNativeClient,
 ) {
     suspend fun resolve(type: SongType, id: String, songName: String? = null,
         capability: MusicCapability = MusicCapability.SEARCH, fresh: Boolean = false): SongInfo {
@@ -40,6 +49,11 @@ class ExactSongMetadataRepository @Inject constructor(
         require(capability == MusicCapability.SEARCH || capability == MusicCapability.PLAY || capability == MusicCapability.LYRICS)
         check(MusicSourceRuntime.can(type, capability)) { "当前音源已停用" }
         val runtime = config.getRuntimeBootstrapState()
+        val ticket = config.musicApiRouteTicket()
+        val decision = MusicApiRoutePolicy.decide(ticket, type.toCanonicalSource(), MusicApiOperation.METADATA)
+        if (type in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)) {
+            logMusicApiRoute(ticket, decision.source, decision.operation, decision.route)
+        }
         val song = when (type) {
             SongType.KW -> {
                 check(MusicSourceRuntime.can(type, MusicCapability.SEARCH) && runtime.musicSources?.kuwo?.legacySearch != false) { "酷我 W 搜索已停用" }
@@ -47,8 +61,13 @@ class ExactSongMetadataRepository @Inject constructor(
                 ExactKwSongMatcher.find(result.list, id)
                     ?.toSearchTrackRow()?.toSongInfo() ?: error("前20首搜索结果中未找到该歌曲")
             }
-            SongType.KG, SongType.KGL -> resolveKg(type, id, runtime)
-            SongType.WY -> {
+            SongType.KG, SongType.KGL -> if (decision.route == MusicApiRoute.DIRECT) {
+                native.exactKgHash(type, id, decision.cacheNamespace, fresh) { config.requireMusicApiRouteCurrent(ticket) }
+            } else resolveKg(type, id, runtime)
+            SongType.WY -> if (decision.route == MusicApiRoute.DIRECT) {
+                native.exactWy(id, decision.cacheNamespace, fresh) { config.requireMusicApiRouteCurrent(ticket) }
+                    ?: error("未找到指定歌曲")
+            } else {
                 val data = unwrap(api.nfcWyDetail(runtime, id))
                 check(data.int("code") == 200) { "网易歌曲详情查询失败" }
                 val item = data.getAsJsonArray("songs")?.firstOrNull {
@@ -57,7 +76,12 @@ class ExactSongMetadataRepository @Inject constructor(
                 Gson().fromJson(item, WySongDto::class.java).toSearchTrackRow()?.toSongInfo()
                     ?: error("歌曲信息不完整")
             }
-            SongType.QQ -> {
+            SongType.QQ -> if (decision.route == MusicApiRoute.DIRECT) {
+                val dto = qqNative.querySongDetail(id)?.takeIf {
+                    if (id.all(Char::isDigit)) it.id?.toString() == id else it.mid == id
+                }
+                dto?.let(QqTrackMapper::toSearchTrackRow)?.toSongInfo() ?: error("未找到指定歌曲")
+            } else {
                 val active = music.runtimeFor(MusicServiceSource.QQ, capability) ?: error("QQ 音乐已停用")
                 val dto = if (id.all(Char::isDigit)) {
                     qq.querySong(active, id).checkedData().tracks.orEmpty().firstOrNull { it.id?.toString() == id }
@@ -66,6 +90,7 @@ class ExactSongMetadataRepository @Inject constructor(
             }
             else -> error("暂不支持该音源")
         }
+        if (type in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ)) config.requireMusicApiRouteCurrent(ticket)
         check(matches(type, id, song) && song.name.isNotBlank()) { "歌曲信息不完整或 ID 不一致" }
         return song
     }

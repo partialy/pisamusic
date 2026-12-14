@@ -13,6 +13,7 @@
           {{ runState.running ? "取消当前领取" : "一键领取全部" }}
         </n-button>
         <n-button secondary :disabled="busy" @click="openAutoSettings">自动设置</n-button>
+        <n-button secondary :disabled="busy || runState.running" @click="importShow=true">从三方账号导入</n-button>
         <n-button secondary :disabled="busy" @click="openLogin()">添加账号</n-button>
       </n-space>
     </header>
@@ -124,6 +125,7 @@
       @synced="refreshTodayRecords"
     />
 
+    <KlImportModal :show="importShow" scope="auto" @close="importShow=false" @imported="refresh" />
     <ConceptVipLoginModal
       :show="showLoginModal"
       :target="target"
@@ -135,6 +137,8 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import KlImportModal from "./KlImportModal.vue";
+const importShow=ref(false);
 import { NAlert, NButton, NDropdown, NEmpty, NPopconfirm, NSpace, NTag } from "naive-ui";
 import electronAPI from "@/utils/electron";
 import type {

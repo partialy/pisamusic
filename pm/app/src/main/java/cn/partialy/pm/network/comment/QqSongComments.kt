@@ -44,11 +44,11 @@ private fun mapQqComment(row: JsonObject, isReply: Boolean): SongComment? {
     )
 }
 
-internal fun mapQqNativeCommentPage(data: JsonObject, cursor: String?, isReply: Boolean = false): CommentPage {
+internal fun mapQqNativeCommentPage(data: JsonObject, cursor: String?, isReply: Boolean = false, authenticated: Boolean = false): CommentPage {
     val listObj = data.obj("CommentList") ?: throw IllegalStateException("QQ 评论响应格式无效")
     check(listObj.get("Comments")?.isJsonArray == true) { "QQ 评论响应格式无效" }
     val rows = listObj.objects("Comments")
-    val comments = rows.mapNotNull { mapQqNativeComment(it, isReply) }.distinctBy { it.id }
+    val comments = rows.mapNotNull { mapQqNativeComment(it, isReply, authenticated) }.distinctBy { it.id }
     val nextCursor = rows.lastOrNull()?.string("SeqNo")?.takeIf(sequenceNumber::matches)
     val hasMore = comments.isNotEmpty() && listObj.string("HasMore") in setOf("1", "true") &&
         nextCursor != null && nextCursor != cursor
@@ -56,7 +56,7 @@ internal fun mapQqNativeCommentPage(data: JsonObject, cursor: String?, isReply: 
     return CommentPage(comments, total, hasMore, nextCursor.takeIf { hasMore })
 }
 
-private fun mapQqNativeComment(row: JsonObject, isReply: Boolean): SongComment? {
+private fun mapQqNativeComment(row: JsonObject, isReply: Boolean, authenticated: Boolean): SongComment? {
     val id = commentId(row.string("CmId")) ?: return null
     val target = if (isReply) row.objects("RepliedComments").firstOrNull() else null
     return SongComment(
@@ -70,6 +70,7 @@ private fun mapQqNativeComment(row: JsonObject, isReply: Boolean): SongComment? 
         specialId = "",
         replyTo = target?.string("Nick")?.takeIf { it.isNotBlank() },
         authorId = commentId(row.string("EncryptUin")),
+        ownedByMe = if (authenticated) row.bool("IsSelf") else null,
         replyToAuthorId = target?.string("EncryptUin")?.let(::commentId),
         replyToCommentId = target?.string("CmId")?.let(::commentId),
     )

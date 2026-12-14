@@ -32,6 +32,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.insets.PmImeAnimationController
+import cn.partialy.pm.ui.insets.PmImeInsetsPolicy
+import cn.partialy.pm.ui.insets.PmImeState
+import cn.partialy.pm.ui.insets.PmImeSubscription
 import cn.partialy.pm.ui.widget.PmLoadingAnimationView
 import java.lang.ref.WeakReference
 
@@ -145,6 +149,8 @@ internal object PmMessageHost {
         private var loadingAnimation: PmLoadingAnimationView? = null
         private var removed = false
         private var exiting = false
+        private var hostImeState: PmImeState? = null
+        private var hostImeSubscription: PmImeSubscription? = null
         private val timeout = Runnable { dismiss() }
         private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { position() }
         private val detachListener = object : View.OnAttachStateChangeListener {
@@ -200,6 +206,12 @@ internal object PmMessageHost {
             hostView.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
             hostView.addOnAttachStateChangeListener(detachListener)
             fragmentView.get()?.addOnAttachStateChangeListener(detachListener)
+            hostImeSubscription = findHostImeController(hostView)?.addStateListener { state ->
+                hostImeState = state
+                if (!removed && root.isAttachedToWindow) {
+                    root.post { position() }
+                }
+            }
             root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> position() }
             ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets -> root.post { position() }; insets }
             root.post { position() }
@@ -235,14 +247,33 @@ internal object PmMessageHost {
             val location = IntArray(2)
             // 完整 Panel 坐标统一扣除遮挡，避免 adjustResize 后重复扣减 IME。
             root.getLocationOnScreen(location)
-            val bounds = Rect(location[0], location[1], location[0] + root.width, location[1] + root.height)
-            val insets = ViewCompat.getRootWindowInsets(root)?.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
+            val rootInsets = ViewCompat.getRootWindowInsets(root)
+            val sysBars = rootInsets?.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout(),
             )
-            if (insets != null) {
-                bounds.left += insets.left; bounds.top += insets.top
-                bounds.right -= insets.right; bounds.bottom -= insets.bottom
-            }
+            val topInset = sysBars?.top ?: 0
+            val leftInset = sysBars?.left ?: 0
+            val rightInset = sysBars?.right ?: 0
+            val navBottom = maxOf(
+                rootInsets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0,
+                hostImeState?.navBottomPx ?: 0,
+            )
+            val imeBottom = maxOf(
+                rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0,
+                hostImeState?.currentImePx ?: 0,
+            )
+            val usableHeight = PmImeInsetsPolicy.computeUsableWindowHeightPx(
+                windowHeightPx = root.height,
+                topInsetPx = topInset,
+                navBottomPx = navBottom,
+                imeBottomPx = imeBottom,
+            )
+            val bounds = Rect(
+                location[0] + leftInset,
+                location[1] + topInset,
+                location[0] + root.width - rightInset,
+                location[1] + topInset + usableHeight,
+            )
             if (bounds.isEmpty || (!visible.isEmpty && !bounds.intersect(visible))) return
             val available = (bounds.width() - dp(48)).coerceAtLeast(1)
             val width = minOf(dp(300), available)
@@ -261,6 +292,19 @@ internal object PmMessageHost {
                 params.width = capsule.measuredWidth; params.leftMargin = left; params.topMargin = top
                 capsule.layoutParams = params
             }
+        }
+
+        private fun findHostImeController(host: View): PmImeAnimationController? {
+            PmImeAnimationController.find(host)?.let { return it }
+            host.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.let { PmImeAnimationController.find(it) }
+                ?.let { return it }
+            val content = host.findViewById<ViewGroup>(android.R.id.content) ?: return null
+            PmImeAnimationController.find(content)?.let { return it }
+            for (index in 0 until content.childCount) {
+                PmImeAnimationController.find(content.getChildAt(index))?.let { return it }
+            }
+            return null
         }
 
         fun dismiss() {
@@ -284,6 +328,10 @@ internal object PmMessageHost {
             main.removeCallbacks(timeout)
             capsule.clearAnimation()
             loadingAnimation?.cancelAnimation()
+            hostImeSubscription?.dispose()
+            hostImeSubscription = null
+            hostImeState = null
+            ViewCompat.setOnApplyWindowInsetsListener(root, null)
             if (hostView.viewTreeObserver.isAlive) hostView.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
             hostView.removeOnAttachStateChangeListener(detachListener)
             fragmentView.get()?.removeOnAttachStateChangeListener(detachListener)

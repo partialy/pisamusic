@@ -32,6 +32,10 @@ import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
 import cn.partialy.pm.network.cookie.KugouCookieRepository
 import com.google.gson.JsonObject
 import java.util.Locale
@@ -66,7 +70,7 @@ class KgRepository @Inject constructor(
      * - 未获取到则仅记录日志，不阻塞业务请求，待下次启动再尝试。
      */
     suspend fun fetchDfidOnStartup() {
-        if (!dfidHolder.dfid.isNullOrBlank()) return
+        if (cookieRepository.hasCookie() || !dfidHolder.dfid.isNullOrBlank()) return
         if (!startupDfidAttempted.compareAndSet(false, true)) return
         dfidMutex.withLock {
             if (!dfidHolder.dfid.isNullOrBlank()) return
@@ -142,7 +146,17 @@ class KgRepository @Inject constructor(
 
     suspend fun getTopCardSongs(cardId: Int): Result<TopCardData> {
         return try {
-            val response = cookieFirst(
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.HOME)
+            val anonymousPublic = cardId in 3..5
+            val response = if (anonymousPublic) {
+                logMusicApiRoute(ticket, "kg", MusicApiOperation.HOME, decision.route)
+                val result = if (decision.route == MusicApiRoute.DIRECT) native.kgPublicTopCard(cardId)
+                    else api.getTopCard(cardId = cardId)
+                configManager.requireMusicApiRouteCurrent(ticket)
+                result
+            } else cookieFirst(
                 operationName = "kg top/card",
                 cookieCall = { cookieRepository.getTopCard(cardId) },
                 isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },
@@ -174,8 +188,8 @@ class KgRepository @Inject constructor(
         return getPublicPlaylistPage(categoryId, page, pagesize, forceRefresh).map { it.list }
     }
 
-    suspend fun getRecommendPlaylistsPage(categoryId: Int = 0, page: Int = 1): Result<TopPlaylistPageResult> =
-        getPublicPlaylistPage(categoryId, page, null)
+    suspend fun getRecommendPlaylistsPage(categoryId: Int = 0, page: Int = 1, pagesize: Int? = null): Result<TopPlaylistPageResult> =
+        getPublicPlaylistPage(categoryId, page, pagesize)
 
     private suspend fun getPublicPlaylistPage(categoryId: Int, page: Int, pagesize: Int?, forceRefresh: Boolean = false): Result<TopPlaylistPageResult> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST) ||
@@ -183,22 +197,31 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("KG playlist capability disabled"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.PLAYLIST_LIST)
+            // 推荐标准 30 条分页已实测；非标准大小的后续页仍保留原路径。
+            val migrated = categoryId != 0 || page == 1 || (pagesize ?: 30) == 30
+            if (migrated) logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val result = requestCache.load<TopPlaylistPageResult>(
                 if (categoryId == 0) PublicCacheOperation.RECOMMENDED else PublicCacheOperation.CATEGORY_LIST,
-                configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + if (migrated) "|" + decision.cacheNamespace else "|legacy",
                 listOf(categoryId, page, pagesize), { it.list.isNotEmpty() }, forceRefresh = forceRefresh
             ) {
-                val response = cookieFirst(
+                val response = if (migrated && decision.route == MusicApiRoute.DIRECT) native.kgPublicPlaylists(categoryId, page, pagesize ?: 30)
+                else if (migrated) api.getTopPlaylists(categoryId = categoryId, withsong = 0, page = page, pagesize = pagesize)
+                else cookieFirst(
                     operationName = "kg top/playlist",
                     cookieCall = { cookieRepository.getTopPlaylists(categoryId = categoryId, withsong = 0, page = page, pagesize = pagesize) },
                     isValid = { it.errorCode == 0 && it.status == 1 && it.data != null },
                     anonymousCall = { api.getTopPlaylists(categoryId = categoryId, withsong = 0, page = page, pagesize = pagesize) },
                 )
                 check(response.errorCode == 0 && response.status == 1)
+                if (migrated) configManager.requireMusicApiRouteCurrent(ticket)
                 val data = requireNotNull(response.data)
                 TopPlaylistPageResult(data.specialList.orEmpty().map { it.toHomeRecommendPlaylist() }.filter { it.name.isNotBlank() },
                     data.hasNext == 1, data.total)
             }
+            if (migrated) configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(result)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { Result.failure(e) }
@@ -209,19 +232,19 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "kg", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_CATEGORIES)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val tags = requestCache.load<List<KgPlaylistTagParent>>(
-                PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.CATEGORIES, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 emptyList(), { it.isNotEmpty() }
             ) {
-                val response = cookieFirst(
-                    operationName = "kg playlist/tags",
-                    cookieCall = { cookieRepository.getPlaylistTags() },
-                    isValid = { it.status == 1 && it.errorCode == 0 },
-                    anonymousCall = { api.getPlaylistTags() },
-                )
+                val response = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.kgPlaylistCategories() else api.getPlaylistTags()
                 check(response.status == 1 && response.errorCode == 0)
+                configManager.requireMusicApiRouteCurrent(ticket)
                 response.data.sortedBy { it.sort.toIntOrNull() ?: Int.MAX_VALUE }
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(tags)
         } catch (e: Exception) {
             Result.failure(e)
@@ -229,7 +252,7 @@ class KgRepository @Inject constructor(
     }
 
     /** 歌单详情：/playlist/detail?ids=...（可逗号分隔多个） */
-    suspend fun getPlaylistDetail(ids: List<String>, forceRefresh: Boolean = false): Result<KgPlaylistDetailApiResponse> {
+    suspend fun getPlaylistDetail(ids: List<String>, forceRefresh: Boolean = false, publicOnly: Boolean = false): Result<KgPlaylistDetailApiResponse> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
@@ -239,20 +262,29 @@ class KgRepository @Inject constructor(
         }
         return try {
             val joinedIds = normalized.joinToString(",")
+            val public = publicOnly || !cookieRepository.hasCookie()
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.PLAYLIST_DETAIL)
+            val guard = { if (public) configManager.requireMusicApiRouteCurrent(ticket) }
+            if (public) logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val resp = requestCache.load<KgPlaylistDetailApiResponse>(
-                PublicCacheOperation.PLAYLIST_DETAIL, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.PLAYLIST_DETAIL, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + if (public) "|" + decision.cacheNamespace else "|legacy",
                 listOf(joinedIds), { response -> response.status == 1 && response.errorCode == 0 &&
                     response.data.size == normalized.size && response.data.all { it.isPublic() } &&
                     response.data.map { it.globalCollectionId }.sorted() == normalized.sorted() },
                 coalesce = false, forceRefresh = forceRefresh,
             ) {
-                cookieFirst(
+                (if (public && decision.route == MusicApiRoute.DIRECT) native.kgPlaylistDetail(normalized)
+                else if (public) api.getPlaylistDetail(ids = joinedIds, bypassCache = if (forceRefresh) "1" else null)
+                else cookieFirst(
                     operationName = "kg playlist/detail",
                     cookieCall = { cookieRepository.getPlaylistDetail(joinedIds, forceRefresh) },
                     isValid = { it.status == 1 && it.errorCode == 0 },
                     anonymousCall = { api.getPlaylistDetail(ids = joinedIds, bypassCache = if (forceRefresh) "1" else null) },
-                )
+                )).also { guard() }
             }
+            guard()
+            if (public) check(resp.data.size == normalized.size && resp.data.all { it.isPublic() } && resp.data.map { it.globalCollectionId }.sorted() == normalized.sorted()) { "歌单身份或公开性未确认" }
             if (resp.status != 1 || resp.errorCode != 0) {
                 Result.failure(IllegalStateException("playlist/detail failed: status=${resp.status} error=${resp.errorCode}"))
             } else {
@@ -281,6 +313,7 @@ class KgRepository @Inject constructor(
         page: Int = 1,
         pagesize: Int = 30,
         forceRefresh: Boolean = false,
+        publicOnly: Boolean = false,
     ): Result<KgPlaylistTrackAllApiResponse> {
         if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAYLIST)) {
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
@@ -291,20 +324,28 @@ class KgRepository @Inject constructor(
         fun isValid(response: KgPlaylistTrackAllApiResponse): Boolean =
             response.status == 1 && response.errorCode == 0 && response.data?.matchesPage(page, pagesize) == true
         return try {
+            val public = publicOnly || !cookieRepository.hasCookie()
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.PLAYLIST_TRACKS)
+            val guard = { if (public) configManager.requireMusicApiRouteCurrent(ticket) }
+            if (public) logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val resp = requestCache.load<KgPlaylistTrackAllApiResponse>(
-                PublicCacheOperation.PLAYLIST_TRACKS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.PLAYLIST_TRACKS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + if (public) "|" + decision.cacheNamespace else "|legacy",
                 listOf(pid, page, pagesize), { response -> isValid(response) &&
                     response.data?.listInfo?.let { it.isPublic() && it.globalCollectionId == pid } == true &&
                     !response.data.tracks.isNullOrEmpty() },
                 coalesce = false, forceRefresh = forceRefresh,
             ) {
-                cookieFirst(
+                (if (public && decision.route == MusicApiRoute.DIRECT) native.kgPlaylistTracks(pid, page, pagesize)
+                else if (public) api.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize, bypassCache = if (forceRefresh) "1" else null)
+                else cookieFirst(
                     operationName = "kg playlist/track/all",
                     cookieCall = { cookieRepository.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize, forceRefresh = forceRefresh) },
                     isValid = ::isValid,
                     anonymousCall = { api.getPlaylistTrackAll(id = pid, page = page, pagesize = pagesize, bypassCache = if (forceRefresh) "1" else null) },
-                )
+                )).also { guard() }
             }
+            guard()
             if (!isValid(resp)) {
                 Result.failure(IllegalStateException("playlist/track/all failed: status=${resp.status} error=${resp.errorCode}"))
             } else {
@@ -369,10 +410,18 @@ class KgRepository @Inject constructor(
 
     suspend fun getKrmAudio(albumAudioId: String): Result<KgKrmAudioResponse> {
         return try {
-            val response = if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) api.getKrmAudio(albumAudioId = albumAudioId) else requestCache.load<KgKrmAudioResponse>(
-                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|krm|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.METADATA_AUX)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val response = requestCache.load<KgKrmAudioResponse>(
+                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|krm|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 listOf(albumAudioId), { it.status == 1 && it.errorCode == 0 && it.data?.any { row -> row.itemStatus == 1 && row.base?.albumAudioId == albumAudioId } == true }
-            ) { api.getKrmAudio(albumAudioId = albumAudioId) }
+            ) {
+                (if (decision.route == MusicApiRoute.DIRECT) native.kgMixMetadata(albumAudioId) else api.getKrmAudio(albumAudioId = albumAudioId))
+                    .also { configManager.requireMusicApiRouteCurrent(ticket) }
+            }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -383,10 +432,18 @@ class KgRepository @Inject constructor(
 
     suspend fun getArtistDetail(authorId: String): Result<KgArtistDetailResponse> {
         return try {
-            val response = if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) api.getArtistDetail(id = authorId) else requestCache.load<KgArtistDetailResponse>(
-                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|artist|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.METADATA_AUX)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val response = requestCache.load<KgArtistDetailResponse>(
+                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|artist|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 listOf(authorId), { it.status == 1 && it.errorCode == 0 && it.data?.authorId == authorId }
-            ) { api.getArtistDetail(id = authorId) }
+            ) {
+                (if (decision.route == MusicApiRoute.DIRECT) native.kgArtistMetadata(authorId) else api.getArtistDetail(id = authorId))
+                    .also { configManager.requireMusicApiRouteCurrent(ticket) }
+            }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -400,13 +457,14 @@ class KgRepository @Inject constructor(
         pagesize: Int = 10,
     ): Result<SearchSongResponse> {
         return try {
-            val resp = api.searchSong(
-                keyword = keyword,
-                page = 1,
-                pagesize = pagesize,
-                type = "song",
-            )
-            Result.success(resp.data)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.METADATA_AUX)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val data = if (decision.route == MusicApiRoute.DIRECT) native.searchKg(keyword, 1, pagesize, decision.cacheNamespace)
+                else api.searchSong(keyword = keyword, page = 1, pagesize = pagesize, type = "song").data
+            configManager.requireMusicApiRouteCurrent(ticket)
+            Result.success(data)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
@@ -423,22 +481,17 @@ class KgRepository @Inject constructor(
             return Result.failure(IllegalStateException("酷狗歌单已停用"))
         }
         return try {
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = cn.partialy.pm.network.config.MusicApiRoutePolicy.decide(ticket, "kg", cn.partialy.pm.network.config.MusicApiOperation.PLAYLIST_SEARCH)
+            cn.partialy.pm.network.config.logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val result = requestCache.load<SearchPlaylistResponse>(
-                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.PLAYLIST_SEARCH, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 listOf(keyword, page, pagesize), { it.lists.isNotEmpty() }
             ) {
-                val data = cookieFirst(
-                    operationName = "kg search special",
-                    cookieCall = { cookieRepository.searchPlaylist(keyword, page, pagesize, type = "special") },
-                    anonymousCall = {
-                        api.searchPlaylist(
-                            keyword = keyword,
-                            page = page,
-                            pagesize = pagesize,
-                            type = "special",
-                        ).also { check(it.code == 0) }.data
-                    },
-                )
+                val data = if (decision.route == cn.partialy.pm.network.config.MusicApiRoute.DIRECT) native.searchKgPlaylists(keyword, page, pagesize) else api.searchPlaylist(
+                    keyword = keyword, page = page, pagesize = pagesize, type = "special",
+                ).also { check(it.code == 0) }.data
+                configManager.requireMusicApiRouteCurrent(ticket)
                 val mapped = data.lists.map { item ->
                     val cover = item.img
                     val includeName = item.contain.substringBefore("、")
@@ -466,6 +519,7 @@ class KgRepository @Inject constructor(
                         total = data.total,
                 )
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(result)
         } catch (e: Exception) {
             Result.failure(e)
@@ -630,13 +684,17 @@ class KgRepository @Inject constructor(
     suspend fun getNewSongs(): Result<List<NewSongInfo>> {
         return try {
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.HOME)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
             val data = requestCache.load<List<NewSongInfo>>(
-                PublicCacheOperation.NEW_SONGS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+                PublicCacheOperation.NEW_SONGS, configManager.isLocalMode().toString() + "|kg|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 emptyList(), { it.isNotEmpty() }
             ) {
-                cookieFirst(operationName = "kg top/song", cookieCall = { cookieRepository.getNewSongs() },
-                    isValid = { it.isNotEmpty() }, anonymousCall = { api.getNewSongs().also { check(it.code == 0) }.data })
+                (if (decision.route == MusicApiRoute.DIRECT) native.kgPublicNewSongs() else api.getNewSongs().also { check(it.code == 0) }.data)
+                    .also { configManager.requireMusicApiRouteCurrent(ticket) }
             }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(data)
 
         } catch (e: Exception) {

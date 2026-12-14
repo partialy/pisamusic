@@ -5,6 +5,12 @@ import cn.partialy.pm.network.api.KgApiService
 import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.cache.RequestCacheManager
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
+import cn.partialy.pm.network.nativeapi.NativeMusicClient
+import cn.partialy.pm.network.nativeapi.qq.QqNativeClient
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.musicservice.MusicServiceRepository
@@ -24,7 +30,7 @@ import kotlinx.coroutines.supervisorScope
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 公开歌手/专辑读取：只通过现有 Retrofit/签名链路，不使用托管凭据代理。 */
+/** 公开歌手/专辑读取：已验证子接口优先匿名直连，未验证接口保留原路径。 */
 @Singleton
 class ArtistRepository @Inject constructor(
     private val kg: KgApiService,
@@ -33,6 +39,8 @@ class ArtistRepository @Inject constructor(
     private val config: ConfigManager,
     private val music: MusicServiceRepository,
     private val cache: RequestCacheManager,
+    private val native: NativeMusicClient,
+    private val qqNative: QqNativeClient,
 ) {
     fun available(source: SongType): Boolean =
         source.supportsArtistProfile && MusicSourceRuntime.can(source, MusicCapability.SEARCH)
@@ -51,18 +59,43 @@ class ArtistRepository @Inject constructor(
             SongType.QQ -> state.endpoints.msBaseUrl
             else -> error("不支持的音源")
         }
-        return "artist-v1|${source.name}|$endpoint"
+        return "artist-v4|${source.name}|$endpoint|${MusicApiRoutePolicy.ticket(state.musicSources).cacheSuffix}"
     }
 
     private fun verify(source: SongType, state: ConfigManager.RuntimeBootstrapState) {
         check(available(source) && namespace(source, runtime(source)) == namespace(source, state)) { "音源配置已变化" }
     }
 
+    private fun publicOperation(source: SongType, path: String): MusicApiOperation? = when (source) {
+        SongType.KG -> when (path) {
+            "search", "artist/detail", "artist/audios/new", "artist/albums", "artist/honour" -> MusicApiOperation.ARTIST
+            "album/detail", "album/songs" -> MusicApiOperation.ALBUM
+            else -> null
+        }
+        SongType.WY -> when (path) {
+            "cloudSearch", "artist/detail", "artist/songs", "artist/album", "artist/desc", "artist/follow/count" -> MusicApiOperation.ARTIST
+            "album" -> MusicApiOperation.ALBUM
+            else -> null
+        }
+        SongType.QQ -> when {
+            path == "search/search_by_type" || path.matches(Regex("singer/[a-zA-Z0-9]{5,30}/(similar|info|songs|desc|tabs/(album|wiki|composer|lyricist|arranger|producer|musician))")) -> MusicApiOperation.ARTIST
+            path.matches(Regex("album/([1-9][0-9]{0,9}|[a-zA-Z0-9]{5,30})/(detail|songs)")) -> MusicApiOperation.ALBUM
+            else -> null
+        }
+        else -> null
+    }
+
     private suspend fun read(source: SongType, state: ConfigManager.RuntimeBootstrapState,
                              path: String, params: Map<String, String> = emptyMap()): JsonObject {
         verify(source, state)
-        val raw = when (source) {
-            SongType.KG -> kg.artistRead(state, path, params)
+        val ticket = MusicApiRoutePolicy.ticket(state.musicSources)
+        val op = publicOperation(source, path)
+        val decision = op?.let { MusicApiRoutePolicy.decide(ticket, source.name.lowercase(), it) }
+        if (decision != null) logMusicApiRoute(ticket, decision.source, decision.operation, decision.route)
+        val raw = if (decision?.route == MusicApiRoute.DIRECT) {
+            if (source == SongType.QQ) qqNative.publicArtistRead(path, params) else native.publicArtistRead(source, path, params)
+        } else when (source) {
+            SongType.KG -> if (path == "artist/detail") Gson().toJsonTree(kg.getArtistDetail(params.getValue("id"), state)).asJsonObject else kg.artistRead(state, path, params)
             SongType.WY -> wy.artistRead(state, path, params)
             SongType.QQ -> qq.artistRead(state, "qq/$path", params)
             else -> error("不支持的音源")
@@ -77,7 +110,7 @@ class ArtistRepository @Inject constructor(
     ): T {
         val state = runtime(source)
         val result = cache.load(operation, namespace(source, state), params, valid,
-            forceRefresh = fresh) { loader(state) }
+            forceRefresh = fresh) { loader(state).also { verify(source, state) } }
         verify(source, state)
         return result
     }
@@ -109,10 +142,7 @@ class ArtistRepository @Inject constructor(
             val source = key.source
             val id = key.artistId
             val body = when (source) {
-                SongType.KG -> {
-                    // 复用原换源接口及 DTO，避免重复定义其响应模型。
-                    ArtistMappers.checked(source, Gson().toJsonTree(kg.getArtistDetail(id, state)).asJsonObject)
-                }
+                SongType.KG -> read(source, state, "artist/detail", mapOf("id" to id))
                 SongType.WY -> read(source, state, "artist/detail", mapOf("id" to id))
                 SongType.QQ -> read(source, state, "singer/$id/info")
                 else -> error("不支持的音源")

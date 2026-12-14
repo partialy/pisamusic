@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { LITE_ANDROID_SALT, LITE_APPID, LITE_CLIENT_VERSION } from "./liteCrypto";
+import { KL_PROFILE, type KgProtocolProfile } from "../../music/native/protocol";
 
 /** Protocol based on the MIT KG upstream QR/VIP/Auth modules, independently implemented.
  * No Pisa gateway, server signing key, user IP override or arbitrary URL forwarding. */
@@ -16,14 +16,13 @@ const endpoints: Record<Endpoint, { origin: string; path: string; web: boolean }
   smsLogin: { origin: "https://loginserviceretry.kugou.com", path: "/v7/login_by_verifycode", web: false },
   tokenRefresh: { origin: "https://gateway.kugou.com", path: "/v5/login_by_token", web: false },
 };
-const APPID = LITE_APPID;
-const CLIENT_VERSION = LITE_CLIENT_VERSION;
 const SRC_APPID = "2919";
 const md5 = (value: string) => createHash("md5").update(value, "utf8").digest("hex");
 export function deviceFromGuid(guid: string): DirectDevice {
   return { guid, mid: BigInt("0x" + md5(guid)).toString(10) };
 }
-export function directRequest(endpoint: Endpoint, device: DirectDevice, now: number, qrKey?: string, credential?: DirectCredential) {
+export function directRequest(endpoint: Endpoint, device: DirectDevice, now: number, qrKey?: string, credential?: DirectCredential, profile: KgProtocolProfile = KL_PROFILE) {
+  const APPID = String(profile.appid), CLIENT_VERSION = String(profile.clientver);
   const spec = endpoints[endpoint], clienttime = String(Math.floor(now / 1000));
   const params: Record<string, string> = {
     dfid: device.dfid || "-", mid: device.mid, uuid: "-", appid: APPID,
@@ -40,7 +39,7 @@ export function directRequest(endpoint: Endpoint, device: DirectDevice, now: num
   }
   if (endpoint === "unionVip") {
     if (!credential) throw new Error("账号未登录");
-    Object.assign(params, { userid: credential.userid, token: credential.token, busi_type: "concept" });
+    Object.assign(params, { userid: credential.userid, token: credential.token, busi_type: profile.isLite ? "concept" : "main" });
   }
   if (endpoint === "history") {
     if (!credential || !device.dfid) throw new Error("请先完成账号及设备绑定");
@@ -49,7 +48,7 @@ export function directRequest(endpoint: Endpoint, device: DirectDevice, now: num
   if (endpoint === "smsSend" || endpoint === "smsLogin" || endpoint === "tokenRefresh") {
     throw new Error("POST endpoint requires directPostRequest()");
   }
-  const salt = spec.web ? "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt" : LITE_ANDROID_SALT;
+  const salt = spec.web ? "NVPh5oo715z5DIWAeQlhMDsWXXQV4hwt" : profile.salt;
   const canonical = Object.keys(params).sort().map(key => key + "=" + params[key]).join("");
   const url = new URL(spec.path, spec.origin);
   for (const [key,value] of Object.entries({...params, signature: md5(salt + canonical + salt)})) url.searchParams.set(key,value);
@@ -63,7 +62,9 @@ export function directPostRequest(
   jsonBody: string,
   credential?: DirectCredential,
   extraHeaders: Record<string, string> = {},
+  profile: KgProtocolProfile = KL_PROFILE,
 ) {
+  const APPID = String(profile.appid), CLIENT_VERSION = String(profile.clientver);
   const spec = endpoints[endpoint];
   const clienttime = String(Math.floor(now / 1000));
   const dfid = device.dfid || "-";
@@ -80,7 +81,7 @@ export function directPostRequest(
     params.token = credential.token;
   }
   const canonical = Object.keys(params).sort().map((key) => `${key}=${params[key]}`).join("");
-  const signature = md5(`${LITE_ANDROID_SALT}${canonical}${jsonBody}${LITE_ANDROID_SALT}`);
+  const signature = md5(`${profile.salt}${canonical}${jsonBody}${profile.salt}`);
   const url = new URL(spec.path, spec.origin);
   for (const [key, value] of Object.entries({ ...params, signature })) {
     url.searchParams.set(key, value);
@@ -90,9 +91,7 @@ export function directPostRequest(
     mid: device.mid,
     clienttime,
     "kg-rc": "1",
-    "kg-thash": "5d816a0",
-    "kg-rec": "1",
-    "kg-rf": "B9EDA08A64250DEFFBCADDEE00F8F25F",
+    ...(profile.isLite ? {"kg-thash": "5d816a0", "kg-rec": "1", "kg-rf": "B9EDA08A64250DEFFBCADDEE00F8F25F"} : {}),
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     accept: "application/json",
@@ -119,12 +118,12 @@ async function boundedJson(response: Response): Promise<unknown> {
 export class ConceptVipDirectClient {
   private readonly fetcher: typeof fetch;
   private readonly clock: () => number;
-  constructor(fetcher: typeof fetch = fetch, clock = Date.now) {
+  constructor(fetcher: typeof fetch = fetch, clock = Date.now, readonly profile: KgProtocolProfile = KL_PROFILE) {
     this.fetcher = fetcher;
     this.clock = clock;
   }
   async get(endpoint: Endpoint, device: DirectDevice, options: {qrKey?:string;credential?:DirectCredential;signal?:AbortSignal} = {}): Promise<unknown> {
-    const {url,headers} = directRequest(endpoint,device,this.clock(),options.qrKey,options.credential);
+    const {url,headers} = directRequest(endpoint,device,this.clock(),options.qrKey,options.credential,this.profile);
     try {
       const timeout = AbortSignal.timeout(15000);
       const response = await this.fetcher(url, {
@@ -153,6 +152,7 @@ export class ConceptVipDirectClient {
       jsonBody,
       options.credential,
       options.extraHeaders,
+      this.profile,
     );
     try {
       const timeout = AbortSignal.timeout(15000);

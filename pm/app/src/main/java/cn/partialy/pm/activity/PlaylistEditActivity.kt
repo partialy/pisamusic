@@ -11,8 +11,6 @@ import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.Lifecycle
@@ -25,6 +23,10 @@ import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.mine.MinePlaylistCoverResolver
 import cn.partialy.pm.ui.playlistdetail.PlaylistCoverRequestBinder
@@ -52,13 +54,14 @@ class PlaylistEditActivity : BaseActivity() {
         setContentView(binding.root)
         coverBinder = PlaylistCoverRequestBinder(binding.coverView, MinePlaylistCoverResolver.defaultLocalCoverRes())
         enableEdgeToEdgeSystemBars()
-        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            binding.root.updatePadding(left = bars.left, right = bars.right, top = bars.top, bottom = maxOf(bars.bottom, ime.bottom))
-            insets
-        }
-        ViewCompat.requestApplyInsets(binding.root)
+        binding.root.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.MAX_WITH_NAV,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            onSystemBarsChanged = { bars ->
+                binding.root.updatePadding(left = bars.left, right = bars.right, top = bars.top)
+            },
+        )
         binding.backButton.setOnClickListener { requestLeave() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = requestLeave()

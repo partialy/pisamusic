@@ -1,0 +1,210 @@
+import type { RouteLocationRaw, Router } from "vue-router";
+import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
+import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
+import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
+import { useCommonStore } from "@/store/commonStore";
+import { useEqualizerStore } from "@/store/equalizerStore";
+import { useUserStore } from "@/store/user";
+import { useActionDialogs } from "./actionDialogs";
+import { ProtocolError } from "./protocol";
+
+export async function pushDesktopRoute(router: Router, target: RouteLocationRaw): Promise<void> {
+  useCommonStore().hidePlayer();
+  if (router.resolve(target).fullPath !== router.currentRoute.value.fullPath) {
+    if (await router.push(target)) {
+      throw new ProtocolError("EXECUTION_FAILED", "页面打开失败");
+    }
+  }
+}
+
+export async function executePageAction(
+  router: Router,
+  params: { page: string; tab?: string },
+): Promise<void> {
+  const { page, tab } = params;
+  const login = () => useAccountLoginDialog().openAccountLogin();
+
+  switch (page) {
+    case "redemption":
+      useRedemptionDialog().openRedemptionDialog();
+      return;
+    case "player":
+      useCommonStore().openPlayer();
+      return;
+    case "login":
+      login();
+      return;
+    case "profile":
+      if (useUserStore().isLogin) {
+        await pushDesktopRoute(router, "/user/profile");
+      } else {
+        login();
+      }
+      return;
+    case "feedback_history":
+      useFeedbackLoginGate().requireLogin(() => {
+        useFeedbackHistoryDialog().openFeedbackHistory();
+      });
+      return;
+    case "audio_effects":
+    case "advanced_audio_effects":
+      useEqualizerStore().openModal();
+      return;
+    case "home":
+      if (tab === "cloud") {
+        await pushDesktopRoute(router, "/cloud");
+      } else if (tab === "playlist_square") {
+        await pushDesktopRoute(router, "/playlist");
+      } else {
+        await pushDesktopRoute(router, "/");
+      }
+      return;
+    case "discover":
+      await pushDesktopRoute(router, tab ? { path: "/discover", query: { tab } } : "/discover");
+      return;
+    case "checkin":
+      await pushDesktopRoute(router, { path: "/discover", query: { tab: "checkin" } });
+      return;
+    case "faq":
+      await pushDesktopRoute(router, { path: "/discover", query: { tab: "faq" } });
+      return;
+    case "mine":
+      await pushDesktopRoute(router, tab ? { path: "/mine", query: { tab } } : "/mine");
+      return;
+    case "library":
+      await pushDesktopRoute(router, "/mine");
+      return;
+    case "downloads":
+      await pushDesktopRoute(router, { path: "/mine", query: { tab: "download" } });
+      return;
+    case "personal_cloud":
+      await pushDesktopRoute(router, { path: "/mine", query: { tab: "cloud" } });
+      return;
+    case "local_music":
+      await pushDesktopRoute(router, {
+        path: "/mine",
+        query: { tab: tab === "cloud" ? "cloud" : "local" },
+      });
+      return;
+    case "playlist_management":
+      await pushDesktopRoute(router, { path: "/mine", query: { tab: "playlist" } });
+      return;
+    case "local_playlist_management":
+      await pushDesktopRoute(router, {
+        path: "/mine",
+        query: { tab: "playlist", source: "local" },
+      });
+      return;
+    case "third_party_playlist_import":
+      await pushDesktopRoute(router, {
+        path: "/mine",
+        query: { tab: "playlist", action: "import" },
+      });
+      return;
+    case "local_media_match":
+      await pushDesktopRoute(router, {
+        path: "/mine",
+        query: { tab: "local", action: "media-match" },
+      });
+      return;
+    case "search":
+      await pushDesktopRoute(router, "/search");
+      return;
+    case "listening_footprint":
+      await pushDesktopRoute(router, "/discover/listening");
+      return;
+    case "concept_vip":
+      await pushDesktopRoute(router, "/concept-vip");
+      return;
+    case "cloud_music":
+      await pushDesktopRoute(router, "/cloud");
+      return;
+    case "playlist_square":
+      await pushDesktopRoute(router, "/playlist");
+      return;
+    case "cloud_music_submission":
+      await pushDesktopRoute(router, {
+        path: "/cloud/submit",
+        query: { tab: tab === "history" ? "history" : "submit" },
+      });
+      return;
+    case "credential_contribution":
+      await pushDesktopRoute(
+        router,
+        tab ? { path: "/credential-contribution", query: { tab } } : "/credential-contribution",
+      );
+      return;
+    case "favorites":
+    case "favorites_management":
+      await pushDesktopRoute(router, { path: "/favorite", query: { tab: "songs" } });
+      return;
+    case "favorite_playlists":
+      await pushDesktopRoute(router, { path: "/favorite", query: { tab: "playlists" } });
+      return;
+    case "favorite_artists":
+      await pushDesktopRoute(router, { path: "/favorite", query: { tab: "artists" } });
+      return;
+    case "audio_analysis":
+      await pushDesktopRoute(router, "/audio-analysis-lab");
+      return;
+    case "settings":
+      useSettingsDialog().openSettingsDialog();
+      return;
+    case "announcements":
+      useSettingsDialog().openSettingsDialog({ group: "about", anchor: "announcements" });
+      return;
+    case "about":
+      useSettingsDialog().openSettingsDialog({ group: "about" });
+      return;
+    case "playback_settings":
+      useSettingsDialog().openSettingsDialog({ group: "playback" });
+      return;
+    case "download_settings":
+      useSettingsDialog().openSettingsDialog({ group: "download" });
+      return;
+    case "appearance_settings":
+      useSettingsDialog().openSettingsDialog({ group: "appearance" });
+      return;
+    case "player_settings":
+      useSettingsDialog().openSettingsDialog({ group: "lyric", scene: "player" });
+      return;
+    case "lyric_settings":
+      useSettingsDialog().openSettingsDialog({ group: "lyric" });
+      return;
+    case "lyric_color_presets":
+      useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-presets" });
+      return;
+    case "player_theme":
+      useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-theme-mode" });
+      return;
+    case "cache_management":
+      useSettingsDialog().openSettingsDialog({ group: "storage" });
+      return;
+    case "cached_songs":
+      useActionDialogs().openMediaCacheSongs();
+      return;
+    case "local_music_scan":
+      useSettingsDialog().openSettingsDialog({ group: "storage", anchor: "scan-path" });
+      return;
+    case "data_management":
+      useSettingsDialog().openSettingsDialog({ group: "storage", anchor: "backup" });
+      return;
+    case "favorites_sync":
+      useSettingsDialog().openSettingsDialog({ group: "account", anchor: "account-sync" });
+      return;
+    case "third_party_accounts":
+      useSettingsDialog().openSettingsDialog({ group: "account", anchor: "third-party" });
+      return;
+    case "labs_settings":
+      useSettingsDialog().openSettingsDialog({ group: "lab" });
+      return;
+    case "diagnostics_settings":
+    case "log_center":
+      useSettingsDialog().openSettingsDialog({ group: "lab", anchor: "logs" });
+      return;
+    default:
+      throw new ProtocolError("UNSUPPORTED_PLATFORM", "当前平台不支持该页面");
+  }
+}

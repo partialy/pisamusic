@@ -2,9 +2,11 @@ import type { ContributorGrowth } from "./account";
 
 export type ContributionSource = "kg" | "kg-lite" | "wy" | "qq";
 export type ContributionMethod = "qr" | "sms";
+export type ContributionLoginMode = "client_login" | "server_login";
+export type ContributionSourceCapability = { source: ContributionSource; qr: boolean; sms: boolean; loginModes?: ContributionLoginMode[]; clientMethods?: ContributionMethod[]; remoteMethods?: ContributionMethod[]; defaultLoginMode?: ContributionLoginMode | null };
 
 export type ContributionCapabilities = {
-  sources: { source: ContributionSource; qr: boolean; sms: boolean }[];
+  sources: ContributionSourceCapability[];
   consentVersion: string;
   consentText: string;
   rulesText?: string;
@@ -24,6 +26,7 @@ export type ContributionStart = {
   consentVersion: string;
   consentAccepted: true;
   updateCredentialId?: string;
+  loginMode?: ContributionLoginMode;
 };
 
 export type ContributionSession = {
@@ -33,6 +36,9 @@ export type ContributionSession = {
   state: string;
   expiresAt: number;
   qrImage?: string;
+  qrUrl?: string;
+  loginMode?: ContributionLoginMode;
+  candidates?: {userid:string;nickname:string}[];
   result?: { submissionId?: string; credentialId?: string; decision?: string; reason?: string; enabled?: boolean };
   reason?: string;
 };

@@ -16,6 +16,11 @@ class DfidInterceptor(
         if (url.encodedPath.endsWith("/register/dev") || url.queryParameter("dfid") != null) {
             return chain.proceed(original)
         }
+        if (url.queryParameter("userid")?.let { it != "0" } == true ||
+            !url.queryParameter("token").isNullOrBlank() ||
+            original.header("Cookie")?.contains("token=", ignoreCase = true) == true) {
+            return chain.proceed(original)
+        }
         val dfid = holder.dfid?.trim()
         if (dfid.isNullOrEmpty()) {
             return chain.proceed(original)

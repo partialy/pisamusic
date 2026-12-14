@@ -10,6 +10,7 @@ export default defineConfig({
   test: {
     include: [
       "electron/credentialContribution/leaderboardHelper.test.ts",
+      "electron/credentialContribution/localLogin.test.ts",
       "src/views/credentialContribution/fireflyRules.test.ts",
       "src/utils/sidebarIconColor.test.ts",
       "src/utils/sidebarBuiltin.test.ts",

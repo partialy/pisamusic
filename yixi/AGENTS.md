@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## 原生快捷动作 V2（2026-12-13）
+
+- 快捷动作模块位于 `yixi/src/action/`：`protocol.ts` 由 `shared/pm-action/generate.mjs` 生成，`desktopActionRegistry.ts` 维护桌面端真实可执行的页面/弹窗注册表并与 `qaContent.ts` 共享，`desktopDispatcher.ts` 统一分发 `open_page`、`open_dialog`、`open_setting`、`open_faq`。
+- `pageActionRouter.ts` 修复 `downloads` 至 `/mine?tab=download` 并支持首页/发现/我的/萤火计划/设置的路由与 `tab` 定位；`settingActionRouter.ts` 依托 `yixi/src/settings/registry.ts` 中的 `SETTING_PROTOCOL_MAP` 实现 `section + item` 滚动高亮；`dialogActionRouter.ts` 联合 `actionDialogs.ts` 与 `MainLayout.vue` 全局弹窗实现 14 个桌面弹窗直达。
+- `actionOverlayCoordinator.ts` 统一协调公告 `HomeAnnouncementDetailModal.vue` 与问答 `QaDetailDrawer.vue` 触发覆盖型弹窗时的 `suspended` 挂起保留（不误标公告已读）与关闭恢复。
+
 ## 酷狗概念版
 
 - KL 歌曲支持收藏、自建歌单、单曲分享和一起听。收藏、歌单、分享与房间队列使用 `kg-lite` 和原 FileHash，保留毫秒时长及专辑标识。听歌足迹使用 KL 标签，查看歌手复用 KG 歌手主页。
@@ -166,7 +172,8 @@
 - 歌曲收藏只能传递规范化后的 `Song` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizeSong()`，避免 Vue Proxy、嵌套响应式对象或运行时 `url` 字段进入收藏持久化。
 - 歌单收藏只能传递规范化后的 `CommonPlaylist` 纯 DTO；进入 IPC / SQLite 前必须经过 `normalizePlaylist()`，禁止把 Vue Proxy、原始接口对象、函数字段或裸 `id` 直接传入收藏链路。
 - 左侧固定菜单保持扁平结构：推荐、歌单、收藏、云盘、我的、设置、发现；不要恢复旧的自建歌单/收藏歌单侧栏区、独立的“本地与下载”侧栏入口或 Netease 分组入口。
-- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=3` 拉取并消费同一份后台配置（`builtinItems` 五项在对应 PC 入口消费：`firefly` 左侧栏、`import_playlists` 我的歌单、`link_import` / `theme` 顶栏设置下拉、`sleep_timer` 顶栏定时关闭；统一解析名称/图标/颜色/显隐。运行中的定时器保留取消入口；本地模式隐藏萤火及动态菜单，四项本地快捷功能回退默认配置。PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动态动作）：
+- `MainLayout.vue` 从 `kl_auto` 配置读取 KLAUTO 侧栏入口的显隐、名称、图标及颜色。旧配置缺省或本地模式时隐藏。见 [侧栏菜单契约](../server/apidoc/config/getSidebarMenu.md)。
+- 左侧动态菜单与顶栏宫格由 `useSidebarMenuStore`（`src/store/sidebarMenu.ts`）从 `desktop-startup` / `/api/config/sidebar-menu?schemaVersion=3` 拉取并消费同一份后台配置（`builtinItems` 在对应入口消费：`firefly`、`kl_auto` 左侧栏，`import_playlists` 我的歌单，`link_import` / `theme` 顶栏设置下拉，`sleep_timer` 顶栏定时关闭；统一解析名称、图标、颜色和显隐。运行中的定时器保留取消入口；本地模式隐藏萤火、KLAUTO 及动态菜单，四项本地快捷功能回退默认配置。PC 端自动过滤 `scan`、`data_management`、`playback_settings` 等不适用动态动作）：
   - `listSections` 由 `src/components/sidebar/SidebarDynamicSections.vue` 追加渲染在左侧 `n-menu` 下方，标题/分割线分隔、副标题紧跟标题后且不显示右箭头，已消除红点键（`${id}:${badgeVersion}`）持久化至 SQLite settings `sidebar-menu-dismissed-badges`。
   - `gridSection` 存在有效项时在 `Header.vue` 定时关闭左侧展示「田」字入口按钮（`src/components/sidebar/HeaderGridMenuEntry.vue`），点击以 `n-popover` 展开宫格，按 `gridSection.columns` 排列，新版服务端统一下发四列，旧服务端仍可下发三列；所有条目通过 `src/sidebar/sidebarMenuActions.ts` 分发原生动作或跳转 `/web`（`check_update` 跳 `/setting?tab=about&autoCheckUpdate=...` 自动触发检查，`feedback` 经 `useFeedbackDialog` 拉起全局 `AboutFeedbackDialog`）。
 - **定时红点规则（2026-11-30）**：`src/utils/sidebarBadgeRule.ts` 是 item 级 `badgeRule` 的唯一判定入口，显隐只依据 `mode`（`off` / `always` / `scheduled`）+ `period`（`hourly` / `daily` / `weekly` / `monthly`）+ 周期内分钟窗口 + UTC+8 当前周期 + 本周期是否已点击，与入口承载的业务无关；横栏与宫格共用 `useSidebarMenuStore.shouldShowRedDot()` / `gridRedDotCount`。`scheduled` 从周期起点（整点 / 0 点 / 周一 0 点 / 1 号 0 点）显示，点击后按 `${id}:${badgeVersion}:${period}:${周期起点时间戳}` 写入消除键、本周期隐藏，跨周期键失效自动重现；写入时清理同一 item 旧键，复用 SQLite settings `sidebar-menu-dismissed-badges`，不新增持久化。`always` 恒显不受点击影响，`off` 回退旧 `${id}:${badgeVersion}` 的 `dot_once` 消除逻辑。store 内 `nowMs` 由 60 秒时钟及 `focus` / `visibilitychange` / `online` 事件刷新，`App.vue` 负责启停；不新增 IPC。字段说明见[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)。
@@ -752,6 +759,44 @@
 - 后台调度由 `electron/conceptVip/schedule/autoConfig.ts` 与 `scheduler.ts` 在主进程运行（`main.ts` 入口 `startConceptAutoScheduler()`），支持时间窗口内每日随机抽签与固定时刻、抽定时刻持久化、启动自动补领、每分钟轮询与休眠唤醒补偿、周日/超 6 天自动续票、`before-quit` 优雅中止与系统通知（手动领取默认发系统通知，点击通知聚焦窗口并跳转 KLAUTO 页）；完成后主进程广播 `concept-vip:checkin-completed`，由 `src/App.vue` 在页面可见或系统通知未发出时全局弹出结果通知卡片（含「查看日志」直达按钮）。
 - IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）、完成广播（`onConceptVipCheckinCompleted`、`onConceptVipOpenPage`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（切出页面不影响主进程领取，重进自动展开运行中日志）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
 
+
+### V4 公共查询首批（2026-12-14）
+- Electron main 的 KG/WY 歌单搜索、分类查询接入 V4 路由（playlistSearch、playlistCategories），正常模式仅官方、Proxy 模式匿名旧代理；按模式与代次隔离缓存。KW/W/WN 路由与业务不迁移，其他歌单能力逐项验证后再登记。
+- 原生新增接口先做真实官方探测并保存脱敏证据，未知异常不得触发普通搜索的代理兜底；评论、歌词、下载音质核验路由代次。诊断只允许白名单协议源及操作字段。
+
+### V4 公共查询收口（2026-12-14）
+- `electron/music/musicService.ts` / `musicServiceClient.ts` 与 `native/client.ts` / `native/qq/qqClient.ts`：KG/WY/QQ 公共歌单搜索、分类、推荐、曲目、匿名首页资源按已验证子路径迁移；QQ 全量曲目拒绝身份、总数、页重复异常。
+- `artist/artistRepository.ts`：公开歌手、专辑已验证子路径直连，QQ 数字专辑 ID 经官方详情核对 ID/MID 后读取曲目并保留原请求身份；`sourceFallback/metadataGateway.ts` 保持原有 KG 精确匹配与预算。桌面没有独立 Hash-only 元数据恢复入口，不新增 UI 或无调用入口。
+- KG 每日推荐匿名官方返回 200103、WY 匿名相似歌手返回 301，保留原路径；个人推荐、账号、分享解析、播放与下载取链、KW/W/WN 均不迁移。未发现独立音乐榜单页面，不新增。公开匿名请求遵循音源能力、路由代次、缓存和诊断规则。
+
+- V4 收尾：公开歌单卡片播放全部、右键追加队列、推荐/广场随机播放均透传 publicOnly 至详情和分页请求；收藏及个人歌单继续走原路径。
+
+## 原生歌曲评论交互 V1（开发联调）
+
+- `electron/music/songComments.ts` 四源公开和个人认证读取、楼中楼及歌曲 ID 解析固定官方原生直连；认证请求不进公共缓存或普通 HTTP 诊断。WY 使用官方账号接口确认本人 ID；QQ 使用本人请求 IsSelf，KG/KL 使用个人 userid。
+- `songCommentEvidence.ts` 保存 main-only 有界、短期目标证据，`songCommentWrites.ts` 经 typed IPC 接收仅标识与期望账号世代，不接受 renderer 自报归属、Cookie 或请求 URL。成功/未知结果通过歌曲级持久化 epoch 定向失效主评与楼层缓存，KG/KL 共用公开池；不自动重试、代理或换源。
+- `SongCommentsDrawer.vue` / `SongCommentItem.vue` 提供固定输入栏、回复、本人删除确认与 KL 账号选择。写入 IPC 与 UI 均限制开发运行环境，正式包保持只读；真实账号写入仍待验证。V1 不支持点赞或取消点赞，点赞数仅展示；KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
+- 评论未登录时保留匿名阅读，开发联调输入栏禁用编辑并提供「去登录」；KG/WY/QQ 打开现有设置-个人账号-三方账号，KL 打开独立概念账号管理。退出播放器后导航，重新进入评论时读取个人本地会话。首页推荐不在本专项范围。
+
+## KL 三方账号与 KLAUTO 双向导入
+
+- electron/conceptVip/account/store.ts 按 auto/personal scope 分离加密凭据文件（concept-vip/accounts-v1.enc 与 kl-personal/accounts-v1.enc），个人刷新状态也独立。personalAccountService.ts 复用原生 QR/SMS、设备注册协议，不触发领取、自动任务或投稿。既有 KLAUTO 默认 scope 不变。
+- 设置-三方账号内 KlPersonalAccounts 与 KLAUTO 页各有导入入口；KlImportModal 按 UID 提供导入/覆盖确认，主进程校验来源/目标 revision 与目标设备冲突，只复制完整凭据、保留目标领取配置，不传明文凭据给 renderer。KLAUTO 运行时拒绝导入到 KLAUTO。
+- KL 评论只读 personal scope，未登录引导三方账号设置；不得直接使用 KLAUTO 库。两个库分别登录、退出、刷新，显式导入才产生另一份副本。
+
+
+### 2026-12-14：V4 个人凭据与账号级设备绑定
+- 合入 client-native-comment-write-v1（1dc99c7e），保留原生评论读写及原有发布限制。
+- KG/KL 设备绑定唯一键为 source + upstream userid；同源同账号复用首个有效 DFID/MID/GUID 元组，不同账号及 KG/KL 之间禁止复用 DFID。设备库仅保存设备身份，不保存 Token；并发注册串行/合并。已有两套 KL 账号库先检查旧绑定；历史注册顺序未知时采用首个有效旧绑定。账号冲突拒绝复用。
+- PM 三方登录、原生查询、评论、云盘、萤火本地登录投稿及 KLAUTO 接入统一绑定；Yixi 个人账号及 KLAUTO 接入。Yixi 萤火此阶段为 Server 登录模式，后续已接入本地模式，详见下方更新；Server 代登录的设备注册仍不属于客户端设备库。
+- KG/WY/QQ/KL 原生业务请求复用对应个人登录凭据，不使用投稿池或 KLAUTO 的 Token。KL 通用读取选择稳定的有效个人账号，评论支持显式账号选择。公共请求缓存不依赖登录状态，按现有音源、资源、路由代次与 TTL 规则复用；登录态评论、个人推荐等账号专属数据不进入公共缓存，账号变化由相关业务拒绝旧结果。匿名请求保持原有协议；CDN 不转发个人 Cookie。WY 推荐已登录分支改走原生。
+- KG 每日推荐既有匿名 200103 阻塞尚未消除，仍按原边界保留；真实登录态官方验证及双端完整构建待集中验收。新增合成账号隔离与并发复用测试，不使用真实凭据。
+
+### 2026-12-14：Yixi KG/KL 登录、萤火本地投稿及 KL 互导入对齐
+- `electron/conceptVip/api/directClient.ts`、`auth/smsLogin.ts` 共用 KG（1005/20489）和 KL（3116/11440）登录协议，保持签名、RSA、短信请求体及音源标识隔离；个人 KG 的扫码/短信改为本机直接登录，二维码在客户端生成，取消、账号选择及过期受会话保护。现有 KG Token 刷新/账号资料接口暂保持原链路。
+- `electron/credentialContribution/localKgLogin.ts` 与 `localLogin.ts`：按 Server loginModes/clientMethods/remoteMethods 能力选择本地或 Server 授权。KG/KL 支持本地扫码、短信及多账号选择，显式授权、consentVersion、Pisa 账号和设备绑定核验后走既有 /contribute 契约（submissionSource=yixi，clientFlow=local_v1），同一会话 idempotencyKey 重试，不自动重试不确定投稿。WY/QQ 维持 Server 支持范围。独立授权会话不读取个人/KLAUTO 的 Token，只有账号设备元组复用。
+- KG 三方账号、KL 三方账号、KLAUTO、萤火本地投稿共用 source + userid 的设备库；首次绑定后复用完整 DFID/MID/GUID。旧 KG 同 UID 完整设备元组先纳入设备库；不以匿名 DFID 替代个人绑定。KL 互导入在原有独立账号库和修订号校验基础上补齐设备绑定，目标仍按显式确认复制 Token，不同步领取计划/记录；历史身份字段不完整时要求重新登录而不猜测绑定。
+- 仅复用仓库已有官方认证协议实现，未新增 Server 接口。已完成 31/31 模拟专项测试（萤火11、协议与账号20），21 TS、3 Vue SFC 语法解析通过，未执行真实扫码、短信发送、真实投稿、全量 TypeScript 类型检查或构建。KG 每日推荐仍是原已知边界。待与最新 dev 同步后集中验收。
 
 - 自定义音源 V1（主业务入口已接入，待验收）：electron/customSource/ 负责注册表、管理 IPC、musicInfo 严格转换、QuickJS-WASM 独立子进程、受控 HTTP、有界调度及按版本熔断；UI 使用现有 window.electronAPI.customSource*，禁止 Renderer/主进程直接执行脚本或播放返回 URL。实际播放/下载已接入独立安全媒体传输，真实音源、实际计次和安装包验收待完成。见 ../shared/custom-source/README.md。
 - 自定义音源计次：本地脚本播放与下载不计次，仅 Server 代理取链沿用现有成功计次。下载模式独立，默认 builtin；混合批次在 worker 中逐首按设置串行取链，仅 Server 候选进入预检，纯内置批次沿用旧预检。自定义资源身份锁定，保留权限校验，不复用代理缓存/断点，恢复从零下载；不开发自定义下载断点续传，不保留其续传校验器；本地播放暂不写物理缓存。

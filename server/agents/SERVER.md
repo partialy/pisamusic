@@ -165,8 +165,9 @@
 
 ## 侧栏动态菜单 (Schema v8)
 
+- `builtinItems` 的 `kl_auto` 由服务端统一补齐，缺省关闭，双端从既有启动接口及侧栏菜单接口读取。支持名称、图标、颜色覆盖，配置仍存于 `sidebar_menu_config`。见 [接口契约](../apidoc/config/getSidebarMenu.md)。
 - Schema v8 新增 `sidebar_menu_config`（`id=1` 单行配置 JSON）与 `sidebar_menu_icon_uploads`（七牛上传会话）两张表（SQLite `sidebarMenuSchema.ts`、MySQL 5.7 `mysql/sidebarMenus.ts`、增量迁移 `sidebarMenuMigration.ts`），同步纳入 `runner.ts` 与 `migrationEngine.ts` 复制/恢复校验。
-- 存储与业务边界：`db/sidebarMenuStore.ts` → `services/sidebarMenuService.ts` → `routes/adminSidebarMenu.ts`（管理端 `/api/admin/sidebar-menu*`）与 `routes/config.ts`（客户端 `GET /api/config/sidebar-menu?schemaVersion=2` + `services/startupService.ts` `executeAndroidStartup` 并行聚合返回 `sidebarMenu`）。配置兼容旧版单区块结构并升级为 `builtinItems`（4 个内置固定项显隐/改名/改图标）+ 有序多区块 `listSections` + 宫格 `gridSection`（`columns` 固定为 4，旧三列配置及旧管理端三列提交统一归一为四列，随两端启动接口下发），同时通过 `schemaVersion >= 2` 隔离旧客户端（`< 2` 返回空壳防崩溃）。
+- 存储与业务边界：`db/sidebarMenuStore.ts` → `services/sidebarMenuService.ts` → `routes/adminSidebarMenu.ts`（管理端 `/api/admin/sidebar-menu*`）与 `routes/config.ts`（客户端 `GET /api/config/sidebar-menu?schemaVersion=2` + `services/startupService.ts` `executeAndroidStartup` 并行聚合返回 `sidebarMenu`）。配置兼容旧版单区块结构并升级为 `builtinItems`（内置固定项显隐、名称和图标覆盖）+ 有序多区块 `listSections` + 宫格 `gridSection`（`columns` 固定为 4，旧三列配置及旧管理端三列提交统一归一为四列，随两端启动接口下发），同时通过 `schemaVersion >= 2` 隔离旧客户端（`< 2` 返回空壳防崩溃）。
 - 图标支持 `default`（仅内置项）、`none`、`image`（七牛上传 `file_records.usage_type='sidebar-menu-icon'` 并维护 `referenced_by` 删除保护，或 HTTPS 直链）、`svg`（剥离脚本与外部引用的安全 `<svg>` 源码）与 `preset`（预置图标 key）；入口支持 `web` / `fullscreen_web` 与 13 项 `app_action` 原生跳转；一次性红点通过 `badgeVersion` 控制重新触发语义。
 
 - 定时红点规则（2026-11-30）：`badgeRule` 为 item 级字段（横栏与宫格 item 均下发），`mode` = `off` / `always` / `scheduled`，`period` = `hourly` / `daily` / `weekly` / `monthly`，`startMinute` / `endMinute` 为周期内分钟窗口（`0..44640`，结束为 `0` 表示到周期结束），一律按 UTC+8 起算（与 `utils/beijingTime.ts` 口径一致）。服务端在 `db/sidebarMenuStore.ts` 做读取宽松归一、`services/sidebarMenuService.ts` 做写入严格校验并透传，**不计算红点显隐、不设定时任务、不感知入口承载的业务**；`schemaVersion` 保持 2，旧客户端忽略未知字段并回退 `badgeType`。判定与自刷新由两端自行完成：`scheduled` 从周期起点显示、本周期点击后隐藏、下个周期自动重现（`always` 常显不消除），点击消除键由客户端本地保存，服务端不存储、不感知；完整字段与周期口径见[侧栏菜单接口](../apidoc/config/getSidebarMenu.md)。
@@ -222,6 +223,7 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - 新增 9 张表（`contributionSchema.ts`，`music_contributors`、`music_credential_*`）及 SQLite `legacyMigrations.ts` 增量补列；`migrationEngine.ts` 纳入 v30/v31 恢复校验并兼容旧版备份。所有写入使用显式列名 `INSERT`。
 - 投稿通过授予独立投稿人身份 `PublicUser.isContributor`（由 `music_credential_contributions` 有效账号实时计算），不修改付费 VIP 等级与到期时间；任一账号有效保留身份，全部失效或撤回自动撤销。
 - `diagnosticUpstream.ts` 支持 KG/WY/QQ 会员校验与到期日解析（含 QQ `huge_vip_end` 与 12-05 `data.expired`、KG `parseBeijingDateTime` 冲突校验、WY `v1` 兜底），脱敏结果写入 `detail_json`；`fingerprint.ts` 对 QQ 按 `login_type` 规范化选 ID。
+- 网易云 `vip/info/v2` 成功返回时，允许省略部分音乐会员产品。已返回的 `associator`、`musicPackage`、`redplus` 至少有一项，且每项均明确无会员或已到期时判定 `no_vip`。缺少全部音乐产品或有效期异常且没有有效会员证据时按 `unknown` 处理，v1 兜底只确认有效会员。
 - 仅在 `musicLinks/executor.ts` 真实回源且经 `fullMedia.ts` 排除试听/切片后通过 `music_credential_usage_events` 去重计次，按北京时间每日定时任务 `CREDENTIAL_VIP_CHECK` 结算 `credential_contribution` 永久额外下载次数；失效/暂停通知使用确定性 ID 幂等发送并区分是否仍有其他有效投稿账号。
 - 用户接口见 [投稿接口](../apidoc/musicCredentials/contribute.md)，管理端新增 `/pool-settings`、`submissions`、`validation-logs/:id`、`reward-logs`、`contributors`、`pool-tasks/:kind/run` 与凭据 `origin` 筛选及 `adminUserStore` 投稿人汇总，见 [凭据管理](../apidoc/admin/musicCredentials.md)。
 

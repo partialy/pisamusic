@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.annotation.ColorInt
@@ -30,11 +31,16 @@ class PmSlotDialog private constructor(
         val binding = DialogPmSlotBinding.inflate(dialog.layoutInflater)
         bindContent(binding, dialog)
         dialog.setContentView(binding.root)
+        val useSoftInputResize = config.softInputResize ?: containsEditableView(binding.root)
         dialog.window?.apply {
             setWindowAnimations(R.style.PmMinimalDialogAnimationStyle)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setDimAmount(0.32f)
             setLayout(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)
+            if (useSoftInputResize) {
+                @Suppress("DEPRECATION")
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
         }
         dialog.setCancelable(config.cancelable)
         dialog.show()
@@ -182,6 +188,7 @@ class PmSlotDialog private constructor(
         val singleButton: Boolean = false,
         val cancelable: Boolean = true,
         val dismissOnConfirm: Boolean = true,
+        val softInputResize: Boolean? = null,
         val onCancel: ((Dialog) -> Unit)? = null,
         val onConfirm: ((Dialog) -> Unit)? = null,
     )
@@ -200,6 +207,7 @@ class PmSlotDialog private constructor(
         private var singleButton: Boolean = false
         private var cancelable: Boolean = true
         private var dismissOnConfirm: Boolean = true
+        private var softInputResize: Boolean? = null
         private var onCancel: ((Dialog) -> Unit)? = null
         private var onConfirm: ((Dialog) -> Unit)? = null
 
@@ -277,6 +285,8 @@ class PmSlotDialog private constructor(
 
         fun setCancelable(value: Boolean) = apply { cancelable = value }
 
+        fun setSoftInputResize(enabled: Boolean) = apply { softInputResize = enabled }
+
         fun show(): Dialog = PmSlotDialog(context, build()).show()
 
         private fun build(): Config = Config(
@@ -293,9 +303,20 @@ class PmSlotDialog private constructor(
             singleButton = singleButton,
             cancelable = cancelable,
             dismissOnConfirm = dismissOnConfirm,
+            softInputResize = softInputResize,
             onCancel = onCancel,
             onConfirm = onConfirm,
         )
+    }
+
+    private fun containsEditableView(view: View): Boolean {
+        if (view is EditText) return true
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                if (containsEditableView(view.getChildAt(i))) return true
+            }
+        }
+        return false
     }
 
     companion object {

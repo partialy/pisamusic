@@ -307,6 +307,7 @@ import { useQualityUnlockFeedback } from "@/composables/useQualityUnlockFeedback
 import { useKgLiteQualityPanel } from "@/composables/useKgLiteQualityPanel";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
 import { formatDuration, getColorFromUrl } from "@/utils/common";
 import { useSongCoverUrl } from "@/composables/useSongCoverUrl";
 import { buildPlayerQueueDrawerStyle } from "@/playerBackground/playerGlassStyle";
@@ -354,6 +355,23 @@ const isCollected = computed(() => collect.containsSong(currentSong.value || und
 
 const muted = ref(false);
 const showSequence = ref(false);
+const actionDialogs = useActionDialogs();
+const commonStoreForQueue = useCommonStore();
+watch(
+  () => actionDialogs.playQueueVisible.value,
+  (visible) => {
+    if (visible && commonStoreForQueue.showPlayer) {
+      showSequence.value = true;
+    } else if (!visible) {
+      showSequence.value = false;
+    }
+  },
+);
+watch(showSequence, (visible) => {
+  if (!visible && actionDialogs.playQueueVisible.value) {
+    actionDialogs.playQueueVisible.value = false;
+  }
+});
 const addToPlaylistDialogRef = ref<InstanceType<typeof AddToPlaylistDialog> | null>(null);
 
 const AUTO_COLLAPSE_AFTER_CONTROLS_HIDE_MS = 1000;

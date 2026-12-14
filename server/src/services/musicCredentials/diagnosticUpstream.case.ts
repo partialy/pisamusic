@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { BootstrapConfig } from "../../db/configStore";
+import { evaluateContributionDiagnostic } from "./contributionValidation";
 import { diagnoseCredential } from "./diagnosticUpstream";
 import type { CredentialDiagnosticStep } from "./diagnosticTypes";
 import { publicSubmissionDiagnosticStep } from "./submissionDiagnostic";
@@ -63,6 +64,32 @@ test("网易云资料检查使用已核对的本人 UID 查询会员期限", asy
   } });
   assert.equal(result.status, "valid");
   assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true });
+});
+
+test("网易云投稿按已返回的音乐会员状态判定省略产品的 v2 响应", async t => {
+  const now = Date.now();
+  const expired = { expireTime: now - 1 };
+  const cases = [
+    { name: "黑胶与音乐包均已过期且省略 redplus", data: { associator: expired, musicPackage: expired, redVipLevel: 2 }, status: "no_vip" },
+    { name: "明确没有音乐包且省略其他产品", data: { musicPackage: null }, status: "no_vip" },
+    { name: "部分返回的音乐包仍有效", data: { musicPackage: { expireTime: now + 86_400_000 } }, status: "passed" },
+    { name: "响应仅含有声书权益", data: { voiceBookVip: expired }, status: "unknown" },
+    { name: "实际返回的音乐会员有效期格式错误", data: { associator: expired, redplus: {} }, status: "unknown" },
+  ];
+  for (const { name, data, status } of cases) {
+    await t.test(name, async () => {
+      const result = await diagnoseCredential("wy", "membership", "MUSIC_U=example", bootstrap, { fetcher: async target => {
+        const url = new URL(String(target));
+        if (url.pathname.endsWith("/user/account")) return Response.json({ code: 200, account: { id: 123 }, profile: { userId: 123 } });
+        assert.equal(url.pathname, "/wy-service/vip/info/v2");
+        assert.equal(url.searchParams.get("uid"), "123");
+        return Response.json({ code: 200, data: { userId: 123, now, ...data } });
+      } });
+      const check = evaluateContributionDiagnostic(result, 0);
+      assert.equal(check.status, status);
+      assert.equal(check.accountId, "123");
+    });
+  }
 });
 
 test("待审酷狗响应完整保留上游响应头与正文供管理员排查", async () => {

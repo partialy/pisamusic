@@ -6,12 +6,17 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import cn.partialy.pm.databinding.BottomSheetDynamicBackgroundSettingsBinding
+import cn.partialy.pm.ui.insets.PmImeAnimationController
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeSubscription
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -23,11 +28,17 @@ internal class DynamicBackgroundSettingsWindow(
     private val dialog: BottomSheetDialog,
     private val binding: BottomSheetDynamicBackgroundSettingsBinding,
     private val preview: PlayerBackgroundController,
+    private val onDismiss: (() -> Unit)? = null,
 ) : DefaultLifecycleObserver {
     private var disposed = false
     private var hostVisible = false
     private var previewRunning = false
+    private var imeVisible = false
+    private var navigationBottom = 0
     private var sheet: FrameLayout? = null
+    private val baseBottomPadding = binding.root.paddingBottom
+    private var imeHandle: PmImeBindingHandle? = null
+    private var imeSubscription: PmImeSubscription? = null
     private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { updateSize() }
 
     fun show() {
@@ -43,10 +54,24 @@ internal class DynamicBackgroundSettingsWindow(
             }
             hostVisible = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             binding.root.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
-            ViewCompat.requestApplyInsets(binding.root)
+            val handle = PmImeAnimationController.bind(
+                root = binding.root,
+                windowMode = PmImeWindowMode.OBSERVE_ONLY,
+                paddingMode = PmImePaddingMode.NONE,
+                strategy = PmImeAnimationStrategy.NONE,
+            )
+            imeHandle = handle
+            imeSubscription = handle.addStateListener { state ->
+                navigationBottom = state.navBottomPx
+                imeVisible = state.imeVisible
+                updateSize()
+            }
             updateSize()
         }
-        dialog.setOnDismissListener { dispose() }
+        dialog.setOnDismissListener {
+            dispose()
+            onDismiss?.invoke()
+        }
         dialog.show()
         PmMessage.register(dialog)
     }
@@ -63,13 +88,16 @@ internal class DynamicBackgroundSettingsWindow(
         decor.getWindowVisibleDisplayFrame(frame)
         val screenHeight = decor.rootView.height.takeIf { it > 0 } ?: activity.resources.displayMetrics.heightPixels
         val available = minOf((screenHeight * .8f).roundToInt(), frame.height()).coerceAtLeast(1)
+        val safeBottom = baseBottomPadding + (navigationBottom - (sheet?.paddingBottom ?: 0)).coerceAtLeast(0)
+        if (root.paddingBottom != safeBottom) {
+            root.updatePadding(bottom = safeBottom)
+        }
         val density = activity.resources.displayMetrics.density
         val header = binding.backgroundSettingsHeader.height.takeIf { it > 0 } ?: (76 * density).roundToInt()
         val footer = binding.backgroundSettingsFooter.height.takeIf { it > 0 } ?: (68 * density).roundToInt()
         val fixed = root.paddingTop + root.paddingBottom + header + footer +
             (sheet?.paddingTop ?: 0) + (sheet?.paddingBottom ?: 0)
         val previewHeight = (96 * density).roundToInt()
-        val imeVisible = ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
         val showPreview = !imeVisible && available - fixed >= previewHeight + (64 * density).roundToInt()
         binding.backgroundPreview.visibility = if (showPreview) View.VISIBLE else View.GONE
         sheet?.let {
@@ -93,6 +121,10 @@ internal class DynamicBackgroundSettingsWindow(
         disposed = true
         activity.lifecycle.removeObserver(this)
         if (binding.root.viewTreeObserver.isAlive) binding.root.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
+        imeSubscription?.dispose()
+        imeSubscription = null
+        imeHandle?.dispose()
+        imeHandle = null
         preview.release()
         sheet = null
     }

@@ -23,12 +23,13 @@ export const adminCardClasses =
 export const glassInputClasses =
   "w-full min-w-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-4 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-400/30 transition-all";
 
-/** 全站 Modal 宽度四档标准 */
+/** 全站 Modal 宽度标准（含三栏内容编辑器宽屏规格） */
 export const MODAL_WIDTH = {
   sm: 480,
   md: 640,
   lg: 800,
   xl: 1000,
+  wide: "min(1440px, 96vw)",
 } as const;
 
 /** 全站长内容 Modal 统一滚动容器类名 */

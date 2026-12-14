@@ -36,4 +36,11 @@ class LabsSettingsActivity : SubSettingsActivity() {
         startActivity(Intent(this, target))
         AppActivityTransitions.applyForward(this)
     }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(Intent(context, LabsSettingsActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
+    }
 }

@@ -33,6 +33,21 @@
     <AppAnnouncementAutoPopup />
     <MediaDetailDialog />
     <RedemptionCodeModal />
+    <SettingsModal />
+    <LyricSettingModal
+      v-model:show="actionDialogs.lyricSettingVisible.value"
+      :initial-section="actionDialogs.lyricSettingSection.value"
+    />
+    <CheckinHistoryModal
+      v-model:show="actionDialogs.checkinHistoryVisible.value"
+      :revision="actionDialogs.checkinHistoryRevision.value"
+    />
+    <ExtraQuotaHistoryModal
+      v-model:show="actionDialogs.extraQuotaHistoryVisible.value"
+      :balance="null"
+      :revision="actionDialogs.extraQuotaHistoryRevision.value"
+    />
+    <MediaCacheSongsModal v-model:show="actionDialogs.mediaCacheSongsVisible.value" />
   </div>
 </template>
 
@@ -46,17 +61,23 @@ import {
   Heart,
   Home,
   ListMusic,
-  Settings,
   UserRound,
   Wrench,
 } from "lucide-vue-next";
 import Header from "../components/Header.vue";
 import AppAnnouncementAutoPopup from "@/components/home/AppAnnouncementAutoPopup.vue";
 import RedemptionCodeModal from "@/views/redeem/RedemptionCodeModal.vue";
+import SettingsModal from "@/components/setting/SettingsModal.vue";
 import MediaDetailDialog from "@/components/common/MediaDetailDialog.vue";
+import LyricSettingModal from "@/components/player/LyricSettingModal.vue";
+import CheckinHistoryModal from "@/components/discover/CheckinHistoryModal.vue";
+import ExtraQuotaHistoryModal from "@/components/discover/ExtraQuotaHistoryModal.vue";
+import MediaCacheSongsModal from "@/components/setting/basic/MediaCacheSongsModal.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
 import AuroraBrandTitle from "@/components/common/AuroraBrandTitle.vue";
 import FireflyMenuIcon from "@/components/sidebar/FireflyMenuIcon.vue";
 import SidebarDynamicSections from "@/components/sidebar/SidebarDynamicSections.vue";
+import { sidebarBuiltinIcon } from "@/components/sidebar/sidebarBuiltinIcon";
 import { KGIcon, NeteaseIcon } from "@/icons";
 import logo from "@/assets/pisamusic_icon_1024.png";
 import "@/css/pageTransitions.css";
@@ -67,9 +88,11 @@ import { useSidebarMenuStore } from "@/store";
 import { useThemeStore } from "@/store/theme";
 import { getPageTransitionMeta } from "@/theme/pageTransitionOptions";
 import electronAPI from "@/utils/electron";
+import { sidebarBuiltinLabel } from "@/utils/sidebarBuiltin";
 
 const router = useRouter();
 const route = useRoute();
+const actionDialogs = useActionDialogs();
 const themeStore = useThemeStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const { triggerStartupPopupHotRefresh } = useStartupPopupGate();
@@ -148,11 +171,10 @@ const routeToMenuKey = (path: string): string | null => {
   if (path.startsWith("/mine")) return "mine";
   if (path.startsWith("/kg")) return "kg";
   if (path.startsWith("/wy")) return "wy";
-  if (path.startsWith("/setting") || path === "/audio-analysis-lab") return "setting";
   if (path === "/discover") return "discover";
   if (path.startsWith("/concept-vip")) return "conceptVip";
   if (path.startsWith("/credential-contribution")) return "firefly";
-  if (path === "/web" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
+  if (path === "/web" || path === "/audio-analysis-lab" || path.startsWith("/artist/") || path.startsWith("/album/")) return null;
   if (path.startsWith("/debugger")) return "debugger";
   return "home";
 };
@@ -203,7 +225,6 @@ const menuOptions = computed<MenuOption[]>(() => {
     { label: "收藏", key: "favorite", icon: renderMenuIcon(Heart) },
     { label: "云盘", key: "cloud", icon: renderMenuIcon(Cloud) },
     { label: "我的", key: "mine", icon: renderMenuIcon(UserRound) },
-    { label: "设置", key: "setting", icon: renderMenuIcon(Settings) },
     ...cookieAccountMenuOptions.value,
   ];
 
@@ -212,7 +233,14 @@ const menuOptions = computed<MenuOption[]>(() => {
   }
 
   items.push({ label: "发现", key: "discover", icon: renderMenuIcon(Compass) });
-  items.push({ label: "KLAUTO", key: "conceptVip", icon: renderMenuIcon(KGIcon) });
+  if (sidebarMenuStore.showBuiltinEntry("kl_auto")) {
+    const builtin = sidebarMenuStore.builtinItem("kl_auto");
+    items.push({
+      label: sidebarBuiltinLabel(builtin, "KLAUTO"),
+      key: "conceptVip",
+      icon: builtin?.iconType === "none" ? undefined : renderMenuIcon(sidebarBuiltinIcon(builtin, KGIcon)),
+    });
+  }
 
   if (sidebarMenuStore.showFireflyEntry) {
     const builtin = sidebarMenuStore.fireflyBuiltinItem;
@@ -266,7 +294,6 @@ function handleChangeMenu(key: string) {
     mine: "/mine",
     kg: "/kg",
     wy: "/wy",
-    setting: "/setting",
     discover: "/discover",
     firefly: "/credential-contribution",
     conceptVip: "/concept-vip",

@@ -89,6 +89,7 @@ export async function getHomeRecommendations<T = any>(forceRefresh = false): Pro
 export async function getPlaylistDetail<T = any>(payload: {
   source: "kg" | "wy";
   id: string;
+  publicOnly?: boolean;
   forceRefresh?: boolean;
 }): Promise<T> {
   return invokeMusicApi("getPlaylistDetail", payload, () => window.electronAPI.getPlaylistDetail<T>(payload));
@@ -97,6 +98,7 @@ export async function getPlaylistDetail<T = any>(payload: {
 export async function getPlaylistTracks<T = any>(payload: {
   source: "kg" | "wy" | import("@/musicQuality/musicSourceRuntime").MusicServiceSource;
   id: string;
+  publicOnly?: boolean;
   forceRefresh?: boolean;
   offset?: number;
   page?: number;

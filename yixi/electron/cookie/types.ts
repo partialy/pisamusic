@@ -53,6 +53,7 @@ export type CookieBatchRefreshResult = {
 export type KgQrLoginSnapshot = {
   loginId: string;
   qrcodeImg: string;
+  qrUrl?:string;
 };
 
 export type KgQrLoginStatus = {

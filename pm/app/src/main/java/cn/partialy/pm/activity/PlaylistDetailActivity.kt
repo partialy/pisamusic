@@ -82,7 +82,8 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         onSongLongClick = { song ->
             if (!isFinishing && !isDestroyed && batchLongPressGuard.acquire()) {
                 OnlinePlaylistBatchActivity.start(this, SongType.KG, pagingPlaylistId, headerController.state.title,
-                    contentAdapter.currentSongs, playlistApiTotalCount, cn.partialy.pm.ui.mine.playlistSongKey(song))
+                    contentAdapter.currentSongs, playlistApiTotalCount, cn.partialy.pm.ui.mine.playlistSongKey(song),
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             }
         },
     )
@@ -132,7 +133,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildKgCollectedPlaylistForStorage().toCanonicalPlaylist(),
-                        contentAdapter.currentSongs)
+                        contentAdapter.currentSongs, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
                 },
             )
         }
@@ -176,7 +177,8 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             onToggleCollect = ::togglePlaylistCollect,
             onBatchRequested = {
                 OnlinePlaylistBatchActivity.start(this, SongType.KG, pagingPlaylistId,
-                    headerController.state.title, contentAdapter.currentSongs, playlistApiTotalCount)
+                    headerController.state.title, contentAdapter.currentSongs, playlistApiTotalCount,
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             },
             onSearchRequested = {
                 val songs = contentAdapter.currentSongs
@@ -315,7 +317,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
     }
 
     private suspend fun loadPlaylistInitial(playlistId: String, fallbackCoverUrl: String, forceRefresh: Boolean = false) {
-        kgRepository.getPlaylistDetail(listOf(playlistId), forceRefresh)
+        kgRepository.getPlaylistDetail(listOf(playlistId), forceRefresh, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             .onSuccess { resp ->
                 val item = resp.data.firstOrNull()
                 if (item != null) {
@@ -338,6 +340,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 page = 1,
                 pagesize = FIRST_PAGE_SIZE,
                 forceRefresh = forceRefresh,
+                publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false),
             )
         }
         val first = firstResult.getOrNull()?.data
@@ -390,7 +393,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 val seen = hashSetOf<List<String>>(firstIds)
                 while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize, forceRefresh = forceRefresh).getOrNull()?.data
+                        kgRepository.getPlaylistTrackAll(id = playlistId, page = page, pagesize = pageSize, forceRefresh = forceRefresh, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false)).getOrNull()?.data
                     }
                     if (data == null) { failed = true; break }
                     val raw = data.tracks
@@ -425,6 +428,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
         private const val EXTRA_COVER_URL = "cover_url"
         private const val EXTRA_PLAY_COUNT_LABEL = "play_count_label"
         private const val EXTRA_TRACK_COUNT = "track_count"
+        private const val EXTRA_PUBLIC_ONLY = "public_only"
 
         fun start(
             context: Context,
@@ -433,6 +437,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
             coverUrl: String,
             playCountLabel: String,
             trackCount: Int = 0,
+            publicOnly: Boolean = false,
         ) {
             val i = Intent(context, PlaylistDetailActivity::class.java).apply {
                 putExtra(EXTRA_PLAYLIST_ID, playlistId)
@@ -440,6 +445,7 @@ class PlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_COVER_URL, coverUrl)
                 putExtra(EXTRA_PLAY_COUNT_LABEL, playCountLabel)
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
+                putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
             AppActivityTransitions.startMiniPlayerPage(context, i)
         }

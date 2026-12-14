@@ -92,7 +92,8 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         onSongLongClick = { song ->
             if (!isFinishing && !isDestroyed && batchLongPressGuard.acquire()) {
                 OnlinePlaylistBatchActivity.start(this, SongType.WY, pagingPlaylistId, headerController.state.title,
-                    contentAdapter.currentSongs, playlistTrackTotalHint, cn.partialy.pm.ui.mine.playlistSongKey(song))
+                    contentAdapter.currentSongs, playlistTrackTotalHint, cn.partialy.pm.ui.mine.playlistSongKey(song),
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             }
         },
     )
@@ -181,7 +182,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 },
                 onConvertToLocal = {
                     conversionCoordinator.request(buildWyCollectedPlaylistForStorage().toCanonicalPlaylist(),
-                        contentAdapter.currentSongs)
+                        contentAdapter.currentSongs, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
                 },
             )
         }
@@ -227,7 +228,8 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             onToggleCollect = ::togglePlaylistCollect,
             onBatchRequested = {
                 OnlinePlaylistBatchActivity.start(this, SongType.WY, pagingPlaylistId,
-                    headerController.state.title, contentAdapter.currentSongs, playlistTrackTotalHint)
+                    headerController.state.title, contentAdapter.currentSongs, playlistTrackTotalHint,
+                    publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false))
             },
             onSearchRequested = {
                 val songs = contentAdapter.currentSongs
@@ -353,6 +355,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 limit = FIRST_PAGE_SIZE,
                 offset = 0,
                 forceRefresh = forceRefresh,
+                publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false),
             )
         }
         val first = firstResult.getOrNull()
@@ -405,7 +408,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 val seen = hashSetOf<List<Long?>>(firstIds)
                 while (isActive && page <= 10000) {
                     val data = withContext(Dispatchers.IO) {
-                        wyCookieRepository.getPlaylistTrackAll(id = playlistId, limit = pageSize, offset = offset, forceRefresh = forceRefresh).getOrNull()
+                        wyCookieRepository.getPlaylistTrackAll(id = playlistId, limit = pageSize, offset = offset, forceRefresh = forceRefresh, publicOnly = intent.getBooleanExtra(EXTRA_PUBLIC_ONLY, false)).getOrNull()
                     }
                     if (data == null || (data.code != null && data.code != 200)) { failed = true; break }
                     val raw = data.songs
@@ -452,6 +455,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
         private const val EXTRA_PLAY_COUNT_LABEL = "play_count_label"
         private const val EXTRA_TRACK_COUNT = "track_count"
         private const val EXTRA_STORAGE_TYPE = "storage_type"
+        private const val EXTRA_PUBLIC_ONLY = "public_only"
 
         fun start(
             context: Context,
@@ -461,6 +465,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
             playCountLabel: String,
             trackCount: Int,
             storageType: CollectedPlaylistType,
+            publicOnly: Boolean = false,
         ) {
             val i = Intent(context, WyPlaylistDetailActivity::class.java).apply {
                 putExtra(EXTRA_PLAYLIST_ID, playlistId)
@@ -469,6 +474,7 @@ class WyPlaylistDetailActivity : BaseDownloadActivity() {
                 putExtra(EXTRA_PLAY_COUNT_LABEL, playCountLabel)
                 putExtra(EXTRA_TRACK_COUNT, trackCount)
                 putExtra(EXTRA_STORAGE_TYPE, storageType.name)
+                putExtra(EXTRA_PUBLIC_ONLY, publicOnly)
             }
             AppActivityTransitions.startMiniPlayerPage(context, i)
         }

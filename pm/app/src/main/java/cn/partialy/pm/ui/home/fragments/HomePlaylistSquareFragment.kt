@@ -129,7 +129,7 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
     private fun setupRecyclerView() {
         adapter = HomePlaylistGridAdapter { item ->
             if (item.sourceType == CollectedPlaylistType.WY) {
-                WyPlaylistDetailActivity.start(requireActivity(), item.id, item.name, item.coverUrl, item.playCountLabel, item.trackCount, CollectedPlaylistType.WY)
+                WyPlaylistDetailActivity.start(requireActivity(), item.id, item.name, item.coverUrl, item.playCountLabel, item.trackCount, CollectedPlaylistType.WY, publicOnly = true)
                 return@HomePlaylistGridAdapter
             }
             if (item.sourceType != CollectedPlaylistType.KG) {
@@ -142,6 +142,7 @@ class HomePlaylistSquareFragment : Fragment(), HomeRefreshedAppearanceObserver {
                 title = item.name,
                 coverUrl = item.coverUrl,
                 playCountLabel = item.playCountLabel,
+                publicOnly = true,
             )
         }
         binding.playlistRecyclerView.apply {

@@ -30,7 +30,7 @@ class CookieSessionHttp(
         val current = prepareCookieHeader(session, extraCookies)
         val response = CookieRequest.getBlocking(
             url = target.url,
-            params = attachDefaultParams(params),
+            params = attachDefaultParams(params, current),
             cookie = current,
             extraHeaders = extraHeaders,
             mergeResponseSetCookie = false,
@@ -52,7 +52,7 @@ class CookieSessionHttp(
         val current = prepareCookieHeader(session, extraCookies)
         val response = CookieRequest.postBlocking(
             url = target.url,
-            params = attachDefaultParams(params),
+            params = attachDefaultParams(params, current),
             bodyBytes = bodyBytes,
             contentType = contentType,
             cookie = current,
@@ -76,7 +76,7 @@ class CookieSessionHttp(
         val current = prepareCookieHeader(session, extraCookies)
         val response = CookieRequest.postBodyBlocking(
             url = target.url,
-            params = attachDefaultParams(params),
+            params = attachDefaultParams(params, current),
             bodyFactory = bodyFactory,
             cookie = current,
             extraHeaders = extraHeaders,
@@ -88,9 +88,13 @@ class CookieSessionHttp(
         return response
     }
 
-    private fun attachDefaultParams(params: Map<String, String?>): Map<String, String?> {
+    private fun attachDefaultParams(params: Map<String, String?>, cookie: String?): Map<String, String?> {
         if (source != MusicCookieManager.SOURCE_KG) return params
-        val dfid = dfidHolder?.dfid?.trim()
+        val fields = CookieRequest.parseCookieHeader(cookie.orEmpty())
+        val authenticated = !fields["token"].isNullOrBlank() || !params["token"].isNullOrBlank() || !params["userid"].isNullOrBlank()
+        val dfid = if (authenticated) fields["dfid"]?.takeIf { cn.partialy.pm.network.nativeapi.kg.KgDeviceContext.validDfid(it) }
+            else dfidHolder?.dfid?.trim()
+        if (authenticated) return LinkedHashMap(params - "dfid").apply { dfid?.let { put("dfid", it) } }
         if (dfid.isNullOrEmpty() || params.containsKey("dfid")) return params
         return LinkedHashMap(params).apply { put("dfid", dfid) }
     }

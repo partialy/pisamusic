@@ -225,6 +225,8 @@ export function formatSessionStateLabel(state: string): string {
         SMS_SENT: "验证码已发送",
         AUTHORIZED: "授权成功，正在校验",
         VALIDATING: "正在校验会员资格",
+        SELECT_ACCOUNT: "请选择授权账号",
+        SUBMIT_UNCERTAIN: "投稿结果未确认",
         COMPLETED: "授权流程完成",
         EXPIRED: "授权已过期",
         FAILED: "授权未完成",

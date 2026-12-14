@@ -51,6 +51,34 @@ class PmSheetLayoutTest {
         assertTrue(!binding.downloadQualityScroll.canScrollVertically(1))
     }
 
+    @Test
+    fun imeBottomPaddingCompressesScrollBodyAndKeepsFixedFooterReachable() = onMain { context ->
+        val binding = LayoutDownloadQualityBottomSheetBinding.inflate(LayoutInflater.from(context))
+        repeat(10) {
+            binding.downloadQualityOptionsContainer.addView(
+                View(context), LinearLayout.LayoutParams(-1, context.dp(48)),
+            )
+        }
+        val baseBottom = binding.root.paddingBottom
+        val navBottom = context.dp(24)
+        val sheetMaxHeight = context.dp(600)
+
+        for (imeDp in listOf(0, 180, 280, 0)) {
+            val appliedBottom = baseBottom + maxOf(navBottom, context.dp(imeDp))
+            binding.root.setPadding(
+                binding.root.paddingLeft,
+                binding.root.paddingTop,
+                binding.root.paddingRight,
+                appliedBottom,
+            )
+            measure(binding.root, context.dp(360), sheetMaxHeight)
+            assertEquals(context.dp(44), binding.downloadQualityConfirmButton.height)
+            assertEquals(context.dp(44), binding.downloadQualityCancelButton.height)
+            assertTrue(binding.downloadQualityFooter.bottom <= binding.root.height - binding.root.paddingBottom)
+            assertTrue(binding.downloadQualityScroll.height > 0)
+        }
+    }
+
     private fun measure(view: View, width: Int, height: Int) {
         view.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
