@@ -3,6 +3,7 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useFeedbackLoginGate } from "@/composables/useFeedbackLoginGate";
 import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useCommonStore } from "@/store/commonStore";
 import { useEqualizerStore } from "@/store/equalizerStore";
 import { useUserStore } from "@/store/user";
@@ -149,59 +150,59 @@ export async function executePageAction(
       await pushDesktopRoute(router, "/audio-analysis-lab");
       return;
     case "settings":
-      await pushDesktopRoute(router, "/setting");
+      useSettingsDialog().openSettingsDialog();
       return;
     case "announcements":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "about", anchor: "announcements" } });
+      useSettingsDialog().openSettingsDialog({ group: "about", anchor: "announcements" });
       return;
     case "about":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "about" } });
+      useSettingsDialog().openSettingsDialog({ group: "about" });
       return;
     case "playback_settings":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "playback" } });
+      useSettingsDialog().openSettingsDialog({ group: "playback" });
       return;
     case "download_settings":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "download" } });
+      useSettingsDialog().openSettingsDialog({ group: "download" });
       return;
     case "appearance_settings":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "appearance" } });
+      useSettingsDialog().openSettingsDialog({ group: "appearance" });
       return;
     case "player_settings":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "lyric", scene: "player" } });
+      useSettingsDialog().openSettingsDialog({ group: "lyric", scene: "player" });
       return;
     case "lyric_settings":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "lyric" } });
+      useSettingsDialog().openSettingsDialog({ group: "lyric" });
       return;
     case "lyric_color_presets":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "lyric", anchor: "player-presets" } });
+      useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-presets" });
       return;
     case "player_theme":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "lyric", anchor: "player-theme-mode" } });
+      useSettingsDialog().openSettingsDialog({ group: "lyric", anchor: "player-theme-mode" });
       return;
     case "cache_management":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "storage" } });
+      useSettingsDialog().openSettingsDialog({ group: "storage" });
       return;
     case "cached_songs":
       useActionDialogs().openMediaCacheSongs();
       return;
     case "local_music_scan":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "storage", anchor: "scan-path" } });
+      useSettingsDialog().openSettingsDialog({ group: "storage", anchor: "scan-path" });
       return;
     case "data_management":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "data" } });
+      useSettingsDialog().openSettingsDialog({ group: "storage", anchor: "backup" });
       return;
     case "favorites_sync":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "account", anchor: "account-sync" } });
+      useSettingsDialog().openSettingsDialog({ group: "account", anchor: "account-sync" });
       return;
     case "third_party_accounts":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "account", anchor: "third-party" } });
+      useSettingsDialog().openSettingsDialog({ group: "account", anchor: "third-party" });
       return;
     case "labs_settings":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "lab" } });
+      useSettingsDialog().openSettingsDialog({ group: "lab" });
       return;
     case "diagnostics_settings":
     case "log_center":
-      await pushDesktopRoute(router, { path: "/setting", query: { tab: "lab", anchor: "logs" } });
+      useSettingsDialog().openSettingsDialog({ group: "lab", anchor: "logs" });
       return;
     default:
       throw new ProtocolError("UNSUPPORTED_PLATFORM", "当前平台不支持该页面");

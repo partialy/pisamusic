@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory, createWebHistory, type RouteRecordRaw } from "vue-router";
 import MainLayout from "../layout/MainLayout.vue";
 import { consumeLegacyRedemptionRoute } from "./redemptionRoute";
+import { consumeLegacySettingsRoute } from "./settingsRoute";
 import { openLegacyMediaDetail } from "@/share/mediaDetailRoute";
 
 const routes: Array<RouteRecordRaw> = [
@@ -211,6 +212,12 @@ router.beforeEach((to, from, next) => {
   if (redemptionNavigation !== undefined) {
     if (redemptionNavigation === false) next(false);
     else next(redemptionNavigation);
+    return;
+  }
+  const settingsNavigation = consumeLegacySettingsRoute(to, from);
+  if (settingsNavigation !== undefined) {
+    if (settingsNavigation === false) next(false);
+    else next(settingsNavigation);
     return;
   }
   if (to.path === "/media/detail") {

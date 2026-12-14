@@ -13,6 +13,7 @@ const checkinHistoryRevision = ref(0);
 const extraQuotaHistoryVisible = ref(false);
 const extraQuotaHistoryRevision = ref(0);
 const mediaCacheSongsVisible = ref(false);
+const settingsVisible = ref(false);
 
 const overlayDismissCallbacks: Array<() => void> = [];
 
@@ -26,7 +27,8 @@ function notifyOverlayDismiss() {
     lyricSettingVisible.value ||
     checkinHistoryVisible.value ||
     extraQuotaHistoryVisible.value ||
-    mediaCacheSongsVisible.value;
+    mediaCacheSongsVisible.value ||
+    settingsVisible.value;
   if (anyOpen) return;
   while (overlayDismissCallbacks.length > 0) {
     const cb = overlayDismissCallbacks.pop();
@@ -48,6 +50,7 @@ for (const state of [
   checkinHistoryVisible,
   extraQuotaHistoryVisible,
   mediaCacheSongsVisible,
+  settingsVisible,
 ]) {
   watch(state, (next, prev) => {
     if (prev && !next) {
@@ -71,6 +74,7 @@ export function useActionDialogs() {
     extraQuotaHistoryVisible,
     extraQuotaHistoryRevision,
     mediaCacheSongsVisible,
+    settingsVisible,
     openSleepTimer: () => {
       sleepTimerVisible.value = true;
     },
@@ -100,6 +104,9 @@ export function useActionDialogs() {
     },
     openMediaCacheSongs: () => {
       mediaCacheSongsVisible.value = true;
+    },
+    openSettings: () => {
+      settingsVisible.value = true;
     },
     pushOverlayDismiss: (cb: () => void) => {
       overlayDismissCallbacks.push(cb);

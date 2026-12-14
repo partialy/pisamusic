@@ -1,3 +1,4 @@
+import { DESKTOP_SETTINGS_OVERLAY_PAGES } from "./desktopActionRegistry";
 import { parseAction, selectAction, type ActionBinding } from "./protocol";
 
 const ACTION_DIALOGS_MANAGED = new Set([
@@ -21,14 +22,13 @@ const OVERLAY_PAGES = new Set([
   "cached_songs",
   "player",
   "login",
+  ...DESKTOP_SETTINGS_OVERLAY_PAGES,
 ]);
 
 const NAVIGATION_CLOSING_OPERATIONS = new Set([
-  "open_setting",
   "open_faq",
   "search",
   "open_playlist",
-  "check_update",
   "open_url",
 ]);
 
@@ -47,8 +47,13 @@ export function resolveDesktopOverlaySuspendMode(action?: ActionBinding | null):
       if (ACTION_DIALOGS_MANAGED.has(parsed.params.dialog)) return "actionDialogs";
       return "none";
     }
+    if (parsed.operation === "open_setting" || parsed.operation === "check_update") {
+      return "actionDialogs";
+    }
     if (parsed.operation === "open_page") {
-      if (parsed.params.page === "cached_songs") return "actionDialogs";
+      if (parsed.params.page === "cached_songs" || DESKTOP_SETTINGS_OVERLAY_PAGES.has(parsed.params.page)) {
+        return "actionDialogs";
+      }
       if (parsed.params.page === "redemption") return "redemption";
       if (parsed.params.page === "feedback_history") return "feedbackHistory";
     }
@@ -71,7 +76,12 @@ export function isDesktopOverlayAction(action?: ActionBinding | null): boolean {
     if (parsed.operation === "open_page") {
       return OVERLAY_PAGES.has(parsed.params.page);
     }
-    return parsed.operation === "share_app" || parsed.operation === "open_login";
+    return (
+      parsed.operation === "open_setting" ||
+      parsed.operation === "check_update" ||
+      parsed.operation === "share_app" ||
+      parsed.operation === "open_login"
+    );
   } catch {
     return false;
   }

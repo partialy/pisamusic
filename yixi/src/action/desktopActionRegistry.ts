@@ -91,6 +91,27 @@ export const DESKTOP_SUPPORTED_DIALOGS: ReadonlySet<string> = new Set([
   "dynamic_background_settings",
 ]);
 
+export const DESKTOP_SETTINGS_OVERLAY_PAGES: ReadonlySet<string> = new Set([
+  "settings",
+  "announcements",
+  "about",
+  "playback_settings",
+  "download_settings",
+  "appearance_settings",
+  "player_settings",
+  "lyric_settings",
+  "lyric_color_presets",
+  "player_theme",
+  "cache_management",
+  "local_music_scan",
+  "data_management",
+  "favorites_sync",
+  "third_party_accounts",
+  "labs_settings",
+  "diagnostics_settings",
+  "log_center",
+]);
+
 export const DESKTOP_OVERLAY_PAGES: ReadonlySet<string> = new Set([
   "redemption",
   "feedback_history",
@@ -99,6 +120,7 @@ export const DESKTOP_OVERLAY_PAGES: ReadonlySet<string> = new Set([
   "cached_songs",
   "player",
   "login",
+  ...DESKTOP_SETTINGS_OVERLAY_PAGES,
 ]);
 
 export function isDesktopActionSupported(action: Action): boolean {

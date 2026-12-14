@@ -2,6 +2,7 @@ import type { Router } from "vue-router";
 import { useThemeStore } from "@/store/theme";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useAppShareDialog } from "@/composables/useAppShareDialog";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { openSharedMediaDetail } from "@/share/mediaDetailRoute";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
@@ -91,7 +92,7 @@ export async function executeDesktopAction(uri: string, router: Router, options?
   });
   dispatcher.register("open_login",login);
   dispatcher.register("share_app",()=>{useAppShareDialog().openAppShare();});
-  dispatcher.register("check_update",()=>push({path:"/setting",query:{tab:"about",autoCheckUpdate:String(Date.now())}}));
+  dispatcher.register("check_update",()=>{useSettingsDialog().openSettingsDialog({group:"about",autoCheckUpdate:String(Date.now())});});
   dispatcher.register("join_room",async action=>{
     if(action.operation!=="join_room")return;
     if(!await window.electronAPI.executeWindowAction(buildAction("join_room",action.params)))throw new ProtocolError("EXECUTION_FAILED","加入房间失败");

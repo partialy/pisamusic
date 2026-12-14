@@ -110,10 +110,8 @@ export function isRouteLeavingDesktopAction(action?: ActionBinding | null): bool
       return page !== "discover" && page !== "checkin" && page !== "faq";
     }
     return (
-      parsed.operation === "open_setting" ||
       parsed.operation === "search" ||
-      parsed.operation === "open_playlist" ||
-      parsed.operation === "check_update"
+      parsed.operation === "open_playlist"
     );
   } catch {
     return false;
