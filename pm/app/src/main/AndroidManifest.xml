@@ -112,7 +112,8 @@
             android:name=".activity.CloudMusicSubmissionActivity"
             android:exported="false"
             android:label="@string/cloud_music_submission_title"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
         
         <activity
             android:name=".activity.SearchActivity"
@@ -318,7 +319,8 @@
         <activity
             android:name=".activity.FavoritePlaylistsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.FavoritePlaylistsSearchActivity"
@@ -434,12 +436,14 @@
         <activity
             android:name=".activity.WyWebPlaylistLoginActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.DevDebugActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.LogCenterActivity"
@@ -450,7 +454,8 @@
         <activity
             android:name=".activity.home.HomePlaylistExploreActivity"
             android:exported="false"
-            android:theme="@style/Theme.Pm" />
+            android:theme="@style/Theme.Pm"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".activity.home.HomePlaylistListActivity"
@@ -495,9 +500,9 @@
         <activity android:name=".activity.DiagnosticsSettingsActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectAdvancedActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.AudioEffectModuleActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm" />
-        <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" />
-        <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm" />
+        <activity android:name=".activity.ArtistProfileActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.ArtistAlbumDetailActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.FavoriteArtistsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ListeningFootprintActivity" android:exported="false" android:theme="@style/Theme.Pm" />
         <activity android:name=".activity.ArtistSongBatchActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
     </application>

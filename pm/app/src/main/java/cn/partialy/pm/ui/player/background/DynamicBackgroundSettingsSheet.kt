@@ -11,7 +11,6 @@ import cn.partialy.pm.databinding.BottomSheetDynamicBackgroundSettingsBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.util.Locale
 
 /** 所有编辑仅改变本次弹窗的草稿，保存之前不触碰运行配置。 */

@@ -58,7 +58,7 @@
 - 页面：`activity/CredentialContributionLoginActivity.kt`、`res/layout/activity_credential_contribution_login.xml`；三栏「贡献榜 / 我的 / 明细」，旧独立历史 Activity 与布局已移除。
 - `ui/credentialcontribution/FireflyLeaderboardPage.kt`、`FireflyMyContributionsPage.kt`、`FireflyRewardsPage.kt` 共用 `FireflyUi.kt` 与现有 retained pager、动画 Tab、顶部羽化列表、音源标签、品牌加载和空状态组件。
 - `ContributionAuthBottomSheet.kt` + `bottom_sheet_contribution_auth.xml` 复用 `PmBottomSheet`、`PmSheetLayout`、`PmMinimalDialog` 与 `CredentialContributionViewModel`；关闭时取消未完成授权。音源及登录方式均使用 44dp 等宽 `PmSegmentedControl`，KG/WY/QQ 标签使用现有音源昼夜语义色；明细筛选复用 32dp 分段控件，更新选中状态不重建。二维码白底不随主题反色。
-- 萤火授权与 KLAUTO 登录的短信模式共用 `include_pm_sms_login_fields.xml`、`include_pm_sms_login_action.xml`、`PmSmsLoginSheet.kt`。表单沿用修改手机号的全宽号码框和验证码同行按钮。与兑换码中心共用弹窗的 `adjustResize` 和导航栏安全区处理，表单在调整后的窗口内滚动，确认区固定在底部。
+- 萤火授权与 KLAUTO 登录的短信模式共用 `include_pm_sms_login_fields.xml`、`include_pm_sms_login_action.xml`、`PmSmsLoginSheet.kt`。表单沿用修改手机号的全宽号码框和验证码同行按钮。与兑换码中心统一接入 `PmBottomSheet.bindIme(..., SHEET_WHOLE_TRANSLATE, maxHeightFraction = 0.85f)` 整卡逐帧跟手避让，表单在可用窗口内滚动，确认区固定底部且不二次平移，收键盘走 `PmImeActions`。
 - 成长值进度卡兼容服务端可空字段；本人进度、前三名和榜单行均展示账号头像，旧服务端或加载失败时使用默认头像；昵称保持脱敏。旧服务端不支持榜单时显示友好占位，不生成假数据。
 
 ## 设置与表单
@@ -146,7 +146,7 @@
 | 云盘投稿中心 | 云盘投稿、投稿记录与重新提审统一页面 | `activity_cloud_music_submission.xml`、`include_cloud_music_submission_editor.xml`、`item_cloud_music_submission_history.xml`、`dialog_image_preview.xml` | `CloudMusicSubmissionActivity`、`CloudMusicSubmissionViewModel`、`CloudMusicSubmissionHistoryAdapter` | 使用 edge-to-edge 与顶部 HeaderBar 标签切换“我要投稿 / 投稿记录”；采用反馈同款虚线上传框、选中即时图片/卡片预览展示、全屏大图预览与一键清除，支持系统文件选择、URI 流式直传、元数据编辑确认、审核进度历史列表与驳回/待审状态下的重新提审。 |
 | 分享详情页 | App 内打开音乐分享链接或本地查看详情 | `pm/app/src/main/java/cn/partialy/pm/activity/ShareDetailActivity.kt` | `activity_share_detail.xml`、`bg_share_detail_*`、`SongSourceTagBinder`、`ShareBottomSheet` | 歌单来源使用歌曲列表同款 K / Y 标签；本地详情右侧复用分享 Sheet，外链通过 `pisamusic://scan?type=music-share` 唤醒时右侧收藏 KG/WY 歌单。 |
 | WebView 主框架错误 | 网页打开失败后的原生覆盖层 | `ui/web/WebPageErrorOverlayController.kt` | `PmPageErrorView` | 保留原网页、重试与关闭路径。子资源错误不替换整页。 |
-| 安全区 / 系统栏适配 | edge-to-edge padding | `pm/app/src/main/java/cn/partialy/pm/ui/insets/SystemBarsExt.kt` | `applySystemBarsInsets` 等扩展 | 新全屏页面先参考。 |
+| 安全区 / 系统栏与键盘适配 | edge-to-edge padding、双策略 IME 动画与键盘显隐 | `pm/app/src/main/java/cn/partialy/pm/ui/insets/SystemBarsExt.kt`、`PmImeInsetsPolicy.kt`、`PmImeAnimationController.kt`、`PmImeActions.kt` | `bindImeInsets`、`applySystemBarsInsets`、`PmBottomSheet.bindIme`、`PmImeActions` | 新输入页与弹窗按 5 种窗口模式归口，禁止同 root 重复注册 Insets 监听。 |
 | 扫码页工具层 | 扫码返回、手电筒、相册识别 | `pm/app/src/main/res/layout/zxing_capture.xml` | `PortraitCaptureActivity`、`QrImageDecoder`、`ic_back_24.xml`、`ic_lighting_24.xml`、`ic_image_24.xml` | 保留 `@id/zxing_barcode_scanner` 以兼容 JourneyApps；顶部操作区避让状态栏/刘海，返回按钮与提示文案同一行；底部 25% 居中手电筒、右下角相册按钮使用 AppCompat 矢量图标。 |
 
 ### PM 状态接入清单
@@ -247,10 +247,11 @@
 - `PlaylistSourceFilterPopup`：三方导入和收藏管理共用来源弹层（全部/KG/WY 与数量），锚定统一组件的 `sourceFilterPill`；管理底栏为全选、反选、红色直出 `删除(N)`，确认复用 `PlaylistDeleteConfirmation.showBatch`。
 - 本地歌单管理已同步迁移至同一组件骨架与红色直出 `删除(N)`。
 
-## 固定底部操作栏的键盘安全区（2026-11-24）
+## 全局键盘动画与 Insets V2（2026-12-14）
 
-- `SystemBarsExt.applySystemBarsInsets(protectIme = true)` 与 Manifest 的 `adjustResize` 配套；根容器保存初始 padding 并补足 IME / 导航栏差额，底栏保持原尺寸和导航栏 padding。覆盖歌单管理、三方导入、本地歌单及歌曲管理、收藏管理、在线歌单歌曲批量、本地音乐编辑、下载管理和酷狗登录导入。
-- 搜索时键盘上方保持全选、反选、删除/导入操作可见；重复分发 Insets 或下载编辑态切换不得累加底部空白。
+- 核心内核：`ui/insets/PmImeInsetsPolicy.kt`（5 种窗口所有权、双策略状态机与安全高度计算）、`PmImeAnimationController.kt`（单根唯一 `OnApplyWindowInsetsListener` + `WindowInsetsAnimationCompat.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE)`，按差值增量施加 `translationY` 不覆盖业务动画）、`PmImeActions.kt`（统一 `WindowInsetsControllerCompat` 软键盘显隐）、`SystemBarsExt.kt`（保留 `applySystemBarsInsets(protectIme)` 源兼容并新增 `bindImeInsets`）。
+- 窗口归口：`ROOT_IME_PADDING`（重列表/磨砂/固定底栏页用 `TRANSLATE_DEFERRED`，纯表单页用 `ANIMATED_PADDING`）、`SHEET_WHOLE_TRANSLATE`（矮输入 Sheet 整卡上移）、`SHEET_INTERNAL_COMPRESS`（高输入 Sheet 由 `PmBottomSheet.bindIme` 在 `design_bottom_sheet` 接管回调并用 `PmSheetLayout` 压缩 `pm_sheet_body`）、`DIALOG_SYSTEM_RESIZE`（`PmSlotDialog` 自动检测 `EditText` 启用 `adjustResize`）、`OBSERVE_ONLY`（特殊预览窗口与独立 `PmMessageHost` 只读观测）。
+- `SongCommentsActivity` 评论互动 V1 接入契约：Manifest 声明 `adjustResize`，根容器走 `bindImeInsets(ROOT_IME_PADDING, EXTRA_OVER_NAV, TRANSLATE_DEFERRED, targets = listOf(PmImeTarget(commentComposer, FOLLOW_IME)))`，输入栏处理导航栏安全区、列表维持 `navBarBottomPx + composerHeight()`。
 
 ## 我的歌单固定工具行（2026-11-24；2026-12-06 对齐页内小搜索框）
 
