@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "protocol": "lx",
+  "platforms": {
+    "kg": "kg",
+    "wy": "wy",
+    "qq": "tx",
+    "kw": "kw",
+    "migu": "mg"
+  },
+  "qualities": [
+    "128k",
+    "320k",
+    "flac",
+    "flac24bit"
+  ],
+  "action": "musicUrl",
+  "modes": [
+    "builtin",
+    "custom_first",
+    "builtin_first",
+    "custom_only"
+  ],
+  "limits": {
+    "maxScripts": 50,
+    "maxScriptBytes": 5242880,
+    "maxRuntime": 3,
+    "maxRuntimeHeapBytes": 33554432,
+    "maxConcurrent": 4,
+    "providerTimeoutMs": 8000,
+    "totalTimeoutMs": 20000
+  }
+}

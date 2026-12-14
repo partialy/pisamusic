@@ -1,0 +1,42 @@
+[
+  {
+    "mode": "builtin",
+    "enabled": true,
+    "expected": [
+      "builtin"
+    ]
+  },
+  {
+    "mode": "custom_first",
+    "enabled": true,
+    "expected": [
+      "b",
+      "a",
+      "builtin"
+    ]
+  },
+  {
+    "mode": "builtin_first",
+    "enabled": true,
+    "expected": [
+      "builtin",
+      "b",
+      "a"
+    ]
+  },
+  {
+    "mode": "custom_only",
+    "enabled": true,
+    "expected": [
+      "b",
+      "a"
+    ]
+  },
+  {
+    "mode": "custom_only",
+    "enabled": false,
+    "expected": [
+      "builtin"
+    ]
+  }
+]
