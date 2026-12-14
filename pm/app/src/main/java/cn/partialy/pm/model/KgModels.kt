@@ -234,6 +234,7 @@ data class SearchSongInfo(
     @SerializedName("SuperFileHash") val superFileHash: String? = null,
     @SerializedName("Duration") val duration: Int = 0,
     @SerializedName("songname_suffix") val songnameSuffix: String? = null,
+    @SerializedName("Audioid") val audioId: String? = null,
 ) {
     fun displayTitle(): String = buildString {
         append(songName)
