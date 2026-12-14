@@ -5,7 +5,7 @@
       description="自定义音源仅参与音频资源解析，不替换现有搜索、歌词、评论等功能。"
     >
       <template #actions>
-        <n-tag size="small" :bordered="false" type="warning">播放链路待适配</n-tag>
+        <n-tag size="small" :bordered="false" type="warning">本地取链免计次</n-tag>
       </template>
 
       <SettingRow
@@ -23,7 +23,7 @@
 
       <SettingRow
         title="播放取链策略"
-        description="真实播放链路尚未接通，当前选择仅作为本地配置保存。"
+        description="按选择的优先级串行取链，本地自定义取链免计次。"
       >
         <n-select
           :value="store.registry.playbackMode"
@@ -32,6 +32,9 @@
           aria-label="播放取链策略"
           @update:value="handleModeChange"
         />
+      </SettingRow>
+      <SettingRow title="下载取链策略" description="本地自定义取链免计次，仅 Server 代理成功计次。">
+        <n-select :value="store.registry.downloadMode ?? 'builtin'" :options="modeSelectOptions" :disabled="store.savingConfig || store.loading" aria-label="下载取链策略" @update:value="handleDownloadModeChange" />
       </SettingRow>
     </SettingSection>
 
@@ -181,10 +184,11 @@ onBeforeUnmount(() => {
 async function handleToggleEnabled(enabled: boolean) {
   const ok = await store.configure(enabled, store.registry.playbackMode);
   if (ok) {
-    window.$message?.success(enabled ? "已开启自定义音源配置（播放链路待适配）" : "已关闭自定义音源");
+    window.$message?.success(enabled ? "已开启自定义音源配置（本地取链免计次）" : "已关闭自定义音源");
   }
 }
 
+async function handleDownloadModeChange(mode:CustomSourceMode){await store.configure(store.registry.enabled,store.registry.playbackMode,mode);}
 async function handleModeChange(mode: CustomSourceMode) {
   const ok = await store.configure(store.registry.enabled, mode);
   if (ok) {

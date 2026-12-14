@@ -64,7 +64,7 @@ export async function openCustomMedia(raw:string,range:MediaRange|undefined,sign
    res.on("error",error=>stream.destroy(error));res.on("aborted",()=>stream.destroy(Error("PREMATURE_EOF")));
    stream.once("close",()=>res.destroy());
    res.pipe(stream);
-   return {representation,stream,close:()=>{stream.destroy();res.destroy();}};
+   return {representation,contentType:res.headers["content-type"]??"application/octet-stream",etag:res.headers.etag,stream,close:()=>{stream.destroy();res.destroy();}};
   }catch(error){res.destroy();throw error;}
  }
  throw Error("REDIRECT_BLOCKED");

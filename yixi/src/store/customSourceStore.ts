@@ -124,11 +124,11 @@ export const useCustomSourceStore = defineStore("customSource", () => {
     };
   }
 
-  async function configure(enabled: boolean, mode: CustomSourceMode): Promise<boolean> {
+  async function configure(enabled: boolean, mode: CustomSourceMode, downloadMode?:CustomSourceMode): Promise<boolean> {
     if (savingConfig.value) return false;
     savingConfig.value = true;
     try {
-      const next = await window.electronAPI.customSourceConfigure(enabled, mode);
+      const next = downloadMode===undefined ? await window.electronAPI.customSourceConfigure(enabled, mode) : await window.electronAPI.customSourceConfigureDownload(downloadMode);
       applyRegistry(next);
       return true;
     } catch (error) {

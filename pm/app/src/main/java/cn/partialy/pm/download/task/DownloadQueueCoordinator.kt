@@ -6,6 +6,9 @@ import cn.partialy.pm.network.config.ConfigManager
 import android.content.Context
 import android.util.Log
 import cn.partialy.pm.download.*
+import cn.partialy.pm.customsource.model.ProviderMode
+import cn.partialy.pm.customsource.model.ResourcePurpose
+import cn.partialy.pm.customsource.resolver.*
 import cn.partialy.pm.download.storage.*
 import cn.partialy.pm.download.quota.SongDownloadQuotaRepository
 import cn.partialy.pm.download.quota.SongDownloadQuotaSnapshot
@@ -29,6 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.security.MessageDigest
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -53,6 +57,7 @@ class DownloadQueueCoordinator @Inject constructor(
     private val lyricResolver: DownloadLyricResolver,
     private val repairer: javax.inject.Provider<AudioMetadataRepairer>,
     private val quotaRepository: SongDownloadQuotaRepository,
+    private val customRouting: BusinessResourceRouting,
 ) {
     private sealed interface QueueRequest {
         val taskId: String
@@ -229,29 +234,23 @@ class DownloadQueueCoordinator @Inject constructor(
                     }
                 } else null
 
-                // 预检只校验配额，实际取链时由 Server 扣次。
+                // Only Server-only tasks participate in batch preflight. Mixed tasks choose per song in the worker.
                 val batchId = java.util.UUID.randomUUID().toString()
                 val taskIds = pendingSongs.map { java.util.UUID.randomUUID().toString() }
-                val acquireResult = quotaRepository.acquire(
-                    clientBatchId = batchId,
-                    songs = pendingSongs,
-                    choice = choice,
-                    preparedTaskIds = taskIds,
+                val serverIndices = if(pendingSongs.any{customRouting.mode(it,ResourcePurpose.DOWNLOAD)!=ProviderMode.builtin})emptySet() else pendingSongs.indices.toSet()
+                val acquireResult = if(serverIndices.isEmpty())null else quotaRepository.acquire(
+                    clientBatchId=batchId,
+                    songs=serverIndices.map{pendingSongs[it]},
+                    choice=choice,
+                    preparedTaskIds=serverIndices.map{taskIds[it]},
                 )
-                if (!acquireResult.allowed) {
-                    return@withLock DownloadEnqueueSummary(
-                        enqueuedKeys = emptySet(),
-                        skippedKeys = skipped,
-                        failedKeys = failed,
-                        completedSkippedKeys = completedSkipped,
-                        quotaExceeded = acquireResult.quota.copy(reason = acquireResult.reason),
-                        inaccessibleSkippedKeys = inaccessibleSkipped,
-                    )
-                }
+                val quotaExceeded=acquireResult?.takeUnless{it.allowed}?.let{it.quota.copy(reason=it.reason)}
 
                 for ((index, song) in pendingSongs.withIndex()) {
                     val key = "${song.type}:${song.id}"
-                    val task = repository.enqueueTask(song, qualityKey, taskIds[index], batchId, destination, missingEvidence, acquireResult.downloadProtocolVersion)
+                    val serverOnly=index in serverIndices
+                    if(serverOnly&&acquireResult?.allowed!=true)continue
+                    val task = repository.enqueueTask(song, qualityKey, taskIds[index], if(serverOnly)batchId else null, destination, missingEvidence, acquireResult?.downloadProtocolVersion?:MusicSourceRuntime.downloadProtocolVersion())
                     if (task == null) {
                         skipped += key
                     } else {
@@ -268,7 +267,7 @@ class DownloadQueueCoordinator @Inject constructor(
                         )
                     }
                 }
-                DownloadEnqueueSummary(enqueued, skipped, failed, completedSkipped, inaccessibleSkippedKeys = inaccessibleSkipped)
+                DownloadEnqueueSummary(enqueued, skipped, failed, completedSkipped, quotaExceeded=quotaExceeded, inaccessibleSkippedKeys = inaccessibleSkipped)
             }
         }.await()
 
@@ -426,6 +425,29 @@ class DownloadQueueCoordinator @Inject constructor(
                 DownloadTaskAvailability.stat(context, it).availability == DownloadArtifactAvailability.MISSING
         }.associateBy { it.id }
 
+    private suspend fun resolveByProvider(request: Request): ResolvedDownloadUrl {
+        val task=repository.find(request.taskId)?:throw CancellationException("下载任务已移除")
+        val lockedLocal=isLocalResourceIdentity(task.downloadResourceIdentity)
+        val mode=when{
+            lockedLocal->ProviderMode.custom_only
+            task.downloadResourceIdentity!=null||task.serverDownloadBatchId!=null->ProviderMode.builtin
+            else->customRouting.mode(request.song,ResourcePurpose.DOWNLOAD)
+        }
+        val chosen=executeProviderOrder(mode,
+            local={customRouting.local(request.song,request.choice,ResourcePurpose.DOWNLOAD,task.downloadResourceIdentity.takeIf{lockedLocal})},
+            builtin={resolveViaServer(request)},canFallback=::canFallbackFromServer)
+        return when(chosen){
+            is ProviderResult.Builtin->chosen.value
+            is ProviderResult.Local->{
+                val local=chosen.value
+                val url=local.url.toHttpUrlOrNull()?:throw DownloadResolutionException(DownloadFailureKind.INVALID_URL)
+                val resource=ResolvedDownloadUrl(local.url,request.choice,resolveAudioExtension(null,url,request.choice),
+                    request.song.type,request.song.id,local.identity,localAllowed=local.allowed)
+                if(!repository.lockDownloadResolution(task.id,request.generation,resource))throw DownloadResolutionException(DownloadFailureKind.INVALID_SONG)
+                resource
+            }
+        }
+    }
     private suspend fun resolveViaServer(request: Request): ResolvedDownloadUrl {
         val task = repository.find(request.taskId) ?: throw CancellationException("下载任务已移除")
         val batchId = task.serverDownloadBatchId ?: run {
@@ -435,7 +457,7 @@ class DownloadQueueCoordinator @Inject constructor(
             if (!prepared.allowed) {
                 val hard = prepared.reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED
                 throw ConfigManager.ApiException(409, if (hard) DAILY_DOWNLOAD_LIMIT_MESSAGE else "下载配额不足",
-                    errorKey = prepared.reason.orEmpty())
+                    errorKey = prepared.reason ?: "DOWNLOAD_QUOTA_EXCEEDED")
             }
             currentCoroutineContext().ensureActive()
             repository.updateServerBatch(request.taskId, request.generation, newBatchId)
@@ -472,7 +494,7 @@ class DownloadQueueCoordinator @Inject constructor(
                 ResolvedDownloadLyrics.NONE
             }
             currentCoroutineContext().ensureActive()
-            val resource = resolveViaServer(request)
+            val resource = resolveByProvider(request)
             // 取链可能晚于用户暂停/取消或新一代重试完成；旧执行不得修改新任务。
             currentCoroutineContext().ensureActive()
             if (!repository.matches(request.taskId, request.generation) ||
@@ -558,7 +580,10 @@ class DownloadQueueCoordinator @Inject constructor(
                     repository.requestPause(request.taskId)
                     repository.markPaused(request.taskId, request.generation, detail)
                     if (AccountSessionStore.read(context).user.id == executingUserId) {
-                        repository.pauseQueuedForDailyLimit(detail)
+                        repository.pauseQueuedForDailyLimit(detail) { pending ->
+                            !isLocalResourceIdentity(pending.downloadResourceIdentity) &&
+                            (pending.serverDownloadBatchId!=null || customRouting.mode(SongInfo(pending.songId,pending.source,pending.title,pending.artist,pending.coverUrl),ResourcePurpose.DOWNLOAD)==ProviderMode.builtin)
+                        }
                     }
                 } else if (request.exactQuality) { repository.requestPause(request.taskId); repository.markPaused(request.taskId, request.generation, detail) }
                 else repository.settleStoppedFailure(request.taskId, request.generation, detail)
@@ -640,7 +665,8 @@ class DownloadQueueCoordinator @Inject constructor(
                 DownloadManager.getInstance(context).startDownload(
                     taskId = kernelToken, url = currentResource.url, fileName = target.name, songInfo = request.song,
                     resolvedLyrics = lyrics, targetDirectory = target.parentFile!!.absolutePath,
-                    resumeInfo = resumeInfo,
+                    resumeInfo = resumeInfo.takeIf { currentResource.localAllowed==null },
+                    localAllowed = currentResource.localAllowed,
                     downloadSource = currentResource.actualSource ?: request.song.type,
                     callback = object : DownloadManager.DownloadCallback {
                         override fun beginProcessing(originalFile: File, effectiveFile: File): Boolean {
@@ -797,7 +823,7 @@ class DownloadQueueCoordinator @Inject constructor(
                     if (repository.find(id)?.status == DownloadTaskStatus.PAUSING) repository.markPaused(id, request.generation)
                     break
                 }
-                currentResource = resolveViaServer(request)
+                currentResource = resolveByProvider(request)
                 }
             }
         } finally {

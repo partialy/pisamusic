@@ -127,6 +127,22 @@ class CustomSourceViewModel @Inject constructor(
         }
     }
 
+    fun setDownloadMode(mode:ProviderMode) {
+        val current=_uiState.value
+        if(current.savingConfig||current.registry.downloadMode==mode)return
+        _uiState.update{it.copy(savingConfig=true)}
+        viewModelScope.launch {
+            try{
+                val updated=gateway.configureDownload(mode)
+                _uiState.update{it.copy(registry=updated,savingConfig=false)}
+                emitMessage(CustomSourceMessageType.SUCCESS,"下载取链策略已保存")
+            }catch(e:CancellationException){throw e}catch(e:Throwable){
+                _uiState.update{it.copy(savingConfig=false)}
+                emitMessage(CustomSourceMessageType.ERROR,CustomSourceDisplayMapper.formatError(e))
+            }
+        }
+    }
+
     fun setScriptEnabled(id: String, enabled: Boolean) {
         val current = _uiState.value
         if (current.busyScriptId != null || current.reordering) return

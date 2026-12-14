@@ -33,6 +33,7 @@ export type CustomSourceRegistry = {
   schemaVersion: 1;
   enabled: boolean;
   playbackMode: CustomSourceMode;
+  downloadMode?: CustomSourceMode;
   revision: number;
   scripts: CustomSourceRecord[];
 };

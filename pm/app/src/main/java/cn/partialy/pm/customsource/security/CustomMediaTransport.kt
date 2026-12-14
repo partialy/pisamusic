@@ -40,7 +40,30 @@ object CustomMediaTransport {
         .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
         .connectionPool(ConnectionPool(0,1,TimeUnit.SECONDS))
         .connectTimeout(10,TimeUnit.SECONDS).readTimeout(20,TimeUnit.SECONDS).build()
+    private val downloadClient=client.newBuilder().addInterceptor { chain ->
+        var url=ScriptNetworkPolicy.parseUrl(chain.request().url.toString())
+        for(hop in 0..5){
+            val res=chain.proceed(Request.Builder().url(url).header("Accept-Encoding","identity").build())
+            try {
+                if(res.code in setOf(301,302,303,307,308)){
+                    check(hop<5){"REDIRECT_BLOCKED"}
+                    val next=ScriptNetworkPolicy.parseUrl(url.resolve(res.header("Location")?:error("REDIRECT_BLOCKED"))?.toString()?:error("REDIRECT_BLOCKED"))
+                    check(!url.isHttps||next.isHttps){"REDIRECT_BLOCKED"}
+                    res.close();url=next
+                }else{
+                    if(res.isSuccessful)validate(res.code,res.header("Content-Length"),res.header("Content-Range"),res.header("Content-Encoding"),res.header("Content-Type"),null)
+                    return@addInterceptor res
+                }
+            }catch(e:Exception){res.close();throw IOException("INVALID_MEDIA_RESPONSE")}
+        }
+        throw IOException("REDIRECT_BLOCKED")
+    }.build()
+    /** Existing download kernel owns the Call, cancellation and file validation. Local retries restart at zero. */
+    fun newFullDownloadCall(raw:String):Call =
+        downloadClient.newCall(Request.Builder().url(ScriptNetworkPolicy.parseUrl(raw)).header("Accept-Encoding","identity").build())
     class Opened internal constructor(val representation:Representation, private val response:Response, val stream:InputStream):Closeable {
+        val contentType:String get()=response.header("Content-Type")?:"application/octet-stream"
+        val etag:String? get()=response.header("ETag")
         override fun close(){response.close()}
     }
     /** Blocking open for a worker/data-source thread. Caller owns and closes the returned response. */

@@ -22,7 +22,7 @@ enum class DownloadFailureKind(val description: String) {
 
 class DownloadResolutionException(val kind: DownloadFailureKind) : Exception(kind.description)
 
-data class ResolvedDownloadUrl(val url: String, val choice: DownloadQualityChoice, val extension: String, val actualSource: SongType? = null, val actualSongId: String? = null, val resourceIdentity: String? = null, val switched: Boolean = false, val downgraded: Boolean = false)
+data class ResolvedDownloadUrl(val url: String, val choice: DownloadQualityChoice, val extension: String, val actualSource: SongType? = null, val actualSongId: String? = null, val resourceIdentity: String? = null, val switched: Boolean = false, val downgraded: Boolean = false, val localAllowed: (() -> Boolean)? = null)
 
 /** 下载统一经 Server 取链，不经过播放缓存 URI；错误只保留安全类别。 */
 @Singleton
@@ -39,9 +39,15 @@ class DownloadUrlResolver @Inject constructor(
                     val raw = result.errorBody()?.string().orEmpty()
                     val payload = runCatching { org.json.JSONObject(raw) }.getOrNull()
                     val message = payload?.optString("msg").orEmpty()
-                    val reason = payload?.optJSONObject("data")?.optString("reason").orEmpty()
+                    val quota = payload?.optJSONObject("data")
+                    val reason = quota?.optString("reason").orEmpty()
+                    val quotaRejected=quota?.has("subjectType")==true&&quota.has("daily")&&quota.has("extraRemaining")
                     throw ConfigManager.ApiException(409, message.ifBlank { "下载配额不足或任务授权已变化" },
-                        errorKey = if (reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED) reason else "")
+                        errorKey = if (reason == DAILY_DOWNLOAD_LIMIT_EXCEEDED) reason else if(quotaRejected)"DOWNLOAD_QUOTA_EXCEEDED" else "")
+                }
+                if (result.code() == 502) {
+                    val message=runCatching { org.json.JSONObject(result.errorBody()?.string().orEmpty()).optString("msg") }.getOrDefault("")
+                    if(message in setOf("所选及可用的较低音质暂无完整音频","候选音源暂不可下载")) throw DownloadResolutionException(DownloadFailureKind.UNAVAILABLE)
                 }
                 throw HttpException(result)
             }

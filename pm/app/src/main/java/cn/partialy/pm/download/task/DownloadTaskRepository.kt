@@ -249,8 +249,8 @@ class DownloadTaskRepository @Inject constructor(
     }
 
     /** 限额只暂停尚未取链的任务，已开始传输或本地保存不受影响。 */
-    fun pauseQueuedForDailyLimit(reason: String) = synchronized(stateLock) {
-        _tasks.value.filter { it.status == DownloadTaskStatus.QUEUED }.forEach { task ->
+    fun pauseQueuedForDailyLimit(reason: String, serverOnly:(DownloadTask)->Boolean={true}) = synchronized(stateLock) {
+        _tasks.value.filter { it.status == DownloadTaskStatus.QUEUED && serverOnly(it) }.forEach { task ->
             update(task.id, task.attemptGeneration) {
                 it.copy(status = DownloadTaskStatus.PAUSED, pauseReason = reason)
             }

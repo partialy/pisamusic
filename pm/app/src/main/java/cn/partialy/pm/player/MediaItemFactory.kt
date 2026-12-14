@@ -1,5 +1,10 @@
 package cn.partialy.pm.player
 
+import cn.partialy.pm.customsource.model.ProviderMode
+import cn.partialy.pm.customsource.model.ResourcePurpose
+import cn.partialy.pm.customsource.resolver.*
+import cn.partialy.pm.customsource.security.CustomPlaybackHandles
+import cn.partialy.pm.player.source.NoAvailableSourceException
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import android.content.Context
@@ -40,6 +45,7 @@ class MediaItemFactory(
     private val playbackSourceStateStore: PlaybackSourceStateStore = PlaybackSourceStateStore(),
 ) {
 
+    private val selectedBuiltinRoutes=java.util.Collections.synchronizedMap(java.util.WeakHashMap<MediaItem,Long>())
     companion object {
         const val PLACEHOLDER_URI_PREFIX = "pm://placeholder/"
     }
@@ -147,6 +153,11 @@ class MediaItemFactory(
         if (cacheEligible && song.availableForPlayback) {
             findCachedMediaItem(song, excludedCandidates, forceOriginalSource)?.let { return it }
         }
+        val routing=playUrlGetter.customRouting
+        val mode=if(cacheEligible&&song.availableForPlayback&&playUrlGetter.isSourceEnabled(song.type)&&keyOf(song) !in excludedCandidates)
+            routing.mode(song,ResourcePurpose.PLAY) else ProviderMode.builtin
+        if(!allowNetwork&&mode!=ProviderMode.builtin)return createPlaceholderMediaItem(song)
+        suspend fun builtin():MediaItem {
         if (!forceOriginalSource && shouldUseSourceFallback(song)) {
             require(song.availableForPlayback) { "song is disabled" }
             val resolver = requireNotNull(playbackSourceResolver)
@@ -202,10 +213,11 @@ class MediaItemFactory(
             SongType.LOCAL -> buildMediaItem(song, song.id)
             SongType.CLOUD -> buildCloudMediaItem(song, choice ?: DownloadQualityChoice.CloudDefault)
             SongType.KG, SongType.KGL, SongType.WY, SongType.KW, SongType.QQ, SongType.SODA, SongType.MIGU, SongType.QIANQIAN, SongType.FIVESING, SongType.BILIBILI, SongType.APPLE, SongType.JAMENDO, SongType.JOOX -> {
-                if (forceOriginalSource && !playbackMediaCache.isPhysicalCacheReady(song, qualityKey)) {
+                if ((forceOriginalSource||mode==ProviderMode.builtin_first) && !playbackMediaCache.isPhysicalCacheReady(song,qualityKey)) {
                     val resolved = playUrlGetter.getUrl(song, choice, allowFallback = true)
                     if (!resolved.url.startsWith("http://") && !resolved.url.startsWith("https://")) {
                         val traceError = resolved.trace?.errorMessage?.takeIf { it.isNotBlank() }
+                        if(mode==ProviderMode.builtin_first&&resolved.trace?.responseCode in setOf(404,502))throw NoAvailableSourceException()
                         throw IllegalStateException(traceError ?: "原音源播放地址获取失败")
                     }
                     val bindKey = resolved.effectiveQualityKey?.let { playUrlGetter.cacheQualityKey(song, it) } ?: qualityKey
@@ -216,7 +228,17 @@ class MediaItemFactory(
                 playbackMediaCache.mediaItem(song, qualityKey)
             }
         }
+        }
+        val localChoice=savedPlaybackQualityChoice(song)?:MusicQualityAccessPolicy.defaultChoice(song.type)?:cn.partialy.pm.model.playbackOptionsForSongType(song.type).firstOrNull{playUrlGetter.isPlaybackChoiceAllowed(song.type,it.choice)}?.choice
+        val result=executeProviderOrder(mode,
+            local={localChoice?.let{routing.local(song,it,ResourcePurpose.PLAY)}},
+            builtin={builtin()},canFallback=::canFallbackFromServer)
+        return when(result){
+            is ProviderResult.Builtin->result.value.also{if(mode!=ProviderMode.builtin)selectedBuiltinRoutes[it]=routing.revision()}
+            is ProviderResult.Local->buildMediaItem(song,CustomPlaybackHandles.register(song,requireNotNull(localChoice).toPlaybackQualityKey(),result.value))
+        }
     }
+
 
     /** No search or URL resolution before this physical-cache lookup. */
     internal fun findCachedMediaItem(song: SongInfo, excluded: Set<String> = emptySet(), forceOriginal: Boolean = false): MediaItem? {
@@ -262,6 +284,16 @@ class MediaItemFactory(
     ): Boolean {
         if (song.type == SongType.LOCAL || song.type == SongType.CLOUD || song.isPersonalCloud) return true
         if (isPlaceholderMediaItem(item)) return false
+        val uri=item.localConfiguration?.uri
+        if(uri?.scheme==CustomPlaybackHandles.SCHEME){
+            val handle=CustomPlaybackHandles.find(uri)?:return false
+            return handle.songId==song.id&&handle.source==song.type.name
+        }
+        val routing=playUrlGetter.customRouting
+        if(routing.mode(song,ResourcePurpose.PLAY)!=ProviderMode.builtin&&selectedBuiltinRoutes[item]!=routing.revision()){
+            val cached=playbackMediaCache.qualityKeyOf(song,item)?.let{playbackMediaCache.isPhysicalCacheReady(song,it)}==true
+            if(!cached)return false
+        }
         val switched = playbackMediaCache.switchedMediaInfoOf(item)
         if (!forceOriginalSource && shouldUseSourceFallback(song)) {
             if (switched == null) return false
@@ -284,6 +316,7 @@ class MediaItemFactory(
         require(song.availableForPlayback) { "song is disabled" }
         return if (song.type == SongType.CLOUD || song.isPersonalCloud || song.type == SongType.KGL ||
             song.type.isPlaybackTrial || shouldUseSourceFallback(song) || !isSourceEnabled(song) ||
+            playUrlGetter.customRouting.mode(song,ResourcePurpose.PLAY)!=ProviderMode.builtin ||
             (song.type != SongType.LOCAL && playbackQualityKeyOf(song).substringBefore("|ms=") == "auto")
         ) {
             createPlaceholderMediaItem(song)
@@ -317,10 +350,27 @@ class MediaItemFactory(
             return playbackMediaCache.mediaItemForActualSource(song,song,qualityKey,fromCache=true,
                 policyRevision=MusicSourceRuntime.playbackSourceFallback().revision)
         }
-        if (effectiveChoice is DownloadQualityChoice.MusicService || effectiveChoice is DownloadQualityChoice.KugouLite) {
-            playbackMediaCache.prepareOrigin(song, qualityKey)
+        val routing=playUrlGetter.customRouting
+        val mode=routing.mode(song,ResourcePurpose.PLAY)
+        val result=executeProviderOrder(mode,
+            local={routing.local(song,effectiveChoice,ResourcePurpose.PLAY)},
+            builtin={
+                if(mode==ProviderMode.builtin_first){
+                    val resolved=playUrlGetter.getUrl(song,effectiveChoice,allowFallback=false)
+                    if(!resolved.url.startsWith("http://")&&!resolved.url.startsWith("https://")){
+                        if(resolved.trace?.responseCode in setOf(404,502))throw NoAvailableSourceException()
+                        throw IllegalStateException("原音源播放地址获取失败")
+                    }
+                    playbackMediaCache.bindResolvedOrigin(song,qualityKey,resolved.url)
+                }else if(effectiveChoice is DownloadQualityChoice.MusicService || effectiveChoice is DownloadQualityChoice.KugouLite){
+                    playbackMediaCache.prepareOrigin(song,qualityKey)
+                }
+                playbackMediaCache.mediaItem(song,qualityKey)
+            },canFallback=::canFallbackFromServer)
+        return when(result){
+            is ProviderResult.Builtin->result.value.also{if(mode!=ProviderMode.builtin)selectedBuiltinRoutes[it]=routing.revision()}
+            is ProviderResult.Local->buildMediaItem(song,CustomPlaybackHandles.register(song,effectiveChoice.toPlaybackQualityKey(),result.value))
         }
-        return playbackMediaCache.mediaItem(song, qualityKey)
     }
 
     internal fun effectiveCacheKeyForSelection(song: SongInfo, choice: DownloadQualityChoice): String? {

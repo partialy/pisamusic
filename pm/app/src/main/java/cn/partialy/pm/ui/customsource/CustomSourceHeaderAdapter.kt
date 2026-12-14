@@ -11,6 +11,7 @@ import cn.partialy.pm.ui.widget.PmStateKind
 internal class CustomSourceHeaderAdapter(
     private val onToggleMaster: (Boolean) -> Unit,
     private val onPickMode: () -> Unit,
+    private val onPickDownloadMode: () -> Unit,
     private val onImportClick: () -> Unit,
     private val onRetryClick: () -> Unit,
 ) : RecyclerView.Adapter<CustomSourceHeaderAdapter.Holder>() {
@@ -60,6 +61,9 @@ internal class CustomSourceHeaderAdapter(
             binding.playbackModeRow.setOnClickListener {
                 if (!state.savingConfig && !state.loading) onPickMode()
             }
+            binding.downloadModeRow.setOnClickListener {
+                if(!state.savingConfig&&!state.loading)onPickDownloadMode()
+            }
             binding.importSourceButton.setOnClickListener {
                 if (!state.previewLoading && !state.confirming) onImportClick()
             }
@@ -89,6 +93,8 @@ internal class CustomSourceHeaderAdapter(
                 ctx.getString(R.string.custom_source_playback_mode_pending)
             }
             binding.playbackModeRow.alpha = if (busyConfig) 0.65f else 1f
+            binding.downloadModeValue.text=CustomSourceDisplayMapper.modeLabel(ui.registry.downloadMode)
+            binding.downloadModeRow.alpha=if(busyConfig)0.65f else 1f
 
             val count = ui.scripts.size
             binding.manageSectionTitle.text = if (count > 0) {

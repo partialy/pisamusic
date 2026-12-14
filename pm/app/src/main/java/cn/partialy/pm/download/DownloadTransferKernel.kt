@@ -126,6 +126,7 @@ object DownloadTransferKernel {
         sourceInfo: String?,
         requestHeaders: Map<String, String>,
         callback: Callback,
+        localAllowed: (() -> Boolean)? = null,
     ) {
         val diagnosticParent = RequestTraceContext.snapshot()
         executorService.execute {
@@ -155,6 +156,7 @@ object DownloadTransferKernel {
                         file = targetFile,
                         callback = callback,
                         diagnosticParent = diagnosticParent,
+                        localAllowed = localAllowed,
                     )
                 } finally {
                     processingTaskIds.remove(taskId)
@@ -184,6 +186,7 @@ object DownloadTransferKernel {
         file: File,
         callback: Callback,
         diagnosticParent: LogTraceTag?,
+        localAllowed: (() -> Boolean)?,
     ) {
         val expectedExt = getFileExtension(fileName).lowercase(Locale.ROOT)
         val partialFile = File(downloadDir, "$fileName.part")
@@ -231,7 +234,7 @@ object DownloadTransferKernel {
                 return
             }
 
-            val transferMeta = transfer(taskId, url, partialFile, expectedExt, requestHeaders, callback, diagnosticParent)
+            val transferMeta = transfer(taskId, url, partialFile, expectedExt, requestHeaders, callback, diagnosticParent,localAllowed)
             if (isCancelled(taskId)) throw DownloadCancelledException()
             if (taskId in pausedTaskIds) throw DownloadPausedException()
 
@@ -411,11 +414,12 @@ object DownloadTransferKernel {
         requestHeaders: Map<String, String>,
         callback: Callback,
         diagnosticParent: LogTraceTag?,
+        localAllowed: (() -> Boolean)?,
     ): TransferMeta {
         val saved = resumeInfoMap[id]
         val offset = if (part.isFile) part.length() else 0L
         val validator = saved?.let { DownloadResumePolicy.ifRangeValidator(it.etag, it.modified) }
-        var canResume = offset > 0 && saved != null && saved.bytes == offset &&
+        var canResume = localAllowed==null && offset > 0 && saved != null && saved.bytes == offset &&
             saved.fileModified == part.lastModified() && saved.total >= offset && validator != null
 
         for (attempt in 0 until 2) {
@@ -427,7 +431,9 @@ object DownloadTransferKernel {
             if (canResume && validator != null) {
                 builder.header("Range", "bytes=$offset-").header("If-Range", validator)
             }
-            val call = client.newCall(builder.build().withDiagnosticTrace(diagnosticParent))
+            if(localAllowed!=null&&!localAllowed())throw IOException("ACCESS_DENIED")
+            val call = if(localAllowed==null)client.newCall(builder.build().withDiagnosticTrace(diagnosticParent))
+                else cn.partialy.pm.customsource.security.CustomMediaTransport.newFullDownloadCall(url)
             activeCalls[id] = call
             try {
                 call.execute().use { response ->
@@ -523,7 +529,9 @@ object DownloadTransferKernel {
                                 callback.onCheckpoint(etag, modified, total, part.lastModified())
                                 val buffer = ByteArray(32768)
                                 while (true) {
+                        if(localAllowed!=null&&!localAllowed())throw IOException("ACCESS_DENIED")
                                     val size = input.read(buffer)
+                                    if(localAllowed!=null&&!localAllowed())throw IOException("ACCESS_DENIED")
                                     if (size == -1) break
                                     if (isCancelled(id)) throw DownloadCancelledException()
                                     if (id in pausedTaskIds) throw DownloadPausedException()

@@ -829,6 +829,7 @@ type CustomSourcePreview = {token:string;metadata:import("../../electron/customS
 
 type ElectronIpcApi = {
   customSourceList(): Promise<CustomSourceRegistry>;
+  customSourceConfigureDownload(mode:CustomSourceMode): Promise<CustomSourceRegistry>;
   customSourceConfigure(enabled:boolean,mode:CustomSourceMode): Promise<CustomSourceRegistry>;
   customSourceSetEnabled(id:string,enabled:boolean): Promise<CustomSourceRegistry>;
   customSourceReorder(ids:string[]): Promise<CustomSourceRegistry>;

@@ -1,9 +1,7 @@
-import {app,dialog,ipcMain} from "electron";
+import {dialog,ipcMain} from "electron";
 import type {BrowserWindow,IpcMainInvokeEvent} from "electron";
-import {join} from "node:path";
 import {writeFile} from "node:fs/promises";
-import preload from "../../../shared/custom-source/protocol/lx-preload.js?raw";
-import {createCustomSourceService} from "../customSource/service.ts";
+import {configureCustomSourceService,getCustomSourceService} from "../customSource/serviceRegistry";
 import {isMode} from "../customSource/types.ts";
 
 const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -16,8 +14,8 @@ let registered=false;
 /** 仅主窗口主 Frame；提供管理接口，不暴露任意 JS、路径读取或播放取链。 */
 export function setupCustomSourceIpc(getWindow:()=>BrowserWindow|null,workerPath:string){
  if(registered)return;registered=true;
- let service:ReturnType<typeof createCustomSourceService>|undefined;
- const get=()=>service??=createCustomSourceService(join(app.getPath("userData"),"custom-sources"),preload,workerPath);
+ configureCustomSourceService(workerPath);
+ const get=()=>{const service=getCustomSourceService();if(!service)throw Error("RUNTIME_UNAVAILABLE");return service;};
  function assert(event:IpcMainInvokeEvent){
   const window=getWindow();
   if(!window||window.isDestroyed()||event.sender!==window.webContents||event.senderFrame!==window.webContents.mainFrame)throw Error("ACCESS_DENIED");
@@ -29,6 +27,10 @@ export function setupCustomSourceIpc(getWindow:()=>BrowserWindow|null,workerPath
  bind("configure",(window,enabled,mode)=>{
   if(typeof enabled!=="boolean"||!isMode(mode))throw Error("INVALID_SETTINGS");
   get().manager.configure(enabled,mode);return changed(window);
+ });
+ bind("configure-download",(window,mode)=>{
+  if(!isMode(mode))throw Error("INVALID_SETTINGS");
+  get().manager.configureDownload(mode);return changed(window);
  });
  bind("set-enabled",(window,value,enabled)=>{
   if(typeof enabled!=="boolean")throw Error("INVALID_SETTINGS");

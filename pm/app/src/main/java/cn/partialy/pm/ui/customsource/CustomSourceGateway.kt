@@ -34,6 +34,7 @@ interface CustomSourceGateway {
 
     suspend fun snapshot(): CustomSourceRegistry
     suspend fun configure(enabled: Boolean, mode: ProviderMode): CustomSourceRegistry
+    suspend fun configureDownload(mode:ProviderMode):CustomSourceRegistry
     suspend fun setEnabled(id: String, enabled: Boolean): CustomSourceRegistry
     suspend fun reorder(ids: List<String>): CustomSourceRegistry
     suspend fun previewFile(open: () -> InputStream, updateId: String? = null): ScriptImportPreview
@@ -56,7 +57,7 @@ class DefaultCustomSourceGateway @Inject constructor(
     override val registry: StateFlow<CustomSourceRegistry> get() = manager.registry
     override val capabilityFlags = CustomSourceCapabilityFlags(
         isolatedRuntimeReady = true,
-        playbackRoutingReady = false,
+        playbackRoutingReady = true,
         testSupported = true,
     )
 
@@ -70,6 +71,11 @@ class DefaultCustomSourceGateway @Inject constructor(
             manager.configure(enabled, mode)
             manager.snapshot()
         }
+
+    override suspend fun configureDownload(mode:ProviderMode):CustomSourceRegistry=withContext(Dispatchers.IO){
+        manager.configureDownload(mode)
+        manager.snapshot()
+    }
 
     override suspend fun setEnabled(id: String, enabled: Boolean): CustomSourceRegistry =
         withContext(Dispatchers.IO) {

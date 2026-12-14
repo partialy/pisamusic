@@ -825,6 +825,7 @@ const qaIpc = {
 
 const customSourceIpc = {
   customSourceList: () => ipcRenderer.invoke("custom-source:list"),
+  customSourceConfigureDownload: (mode:import("./customSource/types").ProviderMode) => ipcRenderer.invoke("custom-source:configure-download",mode),
   customSourceConfigure: (enabled:boolean, mode:import("./customSource/types").ProviderMode) => ipcRenderer.invoke("custom-source:configure",enabled,mode),
   customSourceSetEnabled: (id:string, enabled:boolean) => ipcRenderer.invoke("custom-source:set-enabled",id,enabled),
   customSourceReorder: (ids:string[]) => ipcRenderer.invoke("custom-source:reorder",cloneIpcPayload(ids)),

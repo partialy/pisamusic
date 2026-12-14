@@ -100,7 +100,8 @@ class CustomSourceActivity : BaseActivity() {
 
         headerAdapter = CustomSourceHeaderAdapter(
             onToggleMaster = viewModel::setMasterEnabled,
-            onPickMode = ::openPlaybackModePicker,
+            onPickMode = {openPlaybackModePicker()},
+            onPickDownloadMode = {openPlaybackModePicker(true)},
             onImportClick = {
                 openImportSheet(
                     method = CustomSourceImportSheet.Method.FILE,
@@ -213,8 +214,8 @@ class CustomSourceActivity : BaseActivity() {
         }
     }
 
-    private fun openPlaybackModePicker() {
-        val currentMode = viewModel.uiState.value.registry.playbackMode
+    private fun openPlaybackModePicker(download:Boolean=false) {
+        val currentMode = viewModel.uiState.value.registry.let{if(download)it.downloadMode else it.playbackMode}
         val options = CustomSourceDisplayMapper.providerModes.map { item ->
             SettingsOption(
                 id = item.mode.name,
@@ -229,12 +230,12 @@ class CustomSourceActivity : BaseActivity() {
         lifecycleScope.launch {
             val picked = showSettingsOptionPicker(
                 context = this@CustomSourceActivity,
-                title = getString(R.string.custom_source_playback_mode),
+                title = if(download)"下载取链策略" else getString(R.string.custom_source_playback_mode),
                 options = options,
                 selectedIndex = selectedIndex,
             ) ?: return@launch
             val mode = runCatching { ProviderMode.valueOf(picked.id) }.getOrNull() ?: return@launch
-            viewModel.setPlaybackMode(mode)
+            if(download)viewModel.setDownloadMode(mode)else viewModel.setPlaybackMode(mode)
         }
     }
 
