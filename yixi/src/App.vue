@@ -149,6 +149,7 @@ import { setupLyricPlaybackBridge } from "./desktopLyric/lyricPlaybackBridge";
 import AppDialogHost from "./components/common/AppDialogHost.vue";
 import StartupBrandSplash from "./components/common/StartupBrandSplash.vue";
 import { useFeedbackHistoryDialog } from "./composables/useFeedbackHistoryDialog";
+import { useSettingsDialog } from "./composables/useSettingsDialog";
 import { useStartupBrandTransition } from "./composables/useStartupBrandTransition";
 import type { ConceptVipCheckinCompletedPayload } from "./types/conceptVip";
 const player = useAudioStore();
@@ -319,8 +320,7 @@ function setupListeners() {
   });
   stopRouteSettingsListener =
     electronAPI.onRouteSettings?.(() => {
-      commonStore.hidePlayer();
-      void router.push("/setting");
+      useSettingsDialog().openSettingsDialog();
     }) ?? null;
   setupConceptVipListeners();
 

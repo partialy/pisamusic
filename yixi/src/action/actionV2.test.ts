@@ -40,18 +40,32 @@ describe("Yixi Native Quick Actions V2", () => {
     expect(isDesktopOverlayAction({ default: "pm://action/open_dialog?dialog=play_queue" })).toBe(true);
     expect(isDesktopAnnouncementClosingAction({ default: "pm://action/open_dialog?dialog=play_queue" })).toBe(false);
 
+    // 设置中心已改为全局 Modal 覆盖层，支持挂起恢复且不误标公告已读
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_setting?section=playback&item=source_policy" })).toBe(
+      "actionDialogs",
+    );
     expect(isDesktopOverlayAction({ default: "pm://action/open_setting?section=playback&item=source_policy" })).toBe(
-      false,
+      true,
     );
     expect(
       isDesktopAnnouncementClosingAction({
         default: "pm://action/open_setting?section=playback&item=source_policy",
       }),
-    ).toBe(true);
+    ).toBe(false);
+
+    expect(resolveDesktopOverlaySuspendMode({ default: "pm://action/open_page?page=third_party_accounts" })).toBe(
+      "actionDialogs",
+    );
+    expect(isDesktopOverlayAction({ default: "pm://action/open_page?page=third_party_accounts" })).toBe(true);
 
     expect(
       isDesktopAnnouncementClosingAction({
         default: "pm://action/open_dialog?dialog=my_questions",
+      }),
+    ).toBe(true);
+    expect(
+      isDesktopAnnouncementClosingAction({
+        default: "pm://action/open_page?page=discover",
       }),
     ).toBe(true);
   });

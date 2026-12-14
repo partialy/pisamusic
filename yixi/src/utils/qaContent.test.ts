@@ -91,7 +91,7 @@ describe("qaContent V2 blocks & normalization", () => {
       expect(overridden.action).toBeTruthy();
       expect(overridden.unsupportedAction).toBeUndefined();
       expect(shouldUnderlineQaAction(overridden.action)).toBe(true);
-      expect(isRouteLeavingDesktopAction(overridden.action)).toBe(true);
+      expect(isRouteLeavingDesktopAction(overridden.action)).toBe(false);
     }
     if (copyBlock.type === "text") {
       expect(isCopyQaAction(copyBlock.action)).toBe(true);

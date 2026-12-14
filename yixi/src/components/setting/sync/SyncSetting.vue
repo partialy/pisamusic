@@ -1,60 +1,100 @@
 <template>
-  <div class="settings-stack sync-setting">
-    <SettingSection title="同步账号" description="登录后自动同步收藏与歌单。">
-    <div class="account-panel">
-      <div class="account-main">
-        <n-avatar :src="userInfo.avatar || avatarImg" round :size="48" />
-        <div class="account-text">
-          <div class="account-name">{{ isLogin ? getAccountDisplayName(userInfo) : "未登录账号" }}</div>
-          <div class="account-desc">{{ accountDesc }}</div>
+  <SettingSection class="sync-setting-card">
+    <div class="sync-hero">
+      <div class="sync-user">
+        <n-avatar :src="avatarSrc" round :size="48" class="sync-avatar" />
+        <div class="sync-text">
+          <div class="sync-name-row">
+            <span class="sync-name">{{ isLogin ? getAccountDisplayName(userInfo) : "未登录 PisaMusic 账号" }}</span>
+            <span v-if="accountVipActive" class="vip-badge" title="VIP" aria-label="VIP">V</span>
+            <n-tag
+              v-if="fireflyBadgeLabel"
+              size="small"
+              round
+              :bordered="false"
+              :color="fireflyBadgeColor"
+            >
+              {{ fireflyBadgeLabel }}
+            </n-tag>
+          </div>
+          <div class="sync-desc">{{ accountDesc }}</div>
         </div>
       </div>
-      <n-space>
-        <n-button v-if="!isLogin" type="primary" round @click="openLogin">登录 / 注册</n-button>
-        <n-button v-else secondary round :loading="loading" @click="handleSyncNow">立即同步</n-button>
-        <n-button v-if="isLogin" secondary round type="error" :loading="logoutLoading" @click="handleLogout">
-          退出登录
+
+      <div class="sync-actions">
+        <n-button v-if="!isLogin" type="primary" size="small" round @click="openLogin">
+          <template #icon>
+            <n-icon :component="LogIn" :size="14" />
+          </template>
+          登录 / 注册
         </n-button>
-      </n-space>
-    </div>
-
-    </SettingSection>
-    <ImportUnassociatedLibrary :logged-in="isLogin" />
-    <SettingSection title="同步状态" description="查看当前账号的同步结果。">
-    <div class="setting-item">
-      <div class="setting-info">
-        <div class="setting-title">账号同步状态</div>
-        <div class="setting-desc">{{ statusText }}</div>
+        <template v-else>
+          <n-button secondary size="small" round :loading="loading" @click="handleSyncNow">
+            <template #icon>
+              <n-icon :component="RefreshCw" :size="14" />
+            </template>
+            立即同步
+          </n-button>
+          <n-button secondary size="small" round @click="openProfile">
+            <template #icon>
+              <n-icon :component="ExternalLink" :size="14" />
+            </template>
+            资料
+          </n-button>
+          <n-popconfirm
+            positive-text="退出登录"
+            negative-text="取消"
+            @positive-click="handleLogout"
+          >
+            <template #trigger>
+              <n-button
+                secondary
+                circle
+                size="small"
+                type="error"
+                :loading="logoutLoading"
+                title="退出登录"
+                aria-label="退出登录"
+              >
+                <template #icon>
+                  <n-icon :component="LogOut" :size="14" />
+                </template>
+              </n-button>
+            </template>
+            退出当前 PisaMusic 账号？本地曲库与三方账号不受影响。
+          </n-popconfirm>
+        </template>
       </div>
     </div>
 
-    <div class="setting-item">
-      <div class="setting-info">
-        <div class="setting-title">最近账号同步</div>
-        <div class="setting-desc">{{ lastSyncText }}</div>
+    <div class="sync-status-strip" :class="{ 'has-error': Boolean(isLogin && state.lastError) }">
+      <div class="sync-dot-group">
+        <span class="status-dot" :class="statusDotClass" />
+        <span class="sync-status-label">{{ statusText }}</span>
+      </div>
+      <div class="sync-meta-items">
+        <span v-if="isLogin">最近同步：{{ lastSyncText }}</span>
+        <span v-else>登录后自动同步收藏与自建歌单</span>
       </div>
     </div>
 
-    <div v-if="state.lastError" class="setting-item error-item">
-      <div class="setting-info">
-        <div class="setting-title">账号同步错误</div>
-        <div class="setting-desc">{{ getUserErrorMessage(state.lastError) }}</div>
-      </div>
-    </div>
-    </SettingSection>
-  </div>
+    <ImportUnassociatedLibrary :logged-in="isLogin" embedded />
+  </SettingSection>
 </template>
 
 <script setup lang="ts">
-import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import ImportUnassociatedLibrary from "./ImportUnassociatedLibrary.vue";
-import SettingSection from "../SettingSection.vue";
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { NAvatar, NButton, NSpace } from "naive-ui";
+import { useRouter } from "vue-router";
+import { NAvatar, NButton, NIcon, NPopconfirm, NTag } from "naive-ui";
+import { ExternalLink, LogIn, LogOut, RefreshCw } from "lucide-vue-next";
 import { storeToRefs } from "pinia";
+import SettingSection from "../SettingSection.vue";
+import ImportUnassociatedLibrary from "./ImportUnassociatedLibrary.vue";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useUserStore } from "@/store";
-import { getAccountDisplayName } from "@/types/account";
+import { formatFireflyBadgeLabel, getAccountDisplayName, isSystemVipActive } from "@/types/account";
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 type SyncState = Awaited<ReturnType<typeof window.electronAPI.getSyncState>>;
@@ -68,25 +108,41 @@ const emptyState: SyncState = {
   lastError: "",
 };
 
+const router = useRouter();
 const userStore = useUserStore();
 const { isLogin, userInfo } = storeToRefs(userStore);
 const { openAccountLogin: openLogin } = useAccountLoginDialog();
+const { closeSettingsDialog } = useSettingsDialog();
 const state = ref<SyncState>({ ...emptyState });
 const loading = ref(false);
 const logoutLoading = ref(false);
 let stopIdentityListener: (() => void) | null = null;
 let stopSyncListener: (() => void) | null = null;
 
+const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
+const accountVipActive = computed(() => isSystemVipActive(userStore));
+const fireflyBadgeLabel = computed(() => (isLogin.value ? formatFireflyBadgeLabel(userInfo.value) : ""));
+const fireflyBadgeColor = {
+  color: "rgba(245, 158, 11, 0.16)",
+  textColor: "#d97706",
+};
+
 const accountDesc = computed(() => {
-  if (!isLogin.value) return "登录账号后自动同步收藏、歌单和本地创建的歌单";
+  if (!isLogin.value) return "登录后可跨端同步收藏、歌单和自建歌单";
   return userInfo.value.email || userInfo.value.id;
 });
 
+const statusDotClass = computed(() => {
+  if (!isLogin.value || !state.value.userId) return "is-idle";
+  if (state.value.lastError) return "is-error";
+  return "is-ok";
+});
+
 const statusText = computed(() => {
-  if (!isLogin.value || !state.value.userId) return "未开启，登录账号后启用账号同步";
-  if (state.value.lastError) return "账号同步异常";
-  if (!state.value.lastSyncAt) return "已登录账号，尚未完成同步";
-  return "账号同步正常";
+  if (!isLogin.value || !state.value.userId) return "未开启云同步";
+  if (state.value.lastError) return `同步异常 · ${getUserErrorMessage(state.value.lastError)}`;
+  if (!state.value.lastSyncAt) return "已登录，尚未完成首次同步";
+  return "云同步正常";
 });
 
 const lastSyncText = computed(() => {
@@ -95,20 +151,26 @@ const lastSyncText = computed(() => {
 });
 
 onMounted(async () => {
-  stopIdentityListener = window.electronAPI.onAccountIdentityChanged(revision => {
+  stopIdentityListener = window.electronAPI.onAccountIdentityChanged((revision) => {
     state.value = { ...emptyState, identityRevision: revision };
     void refreshState();
   });
   await refreshState();
-  stopSyncListener = window.electronAPI.onSyncChanged?.((next) => {
-    applyState(next);
-  }) ?? null;
+  stopSyncListener =
+    window.electronAPI.onSyncChanged?.((next) => {
+      applyState(next);
+    }) ?? null;
 });
 
 onUnmounted(() => {
   stopSyncListener?.();
   stopIdentityListener?.();
 });
+
+function openProfile() {
+  closeSettingsDialog();
+  void router.push("/user/profile");
+}
 
 async function handleSyncNow() {
   await runSyncAction(async () => {
@@ -158,17 +220,144 @@ async function runSyncAction(action: () => Promise<void>) {
 function formatTime(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
+  return date.toLocaleString("zh-CN", { hour12: false });
 }
-
 </script>
 
 <style lang="scss" scoped>
 @use "../settingLayout.scss";
-.account-panel { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 12px 14px; }
-.account-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.account-text { min-width: 0; }
-.account-name { color: var(--text-primary); font-size: 14px; font-weight: 600; }
-.account-desc { color: var(--text-secondary); margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
-.error-item .setting-desc { color: var(--text-primary); }
+
+.sync-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.sync-user {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.sync-avatar {
+  flex-shrink: 0;
+  border: 1px solid var(--border-subtle);
+
+  :deep(img) {
+    object-fit: cover;
+  }
+}
+
+.sync-text {
+  min-width: 0;
+}
+
+.sync-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.sync-name {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.vip-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+}
+
+.sync-desc {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.sync-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.sync-status-strip {
+  margin-top: 14px;
+  padding: 9px 13px;
+  border-radius: var(--radius-control);
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: 12px;
+  color: var(--text-secondary);
+
+  &.has-error {
+    border-color: rgba(225, 29, 72, 0.30);
+    background: rgba(225, 29, 72, 0.08);
+  }
+}
+
+.sync-dot-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.sync-status-strip.has-error .sync-dot-group {
+  color: #e11d48;
+}
+
+.sync-status-label {
+  overflow-wrap: anywhere;
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+
+  &.is-ok {
+    background: #10b981;
+  }
+
+  &.is-idle {
+    background: var(--text-tertiary);
+  }
+
+  &.is-error {
+    background: #e11d48;
+  }
+}
+
+.sync-meta-items {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 </style>
