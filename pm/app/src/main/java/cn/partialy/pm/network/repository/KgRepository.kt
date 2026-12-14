@@ -149,7 +149,7 @@ class KgRepository @Inject constructor(
             check(MusicSourceRuntime.can(SongType.KG, MusicCapability.PLAY))
             val ticket = configManager.musicApiRouteTicket()
             val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.HOME)
-            val anonymousPublic = cardId in 3..5 && !cookieRepository.hasCookie()
+            val anonymousPublic = cardId in 3..5
             val response = if (anonymousPublic) {
                 logMusicApiRoute(ticket, "kg", MusicApiOperation.HOME, decision.route)
                 val result = if (decision.route == MusicApiRoute.DIRECT) native.kgPublicTopCard(cardId)
