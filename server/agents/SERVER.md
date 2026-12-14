@@ -187,6 +187,7 @@
 - KG/WY/QQ 托管凭据使用 music_source_credentials 与 music_source_credential_logs，SQLite 与 MySQL 5.7 Schema v18 同步升级，备份复制保留密文。
 - 独立部署密钥 MUSIC_CREDENTIALS_KEY 必须为 64 位十六进制；不得明文回退或写入日志，跨实例及恢复必须使用原密钥。
 - db/musicCredentialStore.ts 负责持久化、脱敏与 revision CAS；services/musicCredentials/ 负责 Cookie 原文校验、请求字段覆盖、加密及账号选择。Admin 管理入口为 /api/admin/music-credentials；KG/WY Server 取链直接请求对应子服务并注入托管账号，官网试听共享 resolveMusicLink。其他业务直连不变。KG/WY/QQ 刷新走账号绑定定时任务，详情见后文和接口文档。
+- 托管账号管理列表支持关键词、来源、登录方式、健康状态、启用状态组合筛选，先筛选再分页。关键词只匹配账号和投稿人公开元数据。见 [音源凭据管理](../apidoc/admin/musicCredentials.md)。
 - Admin 凭据检测由 `services/musicCredentials/diagnosticUpstream.ts` 查询 KG/WY/QQ 本人登录状态及资料。KG 基础资料优先使用 music-service 的 `/kg/user/info`，QQ 使用 `/qq/` Python 直连。内部 `runtime_configs` 保存最近的脱敏摘要与独立加密的上游响应，绑定账号、凭据版本和检测时间，并随账号删除清除。原始响应仅由 Admin 检测结果接口读取。检测不参与取链计数、健康状态更新或投稿授权。
 - 上游若要求旧代理的 x-key，部署时配置 MUSIC_PROXY_UPSTREAM_KEY；该值只作为上游请求头发送，不下发客户端。托管媒体链接通过现有探测验证后共享缓存；无法匿名访问的链接不进入共享缓存。
 

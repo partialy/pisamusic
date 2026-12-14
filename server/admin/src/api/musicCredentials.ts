@@ -44,8 +44,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok || !result.success || result.data == null) throw new Error(result.msg || "音源凭据操作失败");
   return result.data;
 }
-export const getCredentials = (source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, origin: "all" | "contributed" | "admin" = "all",loginMode:"all"|"server_login"|"client_login"|"unknown"="all") =>
-  request<PaginatedListData<CredentialRow>&{authorizationSummary?:CredentialAuthorizationSummary[]}>("?source=" + source + "&offset=" + offset + "&limit=" + limit + "&origin=" + origin+"&loginMode="+loginMode, { signal });
+export type CredentialFilters = {
+  origin?: "contributed" | "admin";
+  loginMode?: "server_login" | "client_login" | "unknown";
+  keyword?: string;
+  status?: string;
+  enabled?: "1" | "0";
+};
+export function getCredentials(source: CredentialSource, offset: number, limit: number, signal?: AbortSignal, filters: CredentialFilters = {}) {
+  const params = new URLSearchParams({ source, offset: String(offset), limit: String(limit) });
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value);
+  }
+  return request<PaginatedListData<CredentialRow> & { authorizationSummary?: CredentialAuthorizationSummary[] }>("?" + params, { signal });
+}
 export const getCredentialSettings = (signal?: AbortSignal) => request<CredentialSettings>("/settings", { signal });
 export const saveCredentialSettings = (body: CredentialSettings) => request<CredentialSettings>("/settings", { method: "PUT", body: JSON.stringify(body) });
 export const createCredential = (body: unknown) => request<CredentialRow>("", { method: "POST", body: JSON.stringify(body) });

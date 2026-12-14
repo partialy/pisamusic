@@ -55,6 +55,7 @@ import {
   saveCredentialSettings,
   updateCredential,
   type CredentialRow,
+  type CredentialFilters,
   type CredentialSettings,
   type CredentialSource,
   type RefreshRawResponse,
@@ -70,6 +71,7 @@ type Fields = { name?: string; priority?: number; cookie?: string };
 
 type MusicCredentialsTabState = {
   source: CredentialSource;
+  filters: CredentialFilters;
   page: number;
   pageSize: number;
 };
@@ -123,8 +125,8 @@ export default function MusicCredentialsPage() {
   const savedState = getTabState<MusicCredentialsTabState>("musicCredentials");
 
   const [source, setSource] = useState<CredentialSource>(() => savedState?.source ?? "kg");
-  const [origin, setOrigin] = useState<"all" | "contributed" | "admin">("all");
-  const [loginMode,setLoginMode]=useState<"all"|"server_login"|"client_login"|"unknown">("all");
+  const [filters, setFilters] = useState<CredentialFilters>(() => savedState?.filters ?? {});
+  const [keywordInput, setKeywordInput] = useState(() => savedState?.filters?.keyword ?? "");
   const [authorizationSummary,setAuthorizationSummary]=useState<Array<{loginMode:string;total:number;confirmedInvalid:number;verified:number;refreshSuccess:number;refreshFailure:number}>>([]);
   const [recheckingId, setRecheckingId] = useState<string>();
   const [page, setPage] = useState(() => savedState?.page ?? 1);
@@ -169,10 +171,17 @@ export default function MusicCredentialsPage() {
   useEffect(() => {
     setTabState<MusicCredentialsTabState>("musicCredentials", {
       source,
+      filters,
       page,
       pageSize,
     });
-  }, [page, pageSize, setTabState, source]);
+  }, [filters, page, pageSize, setTabState, source]);
+
+  const updateFilters = (changes: Partial<CredentialFilters>) => {
+    setFilters(current => ({ ...current, ...changes }));
+    setPage(1);
+    setRows([]);
+  };
 
   const triggerReload = useCallback(() => {
     setReload((v) => v + 1);
@@ -221,13 +230,13 @@ export default function MusicCredentialsPage() {
 
   useEffect(() => {
     setSelectedCredentialIds([]);
-  }, [source, origin, loginMode, page, pageSize]);
+  }, [source, filters, page, pageSize]);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setError("");
-    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, origin,loginMode)
+    getCredentials(source, (page - 1) * pageSize, pageSize, controller.signal, filters)
       .then((data) => {
         if (!controller.signal.aborted) {
           setRows(data.list);
@@ -243,7 +252,7 @@ export default function MusicCredentialsPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [source, origin, loginMode, page, pageSize, reload]);
+  }, [source, filters, page, pageSize, reload]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -652,7 +661,8 @@ export default function MusicCredentialsPage() {
         </section>
         <CredentialLoginPanel onSaved={(savedSource) => {
           setSource(savedSource);
-          setOrigin("all");
+          setFilters({});
+          setKeywordInput("");
           setPage(1);
           setRows([]);
           setReload(v => v + 1);
@@ -686,14 +696,45 @@ export default function MusicCredentialsPage() {
                   { label: "用户投稿", value: "contributed" },
                   { label: "管理员", value: "admin" },
                 ]}
-                value={origin}
+                value={filters.origin ?? "all"}
                 onChange={(nextOrigin) => {
-                  setOrigin(nextOrigin);
-                  setPage(1);
-                  setRows([]);
+                  updateFilters({ origin: nextOrigin === "all" ? undefined : nextOrigin });
                 }}
               />
-              <Segmented<"all"|"server_login"|"client_login"|"unknown"> aria-label="登录方式筛选" value={loginMode} options={[{label:"全部登录",value:"all"},{label:"Server 登录",value:"server_login"},{label:"客户端登录",value:"client_login"},{label:"历史未知",value:"unknown"}]} onChange={v=>{setLoginMode(v);setPage(1);setRows([]);}} />
+              <Segmented<NonNullable<CredentialFilters["loginMode"]> | "all">
+                aria-label="登录方式筛选"
+                value={filters.loginMode ?? "all"}
+                options={[{ label: "全部登录", value: "all" }, { label: "Server 登录", value: "server_login" }, { label: "客户端登录", value: "client_login" }, { label: "历史未知", value: "unknown" }]}
+                onChange={value => updateFilters({ loginMode: value === "all" ? undefined : value })}
+              />
+              <Input.Search
+                allowClear
+                aria-label="搜索托管账号"
+                placeholder="账号名称、编号或投稿人"
+                maxLength={128}
+                style={{ width: 230 }}
+                value={keywordInput}
+                onChange={event => setKeywordInput(event.target.value)}
+                onSearch={value => updateFilters({ keyword: value.trim() || undefined })}
+              />
+              <Select
+                allowClear
+                aria-label="健康状态筛选"
+                placeholder="全部健康状态"
+                style={{ width: 140 }}
+                value={filters.status}
+                options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))}
+                onChange={value => updateFilters({ status: value })}
+              />
+              <Select
+                allowClear
+                aria-label="启用状态筛选"
+                placeholder="全部启用状态"
+                style={{ width: 140 }}
+                value={filters.enabled}
+                options={[{ value: "1", label: "已启用" }, { value: "0", label: "已停用" }]}
+                onChange={value => updateFilters({ enabled: value })}
+              />
             </div>
             <Tooltip title={`每个迁移包最多导出 ${CREDENTIAL_TRANSFER_LIMIT} 条凭据`}>
               <Button
