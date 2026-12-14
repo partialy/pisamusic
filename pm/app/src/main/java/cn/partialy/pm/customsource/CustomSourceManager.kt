@@ -8,6 +8,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.ByteArrayOutputStream
@@ -20,16 +23,20 @@ data class ScriptImportPreview(val token: String, val metadata: ScriptMetadata, 
 fun interface ScriptValidator { suspend fun validate(script: String): List<SourceCapability> }
 
 /** 可信宿主的管理接口；预览不执行脚本，文件通过宿主选择器的输入流传入。 */
-class CustomSourceManager(private val store: CustomSourceStore, private val validator: ScriptValidator, private val http: ScriptHttpBridge = ScriptHttpBridge()) {
+class CustomSourceManager(private val store: CustomSourceStore, private val validator: ScriptValidator, private val http: ScriptHttpBridge = ScriptHttpBridge(), private val onRegistryChanged:(CustomSourceRegistry,CustomSourceRegistry)->Unit={_,_->}) {
     private data class Pending(val script: String, val expires: Long, val revision: Long, val updateId: String? = null, val importUrl: String?=null)
     private val pending = mutableMapOf<String, Pending>()
     private val importLock = Mutex()
+    private val mutableRegistry=MutableStateFlow(store.snapshot())
+    val registry=mutableRegistry.asStateFlow()
+    @Synchronized private fun publish(){ val latest=store.snapshot();val previous=mutableRegistry.value;if(previous.revision<latest.revision){mutableRegistry.value=latest;onRegistryChanged(previous,latest)} }
     fun snapshot() = store.snapshot()
-    fun configure(enabled: Boolean, mode: ProviderMode) = store.configure(enabled, mode)
-    fun setEnabled(id: String, enabled: Boolean) = store.setEnabled(id, enabled)
-    fun reorder(ids: List<String>) = store.reorder(ids)
-    fun delete(id: String) = store.remove(id)
+    fun configure(enabled: Boolean, mode: ProviderMode) = store.configure(enabled, mode).also{publish()}
+    fun setEnabled(id: String, enabled: Boolean) = store.setEnabled(id, enabled).also{publish()}
+    fun reorder(ids: List<String>) = store.reorder(ids).also{publish()}
+    fun delete(id: String) = store.remove(id).also{publish()}
     fun readCode(id: String) = store.readCode(id)
+    suspend fun test(id:String):List<SourceCapability> = validator.validate(withContext(Dispatchers.IO){store.readCode(id)})
     fun preview(script: String, updateId: String? = null): ScriptImportPreview = previewWithOrigin(script,updateId)
     @Synchronized private fun previewWithOrigin(script: String, updateId: String? = null, importUrl:String?=null): ScriptImportPreview {
         val bytes = script.toByteArray(Charsets.UTF_8)
@@ -88,7 +95,9 @@ class CustomSourceManager(private val store: CustomSourceStore, private val vali
         val caps = validator.validate(p.script)
         currentCoroutineContext().ensureActive()
         require(p.revision == store.snapshot().revision) { "IMPORT_STALE" }
-        return if(p.updateId != null) store.updateValidated(p.updateId, p.script, caps, p.revision,p.importUrl)
-            else store.importValidated(p.script, caps, importUrl=p.importUrl,expectedRevision = p.revision)
+        return withContext(Dispatchers.IO){
+            (if(p.updateId != null) store.updateValidated(p.updateId,p.script,caps,p.revision,p.importUrl)
+            else store.importValidated(p.script,caps,importUrl=p.importUrl,expectedRevision=p.revision)).also{publish()}
+        }
     }
 }

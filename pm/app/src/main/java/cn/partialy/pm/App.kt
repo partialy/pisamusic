@@ -51,6 +51,9 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
 
     override fun onCreate() {
+        // 隔离 UID 仅运行脚本 Service；禁止 Hilt 注入及任何主进程初始化。
+        // Application.onCreate 本身为空；主进程仍正常调用 Hilt 生成的 super。
+        if (android.os.Process.isIsolated()) return
         super.onCreate()
         TagOptionSingleton.getInstance().isAndroid = true
         MusicSourceRuntime.bind(configManager::getRuntimeBootstrapState, configManager::isLocalMode)

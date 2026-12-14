@@ -2,6 +2,7 @@ package cn.partialy.pm.customsource.runtime
 
 import cn.partialy.pm.customsource.bridge.ScriptHttpBridge
 import cn.partialy.pm.customsource.bridge.ScriptHttpOptions
+import cn.partialy.pm.customsource.bridge.ScriptRequestTransport
 import cn.partialy.pm.customsource.bridge.ScriptToolBridge
 import cn.partialy.pm.customsource.model.CustomSourceLimits
 import cn.partialy.pm.customsource.model.SourceCapability
@@ -30,7 +31,7 @@ data class LxRuntimeRequest(val source:String,val quality:String,val musicInfoJs
 data class LxRuntimeResult(val capabilities:List<SourceCapability>,val url:String?=null)
 
 /** 单次 Native Runtime。只供隔离服务或可信测试使用，不在 UI/播放进程直接执行用户脚本。 */
-class QuickJsRuntime(private val preload:String,private val http:ScriptHttpBridge?=null) {
+class QuickJsRuntime(private val preload:String,http:ScriptHttpBridge?=null,private val transport:ScriptRequestTransport?=http?.let{client->ScriptRequestTransport{url,options->client.request(url,options)}}) {
     private val gson=Gson()
     suspend fun run(script:String,request:LxRuntimeRequest?=null,timeoutMs:Long=8000):LxRuntimeResult =
         withContext(Dispatchers.Default) {
@@ -89,7 +90,7 @@ class QuickJsRuntime(private val preload:String,private val http:ScriptHttpBridg
                             val headers=json.getAsJsonObject("headers")?.entrySet()?.associate{it.key to it.value.asString}.orEmpty()
                             val form=json.getAsJsonObject("form")?.entrySet()?.associate{it.key to it.value.asString}
                             val timeoutValue=json.get("timeout")?.asLong ?: 10000
-                            val response=(http?:error("BRIDGE_UNAVAILABLE")).request(url,ScriptHttpOptions(method,headers,opts.body,form,timeoutValue))
+                            val response=(transport?:error("BRIDGE_UNAVAILABLE")).request(url,ScriptHttpOptions(method,headers,opts.body,form,timeoutValue))
                             gson.toJson(mapOf("ok" to true,"response" to response))
                         }catch(e:CancellationException){throw e}
                         catch(e:Exception){

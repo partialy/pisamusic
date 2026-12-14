@@ -19,6 +19,7 @@ data class ScriptHttpOptions(
     val body:String?=null,val form:Map<String,String>?=null,val timeoutMs:Long=10_000,
 )
 data class ScriptHttpResponse(val statusCode:Int,val headers:Map<String,List<String>>,val body:Any)
+fun interface ScriptRequestTransport { suspend fun request(url:String,options:ScriptHttpOptions):ScriptHttpResponse }
 
 /** 独立网络原语；暂不注入 Native Runtime。禁止复用带账号或签名的业务客户端。 */
 class ScriptHttpBridge {
