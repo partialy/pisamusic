@@ -63,6 +63,18 @@ export function getAccountDisplayName(user: Pick<AccountUser, "username" | "nick
   return user.nickname?.trim() || user.username?.trim() || "";
 }
 
+export function formatFireflyBadgeLabel(
+  user: Pick<AccountUser, "isContributor" | "contributorGrowth"> | null | undefined,
+): string {
+  if (!user?.isContributor) return "";
+  const level = user.contributorGrowth?.level;
+  if (typeof level === "number" && Number.isFinite(level)) {
+    const name = user.contributorGrowth?.levelName?.trim() || "萤火";
+    return `${name} Lv.${Math.max(1, Math.floor(level))}`;
+  }
+  return "萤火";
+}
+
 export function validateLoginUsername(raw: string): string | null {
   const value = raw.trim();
   if (!value) return "登录名不能为空";

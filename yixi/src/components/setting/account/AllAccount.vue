@@ -1,106 +1,107 @@
 <template>
-  <div class="account-con">
-    <section class="refresh-toolbar">
-      <div class="refresh-summary">
-        <span class="refresh-title">三方账号凭证刷新策略</span>
-        <span class="refresh-meta">{{ lastRefreshSummary }}</span>
-      </div>
+  <SettingSection title="三方账号" :description="lastRefreshSummary">
+    <template #actions>
       <div class="refresh-controls">
         <label class="auto-refresh-toggle">
-          <span>24 小时自动刷新</span>
+          <span>24h 自动刷新</span>
           <n-switch
             :value="refreshState.autoRefresh"
             size="small"
             :disabled="refreshState.refreshing"
-            @update:value="handleToggleAutoRefresh" />
+            @update:value="handleToggleAutoRefresh"
+          />
         </label>
         <n-button
           secondary
           round
           size="small"
           :loading="refreshState.refreshing"
-          @click="handleRefreshAll">
+          @click="handleRefreshAll"
+        >
           <template #icon>
-            <n-icon :component="Refresh" />
+            <n-icon :component="RefreshCw" :size="14" />
           </template>
           刷新全部
         </n-button>
+        <n-button
+          v-if="showFireflyEntry"
+          class="firefly-entry-btn"
+          secondary
+          round
+          size="small"
+          title="前往萤火计划获取额外下载次数"
+          @click="openFirefly"
+        >
+          <template #icon>
+            <n-icon :component="Sparkles" :size="14" />
+          </template>
+          萤火计划
+        </n-button>
       </div>
-    </section>
+    </template>
 
-    <section v-for="item in accounts" :key="item.source" class="account-card">
-      <div class="account-main">
-        <div class="account-avatar-wrap">
-          <img class="account-avatar" :src="item.avatar || defaultAvatar" alt="" />
-          <div class="source-mark" :style="{ color: item.color }">
-            <n-icon :component="item.source === 'kg' ? KGIcon : NeteaseIcon" />
-          </div>
-        </div>
-        <div class="account-info">
-          <div class="account-title-row">
-            <div class="account-title">{{ item.name }}</div>
-            <n-tag
-              size="tiny"
-              round
-              :bordered="false"
-              :type="item.validity === 'expired' ? 'warning' : 'default'"
-              :color="item.validity === 'expired'
-                ? undefined
-                : { color: item.loggedIn ? `${item.color}18` : 'rgba(120, 126, 138, 0.16)', textColor: item.loggedIn ? item.color : '#7d838c' }">
-              {{ statusTagText(item) }}
-            </n-tag>
-          </div>
-          <div class="account-name">{{ item.nickname || (item.hasCookie ? (item.validity === 'expired' ? '登录已过期' : '待校验登录状态') : '暂未登录') }}</div>
-          <div class="account-meta">
-            <span v-if="item.userId">用户 ID：{{ item.userId }}</span>
-            <span v-else>{{ item.validity === "expired" ? "请点击刷新或重新登录" : "登录后可获取账号资料与歌单" }}</span>
-          </div>
-        </div>
-      </div>
+    <div class="tp-grid">
+      <ThirdPartyAccountCard
+        v-for="item in accounts"
+        :key="item.source"
+        :short-code="item.shortCode"
+        :source-color="item.color"
+        :avatar="item.avatar"
+        :nickname="item.nickname"
+        :user-id="item.userId"
+        :has-cookie="item.hasCookie || item.loggedIn"
+        :validity="item.validity"
+        :is-vip="item.isVip"
+        :loading="item.loading || refreshState.refreshing"
+        :refresh-disabled="!item.hasCookie && !item.loggedIn"
+        :logout-disabled="!item.hasCookie && !item.loggedIn"
+        login-tooltip="原生扫码或短信登录"
+        login-mode-hint="原生登录"
+        :empty-hint="item.emptyHint"
+        :logout-confirm-text="`将清除本机保存的 ${item.shortCode} 登录凭据。`"
+        @login="openLogin(item.source)"
+        @refresh="refreshAccount(item.source)"
+        @logout="logout(item.source)"
+      />
 
-      <div class="btn-group">
-        <n-button secondary round @click="openLogin(item.source)">
-          <template #icon>
-            <n-icon :component="LogInOutline" />
-          </template>
-          登录
-        </n-button>
-        <n-button type="primary" secondary round :disabled="!item.hasCookie && !item.loggedIn" :loading="item.loading || refreshState.refreshing" @click="refreshAccount(item.source)">
-          <template #icon>
-            <n-icon :component="Refresh" />
-          </template>
-          刷新
-        </n-button>
-        <n-button secondary round @click="confirmContribution(item.source)">
-          获取下载次数
-        </n-button>
-        <n-button type="error" secondary round :disabled="!item.loggedIn && !item.hasCookie" @click="logout(item.source)">
-          <template #icon>
-            <n-icon :component="LogOutOutline" />
-          </template>
-          退出
-        </n-button>
-      </div>
-    </section>
-    <KlPersonalAccounts />
-    <WebMusicAccountCards :refreshing="refreshState.refreshing" :last-attempt-at="refreshState.lastAttemptAt" />
-  </div>
+      <WebMusicAccountCards
+        :refreshing="refreshState.refreshing"
+        :last-attempt-at="refreshState.lastAttemptAt"
+        :show-extra="showExtraSources"
+        @extra-count="extraSourceCount = $event"
+        @expired-change="webExpiredCount = $event"
+      />
+
+      <KlPersonalAccounts @expired-change="klExpiredCount = $event" />
+    </div>
+
+    <div v-if="extraSourceCount > 0" class="ext-toggle-row">
+      <span>扩展音源网页登录（M / 5 / 千，按服务端能力开放）</span>
+      <button type="button" class="ext-link" @click="showExtraSources = !showExtraSources">
+        {{ showExtraSources ? "收起未登录扩展源" : `展开全部 ${extraSourceCount} 个扩展源` }}
+      </button>
+    </div>
+  </SettingSection>
 </template>
 
 <script setup lang="ts">
-import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, h, onMounted, reactive } from "vue";
+import { computed, h, onMounted, reactive, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+import { RefreshCw, Sparkles } from "lucide-vue-next";
+import { NButton, NIcon, NSwitch } from "naive-ui";
+import SettingSection from "../SettingSection.vue";
+import ThirdPartyAccountCard from "./ThirdPartyAccountCard.vue";
 import WebMusicAccountCards from "./WebMusicAccountCards.vue";
 import KlPersonalAccounts from "./KlPersonalAccounts.vue";
-import { useCookieContribution } from "@/composables/useCookieContribution";
-import { LogInOutline, Refresh, LogOutOutline } from "@vicons/ionicons5";
-import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
 import KGLogin from "./KGLogin.vue";
 import WYLogin from "./WYLogin.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
+import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
 import { renderIcon } from "@/utils/common";
-import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
+import { useSettingsDialog } from "@/composables/useSettingsDialog";
+import { useSidebarMenuStore } from "@/store";
 import {
   clearUserCookie,
   refreshCookieAccount,
@@ -109,14 +110,17 @@ import {
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 
-const {
-  confirmContribution,
-} = useCookieContribution();
+defineOptions({ name: "AllAccount" });
+
+const emit = defineEmits<{
+  (event: "expired-change", count: number): void;
+}>();
 
 type AccountCard = {
   source: CookieSource;
-  name: string;
+  shortCode: string;
   color: string;
+  emptyHint: string;
   nickname: string;
   avatar: string;
   userId: string;
@@ -126,6 +130,15 @@ type AccountCard = {
   validity: CookieLoginValidity;
   loading: boolean;
 };
+
+const router = useRouter();
+const sidebarMenuStore = useSidebarMenuStore();
+const { closeSettingsDialog } = useSettingsDialog();
+const showFireflyEntry = computed(() => sidebarMenuStore.showFireflyEntry);
+const showExtraSources = ref(false);
+const extraSourceCount = ref(0);
+const webExpiredCount = ref(0);
+const klExpiredCount = ref(0);
 
 const {
   refreshState,
@@ -138,8 +151,9 @@ const {
 const accounts = reactive<AccountCard[]>([
   {
     source: "kg",
-    name: "KG状态",
-    color: "#0062ff",
+    shortCode: "KG",
+    color: MUSIC_SOURCE_TAG_META.kg.color,
+    emptyHint: "歌单 · 个人云盘 · 评论",
     nickname: "",
     avatar: "",
     userId: "",
@@ -151,8 +165,9 @@ const accounts = reactive<AccountCard[]>([
   },
   {
     source: "wy",
-    name: "WY状态",
-    color: "#d71920",
+    shortCode: "WY",
+    color: MUSIC_SOURCE_TAG_META.wy.color,
+    emptyHint: "歌单 · 个人云盘 · 每日推荐",
     nickname: "",
     avatar: "",
     userId: "",
@@ -164,29 +179,38 @@ const accounts = reactive<AccountCard[]>([
   },
 ]);
 
+const totalExpiredCount = computed(() => {
+  const cookieExpired = accounts.filter((a) => (a.hasCookie || a.loggedIn) && a.validity === "expired").length;
+  return cookieExpired + webExpiredCount.value + klExpiredCount.value;
+});
+
+watch(
+  totalExpiredCount,
+  (count) => emit("expired-change", count),
+  { immediate: true },
+);
+
 const lastRefreshSummary = computed(() => {
-  if (!refreshState.lastAttemptAt) return "尚未执行自动/批量刷新";
+  if (!refreshState.lastAttemptAt) return "尚未执行自动或批量刷新";
   const timeText = new Date(refreshState.lastAttemptAt).toLocaleString("zh-CN", { hour12: false });
-  if (refreshState.lastSucceeded === true) return `上次刷新：${timeText}（成功）`;
+  if (refreshState.lastSucceeded === true) return `上次刷新：${timeText} · 全部成功`;
   if (refreshState.lastSucceeded === false) {
     const failed = refreshState.lastFailedSources.map((s) => s.toUpperCase()).join(" / ");
-    return `上次刷新：${timeText}（部分失败${failed ? `：${failed}` : ""}）`;
+    return `上次刷新：${timeText} · 部分失败${failed ? `（${failed}）` : ""}`;
   }
   return `上次尝试：${timeText}`;
 });
 
-function statusTagText(item: AccountCard) {
-  if (item.validity === "expired") return "已过期";
-  if (item.loggedIn) return item.isVip ? "VIP" : "已登录";
-  if (item.hasCookie) return "待校验";
-  return "未登录";
+function openFirefly() {
+  closeSettingsDialog();
+  void router.push("/credential-contribution");
 }
 
 function openLogin(source: CookieSource) {
   const component = source === "kg" ? KGLogin : WYLogin;
   const icon = source === "kg" ? renderIcon(KGIcon) : renderIcon(NeteaseIcon, {}, { color: "#d71920" });
   const modal = window.$modal.create({
-    title: source === "kg" ? "登录酷狗音乐" : "登录网易云音乐",
+    title: source === "kg" ? "登录 KG 账号" : "登录 WY 账号",
     icon,
     preset: "dialog",
     closable: true,
@@ -230,7 +254,7 @@ async function refreshAccount(source: CookieSource) {
       await loadProfile(source);
     }
     if (result.success) {
-      window.$message.success(result.message || `${item.name} Cookie 刷新成功`);
+      window.$message.success(result.message || `${item.shortCode} 凭据刷新成功`);
     } else {
       window.$message.warning(getUserErrorMessage(result.message));
       if (item.validity === "expired" || !item.hasCookie) {
@@ -287,7 +311,7 @@ async function logout(source: CookieSource) {
     isVip: false,
     expiresAt: "",
   });
-  window.$message.success("登录 Cookie 已清除");
+  window.$message.success("登录凭据已清除");
 }
 
 function applyProfile(profile: CookieAccountProfile) {
@@ -312,148 +336,69 @@ onMounted(() => {
 });
 </script>
 
-<style lang="scss" scoped>
-.account-con {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.refresh-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-control);
-  background: var(--color-card-bg);
-}
-
-.refresh-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.refresh-title {
-  color: var(--color-text-default);
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.refresh-meta {
-  color: var(--color-text-secondary);
-  font-size: 12px;
-}
-
+<style scoped lang="scss">
 .refresh-controls {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .auto-refresh-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--color-text-default);
-  font-size: 13px;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  user-select: none;
 }
 
-.account-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 18px;
-  border: 1px solid var(--color-border-default);
-  border-radius: var(--radius-control);
-  background: var(--color-card-bg);
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease;
+.firefly-entry-btn {
+  --n-color: rgba(245, 158, 11, 0.14);
+  --n-color-hover: rgba(245, 158, 11, 0.22);
+  --n-color-pressed: rgba(245, 158, 11, 0.26);
+  --n-text-color: #d97706;
+  --n-text-color-hover: #b45309;
+  --n-text-color-pressed: #b45309;
+}
 
-  &:hover {
-    background: var(--color-setting-hover);
-    border-color: color-mix(in srgb, var(--color-primary) 28%, var(--color-border-default));
+.tp-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+@container (max-width: 560px) {
+  .tp-grid {
+    grid-template-columns: 1fr;
   }
 }
 
-.account-main {
-  min-width: 0;
+.ext-toggle-row {
+  margin-top: 12px;
   display: flex;
   align-items: center;
-  gap: 14px;
-}
-
-.account-avatar-wrap {
-  position: relative;
-  width: 62px;
-  height: 62px;
-  flex-shrink: 0;
-}
-
-.account-avatar {
-  width: 62px;
-  height: 62px;
-  display: block;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--surface-card);
-  object-fit: cover;
-}
-
-.source-mark {
-  position: absolute;
-  right: -3px;
-  bottom: -3px;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--color-bg-default);
-  border-radius: 50%;
-  background: var(--color-card-bg);
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.12);
-  font-size: 16px;
-}
-
-.account-info {
-  min-width: 0;
-}
-
-.account-title-row {
-  display: flex;
-  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
-}
-
-.account-title {
-  color: var(--color-text-default);
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.account-name {
-  margin-top: 5px;
-  color: var(--color-text-default);
-  font-size: 14px;
-}
-
-.account-meta {
-  margin-top: 4px;
-  color: var(--color-text-secondary);
   font-size: 12px;
+  color: var(--text-secondary);
 }
 
-.btn-group {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
+.ext-link {
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--text-accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 </style>

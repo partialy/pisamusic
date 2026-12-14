@@ -6,7 +6,15 @@
         <div class="profile-title">
           <div style="display:flex;align-items:center;gap:8px;">
             <h1>{{ displayName }}</h1>
-            <n-tag v-if="userInfo.isContributor" type="info" round size="small" :bordered="false">投稿人</n-tag>
+            <n-tag
+              v-if="fireflyBadgeLabel"
+              round
+              size="small"
+              :bordered="false"
+              :color="fireflyBadgeColor"
+            >
+              {{ fireflyBadgeLabel }}
+            </n-tag>
           </div>
           <p>{{ userInfo.email }}</p>
         </div>
@@ -86,7 +94,7 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
 import { useUserStore } from "@/store";
-import { accountGenderOptions, getAccountDisplayName, isSystemVipActive } from "@/types/account";
+import { accountGenderOptions, formatFireflyBadgeLabel, getAccountDisplayName, isSystemVipActive } from "@/types/account";
 import avatarImg from "@/assets/defaultAdminAvatar.jpg";
 
 defineOptions({ name: "UserProfileView" });
@@ -100,6 +108,11 @@ const { isLogin, userInfo } = storeToRefs(userStore);
 const { openAccountLogin: openLogin } = useAccountLoginDialog();
 
 const displayName = computed(() => getAccountDisplayName(userInfo.value));
+const fireflyBadgeLabel = computed(() => formatFireflyBadgeLabel(userInfo.value));
+const fireflyBadgeColor = {
+  color: "rgba(245, 158, 11, 0.16)",
+  textColor: "#d97706",
+};
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
 const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
