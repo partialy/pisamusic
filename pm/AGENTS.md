@@ -793,4 +793,4 @@
 - UI 由 `activity/ConceptVipActivity.kt`、`conceptvip/ui/ConceptVipLoginSheet.kt`、`conceptvip/ui/ConceptVipAutoSettingsSheet.kt`、`conceptvip/ui/ConceptVipCalendarSheet.kt` 承载（页面只负责派发指令与订阅 `ConceptVipRunLock` / 带递增序号的 `ConceptVipLogBus.sequencedEvents`，返回首页不取消后台领取，重进自动展开日志并无缝衔接）；当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
 
 
-- 自定义音源 V1（逻辑基础，未开放播放）：customsource/ 持有模型、注册表、LX 能力解析、候选排序及 CustomSourceManager 预览/确认/版本管理。UI 不在当前专项实现；Native Runtime、Bridge、权限和播放接入完成前不得执行用户脚本或开放取链。详见 ../shared/custom-source/README.md。
+- 自定义音源 V1（逻辑基础，未开放播放）：customsource/ 持有模型、注册表、LX 能力解析、候选排序及 CustomSourceManager 预览/确认/版本管理。UI 不在当前专项实现；新增独立 ScriptHttpBridge、ScriptNetworkPolicy、ResourceProviderRouter 及文件/HTTPS 预览；Native Runtime、隔离 Service、Bridge 绑定、权限和播放接入完成前不得执行用户脚本或开放取链。详见 ../shared/custom-source/README.md。

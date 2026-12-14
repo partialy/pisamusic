@@ -753,4 +753,4 @@
 - IPC 通道通过 `electron/ipc/conceptVipIpc.ts` 与 `electron/preload.ts` 暴露，包含扫码/短信登录（`sms-send`/`sms-verify`/`sms-cancel`）、手动续票与状态（`refresh-token`/`refresh-states`）、完成广播（`onConceptVipCheckinCompleted`、`onConceptVipOpenPage`）等；UI 由 `src/views/conceptVip/index.vue`、`ConceptVipLoginModal.vue`、`ConceptVipAutoModal.vue`、`ConceptVipCalendarModal.vue` 承载（切出页面不影响主进程领取，重进自动展开运行中日志）。当前进度与联调记录见 [概念会员 V1 开发与对接记录](../docs/2026-12-12/概念会员V1开发与对接记录.md)。
 
 
-- 自定义音源 V1（逻辑基础，未开放播放）：electron/customSource/ 持有注册表、管理器、候选规则及 QuickJS-WASM 无网络验证内核。禁止将实验内核接入主进程/Renderer 或直接播放返回 URL；独立工作进程、安全 Bridge、权限及正式打包验收仍待完成。详见 ../shared/custom-source/README.md。
+- 自定义音源 V1（逻辑基础，未开放播放）：electron/customSource/ 持有注册表、管理器、候选规则及 QuickJS-WASM 执行内核、独立子进程、受控 HTTP Bridge、资源调度和文件/HTTPS 预览。禁止在主进程/Renderer 直接执行脚本或直接播放返回 URL；工具 Bridge、Runtime 池/熔断、正式打包和权限闭环仍待完成。详见 ../shared/custom-source/README.md。
