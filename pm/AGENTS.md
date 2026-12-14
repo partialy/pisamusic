@@ -82,6 +82,7 @@
 - 轮廓输入框统一引用 `res/values/dimens.xml` 中的 `pm_text_input_corner_radius`（12dp）；M3 和 MaterialComponents 分别继承 `Widget.Pm.TextInput.Outlined.*` 样式，不覆盖各页面的描边、背景和错误提示。
 - 带输入/搜索的固定底部操作页必须开启 `applySystemBarsInsets(protectIme = true)`，并在 Manifest 声明 `adjustResize`；共享扩展保存根容器初始 padding，只补 IME 高度超出导航栏的差值，导航栏继续由页面底栏处理，禁止重复累计或把整块 IME 高度填到底栏。适用于歌单导入/管理、歌曲批量、本地音乐编辑、下载管理和酷狗登录导入；普通浏览页 mini-player 不随本次调整。
 - `PmMessageHost` 的轻提示胶囊中心位于窗口可见区域顶部起 33%，保持 IME/状态栏/刘海安全区裁剪；单曲入队、重复、已完成和失败分别提示，批量维持数量汇总。
+- `PmMessage.loading` 的轻提示胶囊在浅色模式使用结果提示的暗底与浅色文字、动效，在深色模式使用 `#BDC8D5` 灰底与深色文字、动效；静态回退跟随胶囊底色。
 - Debug 包「设置 → 开发者调试」提供轻加载和全屏遮罩预览，点击后模拟 3 秒任务，离页自动清理。轻加载通过 `PmMessage.loading` 常驻并透传触摸，由句柄关闭，低于全部结果提示；全屏通过 `PmLoadingDialog.show()` 启用品牌动效，两者共用 `PmLoadingAnimationView` 及同名 `raw/raw-night` 资源，关闭系统动效或资源解析失败时显示静态图标。
 - 歌单与我的收藏搜索页将 `searchHeaderBar` 和 `playAllBar` 放在同一个不透明 `searchTopContainer` 中，列表的顶部约束到容器底部，禁止使用孤立播放栏与 `bringToFront()` 补救穿透问题；工具条背景 `bg_playlist_search_play_all` 与搜索头部同色，无分割线，空结果保留 0 首但禁止播放，不改正常详情及云盘行为。
 - “我的 → 歌单”Tab 的内容顶部固定显示搜索框、批量管理与加号导入按钮，独立于 RecyclerView，不作为列表项滚动；Tab 标题行不放操作图标。搜索以名称/简介实时筛选当前非本地歌单并恢复查询；离开页面或按键盘搜索键时清理输入焦点并收起键盘。导入直接进入 `ThirdPartyPlaylistImportActivity`。`PlaylistManagementActivity` 复用导入页行布局和来源筛选弹层 `PlaylistSourceFilterPopup`，只管理非本地收藏歌单、不提供刷新；`PlaylistManagementViewModel` 以 `playlistsFlow` 为权威，按规范来源 + ID 多选，支持名称/简介/来源搜索、全部/KG/WY 筛选、跨筛选保留选择和共享危险色二次确认删除。长按歌单 Tab 的行进入管理页并初选、定位，使用 `BatchLongPressGuard` 防重复，重建恢复查询、筛选、选择和滚动；本地歌单的单击/更多行为保持原约定。删除只移除 App 收藏并沿用原同步，不操作第三方平台歌单；底部删除图标和文字均标红，与本地歌单管理一致。

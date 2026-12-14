@@ -162,7 +162,7 @@
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |
-| PmMessage / 全局消息 | 轻加载、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | 胶囊点击透传；结果提示沿用优先级和 800ms 去重。`PmMessage.loading(activity)` 使用深浅主题胶囊与 32dp 品牌动画，关闭由调用方控制，操作结果可替换它。 |
+| PmMessage / 全局消息 | 轻加载、操作结果 | `ui/message/PmMessage.kt`、`PmMessageFlow.kt` | `bg_capsule_message.xml`、`ic_msg_{info,success,warning,error}_24.xml` | 胶囊点击透传；结果提示沿用优先级和 800ms 去重。`PmMessage.loading(activity)` 在浅色模式显示暗底浅色动效，在深色模式显示灰底深色动效，32dp 动画及静态回退按胶囊底色选取。关闭由调用方控制，操作结果可替换它。 |
 | 品牌加载动画 | 轻加载胶囊、全屏遮罩、首屏、列表、分页、按钮及投稿等待 | `ui/widget/PmLoadingAnimationView.kt` | `raw/pisamusic_loading.json`、`raw-night/pisamusic_loading.json` | 跟随当前 Activity 的昼夜主题，可见才播放，系统动效关闭或解析失败时回退品牌静态图标；下拉刷新使用 PmBrandSwipeRefreshLayout，内置 H5 使用 shared/brand-loading.js（同源 JSON + 离线 Lottie Web）。Debug 包「设置 → 开发者调试」可预览两种样式。 |
 | 我的页背景更换 | 点击折叠头图后更换 | `ui/mine/MineHeaderBackgroundController.kt`、`MineHeaderBackgroundStore.kt` | `fragment_mine.xml`、`ActionMenuBottomSheet`、`PmLoadingDialog` | 相册图转为 WebP 副本，验证后原子写入应用私有数据目录。网易云选项仅对有效登录态显示，头像入口优先处理头像点击。 |
 | 我的页折叠顶栏账号入口 | 折叠时点击头像与标题 | `ui/mine/MineFragment.kt` | `fragment_mine.xml` | 保留原折叠阈值，已登录展示账号头像与用户名并打开资料，未登录展示 App Logo 与「Pisa Music」并打开登录。 |

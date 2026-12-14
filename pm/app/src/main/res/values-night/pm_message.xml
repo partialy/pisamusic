@@ -1,0 +1,4 @@
+<resources>
+    <color name="pm_message_loading_surface">#BDC8D5</color>
+    <color name="pm_message_loading_text">#1B2233</color>
+</resources>
