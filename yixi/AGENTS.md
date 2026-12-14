@@ -776,3 +776,11 @@
 - electron/conceptVip/account/store.ts 按 auto/personal scope 分离加密凭据文件（concept-vip/accounts-v1.enc 与 kl-personal/accounts-v1.enc），个人刷新状态也独立。personalAccountService.ts 复用原生 QR/SMS、设备注册协议，不触发领取、自动任务或投稿。既有 KLAUTO 默认 scope 不变。
 - 设置-三方账号内 KlPersonalAccounts 与 KLAUTO 页各有导入入口；KlImportModal 按 UID 提供导入/覆盖确认，主进程校验来源/目标 revision 与目标设备冲突，只复制完整凭据、保留目标领取配置，不传明文凭据给 renderer。KLAUTO 运行时拒绝导入到 KLAUTO。
 - KL 评论只读 personal scope，未登录引导三方账号设置；不得直接使用 KLAUTO 库。两个库分别登录、退出、刷新，显式导入才产生另一份副本。
+
+
+### 2026-12-14：V4 个人凭据与账号级设备绑定
+- 合入 client-native-comment-write-v1（1dc99c7e），保留原生评论读写及原有发布限制。
+- KG/KL 设备绑定唯一键为 source + upstream userid；同源同账号复用首个有效 DFID/MID/GUID 元组，不同账号及 KG/KL 之间禁止复用 DFID。设备库仅保存设备身份，不保存 Token；并发注册串行/合并。已有两套 KL 账号库先检查旧绑定；历史注册顺序未知时采用首个有效旧绑定。账号冲突拒绝复用。
+- PM 三方登录、原生查询、评论、云盘、萤火本地登录投稿及 KLAUTO 接入统一绑定；Yixi 个人账号及 KLAUTO 接入。Yixi 萤火当前仍为 Server 登录模式，其服务器设备注册不属于客户端设备库。
+- KG/WY/QQ/KL 原生业务请求复用对应个人登录凭据，不使用投稿池或 KLAUTO 的 Token。KL 通用读取选择稳定的有效个人账号，评论支持显式账号选择。已登录时绕开公共持久缓存（当前保守策略：任一音源登录即停用公共缓存），账号变化拒绝旧结果。匿名请求保持原有协议；CDN 不转发个人 Cookie。WY 推荐已登录分支改走原生。
+- KG 每日推荐既有匿名 200103 阻塞尚未消除，仍按原边界保留；真实登录态官方验证及双端完整构建待集中验收。新增合成账号隔离与并发复用测试，不使用真实凭据。

@@ -5,6 +5,7 @@ import cn.partialy.pm.network.api.MusicCredentialDecision
 import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.network.nativeapi.kg.KgCredential
 import cn.partialy.pm.network.nativeapi.kg.KgDeviceContext
+import cn.partialy.pm.network.nativeapi.kg.KgAccountDeviceStore
 import cn.partialy.pm.network.nativeapi.kg.KgDeviceRegistration
 import cn.partialy.pm.network.nativeapi.kg.KgNativeQrLogin
 import cn.partialy.pm.network.nativeapi.kg.KgNativeSmsLogin
@@ -31,6 +32,7 @@ internal class LocalContributionLoginEngine internal constructor(
     private val deviceRegistrar: suspend (KgProtocolProfile, KgDeviceContext, KgCredential) -> String,
     private val submitGateway: ContributionSubmitGateway,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val boundDevice: (KgProtocolProfile, String) -> KgDeviceContext? = { _, _ -> null },
 ) : ContributionLoginEngine {
 
     @Inject
@@ -42,6 +44,7 @@ internal class LocalContributionLoginEngine internal constructor(
         smsLogin = KgNativeSmsLogin(),
         deviceRegistrar = KgDeviceRegistration(context)::register,
         submitGateway = submitRepo,
+        boundDevice = KgAccountDeviceStore(context)::find,
     )
 
     private data class AuthorizedPayload(
@@ -431,8 +434,8 @@ internal class LocalContributionLoginEngine internal constructor(
             }
         }
 
-        val dfid = auth.dfid?.takeIf { KgDeviceContext.validDfid(it) } ?: try {
-            deviceRegistrar(s.profile, s.device, KgCredential(auth.userid, auth.token))
+        val dfid = try {
+            deviceRegistrar(s.profile, s.device.copy(dfid = auth.dfid), KgCredential(auth.userid, auth.token))
         } catch (c: CancellationException) {
             throw c
         } catch (e: Exception) {
@@ -457,7 +460,7 @@ internal class LocalContributionLoginEngine internal constructor(
             userid = auth.userid,
             token = auth.token,
             dfid = dfid,
-            device = s.device,
+            device = boundDevice(s.profile, auth.userid) ?: s.device,
             extraFields = auth.extraFields,
         )
 

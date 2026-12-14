@@ -5,7 +5,7 @@ import { captureCommentAccount, isCurrentCommentAccount } from "./songCommentAcc
 import { commentEpoch, commentResource, recordCommentEvidence } from "./songCommentEvidence";
 import { recordDiagnostic } from "../clientLogs/capture";
 import type { CommentPage, CommentRequest, KgCommentIdentity, QqCommentIdentity } from "../../src/types/songComments";
-import { musicApiRouteTicket, resolveMusicApiRouteDecision } from "./native/routePolicy";
+import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent } from "./native/routePolicy";
 import { nativeKgComments, nativeWyComments, nativeWyCommentAccountId, nativeSearchRaw } from "./native/client";
 import { nativeQqComments, nativeQqDetail } from "./native/qq/qqClient";
 import { count, idPattern, mapComments, mapQqNativeCommentPage, numericIdentity, qqCursorPattern, qqIdentity, record, rows, scalar } from "./songCommentMappers";
@@ -101,6 +101,7 @@ export async function listSongComments(input: CommentRequest): Promise<CommentPa
 
   const loader = async ():Promise<CommentPage> => {
     const result=await readLive();
+    requireMusicApiRouteCurrent(ticket,musicApiRouteTicket(getCachedBootstrapSync()?.musicSources));
     if(commentEpoch(source,songId)!==epoch)throw new Error("评论已更新，请刷新");
     if(session){
       if(!isCurrentCommentAccount(session))throw new Error("评论账号已变化，请刷新");

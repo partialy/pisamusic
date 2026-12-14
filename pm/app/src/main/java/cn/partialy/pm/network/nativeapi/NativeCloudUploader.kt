@@ -41,7 +41,7 @@ class NativeCloudUploader @Inject constructor(private val native: NativeMusicCli
     }
     private fun kg(cookie:String,name:String,ext:String,artist:String,duration:Int,size:Long,listVer:Long?,hash:String,
         open:()->InputStream,guard:()->Unit,progress:(Int)->Unit,onCall:(Call)->Unit){
-        val c=native.kgSession(cookie);require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0")
+        val c=native.kgSession(native.bindKgPersonalCookie(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KG,cookie));require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0")
         val bucket="musicclound"
         val base=mapOf("bucket" to bucket,"filename" to hash,"version" to NativeMusicCrypto.KG_VERSION.toString(),
             "userid" to c.getValue("userid"),"token" to c.getValue("token"),"dfid" to c.getValue("dfid"),"mid" to c.getValue("mid"),
@@ -51,7 +51,7 @@ class NativeCloudUploader @Inject constructor(private val native: NativeMusicCli
             val p=(base+params+("clienttime" to native.nowSec())).toMutableMap();p["signature"]=NativeMusicCrypto.kgSign(p)
             val headers=if(authorization==null)emptyMap()else mapOf("Authorization" to authorization)
             val body=if(method=="GET")null else (bytes?:byteArrayOf()).toRequestBody("application/octet-stream".toMediaType())
-            return native.json(native.execute(native.request(storage(host,path,listOf("kugou.com","kugou.net")),p,body,headers,method),true,onCall))
+            return native.json(native.execute(native.request(storage(host,path,listOf("kugou.com","kugou.net")),p,body,headers,method),true,onCall,privateRead=true))
         }
         val auth=bss("gateway.kugou.com","/bsstrackercdngz/v1/upload/auth",mapOf("method" to "POST","loginType" to "1",
             "buVerifyCode" to NativeMusicCrypto.md5(NativeMusicCrypto.KG_APP_ID.toString()+bucket+"8ae10344e9738dcb"),"extranet" to "1"),method="GET")

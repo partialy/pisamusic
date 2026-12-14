@@ -1,4 +1,5 @@
 import type { ConceptVipAccount } from "../account/store";
+import { accountDeviceStore } from "../../music/native/accountDeviceStore";
 export type BindingResult="bound"|"already_bound"|"busy"|"unconfirmed"|"stale";
 type AccountAccess={read():ConceptVipAccount[];save(account:ConceptVipAccount,expectedRevision:string):boolean};
 export class DeviceBinding {
@@ -22,7 +23,9 @@ export class DeviceBinding {
       const accounts=this.accounts.read();
       if(accounts.some(a=>a.userid!==uid&&a.dfid===dfid))return "unconfirmed";
       if(accounts.find(a=>a.userid===uid)?.credentialRevision!==account.credentialRevision)return "stale";
-      return this.accounts.save({...account,dfid},account.credentialRevision)?"bound":"stale";
+      const device=accountDeviceStore()?.find("kg-lite",uid);
+      const next=device?{...account,dfid,mid:device.mid,uuid:device.guid,extraCookieFields:{...account.extraCookieFields,KUGOU_API_GUID:device.guid,KUGOU_API_MID:device.mid}}:{...account,dfid};
+      return this.accounts.save(next,account.credentialRevision)?"bound":"stale";
     }catch{return "unconfirmed";}
     finally{this.active.delete(uid);}
   }

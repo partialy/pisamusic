@@ -40,7 +40,10 @@ class KugouCookieRepository @Inject constructor(
     private val cookieManager: MusicCookieManager,
     private val configManager: ConfigManager,
     private val dfidHolder: DfidHolder,
+    @dagger.hilt.android.qualifiers.ApplicationContext context: android.content.Context,
 ) {
+    private val accountDevices = cn.partialy.pm.network.nativeapi.kg.KgAccountDeviceStore(context)
+    private val registration = cn.partialy.pm.network.nativeapi.kg.KgDeviceRegistration(context)
 
     private val http = CookieSessionHttp(MusicCookieManager.SOURCE_KG, cookieManager, dfidHolder)
     private val gson = Gson()
@@ -344,6 +347,7 @@ class KugouCookieRepository @Inject constructor(
         avatarUrl: String = "",
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            val expectedSession = cookieManager.snapshot(MusicCookieManager.SOURCE_KG)
             val authPayload = KugouLoginAuthPayload(
                 token = token,
                 userid = userid,
@@ -377,9 +381,19 @@ class KugouCookieRepository @Inject constructor(
                 authPayload = authPayload,
                 tokenData = data,
             )
+            // Registration is account-local. A failed registration must not attach an anonymous
+            // DFID to this login; the first authenticated native request can retry binding.
+            val boundCookie = try {
+                registration.bindCookie(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KG, finalized.cookie)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                CookieRequest.parseCookieHeader(finalized.cookie)
+                    .filterKeys { it !in setOf("dfid","mid","uuid","kg_dfid","kg_mid","KUGOU_API_MID","KUGOU_API_GUID") }
+                    .entries.joinToString("; ") { (k,v) -> "$k=$v" }
+            }
             var profile = finalized.profile
             if (profile.avatarUrl.isBlank()) {
-                val fallback = runCatching { fetchPlaylistOwnerInfoForCookie(finalized.cookie) }.getOrNull()
+                val fallback = runCatching { fetchPlaylistOwnerInfoForCookie(boundCookie) }.getOrNull()
                 profile = profile.copy(
                     nickname = profile.nickname.ifBlank { fallback?.nickname.orEmpty() },
                     username = profile.username.ifBlank { fallback?.nickname.orEmpty() },
@@ -387,11 +401,14 @@ class KugouCookieRepository @Inject constructor(
                 )
             }
 
-            cookieManager.saveSession(
-                source = MusicCookieManager.SOURCE_KG,
-                cookie = finalized.cookie,
-                profile = profile,
-            )
+            check(cookieManager.withCurrentSession(expectedSession) {
+                cookieManager.saveSession(
+                    source = MusicCookieManager.SOURCE_KG,
+                    cookie = boundCookie,
+                    profile = profile,
+                )
+                true
+            } == true) { "Music source account changed" }
         }
     }
 
@@ -399,7 +416,7 @@ class KugouCookieRepository @Inject constructor(
         val target = configManager.kgApiTarget("user/playlist")
         val result = CookieRequest.getBlocking(
             url = target.url,
-            params = withKgDfid(ThirdPartyCookiePolicy.withTimestamp(mapOf("page" to "1", "pagesize" to "30"))),
+            params = withKgDfid(ThirdPartyCookiePolicy.withTimestamp(mapOf("page" to "1", "pagesize" to "30")), cookie),
             cookie = cookie,
             extraHeaders = ThirdPartyCookiePolicy.NO_CACHE_HEADERS,
             mergeResponseSetCookie = false,
@@ -416,10 +433,12 @@ class KugouCookieRepository @Inject constructor(
         )
     }
 
-    private fun withKgDfid(params: Map<String, String?>): Map<String, String?> {
-        val dfid = dfidHolder.dfid?.trim()
-        if (dfid.isNullOrEmpty() || params.containsKey("dfid")) return params
-        return LinkedHashMap(params).apply { put("dfid", dfid) }
+    private fun withKgDfid(params: Map<String, String?>, cookie: String = ""): Map<String, String?> {
+        val fields = CookieRequest.parseCookieHeader(cookie)
+        val uid = params["userid"] ?: fields["userid"]
+        if (uid.isNullOrBlank() || !uid.matches(Regex("[1-9][0-9]{0,29}"))) return params - "dfid"
+        val bound = accountDevices.find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KG, uid)
+        return LinkedHashMap(params - "dfid").apply { bound?.dfid?.let { put("dfid", it) } }
     }
 
     private fun CookieHttpResult.parseOrThrow(): KgUserPlaylistResponse {

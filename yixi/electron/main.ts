@@ -3,7 +3,10 @@ import { publishPlaybackSong, releasePlaybackSong, commitLocalPlayback, clearLoc
 import { app, BrowserWindow, ipcMain, session } from "electron";
 import { dirname, join, resolve } from "path";
 import { fileURLToPath } from "url";
-import { setupEnvironmentUserDataPaths } from "./core/appPaths";
+import { setupEnvironmentUserDataPaths, getAppDataPath } from "./core/appPaths";
+import { configureKgAccountDeviceStore } from "./music/native/accountDeviceStore";
+import { configureNativePersonalAccounts } from "./music/native/personalAccounts";
+import { captureCommentAccount, listLiteCommentAccounts } from "./music/songCommentAccount";
 
 setupEnvironmentUserDataPaths();
 
@@ -541,6 +544,9 @@ if (!hasSingleInstanceLock) {
   });
 
   app.whenReady().then(async () => {
+    configureKgAccountDeviceStore(() => join(getAppDataPath(), "kg-account-devices-v2.json"));
+    configureNativePersonalAccounts(source => captureCommentAccount(source,
+      source === "kg-lite" ? listLiteCommentAccounts().map(a=>a.id).sort()[0] : undefined));
     session.defaultSession.webRequest.onBeforeSendHeaders(
       {
         urls: [

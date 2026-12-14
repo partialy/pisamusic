@@ -80,7 +80,7 @@ export async function matchLyricsDirect(source:"kg"|"kg-lite"|"wy"|"qq",id:strin
  prepareNativeDevice();
  const protocolSource = source === "kg-lite" ? "kg" : source;
  return publicRequestCache.load("lyrics",`${source}|native-v1|lyrics|${suffix}`,[id],r=>Boolean(r.krc||r.lrc),
-  async()=>{const result=await (protocolSource==="qq"?nativeQqLyrics(id):nativeLyrics(protocolSource as "kg"|"wy",id));guard();return result;});
+  async()=>{const result=await (protocolSource==="qq"?nativeQqLyrics(id):nativeLyrics(source as "kg"|"kg-lite"|"wy",id));guard();return result;});
 }
 export async function matchCoverDirect(id:string,source:"wy"|"qq"="wy"){
  prepareNativeDevice();

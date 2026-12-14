@@ -51,7 +51,6 @@ internal object DeviceRegistrationProtocol {
 internal class ConceptVipDeviceRegistration(context: Context) {
     private val registration = KgDeviceRegistration(context)
     suspend fun register(account: ConceptVipAccount): String = withContext(Dispatchers.IO) {
-        account.dfid?.takeIf(DeviceRegistrationProtocol::validDfid)?.let { return@withContext it }
         try {
             val guid = account.extraCookieFields["KUGOU_API_GUID"] ?: error("设备信息缺失")
             val mid = account.extraCookieFields["KUGOU_API_MID"] ?: account.mid ?: error("设备信息缺失")

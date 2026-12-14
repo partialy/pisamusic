@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileS
 import { dirname, join } from "node:path";
 import { getAppDataPath } from "../../core/appPaths";
 import { buildCookie, mergeExtras, stableDeviceField } from "./cookie";
+import { accountDeviceStore } from "../../music/native/accountDeviceStore";
 
 export interface ConceptVipAccount {
   userid: string;
@@ -45,7 +46,16 @@ export function readAccounts(scope: KlAccountScope = "auto"): ConceptVipAccount[
   if (!Array.isArray(data) || !data.every(valid) || new Set(data.map(a => a.userid)).size !== data.length) {
     throw new Error("概念会员凭据存储格式错误");
   }
-  return data;
+  for(const a of data) rememberBinding(a);
+  return data.map(a => {
+    const known=accountDeviceStore()?.find("kg-lite",a.userid);
+    return known?{...a,dfid:known.dfid,mid:known.mid,uuid:known.guid,
+      extraCookieFields:{...a.extraCookieFields,KUGOU_API_GUID:known.guid,KUGOU_API_MID:known.mid}}:a;
+  });
+}
+function rememberBinding(a:ConceptVipAccount) {
+  const guid=a.extraCookieFields?.KUGOU_API_GUID,mid=a.extraCookieFields?.KUGOU_API_MID??a.mid;
+  if(a.dfid&&guid&&mid)accountDeviceStore()?.adopt("kg-lite",a.userid,{guid,mid,dfid:a.dfid});
 }
 function writeAccounts(accounts: ConceptVipAccount[], scope: KlAccountScope = "auto") {
   assertEncryption();
@@ -60,11 +70,16 @@ export function commitAccount(candidate: ConceptVipAccount, expectedRevision?: s
   if (!valid(candidate)) throw new Error("概念会员账号信息不完整");
   const all = readAccounts(scope), current = all.find(a => a.userid === candidate.userid);
   if (current?.credentialRevision !== expectedRevision) return undefined;
-  const next = { ...candidate, dfid: stableDeviceField(current?.dfid, candidate.dfid),
+  if(!accountDeviceStore()?.find("kg-lite",candidate.userid))readAccounts(scope==="auto"?"personal":"auto");
+  const known=accountDeviceStore()?.find("kg-lite",candidate.userid);
+  const next = known ? {...candidate,dfid:known.dfid,mid:known.mid,uuid:known.guid,
+    extraCookieFields:{...current?.extraCookieFields,...candidate.extraCookieFields,KUGOU_API_GUID:known.guid,KUGOU_API_MID:known.mid},credentialRevision:randomUUID()}
+    : { ...candidate, dfid: stableDeviceField(current?.dfid, candidate.dfid),
     mid: stableDeviceField(current?.mid, candidate.mid), uuid: stableDeviceField(current?.uuid, candidate.uuid),
     extraCookieFields: mergeExtras(current?.extraCookieFields, candidate.extraCookieFields), credentialRevision: randomUUID() };
   if (!valid(next)) throw new Error("概念会员账号信息不完整");
   if (next.dfid && all.some(a=>a.userid!==next.userid&&a.dfid===next.dfid)) throw new Error("设备绑定与其他账号冲突");
+  rememberBinding(next);
   writeAccounts([...all.filter(a => a.userid !== next.userid), next],scope);
   return next;
 }

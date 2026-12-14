@@ -70,7 +70,7 @@ class KgRepository @Inject constructor(
      * - 未获取到则仅记录日志，不阻塞业务请求，待下次启动再尝试。
      */
     suspend fun fetchDfidOnStartup() {
-        if (!dfidHolder.dfid.isNullOrBlank()) return
+        if (cookieRepository.hasCookie() || !dfidHolder.dfid.isNullOrBlank()) return
         if (!startupDfidAttempted.compareAndSet(false, true)) return
         dfidMutex.withLock {
             if (!dfidHolder.dfid.isNullOrBlank()) return

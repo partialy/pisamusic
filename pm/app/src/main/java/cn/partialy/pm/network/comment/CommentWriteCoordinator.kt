@@ -19,6 +19,7 @@ import javax.inject.Singleton
 internal class CommentWriteCoordinator @Inject constructor(
     private val accounts: CommentAccountResolver,
     private val client: NativeCommentWriteClient,
+    private val native: cn.partialy.pm.network.nativeapi.NativeMusicClient,
     private val evidence: CommentEvidence,
 ) {
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
@@ -55,7 +56,7 @@ internal class CommentWriteCoordinator @Inject constructor(
             val request = try {
                 when (source) {
                     "kg", "kg-lite" -> NativeCommentRequests.kg(
-                        KgProtocolProfile.fromSource(source), session.cookie, target, action, content, System.currentTimeMillis()/1000
+                        KgProtocolProfile.fromSource(source), native.bindKgPersonalCookie(KgProtocolProfile.fromSource(source), session.cookie), target, action, content, System.currentTimeMillis()/1000
                     )
                     "wy" -> NativeCommentRequests.wy(session.cookie, target, action, content)
                     else -> NativeCommentRequests.qq(session.cookie, target, action, content)

@@ -1,3 +1,4 @@
+import { bindKgPersonalCookie } from "../music/native/client";
 import { randomUUID } from "node:crypto";
 import { getQqWebLoginStatus, refreshQqWebLogin } from "./qqWebLogin";
 import { qqAccountBaseUrl } from "./qqAccountClient";
@@ -698,6 +699,7 @@ async function getWyAccountProfile(): Promise<CookieAccountProfile> {
 }
 
 async function finalizeKgLoginSession(token: string, userid: string) {
+  const attempt=currentAuthAttempt(), previousCookie=getUserCookie("kg");
   const endpoints = await getRuntimeEndpointsCached();
   const response = await requestSignedGateway<KgEnvelope>(
     buildUrl(endpoints.kgServer, "/login/token", { token, userid, timestamp: Date.now() }),
@@ -711,9 +713,13 @@ async function finalizeKgLoginSession(token: string, userid: string) {
   const nextToken = scalar(data.token);
   if (!vipToken || !uid || !nextToken) throw new Error("login/token missing vip_token/userid/token");
 
-  getStore("kg").replaceCookie(
-    `KUGOU_API_PLATFORM=undefined; token=${nextToken}; userid=${uid}; vip_type=${vipType}; vip_token=${vipToken}`
-  );
+  const loginCookie=`KUGOU_API_PLATFORM=undefined; token=${nextToken}; userid=${uid}; vip_type=${vipType}; vip_token=${vipToken}`;
+  if(uid!==userid)throw Error("Music source account changed");
+  let boundCookie=loginCookie;
+  try { boundCookie=await bindKgPersonalCookie("kg",loginCookie); }
+  catch { /* Login remains usable; the next native read retries account-local binding. */ }
+  if(attempt!==currentAuthAttempt() || getUserCookie("kg")!==previousCookie)throw Error("Current account changed");
+  getStore("kg").replaceCookie(boundCookie);
   return recordKgRefreshTime();
 }
 

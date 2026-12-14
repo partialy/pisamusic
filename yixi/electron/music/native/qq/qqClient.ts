@@ -1,3 +1,4 @@
+import { nativePersonalAccount, requireNativeAccountCurrent } from "../personalAccounts";
 import {
   QIMEI_APP_KEY,
   QIMEI_EXTRA,
@@ -151,8 +152,10 @@ export async function callQqMusicu(
   param: Record<string, unknown>,
   platform: QqPlatform = "web",
   signed = false,
-  personalCookie = "",
+  personalCookie?: string,
 ): Promise<Record<string, any>> {
+  const session=personalCookie===undefined?nativePersonalAccount("qq"):null;
+  const effectiveCookie=personalCookie??session?.cookie??"";
   let comm: Record<string, string>;
   if (platform === "web") {
     comm = {
@@ -173,9 +176,9 @@ export async function callQqMusicu(
     };
   }
   const authHeaders: Record<string,string> = {};
-  if (personalCookie) {
-    if (platform !== "web" || /[\r\n]/.test(personalCookie)) throw qqApiError("QQ 账号无效");
-    const c = Object.fromEntries(personalCookie.split(";").flatMap(part=>{const i=part.indexOf("=");return i>0?[[part.slice(0,i).trim(),part.slice(i+1).trim()]]:[];}));
+  if (effectiveCookie) {
+    if (/[\r\n]/.test(effectiveCookie)) throw qqApiError("QQ 账号无效");
+    const c = Object.fromEntries(effectiveCookie.split(";").flatMap(part=>{const i=part.indexOf("=");return i>0?[[part.slice(0,i).trim(),part.slice(i+1).trim()]]:[];}));
     const uid=(c.musicid||c.str_musicid||c.uin||c.wxuin||"").replace(/^[oO]?0*/,"");
     const key=c.musickey||c.qm_keyst||c.qqmusic_key||c.music_key;
     if(!/^[1-9][0-9]{0,29}$/.test(uid)||!key||/[;\s]/.test(key))throw qqApiError("QQ 账号无效");
@@ -186,6 +189,7 @@ export async function callQqMusicu(
   const body = JSON.stringify({ comm, req_0: { module, method, param } });
   const url = signed ? `${SIGNED_CGI}?_=${Date.now()}&sign=${zzcSign(body)}` : UNSIGNED_CGI;
   const root = await postJson(url, body, { "User-Agent": platform === "android" ? ANDROID_UA : WEB_UA, ...authHeaders });
+  if(session)requireNativeAccountCurrent(session);
   const topCode = Number(root.code ?? -1);
   if (topCode !== 0) throw mapQqCodeError(`QQ 请求失败 (${topCode})`, topCode);
   const req0 = root.req_0 as { code?: number; data?: Record<string, any> } | undefined;
@@ -242,10 +246,11 @@ export async function nativeQqPlaylistSearch(keyword: string, page: number, limi
 }
 
 async function qqPublicPlaylistGet(path:string,params:Record<string,string>){
-  const response=await fetch("https://c.y.qq.com/splcloud/fcgi-bin/"+path+"?"+new URLSearchParams(params),{headers:{"User-Agent":WEB_UA,Referer:"https://y.qq.com/"},redirect:"error",signal:AbortSignal.timeout(12000)});
+  const session=nativePersonalAccount("qq");
+  const response=await fetch("https://c.y.qq.com/splcloud/fcgi-bin/"+path+"?"+new URLSearchParams(params),{headers:{"User-Agent":WEB_UA,Referer:"https://y.qq.com/",...(session?{Cookie:session.cookie}:{})},redirect:"error",signal:AbortSignal.timeout(12000)});
   if(!response.ok)throw qqApiError("QQ 分类请求失败",response.status);
   const text=await response.text();if(text.length>8*1024*1024)throw new Error("QQ 分类响应过大");
-  const root=JSON.parse(text);if(root.code!==0||!root.data)throw new Error("QQ 分类接口失败");return root.data;
+  if(session)requireNativeAccountCurrent(session);const root=JSON.parse(text);if(root.code!==0||!root.data)throw new Error("QQ 分类接口失败");return root.data;
 }
 
 export async function nativeQqPlaylistCategories(){

@@ -47,8 +47,12 @@ class RequestCacheManager internal constructor(
     private val databaseName: String,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    @Inject constructor(@ApplicationContext context: Context, config: Provider<ConfigManager>) :
-        this(context, { config.get().getRuntimeBootstrapState().clientRequestCache ?: ClientRequestCachePolicy() }, "request_cache.db")
+    private var personalRevision: () -> List<List<String>> = { emptyList() }
+    @Inject internal constructor(@ApplicationContext context: Context, config: Provider<ConfigManager>,
+        accounts: Provider<cn.partialy.pm.network.comment.CommentAccountResolver>) :
+        this(context, { config.get().getRuntimeBootstrapState().clientRequestCache ?: ClientRequestCachePolicy() }, "request_cache.db") {
+        personalRevision = { accounts.get().generalRevision() }
+    }
     internal fun closeForTest() { scope.cancel(); db.close() }
     private data class Entry(val payload: String, val created: Long, val expires: Long, val stale: Long, var lastTouched: Long = created)
     private val db = object : SQLiteOpenHelper(context, databaseName, null, 1) {
@@ -134,7 +138,7 @@ class RequestCacheManager internal constructor(
                 ?.takeIf { it in 0..7776000 }?.times(1000) ?: op.ttl)
     private fun allowed(op: PublicCacheOperation, p: ClientRequestCachePolicy, namespace: String) = p.enabled && p.pmEnabled && prefs.getBoolean("enabled", true) &&
         (if (op == PublicCacheOperation.DAILY) p.dailyEnabled && p.sourceTtlSec?.get(source(namespace) + ".daily") != 0L else ttl(op, p, namespace) > 0)
-    fun canCache(operation: PublicCacheOperation, namespace: String): Boolean = allowed(operation, policy(), namespace)
+    fun canCache(operation: PublicCacheOperation, namespace: String): Boolean = personalRevision().isEmpty() && allowed(operation, policy(), namespace)
     private fun expiry(op: PublicCacheOperation, created: Long, p: ClientRequestCachePolicy, namespace: String): Long =
         if (op == PublicCacheOperation.DAILY) ((created + offset) / day + 1) * day - offset else created + ttl(op, p, namespace)
     private val day = 86400000L
@@ -209,8 +213,11 @@ class RequestCacheManager internal constructor(
         operation: PublicCacheOperation, namespace: String, params: List<Any?>,
         type: java.lang.reflect.Type, valid: (T) -> Boolean, loader: suspend () -> T, coalesce: Boolean = true, forceRefresh: Boolean = false, negative: (T) -> Boolean = { false }
     ): T = withContext(Dispatchers.IO) {
+        val revision = personalRevision()
+        fun guard() { check(personalRevision() == revision) { "Music source account changed" } }
         val policy = policy()
-        if (!allowed(operation, policy, namespace)) return@withContext loader()
+        // Never persist authenticated results or coalesce with an anonymous flight.
+        if (revision.isNotEmpty() || !allowed(operation, policy, namespace)) return@withContext loader().also { guard() }
         val key = key(operation, namespace, params, policy.epoch)
         val now = clock()
         val deferred = mutex.withLock {
@@ -218,7 +225,7 @@ class RequestCacheManager internal constructor(
             val entry = read(key)
             if ((!forceRefresh || operation == PublicCacheOperation.DAILY) && entry != null && now >= entry.created && now < expiry(operation, entry.created, policy, namespace)) {
                 val decoded = runCatching { gson.fromJson<T>(entry.payload, type) }.getOrNull()
-                if (decoded != null && runCatching { valid(decoded) || (negative(decoded) && now < minOf(entry.expires, entry.created + 120000L)) }.getOrDefault(false)) { hits++; persistCounters(); return@withContext decoded }
+                if (decoded != null && runCatching { valid(decoded) || (negative(decoded) && now < minOf(entry.expires, entry.created + 120000L)) }.getOrDefault(false)) { guard(); hits++; persistCounters(); return@withContext decoded }
             }
             misses++; persistCounters()
             flights[flightKey]?.let { coalesced++; persistCounters(); return@withLock it }
@@ -233,14 +240,16 @@ class RequestCacheManager internal constructor(
             if (!refreshInProgress) latestWrite[key] = writeId
             scope.async(context = kotlin.coroutines.coroutineContext[cn.partialy.pm.logging.trace.RequestTraceContext] ?: kotlin.coroutines.EmptyCoroutineContext, start = CoroutineStart.LAZY) {
                 try {
+                    guard()
                     val result = loader()
+                    guard()
                     val positive = runCatching { valid(result) }.getOrDefault(false)
                     val empty = !positive && runCatching { negative(result) }.getOrDefault(false)
                     if (positive || empty || forceRefresh) mutex.withLock {
                         // A response that crosses midnight must not populate the next day's cache.
                         val completed = clock()
                         val currentPolicy = policy()
-                        if (generation == startedGeneration && latestWrite[key] == writeId && currentPolicy.epoch == policy.epoch && allowed(operation, currentPolicy, namespace) &&
+                        if (personalRevision() == revision && generation == startedGeneration && latestWrite[key] == writeId && currentPolicy.epoch == policy.epoch && allowed(operation, currentPolicy, namespace) &&
                             (operation != PublicCacheOperation.DAILY || (now + offset) / day == (completed + offset) / day)) {
                             if (positive || empty) runCatching { write(key, operation, gson.toJson(result, type), completed, currentPolicy, namespace, empty) }
                             else if (forceRefresh && operation in setOf(PublicCacheOperation.PLAYLIST_DETAIL, PublicCacheOperation.PLAYLIST_TRACKS)) {
@@ -253,6 +262,7 @@ class RequestCacheManager internal constructor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    guard()
                     val fallback = mutex.withLock {
                         val currentPolicy = policy()
                         val time = clock()
@@ -279,7 +289,7 @@ class RequestCacheManager internal constructor(
             }.also { flights[flightKey] = it; it.start() }
         }
         @Suppress("UNCHECKED_CAST")
-        (deferred.await() as T)
+        (deferred.await() as T).also { guard() }
     }
 
     suspend fun clear(operation: PublicCacheOperation? = null) = withContext(Dispatchers.IO) {

@@ -1,5 +1,7 @@
 import { kgSign,kgMid,kgParamsKey,kgCloudKey,kgCloudEncrypt,kgCloudDecrypt,kgCloudRsa,wyEapi,wyWeapi,decodeKrc,newDeviceId,KG_APP_ID,KG_VERSION,KG_PROFILE,KL_PROFILE,type KgProtocolProfile,md5 } from "./protocol";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { nativePersonalAccount, requireNativeAccountCurrent } from "./personalAccounts";
+import { registerKgAccountBinding } from "../../conceptVip/auth/deviceRegistration";
 import { beginDiagnostic, captureSearchHttp } from "../../clientLogs/capture";
 import { diagnosticErrorDetails, isExplicitSearchFailure } from "../../clientLogs/searchDetails";
 import { readHttpFailureBody } from "../../clientLogs/diagnosticFetch";
@@ -53,23 +55,53 @@ async function json(url:URL,options:RequestInit={},privateRead=false):Promise<an
   throw error;
  }
 }
-function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||mid};}
-async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE,kgTid?:number|boolean,privateRead=false){
- if(typeof kgTid==="boolean")privateRead=kgTid;
- const c=kgSession(cookie),t=Math.floor(Date.now()/1000);
- const personal=privateRead?parseNativeCookie(cookie):{};
- if(privateRead){c.mid=personal.mid||personal.KUGOU_API_MID||personal.kg_mid||c.mid;c.dfid=personal.dfid||personal.kg_dfid||c.dfid;}
- const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:privateRead?(personal.uuid||personal.KUGOU_API_GUID||"-"):"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
- p.signature=kgSign(p,body??"",profile.salt);const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
- const liteHeaders:Record<string,string>=profile.isLite?{"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"}:{};
- return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(typeof kgTid!=="number"?{}:{"KG-TID":String(kgTid)}),...(body?{"Content-Type":"application/json"}:{})}},privateRead);
+function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||c.mid||mid,uuid:c.KUGOU_API_GUID||c.uuid||device};}
+export async function bindKgPersonalCookie(source:"kg"|"kg-lite",raw:string):Promise<string>{
+ if(!raw)return "";
+ if(/[\r\n]/.test(raw))throw apiError("Invalid music account cookie");
+ const fields=parseNativeCookie(raw),uid=fields.userid,token=fields.token;
+ if(!/^[1-9][0-9]{0,29}$/.test(uid??"")||!token||(fields.KUGOU_API_PLATFORM==="lite")!==(source==="kg-lite"))throw apiError("Music account source mismatch");
+ const knownGuid=fields.KUGOU_API_GUID||fields.uuid,knownMid=fields.KUGOU_API_MID||fields.mid||fields.kg_mid;
+ const guid=knownGuid&&knownMid?knownGuid:randomUUID();
+ const candidate={guid,mid:knownGuid&&knownMid?knownMid:kgMid(guid),dfid:knownGuid&&knownMid?(fields.dfid||fields.kg_dfid):undefined};
+ const bound=await registerKgAccountBinding(source,uid,token,candidate);
+ for(const name of ["dfid","mid","uuid","kg_dfid","kg_mid","KUGOU_API_GUID","KUGOU_API_MID"])delete fields[name];
+ return Object.entries({...fields,dfid:bound.dfid!,KUGOU_API_MID:bound.mid,KUGOU_API_GUID:bound.guid}).map(([k,v])=>k+"="+v).join("; ");
 }
-async function wy(uri:string,data:Record<string,unknown>,cookie="",mode:"eapi"|"weapi"="eapi",privateRead=false){
- const c=parseNativeCookie(cookie),csrf=c.__csrf||"",now=Date.now();
+async function kg(path:string,params:Params,cookie:string|null|undefined=undefined,host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE,kgTid?:number|boolean,privateRead=false){
+ if(typeof kgTid==="boolean")privateRead=kgTid;
+ if(host!=="kugou.com"&&!host.endsWith(".kugou.com"))throw apiError("Invalid official source host");
+ // Existing positional empty strings in public callers mean auto-use personal account.
+ // Null explicitly means anonymous (comments with no selected account).
+ const session=(!cookie&&cookie!==null)?nativePersonalAccount(profile.source):null;
+ const raw=cookie??session?.cookie??"";
+ const effectiveCookie=await bindKgPersonalCookie(profile.source,raw||session?.cookie||"");
+ const c=kgSession(effectiveCookie),t=Math.floor(Date.now()/1000),authenticated=Boolean(effectiveCookie);
+ if(session)requireNativeAccountCurrent(session);
+ const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:authenticated?c.uuid:"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...params};
+ if(authenticated&&!clear)Object.assign(p,{userid:c.userid,token:c.token,dfid:c.dfid,mid:c.mid,uuid:c.uuid});
+ let actualBody=body;
+ if(authenticated&&body!==undefined){
+  const data=JSON.parse(body);
+  if(Object.prototype.hasOwnProperty.call(data,"userid"))data.userid=Number.isSafeInteger(Number(c.userid))?Number(c.userid):c.userid;
+  for(const k of ["token","mid","dfid","uuid"] as const)if(Object.prototype.hasOwnProperty.call(data,k))data[k]=c[k];
+  actualBody=JSON.stringify(data);
+ }
+ p.signature=kgSign(p,actualBody??"",profile.salt);const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
+ const liteHeaders:Record<string,string>=profile.isLite?{"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"}:{};
+ const result=await json(url,{method:actualBody===undefined?"GET":"POST",body:actualBody,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(typeof kgTid!=="number"?{}:{"KG-TID":String(kgTid)}),...(actualBody?{"Content-Type":"application/json"}:{}),...(authenticated?{Cookie:effectiveCookie}:{})}},privateRead||authenticated);
+ if(session)requireNativeAccountCurrent(session);
+ return result;
+}
+async function wy(uri:string,data:Record<string,unknown>,cookie:string|null|undefined=undefined,mode:"eapi"|"weapi"="eapi",privateRead=false){
+ const session=(!cookie&&cookie!==null)?nativePersonalAccount("wy"):null;
+ const effectiveCookie=cookie||session?.cookie||"";
+ const c=parseNativeCookie(effectiveCookie),csrf=c.__csrf||"",now=Date.now();
  const header={osver:c.osver||"Microsoft-Windows-10-Professional-build-19045-64bit",deviceId:c.deviceId||device,os:c.os||"pc",appver:c.appver||"3.1.17.204416",versioncode:"140",buildver:String(Math.floor(now/1000)),resolution:"1920x1080",__csrf:csrf,channel:c.channel||"netease",requestId:now+"_0001",...(c.MUSIC_U?{MUSIC_U:c.MUSIC_U}:{}),...(c.MUSIC_A?{MUSIC_A:c.MUSIC_A}:{}),...(c.NMTID?{NMTID:c.NMTID}:{})};
  const h=mode==="weapi"?{...c,__csrf:csrf}:header;
  const payload=mode==="weapi"?wyWeapi({...data,e_r:false,csrf_token:csrf}):wyEapi(uri,{...data,e_r:false,header});
- return json(new URL((mode==="weapi"?"https://music.163.com/weapi/":"https://interfacepc.music.163.com/eapi/")+uri.slice(5)),{method:"POST",body:new URLSearchParams(payload),headers:{"Content-Type":"application/x-www-form-urlencoded",Referer:"https://music.163.com/","User-Agent":"Mozilla/5.0",Cookie:Object.entries(h).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(String(v))).join("; ")}},privateRead);
+ const result=await json(new URL((mode==="weapi"?"https://music.163.com/weapi/":"https://interfacepc.music.163.com/eapi/")+uri.slice(5)),{method:"POST",body:new URLSearchParams(payload),headers:{"Content-Type":"application/x-www-form-urlencoded",Referer:"https://music.163.com/","User-Agent":"Mozilla/5.0",Cookie:Object.entries(h).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(String(v))).join("; ")}},privateRead||Boolean(effectiveCookie));
+ if(session)requireNativeAccountCurrent(session);return result;
 }
 function kgOk(r:any){if(r?.status!==1||r?.error_code!==0)throw apiError("酷狗请求失败（"+String(r?.error_code??"未知")+")");return r;}
 function wyOk(r:any){if(r?.code!==200)throw apiError("网易云请求失败（"+String(r?.code??"未知")+")");return r;}
@@ -330,9 +362,9 @@ export async function nativeWyDownloadQualities(songId:string){
 export async function nativeKgComments(mixSongId:string,page:number,pageSize:number,specialChildId?:string,parentId?:string,cookie="",lite=false){
  const profile=lite&&cookie?KL_PROFILE:KG_PROFILE;
  if(!parentId){
-  return kg("/v1/cmtlist",{code:"fc4be23b4e972707f36b8a828a93ba8a",extdata:mixSongId,mixsongid:mixSongId,p:page,pagesize:pageSize,ver:10,show_classify:0,show_hotword_list:0},cookie,"gateway.kugou.com","m.comment.service.kugou.com",undefined,false,profile,Boolean(cookie));
+  return kg("/v1/cmtlist",{code:"fc4be23b4e972707f36b8a828a93ba8a",extdata:mixSongId,mixsongid:mixSongId,p:page,pagesize:pageSize,ver:10,show_classify:0,show_hotword_list:0},cookie||null,"gateway.kugou.com","m.comment.service.kugou.com",undefined,false,profile,Boolean(cookie));
  }
- return kg("/v1/replylist",{code:"fc4be23b4e972707f36b8a828a93ba8a",childrenid:specialChildId||"",tid:parentId,p:page,pagesize:pageSize},cookie,"gateway.kugou.com","m.comment.service.kugou.com",undefined,false,profile,Boolean(cookie));
+ return kg("/v1/replylist",{code:"fc4be23b4e972707f36b8a828a93ba8a",childrenid:specialChildId||"",tid:parentId,p:page,pagesize:pageSize},cookie||null,"gateway.kugou.com","m.comment.service.kugou.com",undefined,false,profile,Boolean(cookie));
 }
 export async function nativeWyComments(songId:string,sortType:number,page:number,pageSize:number,cursor?:string,cookie="",parentId?:string){
  if(!parentId){
@@ -343,22 +375,24 @@ export async function nativeWyComments(songId:string,sortType:number,page:number
   const mappedSort=sortType===1?99:sortType===2?2:3;
   return wy("/api/v2/resource/comments",{threadId:`R_SO_4_${songId}`,pageNo:page,pageSize,sortType:mappedSort,cursor:cursor??""},effectiveCookie,"eapi",Boolean(cookie));
  }
- return wy("/api/resource/comment/floor/get",{threadId:`R_SO_4_${songId}`,parentCommentId:parentId,limit:pageSize,time:cursor?Number(cursor):-1},cookie,"eapi",Boolean(cookie));
+ return wy("/api/resource/comment/floor/get",{threadId:`R_SO_4_${songId}`,parentCommentId:parentId,limit:pageSize,time:cursor?Number(cursor):-1},cookie||null,"eapi",Boolean(cookie));
 }
 export async function nativeWyCommentAccountId(cookie:string):Promise<string|null>{
- const r=await wy("/api/nuser/account/get",{},cookie,"weapi",true);
+ const r=await wy("/api/nuser/account/get",{},cookie||null,"weapi",true);
  const id=r?.account?.id;return r?.code===200&&(typeof id==="string"||Number.isSafeInteger(id))&&/^[1-9][0-9]{0,18}$/.test(String(id))?String(id):null;
 }
-export async function nativeLyrics(source:Source,id:string){
+export async function nativeLyrics(source:Source|"kg-lite",id:string){
  if(source==="wy"){
   const r=wyOk(await wy("/api/song/lyric/v1",{id,cp:false,tv:0,lv:0,rv:0,kv:0,yv:0,ytv:0,yrv:0}));
   return {krc:String(r.yrc?.lyric??""),lrc:String(r.lrc?.lyric??""),tlyric:String(r.tlyric?.lyric??""),romalrc:String(r.romalrc?.lyric??""),ytlrc:String(r.ytlrc?.lyric??""),yromalrc:String(r.yromalrc?.lyric??"")};
  }
- const r=await kg("/v1/search",{album_audio_id:0,appid:KG_APP_ID,clientver:KG_VERSION,duration:0,hash:id,keyword:"",lrctxt:1,man:"no"},"","lyrics.kugou.com",undefined,undefined,true);if(r.status!==200)throw apiError("酷狗歌词检索失败");const candidate=r.candidates?.[0];
+ const profile=source==="kg-lite"&&nativePersonalAccount("kg-lite")?KL_PROFILE:KG_PROFILE;
+ const lyricCookie=source==="kg-lite"&&profile===KG_PROFILE?null:undefined;
+ const r=await kg("/v1/search",{album_audio_id:0,appid:profile.appid,clientver:profile.clientver,duration:0,hash:id,keyword:"",lrctxt:1,man:"no"},lyricCookie,"lyrics.kugou.com",undefined,undefined,true,profile);if(r.status!==200)throw apiError("酷狗歌词检索失败");const candidate=r.candidates?.[0];
  if(!candidate?.id||!candidate.accesskey)return {krc:"",lrc:""};
  const downloadFmt=async(fmt:"krc"|"lrc")=>{
   try{
-   const lyric=await kg("/download",{ver:1,client:"android",id:candidate.id,accesskey:candidate.accesskey,fmt,charset:"utf8"},"","lyrics.kugou.com");
+   const lyric=await kg("/download",{ver:1,client:"android",id:candidate.id,accesskey:candidate.accesskey,fmt,charset:"utf8"},lyricCookie,"lyrics.kugou.com",undefined,undefined,false,profile);
    if(lyric.status!==200||!lyric.content)return "";
    return Number(lyric.contenttype)===0?decodeKrc(lyric.content):Buffer.from(lyric.content,"base64").toString("utf8");
   }catch{return "";}
@@ -367,11 +401,11 @@ export async function nativeLyrics(source:Source,id:string){
  return {krc,lrc};
 }
 async function kgCloud(path:string,data:unknown,cookie:string){
- const c=kgSession(cookie);if(!c.token||c.userid==="0")throw apiError("请先登录酷狗");
+ const boundCookie=await bindKgPersonalCookie("kg",cookie);const c=kgSession(boundCookie);if(!c.token||c.userid==="0")throw apiError("请先登录酷狗");
  const encrypted=kgCloudEncrypt(data),t=Math.floor(Date.now()/1000);
  const u=new URL("https://mcloudservice.kugou.com"+path);
  for(const [k,v] of Object.entries({clienttime:t,mid:c.mid,key:kgParamsKey(t),clientver:KG_VERSION,appid:KG_APP_ID,p:kgCloudRsa(encrypted.key,c.userid,c.token)}))u.searchParams.set(k,String(v));
- const r=await response(u,{method:"POST",body:new Uint8Array(encrypted.body),headers:{"Content-Type":"application/octet-stream",dfid:c.dfid,mid:c.mid,clienttime:String(t)}});
+ const r=await response(u,{method:"POST",body:new Uint8Array(encrypted.body),headers:{"Content-Type":"application/octet-stream",dfid:c.dfid,mid:c.mid,clienttime:String(t),Cookie:boundCookie}});
  const bytes=Buffer.from(await r.arrayBuffer());let decoded;
  try{decoded=kgCloudDecrypt(bytes,encrypted.key);}catch{try{decoded=JSON.parse(bytes.toString("utf8"));}catch{throw apiError("酷狗云盘响应解密失败");}}
  return kgOk(decoded);
@@ -411,12 +445,12 @@ export async function nativeCloudUpload(source:Source,file:string,cookie:string,
  const verify=async()=>{check();const now=await stat(file);if(now.size!==before.size||now.mtimeMs!==before.mtimeMs||now.ino!==before.ino||now.dev!==before.dev)throw apiError("音频文件已变化");};
  const mime=({flac:"audio/flac",wav:"audio/wav",m4a:"audio/mp4",ogg:"audio/ogg",aac:"audio/aac"} as Record<string,string>)[ext]||"audio/mpeg";
  if(source==="kg"){
-  const c=kgSession(cookie);if(!c.token||c.userid==="0")throw apiError("请先登录酷狗");
-  const bucket="musicclound",base={bucket,filename:digest,version:KG_VERSION,userid:c.userid,token:c.token,dfid:c.dfid,mid:c.mid,uuid:parseNativeCookie(cookie).KUGOU_API_GUID||device,appid:KG_APP_ID,clientver:KG_VERSION};
+  const boundCookie=await bindKgPersonalCookie("kg",cookie);const c=kgSession(boundCookie);if(!c.token||c.userid==="0")throw apiError("请先登录酷狗");
+  const bucket="musicclound",base={bucket,filename:digest,version:KG_VERSION,userid:c.userid,token:c.token,dfid:c.dfid,mid:c.mid,uuid:c.uuid,appid:KG_APP_ID,clientver:KG_VERSION};
   async function bss(host:string,path:string,p:Params,auth?:string,body?:Buffer,method="POST"){
    await verify();const u=storageUrl(host,path,["kugou.com","kugou.net"]);const params:Params={...base,...p,clienttime:Math.floor(Date.now()/1000)};params.signature=kgSign(params);
    for(const [k,v] of Object.entries(params))u.searchParams.set(k,String(v));
-   return json(u,{method,body:body?new Uint8Array(body):undefined,headers:{...(auth?{Authorization:auth}:{}),...(body?{"Content-Type":"application/octet-stream"}:{})}});
+   return json(u,{method,body:body?new Uint8Array(body):undefined,headers:{...(auth?{Authorization:auth}:{}),...(body?{"Content-Type":"application/octet-stream"}:{})}},true);
   }
   const auth=await bss("gateway.kugou.com","/bsstrackercdngz/v1/upload/auth",{method:"POST",loginType:1,buVerifyCode:md5(String(KG_APP_ID)+bucket+"8ae10344e9738dcb"),extranet:1},undefined,undefined,"GET");
   const authorization=auth.data?.authorization;if(typeof authorization!=="string"||!authorization)throw apiError("酷狗上传授权失败");

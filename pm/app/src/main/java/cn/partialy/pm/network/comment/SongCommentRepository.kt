@@ -131,6 +131,7 @@ class SongCommentRepository @Inject internal constructor(
                 catch (_: Exception) { null }
             } else session?.userId?.takeIf(::isValidId)
             val result = readLive(source, id, sort, page, cursor, parent, cookie, ownerId)
+            configManager.requireMusicApiRouteCurrent(ticket)
             check(evidence.epoch(source, id) == epoch) { "评论已更新，请刷新" }
             if (session != null) {
                 check(accounts.isCurrent(session)) { "评论账号已变化，请刷新" }
@@ -140,7 +141,7 @@ class SongCommentRepository @Inject internal constructor(
             } else result
         }
         if (session != null || !MusicSourceRuntime.can(source, MusicCapability.PLAY) ||
-            (source == SongType.WY && sort == CommentSort.RECOMMEND)) return loader()
+            (source == SongType.WY && sort == CommentSort.RECOMMEND)) return loader().also { configManager.requireMusicApiRouteCurrent(ticket) }
         val namespace = "${configManager.isLocalMode()}|${decision.cacheNamespace}"
         val cached = requestCache.load<CommentPage>(
             if (parent == null) PublicCacheOperation.COMMENTS else PublicCacheOperation.COMMENT_REPLIES,
@@ -151,6 +152,7 @@ class SongCommentRepository @Inject internal constructor(
         ) { loader() }
         check(evidence.epoch(source, id) == epoch) { "评论已更新，请刷新" }
         check(accounts.capture(source, selectedLiteId) == null) { "评论账号已变化，请刷新" }
+        configManager.requireMusicApiRouteCurrent(ticket)
         return cached
     }
 

@@ -57,10 +57,12 @@ import org.json.JSONObject
 internal class NativeSourceException(message: String, val status: Int? = null, val retryableTransport: Boolean = false) : IOException(message)
 
 @Singleton
-class NativeMusicClient @Inject constructor(
+class NativeMusicClient @Inject internal constructor(
     @ApplicationContext context: Context,
     private val cache: RequestCacheManager,
+    private val accounts: javax.inject.Provider<cn.partialy.pm.network.comment.CommentAccountResolver>,
 ) {
+    private val registration = cn.partialy.pm.network.nativeapi.kg.KgDeviceRegistration(context)
     private val prefs = context.getSharedPreferences("native_music_device_v1", Context.MODE_PRIVATE)
     private val device = prefs.getString("id", null)?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
         ?: NativeMusicCrypto.randomText(32, "0123456789abcdef").also { prefs.edit().putString("id", it).apply() }
@@ -72,6 +74,7 @@ class NativeMusicClient @Inject constructor(
     private val privateReadHttp = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
     private val uploadHttp = http.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
+    private val privateUploadHttp = privateReadHttp.newBuilder().callTimeout(300, TimeUnit.SECONDS).writeTimeout(300, TimeUnit.SECONDS).build()
 
     internal fun cookies(raw: String): Map<String, String> = raw.split(';', '\r', '\n').mapNotNull {
         val s = it.trim(); val i = s.indexOf('=')
@@ -82,14 +85,18 @@ class NativeMusicClient @Inject constructor(
         return mapOf("dfid" to (c["dfid"] ?: "-"), "mid" to (c["KUGOU_API_MID"] ?: mid),
             "uuid" to (c["KUGOU_API_GUID"] ?: device), "token" to c["token"].orEmpty(), "userid" to (c["userid"] ?: "0"))
     }
+    internal fun bindKgPersonalCookie(profile: KgProtocolProfile, raw: String): String {
+        require(raw.none { it == '\r' || it == '\n' })
+        return registration.boundCookie(profile, raw) ?: kotlinx.coroutines.runBlocking { registration.bindCookie(profile, raw) }
+    }
     internal fun nowSec() = (System.currentTimeMillis() / 1000).toString()
     internal fun execute(request: Request, uploading: Boolean = false, onCall: ((Call) -> Unit)? = null, privateRead: Boolean = false): ByteArray {
         require(request.url.isHttps && request.url.username.isEmpty() && request.url.password.isEmpty()) { "不安全的音源地址" }
-        val call = (if (privateRead) privateReadHttp else if (uploading) uploadHttp else http).newCall(if (privateRead) request else request.withDiagnosticTrace())
+        val call = (if (privateRead && uploading) privateUploadHttp else if (privateRead) privateReadHttp else if (uploading) uploadHttp else http).newCall(if (privateRead) request else request.withDiagnosticTrace())
         onCall?.invoke(call)
         try {
             call.execute().use { r ->
-                if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code, retryableTransport = true)
+                if (!r.isSuccessful) throw NativeSourceException("音源请求失败 ("+r.code+")", r.code, retryableTransport = !privateRead)
                 if (r.header("ssa-code") != null) throw NativeSourceException("音源要求安全验证", 403)
                 val body = r.body ?: throw NativeSourceException("音源响应为空")
                 val source = body.source()
@@ -97,7 +104,7 @@ class NativeMusicClient @Inject constructor(
                 return source.readByteArray()
             }
         } catch (e: NativeSourceException) { throw e }
-        catch (_: IOException) { throw NativeSourceException("音源网络请求失败", 502, retryableTransport = true) }
+        catch (_: IOException) { throw NativeSourceException("音源网络请求失败", 502, retryableTransport = !privateRead) }
     }
     internal fun json(bytes: ByteArray): JSONObject = try { JSONObject(bytes.toString(Charsets.UTF_8)) }
         catch (_: Exception) { throw NativeSourceException("音源响应无效") }
@@ -107,20 +114,35 @@ class NativeMusicClient @Inject constructor(
         return Request.Builder().url(target).apply { headers.forEach { (k,v) -> header(k,v) } }
             .method(method, body).build()
     }
-    internal fun kg(path: String, params: Map<String, String>, cookie: String = "", host: String = "gateway.kugou.com",
+    internal fun kg(path: String, params: Map<String, String>, cookie: String? = null, host: String = "gateway.kugou.com",
         route: String? = null, data: String? = null, clear: Boolean = false,
         profile: KgProtocolProfile = KgProtocolProfile.KG, onCall: ((Call)->Unit)? = null, privateRead: Boolean = false, kgTid: Int? = null): JSONObject {
-        val c = kgSession(cookie).toMutableMap(); val t = nowSec()
-        val personal = if (privateRead) cookies(cookie) else emptyMap()
-        (personal["mid"] ?: personal["KUGOU_API_MID"] ?: personal["kg_mid"])?.takeIf { it.isNotBlank() }?.let { c["mid"] = it }
-        (personal["dfid"] ?: personal["kg_dfid"])?.takeIf { it.isNotBlank() }?.let { c["dfid"] = it }
+        require(host == "kugou.com" || host.endsWith(".kugou.com"))
+        val source = if (profile.isLite) SongType.KGL else SongType.KG
+        val session = if (cookie == null) accounts.get().captureGeneral(source) else null
+        val rawCookie = cookie ?: session?.cookie.orEmpty()
+        val effectiveCookie = if (rawCookie.isNotBlank()) bindKgPersonalCookie(profile, rawCookie) else ""
+        val authenticated = effectiveCookie.isNotBlank()
+        val personal = cookies(effectiveCookie)
+        val c = kgSession(effectiveCookie); val t = nowSec()
+        if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" }
         val p = linkedMapOf<String,String>()
         if (!clear) {
-            p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to (if (privateRead) personal["uuid"] ?: personal["KUGOU_API_GUID"] ?: "-" else "-"),
+            p.putAll(mapOf("dfid" to c.getValue("dfid"), "mid" to c.getValue("mid"), "uuid" to (if (authenticated) c.getValue("uuid") else "-"),
                 "appid" to profile.appid, "clientver" to profile.clientver, "clienttime" to t))
             if (c.getValue("token").isNotBlank()) { p["token"] = c.getValue("token"); p["userid"] = c.getValue("userid") }
         }
-        p.putAll(params); p["signature"] = KgProtocolSigner.signAndroid(profile, p, data?.toByteArray() ?: byteArrayOf())
+        p.putAll(params)
+        if (authenticated && !clear) {
+            for (key in listOf("userid", "token", "dfid", "mid", "uuid")) p[key] = c.getValue(key)
+        }
+        val actualData = if (authenticated && data != null) {
+            JSONObject(data).apply {
+                if (has("userid")) put("userid", c.getValue("userid").toLongOrNull() ?: c.getValue("userid"))
+                for (key in listOf("token", "mid", "dfid", "uuid")) if (has(key)) put(key, c.getValue(key))
+            }.toString()
+        } else data
+        p["signature"] = KgProtocolSigner.signAndroid(profile, p, actualData?.toByteArray() ?: byteArrayOf())
         val headers = mutableMapOf("User-Agent" to "PisaMusic", "kg-rc" to "1", "dfid" to c.getValue("dfid"),
             "mid" to c.getValue("mid"), "clienttime" to (p["clienttime"] ?: t))
         if (profile.isLite) {
@@ -130,12 +152,18 @@ class NativeMusicClient @Inject constructor(
         }
         if (route != null) headers["x-router"] = route
         if (kgTid != null) headers["KG-TID"] = kgTid.toString()
-        return json(execute(request(("https://"+host+path).toHttpUrl(),p,data?.toRequestBody("application/json".toMediaType()),headers),onCall=onCall, privateRead=privateRead))
+        if (authenticated) headers["Cookie"] = (personal.filterKeys { it !in setOf("dfid","mid","uuid","kg_dfid","kg_mid","KUGOU_API_GUID","KUGOU_API_MID") } +
+            mapOf("dfid" to c.getValue("dfid"), "KUGOU_API_MID" to c.getValue("mid"), "KUGOU_API_GUID" to c.getValue("uuid")))
+            .entries.joinToString("; ") { (k,v) -> "$k=$v" }
+        return json(execute(request(("https://"+host+path).toHttpUrl(),p,actualData?.toRequestBody("application/json".toMediaType()),headers),onCall=onCall, privateRead=privateRead || authenticated))
+            .also { if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" } }
     }
     private fun enc(s:String) = URLEncoder.encode(s, "UTF-8").replace("+","%20")
-    internal fun wy(uri: String, data: Map<String, Any>, cookie: String = "", weapi: Boolean = false,
+    internal fun wy(uri: String, data: Map<String, Any>, cookie: String? = null, weapi: Boolean = false,
         onCall: ((Call)->Unit)? = null, privateRead: Boolean = false): JSONObject {
-        val c = cookies(cookie); val csrf = c["__csrf"].orEmpty(); val now = System.currentTimeMillis()
+        val session = if (cookie == null) accounts.get().captureGeneral(SongType.WY) else null
+        val effectiveCookie = cookie ?: session?.cookie.orEmpty()
+        val c = cookies(effectiveCookie); val csrf = c["__csrf"].orEmpty(); val now = System.currentTimeMillis()
         val header = linkedMapOf("osver" to (c["osver"] ?: "Microsoft-Windows-10-Professional-build-19045-64bit"),
             "deviceId" to (c["deviceId"] ?: device), "os" to (c["os"] ?: "pc"), "appver" to (c["appver"] ?: "3.1.17.204416"),
             "versioncode" to "140", "buildver" to (now/1000).toString(), "resolution" to "1920x1080", "__csrf" to csrf,
@@ -147,7 +175,8 @@ class NativeMusicClient @Inject constructor(
         val sent = if (weapi) c + ("__csrf" to csrf) else header
         val url = (if (weapi) "https://music.163.com/weapi/" else "https://interfacepc.music.163.com/eapi/") + uri.removePrefix("/api/")
         return json(execute(request(url.toHttpUrl(),body=body,headers=mapOf("Referer" to "https://music.163.com/",
-            "User-Agent" to "Mozilla/5.0", "Cookie" to sent.entries.joinToString("; ") { enc(it.key)+"="+enc(it.value) })),onCall=onCall, privateRead=privateRead))
+            "User-Agent" to "Mozilla/5.0", "Cookie" to sent.entries.joinToString("; ") { enc(it.key)+"="+enc(it.value) })),onCall=onCall, privateRead=privateRead || effectiveCookie.isNotBlank()))
+            .also { if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" } }
     }
     internal fun kgOk(root: JSONObject): JSONObject {
         val code=root.optInt("error_code",-1)
@@ -178,13 +207,13 @@ class NativeMusicClient @Inject constructor(
     suspend fun searchKl(keyword:String,page:Int,limit:Int,routeCacheSuffix:String = "fixed"): SearchSongResponse =
         searchKgInternal(keyword, page, limit, routeCacheSuffix, KgProtocolProfile.KL)
 
-    private suspend fun searchKgInternal(keyword:String,page:Int,limit:Int,routeCacheSuffix:String, profile: KgProtocolProfile, fresh: Boolean = false, guard: () -> Unit = {}): SearchSongResponse =
+    private suspend fun searchKgInternal(keyword:String,page:Int,limit:Int,routeCacheSuffix:String, profile: KgProtocolProfile, fresh: Boolean = false, guard: () -> Unit = {}, cookie: String? = null): SearchSongResponse =
         cache.load<SearchSongResponse>(PublicCacheOperation.SONG_SEARCH,"${profile.source}|native-v1|"+routeCacheSuffix,listOf(keyword,page,limit),
             {it.lists.isNotEmpty()},forceRefresh=fresh,negative={it.total==0&&it.lists.isEmpty()}) {
             withContext(Dispatchers.IO) {
                 val r=kgOk(kg("/v2/search/song",mapOf("keyword" to keyword,"page" to page.toString(),"pagesize" to limit.toString(),
                     "platform" to "AndroidFilter","iscorrection" to "1","privilegefilter" to "0","area_code" to "1","dopicfull" to "1"),
-                    route="complexsearch.kugou.com", profile=profile)).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
+                    route="complexsearch.kugou.com", profile=profile, cookie=cookie)).optJSONObject("data") ?: throw NativeSourceException("酷狗搜索响应结构异常")
                 require(r.optJSONArray("lists")!=null) { "酷狗搜索响应结构异常" }
                 guard()
                 gson.fromJson(r.toString(),SearchSongResponse::class.java)
@@ -300,14 +329,17 @@ class NativeMusicClient @Inject constructor(
         require(type == SongType.KG || type == SongType.KGL)
         require(id.matches(Regex("[a-fA-F0-9]{32}"))) { "无效歌曲Hash" }
         val hash = id.lowercase(java.util.Locale.ROOT)
+        val session = accounts.get().captureGeneral(type)
+        val profile = if (type == SongType.KGL && session != null) KgProtocolProfile.KL else KgProtocolProfile.KG
+        val hashCookie = session?.cookie.orEmpty()
         val result = cache.load<SongInfo>(PublicCacheOperation.METADATA, "${type.toCanonicalSource()}|kg|hash-v4|$suffix", listOf(hash),
             { it.type == type && it.id.equals(hash, true) && it.name.isNotBlank() }, forceRefresh = fresh) {
             val audio = withContext(Dispatchers.IO) {
                 val t = System.currentTimeMillis()
-                val body = gson.toJson(mapOf("appid" to 1005, "clienttime" to t, "clientver" to 20489,
+                val body = gson.toJson(mapOf("appid" to profile.appid.toInt(), "clienttime" to t, "clientver" to profile.clientver.toInt(),
                     "data" to listOf(mapOf("hash" to hash, "audio_id" to 0)), "dfid" to "-",
-                    "key" to NativeMusicCrypto.kgParamsKey(t.toString()), "mid" to mid))
-                val raw = kgOk(kg("/v1/audio/audio", emptyMap(), route = "kmr.service.kugou.com", data = body))
+                    "key" to NativeMusicCrypto.md5(profile.appid + profile.androidSalt + profile.clientver + t), "mid" to mid))
+                val raw = kgOk(kg("/v1/audio/audio", emptyMap(), route = "kmr.service.kugou.com", data = body, profile = profile, cookie = hashCookie))
                 val rows = raw.getJSONArray("data")
                 (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
                     .singleOrNull { it.optString("hash").equals(hash, true) } ?: error("未找到指定歌曲")
@@ -316,13 +348,14 @@ class NativeMusicClient @Inject constructor(
             val durationMs = audio.optString("timelength").toLongOrNull()?.takeIf { it > 0 }
             check(keyword.isNotBlank()) { "歌曲信息不完整" }
             guard()
-            val rows = searchKg(keyword, 1, 30, "hash-v4|$suffix", fresh, guard).lists
+            val rows = searchKgInternal(keyword, 1, 30, "hash-v4|$suffix", profile, fresh, guard, hashCookie).lists
             guard()
             val song = KgExactHashMapper.resolve(type, hash, rows, durationMs)
             guard()
             song
         }
         guard()
+        if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" }
         return result.copy(id = id)
     }
 
@@ -449,13 +482,17 @@ class NativeMusicClient @Inject constructor(
         ) {
             withContext(Dispatchers.IO) {
                 if (song.type == SongType.KG || song.type == SongType.KGL) {
+                    val lite = song.type == SongType.KGL
+                    val session = accounts.get().captureGeneral(song.type)
+                    val profile = if (lite && session != null) KgProtocolProfile.KL else KgProtocolProfile.KG
+                    val lyricCookie = session?.cookie.orEmpty()
                     val albumAudioId = song.kgMixSongId ?: song.musicServiceExtra?.get("album_audio_id") ?: "0"
                     val q = kg(
                         "/v1/search",
                         mapOf(
                             "album_audio_id" to albumAudioId,
-                            "appid" to KgProtocolProfile.KG.appid,
-                            "clientver" to KgProtocolProfile.KG.clientver,
+                            "appid" to profile.appid,
+                            "clientver" to profile.clientver,
                             "duration" to (song.durationMs ?: 0L).toString(),
                             "hash" to song.id,
                             "keyword" to "",
@@ -463,7 +500,7 @@ class NativeMusicClient @Inject constructor(
                             "man" to "no",
                         ),
                         host = "lyrics.kugou.com",
-                        clear = true,
+                        cookie = lyricCookie, profile = profile, clear = true,
                     )
                     if (q.optInt("status") != 200) throw NativeSourceException("酷狗歌词搜索失败")
                     val c = q.optJSONArray("candidates")?.optJSONObject(0) ?: return@withContext LyricVariants.EMPTY
@@ -476,7 +513,7 @@ class NativeMusicClient @Inject constructor(
                             kg(
                                 "/download",
                                 mapOf("ver" to "1", "client" to "android", "id" to cid, "accesskey" to accesskey, "fmt" to fmt, "charset" to "utf8"),
-                                host = "lyrics.kugou.com",
+                                host = "lyrics.kugou.com", cookie = lyricCookie, profile = profile,
                             )
                         }.getOrNull() ?: return null
                         if (v.optInt("status") != 200) return null
@@ -755,14 +792,14 @@ class NativeMusicClient @Inject constructor(
     }
 
     internal fun kgCloud(path:String,data:Any,cookie:String,onCall:((Call)->Unit)?=null):JSONObject{
-        val c=kgSession(cookie);require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0"){"请先登录酷狗"}
+        val boundCookie=bindKgPersonalCookie(KgProtocolProfile.KG,cookie);val c=kgSession(boundCookie);require(c.getValue("token").isNotBlank()&&c.getValue("userid")!="0"){"请先登录酷狗"}
         val key=NativeMusicCrypto.randomText(6,"abcdefghijklmnopqrstuvwxyz0123456789");val t=nowSec()
         val payload=NativeMusicCrypto.kgCloudEncrypt(gson.toJson(data),key)
         val p=NativeMusicCrypto.kgCloudRsa(gson.toJson(linkedMapOf("aes" to key,"uid" to c.getValue("userid"),"token" to c.getValue("token"))))
         val params=mapOf("clienttime" to t,"mid" to c.getValue("mid"),"key" to NativeMusicCrypto.kgParamsKey(t),
             "clientver" to NativeMusicCrypto.KG_VERSION.toString(),"appid" to NativeMusicCrypto.KG_APP_ID.toString(),"p" to p)
         val bytes=execute(request(("https://mcloudservice.kugou.com"+path).toHttpUrl(),params,payload.toRequestBody("application/octet-stream".toMediaType()),
-            mapOf("dfid" to c.getValue("dfid"),"mid" to c.getValue("mid"),"clienttime" to t)),onCall=onCall)
+            mapOf("dfid" to c.getValue("dfid"),"mid" to c.getValue("mid"),"clienttime" to t,"Cookie" to boundCookie)),onCall=onCall,privateRead=true)
         val decoded=try{JSONObject(NativeMusicCrypto.kgCloudDecrypt(bytes,key))}catch(_:Exception){json(bytes)}
         return kgOk(decoded)
     }

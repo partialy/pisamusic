@@ -476,7 +476,7 @@ export async function getKgHotSearch() {
 export async function getWyPersonalizedPlaylists(params: WyPersonalizedPlaylistParams = {}) {
   const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,"wy","home");
   const anonymous=!getUserCookie("wy"),guard=()=>requireRouteCurrent(ticket);
-  if(anonymous){
+  {
     if(!canMusicSource("wy","playlist",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("歌单未启用");
     recordDiagnostic("music_api_route","ok",{source:"wy",protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
     if(decision.route==="direct"){prepareNativeDevice();const result=await nativeWyPublicRecommendations(params.limit??24);guard();return result;}
@@ -493,7 +493,7 @@ export async function getWyPersonalizedPlaylists(params: WyPersonalizedPlaylistP
 export async function getWyPersonalizedNewSongs(params: WyPersonalizedNewSongParams = {}) {
   const ticket=currentRouteTicket(),decision=resolveMusicApiRouteDecision(ticket,"wy","home");
   const anonymous=!getUserCookie("wy"),guard=()=>requireRouteCurrent(ticket);
-  if(anonymous){
+  {
     if(!canMusicSource("wy","play",getCachedBootstrapSync(),Boolean(getStartupServiceState().localMode)))throw new Error("新歌未启用");
     recordDiagnostic("music_api_route","ok",{source:"wy",protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
     if(decision.route==="direct"){prepareNativeDevice();const result=await nativeWyPublicRecommendations(params.limit??12,true);guard();return result;}

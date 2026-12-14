@@ -82,7 +82,7 @@ export function buildNativeCommentWrite(source: CommentWriteSource, rawCookie: s
     q.key = md5(String(profile.appid) + profile.salt + String(profile.clientver) + String(now) + mid + (body ?? ""));
     const url = new URL("https://gateway.kugou.com/index.php");
     url.search = new URLSearchParams(q).toString();
-    const headers: Record<string,string> = {"x-router":"m.comment.service.kugou.com","User-Agent":"PisaMusic"};
+    const headers: Record<string,string> = {"x-router":"m.comment.service.kugou.com","User-Agent":"PisaMusic","Cookie":rawCookie};
     if (profile.isLite) Object.assign(headers, {"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"});
     if (body !== undefined) headers["Content-Type"] = "application/json; charset=UTF-8";
     return { url, init: {method: action === "delete" ? "GET" : "POST", headers,

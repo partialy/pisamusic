@@ -101,7 +101,7 @@ internal object NativeCommentRequests {
         val url = "https://gateway.kugou.com/index.php".toHttpUrl().newBuilder()
             .apply { q.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
         return Request.Builder().url(url).header("x-router", "m.comment.service.kugou.com")
-            .header("User-Agent", "PisaMusic").apply {
+            .header("User-Agent", "PisaMusic").header("Cookie", rawCookie).apply {
                 if (profile.isLite) { header("kg-thash", "5d816a0"); header("kg-rec", "1"); header("kg-rf", "B9EDA08A64250DEFFBCADDEE00F8F25F") }
             }.method(if (action == CommentWriteAction.DELETE) "GET" else "POST",
                 if (action == CommentWriteAction.DELETE) null else if (body == null) ByteArray(0).toRequestBody(null) else jsonBody(body)).build()

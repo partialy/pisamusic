@@ -23,6 +23,7 @@ internal class KgDeviceRegistration(
     private val keyProvider: () -> String = { KgProtocolCrypto.randomTempKey(6, "abcdefghijklmnopqrstuvwxyz0123456789") },
 ) {
     private val appContext = context.applicationContext
+    private val bindings = KgAccountDeviceStore(appContext)
 
     private fun collectFacts(guid: String): JsonObject = buildJsonObject {
         put("uuid", guid)
@@ -38,8 +39,74 @@ internal class KgDeviceRegistration(
         profile: KgProtocolProfile,
         device: KgDeviceContext,
         credential: KgCredential,
-    ): String = withContext(Dispatchers.IO) {
-        device.dfid?.takeIf { KgDeviceContext.validDfid(it) }?.let { return@withContext it }
+    ): String = registerBinding(profile, device, credential).dfid!!
+
+    suspend fun registerBinding(profile: KgProtocolProfile, device: KgDeviceContext, credential: KgCredential): KgDeviceContext =
+        withContext(Dispatchers.IO) {
+            // Seed both legacy KL stores before deciding whether another registration is needed.
+            if (profile.isLite && bindings.find(profile, credential.userid) == null) {
+                cn.partialy.pm.conceptvip.account.ConceptVipAccountStore(appContext, false).read()
+                cn.partialy.pm.conceptvip.account.ConceptVipAccountStore(appContext, true).read()
+            }
+            if (!profile.isLite && bindings.find(profile, credential.userid) == null) {
+                val old = cn.partialy.pm.network.cookie.MusicCookieManager(appContext)
+                    .getCookie(cn.partialy.pm.network.cookie.MusicCookieManager.SOURCE_KG).cookie
+                    .split(';').mapNotNull { part ->
+                        val i = part.indexOf('='); if (i <= 0) null else part.substring(0,i).trim() to part.substring(i+1).trim()
+                    }.toMap()
+                val guid = old["KUGOU_API_GUID"] ?: old["uuid"]
+                val mid = old["KUGOU_API_MID"] ?: old["mid"] ?: old["kg_mid"]
+                val dfid = old["dfid"] ?: old["kg_dfid"]
+                if (old["userid"] == credential.userid && old["KUGOU_API_PLATFORM"] != "lite" &&
+                    !guid.isNullOrBlank() && !mid.isNullOrBlank() && KgDeviceContext.validDfid(dfid)) {
+                    bindings.adopt(profile, credential.userid, KgDeviceContext(guid, mid, dfid))
+                }
+            }
+            bindings.resolve(profile, credential.userid, device) { actual ->
+                registerUnbound(profile, actual, credential)
+            }
+        }
+
+    private fun cookieFields(profile: KgProtocolProfile, raw: String): MutableMap<String,String> {
+        require(raw.none { it == '\r' || it == '\n' })
+        val fields = raw.split(';').mapNotNull { part ->
+            val i = part.indexOf('='); if (i <= 0) null else part.substring(0,i).trim() to part.substring(i+1).trim()
+        }.toMap().toMutableMap()
+        val uid = fields["userid"].orEmpty()
+        val token = fields["token"].orEmpty()
+        require(uid.matches(Regex("[1-9][0-9]{0,29}")) && KgDeviceContext.validToken(token))
+        require((fields["KUGOU_API_PLATFORM"] == "lite") == profile.isLite) { "Music account source mismatch" }
+        return fields
+    }
+
+    fun boundCookie(profile: KgProtocolProfile, raw: String): String? {
+        val fields = cookieFields(profile, raw)
+        val bound = bindings.find(profile, fields.getValue("userid")) ?: return null
+        return formatCookie(fields, bound)
+    }
+
+    suspend fun bindCookie(profile: KgProtocolProfile, raw: String): String {
+        val fields = cookieFields(profile, raw)
+        val uid = fields.getValue("userid")
+        val token = fields.getValue("token")
+        val guid = fields["KUGOU_API_GUID"] ?: fields["uuid"]
+        val mid = fields["KUGOU_API_MID"] ?: fields["mid"] ?: fields["kg_mid"]
+        val device = if (!guid.isNullOrBlank() && !mid.isNullOrBlank())
+            KgDeviceContext(guid, mid, fields["dfid"] ?: fields["kg_dfid"])
+        else KgDeviceContext.fromGuid()
+        val bound = registerBinding(profile, device, KgCredential(uid, token))
+        return formatCookie(fields, bound)
+    }
+
+    private fun formatCookie(fields: MutableMap<String,String>, bound: KgDeviceContext): String {
+        listOf("dfid", "mid", "uuid", "kg_dfid", "kg_mid", "KUGOU_API_GUID", "KUGOU_API_MID").forEach { fields.remove(it) }
+        fields["dfid"] = bound.dfid!!
+        fields["KUGOU_API_GUID"] = bound.guid
+        fields["KUGOU_API_MID"] = bound.mid
+        return fields.entries.joinToString("; ") { (k,v) -> "$k=$v" }
+    }
+
+    private suspend fun registerUnbound(profile: KgProtocolProfile, device: KgDeviceContext, credential: KgCredential): String {
         try {
             val key = keyProvider()
             require(key.matches(Regex("[a-z0-9]{6}")))
@@ -53,7 +120,7 @@ internal class KgDeviceRegistration(
             val pHex = KgProtocolCrypto.rsaEncryptPkcs1(profile, pPlain)
             val responseBytes = api.registerDevice(profile, device, credential, encryptedBody, pHex)
             val decoded = KgProtocolCrypto.playlistAesDecrypt(responseBytes, key)
-            readDfid(decoded)
+            return readDfid(decoded)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

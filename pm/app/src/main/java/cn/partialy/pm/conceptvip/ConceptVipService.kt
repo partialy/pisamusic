@@ -56,7 +56,9 @@ internal class ConceptVipService(context: Context, private val personal: Boolean
     private val refreshStore = refreshStore(personal)
     private val refresher = ConceptVipTokenRefresher(access, client, refreshStore)
     private val registration = ConceptVipDeviceRegistration(appContext)
-    private val binding = ConceptVipDeviceBinding(access, registration::register)
+    private val binding = ConceptVipDeviceBinding(access, registration::register,
+        boundDevice = { uid -> cn.partialy.pm.network.nativeapi.kg.KgAccountDeviceStore(appContext)
+            .find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, uid) })
 
     private fun refreshStore(personal: Boolean) = ConceptVipRefreshStore(java.io.File(appContext.noBackupFilesDir,
         if (personal) "kl-personal-refresh-state.json" else "concept-vip-refresh-state.json"))

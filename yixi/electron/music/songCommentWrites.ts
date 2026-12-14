@@ -1,3 +1,4 @@
+import { bindKgPersonalCookie } from "./native/client";
 import { app } from "electron";
 import { captureCommentAccount, isCurrentCommentAccount, listLiteCommentAccounts } from "./songCommentAccount";
 import { buildNativeCommentWrite, executeNativeCommentWrite, type NativeCommentTarget } from "./native/commentWrites";
@@ -41,7 +42,7 @@ export async function writePersonalComment(input: CommentWriteRequest): Promise<
   inFlight.add(key);
   try{
     let wire:ReturnType<typeof buildNativeCommentWrite>;
-    try{wire=buildNativeCommentWrite(source,session.cookie,target,action,content);}
+    try{wire=buildNativeCommentWrite(source,source==="kg"||source==="kg-lite"?await bindKgPersonalCookie(source,session.cookie):session.cookie,target,action,content);}
     catch{return {status:"VALIDATION_ERROR"};}
     if(!isCurrentCommentAccount(session))return {status:"ACCOUNT_CHANGED"};
     const result=await executeNativeCommentWrite(source,action,wire);

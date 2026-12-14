@@ -53,6 +53,8 @@ internal fun planKlImport(accounts: List<ConceptVipAccount>, incoming: ConceptVi
 
 /** Device scope, independent of Pisa account identity. No plaintext fallback. */
 internal class ConceptVipAccountStore(context: Context, private val personal: Boolean = false) {
+    private val appContext = context.applicationContext
+    private val bindings = cn.partialy.pm.network.nativeapi.kg.KgAccountDeviceStore(context)
     private val alias = if (personal) "pisa-kl-personal-accounts-v1" else ALIAS
     private val target = AtomicFile(File(context.applicationContext.noBackupFilesDir, if (personal) "kl-personal-accounts-v1.enc" else "concept-vip-accounts-v1.enc"))
     private val json = Json { ignoreUnknownKeys = true }
@@ -82,9 +84,25 @@ internal class ConceptVipAccountStore(context: Context, private val personal: Bo
         } catch (_: Exception) {
             error("概念会员凭据无法解密或读取")
         }
-        accounts.forEach { it.validate() }
+        accounts.forEach { it.validate(); registerExistingBinding(it) }
         check(accounts.map { it.userid }.toSet().size == accounts.size) { "账号存储冲突" }
-        accounts
+        accounts.map { account ->
+            val known = bindings.find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, account.userid)
+            if (known == null) account else account.copy(
+                dfid = known.dfid, mid = known.mid, uuid = known.guid,
+                extraCookieFields = account.extraCookieFields.filterKeys {
+                    !it.equals("KUGOU_API_GUID", true) && !it.equals("KUGOU_API_MID", true)
+                } + mapOf("KUGOU_API_GUID" to known.guid, "KUGOU_API_MID" to known.mid),
+            )
+        }
+    }
+
+    private fun registerExistingBinding(account: ConceptVipAccount) {
+        val guid = account.extraCookieFields["KUGOU_API_GUID"] ?: return
+        val mid = account.extraCookieFields["KUGOU_API_MID"] ?: account.mid ?: return
+        if (!cn.partialy.pm.network.nativeapi.kg.KgDeviceContext.validDfid(account.dfid)) return
+        bindings.adopt(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, account.userid,
+            cn.partialy.pm.network.nativeapi.kg.KgDeviceContext(guid, mid, account.dfid))
     }
 
     /** Opaque revision avoids ABA after account deletion and re-login. */
@@ -95,7 +113,17 @@ internal class ConceptVipAccountStore(context: Context, private val personal: Bo
         val accounts = read()
         val current = accounts.firstOrNull { it.userid == account.userid }
         if (current?.credentialRevision != expectedRevision) return@synchronized null
-        val candidate = account.copy(
+        if (bindings.find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, account.userid) == null) {
+            ConceptVipAccountStore(appContext, !personal).read()
+        }
+        val known = bindings.find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, account.userid)
+        val candidate = if (known != null) account.copy(
+            dfid = known.dfid, mid = known.mid, uuid = known.guid,
+            extraCookieFields = (current?.extraCookieFields.orEmpty() + account.extraCookieFields)
+                .filterKeys { !it.equals("KUGOU_API_GUID", true) && !it.equals("KUGOU_API_MID", true) } +
+                mapOf("KUGOU_API_GUID" to known.guid, "KUGOU_API_MID" to known.mid),
+            credentialRevision = UUID.randomUUID().toString(),
+        ) else account.copy(
             dfid = ConceptVipCookie.stableDeviceField(current?.dfid, account.dfid),
             mid = ConceptVipCookie.stableDeviceField(current?.mid, account.mid),
             uuid = ConceptVipCookie.stableDeviceField(current?.uuid, account.uuid),
@@ -103,6 +131,7 @@ internal class ConceptVipAccountStore(context: Context, private val personal: Bo
             credentialRevision = UUID.randomUUID().toString(),
         )
         candidate.validate()
+        registerExistingBinding(candidate)
         check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
         save(accounts.filterNot { it.userid == account.userid } + candidate)
         candidate

@@ -43,10 +43,11 @@ import org.json.JSONObject
  * QQ 音乐官方 musicu.fcg 直连客户端。
  */
 @Singleton
-class QqNativeClient @Inject constructor(
+class QqNativeClient @Inject internal constructor(
     @ApplicationContext context: Context,
     private val store: QqDeviceSessionStore,
     private val cache: RequestCacheManager,
+    private val accounts: javax.inject.Provider<cn.partialy.pm.network.comment.CommentAccountResolver>,
 ) {
     private val gson = GsonBuilder().disableHtmlEscaping().create()
     private val privateReadHttp = OkHttpClient.Builder().callTimeout(12, TimeUnit.SECONDS)
@@ -283,13 +284,16 @@ class QqNativeClient @Inject constructor(
         val url = ("https://c.y.qq.com/splcloud/fcgi-bin/" + path).toHttpUrl().newBuilder().apply {
             params.forEach { (k,v) -> addQueryParameter(k,v) }
         }.build()
-        val request = Request.Builder().url(url).header("User-Agent", WEB_UA).header("Referer", "https://y.qq.com/").build()
-        http.newCall(request).execute().use { response ->
+        val session = accounts.get().captureGeneral(cn.partialy.pm.model.SongType.QQ)
+        val request = Request.Builder().url(url).header("User-Agent", WEB_UA).header("Referer", "https://y.qq.com/")
+            .apply { session?.let { header("Cookie", it.cookie) } }.build()
+        (if (session != null) privateReadHttp else http).newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw NativeSourceException("QQ 分类请求失败", response.code)
             val raw = requireNotNull(response.body).string()
             check(raw.length <= 8 * 1024 * 1024)
             val root = JSONObject(raw)
             check(root.optInt("code", -1) == 0) { "QQ 分类接口失败" }
+            if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" }
             root.getJSONObject("data")
         }
     }
@@ -492,16 +496,17 @@ class QqNativeClient @Inject constructor(
         param: JSONObject,
         platform: Platform = Platform.WEB,
         signed: Boolean = false,
-        personalCookie: String = "",
+        personalCookie: String? = null,
     ): JSONObject = withContext(Dispatchers.IO) {
+        val session = if (personalCookie == null) accounts.get().captureGeneral(cn.partialy.pm.model.SongType.QQ) else null
+        val effectiveCookie = personalCookie ?: session?.cookie.orEmpty()
         val comm = when (platform) {
             Platform.WEB -> buildWebComm()
             Platform.ANDROID -> buildAndroidComm()
         }
         val authHeaders = mutableMapOf<String, String>()
-        if (personalCookie.isNotBlank()) {
-            require(platform == Platform.WEB)
-            val values = personalCookie.split(";").mapNotNull { part ->
+        if (effectiveCookie.isNotBlank()) {
+            val values = effectiveCookie.split(";").mapNotNull { part ->
                 val i = part.indexOf('='); if (i <= 0) null else part.substring(0, i).trim() to part.substring(i+1).trim()
             }.toMap()
             val uid = (values["musicid"] ?: values["str_musicid"] ?: values["uin"] ?: values["wxuin"]).orEmpty().replace(Regex("^[oO]?0*"), "")
@@ -528,7 +533,8 @@ class QqNativeClient @Inject constructor(
             UNSIGNED_CGI
         }
         val ua = if (platform == Platform.ANDROID) ANDROID_UA else WEB_UA
-        val root = postJson(url, bodyStr, mapOf("User-Agent" to ua) + authHeaders, personalCookie.isNotBlank())
+        val root = postJson(url, bodyStr, mapOf("User-Agent" to ua) + authHeaders, effectiveCookie.isNotBlank())
+        if (session != null) check(accounts.get().isCurrent(session)) { "Music source account changed" }
         val topCode = root.optInt("code", -1)
         if (topCode != 0) throw mapCodeError("QQ 请求失败 ($topCode)", topCode)
         val sub = root.optJSONObject("req_0") ?: throw NativeSourceException("QQ 响应缺少 req_0")
