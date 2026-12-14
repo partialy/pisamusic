@@ -24,6 +24,7 @@
 ## BottomSheet 高度与确认交互（强制）
 - 带固定确认、保存、取消等操作栏且内容可能超高的 Sheet 统一使用 `PmSheetLayout`，直接滚动子项标记 `android:tag="pm_sheet_body"`，其余直接子项先测量并保留自然高度；底部胶囊按钮保持 44dp。短内容仍 wrap_content，长内容只收缩滚动区。不得在 post/GlobalLayout 中读取已被裁切的底栏高度反推列表高度。
 - Sheet 上限由 `PmBottomSheet.configureExpanded` 或现有窗口控制器处理，导航栏 Insets 不得重复设置监听或累计 padding。小屏、横屏、键盘、大字体和动态长内容需检查底栏可达性。强制启动弹窗不得因按钮裁切失去操作路径；动态多按钮底栏在物理高度不足时独立可滚动。
+- 萤火计划和 KLAUTO 的短信登录共用两行表单，手机号独占一行，短信验证码与发送按钮同排。`PmSmsLoginSheet` 沿用兑换码中心的键盘适配，由弹窗 `adjustResize` 避让 IME，内容根布局只补导航栏安全区。`PmSheetLayout` 优先为确认按钮保留底部空间。手机号用下一项跳转验证码，验证码的完成键复用确认操作。
 - 清空搜索历史使用通用 `PmMinimalDialog`，危险确认按钮使用 `pm_dialog_danger`，取消不修改历史。
 
 ## 品牌加载动画（强制）

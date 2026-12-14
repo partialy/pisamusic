@@ -2,7 +2,7 @@
 <cn.partialy.pm.ui.widget.PmSheetLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:background="@drawable/bg_bottom_sheet" android:orientation="vertical"
+    android:background="@drawable/bg_bottom_sheet" android:focusableInTouchMode="true" android:orientation="vertical"
     android:paddingHorizontal="16dp" android:paddingBottom="12dp">
     <include layout="@layout/include_pm_bottom_sheet_handle"/>
     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -26,20 +26,12 @@
                         <ImageView android:id="@+id/qrImage" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:contentDescription="@string/contribution_qr"/>
                     </FrameLayout>
                     <TextView android:id="@+id/hintText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center" android:textColor="@color/text_secondary" android:textSize="13sp" android:text="@string/contribution_scan_hint"/>
-                    <LinearLayout android:id="@+id/smsFields" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" android:layout_marginTop="12dp">
-                        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Pm.TextInput.Outlined.MaterialComponents" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/contribution_phone">
-                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/phoneInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="phone" android:maxLength="11" android:saveEnabled="false" android:importantForAutofill="no"/>
-                        </com.google.android.material.textfield.TextInputLayout>
-                        <com.google.android.material.button.MaterialButton android:id="@+id/sendSms" style="@style/Widget.MaterialComponents.Button.OutlinedButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/contribution_send_sms"/>
-                        <com.google.android.material.textfield.TextInputLayout style="@style/Widget.Pm.TextInput.Outlined.MaterialComponents" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="@string/contribution_code">
-                            <com.google.android.material.textfield.TextInputEditText android:id="@+id/codeInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:inputType="number" android:maxLength="8" android:saveEnabled="false" android:importantForAutofill="no"/>
-                        </com.google.android.material.textfield.TextInputLayout>
-                        <com.google.android.material.button.MaterialButton android:id="@+id/verifySms" app:backgroundTint="@color/firefly_button" android:textColor="#FFFFFF" app:cornerRadius="26dp" android:layout_width="match_parent" android:layout_height="52dp" android:text="@string/contribution_verify_sms"/>
-                    </LinearLayout>
+                    <include android:id="@+id/smsFields" layout="@layout/include_pm_sms_login_fields" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/primaryButton" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="16dp" app:cornerRadius="26dp" app:backgroundTint="@color/firefly_button" android:textColor="#FFFFFF" android:text="@string/contribution_get_qr"/>
                     <com.google.android.material.button.MaterialButton android:id="@+id/refreshButton" style="@style/Widget.MaterialComponents.Button.TextButton" android:layout_width="match_parent" android:layout_height="48dp" android:text="@string/contribution_refresh_qr" android:visibility="gone"/>
                 </LinearLayout>
 
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
+    <include android:id="@+id/smsAction" layout="@layout/include_pm_sms_login_action" />
 </cn.partialy.pm.ui.widget.PmSheetLayout>

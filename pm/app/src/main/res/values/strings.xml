@@ -902,6 +902,8 @@
     <string name="account_profile_edit_code_hint">邮箱验证码</string>
     <string name="pm_sms_code_hint">短信验证码</string>
     <string name="pm_sms_code_required">请输入短信验证码</string>
+    <string name="pm_sms_send_countdown">%1$d 秒后重发</string>
+    <string name="pm_sms_confirm_login">确认登录</string>
     <string name="account_profile_send_code">发送验证码</string>
     <string name="account_profile_resend_code">重新发送</string>
     <string name="account_profile_send_code_countdown">%1$ds</string>

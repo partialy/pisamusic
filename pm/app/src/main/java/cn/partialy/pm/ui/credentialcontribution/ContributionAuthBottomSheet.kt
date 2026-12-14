@@ -1,10 +1,8 @@
 package cn.partialy.pm.ui.credentialcontribution
 
 import android.graphics.Bitmap
-import android.view.WindowManager
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
-import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -14,7 +12,9 @@ import cn.partialy.pm.databinding.BottomSheetContributionAuthBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.ui.dialog.PmBottomSheet
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.dialog.bindEditorActions
+import cn.partialy.pm.ui.dialog.configureSmsLoginSheet
+import cn.partialy.pm.ui.dialog.hideKeyboard
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -38,6 +38,8 @@ internal class ContributionAuthBottomSheet(
 ) {
     private val dialog = PmBottomSheet.createDialog(activity)
     private val binding = BottomSheetContributionAuthBinding.inflate(dialog.layoutInflater)
+    private val smsFields = binding.smsFields
+    private val verifySms = binding.smsAction.verifySms
     private val scope = CoroutineScope(SupervisorJob(activity.lifecycleScope.coroutineContext[Job]) + Dispatchers.Main.immediate)
     private var pendingSource = source
     private var qrKeyOrImage: String? = null
@@ -47,6 +49,7 @@ internal class ContributionAuthBottomSheet(
     private var saving = false
     private var lastSource: String? = null
     private var lastLoginMode: String? = null
+    private var lastSmsCooldownUntil = 0L
     private var closed = false
     private var completed = false
     private var renderedConsentVersion: String? = null
@@ -58,12 +61,7 @@ internal class ContributionAuthBottomSheet(
     private fun getString(id: Int) = activity.getString(id)
 
     fun show() {
-        dialog.setContentView(binding.root)
-        binding.root.applySystemBarsInsets(protectIme = true) { bars ->
-            binding.contentScroll.updatePadding(bottom = bars.bottom)
-        }
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        dialog.setOnShowListener { PmBottomSheet.configureExpanded(dialog, maxHeightFraction = 0.92f) }
+        configureSmsLoginSheet(dialog, binding.root)
         dialog.setOnDismissListener {
             if (!closed) {
                 closed = true
@@ -110,19 +108,22 @@ internal class ContributionAuthBottomSheet(
             }
         }
         binding.refreshButton.setOnClickListener { startWithConsent(allowConsent = false) }
-        binding.sendSms.setOnClickListener {
-            val phone = binding.phoneInput.text?.toString()?.trim().orEmpty()
+        smsFields.bindEditorActions(verifySms)
+        verifySms.setText(R.string.contribution_verify_sms)
+        smsFields.sendSms.setOnClickListener {
+            val phone = smsFields.phoneInput.text?.toString()?.trim().orEmpty()
             if (!phone.matches(Regex("1\\d{10}"))) PmMessage.warning(activity, "请输入有效手机号")
             else model.send(phone)
         }
-        binding.verifySms.setOnClickListener {
-            val code = binding.codeInput.text?.toString()?.trim().orEmpty()
+        verifySms.setOnClickListener {
+            val code = smsFields.codeInput.text?.toString()?.trim().orEmpty()
             if (!code.matches(Regex("\\d{4,8}"))) PmMessage.warning(activity, "请输入有效验证码")
             else {
+                smsFields.hideKeyboard()
                 lastPickerSessionKey = null
                 model.verify(code)
                 if (model.state.value.loginMode != "local") {
-                    binding.codeInput.text?.clear()
+                    smsFields.codeInput.text?.clear()
                 }
             }
         }
@@ -249,8 +250,10 @@ internal class ContributionAuthBottomSheet(
         )
 
         if (lastSource != s.source || lastLoginMode != s.loginMode) {
-            binding.phoneInput.text?.clear()
-            binding.codeInput.text?.clear()
+            smsFields.hideKeyboard()
+            smsFields.phoneInput.text?.clear()
+            smsFields.codeInput.text?.clear()
+            lastSmsCooldownUntil = 0L
             pickerDialog?.dismiss()
             pickerDialog = null
             lastPickerSessionKey = null
@@ -289,10 +292,17 @@ internal class ContributionAuthBottomSheet(
 
         binding.qrFrame.isVisible = hasActiveQr()
         binding.loadingView.isVisible = s.busy || state in setOf("CREATING_QR", "VALIDATING", "AUTHORIZED", "REGISTERING_DEVICE", "SUBMITTING")
-        binding.smsFields.isVisible = s.method == "sms" && !expired && state in setOf("READY", "SMS_SENT", "SELECT_ACCOUNT")
-        binding.phoneInput.isEnabled = state in setOf("READY", "SMS_SENT", "SELECT_ACCOUNT") && !s.busy
-        binding.codeInput.isEnabled = state in setOf("SMS_SENT", "SELECT_ACCOUNT") && !s.busy
-        binding.verifySms.isEnabled = state in setOf("SMS_SENT", "SELECT_ACCOUNT") && !s.busy
+        val showSms = s.method == "sms" && !expired && state in setOf("READY", "SMS_SENT", "SELECT_ACCOUNT")
+        if (!showSms && smsFields.root.isVisible) smsFields.hideKeyboard()
+        smsFields.root.isVisible = showSms
+        smsFields.phoneInput.isEnabled = showSms && !s.busy
+        smsFields.codeInput.isEnabled = showSms && !s.busy
+        verifySms.isVisible = showSms
+        verifySms.isEnabled = state in setOf("SMS_SENT", "SELECT_ACCOUNT") && !s.busy
+        if (showSms && !s.busy && state == "SMS_SENT" && session.cooldownUntil != lastSmsCooldownUntil) {
+            lastSmsCooldownUntil = session.cooldownUntil
+            if (smsFields.phoneInput.hasFocus()) smsFields.codeInput.requestFocus()
+        }
 
         binding.statusText.text = when {
             s.loginRequired -> "请先登录 Pisa Music"
@@ -307,8 +317,7 @@ internal class ContributionAuthBottomSheet(
             state == "CREATING_QR" -> "正在获取二维码"
             state == "WAIT_SCAN" -> "等待扫码"
             state == "WAIT_CONFIRM" -> "已扫码，请在音乐 App 中确认"
-            state == "READY" -> "输入手机号"
-            state == "SMS_SENT" -> "请输入短信验证码"
+            state == "READY" || state == "SMS_SENT" -> ""
             state == "SELECT_ACCOUNT" -> "请选择要授权的账号"
             state == "AUTHORIZED" -> "授权成功"
             state == "REGISTERING_DEVICE" -> "正在注册设备"
@@ -344,11 +353,11 @@ internal class ContributionAuthBottomSheet(
         binding.hintText.isVisible = binding.hintText.text.isNotBlank()
 
         val canStartAuthorization = !s.consentAccepted && !s.loginRequired && s.capabilities != null &&
-            methodAvailable && !hasActiveQr() && !binding.smsFields.isVisible &&
+            methodAvailable && !hasActiveQr() && !showSms &&
             state !in setOf("DEVICE_REGISTRATION_FAILED", "SUBMISSION_FAILED")
         renderedConsentVersion = if (canStartAuthorization) s.capabilities?.consentVersion else null
 
-        binding.primaryButton.isVisible = !binding.smsFields.isVisible
+        binding.primaryButton.isVisible = !showSms
         binding.primaryButton.text = when {
             s.loginRequired -> "去登录"
             s.capabilities == null -> "重新加载"
@@ -374,11 +383,11 @@ internal class ContributionAuthBottomSheet(
             val leftSec = ((s.cooldownUntil - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L
             val busy = model.state.value.busy
             if (leftSec > 0L) {
-                binding.sendSms.isEnabled = false
-                binding.sendSms.text = "重新发送（${leftSec}s）"
+                smsFields.sendSms.isEnabled = false
+                smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, leftSec)
             } else {
-                binding.sendSms.isEnabled = !busy
-                binding.sendSms.text = getString(R.string.contribution_send_sms)
+                smsFields.sendSms.isEnabled = !busy
+                smsFields.sendSms.setText(R.string.account_profile_send_code)
             }
             return
         }
