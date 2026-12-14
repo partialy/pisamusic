@@ -813,12 +813,6 @@ class ConceptVipActivity : AppCompatActivity() {
         }
     }
 
-    companion object {
-        fun openPersonal(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java).putExtra("kl_personal_accounts", true))
-        }
-    }
-
     private fun login(target: String?) {
         if (activeSheet != null) return
         activeSheet = ConceptVipLoginSheet.show(
@@ -843,6 +837,10 @@ class ConceptVipActivity : AppCompatActivity() {
         fun start(context: android.content.Context) {
             context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java))
             AppActivityTransitions.applyForward(context)
+        }
+
+        fun openPersonal(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java).putExtra("kl_personal_accounts", true))
         }
     }
 }
