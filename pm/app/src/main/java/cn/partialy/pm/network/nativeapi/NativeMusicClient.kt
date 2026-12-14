@@ -7,6 +7,8 @@ import cn.partialy.pm.lyric.LyricVariants
 import cn.partialy.pm.lyric.RawLyric
 import cn.partialy.pm.model.SearchSongResponse
 import cn.partialy.pm.model.KgSearchPlaylistResponse
+import cn.partialy.pm.model.KgKrmAudioResponse
+import cn.partialy.pm.model.KgArtistDetailResponse
 import cn.partialy.pm.model.KgPlaylistTagsApiResponse
 import cn.partialy.pm.network.wy.WyPlaylistCategoriesResponse
 import cn.partialy.pm.model.SongInfo
@@ -96,7 +98,7 @@ class NativeMusicClient @Inject constructor(
     }
     internal fun kg(path: String, params: Map<String, String>, cookie: String = "", host: String = "gateway.kugou.com",
         route: String? = null, data: String? = null, clear: Boolean = false,
-        profile: KgProtocolProfile = KgProtocolProfile.KG, onCall: ((Call)->Unit)? = null): JSONObject {
+        profile: KgProtocolProfile = KgProtocolProfile.KG, onCall: ((Call)->Unit)? = null, kgTid: Int? = null): JSONObject {
         val c = kgSession(cookie); val t = nowSec()
         val p = linkedMapOf<String,String>()
         if (!clear) {
@@ -113,6 +115,7 @@ class NativeMusicClient @Inject constructor(
             headers["kg-rf"] = "B9EDA08A64250DEFFBCADDEE00F8F25F"
         }
         if (route != null) headers["x-router"] = route
+        if (kgTid != null) headers["KG-TID"] = kgTid.toString()
         return json(execute(request(("https://"+host+path).toHttpUrl(),p,data?.toRequestBody("application/json".toMediaType()),headers),onCall=onCall))
     }
     private fun enc(s:String) = URLEncoder.encode(s, "UTF-8").replace("+","%20")
@@ -216,17 +219,37 @@ class NativeMusicClient @Inject constructor(
                 ?.toSearchTrackRow()?.toSongInfo()?.copy(id=song.id)
         }
         if(song.type!=SongType.WY) return null
-        val id=song.id.toLongOrNull() ?: return null
-        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"wy|native-v1|detail",listOf(id),{it.id==id}) {
+        return exactWy(song.id)
+    }
+    suspend fun exactWy(songId: String, suffix: String = "fixed", fresh: Boolean = false, guard: () -> Unit = {}): SongInfo? {
+        val id = songId.toLongOrNull()?.takeIf { it > 0 && it.toString() == songId } ?: return null
+        val result=cache.load<WySongDto>(PublicCacheOperation.METADATA,"wy|native-v1|detail|$suffix",listOf(id),{it.id==id}, forceRefresh = fresh) {
             withContext(Dispatchers.IO) {
                 val r=wyOk(wy("/api/v3/song/detail",mapOf("c" to gson.toJson(listOf(mapOf("id" to id)))),weapi=true))
                 val songs=r.optJSONArray("songs") ?: throw NativeSourceException("网易云歌曲详情为空")
                 val item=(0 until songs.length()).mapNotNull { songs.optJSONObject(it) }.firstOrNull { it.optLong("id")==id }
                     ?: throw NativeSourceException("未找到指定歌曲")
+                guard()
                 gson.fromJson(item.toString(),WySongDto::class.java)
             }
         }
+        guard()
         return result.toSearchTrackRow()?.toSongInfo()
+    }
+    suspend fun kgMixMetadata(id: String): KgKrmAudioResponse = withContext(Dispatchers.IO) {
+        val numeric = id.toLongOrNull()?.takeIf { it > 0 && it.toString() == id } ?: error("无效混合歌曲ID")
+        val body = gson.toJson(mapOf("data" to listOf(mapOf("entity_id" to numeric)), "fields" to "album_info,base,authors.base,audio_info,extra"))
+        val response = kgOk(kg("/kmr/v2/audio", emptyMap(), route = "openapi.kugou.com", data = body, kgTid = 238))
+        val dto = gson.fromJson(response.toString(), KgKrmAudioResponse::class.java)
+        check(dto.data.orEmpty().any { it.itemStatus == 1 && it.base?.albumAudioId == id }) { "酷狗歌曲元数据ID不一致" }
+        dto
+    }
+    suspend fun kgArtistMetadata(id: String): KgArtistDetailResponse = withContext(Dispatchers.IO) {
+        require(id.matches(Regex("[1-9][0-9]{0,19}")))
+        val response = kgOk(kg("/kmr/v3/author", emptyMap(), route = "openapi.kugou.com", data = gson.toJson(mapOf("author_id" to id)), kgTid = 36))
+        val dto = gson.fromJson(response.toString(), KgArtistDetailResponse::class.java)
+        check(dto.data?.authorId == id) { "酷狗歌手ID不一致" }
+        dto
     }
     suspend fun lyricVariants(song: SongInfo, routeCacheSuffix: String = "fixed"): LyricVariants {
         if (song.type != SongType.KG && song.type != SongType.KGL && song.type != SongType.WY) return LyricVariants.EMPTY

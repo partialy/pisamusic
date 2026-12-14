@@ -222,9 +222,13 @@ export async function nativeSearchQq(
 export async function nativeQqDetail(idOrMid: string): Promise<Record<string, any> | null> {
   const clean = idOrMid.trim();
   if (!clean) return null;
-  const param = /^\d+$/.test(clean) ? { song_id: Number(clean) } : { song_mid: clean };
+  const numeric = /^\d+$/.test(clean);
+  if (numeric && (!Number.isSafeInteger(Number(clean)) || Number(clean) <= 0 || String(Number(clean)) !== clean)) return null;
+  if (!numeric && !/^[A-Za-z0-9]{1,32}$/.test(clean)) return null;
+  const param = numeric ? { song_id: Number(clean) } : { song_mid: clean };
   const data = await callQqMusicu("music.pf_song_detail_svr", "get_song_detail_yqq", param, "web", false);
-  return data.track_info && typeof data.track_info === "object" ? (data.track_info as Record<string, any>) : null;
+  const track = data.track_info;
+  return track && typeof track === "object" && String(numeric ? track.id : track.mid) === clean ? track as Record<string, any> : null;
 }
 
 export async function nativeQqDownloadQualities(idOrMid: string) {

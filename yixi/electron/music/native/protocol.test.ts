@@ -4,7 +4,7 @@ import {decryptQrcHex} from "./qq/qqCrypto";
 import {mapQqNativeCommentPage} from "../songCommentMappers";
 import {parseDynamicQualityOption} from "../../../src/musicQuality/musicQualityPolicy";
 import {queryDownloadQualityOptions} from "../../../src/musicQuality/songDownloadQualities";
-import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities,nativePlaylistSearch,nativePlaylistCategories} from "./client";
+import {nativeSearchRaw,nativeCloudRequest,nativeKgSuggest,parseKgSuggest,nativeKgHotSearch,parseKgHotSearch,nativeKgDownloadQualities,nativePlaylistSearch,nativePlaylistCategories,nativeKgMixMetadata,nativeKgArtistMetadata} from "./client";
 import {musicApiRouteTicket,resolveMusicApiRoute,resolveMusicApiRouteDecision,protocolMusicSource,routeCacheSuffix,canFallbackSearch,requireMusicApiRouteCurrent} from "./routePolicy";
 const sample={a:1,keyword:"Pisa",z:{x:"x"}};
 describe("KG/WY native protocol",()=>{
@@ -79,6 +79,16 @@ describe("KG/WY native protocol",()=>{
   fetch.mockImplementationOnce(async()=>new Response(JSON.stringify({status:1,error_code:0,data:{page:1,lists:[]}}),{status:200}));
   await expect(nativePlaylistSearch("kg","test",2,2)).rejects.toThrow();
  });
+ it("queries KG metadata using official paths and rejects mismatched identities",async()=>{
+  const replies=[{status:1,error_code:0,data:[{__status:1,base:{album_audio_id:32042828}}]},{status:1,error_code:0,data:{author_id:"3520"}},{status:1,error_code:0,data:[{__status:1,base:{album_audio_id:42}}]}];
+  const fetch=vi.fn(async (_url:URL,_options:RequestInit)=>new Response(JSON.stringify(replies.shift()),{status:200}));
+  vi.stubGlobal("fetch",fetch);
+  await nativeKgMixMetadata("32042828"); await nativeKgArtistMetadata("3520");
+  expect(fetch.mock.calls.map(([url])=>url.origin+url.pathname)).toEqual(["https://gateway.kugou.com/kmr/v2/audio","https://gateway.kugou.com/kmr/v3/author"]);
+  expect(new Headers(fetch.mock.calls[0][1].headers).get("kg-tid")).toBe("238");
+  expect(new Headers(fetch.mock.calls[1][1].headers).get("kg-tid")).toBe("36");
+  await expect(nativeKgMixMetadata("32042828")).rejects.toThrow();
+ });
  it("routes migrated operations only and retains server and personal-cloud boundaries",()=>{
   const normal=musicApiRouteTicket();
   const proxy=musicApiRouteTicket({apiRouteMode:"proxy",apiRouteRevision:1});
@@ -112,6 +122,15 @@ describe("KG/WY native protocol",()=>{
   expect([401,403,429,400].every(status=>!canFallbackSearch({status}))).toBe(true);
   expect(canFallbackSearch({status:502})).toBe(true);
   expect(canFallbackSearch(new Error("unknown business error"))).toBe(false);
+  for (const source of ["wy","qq"]) {
+    expect(resolveMusicApiRoute(normal,source,"metadata")).toBe("direct");
+    expect(resolveMusicApiRoute(proxy,source,"metadata")).toBe("proxy");
+  }
+  expect(resolveMusicApiRoute(normal,"kg","metadata")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg-lite","metadata")).toBe("legacy");
+  expect(resolveMusicApiRoute(normal,"kg","metadataAux")).toBe("direct");
+  expect(resolveMusicApiRoute(proxy,"kg","metadataAux")).toBe("proxy");
+  expect(resolveMusicApiRoute(normal,"kw","metadataAux")).toBe("legacy");
   for (const source of ["kg","wy"] as const) {
     for (const operation of ["playlistSearch","playlistCategories"] as const) {
       expect(resolveMusicApiRoute(normal,source,operation)).toBe("direct");

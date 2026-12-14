@@ -50,6 +50,11 @@ import {
   readStr,
 } from "./artistMappers";
 import { resolveArtistsFromSong, resolveCrossSourceSwitch } from "./artistResolver";
+import { nativeKgMixMetadata, nativeWyDetail } from "../native/client";
+import { nativeQqDetail } from "../native/qq/qqClient";
+import { prepareNativeDevice } from "../native/identity";
+import { musicApiRouteTicket, resolveMusicApiRouteDecision, requireMusicApiRouteCurrent } from "../native/routePolicy";
+import { recordDiagnostic } from "../../clientLogs/capture";
 
 type RuntimeSourceContext = {
   source: ArtistSource;
@@ -637,15 +642,20 @@ async function resolveTrackDetailArtists(
   song: Pick<Song, "source" | "id" | "kgMixSongId">,
 ): Promise<ArtistRef[]> {
   if (!isArtistSource(song.source) || !isArtistSourceAvailable(song.source)) return [];
-  const ctx = await captureRuntimeContext(song.source);
+  const ticketNow = () => musicApiRouteTicket(getStartupServiceState().localMode ? undefined : getCachedBootstrapSync()?.musicSources);
+  const ticket = ticketNow();
+  const decision = resolveMusicApiRouteDecision(ticket, song.source, song.source === "kg" ? "metadataAux" : "metadata");
+  const guard = () => requireMusicApiRouteCurrent(ticket, ticketNow());
+  const direct = decision.route === "direct";
+  const proxy = async (path: string, query: Record<string,string>) => readArtistGateway(await captureRuntimeContext(song.source as ArtistSource), path, query);
+  recordDiagnostic("music_api_route","ok",{source:song.source,protocolSource:decision.protocolSource,routeMode:ticket.mode,apiRoute:decision.route,routeOperation:decision.operation});
+  if (direct) prepareNativeDevice();
 
   if (song.source === "kg") {
     const mixId = typeof song.kgMixSongId === "string" ? song.kgMixSongId.trim() : "";
     if (!mixId) return [];
-    const body = await readArtistGateway(ctx, "krm/audio", {
-      album_audio_id: mixId,
-      fields: "base,authors.base",
-    });
+    const body = direct ? await nativeKgMixMetadata(mixId) : await proxy("krm/audio", {album_audio_id:mixId,fields:"base,authors.base"});
+    guard();
     const refs: ArtistRef[] = [];
     for (const row of asRecordArray(body.data)) {
       if (readStr(asRecord(row.base), "album_audio_id") !== mixId) continue;
@@ -661,8 +671,8 @@ async function resolveTrackDetailArtists(
   if (song.source === "wy") {
     const songId = String(song.id ?? "").trim();
     if (!/^[1-9][0-9]{0,19}$/.test(songId)) return [];
-    const body = await readArtistGateway(ctx, "song/detail", { ids: songId });
-    const row = asRecordArray(body.songs)[0];
+    const row = direct ? asRecord(await nativeWyDetail(songId)) : asRecordArray((await proxy("song/detail", {ids:songId})).songs).find(row => readStr(row,"id") === songId);
+    guard();
     if (!row) return [];
     const refs: ArtistRef[] = [];
     for (const ar of asRecordArray(row.ar)) {
@@ -674,9 +684,8 @@ async function resolveTrackDetailArtists(
 
   const mid = String(song.id ?? "").trim();
   if (!mid) return [];
-  const body = await readArtistGateway(ctx, "song/query_song", { value: mid });
-  const tracks = asRecordArray(asRecord(body.data)?.tracks);
-  const matched = tracks.find((row) => readStr(row, "mid") === mid || readStr(row, "id") === mid);
+  const matched = direct ? asRecord(await nativeQqDetail(mid)) : asRecordArray(asRecord((await proxy("song/query_song", {value:mid})).data)?.tracks).find(row => readStr(row,"mid") === mid || readStr(row,"id") === mid);
+  guard();
   if (!matched) return [];
   const refs: ArtistRef[] = [];
   for (const s of asRecordArray(matched.singer)) {

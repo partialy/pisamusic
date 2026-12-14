@@ -34,12 +34,13 @@ class DefaultPlaybackSourceMetadataGateway @Inject constructor(
     override fun canFetchMetadata(source: SongType): Boolean {
         if (source != SongType.KG) return false
         if (configManager.isLocalMode()) return false
-        return configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl.isNotBlank()
+        if (!cn.partialy.pm.network.config.MusicSourceRuntime.can(source, cn.partialy.pm.network.config.MusicCapability.SEARCH)) return false
+        return configManager.musicApiRouteTicket().mode == "direct" || configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl.isNotBlank()
     }
 
     override fun routeFingerprint(source: SongType): String {
         val kgBase = configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl
-        return sha256Hex("metadata|${source.name}|$kgBase")
+        return sha256Hex("metadata|${source.name}|$kgBase|${configManager.musicApiRouteTicket().cacheSuffix}")
     }
 
     override suspend fun fetchKrmAudio(mixSongId: String): Result<KgKrmAudioResponse> =

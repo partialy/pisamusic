@@ -41,12 +41,12 @@ async function json(url:URL,options:RequestInit={}):Promise<any>{
  }
 }
 function kgSession(cookie:string){const c=parseNativeCookie(cookie);return {token:c.token||"",userid:c.userid||"0",dfid:c.dfid||"-",mid:c.KUGOU_API_MID||mid};}
-async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE){
+async function kg(path:string,params:Params,cookie="",host="gateway.kugou.com",route?:string,body?:string,clear=false,profile:KgProtocolProfile=KG_PROFILE,kgTid?:number){
  const c=kgSession(cookie),t=Math.floor(Date.now()/1000);
  const p:Params=clear?{...params}:{dfid:c.dfid,mid:c.mid,uuid:"-",appid:profile.appid,clientver:profile.clientver,clienttime:t,...(c.token?{token:c.token,userid:c.userid}:{}),...params};
  p.signature=kgSign(p,body??"",profile.salt);const url=new URL("https://"+host+path);for(const [k,v] of Object.entries(p))url.searchParams.set(k,String(v));
  const liteHeaders:Record<string,string>=profile.isLite?{"kg-thash":"5d816a0","kg-rec":"1","kg-rf":"B9EDA08A64250DEFFBCADDEE00F8F25F"}:{};
- return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(body?{"Content-Type":"application/json"}:{})}});
+ return json(url,{method:body===undefined?"GET":"POST",body,headers:{"User-Agent":"PisaMusic","kg-rc":"1",dfid:c.dfid,mid:c.mid,clienttime:String(p.clienttime??t),...liteHeaders,...(route?{"x-router":route}:{}),...(kgTid===undefined?{}:{"KG-TID":String(kgTid)}),...(body?{"Content-Type":"application/json"}:{})}});
 }
 async function wy(uri:string,data:Record<string,unknown>,cookie="",mode:"eapi"|"weapi"="eapi"){
  const c=parseNativeCookie(cookie),csrf=c.__csrf||"",now=Date.now();
@@ -131,7 +131,21 @@ export function mapNativeSearchTracks(source:Source,r:any):NativeSearchTrack[]{
 
  return (source==="kg"?r.data.lists:r.result.songs).map((s:any)=>source==="kg"?{id:String(s.FileHash??""),name:String(s.SongName??""),singer:String(s.SingerName??""),album:String(s.AlbumName??""),durationMs:Number(s.Duration||0)*1000,cover:String(s.AlbumImage||s.Image||"").replaceAll("{size}","480")}:{id:String(s.id??""),name:String(s.name??""),singer:(s.ar??[]).map((a:any)=>a.name).join("、"),album:String(s.al?.name??""),durationMs:Number(s.dt||0),cover:String(s.al?.picUrl??"")}).filter((s:any)=>s.id&&s.name);
 }
+export async function nativeKgMixMetadata(id:string){
+ const n=Number(id);
+ if(!Number.isSafeInteger(n)||n<=0||String(n)!==id)throw apiError("无效混合歌曲ID");
+ const r=kgOk(await kg("/kmr/v2/audio",{},"","gateway.kugou.com","openapi.kugou.com",JSON.stringify({data:[{entity_id:n}],fields:"album_info,base,authors.base,audio_info,extra"}),false,KG_PROFILE,238));
+ if(!Array.isArray(r.data)||!r.data.some((row:any)=>row?.__status===1&&String(row.base?.album_audio_id)===id))throw apiError("酷狗歌曲元数据ID不一致");
+ return r;
+}
+export async function nativeKgArtistMetadata(id:string){
+ if(!/^[1-9][0-9]{0,19}$/.test(id))throw apiError("无效歌手ID");
+ const r=kgOk(await kg("/kmr/v3/author",{},"","gateway.kugou.com","openapi.kugou.com",JSON.stringify({author_id:id}),false,KG_PROFILE,36));
+ if(String(r.data?.author_id)!==id)throw apiError("酷狗歌手ID不一致");
+ return r;
+}
 export async function nativeWyDetail(id:string){
+ if(!Number.isSafeInteger(Number(id))||Number(id)<=0||String(Number(id))!==id)return undefined;
  const r=wyOk(await wy("/api/v3/song/detail",{c:JSON.stringify([{id:Number(id)}])},"","weapi"));
  return r.songs?.find((s:any)=>String(s.id)===id);
 }

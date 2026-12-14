@@ -32,6 +32,10 @@ import cn.partialy.pm.network.cache.PublicCacheOperation
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicApiOperation
+import cn.partialy.pm.network.config.MusicApiRoute
+import cn.partialy.pm.network.config.MusicApiRoutePolicy
+import cn.partialy.pm.network.config.logMusicApiRoute
 import cn.partialy.pm.network.cookie.KugouCookieRepository
 import com.google.gson.JsonObject
 import java.util.Locale
@@ -369,10 +373,18 @@ class KgRepository @Inject constructor(
 
     suspend fun getKrmAudio(albumAudioId: String): Result<KgKrmAudioResponse> {
         return try {
-            val response = if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) api.getKrmAudio(albumAudioId = albumAudioId) else requestCache.load<KgKrmAudioResponse>(
-                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|krm|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.METADATA_AUX)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val response = requestCache.load<KgKrmAudioResponse>(
+                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|krm|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 listOf(albumAudioId), { it.status == 1 && it.errorCode == 0 && it.data?.any { row -> row.itemStatus == 1 && row.base?.albumAudioId == albumAudioId } == true }
-            ) { api.getKrmAudio(albumAudioId = albumAudioId) }
+            ) {
+                (if (decision.route == MusicApiRoute.DIRECT) native.kgMixMetadata(albumAudioId) else api.getKrmAudio(albumAudioId = albumAudioId))
+                    .also { configManager.requireMusicApiRouteCurrent(ticket) }
+            }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -383,10 +395,18 @@ class KgRepository @Inject constructor(
 
     suspend fun getArtistDetail(authorId: String): Result<KgArtistDetailResponse> {
         return try {
-            val response = if (!MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH)) api.getArtistDetail(id = authorId) else requestCache.load<KgArtistDetailResponse>(
-                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|artist|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl,
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.METADATA_AUX)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val response = requestCache.load<KgArtistDetailResponse>(
+                PublicCacheOperation.METADATA, configManager.isLocalMode().toString() + "|kg|artist|" + configManager.getRuntimeBootstrapState().endpoints.kgBaseUrl + "|" + decision.cacheNamespace,
                 listOf(authorId), { it.status == 1 && it.errorCode == 0 && it.data?.authorId == authorId }
-            ) { api.getArtistDetail(id = authorId) }
+            ) {
+                (if (decision.route == MusicApiRoute.DIRECT) native.kgArtistMetadata(authorId) else api.getArtistDetail(id = authorId))
+                    .also { configManager.requireMusicApiRouteCurrent(ticket) }
+            }
+            configManager.requireMusicApiRouteCurrent(ticket)
             Result.success(response)
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -400,13 +420,14 @@ class KgRepository @Inject constructor(
         pagesize: Int = 10,
     ): Result<SearchSongResponse> {
         return try {
-            val resp = api.searchSong(
-                keyword = keyword,
-                page = 1,
-                pagesize = pagesize,
-                type = "song",
-            )
-            Result.success(resp.data)
+            check(MusicSourceRuntime.can(SongType.KG, MusicCapability.SEARCH))
+            val ticket = configManager.musicApiRouteTicket()
+            val decision = MusicApiRoutePolicy.decide(ticket, "kg", MusicApiOperation.METADATA_AUX)
+            logMusicApiRoute(ticket, "kg", decision.operation, decision.route)
+            val data = if (decision.route == MusicApiRoute.DIRECT) native.searchKg(keyword, 1, pagesize, decision.cacheNamespace)
+                else api.searchSong(keyword = keyword, page = 1, pagesize = pagesize, type = "song").data
+            configManager.requireMusicApiRouteCurrent(ticket)
+            Result.success(data)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {

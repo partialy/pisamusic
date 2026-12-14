@@ -2,7 +2,7 @@ import type { BootstrapMusicSources } from "../../system/types";
 
 export type MusicApiOperation = "songSearch" | "suggest" | "hotSearch" | "match" | "personalCloud" | "playbackLink" | "downloadLink" | "system"
   | "comments" | "qualityInfo" | "hotRank" | "playlist" | "playlistSearch" | "playlistCategories" | "accountPlaylist" | "daily" | "artist" | "album"
-  | "metadata" | "lyrics" | "favorite" | "account" | "refresh" | "login" | "shareParse" | "home";
+  | "metadata" | "metadataAux" | "lyrics" | "favorite" | "account" | "refresh" | "login" | "shareParse" | "home";
 export type MusicApiRoute = "direct" | "proxy" | "direct-with-search-fallback" | "legacy" | "server";
 export type MusicApiRouteTicket = { mode: "direct" | "proxy"; revision: number };
 export type MusicApiRouteDecision = {
@@ -25,6 +25,8 @@ const migrated: Partial<Record<MusicApiOperation, ReadonlySet<string>>> = {
   qualityInfo: new Set(["kg", "wy", "qq", "kg-lite"]),
   playlistSearch: new Set(["kg", "wy"]),
   playlistCategories: new Set(["kg", "wy"]),
+  metadata: new Set(["wy", "qq"]),
+  metadataAux: new Set(["kg"]),
 };
 export function protocolMusicSource(source: string, operation: MusicApiOperation): string {
   return source === "kg-lite" && kgProtocolOperationsForKl.has(operation) ? "kg" : source;

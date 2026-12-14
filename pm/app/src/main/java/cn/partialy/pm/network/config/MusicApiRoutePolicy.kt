@@ -6,7 +6,7 @@ internal enum class MusicApiRoute { DIRECT, PROXY, DIRECT_WITH_SEARCH_FALLBACK, 
 internal enum class MusicApiOperation {
     SONG_SEARCH, SUGGEST, HOT_SEARCH, MATCH, PERSONAL_CLOUD, PLAYBACK_LINK, DOWNLOAD_LINK, SYSTEM,
     COMMENTS, QUALITY_INFO, HOT_RANK, PLAYLIST, PLAYLIST_SEARCH, PLAYLIST_CATEGORIES, ACCOUNT_PLAYLIST,
-    DAILY, ARTIST, ALBUM, METADATA, LYRICS, FAVORITE, ACCOUNT, REFRESH, LOGIN, SHARE_PARSE, HOME
+    DAILY, ARTIST, ALBUM, METADATA, METADATA_AUX, LYRICS, FAVORITE, ACCOUNT, REFRESH, LOGIN, SHARE_PARSE, HOME
 }
 
 internal data class MusicApiRouteTicket(val mode: String, val revision: Long) {
@@ -40,6 +40,8 @@ internal object MusicApiRoutePolicy {
         MusicApiOperation.QUALITY_INFO to setOf("kg", "wy", "qq", "kg-lite"),
         MusicApiOperation.PLAYLIST_SEARCH to setOf("kg", "wy"),
         MusicApiOperation.PLAYLIST_CATEGORIES to setOf("kg", "wy"),
+        MusicApiOperation.METADATA to setOf("wy", "qq"),
+        MusicApiOperation.METADATA_AUX to setOf("kg"),
     )
 
     fun protocolSource(source: String, operation: MusicApiOperation): String =
