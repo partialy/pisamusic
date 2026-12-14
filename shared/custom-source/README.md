@@ -21,9 +21,9 @@
 - 运行诊断沿用现有 system 日志分类，事件 custom_source_operation；只记录固定事件/结果、耗时、版本指纹前缀等白名单字段，PM 捕获账号作用域，不记录脚本、原始错误、凭据或 URL。独立日志分类及 UI 不在本轮范围。
 
 ## 验证状态
-- PM：Kotlin 模块专项编译（Android 37.2 API stubs）、QuickJS 1.1.3 Windows JVM/JNI JUnit 20/20。不是 Android 真机验收；完整 APK 构建前轮受 JVM 原生内存不足阻塞。
-- Yixi：test:custom-source 28/28，专项 TypeScript 检查通过。安装包 Worker/WASM、真实公网音源仍待验收。
-- 待完成：MG 音质、QQ 缺失媒体 MID 补全、自定义物理缓存、真实媒体流与 Server 实际计次联调、Android 隔离进程真机回归、桌面安装包验收；UI 并行独立实现，下载已接入主业务入口。
+- PM：Kotlin 模块专项编译（Android 37.2 API stubs）、QuickJS 1.1.3 Windows JVM/JNI JUnit 22/22。不是 Android 真机验收；完整 APK 构建前轮受 JVM 原生内存不足阻塞。
+- Yixi：test:custom-source 29/29，专项 TypeScript 检查通过。安装包 Worker/WASM、真实公网音源仍待验收。
+- 待完成：MG 逐首音质证据（当前 SDK 仅有平台音质目录）、自定义物理缓存、真实媒体流与 Server 实际计次联调、Android 隔离进程真机回归、桌面安装包验收；UI 并行独立实现，下载已接入主业务入口。
 
 ## 双端 UI 合入
 - UI 分支 ddb688ec 已合入逻辑分支（d77fd1af）；PM Gateway 使用 Hilt 单例及隔离测试，StateFlow 同步；Yixi 保留 IPC 并拒绝旧 revision 回包。实际播放已接入，待验收。
@@ -37,3 +37,8 @@
 - 播放/下载独立四模式，按 Provider 顺序串行取链；混合批次延迟到 worker 逐首预检，仅 Server 候选申请代理配额。10 首中本地成功 6 首、Server 成功 4 首的模拟用例验证仅 4 次 Server 分支调用；尚未实测 Server 数据库扣减。明确配额不足或无资源可回退，不确定失败、权限拒绝和取消不盲目回退。
 - 自定义资源使用独立逻辑播放 URI、受控流读取和 custom: 资源身份；不落物理缓存，下载恢复从零开始（不实现断点续传）并锁定原脚本版本，不与内置资源拼接。现有内置缓存及跨源匹配策略保留。
 - PM：业务 Kotlin 独立编译及 JVM/JNI 测试；Android Activity/HeaderAdapter 完整生成绑定与 APK 尚未验收（此前全量构建 JVM 堆不足）。Yixi：专项与 Vue 类型检查；完整 node 类型检查仍有其他模块既有错误。
+
+## 兼容性回归（e421a831）
+- KG 拒绝全零 Hash，不把占位 Hash 当作可用音质；PM 在 dispatch 前校验已声明能力，LX console 缺失时提供隔离空实现；不输出脚本日志。
+- Yixi 切歌/清除句柄主动取消旧媒体请求，下载失败路径关闭本地媒体流；内置优先仅对明确无资源或代理配额错误回退，不把通用 502、超时及不确定错误当作无资源。
+- MG 当前 SDK 的 song/quality 是平台级目录，非逐首可用音质；暂不伪造数据，混合模式保留内置回退。真实第三方 LX 脚本、实际 Server 数据库计次和 Android 安装验收未完成。
