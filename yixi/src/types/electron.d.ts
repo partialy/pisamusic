@@ -821,7 +821,28 @@ type ShortcutRegistrationResult = {
   reason?: string;
 };
 
+type CustomSourceRegistry = import("../../electron/customSource/types").Registry;
+type CustomSourceRecord = import("../../electron/customSource/types").ScriptRecord;
+type CustomSourceCapability = import("../../electron/customSource/types").Capability;
+type CustomSourceMode = import("../../electron/customSource/types").ProviderMode;
+type CustomSourcePreview = {token:string;metadata:import("../../electron/customSource/types").ScriptMetadata;sha256:string;bytes:number};
+
 type ElectronIpcApi = {
+  customSourceList(): Promise<CustomSourceRegistry>;
+  customSourceConfigure(enabled:boolean,mode:CustomSourceMode): Promise<CustomSourceRegistry>;
+  customSourceSetEnabled(id:string,enabled:boolean): Promise<CustomSourceRegistry>;
+  customSourceReorder(ids:string[]): Promise<CustomSourceRegistry>;
+  customSourcePreviewFile(updateId?:string): Promise<CustomSourcePreview|null>;
+  customSourcePreviewUrl(url:string,updateId?:string): Promise<CustomSourcePreview>;
+  customSourceCheckUpdate(id:string): Promise<CustomSourcePreview>;
+  customSourcePreviewRollback(id:string): Promise<CustomSourcePreview>;
+  customSourceConfirm(token:string): Promise<CustomSourceRecord>;
+  customSourceCancel(token:string): Promise<void>;
+  customSourceDelete(id:string): Promise<CustomSourceRegistry>;
+  customSourceReadCode(id:string): Promise<string>;
+  customSourceTest(id:string): Promise<CustomSourceCapability[]>;
+  customSourceExport(id:string): Promise<boolean>;
+  onCustomSourceChanged(callback:(revision:number)=>void): ()=>void;
   minimizeWindow: () => void;
   maximizeWindow: () => void;
   closeWindow: () => void;

@@ -823,7 +823,26 @@ const qaIpc = {
     ipcRenderer.invoke("qa:post-comment", cloneIpcPayload({ id, input })),
 };
 
+const customSourceIpc = {
+  customSourceList: () => ipcRenderer.invoke("custom-source:list"),
+  customSourceConfigure: (enabled:boolean, mode:import("./customSource/types").ProviderMode) => ipcRenderer.invoke("custom-source:configure",enabled,mode),
+  customSourceSetEnabled: (id:string, enabled:boolean) => ipcRenderer.invoke("custom-source:set-enabled",id,enabled),
+  customSourceReorder: (ids:string[]) => ipcRenderer.invoke("custom-source:reorder",cloneIpcPayload(ids)),
+  customSourcePreviewFile: (updateId?:string) => ipcRenderer.invoke("custom-source:preview-file",updateId),
+  customSourcePreviewUrl: (url:string,updateId?:string) => ipcRenderer.invoke("custom-source:preview-url",url,updateId),
+  customSourceCheckUpdate: (id:string) => ipcRenderer.invoke("custom-source:check-update",id),
+  customSourcePreviewRollback: (id:string) => ipcRenderer.invoke("custom-source:preview-rollback",id),
+  customSourceConfirm: (token:string) => ipcRenderer.invoke("custom-source:confirm",token),
+  customSourceCancel: (token:string) => ipcRenderer.invoke("custom-source:cancel",token),
+  customSourceDelete: (id:string) => ipcRenderer.invoke("custom-source:delete",id),
+  customSourceReadCode: (id:string) => ipcRenderer.invoke("custom-source:read-code",id),
+  customSourceTest: (id:string) => ipcRenderer.invoke("custom-source:test",id),
+  customSourceExport: (id:string) => ipcRenderer.invoke("custom-source:export",id),
+  onCustomSourceChanged: (callback:(revision:number)=>void) => on("custom-source:changed",callback),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
+  ...customSourceIpc,
   ...windowIpc,
   ...startupIpc,
   ...updaterIpc,
