@@ -32,7 +32,11 @@ import cn.partialy.pm.network.cookie.WebMusicSessionStore
 import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.thirdparty.ThirdPartyAccountsEvent
@@ -82,10 +86,16 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         recreated = savedInstanceState != null
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !night, lightNavigationBarIcons = !night)
-        binding.root.applySystemBarsInsets(protectIme = true) { bars ->
-            binding.statusBarSpacer.updateLayoutParams { height = bars.top }
-            binding.bottomActions.updatePadding(bottom = dp(16) + bars.bottom)
-        }
+        binding.root.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.bottomActions)),
+            onSystemBarsChanged = { bars ->
+                binding.statusBarSpacer.updateLayoutParams { height = bars.top }
+                binding.bottomActions.updatePadding(bottom = dp(16) + bars.bottom)
+            },
+        )
         binding.backButton.setOnClickListener { finish() }
         binding.moreButton.setOnClickListener { showMenu() }
         binding.importButton.setOnClickListener { ThirdPartyPlaylistImportActivity.start(this) }

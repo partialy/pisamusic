@@ -15,16 +15,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { NTab, NTabs } from "naive-ui";
 import { Settings2 } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
 import MainPlayerSettings from "@/components/setting/lyric/MainPlayerSettings.vue";
 import { PLAYER_SETTINGS_SECTIONS, type PlayerSettingsSection } from "@/components/setting/lyric/lyricSettingOptions";
 
-withDefaults(defineProps<{ show?: boolean }>(), { show: false });
+const props = withDefaults(defineProps<{ show?: boolean; initialSection?: PlayerSettingsSection }>(), {
+  show: false,
+  initialSection: "style",
+});
 const emit = defineEmits<{ "update:show": [value: boolean]; close: [] }>();
-const activeSection = ref<PlayerSettingsSection>("style");
+const activeSection = ref<PlayerSettingsSection>(props.initialSection);
+
+watch(
+  () => [props.show, props.initialSection] as const,
+  ([show, section]) => {
+    if (show && section) activeSection.value = section;
+  },
+  { immediate: true },
+);
 
 function updateShow(value: boolean) {
   emit("update:show", value);

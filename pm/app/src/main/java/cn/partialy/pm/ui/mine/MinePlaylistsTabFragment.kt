@@ -6,8 +6,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import androidx.core.view.isVisible
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
@@ -144,8 +144,7 @@ class MinePlaylistsTabFragment : Fragment() {
     private fun hideKeyboard() {
         val input = _binding?.inlineSearch?.searchInput ?: return
         if (!input.hasFocus()) return
-        input.clearFocus()
-        context?.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(input.windowToken, 0)
+        PmImeActions.hide(input, clearFocus = true)
     }
 
     companion object {

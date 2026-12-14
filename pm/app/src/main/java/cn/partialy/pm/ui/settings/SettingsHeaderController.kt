@@ -5,7 +5,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
-import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -13,7 +12,12 @@ import androidx.core.widget.NestedScrollView
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.LinearLayoutManager
 import cn.partialy.pm.R
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.mine.MineRefreshedChromePolicy
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
@@ -28,6 +32,8 @@ internal class SettingsHeaderController(
     private val statusSpacer: View = root.findViewById(R.id.settingsStatusBarSpacer),
     private val enableScrollGlass: Boolean = true,
     private val applyContentInsets: ((topPx: Int, bottomPx: Int) -> Unit)? = null,
+    imeStrategy: PmImeAnimationStrategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+    imeTargets: List<PmImeTarget> = emptyList(),
 ) {
     private val glass = root.findViewById<PmFeatheredGlassView>(R.id.settingsGlass)
     private val backdrop = root.findViewById<View>(R.id.settingsBackdrop)
@@ -41,6 +47,7 @@ internal class SettingsHeaderController(
     private var lastOffset = -1
     private var shortListAnchorRequested = false
     private var observedTree: ViewTreeObserver? = null
+    private var imeBinding: PmImeBindingHandle? = null
     private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
         syncScroll()
         true
@@ -64,14 +71,20 @@ internal class SettingsHeaderController(
         // Header rows have a fixed height. Reserve their space before the first list layout,
         // rather than measuring a list at y=0 then changing its start edge after layout.
         applyGeometry()
-        root.applySystemBarsInsets(protectIme = protectIme) { insets ->
-            topInset = insets.top
-            bottomInset = insets.bottom
-            if (statusSpacer.layoutParams.height != topInset) {
-                statusSpacer.updateLayoutParams<ViewGroup.LayoutParams> { height = topInset }
-            }
-            refresh()
-        }
+        imeBinding = root.bindImeInsets(
+            windowMode = if (protectIme) PmImeWindowMode.ROOT_IME_PADDING else PmImeWindowMode.OBSERVE_ONLY,
+            paddingMode = if (protectIme) PmImePaddingMode.EXTRA_OVER_NAV else PmImePaddingMode.NONE,
+            strategy = if (protectIme) imeStrategy else PmImeAnimationStrategy.NONE,
+            targets = if (protectIme) imeTargets else emptyList(),
+            onSystemBarsChanged = { insets ->
+                topInset = insets.top
+                bottomInset = insets.bottom
+                if (statusSpacer.layoutParams.height != topInset) {
+                    statusSpacer.updateLayoutParams<ViewGroup.LayoutParams> { height = topInset }
+                }
+                refresh()
+            },
+        )
         chrome.addOnLayoutChangeListener(chromeLayoutListener)
         if (enableScrollGlass) {
             when (scroll) {
@@ -190,7 +203,8 @@ internal class SettingsHeaderController(
         observedTree?.takeIf { it.isAlive }?.removeOnPreDrawListener(preDrawListener)
         observedTree = null
         chrome.removeOnLayoutChangeListener(chromeLayoutListener)
-        ViewCompat.setOnApplyWindowInsetsListener(root, null)
+        imeBinding?.dispose()
+        imeBinding = null
         when (scroll) {
             is RecyclerView -> scroll.removeOnScrollListener(recyclerListener)
             is NestedScrollView -> scroll.setOnScrollChangeListener(null as NestedScrollView.OnScrollChangeListener?)

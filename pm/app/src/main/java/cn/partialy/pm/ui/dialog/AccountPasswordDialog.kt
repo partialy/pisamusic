@@ -2,11 +2,10 @@ package cn.partialy.pm.ui.dialog
 
 import android.view.View
 import androidx.activity.ComponentActivity
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.databinding.DialogAccountProfileChangePasswordBinding
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.message.PmMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -49,7 +48,7 @@ fun showAccountPasswordDialog(
             cancel.isEnabled = false
             inputs.forEach { it.isEnabled = false }
             dialog.setCancelable(false)
-            ViewCompat.getWindowInsetsController(fields.root)?.hide(WindowInsetsCompat.Type.ime())
+            PmImeActions.hide(fields.root)
             val loading = PmMessage.loading(activity, dialog = dialog)
             activity.lifecycleScope.launch {
                 try {

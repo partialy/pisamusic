@@ -38,7 +38,13 @@ import kotlinx.coroutines.withTimeout
 
 /** 只解析并打开在线歌单，不写入收藏或本地歌单。 */
 object PlaylistLinkImportDialog {
-    fun show(activity: BaseActivity, repository: WyCookieRepository, kgRepository: KgRepository, musicServiceRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository) {
+    fun show(
+        activity: BaseActivity,
+        repository: WyCookieRepository,
+        kgRepository: KgRepository,
+        musicServiceRepository: cn.partialy.pm.network.musicservice.MusicServiceRepository,
+        onDismiss: (() -> Unit)? = null,
+    ) {
         val binding = DialogPlaylistLinkImportBinding.inflate(LayoutInflater.from(activity))
         var request: Job? = null
         var busy = false
@@ -159,6 +165,7 @@ object PlaylistLinkImportDialog {
             loadingMessage?.dismiss()
             request?.cancel()
             activity.lifecycle.removeObserver(observer)
+            onDismiss?.invoke()
         }
     }
 

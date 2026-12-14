@@ -17,7 +17,6 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -40,6 +39,7 @@ import cn.partialy.pm.ui.home.PlaylistCategoryTone
 import cn.partialy.pm.ui.home.viewModels.HomePlaylistExploreViewModel
 import cn.partialy.pm.ui.home.viewModels.PlaylistChildTagUi
 import cn.partialy.pm.ui.home.viewModels.PlaylistParentTagUi
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.widget.PmCapsuleItem
@@ -462,14 +462,11 @@ class HomePlaylistExploreActivity : BaseActivity() {
     }
 
     private fun showKeyboardForSearch() {
-        binding.categorySearchInput.requestFocus()
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.showSoftInput(binding.categorySearchInput, InputMethodManager.SHOW_IMPLICIT)
+        PmImeActions.show(binding.categorySearchInput, requestFocus = true)
     }
 
     private fun hideKeyboard() {
-        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        imm.hideSoftInputFromWindow(binding.categorySearchInput.windowToken, 0)
+        PmImeActions.hide(binding.categorySearchInput)
     }
 
     @DrawableRes

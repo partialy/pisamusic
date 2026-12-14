@@ -1,6 +1,6 @@
 <template>
   <AppModal
-    :show="show"
+    :show="show && !suspended"
     title="公告"
     :icon="Megaphone"
     :width="680"
@@ -8,8 +8,8 @@
     :mask-closable="!automatic"
     :close-on-esc="!automatic"
     @update:show="emit('update:show', $event)"
-    @after-leave="emit('afterLeave')">
-    <div class="announcement-detail-body">
+    @after-leave="handleAfterLeave">
+    <div ref="bodyRef" class="announcement-detail-body">
       <div class="announcement-detail-meta">
         <span>{{ announcement?.publisher || "PisaMusic Team" }}</span>
         <span>{{ announcement?.time || "刚刚" }}</span>
@@ -36,7 +36,7 @@
             class="announcement-highlight"
             :class="{
               actionable: Boolean(block.action),
-              'link-action': ['open_url', 'open_page', 'join_room', 'open_share'].includes(announcementOperation(block.action) || ''),
+              'link-action': ['open_url', 'open_page', 'open_setting', 'open_faq', 'join_room', 'open_share'].includes(announcementOperation(block.action) || ''),
             }"
             :style="{ color: resolveAnnouncementColor(block.color) }"
             :title="block.actionLabel"
@@ -66,7 +66,7 @@
 
 <script setup lang="ts">
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { NButton } from "naive-ui";
 import { Megaphone } from "lucide-vue-next";
@@ -74,6 +74,13 @@ import AppModal from "@/components/common/AppModal.vue";
 import type { AnnouncementAction } from "@/types/announcement";
 import { selectAction } from "@/action/protocol";
 import { executeDesktopAction } from "@/action/desktopDispatcher";
+import { useActionDialogs } from "@/action/actionDialogs";
+import {
+  isDesktopAnnouncementClosingAction,
+  resolveDesktopOverlaySuspendMode,
+} from "@/action/actionOverlayCoordinator";
+import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
+import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import {
   resolveAnnouncementColor,
   normalizeAnnouncementContent,
@@ -98,9 +105,56 @@ const emit = defineEmits<{
 }>();
 
 const router = useRouter();
+const actionDialogs = useActionDialogs();
+const redemptionDialog = useRedemptionDialog();
+const feedbackHistoryDialog = useFeedbackHistoryDialog();
+const bodyRef = ref<HTMLElement | null>(null);
+const suspended = ref(false);
+const suspendMode = ref<"none" | "redemption" | "feedbackHistory">("none");
+let savedScrollTop = 0;
 const executingAction = ref(false);
 const confirming = ref(false);
 const remaining = ref(0);
+
+function handleAfterLeave() {
+  if (!suspended.value) emit("afterLeave");
+}
+
+function restoreFromOverlay() {
+  if (!suspended.value) return;
+  suspended.value = false;
+  suspendMode.value = "none";
+  const top = savedScrollTop;
+  void nextTick(() => {
+    if (bodyRef.value) bodyRef.value.scrollTop = top;
+  });
+}
+
+watch(
+  () => redemptionDialog.visible.value,
+  (visible) => {
+    if (suspendMode.value === "redemption" && !visible) {
+      restoreFromOverlay();
+    }
+  },
+);
+watch(
+  () => feedbackHistoryDialog.historyVisible.value,
+  (visible) => {
+    if (suspendMode.value === "feedbackHistory" && !visible) {
+      restoreFromOverlay();
+    }
+  },
+);
+watch(
+  () => props.show,
+  (visible) => {
+    if (!visible) {
+      suspended.value = false;
+      suspendMode.value = "none";
+    }
+  },
+);
 const content = computed(() => normalizeAnnouncementContent(props.announcement?.content));
 const confirmLabel = computed(() => {
   const label = props.announcement?.confirmText || "我知道了";
@@ -145,15 +199,29 @@ async function executeAction(action: NonNullable<AnnouncementAction>) {
   if (!result.success) throw new Error(result.message);
 }
 
-async function runAction(open: () => Promise<unknown>, confirmOnSuccess: boolean) {
+async function runAction(action: NonNullable<AnnouncementAction>, forceConfirmOnNav: boolean) {
   const notice = props.announcement;
-  if (!notice || !props.show || executingAction.value || confirming.value) return;
+  if (!notice || !props.show || executingAction.value || confirming.value || suspended.value) return;
   const confirm = props.confirm;
+  const mode = resolveDesktopOverlaySuspendMode(action);
   executingAction.value = true;
+  if (mode !== "none") {
+    savedScrollTop = bodyRef.value?.scrollTop ?? 0;
+    suspended.value = true;
+    if (mode === "actionDialogs") {
+      actionDialogs.pushOverlayDismiss(restoreFromOverlay);
+    } else {
+      suspendMode.value = mode;
+    }
+  }
   try {
-    await open();
-    if (confirmOnSuccess) await confirm(notice);
+    await executeAction(action);
+    const shouldConfirm = forceConfirmOnNav
+      ? mode === "none"
+      : isDesktopAnnouncementClosingAction(action);
+    if (shouldConfirm) await confirm(notice);
   } catch (error) {
+    if (mode !== "none") restoreFromOverlay();
     window.$message?.error(getUserErrorMessage(error));
   } finally {
     executingAction.value = false;
@@ -161,14 +229,13 @@ async function runAction(open: () => Promise<unknown>, confirmOnSuccess: boolean
 }
 
 function handleGoto() {
-  const action=gotoAction.value;
-  if(action) void runAction(()=>executeAction(action),true);
+  const action = gotoAction.value;
+  if (action) void runAction(action, true);
 }
 
 function handleHighlightAction(block: AnnouncementBlock) {
-  if(block.type!=="highlight"||!block.action)return;
-  const action=block.action;
-  void runAction(()=>executeAction(action),announcementOperation(action)==="open_page");
+  if (block.type !== "highlight" || !block.action) return;
+  void runAction(block.action, false);
 }
 </script>
 

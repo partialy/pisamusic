@@ -493,6 +493,7 @@ class LocalMediaMatchActivity : BaseActivity() {
             context.startActivity(Intent(context, LocalMediaMatchActivity::class.java).apply {
                 putExtra("job", id)
             })
+            AppActivityTransitions.applyForward(context)
         }
     }
 }

@@ -43,7 +43,7 @@ import RedemptionHistoryModal from "./RedemptionHistoryModal.vue";
 
 const user = useUserStore();
 const { openAccountLogin } = useAccountLoginDialog();
-const { panel, visible, busy, generation, switchPanel, afterLeave, invalidate, closeRedemptionDialog } = useRedemptionDialog();
+const { panel, visible, busy, generation, returnToCodeAfterChild, switchPanel, afterLeave, invalidate, closeRedemptionDialog } = useRedemptionDialog();
 const code = ref("");
 const message = ref<string | null>(null);
 let loginDialogOpen = false;
@@ -63,7 +63,7 @@ watch(() => [panel.value, visible.value] as const, ([current, show]) => {
   const finish = () => {
     loginDialogOpen = false;
     if (panel.value !== "login") return;
-    if (visible.value) switchPanel("code");
+    if (visible.value) switchPanel(returnToCodeAfterChild.value ? "code" : "history");
     afterLeave("login");
   };
   try { openAccountLogin({ onAfterLeave: finish }); }
@@ -73,7 +73,9 @@ onBeforeUnmount(() => { invalidate(); if (panel.value) afterLeave(panel.value); 
 
 function closeCode(show: boolean) { if (!show) closeRedemptionDialog(); }
 function closeChild(from: "rules" | "history", show: boolean) {
-  if (!show && panel.value === from) switchPanel("code");
+  if (!show && panel.value === from) {
+    switchPanel(returnToCodeAfterChild.value ? "code" : "closed");
+  }
 }
 function openHistory() { switchPanel(user.isLogin ? "history" : "login"); }
 

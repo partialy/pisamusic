@@ -8,7 +8,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -28,6 +27,7 @@ import cn.partialy.pm.network.qa.QaContentParser
 import cn.partialy.pm.network.qa.QaReplyDto
 import cn.partialy.pm.network.qa.QaTimeFormatter
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -61,6 +61,7 @@ class QaDetailBottomSheet(
     private var dismissedByUser = false
     private var tempHiddenForOverlay = false
     private var savedScrollY = 0
+    private var overlayHostController: cn.partialy.pm.action.PmActionOverlayCoordinator.HostController? = null
     private var lastDetailKey: String? = null
     private var lastCommentsKey: String? = null
 
@@ -294,11 +295,13 @@ class QaDetailBottomSheet(
         root.addView(composerContainer)
 
         sheet.setContentView(root)
-        sheet.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+        PmBottomSheet.bindIme(
+            dialog = sheet,
+            contentRoot = root,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            fixedHeightFraction = 0.90f,
+            alwaysHiddenOnShow = true,
         )
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
 
         // 仅允许顶部标题栏拖动收起
         sheet.behavior.addBottomSheetCallback(object : BottomSheetBehavior.BottomSheetCallback() {
@@ -321,8 +324,16 @@ class QaDetailBottomSheet(
                 scrollView?.post { scrollView?.scrollTo(0, savedScrollY) }
             }
         }
+        overlayHostController = cn.partialy.pm.action.PmActionOverlayCoordinator.HostController(
+            activity = activity,
+            dialog = sheet,
+            scrollView = scrollView,
+            fixedHeightFraction = 0.90f,
+        )
         sheet.setOnDismissListener {
-            if (tempHiddenForOverlay) return@setOnDismissListener
+            if (overlayHostController?.isTemporarilyHidden() == true || tempHiddenForOverlay) return@setOnDismissListener
+            overlayHostController?.markHostDismissed()
+            overlayHostController = null
             dismissedByUser = true
             dialog = null
             onDismissed()
@@ -430,33 +441,9 @@ class QaDetailBottomSheet(
     }
 
     private fun handleInlineAction(binding: PmActionBinding) {
-        val currentSheet = dialog ?: return
-        val overlay = QaContentParser.isSheetOverlayAction(binding)
-        if (overlay) {
-            savedScrollY = scrollView?.scrollY ?: 0
-            tempHiddenForOverlay = true
-            PmMessage.unregister(currentSheet)
-            currentSheet.hide()
-        }
-        val ctx = PmActionDispatcher.Context(
-            activity = activity,
-            onOverlayDismiss = {
-                if (!tempHiddenForOverlay || dismissedByUser || activity.isFinishing || activity.isDestroyed) return@Context
-                tempHiddenForOverlay = false
-                val targetSheet = dialog ?: return@Context
-                PmMessage.register(targetSheet)
-                targetSheet.show()
-                PmBottomSheet.configureExpanded(targetSheet, fixedHeightFraction = 0.90f)
-                scrollView?.post { scrollView?.scrollTo(0, savedScrollY) }
-            },
-        )
-        val result = PmActionDispatcher.execute(binding.select("android"), ctx)
-        if (!result.success) {
-            if (overlay && tempHiddenForOverlay) {
-                tempHiddenForOverlay = false
-                PmMessage.register(currentSheet)
-                currentSheet.show()
-            }
+        val controller = overlayHostController ?: return
+        val result = controller.execute(binding)
+        if (!result.success && result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
             PmMessage.error(activity, result.message ?: activity.getString(R.string.common_operation_failed))
         }
     }

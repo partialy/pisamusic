@@ -47,9 +47,11 @@ object CheckinHistorySheet {
         activity: Activity,
         scope: CoroutineScope,
         checkinRepository: CheckinRepository,
-        streak: Int,
-        totalDays: Int,
-        extraRemaining: Long,
+        streak: Int = 0,
+        totalDays: Int = 0,
+        extraRemaining: Long = 0L,
+        loadSummaryIfMissing: Boolean = false,
+        onDismiss: (() -> Unit)? = null,
     ): BottomSheetDialog {
         val sheet = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetCheckinHistoryBinding.inflate(LayoutInflater.from(activity))
@@ -168,14 +170,28 @@ object CheckinHistorySheet {
         binding.checkinHistoryCloseButton.setOnClickListener { sheet.dismiss() }
         binding.checkinHistoryRetryBtn.setOnClickListener { fetchPage(reset = true) }
 
+        var summaryJob: Job? = null
+        if (loadSummaryIfMissing) {
+            summaryJob = scope.launch {
+                runCatching { checkinRepository.getStatus() }.getOrNull()?.let { status ->
+                    if (!sheet.isShowing || !sameOwner()) return@let
+                    binding.checkinHistoryMetricStreak.text = "${status.currentStreak} 天"
+                    binding.checkinHistoryMetricTotal.text = "${status.totalDays} 天"
+                    binding.checkinHistoryMetricExtra.text = "${status.extraRemaining} 次"
+                }
+            }
+        }
+
         val accountListener: () -> Unit = {
             activity.runOnUiThread { if (sheet.isShowing && !sameOwner()) sheet.dismiss() }
         }
         AccountSessionStore.onLibraryAccountChanged(accountListener)
         sheet.setOnDismissListener {
+            summaryJob?.cancel()
             loadJob?.cancel()
             AccountSessionStore.removeLibraryAccountChangedListener(accountListener)
             PmMessage.unregister(sheet)
+            onDismiss?.invoke()
         }
         sheet.show()
         PmMessage.register(sheet)

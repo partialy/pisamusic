@@ -191,7 +191,7 @@ import { useAudioStore, useLyricStore, useRuntimeConfigStore, useUserStore } fro
 import { PlayControlBtn, PlaySequence, VolumePanel } from ".";
 import { debounce, defaultSongCover, formatDuration } from '@/utils/common';
 import { EMPTY_LYRIC_TEXT, getLyricLineText } from "@/utils/lyricLine";
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { Download as DownloadIcon } from "lucide-vue-next";
 import {
   PlayListIcon,
@@ -223,6 +223,7 @@ import { usePlayerBarLyricStore } from "@/store/playerBarLyric";
 import { findLyricLineIndex } from "@/utils/lyricLine";
 import { usePlaybackCommands } from "@/listenTogether/playbackCommands";
 import ListenTogetherEntry from "@/components/listenTogether/ListenTogetherEntry.vue";
+import { useActionDialogs } from "@/action/actionDialogs";
 import { useDesktopLyricStore } from "@/store/desktopLyric";
 import { useThemeStore } from "@/store/theme";
 import RefreshedBarGlassLayer from "./RefreshedBarGlassLayer.vue";
@@ -370,6 +371,23 @@ const toggleMuted = () => {
 
 // 播放列表控制
 const showSequence = ref(false);
+const actionDialogs = useActionDialogs();
+const commonStoreForQueue = useCommonStore();
+watch(
+  () => actionDialogs.playQueueVisible.value,
+  (visible) => {
+    if (visible && !commonStoreForQueue.showPlayer) {
+      showSequence.value = true;
+    } else if (!visible) {
+      showSequence.value = false;
+    }
+  },
+);
+watch(showSequence, (visible) => {
+  if (!visible && actionDialogs.playQueueVisible.value) {
+    actionDialogs.playQueueVisible.value = false;
+  }
+});
 
 const handleSeek = debounce((val: number) => {
   playbackCommands.seekSeconds(val);

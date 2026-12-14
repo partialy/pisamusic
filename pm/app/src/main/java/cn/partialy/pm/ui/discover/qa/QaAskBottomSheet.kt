@@ -7,7 +7,6 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.WindowManager
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -17,7 +16,9 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.doAfterTextChanged
 import cn.partialy.pm.R
 import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.widget.PmSheetLayout
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import kotlin.math.roundToInt
 
@@ -54,7 +55,7 @@ class QaAskBottomSheet(
         val tertiaryText = ContextCompat.getColor(activity, R.color.mine_refreshed_text_tertiary)
         val mutedSurface = ContextCompat.getColor(activity, R.color.mine_refreshed_surface_muted)
 
-        val root = LinearLayout(activity).apply {
+        val root = PmSheetLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
                 cornerRadius = dp(24).toFloat()
@@ -104,6 +105,7 @@ class QaAskBottomSheet(
         header.addView(headRow)
 
         val scroll = ScrollView(activity).apply {
+            tag = "pm_sheet_body"
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         val body = LinearLayout(activity).apply {
@@ -242,11 +244,13 @@ class QaAskBottomSheet(
         root.addView(scroll)
 
         sheet.setContentView(root)
-        sheet.window?.setSoftInputMode(
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
-                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
+        PmBottomSheet.bindIme(
+            dialog = sheet,
+            contentRoot = root,
+            mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
+            maxHeightFraction = 0.85f,
+            alwaysHiddenOnShow = true,
         )
-        PmBottomSheet.applyNavigationBarInsetPadding(root)
         sheet.setOnShowListener { PmBottomSheet.configureExpanded(sheet, maxHeightFraction = 0.85f) }
         sheet.setOnDismissListener {
             dialog = null

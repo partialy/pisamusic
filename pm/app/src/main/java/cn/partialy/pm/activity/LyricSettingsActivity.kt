@@ -98,8 +98,15 @@ class LyricSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             "style" -> LyricSettingsSheet.show(this) { refreshSettings() }
             "status_bar" -> StatusBarLyricSettingsActivity.start(this)
-            "bluetooth" -> startActivity(Intent(this, BluetoothLyricSettingsActivity::class.java))
+            "bluetooth" -> BluetoothLyricSettingsActivity.start(this)
             "colors" -> LyricColorPresetsActivity.start(this)
+        }
+    }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(Intent(context, LyricSettingsActivity::class.java))
+            AppActivityTransitions.applyForward(context)
         }
     }
 }

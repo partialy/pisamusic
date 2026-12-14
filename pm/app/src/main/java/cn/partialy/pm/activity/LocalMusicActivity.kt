@@ -19,7 +19,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -53,6 +52,7 @@ import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SongMoreMenu
 import cn.partialy.pm.ui.dialog.SongMoreMenuDependencies
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
+import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.local.LocalCoverLoader
@@ -1005,17 +1005,13 @@ class LocalMusicActivity : BaseDownloadActivity() {
         renderPage(animateSearch = true)
         if (open) {
             val input = if (isDetailActive) binding.detailSearchInput else binding.localSearchInput
-            input.apply {
-                requestFocus()
-                post { getSystemService<InputMethodManager>()?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT) }
-            }
+            PmImeActions.showPost(input)
         }
     }
 
     private fun hideKeyboard() {
         val target = currentFocus ?: if (isDetailActive) binding.detailSearchInput else binding.localSearchInput
-        getSystemService<InputMethodManager>()?.hideSoftInputFromWindow(target.windowToken, 0)
-        target.clearFocus()
+        PmImeActions.hide(target, clearFocus = true)
     }
 
     private fun showPageMenu() {

@@ -11,16 +11,20 @@ import cn.partialy.pm.databinding.BottomSheetDynamicBackgroundSettingsBinding
 import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.utils.SongCoverUrl
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.util.Locale
 
 /** 所有编辑仅改变本次弹窗的草稿，保存之前不触碰运行配置。 */
 internal object DynamicBackgroundSettingsSheet {
-    fun show(activity: ComponentActivity, song: SongInfo?, onSaved: () -> Unit, targetId: Int = 0) {
+    fun show(
+        activity: ComponentActivity,
+        song: SongInfo?,
+        onSaved: () -> Unit,
+        targetId: Int = 0,
+        onDismiss: (() -> Unit)? = null,
+    ) {
         val dialog = cn.partialy.pm.ui.dialog.PmBottomSheet.createDialog(activity)
         val binding = BottomSheetDynamicBackgroundSettingsBinding.inflate(dialog.layoutInflater)
         dialog.setContentView(binding.root)
-        cn.partialy.pm.ui.dialog.PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
         var draft = SettingsPrefs.getPlayerFlowBackgroundConfig(activity)
         var syncing = false
         val preview = PlayerBackgroundController(
@@ -124,7 +128,7 @@ internal object DynamicBackgroundSettingsSheet {
             dialog.dismiss()
         }
         loadDraft()
-        DynamicBackgroundSettingsWindow(activity, dialog, binding, preview).show()
+        DynamicBackgroundSettingsWindow(activity, dialog, binding, preview, onDismiss).show()
         cn.partialy.pm.ui.settings.SettingsDeepTarget.locate(binding.backgroundSettingsScroll, targetId)
     }
 }

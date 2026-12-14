@@ -42,6 +42,8 @@
 - Admin 通过「运营与增长 → 客户端展示 → 发现页配置」发布 PM 与 yixi 共用的原生布局，包含 9 个模块的显隐和排序、运营内容，以及[统一动作和红点配置](../server/apidoc/admin/discoverLayout.md)。两端读取 [发现页接口](../server/apidoc/config/getDiscover.md)的 `nativeLayout`，配置不可用时使用内置布局。
 - `url`、`updatedAt`、`businessH5` 继续供旧版 WebView 发现页消费。`businessH5` 标识可接宿主的 HTTPS 业务页面，PM 使用来源限定的 WebMessage，yixi 使用桌面 WebHost。业务域名与 Admin「H5 配置 → 业务页面」的配置对齐，未配置时可使用官方站点的 `/h5`。
 
+- KLAUTO 侧栏入口由 Admin「侧栏菜单 → 内置入口控制」配置。双端从启动快照或[侧栏菜单接口](../server/apidoc/config/getSidebarMenu.md)读取 `builtinItems` 中的 `kl_auto`，仅在在线模式且配置显式启用时展示。旧配置或旧服务端缺少该项时默认隐藏。
+
 ## 公告与专属消息
 
 - 系统公告存储在 `announcements`，通过 `enabled` 控制客户端是否拉取；停用只是不返回公开公告列表，不删除公告或历史回执。客户端确认公告后通过加密 `POST /api/announcements/:id/read` 提交已读，使用设备上报返回的 30 天 `messageToken` 作为 `x-pm-device-token`，可选绑定 User Token；回执记录用户与设备公开快照，后台通过 `/api/admin/announcements/:id/reads` 分页查看，禁止使用原始设备 UUID、设备 ID 或 token 作为客户端凭据。

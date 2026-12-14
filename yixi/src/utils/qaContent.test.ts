@@ -55,9 +55,9 @@ describe("qaContent V2 blocks & normalization", () => {
       {
         sort: 1,
         type: "text",
-        content: "安卓数据管理",
+        content: "安卓 NFC 贴纸",
         color: "warning",
-        action: { default: "pm://action/open_page?page=data_management" },
+        action: { default: "pm://action/open_page?page=nfc_center" },
         end_wrap: 0,
       },
       {
@@ -66,7 +66,7 @@ describe("qaContent V2 blocks & normalization", () => {
         content: "桌面覆盖设置",
         color: "primary",
         action: {
-          default: "pm://action/open_page?page=data_management",
+          default: "pm://action/open_page?page=nfc_center",
           overrides: { desktop: "pm://action/open_page?page=settings" },
         },
         end_wrap: 0,

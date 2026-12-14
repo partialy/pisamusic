@@ -10,4 +10,5 @@ interface MinePageHost {
     fun refreshProfileBackground()
     fun refreshAccountHeader()
     fun restoreSystemBarStyleForCurrentHeader()
+    fun selectTab(tabKey: String, smoothScroll: Boolean = true) {}
 }

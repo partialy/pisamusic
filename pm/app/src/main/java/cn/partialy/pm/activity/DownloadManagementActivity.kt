@@ -16,7 +16,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -61,7 +60,12 @@ import cn.partialy.pm.ui.download.DownloadTaskFileInfo
 import cn.partialy.pm.ui.download.DownloadTaskFileReader
 import cn.partialy.pm.ui.download.DownloadTaskPageFragment
 import cn.partialy.pm.ui.home.HomeMiniPlayerBinder
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.MessageType
 import cn.partialy.pm.ui.message.PmMessage
@@ -164,12 +168,18 @@ class DownloadManagementActivity : BaseActivity() {
             startObserving(this@DownloadManagementActivity)
         }
 
-        binding.downloadManagementRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.downloadManagementStatusBarSpacer.updateLayoutParams { height = insets.top }
-            navigationBarBottom = insets.bottom
-            binding.actionSurface.updatePadding(bottom = baseActionBarPaddingBottom + insets.bottom)
-            applyMiniPlayerInsets()
-        }
+        binding.downloadManagementRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.actionSurface)),
+            onSystemBarsChanged = { insets ->
+                binding.downloadManagementStatusBarSpacer.updateLayoutParams { height = insets.top }
+                navigationBarBottom = insets.bottom
+                binding.actionSurface.updatePadding(bottom = baseActionBarPaddingBottom + insets.bottom)
+                applyMiniPlayerInsets()
+            },
+        )
 
         setupPrimaryTabs()
         binding.taskPager.adapter = object : FragmentStateAdapter(this) {
@@ -336,11 +346,7 @@ class DownloadManagementActivity : BaseActivity() {
         if (!open) {
             hideKeyboard()
         } else {
-            binding.searchInput.post {
-                binding.searchInput.requestFocus()
-                (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
-                    ?.showSoftInput(binding.searchInput, InputMethodManager.SHOW_IMPLICIT)
-            }
+            PmImeActions.showPost(binding.searchInput)
         }
     }
 
@@ -1002,8 +1008,7 @@ class DownloadManagementActivity : BaseActivity() {
 
     private fun hideKeyboard() {
         currentFocus?.let { view ->
-            (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(view.windowToken, 0)
-            view.clearFocus()
+            PmImeActions.hide(view, clearFocus = true)
         }
     }
 

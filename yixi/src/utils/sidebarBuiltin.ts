@@ -14,6 +14,7 @@ export function resolveSidebarBuiltin(
 }
 
 export function isSidebarBuiltinVisible(item: PublicSidebarBuiltinItem | null, key: SidebarBuiltinKey, localMode: boolean): boolean {
+  if (key === "kl_auto") return !localMode && item?.enabled === true;
   return !(localMode && key === "firefly") && item?.enabled !== false;
 }
 

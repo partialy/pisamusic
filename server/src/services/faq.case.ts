@@ -34,6 +34,13 @@ test("V2 块校验保留文字间距和动作，规范排序及默认换行", ()
   assert.throws(() => normalizeFaqV2Blocks([{ ...text, end_wrap: 4 }]), /换行/);
   assert.throws(() => normalizeFaqV2Blocks([{ ...text, color: "invalid" }]), /颜色/);
   assert.throws(() => normalizeFaqV2Blocks([{ ...text, action: { default: "javascript:alert(1)" } }]), /动作不合法/);
+  assert.doesNotThrow(() => normalizeFaqV2Blocks([
+    { ...text, action: { default: buildAction("open_page", { page: "home", tab: "cloud" }) } },
+    { ...text, action: { default: buildAction("open_setting", { section: "playback", item: "auto_next_no_source" }) } },
+    { ...text, action: { default: buildAction("open_faq", { id: "faq_123" }) } },
+  ]));
+  assert.throws(() => normalizeFaqV2Blocks([{ ...text, action: { default: "pm://action/open_page?page=download_settings&tab=faq" } }]), /动作不合法/);
+  assert.throws(() => normalizeFaqV2Blocks([{ ...text, action: { default: "pm://action/open_setting?section=playback&item=folder_access" } }]), /动作不合法/);
   const compacted = convertLegacyFaq("<p>一段</p>".repeat(65), null);
   assert.deepEqual(compacted.map(block => block.content), [Array(65).fill("一段").join("\n")]);
 });

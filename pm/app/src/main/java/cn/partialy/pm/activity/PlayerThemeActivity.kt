@@ -23,7 +23,11 @@ import cn.partialy.pm.databinding.ActivityPlayerThemeBinding
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.PmSlotDialog
-import cn.partialy.pm.ui.insets.applySystemBarsInsets
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.background.DynamicBackgroundSettingsSheet
@@ -166,15 +170,21 @@ class PlayerThemeActivity : BaseActivity() {
 
     private fun setupInsets() {
         val density = resources.displayMetrics.density
-        binding.themeCenterRoot.applySystemBarsInsets(protectIme = true) { insets ->
-            binding.statusBarSpacer.updateLayoutParams<ViewGroup.LayoutParams> {
-                height = insets.top
-            }
-            binding.bottomActiveBar.updatePadding(
-                bottom = insets.bottom + (12f * density).roundToInt(),
-            )
-            binding.customEditorView.applySystemInsets(insets.top, insets.bottom)
-        }
+        binding.themeCenterRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            targets = listOf(PmImeTarget(binding.bottomActiveBar)),
+            onSystemBarsChanged = { insets ->
+                binding.statusBarSpacer.updateLayoutParams<ViewGroup.LayoutParams> {
+                    height = insets.top
+                }
+                binding.bottomActiveBar.updatePadding(
+                    bottom = insets.bottom + (12f * density).roundToInt(),
+                )
+                binding.customEditorView.applySystemInsets(insets.top, insets.bottom)
+            },
+        )
     }
 
     private fun setupControllers() {
@@ -270,9 +280,11 @@ class PlayerThemeActivity : BaseActivity() {
             cleanupUnusedUserBackgroundsAsync()
         }
 
-        // 根据当前生效模式定位初始 Tab
+        // 根据参数或当前生效模式定位初始 Tab
+        val requestedTab = intent.getIntExtra(EXTRA_INITIAL_TAB, -1)
         val initialProfile = ThemeConfigRepository.read(this)
         val initialTab = when {
+            requestedTab in ThemeCenterTabController.Tab.entries.indices -> ThemeCenterTabController.Tab.entries[requestedTab]
             initialProfile.themeMode == PlayerThemeMode.CLASSIC -> ThemeCenterTabController.Tab.CLASSIC
             ThemeIds.isCustomThemeId(initialProfile.refreshed.selectedThemeId) -> ThemeCenterTabController.Tab.CUSTOM
             else -> ThemeCenterTabController.Tab.REFRESHED
@@ -685,8 +697,16 @@ class PlayerThemeActivity : BaseActivity() {
     }
 
     companion object {
-        fun start(context: Context) {
-            context.startActivity(Intent(context, PlayerThemeActivity::class.java))
+        private const val EXTRA_INITIAL_TAB = "cn.partialy.pm.extra.PLAYER_THEME_TAB"
+        const val TAB_REFRESHED = 0
+        const val TAB_CLASSIC = 1
+        const val TAB_CUSTOM = 2
+
+        fun start(context: Context, initialTab: Int? = null) {
+            val intent = Intent(context, PlayerThemeActivity::class.java).apply {
+                if (initialTab != null) putExtra(EXTRA_INITIAL_TAB, initialTab)
+            }
+            context.startActivity(intent)
             AppActivityTransitions.applyForward(context)
         }
     }

@@ -4,9 +4,8 @@ import android.content.res.Configuration
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
@@ -116,9 +115,7 @@ class PlaylistDetailInteractionController private constructor(
         contentAdapter.setSearchQuery("")
         headerController.setSearchState(expanded = false, query = "")
         activity.currentFocus?.let { focused ->
-            focused.clearFocus()
-            activity.getSystemService<InputMethodManager>()
-                ?.hideSoftInputFromWindow(focused.windowToken, 0)
+            PmImeActions.hide(focused, clearFocus = true)
         }
         return true
     }

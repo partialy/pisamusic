@@ -35,6 +35,20 @@
         "iconValue": ""
       },
       {
+        "key": "firefly",
+        "enabled": true,
+        "name": "",
+        "iconType": "default",
+        "iconValue": ""
+      },
+      {
+        "key": "kl_auto",
+        "enabled": false,
+        "name": "",
+        "iconType": "default",
+        "iconValue": ""
+      },
+      {
         "key": "link_import",
         "enabled": true,
         "name": "",
@@ -120,7 +134,7 @@
 
 ### 字段说明
 
-- `builtinItems`：固定顺序 `import_playlists`（导入歌单）、`firefly`（萤火计划）、`link_import`（链接导入）、`sleep_timer`（定时关闭）、`theme`（主题外观）；`name` 为空时客户端使用默认名称，`iconType` 支持 `default` | `none` | `image` | `svg` | `preset`。
+- `builtinItems`：固定顺序 `import_playlists`（导入歌单）、`firefly`（萤火计划）、`kl_auto`（KLAUTO）、`link_import`（链接导入）、`sleep_timer`（定时关闭）、`theme`（主题外观）。`name` 为空时客户端使用默认名称，`iconType` 支持 `default` | `none` | `image` | `svg` | `preset`。新版双端仅在 `kl_auto.enabled` 为 `true` 时显示 KLAUTO 侧栏入口，配置缺失和本地模式均隐藏。
 - `listSections`：有序横栏区块列表；区块 `title` 非空时客户端显示分组小字标题，为空时显示顶部分割线。
 - `iconType`：`none`（仅横栏）| `image`（HTTPS 图片 URL）| `svg`（`<svg>` 源码）| `preset`（预置图标 key）。
 - `badgeType`：`none` | `text`（仅横栏）| `dot_once`（点击后本地消除）| `dot_always`（常驻红点）。

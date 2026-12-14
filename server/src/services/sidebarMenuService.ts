@@ -14,6 +14,7 @@ import {
   readSidebarMenuIconUpload,
   rememberSidebarMenuIconUpload,
   saveSidebarMenuConfig,
+  sidebarBuiltinEnabled,
   type SidebarBadgeMode,
   type SidebarBadgePeriod,
   type SidebarBadgeRule,
@@ -358,7 +359,7 @@ async function normalizeBuiltinItems(rawInput: unknown): Promise<SidebarBuiltinI
     if (!raw) {
       result.push({
         key,
-        enabled: true,
+        enabled: sidebarBuiltinEnabled(key),
         name: "",
         iconType: "default",
         iconFileId: null,
@@ -371,7 +372,7 @@ async function normalizeBuiltinItems(rawInput: unknown): Promise<SidebarBuiltinI
     const icon = await normalizeIconConfig(rawIconType, raw.iconFileId, raw.iconValue, true);
     result.push({
       key,
-      enabled: raw.enabled === undefined ? true : Boolean(raw.enabled),
+      enabled: sidebarBuiltinEnabled(key, raw.enabled),
       name: cleanText(raw.name, "内置菜单名称", 30, false),
       iconType: icon.iconType,
       iconFileId: icon.iconFileId,

@@ -1,67 +1,445 @@
-import { Button, Card, Input, Select, Space, Typography } from "antd";
-import { buildAction, definition, parseAction, parseBinding, schema, supportsPlatform, ProtocolError, type ActionBinding, type ActionParams, type Operation, type Platform } from "../../shared/pmAction/protocol";
+import { useMemo, useState } from "react";
+import { Alert, Button, Card, Input, Segmented, Select, Space, Tag, Typography } from "antd";
+import type { DefaultOptionType } from "antd/es/select";
+import {
+  allowedParamValues,
+  buildAction,
+  definition,
+  describeAction,
+  optionSupportedPlatforms,
+  parseAction,
+  parseBinding,
+  schema,
+  selectAction,
+  supportsPlatform,
+  ProtocolError,
+  type ActionBinding,
+  type ActionParams,
+  type Category,
+  type Operation,
+  type Platform,
+} from "../../shared/pmAction/protocol";
 
-export type ActionDraft={operation:Operation;params:Record<string,string>};
-export type BindingDraft={default:ActionDraft;overrides?:Partial<Record<Platform,ActionDraft>>};
-export const defaultActionDraft=():ActionDraft=>({operation:"open_page",params:{page:"discover"}});
-export function toActionDraft(uri:string):ActionDraft {
-  const action=parseAction(uri);return {operation:action.operation,params:{...action.params}};
-}
-export function toBindingDraft(binding:ActionBinding):BindingDraft {
-  const clean=parseBinding(binding);
-  return {default:toActionDraft(clean.default),overrides:Object.fromEntries(Object.entries(clean.overrides??{}).map(([p,v])=>[p,toActionDraft(v)]))};
-}
-export function serializeAction(draft:ActionDraft):string {
-  return buildAction(draft.operation,draft.params as ActionParams<Operation>);
-}
-export function serializeBinding(draft:BindingDraft):ActionBinding {
-  return parseBinding({default:serializeAction(draft.default),overrides:Object.fromEntries(Object.entries(draft.overrides??{}).map(([p,v])=>[p,serializeAction(v)]))});
-}
-function preview(draft:ActionDraft,platform?:Platform):{uri:string;error?:string}{
-  try{
-    const uri=serializeAction(draft);
-    if(platform&&!supportsPlatform(parseAction(uri),platform))return {uri,error:"当前平台不支持此动作"};
-    return {uri};
-  }catch(e){return {uri:"",error:e instanceof ProtocolError?e.message:"动作参数无效"};}
-}
-function optionsFor(operation:Operation,platform?:Platform){
-  const def=definition(operation);
-  return Object.fromEntries(Object.entries(def.params).filter(([,p])=>p.type==="enum").map(([key,p])=>[
-    key,Object.entries(p.options??{}).filter(([value])=>{
-      const supported=def.optionPlatforms?.[key]?.[value]??def.platforms;
-      return platform?supported.includes(platform):supported.length>0;
-    }).map(([value,label])=>({value,label}))
-  ]));
-}
-export function PmActionEditor({value,onChange,platform}:{value:ActionDraft;onChange:(draft:ActionDraft)=>void;platform?:Platform}){
-  const def=definition(value.operation);
-  const choices=optionsFor(value.operation,platform);
-  const result=preview(value,platform);
-  return <Space direction="vertical" size={10} style={{width:"100%"}}>
-    <Typography.Text strong>动作类型</Typography.Text>
-    <Select style={{width:"100%"}} placeholder="请选择动作类型" value={value.operation}
-      options={(Object.keys(schema.actions) as Operation[]).filter(k=>platform?definition(k).platforms.includes(platform):definition(k).platforms.length>0).map(k=>({value:k,label:definition(k).label}))}
-      onChange={(operation:Operation)=>onChange({operation,params:{}})}/>
-    {Object.entries(def.params).map(([key,p])=><div key={key}>
-      <Typography.Text>{p.label}{p.required?" *":""}</Typography.Text>
-      {p.type==="enum"?<Select style={{width:"100%"}} value={value.params[key]||undefined} allowClear={!p.required} placeholder={p.placeholder}
-        options={choices[key]??[]} onChange={(next:string|undefined)=>{
-          const params={...value.params};if(next===undefined)delete params[key];else params[key]=next;onChange({...value,params});
-        }}/>:<Input value={value.params[key]??""} maxLength={p.max} placeholder={p.placeholder}
-        onChange={e=>{const params={...value.params};if(!p.required&&!e.target.value)delete params[key];else params[key]=e.target.value;onChange({...value,params});}}/>}
-    </div>)}
-    {result.error?<Typography.Text type="danger">{result.error}</Typography.Text>:<Typography.Paragraph style={{margin:0,overflowWrap:"anywhere"}} copyable={{text:result.uri,tooltips:["复制协议","已复制"]}}><Typography.Text type="secondary">协议预览：</Typography.Text> {result.uri}</Typography.Paragraph>}
-  </Space>;
+export type ActionDraft = { operation: Operation; params: Record<string, string> };
+export type BindingDraft = { default: ActionDraft; overrides?: Partial<Record<Platform, ActionDraft>> };
+
+export const defaultActionDraft = (): ActionDraft => ({
+  operation: "open_page",
+  params: { page: "discover" },
+});
+
+export function toActionDraft(uri: string): ActionDraft {
+  const action = parseAction(uri);
+  return { operation: action.operation, params: { ...action.params } };
 }
 
-export function ActionBindingEditor({value={default:defaultActionDraft()},onChange}:{value?:BindingDraft;onChange:(draft:BindingDraft)=>void}){
-  return <Space direction="vertical" style={{width:"100%"}}>
-    <Card size="small" title="默认动作"><PmActionEditor value={value.default} onChange={next=>onChange({...value,default:next})}/></Card>
-    {(["android","desktop"] as const).map(platform=>{
-      const draft=value.overrides?.[platform];const label=platform==="android"?"Android":"PC";
-      return draft?<Card key={platform} size="small" title={label+" 独立动作"} extra={<Button size="small" type="link" onClick={()=>{const overrides={...value.overrides};delete overrides[platform];onChange({...value,overrides});}}>恢复默认</Button>}>
-        <PmActionEditor value={draft} platform={platform} onChange={next=>onChange({...value,overrides:{...value.overrides,[platform]:next}})}/>
-      </Card>:<Button key={platform} block onClick={()=>onChange({...value,overrides:{...value.overrides,[platform]:{operation:value.default.operation,params:{...value.default.params}}}})}>添加 {label} 独立动作</Button>;
-    })}
-  </Space>;
+export function toBindingDraft(binding: ActionBinding): BindingDraft {
+  const clean = parseBinding(binding);
+  return {
+    default: toActionDraft(clean.default),
+    overrides: Object.fromEntries(
+      Object.entries(clean.overrides ?? {}).map(([p, v]) => [p, toActionDraft(v)]),
+    ),
+  };
+}
+
+export function serializeAction(draft: ActionDraft): string {
+  return buildAction(draft.operation, draft.params as ActionParams<Operation>);
+}
+
+export function serializeBinding(draft: BindingDraft): ActionBinding {
+  return parseBinding({
+    default: serializeAction(draft.default),
+    overrides: Object.fromEntries(
+      Object.entries(draft.overrides ?? {}).map(([p, v]) => [p, serializeAction(v)]),
+    ),
+  });
+}
+
+const V1_PAGES = new Set([
+  "player", "discover", "settings", "announcements", "profile", "downloads", "favorites",
+  "about", "data_management", "download_settings", "playback_settings", "login", "search",
+  "library", "local_music", "playlist_management", "third_party_accounts",
+  "credential_contribution", "redemption",
+]);
+const V1_DIALOGS = new Set(["sleep_timer", "link_import", "theme", "feedback"]);
+
+function isV2FeatureDraft(draft: ActionDraft): boolean {
+  if (draft.operation === "open_setting" || draft.operation === "open_faq") return true;
+  if (draft.operation === "open_page") {
+    return !V1_PAGES.has(draft.params.page) || Boolean(draft.params.tab);
+  }
+  if (draft.operation === "open_dialog") {
+    return !V1_DIALOGS.has(draft.params.dialog);
+  }
+  return false;
+}
+
+function preview(draft: ActionDraft, platform?: Platform): { uri: string; error?: string } {
+  try {
+    const uri = serializeAction(draft);
+    if (platform && !supportsPlatform(parseAction(uri), platform)) {
+      const name = platform === "android" ? "Pisa Music手机端" : "Pisa Music桌面端";
+      return { uri, error: `${name}不支持此动作或参数组合` };
+    }
+    return { uri };
+  } catch (e) {
+    return { uri: "", error: e instanceof ProtocolError ? e.message : "动作参数无效" };
+  }
+}
+
+export function PlatformBadges({ platforms }: { platforms: readonly Platform[] }) {
+  const hasAndroid = platforms.includes("android");
+  const hasDesktop = platforms.includes("desktop");
+  if (hasAndroid && hasDesktop) {
+    return <Tag color="blue" className="!mr-0 text-[11px]">双端</Tag>;
+  }
+  if (hasAndroid) {
+    return <Tag color="green" className="!mr-0 text-[11px]">仅手机端</Tag>;
+  }
+  if (hasDesktop) {
+    return <Tag color="purple" className="!mr-0 text-[11px]">仅桌面端</Tag>;
+  }
+  return <Tag className="!mr-0 text-[11px]">未开放</Tag>;
+}
+
+function buildParamSelectOptions(
+  operation: Operation,
+  paramKey: string,
+  params: Record<string, string>,
+  platform?: Platform,
+): DefaultOptionType[] {
+  const def = definition(operation);
+  const pDef = def.params[paramKey];
+  if (!pDef?.options) return [];
+
+  const allowed = allowedParamValues(operation, paramKey, params, platform);
+  const allowedSet = new Set(allowed);
+  const groups = def.optionGroups?.[paramKey];
+
+  const renderItem = (value: string) => {
+    const label = pDef.options?.[value] ?? value;
+    const platforms = optionSupportedPlatforms(operation, paramKey, value, params);
+    return {
+      value,
+      searchText: `${label} ${value}`,
+      label: (
+        <span className="flex items-center justify-between gap-2">
+          <span className="truncate">{label}</span>
+          <PlatformBadges platforms={platforms} />
+        </span>
+      ),
+    };
+  };
+
+  if (groups) {
+    const groupedValues = new Set<string>();
+    const result = Object.entries(groups)
+      .map(([groupLabel, values]) => {
+        const items = values.filter((v) => allowedSet.has(v));
+        items.forEach((v) => groupedValues.add(v));
+        return {
+          label: groupLabel,
+          options: items.map(renderItem),
+        };
+      })
+      .filter((g) => g.options.length > 0);
+
+    const ungrouped = allowed.filter((v) => !groupedValues.has(v));
+    if (ungrouped.length > 0) {
+      result.push({ label: "其他", options: ungrouped.map(renderItem) });
+    }
+    return result;
+  }
+
+  return allowed.map(renderItem);
+}
+
+export function PmActionEditor({
+  value,
+  onChange,
+  platform,
+}: {
+  value: ActionDraft;
+  onChange: (draft: ActionDraft) => void;
+  platform?: Platform;
+}) {
+  const def = definition(value.operation);
+  const result = preview(value, platform);
+
+  const actionGroupOptions = useMemo(() => {
+    const categories = schema.categories as Record<Category, string>;
+    const byCat = new Map<Category, Array<{ value: Operation; searchText: string; label: JSX.Element }>>();
+    for (const op of Object.keys(schema.actions) as Operation[]) {
+      const opDef = definition(op);
+      if (platform ? !opDef.platforms.includes(platform) : opDef.platforms.length === 0) continue;
+      const list = byCat.get(opDef.category) ?? [];
+      list.push({
+        value: op,
+        searchText: `${opDef.label} ${op}`,
+        label: (
+          <span className="flex items-center justify-between gap-2">
+            <span>{opDef.label}</span>
+            <PlatformBadges platforms={opDef.platforms} />
+          </span>
+        ),
+      });
+      byCat.set(opDef.category, list);
+    }
+    return (Object.entries(categories) as Array<[Category, string]>)
+      .map(([cat, label]) => ({
+        label,
+        options: byCat.get(cat) ?? [],
+      }))
+      .filter((g) => g.options.length > 0);
+  }, [platform]);
+
+  const handleParamChange = (key: string, nextValue: string | undefined) => {
+    const nextParams = { ...value.params };
+    if (nextValue === undefined || nextValue === "") {
+      delete nextParams[key];
+    } else {
+      nextParams[key] = nextValue;
+    }
+    // 清理受该字段影响且不再合法的依赖参数（如切换 page 时重置 tab，切换 section 时重置 item）
+    for (const constraint of def.paramConstraints ?? []) {
+      if (constraint.dependsOn !== key) continue;
+      const curDep = nextParams[constraint.param];
+      if (!curDep) continue;
+      const allowed = allowedParamValues(value.operation, constraint.param, nextParams, platform);
+      if (!allowed.includes(curDep)) {
+        delete nextParams[constraint.param];
+      }
+    }
+    onChange({ ...value, params: nextParams });
+  };
+
+  return (
+    <Space direction="vertical" size={10} style={{ width: "100%" }}>
+      <div>
+        <Typography.Text strong className="mb-1 block text-xs">动作类型</Typography.Text>
+        <Select
+          style={{ width: "100%" }}
+          showSearch
+          optionFilterProp="searchText"
+          placeholder="搜索或选择动作类型"
+          value={value.operation}
+          options={actionGroupOptions}
+          onChange={(operation: Operation) => onChange({ operation, params: {} })}
+        />
+      </div>
+
+      {Object.entries(def.params).map(([key, p]) => {
+        if (p.type === "enum") {
+          const selectOptions = buildParamSelectOptions(value.operation, key, value.params, platform);
+          const hasConstraint = def.paramConstraints?.some((c) => c.param === key);
+          const flatCount = selectOptions.reduce<number>((sum, item) => (
+            Array.isArray(item.options) ? sum + item.options.length : sum + 1
+          ), 0);
+          if (hasConstraint && !p.required && flatCount === 0) {
+            return null;
+          }
+          return (
+            <div key={key}>
+              <Typography.Text className="mb-1 block text-xs">
+                {p.label}{p.required ? " *" : ""}
+              </Typography.Text>
+              <Select
+                style={{ width: "100%" }}
+                showSearch
+                optionFilterProp="searchText"
+                value={value.params[key] || undefined}
+                allowClear={!p.required}
+                placeholder={flatCount === 0 ? "请先选择上级参数" : p.placeholder}
+                disabled={hasConstraint && flatCount === 0}
+                options={selectOptions}
+                onChange={(next: string | undefined) => handleParamChange(key, next)}
+              />
+            </div>
+          );
+        }
+
+        return (
+          <div key={key}>
+            <Typography.Text className="mb-1 block text-xs">
+              {p.label}{p.required ? " *" : ""}
+            </Typography.Text>
+            <Input
+              value={value.params[key] ?? ""}
+              maxLength={p.max}
+              placeholder={p.placeholder}
+              onChange={(e) => handleParamChange(key, e.target.value)}
+            />
+          </div>
+        );
+      })}
+
+      {isV2FeatureDraft(value) && (
+        <Alert
+          type="info"
+          showIcon
+          className="!py-1.5 text-xs"
+          message="V2 新动作需新版 Pisa Music手机端 / 桌面端支持，建议配合公告版本投放规则使用。"
+        />
+      )}
+
+      {result.error ? (
+        <Typography.Text type="danger" className="text-xs">{result.error}</Typography.Text>
+      ) : (
+        <div className="rounded-md border border-[var(--pisa-page-line)] bg-[var(--pisa-shell-panel)] px-2.5 py-1.5">
+          <Typography.Paragraph
+            className="!mb-0 font-mono text-xs"
+            style={{ overflowWrap: "anywhere" }}
+            copyable={{ text: result.uri, tooltips: ["复制协议", "已复制"] }}
+          >
+            <Typography.Text type="secondary" className="font-sans">协议预览：</Typography.Text>
+            {result.uri}
+          </Typography.Paragraph>
+        </div>
+      )}
+    </Space>
+  );
+}
+
+type BindingTargetTab = "default" | Platform;
+
+export function ActionBindingEditor({
+  value = { default: defaultActionDraft() },
+  onChange,
+  compact = false,
+}: {
+  value?: BindingDraft;
+  onChange?: (draft: BindingDraft) => void;
+  compact?: boolean;
+}) {
+  const [activeTab, setActiveTab] = useState<BindingTargetTab>("default");
+  const emitChange = (next: BindingDraft) => onChange?.(next);
+
+  const platformStatus = useMemo(() => {
+    try {
+      const serialized = serializeBinding(value);
+      return (["android", "desktop"] as const).map((platform) => {
+        const uri = selectAction(serialized, platform);
+        const action = parseAction(uri);
+        const ok = supportsPlatform(action, platform);
+        return {
+          platform,
+          label: platform === "android" ? "Pisa Music手机端" : "Pisa Music桌面端",
+          shortLabel: platform === "android" ? "手机端" : "桌面端",
+          ok,
+          hasOverride: Boolean(value.overrides?.[platform]),
+          summary: describeAction(action),
+        };
+      });
+    } catch {
+      return null;
+    }
+  }, [value]);
+
+  const currentOverride = activeTab === "default" ? undefined : value.overrides?.[activeTab];
+
+  return (
+    <Space direction="vertical" size={compact ? 8 : 10} style={{ width: "100%" }}>
+      <Segmented<BindingTargetTab>
+        block
+        size={compact ? "small" : "middle"}
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { label: "默认动作", value: "default" },
+          {
+            label: value.overrides?.android ? "手机端覆盖 · 已启用" : "手机端覆盖",
+            value: "android",
+          },
+          {
+            label: value.overrides?.desktop ? "桌面端覆盖 · 已启用" : "桌面端覆盖",
+            value: "desktop",
+          },
+        ]}
+      />
+
+      {activeTab === "default" ? (
+        <Card size="small" title="默认动作（双端通用基线）">
+          <PmActionEditor
+            value={value.default}
+            onChange={(next) => emitChange({ ...value, default: next })}
+          />
+        </Card>
+      ) : currentOverride ? (
+        <Card
+          size="small"
+          title={activeTab === "android" ? "Pisa Music手机端独立动作" : "Pisa Music桌面端独立动作"}
+          extra={(
+            <Button
+              size="small"
+              type="link"
+              onClick={() => {
+                const overrides = { ...value.overrides };
+                delete overrides[activeTab];
+                emitChange({
+                  ...value,
+                  overrides: Object.keys(overrides).length > 0 ? overrides : undefined,
+                });
+              }}
+            >
+              恢复默认
+            </Button>
+          )}
+        >
+          <PmActionEditor
+            value={currentOverride}
+            platform={activeTab}
+            onChange={(next) =>
+              emitChange({
+                ...value,
+                overrides: { ...value.overrides, [activeTab]: next },
+              })
+            }
+          />
+        </Card>
+      ) : (
+        <Card size="small">
+          <div className="space-y-2 py-2 text-center">
+            <Typography.Text type="secondary" className="block text-xs">
+              当前未配置{activeTab === "android" ? "Pisa Music手机端" : "Pisa Music桌面端"}独立覆盖，将直接执行默认动作。
+            </Typography.Text>
+            <Button
+              size="small"
+              type="dashed"
+              onClick={() =>
+                emitChange({
+                  ...value,
+                  overrides: {
+                    ...value.overrides,
+                    [activeTab]: {
+                      operation: value.default.operation,
+                      params: { ...value.default.params },
+                    },
+                  },
+                })
+              }
+            >
+              基于默认动作添加覆盖
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      {platformStatus && (
+        <div className="space-y-1 rounded-md border border-[var(--pisa-page-line)] px-2.5 py-2 text-xs">
+          {platformStatus.map((item) => (
+            <div key={item.platform} className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5">
+                <Tag color={item.ok ? "success" : "warning"} className="!mr-0">
+                  {item.shortLabel}
+                </Tag>
+                {item.hasOverride && <Tag color="processing" className="!mr-0">独立覆盖</Tag>}
+                <span className="pisa-text-secondary truncate">{item.ok ? item.summary : "当前动作在此平台不可用"}</span>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Space>
+  );
 }

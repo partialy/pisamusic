@@ -50,7 +50,7 @@ class AnnouncementContentParserTest {
         assertTrue(shouldUnderlineAnnouncementAction(PmActionBinding("pm://action/join_room?room_id=123456")))
         assertFalse(shouldUnderlineAnnouncementAction(PmActionBinding("pm://action/copy_text?text=test")))
         assertFalse(shouldUnderlineAnnouncementAction(null))
-        assertNull(announcementOperation(PmActionBinding("pm://action/open_page?page=library")))
+        assertNull(announcementOperation(PmActionBinding("pm://action/open_setting?section=lyric&item=desktop_lyric")))
     }
 
     @Test fun previewAndColors() {

@@ -22,7 +22,6 @@ import androidx.activity.ComponentActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -36,6 +35,12 @@ import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.ui.home.MiniPlayerCoverMotion
 import cn.partialy.pm.ui.home.MiniPlayerPressFeedback
+import cn.partialy.pm.ui.insets.PmImeAnimationController
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeSubscription
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.player.background.CoverFlowPaletteExtractor
 import cn.partialy.pm.ui.widget.MiniPlayerAccentPalette
@@ -68,6 +73,7 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         currentSong: SongInfo?,
         onSaved: () -> Unit,
         targetId: Int = 0,
+        onDismiss: (() -> Unit)? = null,
     ) {
         val dialog = PmBottomSheet.createDialog(activity)
         val binding = BottomSheetMiniPlayerWaterSettingsBinding.inflate(dialog.layoutInflater)
@@ -528,6 +534,7 @@ internal object MiniPlayerWaterSettingsBottomSheet {
                 preview.miniPlayerProgressRing.release()
                 preview.miniPlayerWaterView.release()
                 preview.miniPlayerCard.onTouchDownListener = null
+                onDismiss?.invoke()
             },
         ).show()
         cn.partialy.pm.ui.settings.SettingsDeepTarget.locate(binding.waterSettingsScroll, targetId)
@@ -548,6 +555,8 @@ internal object MiniPlayerWaterSettingsBottomSheet {
         private var navigationBottom = 0
         private var imeVisible = false
         private var lastPreviewHeight = 0
+        private var imeHandle: PmImeBindingHandle? = null
+        private var imeSubscription: PmImeSubscription? = null
         private val layoutListener = ViewTreeObserver.OnGlobalLayoutListener { updateSize() }
 
         fun show() {
@@ -562,15 +571,18 @@ internal object MiniPlayerWaterSettingsBottomSheet {
                 }
                 hostVisible = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 binding.root.viewTreeObserver.addOnGlobalLayoutListener(layoutListener)
-                // Keep one Insets listener: replacing PmBottomSheet's listener previously lost
-                // the navigation-bar padding. Material may already pad the sheet itself.
-                ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
-                    navigationBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-                    imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+                val handle = PmImeAnimationController.bind(
+                    root = binding.root,
+                    windowMode = PmImeWindowMode.OBSERVE_ONLY,
+                    paddingMode = PmImePaddingMode.NONE,
+                    strategy = PmImeAnimationStrategy.NONE,
+                )
+                imeHandle = handle
+                imeSubscription = handle.addStateListener { state ->
+                    navigationBottom = state.navBottomPx
+                    imeVisible = state.imeVisible
                     updateSize()
-                    insets
                 }
-                ViewCompat.requestApplyInsets(binding.root)
                 updateSize()
             }
             dialog.setOnDismissListener { dispose() }
@@ -650,7 +662,10 @@ internal object MiniPlayerWaterSettingsBottomSheet {
             if (binding.root.viewTreeObserver.isAlive) {
                 binding.root.viewTreeObserver.removeOnGlobalLayoutListener(layoutListener)
             }
-            ViewCompat.setOnApplyWindowInsetsListener(binding.root, null)
+            imeSubscription?.dispose()
+            imeSubscription = null
+            imeHandle?.dispose()
+            imeHandle = null
             onDispose()
             sheet = null
         }

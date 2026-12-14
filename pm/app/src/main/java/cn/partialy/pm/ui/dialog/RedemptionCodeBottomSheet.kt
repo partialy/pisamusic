@@ -3,9 +3,7 @@ package cn.partialy.pm.ui.dialog
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
 import androidx.core.view.updatePaddingRelative
@@ -18,6 +16,8 @@ import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.databinding.BottomSheetRedemptionCodeBinding
 import cn.partialy.pm.network.redemption.RedemptionCode
 import cn.partialy.pm.network.redemption.RedemptionRepository
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.message.PmMessage
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import dagger.hilt.EntryPoint
@@ -54,9 +54,7 @@ object RedemptionCodeBottomSheet {
         var closed = false
 
         fun hideKeyboard() {
-            activity.getSystemService(InputMethodManager::class.java)
-                ?.hideSoftInputFromWindow(input.windowToken, 0)
-            input.clearFocus()
+            PmImeActions.hide(input, clearFocus = true)
         }
 
         fun setBusy(value: Boolean) {
@@ -157,8 +155,13 @@ object RedemptionCodeBottomSheet {
             }
         }
         sheet.setContentView(binding.root)
-        sheet.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        PmBottomSheet.applyNavigationBarInsetPadding(binding.root)
+        PmBottomSheet.bindIme(
+            dialog = sheet,
+            contentRoot = binding.root,
+            mode = PmImeWindowMode.SHEET_WHOLE_TRANSLATE,
+            maxHeightFraction = .85f,
+            alwaysHiddenOnShow = true,
+        )
         sheet.setOnShowListener { PmBottomSheet.configureExpanded(sheet, maxHeightFraction = .85f) }
         val observer = object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) { sheet.dismiss() }

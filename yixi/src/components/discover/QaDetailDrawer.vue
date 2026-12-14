@@ -253,6 +253,8 @@ import { NButton, NDrawer, NSpin } from "naive-ui";
 import { Copy, X } from "lucide-vue-next";
 import { executeDesktopAction } from "@/action/desktopDispatcher";
 import { selectAction, type ActionBinding } from "@/action/protocol";
+import { useActionDialogs } from "@/action/actionDialogs";
+import { isDesktopOverlayAction } from "@/action/actionOverlayCoordinator";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { useQaStore, useUserStore } from "@/store";
 import {
@@ -405,9 +407,17 @@ async function handleInlineAction(action: ActionBinding) {
   try {
     const uri = selectAction(action, "desktop");
     const leaving = isRouteLeavingDesktopAction(action);
+    const overlay = !leaving && isDesktopOverlayAction(action);
+    const savedTop = bodyScrollRef.value?.scrollTop ?? qaStore.drawerScrollTop;
     if (leaving) {
-      qaStore.prepareReturnFromAction(bodyScrollRef.value?.scrollTop ?? qaStore.drawerScrollTop);
+      qaStore.prepareReturnFromAction(savedTop);
       emit("beforeRouteLeave");
+    } else if (overlay) {
+      useActionDialogs().pushOverlayDismiss(() => {
+        void nextTick(() => {
+          if (bodyScrollRef.value) bodyScrollRef.value.scrollTop = savedTop;
+        });
+      });
     }
     const result = await executeDesktopAction(uri, router);
     if (!result.success) {

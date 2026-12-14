@@ -1,0 +1,27 @@
+import type { Router } from "vue-router";
+import { SETTING_PROTOCOL_MAP } from "../settings/registry";
+import { pushDesktopRoute } from "./pageActionRouter";
+import { ProtocolError } from "./protocol";
+
+export function supportsSettingTarget(section?: string, item?: string): boolean {
+  if (!section || !item) return false;
+  return Object.prototype.hasOwnProperty.call(SETTING_PROTOCOL_MAP, `${section}:${item}`);
+}
+
+export async function executeSettingAction(
+  router: Router,
+  params: { section: string; item: string },
+): Promise<void> {
+  const target = SETTING_PROTOCOL_MAP[`${params.section}:${params.item}`];
+  if (!target) {
+    throw new ProtocolError("UNSUPPORTED_PLATFORM", "当前平台不支持该设置项");
+  }
+  await pushDesktopRoute(router, {
+    path: "/setting",
+    query: {
+      tab: target.group,
+      anchor: target.anchor,
+      ...(target.scene ? { scene: target.scene } : {}),
+    },
+  });
+}

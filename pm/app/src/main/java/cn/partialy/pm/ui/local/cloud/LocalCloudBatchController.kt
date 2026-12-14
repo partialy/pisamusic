@@ -1,8 +1,7 @@
 package cn.partialy.pm.ui.local.cloud
 
-import android.view.inputmethod.InputMethodManager
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.fragment.app.FragmentActivity
@@ -160,9 +159,7 @@ internal class LocalCloudBatchController(
     }
 
     fun hideKeyboard() {
-        activity.getSystemService<InputMethodManager>()
-            ?.hideSoftInputFromWindow(binding.searchInput.windowToken, 0)
-        binding.searchInput.clearFocus()
+        PmImeActions.hide(binding.searchInput, clearFocus = true)
     }
 
     fun dispose() {

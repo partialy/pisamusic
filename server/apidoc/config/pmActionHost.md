@@ -22,4 +22,8 @@ Admin → 动态配置 → 可信原生动作来源（安全配置），ID `trus
 
 `getActionCapabilities()` 返回当前宿主可用操作名称（不表示每一组参数都支持）。统一结果 `{ success, code, message? }`；具体操作与错误码见 `shared/pm-action/schema.json`。已执行的业务动作不自动重试；文档销毁后不能保证结果仍可送达页面。
 
-当前为代码集成阶段，真实双端 WebView/IPC 联调、强制更新和生产数据库迁移尚未验证，不得据此宣称已具备上线条件。
+## 原生快捷动作 V2 协议与发布约束
+
+- **能力范围**：56 个页面枚举（含可选 `tab` 参数及 `paramConstraints` 关联校验）、15 个弹窗枚举、新增 `open_setting`（`section` + `item` 关联校验）与 `open_faq`（`id`），共 17 个动作类型；历史 URI 与 `ActionBinding { default, overrides? }` 结构保持不变。
+- **不设自动降级层**：服务端与客户端不新增 `fallback` / `minVersion` 字段或动作能力上报接口。未升级的旧客户端会拒绝未知动作或未知参数。
+- **推荐发布顺序**：① 先部署新版 Server（放行新协议解析与保存）→ ② 发布新版 Pisa Music手机端 / Pisa Music桌面端 → ③ 升级 Admin → ④ 在具备版本投放规则的公告或目标版本升级后的问答/发现页/侧栏中配置 V2 新动作。

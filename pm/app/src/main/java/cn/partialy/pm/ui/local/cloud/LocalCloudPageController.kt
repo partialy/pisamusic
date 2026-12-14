@@ -3,11 +3,10 @@ package cn.partialy.pm.ui.local.cloud
 import android.content.res.ColorStateList
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import androidx.core.content.ContextCompat
-import androidx.core.content.getSystemService
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
+import cn.partialy.pm.ui.insets.PmImeActions
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.FragmentActivity
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -133,11 +132,7 @@ internal class LocalCloudPageController(
             val nextOpen = !currentState.searchOpen
             onSearchToggle(platform, nextOpen)
             if (nextOpen) {
-                cloudSearchInput.requestFocus()
-                cloudSearchInput.post {
-                    activity.getSystemService<InputMethodManager>()
-                        ?.showSoftInput(cloudSearchInput, InputMethodManager.SHOW_IMPLICIT)
-                }
+                PmImeActions.showPost(cloudSearchInput)
             } else {
                 hideKeyboard()
             }
@@ -256,9 +251,7 @@ internal class LocalCloudPageController(
     }
 
     fun hideKeyboard() {
-        activity.getSystemService<InputMethodManager>()
-            ?.hideSoftInputFromWindow(binding.cloudSearchInput.windowToken, 0)
-        binding.cloudSearchInput.clearFocus()
+        PmImeActions.hide(binding.cloudSearchInput, clearFocus = true)
     }
 
     fun dismissPopup() {

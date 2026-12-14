@@ -62,9 +62,27 @@ class MineFragment : Fragment(), MinePageHost {
     private var appBarOffsetListener: AppBarLayout.OnOffsetChangedListener? = null
     private var pageChangeCallback: ViewPager2.OnPageChangeCallback? = null
     private var currentHeaderAlpha = 0f
+    private var pendingTabIndex: Int? = null
     private var backgroundController: MineHeaderBackgroundController? = null
     private val backgroundPicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { backgroundController?.importImage(it) }
+    }
+
+    override fun selectTab(tabKey: String, smoothScroll: Boolean) {
+        val target = when (tabKey) {
+            "overview" -> 0
+            "playlist", "custom_playlists", "favorite_playlists" -> 1
+            else -> return
+        }
+        val b = _binding
+        if (b == null) {
+            pendingTabIndex = target
+            return
+        }
+        pendingTabIndex = null
+        if (b.mineTabViewPager.currentItem != target) {
+            b.mineTabViewPager.setCurrentItem(target, smoothScroll)
+        }
     }
 
     override fun refreshProfileBackground() {
@@ -182,7 +200,12 @@ class MineFragment : Fragment(), MinePageHost {
             }
         }
         pageChangeCallback?.let(binding.mineTabViewPager::registerOnPageChangeCallback)
-        applyMineTabStyle(0)
+        val initialTab = pendingTabIndex ?: 0
+        pendingTabIndex = null
+        if (initialTab != 0) {
+            binding.mineTabViewPager.setCurrentItem(initialTab, false)
+        }
+        applyMineTabStyle(initialTab)
 
         binding.tabMineText.setOnClickListener {
             binding.mineTabViewPager.setCurrentItem(0, true)

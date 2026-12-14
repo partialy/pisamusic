@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SETTING_GROUPS, SETTING_REGISTRY, resolveSettingGroup, searchSettings } from "./registry";
+import { SETTING_GROUPS, SETTING_PROTOCOL_MAP, SETTING_REGISTRY, resolveSettingGroup, searchSettings } from "./registry";
+import { allowedParamValues, schema } from "../action/protocol";
 describe("设置搜索", () => {
   it("所有标识及定位锚点唯一且分类有效", () => {
     expect(SETTING_GROUPS).toHaveLength(11);
@@ -22,6 +23,20 @@ describe("设置搜索", () => {
     for (const item of SETTING_REGISTRY.filter(item => item.visible)) {
       expect(searchSettings(item.id, item.visible === "color" ? "image" : "color").some(x => x.id === item.id)).toBe(false);
       expect(searchSettings(item.id, item.visible!).some(x => x.id === item.id)).toBe(true);
+    }
+  });
+  it("快捷动作设置协议映射与注册表及共享协议保持一致", () => {
+    for (const target of Object.values(SETTING_PROTOCOL_MAP)) {
+      const entry = SETTING_REGISTRY.find(item => item.group === target.group && item.anchor === target.anchor);
+      expect(entry).toBeDefined();
+      if (target.scene) expect(entry?.scene).toBe(target.scene);
+    }
+    const sections = Object.keys(schema.actions.open_setting.params.section.options);
+    for (const section of sections) {
+      const items = allowedParamValues("open_setting", "item", { section }, "desktop");
+      for (const item of items) {
+        expect(SETTING_PROTOCOL_MAP[`${section}:${item}`]).toBeDefined();
+      }
     }
   });
 });

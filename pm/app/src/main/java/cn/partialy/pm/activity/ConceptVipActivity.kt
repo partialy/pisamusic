@@ -838,4 +838,11 @@ class ConceptVipActivity : AppCompatActivity() {
         activeSheet?.dismiss()
         super.onDestroy()
     }
+
+    companion object {
+        fun start(context: android.content.Context) {
+            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java))
+            AppActivityTransitions.applyForward(context)
+        }
+    }
 }
