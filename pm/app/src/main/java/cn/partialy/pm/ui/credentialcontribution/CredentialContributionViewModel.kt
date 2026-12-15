@@ -29,7 +29,9 @@ class CredentialContributionViewModel @Inject internal constructor(
     private val repo: ContributionLoginRepository,
     private val localEngine: LocalContributionLoginEngine,
     private val remoteEngine: RemoteContributionLoginEngine,
+    private val savedStore: SavedContributionCredentialStore,
 ) : ViewModel() {
+    val savedCredentials = savedStore.items
     private val mutable = MutableStateFlow(ContributionLoginUiState())
     val state = mutable.asStateFlow()
     private var owner: ContributionLoginRepository.Owner? = null
@@ -42,11 +44,19 @@ class CredentialContributionViewModel @Inject internal constructor(
 
     init { AccountSessionStore.onLibraryAccountChanged(accountListener) }
 
+    fun deleteSavedCredential(id: String): Boolean = savedStore.delete(id)
+
+    internal suspend fun resubmitSavedCredential(id: String): SavedResubmitResult {
+        val currentOwner = repo.owner() ?: error("请先登录 Pisa Music")
+        val caps = mutable.value.capabilities ?: repo.capabilities(currentOwner)
+        return localEngine.resubmitSaved(currentOwner, id, caps.consentVersion)
+    }
+
     private fun engineFor(mode: String): ContributionLoginEngine =
         if (mode == "local") localEngine else remoteEngine
 
     private fun isLocalAvailable(cap: ContributionSourceCapability?): Boolean =
-        cap != null && cap.clientLogin && cap.source in setOf("kg", "kg-lite")
+        cap != null && cap.clientLogin && cap.clientMethods.isNotEmpty()
 
     fun load(force: Boolean = false) {
         val next = repo.owner()
@@ -181,7 +191,7 @@ class CredentialContributionViewModel @Inject internal constructor(
                 if (mode == "local" && !isLocalAvailable(sourceCap)) {
                     mutable.value = mutable.value.copy(
                         capabilities = latest,
-                        error = if (current.source in setOf("kg", "kg-lite")) "本地登录模式已关闭，请切换远程登录" else "本地登录暂不支持该音源，请切换远程登录",
+                        error = if (sourceCap?.clientLogin == true) "本地登录模式已关闭，请切换远程登录" else "本地登录暂不支持该音源，请切换远程登录",
                     )
                     return@launch
                 }

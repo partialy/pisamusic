@@ -37,7 +37,8 @@ class ContributionLoginRepository @Inject constructor(
     suspend fun start(owner: Owner, input: ContributionLoginStart) = request(owner) { api.startContributionLogin(it, input) }
     suspend fun poll(owner: Owner, id: String) = request(owner) { api.pollContributionLogin(it, id) }
     suspend fun send(owner: Owner, id: String, phone: String) = request(owner) { api.sendContributionLoginSms(it, id, ContributionLoginPhone(phone)) }
-    suspend fun verify(owner: Owner, id: String, code: String) = request(owner) { api.verifyContributionLoginSms(it, id, ContributionLoginCode(code)) }
+    suspend fun verify(owner: Owner, id: String, code: String, selectedUserid: String? = null) =
+        request(owner) { api.verifyContributionLoginSms(it, id, ContributionLoginCode(code, selectedUserid)) }
     suspend fun cancel(owner: Owner, id: String) {
         if (!current(owner)) return
         try { api.cancelContributionLogin(token(owner), id) }

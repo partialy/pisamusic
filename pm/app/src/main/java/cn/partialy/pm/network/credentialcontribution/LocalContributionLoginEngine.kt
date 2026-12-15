@@ -2,6 +2,11 @@ package cn.partialy.pm.network.credentialcontribution
 
 import android.content.Context
 import cn.partialy.pm.network.api.MusicCredentialDecision
+import cn.partialy.pm.network.login.PrivateProxyLoginTransport
+import cn.partialy.pm.network.login.ProxyLoginSource
+import cn.partialy.pm.network.login.ProxyLoginState
+import cn.partialy.pm.network.login.ProxySourceLoginProtocol
+import cn.partialy.pm.network.login.ProxySourceSession
 import cn.partialy.pm.network.nativeapi.auth.SmsAccountCandidate
 import cn.partialy.pm.network.nativeapi.kg.KgCredential
 import cn.partialy.pm.network.nativeapi.kg.KgDeviceContext
@@ -21,9 +26,16 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+internal data class SavedResubmitResult(
+    val success: Boolean,
+    val status: SavedContributionStatus,
+    val reason: String?,
+    val decision: MusicCredentialDecision? = null,
+)
+
 /**
- * 萤火计划本地官方直连登录引擎（仅 KG / KL）。
- * 仅使用内存临时会话，绝不写入个人三方账号或概念会员账号库；取消或完成后立即清零。
+ * 萤火计划本地官方直连/代理登录引擎（KG / KL / WY / QQ）。
+ * 会话状态仅存内存；投稿时按需求将脱敏凭据加密保存到 SavedContributionCredentialStore 供本机复用。
  */
 @Singleton
 internal class LocalContributionLoginEngine internal constructor(
@@ -33,18 +45,24 @@ internal class LocalContributionLoginEngine internal constructor(
     private val submitGateway: ContributionSubmitGateway,
     private val clock: () -> Long = System::currentTimeMillis,
     private val boundDevice: (KgProtocolProfile, String) -> KgDeviceContext? = { _, _ -> null },
+    private val proxyTransport: PrivateProxyLoginTransport? = null,
+    private val savedStore: SavedContributionCredentialStore? = null,
 ) : ContributionLoginEngine {
 
     @Inject
     constructor(
         @ApplicationContext context: Context,
         submitRepo: ContributionSubmitRepository,
+        proxyTransport: PrivateProxyLoginTransport,
+        savedStore: SavedContributionCredentialStore,
     ) : this(
         qrLogin = KgNativeQrLogin(),
         smsLogin = KgNativeSmsLogin(),
         deviceRegistrar = KgDeviceRegistration(context)::register,
         submitGateway = submitRepo,
         boundDevice = KgAccountDeviceStore(context)::find,
+        proxyTransport = proxyTransport,
+        savedStore = savedStore,
     )
 
     private data class AuthorizedPayload(
@@ -53,16 +71,21 @@ internal class LocalContributionLoginEngine internal constructor(
         val extraFields: Map<String, String>,
         var dfid: String?,
         val authorizedUntil: Long,
+        var proxyCookie: String? = null,
+        val nickname: String = "",
+        val avatarUrl: String = "",
     ) {
         fun clear() {
             dfid = null
+            proxyCookie = null
         }
     }
 
     private class LocalSession(
         val id: String,
         val owner: ContributionLoginRepository.Owner,
-        val profile: KgProtocolProfile,
+        val source: String,
+        val profile: KgProtocolProfile?,
         val method: String,
         val consentVersion: String,
         val updateCredentialId: String?,
@@ -79,6 +102,7 @@ internal class LocalContributionLoginEngine internal constructor(
         var result: MusicCredentialDecision? = null,
         var reason: String? = null,
         var busy: Boolean = false,
+        var proxySession: ProxySourceSession? = null,
     ) {
         fun clearSecrets() {
             phone = ""
@@ -88,15 +112,17 @@ internal class LocalContributionLoginEngine internal constructor(
             candidates = emptyList()
             authorized?.clear()
             authorized = null
+            proxySession?.clearSecrets()
         }
 
         fun toDto(): ContributionLoginSession = ContributionLoginSession(
             sessionId = id,
-            source = profile.source,
+            source = source,
             method = method,
             loginMode = "local",
             state = state,
             expiresAt = expiresAt,
+            qrImage = if (state in setOf("WAIT_SCAN", "WAIT_CONFIRM")) proxySession?.qrImage else null,
             qrUrl = if (state in setOf("WAIT_SCAN", "WAIT_CONFIRM")) qrUrl else null,
             result = result,
             reason = reason,
@@ -110,10 +136,11 @@ internal class LocalContributionLoginEngine internal constructor(
     private val mutex = Mutex()
     private var activeSession: LocalSession? = null
 
-    private fun requireProfile(source: String): KgProtocolProfile = when (source) {
+    private fun resolveKgProfile(source: String): KgProtocolProfile? = when (source) {
         "kg" -> KgProtocolProfile.KG
         "kg-lite" -> KgProtocolProfile.KL
-        else -> error("本地登录暂仅支持酷狗音乐与酷狗概念版")
+        "wy", "qq" -> null
+        else -> error("本地登录暂不支持该音源")
     }
 
     private suspend fun getSession(owner: ContributionLoginRepository.Owner, sessionId: String): LocalSession =
@@ -127,7 +154,7 @@ internal class LocalContributionLoginEngine internal constructor(
         owner: ContributionLoginRepository.Owner,
         input: ContributionLoginStart,
     ): ContributionLoginSession {
-        val profile = requireProfile(input.source)
+        val profile = resolveKgProfile(input.source)
         require(input.method == "qr" || input.method == "sms") { "登录方式无效" }
         require(input.consentAccepted && input.consentVersion.isNotBlank()) { "请阅读并同意最新授权说明" }
 
@@ -136,10 +163,45 @@ internal class LocalContributionLoginEngine internal constructor(
         val now = clock()
         val ttl = if (input.method == "qr") KgNativeQrLogin.DEFAULT_TTL_MS else 300_000L
 
+        if (profile == null) {
+            val transport = proxyTransport ?: error("代理登录服务未就绪")
+            val proxySource = ProxyLoginSource.fromId(input.source) ?: error("不支持的代理登录源")
+            val endpoint = transport.resolveEndpoint(proxySource)
+            val proxySession = ProxySourceSession(
+                source = proxySource,
+                method = input.method,
+                endpoint = endpoint,
+                expiresAt = now + ttl,
+            )
+            if (input.method == "qr") {
+                ProxySourceLoginProtocol.startQr(transport, proxySession)
+            }
+            val created = LocalSession(
+                id = sessionId,
+                owner = owner,
+                source = input.source,
+                profile = null,
+                method = input.method,
+                consentVersion = input.consentVersion,
+                updateCredentialId = input.updateCredentialId,
+                device = device,
+                expiresAt = now + ttl,
+                state = if (input.method == "qr") "WAIT_SCAN" else "READY",
+                qrUrl = proxySession.qrUrl,
+                proxySession = proxySession,
+            )
+            mutex.withLock {
+                activeSession?.clearSecrets()
+                activeSession = created
+            }
+            return created.toDto()
+        }
+
         if (input.method == "sms") {
             val created = LocalSession(
                 id = sessionId,
                 owner = owner,
+                source = input.source,
                 profile = profile,
                 method = "sms",
                 consentVersion = input.consentVersion,
@@ -159,6 +221,7 @@ internal class LocalContributionLoginEngine internal constructor(
         val created = LocalSession(
             id = sessionId,
             owner = owner,
+            source = input.source,
             profile = profile,
             method = "qr",
             consentVersion = input.consentVersion,
@@ -197,42 +260,84 @@ internal class LocalContributionLoginEngine internal constructor(
             s.busy = true
             s.qrKey to true
         }
-        if (!shouldPoll || qrKey == null) return s.toDto()
+        if (!shouldPoll) return s.toDto()
+        if (s.profile != null && qrKey == null) return s.toDto()
 
         return try {
-            val outcome = qrLogin.poll(s.profile, s.device, qrKey)
             var authorized = false
-            mutex.withLock {
-                if (activeSession !== s) return s.toDto()
-                if (clock() >= s.expiresAt) {
-                    s.state = "EXPIRED"
-                    s.reason = "二维码已过期，请重新获取"
-                    s.clearSecrets()
-                    return s.toDto()
-                }
-                when (outcome) {
-                    is KgQrPollOutcome.Pending -> {
-                        when (outcome.state) {
-                            "expired" -> {
-                                s.state = "EXPIRED"
-                                s.reason = "二维码已过期，请重新获取"
-                                s.clearSecrets()
+            if (s.profile != null) {
+                val outcome = qrLogin.poll(s.profile, s.device, qrKey!!)
+                mutex.withLock {
+                    if (activeSession !== s) return s.toDto()
+                    if (clock() >= s.expiresAt) {
+                        s.state = "EXPIRED"
+                        s.reason = "二维码已过期，请重新获取"
+                        s.clearSecrets()
+                        return s.toDto()
+                    }
+                    when (outcome) {
+                        is KgQrPollOutcome.Pending -> {
+                            when (outcome.state) {
+                                "expired" -> {
+                                    s.state = "EXPIRED"
+                                    s.reason = "二维码已过期，请重新获取"
+                                    s.clearSecrets()
+                                }
+                                "confirming" -> s.state = "WAIT_CONFIRM"
+                                "waiting" -> s.state = "WAIT_SCAN"
                             }
-                            "confirming" -> s.state = "WAIT_CONFIRM"
-                            "waiting" -> s.state = "WAIT_SCAN"
+                        }
+                        is KgQrPollOutcome.Authorized -> {
+                            s.authorized = AuthorizedPayload(
+                                userid = outcome.userid,
+                                token = outcome.token,
+                                extraFields = outcome.extraFields,
+                                dfid = outcome.dfid,
+                                authorizedUntil = clock() + AUTHORIZED_TTL_MS,
+                                nickname = outcome.nickname,
+                            )
+                            s.state = "REGISTERING_DEVICE"
+                            s.reason = null
+                            authorized = true
                         }
                     }
-                    is KgQrPollOutcome.Authorized -> {
-                        s.authorized = AuthorizedPayload(
-                            userid = outcome.userid,
-                            token = outcome.token,
-                            extraFields = outcome.extraFields,
-                            dfid = outcome.dfid,
-                            authorizedUntil = clock() + AUTHORIZED_TTL_MS,
-                        )
-                        s.state = "REGISTERING_DEVICE"
-                        s.reason = null
-                        authorized = true
+                }
+            } else {
+                val transport = proxyTransport ?: error("代理登录服务未就绪")
+                val p = s.proxySession ?: error("代理会话缺失")
+                ProxySourceLoginProtocol.pollQr(transport, p)
+                mutex.withLock {
+                    if (activeSession !== s) return s.toDto()
+                    if (clock() >= s.expiresAt && p.state != ProxyLoginState.AUTHORIZED) {
+                        s.state = "EXPIRED"
+                        s.reason = "二维码已过期，请重新获取"
+                        s.clearSecrets()
+                        return s.toDto()
+                    }
+                    when (p.state) {
+                        ProxyLoginState.AUTHORIZED -> {
+                            val auth = p.authorized ?: error("缺少授权凭据")
+                            s.authorized = AuthorizedPayload(
+                                userid = auth.accountId,
+                                token = "",
+                                extraFields = emptyMap(),
+                                dfid = null,
+                                authorizedUntil = clock() + AUTHORIZED_TTL_MS,
+                                proxyCookie = auth.cookie,
+                                nickname = auth.nickname.orEmpty(),
+                                avatarUrl = auth.avatar.orEmpty(),
+                            )
+                            s.state = "SUBMITTING"
+                            s.reason = null
+                            authorized = true
+                        }
+                        ProxyLoginState.EXPIRED, ProxyLoginState.REJECTED, ProxyLoginState.FAILED -> {
+                            s.state = p.state.name
+                            s.reason = p.reason
+                            s.clearSecrets()
+                        }
+                        ProxyLoginState.WAIT_CONFIRM -> s.state = "WAIT_CONFIRM"
+                        else -> s.state = "WAIT_SCAN"
                     }
                 }
             }
@@ -273,22 +378,45 @@ internal class LocalContributionLoginEngine internal constructor(
             s.cooldownUntil
         }
         return try {
-            when (val res = smsLogin.sendCode(s.profile, s.device, phone, cooldown)) {
-                is KgSmsSendOutcome.Sent -> mutex.withLock {
-                    if (activeSession === s) {
-                        s.phone = phone.trim()
-                        s.cooldownUntil = res.cooldownUntil
-                        s.state = "SMS_SENT"
-                        s.candidates = emptyList()
-                        s.reason = "验证码已发送至 ${res.maskedMobile}"
+            val profile = s.profile
+            if (profile != null) {
+                when (val res = smsLogin.sendCode(profile, s.device, phone, cooldown)) {
+                    is KgSmsSendOutcome.Sent -> mutex.withLock {
+                        if (activeSession === s) {
+                            s.phone = phone.trim()
+                            s.cooldownUntil = res.cooldownUntil
+                            s.state = "SMS_SENT"
+                            s.candidates = emptyList()
+                            s.reason = "验证码已发送至 ${res.maskedMobile}"
+                        }
+                        s.toDto()
                     }
-                    s.toDto()
+                    is KgSmsSendOutcome.RiskControl -> mutex.withLock {
+                        if (activeSession === s) {
+                            s.state = "ACTION_REQUIRED"
+                            s.reason = res.message
+                            s.clearSecrets()
+                        }
+                        s.toDto()
+                    }
                 }
-                is KgSmsSendOutcome.RiskControl -> mutex.withLock {
+            } else {
+                val transport = proxyTransport ?: error("代理登录服务未就绪")
+                val p = s.proxySession ?: error("代理会话缺失")
+                ProxySourceLoginProtocol.sendSms(transport, p, phone.trim())
+                mutex.withLock {
                     if (activeSession === s) {
-                        s.state = "ACTION_REQUIRED"
-                        s.reason = res.message
-                        s.clearSecrets()
+                        if (p.state == ProxyLoginState.SMS_SENT) {
+                            s.phone = phone.trim()
+                            s.cooldownUntil = p.cooldownUntil ?: (clock() + 60_000L)
+                            s.state = "SMS_SENT"
+                            s.candidates = emptyList()
+                            s.reason = null
+                        } else {
+                            s.state = p.state.name
+                            s.reason = p.reason
+                            s.clearSecrets()
+                        }
                     }
                     s.toDto()
                 }
@@ -315,38 +443,78 @@ internal class LocalContributionLoginEngine internal constructor(
         val effectiveCode = code.ifBlank { mutex.withLock { s.lastCode } }
         var authorized = false
         try {
-            when (val res = smsLogin.verifyCode(s.profile, s.device, phone, effectiveCode, selectedUserid)) {
-                is KgSmsVerifyOutcome.RiskControl -> mutex.withLock {
-                    if (activeSession === s) {
-                        s.state = "ACTION_REQUIRED"
-                        s.reason = res.message
-                        s.clearSecrets()
+            val profile = s.profile
+            if (profile != null) {
+                when (val res = smsLogin.verifyCode(profile, s.device, phone, effectiveCode, selectedUserid)) {
+                    is KgSmsVerifyOutcome.RiskControl -> mutex.withLock {
+                        if (activeSession === s) {
+                            s.state = "ACTION_REQUIRED"
+                            s.reason = res.message
+                            s.clearSecrets()
+                        }
+                        return s.toDto()
                     }
-                    return s.toDto()
-                }
-                is KgSmsVerifyOutcome.SelectAccount -> mutex.withLock {
-                    if (activeSession === s) {
-                        s.candidates = res.candidates
-                        s.state = "SELECT_ACCOUNT"
-                        s.reason = "该手机号绑定了多个账号，请选择要授权的账号"
+                    is KgSmsVerifyOutcome.SelectAccount -> mutex.withLock {
+                        if (activeSession === s) {
+                            s.candidates = res.candidates
+                            s.state = "SELECT_ACCOUNT"
+                            s.reason = "该手机号绑定了多个账号，请选择要授权的账号"
+                        }
+                        return s.toDto()
                     }
-                    return s.toDto()
+                    is KgSmsVerifyOutcome.Authorized -> mutex.withLock {
+                        if (activeSession !== s) return s.toDto()
+                        s.authorized = AuthorizedPayload(
+                            userid = res.userid,
+                            token = res.token,
+                            extraFields = res.extraFields,
+                            dfid = res.dfid,
+                            authorizedUntil = clock() + AUTHORIZED_TTL_MS,
+                            nickname = res.nickname,
+                        )
+                        s.phone = ""
+                        s.lastCode = ""
+                        s.candidates = emptyList()
+                        s.state = "REGISTERING_DEVICE"
+                        s.reason = null
+                        authorized = true
+                    }
                 }
-                is KgSmsVerifyOutcome.Authorized -> mutex.withLock {
-                    if (activeSession !== s) return s.toDto()
-                    s.authorized = AuthorizedPayload(
-                        userid = res.userid,
-                        token = res.token,
-                        extraFields = res.extraFields,
-                        dfid = res.dfid,
-                        authorizedUntil = clock() + AUTHORIZED_TTL_MS,
-                    )
-                    s.phone = ""
-                    s.lastCode = ""
-                    s.candidates = emptyList()
-                    s.state = "REGISTERING_DEVICE"
-                    s.reason = null
-                    authorized = true
+            } else {
+                val transport = proxyTransport ?: error("代理登录服务未就绪")
+                val p = s.proxySession ?: error("代理会话缺失")
+                try {
+                    ProxySourceLoginProtocol.verifySms(transport, p, effectiveCode)
+                    mutex.withLock {
+                        if (activeSession !== s) return s.toDto()
+                        val auth = p.authorized ?: error("缺少授权凭据")
+                        s.authorized = AuthorizedPayload(
+                            userid = auth.accountId,
+                            token = "",
+                            extraFields = emptyMap(),
+                            dfid = null,
+                            authorizedUntil = clock() + AUTHORIZED_TTL_MS,
+                            proxyCookie = auth.cookie,
+                            nickname = auth.nickname.orEmpty(),
+                            avatarUrl = auth.avatar.orEmpty(),
+                        )
+                        s.phone = ""
+                        s.lastCode = ""
+                        s.state = "SUBMITTING"
+                        s.reason = null
+                        authorized = true
+                    }
+                } catch (c: CancellationException) {
+                    throw c
+                } catch (e: Exception) {
+                    mutex.withLock {
+                        if (activeSession === s) {
+                            s.state = p.state.name
+                            s.reason = p.reason ?: e.message
+                            if (p.state == ProxyLoginState.FAILED) s.clearSecrets()
+                        }
+                        return s.toDto()
+                    }
                 }
             }
         } finally {
@@ -434,40 +602,49 @@ internal class LocalContributionLoginEngine internal constructor(
             }
         }
 
-        val dfid = try {
-            deviceRegistrar(s.profile, s.device.copy(dfid = auth.dfid), KgCredential(auth.userid, auth.token))
-        } catch (c: CancellationException) {
-            throw c
-        } catch (e: Exception) {
-            return mutex.withLock {
-                if (activeSession === s) {
-                    s.state = "DEVICE_REGISTRATION_FAILED"
-                    s.reason = e.message ?: "设备注册失败，请重试"
+        val cookie = if (s.profile != null) {
+            val dfid = auth.dfid?.takeIf { KgDeviceContext.validDfid(it) } ?: try {
+                deviceRegistrar(s.profile, s.device.copy(dfid = auth.dfid), KgCredential(auth.userid, auth.token))
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: Exception) {
+                return mutex.withLock {
+                    if (activeSession === s) {
+                        s.state = "DEVICE_REGISTRATION_FAILED"
+                        s.reason = e.message ?: "设备注册失败，请重试"
+                    }
+                    s.toDto()
                 }
-                s.toDto()
             }
-        }
 
-        mutex.withLock {
-            if (activeSession !== s) return s.toDto()
-            auth.dfid = dfid
-            s.state = "SUBMITTING"
-            s.reason = null
-        }
+            mutex.withLock {
+                if (activeSession !== s) return s.toDto()
+                auth.dfid = dfid
+                s.state = "SUBMITTING"
+                s.reason = null
+            }
 
-        val cookie = KgDeviceContext.buildContributionCookie(
-            profile = s.profile,
-            userid = auth.userid,
-            token = auth.token,
-            dfid = dfid,
-            device = boundDevice(s.profile, auth.userid) ?: s.device,
-            extraFields = auth.extraFields,
-        )
+            KgDeviceContext.buildContributionCookie(
+                profile = s.profile,
+                userid = auth.userid,
+                token = auth.token,
+                dfid = dfid,
+                device = boundDevice(s.profile, auth.userid) ?: s.device,
+                extraFields = auth.extraFields,
+            )
+        } else {
+            mutex.withLock {
+                if (activeSession !== s) return s.toDto()
+                s.state = "SUBMITTING"
+                s.reason = null
+            }
+            auth.proxyCookie ?: error("代理授权凭据缺失")
+        }
 
         val decision = try {
             submitGateway.submit(
                 owner = s.owner,
-                source = s.profile.source,
+                source = s.source,
                 cookie = cookie,
                 consentVersion = s.consentVersion,
                 idempotencyKey = s.id,
@@ -476,6 +653,16 @@ internal class LocalContributionLoginEngine internal constructor(
         } catch (c: CancellationException) {
             throw c
         } catch (e: SubmissionUncertainException) {
+            savedStore?.upsert(
+                source = s.source,
+                accountId = auth.userid,
+                nickname = auth.nickname,
+                avatarUrl = auth.avatarUrl,
+                cookie = cookie,
+                status = SavedContributionStatus.UNKNOWN,
+                lastReason = e.message ?: "提交结果未知",
+                now = clock(),
+            )
             return mutex.withLock {
                 if (activeSession === s) {
                     s.state = "SUBMISSION_FAILED"
@@ -484,6 +671,16 @@ internal class LocalContributionLoginEngine internal constructor(
                 s.toDto()
             }
         } catch (e: Exception) {
+            savedStore?.upsert(
+                source = s.source,
+                accountId = auth.userid,
+                nickname = auth.nickname,
+                avatarUrl = auth.avatarUrl,
+                cookie = cookie,
+                status = SavedContributionStatus.UNKNOWN,
+                lastReason = e.message ?: "投稿失败",
+                now = clock(),
+            )
             return mutex.withLock {
                 if (activeSession === s) {
                     s.state = "SUBMISSION_FAILED"
@@ -492,6 +689,22 @@ internal class LocalContributionLoginEngine internal constructor(
                 s.toDto()
             }
         }
+
+        val savedStatus = if (decision.decision in setOf("approved", "pending")) {
+            SavedContributionStatus.SUBMITTED
+        } else {
+            SavedContributionStatus.FAILED
+        }
+        savedStore?.upsert(
+            source = s.source,
+            accountId = auth.userid,
+            nickname = auth.nickname,
+            avatarUrl = auth.avatarUrl,
+            cookie = cookie,
+            status = savedStatus,
+            lastReason = decision.reason,
+            now = clock(),
+        )
 
         return mutex.withLock {
             if (activeSession === s) {
@@ -501,6 +714,48 @@ internal class LocalContributionLoginEngine internal constructor(
                 s.clearSecrets()
             }
             s.toDto()
+        }
+    }
+
+    suspend fun resubmitSaved(
+        owner: ContributionLoginRepository.Owner,
+        savedId: String,
+        consentVersion: String,
+    ): SavedResubmitResult {
+        val store = savedStore ?: error("本地凭据存储未就绪")
+        val record = store.readRecord(savedId) ?: error("已保存的凭据不存在")
+        return try {
+            val decision = submitGateway.submit(
+                owner = owner,
+                source = record.source,
+                cookie = record.cookie,
+                consentVersion = consentVersion,
+                idempotencyKey = UUID.randomUUID().toString(),
+                updateCredentialId = null,
+            )
+            val status = if (decision.decision in setOf("approved", "pending")) {
+                SavedContributionStatus.SUBMITTED
+            } else {
+                SavedContributionStatus.FAILED
+            }
+            store.updateStatus(savedId, status, decision.reason, clock())
+            SavedResubmitResult(
+                success = status == SavedContributionStatus.SUBMITTED,
+                status = status,
+                reason = decision.reason,
+                decision = decision,
+            )
+        } catch (c: CancellationException) {
+            throw c
+        } catch (e: Exception) {
+            val reason = e.message ?: "重新投稿失败"
+            store.updateStatus(savedId, SavedContributionStatus.UNKNOWN, reason, clock())
+            SavedResubmitResult(
+                success = false,
+                status = SavedContributionStatus.UNKNOWN,
+                reason = reason,
+                decision = null,
+            )
         }
     }
 
