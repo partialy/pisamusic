@@ -716,6 +716,45 @@ export async function fetchDesktopDeviceDetail(id: string): Promise<DesktopDevic
   return body.data;
 }
 
+export type DeviceExportFormat = "json" | "csv" | "markdown";
+export type DeviceExportSection = "overview" | "accounts" | "instances" | "legacyBatches" | "auditLogs";
+
+export interface DeviceArchiveExportResult {
+  format: DeviceExportFormat;
+  fileName: string;
+  mimeType: string;
+  content: string;
+}
+
+export async function fetchDeviceArchiveExport(params: {
+  kind: "android" | "desktop";
+  id: string;
+  format: DeviceExportFormat;
+  sections: DeviceExportSection[];
+}): Promise<DeviceArchiveExportResult> {
+  const base = params.kind === "desktop" ? "/api/admin/desktop-device" : "/api/admin/device";
+  const query = new URLSearchParams({
+    format: params.format,
+    sections: params.sections.join(","),
+  });
+  const res = await fetchWithAuth(`${base}/${encodeURIComponent(params.id)}/export?${query.toString()}`);
+  const body = await parseJson<DeviceArchiveExportResult>(res);
+  if (!res.ok || !body.success || body.data == null) {
+    throw new Error(body.msg || `HTTP ${res.status}`);
+  }
+  return body.data;
+}
+
+export function triggerDeviceArchiveDownload(archive: DeviceArchiveExportResult): void {
+  const blob = new Blob([archive.content], { type: archive.mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = archive.fileName;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function lockDevice(id: string, locked: boolean, lockEndTime?: number | null): Promise<DeviceInfo> {
   const res = await fetchWithAuth(`/api/admin/device/${id}/lock`, {
     method: "POST",
