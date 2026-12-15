@@ -1,6 +1,6 @@
 import { ipcMain } from "electron";
 import { conceptVipService as service } from "../conceptVip/service";
-import { personalKlService, checkedKlScope, klImportChoices, transferKlAccount } from "../conceptVip/personalAccountService";
+import { personalKlService, checkedKlScope, klImportChoices, transferKlAccount, getPersonalKlAccountProfile, clearPersonalKlAccount } from "../conceptVip/personalAccountService";
 const scoped = (scope: unknown = "auto") => checkedKlScope(scope) === "personal" ? personalKlService : service;
 import { monitorView, saveMonitorSettings, removeMonitorAccount } from "../conceptVip/schedule/monitor";
 import {
@@ -71,4 +71,6 @@ export function setupConceptVipIpc() {
   // 本地 Token 续票状态与手动刷新
   ipcMain.handle("concept-vip:refresh-states", () => service.refreshStates());
   ipcMain.handle("concept-vip:refresh-token", (_event, uid: string) => runManualTokenRefresh(uid));
+  ipcMain.handle("concept-vip:personal-profile", () => getPersonalKlAccountProfile());
+  ipcMain.handle("concept-vip:personal-clear", () => clearPersonalKlAccount());
 }

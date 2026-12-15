@@ -315,7 +315,7 @@ const capabilityMap = computed(() => {
 function modes(cap?: ContributionSourceCapability): ContributionLoginMode[] {
   if(!cap)return [];
   const result:ContributionLoginMode[]=[];
-  if((cap.source==="kg"||cap.source==="kg-lite")&&cap.loginModes?.includes("client_login")&&cap.clientMethods?.length)result.push("client_login");
+  if(cap.loginModes?.includes("client_login")&&cap.clientMethods?.length)result.push("client_login");
   if((!cap.loginModes||cap.loginModes.includes("server_login"))&&(cap.remoteMethods?.length||cap.qr||cap.sms))result.push("server_login");
   return result;
 }

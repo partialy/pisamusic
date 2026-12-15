@@ -66,18 +66,41 @@ function writeAccounts(accounts: ConceptVipAccount[], scope: KlAccountScope = "a
     renameSync(temp, target);
   } finally { if (existsSync(temp)) unlinkSync(temp); }
 }
+export function migratePersonalAccounts(isExpired?: (userid: string) => boolean): {
+  kept: ConceptVipAccount | null;
+  droppedUserIds: string[];
+} {
+  const all = readAccounts("personal");
+  if (all.length <= 1) {
+    return { kept: all[0] ?? null, droppedUserIds: [] };
+  }
+  const preferred = isExpired ? all.find(a => !isExpired(a.userid)) ?? all[0] : all[0];
+  const droppedUserIds = all.filter(a => a.userid !== preferred.userid).map(a => a.userid);
+  writeAccounts([preferred], "personal");
+  return { kept: preferred, droppedUserIds };
+}
+
 export function commitAccount(candidate: ConceptVipAccount, expectedRevision?: string, scope: KlAccountScope = "auto"): ConceptVipAccount | undefined {
   if (!valid(candidate)) throw new Error("概念会员账号信息不完整");
-  const all = readAccounts(scope), current = all.find(a => a.userid === candidate.userid);
-  if (current?.credentialRevision !== expectedRevision) return undefined;
+  const all = readAccounts(scope);
+  const current = scope === "personal" ? all[0] : all.find(a => a.userid === candidate.userid);
+  if (expectedRevision !== undefined && current?.credentialRevision !== expectedRevision) return undefined;
+  if (scope === "auto" && current?.credentialRevision !== expectedRevision) return undefined;
   if(!accountDeviceStore()?.find("kg-lite",candidate.userid))readAccounts(scope==="auto"?"personal":"auto");
   const known=accountDeviceStore()?.find("kg-lite",candidate.userid);
+  const sameUser = current?.userid === candidate.userid ? current : undefined;
   const next = known ? {...candidate,dfid:known.dfid,mid:known.mid,uuid:known.guid,
-    extraCookieFields:{...current?.extraCookieFields,...candidate.extraCookieFields,KUGOU_API_GUID:known.guid,KUGOU_API_MID:known.mid},credentialRevision:randomUUID()}
-    : { ...candidate, dfid: stableDeviceField(current?.dfid, candidate.dfid),
-    mid: stableDeviceField(current?.mid, candidate.mid), uuid: stableDeviceField(current?.uuid, candidate.uuid),
-    extraCookieFields: mergeExtras(current?.extraCookieFields, candidate.extraCookieFields), credentialRevision: randomUUID() };
+    extraCookieFields:{...sameUser?.extraCookieFields,...candidate.extraCookieFields,KUGOU_API_GUID:known.guid,KUGOU_API_MID:known.mid},credentialRevision:randomUUID()}
+    : { ...candidate, dfid: stableDeviceField(sameUser?.dfid, candidate.dfid),
+    mid: stableDeviceField(sameUser?.mid, candidate.mid), uuid: stableDeviceField(sameUser?.uuid, candidate.uuid),
+    extraCookieFields: mergeExtras(sameUser?.extraCookieFields, candidate.extraCookieFields), credentialRevision: randomUUID() };
   if (!valid(next)) throw new Error("概念会员账号信息不完整");
+  if (scope === "personal") {
+    const personalNext = { ...next, autoCheckinEnabled: false };
+    rememberBinding(personalNext);
+    writeAccounts([personalNext], scope);
+    return personalNext;
+  }
   if (next.dfid && all.some(a=>a.userid!==next.userid&&a.dfid===next.dfid)) throw new Error("设备绑定与其他账号冲突");
   rememberBinding(next);
   writeAccounts([...all.filter(a => a.userid !== next.userid), next],scope);
@@ -102,9 +125,19 @@ export function importKlAccount(scope: KlAccountScope, userid: string, sourceRev
   const other = scope === "personal" ? "auto" : "personal";
   const incoming = readAccounts(other).find(a => a.userid === userid && a.credentialRevision === sourceRevision);
   if (!incoming) return false;
-  const all = readAccounts(scope), current = all.find(a => a.userid === userid);
+  const all = readAccounts(scope);
+  if (scope === "personal") {
+    const current = all[0];
+    if ((current?.credentialRevision ?? null) !== targetRevision) return false;
+    const next = { ...incoming, autoCheckinEnabled: false, credentialRevision: randomUUID() };
+    if (!valid(next)) throw Error("概念会员账号信息不完整");
+    rememberBinding(next);
+    writeAccounts([next], scope);
+    return true;
+  }
+  const current = all.find(a => a.userid === userid);
   if ((current?.credentialRevision ?? null) !== targetRevision) return false;
-  const next = {...incoming, autoCheckinEnabled: scope === "personal" ? false : current?.autoCheckinEnabled ?? false, credentialRevision:randomUUID()};
+  const next = {...incoming, autoCheckinEnabled: current?.autoCheckinEnabled ?? false, credentialRevision:randomUUID()};
   if (!valid(next) || (next.dfid && all.some(a=>a.userid!==userid&&a.dfid===next.dfid))) throw Error("设备绑定冲突");
   writeAccounts([...all.filter(a=>a.userid!==userid),next],scope);
   return true;
