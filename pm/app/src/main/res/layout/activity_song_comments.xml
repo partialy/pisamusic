@@ -214,14 +214,14 @@
             android:paddingHorizontal="14dp"
             android:paddingTop="9dp">
 
-            <FrameLayout
+            <androidx.constraintlayout.widget.ConstraintLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1">
 
                 <EditText
                     android:id="@+id/commentDraft"
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:minHeight="40dp"
                     android:background="@drawable/bg_comment_input_box"
@@ -236,17 +236,25 @@
                     android:paddingVertical="9dp"
                     android:textColor="@color/comment_text_primary"
                     android:textColorHint="@color/comment_text_tertiary"
-                    android:textSize="14sp" />
+                    android:textSize="14sp"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent" />
 
                 <View
                     android:id="@+id/commentInputGuard"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
                     android:background="@android:color/transparent"
                     android:clickable="true"
                     android:focusable="false"
-                    android:visibility="gone" />
-            </FrameLayout>
+                    android:visibility="gone"
+                    app:layout_constraintBottom_toBottomOf="@id/commentDraft"
+                    app:layout_constraintEnd_toEndOf="@id/commentDraft"
+                    app:layout_constraintStart_toStartOf="@id/commentDraft"
+                    app:layout_constraintTop_toTopOf="@id/commentDraft" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
 
             <FrameLayout
                 android:id="@+id/commentSendContainer"
