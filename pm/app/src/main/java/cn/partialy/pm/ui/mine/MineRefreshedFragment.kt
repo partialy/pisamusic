@@ -375,11 +375,13 @@ class MineRefreshedFragment : Fragment(), MinePageHost, MineRefreshedPlaylistFil
             LovedSongsPlaylistActivity.start(requireActivity())
         }
         binding.favQuickPlayButton.setOnClickListener {
-            val songs = loveManager.loveListFlow.value
-            if (songs.isEmpty()) {
-                PmMessage.info(requireActivity(), R.string.loved_songs_empty_hint)
-            } else {
-                musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("loved_songs", "我的收藏"))
+            viewLifecycleOwner.lifecycleScope.launch {
+                val songs = loveManager.playbackSongs()
+                if (songs.isEmpty()) {
+                    PmMessage.info(requireActivity(), R.string.loved_songs_empty_hint)
+                } else {
+                    musicController.setPlayListLazy(songs, origin = QueueOriginMetadata("loved_songs", "我的收藏"))
+                }
             }
         }
         binding.cardFavoritePlaylists.setOnClickListener {

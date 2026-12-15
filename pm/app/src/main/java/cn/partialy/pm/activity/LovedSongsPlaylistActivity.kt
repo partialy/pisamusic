@@ -1,5 +1,8 @@
 package cn.partialy.pm.activity
 
+import cn.partialy.pm.librarysort.LibrarySortController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import cn.partialy.pm.player.history.QueueOriginMetadata
 import android.content.Context
 import android.content.Intent
@@ -43,6 +46,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
     @Inject
     lateinit var playlistCollectionManager: PlaylistCollectionManager
 
+    private val sorting by lazy { LibrarySortController(this) }
     private lateinit var binding: ActivityPlaylistDetailBinding
     private var miniPlayerBinder: HomeMiniPlayerBinder? = null
 
@@ -128,6 +132,10 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
             onBatchRequested = { LovedSongsManagementActivity.start(this) },
         )
 
+        binding.stickyPlayAllBar.sortPlaylistButton.setOnClickListener { anchor ->
+            val scope = sorting.current?.scope ?: return@setOnClickListener
+            sorting.show(anchor) { contentAdapter.currentSongs.map(scope::songKey) }
+        }
         miniPlayerBinder = HomeMiniPlayerBinder(this, binding.homeMiniPlayer, musicController).apply {
             setupClicks()
             startObserving(this@LovedSongsPlaylistActivity)
@@ -135,8 +143,11 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                loveManager.loveListFlow.collect { songs ->
-                    val newestCover = songs.firstOrNull()?.coverUrl?.trim().orEmpty()
+                sorting.store.watch(loveManager.loveListFlow).collect { (original, sort) ->
+                    val songs = withContext(Dispatchers.Default) { sort.songs(original) }
+                    sorting.current = sort
+                    sorting.syncButton(binding.stickyPlayAllBar.sortPlaylistButton)
+                    val newestCover = original.firstOrNull()?.coverUrl?.trim().orEmpty()
                     val artwork = if (newestCover.isBlank()) {
                         PlaylistHeaderArtwork.DrawableRes(R.drawable.my_favorites_cover_peach)
                     } else {
@@ -185,6 +196,7 @@ class LovedSongsPlaylistActivity : BaseDownloadActivity() {
     }
 
     override fun onDestroy() {
+        sorting.dismiss()
         if (::interactionController.isInitialized) interactionController.dispose()
         if (::headerController.isInitialized) headerController.dispose()
         miniPlayerBinder?.onDestroy()

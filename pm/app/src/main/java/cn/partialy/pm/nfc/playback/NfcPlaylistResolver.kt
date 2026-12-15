@@ -27,7 +27,7 @@ class NfcPlaylistResolver @Inject constructor(
 
     suspend fun favorites(): Target {
         love.awaitPreloaded()
-        return Target(love.loveListFlow.value.filter(SongInfo::availableForPlayback),
+        return Target(love.playbackSongs().filter(SongInfo::availableForPlayback),
             QueueOriginMetadata("favorite_songs", "我的收藏"))
     }
 

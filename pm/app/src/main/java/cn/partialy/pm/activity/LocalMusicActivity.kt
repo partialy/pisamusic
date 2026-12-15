@@ -70,7 +70,10 @@ import cn.partialy.pm.ui.local.viewModels.LocalMusicTab
 import cn.partialy.pm.ui.local.viewModels.LocalMusicViewModel
 import cn.partialy.pm.ui.message.PmMessage
 import cn.partialy.pm.ui.playlistdetail.BatchLongPressGuard
-import cn.partialy.pm.ui.playlistdetail.PlaylistSortOrder
+import cn.partialy.pm.librarysort.LibrarySortController
+import cn.partialy.pm.librarysort.LibrarySortMode
+import cn.partialy.pm.librarysort.SortScope
+import kotlinx.coroutines.flow.collectLatest
 import cn.partialy.pm.ui.widget.SongListPaging
 import cn.partialy.pm.ui.widget.PmAnimatedTextTabs
 import cn.partialy.pm.ui.widget.PmRetainedViewPagerAdapter
@@ -81,8 +84,6 @@ import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
-import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
-import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import cn.partialy.pm.ui.widget.observeSongListPlaybackState
 import cn.partialy.pm.utils.LocalMusicTreeAccess
 import cn.partialy.pm.utils.LocalSongStore
@@ -104,6 +105,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     @Inject lateinit var cloudUploadManager: PersonalCloudUploadManager
 
     private lateinit var binding: ActivityLocalMusicBinding
+    private val sorting by lazy { LibrarySortController(this) }
     private val model: LocalMusicViewModel by viewModels()
     private val cloudModel: PersonalCloudViewModel by viewModels()
     private lateinit var covers: LocalCoverLoader
@@ -280,6 +282,19 @@ class LocalMusicActivity : BaseDownloadActivity() {
                             transitionDetailLayer(show = false, animate = false)
                         }
                         renderPage()
+                    }
+                }
+                launch {
+                    model.activeGroup.collectLatest { group ->
+                        sorting.current = null
+                        sorting.store.observe(SortScope.library(group)).collect { sort ->
+                            if (group != model.groupKey) return@collect
+                            sorting.current = sort
+                            if (model.sort != sort) {
+                                model.sort = sort
+                                renderPage()
+                            }
+                        }
                     }
                 }
                 launch { model.badges.collect { showList() } }
@@ -540,7 +555,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
 
         val mainSearchOpen = !model.cloud && !detail && localTools.isVisible && model.searchOpen
         search.isSelected = mainSearchOpen
-        localSort.isSelected = !model.cloud && !detail && model.sort != PlaylistSortOrder.DEFAULT
+        localSort.isSelected = !model.cloud && !detail && model.sort.mode != LibrarySortMode.DEFAULT
         search.imageTintList = ColorStateList.valueOf(getColor(if (search.isSelected) R.color.search_brand else R.color.search_text_secondary))
         localSort.imageTintList = ColorStateList.valueOf(getColor(if (localSort.isSelected) R.color.search_brand else R.color.search_text_secondary))
         mainSearchMotion.show(mainSearchOpen, animateSearch && !detail)
@@ -564,7 +579,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
             listOf(detailSearch, detailSort, detailBatch).forEach { it.alpha = if (it.isEnabled) 1f else 0.42f }
             val detailSearchOpen = model.searchOpen
             detailSearch.isSelected = detailSearchOpen
-            detailSort.isSelected = model.sort != PlaylistSortOrder.DEFAULT
+            detailSort.isSelected = model.sort.mode != LibrarySortMode.DEFAULT
             detailSearch.imageTintList = ColorStateList.valueOf(getColor(if (detailSearch.isSelected) R.color.search_brand else R.color.search_text_secondary))
             detailSort.imageTintList = ColorStateList.valueOf(getColor(if (detailSort.isSelected) R.color.search_brand else R.color.search_text_secondary))
             detailSearchMotion.show(detailSearchOpen, animateSearch)
@@ -840,7 +855,6 @@ class LocalMusicActivity : BaseDownloadActivity() {
         model.groupKey = group.key
         model.search = ""
         model.searchOpen = false
-        model.sort = PlaylistSortOrder.DEFAULT
         pendingPositionPage = pageKey()
         renderPage()
         transitionDetailLayer(show = true, animate = true)
@@ -1078,21 +1092,8 @@ class LocalMusicActivity : BaseDownloadActivity() {
     }
 
     private fun showSort(anchor: View) {
-        val options = listOf(R.string.playlist_sort_default, R.string.playlist_sort_title_asc, R.string.playlist_sort_artist_asc)
-            .mapIndexed { index, text -> PmAnchoredSelectOption(PlaylistSortOrder.entries[index], getString(text)) }
-        popup = PmAnchoredSelect.show(
-            anchor = anchor,
-            options = options,
-            selectedValue = model.sort,
-            minWidthDp = 124,
-            maxWidthDp = 188,
-            horizontalAlign = PmAnchoredHorizontalAlign.END,
-            onSelected = {
-                model.sort = it
-                listLayout.scrollToPosition(0)
-                renderPage()
-            },
-        )
+        val group = currentGroup()
+        sorting.show(anchor) { model.fullOrder(group) }
     }
 
     private fun showFolderMenu(anchor: View, group: LocalMusicGroup) {
@@ -1520,6 +1521,7 @@ class LocalMusicActivity : BaseDownloadActivity() {
     private fun dp(value: Int) = (resources.displayMetrics.density * value + 0.5f).toInt()
 
     override fun onDestroy() {
+        sorting.dismiss()
         detailAnimator?.removeAllListeners()
         detailAnimator?.cancel()
         detailAnimator = null

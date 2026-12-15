@@ -389,6 +389,7 @@ interface SystemApiService {
         @Query("protocol") protocol: Int = 2,
         @Query("snapshotVersion") snapshotVersion: Long? = null,
         @Query("cursor") cursor: String? = null,
+        @Query("librarySort") librarySort: Int = 1,
     ): SyncChangesResponse
 
     @POST("api/sync/changes")

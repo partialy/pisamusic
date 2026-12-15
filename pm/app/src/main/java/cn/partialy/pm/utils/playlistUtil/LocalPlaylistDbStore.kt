@@ -1,5 +1,7 @@
 package cn.partialy.pm.utils.playlistUtil
 
+import cn.partialy.pm.librarysort.LibrarySortStore
+import cn.partialy.pm.librarysort.SortScope
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -155,6 +157,7 @@ internal class LocalPlaylistDbStore(context: Context) {
         val db = helper.writableDatabase
         db.beginTransaction()
         try {
+            LibrarySortStore.removePlaylist(db, account.current(), id)
             db.delete("local_playlist_songs", "playlist_id = ? AND account_id = ?", arrayOf(id, account.current()))
             db.delete("playlist_cover_edits", "playlist_id=? AND account_id=?", arrayOf(id,account.current()))
             db.delete("local_playlists", "id = ? AND owner_account_id = ?", arrayOf(id, account.current()))
@@ -440,6 +443,7 @@ internal class LocalPlaylistDbStore(context: Context) {
         val oldOrders = previous.associate { SyncPayloads.songKey(it) to orderOf(playlistId, it) }
         val retained = songs.map { SyncPayloads.songKey(localTracks.bind(it, db)) }.toSet()
         previous.filter { SyncPayloads.songKey(it) !in retained }.forEach {
+            LibrarySortStore.dropSong(db, SortScope(account.current(), "local:$playlistId"), it)
             outbox.enqueueInTransaction(db, account.current(), SyncPayloads.TYPE_PLAYLIST_TRACK,
                 SyncPayloads.playlistTrackKey(playlistId, it), SyncPayloads.ACTION_DELETE)
         }
@@ -459,6 +463,7 @@ internal class LocalPlaylistDbStore(context: Context) {
         check(playlistExists(playlistId)) { "歌单不属于当前账号" }
         removed.forEach { song ->
             val changed = db.delete("local_playlist_songs","account_id=? AND playlist_id=? AND song_type=? AND song_id=?",arrayOf(account.current(),playlistId,song.type.name,song.id))
+            if (changed > 0) LibrarySortStore.dropSong(db, SortScope(account.current(), "local:$playlistId"), song)
             if (changed > 0) outbox.enqueueInTransaction(db,account.current(),SyncPayloads.TYPE_PLAYLIST_TRACK,
                 SyncPayloads.playlistTrackKey(playlistId,song),SyncPayloads.ACTION_DELETE)
         }
@@ -477,8 +482,10 @@ internal class LocalPlaylistDbStore(context: Context) {
         val mapped = localTracks.restore(song)
         val selection = "account_id=? AND playlist_id=? AND song_type=? AND song_id=?"
         val args = arrayOf(account.current(),playlistId, mapped.type.name, mapped.id)
-        if (delete) db.delete("local_playlist_songs", selection, args)
-        else {
+        if (delete) {
+            db.delete("local_playlist_songs", selection, args)
+            LibrarySortStore.dropSong(db, SortScope(account.current(), "local:$playlistId"), mapped)
+        } else {
             val priorOrder = orderOf(playlistId, mapped)
             val order = sortOrder ?: priorOrder ?: queryNextSortOrder(db, playlistId).toLong()
             val values = mapped.toValues(playlistId, 0).apply {

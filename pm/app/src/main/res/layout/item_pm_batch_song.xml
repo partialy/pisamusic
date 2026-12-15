@@ -121,4 +121,15 @@
         android:textStyle="bold"
         android:visibility="gone"
         tools:text="已导入" />
+
+    <ImageView
+        android:id="@+id/dragHandle"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/queue_drag_handle"
+        android:padding="10dp"
+        android:src="@drawable/ic_queue_drag_handle_24"
+        android:visibility="gone"
+        app:tint="@color/search_text_secondary" />
 </LinearLayout>

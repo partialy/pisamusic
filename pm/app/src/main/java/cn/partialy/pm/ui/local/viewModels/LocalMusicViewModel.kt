@@ -9,7 +9,9 @@ import cn.partialy.pm.ui.local.LocalTrackBadges
 import cn.partialy.pm.ui.local.LocalTrackMetadata
 import cn.partialy.pm.ui.local.adapters.LocalSongRow
 import cn.partialy.pm.ui.widget.SongListPaging
-import cn.partialy.pm.ui.playlistdetail.PlaylistSortOrder
+import cn.partialy.pm.librarysort.LibrarySort
+import cn.partialy.pm.librarysort.LibrarySortMode
+import cn.partialy.pm.librarysort.SortScope
 import cn.partialy.pm.utils.LocalLibraryTrack
 import cn.partialy.pm.utils.LocalMediaIndexDbStore
 import cn.partialy.pm.utils.LocalSongStore
@@ -26,8 +28,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.Collator
-import java.util.Locale
 import javax.inject.Inject
 
 internal enum class LocalMusicTab { ALL, ARTISTS, ALBUMS, FOLDERS }
@@ -101,7 +101,7 @@ class LocalMusicViewModel @Inject constructor(
     val loading = mutableLoading.asStateFlow()
     private val mutableLoadFailed = MutableStateFlow(false)
     val loadFailed = mutableLoadFailed.asStateFlow()
-    private data class Query(val text: String, val sort: PlaylistSortOrder)
+    private data class Query(val text: String, val sort: LibrarySort)
 
     private val mutableAllPage = MutableStateFlow(LocalMusicPage())
     internal val allPage = mutableAllPage.asStateFlow()
@@ -132,18 +132,17 @@ class LocalMusicViewModel @Inject constructor(
     internal var localTab: LocalMusicTab
         get() = LocalMusicTab.entries[saved["localTab"] ?: 0]
         set(value) { saved["localTab"] = value.ordinal }
+    internal val activeGroup = MutableStateFlow(saved.get<String?>("groupKey"))
     var groupKey: String?
         get() = saved["groupKey"]
-        set(value) { saved["groupKey"] = value }
+        set(value) { saved["groupKey"] = value; activeGroup.value = value }
     var search: String
         get() = saved[searchKey("text")] ?: ""
         set(value) { saved[searchKey("text")] = value }
     var searchOpen: Boolean
         get() = saved[searchKey("open")] ?: false
         set(value) { saved[searchKey("open")] = value }
-    var sort: PlaylistSortOrder
-        get() = PlaylistSortOrder.entries[saved[searchKey("sort")] ?: 0]
-        set(value) { saved[searchKey("sort")] = value.ordinal }
+    internal var sort = LibrarySort(SortScope.library(groupKey))
 
     private fun searchKey(suffix: String): String = "search:${if (groupKey == null) "all" else "group"}:$suffix"
 
@@ -162,6 +161,13 @@ class LocalMusicViewModel @Inject constructor(
     internal fun visibleTracks(group: LocalMusicGroup): List<LocalLibraryTrack> =
         applyQuery(group.tracks, Query(search.trim(), sort))
 
+    internal suspend fun fullOrder(group: LocalMusicGroup?): List<String> {
+        val query = Query("", sort)
+        return withContext(Dispatchers.IO) {
+            applyQuery(group?.tracks ?: songStore.queryTrackList(), query).map { it.recordId }
+        }
+    }
+
     internal suspend fun playbackTracks(group: LocalMusicGroup?): List<LocalLibraryTrack> {
         val query = Query(search.trim(), sort)
         val filtered = filteredTracks.takeIf { pageQuery == query }
@@ -178,13 +184,7 @@ class LocalMusicViewModel @Inject constructor(
         val filtered = if (query.text.isEmpty()) tracks else tracks.filter {
             it.song.name.contains(query.text, true) || it.song.artist.contains(query.text, true)
         }
-        if (query.sort == PlaylistSortOrder.DEFAULT) return filtered
-        val collator = Collator.getInstance(Locale.CHINESE)
-        return when (query.sort) {
-            PlaylistSortOrder.TITLE_ASC -> filtered.sortedWith { a, b -> collator.compare(a.song.name, b.song.name) }
-            PlaylistSortOrder.ARTIST_ASC -> filtered.sortedWith { a, b -> collator.compare(a.song.artist, b.song.artist) }
-            PlaylistSortOrder.DEFAULT -> filtered
-        }
+        return query.sort.order(filtered, { it.recordId }, { it.song.name }, { it.song.artist })
     }
 
     internal fun ensureAllPage() {
@@ -217,7 +217,7 @@ class LocalMusicViewModel @Inject constructor(
                 if (debounce) delay(150)
                 val size = SongListPaging.PAGE_SIZE
                 val loaded = withContext(Dispatchers.IO) {
-                    if (query.text.isEmpty() && query.sort == PlaylistSortOrder.DEFAULT) {
+                    if (query.text.isEmpty() && query.sort.mode == LibrarySortMode.DEFAULT) {
                         val page = songStore.queryTrackPage(size, offset, identities)
                         PageResult(makeRows(page.items), page.nextOffset, page.identities)
                     } else {

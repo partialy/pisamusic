@@ -25,8 +25,8 @@ class FavoriteSongsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            loveManager.loveListFlow.collectLatest { list ->
-                _songs.value = list
+            loveManager.sortedLibrary().collectLatest { (list, sort) ->
+                _songs.value = withContext(Dispatchers.Default) { sort.songs(list) }
             }
         }
     }

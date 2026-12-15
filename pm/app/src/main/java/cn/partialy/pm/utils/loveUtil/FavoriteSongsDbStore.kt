@@ -1,5 +1,7 @@
 package cn.partialy.pm.utils.loveUtil
 
+import cn.partialy.pm.librarysort.LibrarySortStore
+import cn.partialy.pm.librarysort.SortScope
 import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
@@ -68,6 +70,7 @@ internal class FavoriteSongsDbStore(context: Context) {
             "account_id = ? AND song_type = ? AND song_id = ?",
             arrayOf(account.current(), song.type.name, song.id),
         ) > 0
+        if (removed) LibrarySortStore.dropSong(db, SortScope(account.current(), SortScope.FAVORITES), song)
         if (removed && accountId != null) enqueue(db, accountId, song, SyncPayloads.ACTION_DELETE)
         removed
     }
