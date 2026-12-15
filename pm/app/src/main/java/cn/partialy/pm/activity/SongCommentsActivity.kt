@@ -5,6 +5,8 @@ import cn.partialy.pm.ui.widget.PmSegmentStyle
 import cn.partialy.pm.ui.widget.pmPageFailureKind
 import cn.partialy.pm.ui.widget.PmStateKind
 import android.content.Intent
+import android.graphics.Color
+import android.view.inputmethod.EditorInfo
 import androidx.core.widget.doAfterTextChanged
 import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.network.nativeapi.CommentWriteAction
@@ -378,71 +380,150 @@ class SongCommentsActivity : BaseActivity() {
             updateListBottomPadding()
         }
         binding.commentDraft.doAfterTextChanged { syncComposer() }
-        binding.commentReplyTarget.setOnClickListener { if (!writeBusy) { replyTarget = null; syncComposer() } }
-        binding.commentAccount.setOnClickListener { chooseCommentAccount() }
-        binding.commentRefresh.setOnClickListener {
-            if (!writeBusy) {
-                if (writeUnknown) PmMinimalDialog.show(this, title = "确认评论状态",
-                    message = "上一次操作结果未确认。请先核对列表，确认不会重复发送后再解锁。",
-                    confirmText = "已核对", onConfirm = { writeUnknown = false; refreshComments() })
-                else refreshComments()
+        binding.commentDraft.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEND) {
+                handleSendClick()
+                true
+            } else {
+                false
             }
         }
-        binding.commentSend.setOnClickListener {
-            if (accountRevision == null) {
-                chooseCommentAccount()
-                return@setOnClickListener
+        binding.commentInputGuard.setOnClickListener { handleComposerBlockedClick() }
+        val cancelReply = {
+            if (!writeBusy && replyTarget != null) {
+                replyTarget = null
+                syncComposer()
             }
-            val target = replyTarget
-            if (target == null) submitWrite(CommentWriteAction.SEND, null, null)
-            else submitWrite(CommentWriteAction.REPLY, target.first, target.second)
         }
+        binding.commentReplyBanner.setOnClickListener { cancelReply() }
+        binding.commentReplyCancel.setOnClickListener { cancelReply() }
+        binding.commentSend.setOnClickListener { handleSendClick() }
         syncComposer()
     }
 
     private fun syncComposer() {
         if (!BuildConfig.DEBUG || !::binding.isInitialized) return
-        binding.commentWriteStatus.text = when {
-            writeBusy -> "提交中…"
-            writeUnknown -> "结果未确认，请核对"
-            accountRevision == null -> getString(R.string.song_comment_login_hint)
-            !canSendComment && replyTarget == null -> "无法确认歌曲评论资源"
-            else -> "原生直连 · 联调"
-        }
-        binding.commentRefresh.text = if (writeUnknown) "核对后解锁" else getString(R.string.song_comment_refresh)
-        binding.commentAccount.isEnabled = !writeBusy
-        binding.commentRefresh.isEnabled = !writeBusy
-        binding.commentDraft.isEnabled = accountRevision != null && !writeBusy && !writeUnknown
-        binding.commentReplyTarget.isVisible = replyTarget != null
-        binding.commentReplyTarget.text = replyTarget?.second?.let { getString(R.string.song_comment_reply_target, it.author) }
-        val draft = binding.commentDraft.text?.toString()?.trim().orEmpty()
-        binding.commentSend.setText(if (accountRevision == null) R.string.song_comment_login else R.string.song_comment_send)
-        binding.commentSend.isEnabled = !writeBusy && !writeUnknown && if (accountRevision == null) !main.loading
-            else (canSendComment || replyTarget != null) && draft.isNotBlank() && draft.codePointCount(0, draft.length) <= 500
-    }
+        val loggedIn = accountRevision != null
+        val canType = loggedIn && !writeBusy && !writeUnknown && (canSendComment || replyTarget != null)
+        binding.commentDraft.isFocusable = canType
+        binding.commentDraft.isFocusableInTouchMode = canType
+        binding.commentDraft.isCursorVisible = canType
+        binding.commentInputGuard.isVisible = !canType
+        binding.commentDraft.hint = replyTarget?.second?.let {
+            getString(R.string.song_comment_reply_target, it.author)
+        } ?: getString(R.string.song_comment_write_hint)
 
-    private fun chooseCommentAccount() {
-        if (writeBusy) return
-        if (song.source != SongType.KGL) {
-            returningFromLogin = true
-            ThirdPartyAccountsActivity.start(this, song.source.takeIf { accountRevision == null })
-            return
-        }
-        lifecycleScope.launch {
-            val choices = try { repository.liteCommentAccounts() } catch (_: Exception) { emptyList() }
-            if (choices.isEmpty()) {
-                returningFromLogin = true
-                ConceptVipActivity.openPersonal(this@SongCommentsActivity)
-            } else {
-                val selected = showSettingsOptionPicker(this@SongCommentsActivity, "选择 KL 评论账号",
-                    choices.map { SettingsOption(it.id, it.nickname.ifBlank { it.id }, it.id) },
-                    choices.indexOfFirst { it.id == selectedLiteId })
-                if (selected != null && selected.id != selectedLiteId) {
-                    selectedLiteId = selected.id
-                    refreshComments(clearDraft = true)
-                }
+        binding.commentReplyBanner.isVisible = replyTarget != null
+        binding.commentReplyTarget.text = replyTarget?.second?.let {
+            getString(R.string.song_comment_reply_target, it.author)
+        }.orEmpty()
+
+        val draft = binding.commentDraft.text?.toString()?.trim().orEmpty()
+        val canSubmit = canType && draft.isNotBlank() && draft.codePointCount(0, draft.length) <= 500
+        when {
+            writeBusy -> {
+                binding.commentSend.text = ""
+                binding.commentSend.setBackgroundResource(R.drawable.bg_pm_sheet_primary_button)
+                binding.commentSend.alpha = 0.78f
+                binding.commentSend.isEnabled = false
+                binding.commentSendLoading.isVisible = true
+            }
+            canSubmit -> {
+                binding.commentSend.setText(R.string.song_comment_send)
+                binding.commentSend.setTextColor(Color.WHITE)
+                binding.commentSend.setBackgroundResource(R.drawable.bg_pm_sheet_primary_button)
+                binding.commentSend.alpha = 1f
+                binding.commentSend.isEnabled = true
+                binding.commentSendLoading.isVisible = false
+            }
+            else -> {
+                binding.commentSend.setText(R.string.song_comment_send)
+                binding.commentSend.setTextColor(ContextCompat.getColor(this, R.color.comment_composer_send_disabled_text))
+                binding.commentSend.setBackgroundResource(R.drawable.bg_comment_send_disabled)
+                binding.commentSend.alpha = 1f
+                binding.commentSend.isEnabled = !loggedIn || writeUnknown
+                binding.commentSendLoading.isVisible = false
             }
         }
+    }
+
+    private fun handleComposerBlockedClick() {
+        if (writeBusy) return
+        if (writeUnknown) {
+            showUnlockUnknownDialog()
+            return
+        }
+        if (accountRevision == null) {
+            handleUnauthenticatedCommentClick()
+            return
+        }
+        if (!canSendComment && replyTarget == null) {
+            PmMessage.info(this, R.string.song_comment_unavailable)
+        }
+    }
+
+    private fun handleSendClick() {
+        if (writeBusy) return
+        if (writeUnknown) {
+            showUnlockUnknownDialog()
+            return
+        }
+        if (accountRevision == null) {
+            handleUnauthenticatedCommentClick()
+            return
+        }
+        val target = replyTarget
+        if (target == null) submitWrite(CommentWriteAction.SEND, null, null)
+        else submitWrite(CommentWriteAction.REPLY, target.first, target.second)
+    }
+
+    private fun handleUnauthenticatedCommentClick() {
+        if (main.loading && repository.hasCommentAccount(song.source, selectedLiteId)) return
+        if (song.source == SongType.KGL) {
+            val choices = try { repository.liteCommentAccounts() } catch (_: Exception) { emptyList() }
+            if (choices.size > 1 && selectedLiteId == null) {
+                lifecycleScope.launch {
+                    val selected = showSettingsOptionPicker(
+                        this@SongCommentsActivity,
+                        "选择账号",
+                        choices.map { SettingsOption(it.id, it.nickname.ifBlank { it.id }, it.id) },
+                        choices.indexOfFirst { it.id == selectedLiteId },
+                    )
+                    if (selected != null && selected.id != selectedLiteId) {
+                        selectedLiteId = selected.id
+                        refreshComments(clearDraft = true)
+                    }
+                }
+                return
+            }
+        }
+        showLoginRequiredDialog()
+    }
+
+    private fun showLoginRequiredDialog() {
+        PmMinimalDialog.show(
+            context = this,
+            message = getString(R.string.song_comment_login_required_message),
+            cancelText = getString(R.string.cancel),
+            confirmText = getString(R.string.song_comment_login),
+            onConfirm = {
+                returningFromLogin = true
+                ThirdPartyAccountsActivity.start(this)
+            },
+        )
+    }
+
+    private fun showUnlockUnknownDialog() {
+        PmMinimalDialog.show(
+            context = this,
+            title = "确认评论状态",
+            message = "上一次操作结果未确认，请先核对列表，确认不会重复发送后再继续。",
+            confirmText = "已核对",
+            onConfirm = {
+                writeUnknown = false
+                refreshComments()
+            },
+        )
     }
 
     private fun refreshComments(clearDraft: Boolean = false, reopenRoot: String? = null) {
@@ -468,7 +549,15 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun beginReply(root: SongComment, target: SongComment) {
-        if (!BuildConfig.DEBUG || writeBusy || writeUnknown || accountRevision == null) return
+        if (!BuildConfig.DEBUG || writeBusy) return
+        if (writeUnknown) {
+            showUnlockUnknownDialog()
+            return
+        }
+        if (accountRevision == null) {
+            handleUnauthenticatedCommentClick()
+            return
+        }
         replyTarget = root to target
         syncComposer()
         binding.commentDraft.requestFocus()
@@ -655,7 +744,7 @@ class SongCommentsActivity : BaseActivity() {
                         repliesLoading = replyFeed?.loading == true,
                         repliesHasMore = replyFeed?.hasMore == true,
                         repliesError = replyFeed?.error?.let(::getString),
-                        interactive = BuildConfig.DEBUG && accountRevision != null && !writeBusy && !writeUnknown,
+                        interactive = BuildConfig.DEBUG && !writeBusy,
                     ),
                 )
             }

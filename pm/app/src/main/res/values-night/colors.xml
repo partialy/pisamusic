@@ -304,6 +304,11 @@
     <color name="comment_sticker_badge_bg">#282D38</color>
     <color name="comment_sticker_badge_text">#B4BCC8</color>
     <color name="comment_avatar_placeholder_bg">#282C35</color>
+    <color name="comment_composer_bg">#161920</color>
+    <color name="comment_composer_input_bg">#222630</color>
+    <color name="comment_composer_input_stroke">#2F3542</color>
+    <color name="comment_composer_send_disabled_bg">#252A35</color>
+    <color name="comment_composer_send_disabled_text">#6D7480</color>
 
     <!-- 锚点微动画卡片菜单（深色） -->
     <color name="pm_anchored_menu_surface">#2A2D34</color>

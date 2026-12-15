@@ -158,6 +158,9 @@ class SongCommentRepository @Inject internal constructor(
 
     internal fun liteCommentAccounts() = accounts.liteChoices()
 
+    internal fun hasCommentAccount(source: SongType, selectedLiteId: String? = null): Boolean =
+        accounts.capture(source, selectedLiteId) != null
+
     internal suspend fun write(source: SongType, songId: String, revision: String, action: CommentWriteAction,
         rootId: String?, commentId: String?, content: String?, selectedLiteId: String? = null): NativeCommentResult {
         val session = accounts.capture(source, selectedLiteId) ?: return NativeCommentResult("AUTH_REQUIRED")
