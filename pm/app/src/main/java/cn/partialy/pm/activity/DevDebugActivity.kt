@@ -48,6 +48,9 @@ class DevDebugActivity : BaseActivity() {
         val toolbar: MaterialToolbar = root.findViewById(R.id.toolbar)
         val btnPreviewLightLoading: MaterialButton = root.findViewById(R.id.btnPreviewLightLoading)
         val btnPreviewFullscreenLoading: MaterialButton = root.findViewById(R.id.btnPreviewFullscreenLoading)
+        val btnPreviewFeatureGuideSingle: MaterialButton = root.findViewById(R.id.btnPreviewFeatureGuideSingle)
+        val btnPreviewFeatureGuideMulti: MaterialButton = root.findViewById(R.id.btnPreviewFeatureGuideMulti)
+        val btnResetFeatureGuides: MaterialButton = root.findViewById(R.id.btnResetFeatureGuides)
         val btnShowKgStoreCookie: MaterialButton = root.findViewById(R.id.btnShowKgStoreCookie)
         val btnShowWyStoreCookie: MaterialButton = root.findViewById(R.id.btnShowWyStoreCookie)
         val btnTestKgUserDetail: MaterialButton = root.findViewById(R.id.btnTestKgUserDetail)
@@ -74,6 +77,7 @@ class DevDebugActivity : BaseActivity() {
         binding.btnPreviewLightLoading.setOnClickListener { previewLoading(fullscreen = false) }
         binding.btnPreviewFullscreenLoading.setOnClickListener { previewLoading(fullscreen = true) }
         bannerPreview = cn.partialy.pm.ui.banner.BannerPreviewController(this, binding.root).also { it.bind(binding.root) }
+        setupFeatureGuidePreview()
 
         binding.btnShowKgStoreCookie.setOnClickListener {
             showCookieState(
@@ -112,6 +116,69 @@ class DevDebugActivity : BaseActivity() {
     override fun onStop() {
         loadingPreviewJob?.cancel()
         super.onStop()
+    }
+
+    private fun setupFeatureGuidePreview() {
+        binding.btnPreviewFeatureGuideSingle.setOnClickListener { targetBtn ->
+            if (cn.partialy.pm.ui.guide.PmFeatureGuide.isShowing(this, "dev_guide_single")) {
+                cn.partialy.pm.ui.guide.PmFeatureGuide.complete(
+                    this,
+                    "dev_guide_single",
+                    cn.partialy.pm.ui.guide.GuideShowPolicy.Manual,
+                )
+                PmMessage.info(this, "已命中高亮透传点击并关闭引导")
+                return@setOnClickListener
+            }
+            cn.partialy.pm.ui.guide.PmFeatureGuide.show(
+                activity = this,
+                spec = cn.partialy.pm.ui.guide.FeatureGuideSpec(
+                    id = "dev_guide_single",
+                    title = getString(R.string.dev_feature_guide_preview_single_title),
+                    message = getString(R.string.dev_feature_guide_preview_single_msg),
+                    targets = listOf(
+                        cn.partialy.pm.ui.guide.GuideTarget(
+                            view = targetBtn,
+                            shape = cn.partialy.pm.ui.guide.GuideShape.Pill,
+                            paddingDp = 4f,
+                        ),
+                    ),
+                    placement = cn.partialy.pm.ui.guide.GuidePlacement.Auto,
+                    interaction = cn.partialy.pm.ui.guide.GuideInteraction.PassThroughTarget,
+                    showPolicy = cn.partialy.pm.ui.guide.GuideShowPolicy.Manual,
+                    confirmText = getString(R.string.guide_action_confirm_default),
+                ),
+            )
+        }
+        binding.btnPreviewFeatureGuideMulti.setOnClickListener {
+            cn.partialy.pm.ui.guide.PmFeatureGuide.show(
+                activity = this,
+                spec = cn.partialy.pm.ui.guide.FeatureGuideSpec(
+                    id = "dev_guide_multi",
+                    title = getString(R.string.dev_feature_guide_preview_multi_title),
+                    message = getString(R.string.dev_feature_guide_preview_multi_msg),
+                    targets = listOf(
+                        cn.partialy.pm.ui.guide.GuideTarget(
+                            view = binding.btnPreviewFeatureGuideSingle,
+                            shape = cn.partialy.pm.ui.guide.GuideShape.RoundedRect(14f),
+                            paddingDp = 4f,
+                        ),
+                        cn.partialy.pm.ui.guide.GuideTarget(
+                            view = binding.btnPreviewFeatureGuideMulti,
+                            shape = cn.partialy.pm.ui.guide.GuideShape.RoundedRect(14f),
+                            paddingDp = 4f,
+                        ),
+                    ),
+                    placement = cn.partialy.pm.ui.guide.GuidePlacement.Auto,
+                    interaction = cn.partialy.pm.ui.guide.GuideInteraction.BlockAll,
+                    showPolicy = cn.partialy.pm.ui.guide.GuideShowPolicy.Manual,
+                    confirmText = getString(R.string.guide_action_confirm_default),
+                ),
+            )
+        }
+        binding.btnResetFeatureGuides.setOnClickListener {
+            cn.partialy.pm.ui.guide.PmFeatureGuide.resetAll(this)
+            PmMessage.success(this, R.string.dev_feature_guide_reset_done)
+        }
     }
 
     private fun previewLoading(fullscreen: Boolean) {
