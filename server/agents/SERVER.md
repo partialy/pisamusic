@@ -292,13 +292,13 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 
 - 客户端音乐接口路由 V2 复用 bootstrap.musicSources 配置 JSON 与既有 Admin revision 校验；apiRouteMode 缺省 direct，apiRouteRevision 仅随模式变化递增，旧后台省略字段不覆盖。启动与 user-permissions 同源投影；不改变取链、配额、账号自有接口。见 [音源配置](../apidoc/admin/musicSources.md)。
 
-- KL 萤火投稿复用 KG 的授权、会员校验、刷新和巡检流程。独立登录配置和 kg-lite 音源地址，禁止使用标准版账号及地址兜底；自动审核按现有策略，独立 kgLiteMode 调度；完整音频回源成功 HTTP 200 才入贡献流水，缓存不入账。
+- KL 萤火投稿复用 KG 的授权、刷新和巡检流程，但会员审核独立读取 concept 的 svip/tvip 产品及有效期；不使用主会员字段。KG/WY/QQ/KL 校验成功、失败和未知均在校验日志 detail_json 中加密保存原始响应步骤（单步 2 MiB 上限、90 天现有保留期），仅 Admin 单条详情解密；无响应保留失败步骤。独立登录配置和 kg-lite 音源地址，禁止使用标准版账号及地址兜底；自动审核按现有策略，独立 kgLiteMode 调度；完整音频回源成功 HTTP 200 才入贡献流水，缓存不入账。
 
 ## KG/KL 凭据设备绑定 V2（2026-12-12）
 - KG/KL 托管凭据先选账号，再按凭据 ID、音源及账号身份加载独立设备绑定。注册使用本人授权 Cookie 和 userid，DFID 来自上游；禁止把音源级匿名 DFID 覆盖到托管账号，禁止设备失败后自动轮换。
 - Schema V43 新增 music_credential_devices，DFID 加密保存并以音源+DFID 摘要唯一约束，旧库不复制全局值，历史凭据首次调用按需注册；提交、待审、审核转移、换票、检测、巡检、删除和撤回复用同一绑定。并发使用 DB CAS 与共享锁防止串号。
 - MySQL V43 续迁按实际列名校验带反引号和不带反引号的主键定义。此前误报 `PRIMARY` 不匹配的失败任务沿用原账本和指纹，重新启动后核对并复用已登记的表。
-- 普通 HTTP 502 归为不可确认；设备失败不直接停用 Cookie。现有明确凭据错误码 20017 的判定保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
+- 普通接口 HTTP 502 归为不可确认；但 KG/KL `/user/vip/detail` 实际 HTTP 502（典型正文 error_code=20017）判定凭证失效。未收到 HTTP 响应和设备注册失败不直接停用 Cookie。明确凭据错误码 20017 保持兼容。匿名 DFID 配置仅用于匿名取链及公共权限查询。
 - Admin 跨部署凭据迁移由 `services/musicCredentials/transferService.ts` 统一封包、验密和脱敏响应。管理员及已审核未撤回的投稿凭据保留完整 Cookie 及 KG/KL 已登记 DFID。目标库用同一 Pisa 用户身份匹配投稿人，重建投稿关系、账号身份与原授权证明，和凭据、设备、导入审计同事务保存。导入停用待验证，目标端重检后继续正常贡献。协议见[音源凭据迁移](../apidoc/admin/musicCredentials.md#音源凭据跨部署迁移)。
 
 ## 萤火全局双登录模式与本地 DFID 校验（2026-12-13）

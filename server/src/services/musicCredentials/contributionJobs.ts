@@ -491,7 +491,8 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
     if (!await db.transaction(tx => applyManualRecheck(tx, credential.row, credential.cookie, check, policy, Date.now(), actor, resume))) {
       throw new CredentialContributeError("账号已撤回、手动停用或版本已变化", 409);
     }
-    return check;
+    const {upstreamSteps, ...detail} = check.detail ?? {};
+    return {...check, detail};
   }
   // 历史凭据保留现有启停状态，管理员可转入审核流程。
   return db.transaction(async tx => {
@@ -525,6 +526,7 @@ export async function manuallyRecheckContribution(db: DbClient, id: string, acto
     await insertContributionSubmission(tx, submission);
     await addContributionValidationLog(tx, { credentialId: id, userId, source: credential.row.source,
       trigger: "manual_recheck", result: result.status, reason: result.reason, detail: result.detail ?? null, now, actor });
-    return { ...result, accountId: undefined, submissionId: submission.id };
+    const {upstreamSteps, ...detail} = result.detail ?? {};
+    return { ...result, detail, accountId: undefined, submissionId: submission.id };
   });
 }

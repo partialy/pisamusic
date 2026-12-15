@@ -184,7 +184,7 @@ export type PoolRecord = {
   became_at?: number; account_count?: number; active_account_count?: number; total_downloads_earned?: number;
   total_request_count?: number; growthValue?: number | null; level?: number | null;
 };
-export type ValidationLogDetail = PoolRecord & { detail?: Record<string, unknown> | null };
+export type ValidationLogDetail = PoolRecord & { detail?: Record<string, unknown> | null; upstreamSteps?: {path: string; response: {status:number;headers:Record<string,string>;setCookies:string[];body:string;truncated:boolean}|null;error?:string}[] | null; upstreamError?:string };
 export type PoolTaskRun = { id: string; task_id: string; started_at: number; finished_at: number | null; outcome: string; detail_json: string | null };
 export type PoolTaskItem = {
   id: string; type: string; name: string; enabled: boolean; status: string;

@@ -4,7 +4,7 @@ import { readAppConfig } from "../../db/configStore";
 import { nextContributionPatrolAt, type ContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
 import type { CheckStatus } from "../../db/musicContributionStore";
 import { diagnoseCredential, isDiagnosticSource } from "./diagnosticUpstream";
-import type { CredentialDiagnosticResult } from "./diagnosticTypes";
+import type { CredentialDiagnosticResult, CredentialDiagnosticStep } from "./diagnosticTypes";
 import { resolveCredentialFingerprint } from "./fingerprint";
 import type { CredentialSource } from "./pool";
 
@@ -17,14 +17,16 @@ export async function validateContribution(source: CredentialSource, cookie: str
   const started = Date.now();
   if (!isDiagnosticSource(source)) return { status: "unknown", reason: "此音源需要人工审核", detail: { durationMs: Date.now() - started, diagnosticStatus: "unsupported" } };
   const { bootstrap } = await readAppConfig();
-  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal, credential });
-  return evaluateContributionDiagnostic(diagnostic, Date.now() - started);
+  const steps: CredentialDiagnosticStep[] = [];
+  const diagnostic = await diagnoseCredential(source, "membership", cookie, bootstrap, { signal, credential, onStep: step => steps.push(step) });
+  return evaluateContributionDiagnostic(diagnostic, Date.now() - started, steps);
 }
 
 export function evaluateContributionDiagnostic(diagnostic: Omit<CredentialDiagnosticResult, "mode" | "checkedAt">,
-  durationMs: number): ContributionCheck {
+  durationMs: number, steps: CredentialDiagnosticStep[] = []): ContributionCheck {
   const baseDetail: Record<string, unknown> = {
     durationMs,
+    upstreamSteps: steps,
     diagnosticStatus: diagnostic.status,
     httpStatus: diagnostic.httpStatus ?? null,
     ...(diagnostic.profile?.detail ?? {}),

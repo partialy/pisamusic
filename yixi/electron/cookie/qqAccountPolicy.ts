@@ -13,8 +13,8 @@ export function parseQqValidity(value:unknown):WebMusicValidity{
 }
 function flag(value:unknown):boolean|null{
  if(value===true||value===false)return value;
- if(typeof value==="number"&&Number.isFinite(value))return value>0;
- if(typeof value==="string"&&/^\d+$/.test(value))return Number(value)>0;
+ if(value===1||value==="1")return true;
+ if(value===0||value==="0")return false;
  return null;
 }
 function endTime(value:unknown):number|undefined{
@@ -28,8 +28,10 @@ function endTime(value:unknown):number|undefined{
 export function parseQqVip(value:unknown,now=Date.now()):{isVip:boolean|null;vipExpiresAt?:number}{
  try{
   const data=qqResponseData(value),identity=objectValue(data.identity),svip=flag(data.svip),vip=flag(identity.vip),huge=flag(identity.huge_vip),end=endTime(identity.huge_vip_end);
-  const activeHuge=huge===true&&(end===undefined||end>now);
-  const isVip=svip===true||vip===true||activeHuge?true:svip===false&&vip===false&&(huge===false||(huge===true&&end!==undefined&&end<=now))?false:null;
+  const rawEnd=identity.huge_vip_end;
+  const malformedEnd=rawEnd!=null&&rawEnd!==""&&rawEnd!==0&&rawEnd!=="0"&&end===undefined;
+  const activeHuge=huge===true&&!malformedEnd&&(end===undefined||end>now);
+  const isVip=svip===true||vip===true||activeHuge?true:svip===false&&vip===false&&huge===false&&!malformedEnd&&(end===undefined||end<=now)?false:null;
   return {isVip,...(activeHuge&&end!==undefined?{vipExpiresAt:end}:{})};
  }catch{return {isVip:null};}
 }

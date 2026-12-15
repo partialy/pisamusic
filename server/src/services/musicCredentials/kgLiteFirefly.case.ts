@@ -72,11 +72,26 @@ test("KL membership and refresh use independent endpoint and reject wrong identi
   const result=await diagnoseCredential("kg-lite","membership",cookie,bootstrap,{fetcher:async(target)=>{
     const url=new URL(String(target));
     assert.ok(url.href.startsWith(root));
-    if(url.pathname.endsWith("/user/vip/detail"))return Response.json({status:1,data:{userid:123,is_vip:1,vip_end_time:Date.now()+86400000}});
+    if(url.pathname.endsWith("/user/vip/detail"))return Response.json({status:1,data:{userid:123,is_vip:0,busi_vip:[{busi_type:"concept",product_type:"svip",is_vip:1,vip_end_time:Date.now()+86400000}]}});
     return Response.json({status:1,data:{userid:123}});
   }});
   assert.equal(result.profile?.accountId,"123");
   assert.equal(result.profile?.isVip,true);
+  for (const response of [Response.json({data:{errmsg:"params invalid"},status:0,error_code:20017},{status:502}),new Response("Bad Gateway",{status:502})]) {
+    const expired=await diagnoseCredential("kg-lite","membership",cookie,bootstrap,{fetcher:async()=>response});
+    assert.equal(expired.status,"expired");
+    assert.equal(expired.httpStatus,502);
+  }
+  const now=Date.now();
+  for (const [name, products, expected] of [
+    ["普通会员有效但 KL 均失效",[{busi_type:"concept",product_type:"svip",is_vip:0,vip_end_time:now-1000},{busi_type:"concept",product_type:"tvip",is_vip:0,vip_end_time:now-1000}],false],
+    ["缺失 KL 产品",undefined,null],
+    ["状态与时间矛盾",[{busi_type:"concept",product_type:"svip",is_vip:1,vip_end_time:now-1000}],null],
+    ["只有其他业务有效",[{busi_type:"main",product_type:"svip",is_vip:1,vip_end_time:now+10000}],null],
+  ] as const) {
+    const outcome=await diagnoseCredential("kg-lite","membership",cookie,bootstrap,{fetcher:async target=>Response.json({status:1,data:{userid:123,is_vip:1,vip_end_time:now+86400000,busi_vip:products}})});
+    assert.equal(outcome.profile?.isVip,expected,name);
+  }
   const mismatch=await diagnoseCredential("kg-lite","membership",cookie,bootstrap,{fetcher:async()=>Response.json({status:1,data:{userid:456,is_vip:1}})});
   assert.equal(mismatch.status,"invalid");
   const request=buildCredentialRefreshRequest("kg-lite",cookie,new URL(root),{wyOs:"android",wyAppver:"9.6.22"});
@@ -100,6 +115,8 @@ import { boundRefreshTask } from "./credentialRefreshSchedule";
 import { contributionLogin } from "./contributionLoginService";
 import { contributeUserCredential,precheckUserCredential } from "./contributeService";
 import { runSubmissionDiagnostic } from "./submissionDiagnostic";
+import { readContributionValidationLogById, readContributionAdminPage } from "../../db/musicContributionAdminStore";
+import { addContributionValidationLog } from "../../db/musicContributionStore";
 import { listAdminCredentials,runAdminCredentialDiagnostic,getAdminCredentialDiagnosticResponse } from "./adminService";
 import { saveKgLiteLoginSettings } from "./kgLiteLoginDiagnostic";
 import { writeGlobalContributionLoginMode } from "../../db/system/musicCredentialLoginSettingsStore";
@@ -138,7 +155,7 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
       if(url.pathname.endsWith("/login/qr/check"))return Response.json({status:1,data:{status:4,userid:123,token:"fixture-lite-token",cookie:"KUGOU_API_PLATFORM=lite"}});
       const uid=Number(sentCookie.match(/(?:^|;\s*)userid=(\d+)/)?.[1]??123);
       if(uid===456&&url.pathname.endsWith("/user/vip/detail"))assert.match(sentCookie,/dfid=client-original-device/);
-      if(url.pathname.endsWith("/user/vip/detail"))return Response.json({status:1,data:{userid:uid,is_vip:1,vip_end_time:expiry}});
+      if(url.pathname.endsWith("/user/vip/detail"))return Response.json({status:1,data:{userid:uid,is_vip:0,busi_vip:[{busi_type:"concept",product_type:"svip",is_vip:1,vip_end_time:expiry}]}});
       if(url.pathname.endsWith("/user/info"))return Response.json({status:1,data:{userid:uid,nickname:"fixture"}});
       if(url.pathname.endsWith("/register/dev")){registrations++;return Response.json({status:1,data:{dfid:"kgLiteDfid12345678901234"}}); }
       if(url.pathname.endsWith("/song/url")){
@@ -161,6 +178,20 @@ test("KL database auto-approval, bound refresh task and origin-only reward accou
     const store=new MusicCredentialStore(db);
     assert.equal((await store.read(id))?.source,"kg-lite");
     assert.ok((await boundRefreshTask(db,id))?.enabled);
+    const log = await db.queryOne<{id:string;detail_json:string}>("SELECT id,detail_json FROM music_credential_validation_logs WHERE credential_id=? AND result='passed'",[id]);
+    assert.ok(log);
+    assert.doesNotMatch(log.detail_json,/busi_vip|vip_end_time/);
+    const archived = await readContributionValidationLogById(db,log.id);
+    assert.match(JSON.stringify(archived?.upstreamSteps),/busi_vip/);
+    assert.doesNotMatch(JSON.stringify(await readContributionAdminPage(db,"validation",{})),/upstreamEncrypted|busi_vip/);
+    for(const result of ["no_vip","expired","unknown"]){
+      const raw = "fixture-response-" + result + "x".repeat(5000);
+      await addContributionValidationLog(db,{credentialId:id,userId:account.id,source:"kg-lite",trigger:"manual_review",result,now:Date.now(),detail:{upstreamSteps:[{path:"/fixture",response:{status:502,headers:{},setCookies:[],body:raw,truncated:false}}]}});
+      const failed = await db.queryOne<{id:string;detail_json:string}>("SELECT id,detail_json FROM music_credential_validation_logs WHERE credential_id=? AND result=? ORDER BY created_at DESC LIMIT 1",[id,result]);
+      assert.ok(failed);assert.doesNotMatch(failed.detail_json,/fixture-response/);
+      const detail=await readContributionValidationLogById(db,failed.id);
+      assert.equal((detail?.upstreamSteps as {response:{body:string}}[])[0].response.body,raw);
+    }
     clearLocalMusicLinks();
     const link={source:"kg-lite" as const,variant:"quality" as const,id:"a".repeat(32),value:"128",durationMs:198000};
     const opts={contribution:{durationMs:198000}};

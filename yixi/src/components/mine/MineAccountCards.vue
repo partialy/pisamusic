@@ -173,9 +173,9 @@ const lastRefreshSummary = computed(() => {
   return `上次尝试：${timeText}`;
 });
 
-function statusTagText(profile: { loggedIn: boolean; hasCookie: boolean; validity: string; isVip: boolean }) {
+function statusTagText(profile: { loggedIn: boolean; hasCookie: boolean; validity: string; isVip: boolean | null }) {
   if (profile.validity === "expired") return "已过期";
-  if (profile.loggedIn) return profile.isVip ? "VIP" : "已登录";
+  if (profile.loggedIn) return profile.isVip === true ? "VIP" : profile.isVip === null ? "会员待确认" : "已登录";
   if (profile.hasCookie) return "待校验";
   return "未登录";
 }

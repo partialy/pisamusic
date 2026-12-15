@@ -263,7 +263,7 @@ const avatarFallbackChar = computed(() => {
 const statusLabel = computed(() => {
   if (!props.hasCookie) return "未登录";
   if (isExpired.value) return "已过期";
-  if (isValid.value) return props.isVip === true ? "VIP" : "已登录";
+  if (isValid.value) return props.isVip === true ? "VIP" : props.isVip === null ? "会员待确认" : "已登录";
   return "待校验";
 });
 

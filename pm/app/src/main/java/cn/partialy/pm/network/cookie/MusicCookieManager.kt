@@ -24,7 +24,7 @@ data class MusicLoginProfile(
     val nickname: String = "",
     val avatarUrl: String = "",
     val backgroundUrl: String = "",
-    val isVip: Boolean = false,
+    val isVip: Boolean? = null,
     val vipType: String = "",
     val rawProfileJson: String = "{}",
 )
@@ -234,7 +234,7 @@ class MusicCookieManager @Inject constructor(
             put("nickname", profile.nickname)
             put("avatar_url", profile.avatarUrl)
             put("background_url", profile.backgroundUrl)
-            put("is_vip", if (profile.isVip) 1 else 0)
+            put("is_vip", when (profile.isVip) { true -> 1; false -> 0; null -> -1 })
             put("vip_type", profile.vipType)
             put("raw_profile_json", profile.rawProfileJson.ifBlank { "{}" })
             put("updated_at", System.currentTimeMillis())
@@ -248,7 +248,7 @@ class MusicCookieManager @Inject constructor(
             nickname = getString(getColumnIndexOrThrow("nickname")).orEmpty(),
             avatarUrl = getString(getColumnIndexOrThrow("avatar_url")).orEmpty(),
             backgroundUrl = getString(getColumnIndexOrThrow("background_url")).orEmpty(),
-            isVip = getInt(getColumnIndexOrThrow("is_vip")) == 1,
+            isVip = when (getInt(getColumnIndexOrThrow("is_vip"))) { 1 -> true; 0 -> false; else -> null },
             vipType = getString(getColumnIndexOrThrow("vip_type")).orEmpty(),
             rawProfileJson = getString(getColumnIndexOrThrow("raw_profile_json")).orEmpty(),
         )

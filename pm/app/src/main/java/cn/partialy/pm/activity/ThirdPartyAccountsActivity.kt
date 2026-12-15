@@ -288,7 +288,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             ThirdPartyLoginValidity.EXPIRED -> R.string.third_party_accounts_expired
             else -> R.string.third_party_accounts_unchecked
         })
-        row.statusTextView.text = baseStatus
+        row.statusTextView.text = if (account?.validity == ThirdPartyLoginValidity.VALID && profile?.isVip == null) "会员状态待确认" else baseStatus
         row.statusTextView.setTextColor(ContextCompat.getColor(this,
             if (loggedIn && expired) R.color.pm_dialog_danger else R.color.text_secondary))
         row.checkingProgress.isVisible = account?.checking == true

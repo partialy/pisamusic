@@ -1,3 +1,4 @@
+import { decryptCredential } from "../services/musicCredentials/secret";
 import type { DbTransaction, SqlValue } from "./core/types";
 import { readGrowthLevels } from "./system/credentialGrowthPolicyStore";
 import { growthInt, resolveContributorLevel } from "../services/musicCredentials/contributorLevel";
@@ -5,7 +6,7 @@ import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 
 const views = {
   submissions: ["music_credential_submissions", "t.id,t.user_id,t.credential_id,t.source,t.decision,t.reason,t.created_at,t.updated_at", "t.updated_at DESC,t.id"],
-  validation: ["music_credential_validation_logs", "t.id,t.credential_id,t.user_id,t.source,t.trigger_type,t.result,t.reason,t.actor,t.detail_json,t.created_at", "t.created_at DESC,t.id"],
+  validation: ["music_credential_validation_logs", "t.id,t.credential_id,t.user_id,t.source,t.trigger_type,t.result,t.reason,t.actor,t.created_at", "t.created_at DESC,t.id"],
   rewards: ["music_credential_reward_logs", "t.credential_id,t.day_key,t.user_id,t.source,t.eligible_count,t.ratio_bps,t.amount,t.status,t.error_code,t.updated_at", "t.day_key DESC,t.credential_id"],
   people: ["music_contributors", "t.user_id,t.became_at,t.account_count,t.active_account_count,t.total_downloads_earned,t.updated_at", "t.became_at DESC,t.user_id"],
 } as const;
@@ -57,5 +58,13 @@ export async function readContributionValidationLogById(tx: DbTransaction, id: s
   if (typeof row.detail_json === "string" && row.detail_json) {
     try { detail = JSON.parse(row.detail_json); } catch { detail = null; }
   }
-  return { ...row, detail };
+  const { detail_json, ...rest } = row;
+  const { upstreamEncrypted, ...summary } = detail && typeof detail === "object" ? detail as Record<string, unknown> : {};
+  let upstreamSteps: unknown = null;
+  let upstreamError: string | undefined;
+  if (typeof upstreamEncrypted === "string") {
+    try { upstreamSteps = JSON.parse(decryptCredential(upstreamEncrypted, "contribution-validation:" + id)); }
+    catch { upstreamError = "原始响应解密失败，请检查凭据加密密钥"; }
+  }
+  return { ...rest, detail: detail ? summary : null, detail_json: detail ? JSON.stringify(summary) : null, upstreamSteps, upstreamError };
 }

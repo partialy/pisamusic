@@ -124,7 +124,7 @@ type AccountCard = {
   nickname: string;
   avatar: string;
   userId: string;
-  isVip: boolean;
+  isVip: boolean | null;
   loggedIn: boolean;
   hasCookie: boolean;
   validity: CookieLoginValidity;

@@ -758,6 +758,9 @@
   - `batchMediaMatch.ts`、`matchedCover.ts`（补充 `y.gtimg.cn`）与 `operations.ts` 接入 QQ 本地批量词图匹配（仅 KG/WY/QQ）。
   - `electron/core/releaseFeatures.ts` 已正式开放 `{ batchLocalMediaMatch: true, personalCloudUpload: true }`（打包环境手工验收后随分支合入）。
 
+## 三方会员判断（2026-12-15）
+- KG/WY 个人账号通过会员详情接口确认有效期，QQ 以登录态及明确会员标记为依据；缺字段、网络故障或矛盾返回 null（会员待确认），不再依据 vipType 判定。KG/KL 网关会员检测 `/user/vip/detail` 的实际 HTTP 502（或明确业务错误 20017）判定凭证失效，其他接口 502 或未收到响应不套用该规则。KLAUTO 使用独立概念权益，领取前后查询失败不得视为空权益或以旧记录替代新结果。
+
 ## KLAUTO（原概念会员 V1）
 
 - 本地 KLAUTO（原“概念会员”）凭据按设备和三方 userid 独立存储（main-only `safeStorage`），不绑定 Pisa Music 登录态，不写明文、日志或通用同步；已有 DFID 与设备字段在刷新中保留，不自动轮换。KLAUTO 与萤火计划完全独立，不接入萤火投稿或服务端同步。

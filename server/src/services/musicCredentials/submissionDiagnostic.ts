@@ -1,7 +1,7 @@
 import { preparePendingKgDevice } from "./kgContributionDevice";
 import { getAppDb } from "../../db/appDb";
 import { readAppConfig } from "../../db/configStore";
-import type { SubmissionRow } from "../../db/musicContributionStore";
+import { addContributionValidationLog, type SubmissionRow } from "../../db/musicContributionStore";
 import { evaluateContributionDiagnostic } from "./contributionValidation";
 import { readContributionPolicy } from "../../db/system/credentialContributionPolicyStore";
 import { CredentialContributeError, readPendingSubmission, decideContributionSubmission } from "./contributeService";
@@ -18,7 +18,7 @@ export function publicSubmissionDiagnosticStep(step: CredentialDiagnosticStep) {
   return { path: step.path, httpStatus: step.response?.status ?? null, headers: step.response?.headers ?? {}, setCookies: step.response?.setCookies ?? [], body, truncated: step.response?.truncated ?? false, error: step.error };
 }
 
-export async function runSubmissionDiagnostic(id: string) {
+export async function runSubmissionDiagnostic(id: string, actor?: string) {
   const db = getAppDb();
   const { row, cookie } = await readPendingSubmission(db, id);
   if (!isDiagnosticSource(row.source)) throw new CredentialContributeError("该音源暂不支持手动检查", 422);
@@ -27,16 +27,17 @@ export async function runSubmissionDiagnostic(id: string) {
   const steps: CredentialDiagnosticStep[] = [];
   let deviceCookie:string;
   try { deviceCookie=await preparePendingKgDevice(row,cookie); }
-  catch { return {loginStatus:"unavailable",loginMessage:"账号设备注册暂不可用",membershipStatus:"unknown",membershipReason:"账号设备注册暂不可用",accountId:null,vipExpiresAt:null,durationMs:Date.now()-startedAt,checkedAt:Date.now(),steps:[]}; }
+  catch { await addContributionValidationLog(db, {credentialId:row.credential_id,userId:row.user_id,source:row.source,trigger:"manual_recheck",result:"unknown",reason:"账号设备注册暂不可用",actor,detail:{submissionId:id,upstreamSteps:steps},now:Date.now()}); return {loginStatus:"unavailable",loginMessage:"账号设备注册暂不可用",membershipStatus:"unknown",membershipReason:"账号设备注册暂不可用",accountId:null,vipExpiresAt:null,durationMs:Date.now()-startedAt,checkedAt:Date.now(),steps:[]}; }
   const login = await diagnoseCredential(row.source, "membership", deviceCookie, bootstrap, { onStep: step => steps.push(step) });
   const checkedAt = Date.now();
+  const durationMs = checkedAt - startedAt;
+  const check = evaluateContributionDiagnostic(login, durationMs, steps);
+  await addContributionValidationLog(db, {credentialId:row.credential_id,userId:row.user_id,source:row.source,trigger:"manual_recheck",result:check.status,reason:check.reason,actor,detail:{...check.detail,submissionId:id},now:checkedAt});
   const current = await db.queryOne<Pick<SubmissionRow, "decision" | "candidate_encrypted">>(
     "SELECT decision,candidate_encrypted FROM music_credential_submissions WHERE id=?", [id]);
   if (current?.decision !== "pending" || current.candidate_encrypted !== row.candidate_encrypted) {
     throw new CredentialContributeError("投稿已处理或已更新，请刷新列表", 409);
   }
-  const durationMs = checkedAt - startedAt;
-  const check = evaluateContributionDiagnostic(login, durationMs);
   const policy=await readContributionPolicy(db);
   let autoApproved=false;
   if(check.status==="passed"&&policy.autoApprove&&policy.autoSources.includes(row.source)){

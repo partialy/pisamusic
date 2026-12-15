@@ -212,7 +212,7 @@ class DevDebugActivity : BaseActivity() {
             appendLine("userId=${profile?.userId.orEmpty()}")
             appendLine("username=${profile?.username.orEmpty()}")
             appendLine("nickname=${profile?.nickname.orEmpty()}")
-            appendLine("isVip=${profile?.isVip ?: false}")
+            appendLine("isVip=${profile?.isVip ?: "unknown"}")
             appendLine("avatarUrl=${profile?.avatarUrl.orEmpty()}")
             appendLine()
             appendLine("--- cookie ---")

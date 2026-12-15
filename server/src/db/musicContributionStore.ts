@@ -34,10 +34,12 @@ export function readContribution(tx: DbTransaction, id: string) {
 export async function addContributionValidationLog(tx: DbTransaction, input: {
   credentialId: string | null; userId: string; source: CredentialSource; trigger: string; result: string; reason?: string | null; actor?: string; detail?: Record<string, unknown> | null; now: number;
 }) {
-  const detailJson = input.detail ? JSON.stringify(input.detail).slice(0, 4096) : null;
+  const id = randomUUID();
+  const { upstreamSteps, ...summary } = input.detail ?? {};
+  const detailJson = input.detail ? JSON.stringify({ ...summary, ...(Array.isArray(upstreamSteps) ? { upstreamStepCount: upstreamSteps.length, ...(upstreamSteps.length ? { upstreamEncrypted: encryptCredential(JSON.stringify(upstreamSteps), "contribution-validation:" + id) } : {}) } : {}) }) : null;
   await tx.execute(
     "INSERT INTO music_credential_validation_logs (id,credential_id,user_id,source,trigger_type,result,reason,actor,detail_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-    [randomUUID(), input.credentialId, input.userId, input.source, input.trigger, input.result, input.reason ?? null, input.actor ?? null, detailJson, input.now],
+    [id, input.credentialId, input.userId, input.source, input.trigger, input.result, input.reason ?? null, input.actor ?? null, detailJson, input.now],
   );
 }
 

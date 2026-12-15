@@ -16,7 +16,7 @@ describe("QQ account",()=>{
  });
  it("checks VIP expiry and profile ownership",()=>{
  const now=Date.parse("2026-12-09T00:00:00+08:00");
- expect(parseQqVip(body({svip:0,identity:{vip:0,huge_vip:1,huge_vip_end:"2026-12-08 00:00:00"}}),now).isVip).toBe(false);
+ expect(parseQqVip(body({svip:0,identity:{vip:0,huge_vip:1,huge_vip_end:"2026-12-08 00:00:00"}}),now).isVip).toBe(null);
  expect(parseQqVip(body({svip:0,identity:{vip:0,huge_vip:1,huge_vip_end:"2026-12-10 00:00:00"}}),now).isVip).toBe(true);
  expect(parseQqHomepage(body({base_info:{encrypted_uin:"other",name:"Other"}}),"mine")).toBeNull();
  expect(parseQqPlaylistOwner(body({playlists:[{uin:"456",nick:"Other"},{uin:"123",nick:"Mine",avatar:"//qlogo.cn/a"}]}),"123")).toEqual({nickname:"Mine",avatar:"https://qlogo.cn/a"});

@@ -1,3 +1,4 @@
+import { parseVipTime } from "../conceptVip/api/response";
 import { createLocalKgLogin } from "../credentialContribution/localKgLogin";
 import { bindKgPersonalCookie } from "../music/native/client";
 import { randomUUID } from "node:crypto";
@@ -613,6 +614,19 @@ async function getKgAccountProfile(): Promise<CookieAccountProfile> {
 
   try {
     const endpoints = await getRuntimeEndpointsCached();
+    // 会员检测先于资料读取；仅该接口的真实 502 判定 Cookie 失效。
+    let vipReply: Record<string, unknown> | null = null;
+    try {
+      const reply = await requestSignedGatewayWithCookie<Record<string,unknown>>(buildUrl(endpoints.kgServer,"/user/vip/detail",{timestamp:Date.now()}),{store:getStore("kg"),bypassCache:true,privateRequest:true});
+      vipReply = objectRecord(reply.data);
+      if (Number(vipReply?.error_code) === 20017) {
+        return {...emptyProfile("kg",true,getStore("kg").getHeader()===cookie?"expired":"unchecked"),userId:userid};
+      }
+    } catch (error) {
+      if ((error as {status?:number} | null)?.status === 502) {
+        return {...emptyProfile("kg",true,getStore("kg").getHeader()===cookie?"expired":"unchecked"),userId:userid};
+      }
+    }
     const response = await requestSignedGatewayWithCookie<Record<string, unknown>>(
       buildUrl(endpoints.kgServer, "/user/detail", { timestamp: Date.now() }),
       {
@@ -623,7 +637,7 @@ async function getKgAccountProfile(): Promise<CookieAccountProfile> {
     const root = objectRecord(response.data) ?? {};
     const data = objectRecord(root.data) ?? root;
     const playlistFallback = await getKgProfileFallback(data);
-    const vipType = scalar(data.vip_type) || cookieMap.get("vip_type") || "0";
+
     const userId = scalar(data.userid) || scalar(data.user_id) || scalar(data.id) || userid;
     const nickname = scalar(data.nickname) || scalar(data.username) || scalar(data.user_name) || playlistFallback.nickname;
     const avatar =
@@ -632,7 +646,21 @@ async function getKgAccountProfile(): Promise<CookieAccountProfile> {
       scalar(data.pic) ||
       scalar(data.img) ||
       playlistFallback.avatar;
-    const loggedIn = isKgProfileLoggedIn(root, userId, nickname, avatar);
+    const loggedIn = isKgProfileLoggedIn(root, userId, nickname, avatar) && userId === userid;
+    let membership: {isVip:boolean|null;expiresAt:string} = {isVip:null,expiresAt:""};
+    if (loggedIn) {
+      try {
+        const b=vipReply ?? {}, v=objectRecord(b.data);
+        if (Number(b.status)===1 && Number(b.error_code??0)===0 && v && scalar(v.userid)===userid) {
+          const flag=v.is_vip===1||v.is_vip==="1"||v.is_vip===true?true:v.is_vip===0||v.is_vip==="0"||v.is_vip===false?false:null;
+          const end=parseVipTime(v.vip_end_time);
+          const invalidEnd=v.vip_end_time!=null && v.vip_end_time!=="" && v.vip_end_time!==0 && v.vip_end_time!=="0" && end===null;
+          const isVip=invalidEnd|| (end!==null && flag!==null && flag!==(end>Date.now()))?null:flag;
+          membership={isVip,expiresAt:isVip===true&&end!==null?new Date(end).toISOString():""};
+        }
+      } catch { /* 网络或结构异常不推断为非会员 */ }
+    }
+    if (getStore("kg").getHeader()!==cookie) return emptyProfile("kg",true,"unchecked");
 
     return {
       source: "kg",
@@ -642,13 +670,12 @@ async function getKgAccountProfile(): Promise<CookieAccountProfile> {
       userId,
       nickname: nickname || "酷狗用户",
       avatar,
-      isVip: Number(vipType) > 0,
-      expiresAt: scalar(data.vip_end_time),
+      ...membership,
       raw: response.data,
     };
   } catch (error) {
     const status = (error as { status?: number } | null)?.status;
-    if (status === 502 || status === 401) {
+    if (status === 401) {
       return {
         ...emptyProfile("kg", true, "expired"),
         userId: userid,
@@ -680,7 +707,21 @@ async function getWyAccountProfile(): Promise<CookieAccountProfile> {
     if (code === 301 || code === 401 || (code === 200 && !userId)) {
       return emptyProfile("wy", true, "expired");
     }
-    const loggedIn = code === 200 && Boolean(userId);
+    const loggedIn = code === 200 && Boolean(userId) && (!account?.id || !profile?.userId || String(account.id)===String(profile.userId));
+    let membership: {isVip:boolean|null;expiresAt:string}={isVip:null,expiresAt:""};
+    if(loggedIn){
+      try {
+        const reply=await requestSignedGatewayWithCookie<Record<string,unknown>>(buildUrl(endpoints.wyServer,"/vip/info/v2",{uid:String(userId),timestamp:Date.now()}),{store:getStore("wy"),bypassCache:true});
+        const b=objectRecord(reply.data)??{}, v=objectRecord(b.data);
+        if(Number(b.code)===200 && v && (v.userId==null||String(v.userId)===String(userId))){
+          const now=typeof v.now==="number"&&Number.isFinite(v.now)&&v.now>=1e12?v.now:Date.now();
+          const products=["associator","musicPackage","redplus"].map(k=>{if(!Object.hasOwn(v,k))return null;if(v[k]===null)return 0;const end=objectRecord(v[k])?.expireTime;return typeof end==="number"&&Number.isFinite(end)&&end>=0?end:null;});
+          const ends=products.filter((n):n is number=>n!==null&&n>now);
+          membership={isVip:ends.length?true:products.every(n=>n!==null)?false:null,expiresAt:ends.length?new Date(Math.max(...ends)).toISOString():""};
+        }
+      }catch{ /* 未知状态 */ }
+    }
+    if(getStore("wy").getHeader()!==cookie)return emptyProfile("wy",true,"unchecked");
     return {
       source: "wy",
       loggedIn,
@@ -689,8 +730,7 @@ async function getWyAccountProfile(): Promise<CookieAccountProfile> {
       userId: String(userId || ""),
       nickname: profile?.nickname || account?.userName || "网易云用户",
       avatar: profile?.avatarUrl || "",
-      isVip: Boolean(account?.vipType || profile?.vipType),
-      expiresAt: profile?.viptypeVersion ? new Date(profile.viptypeVersion).toISOString() : "",
+      ...membership,
       raw: response.data,
     };
   } catch (error) {
@@ -895,7 +935,7 @@ function emptyProfile(
     userId: "",
     nickname: "",
     avatar: "",
-    isVip: false,
+    isVip: null,
     expiresAt: "",
   };
 }

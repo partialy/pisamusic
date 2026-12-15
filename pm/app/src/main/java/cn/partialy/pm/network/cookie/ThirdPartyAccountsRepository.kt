@@ -156,7 +156,7 @@ class ThirdPartyAccountsRepository @Inject constructor(
                 val response = kg.getUserDetailRaw(session = session)
                 currentCoroutineContext().ensureActive()
                 val validity = when {
-                    response.code == 502 -> ThirdPartyLoginValidity.EXPIRED
+                    response.code == 502 || (response.isSuccessful && runCatching { JSONObject(response.body).optInt("error_code") == 20017 }.getOrDefault(false)) -> ThirdPartyLoginValidity.EXPIRED
                     response.isSuccessful -> ThirdPartyLoginValidity.VALID
                     else -> error("账号状态查询失败")
                 }
@@ -167,11 +167,7 @@ class ThirdPartyAccountsRepository @Inject constructor(
                     check(json.optInt("status", -1) == 1 && json.optInt("error_code", 0) == 0) { "酷狗会员响应无效" }
                     val uid = ThirdPartyCookiePolicy.extractValidKgCredentials(session.cookie)?.second
                     check(data.optString("userid").let { it.isBlank() || it == uid }) { "酷狗账号不匹配" }
-                    val isVip = when (data.opt("is_vip")?.toString()) {
-                        "1", "true" -> true
-                        "0", "false" -> false
-                        else -> profile?.isVip == true
-                    }
+                    val isVip = MusicMembershipPolicy.flagWithExpiry(data.opt("is_vip")?.toString(), data.opt("vip_end_time")?.toString())
                     manager.applyValidation(session, validity, (profile ?: MusicLoginProfile(userId = uid.orEmpty())).copy(isVip = isVip))
                 } else {
                     manager.applyValidation(session, validity)
@@ -202,8 +198,8 @@ class ThirdPartyAccountsRepository @Inject constructor(
                         throw cancelled
                     } catch (_: Exception) {
                         currentCoroutineContext().ensureActive()
-                        // 会员接口故障时保留已确认的登录状态和上次会员显示。
-                        return !manager.applyValidation(session, ThirdPartyLoginValidity.VALID, refreshed)
+                        // 登录态和会员状态独立，查询异常不展示可能已过期的 VIP。
+                        return !manager.applyValidation(session, ThirdPartyLoginValidity.VALID, refreshed.copy(isVip = null))
                     }
                     currentCoroutineContext().ensureActive()
                     manager.applyValidation(session, ThirdPartyLoginValidity.VALID, refreshed.copy(isVip = isVip))
@@ -272,7 +268,7 @@ class ThirdPartyAccountsRepository @Inject constructor(
                 null
             }
             val updated = profile.await()
-            updated.copy(isVip = isVip ?: updated.isVip) to (isVip != null)
+            updated.copy(isVip = isVip) to (isVip != null)
         }
 
     suspend fun setAutoRefresh(enabled: Boolean) = settingsMutex.withLock {

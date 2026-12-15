@@ -132,10 +132,11 @@ internal class ConceptVipCheckinRunner(
     }
 
     private fun parseActiveEntries(body: JsonObject, nowMillis: Long): List<ConceptVipActiveEntry> {
-        val arr = runCatching { body["data"]?.jsonObject?.get("busi_vip")?.jsonArray }.getOrNull()
-            ?: return emptyList()
+        check(ConceptVipResponse.vip(body, nowMillis) is ConceptVipResponse.VipSnapshot.Known) { "会员状态暂无法确认" }
+        val arr = body["data"]!!.jsonObject["busi_vip"]!!.jsonArray
         return arr.mapNotNull { el ->
             val obj = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+            if (obj["busi_type"]?.jsonPrimitive?.contentOrNull?.let { it != "concept" } == true) return@mapNotNull null
             val flag = obj["is_vip"] as? JsonPrimitive
             val isVip = flag?.contentOrNull == "1" || flag?.booleanOrNull == true
             val type = obj["product_type"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
@@ -400,9 +401,14 @@ internal class ConceptVipCheckinRunner(
         }
 
         // 5. 刷新最新 VIP 权益列表与到期时间
-        val finalEntries = runCatching {
+        val finalEntries = try {
             parseActiveEntries(api.getUnionVip(cred), clock())
-        }.getOrDefault(emptyList()).ifEmpty { preEntries }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) {
+            log(ConceptVipLogEvent.warn("最新会员状态暂无法确认", clock()))
+            hasError = true
+            emptyList()
+        }
         val mainVip = finalEntries.firstOrNull()
         val today = ConceptVipSchedulePolicy.businessDay(clock()).toString()
         if (mainVip != null) {

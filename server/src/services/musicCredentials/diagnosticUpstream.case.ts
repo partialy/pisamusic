@@ -45,6 +45,8 @@ test("已知 QQ 布尔信封、酷狗会员详情 502 与网易账号 301 正确
   } });
   assert.equal(failed.status, "expired");
   assert.equal(failed.httpStatus, 502);
+  const raw502 = await diagnoseCredential("kg", "membership", "userid=123; token=example", bootstrap, {fetcher:async()=>new Response("Bad Gateway",{status:502})});
+  assert.equal(raw502.status,"expired");
   const unavailable = await diagnoseCredential("kg", "login", "userid=123; token=example", bootstrap,
     { fetcher: async () => { throw Error("transport"); } });
   assert.equal(unavailable.status, "unavailable");
@@ -60,7 +62,7 @@ test("网易云资料检查使用已核对的本人 UID 查询会员期限", asy
       profile: { userId: 123, nickname: "测试账号", avatarUrl: "http://p1.music.126.net/avatar" } });
     assert.equal(url.pathname, "/wy-service/vip/info/v2");
     assert.equal(url.searchParams.get("uid"), "123");
-    return Response.json({ code: 200, data: { now: 100, musicPackage: { expireTime: 200 } } });
+    return Response.json({ code: 200, data: { now: Date.now(), musicPackage: { expireTime: Date.now() + 86400000 } } });
   } });
   assert.equal(result.status, "valid");
   assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://p1.music.126.net/avatar", isVip: true });
@@ -70,8 +72,9 @@ test("网易云投稿按已返回的音乐会员状态判定省略产品的 v2 �
   const now = Date.now();
   const expired = { expireTime: now - 1 };
   const cases = [
-    { name: "黑胶与音乐包均已过期且省略 redplus", data: { associator: expired, musicPackage: expired, redVipLevel: 2 }, status: "no_vip" },
-    { name: "明确没有音乐包且省略其他产品", data: { musicPackage: null }, status: "no_vip" },
+    { name: "黑胶与音乐包均已过期且省略 redplus", data: { associator: expired, musicPackage: expired, redVipLevel: 2 }, status: "unknown" },
+    { name: "明确没有音乐包且省略其他产品", data: { musicPackage: null }, status: "unknown" },
+    { name: "全部产品明确无效", data: { associator: expired, musicPackage: null, redplus: expired }, status: "no_vip" },
     { name: "部分返回的音乐包仍有效", data: { musicPackage: { expireTime: now + 86_400_000 } }, status: "passed" },
     { name: "响应仅含有声书权益", data: { voiceBookVip: expired }, status: "unknown" },
     { name: "实际返回的音乐会员有效期格式错误", data: { associator: expired, redplus: {} }, status: "unknown" },
@@ -139,7 +142,7 @@ test("酷狗从 music-service 读取昵称头像和独立原始响应", async ()
     },
   });
   assert.equal(result.status, "valid");
-  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://imge.kugou.com/avatar", isVip: true });
+  assert.deepEqual(result.profile, { accountId: "123", nickname: "测试账号", avatarUrl: "https://imge.kugou.com/avatar", isVip: true, detail:{isVip:true,vipType:null,vipEnd:null} });
   assert.ok(!JSON.stringify(result).includes("test-private-value"));
   assert.ok(steps[1]?.response?.body.includes("test-private-value"));
 });

@@ -20,7 +20,7 @@ export type CookieAccountProfile = {
   userId: string;
   nickname: string;
   avatar: string;
-  isVip: boolean;
+  isVip: boolean | null;
   expiresAt: string;
   raw?: unknown;
 };
