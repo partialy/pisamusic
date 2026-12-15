@@ -1,5 +1,10 @@
 # AGENTS.md
 
+## 导航栏焕新 V2 与通用聚焦式功能引导 PmFeatureGuide V1（2026-12-15）
+
+- **通用聚焦式功能引导（强制复用）**：位于 `pm/app/src/main/java/cn/partialy/pm/ui/guide/`（`PmFeatureGuide`、`PmFeatureGuideOverlay`、`FeatureGuideSpec`、`FeatureGuideMaskView`、`FeatureGuidePositioner`、`FeatureGuidePrefs`、`FeatureGuideCoordinator`、`FeatureGuideMotion`）。后续所有新功能聚焦式遮罩引导统一复用 `PmFeatureGuide.show()` / `complete()`，禁止在业务页面自行实现遮罩或截屏高亮。组件挂载于 Activity 根级 `decorView`，原生 Canvas + `EVEN_ODD` 真实 View 镂空（多目标 `Path.Op.UNION` 合并防重叠反色），支持 `BlockAll` / `PassThroughTarget` 真实手势透传、上/下/左/右/自动定位与指向箭头、Insets 安全区、昼夜主题及独立 `pm_feature_guides` 持久化（仅用户确认/关闭/返回/业务完成记录，切后台/销毁不误标）。Debug 页 `DevDebugActivity` 提供单目标透传预览、多目标拦截预览与引导记录重置入口。
+- **导航栏焕新 V2**：`PmFloatingBottomNavView` + `MainBottomChromeController` + `BottomNavStyleSettingsBottomSheet` + `BottomNavFeatureGuide`。配置版本号 `bottom_nav_config_version = 2` 执行一次性迁移（老版本首次升级与全新安装均只迁移一次为：单岛、迷你播放器非常驻、封面长按打开播放界面、点击/长按/拖动触感全开；迁移完成后用户主动切回经典或改任意项均不再被重置）。经典/单岛/双岛底栏全部支持 300ms 长按呼出「导航栏设置」Sheet；设置内所有分段器采用「左标题 + 右分段器」布局，常驻开启时「打开播放界面」置灰且点击提示无需设置。底栏首次焕新引导（`bottom_nav_refresh_v2`）在 `MainStartupCoordinator.onStartupFinished` 且无启动弹窗/权限请求/跳转动作/侧栏遮挡时以 `PassThroughTarget` 展示，长按打开设置时调用 `BottomNavFeatureGuide.complete()` 永久收口。
+
 ## 原生快捷动作 V2（2026-12-13）
 
 - 快捷动作模块位于 `pm/app/src/main/java/cn/partialy/pm/action/`：`PmActionSchema.kt` 由 `shared/pm-action/generate.mjs` 生成，`PmActionProtocol.kt` 校验 `paramConstraints` 与 `valuePlatforms`，`PmActionRegistry.kt` 统一收口 `supports()` 与 `execute()`，杜绝声明支持但无运行态实现。
