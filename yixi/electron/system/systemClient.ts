@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { StorageUploadTicket } from "../../src/types/storageUpload";
 import { uploadStorageObject } from "./uploadStorageObject";
 import { compressImage, readImageSource, imagePolicies } from "../images/imageCompression";
+import fs from "node:fs";
 import os from "node:os";
 import { app, BrowserWindow, dialog } from "electron";
 import {
@@ -1656,6 +1657,13 @@ function toErrorMessage(error: unknown) {
 }
 
 function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
+  let totalStorageMB: number | undefined;
+  try {
+    const stat = fs.statfsSync(app.getPath("userData"));
+    totalStorageMB = Math.round((Number(stat.bsize) * Number(stat.blocks)) / (1024 * 1024));
+  } catch {
+    totalStorageMB = undefined;
+  }
   return {
     clientId: getDesktopDeviceClientId(),
     ...desktopIdentityFields(),
@@ -1669,6 +1677,8 @@ function buildDesktopDeviceReport(): DesktopDeviceReportRequest {
     extras: {
       homedir: os.homedir(),
       totalMemory: os.totalmem(),
+      totalMemoryMB: Math.round(os.totalmem() / (1024 * 1024)),
+      ...(totalStorageMB !== undefined ? { totalStorageMB } : {}),
       cpus: os.cpus().length,
     },
   };
