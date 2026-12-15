@@ -68,6 +68,8 @@ open class BaseActivity : AppCompatActivity() {
         card: View,
         companionsProvider: () -> List<MiniPlayerPageTransition.CompanionTarget> = { emptyList() },
         bounceOnEnter: Boolean = true,
+        cardRestingYProvider: () -> Float = { card.translationY },
+        cardVisibleProvider: () -> Boolean = { true },
     ): MiniPlayerPageTransition {
         val pageId = miniPlayerPageId ?: UUID.randomUUID().toString().also { miniPlayerPageId = it }
         return MiniPlayerPageTransition(
@@ -77,6 +79,8 @@ open class BaseActivity : AppCompatActivity() {
             restored = restoredActivity,
             companionsProvider = companionsProvider,
             bounceOnEnter = bounceOnEnter,
+            cardRestingYProvider = cardRestingYProvider,
+            cardVisibleProvider = cardVisibleProvider,
         ).also {
             miniPlayerPage = it
         }

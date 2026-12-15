@@ -11,6 +11,7 @@ import androidx.core.view.OneShotPreDrawListener
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.ui.widget.PmFeatheredGlassView
+import cn.partialy.pm.ui.widget.PmFloatingBottomNavView
 import java.lang.ref.WeakReference
 
 /** 只串联同一任务内通过播放器页面入口前进和返回的两张卡片。 */
@@ -21,6 +22,8 @@ internal class MiniPlayerPageTransition(
     restored: Boolean,
     private val companionsProvider: () -> List<CompanionTarget> = { emptyList() },
     private val bounceOnEnter: Boolean = true,
+    private val cardRestingYProvider: () -> Float = { card.translationY },
+    private val cardVisibleProvider: () -> Boolean = { true },
 ) {
     internal data class CompanionTarget(
         val view: View,
@@ -47,11 +50,12 @@ internal class MiniPlayerPageTransition(
         }
     }
 
-    private val restingY = card.translationY
+    private fun currentCardRestingY(): Float = cardRestingYProvider()
     private val cardGlassView: PmFeatheredGlassView? by lazy(LazyThreadSafetyMode.NONE) {
         card.findViewById(R.id.miniPlayerGlassView)
     }
     private var activeCompanions: List<TrackedCompanion> = emptyList()
+    private var cardIncludedInTransition: Boolean = true
     private var phase = Phase.IDLE
     private var resumed = false
     private var windowEntered = false
@@ -77,6 +81,7 @@ internal class MiniPlayerPageTransition(
     }
 
     val acceptsClicks: Boolean get() = phase == Phase.IDLE
+    val isTransitionActive: Boolean get() = phase != Phase.IDLE
 
     // 允许用户在入场过程中继续导航，但必须先完整结束旧入场，再捕获新转场。
     fun prepareNavigation(): Boolean = phase.prepareNavigation(resumed, ::reset)
@@ -158,8 +163,11 @@ internal class MiniPlayerPageTransition(
                 !it.activity.isFinishing && !it.activity.isDestroyed
         }
 
-    private fun canExit(): Boolean = resumed && !activity.isFinishing && card.isShown &&
-        card.isAttachedToWindow && card.height > 0
+    private fun canExit(): Boolean = resumed && !activity.isFinishing &&
+        (
+            (cardVisibleProvider() && card.isShown && card.isAttachedToWindow && card.height > 0) ||
+                companionsProvider().any { it.view.visibility == View.VISIBLE && it.view.isAttachedToWindow && it.view.height > 0 }
+        )
 
     private fun prepareEntry(returningFrom: String? = null) {
         reset()
@@ -173,7 +181,10 @@ internal class MiniPlayerPageTransition(
                 SystemClock.uptimeMillis() + (RETURN_WINDOW_DURATION_MS * scale).toLong() + 32L
         }
         activeCompanions = captureActiveCompanions()
-        card.visibility = View.INVISIBLE
+        cardIncludedInTransition = cardVisibleProvider()
+        if (cardIncludedInTransition) {
+            card.visibility = View.INVISIBLE
+        }
         activeCompanions.forEach { it.view.visibility = View.INVISIBLE }
     }
 
@@ -202,10 +213,13 @@ internal class MiniPlayerPageTransition(
             phase = Phase.ENTERING
             val bottomDelta = bottomOffscreenDelta()
             val topDelta = topOffscreenDelta()
-            card.translationY = restingY + bottomDelta
-            card.alpha = 1f
-            card.visibility = View.VISIBLE
-            cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+            val restingY = currentCardRestingY()
+            if (cardIncludedInTransition) {
+                card.translationY = restingY + bottomDelta
+                card.alpha = 1f
+                card.visibility = View.VISIBLE
+                cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+            }
             activeCompanions.forEach { companion ->
                 companion.view.translationY = when (companion.direction) {
                     CompanionTarget.Direction.DOWN -> companion.restingY + bottomDelta
@@ -213,6 +227,9 @@ internal class MiniPlayerPageTransition(
                 }
                 companion.view.alpha = 1f
                 companion.view.visibility = View.VISIBLE
+                (companion.view as? PmFloatingBottomNavView)?.setSamplingTranslationYOffset(
+                    companion.view.translationY - companion.restingY,
+                )
             }
             animateGroup(
                 cardTargetY = restingY,
@@ -230,8 +247,10 @@ internal class MiniPlayerPageTransition(
     private fun exit(action: () -> Unit) {
         phase = Phase.EXITING
         activeCompanions = captureActiveCompanions()
+        cardIncludedInTransition = cardVisibleProvider() && card.visibility == View.VISIBLE
         val bottomDelta = bottomOffscreenDelta()
         val topDelta = topOffscreenDelta()
+        val restingY = currentCardRestingY()
         animateGroup(
             cardTargetY = restingY + bottomDelta,
             companionTargetY = { companion ->
@@ -245,7 +264,9 @@ internal class MiniPlayerPageTransition(
             curve = exitCurve,
         ) {
             phase = Phase.EXITED
-            card.visibility = View.INVISIBLE
+            if (cardIncludedInTransition) {
+                card.visibility = View.INVISIBLE
+            }
             activeCompanions.forEach { it.view.visibility = View.INVISIBLE }
         }
         try {
@@ -284,8 +305,12 @@ internal class MiniPlayerPageTransition(
             return position[1] - (view.translationY - viewRestingY)
         }
 
-        var minTop = restingTop(card, restingY)
-        var maxHeight = card.height
+        var minTop = if (cardIncludedInTransition && card.height > 0) {
+            restingTop(card, currentCardRestingY())
+        } else {
+            decorBottom.toFloat()
+        }
+        var maxHeight = if (cardIncludedInTransition) card.height else 0
         activeCompanions.forEach { companion ->
             if (companion.direction == CompanionTarget.Direction.DOWN) {
                 minTop = minOf(minTop, restingTop(companion.view, companion.restingY))
@@ -323,6 +348,7 @@ internal class MiniPlayerPageTransition(
         onEnd: () -> Unit,
     ) {
         cancelMotion()
+        val restingY = currentCardRestingY()
         val fromCardY = card.translationY
         val fromCardAlpha = card.alpha
         val companionStarts = activeCompanions.map { companion ->
@@ -335,13 +361,18 @@ internal class MiniPlayerPageTransition(
             addUpdateListener {
                 val fraction = it.animatedFraction
                 val clamped = fraction.coerceIn(0f, 1f)
-                card.translationY = fromCardY + (cardTargetY - fromCardY) * fraction
-                card.alpha = fromCardAlpha + (targetAlpha - fromCardAlpha) * clamped
-                cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+                if (cardIncludedInTransition) {
+                    card.translationY = fromCardY + (cardTargetY - fromCardY) * fraction
+                    card.alpha = fromCardAlpha + (targetAlpha - fromCardAlpha) * clamped
+                    cardGlassView?.samplingTranslationYOffset = card.translationY - restingY
+                }
                 companionStarts.forEachIndexed { index, (companion, fromY, toY) ->
                     companion.view.translationY = fromY + (toY - fromY) * fraction
                     val startAlpha = companionAlphas[index]
                     companion.view.alpha = startAlpha + (targetAlpha - startAlpha) * clamped
+                    (companion.view as? PmFloatingBottomNavView)?.setSamplingTranslationYOffset(
+                        companion.view.translationY - companion.restingY,
+                    )
                 }
             }
             doOnEnd {
@@ -371,12 +402,16 @@ internal class MiniPlayerPageTransition(
         card.removeCallbacks(restoreIfCallbackMissing)
         returningFromPage = null
         returnWindowReadyAt = 0L
-        card.translationY = restingY
-        card.alpha = 1f
-        card.visibility = View.VISIBLE
-        cardGlassView?.let { glass ->
-            glass.samplingTranslationYOffset = 0f
-            glass.notifyBackdropChanged()
+        if (cardVisibleProvider()) {
+            card.translationY = currentCardRestingY()
+            card.alpha = 1f
+            card.visibility = View.VISIBLE
+            cardGlassView?.let { glass ->
+                glass.samplingTranslationYOffset = 0f
+                glass.notifyBackdropChanged()
+            }
+        } else {
+            cardGlassView?.samplingTranslationYOffset = 0f
         }
         activeCompanions.forEach { companion ->
             val v = companion.view
@@ -385,6 +420,10 @@ internal class MiniPlayerPageTransition(
             v.alpha = 1f
             if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
             (v as? PmFeatheredGlassView)?.notifyBackdropChanged()
+            (v as? PmFloatingBottomNavView)?.let { floating ->
+                floating.setSamplingTranslationYOffset(0f)
+                floating.notifyBackdropChanged()
+            }
         }
         activeCompanions = emptyList()
     }
@@ -398,6 +437,10 @@ internal class MiniPlayerPageTransition(
                 view.translationY = target.restingY
                 view.alpha = 1f
                 (view as? PmFeatheredGlassView)?.notifyBackdropChanged()
+                (view as? PmFloatingBottomNavView)?.let { floating ->
+                    floating.setSamplingTranslationYOffset(0f)
+                    floating.notifyBackdropChanged()
+                }
             }
         }
     }

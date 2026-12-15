@@ -13,7 +13,10 @@ import cn.partialy.pm.ui.banner.BannerSpec
 import cn.partialy.pm.ui.banner.PmNotificationBanner
 
 /** 仅在启动阻塞流程结束且 Main 取得焦点时推进；拒绝不会阻断播放。 */
-internal class FirstLaunchPermissionCoordinator(private val activity: ComponentActivity) {
+internal class FirstLaunchPermissionCoordinator(
+    private val activity: ComponentActivity,
+    private val onGuideIdle: (() -> Unit)? = null,
+) {
     private val prefs by lazy { PermissionGuidePrefs(activity) }
     private val handler = Handler(Looper.getMainLooper())
     private val requests = PermissionRequestController(activity) { refresh() }
@@ -21,6 +24,13 @@ internal class FirstLaunchPermissionCoordinator(private val activity: ComponentA
     private var released = false
     private var banner: BannerHandle? = null
     private val advance = Runnable { advance() }
+
+    /** 当前是否正在执行首次权限请求弹窗（不与功能引导重叠）。 */
+    fun isRequestingPermissions(): Boolean {
+        if (requests.inFlight) return true
+        if (prefs.isGuideDismissed() || prefs.isGuideFinished()) return false
+        return PmPermissionManager.missingForGuide(activity).any { !prefs.wasGuideAttempted(it) }
+    }
 
     fun markReady() {
         ready = true
@@ -37,9 +47,13 @@ internal class FirstLaunchPermissionCoordinator(private val activity: ComponentA
             if (!prefs.isGuideDismissed()) prefs.dismissGuide()
             banner?.dismiss()
             banner = null
+            onGuideIdle?.invoke()
             return
         }
-        if (prefs.isGuideDismissed()) return
+        if (prefs.isGuideDismissed()) {
+            onGuideIdle?.invoke()
+            return
+        }
         val spec = BannerSpec(
             id = "permission_guide",
             title = activity.getText(R.string.permission_guide_title),
@@ -57,11 +71,16 @@ internal class FirstLaunchPermissionCoordinator(private val activity: ComponentA
                         prefs.dismissGuide()
                         prefs.finishGuide()
                         handler.removeCallbacks(advance)
+                        onGuideIdle?.invoke()
                     }
                 },
             )
         } else banner?.update(spec)
-        if (!prefs.isGuideFinished() && !requests.inFlight) handler.postDelayed(advance, 400)
+        if (!prefs.isGuideFinished() && !requests.inFlight) {
+            handler.postDelayed(advance, 400)
+        } else if (prefs.isGuideFinished() && !requests.inFlight) {
+            onGuideIdle?.invoke()
+        }
     }
 
     private fun advance() {
