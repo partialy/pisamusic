@@ -135,7 +135,6 @@ class LocalMusicEditActivity : BaseActivity() {
         binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@LocalMusicEditActivity)
             adapter = this@LocalMusicEditActivity.adapter
-            itemAnimator = null
         }
 
         drag = BatchSongDrag(this, binding, adapter, sorting, { allRows.map { it.recordId } }, { renderListAndActions() })

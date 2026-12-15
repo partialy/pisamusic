@@ -2,6 +2,7 @@ package cn.partialy.pm.librarysort
 
 import androidx.activity.ComponentActivity
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
@@ -69,6 +70,9 @@ internal class BatchSongDrag(
     })
 
     init {
+        list.itemAnimator = DefaultItemAnimator().apply {
+            supportsChangeAnimations = false
+        }
         helper.attachToRecyclerView(list)
         binding.headerActionButton.apply {
             isVisible = true

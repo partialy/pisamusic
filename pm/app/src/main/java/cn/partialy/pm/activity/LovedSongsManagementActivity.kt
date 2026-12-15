@@ -144,7 +144,6 @@ class LovedSongsManagementActivity : BaseDownloadActivity() {
         binding.batchRecyclerView.apply {
             layoutManager = LinearLayoutManager(this@LovedSongsManagementActivity)
             adapter = this@LovedSongsManagementActivity.adapter
-            itemAnimator = null
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     if (dy <= 0) return
