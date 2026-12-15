@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getAppDb } from "./appDb";
+import { authScopeKey, lockAuthScopes } from "./authGuardLockStore";
 import type { SqlValue } from "./core/types";
 import { adjustExtraQuotaInTx } from "./songDownloadStore";
 import { applyVipGrantInTx } from "./userStore";
@@ -92,7 +93,7 @@ export function normalizeCheckinConfig(raw: unknown): CheckinConfig {
   const enabled = typeof obj.enabled === "boolean" ? obj.enabled : true;
   const rawMax = Number(obj.maxAccountsPerDevicePerDay);
   const maxAccountsPerDevicePerDay =
-    Number.isInteger(rawMax) && rawMax >= 0 && rawMax <= 100 ? rawMax : 2;
+    Number.isInteger(rawMax) && rawMax >= 0 && rawMax <= 100 ? rawMax : 1;
   const rulesNote =
     typeof obj.rulesNote === "string" && obj.rulesNote.trim()
       ? obj.rulesNote.trim().slice(0, 1000)
@@ -211,6 +212,7 @@ export async function executeDailyCheckinTx(params: {
   yesterdayKey: string;
   deviceKind: string;
   deviceId: string;
+  deviceFingerprint?: string;
   clientIp: string;
   config: CheckinConfig;
   nowMs?: number;
@@ -222,6 +224,11 @@ export async function executeDailyCheckinTx(params: {
 }> {
   const nowMs = params.nowMs ?? Date.now();
   return getAppDb().transaction(async (tx) => {
+    if (params.deviceId || params.deviceFingerprint) {
+      await lockAuthScopes(tx, [
+        authScopeKey("checkin-device", `${params.deviceKind}:${params.deviceFingerprint || params.deviceId}`),
+      ]);
+    }
     const existingLog = await tx.queryOne<{ id: string }>(
       "SELECT id FROM user_checkin_logs WHERE user_id = ? AND checkin_day = ?",
       [params.userId, params.todayKey],
@@ -230,13 +237,35 @@ export async function executeDailyCheckinTx(params: {
       throw new CheckinConflictError("今日已完成签到");
     }
 
-    if (params.config.maxAccountsPerDevicePerDay > 0 && params.deviceId) {
-      const deviceCountRow = await tx.queryOne<{ cnt: number }>(
-        `SELECT COUNT(DISTINCT user_id) AS cnt
-         FROM user_checkin_logs
-         WHERE checkin_day = ? AND device_kind = ? AND device_id = ?`,
-        [params.todayKey, params.deviceKind, params.deviceId],
-      );
+    if (params.config.maxAccountsPerDevicePerDay > 0 && (params.deviceId || params.deviceFingerprint)) {
+      const deviceCountRow = params.deviceFingerprint
+        ? await tx.queryOne<{ cnt: number }>(
+            `SELECT COUNT(DISTINCT user_id) AS cnt
+             FROM user_checkin_logs
+             WHERE checkin_day = ? AND device_kind = ? AND device_id IN (
+               SELECT device_id FROM device_download_identities WHERE device_kind = ? AND fingerprint = ?
+               UNION SELECT device_id FROM user_device_relations WHERE device_kind = ? AND fingerprint = ?
+               UNION SELECT device_id FROM device_registration_history WHERE device_kind = ? AND fingerprint = ?
+               UNION SELECT ?
+             )`,
+            [
+              params.todayKey,
+              params.deviceKind,
+              params.deviceKind,
+              params.deviceFingerprint,
+              params.deviceKind,
+              params.deviceFingerprint,
+              params.deviceKind,
+              params.deviceFingerprint,
+              params.deviceId,
+            ],
+          )
+        : await tx.queryOne<{ cnt: number }>(
+            `SELECT COUNT(DISTINCT user_id) AS cnt
+             FROM user_checkin_logs
+             WHERE checkin_day = ? AND device_kind = ? AND device_id = ?`,
+            [params.todayKey, params.deviceKind, params.deviceId],
+          );
       if (Number(deviceCountRow?.cnt ?? 0) >= params.config.maxAccountsPerDevicePerDay) {
         throw new CheckinLimitError("当前设备今日签到账号数已达上限，请明天再来");
       }
