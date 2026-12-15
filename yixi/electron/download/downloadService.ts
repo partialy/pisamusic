@@ -3,7 +3,7 @@ import { diagnosticErrorDetails } from "../clientLogs/searchDetails";
 import { identityRevision } from "../account/accountIdentity";
 import { assertDownloadIdle, stopDownloadFileOperations } from "./downloadOperationGuard";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
-import { dialog } from "electron";
+import { BrowserWindow, dialog } from "electron";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { access, copyFile, lstat, realpath } from "node:fs/promises";
@@ -11,7 +11,7 @@ import path from "node:path";
 import { getAppDatabase } from "../database";
 import type { DownloadRecordItem, TrackSnapshot } from "../database/types";
 import type { PersistedDownloadTask } from "../database/downloadTypes";
-import type { DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
+import type { DownloadChangeEvent, DownloadEnqueueItem, DownloadEnqueueOptions, DownloadEnqueueResult, DownloadTaskSnapshot, DownloadDetail, DownloadFileSnapshot } from "../../src/types/download";
 import { isDownloadPermissionEnabled, SystemPayloadError } from "../system/systemClient";
 import { acquireSongDownloadQuota } from "../system/songDownloadQuotaClient";
 import { normalizeSong, normalizeSource, normalizeQualityKey, normalizeDirectory, buildBaseName, createUniqueBaseName, getDownloadMetadataOptions, processDownloadAssets } from "./downloadAssets";
@@ -30,6 +30,14 @@ let scheduling = false;
 let enqueueTail: Promise<void> = Promise.resolve();
 const repo = () => getAppDatabase().downloads;
 const terminal = (task: PersistedDownloadTask) => ["completed", "failed", "cancelled"].includes(task.status);
+export function notifyDownloadChanged(event: DownloadChangeEvent) {
+  if (typeof BrowserWindow?.getAllWindows !== "function") return;
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send("download:changed", event);
+    }
+  }
+}
 function isRecoverable(error: unknown) {
   if (error instanceof DownloadFailure) return error.recoverable;
   const failure=error as { code?: string; status?: number; response?: { status?: number }; cause?: { code?: string } } | null;
@@ -44,6 +52,7 @@ function checkpoint(task: PersistedDownloadTask, expectedGeneration=task.generat
     task.status="pausing"; task.pauseReason=current.pauseReason;
   }
   task.updatedAt = new Date().toISOString(); repo().save(task);
+  notifyDownloadChanged({ kind: "tasks", taskId: task.taskId });
 }
 function advanceGeneration(task: PersistedDownloadTask) {
   const previous=task.generation;
@@ -158,7 +167,9 @@ async function enqueueBatch(items: DownloadEnqueueItem[], options: DownloadEnque
     }
     for (const task of added) {task.serverDownloadBatchId = serverDownloadBatchId;task.downloadProtocolVersion=quotaResult.downloadProtocolVersion;}
   }
-  repo().enqueue(added); schedule(); return result;
+  repo().enqueue(added);
+  if (added.length > 0) notifyDownloadChanged({ kind: "tasks" });
+  schedule(); return result;
 }
 export async function startDownloadTask(payload: DownloadEnqueueItem) {
   const result = await enqueueDownloads([payload]);
@@ -224,7 +235,9 @@ export async function resumeDownload(taskId: string, retry = false) {
       filePath:"",error:"",createdAt:now,updatedAt:now,retryCount:0,pauseReason:"",generation:0,partPath:managedPartPath(newId),extension:"",
       validator:"",validatorKind:"",transferComplete:false,retryAt:0,legacyId:null,candidateIdentity:"",candidateSize:0,assets:[],retainedCandidates:[],
     };
-    repo().enqueue([fresh]); schedule(); return taskSnapshot(fresh);
+    repo().enqueue([fresh]);
+    notifyDownloadChanged({ kind: "tasks", taskId: fresh.taskId });
+    schedule(); return taskSnapshot(fresh);
   }
   task.status="queued"; task.pauseReason=""; task.error=""; task.retryAt=0;
   if (retry) task.retryCount=0;
@@ -457,6 +470,7 @@ async function finalizeOwned(task: PersistedDownloadTask) {
     };
     task.fileId=file.fileId; task.status="completed"; task.progress=100; task.error=""; task.updatedAt=file.completedAt;
     repo().complete(task,file);
+    notifyDownloadChanged({ kind: "completed", taskId: task.taskId, fileId: file.fileId });
   } finally { lease.release(); }
 }
 export async function shutdownDownloads(timeoutMs=30000): Promise<boolean> {

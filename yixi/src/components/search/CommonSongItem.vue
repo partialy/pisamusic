@@ -174,12 +174,25 @@ const add = () => {
 };
 
 watch(
-  () => [props.song.filePath || props.song.urlParam,localMediaRevision.value] as const,
-  async ([filePath,revision]) => {
-    metadataCover.value = "";
-    if (props.song.source !== "local" || !filePath) return;
-    const cover = await window.electronAPI.getLocalSongCover(String(filePath)).catch(()=>"");
-    if (localMediaRevision.value===revision && (props.song.filePath || props.song.urlParam) === filePath) {
+  [
+    () => props.song.source,
+    () => props.song.filePath || props.song.urlParam || "",
+    () => localMediaRevision.value,
+  ] as const,
+  async ([source, filePath, revision], oldValues) => {
+    if (source !== "local" || !filePath) {
+      metadataCover.value = "";
+      return;
+    }
+    if (!oldValues || oldValues[0] !== source || oldValues[1] !== filePath) {
+      metadataCover.value = "";
+    }
+    const cover = await window.electronAPI.getLocalSongCover(String(filePath)).catch(() => "");
+    if (
+      localMediaRevision.value === revision &&
+      props.song.source === "local" &&
+      (props.song.filePath || props.song.urlParam || "") === filePath
+    ) {
       metadataCover.value = cover;
     }
   },

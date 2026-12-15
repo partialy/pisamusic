@@ -141,7 +141,7 @@ const {
   prepareSongDelete,
   retryUnfinishedDelete,
   confirmDelete,
-} = useLocalDownloadLibrary({ poll: true });
+} = useLocalDownloadLibrary();
 
 const searchKey = ref("");
 const lyricMatchShow=ref(false), lyricTarget=ref<Song|null>(null);

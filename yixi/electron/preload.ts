@@ -695,6 +695,8 @@ const downloadApiIpc = {
   listDownloadRecords: () => ipcRenderer.invoke("download:records"),
   listDownloadedSongs: () => ipcRenderer.invoke("download:songs"),
   getSongDownloadQuota: () => ipcRenderer.invoke("download:get-quota"),
+  onDownloadChanged: (callback: (event: import("../src/types/download").DownloadChangeEvent) => void) =>
+    on("download:changed", callback),
 };
 
 function normalizeError(error: unknown, context?: Record<string, unknown>) {

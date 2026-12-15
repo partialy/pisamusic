@@ -6,7 +6,7 @@ import { parseFile } from "music-metadata";
 import { getAppDatabase } from "../database";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
-import { initializeDownloadService } from "./downloadService";
+import { initializeDownloadService, notifyDownloadChanged } from "./downloadService";
 import { validateAudio } from "./downloadTransfer";
 import { fillMissingAudioMetadata } from "./audioMetadataWriter";
 import { encodeCoverBuffer, fetchCover } from "./downloadAssets";
@@ -106,6 +106,7 @@ export async function repairDownloadFile(target: DownloadFileTarget) {
       // 短事务共同提交文件状态和候选身份。
       repo.updateRepaired(nextTask, nextFile);
       committed = true;
+      notifyDownloadChanged({ kind: "files", taskId: task.taskId, fileId: file.fileId });
     } catch (error) {
       // 只回滚本次新副本，不能覆盖替换后出现的外部文件。
       if ((await identifyFile(file.filePath)).identity === temporaryIdentity) { await rename(backup, file.filePath); backup = ""; }
@@ -114,7 +115,10 @@ export async function repairDownloadFile(target: DownloadFileTarget) {
     return await getDownloadFileDetail({ fileId: file.fileId });
   } catch (error) {
     const latest = repo.file(file.fileId);
-    if (latest) repo.saveFile({ ...latest, metadataStatus: "failed", message: `${error instanceof Error ? error.message : String(error)}${replaced && backup ? `；原音频备份保留：${backup}` : ""}` });
+    if (latest) {
+      repo.saveFile({ ...latest, metadataStatus: "failed", message: `${error instanceof Error ? error.message : String(error)}${replaced && backup ? `；原音频备份保留：${backup}` : ""}` });
+      notifyDownloadChanged({ kind: "files", taskId: task.taskId, fileId: file.fileId });
+    }
     throw error;
   } finally {
     for (const [candidate, identity] of [[temporary, temporaryIdentity], [backup, backupIdentity]]) {

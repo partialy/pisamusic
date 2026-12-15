@@ -1122,6 +1122,7 @@ type ElectronIpcApi = {
   listDownloadTasks: () => Promise<DownloadTaskSnapshot[]>;
   listDownloadRecords: () => Promise<DownloadRecordItem[]>;
   listDownloadedSongs: () => Promise<TrackSnapshot[]>;
+  onDownloadChanged: (callback: (event: import("./download").DownloadChangeEvent) => void) => () => void;
 
   onRequestCacheStale: (callback: () => void) => () => void;
   getLibraryBackupCounts: () => Promise<import("../settings/dataManagementTypes").LibraryBackupCounts & {identityRevision:number}>;

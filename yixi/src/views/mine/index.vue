@@ -85,9 +85,7 @@ const tabTransitionName = computed(
   () => getPageTransitionMeta(themeStore.pageTransition).transitionName || undefined,
 );
 const { accounts } = useCookieAccountStatus();
-const { mergedLocalSongs, downloadedSongs } = useLocalDownloadLibrary({
-  poll: false,
-});
+const { mergedLocalSongs, downloadedSongs } = useLocalDownloadLibrary();
 
 const {
   isHeaderCollapsed,
