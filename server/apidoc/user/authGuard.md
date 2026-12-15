@@ -45,3 +45,9 @@
 - 设备实例验签、串号人工拆分与历史批次归属：[设备实例 V2](../device/deviceInstanceV2.md)。
 
 - Admin 审计查询新增 eventType、deviceKind、authMethod、startAt、endAt、userId、deviceId、authOnly 筛选。时间为毫秒时间戳，所有过滤均受路径主体约束。login_failed 记录可信设备身份的登录失败，同设备、同用户、同认证方式及错误原因 30 秒内仅保留首次事件（日志条数不是失败次数）；无可信身份不伪造设备标识。不记录密码、验证码或凭证。
+
+## 占位 ANDROID_ID 隔离与防刷规则（2026-12-15）
+- Android 上报的 `androidId` 若为空、全零（如澎湃 OS / Android 17 空白通行证 `"0000000000000000"`）、全 `f` 或 `9774d56d682e549c` 等已知占位值，服务端识别后在存在 P-256 `identityPublicKey` 时强制完成两步挑战验签，并按 `sha256("pisa-aid-key-v1\0" + keyId + "\0" + model)` 派生独立设备指纹，自动将存量已验签实例及绑定账号迁移出共享占位桶。
+- 占位 `ANDROID_ID` 设备（`keystore_fallback`）单实例注册上限固定为 `1`，同时受 `auth.placeholderDeviceIpMaxAccounts`（默认 `2`，30 天内同 IP 限制）约束；无公钥验签的旧客户端在占位 `ANDROID_ID` 下禁止注册（返回 `403 / DEVICE_IDENTITY_UPGRADE_REQUIRED`）。
+- 新注册赠送额外下载次数（`songDownload.registerGiftExtraCount`）新增三项防刷策略：`auth.registerGiftFirstAccountOnly`（默认 `true`，仅设备首号赠送）、`auth.registerGiftIpMaxAccounts`（默认 `2`，同 IP 30 天内赠次上限）、`auth.registerGiftPhoneOnly`（默认 `false`，仅手机号注册赠送）。
+- 每日签到默认每设备每日限签 `1` 个账号，并按 `device_kind + fingerprint` 聚合全部历史 `device_id` 校验；多人数公共兑换码（`max_uses > 1`）受 `auth.redemptionSameDeviceOnce`（默认 `true`）约束，同设备关联账号限兑一次（跳过 `requires_review=1` 与 `legacy_placeholder` 未拆分桶）。

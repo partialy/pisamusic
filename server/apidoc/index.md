@@ -311,10 +311,12 @@
 | 获取 Android 设备详情 | `GET` | `/api/admin/device/:id` | [./admin/getAndroidDeviceDetail.md](./admin/getAndroidDeviceDetail.md) |
 | 锁定/解锁 Android 设备 | `POST` | `/api/admin/device/:id/lock` | [./admin/lockAndroidDevice.md](./admin/lockAndroidDevice.md) |
 | 删除 Android 设备记录 | `DELETE` | `/api/admin/device/:id` | [./admin/deleteAndroidDevice.md](./admin/deleteAndroidDevice.md) |
+| 导出 Android 设备档案 (JSON/CSV/MD) | `GET` | `/api/admin/device/:id/export` | [./admin/exportDeviceArchive.md](./admin/exportDeviceArchive.md) |
 | 分页查询 PC 桌面设备列表 | `GET` | `/api/admin/desktop-device/list` | [./admin/listDesktopDevices.md](./admin/listDesktopDevices.md) |
 | 获取 PC 桌面设备详情 | `GET` | `/api/admin/desktop-device/:id` | [./admin/getDesktopDeviceDetail.md](./admin/getDesktopDeviceDetail.md) |
 | 锁定/解锁 PC 桌面设备 | `POST` | `/api/admin/desktop-device/:id/lock` | [./admin/lockDesktopDevice.md](./admin/lockDesktopDevice.md) |
 | 删除 PC 桌面设备记录 | `DELETE` | `/api/admin/desktop-device/:id` | [./admin/deleteDesktopDevice.md](./admin/deleteDesktopDevice.md) |
+| 导出 PC 桌面设备档案 (JSON/CSV/MD) | `GET` | `/api/admin/desktop-device/:id/export` | [./admin/exportDeviceArchive.md](./admin/exportDeviceArchive.md) |
 
 ### 13.5 仪表盘与统计
 | 接口名称 | Method | 请求路径 | 接口文档链接 |

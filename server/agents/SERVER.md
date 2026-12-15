@@ -310,3 +310,10 @@ H5 动态代理权限由 runtime_configs 内部 h5.apiProxyPolicy 管理，默�
 - `services/musicLinks/downloads.ts`（`resolveRequestedDownloadTier`）对客户端已切直连动态音质查询的 4 个音源（`kg`、`kg-lite`、`wy`、`qq`）放开静态 `bootstrap.musicSources.qualities` 下载白名单强校验，只要请求音质通过 `parseLinkRequest`、`QQ_QUALITY_PRESET_MAP`、`KG_LITE_QUALITY_VALUE_SET` 等协议与来源校验即可放行；其余音源（`kw`/`soda`/`migu` 等）与禁止下载源（`apple`）继续严格执行白名单校验。
 - 为保持旧版客户端与管理端兼容，继续保留 `bootstrap.musicSources.qualities`、`/api/music/v2/:source/song/download-qualities` 及 Admin 音质目录配置，不删除历史接口。
 - KG 与 KL（`kg-lite`）目录（`musicQualityCatalog.ts`）与 `kgLiteProtocol.ts` 扩展至 12 档（新增 `viper_tape`、`viper_hifi`、`dolby`、`multichannel`、`acappella`、`super`），WY 补充 `wy-level:vivid`；新增 `GET /api/admin/music-sources/quality-catalog`（`musicQualityCatalogOverviewService.ts`）供 Admin【音质目录】页面只读汇总全系统音源与枚举。
+
+## 占位 ANDROID_ID 自动隔离、防刷策略与设备档案导出（2026-12-15）
+- `services/androidDeviceIdentityPolicy.ts` 与 `deviceReportService.ts` 自动识别空/全零/全 `f` 或 `9774d56d682e549c` 等占位 `androidId`：携带 P-256 `identityPublicKey` 的客户端经两步挑战验签后按 `keyId + model` 派生独立设备指纹，并将存量绑定在旧占位桶的已验签实例及账号关系平滑迁移出来；第 1 步挑战不落库、不发可用 `messageToken`。
+- 新增认证防刷策略定义 `config/authAntiAbuseConfigDefinitions.ts`：占位设备单实例限注册 1 个账号且同 IP 30 天上限 `auth.placeholderDeviceIpMaxAccounts`（默认 2）；无验签旧端在占位 `ANDROID_ID` 下禁止新注册（`DEVICE_IDENTITY_UPGRADE_REQUIRED`）。新注册赠次受 `auth.registerGiftFirstAccountOnly`（默认 `true`）、`auth.registerGiftIpMaxAccounts`（默认 `2`）、`auth.registerGiftPhoneOnly`（默认 `false`）约束。
+- 每日签到默认每设备每日限签 `1` 个账号，并按 `device_kind + fingerprint` 聚合历史 `device_id` 校验；多人数公共兑换码受 `auth.redemptionSameDeviceOnce`（默认 `true`）与 `db/redemptionDeviceGuardStore.ts` 同设备限兑一次保护。
+- Admin 新增设备档案导出 `GET /api/admin/device/:id/export` 与 `/api/admin/desktop-device/:id/export`（`db/adminDeviceExportStore.ts`、`services/adminDeviceExportService.ts`），支持自选模块与 `json`/`csv`/`markdown` 格式，不导出密码哈希与实例公钥。
+- 明文 `androidId` / `clientId` 随每次上报经长度守卫写入 `extra_info`；双端上报补充 `totalStorageMB`，`services/deviceReportSnapshot.ts` 与 `db/userDeviceAuditStore.ts` 自动对比历史快照与库内基线，参数变化记录 `device_report_changed` 与中文 `changedSummary`，硬件规格变化标记 `DEVICE_HARDWARE_MISMATCH`。

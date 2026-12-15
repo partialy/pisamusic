@@ -81,3 +81,4 @@ Android 客户端启动或活跃时上报设备硬件、系统版本、应用版
 | `firstSeenAt` | `number` | 首次上报入库时间戳 |
 
 - 设备实例验签、串号人工拆分与历史批次归属：[设备实例 V2](../device/deviceInstanceV2.md)。
+- 服务端同时将明文 `androidId` 写入 `device_info.extra_info`（受 1000 字符长度守卫保护），客户端 `extras` 补充上报 `totalStorageMB`（总存储空间 MB），并在每次上报对比硬件与系统参数变化记录审计日志（硬件规格不一致时标记 `DEVICE_HARDWARE_MISMATCH`）。
