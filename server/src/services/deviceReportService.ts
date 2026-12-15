@@ -1,3 +1,17 @@
+import {
+  DeviceReportValidationError,
+  isPlaceholderAndroidId,
+  reportPlaceholderAndroidDevice,
+} from "./androidDeviceIdentityPolicy";
+import {
+  buildAndroidAuditSnapshot,
+  buildBoundedExtraInfoJson,
+  buildDesktopAuditSnapshot,
+  parseExtraRecord,
+  snapshotFromExistingAndroidRow,
+  snapshotFromExistingDesktopRow,
+  type AuditSnapshot,
+} from "./deviceReportSnapshot";
 import {proveDeviceInstance,DeviceProofError,lockDeviceFamily} from "../db/deviceInstanceStore";
 import {getDeviceMessageJwtSecret} from "../middleware/deviceMessageToken";
 import { rememberDeviceDownloadIdentity } from "../db/deviceDownloadQuotaStore";
@@ -15,7 +29,7 @@ import { issueDeviceMessageToken } from "../middleware/deviceMessageToken";
 
 const MAX_LEN = 512;
 
-export class DeviceReportValidationError extends Error {}
+export { DeviceReportValidationError };
 
 export type DeviceReportResult = {
   id: string;
@@ -115,33 +129,53 @@ export async function reportAndroidDevice(
   }
 
   const extrasIn = asRecord(body.extras);
-  const extraPatch: Record<string, unknown> = { ...extrasIn };
+  const extraPatch: Record<string, unknown> = { ...extrasIn, androidId: clip(androidId, 128) };
   if (certModel) extraPatch.certModel = certModel;
 
   const fp = androidDeviceFingerprint(androidId, model);
+  const sdkT = Math.trunc(sdkVersion);
+  const appVcT = Math.trunc(appVersionCode);
+  const cc = countryCode || null;
+  const tz = timezone || null;
+  const loc = locale || null;
+
+  if (isPlaceholderAndroidId(androidId)) {
+    const isolated = await reportPlaceholderAndroidDevice({
+      body,
+      legacyFp: fp,
+      androidId: clip(androidId, 128),
+      model,
+      deviceName,
+      brand,
+      osVersion,
+      sdkT,
+      appVersion,
+      appVcT,
+      cc,
+      tz,
+      loc,
+      extraPatch,
+      ip,
+      firstInstallTime: installTime(body.firstInstallTime),
+      lastUpdateTime: installTime(body.lastUpdateTime),
+    });
+    if (isolated) return isolated;
+    extraPatch.androidIdPlaceholder = true;
+    extraPatch.identityMode = "legacy_placeholder";
+  }
+
   return getAppDb().transaction(async tx=>{
   await lockDeviceFamily(tx,{kind:"android",fingerprint:fp});
   await lockAuthScopes(tx,[authScopeKey("device-report","android:"+fp)]);
   const now = Date.now();
   const db = getDeviceDb();
 
-  type ExistingRow = {
-    id: string;
-    extra_info: string;
-    locked: number;
-    lock_end_time: number | null;
-  };
-  const existing = (await db.queryOne(
-    `SELECT id, extra_info, locked, lock_end_time FROM device_info WHERE fingerprint = ?`,
+  const existing = await db.queryOne<Record<string, unknown>>(
+    `SELECT * FROM device_info WHERE fingerprint = ?`,
     [fp],
-  )) as ExistingRow | undefined;
-
-  const mergedExtra = mergeExtraJson(existing?.extra_info ?? "{}", extraPatch);
-  const sdkT = Math.trunc(sdkVersion);
-  const appVcT = Math.trunc(appVersionCode);
-  const cc = countryCode || null;
-  const tz = timezone || null;
-  const loc = locale || null;
+  );
+  const fallbackBaseline = existing ? snapshotFromExistingAndroidRow(existing) : undefined;
+  const mergedExtra = buildBoundedExtraInfoJson(String(existing?.extra_info ?? "{}"), extraPatch);
 
   if (existing) {
     await db.execute(
@@ -182,7 +216,25 @@ export async function reportAndroidDevice(
     appVersion,
     occurredAt: now,
     ip, body, tx, installationId: installationId(body.installationId),
-    snapshot: {deviceName,brand,model,osVersion,sdkVersion:sdkT,appVersion,appVersionCode:appVcT,firstInstallTime:installTime(body.firstInstallTime),lastUpdateTime:installTime(body.lastUpdateTime),countryCode:cc,timezone:tz,locale:loc},
+    fallbackBaseline,
+    buildSnapshot: (verifiedInstanceId) =>
+      buildAndroidAuditSnapshot({
+        androidId: clip(androidId, 128),
+        deviceName,
+        brand,
+        model,
+        osVersion,
+        sdkVersion: sdkT,
+        appVersion,
+        appVersionCode: appVcT,
+        firstInstallTime: installTime(body.firstInstallTime),
+        lastUpdateTime: installTime(body.lastUpdateTime),
+        countryCode: cc,
+        timezone: tz,
+        locale: loc,
+        verifiedInstanceId,
+        extra: parseExtraRecord(mergedExtra),
+      }),
   });
   });
 }
@@ -214,17 +266,16 @@ export async function reportDesktopDevice(
   await lockAuthScopes(tx,[authScopeKey("device-report","desktop:"+fp)]);
   const now = Date.now();
   const db = getDeviceDb();
-  const extras = JSON.stringify(asRecord(body.extras));
 
-  type ExistingRow = {
-    id: string;
-    locked: number;
-    lock_end_time: number | null;
-  };
-  const existing = (await db.queryOne(
-    `SELECT id, locked, lock_end_time FROM desktop_device_info WHERE fingerprint = ?`,
+  const existing = await db.queryOne<Record<string, unknown>>(
+    `SELECT * FROM desktop_device_info WHERE fingerprint = ?`,
     [fp],
-  )) as ExistingRow | undefined;
+  );
+  const fallbackBaseline = existing ? snapshotFromExistingDesktopRow(existing) : undefined;
+  const extras = buildBoundedExtraInfoJson(String(existing?.extra_info ?? "{}"), {
+    ...asRecord(body.extras),
+    clientId: clip(clientId, 128),
+  });
 
   if (existing) {
     await db.execute(
@@ -261,7 +312,20 @@ export async function reportDesktopDevice(
     appVersion,
     occurredAt: now,
     ip, body, tx, installationId: installationId(body.installationId??clientId),
-    snapshot: {deviceName,hostname,osName,osVersion,platform,arch,appVersion},
+    fallbackBaseline,
+    buildSnapshot: (verifiedInstanceId) =>
+      buildDesktopAuditSnapshot({
+        clientId: clip(clientId, 128),
+        deviceName,
+        hostname,
+        osName,
+        osVersion,
+        platform,
+        arch,
+        appVersion,
+        verifiedInstanceId,
+        extra: parseExtraRecord(extras),
+      }),
   });
   });
 }
@@ -272,7 +336,12 @@ async function finalizeDeviceReport(params: {
   fingerprint: string;
   appVersion: string;
   occurredAt: number;
-  ip:string; body:Record<string,unknown>; tx:import("../db/core/types").DbTransaction; installationId?:string; snapshot:Record<string,string|number|null>;
+  ip:string;
+  body:Record<string,unknown>;
+  tx:import("../db/core/types").DbTransaction;
+  installationId?:string;
+  fallbackBaseline?: { snapshot: AuditSnapshot; ip?: string | null; deviceId?: string };
+  buildSnapshot: (verifiedInstanceId: string | null) => AuditSnapshot;
 }): Promise<DeviceReportResult> {
   const db = getDeviceDb();
   type OutRow = {
@@ -308,7 +377,14 @@ async function finalizeDeviceReport(params: {
   try{proof=await proveDeviceInstance(params.tx,identity,params.body,getDeviceMessageJwtSecret(),params.ip);}catch(e){if(e instanceof DeviceProofError)throw new DeviceReportValidationError(e.message);throw e;}
   const verified={...identity,instanceId:proof.instanceId,instanceVersion:proof.instanceVersion};
   await rememberDeviceDownloadIdentity(params.tx,identity);
-  if(!proof.identityChallenge)await recordDeviceReportAudit(verified,params.ip,{...params.snapshot,verifiedInstanceId:proof.instanceId??null});
+  if(!proof.identityChallenge) {
+    await recordDeviceReportAudit(
+      verified,
+      params.ip,
+      params.buildSnapshot(proof.instanceId ?? null),
+      params.fallbackBaseline,
+    );
+  }
   return {
     id: out.id,
     messageToken: issueDeviceMessageToken(verified),

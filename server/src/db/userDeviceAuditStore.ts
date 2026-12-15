@@ -5,6 +5,7 @@ import type { DbTransaction } from "./core/types";
 import { authScopeKey, lockAuthScopes } from "./authGuardLockStore";
 import type { DeviceMessageIdentity } from "../middleware/deviceMessageToken";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
+import { diffDeviceSnapshots, parseExtraRecord } from "../services/deviceReportSnapshot";
 
 type Snapshot = Record<string,string|number|null>;
 export type AuditEvent = "register"|"login"|"login_failed"|"registration_denied"|"device_first_report"|"installation_observed"|"device_report_changed";
@@ -15,13 +16,89 @@ export async function appendUserDeviceAudit(input:AuditInput,db:DbTransaction=ge
   await db.execute("INSERT INTO user_device_audit_logs(id,user_id,device_kind,device_id,fingerprint,installation_id,event_type,auth_method,client_ip,error_code,snapshot_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
     [randomUUID(),input.userId??null,identity.kind,identity.deviceId,identity.fingerprint,identity.installationId??null,input.event,input.method??null,input.ip.slice(0,64),input.errorCode??null,JSON.stringify(input.snapshot??{}),Date.now()]);
 }
-export async function recordDeviceReportAudit(identity:DeviceMessageIdentity,ip:string,snapshot:Snapshot) {
-  await getAppDb().transaction(async tx=>{
-    await lockAuthScopes(tx,[authScopeKey("device-audit",identity.kind+":"+identity.fingerprint)]);
-    const previous=await tx.queryOne<{snapshot_json:string;client_ip:string;device_id:string}>("SELECT snapshot_json,client_ip,device_id FROM user_device_audit_logs WHERE device_kind=? AND fingerprint=? AND "+(identity.installationId?"installation_id=?":"installation_id IS NULL")+" AND event_type IN ('device_first_report','installation_observed','device_report_changed') ORDER BY created_at DESC,id DESC LIMIT 1",identity.installationId?[identity.kind,identity.fingerprint,identity.installationId]:[identity.kind,identity.fingerprint]);
-    if(previous && previous.snapshot_json===JSON.stringify(snapshot) && previous.client_ip===ip && previous.device_id===identity.deviceId) return;
-    const priorDevice=previous??await tx.queryOne("SELECT id FROM user_device_audit_logs WHERE device_kind=? AND fingerprint=? AND event_type IN ('device_first_report','installation_observed','device_report_changed') LIMIT 1",[identity.kind,identity.fingerprint]);
-    await appendUserDeviceAudit({identity,ip,snapshot,event:previous?"device_report_changed":priorDevice?"installation_observed":"device_first_report"},tx);
+export async function recordDeviceReportAudit(
+  identity: DeviceMessageIdentity,
+  ip: string,
+  snapshot: Snapshot,
+  fallbackBaseline?: { snapshot: Snapshot; ip?: string | null; deviceId?: string },
+) {
+  await getAppDb().transaction(async (tx) => {
+    await lockAuthScopes(tx, [authScopeKey("device-audit", identity.kind + ":" + identity.fingerprint)]);
+    const latestDevice = await tx.queryOne<{ snapshot_json: string; client_ip: string; device_id: string }>(
+      "SELECT snapshot_json,client_ip,device_id FROM user_device_audit_logs WHERE device_kind=? AND fingerprint=? AND event_type IN ('device_first_report','installation_observed','device_report_changed') ORDER BY created_at DESC,id DESC LIMIT 1",
+      [identity.kind, identity.fingerprint],
+    );
+    const latestInst = latestDevice
+      ? await tx.queryOne<{ snapshot_json: string; client_ip: string; device_id: string }>(
+          "SELECT snapshot_json,client_ip,device_id FROM user_device_audit_logs WHERE device_kind=? AND fingerprint=? AND " +
+            (identity.installationId ? "installation_id=?" : "installation_id IS NULL") +
+            " AND event_type IN ('device_first_report','installation_observed','device_report_changed') ORDER BY created_at DESC,id DESC LIMIT 1",
+          identity.installationId
+            ? [identity.kind, identity.fingerprint, identity.installationId]
+            : [identity.kind, identity.fingerprint],
+        )
+      : null;
+
+    if (!latestDevice && !fallbackBaseline) {
+      await appendUserDeviceAudit({ identity, ip, snapshot, event: "device_first_report" }, tx);
+      return;
+    }
+
+    if (latestDevice && !latestInst) {
+      const prevSnap = parseExtraRecord(latestDevice.snapshot_json);
+      const diff = diffDeviceSnapshots(prevSnap, snapshot, {
+        ignoreInstallInstanceFields: true,
+        prevIp: latestDevice.client_ip,
+        nextIp: ip,
+      });
+      const outSnap: Snapshot = diff.hasChanges
+        ? { ...snapshot, changedSummary: diff.changedSummary, changedFields: diff.changedFields.join(",") }
+        : snapshot;
+      await appendUserDeviceAudit(
+        {
+          identity,
+          ip,
+          snapshot: outSnap,
+          event: "installation_observed",
+          errorCode: diff.hardwareMismatch ? "DEVICE_HARDWARE_MISMATCH" : undefined,
+        },
+        tx,
+      );
+      return;
+    }
+
+    const baseSnap = latestDevice ? parseExtraRecord(latestDevice.snapshot_json) : fallbackBaseline!.snapshot;
+    const baseIp = latestDevice ? latestDevice.client_ip : fallbackBaseline?.ip;
+    const baseDeviceId = latestDevice ? latestDevice.device_id : fallbackBaseline?.deviceId;
+    const diff = diffDeviceSnapshots(baseSnap, snapshot, { prevIp: baseIp, nextIp: ip });
+    const deviceIdChanged = baseDeviceId !== undefined && baseDeviceId !== identity.deviceId;
+
+    if (!diff.hasChanges && !deviceIdChanged) {
+      if (!latestDevice) {
+        await appendUserDeviceAudit({ identity, ip, snapshot, event: "device_first_report" }, tx);
+      }
+      return;
+    }
+
+    const summary = deviceIdChanged
+      ? [diff.changedSummary, `设备记录ID: ${baseDeviceId} → ${identity.deviceId}`].filter(Boolean).join("；")
+      : diff.changedSummary;
+    const fields = deviceIdChanged ? [...diff.changedFields, "deviceId"] : diff.changedFields;
+    const outSnap: Snapshot = {
+      ...snapshot,
+      changedSummary: summary.slice(0, 500),
+      changedFields: fields.join(","),
+    };
+    await appendUserDeviceAudit(
+      {
+        identity,
+        ip,
+        snapshot: outSnap,
+        event: "device_report_changed",
+        errorCode: diff.hardwareMismatch ? "DEVICE_HARDWARE_MISMATCH" : undefined,
+      },
+      tx,
+    );
   });
 }
 export async function listUserDeviceAudit(scope:{userId:string}|{kind:"android"|"desktop";deviceId:string},rawOffset:unknown,rawLimit:unknown,filter:Record<string,unknown>={}) {
