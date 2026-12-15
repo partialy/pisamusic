@@ -72,7 +72,7 @@ class ConceptVipActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityConceptVipBinding
     private lateinit var service: ConceptVipService
-    private val personal by lazy { intent.getBooleanExtra("kl_personal_accounts", false) }
+    private val personal = false
     private lateinit var logArchive: ConceptVipLogArchive
 
     private var actionBusy = false
@@ -837,10 +837,6 @@ class ConceptVipActivity : AppCompatActivity() {
         fun start(context: android.content.Context) {
             context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java))
             AppActivityTransitions.applyForward(context)
-        }
-
-        fun openPersonal(context: android.content.Context) {
-            context.startActivity(android.content.Intent(context, ConceptVipActivity::class.java).putExtra("kl_personal_accounts", true))
         }
     }
 }

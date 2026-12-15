@@ -42,9 +42,19 @@ data class ConceptVipAccountView(val userid: String, val nickname: String, val h
 
 /** Pure merge policy used by explicit imports; never combine credentials from different sessions. */
 internal fun planKlImport(accounts: List<ConceptVipAccount>, incoming: ConceptVipAccount, targetRevision: String?, personal: Boolean): List<ConceptVipAccount>? {
+    if (personal) {
+        val current = accounts.firstOrNull()
+        if (current?.credentialRevision != targetRevision) return null
+        val candidate = incoming.copy(
+            autoCheckinEnabled = false,
+            credentialRevision = UUID.randomUUID().toString(),
+        )
+        candidate.validate()
+        return listOf(candidate)
+    }
     val current = accounts.singleOrNull { it.userid == incoming.userid }
     if (current?.credentialRevision != targetRevision) return null
-    val candidate = incoming.copy(autoCheckinEnabled = if (personal) false else current?.autoCheckinEnabled ?: false,
+    val candidate = incoming.copy(autoCheckinEnabled = current?.autoCheckinEnabled ?: false,
         credentialRevision = UUID.randomUUID().toString())
     candidate.validate()
     check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
@@ -108,32 +118,60 @@ internal class ConceptVipAccountStore(context: Context, private val personal: Bo
     /** Opaque revision avoids ABA after account deletion and re-login. */
     fun update(account: ConceptVipAccount, expectedRevision: String?): Boolean = commit(account,expectedRevision)!=null
 
+    fun migratePersonalSingleSlot(isExpired: (String) -> Boolean = { false }): List<String> = synchronized(LOCK) {
+        if (!personal) return@synchronized emptyList()
+        val accounts = read()
+        if (accounts.size <= 1) return@synchronized emptyList()
+        val kept = accounts.firstOrNull { !isExpired(it.userid) } ?: accounts.first()
+        val dropped = accounts.filter { it.userid != kept.userid }.map { it.userid }
+        save(listOf(kept.copy(autoCheckinEnabled = false)))
+        dropped
+    }
+
+    fun clearPersonal(): String? = synchronized(LOCK) {
+        if (!personal) return@synchronized null
+        val current = read().firstOrNull() ?: return@synchronized null
+        save(emptyList())
+        current.userid
+    }
+
     fun commit(account: ConceptVipAccount, expectedRevision: String?): ConceptVipAccount? = synchronized(LOCK) {
         account.validate()
         val accounts = read()
-        val current = accounts.firstOrNull { it.userid == account.userid }
-        if (current?.credentialRevision != expectedRevision) return@synchronized null
+        val current = if (personal) accounts.firstOrNull() else accounts.firstOrNull { it.userid == account.userid }
+        if (personal) {
+            if (expectedRevision != null && current?.credentialRevision != expectedRevision) return@synchronized null
+        } else {
+            if (current?.credentialRevision != expectedRevision) return@synchronized null
+        }
+        val sameUser = if (current?.userid == account.userid) current else null
         if (bindings.find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, account.userid) == null) {
             ConceptVipAccountStore(appContext, !personal).read()
         }
         val known = bindings.find(cn.partialy.pm.network.nativeapi.kg.KgProtocolProfile.KL, account.userid)
         val candidate = if (known != null) account.copy(
             dfid = known.dfid, mid = known.mid, uuid = known.guid,
-            extraCookieFields = (current?.extraCookieFields.orEmpty() + account.extraCookieFields)
+            extraCookieFields = (sameUser?.extraCookieFields.orEmpty() + account.extraCookieFields)
                 .filterKeys { !it.equals("KUGOU_API_GUID", true) && !it.equals("KUGOU_API_MID", true) } +
                 mapOf("KUGOU_API_GUID" to known.guid, "KUGOU_API_MID" to known.mid),
+            autoCheckinEnabled = if (personal) false else account.autoCheckinEnabled,
             credentialRevision = UUID.randomUUID().toString(),
         ) else account.copy(
-            dfid = ConceptVipCookie.stableDeviceField(current?.dfid, account.dfid),
-            mid = ConceptVipCookie.stableDeviceField(current?.mid, account.mid),
-            uuid = ConceptVipCookie.stableDeviceField(current?.uuid, account.uuid),
-            extraCookieFields = ConceptVipCookie.mergeExtras(current?.extraCookieFields.orEmpty(), account.extraCookieFields),
+            dfid = ConceptVipCookie.stableDeviceField(sameUser?.dfid, account.dfid),
+            mid = ConceptVipCookie.stableDeviceField(sameUser?.mid, account.mid),
+            uuid = ConceptVipCookie.stableDeviceField(sameUser?.uuid, account.uuid),
+            extraCookieFields = ConceptVipCookie.mergeExtras(sameUser?.extraCookieFields.orEmpty(), account.extraCookieFields),
+            autoCheckinEnabled = if (personal) false else account.autoCheckinEnabled,
             credentialRevision = UUID.randomUUID().toString(),
         )
         candidate.validate()
         registerExistingBinding(candidate)
-        check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
-        save(accounts.filterNot { it.userid == account.userid } + candidate)
+        if (personal) {
+            save(listOf(candidate))
+        } else {
+            check(candidate.dfid.isNullOrBlank() || accounts.none { it.userid != candidate.userid && it.dfid == candidate.dfid }) { "设备绑定与其他账号冲突" }
+            save(accounts.filterNot { it.userid == account.userid } + candidate)
+        }
         candidate
     }
 
@@ -143,8 +181,6 @@ internal class ConceptVipAccountStore(context: Context, private val personal: Bo
         val incoming = source.read().singleOrNull { it.userid == userid && it.credentialRevision == sourceRevision }
             ?: return@synchronized false
         val accounts = read()
-        val current = accounts.singleOrNull { it.userid == userid }
-        if (current?.credentialRevision != targetRevision) return@synchronized false
         val next = planKlImport(accounts, incoming, targetRevision, personal) ?: return@synchronized false
         save(next)
         true
