@@ -166,7 +166,7 @@
 
 ## 歌曲列表排序（2026-12-15）
 
-- 自建歌单、收藏单曲、设备本地歌曲在详情和多选工具栏共用 `LibrarySortMenu.vue` 与 `useLibrarySort.ts`。分组、在线歌单和云盘不接入此入口。多选时 `CommonSongItem.vue` 右侧手柄触发 `useLibrarySongDrag.ts`，按虚拟行绝对索引预览，边缘滚动，搜索或操作忙碌时隐藏，列表变化或失焦取消。放手确实移动后才按完整列表保存手动顺序，不直接变更当前播放队列。
+- 自建歌单、收藏单曲、设备本地歌曲在详情和多选工具栏共用 `LibrarySortMenu.vue` 与 `useLibrarySort.ts`。分组、在线歌单和云盘不接入此入口。多选时 `CommonSongItem.vue` 右侧手柄由 `AnimatedSortableList.vue` 统一接入 `vue-virtual-sortable@3.2.0`，150ms 让位、边缘自动滚动，搜索或操作忙碌时隐藏手柄，拖动期间列表变化则拒绝提交。放手确实移动后才按完整列表保存手动顺序，不直接变更当前播放队列。播放队列和插播列表由 `PlaySequence.vue` 工具栏的「排序 / 完成」切换同一虚拟排序组件；一起听、搜索及不足两首时禁用，切换队列退出排序，继续通过原播放命令提交绝对索引。普通浏览保留 VirtList，切换时恢复滚动位置。
 - `src/utils/librarySort.ts` 只排序副本。收藏与自建歌单在 `persistenceIpc.ts` 的统一列表读取入口排序，使搜索、详情和新队列使用相同顺序。扫描与下载合并的本地歌曲在 `MineLocalSongsPanel.vue` 仅对本机结果排序。
 - `library:sort:get/set` 由 main 捕获账号并校验身份代次、排序修订号、列表成员。SQLite `account_library_items` 复用独立 `library_sort` 行，键为 `favorites`、`local:<playlistId>`，设备本地歌曲为无账号的 `device`。顺序和模式由 `electron/database/librarySortStore.ts` 在事务内保存，保留原始曲目位置及收藏时间；切换自动排序仍保留历史手动顺序。删除曲目、歌单及清空本机库时清理对应记录。
 - 同步遵循[歌曲列表排序契约](../agents/CROSS_MODULE.md#歌曲列表排序2026-12-15)。`syncService.ts` 首次识别服务端能力后按账号补拉快照，旧服务端跳过排序推送、保留本机 outbox。未确认的手动顺序与后续模式变更合并，`librarySortUpload.ts` 负责大列表分块。收藏中的 LOCAL 键仅在当前设备保留，自建歌单使用逻辑 UUID 映射，禁止向外发送私有路径、设备曲库或未登录顺序。

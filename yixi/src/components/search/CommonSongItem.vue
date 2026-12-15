@@ -74,7 +74,7 @@
       </n-button>
     </div>
     <button v-else type="button" class="sort-handle" title="按住拖动排序" aria-label="拖动排序"
-      @pointerdown.stop.prevent="emit('sortStart', $event, index)" @click.stop @dblclick.stop>
+      @click.stop @dblclick.stop>
       <n-icon :component="Menu" :size="20" />
     </button>
   </div>
@@ -128,7 +128,6 @@ const coverUrl = computed(() => {
 });
 
 const emit = defineEmits<{
-  sortStart: [event: PointerEvent, index: number];
   play: [song: Song];
   nextPlay: [song: Song];
   add: [song: Song];
@@ -332,11 +331,6 @@ watch(
     font-size: 0.8rem;
     font-weight: 400;
     color: var(--text-secondary);
-  }
-
-  &.is-sorting {
-    border-color: var(--text-accent);
-    background: var(--surface-row-selected);
   }
 
   .sort-handle {

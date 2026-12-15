@@ -149,6 +149,9 @@ importers:
       vue-virtual-scroll-list:
         specifier: ^2.3.5
         version: 2.3.5
+      vue-virtual-sortable:
+        specifier: 3.2.0
+        version: 3.2.0
       winston:
         specifier: ^3.17.0
         version: 3.19.0
@@ -3799,6 +3802,9 @@ packages:
     resolution: {integrity: sha512-IH/iSeO9T6gz1KkFleGDWkG9N3dl4jXVYUtMhIqH10Md0ttMer8nUNWiP1DKuNrybD2xBrixLJdCC9J6ECoYkg==}
     engines: {node: '>=10.0.0'}
 
+  sortable-dnd@0.7.4:
+    resolution: {integrity: sha512-FK6noRlKhmZj7KYeP1YMS+vThVRhXIDoMx+8xR96+iYMidYCu6WtC6tr9NCmN35iqNSaGFAgvspOY45jAxq88w==}
+
   source-map-js@1.2.4:
     resolution: {integrity: sha512-J7ZjMvHd9O1fcT/5V09QWaaSl2BbWx3F6O08spde82Namf9UB0GxRVIPiNbVsdKkoizHiSpTodo3vp2bAy91MA==}
     engines: {node: '>=6.0.0'}
@@ -4329,6 +4335,9 @@ packages:
 
   vue-virtual-scroll-list@2.3.5:
     resolution: {integrity: sha512-YFK6u5yltqtAOfTBcij/KGAS2SoZvzbNIAf9qTULauPObEp53xj22tDuohrrM2vNkgoD5kejXICIUBt2Q4ZDqQ==}
+
+  vue-virtual-sortable@3.2.0:
+    resolution: {integrity: sha512-eB7CMmYdLocEXhJK4mel4DM2AwuDJd+SwV+0w/Akv+C7mSBqNc3JG+XP7HyACFbWNQ/4b3ZmUtkiOnCF7TvqLw==}
 
   vue@3.5.46:
     resolution: {integrity: sha512-0kW5CgfjMPBqmH158049SaE1muufp+K/ZyrwvSEwrwYky6QB7zL2y8kXfruneKb9O12eh0xAJL6CVSpzb9o0Kg==}
@@ -8175,6 +8184,8 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  sortable-dnd@0.7.4: {}
+
   source-map-js@1.2.4: {}
 
   source-map-support@0.5.21:
@@ -8674,6 +8685,10 @@ snapshots:
       vue-demi: 0.14.10(vue@3.5.46(typescript@5.8.3))
 
   vue-virtual-scroll-list@2.3.5: {}
+
+  vue-virtual-sortable@3.2.0:
+    dependencies:
+      sortable-dnd: 0.7.4
 
   vue@3.5.46(typescript@5.8.3):
     dependencies:

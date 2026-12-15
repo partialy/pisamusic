@@ -14,13 +14,15 @@
             @media-match="emit('batchMediaMatch')" />
         </div>
       </Teleport>
-      <VirtList
+      <AnimatedSortableList
         v-if="!loading"
         ref="virtListRef"
-        :buffer="2"
+        :animated="sortListActive"
+        :enabled="canDrag"
         :offset="offset"
         :min-size="minSize || 64"
-        :list="renderSongs"
+        :list="baseRows"
+        @reorder="rows => emit('reorder', rows.map(row => row.listKey))"
         :style="{ height: Math.max(0, height - (batchExternal && batchToolbarTarget ? 0 : batchToolbarHeight)) + 'px' , 'padding-right': '8px' }"
         @scroll="emit('scroll', $event)"
         @toBottom="emit('scrollToBottom', $event)"
@@ -48,9 +50,6 @@
           <CommonSongItem
             :song="itemData"
             :sortable="canDrag"
-            :class="{ 'is-sorting': dragging === itemData.listKey }"
-            :data-sort-index="canDrag ? index : undefined"
-            @sort-start="startDrag"
             :playing="player.isPlaying"
             :index="index"
             :active="player.currentSong?.source === itemData.source && player.currentSong?.id == itemData.id"
@@ -67,7 +66,7 @@
             compact
             :loading="Boolean(hasMore && !searchKey && !internalBatch)" />
         </template>
-      </VirtList>
+      </AnimatedSortableList>
       <template v-else>
         <div class="song-skeleton-list">
           <div class="song-list-header skeleton-header" v-if="showHeader">
@@ -123,7 +122,7 @@ import CommonSongItem from "@/components/search/CommonSongItem.vue";
 import ContextMenu from "@/components/common/ContextMenu.vue";
 import DownloadSongDialog from "@/components/player/DownloadSongDialog.vue";
 import AddToPlaylistDialog from "@/components/player/AddToPlaylistDialog.vue";
-import { VirtList } from "vue-virt-list";
+import AnimatedSortableList from "./AnimatedSortableList.vue";
 import type { Song } from "@/types/song";
 import { isPersonalCloudSongId } from "@/types/personalCloud";
 import { onBeforeRouteLeave, useRouter } from "vue-router";
@@ -134,7 +133,6 @@ import { openSongDetail } from "@/share/mediaDetailRoute";
 import BatchActionBar from "@/components/batch/BatchActionBar.vue";
 import BatchActionMenu from "@/components/batch/BatchActionMenu.vue";
 import ListEndState from "@/components/common/ListEndState.vue";
-import { useLibrarySongDrag } from "@/composables/useLibrarySongDrag";
 import { useBatchSelection } from "@/composables/useBatchSelection";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 const player = useAudioStore();
@@ -330,13 +328,10 @@ const contentConRef = useTemplateRef("contentConRef");
 const virtListRef = useTemplateRef("virtListRef");
 const canDrag = computed(() => !!props.sortable && internalBatch.value && !props.searchKey && !props.batchDisabled
   && !batchBusy.value && !batchPreparing.value && !props.batchRefreshing && displaySongs.value.length > 1);
-const { rows: renderSongs, start: startDrag, dragging } = useLibrarySongDrag(
-  baseRows, canDrag, (): HTMLElement | null => virtListRef.value?.$el ?? null, keys => emit("reorder", keys),
-);
-// VirtList 仅自动响应条数变化；等长排序也要更新当前虚拟窗口。
-watch(renderSongs, (rows, previous) => {
-  if (rows.length === previous.length) virtListRef.value?.forceUpdate();
-}, { flush: "post" });
+// 保存期间暂时隐藏手柄，但不切换虚拟列表，避免滚动位置和动画闪烁。
+const sortListActive = ref(false);
+watch(canDrag, active => { if (active) sortListActive.value = true; }, { flush: "sync" });
+watch(internalBatch, active => { if (!active) sortListActive.value = false; }, { flush: "sync" });
 const contextMenuRef = useTemplateRef("contextMenuRef");
 const addToPlaylistDialogRef = useTemplateRef("addToPlaylistDialogRef");
 
@@ -385,7 +380,7 @@ onMounted(() => {
   contentConRef.value && observer.observe(contentConRef.value);
   batchToolbarRef.value && observer.observe(batchToolbarRef.value);
   if (offset.value > 0) {
-    virtListRef.value?.scrollToIndex(offset.value);
+    virtListRef.value?.scrollToOffset(offset.value);
   }
 });
 
@@ -408,7 +403,7 @@ defineExpose({
   getSelectedSongs: () => selection.selectedSongs.value,
   enterBatch: enterInternalBatch,
   exitBatch: () => exitInternalBatch(),
-  getScrollElement: () => (virtListRef.value?.$el as HTMLElement | null) ?? null,
+  getScrollElement: () => virtListRef.value?.getScrollElement() ?? null,
 });
 </script>
 

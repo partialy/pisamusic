@@ -49,6 +49,13 @@
                     <template #icon><n-icon :size="14" :component="Trash2" /></template>
                     清空插播
                 </n-button>
+                <n-button v-if="!listenTogether.enabled" text size="small" class="queue-sort-btn"
+                    :disabled="!sorting && (!!searchValue || localList.length < 2)"
+                    :aria-pressed="sorting" :title="sorting ? '完成排序' : '拖动歌曲排序'"
+                    @click="toggleSorting">
+                    <template #icon><n-icon :size="16" :component="sorting ? Check : ArrowDownUp" /></template>
+                    {{ sorting ? '完成' : '排序' }}
+                </n-button>
                 <n-button text circle title="搜索歌曲" @click="search">
                     <n-icon class="search-icon" :component="SearchIcon"></n-icon>
                 </n-button>
@@ -217,20 +224,20 @@
           </div>
         </Transition>
         <div class="sequence-list" ref="sequenceList">
-            <VirtList ref="virtListRef" :buffer="2" :start="startIndex" :min-size="64" :list="currentList"
-                :style="{ height: height + 'px' }" item-key="key">
+            <AnimatedSortableList v-if="height > 0" ref="virtListRef" :start="locateStartIndex" :min-size="50" :list="currentList"
+                :animated="sorting" :enabled="sorting && !listenTogether.enabled && !searchValue"
+                :style="{ height: height + 'px' }" item-key="key" @reorder="reorderQueue">
                 <template #default="{ itemData, index }">
-                    <div :draggable="!listenTogether.enabled && !searchValue" @dragstart="startDrag($event,index)" @dragover.prevent @drop.prevent="dropQueue(index)" @dragend="dragIndex=-1">
                     <SequenceItem :item="itemData.song" :queue-item-id="itemData.queueItemId"
-                        :index="index" :active="itemData.key === activeItemKey" :play-next="!listenTogether.enabled && section === 'next'" />
-                    </div>
+                        :index="index" :active="itemData.key === activeItemKey" :play-next="!listenTogether.enabled && section === 'next'"
+                        :sorting="sorting" />
                 </template>
                 <template #empty>
                     <div class="sequence-empty">
                         <span>{{ searchValue ? '没有找到相关歌曲' : '当前列表为空' }}</span>
                     </div>
                 </template>
-            </VirtList>
+            </AnimatedSortableList>
 
             <n-float-button :right="10" :bottom="20" @click="locate">
                 <n-button text circle @click="locate">
@@ -243,13 +250,13 @@
 
 <script setup lang="ts">
 import { SearchIcon, DeleteIcon, LocateIcon } from '@/icons';
-import { ChevronDown, Clock3, History, Play, Trash2 } from 'lucide-vue-next';
+import { ArrowDownUp, Check, ChevronDown, Clock3, History, Play, Trash2 } from 'lucide-vue-next';
 import { ref, computed, nextTick, onMounted, h, useTemplateRef, onUnmounted, watch } from 'vue';
 import { NInput, NFloatButton, NButton, NIcon, NEmpty, NSpin } from 'naive-ui';
 import { SequenceItem } from '.';
 import AppModal from '@/components/common/AppModal.vue';
 import AppSegmentedControl from '@/components/common/AppSegmentedControl.vue';
-import { VirtList } from 'vue-virt-list'
+import AnimatedSortableList from '@/components/list/AnimatedSortableList.vue';
 import { useAudioStore, useListenTogetherStore } from '@/store';
 import { storeToRefs } from 'pinia';
 import type { Song } from '@/types/song';
@@ -293,27 +300,25 @@ const queueSectionOptions = computed(() => [
     { value: 'next' as const, label: '插播列表', badge: playNextQueue.value.length },
 ])
 type QueueHistoryEntry = Awaited<ReturnType<typeof window.electronAPI.listQueueHistory>>[number];
-const historyVisible=ref(false),history=ref<QueueHistoryEntry[]>([]),dragIndex=ref(-1);
+const historyVisible=ref(false),history=ref<QueueHistoryEntry[]>([]),sorting=ref(false);
 const expandedHistory=ref(''), restoring=ref(false)
-let dragQueue:Song[]=[];
-let dragSection:'main'|'next'='main';
 const localList=computed(()=>section.value==='next'?playNextQueue.value:playlist.value);
-function startDrag(e:DragEvent,index:number){
-    if(listenTogether.enabled||searchValue.value){e.preventDefault();return;}
-    dragIndex.value=index;dragSection=section.value;dragQueue=localList.value.slice();
-    e.dataTransfer?.setData('text/plain','pisa-queue');
+function toggleSorting(){
+    if(sorting.value){sorting.value=false;return;}
+    if(listenTogether.enabled||searchValue.value||localList.value.length<2)return;
+    clearSearch();
+    sorting.value=true;
 }
-function dropQueue(index:number){
-    if(!listenTogether.enabled&&!searchValue.value&&dragSection===section.value&&dragIndex.value>=0&&dragQueue.length===localList.value.length&&dragQueue.every((song,i)=>song===localList.value[i])){
-        if(section.value==='next')playbackCommands.reorderPlayNext(dragIndex.value,index);
-        else playbackCommands.reorderQueue(dragIndex.value,index);
-    }
-    dragIndex.value=-1;
+function reorderQueue(_rows:SequenceDisplayItem[],from:number,to:number){
+    if(!sorting.value||listenTogether.enabled||searchValue.value)return;
+    if(section.value==='next')playbackCommands.reorderPlayNext(from,to);
+    else playbackCommands.reorderQueue(from,to);
 }
-watch(()=>listenTogether.enabled,enabled=>{if(enabled){section.value='main';dragIndex.value=-1;}});
-watch(section,()=>{dragIndex.value=-1;});
+watch(()=>listenTogether.enabled,enabled=>{if(enabled){section.value='main';sorting.value=false;}});
+watch(section,()=>{sorting.value=false;},{flush:'sync'});
+watch(()=>localList.value.length,length=>{if(length<2)sorting.value=false;});
 let historyRevision=-1;
-const stopHistoryIdentity=onLibraryIdentityChanged(()=>{history.value=[];historyVisible.value=false;historyRevision=-1;expandedHistory.value='';});
+const stopHistoryIdentity=onLibraryIdentityChanged(()=>{sorting.value=false;history.value=[];historyVisible.value=false;historyRevision=-1;expandedHistory.value='';});
 onUnmounted(stopHistoryIdentity);
 async function openHistory(){
     if(listenTogether.enabled)return;
@@ -457,6 +462,7 @@ const clearSequence = () => {
 }
 
 const search = () => {
+    sorting.value = false
     showSearch.value = !showSearch.value
     searchValue.value = ''
 }
@@ -474,6 +480,13 @@ const clearSearch = () => {
 
 const height = ref(0)
 
+const locateStartIndex = computed(() => {
+    const viewportHeight = height.value || sequenceList.value?.clientHeight || 0
+    const maxScrollTop = Math.max(currentList.value.length * 50 - viewportHeight, 0)
+    const maxStart = Math.floor(maxScrollTop / 50)
+    return Math.min(startIndex.value, maxStart)
+})
+
 const observer = new ResizeObserver(entries => {
     if (entries[0]) {
         height.value = entries[0].contentRect.height
@@ -484,14 +497,13 @@ const renderCurrentWindow = () => {
     const list = virtListRef.value
     if (!list || currentList.value.length === 0) return
 
-    const index = startIndex.value
-    const clientSize = list.slotSize?.clientSize || height.value
-    const visibleCount = Math.max(Math.ceil(clientSize / 64), 1)
-    const renderBegin = Math.max(index - 2, 0)
-    const renderEnd = Math.min(index + visibleCount + 2, currentList.value.length - 1)
+    const viewportHeight = sequenceList.value?.clientHeight || height.value
+    const visibleCount = Math.max(Math.ceil(viewportHeight / 50), 1)
+    const windowStart = locateStartIndex.value
+    const renderBegin = Math.max(windowStart - 2, 0)
+    const renderEnd = Math.min(windowStart + visibleCount + 2, currentList.value.length - 1)
 
-    list.manualRender(renderBegin, renderEnd)
-    list.forceUpdate()
+    list.renderWindow(renderBegin, renderEnd)
 }
 
 const locate = async () => {
@@ -499,7 +511,11 @@ const locate = async () => {
     section.value='main'
     await nextTick()
     requestAnimationFrame(() => {
-        virtListRef.value?.scrollToIndex(startIndex.value)
+        const list = virtListRef.value
+        if (!list) return
+        const viewportHeight = sequenceList.value?.clientHeight || height.value
+        const maxScrollTop = Math.max(currentList.value.length * 50 - viewportHeight, 0)
+        list.scrollToOffset(Math.min(startIndex.value * 50, maxScrollTop))
         requestAnimationFrame(() => {
             renderCurrentWindow()
         })
@@ -509,7 +525,10 @@ const locate = async () => {
 const isLoading = ref(false)
 
 onMounted(async () => {
-    sequenceList.value && observer.observe(sequenceList.value)
+    if (sequenceList.value) {
+        height.value = sequenceList.value.clientHeight
+        observer.observe(sequenceList.value)
+    }
     await locate()
 })
 
@@ -894,6 +913,11 @@ onUnmounted(() => observer.disconnect())
             gap: 10px;
             cursor: pointer;
             -webkit-app-region: no-drag;
+
+            .queue-sort-btn {
+                color: var(--queue-text-secondary, var(--text-secondary));
+                &[aria-pressed="true"] { color: var(--queue-accent, var(--text-accent)); }
+            }
 
             .clear-next-btn {
                 font-size: 12px;
