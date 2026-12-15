@@ -113,14 +113,33 @@ export async function updateItemClocks(tx: DbTransaction, userId: string, change
 export async function insertAppliedOps(tx: DbTransaction, auth: SyncAuth, changes: SyncChangeInput[], version: number): Promise<void> {
   await insertBatch(tx, "user_sync_applied_ops", ["user_id", "device_id", "op_id", "server_version", "applied_at"], changes.map(c => [auth.userId, auth.deviceId, c.opId, version, Date.now()]));
 }
-export async function listLogs(tx: DbTransaction, userId: string, since: number, limit: number): Promise<SyncLogRow[]> {
-  return tx.query<SyncLogRow>("SELECT * FROM user_sync_change_log WHERE user_id=? AND version>? ORDER BY version LIMIT ?", [userId, since, limit]);
+export async function pendingSortBytes(tx: DbTransaction, userId: string, except: string, now: number) {
+  await expireSortParts(tx, userId, now);
+  const size = tx.dialect === "mysql" ? "LENGTH(payload_json)" : "length(CAST(payload_json AS BLOB))";
+  const row = await tx.queryOne<{ bytes: number }>(
+    `SELECT COALESCE(SUM(${size}),0) AS bytes FROM user_sync_items WHERE user_id=? AND item_type='library_sort_part' AND item_key<>?`,
+    [userId, except]);
+  return Number(row?.bytes ?? 0);
 }
-export async function listSnapshot(tx: DbTransaction, userId: string, offset: number, limit: number, includeDeleted = false): Promise<SyncItemRow[]> {
-  return tx.query<SyncItemRow>(`SELECT * FROM user_sync_items WHERE user_id=? ${includeDeleted ? "" : "AND deleted=0"} ORDER BY server_version,item_type,item_key LIMIT ? OFFSET ?`, [userId, limit, offset]);
+function expireSortParts(tx: DbTransaction, userId: string, now: number) {
+  return tx.execute("DELETE FROM user_sync_items WHERE user_id=? AND item_type='library_sort_part' AND server_updated_at<?",
+    [userId, now - 3600000]);
+}
+export async function removeSortParts(tx: DbTransaction, userId: string, hashPrefix: string) {
+  await tx.execute("DELETE FROM user_sync_items WHERE user_id=? AND item_type='library_sort_part' AND item_key LIKE ?",
+    [userId, hashPrefix + "%"]);
+}
+export async function listLogs(tx: DbTransaction, userId: string, since: number, limit: number, librarySort = false): Promise<SyncLogRow[]> {
+  return tx.query<SyncLogRow>(`SELECT * FROM user_sync_change_log WHERE user_id=? AND version>? ${librarySort ? "" : "AND item_type<>'library_sort'"} ORDER BY version LIMIT ?`, [userId, since, limit]);
+}
+export async function listSnapshot(tx: DbTransaction, userId: string, offset: number, limit: number, includeDeleted = false, librarySort = false): Promise<SyncItemRow[]> {
+  return tx.query<SyncItemRow>(`SELECT * FROM user_sync_items WHERE user_id=? AND item_type<>'library_sort_part'
+    ${librarySort ? "" : "AND item_type<>'library_sort'"} ${includeDeleted ? "" : "AND deleted=0"}
+    ORDER BY server_version,item_type,item_key LIMIT ? OFFSET ?`, [userId, limit, offset]);
 }
 export async function cleanupUserSync(tx: DbTransaction, userId: string, cutoff: number, minimum: number, opsCutoff: number): Promise<void> {
   await lockSyncUser(tx, userId);
+  await expireSortParts(tx, userId, Date.now());
   const keep = await tx.queryOne<{
     version: number;
   }>("SELECT version FROM user_sync_change_log WHERE user_id=? ORDER BY version DESC LIMIT 1 OFFSET ?", [userId, Math.max(0, minimum - 1)]);

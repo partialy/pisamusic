@@ -5,6 +5,11 @@ import { mergeSyncPayload, playlistId } from "./syncPayloadPolicy";
 export const syncKey = (c: Pick<SyncChangeInput, "itemType" | "itemKey">) => JSON.stringify([c.itemType, c.itemKey]);
 export const syncTime = (v: string) => /^\d+$/.test(v) ? Number(v) : (Date.parse(v) || 0);
 
+export function parentKey(type: string, key: string) {
+  if (type === "library_sort" && key.startsWith("local:")) return key;
+  return type === "playlist_track" ? playlistId(key) : null;
+}
+
 export type SyncPlanRejection = {
   opId: string;
   itemType: string;
@@ -49,7 +54,7 @@ export function planSyncChanges(changes: SyncChangeInput[], rows: SyncItemRow[],
     return pending ? pending.action === "delete" : Number(existing.get(syncKey({ itemType: "user_playlist", itemKey: id }))?.deleted) === 1;
   };
   for (const [id, change] of latest) {
-    const owner = change.itemType === "playlist_track" ? playlistId(change.itemKey) : null;
+    const owner = parentKey(change.itemType, change.itemKey);
     if (owner && change.action === "upsert" && deletedParent(owner)) {
       const parentVersion = Number(existing.get(syncKey({ itemType: "user_playlist", itemKey: owner }))?.server_version ?? 0);
       rejected.push({
@@ -64,8 +69,8 @@ export function planSyncChanges(changes: SyncChangeInput[], rows: SyncItemRow[],
   }
   const derived = new Set<string>();
   for (const row of rows) {
-    if (row.item_type !== "playlist_track" || Number(row.deleted)) continue;
-    const owner = playlistId(row.item_key);
+    if (Number(row.deleted)) continue;
+    const owner = parentKey(row.item_type, row.item_key);
     if (!owner || !deletedParent(owner)) continue;
     const id = syncKey({ itemType: row.item_type, itemKey: row.item_key });
     const deletion = parent(owner);

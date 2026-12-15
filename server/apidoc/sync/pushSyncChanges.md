@@ -24,12 +24,20 @@
 | :--- | :--- | :--- | :--- |
 | `changes` | `Array<object>` | 是 | 变更操作数组（单次推送上限 500 条） |
 | `changes[].opId` | `string` | 是 | 客户端操作唯一 ID（用于防重复幂等校验） |
-| `changes[].itemType` | `string` | 是 | `favorite_song` / `favorite_playlist` / `user_playlist` / `playlist_track` |
+| `changes[].itemType` | `string` | 是 | `favorite_song` / `favorite_playlist` / `user_playlist` / `playlist_track` / `library_sort` / `library_sort_part` |
 | `changes[].itemKey` | `string` | 是 | 同步项唯一业务键 |
 | `changes[].action` | `string` | 是 | `upsert` 或 `delete` |
 | `changes[].payload` | `object` | 否 | 实体数据（`action="upsert"` 时必填） |
 | `changes[].clientUpdatedAt` | `string` | 否 | 客户端发生变更的 ISO 时间字符串 |
 | `changes[].baseVersion` | `number \| null` | 否 | 可选；客户端已知的该实体最近 `server_version`，用于判断因果快进或并发冲突 |
+
+#### 歌曲排序
+
+GET 带 `librarySort=1` 并确认服务端支持后，使用 `library_sort` 上传 `favorites` 或 `local:<歌单ID>`。模式和歌曲标识见[跨模块契约](../../../agents/CROSS_MODULE.md#歌曲列表排序2026-12-15)。载荷只接受 `mode` 和可选的 `orderedKeys`，省略数组保留已有手动顺序。最多 100000 个不重复稳定键，每键最长 256 字符，数组 JSON 最多 1.5 MiB。禁止本机路径和本地收藏标识。排序不改变收藏时间或原始曲目顺序。删除曲目会清理对应位置，删除父歌单会派生排序墓碑。
+
+超过 1000 首时分块上传。每次 POST 单条 `library_sort_part`，action 为 `upsert`，载荷 `{index, orderedKeys}`，index 从 0 连续递增，单块 1～1000 首，最多 100 块。暂存按账号、设备、itemKey、opId 隔离，每账号共 8 MiB、一小时有效。块响应的 accepted 与 skipped 都是 0，不确认 outbox。最后用相同键和 opId 发送 `library_sort` 的 `{mode, partCount}`。事务内校验合并，完整提交才进入日志和快照。失败可重传所有块和最终请求。未声明能力的客户端不接收排序，增量末页版本以可见日志为准。
+
+#### 音源扩展
 
 咪咕的 `favorite_song` 可携带可选字段 `payload.musicServiceExtra`。只接受 `content_id`、`resource_type`、`format_type`、`copyright_id`、`song_id`、`album_id`，值为稳定标识字符串。旧客户端省略该字段时保留服务端原值。
 

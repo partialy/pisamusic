@@ -24,6 +24,7 @@
 | :--- | :--- | :--- | :--- |
 | `since` | `number` | 否 | 已完整应用的版本游标，默认 0；0 或小于 sync_log_floor 时返回快照 |
 | `protocol` | `number` | 否 | 新客户端固定发送 2，启用安全快照分页 |
+| `librarySort` | `number` | 否 | 发送 1 订阅歌曲排序，响应 `data.librarySort=true` 才允许上传排序。首次启用从 0 拉取完整快照，后续分页保持参数不变 |
 | `limit` | `number` | 否 | 每页 1～1000，默认 1000 |
 | `snapshotVersion` | `number` | 否 | 后续快照页固定携带第一页返回值 |
 | `cursor` | `string` | 否 | 后续快照页原样携带上一页 cursor；必须同时传 snapshotVersion |

@@ -7,11 +7,12 @@ import { configManager } from "../config/configManager";
 export type { SyncAuth } from "../db/syncStore";
 
 export { SyncValidationError } from "./syncPayloadPolicy";
-import { SyncValidationError, validateSyncPayload, playlistId } from "./syncPayloadPolicy";
-import { planSyncChanges, syncKey as key, syncTime as time } from "./syncChangePlanner";
+import { SyncValidationError, validateSyncPayload } from "./syncPayloadPolicy";
+import { parentKey, planSyncChanges, syncKey as key, syncTime as time } from "./syncChangePlanner";
+import { SORT, PART, validateSort, stageSortPart, assembleSort, removedSongScope, pruneRemovedSongs } from "./librarySortSync";
 export class SyncSnapshotExpiredError extends Error {
 }
-const TYPES = new Set(["favorite_song", "favorite_playlist", "user_playlist", "playlist_track"]);
+const TYPES = new Set(["favorite_song", "favorite_playlist", "user_playlist", "playlist_track", SORT, PART]);
 const text = (v: unknown, max: number) => typeof v === "string" ? v.trim().slice(0, max) : "";
 
 /** JSON 对象递归排序，数组顺序保留；历史未规范化 JSON 也按语义比较。 */
@@ -83,7 +84,11 @@ function normalizeChanges(raw: unknown): store.SyncChangeInput[] {
       clientUpdatedAt: timestamp(c.clientUpdatedAt, now),
       ...(baseVersion !== undefined ? { baseVersion } : {}),
     };
-    validateSyncPayload(change);
+    if (itemType === SORT || itemType === PART) {
+      if (c.itemKey !== itemKey || c.opId !== opId || (itemType === PART && raw.length !== 1))
+        throw new SyncValidationError("排序分块必须单独上传，标识不可截断");
+      validateSort(change);
+    } else validateSyncPayload(change);
     return change;
   });
 }
@@ -101,6 +106,12 @@ export async function applySyncChanges(auth: store.SyncAuth, raw: unknown, db: D
     const current = await store.lockSyncUser(tx, auth.userId);
     const ids = [...new Set(changes.map(c => c.opId))];
     const applied = await store.findAppliedOps(tx, auth, ids);
+    if (changes[0]?.itemType === PART) {
+      const part = changes[0];
+      if (!applied.has(part.opId)) await stageSortPart(tx, auth, part);
+      return { version: current.sync_version, accepted: 0, skipped: 0, serverTime: Date.now(),
+        conflicts: 0, appliedItems: [], rejectedItems: [] };
+    }
     const unique = new Map<string, store.SyncChangeInput>();
     const rejectedItems: SyncRejectedItem[] = [];
     for (const c of changes) {
@@ -111,14 +122,18 @@ export async function applySyncChanges(auth: store.SyncAuth, raw: unknown, db: D
       unique.set(c.opId, c);
     }
     const inputs = [...unique.values()];
-    const parentKeys = inputs.filter(c => c.itemType === "playlist_track")
-      .map(c => playlistId(c.itemKey)).filter((id): id is string => id !== null)
+    for (const c of inputs) if (c.itemType === SORT) await assembleSort(tx, auth, c);
+    const parentKeys = inputs.map(c => parentKey(c.itemType, c.itemKey)).filter((id): id is string => id !== null)
       .map(itemKey => ({ itemType: "user_playlist", itemKey }));
-    const rows = await store.findItems(tx, auth.userId, [...inputs, ...parentKeys]);
     const deletions = inputs.filter(c => c.itemType === "user_playlist" && c.action === "delete").map(c => c.itemKey);
+    const affectedSorts = inputs.map(removedSongScope).filter((scope): scope is string => !!scope);
+    const rows = await store.findItems(tx, auth.userId, [...inputs, ...parentKeys,
+      ...[...deletions, ...affectedSorts].map(itemKey => ({ itemType: SORT, itemKey }))]);
     const children = await store.findPlaylistTracks(tx, auth.userId, deletions);
     const allRows = new Map([...rows, ...children].map(r => [key({ itemType: r.item_type, itemKey: r.item_key }), r]));
-    const { existing, latest, derived, conflicts, rejected } = planSyncChanges(inputs, [...allRows.values()], configManager.get<boolean>("sync.lwwEnabled", true));
+    const plan = planSyncChanges(inputs, [...allRows.values()], configManager.get<boolean>("sync.lwwEnabled", true));
+    pruneRemovedSongs(plan);
+    const { existing, latest, derived, conflicts, rejected } = plan;
     rejectedItems.push(...rejected);
     await normalizeCoverChanges(tx, auth.userId, latest.values());
     const effective: store.SyncChangeInput[] = [];
@@ -183,6 +198,7 @@ export async function listSyncChanges(auth: store.SyncAuth, query: Record<string
   const limit = Math.max(1, Math.min(maxPull, nonnegative(query.limit, "limit", maxPull)));
   const offset = nonnegative(query.cursor, "cursor");
   const paged = String(query.protocol) === "2";
+  const librarySort = String(query.librarySort) === "1";
   const token = query.snapshotVersion == null ? null : nonnegative(query.snapshotVersion, "snapshotVersion");
   if (offset > 0 && token === null)
     throw new SyncValidationError("快照分页缺少 snapshotVersion");
@@ -192,13 +208,16 @@ export async function listSyncChanges(auth: store.SyncAuth, query: Record<string
     if (since === 0 || since < user.sync_log_floor || token !== null) {
       if (token !== null && token !== version)
         throw new SyncSnapshotExpiredError("快照版本已变化，请从第一页重试");
-      const rows = await store.listSnapshot(tx, auth.userId, paged ? offset : 0, paged ? limit + 1 : 2147483647, !paged);
+      const rows = await store.listSnapshot(tx, auth.userId, paged ? offset : 0, paged ? limit + 1 : 2147483647, !paged, librarySort);
       const hasMore = paged && rows.length > limit;
       const items = (hasMore ? rows.slice(0, limit) : rows).map(fromItem);
-      return { mode: "snapshot", version, snapshotVersion: version, logFloor: user.sync_log_floor, serverTime, items, changes: items, cursor: hasMore ? String(offset + items.length) : null, hasMore };
+      return { mode: "snapshot", librarySort, version, snapshotVersion: version, logFloor: user.sync_log_floor, serverTime, items, changes: items, cursor: hasMore ? String(offset + items.length) : null, hasMore };
     }
-    const rows = await store.listLogs(tx, auth.userId, since, limit + 1), hasMore = rows.length > limit;
-    return { mode: "delta", version, logFloor: user.sync_log_floor, serverTime, changes: rows.slice(0, limit).map(fromLog), hasMore };
+    const rows = await store.listLogs(tx, auth.userId, since, limit + 1, librarySort), hasMore = rows.length > limit;
+    const changes = rows.slice(0, limit).map(fromLog);
+    // 老客户端要求末页最后一条日志版本等于响应版本，排序日志对它们不可见。
+    const visibleVersion = librarySort || hasMore ? version : changes.at(-1)?.version ?? Math.min(since, version);
+    return { mode: "delta", librarySort, version: visibleVersion, logFloor: user.sync_log_floor, serverTime, changes, hasMore };
   });
 }
 export async function cleanupSyncHistory(db: DbClient = getAppDb(), now = Date.now()): Promise<void> {
