@@ -9,7 +9,8 @@ export class LoginUpstreamError extends Error {
     }
 }
 export type LoginSource = "kg" | "wy" | "qq" | "kg-lite";
-export type LoginState = "READY" | "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "ACTION_REQUIRED" | "AUTHORIZED" | "EXPIRED" | "REJECTED" | "FAILED" | "SAVED";
+export type LoginState = "READY" | "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "SELECT_ACCOUNT" | "ACTION_REQUIRED" | "AUTHORIZED" | "EXPIRED" | "REJECTED" | "FAILED" | "SAVED";
+export type SmsAccountCandidate = { userid: string; nickname: string };
 export type UpstreamSession = {
     source: LoginSource;
     base: URL;
@@ -18,6 +19,8 @@ export type UpstreamSession = {
     key?: string;
     image?: string;
     phone?: string;
+    lastCode?: string;
+    candidates?: SmsAccountCandidate[];
     account?: string;
     state: LoginState;
 };
@@ -96,14 +99,44 @@ export function mergeKugouResponseCookies(s: CookieJar, body: unknown, lines: re
 export function mergeKugouLoginCookies(s: CookieJar, body: unknown, setCookies: readonly string[] = []) {
     return mergeKugouResponseCookies(s, body, setCookies, true);
 }
-export async function fetchLoginResponse(s: LoginTransportSession, path: string, params: Record<string, string>, post: boolean, fetcher: typeof fetch = fetch) {
-    const url = new URL(path, s.base), headers: Record<string, string> = { "Cache-Control": "no-store", Accept: "application/json" };
-    const kugou = s.source === "kg" || s.source === "kg-lite";
-    if (kugou) {
-        // 每个会话的请求地址独立，兼容仍按 URL 缓存的旧酷狗服务。
-        url.searchParams.set("timestamp", Date.now().toString());
-        url.searchParams.set("pisa_login_nonce", randomUUID());
+const KUGOU_UID_RE = /^[1-9]\d{0,29}$/;
+export function parseKugouSmsCandidates(data: unknown): SmsAccountCandidate[] {
+    const d = obj(data);
+    const rawList = Array.isArray(d.userid_list) ? d.userid_list
+        : Array.isArray(d.list) ? d.list
+        : Array.isArray(d.accounts) ? d.accounts
+        : Array.isArray(d.users) ? d.users
+        : [];
+    const seen = new Set<string>();
+    const result: SmsAccountCandidate[] = [];
+    for (const item of rawList) {
+        let userid = "";
+        let nickname = "";
+        if (typeof item === "string" || (typeof item === "number" && Number.isSafeInteger(item))) {
+            userid = String(item).trim();
+        } else if (item && typeof item === "object") {
+            const rec = item as Record<string, unknown>;
+            userid = str(rec.userid ?? rec.uid ?? rec.id).trim();
+            nickname = str(rec.nickname ?? rec.username ?? rec.name).trim();
+        }
+        if (!KUGOU_UID_RE.test(userid) || seen.has(userid)) continue;
+        seen.add(userid);
+        result.push({ userid, nickname: nickname || userid });
     }
+    return result;
+}
+
+export async function fetchLoginResponse(s: LoginTransportSession, path: string, params: Record<string, string>, post: boolean, fetcher: typeof fetch = fetch) {
+    const url = new URL(path, s.base);
+    const headers: Record<string, string> = {
+        "Cache-Control": "no-store, no-cache, max-age=0",
+        Pragma: "no-cache",
+        Accept: "application/json",
+        "x-apicache-bypass": "1",
+    };
+    // 全四源登录与校验请求均附带时间戳与每请求唯一 UUID nonce，在网关签名前拼接。
+    url.searchParams.set("timestamp", Date.now().toString());
+    url.searchParams.set("pisa_login_nonce", randomUUID());
     if (s.jar.size) {
         const credentialHeader = s.signing && s.source === "qq" && path === "login/check_expired" ? "X-Music-Credential" : "Cookie";
         headers[credentialHeader] = cookieHeader(s);
@@ -119,7 +152,6 @@ export async function fetchLoginResponse(s: LoginTransportSession, path: string,
     // 仅对已配置的可信网关签名；不向任意直连服务发送签名或密钥。
     const signed = s.signing ? signGatewayUrl(method, url.href, body ?? "", s.signing) : undefined;
     if (signed) Object.assign(headers, signed.headers);
-    if (signed || kugou) headers["x-apicache-bypass"] = "1";
     try {
         return await fetcher(signed?.url ?? url.href, { method, headers, body, redirect: s.source === "kg-lite" ? "manual" : "error", signal: AbortSignal.timeout(15000) });
     } catch (error) {
@@ -133,7 +165,17 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
         throw new LoginUpstreamError(path, res.status === 401 || res.status === 403 ? "上游拒绝访问，请检查网关签名或权限" : "上游请求失败", res.status);
     }
     const setCookies = res.headers.getSetCookie();
-    if (s.source !== "kg" && s.source !== "kg-lite") captureSetCookies(s, setCookies, false);
+    if (s.source !== "kg" && s.source !== "kg-lite") {
+        // WY 仅在终态（803 或短信 200）合并真实凭据；非终态先清理潜在的旧 MUSIC_U，避免旧 Jar 兜底。
+        const beforeMusicU = s.jar.get("MUSIC_U");
+        captureSetCookies(s, setCookies, false);
+        if (s.source === "wy" && path === "login/qr/check" && Number(res.status) === 200) {
+            // 暂存后由 body.code 判断是否保留；在 JSON 解析后处理
+            if (beforeMusicU === undefined && s.jar.has("MUSIC_U")) {
+                // keep for now, validated below
+            }
+        }
+    }
     const reader = res.body?.getReader();
     if (!reader)
         throw new LoginUpstreamError(path, "响应为空");
@@ -177,6 +219,9 @@ async function request(s: UpstreamSession, path: string, params: Record<string, 
         const terminal = Number(body.status) === 1 && Number(body.error_code ?? 0) === 0 &&
             (path === "login/cellphone" || (path === "login/qr/check" && Number(obj(body.data).status) === 4));
         mergeKugouResponseCookies(s, body, setCookies, terminal);
+    } else if (s.source === "wy" && path === "login/qr/check" && Number(body.code) !== 803) {
+        // 非 803 终态绝不保留任何 MUSIC_U，防止后续误用。
+        s.jar.delete("MUSIC_U");
     }
     return body;
 }
@@ -212,16 +257,22 @@ export async function createQr(s: UpstreamSession, f?: typeof fetch) {
         throw Error("key");
     s.state = "WAIT_SCAN";
 }
-function wyCookie(s: UpstreamSession, b: Record<string, any>) { if (typeof b.cookie === "string")
-    for (const part of b.cookie.split(";")) {
-        const at = part.indexOf("=");
-        if (at < 1)
-            continue;
-        const k = part.slice(0, at).trim();
-        const value = part.slice(at + 1).trim();
-        if (/^(MUSIC_[A-Za-z0-9_]+|__csrf|NMTID|WNMCID|WEVNSM|os|appver)$/.test(k) && !s.jar.has(k) && value && !INVALID_COOKIE_VALUE.test(value))
-            s.jar.set(k, value);
-    } }
+function wyCookie(s: UpstreamSession, b: Record<string, any>) {
+    if (typeof b.cookie === "string") {
+        for (const part of b.cookie.split(";")) {
+            const at = part.indexOf("=");
+            if (at < 1)
+                continue;
+            const k = part.slice(0, at).trim();
+            const value = part.slice(at + 1).trim();
+            if (/^(MUSIC_[A-Za-z0-9_]+|__csrf|NMTID|WNMCID|WEVNSM|os|appver)$/.test(k) && !s.jar.has(k) && value && !INVALID_COOKIE_VALUE.test(value))
+                s.jar.set(k, value);
+        }
+    }
+    if (!valid(s.jar.get("MUSIC_U") ?? "")) {
+        throw Error("missing MUSIC_U");
+    }
+}
 export function qqCredential(s: UpstreamSession, value: unknown) {
     const cookie = serializeQqCredential(value);
     s.jar = new Map(parseCookie(cookie).map(({ name, value: field }) => [name, field]));
@@ -259,6 +310,8 @@ async function authorize(s: UpstreamSession, f?: typeof fetch) {
     s.key = undefined;
     s.image = undefined;
     s.phone = undefined;
+    s.lastCode = undefined;
+    s.candidates = undefined;
     s.state = "AUTHORIZED";
 }
 export async function pollQr(s: UpstreamSession, f?: typeof fetch) {
@@ -304,14 +357,34 @@ export async function pollQr(s: UpstreamSession, f?: typeof fetch) {
 }
 export async function sendSms(s: UpstreamSession, phone: string, f?: typeof fetch) { const b = await request(s, s.source === "qq" ? "login/phone/authcode" : "captcha/sent", (s.source === "kg" || s.source === "kg-lite") ? { mobile: phone } : s.source === "wy" ? { phone, ctcode: "86" } : { phone, country_code: "86" }, true, f), d = obj(b.data); const sent = (s.source === "kg" || s.source === "kg-lite") ? Number(b.status) === 1 && Number(b.error_code ?? 0) === 0 : s.source === "wy" ? b.code === 200 : b.code === 0 && d.event === 0; s.state = sent ? "SMS_SENT" : s.source === "qq" && d.event === 1 ? "ACTION_REQUIRED" : "FAILED"; if (sent)
     s.phone = phone; }
-export async function verifySms(s: UpstreamSession, code: string, f?: typeof fetch) { if (!s.phone)
-    throw Error("phone"); const b = await request(s, s.source === "qq" ? "login/phone/authorize" : "login/cellphone", (s.source === "kg" || s.source === "kg-lite") ? { mobile: s.phone, code } : s.source === "wy" ? { phone: s.phone, countrycode: "86", captcha: code } : { phone: s.phone, auth_code: code }, true, f); if ((s.source === "kg" || s.source === "kg-lite") && Number(b.status) === 1 && Number(b.error_code ?? 0) === 0) {
-    const uid = str(obj(b.data).userid ?? b.userid);
-    if (uid && uid !== s.jar.get("userid")) throw Error("identity");
+export async function verifySms(s: UpstreamSession, code: string, f?: typeof fetch, selectedUserid?: string) {
+    if (!s.phone)
+        throw Error("phone");
+    const isKugou = s.source === "kg" || s.source === "kg-lite";
+    const params: Record<string, string> = isKugou
+        ? { mobile: s.phone, code, ...(selectedUserid ? { userid: selectedUserid } : {}) }
+        : s.source === "wy"
+        ? { phone: s.phone, countrycode: "86", captcha: code }
+        : { phone: s.phone, auth_code: code };
+    const b = await request(s, s.source === "qq" ? "login/phone/authorize" : "login/cellphone", params, true, f);
+    if (isKugou && !selectedUserid && Number(b.error_code) === 34175) {
+        const candidates = parseKugouSmsCandidates(b.data);
+        if (!candidates.length) throw Error("verification");
+        s.candidates = candidates;
+        s.lastCode = code;
+        s.state = "SELECT_ACCOUNT";
+        return;
+    }
+    if (isKugou && Number(b.status) === 1 && Number(b.error_code ?? 0) === 0) {
+        const uid = str(obj(b.data).userid ?? b.userid);
+        if (uid && uid !== s.jar.get("userid")) throw Error("identity");
+        if (selectedUserid && uid && uid !== selectedUserid) throw Error("identity");
+    }
+    else if (s.source === "wy" && b.code === 200)
+        wyCookie(s, b);
+    else if (s.source === "qq" && b.code === 0)
+        qqCredential(s, b.data);
+    else
+        throw Error("verification");
+    await authorize(s, f);
 }
-else if (s.source === "wy" && b.code === 200)
-    wyCookie(s, b);
-else if (s.source === "qq" && b.code === 0)
-    qqCredential(s, b.data);
-else
-    throw Error("verification"); await authorize(s, f); }

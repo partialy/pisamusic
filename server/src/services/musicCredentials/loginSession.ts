@@ -54,7 +54,7 @@ const sessions = new Map<string, Session>(), smsLimits = new Map<string, number>
 const bad = (msg: string, status = 400) => new CredentialAdminError(msg, status);
 const hash = (v: string) => createHash("sha256").update(v).digest("hex");
 export const loginOwner = (username: string, authorization: string) => hash(username + "\0" + authorization);
-function clear(s: Session) { s.jar.clear(); s.key = undefined; s.image = undefined; s.phone = undefined; s.account = undefined; }
+function clear(s: Session) { s.jar.clear(); s.key = undefined; s.image = undefined; s.phone = undefined; s.lastCode = undefined; s.candidates = undefined; s.account = undefined; }
 function cleanup() { const now = Date.now(); for (const [id, s] of sessions)
     if (s.expiresAt <= now && !s.busy) {
         clear(s);
@@ -64,7 +64,19 @@ function cleanup() { const now = Date.now(); for (const [id, s] of sessions)
         smsLimits.delete(k); }
 const timer = setInterval(cleanup, 30000);
 timer.unref();
-function dto(s: Session) { return { sessionId: s.id, source: s.source, method: s.method, state: s.state, expiresAt: s.expiresAt, qrImage: s.state === "WAIT_SCAN" || s.state === "WAIT_CONFIRM" ? s.image : undefined, accountHint: s.account || undefined, savedId: s.savedId }; }
+function dto(s: Session) {
+    return {
+        sessionId: s.id,
+        source: s.source,
+        method: s.method,
+        state: s.state,
+        expiresAt: s.expiresAt,
+        qrImage: s.state === "WAIT_SCAN" || s.state === "WAIT_CONFIRM" ? s.image : undefined,
+        candidates: s.state === "SELECT_ACCOUNT" ? s.candidates : undefined,
+        accountHint: s.account || undefined,
+        savedId: s.savedId,
+    };
+}
 function get(owner: string, id: string) { cleanup(); const s = sessions.get(id); if (!s || s.owner !== owner)
     throw bad("登录会话不存在或已过期", 404); if (s.expiresAt <= Date.now())
     throw bad("登录会话已过期", 410); return s; }
@@ -143,29 +155,52 @@ export async function requestLoginSms(owner: string, id: string, body: unknown) 
         clear(s); return dto(s); });
 }
 export async function confirmLoginSms(owner: string, id: string, body: unknown) {
-    const s = get(owner, id), code = (body as {
-        code?: unknown;
-    } | null)?.code;
-    if (s.method !== "sms" || s.state !== "SMS_SENT" || typeof code !== "string" || !/^\d{4,8}$/.test(code))
+    const s = get(owner, id);
+    const input = (body && typeof body === "object" ? body : {}) as { code?: unknown; selectedUserid?: unknown };
+    const rawCode = input.code;
+    const rawSelected = typeof input.selectedUserid === "string" ? input.selectedUserid.trim() : "";
+    if (s.method !== "sms" || (s.state !== "SMS_SENT" && s.state !== "SELECT_ACCOUNT"))
+        throw bad("当前会话不支持短信验证");
+    const selecting = s.state === "SELECT_ACCOUNT";
+    if (selecting) {
+        if (!rawSelected || !s.candidates?.some(c => c.userid === rawSelected)) {
+            throw bad("请选择有效的候选账号");
+        }
+    }
+    const effectiveCode = typeof rawCode === "string" && rawCode.trim() ? rawCode.trim() : (selecting ? s.lastCode : "");
+    if (!effectiveCode || !/^\d{4,8}$/.test(effectiveCode))
         throw bad("请输入有效验证码");
     if (s.attempts >= 5)
         throw bad("验证码尝试次数过多", 429);
-    return locked(s, async () => { s.attempts++; const previous = new Map(s.jar); try {
-        await verifySms(s, code);
-        ensureActive(s);
-    }
-    catch {
-        if (s.attempts >= 5) {
-            clear(s);
-            s.state = "FAILED";
+    const selectedUserid = selecting ? rawSelected : undefined;
+    return locked(s, async () => {
+        const previous = new Map(s.jar);
+        const prevState = s.state;
+        try {
+            await verifySms(s, effectiveCode, undefined, selectedUserid);
+            ensureActive(s);
+            if (s.state === "SELECT_ACCOUNT") {
+                return dto(s);
+            }
+            if (s.state !== "AUTHORIZED") {
+                s.attempts++;
+            }
         }
-        else {
-            s.jar = previous;
-            s.account = undefined;
-            s.state = "SMS_SENT";
+        catch {
+            s.attempts++;
+            if (s.attempts >= 5) {
+                clear(s);
+                s.state = "FAILED";
+            }
+            else {
+                s.jar = previous;
+                s.account = undefined;
+                s.state = prevState === "SELECT_ACCOUNT" ? "SELECT_ACCOUNT" : "SMS_SENT";
+            }
+            throw bad("验证码登录未完成，请检查验证码或改用扫码", 400);
         }
-        throw bad("验证码登录未完成，请检查验证码或改用扫码", 400);
-    } return dto(s); });
+        return dto(s);
+    });
 }
 export async function commitLogin(owner: string, id: string, body: unknown) {
     const s = get(owner, id);

@@ -100,7 +100,6 @@ function isLocalV1Contribution(input: ReturnType<typeof payload>) {
 
 async function requireClientMode(input:ReturnType<typeof payload>,submit:boolean){
   if(!isLocalV1Contribution(input))return;
-  if(input.source!=="kg"&&input.source!=="kg-lite")throw new CredentialContributeError("本地登录暂仅支持酷狗音乐与酷狗概念版",400);
   const db=getAppDb();
   const {loginMode}=await readGlobalContributionLoginMode(db);
   if(!supportsClientContribution(loginMode,input.source))throw new CredentialContributeError("本地授权投稿暂未开放",403);

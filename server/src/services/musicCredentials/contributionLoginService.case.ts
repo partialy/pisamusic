@@ -52,9 +52,58 @@ test("全局模式控制 KG/KL 本地能力并限制远程会话", async () => {
   const qq = caps.sources.find(s => s.source === "qq")!;
   assert.equal(kg.clientLogin, true);
   assert.equal(kl.clientLogin, true);
-  assert.equal(wy.clientLogin, false);
-  assert.equal(qq.clientLogin, false);
+  assert.equal(wy.clientLogin, true);
+  assert.equal(qq.clientLogin, true);
   assert.deepEqual(kg.clientMethods, ["qr", "sms"]);
+  assert.deepEqual(kl.clientMethods, ["qr", "sms"]);
+  assert.deepEqual(wy.clientMethods, ["qr", "sms"]);
+  assert.deepEqual(qq.clientMethods, ["qr", "sms"]);
   assert.deepEqual(kg.remoteMethods, []);
   await assert.rejects(onlyLocal.start(user("a"), { ...input, source: "kg" }), /暂未开放/);
+});
+
+test("远程短信登录支持 KG 34175 多账号选择并校验候选白名单", async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (path.endsWith("/captcha/sent")) return Response.json({ status: 1, error_code: 0 });
+    if (path.endsWith("/login/cellphone")) {
+      if (!body.userid) {
+        return Response.json({
+          status: 0,
+          error_code: 34175,
+          data: { userid_list: [{ userid: "1001", nickname: "主号" }, { userid: "1002", nickname: "小号" }] },
+        });
+      }
+      return Response.json({
+        status: 1,
+        error_code: 0,
+        data: { userid: Number(body.userid), token: "tok-" + body.userid, t1: "t1" },
+      });
+    }
+    return Response.json({ status: 1, error_code: 0, data: { userid: 1002 } });
+  };
+  const service = new ContributionLoginSessions({
+    settings: async () => ({ baseUrl: "http://127.0.0.1:3100/", sms: true, clientContributionEnabled: true }),
+    signing: async () => undefined,
+    submit: async (_u, submitInput) => {
+      const data = submitInput as { cookie: string };
+      assert.match(data.cookie, /userid=1002/);
+      return { id: "sub-1", credentialId: "cred-1", submissionId: "sub-1", source: "kg", decision: "approved", reason: null, enabled: true, refreshScheduled: true, revision: 1, authorization: null, updatedAt: Date.now() };
+    },
+  });
+  try {
+    const s = await service.start(user("u1"), { source: "kg", method: "sms", consentVersion: CONTRIBUTION_CONSENT_VERSION, consentAccepted: true });
+    const sent = await service.sms(user("u1"), s.sessionId, "13800000000");
+    assert.equal(sent.state, "SMS_SENT");
+    const selecting = await service.verify(user("u1"), s.sessionId, "123456");
+    assert.equal(selecting.state, "SELECT_ACCOUNT");
+    assert.deepEqual(selecting.candidates, [{ userid: "1001", nickname: "主号" }, { userid: "1002", nickname: "小号" }]);
+    await assert.rejects(service.verify(user("u1"), s.sessionId, "", "9999"), /有效/);
+    const done = await service.verify(user("u1"), s.sessionId, undefined, "1002");
+    assert.equal(done.state, "COMPLETED");
+  } finally {
+    globalThis.fetch = original;
+  }
 });

@@ -52,8 +52,10 @@ test("全局萤火登录模式支持四态配置与旧配置兼容", async () =>
     assert.deepEqual(await readGlobalContributionLoginMode(db), { loginMode: "client_login", explicit: true });
     assert.equal(supportsClientContribution("client_login", "kg"), true);
     assert.equal(supportsClientContribution("client_login", "kg-lite"), true);
-    assert.equal(supportsClientContribution("client_login", "wy"), false);
-    assert.equal(supportsClientContribution("client_login", "qq"), false);
+    assert.equal(supportsClientContribution("client_login", "wy"), true);
+    assert.equal(supportsClientContribution("client_login", "qq"), true);
+    assert.equal(supportsClientContribution("server_login", "wy"), false);
+    assert.equal(supportsClientContribution("disabled", "kg"), false);
     assert.equal(supportsServerContribution({ baseUrl: "https://kg.example.invalid/", sms: true, clientContributionEnabled: true }, "client_login"), false);
     assert.equal(supportsServerContribution({ baseUrl: "https://kg.example.invalid/", sms: true, clientContributionEnabled: true }, "both"), true);
   } finally {
