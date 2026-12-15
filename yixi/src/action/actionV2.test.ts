@@ -10,17 +10,32 @@ describe("Yixi Native Quick Actions V2", () => {
   it("validates desktop-supported pages, dialogs, settings, and faq URIs", () => {
     expect(DESKTOP_SUPPORTED_PAGES.has("home")).toBe(true);
     expect(DESKTOP_SUPPORTED_PAGES.has("downloads")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("labs_settings")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("audio_analysis")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("shortcut_settings")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("desktop_lyric_settings")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("playerbar_lyric_settings")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("kg_account")).toBe(true);
+    expect(DESKTOP_SUPPORTED_PAGES.has("wy_account")).toBe(true);
     expect(DESKTOP_SUPPORTED_PAGES.has("status_bar_lyric")).toBe(false);
+    expect(DESKTOP_SUPPORTED_PAGES.has("register")).toBe(false);
     expect(DESKTOP_SUPPORTED_DIALOGS.has("listen_together")).toBe(true);
     expect(DESKTOP_SUPPORTED_DIALOGS.has("mini_player_water_settings")).toBe(false);
 
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=home&tab=cloud")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=discover&tab=checkin")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=shortcut_settings")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=desktop_lyric_settings")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=labs_settings")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=permission_settings")).toBe(false);
+    expect(isDesktopActionSupportedUri("pm://action/open_page?page=register")).toBe(false);
     expect(isDesktopActionSupportedUri("pm://action/open_page?page=download_settings&tab=faq")).toBe(false);
 
     expect(isDesktopActionSupportedUri("pm://action/open_setting?section=playback&item=source_policy")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=appearance&item=perf_panel")).toBe(true);
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=data&item=kl_accounts")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_setting?section=appearance&item=layout_mode")).toBe(false);
+    expect(isDesktopActionSupportedUri("pm://action/open_setting?section=playback&item=keep_screen_on")).toBe(false);
 
     expect(isDesktopActionSupportedUri("pm://action/open_faq?id=123")).toBe(true);
     expect(isDesktopActionSupportedUri("pm://action/open_faq?id=bad/id")).toBe(false);

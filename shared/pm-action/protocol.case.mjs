@@ -70,6 +70,16 @@ test('v2 page tabs, settings, faq and platform constraints',()=>{
  assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=download&item=folder_access'),'desktop'),false);
  assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=playback&item=source_policy'),'desktop'),true);
  assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=playback&item=source_policy'),'android'),false);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=shortcut_settings'),'desktop'),true);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=shortcut_settings'),'android'),false);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=register'),'android'),true);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=register'),'desktop'),false);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=labs_settings'),'android'),true);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_page?page=labs_settings'),'desktop'),true);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=playback&item=keep_screen_on'),'android'),true);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=playback&item=keep_screen_on'),'desktop'),false);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=appearance&item=perf_panel'),'desktop'),true);
+ assert.equal(supportsPlatform(parseAction('pm://action/open_setting?section=appearance&item=perf_panel'),'android'),false);
  assert.deepEqual(allowedParamValues('open_page','tab',{page:'discover'},'android'),['feed','checkin','faq']);
  assert.deepEqual(allowedParamValues('open_page','tab',{page:'download_settings'},'android'),[]);
 });

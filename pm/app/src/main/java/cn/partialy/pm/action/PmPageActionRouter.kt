@@ -2,10 +2,13 @@ package cn.partialy.pm.action
 
 import android.app.Activity
 import android.content.Intent
+import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.ReleaseFeatures
 import cn.partialy.pm.activity.*
+import cn.partialy.pm.activity.home.HomePlaylistExploreActivity
 import cn.partialy.pm.activity.setting.SettingAboutActivity
 import cn.partialy.pm.activity.setting.SettingAnnouncementsActivity
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.nfc.ui.NfcCenterActivity
 import cn.partialy.pm.ui.cloudmusic.submission.CloudMusicSubmissionSection
@@ -65,7 +68,17 @@ internal object PmPageActionRouter {
                 LoginActivity.start(ctx.activity)
             }
         },
+        "edit_profile" to { ctx, _ ->
+            if (AccountSessionStore.read(ctx.activity).loggedIn) {
+                AccountProfileActivity.start(ctx.activity)
+            } else {
+                LoginActivity.start(ctx.activity)
+            }
+        },
         "login" to { ctx, _ -> LoginActivity.start(ctx.activity) },
+        "register" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_REGISTER) },
+        "reset_password" to { ctx, _ -> AccountAssistActivity.start(ctx.activity, AccountAssistActivity.MODE_RESET) },
+        "feedback" to { ctx, _ -> FeedbackActivity.start(ctx.activity) },
         "about" to { ctx, _ -> launch(ctx.activity, SettingAboutActivity::class.java) },
         "checkin" to { ctx, _ ->
             MainActivity.openNavigation(
@@ -99,6 +112,19 @@ internal object PmPageActionRouter {
                 MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 2),
             )
         },
+        "playlist_explore" to { ctx, _ -> HomePlaylistExploreActivity.start(ctx.activity) },
+        "recommend_playlists" to { ctx, _ ->
+            MainActivity.openNavigation(
+                ctx.activity,
+                MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 2),
+            )
+        },
+        "recommend_songs" to { ctx, _ ->
+            MainActivity.openNavigation(
+                ctx.activity,
+                MainNavigationRequest(destination = MainTopLevelDestination.HOME, homeTab = 0),
+            )
+        },
         "personal_cloud" to { ctx, _ -> LocalMusicActivity.start(ctx.activity, LocalMusicActivity.TAB_CLOUD) },
         "downloads" to { ctx, _ -> DownloadManagementActivity.start(ctx.activity) },
         "local_music" to { ctx, p ->
@@ -108,6 +134,8 @@ internal object PmPageActionRouter {
         "favorites" to { ctx, _ -> LovedSongsPlaylistActivity.start(ctx.activity) },
         "favorite_playlists" to { ctx, _ -> FavoritePlaylistsActivity.start(ctx.activity) },
         "favorite_artists" to { ctx, _ -> FavoriteArtistsActivity.start(ctx.activity) },
+        "kg_account" to { ctx, _ -> PlaylistImportActivity.start(ctx.activity, SongType.KG) },
+        "wy_account" to { ctx, _ -> PlaylistImportActivity.start(ctx.activity, SongType.WY) },
         "playlist_management" to { ctx, _ -> PlaylistManagementActivity.start(ctx.activity) },
         "local_playlist_management" to { ctx, _ -> LocalPlaylistManagementActivity.start(ctx.activity) },
         "favorites_management" to { ctx, _ -> LovedSongsManagementActivity.start(ctx.activity) },
@@ -141,7 +169,20 @@ internal object PmPageActionRouter {
         "audio_analysis" to { ctx, _ -> AudioAnalysisActivity.start(ctx.activity) },
         "nfc_center" to { ctx, _ -> NfcCenterActivity.start(ctx.activity) },
         "log_center" to { ctx, _ -> LogCenterActivity.start(ctx.activity) },
+        "dev_debug" to { ctx, _ ->
+            if (!BuildConfig.DEBUG) {
+                throw PmActionException("UNSUPPORTED_PLATFORM", "仅调试版本支持开发者调试页")
+            }
+            launch(ctx.activity, DevDebugActivity::class.java)
+        },
         "settings" to { ctx, _ -> SettingsActivity.start(ctx.activity) },
+        "account_settings" to { ctx, _ ->
+            if (AccountSessionStore.read(ctx.activity).loggedIn) {
+                AccountProfileActivity.start(ctx.activity)
+            } else {
+                LoginActivity.start(ctx.activity)
+            }
+        },
         "playback_settings" to { ctx, _ -> PlaybackSettingsActivity.start(ctx.activity) },
         "download_settings" to { ctx, _ -> DownloadSettingsActivity.start(ctx.activity) },
         "appearance_settings" to { ctx, _ -> AppearanceSettingsActivity.start(ctx.activity) },
@@ -161,7 +202,14 @@ internal object PmPageActionRouter {
             PlayerThemeActivity.start(ctx.activity, tab)
         },
         "audio_effects" to { ctx, _ -> AudioEffectsActivity.start(ctx.activity) },
+        "basic_audio_effects" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.BASIC) },
         "advanced_audio_effects" to { ctx, _ -> AudioEffectAdvancedActivity.start(ctx.activity) },
+        "audio_effect_peq" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.PEQ) },
+        "audio_effect_tone" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.TONE) },
+        "audio_effect_spatial" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.SPATIAL) },
+        "audio_effect_reverb" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.REVERB) },
+        "audio_effect_output" to { ctx, _ -> AudioEffectModuleActivity.start(ctx.activity, DspControlPage.OUTPUT) },
+        "audio_effect_presets" to { ctx, _ -> AudioEffectPresetEditActivity.start(ctx.activity) },
         "cache_management" to { ctx, _ -> CacheManagementActivity.start(ctx.activity) },
         "data_management" to { ctx, _ -> DataSettingsActivity.start(ctx.activity) },
         "favorites_sync" to { ctx, _ -> FavoritesSyncSettingsActivity.start(ctx.activity) },
@@ -174,6 +222,7 @@ internal object PmPageActionRouter {
     fun supports(page: String?): Boolean {
         if (page == null) return false
         if (page == "local_media_match" && !ReleaseFeatures.LOCAL_MEDIA_BATCH_MATCH) return false
+        if (page == "dev_debug" && !BuildConfig.DEBUG) return false
         return pages.containsKey(page)
     }
 

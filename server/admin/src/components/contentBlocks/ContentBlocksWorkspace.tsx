@@ -104,7 +104,7 @@ export function ContentBlocksWorkspace({
         />
       </div>
 
-      <div className="grid min-w-0 gap-3 xl:grid-cols-[276px_minmax(0,1fr)_360px]">
+      <div className="grid min-w-0 gap-3 xl:grid-cols-[360px_minmax(0,1fr)_340px]">
         <div className={`min-w-0 ${narrowPane === "outline" ? "" : "hidden xl:block"}`}>
           <BlockListPane
             blocks={blocks}

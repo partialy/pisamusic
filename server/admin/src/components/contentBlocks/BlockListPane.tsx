@@ -33,7 +33,7 @@ function summarizeBlock(block: UnifiedBlock): string {
   }
   const normalized = block.text.replace(/\s+/g, " ").trim();
   if (!normalized) return block.kind === "highlight" ? "（空高亮块）" : "（空文字块）";
-  return normalized.length > 22 ? `${normalized.slice(0, 22)}…` : normalized;
+  return normalized.length > 28 ? `${normalized.slice(0, 28)}…` : normalized;
 }
 
 function kindMeta(kind: UnifiedBlockKind): { label: string; color: string } {
@@ -158,12 +158,12 @@ export function BlockListPane({
                     : "border-[var(--pisa-page-line)] hover:border-[var(--pisa-shell-accent)]/60"
                 }`}
               >
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex min-w-0 items-center gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
                     <span
                       title="拖动排序"
                       draggable={!disabled}
-                      className="cursor-grab pisa-text-tertiary hover:pisa-text-primary"
+                      className="shrink-0 cursor-grab pisa-text-tertiary hover:pisa-text-primary"
                       onClick={(e) => e.stopPropagation()}
                       onDragStart={(event) => {
                         dragging.current = index;
@@ -175,17 +175,17 @@ export function BlockListPane({
                     >
                       <HolderOutlined />
                     </span>
-                    <Tag color={meta.color} className="!mr-0 text-[11px]">{meta.label}</Tag>
-                    <Text type="secondary" className="text-[11px] font-mono">#{index + 1}</Text>
-                    {block.action && <Tag color="cyan" className="!mr-0 text-[10px]">动作</Tag>}
+                    <Tag color={meta.color} className="!mr-0 shrink-0 text-[11px]">{meta.label}</Tag>
+                    <Text type="secondary" className="shrink-0 whitespace-nowrap text-[11px] font-mono">#{index + 1}</Text>
+                    {block.action && <Tag color="cyan" className="!mr-0 shrink-0 text-[10px]">动作</Tag>}
                     {errorMsg && (
                       <Tooltip title={errorMsg}>
-                        <Tag color="error" className="!mr-0 text-[10px]">缺项</Tag>
+                        <Tag color="error" className="!mr-0 shrink-0 text-[10px]">缺项</Tag>
                       </Tooltip>
                     )}
                   </div>
 
-                  <Space size={0} onClick={(e) => e.stopPropagation()}>
+                  <Space size={0} className="shrink-0" onClick={(e) => e.stopPropagation()}>
                     <Dropdown
                       trigger={["click"]}
                       disabled={disabled || atLimit}
