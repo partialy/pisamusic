@@ -10,7 +10,6 @@ BT_START_SCRIPT="${BT_START_SCRIPT:-/www/server/nodejs/vhost/scripts/pm_server.s
 PID_FILE="${PID_FILE:-/www/server/nodejs/vhost/pids/pm_server.pid}"
 LOG_FILE="${LOG_FILE:-/www/wwwlogs/nodejs/pm_server.log}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:53380/api/health}"
-SKIP_DB_BACKUP="${SKIP_DB_BACKUP:-0}"
 FORCE_INSTALL="${FORCE_INSTALL:-0}"
 
 LOCK_FILE="/tmp/pm-server-deploy.lock"
@@ -39,9 +38,9 @@ if [ ! -d "$APP_DIR" ]; then
   exit 1
 fi
 
-mkdir -p "$BACKUP_ROOT/db" "$BACKUP_ROOT/releases" "$STAGING_DIR"
+mkdir -p "$BACKUP_ROOT/releases" "$STAGING_DIR"
 
-echo "==> [1/6] Extracting release archive..."
+echo "==> [1/5] Extracting release archive..."
 tar -xzf "$ARCHIVE_PATH" -C "$STAGING_DIR"
 
 if [ ! -f "$STAGING_DIR/dist/index.js" ] || [ ! -f "$STAGING_DIR/package.json" ]; then
@@ -49,94 +48,8 @@ if [ ! -f "$STAGING_DIR/dist/index.js" ] || [ ! -f "$STAGING_DIR/package.json" ]
   exit 1
 fi
 
-backup_database() {
-  if [ "$SKIP_DB_BACKUP" = "1" ]; then
-    echo "==> [2/6] Skipping database backup (SKIP_DB_BACKUP=1)"
-    return 0
-  fi
-
-  if [ ! -f "$APP_DIR/.env" ]; then
-    echo "==> [2/6] .env not found, skipping database backup"
-    return 0
-  fi
-
-  echo "==> [2/6] Backing up database before deployment..."
-  local db_type
-  db_type="$(node -e '
-    const fs = require("fs");
-    const env = fs.readFileSync(process.argv[1], "utf8");
-    let dbType = "SQLITE";
-    for (const line of env.split(/\r?\n/)) {
-      const m = /^\s*DB_TYPE\s*=\s*(.+?)\s*$/.exec(line);
-      if (m) dbType = m[1].replace(/^["'\'']|["'\'']$/g, "").toUpperCase();
-    }
-    console.log(dbType);
-  ' "$APP_DIR/.env")"
-
-  if [ "$db_type" = "MYSQL" ]; then
-    node -e '
-      const fs = require("fs");
-      const { execFileSync } = require("child_process");
-      const env = fs.readFileSync(process.argv[1], "utf8");
-      let mysqlUrl = "";
-      for (const line of env.split(/\r?\n/)) {
-        const m = /^\s*MYSQL_URL\s*=\s*(.+?)\s*$/.exec(line);
-        if (m) mysqlUrl = m[1].replace(/^["'\'']|["'\'']$/g, "");
-      }
-      if (!mysqlUrl) {
-        console.error("ERROR: DB_TYPE=MYSQL but MYSQL_URL is missing in .env");
-        process.exit(1);
-      }
-      const u = new URL(mysqlUrl);
-      const dbName = u.pathname.replace(/^\//, "");
-      const outFile = process.argv[2];
-      const args = [
-        "-h", u.hostname,
-        "-P", String(u.port || 3306),
-        "-u", decodeURIComponent(u.username),
-        "--single-transaction",
-        "--quick",
-        "--routines",
-        "--triggers",
-        "--default-character-set=utf8mb4",
-        dbName,
-      ];
-      const sql = execFileSync("mysqldump", args, {
-        env: { ...process.env, MYSQL_PWD: decodeURIComponent(u.password) },
-        maxBuffer: 512 * 1024 * 1024,
-      });
-      const zlib = require("zlib");
-      fs.writeFileSync(outFile, zlib.gzipSync(sql));
-    ' "$APP_DIR/.env" "$BACKUP_ROOT/db/mysql_${TIMESTAMP}.sql.gz"
-    echo "    MySQL backup saved: mysql_${TIMESTAMP}.sql.gz"
-  else
-    local sqlite_path
-    sqlite_path="$(node -e '
-      const fs = require("fs");
-      const path = require("path");
-      const env = fs.readFileSync(process.argv[1], "utf8");
-      let p = "./data/app.db";
-      for (const line of env.split(/\r?\n/)) {
-        const m = /^\s*PISA_APP_DB_PATH\s*=\s*(.+?)\s*$/.exec(line);
-        if (m) p = m[1].replace(/^["'\'']|["'\'']$/g, "");
-      }
-      console.log(path.resolve(process.argv[2], p));
-    ' "$APP_DIR/.env" "$APP_DIR")"
-
-    if [ -f "$sqlite_path" ]; then
-      sqlite3 "$sqlite_path" ".backup '$BACKUP_ROOT/db/sqlite_${TIMESTAMP}.db'"
-      gzip -f "$BACKUP_ROOT/db/sqlite_${TIMESTAMP}.db"
-      echo "    SQLite backup saved: sqlite_${TIMESTAMP}.db.gz"
-    else
-      echo "    SQLite file not found at $sqlite_path, skipping"
-    fi
-  fi
-
-  ls -1t "$BACKUP_ROOT/db"/*.gz 2>/dev/null | tail -n +6 | xargs -r rm -f
-}
-
 snapshot_current_release() {
-  echo "==> [3/6] Snapshotting current release for rollback..."
+  echo "==> [2/5] Snapshotting current release for rollback..."
   mkdir -p "$RELEASE_BACKUP_DIR"
   for item in dist web-admin web-h5 frontend-html static discover package.json pnpm-lock.yaml; do
     if [ -e "$APP_DIR/$item" ]; then
@@ -263,14 +176,14 @@ install_prod_deps_if_needed() {
   fi
 
   if [ "$FORCE_INSTALL" = "1" ] || [ ! -d "$APP_DIR/node_modules/.pnpm" ] || [ "$old_hash" != "$new_hash" ]; then
-    echo "==> [4/6] Installing production dependencies via pnpm..."
+    echo "==> [3/5] Installing production dependencies via pnpm..."
     sync_release_files "$STAGING_DIR"
     fix_ownership
     cd "$APP_DIR"
     pnpm install --prod --frozen-lockfile --registry=https://registry.npmmirror.com
     chown -R www:www "$APP_DIR/node_modules"
   else
-    echo "==> [4/6] pnpm-lock.yaml unchanged, skipping dependency install..."
+    echo "==> [3/5] pnpm-lock.yaml unchanged, skipping dependency install..."
     sync_release_files "$STAGING_DIR"
     fix_ownership
   fi
@@ -294,15 +207,14 @@ rollback() {
   exit 1
 }
 
-backup_database
 snapshot_current_release
 install_prod_deps_if_needed
 
-echo "==> [5/6] Restarting pm_server..."
+echo "==> [4/5] Restarting pm_server..."
 stop_server
 start_server
 
-echo "==> [6/6] Verifying service health..."
+echo "==> [5/5] Verifying service health..."
 if ! wait_for_health; then
   rollback
 fi

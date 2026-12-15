@@ -10,11 +10,6 @@ on:
       - "deploy/deploy-server.sh"
   workflow_dispatch:
     inputs:
-      skip_db_backup:
-        description: "跳过部署前数据库备份 (仅紧急调试时勾选)"
-        required: false
-        type: boolean
-        default: false
       force_install:
         description: "强制重新安装服务端生产依赖"
         required: false
@@ -79,7 +74,6 @@ jobs:
           SERVER_HOST: ${{ secrets.SERVER_HOST }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
           SERVER_USER: ${{ secrets.SERVER_USER }}
-          SKIP_DB_BACKUP: ${{ inputs.skip_db_backup == true && '1' || '0' }}
           FORCE_INSTALL: ${{ inputs.force_install == true && '1' || '0' }}
         run: |
           if [ -z "$SSH_PRIVATE_KEY" ] || [ -z "$SERVER_HOST" ] || [ -z "$SERVER_USER" ]; then
@@ -107,4 +101,4 @@ jobs:
           done
 
           ssh $SSH_OPTS "${SERVER_USER}@${SERVER_HOST}" \
-            "sed -i 's/\r$//' /tmp/deploy-server.sh && chmod +x /tmp/deploy-server.sh && SKIP_DB_BACKUP=$SKIP_DB_BACKUP FORCE_INSTALL=$FORCE_INSTALL /tmp/deploy-server.sh /tmp/server-release.tar.gz"
+            "sed -i 's/\r$//' /tmp/deploy-server.sh && chmod +x /tmp/deploy-server.sh && FORCE_INSTALL=$FORCE_INSTALL /tmp/deploy-server.sh /tmp/server-release.tar.gz"
