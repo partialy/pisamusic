@@ -39,7 +39,7 @@ type SyncOutboxRow = {
   base_version?: number;
 };
 
-type SyncContext = AccountLibraryContext & { state: SyncState; token: string };
+type SyncContext = AccountLibraryContext & { sortAvailable?: boolean; state: SyncState; token: string };
 
 let syncRunning = false;
 let syncQueued = false;
@@ -117,7 +117,7 @@ async function runSyncNow(): Promise<SyncState> {
       nextVersion = await pullRemoteChanges(context, state, generation);
       if (!isCurrentSync(context, generation)) return getSyncState();
 
-      let pending = context.repo.listSyncOutbox(200) as SyncOutboxRow[];
+      let pending = pendingBatch(context);
       const hadPending = pending.length > 0;
       let needsSnapshot = false;
       let coverRecoveryRounds = 0;
@@ -145,7 +145,7 @@ async function runSyncNow(): Promise<SyncState> {
           ) {
             coverRecoveryRounds += 1;
             if (!isCurrentSync(context, generation)) return getSyncState();
-            pending = context.repo.listSyncOutbox(200) as SyncOutboxRow[];
+            pending = pendingBatch(context);
             continue;
           }
           throw pushError;
@@ -167,7 +167,7 @@ async function runSyncNow(): Promise<SyncState> {
             actionByOpId,
           );
         });
-        pending = context.repo.listSyncOutbox(200) as SyncOutboxRow[];
+        pending = pendingBatch(context);
       }
       if (hadPending) {
         // 推送版本不是已拉取游标；再拉一次，避免跨过其他设备同时产生的变更；无冲突从 nextVersion 继续避免双拉全量。
@@ -279,6 +279,13 @@ function isCurrentSync(context: SyncContext, generation: number) {
   return generation === syncGeneration && isCurrentLibrary(context);
 }
 
+function pendingBatch(context: SyncContext): SyncOutboxRow[] {
+  const rows = context.repo.listSyncOutbox(200, context.sortAvailable === true) as SyncOutboxRow[];
+  // 大列表独立提交，避免与其他关系挤在同一个推送请求中。
+  const sortIndex = rows.findIndex(row => row.item_type === "library_sort");
+  return sortIndex < 0 ? rows : rows.slice(0, Math.max(1, sortIndex));
+}
+
 async function pullRemoteChanges(context: SyncContext, state: SyncState, generation: number): Promise<number> {
   let since = state.lastVersion;
   let snapshot: SyncChange[] = [];
@@ -299,6 +306,12 @@ async function pullRemoteChanges(context: SyncContext, state: SyncState, generat
       throw error;
     }
     if (!isCurrentSync(context, generation)) return state.lastVersion;
+    context.sortAvailable = result.librarySort === true;
+    if (context.sortAvailable && !page && since > 0 && !context.repo.sorts.hasSnapshot()) {
+      // 旧客户端游标可能已跨过排序变更，升级后的首次拉取必须按账号重建。
+      since = 0;
+      continue;
+    }
     if (typeof result.serverTime === "number") {
       db.syncState.updateServerClock(state.userId, result.serverTime);
     }
@@ -313,6 +326,7 @@ async function pullRemoteChanges(context: SyncContext, state: SyncState, generat
       }
       db.applySyncTransaction(() => {
         reconcileSnapshot(context, snapshot);
+        if (context.sortAvailable) context.repo.sorts.markSnapshot();
         db.syncState.clearEntityVersions(state.userId);
         snapshot.forEach((item) => {
           db.syncState.upsertEntityVersion(
@@ -332,7 +346,7 @@ async function pullRemoteChanges(context: SyncContext, state: SyncState, generat
     db.applySyncTransaction(() => {
       const pending = pendingSyncKeys(context);
       result.changes.forEach((change) => {
-        if (change.deviceId !== context.scope.deviceIdentity && !hasPendingChange(change, pending)) {
+        if ((change.itemType === "library_sort" || change.deviceId !== context.scope.deviceIdentity) && !hasPendingChange(change, pending)) {
           applyRemoteChange(context, change);
         }
         db.syncState.upsertEntityVersion(
@@ -394,6 +408,9 @@ function reconcileSnapshot(context: SyncContext, items: SyncChange[]) {
   const removeMissing = (itemType: string, itemKey: string, remove: () => void) => {
     if (!remoteKeys.has(syncItemKey(itemType, itemKey)) && !hasPendingChange({ itemType, itemKey, action: "delete" }, pending)) remove();
   };
+  if (context.sortAvailable) db.sorts.listScopes().forEach(scope => {
+    removeMissing("library_sort", scope, () => db.sorts.remove(scope));
+  });
   // 只有完整快照才能删本地缺失项，快照不跳过同设备条目。
   items.filter((item) => item.itemType === TYPE_USER_PLAYLIST).forEach((item) => {
     if (!hasPendingChange(item, pending)) applyRemoteChange(context, item);
@@ -417,6 +434,10 @@ function reconcileSnapshot(context: SyncContext, items: SyncChange[]) {
 
 function applyRemoteChange(context: SyncContext, change: SyncChange) {
   switch (change.itemType) {
+    case "library_sort":
+      if (change.action === "delete") context.repo.sorts.remove(change.itemKey);
+      else context.repo.sorts.apply(change.itemKey, change.payload);
+      break;
     case TYPE_FAVORITE_SONG:
       applyFavoriteSong(context, change);
       break;

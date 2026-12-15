@@ -118,6 +118,55 @@ describe("桌面同步快照与游标", () => {
     expect(mocks.db!.syncState.readBaseVersion("user-1", "favorite_song", "kg:new")).toBe(5);
   });
 
+  it("旧服务端保留待同步排序，同时推送其他变更；支持后补拉快照并合并手动记录", async () => {
+    const repo = userRepo(mocks.db!);
+    repo.addFavoriteSong(song("one"));
+    repo.addFavoriteSong(song("two"));
+    repo.addFavoriteSong({ id: "disk", source: "local" });
+    const manual = repo.sorts.save({ scope: "favorites", revision: "", identityRevision: 0,
+      mode: "manual", orderedKeys: ["kg:two", "local:disk", "kg:one"] });
+    repo.sorts.save({ scope: "favorites", revision: manual.revision, identityRevision: 0, mode: "title_desc" });
+    mocks.pull.mockResolvedValueOnce(snapshot([]))
+      .mockResolvedValueOnce({ mode: "delta", version: 10, changes: [], hasMore: false });
+    await sync.syncNow();
+    expect(mocks.push.mock.calls[0][1].map((row: SyncChange) => row.itemType)).toEqual(["favorite_song", "favorite_song"]);
+    expect(repo.listSyncOutbox()).toHaveLength(1);
+    const payload = { mode: "title_desc", orderedKeys: ["kg:two", "kg:one"] };
+    mocks.pull.mockResolvedValueOnce({ librarySort: true, mode: "delta", version: 10, changes: [], hasMore: false })
+      .mockResolvedValueOnce(snapshot([change("kg:one", song("one")), change("kg:two", song("two"))], { librarySort: true }))
+      .mockResolvedValueOnce({ librarySort: true, mode: "delta", version: 11, hasMore: false,
+        changes: [change("favorites", payload, { itemType: "library_sort", version: 11, deviceId: "this-device" })] });
+    await sync.syncNow();
+    expect(mocks.pull.mock.calls[3][1]).toBe(0);
+    expect(mocks.push.mock.calls[1][1][0]).toMatchObject({ itemType: "library_sort", itemKey: "favorites", payload });
+    expect(repo.listSyncOutbox()).toHaveLength(0);
+    expect(repo.sorts.read("favorites")).toMatchObject({ mode: "title_desc", orderedKeys: manual.orderedKeys });
+    expect(repo.sorts.hasSnapshot()).toBe(true);
+  });
+
+  it("设备排序和账号歌单隔离，拒绝过期拖动；删除关系同步移除排序", () => {
+    const repo = userRepo(mocks.db!);
+    repo.sorts.save({ scope: "device", revision: "", identityRevision: 0, mode: "manual", orderedKeys: ["local:disk"] });
+    expect(repo.listSyncOutbox()).toHaveLength(0);
+    repo.upsertUserPlaylist({ source: "local", id: "one", name: "list", cover: "", tags: [], desc: "" }, { fromSync: true });
+    repo.addUserPlaylistTracks("one", [song("a"), song("b"), { source: "local", id: "disk" }], { fromSync: true });
+    const input = { scope: "local:one", revision: "", identityRevision: 0, mode: "manual" as const,
+      orderedKeys: ["kg:b", "local:disk", "kg:a"] };
+    repo.sorts.save(input);
+    expect(() => repo.sorts.save(input)).toThrow("排序已变化");
+    const wire = JSON.parse((repo.listSyncOutbox()[0] as {payload_json: string}).payload_json);
+    expect(wire.orderedKeys[1]).toMatch(/^local:[a-f0-9-]{36}:[a-f0-9-]{36}$/);
+    repo.sorts.apply("local:one", wire);
+    expect(repo.sorts.read("local:one").orderedKeys).toEqual(input.orderedKeys);
+    expect(userRepo(mocks.db!, "other").sorts.listScopes()).toEqual([]);
+    expect(userRepo(mocks.db!, "other").sorts.read("device").orderedKeys).toEqual(["local:disk"]);
+    repo.removeUserPlaylistTrack("one", "kg", "a");
+    expect(repo.sorts.read("local:one").orderedKeys).toEqual(["kg:b", "local:disk"]);
+    repo.removeUserPlaylist("local", "one");
+    expect(repo.sorts.listScopes()).toEqual([]);
+    expect(repo.listPendingSyncKeys().some(row => row.item_type === "library_sort")).toBe(false);
+  });
+
   it("分页途中产生的持久pending不被覆盖，pending子项保护父删除", async () => {
     const repo = userRepo(mocks.db!);
     repo.upsertUserPlaylist({ id: "protected", source: "local", name: "local", desc: "", cover: "", tags: [] }, { fromSync: true });

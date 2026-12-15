@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from "electron";
 import {listQueueHistory,recordQueueHistory,clearQueueHistory,deleteQueueHistory,updateQueueHistoryPosition,type QueueHistoryInput} from "../database/queueHistory";
 import {listPersonalCloud,uploadPersonalCloud,personalCloudUploadEnabled,downloadPersonalCloud,deletePersonalCloud,deletePersonalCloudMany,getPersonalCloudUploadQueue,controlPersonalCloudUpload} from "../personalCloud/service";
+import { sortLibraryTracks } from "../../src/utils/librarySort";
 import { getAppDatabase } from "../database";
 import type { TrackSnapshot } from "../database/appDatabase";
 import { captureAccountLibrary, isCurrentLibrary } from "../account/accountLibraryContext";
@@ -112,6 +113,15 @@ export function setupPersistenceIpc() {
       return result;
     });
   };
+  scoped("library:sort:get", false, (context, payload) => context.repo.sorts.read(payload.scope));
+  scoped("library:sort:set", false, (context, payload) => {
+    if (payload.identityRevision !== context.revision) throw new Error("账号已变化，请重试");
+    const next = getAppDatabase().applySyncTransaction(() => context.repo.sorts.save(payload));
+    if (payload.scope === "favorites") notifyFavoritesChanged();
+    else if (payload.scope !== "device") notifyMineLibraryChanged();
+    if (payload.scope !== "device" && context.scope.accountId) scheduleLibrarySync();
+    return next;
+  });
   const permittedPlaylistTracks = (tracks: TrackSnapshot[]) => {
     const bootstrap = getCachedBootstrapSync(), localMode = Boolean(getStartupServiceState().localMode);
     return tracks.filter(track => typeof track.id === "string" && track.id.trim() && canMusicSource(track.source, "playlist", bootstrap, localMode));
@@ -119,7 +129,8 @@ export function setupPersistenceIpc() {
   const readTrack = (context: ReturnType<typeof captureAccountLibrary>, track: TrackSnapshot) => prepareLibraryTrack(track, context.repo);
   scoped("library:favorites:songs:list", false, context => {
     const resolve = createLocalTrackResolver(context.repo);
-    return context.repo.listFavoriteSongs().map(item => ({ ...item, payload: resolve(item.payload) }));
+    const rows = context.repo.listFavoriteSongs().map(item => ({ ...item, payload: resolve(item.payload) }));
+    return sortLibraryTracks(rows, context.repo.sorts.read("favorites"), row => row.payload);
   });
   scoped("library:favorites:songs:add", true, (context, track) => context.repo.addFavoriteSong(readTrack(context, track)));
   scoped("library:favorites:songs:ensure", true, (context, track) => ({ added: context.repo.ensureFavoriteSong(readTrack(context, track)) }));
@@ -144,7 +155,8 @@ export function setupPersistenceIpc() {
   scoped("library:playlists:import", true, (context, payload) => context.repo.importUserPlaylists(Array.isArray(payload?.playlists) ? payload.playlists : []));
   scoped("library:playlists:tracks:list", false, (context, payload) => {
     const resolve = createLocalTrackResolver(context.repo);
-    return context.repo.listUserPlaylistTracks(payload.playlistId).map(item => ({ ...item, payload: resolve(item.payload) }));
+    const rows = context.repo.listUserPlaylistTracks(payload.playlistId).map(item => ({ ...item, payload: resolve(item.payload) }));
+    return sortLibraryTracks(rows, context.repo.sorts.read("local:" + payload.playlistId), row => row.payload);
   });
   scoped("library:playlists:tracks:add", true, (context, payload) => {
     const tracks = permittedPlaylistTracks([readTrack(context, payload.track)]);

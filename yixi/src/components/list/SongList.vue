@@ -47,6 +47,10 @@
         <template #default="{ itemData, index }">
           <CommonSongItem
             :song="itemData"
+            :sortable="canDrag"
+            :class="{ 'is-sorting': dragging === itemData.listKey }"
+            :data-sort-index="canDrag ? index : undefined"
+            @sort-start="startDrag"
             :playing="player.isPlaying"
             :index="index"
             :active="player.currentSong?.source === itemData.source && player.currentSong?.id == itemData.id"
@@ -130,6 +134,7 @@ import { openSongDetail } from "@/share/mediaDetailRoute";
 import BatchActionBar from "@/components/batch/BatchActionBar.vue";
 import BatchActionMenu from "@/components/batch/BatchActionMenu.vue";
 import ListEndState from "@/components/common/ListEndState.vue";
+import { useLibrarySongDrag } from "@/composables/useLibrarySongDrag";
 import { useBatchSelection } from "@/composables/useBatchSelection";
 import { captureLibraryRevision, isCurrentLibraryRevision, onLibraryIdentityChanged } from "@/utils/libraryIdentity";
 const player = useAudioStore();
@@ -155,6 +160,7 @@ const props = withDefaults(
     playMode?: "replace" | "append";
     selectable?: boolean;
     selectedKeys?: Set<string>;
+    sortable?: boolean;
     batchEnabled?: boolean;
     batchContext?: "songs" | "favorites" | "playlist" | "local" | "download";
     batchRemovable?: boolean;
@@ -184,6 +190,7 @@ const emit = defineEmits<{
   toggleSelect: [song: Song, event?: MouseEvent];
   selectAll: [];
   batchRemove: [songs: Song[]];
+  reorder: [keys: string[]];
   batchModeChange: [active: boolean];
   batchPreparingChange: [preparing: boolean];
   batchRefresh: [];
@@ -219,7 +226,7 @@ const filteredSongs = computed(() => {
 const displaySongs = computed(() => {
   return props.searchKey ? filteredSongs.value : sourceSongs.value;
 });
-const renderSongs = computed(() => displaySongs.value.map(song => ({ ...song, listKey: `${song.source}:${song.id}` })));
+const baseRows = computed(() => displaySongs.value.map(song => ({ ...song, listKey: `${song.source}:${song.id}` })));
 const selection = useBatchSelection(sourceSongs, displaySongs);
 const effectiveSelectedKeys = computed(() => props.selectable ? props.selectedKeys : selection.selectedKeys.value);
 function toggleSelection(song: Song, event?: MouseEvent) {
@@ -321,6 +328,15 @@ const internalMorph = useBatchToolbarMorph(computed(() => !props.batchExternal &
 function enterFromToolbar(event: MouseEvent) { internalMorph.captureOrigin(event); void enterInternalBatch(); }
 const contentConRef = useTemplateRef("contentConRef");
 const virtListRef = useTemplateRef("virtListRef");
+const canDrag = computed(() => !!props.sortable && internalBatch.value && !props.searchKey && !props.batchDisabled
+  && !batchBusy.value && !batchPreparing.value && !props.batchRefreshing && displaySongs.value.length > 1);
+const { rows: renderSongs, start: startDrag, dragging } = useLibrarySongDrag(
+  baseRows, canDrag, (): HTMLElement | null => virtListRef.value?.$el ?? null, keys => emit("reorder", keys),
+);
+// VirtList 仅自动响应条数变化；等长排序也要更新当前虚拟窗口。
+watch(renderSongs, (rows, previous) => {
+  if (rows.length === previous.length) virtListRef.value?.forceUpdate();
+}, { flush: "post" });
 const contextMenuRef = useTemplateRef("contextMenuRef");
 const addToPlaylistDialogRef = useTemplateRef("addToPlaylistDialogRef");
 

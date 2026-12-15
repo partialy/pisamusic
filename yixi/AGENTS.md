@@ -164,6 +164,13 @@
 - renderer 捕获请求、收藏、播放、歌词等错误时，UI 只显示简洁提示，同时必须通过 `reportError()` / `electronAPI.reportError()` 写入 main 日志，便于查询堆栈和上下文。
 - `electron/music/sourceFallback/` 负责酷狗在线歌曲自动换源 V2（懒加载 KG `/krm/audio`、精确 hash 搜索与按需 `/artist/detail` 官方别名补充；独立轻量 SQLite 库 `playback_source_metadata.db` 缓存曲目/歌手 7 天 LRU、失败 60s 内存节流、异常降级内存；`MATCHER_VERSION = 2` 匈牙利最大权重一对一歌手匹配、版本/Part 序号硬冲突拒绝与最多 2 轮查询规划）；全屏主播放器 `MainPlayer.vue` 支持点击「换」标弹窗说明与 `forceOriginalSource` 一键回源重播（底栏 `PlayerBar` 不显示）。验证命令：`pnpm --dir yixi test:source-fallback`。
 
+## 歌曲列表排序（2026-12-15）
+
+- 自建歌单、收藏单曲、设备本地歌曲在详情和多选工具栏共用 `LibrarySortMenu.vue` 与 `useLibrarySort.ts`。分组、在线歌单和云盘不接入此入口。多选时 `CommonSongItem.vue` 右侧手柄触发 `useLibrarySongDrag.ts`，按虚拟行绝对索引预览，边缘滚动，搜索或操作忙碌时隐藏，列表变化或失焦取消。放手确实移动后才按完整列表保存手动顺序，不直接变更当前播放队列。
+- `src/utils/librarySort.ts` 只排序副本。收藏与自建歌单在 `persistenceIpc.ts` 的统一列表读取入口排序，使搜索、详情和新队列使用相同顺序。扫描与下载合并的本地歌曲在 `MineLocalSongsPanel.vue` 仅对本机结果排序。
+- `library:sort:get/set` 由 main 捕获账号并校验身份代次、排序修订号、列表成员。SQLite `account_library_items` 复用独立 `library_sort` 行，键为 `favorites`、`local:<playlistId>`，设备本地歌曲为无账号的 `device`。顺序和模式由 `electron/database/librarySortStore.ts` 在事务内保存，保留原始曲目位置及收藏时间；切换自动排序仍保留历史手动顺序。删除曲目、歌单及清空本机库时清理对应记录。
+- 同步遵循[歌曲列表排序契约](../agents/CROSS_MODULE.md#歌曲列表排序2026-12-15)。`syncService.ts` 首次识别服务端能力后按账号补拉快照，旧服务端跳过排序推送、保留本机 outbox。未确认的手动顺序与后续模式变更合并，`librarySortUpload.ts` 负责大列表分块。收藏中的 LOCAL 键仅在当前设备保留，自建歌单使用逻辑 UUID 映射，禁止向外发送私有路径、设备曲库或未登录顺序。
+
 ## 收藏与侧栏规则补充
 
 - 收藏歌曲、收藏歌单统一写入 SQLite schema 9 的账号关系 `account_library_items`，renderer 通过 `library:favorites:*` IPC 和 `useCollectStore` 访问，不再新增文件式 `collect/*.json` 收藏持久化。

@@ -1,4 +1,5 @@
 import {desktopIdentityFields,signDesktopIdentityChallenge} from "./deviceInstanceIdentity";
+import { pushWithSortParts } from "../sync/librarySortUpload";
 import { beginDiagnostic, captureSearchHttp, isSearchDiagnosticRequest } from "../clientLogs/capture";
 import { diagnosticErrorDetails, isExplicitSearchFailure } from "../clientLogs/searchDetails";
 import { publicRequestCache } from "../requestCache/cacheManager";
@@ -1164,6 +1165,7 @@ export type SyncChangeInput = {
 };
 
 export type SyncPullResult = {
+  librarySort?: boolean;
   mode?: "snapshot" | "delta";
   version: number;
   changes: SyncChange[];
@@ -1202,7 +1204,7 @@ export type SyncPushResult = {
 };
 
 export async function getSyncChanges(token: string, since: number, page?: { snapshotVersion: number; cursor: string }) {
-  const query = new URLSearchParams({ since: String(since), limit: "1000", protocol: "2" });
+  const query = new URLSearchParams({ since: String(since), limit: "1000", protocol: "2", librarySort: "1" });
   if (page) {
     query.set("snapshotVersion", String(page.snapshotVersion));
     query.set("cursor", page.cursor);
@@ -1223,6 +1225,10 @@ export async function getSyncChanges(token: string, since: number, page?: { snap
 }
 
 export async function pushSyncChanges(token: string, changes: SyncChangeInput[]) {
+  return pushWithSortParts(changes, batch => pushSyncBatch(token, batch));
+}
+
+async function pushSyncBatch(token: string, changes: SyncChangeInput[]) {
   const response = await requestSystem<SyncPushResult>(
     "/api/sync/changes",
     {

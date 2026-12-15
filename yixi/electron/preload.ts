@@ -241,6 +241,8 @@ const libraryIpc = {
   getQueueSnapshot: () => ipcRenderer.invoke("library:queue-snapshot:get"),
   saveQueueSnapshot: (snapshot: { currentIndex: number; queue: any[]; currentSong?:{source:string;id:string};positionSeconds?:number;playNextQueue?:any[] },revision?:number) =>
     ipcRenderer.invoke("library:queue-snapshot:save", cloneIpcPayload(snapshot),revision),
+  getLibrarySort: (scope: string) => invokeLibrary("library:sort:get", { scope }),
+  setLibrarySort: (input: import("../src/utils/librarySort").LibrarySortWrite) => invokeLibrary("library:sort:set", input),
   listFavoriteSongs: () => invokeLibrary("library:favorites:songs:list"),
   addFavoriteSong: (track: any) =>
     invokeLibrary("library:favorites:songs:add", cloneIpcPayload(track)),

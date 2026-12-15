@@ -59,10 +59,10 @@
     <div class="album text-line-1" :title="song.album">
       {{ song.album }}
     </div>
-    <div class="time" :title="formatDuration(song.duration)" v-if="!isHover">
+    <div class="time" :title="formatDuration(song.duration)" v-if="sortable || !isHover">
       {{ formatDuration(song.duration) }}
     </div>
-    <div class="op-con" :style="{ width: isHover ? '114px' : '50px' }">
+    <div v-if="!sortable" class="op-con" :style="{ width: isHover ? '114px' : '50px' }">
       <n-button class="op-btn" text v-if="isHover" :disabled="isDisabled" @click.stop="play">
         <n-icon :component="PlayStatic" class="icon"></n-icon>
       </n-button>
@@ -73,10 +73,15 @@
         <n-icon :component="AddToPlaylist" class="icon"></n-icon>
       </n-button>
     </div>
+    <button v-else type="button" class="sort-handle" title="按住拖动排序" aria-label="拖动排序"
+      @pointerdown.stop.prevent="emit('sortStart', $event, index)" @click.stop @dblclick.stop>
+      <n-icon :component="Menu" :size="20" />
+    </button>
   </div>
 </template>
 
 <script lang="ts" setup>
+import { Menu } from "lucide-vue-next";
 import { localMediaRevision } from "@/lyricMatch/localMediaRevision";
 import SongTitle from "@/components/common/SongTitle.vue";
 import { computed, ref, watch } from "vue";
@@ -96,6 +101,7 @@ const props = defineProps<{
   playing: boolean;
   selectable?: boolean;
   selected?: boolean;
+  sortable?: boolean;
 }>();
 const isHover = ref(false);
 const metadataCover = ref("");
@@ -122,6 +128,7 @@ const coverUrl = computed(() => {
 });
 
 const emit = defineEmits<{
+  sortStart: [event: PointerEvent, index: number];
   play: [song: Song];
   nextPlay: [song: Song];
   add: [song: Song];
@@ -325,6 +332,24 @@ watch(
     font-size: 0.8rem;
     font-weight: 400;
     color: var(--text-secondary);
+  }
+
+  &.is-sorting {
+    border-color: var(--text-accent);
+    background: var(--surface-row-selected);
+  }
+
+  .sort-handle {
+    width: 50px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    &:hover { color: var(--text-accent); }
+    &:active { cursor: grabbing; }
   }
 
   .op-con {

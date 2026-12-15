@@ -40,6 +40,7 @@
             <span class="selected-count">已选择 {{ selectedKeys.size }} 个歌单</span>
           </template>
         </div>
+        <LibrarySortMenu v-if="activeTab === 'songs'" :mode="sortState.mode" :disabled="sortDisabled || !songs.length" @select="choose" />
       </div>
       <ExpandableSearchInput v-model:value="searchKey" />
     </div>
@@ -53,6 +54,7 @@
         :min-size="64"
         batch-enabled
         batch-context="favorites"
+        :sortable="!sortDisabled" @reorder="reorder"
         show-footer
         show-header
         @scroll="handleScrollableContentScroll"
@@ -140,6 +142,8 @@ import ListEndState from "@/components/common/ListEndState.vue";
 import PlaylistCollect from "@/components/list/PlaylistCollect.vue";
 import { useBatchToolbarMorph } from "@/composables/useBatchToolbarMorph";
 import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/batch/BatchSegmentedActions.vue";
+import LibrarySortMenu from "@/components/list/LibrarySortMenu.vue";
+import { useLibrarySort } from "@/composables/useLibrarySort";
 import SongList from "@/components/list/SongList.vue";
 import AppConfirmDialog from "@/components/common/AppConfirmDialog.vue";
 import { useCollectStore, useFavoriteArtistsStore } from "@/store";
@@ -163,6 +167,7 @@ const playbackCommands = usePlaybackCommands();
 const collector = useCollectStore();
 const favoriteArtistsStore = useFavoriteArtistsStore();
 const { songs, playlists } = storeToRefs(collector);
+const { state: sortState, disabled: sortDisabled, choose, reorder } = useLibrarySort(() => "favorites", () => songs.value);
 const { artists: favoriteArtists } = storeToRefs(favoriteArtistsStore);
 
 const activeTab = ref<"songs" | "playlists" | "artists">("songs");

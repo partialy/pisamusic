@@ -12,6 +12,7 @@
         />
         <span v-show="!isBatchMode" class="local-count-status">{{ localStatusText }}</span>
         <div ref="batchToolbarTarget" v-show="isBatchMode" class="batch-toolbar-target" />
+        <LibrarySortMenu :mode="sortState.mode" :disabled="sortDisabled || busy || !mergedLocalSongs.length" @select="choose" />
       </div>
       <ExpandableSearchInput v-model:value="searchKey" placeholder="搜索歌名、歌手" />
     </div>
@@ -60,6 +61,7 @@
         :batch-disabled="busy"
         :batch-media-match-enabled="matchEnabled"
         batch-context="local"
+        :sortable="!sortDisabled" @reorder="reorder"
         batch-removable
         @batch-mode-change="isBatchMode = $event"
         @batch-preparing-change="batchPreparing = $event"
@@ -95,6 +97,9 @@ import BatchSegmentedActions, { type SegmentedActionItem } from "@/components/ba
 import ExpandableSearchInput from "@/components/common/ExpandableSearchInput.vue";
 import DownloadDeleteConfirm from "@/components/download/DownloadDeleteConfirm.vue";
 import DownloadRecordDetail from "@/components/download/DownloadRecordDetail.vue";
+import { useLibrarySort } from "@/composables/useLibrarySort";
+import { sortLibraryTracks } from "@/utils/librarySort";
+import LibrarySortMenu from "@/components/list/LibrarySortMenu.vue";
 import SongList from "@/components/list/SongList.vue";
 import { notifyLocalMediaChanged } from "@/lyricMatch/localMediaRevision";
 import LocalMediaTaskModal from "@/components/lyricMatch/LocalMediaTaskModal.vue";
@@ -117,7 +122,7 @@ const emit = defineEmits<{
 
 const playbackCommands = usePlaybackCommands();
 const {
-  mergedLocalSongs,
+  mergedLocalSongs: rawLocalSongs,
   refreshing,
   busy,
   loadError,
@@ -187,6 +192,9 @@ const batchPreparing = ref(false);
 const songListRef = ref<InstanceType<typeof SongList> | null>(null);
 const batchToolbarTarget = ref<HTMLElement | null>(null);
 const batchMorph = useBatchToolbarMorph(isBatchMode, batchToolbarTarget);
+
+const { state: sortState, disabled: sortDisabled, choose, reorder } = useLibrarySort(() => "device", (): Song[] => mergedLocalSongs.value);
+const mergedLocalSongs = computed<Song[]>(() => sortLibraryTracks(rawLocalSongs.value, sortState.value, song => song));
 
 const currentSongs = computed(() => {
   const query = searchKey.value.trim().toLowerCase();
