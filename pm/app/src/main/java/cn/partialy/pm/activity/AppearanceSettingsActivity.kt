@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
+import cn.partialy.pm.ui.dialog.BottomNavStyleSettingsBottomSheet
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.settings.SettingsTone
@@ -23,68 +24,94 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         val layoutMode = SettingsPrefs.getLayoutMode(this)
         val refreshedLayout = layoutMode == SettingsPrefs.LayoutMode.Refreshed
         val splashColorScheme = SettingsPrefs.getSplashColorScheme(this)
+        val bottomNavStyle = SettingsPrefs.getBottomNavStyle(this)
+        val items = buildList {
+            add(
+                SubSettingsItem.Option(
+                    id = "theme_mode",
+                    title = getString(R.string.settings_appearance_theme),
+                    value = themeLabel(SettingsPrefs.getThemeMode(this@AppearanceSettingsActivity)),
+                    iconRes = R.drawable.ic_sider_sun_24,
+                    iconTone = SettingsTone.ROSE,
+                ),
+            )
+            add(
+                SubSettingsItem.Option(
+                    id = ITEM_LAYOUT_MODE,
+                    title = getString(R.string.settings_appearance_layout_mode_title),
+                    value = layoutModeLabel(layoutMode),
+                    iconRes = R.drawable.ic_home_24,
+                    iconTone = SettingsTone.SKY,
+                    accentValue = true,
+                ),
+            )
+            add(
+                SubSettingsItem.Option(
+                    id = ITEM_BOTTOM_NAV_STYLE,
+                    title = getString(R.string.settings_appearance_bottom_nav_style_title),
+                    value = bottomNavStyleDisplayValue(bottomNavStyle),
+                    iconRes = R.drawable.ic_library_24,
+                    iconTone = SettingsTone.SKY,
+                    accentValue = true,
+                ),
+            )
+            add(
+                SubSettingsItem.Option(
+                    id = ITEM_SPLASH_COLOR_SCHEME,
+                    title = getString(R.string.settings_appearance_splash_color_scheme_title),
+                    value = splashColorSchemeLabel(splashColorScheme),
+                    summary = if (refreshedLayout) null else getString(R.string.settings_appearance_splash_color_scheme_classic_disabled_summary),
+                    enabled = refreshedLayout,
+                    iconRes = R.drawable.ic_sider_theme_24,
+                    iconTone = SettingsTone.VIOLET,
+                    valueSwatchColor = splashColorSwatch(splashColorScheme),
+                ),
+            )
+            add(
+                SubSettingsItem.Switch(
+                    id = ITEM_FROSTED_GLASS,
+                    title = getString(R.string.settings_appearance_frosted_glass_title),
+                    checked = SettingsPrefs.isHeaderFrostedGlassEnabled(this@AppearanceSettingsActivity),
+                    iconRes = R.drawable.ic_lighting_24,
+                    iconTone = SettingsTone.SKY,
+                ),
+            )
+            add(
+                SubSettingsItem.Switch(
+                    id = ITEM_BOTTOM_NAV_FROSTED_GLASS,
+                    title = getString(R.string.settings_appearance_bottom_nav_frosted_glass_title),
+                    checked = SettingsPrefs.isBottomNavFrostedGlassEnabled(this@AppearanceSettingsActivity),
+                    iconRes = R.drawable.ic_library_24,
+                    iconTone = SettingsTone.EMERALD,
+                ),
+            )
+            add(
+                SubSettingsItem.Switch(
+                    id = ITEM_EDGE_FEATHER,
+                    title = getString(R.string.settings_appearance_edge_feather_title),
+                    checked = edgeFeatherEnabled,
+                    iconRes = R.drawable.ic_expand_more_24,
+                    iconTone = SettingsTone.VIOLET,
+                ),
+            )
+            add(
+                SubSettingsItem.Stepper(
+                    id = ITEM_FEATHER_HEIGHT,
+                    title = getString(R.string.settings_appearance_feather_height_title),
+                    value = SettingsPrefs.getHeaderFeatherHeightDp(this@AppearanceSettingsActivity),
+                    range = SettingsPrefs.HEADER_FEATHER_DP_RANGE,
+                    inputContentDescription = getString(R.string.settings_appearance_feather_height_input_description),
+                    enabled = edgeFeatherEnabled,
+                    iconRes = R.drawable.ic_sort_24,
+                    iconTone = SettingsTone.AMBER,
+                ),
+            )
+        }
         return listOf(
             SubSettingsSection(
                 id = "appearance",
                 title = getString(R.string.settings_appearance_section_general),
-                items = listOf(
-                    SubSettingsItem.Option(
-                        id = "theme_mode",
-                        title = getString(R.string.settings_appearance_theme),
-                        value = themeLabel(SettingsPrefs.getThemeMode(this)),
-                        iconRes = R.drawable.ic_sider_sun_24,
-                        iconTone = SettingsTone.ROSE,
-                    ),
-                    SubSettingsItem.Option(
-                        id = ITEM_LAYOUT_MODE,
-                        title = getString(R.string.settings_appearance_layout_mode_title),
-                        value = layoutModeLabel(layoutMode),
-                        iconRes = R.drawable.ic_home_24,
-                        iconTone = SettingsTone.SKY,
-                        accentValue = true,
-                    ),
-                    SubSettingsItem.Option(
-                        id = ITEM_SPLASH_COLOR_SCHEME,
-                        title = getString(R.string.settings_appearance_splash_color_scheme_title),
-                        value = splashColorSchemeLabel(splashColorScheme),
-                        summary = if (refreshedLayout) null else getString(R.string.settings_appearance_splash_color_scheme_classic_disabled_summary),
-                        enabled = refreshedLayout,
-                        iconRes = R.drawable.ic_sider_theme_24,
-                        iconTone = SettingsTone.VIOLET,
-                        valueSwatchColor = splashColorSwatch(splashColorScheme),
-                    ),
-                    SubSettingsItem.Switch(
-                        id = ITEM_FROSTED_GLASS,
-                        title = getString(R.string.settings_appearance_frosted_glass_title),
-                        checked = SettingsPrefs.isHeaderFrostedGlassEnabled(this),
-                        iconRes = R.drawable.ic_lighting_24,
-                        iconTone = SettingsTone.SKY,
-                    ),
-                    SubSettingsItem.Switch(
-                        id = ITEM_BOTTOM_NAV_FROSTED_GLASS,
-                        title = getString(R.string.settings_appearance_bottom_nav_frosted_glass_title),
-                        checked = SettingsPrefs.isBottomNavFrostedGlassEnabled(this),
-                        iconRes = R.drawable.ic_library_24,
-                        iconTone = SettingsTone.EMERALD,
-                    ),
-                    SubSettingsItem.Switch(
-                        id = ITEM_EDGE_FEATHER,
-                        title = getString(R.string.settings_appearance_edge_feather_title),
-                        checked = edgeFeatherEnabled,
-                        iconRes = R.drawable.ic_expand_more_24,
-                        iconTone = SettingsTone.VIOLET,
-                    ),
-                    SubSettingsItem.Stepper(
-                        id = ITEM_FEATHER_HEIGHT,
-                        title = getString(R.string.settings_appearance_feather_height_title),
-                        value = SettingsPrefs.getHeaderFeatherHeightDp(this),
-                        range = SettingsPrefs.HEADER_FEATHER_DP_RANGE,
-                        inputContentDescription = getString(R.string.settings_appearance_feather_height_input_description),
-                        enabled = edgeFeatherEnabled,
-                        iconRes = R.drawable.ic_sort_24,
-                        iconTone = SettingsTone.AMBER,
-                    ),
-                ),
+                items = items,
             ),
         )
     }
@@ -103,6 +130,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         when (item.id) {
             "theme_mode" -> showThemePicker()
             ITEM_LAYOUT_MODE -> showLayoutModePicker()
+            ITEM_BOTTOM_NAV_STYLE -> showBottomNavStyleSettings()
             ITEM_SPLASH_COLOR_SCHEME -> showSplashColorSchemePicker()
         }
     }
@@ -242,8 +270,32 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
         }
     }
 
+    private fun bottomNavStyleDisplayValue(style: SettingsPrefs.BottomNavStyle): String {
+        val label = when (style) {
+            SettingsPrefs.BottomNavStyle.Classic -> getString(R.string.settings_appearance_bottom_nav_style_classic)
+            SettingsPrefs.BottomNavStyle.SingleIsland -> getString(R.string.settings_appearance_bottom_nav_style_single)
+            SettingsPrefs.BottomNavStyle.DualIsland -> getString(R.string.settings_appearance_bottom_nav_style_dual)
+        }
+        if (style != SettingsPrefs.BottomNavStyle.DualIsland) return label
+        val posLabel = getString(
+            if (SettingsPrefs.getBottomNavCoverPosition(this) == SettingsPrefs.BottomNavCoverPosition.Left) {
+                R.string.settings_appearance_bottom_nav_cover_left
+            } else {
+                R.string.settings_appearance_bottom_nav_cover_right
+            },
+        )
+        return "$label · $posLabel"
+    }
+
+    private fun showBottomNavStyleSettings() {
+        BottomNavStyleSettingsBottomSheet.show(this) {
+            refreshSettings()
+        }
+    }
+
     companion object {
         private const val ITEM_LAYOUT_MODE = "layout_mode"
+        private const val ITEM_BOTTOM_NAV_STYLE = "bottom_nav_style"
         private const val ITEM_SPLASH_COLOR_SCHEME = "splash_color_scheme"
         private const val ITEM_FROSTED_GLASS = "header_frosted_glass"
         private const val ITEM_BOTTOM_NAV_FROSTED_GLASS = "bottom_nav_frosted_glass"

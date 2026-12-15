@@ -338,6 +338,24 @@
     <!-- PM 范式一通用顶栏清透磨砂底色（对齐 UI_DESIGN_SPEC.md §3.1） -->
     <color name="pm_glass_surface">#BFFFFFFF</color>
     <color name="pm_glass_fallback_surface">#FBFBFD</color>
+    <color name="floating_nav_glass_surface">#BFFFFFFF</color>
+    <color name="floating_nav_solid_surface">#F5FFFFFF</color>
+    <color name="floating_nav_stroke">#1A0F172A</color>
+    <color name="floating_nav_indicator_bg">#120F172A</color>
+    <color name="floating_nav_indicator_stroke">#99FFFFFF</color>
+    <color name="floating_nav_tab_active">#0077FF</color>
+    <color name="floating_nav_tab_inactive">#22262E</color>
+    <color name="floating_nav_collapse_bg">#120F172A</color>
+    <color name="floating_nav_collapse_icon">#22262E</color>
+    <color name="pm_feature_guide_scrim">#B3000000</color>
+    <color name="pm_feature_guide_card_bg">#FFFFFF</color>
+    <color name="pm_feature_guide_card_stroke">#140F172A</color>
+    <color name="pm_feature_guide_highlight_stroke">#8C93C5FD</color>
+    <color name="pm_feature_guide_title">#14171F</color>
+    <color name="pm_feature_guide_message">#646C7A</color>
+    <color name="pm_feature_guide_close_icon">#8B95A5</color>
+    <color name="pm_feature_guide_confirm_bg">#4B91F1</color>
+    <color name="pm_feature_guide_confirm_text">#FFFFFF</color>
     <color name="mini_player_glass_surface">#BFFFFFFF</color>
     <color name="mini_player_glass_stroke">#1A0F172A</color>
     <color name="mini_player_accent_primary">#0077FF</color>
