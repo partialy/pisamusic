@@ -35,6 +35,13 @@
 - 服务端兼容旧端 `changes` 字段；旧端无快照能力声明时，日志不足需返回可完整消费的兼容快照。回声过滤只应用于 delta，快照必须包含本设备来源的权威状态。设备标识使用稳定持久化身份，不能以厂商和型号作为去重身份。
 - Android“删除全部数据”只清本机，不删除云端；同时清理本机 pending 并将当前账号游标重置到 0、保持无需重新 seed，下次同步可恢复云端数据。收藏备份 ZIP 继续使用 `loveList.json` 条目，由 SQLite 按需生成，应用不再维护该文件的运行时镜像。
 
+### 歌曲列表排序（2026-12-15）
+
+- 自建歌单按账号及歌单 ID 隔离，“我的收藏”按账号隔离。两端从同一排序结果生成详情、批量页、搜索和新播放队列。调整列表不重排正在播放的队列。扫描曲库、分组与未登录数据仅本机保存。
+- `default` 保留原始顺序，`manual` 按稳定歌曲键的顺序排列，已移除键忽略，新增项按原始顺序追加。`title_asc/title_desc/artist_asc/artist_desc` 按歌名或歌手排序，中文拼音、英文忽略大小写，主字段同值时按另一字段升序、稳定键升序。切换模式保留上次手动顺序。只有实际移动才基于当前完整排序覆盖手动顺序，筛选时禁用拖动。
+- 同步复用 `/api/sync/changes`。GET 带 `librarySort=1`，收到 `data.librarySort=true` 才可推送排序；升级首次启用按账号完整拉取。新实体 `library_sort`，键为 `favorites` 或 `local:<playlistId>`。载荷 `{mode, orderedKeys?: string[]}`，省略数组时服务端保留原顺序，空数组清空手动记录。歌曲键为协议 `source:id`，自建歌单内的 LOCAL 只传 `local:<deviceScopeUuid>:<localSongUuid>`，LOCAL 收藏仅在本机保留位置。
+- 排序按列表独立使用现有 opId、baseVersion、服务端版本与 LWW。大列表先以同一设备、opId、itemKey 分批上传 `library_sort_part`（每次仅一条，载荷 `{index, orderedKeys}`，索引从 0 起），最终 `library_sort` 使用 `{mode, partCount}` 代替数组。所有分块到齐才一次性发布版本，失败从第 0 块重传。父歌单删除同时删除其排序。排序不改原歌单曲目 sortOrder、收藏时间或封面。
+
 ## 发现页与业务 H5
 
 - PM/Yixi 共用动态宿主代理契约：[H5 通用宿主 API 代理](../server/apidoc/config/h5ApiProxy.md)。Admin 按 HTTPS Origin、精确路径、GET/POST、凭证模式及查询参数配置权限；客户端通过可信系统服务获取策略，缺失或过期拒绝，不接受 H5 提供的目标 URL 或凭证。原生 bootstrap 不对 H5 开放；新增 H5 专用业务数据接口统一使用 `/api/v1/biss/**`，由 Server 同源注册路由和 Manifest，Admin 支持枚举选择和手动填写；Manifest 不自动授权，已有接口不迁移。H5 页面 Manifest v2 的 `apiCalls` 登记实际调用的精确方法、路径及固定查询限制；Admin「业务页面 → 查看接口」用 Server 清单确定推荐鉴权，使用版本化白名单保存机制快捷授权当前正式 HTTPS 业务域名。
