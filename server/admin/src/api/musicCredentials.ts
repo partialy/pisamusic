@@ -204,13 +204,14 @@ export const recheckPoolCredential = (id: string, resume = false) =>
   request<{status:string;reason?:string}>("/"+encodeURIComponent(id)+"/validate",{method:"POST",body:JSON.stringify({resume})});
 
 export type LoginSource = "kg" | "wy" | "qq";
-export type SourceLogin = { sessionId:string; source:LoginSource; method:"qr"|"sms"; state:string; expiresAt:number; qrImage?:string; accountHint?:string; savedId?:string };
+export type SmsAccountCandidate = { userid: string; nickname: string };
+export type SourceLogin = { sessionId:string; source:LoginSource; method:"qr"|"sms"; state:string; expiresAt:number; qrImage?:string; candidates?:SmsAccountCandidate[]; accountHint?:string; savedId?:string };
 export const getSourceLoginCapabilities = () => request<Array<{source:LoginSource;qr:boolean;sms:boolean}>>("/login/capabilities");
 const loginPath=(id:string)=>"/login/sessions/"+encodeURIComponent(id);
 export const startSourceLogin=(source:LoginSource,method:"qr"|"sms")=>request<SourceLogin>("/login/sessions",{method:"POST",body:JSON.stringify({source,method})});
 export const pollSourceLogin=(id:string,signal?:AbortSignal)=>request<SourceLogin>(loginPath(id),{signal,cache:"no-store"});
 export const sendSourceLoginSms=(id:string,phone:string)=>request<SourceLogin>(loginPath(id)+"/sms/send",{method:"POST",body:JSON.stringify({phone})});
-export const verifySourceLoginSms=(id:string,code:string)=>request<SourceLogin>(loginPath(id)+"/sms/verify",{method:"POST",body:JSON.stringify({code})});
+export const verifySourceLoginSms=(id:string,code:string,selectedUserid?:string)=>request<SourceLogin>(loginPath(id)+"/sms/verify",{method:"POST",body:JSON.stringify(selectedUserid?{code,selectedUserid}:{code})});
 export const commitSourceLogin=(id:string,name:string,priority:number)=>request<{id:string}>(loginPath(id)+"/commit",{method:"POST",body:JSON.stringify({name,priority})});
 export const cancelSourceLogin=(id:string)=>request<{canceled:boolean}>(loginPath(id),{method:"DELETE"});
 
@@ -223,11 +224,12 @@ export type KgLiteLoginStep = { path: string; status: number | null; setCookies:
 export type KgLiteLoginSnapshot = {
   sessionId: string;
   method: "qr" | "sms";
-  state: "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "RESULT" | "EXPIRED" | "FAILED";
+  state: "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "SELECT_ACCOUNT" | "RESULT" | "EXPIRED" | "FAILED";
   expiresAt: number;
   steps: KgLiteLoginStep[];
   cookie: string;
   qrImage?: string;
+  candidates?: SmsAccountCandidate[];
   canSave?: boolean;
   accountHint?: string;
 };
@@ -241,8 +243,12 @@ export const startKgLiteLogin = (input: { method: "qr" } | { method: "sms"; phon
   request<KgLiteLoginSnapshot>(kgLiteLoginPath + "/sessions", { method: "POST", body: JSON.stringify(input), cache: "no-store" });
 export const checkKgLiteLogin = (id: string, signal?: AbortSignal) =>
   request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/qr/check", { method: "POST", signal, cache: "no-store" });
-export const verifyKgLiteLogin = (id: string, code: string) =>
-  request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/sms/verify", { method: "POST", body: JSON.stringify({ code }), cache: "no-store" });
+export const verifyKgLiteLogin = (id: string, code: string, selectedUserid?: string) =>
+  request<KgLiteLoginSnapshot>(kgLiteLoginSessionPath(id) + "/sms/verify", {
+    method: "POST",
+    body: JSON.stringify(selectedUserid ? { code, selectedUserid } : { code }),
+    cache: "no-store",
+  });
 export const commitKgLiteLogin = (id: string, name: string, priority: number) =>
   request<{ id: string }>(kgLiteLoginSessionPath(id) + "/commit", { method: "POST", body: JSON.stringify({ name, priority }), cache: "no-store" });
 export const cancelKgLiteLogin = (id: string) =>

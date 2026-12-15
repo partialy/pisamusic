@@ -8,7 +8,7 @@ import type { CredentialSource, SourceLoginSettings } from "../../api/musicCrede
 
 const labels: Record<string, string> = {
   READY: "请输入手机号", WAIT_SCAN: "等待扫码", WAIT_CONFIRM: "已扫码，请在手机确认",
-  SMS_SENT: "验证码已发送", ACTION_REQUIRED: "需要官方额外验证，请改用扫码",
+  SMS_SENT: "验证码已发送", SELECT_ACCOUNT: "请选择要登录的账号", ACTION_REQUIRED: "需要官方额外验证，请改用扫码",
   AUTHORIZED: "授权成功，确认保存", EXPIRED: "登录会话已过期", REJECTED: "已拒绝授权",
   FAILED: "登录失败，请重新开始", SAVED: "已保存",
 };
@@ -92,7 +92,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
   }, [session?.sessionId, session?.state]);
 
   useEffect(() => {
-    if (!session || !["WAIT_SCAN", "WAIT_CONFIRM", "SMS_SENT", "AUTHORIZED"].includes(session.state)) return;
+    if (!session || !["WAIT_SCAN", "WAIT_CONFIRM", "SMS_SENT", "SELECT_ACCOUNT", "AUTHORIZED"].includes(session.state)) return;
     const { sessionId, expiresAt } = session;
     const timer = setTimeout(() => {
       if (current.current !== sessionId) return;
@@ -218,13 +218,13 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
     });
   }
 
-  async function verifySms() {
+  async function verifySms(selectedUserid?: string) {
     await run(async () => {
       if (!session) return;
       const g = generation.current;
-      const next = await api.verifySms(session.sessionId, code);
+      const next = await api.verifySms(session.sessionId, code, selectedUserid);
       if (!alive.current || g !== generation.current) return;
-      setCode("");
+      if (next.state !== "SELECT_ACCOUNT") setCode("");
       update(next);
     });
   }
@@ -312,7 +312,7 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
           <div className="space-y-2">
             <Space.Compact block>
               <Input type="tel" aria-label="手机号" placeholder="中国大陆手机号" autoComplete="off" value={phone} maxLength={11}
-                disabled={busy || dirty || !caps.sms || session?.state === "SMS_SENT"} onChange={e => setPhone(e.target.value)} />
+                disabled={busy || dirty || !caps.sms || session?.state === "SMS_SENT" || session?.state === "SELECT_ACCOUNT"} onChange={e => setPhone(e.target.value)} />
               <Button disabled={busy || dirty || !caps.sms || !/^1\d{10}$/.test(phone)}
                 loading={busy && !session && !dirty}
                 onClick={() => void startLogin()}>{session ? "重新发送验证码" : "发送验证码"}</Button>
@@ -324,6 +324,19 @@ function SourceLoginForm({ source, onSourceChange, onSaved }: {
               <Button type="primary" disabled={dirty || !/^\d{4,8}$/.test(code)}
                 loading={busy} onClick={() => void verifySms()}>验证并登录</Button>
             </Space.Compact>}
+            {session?.state === "SELECT_ACCOUNT" && session.candidates && session.candidates.length > 0 && (
+              <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+                <Typography.Text type="secondary" className="text-xs">检测到该手机号绑定了多个账号，请选择本次要登录的账号：</Typography.Text>
+                <div className="flex flex-wrap gap-2">
+                  {session.candidates.map(c => (
+                    <Button key={c.userid} disabled={busy || dirty} loading={busy}
+                      onClick={() => void verifySms(c.userid)}>
+                      {c.nickname} · {c.userid}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
         {authorized && (
