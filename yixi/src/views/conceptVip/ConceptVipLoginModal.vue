@@ -20,7 +20,11 @@
       />
 
       <div v-if="activeTab === 'qr'" class="qr-panel">
-        <n-spin v-if="!session && !qrError" />
+        <n-spin v-if="qrLoading" />
+        <template v-else-if="!session && !qrError">
+          <p class="hint-text">点击下方按钮获取酷狗概念版登录二维码</p>
+          <n-button type="primary" block @click="startQr">获取二维码</n-button>
+        </template>
         <div v-if="session?.qrUrl" class="qr-quiet">
           <QrcodeVue :value="session.qrUrl" :size="220" :margin="3" />
         </div>
@@ -125,6 +129,7 @@ const emit = defineEmits<{
 const activeTab = ref<"qr" | "sms">("qr");
 const session = ref<ConceptVipQrView>();
 const qrError = ref("");
+const qrLoading = ref(false);
 
 const mobile = ref("");
 const code = ref("");
@@ -186,6 +191,7 @@ async function cleanupAll() {
   stopCountdown();
   session.value = undefined;
   qrError.value = "";
+  qrLoading.value = false;
   mobile.value = "";
   code.value = "";
   smsBusy.value = false;
@@ -208,6 +214,7 @@ async function startQr() {
   stopPoll();
   session.value = undefined;
   qrError.value = "";
+  qrLoading.value = true;
   try {
     const value = await electronAPI.conceptVipStartQr(props.target,props.scope);
     if (attempt !== qrGeneration || !props.show || activeTab.value !== "qr") {
@@ -219,6 +226,10 @@ async function startQr() {
   } catch {
     if (attempt === qrGeneration) {
       qrError.value = "获取二维码失败，请重试";
+    }
+  } finally {
+    if (attempt === qrGeneration) {
+      qrLoading.value = false;
     }
   }
 }
@@ -255,12 +266,17 @@ async function pollQr(attempt: number) {
 
 function onTabChange(tab: string | number) {
   if (tab === "qr") {
-    void startQr();
+    qrGeneration++;
+    stopPoll();
+    session.value = undefined;
+    qrError.value = "";
+    qrLoading.value = false;
   } else {
     qrGeneration++;
     stopPoll();
     session.value = undefined;
     qrError.value = "";
+    qrLoading.value = false;
     void electronAPI.conceptVipCancelQr(undefined,props.scope).catch(() => {});
   }
 }
@@ -333,7 +349,11 @@ watch(
   (visible) => {
     if (visible) {
       activeTab.value = "qr";
-      void startQr();
+      qrGeneration++;
+      stopPoll();
+      session.value = undefined;
+      qrError.value = "";
+      qrLoading.value = false;
     } else {
       void cleanupAll();
     }

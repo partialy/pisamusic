@@ -1068,6 +1068,21 @@ type ElectronIpcApi = {
   getCookieRefreshState: () => Promise<CookieAutoRefreshState>;
   setCookieAutoRefresh: (enabled: boolean) => Promise<CookieAutoRefreshState>;
   refreshAllCookieAccounts: () => Promise<CookieBatchRefreshResult>;
+  klPersonalProfile: () => Promise<{
+    hasCookie: boolean;
+    validity: "valid" | "expired" | "unchecked";
+    userId: string;
+    nickname: string;
+    avatar: string;
+    isVip: boolean | null;
+    checkedAt: number;
+  }>;
+  klPersonalClear: () => Promise<boolean>;
+  thirdPartyLoginStart: (payload: { source: "kg" | "kg-lite" | "wy" | "qq"; method: "qr" | "sms" }) => Promise<import("../../electron/login/unifiedLoginService").PublicLoginSessionView>;
+  thirdPartyLoginPoll: (sessionId: string) => Promise<import("../../electron/login/unifiedLoginService").PublicLoginSessionView>;
+  thirdPartyLoginSendSms: (payload: { sessionId: string; phone: string }) => Promise<import("../../electron/login/unifiedLoginService").PublicLoginSessionView>;
+  thirdPartyLoginVerifySms: (payload: { sessionId: string; code: string; selectedUserid?: string }) => Promise<import("../../electron/login/unifiedLoginService").PublicLoginSessionView>;
+  thirdPartyLoginCancel: (sessionId: string) => Promise<{ canceled: boolean }>;
   getCookieDebugUserInfo: (source: CookieSource) => Promise<CookieDebugApiResult>;
   exportCookieFiles: () => Promise<CookieFileExportResult>;
   getCookieUserPlaylists: <T = any>(payload: {
@@ -1107,6 +1122,7 @@ type ElectronIpcApi = {
   listDownloadTasks: () => Promise<DownloadTaskSnapshot[]>;
   listDownloadRecords: () => Promise<DownloadRecordItem[]>;
   listDownloadedSongs: () => Promise<TrackSnapshot[]>;
+  onDownloadChanged: (callback: (event: import("./download").DownloadChangeEvent) => void) => () => void;
 
   onRequestCacheStale: (callback: () => void) => () => void;
   getLibraryBackupCounts: () => Promise<import("../settings/dataManagementTypes").LibraryBackupCounts & {identityRevision:number}>;

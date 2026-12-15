@@ -6,8 +6,8 @@
         <span class="refresh-meta">{{ lastRefreshSummary }}</span>
       </div>
       <div class="refresh-controls">
-        <label class="auto-refresh-toggle">
-          <span>24 小时自动刷新</span>
+        <label class="auto-refresh-toggle" title="KG 20~25天 · WY 30~170天 · QQ 48~68h · KL 不自动刷新">
+          <span>自动刷新凭据</span>
           <n-switch
             :value="refreshState.autoRefresh"
             size="small"
@@ -81,7 +81,7 @@
             </template>
             刷新
           </n-button>
-          <n-button secondary round @click="confirmContribution(item.source)">获取下载次数</n-button>
+          <n-button secondary round @click="handleFirefly(item.source)">获取下载次数</n-button>
           <n-button
             type="error"
             secondary
@@ -95,20 +95,23 @@
           </n-button>
         </div>
       </article>
-      <WebMusicAccountCards :refreshing="refreshState.refreshing" :last-attempt-at="refreshState.lastAttemptAt" compact />
+      <WebMusicAccountCards :refreshing="refreshState.refreshing" :last-attempt-at="refreshState.lastAttemptAt" compact hide-qq />
     </div>
+    <KlImportModal :show="klImportOpen" scope="personal" @close="klImportOpen = false" @imported="void loadKlProfile()" />
   </section>
 </template>
 
 <script setup lang="ts">
-import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import { computed, h, reactive } from "vue";
-import { LogIn, LogOut, RefreshCw } from "lucide-vue-next";
+import { computed, h, onMounted, reactive, ref } from "vue";
+import { LogIn, LogOut, Music, RefreshCw } from "lucide-vue-next";
 import { NButton, NIcon, NSwitch, NTag } from "naive-ui";
+import { useRouter } from "vue-router";
 import WebMusicAccountCards from "@/components/setting/account/WebMusicAccountCards.vue";
-import KGLogin from "@/components/setting/account/KGLogin.vue";
-import WYLogin from "@/components/setting/account/WYLogin.vue";
+import ThirdPartyLoginModal from "@/components/setting/account/ThirdPartyLoginModal.vue";
+import KlImportModal from "@/views/conceptVip/KlImportModal.vue";
 import { KGIcon, NeteaseIcon } from "@/icons";
+import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
+import electronAPI from "@/utils/electron";
 import { renderIcon } from "@/utils/common";
 import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
@@ -117,23 +120,83 @@ import { useMineLibraryStore } from "@/store";
 import {
   clearUserCookie,
   refreshCookieAccount,
-  type CookieAccountProfile,
   type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 
+const router = useRouter();
 const mineLibrary = useMineLibraryStore();
 const {
   confirmContribution,
 } = useCookieContribution();
+
+function handleFirefly(source: PlatformSource) {
+  if (source === "kg" || source === "wy") {
+    confirmContribution(source);
+  } else {
+    void router.push("/credential-contribution");
+  }
+}
 const {
   accounts,
   refreshState,
   refreshCookieAccountStatus,
-  setCookieAccountStatus,
   resetCookieAccountStatus,
   setCookieAutoRefreshState,
   refreshAllCookies,
 } = useCookieAccountStatus();
+
+type PlatformSource = "kg" | "wy" | "kg-lite" | "qq";
+
+const klImportOpen = ref(false);
+const klProfile = reactive({
+  loggedIn: false,
+  hasCookie: false,
+  validity: "unchecked" as "valid" | "expired" | "unchecked",
+  userId: "",
+  nickname: "",
+  avatar: "",
+  isVip: null as boolean | null,
+});
+const qqProfile = reactive({
+  loggedIn: false,
+  hasCookie: false,
+  validity: "unchecked" as "valid" | "expired" | "unchecked",
+  userId: "",
+  nickname: "",
+  avatar: "",
+  isVip: null as boolean | null,
+});
+
+async function loadKlProfile() {
+  try {
+    const p = await electronAPI.klPersonalProfile();
+    klProfile.hasCookie = p.hasCookie;
+    klProfile.validity = p.validity;
+    klProfile.loggedIn = p.hasCookie && p.validity === "valid";
+    klProfile.userId = p.userId;
+    klProfile.nickname = p.nickname;
+    klProfile.avatar = p.avatar;
+    klProfile.isVip = p.isVip;
+  } catch { /* ignore */ }
+}
+
+async function loadQqProfile(force = false) {
+  try {
+    const s = force ? (await electronAPI.qqRefreshWebLogin()).status : await electronAPI.qqWebLoginStatus();
+    qqProfile.hasCookie = s.hasCookie;
+    qqProfile.validity = s.validity;
+    qqProfile.loggedIn = s.hasCookie && s.validity === "valid";
+    qqProfile.userId = s.userId;
+    qqProfile.nickname = s.nickname;
+    qqProfile.avatar = s.avatar;
+    qqProfile.isVip = s.isVip;
+  } catch { /* ignore */ }
+}
+
+onMounted(() => {
+  void loadKlProfile();
+  void loadQqProfile();
+});
 
 function syncAfterThirdPartyLogin(source: CookieSource) {
   void mineLibrary.pullCandidatePlaylists([source]).catch(() => null);
@@ -142,23 +205,37 @@ function syncAfterThirdPartyLogin(source: CookieSource) {
   }
 }
 
-const actionLoading = reactive<Record<CookieSource, boolean>>({
+const actionLoading = reactive<Record<PlatformSource, boolean>>({
   kg: false,
   wy: false,
+  "kg-lite": false,
+  qq: false,
 });
 
-const accountMeta = {
+const accountMeta: Record<PlatformSource, { name: string; color: string; icon: any; emptyText: string }> = {
   kg: {
     name: "酷狗音乐",
-    color: "#0062ff",
+    color: MUSIC_SOURCE_TAG_META.kg.color,
     icon: KGIcon,
     emptyText: "登录后显示酷狗歌单、会员状态和云盘入口",
   },
   wy: {
     name: "网易云音乐",
-    color: "#d71920",
+    color: MUSIC_SOURCE_TAG_META.wy.color,
     icon: NeteaseIcon,
     emptyText: "登录后显示网易云歌单、红心和每日推荐",
+  },
+  "kg-lite": {
+    name: "酷狗概念版",
+    color: MUSIC_SOURCE_TAG_META["kg-lite"].color,
+    icon: KGIcon,
+    emptyText: "单槽位概念版账号，支持从 KLAUTO 导入",
+  },
+  qq: {
+    name: "QQ 音乐",
+    color: MUSIC_SOURCE_TAG_META.qq.color,
+    icon: Music,
+    emptyText: "支持 QQ 扫码、短信或网页登录兜底",
   },
 };
 
@@ -180,10 +257,12 @@ function statusTagText(profile: { loggedIn: boolean; hasCookie: boolean; validit
   return "未登录";
 }
 
+import { getUserErrorMessage } from "@/utils/userErrorMessage";
+
 const accountItems = computed(() =>
-  (["kg", "wy"] as CookieSource[]).map((source) => {
+  (["kg", "wy", "kg-lite", "qq"] as PlatformSource[]).map((source) => {
     const meta = accountMeta[source];
-    const profile = accounts[source];
+    const profile = source === "kg-lite" ? klProfile : source === "qq" ? qqProfile : accounts[source];
     return {
       source,
       ...meta,
@@ -196,21 +275,30 @@ const accountItems = computed(() =>
   })
 );
 
-function openLogin(source: CookieSource) {
-  const component = source === "kg" ? KGLogin : WYLogin;
-  const icon = source === "kg" ? renderIcon(KGIcon) : renderIcon(NeteaseIcon, {}, { color: "#d71920" });
+function openLogin(source: PlatformSource) {
+  const meta = accountMeta[source];
   const modal = window.$modal.create({
-    title: source === "kg" ? "登录酷狗音乐" : "登录网易云音乐",
-    icon,
+    title: `登录${meta.name}`,
+    icon: renderIcon(meta.icon, {}, { color: meta.color }),
     preset: "dialog",
     closable: true,
     content: () =>
-      h(component, {
-        onLoginSuccess: (profile: CookieAccountProfile) => {
-          setCookieAccountStatus(profile);
-          void refreshCookieAccountStatus(source);
-          syncAfterThirdPartyLogin(source);
+      h(ThirdPartyLoginModal, {
+        source,
+        onSuccess: () => {
           modal.destroy();
+          if (source === "kg" || source === "wy") {
+            void refreshCookieAccountStatus(source, true);
+            syncAfterThirdPartyLogin(source);
+          } else if (source === "kg-lite") {
+            void loadKlProfile();
+          } else {
+            void loadQqProfile(true);
+          }
+        },
+        onImportKl: () => {
+          modal.destroy();
+          klImportOpen.value = true;
         },
       }),
     show: true,
@@ -219,8 +307,8 @@ function openLogin(source: CookieSource) {
   });
 }
 
-async function refreshAccount(source: CookieSource) {
-  const current = accounts[source];
+async function refreshAccount(source: PlatformSource) {
+  const current = source === "kg-lite" ? klProfile : source === "qq" ? qqProfile : accounts[source];
   if (!current.hasCookie && !current.loggedIn) {
     openLogin(source);
     return;
@@ -228,12 +316,20 @@ async function refreshAccount(source: CookieSource) {
 
   actionLoading[source] = true;
   try {
-    const result = await refreshCookieAccount(source);
-    if (result.profile) {
-      setCookieAccountStatus(result.profile);
-    } else {
-      await refreshCookieAccountStatus(source);
+    if (source === "kg-lite") {
+      await loadKlProfile();
+      window.$message.success(klProfile.validity === "valid" ? "酷狗概念版状态校验成功" : "概念版凭据已过期，请重新登录或从 KLAUTO 导入");
+      return;
     }
+    if (source === "qq") {
+      const res = await electronAPI.qqRefreshWebLogin();
+      await loadQqProfile(false);
+      if (res.success) window.$message.success(res.message || "QQ 音乐凭据刷新成功");
+      else window.$message.warning(getUserErrorMessage(res.message));
+      return;
+    }
+    const result = await refreshCookieAccount(source);
+    await refreshCookieAccountStatus(source, true);
 
     if (!result.success) {
       window.$message.warning(getUserErrorMessage(result.message));
@@ -255,7 +351,7 @@ async function refreshAccount(source: CookieSource) {
 async function handleToggleAutoRefresh(enabled: boolean) {
   try {
     await setCookieAutoRefreshState(enabled);
-    window.$message.success(enabled ? "已开启每 24 小时自动刷新" : "已关闭自动刷新");
+    window.$message.success(enabled ? "已开启按平台周期自动刷新" : "已关闭自动刷新");
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
   }
@@ -264,6 +360,7 @@ async function handleToggleAutoRefresh(enabled: boolean) {
 async function handleRefreshAll() {
   try {
     const res = await refreshAllCookies();
+    await Promise.all([loadKlProfile(), loadQqProfile(false)]);
     if (!res.results.length) {
       window.$message.info("当前没有已保存的三方账号 Cookie");
       return;
@@ -282,7 +379,19 @@ async function handleRefreshAll() {
   }
 }
 
-async function logout(source: CookieSource) {
+async function logout(source: PlatformSource) {
+  if (source === "kg-lite") {
+    await electronAPI.klPersonalClear();
+    await loadKlProfile();
+    window.$message.success("酷狗概念版登录凭据已清除");
+    return;
+  }
+  if (source === "qq") {
+    await electronAPI.qqClearWebLogin();
+    await loadQqProfile(false);
+    window.$message.success("QQ 音乐登录凭据已清除");
+    return;
+  }
   try {
     await clearUserCookie(source);
   } catch (error) {

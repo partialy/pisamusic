@@ -49,10 +49,12 @@ const props = withDefaults(
     lastAttemptAt: number;
     compact?: boolean;
     showExtra?: boolean;
+    hideQq?: boolean;
   }>(),
   {
     compact: false,
     showExtra: true,
+    hideQq: false,
   },
 );
 
@@ -102,7 +104,7 @@ const busy = reactive<Record<WebMusicAccountSource, boolean>>({
 });
 
 const enabledSources = computed(() =>
-  sources.filter((s) => runtime.can(s, "accountLogin") || (s === "qq" && statuses.qq.hasCookie)),
+  sources.filter((s) => !(props.hideQq && s === "qq") && (runtime.can(s, "accountLogin") || (s === "qq" && statuses.qq.hasCookie))),
 );
 
 const extraEnabledSources = computed(() =>

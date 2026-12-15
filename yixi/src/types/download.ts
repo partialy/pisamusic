@@ -1,6 +1,12 @@
 import type { TrackSnapshot } from "../../electron/database/types";
 import type { DownloadLyricsMode } from "../utils/downloadSettings";
 export type DownloadTaskState = "queued" | "preparing" | "running" | "pausing" | "paused" | "processing" | "completed" | "failed" | "cancelled";
+export type DownloadChangeKind = "tasks" | "completed" | "files";
+export type DownloadChangeEvent = {
+  kind: DownloadChangeKind;
+  taskId?: string;
+  fileId?: string;
+};
 export type DownloadConfiguration = {
   namingMode: string;
   embedDownloadTags: boolean;

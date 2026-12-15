@@ -172,7 +172,7 @@ const {
   prepareSongDelete,
   retryUnfinishedDelete,
   confirmDelete,
-} = useLocalDownloadLibrary({ poll: true });
+} = useLocalDownloadLibrary({ trackTasks: true });
 
 const activeSubTab = ref<DownloadSubTab>("downloaded");
 const searchKey = ref("");

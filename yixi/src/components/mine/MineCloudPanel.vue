@@ -113,6 +113,12 @@ const uploadCounts=computed(()=>{const result={pending:0,uploading:0,uploaded:0,
 const uploadDone=computed(()=>uploadCounts.value.uploaded+uploadCounts.value.failed+uploadCounts.value.cancelled);
 const uploadState={running:"上传中",paused:"已暂停",completed:"已完成",cancelled:"已取消"},itemState={pending:"等待上传",uploading:"上传中",uploaded:"已上传",failed:"失败",cancelled:"已取消"};
 let uploadPolling=false,uploadTimer:ReturnType<typeof setInterval>|undefined,uploadRevision=0;
+const isUploadActive=(queue:PersonalCloudUploadQueue|null|undefined)=>Boolean(queue&&(queue.state==="running"||queue.draining));
+function stopUploadPolling(){if(uploadTimer){clearInterval(uploadTimer);uploadTimer=undefined;}}
+function syncUploadPolling(){
+ if(disposed||!uploadEnabled.value||!isUploadActive(uploadQueue.value)){stopUploadPolling();return;}
+ if(!uploadTimer)uploadTimer=setInterval(()=>void loadUploadQueue(),1000);
+}
 async function loadUploadQueue(){
  if(!uploadEnabled.value||uploadPolling||uploading.value)return;
  const gen=identityGeneration,target=source.value,rev=++uploadRevision;uploadPolling=true;
@@ -120,6 +126,7 @@ async function loadUploadQueue(){
   const previous=uploadQueue.value,result=await window.electronAPI.getPersonalCloudUploadQueue(target);
   if(gen!==identityGeneration||rev!==uploadRevision)return;
   uploadQueue.value=result;
+  syncUploadPolling();
   if(result&&previous?.id===result.id&&result.state!=="running"&&!result.draining&&result.items.some(i=>i.state==="uploaded")&&(previous.state==="running"||previous.draining||result.items.filter(i=>i.state==="uploaded").length>previous.items.filter(i=>i.state==="uploaded").length))void load(1);
  }catch{}finally{uploadPolling=false;}
 }
@@ -127,15 +134,15 @@ function openUploadQueue(){uploadQueueShow.value=true;void loadUploadQueue();}
 async function upload(){
  if(uploading.value)return;
  const gen=identityGeneration,target=source.value;uploading.value=true;uploadRevision++;
- try{const result=await window.electronAPI.uploadPersonalCloud(target);if(gen===identityGeneration&&result)uploadQueue.value=result;}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
+ try{const result=await window.electronAPI.uploadPersonalCloud(target);if(gen===identityGeneration&&result){uploadQueue.value=result;syncUploadPolling();}}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
 }
 async function controlUpload(action:PersonalCloudUploadAction){
  if(!uploadQueue.value||uploading.value)return;const gen=identityGeneration,target=source.value;uploading.value=true;uploadRevision++;
- try{const result=await window.electronAPI.controlPersonalCloudUpload(target,uploadQueue.value.id,action);if(gen===identityGeneration)uploadQueue.value=result;}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
+ try{const result=await window.electronAPI.controlPersonalCloudUpload(target,uploadQueue.value.id,action);if(gen===identityGeneration){uploadQueue.value=result;syncUploadPolling();}}catch(e){if(gen===identityGeneration)report(e);}finally{uploading.value=false;}
 }
 function cancelUpload(){window.$dialog.warning({title:"取消后续上传？",content:"正在上传的文件会完成，未开始的文件将取消。",positiveText:"确认取消",negativeText:"继续",onPositiveClick:()=>controlUpload("cancel")});}
-function resetSource(){identityGeneration++;uploadRevision++;batchMode.value=false;uploadQueueShow.value=false;uploadQueue.value=null;void load(1);void loadUploadQueue();}
-watch(()=>[source.value,accounts.kg.userId,accounts.wy.userId,accounts.kg.loggedIn,accounts.wy.loggedIn],()=>{
+function resetSource(){identityGeneration++;uploadRevision++;stopUploadPolling();batchMode.value=false;uploadQueueShow.value=false;uploadQueue.value=null;void load(1);void loadUploadQueue();}
+watch([()=>source.value,()=>accounts.kg.userId,()=>accounts.wy.userId,()=>accounts.kg.loggedIn,()=>accounts.wy.loggedIn],()=>{
  if(!accounts[source.value].loggedIn){
   const available=accounts.kg.loggedIn?"kg":accounts.wy.loggedIn?"wy":null;
   if(available){source.value=available;return;}
@@ -145,8 +152,8 @@ watch(()=>[source.value,accounts.kg.userId,accounts.wy.userId,accounts.kg.logged
 watch(searchKey,()=>{selected.value=new Set();emit("expandHeader");});
 const stop=onLibraryIdentityChanged(resetSource);
 let disposed=false;
-onMounted(()=>{void load(1);void window.electronAPI.personalCloudUploadEnabled().then(v=>{if(disposed)return;uploadEnabled.value=v;if(v){void loadUploadQueue();uploadTimer=setInterval(()=>void loadUploadQueue(),1000);}}).catch(()=>{if(!disposed)uploadEnabled.value=false;});});
-onBeforeUnmount(()=>{disposed=true;revision++;identityGeneration++;uploadRevision++;if(uploadTimer)clearInterval(uploadTimer);stop();});
+onMounted(()=>{void load(1);void window.electronAPI.personalCloudUploadEnabled().then(v=>{if(disposed)return;uploadEnabled.value=v;if(v)void loadUploadQueue();}).catch(()=>{if(!disposed)uploadEnabled.value=false;});});
+onBeforeUnmount(()=>{disposed=true;revision++;identityGeneration++;uploadRevision++;stopUploadPolling();stop();});
 </script>
 <style scoped>
 .mine-cloud-panel{display:flex;flex-direction:column;height:100%;gap:14px;min-height:0}.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.capacity{display:flex;flex-direction:column;gap:8px;background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--radius-control);padding:12px}.capacity-info{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--text-primary)}.panel-content{flex:1;min-height:0;overflow:hidden}.cloud-sort{width:150px}.secondary{color:var(--text-secondary);font-size:13px}.pager{justify-content:center}.empty-state{padding:48px 0}.upload-body{display:flex;flex-direction:column;gap:12px;max-height:65vh;overflow:auto}.upload-list{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:45vh}.upload-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--radius-control)}.upload-name{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere;color:var(--text-primary)}.upload-name small{color:var(--text-secondary)}

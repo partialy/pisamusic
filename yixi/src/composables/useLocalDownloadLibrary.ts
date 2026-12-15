@@ -4,6 +4,7 @@ import { storeToRefs } from "pinia";
 import { useLocalLibraryStore } from "@/store";
 import type { Song } from "@/types/song";
 import type {
+  DownloadChangeEvent,
   DownloadDeletePreview,
   DownloadDeleteResult,
   DownloadFileSnapshot,
@@ -17,6 +18,7 @@ import {
   listDownloadFiles,
   listDownloadTasks,
   listDownloadedSongs,
+  onDownloadChanged,
   openDownloadDirectory,
   pauseDownload,
   previewDownloadDelete,
@@ -50,11 +52,117 @@ const scanDeleteTargets = ref<string[]>([]);
 const deleteResult = ref<DownloadDeleteResult | null>(null);
 
 let activeConsumers = 0;
-let pollingTimer: ReturnType<typeof setTimeout> | undefined;
+let taskTrackingConsumers = 0;
+let unsubscribeDownloadChanged: (() => void) | null = null;
 let pendingReload: Promise<void> | undefined;
+let reloadQueued = false;
+let pendingTasksReload: Promise<void> | undefined;
+let tasksReloadQueued = false;
+let tasksDirty = false;
 let libraryInitialized = false;
+let downloadedSongsSignature = "";
+let downloadTasksSignature = "";
+let downloadFilesSignature = "";
 
-export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
+function snapshotSignature(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
+
+function applyDownloadedSongs(songs: Parameters<typeof normalizeSong>[0][]) {
+  const normalized = songs.map((song) => normalizeSong(song));
+  const signature = snapshotSignature(normalized);
+  if (signature && signature === downloadedSongsSignature) return;
+  downloadedSongsSignature = signature;
+  downloadedSongs.value = normalized;
+}
+
+function applyDownloadTasks(tasks: DownloadTaskSnapshot[]) {
+  const signature = snapshotSignature(tasks);
+  if (signature && signature === downloadTasksSignature) return;
+  downloadTasksSignature = signature;
+  downloadTasks.value = tasks;
+}
+
+function applyDownloadFiles(files: DownloadFileSnapshot[]) {
+  const signature = snapshotSignature(files);
+  if (signature && signature === downloadFilesSignature) return;
+  downloadFilesSignature = signature;
+  downloadFiles.value = files;
+}
+
+function reloadDownloadData(): Promise<void> {
+  if (pendingReload) {
+    reloadQueued = true;
+    return pendingReload;
+  }
+  pendingReload = (async () => {
+    try {
+      do {
+        reloadQueued = false;
+        const [songs, tasks, files] = await Promise.all([
+          listDownloadedSongs(),
+          listDownloadTasks(),
+          listDownloadFiles(),
+        ]);
+        applyDownloadedSongs(songs);
+        applyDownloadTasks(tasks);
+        applyDownloadFiles(files);
+        tasksDirty = false;
+        loadError.value = "";
+      } while (reloadQueued);
+    } catch (error) {
+      loadError.value = getUserErrorMessage(error);
+    } finally {
+      pendingReload = undefined;
+    }
+  })();
+  return pendingReload;
+}
+
+function reloadDownloadTasks(): Promise<void> {
+  if (pendingReload) {
+    reloadQueued = true;
+    return pendingReload;
+  }
+  if (pendingTasksReload) {
+    tasksReloadQueued = true;
+    return pendingTasksReload;
+  }
+  pendingTasksReload = (async () => {
+    try {
+      do {
+        tasksReloadQueued = false;
+        const tasks = await listDownloadTasks();
+        applyDownloadTasks(tasks);
+        tasksDirty = false;
+        loadError.value = "";
+      } while (tasksReloadQueued);
+    } catch (error) {
+      loadError.value = getUserErrorMessage(error);
+    } finally {
+      pendingTasksReload = undefined;
+    }
+  })();
+  return pendingTasksReload;
+}
+
+function handleDownloadChanged(event: DownloadChangeEvent) {
+  if (event.kind === "completed" || event.kind === "files") {
+    void reloadDownloadData();
+    return;
+  }
+  if (taskTrackingConsumers > 0) {
+    void reloadDownloadTasks();
+  } else {
+    tasksDirty = true;
+  }
+}
+
+export function useLocalDownloadLibrary(options: { trackTasks?: boolean } = {}) {
   const localLibrary = useLocalLibraryStore();
   const playbackCommands = usePlaybackCommands();
   const { songs: localSongs } = storeToRefs(localLibrary);
@@ -118,31 +226,6 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
     if (status.lastError) return getUserErrorMessage(status.lastError);
     return `共 ${mergedLocalSongs.value.length} 首`;
   });
-
-  function reloadDownloadData(): Promise<void> {
-    if (pendingReload) return pendingReload;
-    pendingReload = (async () => {
-      try {
-        const [songs, tasks, files] = await Promise.all([
-          listDownloadedSongs(),
-          listDownloadTasks(),
-          listDownloadFiles(),
-        ]);
-        if (activeConsumers <= 0 && !options.poll) {
-          // 允许一次性预加载写回缓存
-        }
-        downloadedSongs.value = songs.map((song) => normalizeSong(song));
-        downloadTasks.value = tasks;
-        downloadFiles.value = files;
-        loadError.value = "";
-      } catch (error) {
-        loadError.value = getUserErrorMessage(error);
-      } finally {
-        pendingReload = undefined;
-      }
-    })();
-    return pendingReload;
-  }
 
   async function refreshData(includeLocalScan: boolean) {
     if (refreshing.value || busy.value) return;
@@ -452,15 +535,6 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
     }
   }
 
-  async function runPollLoop() {
-    await reloadDownloadData();
-    if (activeConsumers > 0) {
-      pollingTimer = setTimeout(() => {
-        void runPollLoop();
-      }, 1500);
-    }
-  }
-
   function ensureLocalLibraryInit() {
     if (libraryInitialized) return;
     libraryInitialized = true;
@@ -472,23 +546,29 @@ export function useLocalDownloadLibrary(options: { poll?: boolean } = {}) {
 
   onMounted(() => {
     ensureLocalLibraryInit();
-    if (options.poll) {
-      activeConsumers++;
-      if (activeConsumers === 1) {
-        void runPollLoop();
-      }
-    } else {
+    const wasIdle = activeConsumers === 0;
+    activeConsumers++;
+    if (options.trackTasks) {
+      taskTrackingConsumers++;
+    }
+    if (wasIdle) {
+      unsubscribeDownloadChanged = onDownloadChanged(handleDownloadChanged);
       void reloadDownloadData();
+    } else if (options.trackTasks && tasksDirty) {
+      tasksDirty = false;
+      void reloadDownloadTasks();
     }
   });
 
   onUnmounted(() => {
-    if (options.poll) {
-      activeConsumers = Math.max(0, activeConsumers - 1);
-      if (activeConsumers === 0 && pollingTimer) {
-        clearTimeout(pollingTimer);
-        pollingTimer = undefined;
-      }
+    activeConsumers = Math.max(0, activeConsumers - 1);
+    if (options.trackTasks) {
+      taskTrackingConsumers = Math.max(0, taskTrackingConsumers - 1);
+    }
+    if (activeConsumers === 0) {
+      unsubscribeDownloadChanged?.();
+      unsubscribeDownloadChanged = null;
+      tasksDirty = false;
     }
   });
 

@@ -100,7 +100,6 @@ class SongCommentsActivity : BaseActivity() {
     private var pendingScrollToTop = false
     private var pendingAnchorCommentId: String? = null
     private var accountRevision: String? = null
-    private var selectedLiteId: String? = null
     private var canSendComment = false
     private var replyTarget: Pair<SongComment, SongComment>? = null
     private var writeBusy = false
@@ -478,25 +477,7 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun handleUnauthenticatedCommentClick() {
-        if (main.loading && repository.hasCommentAccount(song.source, selectedLiteId)) return
-        if (song.source == SongType.KGL) {
-            val choices = try { repository.liteCommentAccounts() } catch (_: Exception) { emptyList() }
-            if (choices.size > 1 && selectedLiteId == null) {
-                lifecycleScope.launch {
-                    val selected = showSettingsOptionPicker(
-                        this@SongCommentsActivity,
-                        "选择账号",
-                        choices.map { SettingsOption(it.id, it.nickname.ifBlank { it.id }, it.id) },
-                        choices.indexOfFirst { it.id == selectedLiteId },
-                    )
-                    if (selected != null && selected.id != selectedLiteId) {
-                        selectedLiteId = selected.id
-                        refreshComments(clearDraft = true)
-                    }
-                }
-                return
-            }
-        }
+        if (main.loading && repository.hasCommentAccount(song.source)) return
         showLoginRequiredDialog()
     }
 
@@ -583,7 +564,7 @@ class SongCommentsActivity : BaseActivity() {
         render()
         lifecycleScope.launch {
             try {
-                val result = repository.write(song.source, id, expected, action, root?.id, target?.id, draft, selectedLiteId)
+                val result = repository.write(song.source, id, expected, action, root?.id, target?.id, draft)
                 when (result.status) {
                     "SUCCESS" -> {
                         if (posting) {
@@ -651,7 +632,7 @@ class SongCommentsActivity : BaseActivity() {
         feed.job = lifecycleScope.launch {
             try {
                 val id = songId ?: repository.resolveId(song).also { songId = it }
-                val result = repository.read(song.source, id, requestedSort, feed.page, feed.cursor, parent, selectedLiteId)
+                val result = repository.read(song.source, id, requestedSort, feed.page, feed.cursor, parent)
                 if (feed !== main && (parent == null || replies[parent.id] !== feed)) return@launch
                 if ((parent != null || feed.page > 1) && result.accountRevision != accountRevision) {
                     PmMessage.info(this@SongCommentsActivity, "评论账号已变化，请刷新")

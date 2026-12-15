@@ -49,6 +49,7 @@ data class ContributionLoginSession(
     val result: MusicCredentialDecision? = null,
     val reason: String? = null,
     val smsCandidates: List<SmsAccountCandidate> = emptyList(),
+    val candidates: List<SmsAccountCandidate> = emptyList(),
     val cooldownUntil: Long = 0L,
     val canRetryDevice: Boolean = false,
     val canRetrySubmit: Boolean = false,
@@ -57,4 +58,7 @@ data class ContributionLoginSession(
 }
 
 data class ContributionLoginPhone(val phone: String)
-data class ContributionLoginCode(val code: String)
+data class ContributionLoginCode(
+    val code: String,
+    val selectedUserid: String? = null,
+)

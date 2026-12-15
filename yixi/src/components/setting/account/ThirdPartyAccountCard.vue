@@ -138,6 +138,7 @@
       </div>
 
       <div class="tp-foot-right">
+        <slot name="extra-actions" />
         <span v-if="!hasCookie && loginModeHint" class="tp-mode-hint">
           {{ loginModeHint }}
         </span>

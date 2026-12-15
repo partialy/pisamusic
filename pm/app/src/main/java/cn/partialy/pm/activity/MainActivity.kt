@@ -1062,7 +1062,6 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
     }
 
-    private var drawerLiteStatusJob: Job? = null
     private fun bindDrawerThirdPartyUi() {
         val b = drawerContentBinding ?: return
         val accounts = thirdPartyAccountsRepository.states.value
@@ -1074,18 +1073,8 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         }
         bindTag(b.drawerKgSourceTag, SongType.KG, signedIn(MusicCookieManager.SOURCE_KG))
         bindTag(b.drawerWySourceTag, SongType.WY, signedIn(MusicCookieManager.SOURCE_WY))
+        bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn(cn.partialy.pm.network.cookie.KlPersonalAccountRepository.SOURCE_KL))
         bindTag(b.drawerQqSourceTag, SongType.QQ, signedIn("qq"))
-        if (b.drawerKlSourceTag.text.isNullOrEmpty()) bindTag(b.drawerKlSourceTag, SongType.KGL, false)
-        drawerLiteStatusJob?.cancel()
-        drawerLiteStatusJob = lifecycleScope.launch {
-            val signedIn = withContext(Dispatchers.IO) {
-                runCatching {
-                    val state = cn.partialy.pm.conceptvip.auth.ConceptVipRefreshStore(java.io.File(applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
-                    ConceptVipAccountStore(applicationContext, personal = true).read().any { state.read(it.userid)?.needsRelogin != true }
-                }.getOrDefault(false)
-            }
-            if (drawerContentBinding === b) bindTag(b.drawerKlSourceTag, SongType.KGL, signedIn)
-        }
     }
 
     private fun observeThirdPartyAccounts() {

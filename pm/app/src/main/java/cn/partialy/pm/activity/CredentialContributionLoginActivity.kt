@@ -7,6 +7,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import androidx.activity.viewModels
+import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
@@ -56,6 +57,12 @@ class CredentialContributionLoginActivity : BaseActivity() {
             binding.footer.updatePadding(bottom = footerPadding + bars.bottom)
         }
         binding.backButton.setOnClickListener { finish() }
+        binding.savedCountBadge.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(8).toFloat()
+            setColor(0xFFEF4444.toInt())
+        }
+        binding.savedCredentialsButton.setOnClickListener { openSavedCredentials() }
         binding.rulesButton.setOnClickListener { showRules() }
         binding.participateButton.setOnClickListener { openAuth() }
 
@@ -83,16 +90,24 @@ class CredentialContributionLoginActivity : BaseActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                model.state.collect { state ->
-                    leaderboard.render(state)
-                    mine.render(state)
-                    rewards.render(state)
-                    binding.tabMine.text = "我的"
-                    binding.tabLeaderboard.text = if (state.leaderboardEnabled) "贡献榜" else "萤火进度"
-                    state.actionMessage?.let {
-                        if (state.actionFailed) PmMessage.error(this@CredentialContributionLoginActivity, it)
-                        else PmMessage.success(this@CredentialContributionLoginActivity, it)
-                        model.consumeActionMessage()
+                launch {
+                    model.state.collect { state ->
+                        leaderboard.render(state)
+                        mine.render(state)
+                        rewards.render(state)
+                        binding.tabMine.text = "我的"
+                        binding.tabLeaderboard.text = if (state.leaderboardEnabled) "贡献榜" else "萤火进度"
+                        state.actionMessage?.let {
+                            if (state.actionFailed) PmMessage.error(this@CredentialContributionLoginActivity, it)
+                            else PmMessage.success(this@CredentialContributionLoginActivity, it)
+                            model.consumeActionMessage()
+                        }
+                    }
+                }
+                launch {
+                    authModel.savedCredentials.collect { list ->
+                        binding.savedCountBadge.isVisible = list.isNotEmpty()
+                        binding.savedCountBadge.text = if (list.size > 99) "99+" else list.size.toString()
                     }
                 }
             }
@@ -109,6 +124,13 @@ class CredentialContributionLoginActivity : BaseActivity() {
     }
 
     private fun login() = LoginActivity.start(this)
+
+    private fun openSavedCredentials() {
+        if (!AccountSessionStore.read(this).loggedIn) { login(); return }
+        SavedContributionCredentialsSheet(this, authModel) {
+            if (!isFinishing && !isDestroyed) model.refresh()
+        }.show()
+    }
 
     private fun openAuth(source: String? = null, credentialId: String? = null) {
         if (!AccountSessionStore.read(this).loggedIn) { login(); return }

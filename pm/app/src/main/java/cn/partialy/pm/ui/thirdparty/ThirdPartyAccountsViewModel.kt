@@ -145,6 +145,34 @@ class ThirdPartyAccountsViewModel @Inject constructor(
         }
     }
 
+    fun saveUnifiedLogin(sessionId: String, onDone: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                repository.saveUnifiedLoginResult(sessionId)
+                onDone(true, null)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (e: Exception) {
+                onDone(false, e.message)
+            }
+        }
+    }
+
+    internal suspend fun listKlAutoChoices() = repository.listKlAutoChoices()
+
+    internal fun importKlFromAuto(choice: cn.partialy.pm.conceptvip.ConceptVipService.TransferChoice, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = try {
+                repository.importKlFromAuto(choice)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            onDone(ok)
+        }
+    }
+
     fun clear(account: ThirdPartyAccountState) = clearSession {
         repository.clear(account.source, account.sessionKey)
     }

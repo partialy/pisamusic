@@ -112,7 +112,6 @@ class SongCommentRepository @Inject internal constructor(
         page: Int,
         cursor: String?,
         parent: SongComment? = null,
-        selectedLiteId: String? = null,
     ): CommentPage {
         // Authenticated WY responses must never enter the public cache.
         require(source in setOf(SongType.KG, SongType.KGL, SongType.WY, SongType.QQ))
@@ -121,7 +120,7 @@ class SongCommentRepository @Inject internal constructor(
         val canonicalSource = source.toCanonicalSource()
         val decision = MusicApiRoutePolicy.decide(ticket, canonicalSource, MusicApiOperation.COMMENTS, directOnly = true)
         logMusicApiRoute(ticket, canonicalSource, MusicApiOperation.COMMENTS, decision.route, protocolSource = decision.protocolSource)
-        val session = accounts.capture(source, selectedLiteId)
+        val session = accounts.capture(source)
         val epoch = evidence.epoch(source, id)
         val cookie = session?.cookie.orEmpty()
         val loader: suspend () -> CommentPage = loader@{
@@ -151,19 +150,16 @@ class SongCommentRepository @Inject internal constructor(
             } },
         ) { loader() }
         check(evidence.epoch(source, id) == epoch) { "评论已更新，请刷新" }
-        check(accounts.capture(source, selectedLiteId) == null) { "评论账号已变化，请刷新" }
+        check(accounts.capture(source) == null) { "评论账号已变化，请刷新" }
         configManager.requireMusicApiRouteCurrent(ticket)
         return cached
     }
 
-    internal fun liteCommentAccounts() = accounts.liteChoices()
-
-    internal fun hasCommentAccount(source: SongType, selectedLiteId: String? = null): Boolean =
-        accounts.capture(source, selectedLiteId) != null
+    internal fun hasCommentAccount(source: SongType): Boolean = accounts.capture(source) != null
 
     internal suspend fun write(source: SongType, songId: String, revision: String, action: CommentWriteAction,
-        rootId: String?, commentId: String?, content: String?, selectedLiteId: String? = null): NativeCommentResult {
-        val session = accounts.capture(source, selectedLiteId) ?: return NativeCommentResult("AUTH_REQUIRED")
+        rootId: String?, commentId: String?, content: String?): NativeCommentResult {
+        val session = accounts.capture(source) ?: return NativeCommentResult("AUTH_REQUIRED")
         if (revision != session.revision) return NativeCommentResult("ACCOUNT_CHANGED")
         return writes.write(session, songId, action, rootId, commentId, content)
     }

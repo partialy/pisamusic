@@ -35,22 +35,18 @@ internal class CommentAccountResolver @Inject constructor(
     private val liteAccounts = ConceptVipAccountStore(context, personal = true)
 
     private val liteRefresh = ConceptVipRefreshStore(java.io.File(context.applicationContext.noBackupFilesDir, "kl-personal-refresh-state.json"))
-    private fun usableLiteAccounts() = liteAccounts.read().filter { liteRefresh.read(it.userid)?.needsRelogin != true }
-
-    fun liteChoices(): List<CommentAccountChoice> =
-        usableLiteAccounts().map { CommentAccountChoice(it.userid, it.nickname) }
+    private fun usableLiteAccount() = liteAccounts.read().firstOrNull()?.takeIf {
+        liteRefresh.read(it.userid)?.needsRelogin != true
+    }
 
     private fun isExpired(source: String, revision: String): Boolean = thirdPartyAccounts.states.value.any {
         it.source == source && it.sessionKey == revision && it.validity == ThirdPartyLoginValidity.EXPIRED
     }
 
-    fun capture(source: SongType, selectedLiteId: String? = null): CommentAccountSession? {
+    fun capture(source: SongType): CommentAccountSession? {
         return when (source) {
             SongType.KGL -> {
-                val accounts = usableLiteAccounts()
-                val account = if (selectedLiteId == null) accounts.singleOrNull()
-                    else accounts.singleOrNull { it.userid == selectedLiteId }
-                account?.let {
+                usableLiteAccount()?.let {
                     CommentAccountSession(source, it.userid, ConceptVipCookie.build(it), it.credentialRevision)
                 }
             }
@@ -73,11 +69,10 @@ internal class CommentAccountResolver @Inject constructor(
         }
     }
 
-    fun captureGeneral(source: SongType): CommentAccountSession? =
-        if (source == SongType.KGL) capture(source, liteChoices().minByOrNull { it.id }?.id) else capture(source)
+    fun captureGeneral(source: SongType): CommentAccountSession? = capture(source)
 
     fun isCurrent(session: CommentAccountSession): Boolean {
-        val latest = capture(session.source, session.userId.takeIf { session.source == SongType.KGL })
+        val latest = capture(session.source)
         return latest != null && latest.userId == session.userId && latest.revision == session.revision &&
             latest.cookie == session.cookie
     }

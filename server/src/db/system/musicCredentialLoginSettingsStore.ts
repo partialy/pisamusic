@@ -10,7 +10,7 @@ export function supportsServerContribution(c: LoginSettings, globalMode: GlobalC
   return (globalMode === "both" || globalMode === "server_login") && Boolean(c.baseUrl && c.clientContributionEnabled);
 }
 export function supportsClientContribution(globalMode: GlobalContributionLoginMode, source: string) {
-  return (source === "kg" || source === "kg-lite") && (globalMode === "both" || globalMode === "client_login");
+  return (contributionLoginSources as readonly string[]).includes(source) && (globalMode === "both" || globalMode === "client_login");
 }
 export function validateGlobalContributionLoginMode(input: unknown): GlobalContributionLoginMode {
   const raw = typeof input === "string" ? input : (input as { loginMode?: unknown } | null)?.loginMode;

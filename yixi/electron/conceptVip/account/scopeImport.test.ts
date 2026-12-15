@@ -43,11 +43,14 @@ describe("independent KL account scopes",()=>{
     expect(readAccounts("personal")[0]).toMatchObject({token:auto.token,dfid:auto.dfid,mid:auto.mid,autoCheckinEnabled:false});
     expect(readAccounts()[0]).toEqual(auto);
   });
-  it("rejects conflicting DFIDs in target store",()=>{
+  it("replaces single-slot personal account on import when targetRevision matches",()=>{
     const auto=commitAccount(fixture)!;
-    commitAccount({...fixture,userid:"456"},undefined,"personal");
-    expect(()=>importKlAccount("personal",auto.userid,auto.credentialRevision,null)).toThrow();
+    const p456=commitAccount({...fixture,userid:"456"},undefined,"personal")!;
+    expect(importKlAccount("personal",auto.userid,auto.credentialRevision,null)).toBe(false);
+    expect(importKlAccount("personal",auto.userid,auto.credentialRevision,p456.credentialRevision)).toBe(true);
     expect(readAccounts("personal")).toHaveLength(1);
+    expect(readAccounts("personal")[0].userid).toBe("123");
+    expect(readAccounts("personal")[0].autoCheckinEnabled).toBe(false);
   });
 });
 

@@ -65,9 +65,15 @@ internal class ConceptVipService(context: Context, private val personal: Boolean
     internal data class TransferChoice(val userid: String, val nickname: String, val sourceRevision: String, val targetRevision: String?)
     suspend fun transferChoices(): List<TransferChoice> = withContext(Dispatchers.IO) {
         val other = ConceptVipAccountStore(appContext, !personal)
+        val otherState = refreshStore(!personal)
+        if (personal) {
+            val currentRevision = store.read().firstOrNull()?.credentialRevision
+            return@withContext other.read().filter { otherState.read(it.userid)?.needsRelogin != true }.map {
+                TransferChoice(it.userid, it.nickname, it.credentialRevision, currentRevision)
+            }
+        }
         val target = store.read().associateBy { it.userid }
-        val state = refreshStore(!personal)
-        other.read().filter { state.read(it.userid)?.needsRelogin != true }.map {
+        other.read().filter { otherState.read(it.userid)?.needsRelogin != true }.map {
             TransferChoice(it.userid, it.nickname, it.credentialRevision, target[it.userid]?.credentialRevision)
         }
     }
@@ -75,8 +81,14 @@ internal class ConceptVipService(context: Context, private val personal: Boolean
         if (!personal && cn.partialy.pm.conceptvip.checkin.ConceptVipRunLock.running.value) return@withContext false
         val other = ConceptVipAccountStore(appContext, !personal)
         if (refreshStore(!personal).read(choice.userid)?.needsRelogin == true) return@withContext false
+        val previousPersonalUid = if (personal) store.read().firstOrNull()?.userid else null
         val ok = store.importFrom(other, choice.userid, choice.sourceRevision, choice.targetRevision)
-        if (ok) refreshStore.clearRelogin(choice.userid)
+        if (ok) {
+            if (previousPersonalUid != null && previousPersonalUid != choice.userid) {
+                refreshStore.remove(previousPersonalUid)
+            }
+            refreshStore.clearRelogin(choice.userid)
+        }
         ok
     }
 

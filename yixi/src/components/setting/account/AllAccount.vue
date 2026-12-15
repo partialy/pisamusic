@@ -2,8 +2,11 @@
   <SettingSection title="三方账号" :description="lastRefreshSummary">
     <template #actions>
       <div class="refresh-controls">
-        <label class="auto-refresh-toggle">
-          <span>24h 自动刷新</span>
+        <label
+          class="auto-refresh-toggle"
+          title="按各平台周期自动续期：KG 20~25 天、WY 30~170 天、QQ 48~68 小时；KL 请从 KLAUTO 导入"
+        >
+          <span>自动刷新凭据</span>
           <n-switch
             :value="refreshState.autoRefresh"
             size="small"
@@ -49,30 +52,41 @@
         :avatar="item.avatar"
         :nickname="item.nickname"
         :user-id="item.userId"
-        :has-cookie="item.hasCookie || item.loggedIn"
+        :has-cookie="item.hasCookie"
         :validity="item.validity"
         :is-vip="item.isVip"
         :loading="item.loading || refreshState.refreshing"
-        :refresh-disabled="!item.hasCookie && !item.loggedIn"
-        :logout-disabled="!item.hasCookie && !item.loggedIn"
-        login-tooltip="原生扫码或短信登录"
-        login-mode-hint="原生登录"
+        :refresh-disabled="!item.hasCookie"
+        :logout-disabled="!item.hasCookie"
+        :login-tooltip="item.loginTooltip"
+        :login-mode-hint="item.loginModeHint"
         :empty-hint="item.emptyHint"
         :logout-confirm-text="`将清除本机保存的 ${item.shortCode} 登录凭据。`"
         @login="openLogin(item.source)"
         @refresh="refreshAccount(item.source)"
         @logout="logout(item.source)"
-      />
+      >
+        <template v-if="item.source === 'kg-lite'" #extra-actions>
+          <n-button
+            secondary
+            size="tiny"
+            round
+            :disabled="item.loading || refreshState.refreshing"
+            @click="klImportOpen = true"
+          >
+            从 KLAUTO 导入
+          </n-button>
+        </template>
+      </ThirdPartyAccountCard>
 
       <WebMusicAccountCards
         :refreshing="refreshState.refreshing"
         :last-attempt-at="refreshState.lastAttemptAt"
         :show-extra="showExtraSources"
+        hide-qq
         @extra-count="extraSourceCount = $event"
         @expired-change="webExpiredCount = $event"
       />
-
-      <KlPersonalAccounts @expired-change="klExpiredCount = $event" />
     </div>
 
     <div v-if="extraSourceCount > 0" class="ext-toggle-row">
@@ -81,6 +95,13 @@
         {{ showExtraSources ? "收起未登录扩展源" : `展开全部 ${extraSourceCount} 个扩展源` }}
       </button>
     </div>
+
+    <KlImportModal
+      :show="klImportOpen"
+      scope="personal"
+      @close="klImportOpen = false"
+      @imported="loadProfile('kg-lite', true)"
+    />
   </SettingSection>
 </template>
 
@@ -92,12 +113,10 @@ import { NButton, NIcon, NSwitch } from "naive-ui";
 import SettingSection from "../SettingSection.vue";
 import ThirdPartyAccountCard from "./ThirdPartyAccountCard.vue";
 import WebMusicAccountCards from "./WebMusicAccountCards.vue";
-import KlPersonalAccounts from "./KlPersonalAccounts.vue";
-import KGLogin from "./KGLogin.vue";
-import WYLogin from "./WYLogin.vue";
-import { KGIcon, NeteaseIcon } from "@/icons";
+import ThirdPartyLoginModal from "./ThirdPartyLoginModal.vue";
+import KlImportModal from "@/views/conceptVip/KlImportModal.vue";
 import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
-import { renderIcon } from "@/utils/common";
+import electronAPI from "@/utils/electron";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
@@ -107,7 +126,6 @@ import {
   refreshCookieAccount,
   type CookieAccountProfile,
   type CookieLoginValidity,
-  type CookieSource,
 } from "@/utils/api/cookieMusicAPI";
 
 defineOptions({ name: "AllAccount" });
@@ -116,16 +134,19 @@ const emit = defineEmits<{
   (event: "expired-change", count: number): void;
 }>();
 
+type PlatformSource = "kg" | "wy" | "kg-lite" | "qq";
+
 type AccountCard = {
-  source: CookieSource;
+  source: PlatformSource;
   shortCode: string;
   color: string;
   emptyHint: string;
+  loginTooltip: string;
+  loginModeHint: string;
   nickname: string;
   avatar: string;
   userId: string;
   isVip: boolean | null;
-  loggedIn: boolean;
   hasCookie: boolean;
   validity: CookieLoginValidity;
   loading: boolean;
@@ -138,7 +159,7 @@ const showFireflyEntry = computed(() => sidebarMenuStore.showFireflyEntry);
 const showExtraSources = ref(false);
 const extraSourceCount = ref(0);
 const webExpiredCount = ref(0);
-const klExpiredCount = ref(0);
+const klImportOpen = ref(false);
 
 const {
   refreshState,
@@ -154,11 +175,12 @@ const accounts = reactive<AccountCard[]>([
     shortCode: "KG",
     color: MUSIC_SOURCE_TAG_META.kg.color,
     emptyHint: "歌单 · 个人云盘 · 评论",
+    loginTooltip: "扫码或手机号登录",
+    loginModeHint: "原生直连",
     nickname: "",
     avatar: "",
     userId: "",
-    isVip: false,
-    loggedIn: false,
+    isVip: null,
     hasCookie: false,
     validity: "unchecked",
     loading: false,
@@ -168,11 +190,42 @@ const accounts = reactive<AccountCard[]>([
     shortCode: "WY",
     color: MUSIC_SOURCE_TAG_META.wy.color,
     emptyHint: "歌单 · 个人云盘 · 每日推荐",
+    loginTooltip: "扫码、手机号或网页兜底登录",
+    loginModeHint: "扫码/短信",
     nickname: "",
     avatar: "",
     userId: "",
-    isVip: false,
-    loggedIn: false,
+    isVip: null,
+    hasCookie: false,
+    validity: "unchecked",
+    loading: false,
+  },
+  {
+    source: "kg-lite",
+    shortCode: "KL",
+    color: MUSIC_SOURCE_TAG_META["kg-lite"].color,
+    emptyHint: "概念版听歌 · 评论（支持从 KLAUTO 导入）",
+    loginTooltip: "扫码、手机号或从 KLAUTO 导入",
+    loginModeHint: "单槽位",
+    nickname: "",
+    avatar: "",
+    userId: "",
+    isVip: null,
+    hasCookie: false,
+    validity: "unchecked",
+    loading: false,
+  },
+  {
+    source: "qq",
+    shortCode: "QQ",
+    color: MUSIC_SOURCE_TAG_META.qq.color,
+    emptyHint: "个人歌单 · 评论",
+    loginTooltip: "QQ 扫码、手机号或网页兜底登录",
+    loginModeHint: "扫码/短信",
+    nickname: "",
+    avatar: "",
+    userId: "",
+    isVip: null,
     hasCookie: false,
     validity: "unchecked",
     loading: false,
@@ -180,8 +233,8 @@ const accounts = reactive<AccountCard[]>([
 ]);
 
 const totalExpiredCount = computed(() => {
-  const cookieExpired = accounts.filter((a) => (a.hasCookie || a.loggedIn) && a.validity === "expired").length;
-  return cookieExpired + webExpiredCount.value + klExpiredCount.value;
+  const coreExpired = accounts.filter((a) => a.hasCookie && a.validity === "expired").length;
+  return coreExpired + webExpiredCount.value;
 });
 
 watch(
@@ -191,7 +244,7 @@ watch(
 );
 
 const lastRefreshSummary = computed(() => {
-  if (!refreshState.lastAttemptAt) return "尚未执行自动或批量刷新";
+  if (!refreshState.lastAttemptAt) return "KG 20~25天 · WY 30~170天 · QQ 48~68h · KL 不自动刷新";
   const timeText = new Date(refreshState.lastAttemptAt).toLocaleString("zh-CN", { hour12: false });
   if (refreshState.lastSucceeded === true) return `上次刷新：${timeText} · 全部成功`;
   if (refreshState.lastSucceeded === false) {
@@ -206,20 +259,26 @@ function openFirefly() {
   void router.push("/credential-contribution");
 }
 
-function openLogin(source: CookieSource) {
-  const component = source === "kg" ? KGLogin : WYLogin;
-  const icon = source === "kg" ? renderIcon(KGIcon) : renderIcon(NeteaseIcon, {}, { color: "#d71920" });
+function findAccount(source: PlatformSource) {
+  return accounts.find((item) => item.source === source) ?? accounts[0];
+}
+
+function openLogin(source: PlatformSource) {
+  const item = findAccount(source);
   const modal = window.$modal.create({
-    title: source === "kg" ? "登录 KG 账号" : "登录 WY 账号",
-    icon,
+    title: `登录 ${item.shortCode} 三方账号`,
     preset: "dialog",
     closable: true,
     content: () =>
-      h(component, {
-        onLoginSuccess: (profile: CookieAccountProfile) => {
-          applyProfile(profile);
-          void loadProfile(source, true);
+      h(ThirdPartyLoginModal, {
+        source,
+        onSuccess: () => {
           modal.destroy();
+          void loadProfile(source, true);
+        },
+        onImportKl: () => {
+          modal.destroy();
+          klImportOpen.value = true;
         },
       }),
     show: true,
@@ -228,12 +287,30 @@ function openLogin(source: CookieSource) {
   });
 }
 
-async function loadProfile(source: CookieSource, force = false) {
+async function loadProfile(source: PlatformSource, force = false) {
   const item = findAccount(source);
   item.loading = true;
   try {
-    const profile = await refreshCookieAccountStatus(source, force);
-    applyProfile(profile);
+    if (source === "kg" || source === "wy") {
+      const profile = await refreshCookieAccountStatus(source, force);
+      applyCookieProfile(profile);
+    } else if (source === "kg-lite") {
+      const profile = await electronAPI.klPersonalProfile();
+      item.hasCookie = profile.hasCookie;
+      item.validity = profile.validity;
+      item.userId = profile.userId;
+      item.nickname = profile.nickname;
+      item.avatar = profile.avatar;
+      item.isVip = profile.isVip;
+    } else {
+      const status = force ? (await electronAPI.qqRefreshWebLogin()).status : await electronAPI.qqWebLoginStatus();
+      item.hasCookie = status.hasCookie;
+      item.validity = status.validity;
+      item.userId = status.userId;
+      item.nickname = status.nickname;
+      item.avatar = status.avatar;
+      item.isVip = status.isVip;
+    }
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
   } finally {
@@ -241,25 +318,25 @@ async function loadProfile(source: CookieSource, force = false) {
   }
 }
 
-async function refreshAccount(source: CookieSource) {
+async function refreshAccount(source: PlatformSource) {
   const item = findAccount(source);
-  if (!item.hasCookie && !item.loggedIn) return;
-
+  if (!item.hasCookie) return;
   item.loading = true;
   try {
-    const result = await refreshCookieAccount(source);
-    if (result.profile) {
-      applyProfile(result.profile);
+    if (source === "kg" || source === "wy") {
+      const result = await refreshCookieAccount(source);
+      if (result.profile) applyCookieProfile(result.profile);
+      else await loadProfile(source, true);
+      if (result.success) window.$message.success(result.message || `${item.shortCode} 凭据刷新成功`);
+      else window.$message.warning(getUserErrorMessage(result.message));
+    } else if (source === "kg-lite") {
+      await loadProfile("kg-lite", true);
+      window.$message.success(item.validity === "valid" ? "KL 状态校验成功" : "KL 凭据已过期，请重新登录或从 KLAUTO 导入");
     } else {
-      await loadProfile(source);
-    }
-    if (result.success) {
-      window.$message.success(result.message || `${item.shortCode} 凭据刷新成功`);
-    } else {
-      window.$message.warning(getUserErrorMessage(result.message));
-      if (item.validity === "expired" || !item.hasCookie) {
-        openLogin(source);
-      }
+      const result = await electronAPI.qqRefreshWebLogin();
+      await loadProfile("qq", false);
+      if (result.success) window.$message.success(result.message || "QQ 凭据刷新成功");
+      else window.$message.warning(getUserErrorMessage(result.message));
     }
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
@@ -271,7 +348,7 @@ async function refreshAccount(source: CookieSource) {
 async function handleToggleAutoRefresh(enabled: boolean) {
   try {
     await setCookieAutoRefreshState(enabled);
-    window.$message.success(enabled ? "已开启每 24 小时自动刷新" : "已关闭自动刷新");
+    window.$message.success(enabled ? "已开启按平台周期自动刷新" : "已关闭自动刷新");
   } catch (error) {
     window.$message.error(getUserErrorMessage(error));
   }
@@ -281,12 +358,9 @@ async function handleRefreshAll() {
   try {
     const res = await refreshAllCookies();
     for (const entry of res.results) {
-      if (entry.profile) applyProfile(entry.profile);
+      if (entry.profile) applyCookieProfile(entry.profile);
     }
-    if (!res.results.length) {
-      window.$message.info("当前没有可刷新的三方账号");
-      return;
-    }
+    await Promise.all([loadProfile("kg-lite", false), loadProfile("qq", false)]);
     if (res.succeeded) {
       window.$message.success("三方账号凭据刷新成功");
     } else {
@@ -298,25 +372,32 @@ async function handleRefreshAll() {
   }
 }
 
-async function logout(source: CookieSource) {
-  await clearUserCookie(source);
-  applyProfile({
-    source,
-    loggedIn: false,
-    hasCookie: false,
-    validity: "unchecked",
-    userId: "",
-    nickname: "",
-    avatar: "",
-    isVip: false,
-    expiresAt: "",
-  });
+async function logout(source: PlatformSource) {
+  if (source === "kg" || source === "wy") {
+    await clearUserCookie(source);
+    applyCookieProfile({
+      source,
+      loggedIn: false,
+      hasCookie: false,
+      validity: "unchecked",
+      userId: "",
+      nickname: "",
+      avatar: "",
+      isVip: null,
+      expiresAt: "",
+    });
+  } else if (source === "kg-lite") {
+    await electronAPI.klPersonalClear();
+    await loadProfile("kg-lite", false);
+  } else {
+    await electronAPI.qqClearWebLogin();
+    await loadProfile("qq", false);
+  }
   window.$message.success("登录凭据已清除");
 }
 
-function applyProfile(profile: CookieAccountProfile) {
+function applyCookieProfile(profile: CookieAccountProfile) {
   const item = findAccount(profile.source);
-  item.loggedIn = profile.loggedIn;
   item.hasCookie = profile.hasCookie ?? profile.loggedIn;
   item.validity = profile.validity ?? (profile.loggedIn ? "valid" : "unchecked");
   item.nickname = profile.nickname;
@@ -326,13 +407,13 @@ function applyProfile(profile: CookieAccountProfile) {
   setCookieAccountStatus(profile);
 }
 
-function findAccount(source: CookieSource) {
-  return accounts.find((item) => item.source === source) ?? accounts[0];
-}
-
 onMounted(() => {
-  void loadProfile("kg");
-  void loadProfile("wy");
+  void Promise.all([
+    loadProfile("kg"),
+    loadProfile("wy"),
+    loadProfile("kg-lite"),
+    loadProfile("qq"),
+  ]);
 });
 </script>
 

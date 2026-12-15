@@ -613,6 +613,8 @@ const cookieApiIpc = {
   conceptVipRefreshStates: () => ipcRenderer.invoke("concept-vip:refresh-states"),
   conceptVipRefreshToken: (uid: string) =>
     ipcRenderer.invoke("concept-vip:refresh-token", uid),
+  klPersonalProfile: () => ipcRenderer.invoke("concept-vip:personal-profile"),
+  klPersonalClear: () => ipcRenderer.invoke("concept-vip:personal-clear"),
   contributionCapabilities: () => ipcRenderer.invoke("contribution:capabilities"),
   discoverContributionLeaderboard: () => ipcRenderer.invoke("contribution:discover-leaderboard"),
   contributionLeaderboard: () => ipcRenderer.invoke("contribution:leaderboard"),
@@ -644,6 +646,14 @@ const cookieApiIpc = {
   setCookieAutoRefresh: (enabled: boolean) =>
     ipcRenderer.invoke("cookie:set-auto-refresh", Boolean(enabled)),
   refreshAllCookieAccounts: () => ipcRenderer.invoke("cookie:refresh-all"),
+  thirdPartyLoginStart: (payload: { source: "kg" | "kg-lite" | "wy" | "qq"; method: "qr" | "sms" }) =>
+    ipcRenderer.invoke("third-party-login:start", cloneIpcPayload(payload)),
+  thirdPartyLoginPoll: (sessionId: string) => ipcRenderer.invoke("third-party-login:poll", sessionId),
+  thirdPartyLoginSendSms: (payload: { sessionId: string; phone: string }) =>
+    ipcRenderer.invoke("third-party-login:send-sms", cloneIpcPayload(payload)),
+  thirdPartyLoginVerifySms: (payload: { sessionId: string; code: string; selectedUserid?: string }) =>
+    ipcRenderer.invoke("third-party-login:verify-sms", cloneIpcPayload(payload)),
+  thirdPartyLoginCancel: (sessionId: string) => ipcRenderer.invoke("third-party-login:cancel", sessionId),
   getCookieDebugUserInfo: (source: "kg" | "wy") =>
     ipcRenderer.invoke("cookie:debug-user-info", source),
   exportCookieFiles: () => ipcRenderer.invoke("cookie:export-files"),
@@ -685,6 +695,8 @@ const downloadApiIpc = {
   listDownloadRecords: () => ipcRenderer.invoke("download:records"),
   listDownloadedSongs: () => ipcRenderer.invoke("download:songs"),
   getSongDownloadQuota: () => ipcRenderer.invoke("download:get-quota"),
+  onDownloadChanged: (callback: (event: import("../src/types/download").DownloadChangeEvent) => void) =>
+    on("download:changed", callback),
 };
 
 function normalizeError(error: unknown, context?: Record<string, unknown>) {

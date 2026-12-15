@@ -1,11 +1,15 @@
 package cn.partialy.pm.network.cookie
 
 import android.content.Context
+import cn.partialy.pm.conceptvip.ConceptVipService
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.model.WyAccountResponse
+import cn.partialy.pm.network.login.UnifiedLoginEngine
 import cn.partialy.pm.utils.localdata.AppConfigStore
 import com.google.gson.Gson
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.security.MessageDigest
+import java.util.concurrent.ThreadLocalRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +47,8 @@ class ThirdPartyAccountsRepository @Inject constructor(
     private val wy: WyCookieRepository,
     private val qq: QqAccountRepository,
     private val qqStore: QqMusicSessionStore,
+    private val klPersonal: KlPersonalAccountRepository,
+    private val unifiedLogin: UnifiedLoginEngine,
     private val configManager: ConfigManager,
     @ApplicationContext context: Context,
 ) {
@@ -57,24 +63,29 @@ class ThirdPartyAccountsRepository @Inject constructor(
     private val publishLock = Any()
     private val gson = Gson()
     private val qqState = MutableStateFlow(ThirdPartyAccountState(QQ, null, false, ThirdPartyLoginValidity.UNCHECKED))
-    private val mutableStates = MutableStateFlow((MusicCookieManager.sources + QQ).map {
+    private val mutableStates = MutableStateFlow((MusicCookieManager.sources + KlPersonalAccountRepository.SOURCE_KL + QQ).map {
         ThirdPartyAccountState(it, null, false, ThirdPartyLoginValidity.UNCHECKED)
     })
     val states = mutableStates.asStateFlow()
 
     /** 只暴露不含凭证的会话标识，供页面判断重建期间是否发生重新登录。 */
-    fun sessionKeys(): List<String> = MusicCookieManager.sources.map(::sessionKey) + qqStore.sessionKey()
+    fun sessionKeys(): List<String> = MusicCookieManager.sources.map(::sessionKey) + klPersonal.sessionKey() + qqStore.sessionKey()
 
-    fun sessionKey(source: String): String = if (source == QQ) qqStore.sessionKey() else manager.snapshot(source).sessionKey
+    fun sessionKey(source: String): String = when (source) {
+        QQ -> qqStore.sessionKey()
+        KlPersonalAccountRepository.SOURCE_KL -> klPersonal.sessionKey()
+        else -> manager.snapshot(source).sessionKey
+    }
 
     init {
         scope.launch { manager.changes.collect { publish() } }
+        scope.launch { klPersonal.state.collect { publish() } }
         scope.launch { qqState.collect { publish() } }
         scope.launch { qqStore.changes.collect { syncQqState(qqStore.snapshot()) } }
     }
 
     private fun publish() = synchronized(publishLock) {
-        mutableStates.value = (manager.accountStates() + qqState.value).map {
+        mutableStates.value = (manager.accountStates() + klPersonal.snapshotState() + qqState.value).map {
             it.copy(checking = checking[it.source] == it.sessionKey)
         }
     }
@@ -86,8 +97,12 @@ class ThirdPartyAccountsRepository @Inject constructor(
                 .map(manager::snapshot).filter { it.cookie.isNotBlank() }
             coroutineScope {
                 val jobs = sessions.map { session -> async { validate(session) } }
+                val klJob = if (skipSource == KlPersonalAccountRepository.SOURCE_KL) null else async {
+                    klPersonal.fetchProfile()
+                    true
+                }
                 val qqJob = if (skipSource == QQ) null else async { validateQq(qqStore.snapshot()) }
-                (jobs + listOfNotNull(qqJob)).awaitAll().all { it }
+                (jobs + listOfNotNull(klJob, qqJob)).awaitAll().all { it }
             }
         }
     }
@@ -278,30 +293,125 @@ class ThirdPartyAccountsRepository @Inject constructor(
         }
     }
 
-    /** 手动及自动刷新共用凭证校验和落库流程；失败也记录尝试时间，避免进页面反复重试。 */
+    suspend fun saveUnifiedLoginResult(sessionId: String): ThirdPartyAccountState {
+        val cred = unifiedLogin.consumeAuthorized(sessionId)
+        val now = System.currentTimeMillis()
+        when (cred.source) {
+            MusicCookieManager.SOURCE_KG -> {
+                val profile = MusicLoginProfile(
+                    userId = cred.accountId,
+                    nickname = cred.nickname.orEmpty(),
+                    avatarUrl = cred.avatar.orEmpty(),
+                    isVip = null,
+                )
+                val snap = withContext(Dispatchers.IO) {
+                    manager.saveSession(MusicCookieManager.SOURCE_KG, cred.cookie, profile)
+                    manager.snapshot(MusicCookieManager.SOURCE_KG)
+                }
+                recordPlatformRefreshSuccess(MusicCookieManager.SOURCE_KG, cred.cookie, now)
+                validate(snap)
+                return states.value.first { it.source == MusicCookieManager.SOURCE_KG }
+            }
+            MusicCookieManager.SOURCE_WY -> {
+                val profile = MusicLoginProfile(
+                    userId = cred.accountId,
+                    nickname = cred.nickname.orEmpty(),
+                    avatarUrl = cred.avatar.orEmpty(),
+                    isVip = null,
+                )
+                val snap = withContext(Dispatchers.IO) {
+                    manager.saveSession(MusicCookieManager.SOURCE_WY, cred.cookie, profile)
+                    manager.snapshot(MusicCookieManager.SOURCE_WY)
+                }
+                recordPlatformRefreshSuccess(MusicCookieManager.SOURCE_WY, cred.cookie, now)
+                validate(snap)
+                return states.value.first { it.source == MusicCookieManager.SOURCE_WY }
+            }
+            KlPersonalAccountRepository.SOURCE_KL -> {
+                return klPersonal.saveFromAuthorized(cred)
+            }
+            QQ -> {
+                val attempt = withContext(Dispatchers.IO) { qqStore.begin() }
+                val session = QqMusicSession(cookie = cred.cookie, userId = cred.accountId, encryptedUserId = "")
+                importQqSession(attempt, session)
+                recordPlatformRefreshSuccess(QQ, cred.cookie, now)
+                return states.value.first { it.source == QQ }
+            }
+            else -> error("不支持的三方源: ${cred.source}")
+        }
+    }
+
+    internal suspend fun listKlAutoChoices(): List<ConceptVipService.TransferChoice> = klPersonal.listKlAutoTransferChoices()
+
+    internal suspend fun importKlFromAuto(choice: ConceptVipService.TransferChoice): Boolean = klPersonal.importFromKlAuto(choice)
+
+    suspend fun refreshKlStatus(): ThirdPartyAccountState = klPersonal.fetchProfile()
+
+    /** 手动及自动刷新共用凭证校验和落库流程；按平台独立周期尽力刷新，失败短期退避不清空凭据。 */
     suspend fun refresh(expected: List<ThirdPartyAccountState>, onlyIfDue: Boolean = false): ThirdPartyRefreshResult {
         if (!refreshMutex.tryLock()) return ThirdPartyRefreshResult.SKIPPED
         try {
             val state = refreshState.value
-            val elapsed = System.currentTimeMillis() - state.lastAttemptAt
-            if (onlyIfDue && (!state.autoRefresh || (state.lastAttemptAt > 0 && elapsed <= REFRESH_INTERVAL))) {
+            if (onlyIfDue && !state.autoRefresh) {
                 return ThirdPartyRefreshResult.SKIPPED
             }
+            val now = System.currentTimeMillis()
             val accounts = if (onlyIfDue) manager.accountStates() else expected
             val sessions = accounts.filter { it.loggedIn && it.source in MusicCookieManager.sources }.mapNotNull { account ->
-                manager.snapshot(account.source).takeIf { it.cookie.isNotBlank() && it.sessionKey == account.sessionKey }
+                manager.snapshot(account.source).takeIf {
+                    it.cookie.isNotBlank() && it.sessionKey == account.sessionKey &&
+                        (!onlyIfDue || isPlatformDue(account.source, it.cookie, now))
+                }
             }
             val qqSnapshot = withContext(Dispatchers.IO) { qqStore.snapshot() }.takeIf { (attempt, session) ->
-                session != null && (onlyIfDue || expected.any { it.source == QQ && it.loggedIn && it.sessionKey == attempt.sessionKey })
+                session != null && (onlyIfDue || expected.any { it.source == QQ && it.loggedIn && it.sessionKey == attempt.sessionKey }) &&
+                    (!onlyIfDue || isPlatformDue(QQ, session.cookie, now))
             }
-            if (sessions.isEmpty() && qqSnapshot == null) return ThirdPartyRefreshResult.SKIPPED
+            val shouldCheckKl = !onlyIfDue && expected.any { it.source == KlPersonalAccountRepository.SOURCE_KL && it.loggedIn }
+            if (sessions.isEmpty() && qqSnapshot == null && !shouldCheckKl) return ThirdPartyRefreshResult.SKIPPED
             mutableRefreshState.update { it.copy(refreshing = true) }
             return mutex.withLock {
                 withContext(Dispatchers.IO) {
                     val results = coroutineScope {
-                        val jobs = sessions.map { session -> async { session.source to refreshOne(session) } }
-                        val qqJob = qqSnapshot?.let { async { QQ to refreshQq(it) } }
-                        (jobs + listOfNotNull(qqJob)).awaitAll()
+                        val jobs = sessions.map { session ->
+                            async {
+                                val ok = refreshOne(session)
+                                val latestCookie = manager.snapshot(session.source).cookie.ifBlank { session.cookie }
+                                if (ok == true) {
+                                    recordPlatformRefreshSuccess(session.source, latestCookie, System.currentTimeMillis())
+                                } else if (ok == false) {
+                                    val expired = manager.accountStates().firstOrNull { it.source == session.source }?.validity == ThirdPartyLoginValidity.EXPIRED
+                                    recordPlatformRefreshFailure(session.source, latestCookie, expired, System.currentTimeMillis())
+                                }
+                                session.source to ok
+                            }
+                        }
+                        val qqJob = qqSnapshot?.let { snap ->
+                            async {
+                                val qqSession = snap.second!!
+                                val isWechat = isQqWechatCookie(qqSession.cookie)
+                                val ok = if (isWechat) {
+                                    // 微信登录态不做自动续期，仅校验有效性
+                                    validateQq(snap)
+                                    qqState.value.validity != ThirdPartyLoginValidity.EXPIRED
+                                } else {
+                                    refreshQq(snap)
+                                }
+                                val latestCookie = qqStore.snapshot().second?.cookie ?: qqSession.cookie
+                                if (ok == true) {
+                                    recordPlatformRefreshSuccess(QQ, latestCookie, System.currentTimeMillis())
+                                } else if (ok == false) {
+                                    val expired = qqState.value.validity == ThirdPartyLoginValidity.EXPIRED
+                                    recordPlatformRefreshFailure(QQ, latestCookie, expired, System.currentTimeMillis())
+                                }
+                                QQ to ok
+                            }
+                        }
+                        val klJob = if (shouldCheckKl) async {
+                            val st = klPersonal.fetchProfile()
+                            KlPersonalAccountRepository.SOURCE_KL to (st.validity != ThirdPartyLoginValidity.EXPIRED)
+                        } else null
+                        (jobs + listOfNotNull(qqJob, klJob)).awaitAll()
                     }
                         .filter { it.second != null }
                     if (results.isEmpty()) return@withContext ThirdPartyRefreshResult.SKIPPED
@@ -318,6 +428,100 @@ class ThirdPartyAccountsRepository @Inject constructor(
             mutableRefreshState.update { it.copy(refreshing = false) }
             refreshMutex.unlock()
         }
+    }
+
+    private fun fingerprintCookie(cookie: String): String {
+        if (cookie.isBlank()) return ""
+        val digest = MessageDigest.getInstance("SHA-256").digest(cookie.toByteArray(Charsets.UTF_8))
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun randomHoursMs(minHours: Int, maxHours: Int): Long {
+        val hours = ThreadLocalRandom.current().nextDouble(minHours.toDouble(), maxHours.toDouble())
+        return (hours * 3_600_000.0).toLong()
+    }
+
+    private fun isQqWechatCookie(cookie: String): Boolean {
+        val pairs = cookie.split(";").mapNotNull { seg ->
+            val idx = seg.indexOf('=')
+            if (idx > 0) seg.substring(0, idx).trim() to seg.substring(idx + 1).trim() else null
+        }.toMap()
+        val key = pairs["musickey"] ?: pairs["qm_keyst"] ?: pairs["qqmusic_key"] ?: ""
+        return pairs["login_type"] == "2" || key.startsWith("W_X")
+    }
+
+    private fun computeNextRefreshAt(source: String, cookie: String, now: Long): Long {
+        return when (source) {
+            MusicCookieManager.SOURCE_KG -> now + randomHoursMs(480, 600) // 20~25 天
+            MusicCookieManager.SOURCE_WY -> now + randomHoursMs(720, 4080) // 30~170 天
+            QQ -> {
+                var next = now + randomHoursMs(48, 68)
+                val pairs = cookie.split(";").mapNotNull { seg ->
+                    val idx = seg.indexOf('=')
+                    if (idx > 0) seg.substring(0, idx).trim() to seg.substring(idx + 1).trim() else null
+                }.toMap()
+                val createRaw = (pairs["musickey_create_time"] ?: pairs["musickeyCreateTime"])?.toLongOrNull()
+                val expiresSec = (pairs["key_expires_in"] ?: pairs["keyExpiresIn"])?.toLongOrNull()
+                if (createRaw != null && createRaw > 0L && expiresSec != null && expiresSec > 0L) {
+                    val createMs = if (createRaw < 1_000_000_000_000L) createRaw * 1000L else createRaw
+                    val safeEnd = createMs + expiresSec * 1000L - 2L * 3_600_000L
+                    if (safeEnd > now) next = minOf(next, safeEnd)
+                }
+                next
+            }
+            else -> Long.MAX_VALUE
+        }
+    }
+
+    private fun readPerSourceRefreshMap(): JSONObject {
+        val raw = config.read(PER_SOURCE_REFRESH)?.valueJson ?: return JSONObject()
+        return runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+    }
+
+    private fun isPlatformDue(source: String, cookie: String, now: Long): Boolean {
+        val fp = fingerprintCookie(cookie)
+        if (fp.isEmpty()) return false
+        val root = readPerSourceRefreshMap()
+        val item = root.optJSONObject(source)
+        if (item == null || item.optString("fp") != fp) {
+            val initObj = JSONObject()
+                .put("lastAttemptAt", 0L)
+                .put("nextRefreshAt", computeNextRefreshAt(source, cookie, now))
+                .put("fp", fp)
+            root.put(source, initObj)
+            config.write(PER_SOURCE_REFRESH, root.toString(), namespace = "third_party_login")
+            return false
+        }
+        return now >= item.optLong("nextRefreshAt", 0L)
+    }
+
+    private fun recordPlatformRefreshSuccess(source: String, cookie: String, now: Long) {
+        val root = readPerSourceRefreshMap()
+        root.put(
+            source,
+            JSONObject()
+                .put("lastAttemptAt", now)
+                .put("lastSucceededAt", now)
+                .put("lastSucceeded", true)
+                .put("nextRefreshAt", computeNextRefreshAt(source, cookie, now))
+                .put("fp", fingerprintCookie(cookie)),
+        )
+        config.write(PER_SOURCE_REFRESH, root.toString(), namespace = "third_party_login")
+    }
+
+    private fun recordPlatformRefreshFailure(source: String, cookie: String, expired: Boolean, now: Long) {
+        val root = readPerSourceRefreshMap()
+        val prev = root.optJSONObject(source)
+        root.put(
+            source,
+            JSONObject()
+                .put("lastAttemptAt", now)
+                .put("lastSucceededAt", prev?.optLong("lastSucceededAt", 0L) ?: 0L)
+                .put("lastSucceeded", false)
+                .put("nextRefreshAt", if (expired) Long.MAX_VALUE else now + TRANSIENT_BACKOFF_MS)
+                .put("fp", fingerprintCookie(cookie)),
+        )
+        config.write(PER_SOURCE_REFRESH, root.toString(), namespace = "third_party_login")
     }
 
     private suspend fun refreshQq(snapshot: Pair<QqMusicSessionStore.Attempt, QqMusicSession?>): Boolean? {
@@ -379,23 +583,35 @@ class ThirdPartyAccountsRepository @Inject constructor(
     }
 
     suspend fun clear(source: String, sessionKey: String): Boolean = withContext(Dispatchers.IO) {
-        if (source == QQ) {
-            val snapshot = qqStore.snapshot()
-            if (snapshot.first.sessionKey != sessionKey) return@withContext false
-            qqStore.withCurrent(snapshot.first) { qqStore.clear(); true } ?: false
-        } else {
-            manager.clearIfCurrent(source, sessionKey).also { publish() }
+        when (source) {
+            QQ -> {
+                val snapshot = qqStore.snapshot()
+                if (snapshot.first.sessionKey != sessionKey) return@withContext false
+                qqStore.withCurrent(snapshot.first) { qqStore.clear(); true } ?: false
+            }
+            KlPersonalAccountRepository.SOURCE_KL -> {
+                if (klPersonal.sessionKey() != sessionKey) return@withContext false
+                klPersonal.clear()
+                true
+            }
+            else -> manager.clearIfCurrent(source, sessionKey).also { publish() }
         }
     }
 
     suspend fun clearAll(expected: List<ThirdPartyAccountState>): Boolean = withContext(Dispatchers.IO) {
-        manager.clearAllIfCurrent(expected).also { publish() }
+        val ok = manager.clearAllIfCurrent(expected)
+        expected.firstOrNull { it.source == KlPersonalAccountRepository.SOURCE_KL && it.loggedIn }?.let {
+            if (klPersonal.sessionKey() == it.sessionKey) klPersonal.clear()
+        }
+        publish()
+        ok
     }
 
     private companion object {
         val QQ = WebMusicLoginSource.QQ.sourceKey
         const val REFRESH_SETTINGS = "third_party_login.refresh_settings"
         const val REFRESH_RESULT = "third_party_login.refresh_result"
-        const val REFRESH_INTERVAL = 24L * 60 * 60 * 1000
+        const val PER_SOURCE_REFRESH = "third_party_login.per_source_refresh"
+        const val TRANSIENT_BACKOFF_MS = 6L * 60 * 60 * 1000
     }
 }

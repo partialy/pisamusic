@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, safeStorage, session, type WebContents } from "electron";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { getAppDataPath } from "../core/appPaths";
 import { identityRevision, onAccountIdentityChanged } from "../account/accountIdentity";
@@ -83,12 +83,36 @@ export async function loadQqWebLoginStatus(){
 function save(data: QqSession) {
   if (!canEncrypt()) throw new Error("系统安全存储不可用");
   const target = filePath(), temp = target + "." + randomUUID() + ".tmp";
+  mkdirSync(path.dirname(target), { recursive: true });
   try {
     writeFileSync(temp, safeStorage.encryptString(JSON.stringify(data)), { mode: 0o600 });
     renameSync(temp, target);
   } finally {
     if (existsSync(temp)) unlinkSync(temp);
   }
+}
+
+export function isQqWechatSession(): boolean {
+  const s = readQqMusicSession();
+  if (!s) return false;
+  const pairs = qqCookiePairs(s.cookie);
+  const key = pairs.get("musickey") || pairs.get("qm_keyst") || pairs.get("qqmusic_key") || "";
+  return pairs.get("login_type") === "2" || key.startsWith("W_X");
+}
+
+export async function saveQqWebLoginFromProxy(userId: string, cookie: string): Promise<QqStatus> {
+  if (!canEncrypt()) throw new Error("系统安全存储不可用");
+  const parsed = pickQqMusicSession([...qqCookiePairs(cookie)].map(([name, value]) => ({ name, value })));
+  if (!parsed || parsed.userId !== userId) {
+    throw new Error("QQ 登录凭据格式无效");
+  }
+  revision++;
+  save({
+    cookie: parsed.cookie,
+    userId: parsed.userId,
+    status: { ...emptyWebMusicStatus("qq"), hasCookie: true, userId: parsed.userId, validity: "valid", checkedAt: Date.now() },
+  });
+  return (await refreshQqWebLogin(false)).status;
 }
 export function clearQqWebLogin(): QqStatus {
   revision++;

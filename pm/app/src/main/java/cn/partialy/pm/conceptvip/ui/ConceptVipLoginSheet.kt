@@ -136,6 +136,20 @@ internal object ConceptVipLoginSheet {
             updateSendBtnState()
         }
 
+        fun showQrIdleState() {
+            qrJob?.cancel()
+            clearQrBitmap()
+            qrExpiredOrFailed = false
+            binding.loadingView.isVisible = false
+            binding.qrFrame.isVisible = false
+            binding.refreshButton.isVisible = false
+            binding.primaryButton.isVisible = true
+            binding.primaryButton.isEnabled = true
+            binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
+            setStatus(activity.getString(R.string.contribution_get_qr))
+            setHint("点击下方按钮获取酷狗概念版登录二维码")
+        }
+
         fun startQrFlow() {
             qrJob?.cancel()
             clearQrBitmap()
@@ -352,7 +366,7 @@ internal object ConceptVipLoginSheet {
             verifySms.isVisible = currentMode == "sms"
             binding.switchQrButton.isVisible = false
             if (currentMode == "qr") {
-                startQrFlow()
+                showQrIdleState()
             } else {
                 qrJob?.cancel()
                 clearQrBitmap()
@@ -393,7 +407,7 @@ internal object ConceptVipLoginSheet {
         }
         dialog.show()
         PmMessage.register(dialog)
-        startQrFlow()
+        showQrIdleState()
         return dialog
     }
 }

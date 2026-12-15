@@ -1,6 +1,12 @@
 <template>
   <AppModal v-model:show="visible" :title="scope === 'personal' ? '从 KLAUTO 导入' : '从三方账号导入'" :width="420">
-    <p class="hint">复制完整凭据；同 UID 复用已绑定的 DFID，两处仍独立存储。相同 UID 可覆盖，领取计划和记录不变。</p>
+    <p class="hint">
+      {{
+        scope === "personal"
+          ? "导入后将整槽覆盖当前 KL 三方账号（不影响 KLAUTO 原账号）。"
+          : "复制完整凭据；同 UID 复用已绑定的 DFID，两处仍独立存储。相同 UID 可覆盖，领取计划和记录不变。"
+      }}
+    </p>
     <n-spin :show="loading">
       <n-empty v-if="!choices.length && !loading" :description="error || '暂无可导入账号'" />
       <div v-for="item in choices" :key="item.userid" class="choice">

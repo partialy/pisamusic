@@ -5,7 +5,7 @@ import { lstat, realpath, stat, unlink } from "node:fs/promises";
 import { getAppDatabase } from "../database";
 import { acquireFileLock, identifyFile } from "./downloadFileLocks";
 import type { FileIdentity } from "./downloadFileLocks";
-import { initializeDownloadService, taskSnapshot } from "./downloadService";
+import { initializeDownloadService, notifyDownloadChanged, taskSnapshot } from "./downloadService";
 import { removeManagedPart } from "./downloadTransfer";
 import { beginDownloadFileOperation } from "./downloadOperationGuard";
 import type { DownloadDeleteItem, DownloadDeletePreview, DownloadDeleteResult, DownloadFileDetail, DownloadFileTarget, LocalFileRemoveResult } from "../../src/types/download";
@@ -179,6 +179,9 @@ export async function deleteDownloads(input: { previewId: string; deleteFiles?: 
     }
     finally { finish?.(); }
     items.push(result);
+  }
+  if (items.some(item => item.recordsRemoved > 0 || item.status === "shared" || item.status === "occupied" || item.status === "failed")) {
+    notifyDownloadChanged({ kind: "files" });
   }
   return {
     recordsRemoved: items.reduce((sum, item) => sum + item.recordsRemoved, 0),

@@ -6,7 +6,7 @@ import type { GatewaySignConfig } from "../gatewaySigner";
 import { CredentialAdminError, saveAdminLoginCredential } from "./adminService";
 import { validateKgLiteCookie } from "./fingerprint";
 import { resolveLoginGatewaySign } from "./loginSession";
-import { cookieHeader, fetchLoginResponse, LoginUpstreamError, mergeKugouLoginCookies, mergeKugouResponseCookies } from "./loginUpstream";
+import { cookieHeader, fetchLoginResponse, LoginUpstreamError, mergeKugouLoginCookies, mergeKugouResponseCookies, parseKugouSmsCandidates, type SmsAccountCandidate } from "./loginUpstream";
 import { captureRefreshResponse } from "./refreshResponse";
 
 const SOURCE = "kg-lite";
@@ -17,7 +17,7 @@ const MIN_QR_POLL_INTERVAL_MS = 1_800;
 const SMS_INTERVAL_MS = 60_000;
 const MAX_SMS_ATTEMPTS = 5;
 type Method = "qr" | "sms";
-type State = "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "RESULT" | "EXPIRED" | "FAILED";
+type State = "WAIT_SCAN" | "WAIT_CONFIRM" | "SMS_SENT" | "SELECT_ACCOUNT" | "RESULT" | "EXPIRED" | "FAILED";
 type Stage = "login/qr/key" | "login/qr/create" | "login/qr/check" | "captcha/sent" | "login/cellphone";
 type Step = {
   path: `/${Stage}`;
@@ -40,6 +40,8 @@ type Session = {
   attempts: number;
   key?: string;
   phone?: string;
+  lastCode?: string;
+  candidates?: SmsAccountCandidate[];
   account?: string;
   savedId?: string;
 };
@@ -59,6 +61,8 @@ function clearAuthorization(s: Session) {
   s.jar.clear();
   s.key = undefined;
   s.phone = undefined;
+  s.lastCode = undefined;
+  s.candidates = undefined;
   s.account = undefined;
 }
 
@@ -113,6 +117,7 @@ function snapshot(s: Session, state: State, steps: Step[], qrImage?: string) {
   const account = state === "RESULT" ? s.account : undefined;
   const result = {
     sessionId: s.id, method: s.method, state, expiresAt: s.expiresAt, steps, cookie: cookieHeader(s), qrImage,
+    ...(state === "SELECT_ACCOUNT" && s.candidates ? { candidates: s.candidates } : {}),
     ...(account ? { canSave: true, accountHint: account } : {}),
   };
   if (state === "EXPIRED" || state === "FAILED") drop(s);
@@ -180,6 +185,8 @@ function acceptAuthorization(s: Session, body: Record<string, unknown>, step: St
   s.account = userid;
   s.key = undefined;
   s.phone = undefined;
+  s.lastCode = undefined;
+  s.candidates = undefined;
   s.expiresAt = Date.now() + SAVE_TTL_MS;
   return true;
 }
@@ -265,17 +272,36 @@ export function checkKgLiteLogin(owner: string, id: string) {
 
 export function verifyKgLiteLogin(owner: string, id: string, input: unknown) {
   const s = lookup(owner, id, "sms");
-  const { code } = object(input);
+  const { code: rawCode, selectedUserid: rawSelected } = object(input);
   const phone = s.phone;
+  const selectedUserid = typeof rawSelected === "string" ? rawSelected.trim() : "";
+  const selecting = Boolean(s.candidates?.length);
+  if (selectedUserid) {
+    if (!selecting || !s.candidates?.some(c => c.userid === selectedUserid)) {
+      throw new CredentialAdminError("请选择有效的候选账号");
+    }
+  }
+  const code = typeof rawCode === "string" && rawCode.trim() ? rawCode.trim() : (selectedUserid ? s.lastCode : "");
   if (!phone || typeof code !== "string" || !/^\d{4,8}$/.test(code)) {
     throw new CredentialAdminError("请输入有效验证码");
   }
   return runStep(s, async steps => {
+    const params: Record<string, string> = { mobile: phone, code, ...(selectedUserid ? { userid: selectedUserid } : {}) };
+    const body = await request(s, steps, "login/cellphone", params, true);
+    if (body && !selectedUserid && Number(body.error_code) === 34175) {
+      const candidates = parseKugouSmsCandidates(body.data);
+      if (candidates.length > 0) {
+        s.candidates = candidates;
+        s.lastCode = code;
+        return "SELECT_ACCOUNT";
+      }
+    }
     s.attempts++;
-    const body = await request(s, steps, "login/cellphone", { mobile: phone, code }, true);
     if (body && statusOf(body.status) === "1" && (!statusOf(body.error_code) || statusOf(body.error_code) === "0") &&
-        acceptAuthorization(s, body, steps[steps.length - 1])) return "RESULT";
-    return s.attempts >= MAX_SMS_ATTEMPTS ? "FAILED" : "SMS_SENT";
+        acceptAuthorization(s, body, steps[steps.length - 1])) {
+      return "RESULT";
+    }
+    return s.attempts >= MAX_SMS_ATTEMPTS ? "FAILED" : (selectedUserid ? "SELECT_ACCOUNT" : "SMS_SENT");
   });
 }
 

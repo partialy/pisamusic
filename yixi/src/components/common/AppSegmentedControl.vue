@@ -12,9 +12,20 @@
       class="app-segmented-btn"
       :aria-pressed="modelValue === item.value"
       :disabled="item.disabled"
-      :class="{ selected: modelValue === item.value }"
+      :class="{ selected: modelValue === item.value, 'has-tag-style': Boolean(item.tagStyle) }"
+      :style="item.tagStyle ? {
+        '--seg-tag-color': item.tagStyle.color,
+        '--seg-tag-bg': item.tagStyle.bgColor || 'var(--surface-control-active)',
+        '--seg-tag-border': item.tagStyle.borderColor || 'transparent',
+      } : undefined"
       @click="$emit('update:modelValue', item.value)"
     >
+      <span
+        v-if="item.dotColor"
+        class="app-segmented-dot"
+        :style="{ background: item.dotColor }"
+        aria-hidden="true"
+      />
       <component v-if="item.icon" :is="item.icon" :size="size === 'compact' ? 15 : 17" aria-hidden="true" />
       <span class="app-segmented-label">{{ item.label }}</span>
       <span v-if="item.badge !== undefined && item.badge !== ''" class="app-segmented-badge">{{ item.badge }}</span>
@@ -23,11 +34,24 @@
 </template>
 <script setup lang="ts" generic="T extends string">
 import type { Component } from "vue";
+export interface SegmentedTagStyle {
+  color: string;
+  bgColor?: string;
+  borderColor?: string;
+}
 withDefaults(
   defineProps<{
     modelValue: T;
     label: string;
-    options: readonly { value: T; label: string; badge?: string | number; icon?: Component; disabled?: boolean }[];
+    options: readonly {
+      value: T;
+      label: string;
+      badge?: string | number;
+      icon?: Component;
+      disabled?: boolean;
+      dotColor?: string;
+      tagStyle?: SegmentedTagStyle;
+    }[];
     block?: boolean;
     size?: "default" | "compact";
   }>(),
@@ -91,6 +115,23 @@ defineEmits<{ "update:modelValue": [value: T] }>();
   color: var(--text-accent);
   font-weight: 600;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.app-segmented-btn.has-tag-style {
+  border: 1px solid transparent;
+}
+
+.app-segmented-btn.has-tag-style.selected {
+  background: var(--seg-tag-bg);
+  border-color: var(--seg-tag-border);
+  color: var(--seg-tag-color);
+}
+
+.app-segmented-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
 }
 
 .app-segmented-btn:hover:not(:disabled):not(.selected) {

@@ -602,6 +602,27 @@ let revision = 0;
 let polling = false;
 let lastDone = "";
 
+function isTaskActive(snap: MediaMatchTaskSnapshot | null): boolean {
+  return Boolean(snap && (snap.draining || snap.busy || snap.task?.state === "running"));
+}
+
+function stopPoll() {
+  if (poll) {
+    clearInterval(poll);
+    poll = undefined;
+  }
+}
+
+function syncPoll() {
+  if (!props.show || !isTaskActive(snapshot.value)) {
+    stopPoll();
+    return;
+  }
+  if (!poll) {
+    poll = setInterval(() => void load(), 1000);
+  }
+}
+
 function report(error: unknown) {
   window.$message.error(error instanceof Error ? error.message : "词图操作失败");
 }
@@ -614,6 +635,7 @@ async function load() {
     const result = await window.electronAPI.getMediaMatchTask();
     if (rev !== revision) return;
     snapshot.value = result;
+    syncPoll();
     const next = result.task
       ? result.task.id + ":" + result.task.state + ":" + result.task.items.filter((i) => i.state === "matched").length
       : "";
@@ -648,6 +670,7 @@ async function start() {
       cover: cover.value,
       replaceAuto: replaceAuto.value,
     });
+    syncPoll();
   } catch (error) {
     report(error);
   } finally {
@@ -661,6 +684,7 @@ async function control(action: MediaMatchAction) {
   busy.value = true;
   try {
     snapshot.value = await window.electronAPI.controlMediaMatchTask(task.value.id, action);
+    syncPoll();
   } catch (error) {
     report(error);
   } finally {
@@ -806,15 +830,13 @@ watch(
   () => props.show,
   (show) => {
     revision++;
-    if (poll) clearInterval(poll);
-    poll = undefined;
+    stopPoll();
     if (show) {
       activeTab.value = "task";
       exceptionLimit.value = 50;
       scope.value = selectedLocalCount.value ? "selected" : "all";
       void load();
       void loadStorage();
-      poll = setInterval(() => void load(), 1000);
     } else {
       reviewShow.value = false;
       snapshot.value = null;
@@ -826,7 +848,7 @@ watch(
 
 onBeforeUnmount(() => {
   revision++;
-  if (poll) clearInterval(poll);
+  stopPoll();
 });
 </script>
 
