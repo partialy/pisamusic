@@ -9,26 +9,13 @@
     </div>
 
     <template v-else>
-      <div class="filter-bar" role="tablist" aria-label="奖励音源筛选">
-        <button
-          v-for="option in filterOptions"
-          :key="option.value || 'all'"
-          type="button"
-          role="tab"
-          class="filter-pill"
-          :class="{ 'is-active': sourceFilter === option.value }"
-          :aria-selected="sourceFilter === option.value"
-          @click="emit('select-source', option.value)"
-        >
-          <span
-            v-if="option.dotColor"
-            class="filter-dot"
-            :style="{ background: option.dotColor }"
-            aria-hidden="true"
-          />
-          <span>{{ option.label }}</span>
-        </button>
-      </div>
+      <AppSegmentedControl
+        :model-value="sourceFilter"
+        label="奖励音源筛选"
+        :options="filterOptions"
+        size="compact"
+        @update:model-value="emit('select-source', $event)"
+      />
 
       <div v-if="loading && filteredItems.length === 0" class="state-box">
         <n-spin size="medium" />
@@ -98,6 +85,7 @@
 import { computed } from "vue";
 import { NButton, NIcon, NSpin } from "naive-ui";
 import { ChevronDown, LogIn, RefreshCw } from "lucide-vue-next";
+import AppSegmentedControl, { type SegmentedTagStyle } from "@/components/common/AppSegmentedControl.vue";
 import type { ContributionReward } from "@/types/credentialContribution";
 import {
   FIREFLY_SOURCES,
@@ -132,9 +120,13 @@ const filteredItems = computed(() =>
     : props.items,
 );
 
-const filterOptions: { value: RewardSourceFilter; label: string; dotColor?: string }[] = [
+const filterOptions: { value: RewardSourceFilter; label: string; tagStyle?: SegmentedTagStyle }[] = [
   { value: "", label: "全部" },
-  ...FIREFLY_SOURCES.map((s) => ({ value: s.id, label: s.shortLabel, dotColor: s.color })),
+  ...FIREFLY_SOURCES.map((s) => ({
+    value: s.id,
+    label: s.shortLabel,
+    tagStyle: { color: s.color, bgColor: s.bgColor, borderColor: s.borderColor },
+  })),
 ];
 
 function formatGrantedAt(item: ContributionReward): string {
@@ -147,48 +139,6 @@ function formatGrantedAt(item: ContributionReward): string {
   display: flex;
   flex-direction: column;
   gap: 14px;
-}
-
-.filter-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.filter-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border-subtle);
-  background: var(--surface-card);
-  color: var(--text-secondary);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-
-  &:hover {
-    background: var(--surface-row-hover);
-    color: var(--text-primary);
-  }
-
-  &.is-active {
-    border-color: rgba(245, 158, 11, 0.55);
-    background: rgba(245, 158, 11, 0.14);
-    color: #d97706;
-    font-weight: 600;
-  }
-}
-
-.filter-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  flex-shrink: 0;
 }
 
 .rewards-list {
