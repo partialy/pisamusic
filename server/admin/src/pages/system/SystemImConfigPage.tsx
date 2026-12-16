@@ -1,0 +1,568 @@
+import { useCallback, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  Alert,
+  Avatar,
+  Button,
+  Card,
+  Checkbox,
+  InputNumber,
+  Modal,
+  Space,
+  Spin,
+  Switch,
+  Tag,
+  message,
+} from "antd";
+import {
+  ExclamationCircleOutlined,
+  MessageOutlined,
+  ReloadOutlined,
+  SaveOutlined,
+  UserSwitchOutlined,
+} from "@ant-design/icons";
+import { fetchAdminImConfig, saveAdminImConfig } from "../../api/im";
+import { fetchSidebarMenu } from "../../api/sidebarMenu";
+import { adminCardClasses, MODAL_WIDTH } from "../../constants/theme";
+import type { AdminUserListItem } from "../../types/config";
+import { ImApiError, type AdminImConfig } from "../../types/im";
+import ImOfficialProfileEditor from "../../components/im/ImOfficialProfileEditor";
+import { ModalTitle } from "../../components/ui/ModalTitle";
+import AdminUserPicker from "../../components/users/AdminUserPicker";
+
+interface ConfigDraft {
+  enabled: boolean;
+  authorUserId: string | null;
+  authorDisplay: {
+    id: string;
+    username: string;
+    nickname: string;
+    avatarUrl: string;
+    banned: boolean;
+  } | null;
+  officialNicknameOverride: string | null;
+  officialAvatarFileId: string | null;
+  officialAvatarOverrideUrl: string | null;
+  autoReleaseEnabled: boolean;
+  releaseDelaySeconds: number;
+  maxTextLength: number;
+  sendPerMinute: number;
+  confirmRebind: boolean;
+  clearProfileOverridesOnRebind: boolean;
+}
+
+function draftFromConfig(cfg: AdminImConfig): ConfigDraft {
+  return {
+    enabled: cfg.enabled,
+    authorUserId: cfg.authorUserId,
+    authorDisplay: cfg.authorAccount,
+    officialNicknameOverride: cfg.officialNicknameOverride,
+    officialAvatarFileId: cfg.officialAvatarFileId,
+    officialAvatarOverrideUrl: cfg.officialAvatarOverrideUrl,
+    autoReleaseEnabled: cfg.autoReleaseEnabled,
+    releaseDelaySeconds: cfg.releaseDelaySeconds,
+    maxTextLength: cfg.maxTextLength,
+    sendPerMinute: cfg.sendPerMinute,
+    confirmRebind: false,
+    clearProfileOverridesOnRebind: true,
+  };
+}
+
+export default function SystemImConfigPage() {
+  const navigate = useNavigate();
+  const [serverConfig, setServerConfig] = useState<AdminImConfig | null>(null);
+  const [draft, setDraft] = useState<ConfigDraft | null>(null);
+  const [sidebarBuiltinEnabled, setSidebarBuiltinEnabled] = useState<boolean>(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSelected, setPickerSelected] = useState<AdminUserListItem[]>([]);
+
+  const [rebindModalOpen, setRebindModalOpen] = useState(false);
+  const [pendingAuthor, setPendingAuthor] = useState<AdminUserListItem | null>(null);
+  const [rebindClearOverrides, setRebindClearOverrides] = useState(true);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const [cfg, sidebar] = await Promise.all([
+        fetchAdminImConfig(),
+        fetchSidebarMenu().catch(() => null),
+      ]);
+      setServerConfig(cfg);
+      setDraft(draftFromConfig(cfg));
+      const builtin = sidebar?.builtinItems?.find((item) => item.key === "contact_author");
+      setSidebarBuiltinEnabled(Boolean(builtin?.enabled));
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : "加载即时通讯配置失败");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const isDirty = Boolean(
+    serverConfig &&
+      draft &&
+      (draft.enabled !== serverConfig.enabled ||
+        draft.authorUserId !== serverConfig.authorUserId ||
+        (draft.officialNicknameOverride ?? "") !== (serverConfig.officialNicknameOverride ?? "") ||
+        (draft.officialAvatarFileId ?? "") !== (serverConfig.officialAvatarFileId ?? "") ||
+        draft.autoReleaseEnabled !== serverConfig.autoReleaseEnabled ||
+        draft.releaseDelaySeconds !== serverConfig.releaseDelaySeconds ||
+        draft.maxTextLength !== serverConfig.maxTextLength ||
+        draft.sendPerMinute !== serverConfig.sendPerMinute),
+  );
+
+  const handleConfirmPicker = () => {
+    const picked = pickerSelected[0];
+    if (!picked || !draft || !serverConfig) {
+      setPickerOpen(false);
+      return;
+    }
+    if (picked.accountStatus === "banned") {
+      message.error("已封禁账号不能绑定为官方作者");
+      return;
+    }
+    if (picked.id === draft.authorUserId) {
+      setPickerOpen(false);
+      return;
+    }
+
+    // 若服务端已绑定过旧作者，触发二次确认弹窗
+    if (serverConfig.authorUserId && picked.id !== serverConfig.authorUserId) {
+      setPendingAuthor(picked);
+      setRebindClearOverrides(true);
+      setPickerOpen(false);
+      setRebindModalOpen(true);
+      return;
+    }
+
+    setDraft({
+      ...draft,
+      authorUserId: picked.id,
+      authorDisplay: {
+        id: picked.id,
+        username: picked.username,
+        nickname: picked.nickname?.trim() || picked.username,
+        avatarUrl: picked.avatarUrl || "",
+        banned: false,
+      },
+      confirmRebind: false,
+    });
+    setPickerOpen(false);
+  };
+
+  const handleConfirmRebind = () => {
+    if (!pendingAuthor || !draft) return;
+    setDraft({
+      ...draft,
+      authorUserId: pendingAuthor.id,
+      authorDisplay: {
+        id: pendingAuthor.id,
+        username: pendingAuthor.username,
+        nickname: pendingAuthor.nickname?.trim() || pendingAuthor.username,
+        avatarUrl: pendingAuthor.avatarUrl || "",
+        banned: pendingAuthor.accountStatus === "banned",
+      },
+      confirmRebind: true,
+      clearProfileOverridesOnRebind: rebindClearOverrides,
+      ...(rebindClearOverrides
+        ? { officialNicknameOverride: null, officialAvatarFileId: null, officialAvatarOverrideUrl: null }
+        : {}),
+    });
+    setRebindModalOpen(false);
+    setPendingAuthor(null);
+  };
+
+  const handleSave = async () => {
+    if (!serverConfig || !draft) return;
+    if (draft.enabled && (!draft.authorUserId || draft.authorDisplay?.banned)) {
+      message.warning("开启即时通讯前必须选择有效的未封禁系统账号作为作者");
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await saveAdminImConfig({
+        expectedRevision: serverConfig.configRevision,
+        enabled: draft.enabled,
+        authorUserId: draft.authorUserId,
+        confirmRebind: draft.confirmRebind,
+        clearProfileOverridesOnRebind: draft.clearProfileOverridesOnRebind,
+        officialNicknameOverride: draft.officialNicknameOverride,
+        officialAvatarFileId: draft.officialAvatarFileId,
+        autoReleaseEnabled: draft.autoReleaseEnabled,
+        releaseDelaySeconds: draft.releaseDelaySeconds,
+        maxTextLength: draft.maxTextLength,
+        sendPerMinute: draft.sendPerMinute,
+      });
+      setServerConfig(updated);
+      setDraft(draftFromConfig(updated));
+      if (updated.enabled && !sidebarBuiltinEnabled) {
+        message.warning("IM 配置已保存；请记得前往「侧栏菜单」开启内置项「联系作者」客户端才会显示入口");
+      } else {
+        message.success("即时通讯配置已保存并推送热更新");
+      }
+    } catch (err) {
+      if (err instanceof ImApiError && (err.status === 409 || err.errorCode === "IM_CONFIG_CONFLICT")) {
+        message.error("配置已被其他管理员修改（版本冲突），请点击刷新后再提交（当前草稿未清空）");
+      } else {
+        message.error(err instanceof Error ? err.message : "保存即时通讯配置失败");
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading && !draft) {
+    return (
+      <div className="flex h-60 items-center justify-center">
+        <Spin />
+      </div>
+    );
+  }
+
+  if (loadError && !draft) {
+    return (
+      <Alert
+        type="error"
+        showIcon
+        message="加载即时通讯配置失败"
+        description={loadError}
+        action={
+          <Button size="small" onClick={() => void loadAll()}>
+            重试
+          </Button>
+        }
+      />
+    );
+  }
+
+  if (!draft || !serverConfig) return null;
+
+  const hasValidAuthor = Boolean(draft.authorUserId && !draft.authorDisplay?.banned);
+  const effectivelyVisible = draft.enabled && hasValidAuthor && sidebarBuiltinEnabled;
+  const inheritedName = draft.authorDisplay?.nickname || serverConfig.inheritedProfile.displayName || "作者";
+  const inheritedAvatarUrl = draft.authorDisplay?.avatarUrl || serverConfig.inheritedProfile.avatarUrl || "";
+
+  return (
+    <div className="space-y-4 pb-6" data-config-section="im-config">
+      {/* 顶部版本标识与快捷入口 */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Space wrap size={6}>
+          <Tag color="blue">configRevision: {serverConfig.configRevision}</Tag>
+          <Tag color="purple">authorEpoch: {serverConfig.authorEpoch}</Tag>
+          <Tag>profileRevision: {serverConfig.profileRevision}</Tag>
+          {isDirty && <Tag color="orange">有未保存修改</Tag>}
+        </Space>
+        <Space wrap>
+          <Button icon={<MessageOutlined />} onClick={() => navigate("/im-inbox")}>
+            前往作者收件箱
+          </Button>
+          <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadAll()}>
+            刷新
+          </Button>
+          <Button
+            type="primary"
+            icon={<SaveOutlined />}
+            loading={saving}
+            disabled={!isDirty}
+            onClick={() => void handleSave()}
+          >
+            保存配置
+          </Button>
+        </Space>
+      </div>
+
+      {/* 综合客户端入口可见性诊断条 */}
+      {!draft.enabled ? (
+        <Alert
+          showIcon
+          type="info"
+          message="客户端实际可见：未启用"
+          description="即时通讯总开关当前关闭，客户端不显示入口与未读气泡；历史消息与归档数据保留不删除。"
+        />
+      ) : !hasValidAuthor ? (
+        <Alert
+          showIcon
+          type="error"
+          message="客户端实际可见：作者账号不可用"
+          description="请先绑定有效且未封禁的系统账号作为官方作者。"
+        />
+      ) : !sidebarBuiltinEnabled ? (
+        <Alert
+          showIcon
+          type="warning"
+          message="注意：IM 已启用，但侧栏内置入口「联系作者」尚未开启"
+          description="客户端入口有效可见需同时满足：已登录 ∧ IM 启用 ∧ 作者账号正常 ∧ 侧栏内置项 contact_author 开启。"
+          action={
+            <Button size="small" type="primary" onClick={() => navigate("/sidebar-menus?section=builtin")}>
+              去侧栏菜单开启
+            </Button>
+          }
+        />
+      ) : (
+        <Alert
+          showIcon
+          type="success"
+          message="客户端实际可见：已生效"
+          description="登录用户可在侧栏看到「联系作者」入口并接收顶部专用 IM 横幅（满足总开关、有效作者与侧栏内置项三项条件）。"
+          action={
+            <Button size="small" onClick={() => navigate("/sidebar-menus?section=builtin")}>
+              管理侧栏入口
+            </Button>
+          }
+        />
+      )}
+
+      {/* 卡片 1：功能开关与作者系统账号 */}
+      <Card variant="borderless" className={adminCardClasses} title="功能开关与官方作者账号">
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="font-medium pisa-text-primary">启用即时通讯（联系作者）</div>
+              <p className="mt-1 text-xs pisa-text-secondary">
+                默认关闭；开启前必须绑定有效且未封禁的系统账号。关闭后在线连接会立即断开，历史记录不会删除。
+              </p>
+            </div>
+            <Switch
+              checked={draft.enabled}
+              onChange={(enabled) => setDraft({ ...draft, enabled })}
+              checkedChildren="开启"
+              unCheckedChildren="关闭"
+            />
+          </div>
+
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-[#1a1d24]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar
+                  size={44}
+                  src={draft.authorDisplay?.avatarUrl || undefined}
+                  className="shrink-0 bg-blue-500 font-bold"
+                >
+                  {(draft.authorDisplay?.nickname || "未").slice(0, 1)}
+                </Avatar>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold pisa-text-primary">
+                      {draft.authorDisplay?.nickname || "尚未绑定作者账号"}
+                    </span>
+                    {draft.authorUserId && (
+                      <Tag className="!m-0 font-mono text-[11px]">UID: {draft.authorUserId}</Tag>
+                    )}
+                    {draft.authorDisplay && (
+                      <Tag color={draft.authorDisplay.banned ? "red" : "green"} className="!m-0">
+                        {draft.authorDisplay.banned ? "已封禁" : "正常"}
+                      </Tag>
+                    )}
+                  </div>
+                  <div className="mt-1 text-xs pisa-text-secondary">
+                    作者身份始终取真实系统账号 userId；更换作者会递增 authorEpoch，旧会话转为只读归档且不向新作者迁移历史。
+                  </div>
+                </div>
+              </div>
+              <Button
+                icon={<UserSwitchOutlined />}
+                onClick={() => {
+                  setPickerSelected([]);
+                  setPickerOpen(true);
+                }}
+              >
+                {draft.authorUserId ? "更换作者账号" : "选择作者账号"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* 卡片 2：官方资料覆盖 + 右侧 3 处实时预览 */}
+      <ImOfficialProfileEditor
+        inheritedName={inheritedName}
+        inheritedAvatarUrl={inheritedAvatarUrl}
+        nicknameOverride={draft.officialNicknameOverride}
+        avatarFileId={draft.officialAvatarFileId}
+        avatarOverrideUrl={draft.officialAvatarOverrideUrl}
+        onChangeNickname={(next) => setDraft({ ...draft, officialNicknameOverride: next })}
+        onChangeAvatar={(fileId, previewUrl) =>
+          setDraft({
+            ...draft,
+            officialAvatarFileId: fileId,
+            officialAvatarOverrideUrl: previewUrl,
+          })
+        }
+        onResetAll={() =>
+          setDraft({
+            ...draft,
+            officialNicknameOverride: null,
+            officialAvatarFileId: null,
+            officialAvatarOverrideUrl: null,
+          })
+        }
+      />
+
+      {/* 卡片 3：连接释放策略与限流风控 */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card variant="borderless" className={adminCardClasses} title="PM 客户端连接释放策略">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="font-medium pisa-text-primary">离开消息模块后自动释放连接</div>
+                <p className="mt-1 text-xs pisa-text-secondary">
+                  关闭时 PM 首次进入模块建立连接后保持至进程退出（冷启动不主动建连）；Admin 收件箱独立在离开页面时断开。
+                </p>
+              </div>
+              <Switch
+                checked={draft.autoReleaseEnabled}
+                onChange={(autoReleaseEnabled) => setDraft({ ...draft, autoReleaseEnabled })}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium pisa-text-primary">释放等待时长（秒）</label>
+              <InputNumber
+                className="w-full"
+                min={0}
+                max={86400}
+                precision={0}
+                disabled={!draft.autoReleaseEnabled}
+                value={draft.releaseDelaySeconds}
+                onChange={(val) =>
+                  setDraft({ ...draft, releaseDelaySeconds: typeof val === "number" ? val : 120 })
+                }
+                addonAfter="秒"
+              />
+              <p className="text-xs pisa-text-tertiary">
+                {draft.autoReleaseEnabled
+                  ? `离开消息列表/聊天详情 ${draft.releaseDelaySeconds} 秒后自动断开（0 表示离开立即断开）；期间收到消息不续期。`
+                  : "当前已关闭自动释放，保留时长配置但暂不生效。"}
+              </p>
+            </div>
+          </div>
+        </Card>
+
+        <Card variant="borderless" className={adminCardClasses} title="消息长度、限流与在线态契约">
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium pisa-text-primary">单条消息最大字符数</label>
+                <InputNumber
+                  className="w-full"
+                  min={1}
+                  max={10000}
+                  precision={0}
+                  value={draft.maxTextLength}
+                  onChange={(val) =>
+                    setDraft({ ...draft, maxTextLength: typeof val === "number" ? val : 2000 })
+                  }
+                  addonAfter="字"
+                />
+                <p className="text-xs pisa-text-tertiary">范围 1–10000，默认 2000。</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium pisa-text-primary">单账号发送频率上限</label>
+                <InputNumber
+                  className="w-full"
+                  min={1}
+                  max={1000}
+                  precision={0}
+                  value={draft.sendPerMinute}
+                  onChange={(val) =>
+                    setDraft({ ...draft, sendPerMinute: typeof val === "number" ? val : 20 })
+                  }
+                  addonAfter="条/分"
+                />
+                <p className="text-xs pisa-text-tertiary">范围 1–1000，默认 20；幂等重发不扣额度。</p>
+              </div>
+            </div>
+
+            <Alert
+              type="info"
+              showIcon
+              message="单向在线态已定稿"
+              description={`仅作者端与 Admin 收件箱可见普通用户的真实在线/离线状态；普通用户查看当前官方作者恒显在线。当前实际可见态：${effectivelyVisible ? "已对登录用户可见" : "暂未对用户开放"}。`}
+            />
+          </div>
+        </Card>
+      </div>
+
+      {/* Modal 1：复用 AdminUserPicker 选择作者系统账号 */}
+      <Modal
+        open={pickerOpen}
+        centered
+        width={MODAL_WIDTH.lg}
+        title={
+          <ModalTitle
+            icon={<UserSwitchOutlined className="text-blue-500" />}
+            title="选择作者系统账号"
+          />
+        }
+        onCancel={() => setPickerOpen(false)}
+        onOk={handleConfirmPicker}
+        okText="确定选择"
+        okButtonProps={{ disabled: pickerSelected.length === 0 }}
+        cancelText="取消"
+        destroyOnClose
+      >
+        <div className="pt-2">
+          <AdminUserPicker
+            selected={pickerSelected}
+            onChange={setPickerSelected}
+            maxSelection={1}
+          />
+        </div>
+      </Modal>
+
+      {/* Modal 2：换绑作者二次确认 */}
+      <Modal
+        open={rebindModalOpen}
+        centered
+        width={MODAL_WIDTH.sm}
+        title={
+          <ModalTitle
+            icon={<ExclamationCircleOutlined className="text-amber-500" />}
+            title="确认换绑官方作者账号"
+          />
+        }
+        onCancel={() => {
+          setRebindModalOpen(false);
+          setPendingAuthor(null);
+        }}
+        onOk={handleConfirmRebind}
+        okText="确认换绑"
+        okButtonProps={{ danger: true }}
+        cancelText="取消"
+        destroyOnClose
+      >
+        <div className="space-y-3 pt-2 text-sm">
+          <Alert
+            type="warning"
+            showIcon
+            message={`将递增 authorEpoch（#${serverConfig.authorEpoch} → #${serverConfig.authorEpoch + 1}）`}
+          />
+          <ul className="list-disc space-y-1.5 pl-5 text-xs pisa-text-secondary">
+            <li>现有全部活跃会话将自动转为只读历史归档，并保留归档时刻的官方资料快照。</li>
+            <li>
+              新作者 <b className="pisa-text-primary">{pendingAuthor?.nickname || pendingAuthor?.username}</b>{" "}
+              与新收件箱不会继承前任作者的历史消息和权限。
+            </li>
+            <li>点击「保存配置」后正式生效，前任与新任作者的在线 IM 连接将立即断开重鉴权。</li>
+          </ul>
+          <Checkbox
+            checked={rebindClearOverrides}
+            onChange={(e) => setRebindClearOverrides(e.target.checked)}
+          >
+            同时清空旧的官方昵称与头像覆盖（默认推荐，防止误沿用前任资料）
+          </Checkbox>
+        </div>
+      </Modal>
+    </div>
+  );
+}

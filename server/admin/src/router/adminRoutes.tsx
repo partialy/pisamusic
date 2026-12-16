@@ -12,6 +12,7 @@ export type AdminRouteKey =
   | "downloadPermissions"
   | "downloadQuota"
   | "devices"
+  | "imInbox"
   | "musicSources"
   | "musicCredentials"
   | "musicCredentialPool"
@@ -56,6 +57,7 @@ export type AdminRouteKey =
   | "authConfig"
   | "websiteRateLimit"
   | "systemSync"
+  | "systemIm"
   | "systemRequestCache"
   | "systemNodes"
   | "systemStorage"
@@ -173,6 +175,16 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "devices",
     path: "/devices",
     title: "设备管理",
+    groupKey: "account_group",
+    subGroupKey: "account_identity",
+    groupTitle: GROUP_TITLE_MAP.account_group,
+    subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
+    hideGlobalActions: true,
+  },
+  {
+    key: "imInbox",
+    path: "/im-inbox",
+    title: "联系作者",
     groupKey: "account_group",
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,

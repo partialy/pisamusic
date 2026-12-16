@@ -60,6 +60,7 @@ const DynamicConfigPage = lazy(() => import("./pages/DynamicConfigPage"));
 const EncryptionPage = lazy(() => import("./pages/EncryptionPage"));
 const DatabaseMigrationPage = lazy(() => import("./pages/DatabaseMigrationPage"));
 const DevicesPage = lazy(() => import("./pages/DevicesPage"));
+const ImInboxPage = lazy(() => import("./pages/ImInboxPage"));
 const ListenTogetherManagementPage = lazy(() => import("./pages/ListenTogetherManagementPage"));
 const ClientLogOverviewPage = lazy(() => import("./pages/clientLogs/ClientLogOverviewPage"));
 const ClientDiagnosticLogsPage = lazy(() => import("./pages/clientLogs/ClientDiagnosticLogsPage"));
@@ -148,6 +149,7 @@ export default function App() {
               <Route path="/listening-levels" element={<ListeningLevelsRoute />} />
               <Route path="/download-quota" element={<PlaybackDownloadPage />} />
               <Route path="/devices" element={<DevicesPage />} />
+              <Route path="/im-inbox" element={<ImInboxPage />} />
               <Route path="/messages" element={<Navigate to="/users" replace />} />
 
               <Route path="/music-sources" element={<MusicSourcesPage />} />
