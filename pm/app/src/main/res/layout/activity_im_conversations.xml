@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/imConversationsRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/im_canvas_bg">
+
+    <!-- 底层兄弟容器：供范式一 PmFeatheredGlassView 实时模糊采样 -->
+    <FrameLayout
+        android:id="@+id/backdropContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/im_canvas_bg">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="280dp" />
+
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
+            android:id="@+id/imSwipeRefresh"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/imConversationRecycler"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
+
+                <FrameLayout
+                    android:id="@+id/imLoadingContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+
+                    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_gravity="center" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:id="@+id/imStateContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="32dp"
+                    android:visibility="gone">
+
+                    <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                        android:id="@+id/imStateIllustration"
+                        android:layout_width="@dimen/pm_state_illustration_size"
+                        android:layout_height="@dimen/pm_state_illustration_size"
+                        app:pmStateKind="listEmpty" />
+
+                    <TextView
+                        android:id="@+id/imStateTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center"
+                        android:text="@string/im_empty_title"
+                        android:textColor="@color/im_text_primary"
+                        android:textSize="15.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/imStateDesc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="@string/im_empty_desc"
+                        android:textColor="@color/im_text_secondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+            </FrameLayout>
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+    </FrameLayout>
+
+    <!-- 中层范式一清透磨砂 + 底部 16dp 羽化 -->
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/headerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="96dp" />
+
+    <!-- 顶层悬浮顶栏（含作者端可折叠 12dp 页内搜索框） -->
+    <LinearLayout
+        android:id="@+id/topChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/statusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="10dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_back_24"
+                app:tint="@color/im_text_primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/headerTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:text="@string/im_conversations_title"
+                    android:textColor="@color/im_text_primary"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/headerConnStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/im_text_tertiary"
+                    android:textSize="12sp"
+                    android:visibility="gone"
+                    tools:text="连接中…"
+                    tools:visibility="visible" />
+            </LinearLayout>
+
+            <!-- 作者端搜索触发图标（仅高亮着色，不带背景底板） -->
+            <ImageButton
+                android:id="@+id/btnInlineSearch"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/search"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_search_24"
+                android:visibility="gone"
+                app:tint="@color/im_text_secondary"
+                tools:visibility="visible" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/inlineSearchWrap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_pm_search_inline"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="11dp"
+                android:paddingEnd="6dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_search_24"
+                    app:tint="@color/im_text_secondary" />
+
+                <EditText
+                    android:id="@+id/inlineSearchInput"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="@string/im_search_hint"
+                    android:imeOptions="actionSearch"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:maxLines="1"
+                    android:paddingHorizontal="8dp"
+                    android:singleLine="true"
+                    android:textColor="@color/im_text_primary"
+                    android:textColorHint="@color/im_text_tertiary"
+                    android:textSize="13.5sp" />
+
+                <ImageButton
+                    android:id="@+id/inlineSearchClear"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/loved_songs_search_clear_cd"
+                    android:padding="6dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_close_24dp"
+                    android:visibility="gone"
+                    app:tint="@color/im_text_secondary" />
+            </LinearLayout>
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

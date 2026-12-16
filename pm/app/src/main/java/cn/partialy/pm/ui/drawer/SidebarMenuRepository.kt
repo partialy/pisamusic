@@ -116,6 +116,7 @@ data class SidebarMenuUiState(
     val listSections: List<SidebarListSectionDto> = emptyList(),
     val gridSection: SidebarGridSectionDto = SidebarGridSectionDto(),
     val dismissedBadgeKeys: Set<String> = emptySet(),
+    val imShowEntryBubble: Boolean = false,
     val nowMillis: Long = System.currentTimeMillis(),
     val updatedAt: Long = 0L,
 ) {
@@ -125,10 +126,11 @@ data class SidebarMenuUiState(
     val hasGridItems: Boolean
         get() = !isLocalMode && gridSection.enabled && gridSection.items.isNotEmpty()
 
-    /** 三条杠汇总红点：横栏与宫格中存在任意按规则可见的红点 */
+    /** 三条杠汇总红点：横栏与宫格按规则可见红点 + 联系作者 IM 入口未读气泡（不影响意见反馈独立红点）。 */
     val hasUnreadOnceRedDot: Boolean
         get() {
             if (isLocalMode) return false
+            if (imShowEntryBubble) return true
             val visibleItems = buildList {
                 if (hasListSections) {
                     listSections.forEach { sec ->
@@ -183,6 +185,7 @@ class SidebarMenuRepository(
     private var cachedConfig: SidebarMenuConfigDto = loadCachedConfig()
     private var dismissedKeys: Set<String> = cache.readDismissedBadgeKeys()
     private var localMode: Boolean = false
+    private var imShowEntryBubble: Boolean = false
 
     private val _state = MutableStateFlow(buildUiState())
     val state: StateFlow<SidebarMenuUiState> = _state.asStateFlow()
@@ -210,6 +213,14 @@ class SidebarMenuRepository(
         synchronized(lock) {
             if (localMode == enabled) return
             localMode = enabled
+            _state.value = buildUiState()
+        }
+    }
+
+    fun setImShowEntryBubble(visible: Boolean) {
+        synchronized(lock) {
+            if (imShowEntryBubble == visible) return
+            imShowEntryBubble = visible
             _state.value = buildUiState()
         }
     }
@@ -349,6 +360,7 @@ class SidebarMenuRepository(
             listSections = cachedConfig.listSections,
             gridSection = effectiveGrid,
             dismissedBadgeKeys = dismissedKeys,
+            imShowEntryBubble = imShowEntryBubble,
             nowMillis = System.currentTimeMillis(),
             updatedAt = cachedConfig.updatedAt,
         )

@@ -1862,4 +1862,34 @@
     <string name="player_theme_quick_title">播放器样式</string>
     <string name="player_theme_quick_more">更多 ›</string>
     <string name="player_theme_quick_select_failed">主题切换失败，请重试</string>
+
+    <!-- 联系作者 / 通用 IM -->
+    <string name="drawer_contact_author">联系作者</string>
+    <string name="im_conversations_title">联系作者</string>
+    <string name="im_conversations_author_title">消息</string>
+    <string name="im_archived_title">历史归档会话</string>
+    <string name="im_archived_entry_subtitle">查看往期官方渠道的只读历史记录</string>
+    <string name="im_official_badge">官方</string>
+    <string name="im_status_online">在线</string>
+    <string name="im_status_offline">离线</string>
+    <string name="im_status_connecting">连接中…</string>
+    <string name="im_status_reconnecting">重连中…</string>
+    <string name="im_status_archived_readonly">历史只读会话</string>
+    <string name="im_search_hint">搜索用户昵称</string>
+    <string name="im_virtual_preview">点击给官方作者发消息</string>
+    <string name="im_empty_title">暂无消息会话</string>
+    <string name="im_empty_desc">开启对话后，聊天记录会展示在这里</string>
+    <string name="im_search_empty_title">未找到匹配的会话</string>
+    <string name="im_search_empty_desc">换个关键词试试看</string>
+    <string name="im_archived_empty_title">暂无历史归档会话</string>
+    <string name="im_archived_empty_desc">当官方作者换绑后，往期对话会归档保留在这里</string>
+    <string name="im_disabled_title">联系作者功能暂未开启</string>
+    <string name="im_disabled_desc">当前未启用即时通讯或未配置官方作者</string>
+    <string name="im_load_failed">加载消息失败，下拉重试</string>
+    <string name="im_open_conversation_failed">打开会话失败，请稍后重试</string>
+    <string name="im_login_required">请先登录账号后再使用联系作者</string>
+    <string name="im_just_now">刚刚</string>
+    <string name="im_yesterday_prefix">昨天</string>
+    <string name="im_feature_coming_soon">该功能即将开放</string>
+    <string name="im_emoji_coming_soon">表情即将开放</string>
 </resources>

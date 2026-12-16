@@ -960,6 +960,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         inflated.drawerContributionRow.setOnClickListener {
             runDrawerAction { CredentialContributionLoginActivity.start(this) }
         }
+        inflated.drawerContactAuthorRow.setOnClickListener {
+            runDrawerAction { ImConversationListActivity.start(this) }
+        }
         inflated.drawerLinkImportRow.setOnClickListener {
             runDrawerAction {
                 PlaylistLinkImportDialog.show(this, wyCookieRepository, kgRepository, musicServicePlaylistRepository)
@@ -980,6 +983,10 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             openDiscover = ::showDiscoverContent,
         ).apply {
             render(sidebarMenuRepository.state.value)
+            renderImEntry(
+                imState = imSessionCoordinator.unreadState.value,
+                loggedIn = AccountSessionStore.read(this@MainActivity).loggedIn,
+            )
         }
         drawerContentBinding = inflated
         updateDrawerReconnectButton()
@@ -1103,13 +1110,36 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     private fun observeSidebarMenu() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                sidebarMenuRepository.state.collect { state ->
-                    binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
-                    drawerDynamicMenusController?.render(state)
-                    updateDrawerReconnectButton()
+                launch {
+                    sidebarMenuRepository.state.collect { state ->
+                        binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
+                        drawerDynamicMenusController?.render(state)
+                        syncImSidebarRedDot(state, imSessionCoordinator.unreadState.value)
+                        updateDrawerReconnectButton()
+                    }
+                }
+                launch {
+                    imSessionCoordinator.unreadState.collect { imState ->
+                        val loggedIn = AccountSessionStore.read(this@MainActivity).loggedIn
+                        drawerDynamicMenusController?.renderImEntry(imState, loggedIn)
+                        syncImSidebarRedDot(sidebarMenuRepository.state.value, imState)
+                    }
                 }
             }
         }
+    }
+
+    private fun syncImSidebarRedDot(
+        menuState: cn.partialy.pm.ui.drawer.SidebarMenuUiState,
+        imState: cn.partialy.pm.im.ImUnreadSnapshot,
+    ) {
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        val builtin = menuState.findBuiltin(cn.partialy.pm.ui.drawer.SidebarBuiltinKeys.CONTACT_AUTHOR)
+        val builtinEnabled = builtin.enabled
+            ?: cn.partialy.pm.ui.drawer.SidebarBuiltinKeys.defaultEnabled(builtin.key)
+        val entryVisible = !menuState.isLocalMode &&
+            imState.isEffectiveEntryVisible(loggedIn = loggedIn, sidebarBuiltinEnabled = builtinEnabled)
+        sidebarMenuRepository.setImShowEntryBubble(entryVisible && imState.showEntryBubble)
     }
 
     private fun bindDrawerSleepTimer(state: SleepTimerState) {
@@ -1127,6 +1157,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         bindDrawerAccountUi()
         bindDrawerThirdPartyUi()
         bindDrawerSleepTimer(sleepTimerManager.state.value)
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        drawerDynamicMenusController?.renderImEntry(imSessionCoordinator.unreadState.value, loggedIn)
+        syncImSidebarRedDot(sidebarMenuRepository.state.value, imSessionCoordinator.unreadState.value)
         refreshMineProfile()
     }
 
