@@ -71,14 +71,7 @@
           </div>
 
           <div class="podium-avatar-wrap" :class="`rank-${slot.rank}`">
-            <img
-              v-if="slot.item?.avatarUrl && !failedAvatars[slot.item.rank]"
-              :src="slot.item.avatarUrl"
-              alt=""
-              class="avatar-img"
-              referrerpolicy="no-referrer"
-              @error="markAvatarFailed(slot.item.rank)"
-            />
+            <FireflyRankAvatar v-if="slot.item" :src="slot.item.avatarUrl" />
             <span v-else class="avatar-anon" aria-hidden="true">
               <n-icon :component="UserRound" :size="slot.rank === 1 ? 26 : 22" />
             </span>
@@ -115,17 +108,7 @@
           <span class="rank-index">{{ String(item.rank).padStart(2, "0") }}</span>
 
           <div class="row-avatar">
-            <img
-              v-if="item.avatarUrl && !failedAvatars[item.rank]"
-              :src="item.avatarUrl"
-              alt=""
-              class="avatar-img"
-              referrerpolicy="no-referrer"
-              @error="markAvatarFailed(item.rank)"
-            />
-            <span v-else class="avatar-anon" aria-hidden="true">
-              <n-icon :component="UserRound" :size="18" />
-            </span>
+            <FireflyRankAvatar :src="item.avatarUrl" />
           </div>
 
           <div class="row-main">
@@ -157,10 +140,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from "vue";
+import { computed } from "vue";
 import { NButton, NIcon, NSpin } from "naive-ui";
 import { Crown, FolderHeart, LogIn, RefreshCw, Sparkles, UserRound } from "lucide-vue-next";
 import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
+import FireflyRankAvatar from "@/components/user/FireflyRankAvatar.vue";
 import type { ContributorGrowth } from "@/types/account";
 import type {
   ContributionLeaderboard,
@@ -193,21 +177,6 @@ const emit = defineEmits<{
   (event: "retry"): void;
   (event: "go-mine"): void;
 }>();
-
-const failedAvatars = reactive<Record<number, boolean>>({});
-
-watch(
-  () => props.leaderboard,
-  () => {
-    for (const key of Object.keys(failedAvatars)) {
-      delete failedAvatars[Number(key)];
-    }
-  },
-);
-
-function markAvatarFailed(rank: number) {
-  failedAvatars[rank] = true;
-}
 
 const effectiveGrowth = computed(() => props.growth ?? props.summary?.contributorGrowth ?? null);
 
@@ -449,14 +418,6 @@ const rankGapHint = computed(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-.avatar-img {
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  object-fit: cover;
-  display: block;
 }
 
 .avatar-anon {

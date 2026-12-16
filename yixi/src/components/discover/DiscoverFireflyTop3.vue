@@ -8,7 +8,7 @@
     <div v-else class="top">
       <div v-for="row in board.list.filter(row => row.rank <= 3)" :key="row.rank" class="rank">
         <span class="number">#{{ row.rank }}</span>
-        <n-avatar round :size="32" :src="row.avatarUrl || undefined">{{ row.avatarUrl ? "" : "萤" }}</n-avatar>
+        <div class="rank-avatar"><FireflyRankAvatar :src="row.avatarUrl" /></div>
         <div class="name"><strong>{{ row.displayName }}{{ row.isSelf ? "（我）" : "" }}</strong><small v-if="row.levelName">{{ row.levelName }}</small></div>
         <span>{{ row.rewardDisplay }} 次</span>
       </div>
@@ -23,7 +23,8 @@
 </template>
 <script setup lang="ts">
 import {ref,watch,onBeforeUnmount} from "vue";
-import {NButton,NAvatar} from "naive-ui";
+import {NButton} from "naive-ui";
+import FireflyRankAvatar from "@/components/user/FireflyRankAvatar.vue";
 import {useRouter} from "vue-router";
 import {useUserStore} from "@/store";
 import type {ContributionLeaderboard} from "@/types/credentialContribution";
@@ -48,6 +49,7 @@ onBeforeUnmount(()=>{generation++;});
 header,.rank,.self{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .top{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px}
 .rank{padding:8px;border:1px solid var(--border-subtle);border-radius:var(--radius-control)}
+.rank-avatar{width:32px;height:32px;flex:none}
 .number{font-weight:700;color:var(--text-accent)}
 .name{min-width:0;flex:1;display:flex;flex-direction:column}
 .name strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
