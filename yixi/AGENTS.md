@@ -203,7 +203,7 @@
 - 顶栏刷新按钮只允许由 `MainLayout` 重建当前子路由内容，不得调用 `window.location.reload()` 或 Electron 窗口重载；刷新过程中必须保留 App 级 PlayerBar、播放状态和一起听连接。
 - `electron/music/` 封装 KG / WY / KW（含 W 旧源与 WN 新源）及 7 个试运行音源的歌曲搜索、搜索建议、播放地址解析、歌词获取，以及主页推荐、KG/WY 歌单搜索、列表、详情、歌曲列表、动态封面等基础接口，renderer 通过 `music:*` IPC 调用；验签、运行端点和后续加密逻辑保留在 main 侧。
 - 顶栏搜索联想经 `music:search-suggest` 固定使用酷狗，默认由 main 请求官方匿名接口，应急代理走旧 `/search/suggest`。顶栏按请求代次丢弃旧结果，空输入或请求失败时可继续使用搜索历史。
-- 顶栏搜索历史和联想共用卡片，实际搜索音源统一在标题上方的「源」行设置，并保存到 SQLite `basic-setting.defaultSearchOrigin`。选中项和下拉列表仅显示音源标签，千千使用 `QIAN`。搜索结果页保留类别选择，顶栏与结果页通过路由 `tab` 和 `type` 对齐，按类别及运行时能力过滤可选音源。
+- 顶栏搜索历史卡片和搜索结果页共用 `useSearchOrigins.ts` 的音源选项与标签。两个入口通过路由 `tab`、`type` 同步，按类别及运行时能力过滤可选音源。用户主动切换时保存 SQLite `basic-setting.defaultSearchOrigin`，结果页从顶部重新搜索当前关键词。选中项和下拉列表仅显示音源标签，千千使用 `QIAN`。
 - `music:playlist-tracks` 支持 `page/pageSize` 旧分页参数，也支持可选 `offset` 精确偏移；歌单详情页首屏固定快速加载 30 首，后台按最大 1000 首一批继续补齐，避免大量小分页请求。
 - renderer 侧 `src/utils/api/musicAPI.ts` 是音乐搜索、取链、歌词获取、歌单基础接口和动态封面的过渡入口，旧 `directAPI` / `proxyAPI` 仅用于尚未迁移的登录、账号等模块或失败兜底。
 - WY 歌词获取统一只调用 `/lyric/new`，该接口响应中的 `yrc.lyric`、`lrc.lyric` 与 `tlyric`/`romalrc`/`ytlrc`/`yromalrc` 分别作为逐字/普通原文与翻译/音译来源；不要再为同一首歌额外请求 `/lyric`。
@@ -372,6 +372,7 @@
 - 桌面端账号登录由 main 侧 `electron/system/systemClient.ts` 统一访问外层 `server/` 的 `/api/auth/*`，renderer 只能通过 preload 暴露的账号 IPC 发送验证码、注册、登录、刷新和退出；不要在页面、store 或旧 `mainAPI` 中直接持有 server baseURL、token 加密细节或 `/api/system/login/register` 旧接口。
 - 账号登录状态持久化到 main 侧 SQLite settings 的 `account-session`，启动后由 `useUserStore().init()` 通过 IPC 刷新 7 天账号 token；刷新失败必须清理账号态但不阻塞本地播放。
 - 用户资料页面固定为 `/user/profile` 和 `/user/editProfile`；资料读写走 main 侧账号 IPC，支持昵称、邮箱验证码换绑、上传自定义头像和恢复默认头像。自定义头像由 main 侧选择本地图片、请求 `/api/auth/avatar/upload-token`、直传七牛公开图片空间后再写入服务端资料；renderer 不直接拼 server baseURL、不持有七牛 token，也不要恢复旧的多张内置头像自选功能。
+- `ProfileView.vue` 支持复制用户 ID、显示账号返回的 `lastLoginAt` 以及绑定或换绑手机号。资料页手机号脱敏展示。绑定通过现有 `/api/auth/profile/phone-code` 和 `PATCH /api/auth/profile` 完成并应用新会话。资料页与登录卡共用 `AccountSecurityDialog.vue`，重置密码可选邮箱或手机验证码，手机号走 `/api/auth/phone-code` 与 `/api/auth/password/reset`，由 main 统一处理设备鉴权和验证码限流响应。
 - 桌面端同步能力由 main 侧 `electron/sync/syncService.ts` 统一编排，使用账号 token 调用服务端 `/api/sync/changes`，按账号 `user_id` 隔离数据；renderer 只能通过 preload 暴露的 `sync:state`、`sync:now`、`sync:clear-state` typed IPC 查看状态、手动同步和清理本地同步状态，不再提供同步码创建、加入或重置流程；本地同步游标必须按账号隔离，账号切换时重新 seed 本地 outbox。
 - `sync_outbox` 是本地待推送队列，SQLite Schema v11 新增 `sync_account_state`（取代 `settings` 的 `sync-state:<accountId>`）、`sync_entity_versions`（上行 `baseVersion`）与 `sync_op_history`（本地操作日志）；退出账号仅清理内存定时器和代次（`onAccountLogout()`），保留 SQLite 按账号隔离的 `sync_account_state` 与 `sync_outbox`，避免重登误 re-seed 复活云端删除；断网后通过指数退避及 `online` / `powerMonitor.resume` 触发补传。
 - 同步状态保存到 SQLite `sync_account_state`，本地待推送变更保存到 SQLite `sync_outbox`，本地操作历史记录到 `sync_op_history`；收藏歌曲、收藏歌单、自建歌单和自建歌单曲目变更后需要同事务写入 outbox 与操作日志并触发后台增量同步。
@@ -510,6 +511,7 @@
 - 普通容器、菜单、输入框、普通歌曲封面使用 `--radius-control`（12px），文字操作按钮使用 `--radius-pill`（999px）。Naive UI 在 `naiveThemeAdapter.ts` 统一 common/Menu 与 Button 各尺寸；普通输入框禁止 `round` 覆盖，头像、圆形图标按钮、开关、滑块、唱片、Tab/分段导航、轨道/滚动条、微型状态/来源徽标保留专用形态。
 - 一起听、下载歌曲、添加到歌单、定时关闭、均衡器复用 `src/components/common/AppModal.vue`；系统账号登录继续用动态 `$modal.create`，与声明式弹窗共用 `src/utils/appModal.ts` 的 card props/图标标题和 `src/styles/appModal.css` 壳层。不得嵌套第二层 Modal 或丢失动态实例 `destroy/onAfterLeave`（邀请登录后续接依赖）。
 - 统一左图标标题、右关闭、24px 横向内距、底部右对齐药丸操作、居中缩放与 Naive 默认遮罩/焦点管理。下载和添加歌单在提交期间禁止遮罩、Esc、右上关闭及取消；业务校验、尺寸与内部表单布局继续由所属组件控制。登录表单保留密码/验证码/注册分段，品牌精简为壳层标题与同步说明。
+- 下载弹窗复用 `MusicQualityPicker.vue`，长音质列表限制在视口高度内并独立滚动，外层表单保持可操作。
 
 - 通用弹窗统一复用 `common/AppModal.vue`：图标标题、12px 外壳、标准内距、底部药丸按钮与焦点/遮罩动画；业务通过默认内容、`header`、`footer` 插槽实现自定义 UI，不复制 Teleport/遮罩/关闭按钮。共享 `appModalProps.internalAppear=true`，确保 JS 动态创建且初始 show=true 的确认框同样播放首次居中缩放与遮罩淡入动画，不能只依赖后续 show 切换。可独立设置关闭按钮、遮罩与 ESC，忙碌流程用 `closeDisabled` 禁止交互关闭。
 - 通用提示/确认使用 `common/AppDialog.vue`（`options` + 内容/底部插槽）；命令式 `window.$dialog` 由 `utils/appDialog.ts` 和 App 常驻 `AppDialogHost` 统一承载，支持异步操作、返回 false 保留弹窗、destroy 与 onAfterLeave。收藏/图片库旧 `AppConfirmDialog.open()` Promise API 仅作兼容适配；`DialogWrapper` 也只包装共享壳层。分享与退出确认复用同一 AppModal，后续不得新增独立确认框样式。
@@ -655,6 +657,7 @@
 
 - 萤火计划规则使用 `login/capabilities.rulesText`，授权使用 `consentText` 和 `consentVersion`，确认时重新读取版本；变化时撤销旧同意，保留原授权与明细入口。
 - 2026-12-09：萤火计划中心重构对齐 Server V2 / PM 协议：`electron/credentialContribution/client.ts` 与 `leaderboardHelper.ts` 优先请求 `GET /api/music-credentials/v2/leaderboard`（仅 HTTP 404 回退 V1，V1 亦 404 返回 `null` 触发降级），相对 `avatarUrl` 基于 `serviceDiscovery` 补全绝对地址、服务端脱敏 `null` 保持 `null` 由 renderer 渲染本地默认匿名头像；`contribution:rewards` 支持按 `kg/wy/qq` 筛选。`src/views/credentialContribution/` 拆分为三栏中心（`FireflyLeaderboardTab`、`FireflyMyContributionsTab`、`FireflyRewardsTab`）及复用 `AppModal.vue` 的 `FireflyAuthModal` / `FireflyRulesModal`，复用 `ContributorGrowthSummary.vue`（5 态成长卡），深浅双主题二维码静区固定 `#FFFFFF`，关闭/卸载/切号自动取消会话停轮询。
+- 萤火贡献榜和发现页前三名共用 `FireflyRankAvatar.vue`。公开头像按接口地址展示，匿名或加载失败使用本地默认头像。
 - 2026-12-09：侧栏动态区块与顶栏宫格接入 `iconColor` 多彩图标渲染：`src/utils/sidebarIconColor.ts` 统一校验 `#RRGGBB` 并判定 SVG 显式自有颜色，`src/store/sidebarMenu.ts` 归一化透传，`SidebarDynamicIcon.vue`、`SidebarDynamicSections.vue`、`HeaderGridMenuEntry.vue` 对 `preset` / `currentColor` SVG 应用合法色值，非法或缺省回退现有语义 CSS 变量色。验证命令：`pnpm --dir yixi test:firefly-sidebar`、`pnpm --dir yixi test:theme`、`pnpm --dir yixi build:t`。
 
 ## KG/WY/QQ 三源歌手主页、专辑详情与本地收藏歌手（2026-12-09）
@@ -687,6 +690,7 @@
 
 - `pisamusic.db` Schema v13 的 `local_lyric_match` 是独立本机手动记录，按可信本地歌曲 ID/规范路径识别，不进 `sync_outbox`，不改音频和侧车。播放读取优先级：手动匹配 > 原侧车 > 自动匹配；保存/解除触发当前同曲歌词重新读取，保留翻译/音译。歌曲列表的匹配菜单仅对本地歌曲开放。
 - 主播放器歌词区右侧放大镜及右键「匹配歌词」复用歌词匹配 Modal。Schema v14 的 `online_lyric_match` 按原音源和歌曲 ID 持久保存在线手动匹配，播放优先读取本机记录并按歌词内容识别格式。Modal 的「恢复原歌词」删除对应记录并热重载；匹配仅影响播放歌词，保留原音频和下载歌词流程。
+- 主播放器歌词右键菜单始终传入数值坐标。当前曲目手动匹配优先采用播放器实际时长并换算成毫秒，缺失时使用可信曲目时长。未知或疑似秒数残留的在线时长不参与候选差值判断，列表、预览及确认弹窗共用同一规则。
 - 本地批量词图按账号/设备保留任务和单曲检查点，KG/WY 原生直连、1–3 并发，429 共享退避，暂停/取消在在途请求检查点生效，重启恢复暂停任务。人工确认保留 MANUAL、原音频及已有侧车；清理仅删除 AUTO。个人云盘上传、批量词图统一由 `electron/core/releaseFeatures.ts` 控制，打包版默认关闭，主进程 IPC 同时校验。匹配封面以本机压缩资源保存，不覆盖内嵌封面。
 - `MineCloudPanel.vue` 复用 SongList/ContextMenu，当前页搜索、排序、多选删除，上传队列按源/账号隔离、内存维护，暂停与取消不强行中断已发出的单文件上传；私有 `pc:` 禁止公共缓存/同步/公共下载队列/一起听。共享云盘搜索和投稿历史使用 v2 `list,total,offset,limit,hasMore`。
 - QQ 校验与刷新经 QQ Python 私有网关请求（X-Music-Credential、no-store、不记录凭据），刷新后校验账号一致及有效性再原子替换；过期/断网保留原凭据。QQ 加入 24 小时自动刷新，咪咕/5sing/千千仅显式启用 accountLogin 才开放网页登录，按设备/账号/音源加密隔离；未取得校验结果不得显示有效。QQ 与其他网页凭据不进入通用 KG/WY Cookie 导出接口。
