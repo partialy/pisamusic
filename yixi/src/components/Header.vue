@@ -54,7 +54,7 @@
                 :disabled="!searchOriginOptions.length"
                 :value="searchOrigin ?? null"
                 :options="searchOriginOptions"
-                :render-label="renderOriginLabel"
+                :render-label="renderSearchOriginLabel"
                 @update:value="handleSearchOriginChange"
               />
             </div>
@@ -158,7 +158,7 @@
 <script setup lang="ts">
 import { onUnmounted } from "vue";
 import SearchHistoryPopover from "./search/SearchHistoryPopover.vue";
-import { useSearchOrigins, type SearchOriginOption } from "./search/useSearchOrigins";
+import { renderSearchOriginLabel, useSearchOrigins } from "./search/useSearchOrigins";
 import ElectronOperation from "./ElectronOperation.vue";
 import { SleepTimerModal } from "./sleepTimer";
 import HeaderGridMenuEntry from "./sidebar/HeaderGridMenuEntry.vue";
@@ -185,8 +185,6 @@ import {
   NSelect,
   NTooltip,
   type DropdownOption,
-  type SelectOption,
-  type SelectGroupOption,
 } from "naive-ui";
 import { useRoute, useRouter } from "vue-router";
 import { getAccountDisplayName } from "@/types/account";
@@ -212,7 +210,7 @@ import {
   PersonCircleOutline as UserIcon,
 } from "@vicons/ionicons5";
 import { Sliders as EqualizerIcon, Wrench as WrenchIcon } from "lucide-vue-next";
-import { computed, h, onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import type { ListeningSummary } from "@/types/listening";
 import avatarImg from "../assets/defaultAdminAvatar.jpg";
 import { renderIcon } from "@/utils/common";
@@ -312,13 +310,6 @@ const searchOrigin = computed(() => {
   const queryOrigin = route.path === "/search" && typeof route.query.tab === "string" ? route.query.tab : undefined;
   return resolveOrigin(searchType.value, queryOrigin || settingStore.basic.defaultSearchOrigin);
 });
-
-function renderOriginLabel(option: SelectOption | SelectGroupOption) {
-  const item = option as unknown as SearchOriginOption;
-  return h("span", {
-    style: `display: inline-block; min-width: 22px; padding: 0 4px; text-align: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; color: ${item.color}; border: 1px solid ${item.color};`,
-  }, item.label);
-}
 
 function handleSearchOriginChange(value: string) {
   if (!searchOriginOptions.value.some((option) => option.value === value)) return;
