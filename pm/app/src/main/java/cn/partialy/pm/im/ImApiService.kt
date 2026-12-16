@@ -1,0 +1,53 @@
+package cn.partialy.pm.im
+
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+/**
+ * 联系作者 / 通用 IM REST 接口（走系统加密 client，自动附带当前登录账号 Bearer JWT）。
+ */
+interface ImApiService {
+    @GET("api/im/config")
+    suspend fun getConfig(): Response<ImApiResponse<ImUserConfigDto>>
+
+    @POST("api/im/conversations/author")
+    suspend fun ensureAuthorConversation(
+        @Body body: ImEnsureAuthorConversationRequest = ImEnsureAuthorConversationRequest(),
+    ): Response<ImApiResponse<ImEnsureAuthorConversationData>>
+
+    @GET("api/im/conversations")
+    suspend fun listConversations(
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 20,
+        @Query("archived") archived: Boolean = false,
+        @Query("keyword") keyword: String? = null,
+    ): Response<ImApiResponse<ImPaginatedList<ImConversationDto>>>
+
+    @GET("api/im/conversations/{id}/messages")
+    suspend fun listMessages(
+        @Path("id") conversationId: String,
+        @Query("offset") offset: Int = 0,
+        @Query("limit") limit: Int = 30,
+        @Query("snapshotSeq") snapshotSeq: Long? = null,
+        @Query("afterSeq") afterSeq: Long? = null,
+    ): Response<ImApiResponse<ImMessagesPageDto>>
+
+    @POST("api/im/conversations/{id}/messages")
+    suspend fun sendMessage(
+        @Path("id") conversationId: String,
+        @Body body: ImSendMessageRequest,
+    ): Response<ImApiResponse<ImSendMessageResultDto>>
+
+    @POST("api/im/conversations/{id}/read")
+    suspend fun markRead(
+        @Path("id") conversationId: String,
+        @Body body: ImMarkReadRequest,
+    ): Response<ImApiResponse<ImMarkReadResultDto>>
+
+    @GET("api/im/unread")
+    suspend fun getUnread(): Response<ImApiResponse<ImUnreadSummaryDto>>
+}

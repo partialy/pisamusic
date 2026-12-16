@@ -15,6 +15,7 @@ import cn.partialy.pm.activity.ServiceInterceptActivity
 import cn.partialy.pm.directmessage.DirectMessageCheckSource
 import cn.partialy.pm.directmessage.DirectMessageCoordinator
 import cn.partialy.pm.feedback.FeedbackUnreadStore
+import cn.partialy.pm.im.ImSessionCoordinator
 import cn.partialy.pm.model.AndroidStartupData
 import cn.partialy.pm.model.AndroidStartupRequest
 import cn.partialy.pm.model.AnnouncementItem
@@ -57,6 +58,7 @@ class MainStartupCoordinator(
     private val startupSnapshotStore: StartupSnapshotStore,
     private val directMessageCoordinator: DirectMessageCoordinator,
     private val feedbackReplyCoordinator: FeedbackReplyCoordinator,
+    private val imSessionCoordinator: ImSessionCoordinator? = null,
     private val isLocalMode: () -> Boolean,
     private val showUnreadAnnouncements: suspend (List<AnnouncementItem>?) -> Unit,
     private val onStartupReady: () -> Unit = {},
@@ -98,6 +100,7 @@ class MainStartupCoordinator(
 
         if (isLocalMode()) {
             FeedbackUnreadStore.clear()
+            imSessionCoordinator?.onLocalModeEntered()
         }
 
         startupJob = activity.lifecycleScope.launch {
@@ -217,12 +220,15 @@ class MainStartupCoordinator(
         canShowDirectMessages: () -> Boolean = { true },
     ) {
         // 热刷新旧快照不得覆盖刚确认的已读状态或另一个账号的红点。
-        if (!AccountSessionStore.read(activity).loggedIn) {
+        val currentSession = AccountSessionStore.read(activity)
+        if (!currentSession.loggedIn) {
             FeedbackUnreadStore.clear()
+            imSessionCoordinator?.onAccountChanged(null)
         } else if (canShowDirectMessages()) {
             val unread = snapshot.unreadFeedbackReplies
             FeedbackUnreadStore.replaceIfCurrent(feedbackRevision, unread?.total ?: 0,
                 unread?.items.orEmpty().map { it.id }.toSet())
+            imSessionCoordinator?.onStartupSummary(currentSession.user.id, snapshot.im)
         }
 
         if (snapshot.device.isCurrentlyLocked()) {

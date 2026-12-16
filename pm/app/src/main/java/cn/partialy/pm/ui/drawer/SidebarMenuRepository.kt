@@ -90,15 +90,16 @@ object SidebarBuiltinKeys {
     const val IMPORT_PLAYLISTS = "import_playlists"
     const val FIREFLY = "firefly"
     const val KL_AUTO = "kl_auto"
+    const val CONTACT_AUTHOR = "contact_author"
     const val LINK_IMPORT = "link_import"
     const val SLEEP_TIMER = "sleep_timer"
     const val THEME = "theme"
 
-    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, KL_AUTO, LINK_IMPORT, SLEEP_TIMER, THEME)
+    val ORDERED = listOf(IMPORT_PLAYLISTS, FIREFLY, KL_AUTO, CONTACT_AUTHOR, LINK_IMPORT, SLEEP_TIMER, THEME)
 
     fun defaultItems(): List<SidebarBuiltinItemDto> = ORDERED.map(::defaultItem)
 
-    fun defaultEnabled(key: String): Boolean = key != KL_AUTO
+    fun defaultEnabled(key: String): Boolean = key != KL_AUTO && key != CONTACT_AUTHOR
 
     fun defaultItem(key: String): SidebarBuiltinItemDto = SidebarBuiltinItemDto(
         key = key,

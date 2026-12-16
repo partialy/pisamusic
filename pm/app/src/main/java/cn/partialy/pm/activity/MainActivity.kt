@@ -143,6 +143,9 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
     @Inject
     lateinit var sidebarMenuRepository: SidebarMenuRepository
 
+    @Inject
+    lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
+
     private var viewPager: ViewPager2? = null
     private var homeAdapter: HomeFragmentStateAdapter? = null
     private var classicHeaderSetupDone = false
@@ -229,6 +232,7 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             startupSnapshotStore = startupSnapshotStore,
             directMessageCoordinator = directMessageCoordinator,
             feedbackReplyCoordinator = feedbackReplyCoordinator,
+            imSessionCoordinator = imSessionCoordinator,
             isLocalMode = ::isLocalMode,
             showUnreadAnnouncements = { preloaded -> showUnreadAnnouncementsIfAny(preloaded) },
             onStartupReady = {
