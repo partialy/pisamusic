@@ -1892,4 +1892,25 @@
     <string name="im_yesterday_prefix">昨天</string>
     <string name="im_feature_coming_soon">该功能即将开放</string>
     <string name="im_emoji_coming_soon">表情即将开放</string>
+    <string name="im_chat_input_hint">输入消息…</string>
+    <string name="im_chat_send">发送</string>
+    <string name="im_chat_sending">发送中…</string>
+    <string name="im_chat_send_failed">发送失败</string>
+    <string name="im_chat_retry_cd">重新发送</string>
+    <string name="im_chat_expand_cd">放大编辑</string>
+    <string name="im_chat_collapse_cd">收起编辑</string>
+    <string name="im_chat_emoji_cd">表情</string>
+    <string name="im_chat_more_cd">更多功能</string>
+    <string name="im_chat_panel_image">图片</string>
+    <string name="im_chat_panel_camera">拍摄</string>
+    <string name="im_chat_panel_file">文件</string>
+    <string name="im_chat_copied">已复制消息内容</string>
+    <string name="im_chat_archived_banner">历史归档会话，仅支持查看记录</string>
+    <string name="im_chat_disabled_banner">联系作者功能暂未开启</string>
+    <string name="im_chat_muted_forever">您已被永久限制发送消息</string>
+    <string name="im_chat_muted_until">您已被限制发送消息至 %1$s</string>
+    <string name="im_chat_new_messages_pill">%1$d 条新消息</string>
+    <string name="im_chat_empty_hint">发送一条消息开始对话</string>
+    <string name="im_chat_too_long">单条消息最多 %1$d 字</string>
+    <string name="im_chat_expanded_title">编辑长消息</string>
 </resources>
