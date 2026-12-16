@@ -75,4 +75,55 @@ class ImChatTimelineTest {
     fun unicodeLength_countsEmojiAsSingleCodePoint() {
         assertEquals(3, ImChatTimeline.unicodeLength("你好🎵"))
     }
+
+    @Test
+    fun applyMessageUpdated_removesForUserAndUpdatesHiddenBadgeForAuthor() {
+        val m1 = ImMessageDto(id = "m1", seq = 1L, senderUserId = "u1", clientMessageId = "c1", content = "hi", createdAt = 1000L)
+        val m2 = ImMessageDto(id = "m2", seq = 2L, senderUserId = "author", clientMessageId = "c2", content = "secret", createdAt = 2000L)
+
+        // 普通用户收到 hide -> removeForViewer=true，从列表移除
+        val afterUserHide = ImChatTimeline.applyMessageUpdated(
+            listOf(m1, m2),
+            ImMessageUpdatedEvent(
+                conversationId = "c1",
+                messageId = "m2",
+                seq = 2L,
+                action = ImMessageModerationAction.HIDE,
+                visibility = ImMessageVisibility.HIDDEN,
+                removeForViewer = true,
+            ),
+        )
+        assertEquals(listOf("m1"), afterUserHide.map { it.id })
+
+        // 普通用户收到 unhide -> 恢复插入
+        val afterUserUnhide = ImChatTimeline.applyMessageUpdated(
+            afterUserHide,
+            ImMessageUpdatedEvent(
+                conversationId = "c1",
+                messageId = "m2",
+                seq = 2L,
+                action = ImMessageModerationAction.UNHIDE,
+                visibility = ImMessageVisibility.VISIBLE,
+                removeForViewer = false,
+                message = m2.copy(visibility = ImMessageVisibility.VISIBLE),
+            ),
+        )
+        assertEquals(listOf("m1", "m2"), afterUserUnhide.map { it.id })
+
+        // 作者端收到 hide -> 保留消息但更新 visibility 为 hidden
+        val afterAuthorHide = ImChatTimeline.applyMessageUpdated(
+            listOf(m1, m2),
+            ImMessageUpdatedEvent(
+                conversationId = "c1",
+                messageId = "m2",
+                seq = 2L,
+                action = ImMessageModerationAction.HIDE,
+                visibility = ImMessageVisibility.HIDDEN,
+                removeForViewer = false,
+                message = m2.copy(visibility = ImMessageVisibility.HIDDEN),
+            ),
+        )
+        assertEquals(2, afterAuthorHide.size)
+        assertTrue(afterAuthorHide[1].isHidden)
+    }
 }

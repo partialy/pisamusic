@@ -1,19 +1,28 @@
 package cn.partialy.pm.activity
 
+import android.Manifest
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
@@ -28,21 +37,31 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityImChatBinding
 import cn.partialy.pm.im.ImApiException
+import cn.partialy.pm.im.ImAttachmentUploader
 import cn.partialy.pm.im.ImConnectionState
 import cn.partialy.pm.im.ImConversationDto
 import cn.partialy.pm.im.ImMessageDto
+import cn.partialy.pm.im.ImMessageModerationAction
+import cn.partialy.pm.im.ImMessagePayloadDto
 import cn.partialy.pm.im.ImMessageSendStatus
+import cn.partialy.pm.im.ImMessageType
+import cn.partialy.pm.im.ImMessageVisibility
 import cn.partialy.pm.im.ImMuteInfo
 import cn.partialy.pm.im.ImRealtimeUiEvent
 import cn.partialy.pm.im.ImRepository
 import cn.partialy.pm.im.ImSessionCoordinator
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.ui.dialog.ActionMenuItem
+import cn.partialy.pm.ui.dialog.ImagePreviewDialog
+import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.PreviewImageItem
 import cn.partialy.pm.ui.im.ImChatPanelMode
 import cn.partialy.pm.ui.im.ImChatPanelToggleAction
 import cn.partialy.pm.ui.im.ImChatTimeline
 import cn.partialy.pm.ui.im.ImChatTrayPolicy
 import cn.partialy.pm.ui.im.ImExpandedComposerBottomSheet
 import cn.partialy.pm.ui.im.ImFormatters
+import cn.partialy.pm.ui.im.ImMessageActionSheet
 import cn.partialy.pm.ui.im.ImMessageAdapter
 import cn.partialy.pm.ui.im.ImMessageBannerDispatcher
 import cn.partialy.pm.ui.insets.PmImeActions
@@ -58,12 +77,18 @@ import coil.load
 import coil.transform.CircleCropTransformation
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Named
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -84,10 +109,49 @@ class ImChatActivity : BaseActivity() {
     @Inject
     lateinit var imRepository: ImRepository
 
+    @Inject
+    lateinit var imAttachmentUploader: ImAttachmentUploader
+
+    @Inject
+    @Named("cloud_asset_okhttp")
+    lateinit var downloadClient: OkHttpClient
+
     private lateinit var binding: ActivityImChatBinding
     private lateinit var adapter: ImMessageAdapter
     private lateinit var layoutManager: LinearLayoutManager
     private lateinit var trayPolicy: ImChatTrayPolicy
+
+    private var sendOriginalImages: Boolean = false
+    private var pendingCameraUri: Uri? = null
+
+    private val pickImagesLauncher = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNullOrEmpty()) return@registerForActivityResult
+        closePanel(animate = true)
+        val original = sendOriginalImages
+        uris.forEach { uri -> sendAttachmentFromUri(uri, ImMessageType.IMAGE, original) }
+    }
+
+    private val pickFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        closePanel(animate = true)
+        sendAttachmentFromUri(uri, ImMessageType.FILE, false)
+    }
+
+    private val takePictureLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val uri = pendingCameraUri
+        pendingCameraUri = null
+        if (!success || uri == null) return@registerForActivityResult
+        closePanel(animate = true)
+        sendAttachmentFromUri(uri, ImMessageType.IMAGE, sendOriginalImages)
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            PmMessage.warning(this, R.string.im_chat_camera_unavailable)
+        }
+    }
 
     private var imeHandle: PmImeBindingHandle? = null
     private var expandedSheet: ImExpandedComposerBottomSheet? = null
@@ -313,7 +377,9 @@ class ImChatActivity : BaseActivity() {
     private fun setupRecycler() {
         adapter = ImMessageAdapter(
             onRetryClick = ::retryFailedMessage,
-            onBubbleLongClick = ::copyMessageContent,
+            onImageClick = ::openImagePreview,
+            onFileClick = ::openOrDownloadFile,
+            onBubbleLongClick = ::showMessageActions,
         ).apply {
             updatePeerAvatar(peerAvatar)
             updateSelfAvatar(resolveSelfAvatarUrl())
@@ -408,10 +474,26 @@ class ImChatActivity : BaseActivity() {
             togglePanel(ImChatPanelMode.EMOJI)
         }
 
-        val soonAction = { PmMessage.info(this, R.string.im_feature_coming_soon) }
-        binding.panelActionImage.setOnClickListener { soonAction() }
-        binding.panelActionCamera.setOnClickListener { soonAction() }
-        binding.panelActionFile.setOnClickListener { soonAction() }
+        binding.panelOriginalCheck.isChecked = sendOriginalImages
+        binding.panelOriginalCheck.setOnCheckedChangeListener { _, isChecked ->
+            sendOriginalImages = isChecked
+        }
+        binding.panelOriginalRow.setOnClickListener {
+            binding.panelOriginalCheck.isChecked = !binding.panelOriginalCheck.isChecked
+        }
+
+        binding.panelActionImage.setOnClickListener {
+            if (!canSendMessages()) return@setOnClickListener
+            pickImagesLauncher.launch("image/*")
+        }
+        binding.panelActionCamera.setOnClickListener {
+            if (!canSendMessages()) return@setOnClickListener
+            requestCameraAndCapture()
+        }
+        binding.panelActionFile.setOnClickListener {
+            if (!canSendMessages()) return@setOnClickListener
+            pickFileLauncher.launch(arrayOf("*/*"))
+        }
 
         binding.chatExpandComposerBtn.setOnClickListener {
             openExpandedComposer()
@@ -778,6 +860,11 @@ class ImChatActivity : BaseActivity() {
                                     binding.chatNewMsgPill.isVisible = true
                                 }
                             }
+                            is ImRealtimeUiEvent.MessageUpdated -> {
+                                if (event.event.conversationId != conversationId) return@collect
+                                messages = ImChatTimeline.applyMessageUpdated(messages, event.event)
+                                renderMessages()
+                            }
                             is ImRealtimeUiEvent.ReadUpdated -> {
                                 if (event.event.conversationId != conversationId) return@collect
                                 if (event.event.userId != selfUserId) {
@@ -1017,15 +1104,208 @@ class ImChatActivity : BaseActivity() {
 
     /** 点击失败气泡左侧重发按钮：严格沿用原 clientMessageId 幂等重发。 */
     private fun retryFailedMessage(failed: ImMessageDto) {
-        val cid = failed.clientMessageId.ifBlank { UUID.randomUUID().toString() }
-        val retrying = failed.copy(
-            clientMessageId = cid,
-            localStatus = ImMessageSendStatus.SENDING,
-            failureReason = null,
-        )
-        messages = ImChatTimeline.mergeMessages(messages, listOf(retrying))
-        renderMessages()
-        dispatchSend(retrying)
+        if (failed.messageType == ImMessageType.TEXT) {
+            val cid = failed.clientMessageId.ifBlank { UUID.randomUUID().toString() }
+            val retrying = failed.copy(
+                clientMessageId = cid,
+                localStatus = ImMessageSendStatus.SENDING,
+                failureReason = null,
+            )
+            messages = ImChatTimeline.mergeMessages(messages, listOf(retrying))
+            renderMessages()
+            dispatchSend(retrying)
+            return
+        }
+
+        val uploadedFileId = failed.localFileId?.takeIf { it.isNotBlank() }
+        if (uploadedFileId != null) {
+            val cid = failed.clientMessageId.ifBlank { UUID.randomUUID().toString() }
+            val retrying = failed.copy(
+                clientMessageId = cid,
+                localStatus = ImMessageSendStatus.SENDING,
+                localUploadPercent = 100,
+                failureReason = null,
+            )
+            messages = ImChatTimeline.mergeMessages(messages, listOf(retrying))
+            renderMessages()
+            dispatchAttachmentMessageSend(retrying, uploadedFileId)
+            return
+        }
+
+        val localUri = failed.localPreviewUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+        if (localUri != null) {
+            messages = messages.filterNot { it.clientMessageId == failed.clientMessageId && it.seq <= 0L }
+            renderMessages()
+            sendAttachmentFromUri(
+                uri = localUri,
+                kind = failed.messageType,
+                sendOriginal = failed.localIsOriginal == true,
+            )
+            return
+        }
+        PmMessage.warning(this, R.string.im_chat_retry_pick_again)
+    }
+
+    private fun canSendMessages(): Boolean {
+        val snap = imSessionCoordinator.unreadState.value
+        val userMuted = !snap.isAuthorRole && snap.mute.isEffectivelyMuted()
+        if (isArchived || (snap.available && !snap.enabled) || userMuted) {
+            updateInputAvailability()
+            return false
+        }
+        return true
+    }
+
+    private fun requestCameraAndCapture() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchCameraCapture() {
+        try {
+            val dir = File(cacheDir, "im_camera").apply { mkdirs() }
+            val outFile = File(dir, "im_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", outFile)
+            pendingCameraUri = uri
+            takePictureLauncher.launch(uri)
+        } catch (_: Exception) {
+            pendingCameraUri = null
+            PmMessage.warning(this, R.string.im_chat_camera_unavailable)
+        }
+    }
+
+    private fun sendAttachmentFromUri(uri: Uri, kind: String, sendOriginal: Boolean) {
+        if (!canSendMessages()) return
+        val policy = imSessionCoordinator.unreadState.value.effectiveAttachmentPolicy
+        val cid = UUID.randomUUID().toString()
+
+        lifecycleScope.launch {
+            var localPlaceholder: ImMessageDto? = null
+            var uploadedFileId: String? = null
+            try {
+                val prepared = imAttachmentUploader.inspectAndPrepare(
+                    uri = uri,
+                    kind = kind,
+                    sendOriginal = sendOriginal,
+                    policy = policy,
+                )
+                val optimisticPayload = ImMessagePayloadDto(
+                    kind = kind,
+                    fileId = "",
+                    url = "",
+                    fileName = prepared.displayName,
+                    ext = prepared.ext,
+                    mimeType = prepared.mimeType,
+                    fileSize = prepared.fileSize,
+                    width = prepared.width,
+                    height = prepared.height,
+                    isOriginal = prepared.isOriginal,
+                )
+                val pending = ImMessageDto(
+                    id = "",
+                    conversationId = conversationId,
+                    seq = 0L,
+                    senderUserId = selfUserId,
+                    clientMessageId = cid,
+                    messageType = kind,
+                    content = if (kind == ImMessageType.IMAGE) "[图片]" else "[文件] ${prepared.displayName}",
+                    payload = optimisticPayload,
+                    createdAt = System.currentTimeMillis(),
+                    localStatus = ImMessageSendStatus.SENDING,
+                    localUploadPercent = 0,
+                    localIsOriginal = prepared.isOriginal,
+                    localPreviewUri = uri.toString(),
+                )
+                localPlaceholder = pending
+                messages = ImChatTimeline.mergeMessages(messages, listOf(pending))
+                renderMessages()
+                scrollToBottom(smooth = true)
+
+                var lastReportedPct = -1
+                val completed = imAttachmentUploader.upload(
+                    conversationId = conversationId,
+                    prepared = prepared,
+                ) { pct ->
+                    if (pct != lastReportedPct && (pct == 0 || pct == 100 || pct - lastReportedPct >= 3)) {
+                        lastReportedPct = pct
+                        runOnUiThread {
+                            updateLocalUploadProgress(cid, pct)
+                        }
+                    }
+                }
+                uploadedFileId = completed.fileId
+
+                val res = imSessionCoordinator.sendAttachmentMessage(
+                    conversationId = conversationId,
+                    messageType = kind,
+                    fileId = completed.fileId,
+                    isOriginal = prepared.isOriginal,
+                    clientMessageId = cid,
+                )
+                messages = ImChatTimeline.mergeMessages(messages, listOf(res.message))
+                lastMarkedReadSeq = maxOf(lastMarkedReadSeq, res.message.seq)
+                renderMessages()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: ImApiException) {
+                localPlaceholder?.let {
+                    markLocalFailed(it.copy(localFileId = uploadedFileId), ex.message)
+                }
+                PmMessage.error(this@ImChatActivity, ex.message)
+                handleSendApiSideEffects(ex)
+            } catch (ex: Exception) {
+                val errMsg = ex.message?.takeIf { it.isNotBlank() } ?: getString(R.string.im_chat_send_failed)
+                localPlaceholder?.let {
+                    markLocalFailed(it.copy(localFileId = uploadedFileId), errMsg)
+                }
+                PmMessage.error(this@ImChatActivity, errMsg)
+            }
+        }
+    }
+
+    private fun dispatchAttachmentMessageSend(localMsg: ImMessageDto, fileId: String) {
+        lifecycleScope.launch {
+            try {
+                val res = imSessionCoordinator.sendAttachmentMessage(
+                    conversationId = conversationId,
+                    messageType = localMsg.messageType,
+                    fileId = fileId,
+                    isOriginal = localMsg.localIsOriginal,
+                    clientMessageId = localMsg.clientMessageId,
+                )
+                messages = ImChatTimeline.mergeMessages(messages, listOf(res.message))
+                lastMarkedReadSeq = maxOf(lastMarkedReadSeq, res.message.seq)
+                renderMessages()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: ImApiException) {
+                markLocalFailed(localMsg, ex.message)
+                PmMessage.error(this@ImChatActivity, ex.message)
+                handleSendApiSideEffects(ex)
+            } catch (ex: Exception) {
+                markLocalFailed(localMsg, ex.message ?: getString(R.string.im_chat_send_failed))
+            }
+        }
+    }
+
+    private fun updateLocalUploadProgress(clientMessageId: String, percent: Int) {
+        var changed = false
+        val updated = messages.map { msg ->
+            if (msg.clientMessageId == clientMessageId && msg.seq <= 0L && msg.localUploadPercent != percent) {
+                changed = true
+                msg.copy(localUploadPercent = percent)
+            } else {
+                msg
+            }
+        }
+        if (changed) {
+            messages = updated
+            renderMessages()
+        }
     }
 
     private fun dispatchSend(localMsg: ImMessageDto) {
@@ -1044,25 +1324,29 @@ class ImChatActivity : BaseActivity() {
             } catch (ex: ImApiException) {
                 markLocalFailed(localMsg, ex.message)
                 PmMessage.error(this@ImChatActivity, ex.message)
-                if (ex.isMuted) {
-                    imSessionCoordinator.unreadStore.applyMuteUpdated(
-                        selfUserId,
-                        ImMuteInfo(
-                            muted = true,
-                            mutedUntil = ex.mutedUntil,
-                            forever = ex.muteForever,
-                            reason = ex.muteReason,
-                        ),
-                    )
-                    updateInputAvailability()
-                } else if (ex.isArchived) {
-                    isArchived = true
-                    updateStatusLine()
-                    updateInputAvailability()
-                }
+                handleSendApiSideEffects(ex)
             } catch (ex: Exception) {
                 markLocalFailed(localMsg, ex.message ?: getString(R.string.im_chat_send_failed))
             }
+        }
+    }
+
+    private fun handleSendApiSideEffects(ex: ImApiException) {
+        if (ex.isMuted) {
+            imSessionCoordinator.unreadStore.applyMuteUpdated(
+                selfUserId,
+                ImMuteInfo(
+                    muted = true,
+                    mutedUntil = ex.mutedUntil,
+                    forever = ex.muteForever,
+                    reason = ex.muteReason,
+                ),
+            )
+            updateInputAvailability()
+        } else if (ex.isArchived) {
+            isArchived = true
+            updateStatusLine()
+            updateInputAvailability()
         }
     }
 
@@ -1082,6 +1366,225 @@ class ImChatActivity : BaseActivity() {
         lifecycleScope.launch {
             runCatching {
                 imSessionCoordinator.markConversationRead(conversationId, maxServerSeq)
+            }
+        }
+    }
+
+    private fun openImagePreview(targetMsg: ImMessageDto) {
+        val imageMsgs = messages.filter { it.isImage && (!it.payload?.url.isNullOrBlank() || !it.localPreviewUri.isNullOrBlank()) }
+        if (imageMsgs.isEmpty()) return
+        val items = imageMsgs.map { msg ->
+            val data: Any = msg.payload?.url?.takeIf { it.isNotBlank() }
+                ?: Uri.parse(msg.localPreviewUri.orEmpty())
+            PreviewImageItem(data = data, width = msg.payload?.width, height = msg.payload?.height)
+        }
+        val index = imageMsgs.indexOfFirst { ImChatTimeline.identityKey(it) == ImChatTimeline.identityKey(targetMsg) }
+            .coerceAtLeast(0)
+        ImagePreviewDialog.show(
+            context = this,
+            items = items,
+            initialIndex = index,
+            title = peerName.ifBlank { getString(R.string.im_chat_panel_image) },
+        )
+    }
+
+    private fun saveImageToGallery(msg: ImMessageDto) {
+        val url = msg.payload?.url?.trim().orEmpty()
+        if (url.isEmpty()) return
+        lifecycleScope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                runCatching {
+                    val req = Request.Builder().url(url).get().build()
+                    val (bytes, contentType) = downloadClient.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                        val body = resp.body?.bytes() ?: error("empty")
+                        body to (resp.header("Content-Type") ?: msg.payload?.mimeType ?: "image/webp")
+                    }
+                    val safeExt = msg.payload?.ext?.takeIf { it.isNotBlank() } ?: "webp"
+                    val fileName = msg.payload?.fileName?.takeIf { it.isNotBlank() }
+                        ?: "pisa_im_${System.currentTimeMillis()}.$safeExt"
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                        put(MediaStore.Images.Media.MIME_TYPE, contentType.substringBefore(';'))
+                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PisaMusic")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: error("insert failed")
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("open stream failed")
+                    values.clear()
+                    values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                    contentResolver.update(uri, values, null, null)
+                    true
+                }.getOrDefault(false)
+            }
+            if (saved) {
+                PmMessage.success(this@ImChatActivity, R.string.im_chat_image_saved)
+            } else {
+                PmMessage.error(this@ImChatActivity, R.string.im_chat_image_save_failed)
+            }
+        }
+    }
+
+    private fun openOrDownloadFile(msg: ImMessageDto) {
+        val payload = msg.payload ?: return
+        val url = payload.url.trim()
+        if (url.isEmpty()) return
+        val safeName = payload.fileName
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
+            .trim()
+            .ifBlank { "im_file_${payload.fileId.ifBlank { msg.id }}" }
+        val targetDir = File(cacheDir, "im_files").apply { mkdirs() }
+        val keyPrefix = payload.fileId.take(8).ifBlank { msg.id.take(8) }
+        val targetFile = File(targetDir, "${keyPrefix}_$safeName")
+
+        lifecycleScope.launch {
+            val localFile = if (targetFile.isFile && targetFile.length() > 0L && (payload.fileSize <= 0L || targetFile.length() == payload.fileSize)) {
+                targetFile
+            } else {
+                PmMessage.info(this@ImChatActivity, R.string.im_chat_file_downloading)
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val tmp = File(targetDir, "${targetFile.name}.part")
+                        val req = Request.Builder().url(url).get().build()
+                        downloadClient.newCall(req).execute().use { resp ->
+                            if (!resp.isSuccessful) error("HTTP ${resp.code}")
+                            val input = resp.body?.byteStream() ?: error("empty")
+                            tmp.outputStream().use { out -> input.copyTo(out, 32 * 1024) }
+                        }
+                        if (targetFile.exists()) targetFile.delete()
+                        if (!tmp.renameTo(targetFile)) tmp.copyTo(targetFile, overwrite = true).also { tmp.delete() }
+                        targetFile
+                    }.getOrNull()
+                }
+            }
+
+            if (localFile == null || !localFile.isFile) {
+                PmMessage.error(this@ImChatActivity, R.string.im_chat_file_download_failed)
+                return@launch
+            }
+
+            try {
+                val uri = FileProvider.getUriForFile(this@ImChatActivity, "$packageName.fileprovider", localFile)
+                val mime = payload.mimeType.takeIf { it.isNotBlank() } ?: "*/*"
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(viewIntent, safeName))
+            } catch (_: ActivityNotFoundException) {
+                PmMessage.warning(this@ImChatActivity, R.string.im_chat_file_no_app)
+            } catch (_: Exception) {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }.onFailure {
+                    PmMessage.warning(this@ImChatActivity, R.string.im_chat_file_no_app)
+                }
+            }
+        }
+    }
+
+    private fun showMessageActions(msg: ImMessageDto) {
+        val items = mutableListOf<ActionMenuItem>()
+
+        when (msg.messageType) {
+            ImMessageType.IMAGE -> {
+                if (!msg.payload?.url.isNullOrBlank() || !msg.localPreviewUri.isNullOrBlank()) {
+                    items += ActionMenuItem(
+                        iconRes = R.drawable.ic_image_24,
+                        text = getString(R.string.im_chat_action_preview_image),
+                        onClick = { openImagePreview(msg) },
+                    )
+                }
+                if (!msg.payload?.url.isNullOrBlank()) {
+                    items += ActionMenuItem(
+                        iconRes = R.drawable.ic_download_24,
+                        text = getString(R.string.im_chat_action_save_image),
+                        onClick = { saveImageToGallery(msg) },
+                    )
+                }
+            }
+            ImMessageType.FILE -> {
+                if (!msg.payload?.url.isNullOrBlank()) {
+                    items += ActionMenuItem(
+                        iconRes = R.drawable.ic_download_24,
+                        text = getString(R.string.im_chat_action_open_file),
+                        onClick = { openOrDownloadFile(msg) },
+                    )
+                }
+            }
+            else -> {
+                items += ActionMenuItem(
+                    iconRes = R.drawable.ic_copy_24,
+                    text = getString(R.string.im_chat_action_copy),
+                    onClick = { copyMessageContent(msg) },
+                )
+            }
+        }
+
+        val isAuthor = imSessionCoordinator.unreadState.value.isAuthorRole
+        if (isAuthor && !isArchived && msg.id.isNotBlank() && msg.seq > 0L) {
+            if (msg.isHidden) {
+                items += ActionMenuItem(
+                    iconRes = R.drawable.ic_im_eye_24,
+                    text = getString(R.string.im_chat_action_unhide),
+                    onClick = { performModeration(msg, ImMessageModerationAction.UNHIDE) },
+                )
+            } else {
+                items += ActionMenuItem(
+                    iconRes = R.drawable.ic_im_eye_off_24,
+                    text = getString(R.string.im_chat_action_hide),
+                    onClick = { performModeration(msg, ImMessageModerationAction.HIDE) },
+                )
+            }
+            items += ActionMenuItem(
+                iconRes = R.drawable.ic_delete_24,
+                text = getString(R.string.im_chat_action_delete),
+                colorRes = R.color.im_status_failed,
+                onClick = { confirmDeleteMessage(msg) },
+            )
+        }
+
+        if (items.isEmpty()) return
+        ImMessageActionSheet.show(this, msg.displayPreview(), items)
+    }
+
+    private fun confirmDeleteMessage(msg: ImMessageDto) {
+        PmMinimalDialog.show(
+            context = this,
+            title = getString(R.string.im_chat_delete_title),
+            message = getString(R.string.im_chat_delete_confirm_msg),
+            confirmText = getString(R.string.im_chat_delete_confirm_btn),
+            confirmColor = ContextCompat.getColor(this, R.color.im_status_failed),
+            onConfirm = { performModeration(msg, ImMessageModerationAction.DELETE) },
+        )
+    }
+
+    private fun performModeration(msg: ImMessageDto, action: String) {
+        lifecycleScope.launch {
+            try {
+                val res = imSessionCoordinator.moderateMessage(
+                    conversationId = conversationId,
+                    messageId = msg.id,
+                    action = action,
+                )
+                messages = if (action == ImMessageModerationAction.DELETE) {
+                    messages.filterNot { it.id == msg.id }
+                } else {
+                    messages.map { item ->
+                        if (item.id == msg.id) item.copy(visibility = res.visibility) else item
+                    }
+                }
+                renderMessages()
+                when (action) {
+                    ImMessageModerationAction.HIDE -> PmMessage.success(this@ImChatActivity, R.string.im_chat_hide_success)
+                    ImMessageModerationAction.UNHIDE -> PmMessage.success(this@ImChatActivity, R.string.im_chat_unhide_success)
+                    ImMessageModerationAction.DELETE -> PmMessage.success(this@ImChatActivity, R.string.im_chat_delete_success)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: Exception) {
+                PmMessage.error(this@ImChatActivity, ex.message ?: getString(R.string.im_load_failed))
             }
         }
     }

@@ -1,6 +1,8 @@
 package cn.partialy.pm.im
 
 import cn.partialy.pm.network.discovery.ServiceDiscoveryManager
+import cn.partialy.pm.network.storage.StorageUploadPart
+import cn.partialy.pm.network.storage.StorageUploadPartRequest
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -9,7 +11,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 封装 IM REST 接口调用、统一解析业务错误码并规范化相对头像 URL。
+ * 封装 IM REST 接口调用、统一解析业务错误码并规范化相对头像与附件 URL。
  */
 @Singleton
 class ImRepository @Inject constructor(
@@ -36,9 +38,22 @@ class ImRepository @Inject constructor(
         presence = conv.safePresence,
     )
 
+    fun normalizeMessage(msg: ImMessageDto): ImMessageDto {
+        val normalizedPayload = msg.payload?.let { p ->
+            if (p.url.isNotBlank()) p.copy(url = resolveAssetUrl(p.url)) else p
+        }
+        return msg.copy(
+            payload = normalizedPayload,
+            localStatus = msg.localStatus ?: ImMessageSendStatus.SENT,
+        )
+    }
+
     suspend fun getConfig(): ImUserConfigDto {
         val raw = unwrap(apiService.getConfig(), "读取即时通讯配置失败")
-        return raw.copy(author = raw.author?.let(::normalizePeerProfile))
+        return raw.copy(
+            author = raw.author?.let(::normalizePeerProfile),
+            attachmentPolicy = raw.attachmentPolicy?.sanitized(),
+        )
     }
 
     suspend fun ensureAuthorConversation(): ImEnsureAuthorConversationData {
@@ -82,13 +97,81 @@ class ImRepository @Inject constructor(
             ),
             "获取消息历史失败",
         )
-        return raw.copy(list = raw.list.orEmpty().map { it.copy(localStatus = ImMessageSendStatus.SENT) })
+        return raw.copy(list = raw.list.orEmpty().map { normalizeMessage(it.copy(localStatus = ImMessageSendStatus.SENT)) })
+    }
+
+    suspend fun createAttachmentToken(
+        conversationId: String,
+        kind: String,
+        fileName: String,
+        fileSize: Long,
+        mimeType: String,
+    ): ImAttachmentTokenDto {
+        return unwrap(
+            apiService.createAttachmentToken(
+                conversationId = conversationId,
+                body = ImAttachmentTokenRequest(
+                    kind = kind,
+                    fileName = fileName,
+                    fileSize = fileSize,
+                    mimeType = mimeType,
+                ),
+            ),
+            "申请附件上传凭证失败",
+        )
+    }
+
+    suspend fun completeAttachmentUpload(
+        conversationId: String,
+        kind: String,
+        sessionId: String,
+        fileName: String,
+        width: Int? = null,
+        height: Int? = null,
+        isOriginal: Boolean? = null,
+    ): ImAttachmentCompleteDto {
+        val raw = unwrap(
+            apiService.completeAttachmentUpload(
+                conversationId = conversationId,
+                body = ImAttachmentCompleteRequest(
+                    kind = kind,
+                    sessionId = sessionId,
+                    fileName = fileName,
+                    width = width,
+                    height = height,
+                    isOriginal = isOriginal,
+                ),
+            ),
+            "确认附件上传失败",
+        )
+        return raw.copy(url = resolveAssetUrl(raw.url))
+    }
+
+    suspend fun storageUploadParts(sessionId: String, partNumbers: List<Int>): List<StorageUploadPart> {
+        return unwrap(
+            apiService.storageUploadParts(sessionId, StorageUploadPartRequest(partNumbers)),
+            "获取分片上传凭证失败",
+        )
+    }
+
+    suspend fun renewStorageUpload(sessionId: String): ImAttachmentTokenDto {
+        return unwrap(
+            apiService.renewStorageUpload(sessionId),
+            "续签上传凭证失败",
+        )
+    }
+
+    suspend fun abortStorageUpload(sessionId: String) {
+        runCatching { apiService.abortStorageUpload(sessionId) }
     }
 
     suspend fun sendMessage(
         conversationId: String,
         clientMessageId: String,
-        content: String,
+        content: String? = null,
+        messageType: String = ImMessageType.TEXT,
+        fileId: String? = null,
+        isOriginal: Boolean? = null,
     ): ImSendMessageResultDto {
         val raw = unwrap(
             apiService.sendMessage(
@@ -96,12 +179,29 @@ class ImRepository @Inject constructor(
                 body = ImSendMessageRequest(
                     clientMessageId = clientMessageId,
                     content = content,
-                    messageType = "text",
+                    messageType = messageType,
+                    fileId = fileId,
+                    isOriginal = isOriginal,
                 ),
             ),
             "发送消息失败",
         )
-        return raw.copy(message = raw.message.copy(localStatus = ImMessageSendStatus.SENT))
+        return raw.copy(message = normalizeMessage(raw.message.copy(localStatus = ImMessageSendStatus.SENT)))
+    }
+
+    suspend fun moderateMessage(
+        conversationId: String,
+        messageId: String,
+        action: String,
+    ): ImModerateMessageResultDto {
+        return unwrap(
+            apiService.moderateMessage(
+                conversationId = conversationId,
+                messageId = messageId,
+                body = ImModerateMessageRequest(action = action),
+            ),
+            "操作消息失败",
+        )
     }
 
     suspend fun markRead(

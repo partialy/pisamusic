@@ -28,6 +28,7 @@ data class ImUnreadSnapshot(
     val systemNotificationStyle: String? = ImSystemNotificationStyle.HEADS_UP,
     val systemNotificationBadgeEnabled: Boolean? = true,
     val systemNotificationHideContent: Boolean? = false,
+    val attachmentPolicy: ImAttachmentPolicyDto? = null,
     val author: ImPeerProfile? = null,
     val unreadCount: Int = 0,
     val activeUnreadCount: Int = 0,
@@ -62,6 +63,9 @@ data class ImUnreadSnapshot(
             badgeEnabled = systemNotificationBadgeEnabled ?: true,
             hideContent = systemNotificationHideContent ?: false,
         )
+
+    val effectiveAttachmentPolicy: ImAttachmentPolicyDto
+        get() = (attachmentPolicy ?: ImAttachmentPolicyDto()).sanitized()
 
     /** 侧栏带尾数字气泡与右上角「≡」合并红点是否应当展示。 */
     val showEntryBubble: Boolean
@@ -258,6 +262,7 @@ class ImUnreadStore(
                 systemNotificationStyle = notifyCfg.style,
                 systemNotificationBadgeEnabled = notifyCfg.badgeEnabled,
                 systemNotificationHideContent = notifyCfg.hideContent,
+                attachmentPolicy = summary.attachmentPolicy?.sanitized() ?: base.attachmentPolicy,
                 author = authorProfile,
                 unreadCount = nextUnread,
                 activeUnreadCount = nextActiveUnread,
@@ -293,6 +298,7 @@ class ImUnreadStore(
                 systemNotificationStyle = notifyCfg.style,
                 systemNotificationBadgeEnabled = notifyCfg.badgeEnabled,
                 systemNotificationHideContent = notifyCfg.hideContent,
+                attachmentPolicy = config.attachmentPolicy?.sanitized() ?: base.attachmentPolicy,
                 author = config.author,
                 mute = config.mute ?: base.mute,
                 unreadVersion = if (epochChanged) 0L else base.unreadVersion,
@@ -376,6 +382,7 @@ class ImUnreadStore(
                 systemNotificationHideContent = event.systemNotificationHideContent
                     ?: base.systemNotificationHideContent
                     ?: notifyCfg.hideContent,
+                attachmentPolicy = event.attachmentPolicy?.sanitized() ?: base.attachmentPolicy,
                 author = normalizedAuthor,
                 unreadCount = if (!effectiveEnabled) 0 else base.unreadCount,
                 activeUnreadCount = if (!effectiveEnabled) 0 else base.activeUnreadCount,

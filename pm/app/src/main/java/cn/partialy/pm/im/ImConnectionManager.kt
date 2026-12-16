@@ -47,6 +47,7 @@ class ImConnectionManager(
         fun onConnectedForSync(isReconnect: Boolean)
         fun onConnectError(errorCode: String?, message: String, fatal: Boolean)
         fun onMessage(event: ImMessageEvent)
+        fun onMessageUpdated(event: ImMessageUpdatedEvent) = Unit
         fun onConversationUpdated(event: ImConversationUpdatedEvent)
         fun onReadUpdated(event: ImReadUpdatedEvent)
         fun onUnreadUpdated(event: ImUnreadUpdatedEvent)
@@ -339,6 +340,10 @@ class ImConnectionManager(
         // 重要：倒计时期间收到任何服务端事件（包括新消息）绝不重置/续期 releaseTimerJob
         override fun onMessage(event: ImMessageEvent) {
             callbacks?.onMessage(event)
+        }
+
+        override fun onMessageUpdated(event: ImMessageUpdatedEvent) {
+            callbacks?.onMessageUpdated(event)
         }
 
         override fun onConversationUpdated(event: ImConversationUpdatedEvent) {

@@ -1,9 +1,12 @@
 package cn.partialy.pm.ui.im
 
+import android.content.Context
+import android.net.Uri
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -11,16 +14,21 @@ import cn.partialy.pm.R
 import cn.partialy.pm.databinding.ItemImMessagePeerBinding
 import cn.partialy.pm.databinding.ItemImMessageSelfBinding
 import cn.partialy.pm.databinding.ItemImMessageTimeBinding
+import cn.partialy.pm.im.ImAttachmentHelper
 import cn.partialy.pm.im.ImMessageDto
 import cn.partialy.pm.im.ImMessageSendStatus
+import cn.partialy.pm.im.ImMessageType
 import coil.load
 import coil.transform.CircleCropTransformation
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class ImMessageAdapter(
     private val onRetryClick: (ImMessageDto) -> Unit,
+    private val onImageClick: (ImMessageDto) -> Unit,
+    private val onFileClick: (ImMessageDto) -> Unit,
     private val onBubbleLongClick: (ImMessageDto) -> Unit,
 ) : ListAdapter<ImChatRow, RecyclerView.ViewHolder>(DIFF) {
 
@@ -51,10 +59,14 @@ class ImMessageAdapter(
             VIEW_TYPE_SELF -> SelfViewHolder(
                 ItemImMessageSelfBinding.inflate(inflater, parent, false),
                 onRetryClick,
+                onImageClick,
+                onFileClick,
                 onBubbleLongClick,
             )
             else -> PeerViewHolder(
                 ItemImMessagePeerBinding.inflate(inflater, parent, false),
+                onImageClick,
+                onFileClick,
                 onBubbleLongClick,
             )
         }
@@ -102,16 +114,69 @@ class ImMessageAdapter(
 
     private class PeerViewHolder(
         private val binding: ItemImMessagePeerBinding,
+        private val onImageClick: (ImMessageDto) -> Unit,
+        private val onFileClick: (ImMessageDto) -> Unit,
         private val onBubbleLongClick: (ImMessageDto) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(row: ImChatRow.MessageItem, avatarUrl: String) {
+            val ctx = binding.root.context
             val msg = row.message
-            binding.peerMsgBubble.text = msg.content
+            val contentAlpha = if (msg.isHidden) 0.56f else 1f
             binding.peerMsgTime.text = formatHm(msg.createdAt)
+            binding.peerMsgHiddenBadge.isVisible = msg.isHidden
             bindAvatar(avatarUrl)
-            binding.peerMsgBubble.setOnLongClickListener {
-                onBubbleLongClick(msg)
-                true
+
+            when (msg.messageType) {
+                ImMessageType.IMAGE -> {
+                    binding.peerMsgBubble.isVisible = false
+                    binding.peerMsgFileCard.isVisible = false
+                    binding.peerMsgImageCard.isVisible = true
+                    binding.peerMsgImageCard.alpha = contentAlpha
+                    val payload = msg.payload
+                    val (wPx, hPx) = computeImageBoxPx(ctx, payload?.width, payload?.height)
+                    binding.peerMsgImageView.updateLayoutParams {
+                        width = wPx
+                        height = hPx
+                    }
+                    val imageData: Any? = payload?.url?.takeIf { it.isNotBlank() }
+                        ?: msg.localPreviewUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+                    binding.peerMsgImageView.load(imageData) {
+                        crossfade(true)
+                        placeholder(R.drawable.bg_im_image_card)
+                        error(R.drawable.bg_im_image_card)
+                    }
+                    binding.peerMsgImageOriginalBadge.isVisible = payload?.isOriginal == true
+                    binding.peerMsgImageCard.setOnClickListener { onImageClick(msg) }
+                    binding.peerMsgImageCard.setOnLongClickListener {
+                        onBubbleLongClick(msg)
+                        true
+                    }
+                }
+                ImMessageType.FILE -> {
+                    binding.peerMsgBubble.isVisible = false
+                    binding.peerMsgImageCard.isVisible = false
+                    binding.peerMsgFileCard.isVisible = true
+                    binding.peerMsgFileCard.alpha = contentAlpha
+                    val payload = msg.payload
+                    binding.peerMsgFileName.text = payload?.fileName?.ifBlank { msg.content } ?: msg.content
+                    binding.peerMsgFileMeta.text = formatFileMeta(payload?.ext, payload?.fileSize ?: 0L)
+                    binding.peerMsgFileCard.setOnClickListener { onFileClick(msg) }
+                    binding.peerMsgFileCard.setOnLongClickListener {
+                        onBubbleLongClick(msg)
+                        true
+                    }
+                }
+                else -> {
+                    binding.peerMsgImageCard.isVisible = false
+                    binding.peerMsgFileCard.isVisible = false
+                    binding.peerMsgBubble.isVisible = true
+                    binding.peerMsgBubble.alpha = contentAlpha
+                    binding.peerMsgBubble.text = msg.content
+                    binding.peerMsgBubble.setOnLongClickListener {
+                        onBubbleLongClick(msg)
+                        true
+                    }
+                }
             }
         }
 
@@ -131,14 +196,85 @@ class ImMessageAdapter(
     private class SelfViewHolder(
         private val binding: ItemImMessageSelfBinding,
         private val onRetryClick: (ImMessageDto) -> Unit,
+        private val onImageClick: (ImMessageDto) -> Unit,
+        private val onFileClick: (ImMessageDto) -> Unit,
         private val onBubbleLongClick: (ImMessageDto) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(row: ImChatRow.MessageItem, avatarUrl: String) {
             val ctx = binding.root.context
             val msg = row.message
-            binding.selfMsgBubble.text = msg.content
+            val contentAlpha = if (msg.isHidden) 0.56f else 1f
             binding.selfMsgTime.text = formatHm(msg.createdAt)
+            binding.selfMsgHiddenBadge.isVisible = msg.isHidden
             bindAvatar(avatarUrl)
+
+            val uploadPct = msg.localUploadPercent
+            val isUploading = row.resolvedStatus == ImMessageSendStatus.SENDING && uploadPct != null && uploadPct in 0..99
+
+            when (msg.messageType) {
+                ImMessageType.IMAGE -> {
+                    binding.selfMsgBubble.isVisible = false
+                    binding.selfMsgFileCard.isVisible = false
+                    binding.selfMsgImageCard.isVisible = true
+                    binding.selfMsgImageCard.alpha = contentAlpha
+                    val payload = msg.payload
+                    val (wPx, hPx) = computeImageBoxPx(ctx, payload?.width, payload?.height)
+                    binding.selfMsgImageView.updateLayoutParams {
+                        width = wPx
+                        height = hPx
+                    }
+                    val imageData: Any? = payload?.url?.takeIf { it.isNotBlank() }
+                        ?: msg.localPreviewUri?.takeIf { it.isNotBlank() }?.let(Uri::parse)
+                    binding.selfMsgImageView.load(imageData) {
+                        crossfade(true)
+                        placeholder(R.drawable.bg_im_image_card)
+                        error(R.drawable.bg_im_image_card)
+                    }
+                    binding.selfMsgImageOriginalBadge.isVisible = !isUploading && payload?.isOriginal == true
+                    binding.selfMsgImageProgressScrim.isVisible = isUploading
+                    if (isUploading) {
+                        binding.selfMsgImageProgressText.text = "${uploadPct}%"
+                    }
+                    binding.selfMsgImageCard.setOnClickListener {
+                        if (row.resolvedStatus != ImMessageSendStatus.SENDING) onImageClick(msg)
+                    }
+                    binding.selfMsgImageCard.setOnLongClickListener {
+                        onBubbleLongClick(msg)
+                        true
+                    }
+                }
+                ImMessageType.FILE -> {
+                    binding.selfMsgBubble.isVisible = false
+                    binding.selfMsgImageCard.isVisible = false
+                    binding.selfMsgFileCard.isVisible = true
+                    binding.selfMsgFileCard.alpha = contentAlpha
+                    val payload = msg.payload
+                    binding.selfMsgFileName.text = payload?.fileName?.ifBlank { msg.content } ?: msg.content
+                    binding.selfMsgFileMeta.text = formatFileMeta(payload?.ext, payload?.fileSize ?: 0L)
+                    binding.selfMsgFileProgress.isVisible = isUploading
+                    if (isUploading) {
+                        binding.selfMsgFileProgress.progress = uploadPct ?: 0
+                    }
+                    binding.selfMsgFileCard.setOnClickListener {
+                        if (row.resolvedStatus != ImMessageSendStatus.SENDING) onFileClick(msg)
+                    }
+                    binding.selfMsgFileCard.setOnLongClickListener {
+                        onBubbleLongClick(msg)
+                        true
+                    }
+                }
+                else -> {
+                    binding.selfMsgImageCard.isVisible = false
+                    binding.selfMsgFileCard.isVisible = false
+                    binding.selfMsgBubble.isVisible = true
+                    binding.selfMsgBubble.alpha = contentAlpha
+                    binding.selfMsgBubble.text = msg.content
+                    binding.selfMsgBubble.setOnLongClickListener {
+                        onBubbleLongClick(msg)
+                        true
+                    }
+                }
+            }
 
             when (row.resolvedStatus) {
                 ImMessageSendStatus.SENDING -> {
@@ -146,7 +282,11 @@ class ImMessageAdapter(
                     binding.selfMsgRetryBtn.isVisible = false
                     binding.selfMsgStatusIcon.isVisible = false
                     binding.selfMsgStatusText.isVisible = true
-                    binding.selfMsgStatusText.setText(R.string.im_chat_sending)
+                    binding.selfMsgStatusText.text = if (isUploading) {
+                        ctx.getString(R.string.im_chat_uploading_pct, uploadPct ?: 0)
+                    } else {
+                        ctx.getString(R.string.im_chat_sending)
+                    }
                     binding.selfMsgStatusText.setTextColor(ContextCompat.getColor(ctx, R.color.im_text_tertiary))
                 }
                 ImMessageSendStatus.SENT -> {
@@ -175,10 +315,6 @@ class ImMessageAdapter(
             }
 
             binding.selfMsgRetryBtn.setOnClickListener { onRetryClick(msg) }
-            binding.selfMsgBubble.setOnLongClickListener {
-                onBubbleLongClick(msg)
-                true
-            }
         }
 
         fun bindAvatar(avatarUrl: String) {
@@ -206,6 +342,34 @@ class ImMessageAdapter(
         fun formatHm(ts: Long): String {
             if (ts <= 0L) return ""
             return synchronized(HM_FORMAT) { HM_FORMAT.format(Date(ts)) }
+        }
+
+        fun formatFileMeta(ext: String?, sizeBytes: Long): String {
+            val extText = ext.orEmpty().trim().uppercase(Locale.ROOT)
+            val sizeText = ImAttachmentHelper.formatFileSize(sizeBytes)
+            return if (extText.isNotEmpty()) "$extText · $sizeText" else sizeText
+        }
+
+        fun computeImageBoxPx(ctx: Context, rawW: Int?, rawH: Int?): Pair<Int, Int> {
+            val density = ctx.resources.displayMetrics.density
+            fun dp(v: Float): Int = (v * density + 0.5f).roundToInt()
+            val maxW = dp(216f)
+            val maxH = dp(248f)
+            val minSide = dp(96f)
+            if (rawW == null || rawH == null || rawW <= 0 || rawH <= 0) {
+                return dp(176f) to dp(176f)
+            }
+            val aspect = (rawW.toFloat() / rawH.toFloat()).coerceIn(0.45f, 2.2f)
+            val w: Int
+            val h: Int
+            if (aspect >= 1f) {
+                w = maxW
+                h = (w / aspect).roundToInt().coerceIn(minSide, maxH)
+            } else {
+                h = maxH
+                w = (h * aspect).roundToInt().coerceIn(minSide, maxW)
+            }
+            return w to h
         }
 
         val DIFF = object : DiffUtil.ItemCallback<ImChatRow>() {

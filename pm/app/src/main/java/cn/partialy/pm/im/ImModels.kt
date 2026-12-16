@@ -6,6 +6,32 @@ object ImRole {
     const val GUEST = "guest"
 }
 
+object ImMessageType {
+    const val TEXT = "text"
+    const val IMAGE = "image"
+    const val FILE = "file"
+}
+
+object ImMessageVisibility {
+    const val VISIBLE = "visible"
+    const val HIDDEN = "hidden"
+    const val DELETED = "deleted"
+}
+
+object ImMessageModerationAction {
+    const val HIDE = "hide"
+    const val UNHIDE = "unhide"
+    const val DELETE = "delete"
+}
+
+object ImAttachmentFilterMode {
+    const val BLACKLIST = "blacklist"
+    const val WHITELIST = "whitelist"
+
+    fun normalize(raw: String?): String =
+        if (raw == WHITELIST) WHITELIST else BLACKLIST
+}
+
 object ImErrorCodes {
     const val IM_DISABLED = "IM_DISABLED"
     const val IM_AUTHOR_UNAVAILABLE = "IM_AUTHOR_UNAVAILABLE"
@@ -64,6 +90,20 @@ data class ImSystemNotificationConfig(
     val hideContent: Boolean = false,
 )
 
+data class ImAttachmentPolicyDto(
+    val imageMaxSizeBytes: Long = ImAttachmentHelper.DEFAULT_IMAGE_MAX_SIZE_BYTES,
+    val fileMaxSizeBytes: Long = ImAttachmentHelper.DEFAULT_FILE_MAX_SIZE_BYTES,
+    val filterMode: String = ImAttachmentFilterMode.BLACKLIST,
+    val filterTypes: List<String> = emptyList(),
+) {
+    fun sanitized(): ImAttachmentPolicyDto = ImAttachmentPolicyDto(
+        imageMaxSizeBytes = imageMaxSizeBytes.takeIf { it > 0L } ?: ImAttachmentHelper.DEFAULT_IMAGE_MAX_SIZE_BYTES,
+        fileMaxSizeBytes = fileMaxSizeBytes.takeIf { it > 0L } ?: ImAttachmentHelper.DEFAULT_FILE_MAX_SIZE_BYTES,
+        filterMode = ImAttachmentFilterMode.normalize(filterMode),
+        filterTypes = filterTypes.orEmpty().mapNotNull { ImAttachmentHelper.normalizeExtension(it).takeIf(String::isNotEmpty) }.distinct(),
+    )
+}
+
 data class ImReleasePolicy(
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
@@ -108,6 +148,7 @@ data class StartupImSummaryDto(
     val systemNotificationStyle: String? = null,
     val systemNotificationBadgeEnabled: Boolean? = null,
     val systemNotificationHideContent: Boolean? = null,
+    val attachmentPolicy: ImAttachmentPolicyDto? = null,
     val unreadCount: Int? = null,
     val activeUnreadCount: Int? = null,
     val archivedUnreadCount: Int? = null,
@@ -154,7 +195,7 @@ data class ImMuteInfo(
 
 data class ImLastMessageSummary(
     val seq: Long = 0L,
-    val type: String = "text",
+    val type: String = ImMessageType.TEXT,
     val preview: String = "",
     val createdAt: Long = 0L,
 )
@@ -194,21 +235,60 @@ data class ImConversationDto(
         get() = (presence as ImPresence?) ?: ImPresence()
 }
 
+data class ImMessagePayloadDto(
+    val kind: String = "",
+    val fileId: String = "",
+    val url: String = "",
+    val fileName: String = "",
+    val ext: String = "",
+    val mimeType: String = "",
+    val fileSize: Long = 0L,
+    val width: Int? = null,
+    val height: Int? = null,
+    val isOriginal: Boolean? = null,
+)
+
 data class ImMessageDto(
     val id: String = "",
     val conversationId: String = "",
     val seq: Long = 0L,
     val senderUserId: String = "",
     val clientMessageId: String = "",
-    val messageType: String = "text",
+    val messageType: String = ImMessageType.TEXT,
     val content: String = "",
+    val payload: ImMessagePayloadDto? = null,
+    val visibility: String? = null,
+    val moderatedBy: String? = null,
+    val moderatedAt: Long? = null,
     val createdAt: Long = 0L,
     /** 仅客户端本地发送状态（Gson 反序列化服务端消息时为 null，走 [effectiveSendStatus] 兜底 SENT）。 */
     @Transient val localStatus: ImMessageSendStatus? = null,
     @Transient val failureReason: String? = null,
+    @Transient val localUploadPercent: Int? = null,
+    @Transient val localFileId: String? = null,
+    @Transient val localIsOriginal: Boolean? = null,
+    @Transient val localPreviewUri: String? = null,
 ) {
     val effectiveSendStatus: ImMessageSendStatus
         get() = localStatus ?: ImMessageSendStatus.SENT
+
+    val isHidden: Boolean
+        get() = visibility == ImMessageVisibility.HIDDEN
+
+    val isImage: Boolean
+        get() = messageType == ImMessageType.IMAGE
+
+    val isFile: Boolean
+        get() = messageType == ImMessageType.FILE
+
+    fun displayPreview(): String = when (messageType) {
+        ImMessageType.IMAGE -> "[图片]"
+        ImMessageType.FILE -> {
+            val name = payload?.fileName?.trim().orEmpty()
+            if (name.isNotEmpty()) "[文件] $name".take(120) else content.ifBlank { "[文件]" }.take(120)
+        }
+        else -> content.replace(Regex("\\s*\\n+\\s*"), " ").trim().take(120)
+    }
 }
 
 data class ImUnreadSummaryDto(
@@ -232,6 +312,7 @@ data class ImUserConfigDto(
     val systemNotificationStyle: String? = null,
     val systemNotificationBadgeEnabled: Boolean? = null,
     val systemNotificationHideContent: Boolean? = null,
+    val attachmentPolicy: ImAttachmentPolicyDto? = null,
     val mute: ImMuteInfo? = null,
 ) {
     fun releasePolicy(): ImReleasePolicy = ImReleasePolicy(
@@ -280,13 +361,72 @@ data class ImMessagesPageDto(
 
 data class ImSendMessageRequest(
     val clientMessageId: String,
-    val content: String,
-    val messageType: String = "text",
+    val content: String? = null,
+    val messageType: String = ImMessageType.TEXT,
+    val fileId: String? = null,
+    val isOriginal: Boolean? = null,
 )
 
 data class ImSendMessageResultDto(
     val message: ImMessageDto,
     val deduplicated: Boolean = false,
+)
+
+data class ImAttachmentTokenRequest(
+    val kind: String,
+    val fileName: String,
+    val fileSize: Long,
+    val mimeType: String,
+)
+
+data class ImAttachmentTokenDto(
+    val provider: String = "",
+    val method: String? = null,
+    val sessionId: String? = null,
+    val key: String = "",
+    val bucket: String? = null,
+    val uploadUrl: String = "",
+    val uploadToken: String = "",
+    val headers: Map<String, String>? = null,
+    val partSize: Long? = null,
+    val partCount: Int? = null,
+    val expiresAt: Long? = null,
+)
+
+data class ImAttachmentCompleteRequest(
+    val kind: String,
+    val sessionId: String,
+    val fileName: String,
+    val width: Int? = null,
+    val height: Int? = null,
+    val isOriginal: Boolean? = null,
+)
+
+data class ImAttachmentCompleteDto(
+    val fileId: String = "",
+    val kind: String = "",
+    val url: String = "",
+    val fileName: String = "",
+    val ext: String = "",
+    val mimeType: String = "",
+    val fileSize: Long = 0L,
+    val width: Int? = null,
+    val height: Int? = null,
+    val isOriginal: Boolean? = null,
+)
+
+data class ImModerateMessageRequest(
+    val action: String,
+)
+
+data class ImModerateMessageResultDto(
+    val conversationId: String = "",
+    val messageId: String = "",
+    val seq: Long = 0L,
+    val action: String = "",
+    val visibility: String = ImMessageVisibility.VISIBLE,
+    val lastMessage: ImLastMessageSummary? = null,
+    val changed: Boolean = false,
 )
 
 data class ImMarkReadRequest(
@@ -315,6 +455,18 @@ data class ImMessageEvent(
     val conversationId: String = "",
     val authorEpoch: Int = 0,
     val message: ImMessageDto? = null,
+)
+
+data class ImMessageUpdatedEvent(
+    val conversationId: String = "",
+    val authorEpoch: Int = 0,
+    val messageId: String = "",
+    val seq: Long = 0L,
+    val action: String = "",
+    val visibility: String = ImMessageVisibility.VISIBLE,
+    val removeForViewer: Boolean = false,
+    val message: ImMessageDto? = null,
+    val lastMessage: ImLastMessageSummary? = null,
 )
 
 data class ImConversationUpdatedEvent(
@@ -367,6 +519,7 @@ data class ImConfigChangedEvent(
     val systemNotificationStyle: String? = null,
     val systemNotificationBadgeEnabled: Boolean? = null,
     val systemNotificationHideContent: Boolean? = null,
+    val attachmentPolicy: ImAttachmentPolicyDto? = null,
     val author: ImPeerProfile? = null,
 ) {
     fun releasePolicy(): ImReleasePolicy = ImReleasePolicy(

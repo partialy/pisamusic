@@ -517,6 +517,16 @@
         <activity android:name=".activity.ImConversationListActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImArchivedConversationsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImChatActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/pm_file_paths" />
+        </provider>
     </application>
 
 </manifest>

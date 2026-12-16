@@ -27,6 +27,7 @@
         android:layout_marginStart="8dp"
         android:orientation="vertical">
 
+        <!-- 文本气泡 -->
         <TextView
             android:id="@+id/peerMsgBubble"
             android:layout_width="wrap_content"
@@ -40,16 +41,132 @@
             android:textSize="14.5sp"
             tools:text="你好，请问有什么我可以帮你的？" />
 
-        <TextView
-            android:id="@+id/peerMsgTime"
+        <!-- 图片卡片 -->
+        <FrameLayout
+            android:id="@+id/peerMsgImageCard"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_im_image_card"
+            android:clickable="true"
+            android:clipToOutline="true"
+            android:focusable="true"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/peerMsgImageView"
+                android:layout_width="180dp"
+                android:layout_height="180dp"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop" />
+
+            <TextView
+                android:id="@+id/peerMsgImageOriginalBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="6dp"
+                android:background="#99000000"
+                android:includeFontPadding="false"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="2dp"
+                android:text="@string/im_chat_original_tag"
+                android:textColor="#FFFFFF"
+                android:textSize="10sp"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- 文件卡片 -->
+        <LinearLayout
+            android:id="@+id/peerMsgFileCard"
+            android:layout_width="236dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_im_bubble_peer"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone">
+
+            <FrameLayout
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_im_panel_tile">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_im_file_24"
+                    app:tint="@color/im_bubble_peer_text" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/peerMsgFileName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="middle"
+                    android:includeFontPadding="false"
+                    android:maxLines="2"
+                    android:textColor="@color/im_bubble_peer_text"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold"
+                    tools:text="日志压缩包.zip" />
+
+                <TextView
+                    android:id="@+id/peerMsgFileMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:textColor="@color/im_text_secondary"
+                    android:textSize="11sp"
+                    tools:text="ZIP · 18.2 MB" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
             android:layout_marginTop="3dp"
-            android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false"
-            android:textColor="@color/im_text_tertiary"
-            android:textSize="10.5sp"
-            tools:text="14:32" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/peerMsgTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="@color/im_text_tertiary"
+                android:textSize="10.5sp"
+                tools:text="14:32" />
+
+            <TextView
+                android:id="@+id/peerMsgHiddenBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:background="@drawable/bg_im_hidden_badge"
+                android:includeFontPadding="false"
+                android:paddingHorizontal="5dp"
+                android:paddingVertical="1.5dp"
+                android:text="@string/im_chat_hidden_badge"
+                android:textColor="@color/im_archive_bar_fg"
+                android:textSize="9.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

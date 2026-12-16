@@ -55,6 +55,29 @@ class ImSessionCoordinatorTest {
             afterSeq: Long?,
         ): Response<ImApiResponse<ImMessagesPageDto>> = error("unused")
 
+        override suspend fun createAttachmentToken(
+            conversationId: String,
+            body: ImAttachmentTokenRequest,
+        ): Response<ImApiResponse<ImAttachmentTokenDto>> = error("unused")
+
+        override suspend fun completeAttachmentUpload(
+            conversationId: String,
+            body: ImAttachmentCompleteRequest,
+        ): Response<ImApiResponse<ImAttachmentCompleteDto>> = error("unused")
+
+        override suspend fun storageUploadParts(
+            sessionId: String,
+            body: cn.partialy.pm.network.storage.StorageUploadPartRequest,
+        ): Response<ImApiResponse<List<cn.partialy.pm.network.storage.StorageUploadPart>>> = error("unused")
+
+        override suspend fun renewStorageUpload(
+            sessionId: String,
+        ): Response<ImApiResponse<ImAttachmentTokenDto>> = error("unused")
+
+        override suspend fun abortStorageUpload(
+            sessionId: String,
+        ): Response<ImApiResponse<Unit>> = Response.success(ImApiResponse(success = true, code = 0, data = Unit))
+
         override suspend fun sendMessage(
             conversationId: String,
             body: ImSendMessageRequest,
@@ -71,13 +94,34 @@ class ImSessionCoordinatorTest {
                             seq = 5L,
                             senderUserId = "u1",
                             clientMessageId = body.clientMessageId,
-                            content = body.content,
+                            messageType = body.messageType,
+                            content = body.content.orEmpty(),
                             createdAt = 1_000L,
                         ),
                     ),
                 ),
             )
         }
+
+        override suspend fun moderateMessage(
+            conversationId: String,
+            messageId: String,
+            body: ImModerateMessageRequest,
+        ): Response<ImApiResponse<ImModerateMessageResultDto>> =
+            Response.success(
+                ImApiResponse(
+                    success = true,
+                    code = 0,
+                    data = ImModerateMessageResultDto(
+                        conversationId = conversationId,
+                        messageId = messageId,
+                        seq = 5L,
+                        action = body.action,
+                        visibility = if (body.action == ImMessageModerationAction.HIDE) ImMessageVisibility.HIDDEN else ImMessageVisibility.VISIBLE,
+                        changed = true,
+                    ),
+                ),
+            )
 
         override suspend fun markRead(
             conversationId: String,

@@ -202,7 +202,7 @@ object ImMessageBannerDispatcher {
         }
         pendingCounts[convId] = nextCount
 
-        val preview = event.message.content.replace(Regex("\\s*\\n+\\s*"), " ").trim()
+        val preview = event.message.displayPreview()
         val imSpec = ImMessageBannerSpec(
             conversationId = convId,
             peerDisplayName = event.peerDisplayName.ifBlank { "作者" },
@@ -264,7 +264,7 @@ object ImMessageBannerDispatcher {
 
         val snap = coordinator.unreadState.value
         val totalUnread = maxOf(snap.unreadCount, convUnread)
-        val preview = event.message.content.replace(Regex("\\s*\\n+\\s*"), " ").trim()
+        val preview = event.message.displayPreview()
 
         notifier.notifyMessage(
             conversationId = convId,

@@ -102,8 +102,34 @@ object ImChatTimeline {
         if (next.seq > 0L && prev.seq <= 0L) return next.copy(localStatus = ImMessageSendStatus.SENT, failureReason = null)
         if (prev.seq > 0L && next.seq <= 0L) return prev
         if (next.seq > prev.seq) return next
-        // 同为本地占位（seq == 0）：允许重发时 FAILED -> SENDING 或 SENDING -> FAILED 覆盖
+        // 同为本地占位（seq == 0）或同 seq 更新（例如隐藏/取消隐藏状态变化）：采用最新
         return next
+    }
+
+    /**
+     * 消费 `im:message_updated` 事件：
+     * - `removeForViewer == true`：从本地时间线移除该消息；
+     * - `removeForViewer == false`：若附带最新消息 DTO 则合并/恢复插入（支持取消隐藏后恢复可见），否则就地更新 visibility。
+     */
+    fun applyMessageUpdated(
+        existing: List<ImMessageDto>,
+        event: cn.partialy.pm.im.ImMessageUpdatedEvent,
+    ): List<ImMessageDto> {
+        if (event.removeForViewer) {
+            return existing.filterNot { msg ->
+                (event.messageId.isNotBlank() && msg.id == event.messageId) ||
+                    (event.seq > 0L && msg.seq == event.seq)
+            }
+        }
+        val incoming = event.message
+        if (incoming != null) {
+            return mergeMessages(existing, listOf(incoming))
+        }
+        return existing.map { msg ->
+            val matched = (event.messageId.isNotBlank() && msg.id == event.messageId) ||
+                (event.seq > 0L && msg.seq == event.seq)
+            if (matched) msg.copy(visibility = event.visibility) else msg
+        }
     }
 
     /**

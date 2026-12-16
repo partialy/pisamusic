@@ -32,6 +32,8 @@ sealed class ImRealtimeUiEvent {
         val isOfficialPeer: Boolean,
     ) : ImRealtimeUiEvent()
 
+    data class MessageUpdated(val event: ImMessageUpdatedEvent) : ImRealtimeUiEvent()
+
     data class ReadUpdated(val event: ImReadUpdatedEvent) : ImRealtimeUiEvent()
     data class PresenceUpdated(val event: ImPresenceEvent) : ImRealtimeUiEvent()
     data class ConfigChanged(val event: ImConfigChangedEvent, val epochChanged: Boolean) : ImRealtimeUiEvent()
@@ -132,6 +134,10 @@ class ImSessionCoordinator(
 
                 override fun onMessage(event: ImMessageEvent) {
                     handleIncomingMessage(event)
+                }
+
+                override fun onMessageUpdated(event: ImMessageUpdatedEvent) {
+                    handleMessageUpdated(event)
                 }
 
                 override fun onConversationUpdated(event: ImConversationUpdatedEvent) {
@@ -350,9 +356,49 @@ class ImSessionCoordinator(
             conversationId = conversationId,
             clientMessageId = clientMessageId,
             content = content,
+            messageType = ImMessageType.TEXT,
         )
         applySentMessageLocally(conversationId, restResult.message)
         return restResult
+    }
+
+    /**
+     * 发送已上传确认的图片/文件消息（使用相同 [clientMessageId] 幂等发送）。
+     */
+    suspend fun sendAttachmentMessage(
+        conversationId: String,
+        messageType: String,
+        fileId: String,
+        isOriginal: Boolean? = null,
+        clientMessageId: String = UUID.randomUUID().toString(),
+    ): ImSendMessageResultDto {
+        val restResult = repository.sendMessage(
+            conversationId = conversationId,
+            clientMessageId = clientMessageId,
+            content = null,
+            messageType = messageType,
+            fileId = fileId,
+            isOriginal = isOriginal,
+        )
+        applySentMessageLocally(conversationId, restResult.message)
+        return restResult
+    }
+
+    /**
+     * 隐藏 / 取消隐藏 / 逻辑删除消息（仅作者角色有效），同步回退本地会话列表摘要。
+     */
+    suspend fun moderateMessage(
+        conversationId: String,
+        messageId: String,
+        action: String,
+    ): ImModerateMessageResultDto {
+        val result = repository.moderateMessage(
+            conversationId = conversationId,
+            messageId = messageId,
+            action = action,
+        )
+        updateConversationLastMessageLocally(conversationId, result.lastMessage)
+        return result
     }
 
     /**
@@ -428,7 +474,7 @@ class ImSessionCoordinator(
 
     private fun handleIncomingMessage(event: ImMessageEvent) {
         val rawMsg = event.message ?: return
-        val msg = rawMsg.copy(localStatus = ImMessageSendStatus.SENT)
+        val msg = repository.normalizeMessage(rawMsg.copy(localStatus = ImMessageSendStatus.SENT))
         val uid = currentUserIdProvider()
         val isFromSelf = uid.isNotBlank() && msg.senderUserId == uid
 
@@ -449,7 +495,7 @@ class ImSessionCoordinator(
                     lastMessage = ImLastMessageSummary(
                         seq = msg.seq,
                         type = msg.messageType,
-                        preview = buildPreview(msg.content),
+                        preview = msg.displayPreview(),
                         createdAt = msg.createdAt,
                     ),
                     updatedAt = maxOf(cur.updatedAt, msg.createdAt),
@@ -470,6 +516,31 @@ class ImSessionCoordinator(
                 isOfficialPeer = isOfficial,
             ),
         )
+    }
+
+    private fun handleMessageUpdated(event: ImMessageUpdatedEvent) {
+        val normalized = event.copy(
+            message = event.message?.let { repository.normalizeMessage(it.copy(localStatus = ImMessageSendStatus.SENT)) },
+        )
+        updateConversationLastMessageLocally(normalized.conversationId, normalized.lastMessage)
+        _events.tryEmit(ImRealtimeUiEvent.MessageUpdated(normalized))
+    }
+
+    private fun updateConversationLastMessageLocally(
+        conversationId: String,
+        lastMessage: ImLastMessageSummary?,
+    ) {
+        synchronized(convLock) {
+            val list = _conversations.value.toMutableList()
+            val idx = list.indexOfFirst { it.id == conversationId }
+            if (idx >= 0) {
+                val cur = list[idx]
+                list[idx] = cur.copy(
+                    lastMessage = lastMessage,
+                )
+                _conversations.value = list
+            }
+        }
     }
 
     private fun handleConversationUpdated(event: ImConversationUpdatedEvent) {
@@ -590,7 +661,7 @@ class ImSessionCoordinator(
                     lastMessage = ImLastMessageSummary(
                         seq = msg.seq,
                         type = msg.messageType,
-                        preview = buildPreview(msg.content),
+                        preview = msg.displayPreview(),
                         createdAt = msg.createdAt,
                     ),
                     updatedAt = maxOf(cur.updatedAt, msg.createdAt),

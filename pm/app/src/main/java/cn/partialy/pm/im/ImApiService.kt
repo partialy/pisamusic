@@ -1,5 +1,7 @@
 package cn.partialy.pm.im
 
+import cn.partialy.pm.network.storage.StorageUploadPart
+import cn.partialy.pm.network.storage.StorageUploadPartRequest
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -36,11 +38,46 @@ interface ImApiService {
         @Query("afterSeq") afterSeq: Long? = null,
     ): Response<ImApiResponse<ImMessagesPageDto>>
 
+    @POST("api/im/conversations/{id}/attachments/token")
+    suspend fun createAttachmentToken(
+        @Path("id") conversationId: String,
+        @Body body: ImAttachmentTokenRequest,
+    ): Response<ImApiResponse<ImAttachmentTokenDto>>
+
+    @POST("api/im/conversations/{id}/attachments/complete")
+    suspend fun completeAttachmentUpload(
+        @Path("id") conversationId: String,
+        @Body body: ImAttachmentCompleteRequest,
+    ): Response<ImApiResponse<ImAttachmentCompleteDto>>
+
+    @POST("api/im/uploads/{id}/parts")
+    suspend fun storageUploadParts(
+        @Path("id") sessionId: String,
+        @Body body: StorageUploadPartRequest,
+    ): Response<ImApiResponse<List<StorageUploadPart>>>
+
+    @POST("api/im/uploads/{id}/renew")
+    suspend fun renewStorageUpload(
+        @Path("id") sessionId: String,
+    ): Response<ImApiResponse<ImAttachmentTokenDto>>
+
+    @POST("api/im/uploads/{id}/abort")
+    suspend fun abortStorageUpload(
+        @Path("id") sessionId: String,
+    ): Response<ImApiResponse<Unit>>
+
     @POST("api/im/conversations/{id}/messages")
     suspend fun sendMessage(
         @Path("id") conversationId: String,
         @Body body: ImSendMessageRequest,
     ): Response<ImApiResponse<ImSendMessageResultDto>>
+
+    @POST("api/im/conversations/{id}/messages/{messageId}/moderation")
+    suspend fun moderateMessage(
+        @Path("id") conversationId: String,
+        @Path("messageId") messageId: String,
+        @Body body: ImModerateMessageRequest,
+    ): Response<ImApiResponse<ImModerateMessageResultDto>>
 
     @POST("api/im/conversations/{id}/read")
     suspend fun markRead(

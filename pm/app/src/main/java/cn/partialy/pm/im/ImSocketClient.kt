@@ -28,6 +28,7 @@ interface ImSocketTransport {
         fun onReconnecting()
         fun onConnectError(errorCode: String?, message: String, fatal: Boolean)
         fun onMessage(event: ImMessageEvent)
+        fun onMessageUpdated(event: ImMessageUpdatedEvent) = Unit
         fun onConversationUpdated(event: ImConversationUpdatedEvent)
         fun onReadUpdated(event: ImReadUpdatedEvent)
         fun onUnreadUpdated(event: ImUnreadUpdatedEvent)
@@ -154,6 +155,10 @@ class ImSocketClient @Inject constructor(
         target.on(EVENT_MESSAGE) { args ->
             if (socket !== target) return@on
             parsePayload(args.firstOrNull(), ImMessageEvent::class.java)?.let(cb::onMessage)
+        }
+        target.on(EVENT_MESSAGE_UPDATED) { args ->
+            if (socket !== target) return@on
+            parsePayload(args.firstOrNull(), ImMessageUpdatedEvent::class.java)?.let(cb::onMessageUpdated)
         }
         target.on(EVENT_CONVERSATION_UPDATED) { args ->
             if (socket !== target) return@on
@@ -350,6 +355,7 @@ class ImSocketClient @Inject constructor(
         const val EVENT_READ = "im:read"
 
         const val EVENT_MESSAGE = "im:message"
+        const val EVENT_MESSAGE_UPDATED = "im:message_updated"
         const val EVENT_CONVERSATION_UPDATED = "im:conversation_updated"
         const val EVENT_READ_UPDATED = "im:read_updated"
         const val EVENT_UNREAD_UPDATED = "im:unread_updated"
