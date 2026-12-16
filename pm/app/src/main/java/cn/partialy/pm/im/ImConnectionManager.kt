@@ -90,10 +90,16 @@ class ImConnectionManager(
     }
 
     /**
-     * 更新服务端开关与释放策略（不会在冷启动未进入模块时触发建连）。
+     * 更新服务端开关与连接/释放策略：
+     * - 未开启长连接（`persistentWsEnabled == false`）时，冷启动未进入模块绝不主动建连；
+     * - 开启长连接（`persistentWsEnabled == true`）且 IM 启用时，立即建立并维持连接，离开模块不触发自动释放；
+     * - 长连接热关闭时，若当前不在 IM 模块内，立刻回落至常规释放策略。
      */
     fun updateConfig(enabled: Boolean, newPolicy: ImReleasePolicy) {
-        val sanitized = newPolicy.copy(releaseDelaySeconds = newPolicy.sanitizedDelaySeconds)
+        val sanitized = newPolicy.copy(
+            releaseDelaySeconds = newPolicy.sanitizedDelaySeconds,
+            persistentWsEnabled = enabled && newPolicy.persistentWsEnabled,
+        )
         var shouldDisconnectNow = false
         var shouldConnectNow = false
         var tokenToConnect: String? = null
@@ -108,8 +114,8 @@ class ImConnectionManager(
                 if (_connectionState.value != ImConnectionState.DISCONNECTED) {
                     shouldDisconnectNow = true
                 }
-            } else if (activeModuleCount > 0) {
-                // 用户正在 IM 模块内且功能恢复开启：确保连接在线
+            } else if (activeModuleCount > 0 || sanitized.persistentWsEnabled) {
+                // 在 IM 模块内或该账号开启了 WebSocket 长时间连接：取消释放定时器并确保建连
                 cancelReleaseTimerLocked()
                 if (_connectionState.value == ImConnectionState.DISCONNECTED) {
                     val token = tokenProvider?.invoke()?.trim().orEmpty()
@@ -119,7 +125,7 @@ class ImConnectionManager(
                     }
                 }
             } else if (_connectionState.value != ImConnectionState.DISCONNECTED) {
-                // 当前不在 IM 模块内但连接仍然活着：按热更新策略动态调整释放计划
+                // 当前不在 IM 模块内且未开启长连接，但连接仍然活着：按热更新策略动态调整释放计划
                 when {
                     !sanitized.autoReleaseEnabled -> {
                         cancelReleaseTimerLocked()
@@ -128,7 +134,7 @@ class ImConnectionManager(
                         cancelReleaseTimerLocked()
                         shouldDisconnectNow = true
                     }
-                    !previousPolicy.autoReleaseEnabled || releaseScheduledAtMs == null -> {
+                    !previousPolicy.autoReleaseEnabled || previousPolicy.persistentWsEnabled || releaseScheduledAtMs == null -> {
                         scheduleReleaseTimerLocked(sanitized.sanitizedDelaySeconds * 1000L)
                     }
                     previousPolicy.sanitizedDelaySeconds != sanitized.sanitizedDelaySeconds -> {
@@ -186,8 +192,8 @@ class ImConnectionManager(
                 return
             }
 
-            if (!policy.autoReleaseEnabled) {
-                // 关闭自动释放：保持连接直至退出登录 / 切换账号 / IM 关闭 / 进程退出
+            if (policy.persistentWsEnabled || !policy.autoReleaseEnabled) {
+                // 长连接或关闭自动释放：保持连接直至退出登录 / 切换账号 / IM 关闭 / 进程退出
                 cancelReleaseTimerLocked()
                 return
             }
@@ -206,12 +212,12 @@ class ImConnectionManager(
     }
 
     /**
-     * 显式手动重连（仅在启用且当前已在模块内或仍需保活时生效）。
+     * 显式手动重连（仅在启用且当前已在模块内、开启长连接或仍需保活时生效）。
      */
     fun reconnectIfAllowed() {
         val tokenToConnect = synchronized(lock) {
             if (!imEnabled) return
-            if (activeModuleCount <= 0 && policy.autoReleaseEnabled) return
+            if (activeModuleCount <= 0 && !policy.persistentWsEnabled && policy.autoReleaseEnabled) return
             val token = tokenProvider?.invoke()?.trim().orEmpty()
             if (token.isEmpty()) return
             token
@@ -263,7 +269,7 @@ class ImConnectionManager(
         var handle: (() -> Unit)? = null
         handle = releaseScheduler.schedule(delayMs.coerceAtLeast(0L)) {
             val shouldDisconnect = synchronized(lock) {
-                if (releaseTimerCancel === handle && activeModuleCount == 0 && policy.autoReleaseEnabled) {
+                if (releaseTimerCancel === handle && activeModuleCount == 0 && !policy.persistentWsEnabled && policy.autoReleaseEnabled) {
                     releaseTimerCancel = null
                     releaseScheduledAtMs = null
                     _connectionState.value = ImConnectionState.DISCONNECTED
@@ -300,7 +306,7 @@ class ImConnectionManager(
             synchronized(lock) {
                 if (_connectionState.value == ImConnectionState.DISCONNECTED) return
                 // 若是客户端主动断开或服务端强制踢出（io server disconnect），置为 DISCONNECTED，否则等待自动重连
-                val expectedKeep = imEnabled && (activeModuleCount > 0 || !policy.autoReleaseEnabled || releaseTimerCancel != null)
+                val expectedKeep = imEnabled && (activeModuleCount > 0 || policy.persistentWsEnabled || !policy.autoReleaseEnabled || releaseTimerCancel != null)
                 _connectionState.value = if (expectedKeep && reason != "io client disconnect") {
                     ImConnectionState.RECONNECTING
                 } else {

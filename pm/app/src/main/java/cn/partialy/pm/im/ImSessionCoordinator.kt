@@ -108,6 +108,7 @@ class ImSessionCoordinator(
                     if (errorCode == ImErrorCodes.IM_DISABLED || errorCode == ImErrorCodes.IM_AUTHOR_UNAVAILABLE) {
                         val current = unreadStore.current
                         if (current.userId.isNotBlank()) {
+                            val notifyCfg = current.notificationConfig
                             unreadStore.applyConfigChanged(
                                 ImConfigChangedEvent(
                                     enabled = false,
@@ -116,6 +117,11 @@ class ImSessionCoordinator(
                                     autoReleaseEnabled = current.autoReleaseEnabled,
                                     releaseDelaySeconds = current.releaseDelaySeconds,
                                     maxTextLength = current.maxTextLength,
+                                    persistentWsEnabled = false,
+                                    systemNotificationEnabled = notifyCfg.enabled,
+                                    systemNotificationStyle = notifyCfg.style,
+                                    systemNotificationBadgeEnabled = notifyCfg.badgeEnabled,
+                                    systemNotificationHideContent = notifyCfg.hideContent,
                                     author = null,
                                 ),
                             )

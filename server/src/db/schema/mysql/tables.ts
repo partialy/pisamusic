@@ -59,5 +59,6 @@ import { credentialAuthorizationTables } from "../credentialAuthorizationSchema"
 export const MYSQL_TABLES_V43: readonly SchemaTable[] = [...MYSQL_TABLES_V42, kgCredentialDeviceTable, ...credentialAuthorizationTables];
 import { userDailyActivityTable } from "../userDailyActivitySchema";
 export const MYSQL_TABLES_V44: readonly SchemaTable[] = [...MYSQL_TABLES_V43, userDailyActivityTable];
-import { imTables } from "../imSchema";
+import { imTables, imTablesV45 } from "../imSchema";
+export const MYSQL_TABLES_V45: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTablesV45];
 export const MYSQL_TABLES: readonly SchemaTable[] = [...MYSQL_TABLES_V44, ...imTables];

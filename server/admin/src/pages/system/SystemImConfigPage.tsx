@@ -7,6 +7,7 @@ import {
   Checkbox,
   InputNumber,
   Modal,
+  Radio,
   Space,
   Spin,
   Switch,
@@ -23,7 +24,7 @@ import { fetchAdminImConfig, saveAdminImConfig } from "../../api/im";
 import { fetchSidebarMenu } from "../../api/sidebarMenu";
 import { MODAL_WIDTH } from "../../constants/theme";
 import type { AdminUserListItem } from "../../types/config";
-import { ImApiError, type AdminImConfig } from "../../types/im";
+import { ImApiError, type AdminImConfig, type ImSystemNotificationStyle } from "../../types/im";
 import ImOfficialProfileEditor from "../../components/im/ImOfficialProfileEditor";
 import { ModalTitle } from "../../components/ui/ModalTitle";
 import AdminUserPicker from "../../components/users/AdminUserPicker";
@@ -45,6 +46,11 @@ interface ConfigDraft {
   releaseDelaySeconds: number;
   maxTextLength: number;
   sendPerMinute: number;
+  authorPersistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   confirmRebind: boolean;
   clearProfileOverridesOnRebind: boolean;
 }
@@ -61,6 +67,11 @@ function draftFromConfig(cfg: AdminImConfig): ConfigDraft {
     releaseDelaySeconds: cfg.releaseDelaySeconds,
     maxTextLength: cfg.maxTextLength,
     sendPerMinute: cfg.sendPerMinute,
+    authorPersistentWsEnabled: cfg.authorPersistentWsEnabled,
+    systemNotificationEnabled: cfg.systemNotificationEnabled,
+    systemNotificationStyle: cfg.systemNotificationStyle,
+    systemNotificationBadgeEnabled: cfg.systemNotificationBadgeEnabled,
+    systemNotificationHideContent: cfg.systemNotificationHideContent,
     confirmRebind: false,
     clearProfileOverridesOnRebind: true,
   };
@@ -119,7 +130,12 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
         draft.autoReleaseEnabled !== serverConfig.autoReleaseEnabled ||
         draft.releaseDelaySeconds !== serverConfig.releaseDelaySeconds ||
         draft.maxTextLength !== serverConfig.maxTextLength ||
-        draft.sendPerMinute !== serverConfig.sendPerMinute),
+        draft.sendPerMinute !== serverConfig.sendPerMinute ||
+        draft.authorPersistentWsEnabled !== serverConfig.authorPersistentWsEnabled ||
+        draft.systemNotificationEnabled !== serverConfig.systemNotificationEnabled ||
+        draft.systemNotificationStyle !== serverConfig.systemNotificationStyle ||
+        draft.systemNotificationBadgeEnabled !== serverConfig.systemNotificationBadgeEnabled ||
+        draft.systemNotificationHideContent !== serverConfig.systemNotificationHideContent),
   );
 
   const handleConfirmPicker = () => {
@@ -203,6 +219,11 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
         releaseDelaySeconds: draft.releaseDelaySeconds,
         maxTextLength: draft.maxTextLength,
         sendPerMinute: draft.sendPerMinute,
+        authorPersistentWsEnabled: draft.authorPersistentWsEnabled,
+        systemNotificationEnabled: draft.systemNotificationEnabled,
+        systemNotificationStyle: draft.systemNotificationStyle,
+        systemNotificationBadgeEnabled: draft.systemNotificationBadgeEnabled,
+        systemNotificationHideContent: draft.systemNotificationHideContent,
       });
       setServerConfig(updated);
       setDraft(draftFromConfig(updated));
@@ -414,14 +435,29 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
       <div className="pisa-panel-grid-2">
         <section className="pisa-panel">
           <div className="pisa-panel-head">
-            <h2 className="pisa-panel-title">PM 客户端连接释放策略</h2>
+            <h2 className="pisa-panel-title">PM 客户端连接与释放策略</h2>
           </div>
           <div className="pisa-panel-body space-y-4">
+            <div className="flex items-start justify-between gap-4 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
+              <div>
+                <div className="font-medium pisa-text-primary">作者账号 WebSocket 长时间连接</div>
+                <p className="mt-1 text-xs pisa-text-secondary">
+                  开启后，通过首页配置下发长连接标记（当前仅作用于已绑定的作者账号，后续可扩展至其他用户）；App 冷启动及首页下拉刷新后自动建立并维持连接，离开消息模块不触发自动释放。
+                </p>
+              </div>
+              <Switch
+                checked={draft.authorPersistentWsEnabled}
+                onChange={(authorPersistentWsEnabled) => setDraft({ ...draft, authorPersistentWsEnabled })}
+                checkedChildren="开启"
+                unCheckedChildren="关闭"
+              />
+            </div>
+
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="font-medium pisa-text-primary">离开消息模块后自动释放连接</div>
                 <p className="mt-1 text-xs pisa-text-secondary">
-                  关闭时 PM 首次进入模块建立连接后保持至进程退出（冷启动不主动建连）；Admin 收件箱独立在离开页面时断开。
+                  对未启用长时间连接的账号生效：关闭时首次进入模块建连后保持至进程退出（冷启动不主动建连）；Admin 收件箱独立在离开页面时断开。
                 </p>
               </div>
               <Switch
@@ -501,6 +537,83 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
           </div>
         </section>
       </div>
+
+      {/* 卡片 4：消息系统通知策略（后台触发，作者与普通用户统一生效） */}
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">后台消息系统通知策略</h2>
+          <Tag>{draft.systemNotificationEnabled ? "已开启" : "已关闭"}</Tag>
+        </div>
+        <div className="pisa-panel-body space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="font-medium pisa-text-primary">收到新消息时发送系统通知（仅后台生效）</div>
+              <p className="mt-1 text-xs pisa-text-secondary">
+                对作者端与普通用户端统一生效：当 App 不在前台时发送系统通知，点击直达对应聊天页；App 在前台时保持既有顶部磨砂横幅不变。
+              </p>
+            </div>
+            <Switch
+              checked={draft.systemNotificationEnabled}
+              onChange={(systemNotificationEnabled) => setDraft({ ...draft, systemNotificationEnabled })}
+              checkedChildren="开启"
+              unCheckedChildren="关闭"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <div className="space-y-2 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
+              <div className="text-sm font-medium pisa-text-primary">通知展示方式</div>
+              <Radio.Group
+                disabled={!draft.systemNotificationEnabled}
+                value={draft.systemNotificationStyle}
+                onChange={(e) =>
+                  setDraft({ ...draft, systemNotificationStyle: e.target.value as ImSystemNotificationStyle })
+                }
+                optionType="button"
+                buttonStyle="solid"
+              >
+                <Radio.Button value="heads_up">悬浮通知</Radio.Button>
+                <Radio.Button value="status_bar">状态栏通知</Radio.Button>
+              </Radio.Group>
+              <p className="text-xs pisa-text-tertiary">
+                悬浮通知使用高优先级通道（弹出顶部横幅 + 状态栏）；状态栏通知仅在状态栏与通知抽屉提醒，不弹出悬浮横幅。
+              </p>
+            </div>
+
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
+              <div>
+                <div className="text-sm font-medium pisa-text-primary">桌面角标数字</div>
+                <p className="mt-1 text-xs pisa-text-tertiary">
+                  开启后随系统通知同步更新桌面图标未读角标数字（实际展示受手机桌面权限与通知存活状态影响）。
+                </p>
+              </div>
+              <Switch
+                disabled={!draft.systemNotificationEnabled}
+                checked={draft.systemNotificationBadgeEnabled}
+                onChange={(systemNotificationBadgeEnabled) =>
+                  setDraft({ ...draft, systemNotificationBadgeEnabled })
+                }
+              />
+            </div>
+
+            <div className="flex items-start justify-between gap-3 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
+              <div>
+                <div className="text-sm font-medium pisa-text-primary">隐藏通知正文内容</div>
+                <p className="mt-1 text-xs pisa-text-tertiary">
+                  开启后仅显示「收到 N 条新消息」，不展示具体发送人正文摘要，保护锁屏与后台隐私。
+                </p>
+              </div>
+              <Switch
+                disabled={!draft.systemNotificationEnabled}
+                checked={draft.systemNotificationHideContent}
+                onChange={(systemNotificationHideContent) =>
+                  setDraft({ ...draft, systemNotificationHideContent })
+                }
+              />
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Modal 1：复用 AdminUserPicker 选择作者系统账号 */}
       <Modal

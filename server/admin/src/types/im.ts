@@ -43,6 +43,8 @@ export interface ImMuteInfo {
   updatedAt?: number;
 }
 
+export type ImSystemNotificationStyle = "heads_up" | "status_bar";
+
 export interface AdminImConfig {
   enabled: boolean;
   authorUserId: string | null;
@@ -65,6 +67,11 @@ export interface AdminImConfig {
   releaseDelaySeconds: number;
   maxTextLength: number;
   sendPerMinute: number;
+  authorPersistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   updatedBy: string;
   updatedAt: number;
 }
@@ -81,6 +88,11 @@ export interface UpdateAdminImConfigPayload {
   releaseDelaySeconds?: number;
   maxTextLength?: number;
   sendPerMinute?: number;
+  authorPersistentWsEnabled?: boolean;
+  systemNotificationEnabled?: boolean;
+  systemNotificationStyle?: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled?: boolean;
+  systemNotificationHideContent?: boolean;
 }
 
 export interface ImLastMessageSummary {

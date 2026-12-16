@@ -55,6 +55,11 @@ export interface ImAdminConfigChangedEvent {
   autoReleaseEnabled: boolean;
   releaseDelaySeconds: number;
   maxTextLength: number;
+  persistentWsEnabled?: boolean;
+  systemNotificationEnabled?: boolean;
+  systemNotificationStyle?: "heads_up" | "status_bar";
+  systemNotificationBadgeEnabled?: boolean;
+  systemNotificationHideContent?: boolean;
   author: ImPeerProfile | null;
 }
 

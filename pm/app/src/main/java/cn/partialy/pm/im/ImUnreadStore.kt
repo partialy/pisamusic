@@ -23,6 +23,11 @@ data class ImUnreadSnapshot(
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
     val maxTextLength: Int = 2000,
+    val persistentWsEnabled: Boolean = false,
+    val systemNotificationEnabled: Boolean? = true,
+    val systemNotificationStyle: String? = ImSystemNotificationStyle.HEADS_UP,
+    val systemNotificationBadgeEnabled: Boolean? = true,
+    val systemNotificationHideContent: Boolean? = false,
     val author: ImPeerProfile? = null,
     val unreadCount: Int = 0,
     val activeUnreadCount: Int = 0,
@@ -47,6 +52,15 @@ data class ImUnreadSnapshot(
         get() = ImReleasePolicy(
             autoReleaseEnabled = autoReleaseEnabled,
             releaseDelaySeconds = releaseDelaySeconds,
+            persistentWsEnabled = enabled && hasValidAuthor && persistentWsEnabled,
+        )
+
+    val notificationConfig: ImSystemNotificationConfig
+        get() = ImSystemNotificationConfig(
+            enabled = systemNotificationEnabled ?: true,
+            style = ImSystemNotificationStyle.normalize(systemNotificationStyle),
+            badgeEnabled = systemNotificationBadgeEnabled ?: true,
+            hideContent = systemNotificationHideContent ?: false,
         )
 
     /** 侧栏带尾数字气泡与右上角「≡」合并红点是否应当展示。 */
@@ -228,6 +242,7 @@ class ImUnreadStore(
                 else -> base.entryBadgeDismissedVersion.coerceAtMost(nextVersion)
             }
 
+            val notifyCfg = summary.notificationConfig()
             val next = base.copy(
                 userId = uid,
                 available = true,
@@ -238,6 +253,11 @@ class ImUnreadStore(
                 autoReleaseEnabled = summary.autoReleaseEnabled,
                 releaseDelaySeconds = summary.releaseDelaySeconds.coerceIn(0, 86_400),
                 maxTextLength = summary.maxTextLength.coerceIn(1, 10_000),
+                persistentWsEnabled = effectiveEnabled && summary.persistentWsEnabled,
+                systemNotificationEnabled = notifyCfg.enabled,
+                systemNotificationStyle = notifyCfg.style,
+                systemNotificationBadgeEnabled = notifyCfg.badgeEnabled,
+                systemNotificationHideContent = notifyCfg.hideContent,
                 author = authorProfile,
                 unreadCount = nextUnread,
                 activeUnreadCount = nextActiveUnread,
@@ -257,6 +277,7 @@ class ImUnreadStore(
             val base = ensureAccountLoadedLocked(uid)
             val epochChanged = config.authorEpoch > 0 && base.authorEpoch > 0 && config.authorEpoch != base.authorEpoch
             val effectiveEnabled = config.enabled && config.author != null && config.authorEpoch > 0
+            val notifyCfg = config.notificationConfig()
             val next = base.copy(
                 userId = uid,
                 available = true,
@@ -267,6 +288,11 @@ class ImUnreadStore(
                 autoReleaseEnabled = config.autoReleaseEnabled,
                 releaseDelaySeconds = config.releaseDelaySeconds.coerceIn(0, 86_400),
                 maxTextLength = config.maxTextLength.coerceIn(1, 10_000),
+                persistentWsEnabled = effectiveEnabled && config.persistentWsEnabled,
+                systemNotificationEnabled = notifyCfg.enabled,
+                systemNotificationStyle = notifyCfg.style,
+                systemNotificationBadgeEnabled = notifyCfg.badgeEnabled,
+                systemNotificationHideContent = notifyCfg.hideContent,
                 author = config.author,
                 mute = config.mute ?: base.mute,
                 unreadVersion = if (epochChanged) 0L else base.unreadVersion,
@@ -329,6 +355,7 @@ class ImUnreadStore(
                 else -> ImRole.USER
             }
             val effectiveEnabled = event.enabled && normalizedAuthor != null && event.authorEpoch > 0
+            val notifyCfg = event.notificationConfig()
             val next = base.copy(
                 available = true,
                 enabled = effectiveEnabled,
@@ -338,6 +365,17 @@ class ImUnreadStore(
                 autoReleaseEnabled = event.autoReleaseEnabled,
                 releaseDelaySeconds = event.releaseDelaySeconds.coerceIn(0, 86_400),
                 maxTextLength = event.maxTextLength.coerceIn(1, 10_000),
+                persistentWsEnabled = effectiveEnabled && event.persistentWsEnabled,
+                systemNotificationEnabled = event.systemNotificationEnabled ?: base.systemNotificationEnabled ?: notifyCfg.enabled,
+                systemNotificationStyle = event.systemNotificationStyle?.let(ImSystemNotificationStyle::normalize)
+                    ?: base.systemNotificationStyle
+                    ?: notifyCfg.style,
+                systemNotificationBadgeEnabled = event.systemNotificationBadgeEnabled
+                    ?: base.systemNotificationBadgeEnabled
+                    ?: notifyCfg.badgeEnabled,
+                systemNotificationHideContent = event.systemNotificationHideContent
+                    ?: base.systemNotificationHideContent
+                    ?: notifyCfg.hideContent,
                 author = normalizedAuthor,
                 unreadCount = if (!effectiveEnabled) 0 else base.unreadCount,
                 activeUnreadCount = if (!effectiveEnabled) 0 else base.activeUnreadCount,

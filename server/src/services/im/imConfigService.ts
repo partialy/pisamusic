@@ -2,10 +2,15 @@ import type { DbClient, DbTransaction } from "../../db/core/types";
 import { getAppDb } from "../../db/appDb";
 import { isAccountBanned } from "../userAccountPolicy";
 import {
+  IM_DEFAULT_AUTHOR_PERSISTENT_WS_ENABLED,
   IM_DEFAULT_AUTO_RELEASE_ENABLED,
   IM_DEFAULT_MAX_TEXT_LENGTH,
   IM_DEFAULT_RELEASE_DELAY_SECONDS,
   IM_DEFAULT_SEND_PER_MINUTE,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
   IM_MAX_MAX_TEXT_LENGTH,
   IM_MAX_OFFICIAL_NICKNAME_LENGTH,
   IM_MAX_RELEASE_DELAY_SECONDS,
@@ -18,6 +23,7 @@ import {
   type ImPeerProfile,
   type ImRole,
   type ImSettingsRecord,
+  type ImSystemNotificationStyle,
   unicodeLength,
 } from "./imTypes";
 import {
@@ -43,9 +49,18 @@ type ImSettingsRow = {
   release_delay_seconds: number;
   max_text_length: number;
   send_per_minute: number;
+  author_persistent_ws_enabled?: number;
+  system_notification_enabled?: number;
+  system_notification_style?: string;
+  system_notification_badge_enabled?: number;
+  system_notification_hide_content?: number;
   updated_by: string;
   updated_at: number;
 };
+
+function normalizeNotificationStyle(raw: unknown): ImSystemNotificationStyle {
+  return raw === "status_bar" ? "status_bar" : "heads_up";
+}
 
 function defaultSettingsRecord(): ImSettingsRecord {
   return {
@@ -60,6 +75,11 @@ function defaultSettingsRecord(): ImSettingsRecord {
     releaseDelaySeconds: IM_DEFAULT_RELEASE_DELAY_SECONDS,
     maxTextLength: IM_DEFAULT_MAX_TEXT_LENGTH,
     sendPerMinute: IM_DEFAULT_SEND_PER_MINUTE,
+    authorPersistentWsEnabled: IM_DEFAULT_AUTHOR_PERSISTENT_WS_ENABLED,
+    systemNotificationEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED,
+    systemNotificationStyle: IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
+    systemNotificationBadgeEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
+    systemNotificationHideContent: IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
     updatedBy: "",
     updatedAt: 0,
   };
@@ -88,9 +108,29 @@ function mapSettingsRow(row: ImSettingsRow | null): ImSettingsRecord {
       IM_MIN_SEND_PER_MINUTE,
       Math.min(IM_MAX_SEND_PER_MINUTE, Number(row.send_per_minute) || IM_DEFAULT_SEND_PER_MINUTE),
     ),
+    authorPersistentWsEnabled: Number(row.author_persistent_ws_enabled ?? 0) === 1,
+    systemNotificationEnabled: row.system_notification_enabled === undefined
+      ? IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED
+      : Number(row.system_notification_enabled) !== 0,
+    systemNotificationStyle: normalizeNotificationStyle(row.system_notification_style),
+    systemNotificationBadgeEnabled: row.system_notification_badge_enabled === undefined
+      ? IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED
+      : Number(row.system_notification_badge_enabled) !== 0,
+    systemNotificationHideContent: Number(row.system_notification_hide_content ?? 0) === 1,
     updatedBy: String(row.updated_by ?? ""),
     updatedAt: Number(row.updated_at) || 0,
   };
+}
+
+/** 计算指定账号是否命中 WebSocket 长时间连接资格（当前仅绑定作者账号，未来可扩展至指定用户）。 */
+export function resolvePersistentWsEnabledForUser(
+  userId: string | null,
+  role: ImRole,
+  settings: ImSettingsRecord,
+  effectiveEnabled: boolean,
+): boolean {
+  if (!userId || !effectiveEnabled) return false;
+  return role === "author" && settings.authorPersistentWsEnabled;
 }
 
 export async function ensureImSettingsRowTx(tx: DbTransaction): Promise<ImSettingsRecord> {
@@ -184,6 +224,11 @@ export interface AdminImConfigDto {
   releaseDelaySeconds: number;
   maxTextLength: number;
   sendPerMinute: number;
+  authorPersistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   updatedBy: string;
   updatedAt: number;
 }
@@ -219,6 +264,11 @@ export async function getAdminImConfig(db: DbTransaction = getAppDb()): Promise<
     releaseDelaySeconds: settings.releaseDelaySeconds,
     maxTextLength: settings.maxTextLength,
     sendPerMinute: settings.sendPerMinute,
+    authorPersistentWsEnabled: settings.authorPersistentWsEnabled,
+    systemNotificationEnabled: settings.systemNotificationEnabled,
+    systemNotificationStyle: settings.systemNotificationStyle,
+    systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
+    systemNotificationHideContent: settings.systemNotificationHideContent,
     updatedBy: settings.updatedBy,
     updatedAt: settings.updatedAt,
   };
@@ -233,6 +283,11 @@ export interface UserImConfigDto {
   autoReleaseEnabled: boolean;
   releaseDelaySeconds: number;
   maxTextLength: number;
+  persistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   mute: ImMuteInfo;
 }
 
@@ -255,6 +310,11 @@ export async function getUserImConfig(
     autoReleaseEnabled: settings.autoReleaseEnabled,
     releaseDelaySeconds: settings.releaseDelaySeconds,
     maxTextLength: settings.maxTextLength,
+    persistentWsEnabled: resolvePersistentWsEnabledForUser(userId, role, settings, effectiveEnabled),
+    systemNotificationEnabled: settings.systemNotificationEnabled,
+    systemNotificationStyle: settings.systemNotificationStyle,
+    systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
+    systemNotificationHideContent: settings.systemNotificationHideContent,
     mute,
   };
 }
@@ -271,6 +331,11 @@ export interface UpdateAdminImConfigInput {
   releaseDelaySeconds?: unknown;
   maxTextLength?: unknown;
   sendPerMinute?: unknown;
+  authorPersistentWsEnabled?: unknown;
+  systemNotificationEnabled?: unknown;
+  systemNotificationStyle?: unknown;
+  systemNotificationBadgeEnabled?: unknown;
+  systemNotificationHideContent?: unknown;
 }
 
 export interface UpdateAdminImConfigResult {
@@ -362,6 +427,25 @@ export async function updateAdminImConfig(
     const finalDelay = nextDelay ?? current.releaseDelaySeconds;
     const finalMaxTextLen = nextMaxTextLen ?? current.maxTextLength;
     const finalSendPerMin = nextSendPerMinute ?? current.sendPerMinute;
+    const nextAuthorPersistentWs = input.authorPersistentWsEnabled === undefined
+      ? current.authorPersistentWsEnabled
+      : Boolean(input.authorPersistentWsEnabled);
+    const nextSystemNotifyEnabled = input.systemNotificationEnabled === undefined
+      ? current.systemNotificationEnabled
+      : Boolean(input.systemNotificationEnabled);
+    let nextSystemNotifyStyle = current.systemNotificationStyle;
+    if (input.systemNotificationStyle !== undefined) {
+      if (input.systemNotificationStyle !== "heads_up" && input.systemNotificationStyle !== "status_bar") {
+        throw new ImError("IM_INVALID_PARAM", "系统通知展示样式必须为 heads_up 或 status_bar", 400);
+      }
+      nextSystemNotifyStyle = input.systemNotificationStyle;
+    }
+    const nextSystemNotifyBadge = input.systemNotificationBadgeEnabled === undefined
+      ? current.systemNotificationBadgeEnabled
+      : Boolean(input.systemNotificationBadgeEnabled);
+    const nextSystemNotifyHideContent = input.systemNotificationHideContent === undefined
+      ? current.systemNotificationHideContent
+      : Boolean(input.systemNotificationHideContent);
 
     let nextAuthorUserId = current.authorUserId;
     if (input.authorUserId !== undefined) {
@@ -449,7 +533,10 @@ export async function updateAdminImConfig(
       `UPDATE im_settings
        SET enabled = ?, author_user_id = ?, config_revision = ?, author_epoch = ?, profile_revision = ?,
            official_nickname_override = ?, official_avatar_file_id = ?, auto_release_enabled = ?,
-           release_delay_seconds = ?, max_text_length = ?, send_per_minute = ?, updated_by = ?, updated_at = ?
+           release_delay_seconds = ?, max_text_length = ?, send_per_minute = ?,
+           author_persistent_ws_enabled = ?, system_notification_enabled = ?,
+           system_notification_style = ?, system_notification_badge_enabled = ?,
+           system_notification_hide_content = ?, updated_by = ?, updated_at = ?
        WHERE id = 1`,
       [
         nextEnabled ? 1 : 0,
@@ -463,6 +550,11 @@ export async function updateAdminImConfig(
         finalDelay,
         finalMaxTextLen,
         finalSendPerMin,
+        nextAuthorPersistentWs ? 1 : 0,
+        nextSystemNotifyEnabled ? 1 : 0,
+        nextSystemNotifyStyle,
+        nextSystemNotifyBadge ? 1 : 0,
+        nextSystemNotifyHideContent ? 1 : 0,
         operatorUsername,
         now,
       ],
@@ -480,6 +572,11 @@ export async function updateAdminImConfig(
       releaseDelaySeconds: finalDelay,
       maxTextLength: finalMaxTextLen,
       sendPerMinute: finalSendPerMin,
+      authorPersistentWsEnabled: nextAuthorPersistentWs,
+      systemNotificationEnabled: nextSystemNotifyEnabled,
+      systemNotificationStyle: nextSystemNotifyStyle,
+      systemNotificationBadgeEnabled: nextSystemNotifyBadge,
+      systemNotificationHideContent: nextSystemNotifyHideContent,
       updatedBy: operatorUsername,
       updatedAt: now,
     };
@@ -514,7 +611,12 @@ export async function updateAdminImConfig(
           nextAutoRelease !== current.autoReleaseEnabled ||
           finalDelay !== current.releaseDelaySeconds ||
           finalMaxTextLen !== current.maxTextLength ||
-          finalSendPerMin !== current.sendPerMinute,
+          finalSendPerMin !== current.sendPerMinute ||
+          nextAuthorPersistentWs !== current.authorPersistentWsEnabled ||
+          nextSystemNotifyEnabled !== current.systemNotificationEnabled ||
+          nextSystemNotifyStyle !== current.systemNotificationStyle ||
+          nextSystemNotifyBadge !== current.systemNotificationBadgeEnabled ||
+          nextSystemNotifyHideContent !== current.systemNotificationHideContent,
       },
     };
   });

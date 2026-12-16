@@ -4,6 +4,7 @@ import type {
   ImMessageDto,
   ImMuteInfo,
   ImPeerProfile,
+  ImSystemNotificationStyle,
   ImUnreadSummaryDto,
 } from "../../services/im/imTypes";
 
@@ -80,6 +81,11 @@ export interface ImConfigChangedPayload {
   autoReleaseEnabled: boolean;
   releaseDelaySeconds: number;
   maxTextLength: number;
+  persistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   author: ImPeerProfile | null;
 }
 

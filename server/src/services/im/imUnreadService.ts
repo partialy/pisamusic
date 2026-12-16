@@ -7,14 +7,19 @@ import {
   readUserUnreadTotals,
 } from "../../db/imStore";
 import { AuthorConversationPolicy } from "./imAccessService";
-import { readImSettings, readValidAuthorUser } from "./imConfigService";
+import { readImSettings, readValidAuthorUser, resolvePersistentWsEnabledForUser } from "./imConfigService";
 import { resolveEffectiveOfficialProfile } from "./imProfileService";
 import {
   IM_DEFAULT_AUTO_RELEASE_ENABLED,
   IM_DEFAULT_MAX_TEXT_LENGTH,
   IM_DEFAULT_RELEASE_DELAY_SECONDS,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
+  IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
   ImError,
   type ImRole,
+  type ImSystemNotificationStyle,
   type ImUnreadSummaryDto,
 } from "./imTypes";
 
@@ -127,6 +132,11 @@ export interface StartupImSummary {
   autoReleaseEnabled: boolean;
   releaseDelaySeconds: number;
   maxTextLength: number;
+  persistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   unreadCount: number | null;
   activeUnreadCount: number | null;
   archivedUnreadCount: number | null;
@@ -149,6 +159,11 @@ export async function buildStartupImSummary(
       autoReleaseEnabled: IM_DEFAULT_AUTO_RELEASE_ENABLED,
       releaseDelaySeconds: IM_DEFAULT_RELEASE_DELAY_SECONDS,
       maxTextLength: IM_DEFAULT_MAX_TEXT_LENGTH,
+      persistentWsEnabled: false,
+      systemNotificationEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED,
+      systemNotificationStyle: IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
+      systemNotificationBadgeEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
+      systemNotificationHideContent: IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
       unreadCount: 0,
       activeUnreadCount: 0,
       archivedUnreadCount: 0,
@@ -173,6 +188,11 @@ export async function buildStartupImSummary(
         autoReleaseEnabled: settings.autoReleaseEnabled,
         releaseDelaySeconds: settings.releaseDelaySeconds,
         maxTextLength: settings.maxTextLength,
+        persistentWsEnabled: false,
+        systemNotificationEnabled: settings.systemNotificationEnabled,
+        systemNotificationStyle: settings.systemNotificationStyle,
+        systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
+        systemNotificationHideContent: settings.systemNotificationHideContent,
         unreadCount: 0,
         activeUnreadCount: 0,
         archivedUnreadCount: 0,
@@ -206,6 +226,11 @@ export async function buildStartupImSummary(
       autoReleaseEnabled: settings.autoReleaseEnabled,
       releaseDelaySeconds: settings.releaseDelaySeconds,
       maxTextLength: settings.maxTextLength,
+      persistentWsEnabled: resolvePersistentWsEnabledForUser(userId, role, settings, effectiveEnabled),
+      systemNotificationEnabled: settings.systemNotificationEnabled,
+      systemNotificationStyle: settings.systemNotificationStyle,
+      systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
+      systemNotificationHideContent: settings.systemNotificationHideContent,
       unreadCount: unread.unreadCount,
       activeUnreadCount: unread.activeUnreadCount,
       archivedUnreadCount: unread.archivedUnreadCount,
@@ -224,6 +249,11 @@ export async function buildStartupImSummary(
       autoReleaseEnabled: IM_DEFAULT_AUTO_RELEASE_ENABLED,
       releaseDelaySeconds: IM_DEFAULT_RELEASE_DELAY_SECONDS,
       maxTextLength: IM_DEFAULT_MAX_TEXT_LENGTH,
+      persistentWsEnabled: false,
+      systemNotificationEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED,
+      systemNotificationStyle: IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
+      systemNotificationBadgeEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
+      systemNotificationHideContent: IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
       unreadCount: null,
       activeUnreadCount: null,
       archivedUnreadCount: null,

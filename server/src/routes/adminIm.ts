@@ -78,6 +78,11 @@ adminImRouter.put("/config", async (req: AdminAuthedRequest, res) => {
         releaseDelaySeconds: body.releaseDelaySeconds,
         maxTextLength: body.maxTextLength,
         sendPerMinute: body.sendPerMinute,
+        authorPersistentWsEnabled: body.authorPersistentWsEnabled,
+        systemNotificationEnabled: body.systemNotificationEnabled,
+        systemNotificationStyle: body.systemNotificationStyle,
+        systemNotificationBadgeEnabled: body.systemNotificationBadgeEnabled,
+        systemNotificationHideContent: body.systemNotificationHideContent,
       },
       username,
     );

@@ -169,7 +169,7 @@ export async function publishImUserPresence(userId: string, online: boolean): Pr
 export function publishImConfigChanged(result: UpdateAdminImConfigResult): void {
   if (!imNsp && !imAdminNsp) return;
   const cfg = result.config;
-  const payload: ImConfigChangedPayload = {
+  const basePayload: Omit<ImConfigChangedPayload, "persistentWsEnabled"> = {
     enabled: cfg.enabled,
     authorEpoch: cfg.authorEpoch,
     configRevision: cfg.configRevision,
@@ -177,11 +177,35 @@ export function publishImConfigChanged(result: UpdateAdminImConfigResult): void 
     autoReleaseEnabled: cfg.autoReleaseEnabled,
     releaseDelaySeconds: cfg.releaseDelaySeconds,
     maxTextLength: cfg.maxTextLength,
+    systemNotificationEnabled: cfg.systemNotificationEnabled,
+    systemNotificationStyle: cfg.systemNotificationStyle,
+    systemNotificationBadgeEnabled: cfg.systemNotificationBadgeEnabled,
+    systemNotificationHideContent: cfg.systemNotificationHideContent,
     author: cfg.effectiveOfficialProfile,
   };
 
-  imNsp?.emit(imServerEvents.configChanged, payload);
-  imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.configChanged, payload);
+  // 按账号定向计算 persistentWsEnabled：当前仅绑定作者命中长连接资格，避免广播给普通用户
+  const authorPersistent = Boolean(cfg.enabled && cfg.authorUserId && cfg.authorEpoch > 0 && cfg.authorPersistentWsEnabled);
+  if (cfg.authorUserId) {
+    const authorRoom = imUserRoom(cfg.authorUserId);
+    imNsp?.to(authorRoom).emit(imServerEvents.configChanged, {
+      ...basePayload,
+      persistentWsEnabled: authorPersistent,
+    } satisfies ImConfigChangedPayload);
+    imNsp?.except(authorRoom).emit(imServerEvents.configChanged, {
+      ...basePayload,
+      persistentWsEnabled: false,
+    } satisfies ImConfigChangedPayload);
+  } else {
+    imNsp?.emit(imServerEvents.configChanged, {
+      ...basePayload,
+      persistentWsEnabled: false,
+    } satisfies ImConfigChangedPayload);
+  }
+  imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.configChanged, {
+    ...basePayload,
+    persistentWsEnabled: authorPersistent,
+  } satisfies ImConfigChangedPayload);
 
   if (result.changes.profileChanged) {
     const profilePayload: ImProfileUpdatedPayload = {

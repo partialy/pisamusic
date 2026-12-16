@@ -76,7 +76,7 @@ function buildSqliteCreate(
 }
 
 // 1. im_settings（权威单行配置，支持事务串行锁与并发版本校验）
-const imSettingsCols: readonly SchemaColumn[] = [
+const imSettingsColsV45: readonly SchemaColumn[] = [
   bigint("id"),
   bigint("enabled", { default: "0" }),
   varchar("author_user_id", 191, { nullable: true, default: "NULL" }),
@@ -92,6 +92,27 @@ const imSettingsCols: readonly SchemaColumn[] = [
   varchar("updated_by", 191, { default: "''" }),
   bigint("updated_at", { default: "0" }),
 ];
+
+export const imSettingsV46ExtraCols: readonly SchemaColumn[] = [
+  bigint("author_persistent_ws_enabled", { default: "0" }),
+  bigint("system_notification_enabled", { default: "1" }),
+  varchar("system_notification_style", 32, { default: "'heads_up'" }),
+  bigint("system_notification_badge_enabled", { default: "1" }),
+  bigint("system_notification_hide_content", { default: "0" }),
+];
+
+const imSettingsCols: readonly SchemaColumn[] = [
+  ...imSettingsColsV45,
+  ...imSettingsV46ExtraCols,
+];
+
+export const imSettingsTableV45: SchemaTable = {
+  name: "im_settings",
+  columns: imSettingsColsV45,
+  primaryKey: ["id"],
+  foreignSql: [],
+  createSql: buildMysqlCreate("im_settings", imSettingsColsV45, ["id"], []),
+};
 
 export const imSettingsTable: SchemaTable = {
   name: "im_settings",
@@ -222,6 +243,15 @@ export const imUserMutesTable: SchemaTable = {
     `KEY ${q("idx_im_mutes_updated")} (${q("updated_at")})`,
   ]),
 };
+
+export const imTablesV45: readonly SchemaTable[] = [
+  imSettingsTableV45,
+  imAuthorChannelProfilesTable,
+  imConversationsTable,
+  imConversationMembersTable,
+  imMessagesTable,
+  imUserMutesTable,
+];
 
 export const imTables: readonly SchemaTable[] = [
   imSettingsTable,

@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -48,7 +48,7 @@ test("SQLite V38 to V42 records pending versions and rejects incomplete copy",as
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45,46]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -327,6 +327,43 @@ test("SQLite V44 -> V45 adds contact-author IM tables without modifying existing
     for (const table of ["im_settings","im_author_channel_profiles","im_conversations","im_conversation_members","im_messages","im_user_mutes"]) {
       assert.equal(Number((await db.queryOne<{total:number}>(`SELECT COUNT(*) total FROM ${table}`))?.total),0);
     }
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V45 -> V46 adds persistent WS and system notification columns to im_settings without losing existing row",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE im_settings");
+    await db.execute(`CREATE TABLE im_settings (
+      id INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 0, author_user_id TEXT DEFAULT NULL,
+      config_revision INTEGER NOT NULL DEFAULT 1, author_epoch INTEGER NOT NULL DEFAULT 0,
+      profile_revision INTEGER NOT NULL DEFAULT 1, official_nickname_override TEXT DEFAULT NULL,
+      official_avatar_file_id TEXT DEFAULT NULL, auto_release_enabled INTEGER NOT NULL DEFAULT 1,
+      release_delay_seconds INTEGER NOT NULL DEFAULT 120, max_text_length INTEGER NOT NULL DEFAULT 2000,
+      send_per_minute INTEGER NOT NULL DEFAULT 20, updated_by TEXT NOT NULL DEFAULT '',
+      updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (id)
+    )`);
+    await db.execute("INSERT INTO im_settings (id, enabled, author_user_id, config_revision, author_epoch) VALUES (1, 1, 'u_author', 3, 2)");
+    await db.execute("UPDATE schema_migrations SET version=45,fingerprint=?,validation_revision=NULL",[schemaFingerprintV45]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    const row = await db.queryOne<{
+      enabled: number;
+      author_user_id: string;
+      author_persistent_ws_enabled: number;
+      system_notification_enabled: number;
+      system_notification_style: string;
+      system_notification_badge_enabled: number;
+      system_notification_hide_content: number;
+    }>("SELECT enabled, author_user_id, author_persistent_ws_enabled, system_notification_enabled, system_notification_style, system_notification_badge_enabled, system_notification_hide_content FROM im_settings WHERE id = 1");
+    assert.equal(row?.enabled, 1);
+    assert.equal(row?.author_user_id, "u_author");
+    assert.equal(row?.author_persistent_ws_enabled, 0);
+    assert.equal(row?.system_notification_enabled, 1);
+    assert.equal(row?.system_notification_style, "heads_up");
+    assert.equal(row?.system_notification_badge_enabled, 1);
+    assert.equal(row?.system_notification_hide_content, 0);
     assert.ok((await verifySqliteCatalog(db)).passed);
   }finally{await db.close();}
 });

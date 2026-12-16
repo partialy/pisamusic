@@ -20,6 +20,7 @@ import {
   isProtectedImAvatar,
   readChannelProfileSnapshots,
 } from "./imProfileService";
+import { buildStartupImSummary } from "./imUnreadService";
 import { ImError } from "./imTypes";
 
 async function createTestDb() {
@@ -204,6 +205,11 @@ test("访问策略拒绝 direct_friend 等未开放类型及作者自聊", async
     releaseDelaySeconds: 120,
     maxTextLength: 2000,
     sendPerMinute: 20,
+    authorPersistentWsEnabled: false,
+    systemNotificationEnabled: true,
+    systemNotificationStyle: "heads_up" as const,
+    systemNotificationBadgeEnabled: true,
+    systemNotificationHideContent: false,
     updatedBy: "admin",
     updatedAt: 1,
   };
@@ -214,4 +220,68 @@ test("访问策略拒绝 direct_friend 等未开放类型及作者自聊", async
     () => AuthorConversationPolicy.assertCanCreate("u_a", settings),
     (err: unknown) => err instanceof ImError && err.code === "IM_FORBIDDEN",
   );
+});
+
+test("长连接与系统通知配置：仅绑定作者命中 persistentWsEnabled，通知字段统一生效并校验枚举", async () => {
+  const db = await createTestDb();
+  try {
+    await seedUser(db, "u_a", "author_a", "作者甲");
+    await seedUser(db, "u_u", "user_u", "普通用户");
+    const initCfg = await getAdminImConfig(db);
+    assert.equal(initCfg.authorPersistentWsEnabled, false);
+    assert.equal(initCfg.systemNotificationEnabled, true);
+    assert.equal(initCfg.systemNotificationStyle, "heads_up");
+    assert.equal(initCfg.systemNotificationBadgeEnabled, true);
+    assert.equal(initCfg.systemNotificationHideContent, false);
+
+    // 非法样式拦截
+    await assert.rejects(
+      updateAdminImConfig(
+        { expectedRevision: initCfg.configRevision, systemNotificationStyle: "invalid_style" },
+        "admin_1",
+        db,
+      ),
+      (err: unknown) => err instanceof ImError && err.code === "IM_INVALID_PARAM",
+    );
+
+    const saved = await updateAdminImConfig(
+      {
+        expectedRevision: initCfg.configRevision,
+        enabled: true,
+        authorUserId: "u_a",
+        authorPersistentWsEnabled: true,
+        systemNotificationEnabled: true,
+        systemNotificationStyle: "status_bar",
+        systemNotificationBadgeEnabled: false,
+        systemNotificationHideContent: true,
+      },
+      "admin_1",
+      db,
+    );
+    assert.equal(saved.config.authorPersistentWsEnabled, true);
+    assert.equal(saved.config.systemNotificationStyle, "status_bar");
+    assert.equal(saved.config.systemNotificationBadgeEnabled, false);
+    assert.equal(saved.config.systemNotificationHideContent, true);
+    assert.equal(saved.changes.policyChanged, true);
+
+    const authorUserCfg = await getUserImConfig("u_a", db);
+    const normalUserCfg = await getUserImConfig("u_u", db);
+    assert.equal(authorUserCfg.persistentWsEnabled, true);
+    assert.equal(normalUserCfg.persistentWsEnabled, false);
+    assert.equal(authorUserCfg.systemNotificationStyle, "status_bar");
+    assert.equal(normalUserCfg.systemNotificationStyle, "status_bar");
+    assert.equal(normalUserCfg.systemNotificationBadgeEnabled, false);
+    assert.equal(normalUserCfg.systemNotificationHideContent, true);
+
+    const authorStartup = await buildStartupImSummary("u_a", (u) => u, db);
+    const userStartup = await buildStartupImSummary("u_u", (u) => u, db);
+    assert.equal(authorStartup.persistentWsEnabled, true);
+    assert.equal(userStartup.persistentWsEnabled, false);
+    assert.equal(authorStartup.systemNotificationEnabled, true);
+    assert.equal(userStartup.systemNotificationStyle, "status_bar");
+    assert.equal(userStartup.systemNotificationBadgeEnabled, false);
+    assert.equal(userStartup.systemNotificationHideContent, true);
+  } finally {
+    await db.close();
+  }
 });

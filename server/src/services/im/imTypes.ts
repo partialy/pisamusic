@@ -42,6 +42,13 @@ export const IM_MAX_OFFICIAL_NICKNAME_LENGTH = 32;
 export const IM_DEFAULT_OFFICIAL_NICKNAME = "作者";
 export const IM_PREVIEW_MAX_CHARS = 120;
 
+export type ImSystemNotificationStyle = "heads_up" | "status_bar";
+export const IM_DEFAULT_AUTHOR_PERSISTENT_WS_ENABLED = false;
+export const IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED = true;
+export const IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE: ImSystemNotificationStyle = "heads_up";
+export const IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED = true;
+export const IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT = false;
+
 export type ImRole = "user" | "author" | "guest";
 export type ImConversationType = "author" | "direct_friend" | "system" | "ai";
 export type ImMessageType = "text";
@@ -59,6 +66,11 @@ export interface ImSettingsRecord {
   releaseDelaySeconds: number;
   maxTextLength: number;
   sendPerMinute: number;
+  authorPersistentWsEnabled: boolean;
+  systemNotificationEnabled: boolean;
+  systemNotificationStyle: ImSystemNotificationStyle;
+  systemNotificationBadgeEnabled: boolean;
+  systemNotificationHideContent: boolean;
   updatedBy: string;
   updatedAt: number;
 }

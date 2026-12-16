@@ -49,9 +49,25 @@ enum class ImMessageSendStatus {
     FAILED,
 }
 
+object ImSystemNotificationStyle {
+    const val HEADS_UP = "heads_up"
+    const val STATUS_BAR = "status_bar"
+
+    fun normalize(raw: String?): String =
+        if (raw == STATUS_BAR) STATUS_BAR else HEADS_UP
+}
+
+data class ImSystemNotificationConfig(
+    val enabled: Boolean = true,
+    val style: String = ImSystemNotificationStyle.HEADS_UP,
+    val badgeEnabled: Boolean = true,
+    val hideContent: Boolean = false,
+)
+
 data class ImReleasePolicy(
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
+    val persistentWsEnabled: Boolean = false,
 ) {
     val sanitizedDelaySeconds: Int
         get() = releaseDelaySeconds.coerceIn(0, 86_400)
@@ -87,11 +103,23 @@ data class StartupImSummaryDto(
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
     val maxTextLength: Int = 2000,
+    val persistentWsEnabled: Boolean = false,
+    val systemNotificationEnabled: Boolean? = null,
+    val systemNotificationStyle: String? = null,
+    val systemNotificationBadgeEnabled: Boolean? = null,
+    val systemNotificationHideContent: Boolean? = null,
     val unreadCount: Int? = null,
     val activeUnreadCount: Int? = null,
     val archivedUnreadCount: Int? = null,
     val unreadVersion: Long? = null,
-)
+) {
+    fun notificationConfig(): ImSystemNotificationConfig = ImSystemNotificationConfig(
+        enabled = systemNotificationEnabled ?: true,
+        style = ImSystemNotificationStyle.normalize(systemNotificationStyle),
+        badgeEnabled = systemNotificationBadgeEnabled ?: true,
+        hideContent = systemNotificationHideContent ?: false,
+    )
+}
 
 data class ImApiResponse<T>(
     val msg: String = "",
@@ -199,11 +227,24 @@ data class ImUserConfigDto(
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
     val maxTextLength: Int = 2000,
+    val persistentWsEnabled: Boolean = false,
+    val systemNotificationEnabled: Boolean? = null,
+    val systemNotificationStyle: String? = null,
+    val systemNotificationBadgeEnabled: Boolean? = null,
+    val systemNotificationHideContent: Boolean? = null,
     val mute: ImMuteInfo? = null,
 ) {
     fun releasePolicy(): ImReleasePolicy = ImReleasePolicy(
         autoReleaseEnabled = autoReleaseEnabled,
         releaseDelaySeconds = releaseDelaySeconds,
+        persistentWsEnabled = enabled && author != null && authorEpoch > 0 && persistentWsEnabled,
+    )
+
+    fun notificationConfig(): ImSystemNotificationConfig = ImSystemNotificationConfig(
+        enabled = systemNotificationEnabled ?: true,
+        style = ImSystemNotificationStyle.normalize(systemNotificationStyle),
+        badgeEnabled = systemNotificationBadgeEnabled ?: true,
+        hideContent = systemNotificationHideContent ?: false,
     )
 }
 
@@ -321,11 +362,24 @@ data class ImConfigChangedEvent(
     val autoReleaseEnabled: Boolean = true,
     val releaseDelaySeconds: Int = 120,
     val maxTextLength: Int = 2000,
+    val persistentWsEnabled: Boolean = false,
+    val systemNotificationEnabled: Boolean? = null,
+    val systemNotificationStyle: String? = null,
+    val systemNotificationBadgeEnabled: Boolean? = null,
+    val systemNotificationHideContent: Boolean? = null,
     val author: ImPeerProfile? = null,
 ) {
     fun releasePolicy(): ImReleasePolicy = ImReleasePolicy(
         autoReleaseEnabled = autoReleaseEnabled,
         releaseDelaySeconds = releaseDelaySeconds,
+        persistentWsEnabled = enabled && author != null && authorEpoch > 0 && persistentWsEnabled,
+    )
+
+    fun notificationConfig(): ImSystemNotificationConfig = ImSystemNotificationConfig(
+        enabled = systemNotificationEnabled ?: true,
+        style = ImSystemNotificationStyle.normalize(systemNotificationStyle),
+        badgeEnabled = systemNotificationBadgeEnabled ?: true,
+        hideContent = systemNotificationHideContent ?: false,
     )
 }
 

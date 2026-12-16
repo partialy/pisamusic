@@ -263,4 +263,54 @@ class ImConnectionManagerTest {
         transport.simulateConnectError(ImErrorCodes.IM_UNAUTHORIZED, "IM_UNAUTHORIZED", fatal = true)
         assertEquals(ImConnectionState.DISCONNECTED, manager.connectionState.value)
     }
+
+    @Test
+    fun persistentWsEnabled_connectsImmediatelyOnStartupConfigAndSkipsReleaseOnLeave() {
+        val transport = FakeTransport()
+        val scheduler = FakeReleaseScheduler()
+        val manager = ImConnectionManager(transport = transport, releaseScheduler = scheduler.scheduler)
+        manager.attach(RecordingCallbacks()) { "jwt-author-token" }
+
+        // 冷启动首页下发 persistentWsEnabled = true -> 未进入 IM 模块即自动建立连接
+        manager.updateConfig(
+            enabled = true,
+            newPolicy = ImReleasePolicy(
+                autoReleaseEnabled = true,
+                releaseDelaySeconds = 60,
+                persistentWsEnabled = true,
+            ),
+        )
+        assertEquals(1, transport.connectCount)
+        assertEquals("jwt-author-token", transport.lastToken)
+        transport.simulateConnected()
+        assertEquals(ImConnectionState.CONNECTED, manager.connectionState.value)
+
+        // 进入并离开 IM 模块 -> 不启动释放定时器，不主动断开
+        manager.enterImModule()
+        manager.leaveImModule()
+        assertTrue(scheduler.entries.isEmpty())
+        assertEquals(0, transport.disconnectCount)
+        assertEquals(ImConnectionState.CONNECTED, manager.connectionState.value)
+
+        // 意外掉线 -> 保持自动重连态
+        transport.simulateDisconnected("transport close")
+        assertEquals(ImConnectionState.RECONNECTING, manager.connectionState.value)
+        transport.simulateConnected()
+        assertEquals(ImConnectionState.CONNECTED, manager.connectionState.value)
+
+        // 后台热关闭长连接 -> 当前不在模块内，回落至常规释放倒计时（60s）
+        manager.updateConfig(
+            enabled = true,
+            newPolicy = ImReleasePolicy(
+                autoReleaseEnabled = true,
+                releaseDelaySeconds = 60,
+                persistentWsEnabled = false,
+            ),
+        )
+        assertTrue(manager.hasPendingReleaseTimer)
+        assertEquals(60_000L, scheduler.entries.last().delayMs)
+        scheduler.fireLatest()
+        assertEquals(1, transport.disconnectCount)
+        assertEquals(ImConnectionState.DISCONNECTED, manager.connectionState.value)
+    }
 }
