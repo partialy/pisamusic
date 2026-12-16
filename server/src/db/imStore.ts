@@ -4,7 +4,9 @@ import { getAppDb } from "./appDb";
 import {
   authorConversationKey,
   type ImConversationType,
+  type ImLastMessageSummary,
   type ImMessageType,
+  type ImMessageVisibility,
   type ImSenderOrigin,
 } from "../services/im/imTypes";
 
@@ -42,6 +44,10 @@ export interface ImMessageRow {
   client_message_id: string;
   message_type: ImMessageType;
   content: string;
+  payload_json: string | null;
+  visibility: ImMessageVisibility;
+  moderated_by: string | null;
+  moderated_at: number;
   sender_origin: ImSenderOrigin;
   admin_operator_id: string | null;
   admin_operator_username: string | null;
@@ -105,6 +111,11 @@ function mapMemberRow(row: ImConversationMemberRow): ImConversationMemberRow {
   };
 }
 
+function normalizeVisibility(raw: unknown): ImMessageVisibility {
+  if (raw === "hidden" || raw === "deleted") return raw;
+  return "visible";
+}
+
 function mapMessageRow(row: ImMessageRow): ImMessageRow {
   return {
     id: String(row.id),
@@ -114,6 +125,10 @@ function mapMessageRow(row: ImMessageRow): ImMessageRow {
     client_message_id: String(row.client_message_id),
     message_type: (row.message_type || "text") as ImMessageType,
     content: String(row.content ?? ""),
+    payload_json: row.payload_json == null ? null : String(row.payload_json),
+    visibility: normalizeVisibility(row.visibility),
+    moderated_by: row.moderated_by == null ? null : String(row.moderated_by),
+    moderated_at: Number(row.moderated_at) || 0,
     sender_origin: (row.sender_origin === "admin" ? "admin" : "pm") as ImSenderOrigin,
     admin_operator_id: row.admin_operator_id == null ? null : String(row.admin_operator_id),
     admin_operator_username: row.admin_operator_username == null ? null : String(row.admin_operator_username),
@@ -434,6 +449,7 @@ export async function insertMessageAndUpdateConversationTx(
     clientMessageId: string;
     messageType: ImMessageType;
     content: string;
+    payloadJson: string | null;
     preview: string;
     senderOrigin: ImSenderOrigin;
     adminOperatorId: string | null;
@@ -449,8 +465,9 @@ export async function insertMessageAndUpdateConversationTx(
   await tx.execute(
     `INSERT INTO im_messages
      (id, conversation_id, seq, sender_user_id, client_message_id, message_type,
-      content, sender_origin, admin_operator_id, admin_operator_username, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      content, payload_json, visibility, moderated_by, moderated_at,
+      sender_origin, admin_operator_id, admin_operator_username, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'visible', NULL, 0, ?, ?, ?, ?)`,
     [
       messageId,
       params.conversationId,
@@ -459,6 +476,7 @@ export async function insertMessageAndUpdateConversationTx(
       params.clientMessageId,
       params.messageType,
       params.content,
+      params.payloadJson,
       params.senderOrigin,
       params.adminOperatorId,
       params.adminOperatorUsername,
@@ -502,6 +520,10 @@ export async function insertMessageAndUpdateConversationTx(
     client_message_id: params.clientMessageId,
     message_type: params.messageType,
     content: params.content,
+    payload_json: params.payloadJson,
+    visibility: "visible",
+    moderated_by: null,
+    moderated_at: 0,
     sender_origin: params.senderOrigin,
     admin_operator_id: params.adminOperatorId,
     admin_operator_username: params.adminOperatorUsername,
@@ -515,22 +537,195 @@ export async function insertMessageAndUpdateConversationTx(
   };
 }
 
+function visibilitySqlCondition(includeHidden: boolean): string {
+  return includeHidden ? "visibility <> 'deleted'" : "visibility = 'visible'";
+}
+
+export async function readMessageByIdTx(
+  tx: DbTransaction,
+  conversationId: string,
+  messageId: string,
+): Promise<ImMessageRow | null> {
+  const row = await tx.queryOne<ImMessageRow>(
+    `SELECT * FROM im_messages WHERE id = ? AND conversation_id = ?${forUpdate(tx)}`,
+    [messageId, conversationId],
+  );
+  return row ? mapMessageRow(row) : null;
+}
+
+export function buildMessagePreview(messageType: ImMessageType, content: string): string {
+  const clean = String(content ?? "").replace(/\s*\n+\s*/g, " ").trim();
+  if (clean) return [...clean].slice(0, 120).join("");
+  if (messageType === "image") return "[图片]";
+  if (messageType === "file") return "[文件]";
+  return `[${messageType}]`;
+}
+
+export async function readLatestMessageForScopeTx(
+  tx: DbTransaction,
+  conversationId: string,
+  includeHidden: boolean,
+): Promise<ImMessageRow | null> {
+  const row = await tx.queryOne<ImMessageRow>(
+    `SELECT * FROM im_messages
+     WHERE conversation_id = ? AND ${visibilitySqlCondition(includeHidden)}
+     ORDER BY seq DESC
+     LIMIT 1`,
+    [conversationId],
+  );
+  return row ? mapMessageRow(row) : null;
+}
+
+export async function readLatestVisibleMessageByConversationIds(
+  conversationIds: readonly string[],
+  includeHidden: boolean,
+  db: DbTransaction = getAppDb(),
+): Promise<Map<string, ImLastMessageSummary | null>> {
+  const unique = [...new Set(conversationIds.filter(Boolean))];
+  const map = new Map<string, ImLastMessageSummary | null>();
+  if (!unique.length) return map;
+  const vis = visibilitySqlCondition(includeHidden);
+  // 逐会话取最新可见消息（分页默认 <= 20 条，索引走 ux_im_messages_conv_seq）
+  await Promise.all(
+    unique.map(async (cid) => {
+      const row = await db.queryOne<ImMessageRow>(
+        `SELECT * FROM im_messages
+         WHERE conversation_id = ? AND ${vis}
+         ORDER BY seq DESC
+         LIMIT 1`,
+        [cid],
+      );
+      if (!row) {
+        map.set(cid, null);
+      } else {
+        const mapped = mapMessageRow(row);
+        map.set(cid, {
+          seq: mapped.seq,
+          type: mapped.message_type,
+          preview: buildMessagePreview(mapped.message_type, mapped.content),
+          createdAt: mapped.created_at,
+        });
+      }
+    }),
+  );
+  return map;
+}
+
+export async function updateMessageVisibilityAndSyncTx(
+  tx: DbTransaction,
+  params: {
+    conversation: ImConversationRow;
+    message: ImMessageRow;
+    nextVisibility: ImMessageVisibility;
+    moderatedBy: string;
+    now: number;
+  },
+): Promise<{
+  updatedMessage: ImMessageRow;
+  authorLastMessage: ImLastMessageSummary | null;
+  ownerLastMessage: ImLastMessageSummary | null;
+  unreadChangedUserIds: string[];
+}> {
+  await tx.execute(
+    `UPDATE im_messages
+     SET visibility = ?, moderated_by = ?, moderated_at = ?
+     WHERE id = ? AND conversation_id = ?`,
+    [params.nextVisibility, params.moderatedBy, params.now, params.message.id, params.conversation.id],
+  );
+
+  const updatedMessage: ImMessageRow = {
+    ...params.message,
+    visibility: params.nextVisibility,
+    moderated_by: params.moderatedBy,
+    moderated_at: params.now,
+  };
+
+  // 重算作者/Admin 视角最新非删除消息，并写回 im_conversations 冗余摘要
+  const latestForAuthor = await readLatestMessageForScopeTx(tx, params.conversation.id, true);
+  const latestForOwner = await readLatestMessageForScopeTx(tx, params.conversation.id, false);
+
+  const authorLastMessage: ImLastMessageSummary | null = latestForAuthor
+    ? {
+        seq: latestForAuthor.seq,
+        type: latestForAuthor.message_type,
+        preview: buildMessagePreview(latestForAuthor.message_type, latestForAuthor.content),
+        createdAt: latestForAuthor.created_at,
+      }
+    : null;
+
+  const ownerLastMessage: ImLastMessageSummary | null = latestForOwner
+    ? {
+        seq: latestForOwner.seq,
+        type: latestForOwner.message_type,
+        preview: buildMessagePreview(latestForOwner.message_type, latestForOwner.content),
+        createdAt: latestForOwner.created_at,
+      }
+    : null;
+
+  await tx.execute(
+    `UPDATE im_conversations
+     SET last_message_id = ?, last_message_preview = ?, last_message_type = ?,
+         last_message_at = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      latestForAuthor?.id ?? null,
+      authorLastMessage?.preview ?? "",
+      latestForAuthor?.message_type ?? "text",
+      latestForAuthor?.created_at ?? 0,
+      params.now,
+      params.conversation.id,
+    ],
+  );
+
+  // 重算双方成员未读数（普通用户仅计 visible，作者计 visible + hidden）
+  const members = await lockConversationMembersTx(tx, params.conversation.id);
+  const unreadChangedUserIds: string[] = [];
+  for (const member of members) {
+    const isAuthorMember = member.user_id === params.conversation.author_user_id;
+    const vis = visibilitySqlCondition(isAuthorMember);
+    const remainRow = await tx.queryOne<{ total: number }>(
+      `SELECT COUNT(*) AS total FROM im_messages
+       WHERE conversation_id = ? AND seq > ? AND sender_user_id <> ? AND ${vis}`,
+      [params.conversation.id, member.last_read_seq, member.user_id],
+    );
+    const nextUnread = Math.max(0, Number(remainRow?.total) || 0);
+    if (nextUnread !== member.unread_count) {
+      await tx.execute(
+        `UPDATE im_conversation_members
+         SET unread_count = ?, unread_version = unread_version + 1, updated_at = ?
+         WHERE conversation_id = ? AND user_id = ?`,
+        [nextUnread, params.now, params.conversation.id, member.user_id],
+      );
+      unreadChangedUserIds.push(member.user_id);
+    }
+  }
+
+  return {
+    updatedMessage,
+    authorLastMessage,
+    ownerLastMessage,
+    unreadChangedUserIds,
+  };
+}
+
 export async function listMessagesSnapshotPage(
   params: {
     conversationId: string;
     snapshotSeq: number;
     offset: number;
     limit: number;
+    includeHidden?: boolean;
   },
   db: DbTransaction = getAppDb(),
 ): Promise<{ rows: ImMessageRow[]; total: number }> {
+  const vis = visibilitySqlCondition(Boolean(params.includeHidden));
   const countRow = await db.queryOne<{ total: number }>(
-    "SELECT COUNT(*) AS total FROM im_messages WHERE conversation_id = ? AND seq <= ?",
+    `SELECT COUNT(*) AS total FROM im_messages WHERE conversation_id = ? AND seq <= ? AND ${vis}`,
     [params.conversationId, params.snapshotSeq],
   );
   const rows = await db.query<ImMessageRow>(
     `SELECT * FROM im_messages
-     WHERE conversation_id = ? AND seq <= ?
+     WHERE conversation_id = ? AND seq <= ? AND ${vis}
      ORDER BY seq DESC
      LIMIT ? OFFSET ?`,
     [params.conversationId, params.snapshotSeq, params.limit, params.offset],
@@ -548,16 +743,18 @@ export async function listMessagesAfterSeqPage(
     snapshotSeq: number;
     offset: number;
     limit: number;
+    includeHidden?: boolean;
   },
   db: DbTransaction = getAppDb(),
 ): Promise<{ rows: ImMessageRow[]; total: number }> {
+  const vis = visibilitySqlCondition(Boolean(params.includeHidden));
   const countRow = await db.queryOne<{ total: number }>(
-    "SELECT COUNT(*) AS total FROM im_messages WHERE conversation_id = ? AND seq > ? AND seq <= ?",
+    `SELECT COUNT(*) AS total FROM im_messages WHERE conversation_id = ? AND seq > ? AND seq <= ? AND ${vis}`,
     [params.conversationId, params.afterSeq, params.snapshotSeq],
   );
   const rows = await db.query<ImMessageRow>(
     `SELECT * FROM im_messages
-     WHERE conversation_id = ? AND seq > ? AND seq <= ?
+     WHERE conversation_id = ? AND seq > ? AND seq <= ? AND ${vis}
      ORDER BY seq ASC
      LIMIT ? OFFSET ?`,
     [params.conversationId, params.afterSeq, params.snapshotSeq, params.limit, params.offset],
@@ -575,6 +772,7 @@ export async function markMemberReadThroughTx(
     userId: string;
     lastSeq: number;
     throughSeq: number;
+    includeHidden?: boolean;
     now: number;
   },
 ): Promise<{
@@ -599,10 +797,11 @@ export async function markMemberReadThroughTx(
     };
   }
 
-  // 直接按权威消息表重算该用户未读（seq > nextReadSeq 且由对方发送），杜绝任何并发偏移或负数
+  // 直接按权威消息表重算该用户未读（seq > nextReadSeq 且由对方发送且对该用户可见）
+  const vis = visibilitySqlCondition(Boolean(params.includeHidden));
   const remainRow = await tx.queryOne<{ total: number }>(
     `SELECT COUNT(*) AS total FROM im_messages
-     WHERE conversation_id = ? AND seq > ? AND sender_user_id <> ?`,
+     WHERE conversation_id = ? AND seq > ? AND sender_user_id <> ? AND ${vis}`,
     [params.conversationId, nextReadSeq, params.userId],
   );
   const nextUnread = Math.max(0, Number(remainRow?.total) || 0);

@@ -8,6 +8,7 @@ import {
   readAuthorConversationByOwner,
   readConversationById,
   readConversationMembers,
+  readLatestVisibleMessageByConversationIds,
   readMembersByConversationIds,
   type ImConversationMemberRow,
   type ImConversationRow,
@@ -42,6 +43,7 @@ import {
   IM_DEFAULT_OFFICIAL_NICKNAME,
   ImError,
   type ImConversationDto,
+  type ImLastMessageSummary,
   type ImMuteInfo,
   type ImPeerProfile,
   type ImSettingsRecord,
@@ -70,6 +72,8 @@ function buildConversationDto(params: {
   snapshotsMap: Map<number, AuthorChannelProfileSnapshot>;
   mutesMap?: Map<string, ImUserMuteRow>;
   includeMute?: boolean;
+  lastMessageOverride?: ImLastMessageSummary | null;
+  hasLastMessageOverride?: boolean;
 }): ImConversationDto {
   const { conv, viewerUserId, settings, members } = params;
   const selfMember = members.find((m) => m.user_id === viewerUserId);
@@ -150,14 +154,16 @@ function buildConversationDto(params: {
     unreadCount: selfMember?.unread_count ?? 0,
     unreadVersion: selfMember?.unread_version ?? 1,
     presence: { online },
-    lastMessage: conv.last_seq > 0
-      ? {
-          seq: conv.last_seq,
-          type: conv.last_message_type,
-          preview: conv.last_message_preview,
-          createdAt: conv.last_message_at,
-        }
-      : null,
+    lastMessage: params.hasLastMessageOverride
+      ? (params.lastMessageOverride ?? null)
+      : (conv.last_message_id && conv.last_seq > 0
+          ? {
+              seq: conv.last_seq,
+              type: conv.last_message_type,
+              preview: conv.last_message_preview,
+              createdAt: conv.last_message_at,
+            }
+          : null),
     ...(params.includeMute ? { muted } : {}),
     createdAt: conv.created_at,
     updatedAt: conv.updated_at,
@@ -252,6 +258,8 @@ export async function getConversationDtoForActor(
   const mutesMap = options.includeMute && conv.owner_user_id
     ? await readActiveMutesByUserIds([conv.owner_user_id], Date.now(), db)
     : undefined;
+  const viewerIsOwner = conv.owner_user_id === actorUserId;
+  const latestMap = await readLatestVisibleMessageByConversationIds([conv.id], !viewerIsOwner, db);
   return buildConversationDto({
     conv,
     viewerUserId: actorUserId,
@@ -262,6 +270,8 @@ export async function getConversationDtoForActor(
     snapshotsMap,
     mutesMap,
     includeMute: options.includeMute,
+    hasLastMessageOverride: true,
+    lastMessageOverride: latestMap.get(conv.id) ?? null,
   });
 }
 
@@ -301,6 +311,10 @@ export async function listUserConversations(
       .map((r) => (r.owner_user_id === userId ? r.author_user_id : r.owner_user_id))
       .filter((x): x is string => Boolean(x));
     const usersMap = await readImUsersByIds(peerUserIds, db);
+    const ownerConvIds = page.rows.filter((r) => r.owner_user_id === userId).map((r) => r.id);
+    const ownerLatestMap = ownerConvIds.length
+      ? await readLatestVisibleMessageByConversationIds(ownerConvIds, false, db)
+      : new Map<string, ImLastMessageSummary | null>();
 
     const list = page.rows.map((conv) =>
       buildConversationDto({
@@ -311,6 +325,9 @@ export async function listUserConversations(
         effectiveOfficialProfile: officialProfile,
         usersMap,
         snapshotsMap,
+        ...(conv.owner_user_id === userId
+          ? { hasLastMessageOverride: true, lastMessageOverride: ownerLatestMap.get(conv.id) ?? null }
+          : {}),
       }),
     );
     return buildPaginatedList(list, page.total, offset, limit);
@@ -336,6 +353,7 @@ export async function listUserConversations(
     const membersMap = await readMembersByConversationIds(page.rows.map((r) => r.id), db);
     const ownerIds = page.rows.map((r) => r.owner_user_id).filter((x): x is string => Boolean(x));
     const usersMap = await readImUsersByIds(ownerIds, db);
+    const latestMap = await readLatestVisibleMessageByConversationIds(page.rows.map((r) => r.id), true, db);
     const list = page.rows.map((conv) =>
       buildConversationDto({
         conv,
@@ -345,6 +363,8 @@ export async function listUserConversations(
         effectiveOfficialProfile: officialProfile,
         usersMap,
         snapshotsMap: new Map(),
+        hasLastMessageOverride: true,
+        lastMessageOverride: latestMap.get(conv.id) ?? null,
       }),
     );
     return buildPaginatedList(list, page.total, offset, limit);
@@ -362,6 +382,7 @@ export async function listUserConversations(
   }
 
   const members = await readConversationMembers(realConv.id, db);
+  const latestMap = await readLatestVisibleMessageByConversationIds([realConv.id], false, db);
   const dto = buildConversationDto({
     conv: realConv,
     viewerUserId: userId,
@@ -370,6 +391,8 @@ export async function listUserConversations(
     effectiveOfficialProfile: officialProfile,
     usersMap: new Map([[validAuthor.id, validAuthor]]),
     snapshotsMap: new Map(),
+    hasLastMessageOverride: true,
+    lastMessageOverride: latestMap.get(realConv.id) ?? null,
   });
   return buildPaginatedList([dto], 1, offset, limit);
 }
@@ -416,6 +439,7 @@ export async function listAdminConversations(
   const ownerIds = page.rows.map((r) => r.owner_user_id).filter((x): x is string => Boolean(x));
   const usersMap = await readImUsersByIds(ownerIds, db);
   const mutesMap = await readActiveMutesByUserIds(ownerIds, Date.now(), db);
+  const latestMap = await readLatestVisibleMessageByConversationIds(page.rows.map((r) => r.id), true, db);
 
   const list = page.rows.map((conv) =>
     buildConversationDto({
@@ -428,6 +452,8 @@ export async function listAdminConversations(
       snapshotsMap: new Map(),
       mutesMap,
       includeMute: true,
+      hasLastMessageOverride: true,
+      lastMessageOverride: latestMap.get(conv.id) ?? null,
     }),
   );
 

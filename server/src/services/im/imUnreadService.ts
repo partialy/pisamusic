@@ -7,10 +7,18 @@ import {
   readUserUnreadTotals,
 } from "../../db/imStore";
 import { AuthorConversationPolicy } from "./imAccessService";
-import { readImSettings, readValidAuthorUser, resolvePersistentWsEnabledForUser } from "./imConfigService";
+import {
+  readImSettings,
+  readValidAuthorUser,
+  resolvePersistentWsEnabledForUser,
+  toAttachmentPolicyDto,
+} from "./imConfigService";
 import { resolveEffectiveOfficialProfile } from "./imProfileService";
 import {
+  IM_DEFAULT_ATTACHMENT_FILTER_MODE,
   IM_DEFAULT_AUTO_RELEASE_ENABLED,
+  IM_DEFAULT_FILE_MAX_SIZE_BYTES,
+  IM_DEFAULT_IMAGE_MAX_SIZE_BYTES,
   IM_DEFAULT_MAX_TEXT_LENGTH,
   IM_DEFAULT_RELEASE_DELAY_SECONDS,
   IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
@@ -18,6 +26,7 @@ import {
   IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
   IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
   ImError,
+  type ImAttachmentPolicyDto,
   type ImRole,
   type ImSystemNotificationStyle,
   type ImUnreadSummaryDto,
@@ -79,6 +88,7 @@ export async function markConversationRead(
       userId: params.actorUserId,
       lastSeq: conv.last_seq,
       throughSeq,
+      includeHidden: conv.author_user_id === params.actorUserId,
       now: Date.now(),
     });
 
@@ -137,10 +147,20 @@ export interface StartupImSummary {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  attachmentPolicy: ImAttachmentPolicyDto;
   unreadCount: number | null;
   activeUnreadCount: number | null;
   archivedUnreadCount: number | null;
   unreadVersion: number | null;
+}
+
+function defaultAttachmentPolicy(): ImAttachmentPolicyDto {
+  return {
+    imageMaxSizeBytes: IM_DEFAULT_IMAGE_MAX_SIZE_BYTES,
+    fileMaxSizeBytes: IM_DEFAULT_FILE_MAX_SIZE_BYTES,
+    filterMode: IM_DEFAULT_ATTACHMENT_FILTER_MODE,
+    filterTypes: [],
+  };
 }
 
 export async function buildStartupImSummary(
@@ -164,6 +184,7 @@ export async function buildStartupImSummary(
       systemNotificationStyle: IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
       systemNotificationBadgeEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
       systemNotificationHideContent: IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
+      attachmentPolicy: defaultAttachmentPolicy(),
       unreadCount: 0,
       activeUnreadCount: 0,
       archivedUnreadCount: 0,
@@ -193,6 +214,7 @@ export async function buildStartupImSummary(
         systemNotificationStyle: settings.systemNotificationStyle,
         systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
         systemNotificationHideContent: settings.systemNotificationHideContent,
+        attachmentPolicy: toAttachmentPolicyDto(settings),
         unreadCount: 0,
         activeUnreadCount: 0,
         archivedUnreadCount: 0,
@@ -231,6 +253,7 @@ export async function buildStartupImSummary(
       systemNotificationStyle: settings.systemNotificationStyle,
       systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
       systemNotificationHideContent: settings.systemNotificationHideContent,
+      attachmentPolicy: toAttachmentPolicyDto(settings),
       unreadCount: unread.unreadCount,
       activeUnreadCount: unread.activeUnreadCount,
       archivedUnreadCount: unread.archivedUnreadCount,
@@ -254,6 +277,7 @@ export async function buildStartupImSummary(
       systemNotificationStyle: IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
       systemNotificationBadgeEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
       systemNotificationHideContent: IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
+      attachmentPolicy: defaultAttachmentPolicy(),
       unreadCount: null,
       activeUnreadCount: null,
       archivedUnreadCount: null,

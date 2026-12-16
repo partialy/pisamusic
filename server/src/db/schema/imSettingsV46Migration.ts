@@ -1,5 +1,5 @@
 import { DatabaseError, type DbClient, type DbTransaction } from "../core/types";
-import { imSettingsTable, imSettingsV46ExtraCols } from "./imSchema";
+import { imSettingsTableV46, imSettingsV46ExtraCols } from "./imSchema";
 import type { SchemaColumn } from "./types";
 
 const TABLE = "im_settings";
@@ -86,7 +86,7 @@ export async function upgradeMysqlImSettingsV46(
         `ALTER TABLE \`${TABLE}\` ` + missing.map((col) => `ADD COLUMN ${mysqlColDdl(col)}`).join(", "),
       );
     }
-    await validate(client, TABLE, imSettingsTable.createSql);
+    await validate(client, TABLE, imSettingsTableV46.createSql);
     await client.execute(
       "UPDATE schema_migrations SET status='applied',completed_at=?,error_code=NULL WHERE version=?",
       [Date.now(), version],

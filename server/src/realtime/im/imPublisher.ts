@@ -1,6 +1,11 @@
 import type { Namespace } from "socket.io";
+import { buildMessagePreview } from "../../db/imStore";
 import { readImSettings, type UpdateAdminImConfigResult } from "../../services/im/imConfigService";
-import { toImMessageDto, type SendImMessageResult } from "../../services/im/imMessageService";
+import {
+  toImMessageDto,
+  type ModerateImMessageResult,
+  type SendImMessageResult,
+} from "../../services/im/imMessageService";
 import { getUserUnreadSummary, type MarkConversationReadResult } from "../../services/im/imUnreadService";
 import type { ImMuteInfo, ImPeerProfile } from "../../services/im/imTypes";
 import {
@@ -8,6 +13,7 @@ import {
   type ImConfigChangedPayload,
   type ImConversationUpdatedPayload,
   type ImMessageEventPayload,
+  type ImMessageUpdatedEventPayload,
   type ImMuteUpdatedPayload,
   type ImPresenceEventPayload,
   type ImProfileUpdatedPayload,
@@ -47,19 +53,9 @@ export async function publishImMessage(result: SendImMessageResult): Promise<voi
   if (!imNsp && !imAdminNsp) return;
   if (result.deduplicated) return;
 
-  const userMessage = toImMessageDto(result.rawMessage, false);
-  const adminMessage = toImMessageDto(result.rawMessage, true);
-
-  const userPayload: ImMessageEventPayload = {
-    conversationId: result.conversationId,
-    authorEpoch: result.authorEpoch,
-    message: userMessage,
-  };
-  const adminPayload: ImMessageEventPayload = {
-    conversationId: result.conversationId,
-    authorEpoch: result.authorEpoch,
-    message: adminMessage,
-  };
+  const userMessage = toImMessageDto(result.rawMessage, false, false);
+  const authorMessage = toImMessageDto(result.rawMessage, false, true);
+  const adminMessage = toImMessageDto(result.rawMessage, true, true);
 
   const convUpdate: ImConversationUpdatedPayload = {
     conversationId: result.conversationId,
@@ -68,27 +64,38 @@ export async function publishImMessage(result: SendImMessageResult): Promise<voi
     lastMessage: {
       seq: result.rawMessage.seq,
       type: result.rawMessage.message_type,
-      preview: result.rawMessage.content.replace(/\s*\n+\s*/g, " ").trim().slice(0, 120),
+      preview: buildMessagePreview(result.rawMessage.message_type, result.rawMessage.content),
       createdAt: result.rawMessage.created_at,
     },
     updatedAt: result.rawMessage.created_at,
   };
 
-  // 向双方合法设备推送消息与会话更新（普通用户端不含 Admin 内部审计字段）
-  const targets = new Set([result.senderUserId, result.recipientUserId]);
-  for (const uid of targets) {
-    imNsp?.to(imUserRoom(uid)).emit(imServerEvents.message, userPayload);
-    imNsp?.to(imUserRoom(uid)).emit(imServerEvents.conversationUpdated, convUpdate);
-  }
-
-  // Admin 收件箱仅接收当前作者当前 epoch 的事件，包含内部审计信息
   try {
     const settings = await readImSettings();
+    // 向双方合法设备推送消息与会话更新（普通用户端不含 Admin 内部审计与治理字段；作者端含治理字段）
+    const targets = new Set([result.senderUserId, result.recipientUserId]);
+    for (const uid of targets) {
+      const isAuthorUser = Boolean(settings.authorUserId && uid === settings.authorUserId);
+      const payload: ImMessageEventPayload = {
+        conversationId: result.conversationId,
+        authorEpoch: result.authorEpoch,
+        message: isAuthorUser ? authorMessage : userMessage,
+      };
+      imNsp?.to(imUserRoom(uid)).emit(imServerEvents.message, payload);
+      imNsp?.to(imUserRoom(uid)).emit(imServerEvents.conversationUpdated, convUpdate);
+    }
+
+    // Admin 收件箱仅接收当前作者当前 epoch 的事件，包含内部审计信息
     if (
       settings.authorUserId &&
       settings.authorEpoch === result.authorEpoch &&
       targets.has(settings.authorUserId)
     ) {
+      const adminPayload: ImMessageEventPayload = {
+        conversationId: result.conversationId,
+        authorEpoch: result.authorEpoch,
+        message: adminMessage,
+      };
       imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.message, adminPayload);
       imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.conversationUpdated, convUpdate);
     }
@@ -104,6 +111,75 @@ export async function publishImMessage(result: SendImMessageResult): Promise<voi
     }
   } catch (err) {
     console.warn("[im] 广播消息未读更新失败（已持久化，后续可补偿）", err);
+  }
+}
+
+export async function publishImMessageModeration(result: ModerateImMessageResult): Promise<void> {
+  if (!imNsp && !imAdminNsp) return;
+  if (!result.changed) return;
+
+  const isDelete = result.action === "delete";
+  const isHide = result.action === "hide";
+
+  // 1. 普通用户视角：hide / delete 一律移除；unhide 恢复下发可见 DTO
+  if (result.ownerUserId) {
+    const ownerPayload: ImMessageUpdatedEventPayload = {
+      conversationId: result.conversationId,
+      authorEpoch: result.authorEpoch,
+      messageId: result.messageId,
+      seq: result.seq,
+      action: result.action,
+      visibility: result.visibility,
+      removeForViewer: isHide || isDelete,
+      message: result.action === "unhide" ? toImMessageDto(result.rawMessage, false, false) : null,
+      lastMessage: result.ownerLastMessage,
+    };
+    imNsp?.to(imUserRoom(result.ownerUserId)).emit(imServerEvents.messageUpdated, ownerPayload);
+  }
+
+  // 2. 作者 PM 端视角：hide / unhide 保留消息并更新标记；delete 移除
+  if (result.authorUserId) {
+    const authorPayload: ImMessageUpdatedEventPayload = {
+      conversationId: result.conversationId,
+      authorEpoch: result.authorEpoch,
+      messageId: result.messageId,
+      seq: result.seq,
+      action: result.action,
+      visibility: result.visibility,
+      removeForViewer: isDelete,
+      message: isDelete ? null : toImMessageDto(result.rawMessage, false, true),
+      lastMessage: result.authorLastMessage,
+    };
+    imNsp?.to(imUserRoom(result.authorUserId)).emit(imServerEvents.messageUpdated, authorPayload);
+  }
+
+  // 3. Admin 收件箱视角：hide / unhide 保留消息并更新标记（含审计）；delete 移除
+  const adminPayload: ImMessageUpdatedEventPayload = {
+    conversationId: result.conversationId,
+    authorEpoch: result.authorEpoch,
+    messageId: result.messageId,
+    seq: result.seq,
+    action: result.action,
+    visibility: result.visibility,
+    removeForViewer: isDelete,
+    message: isDelete ? null : toImMessageDto(result.rawMessage, true, true),
+    lastMessage: result.authorLastMessage,
+  };
+  imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.messageUpdated, adminPayload);
+
+  // 4. 同步推送受影响的未读汇总
+  try {
+    const settings = await readImSettings();
+    for (const uid of result.unreadChangedUserIds) {
+      const summary = await getUserUnreadSummary(uid);
+      const unreadPayload: ImUnreadUpdatedPayload = { userId: uid, ...summary };
+      imNsp?.to(imUserRoom(uid)).emit(imServerEvents.unreadUpdated, unreadPayload);
+      if (settings.authorUserId && uid === settings.authorUserId) {
+        imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.unreadUpdated, unreadPayload);
+      }
+    }
+  } catch (err) {
+    console.warn("[im] 广播消息隐藏/删除未读更新失败", err);
   }
 }
 
@@ -181,6 +257,12 @@ export function publishImConfigChanged(result: UpdateAdminImConfigResult): void 
     systemNotificationStyle: cfg.systemNotificationStyle,
     systemNotificationBadgeEnabled: cfg.systemNotificationBadgeEnabled,
     systemNotificationHideContent: cfg.systemNotificationHideContent,
+    attachmentPolicy: {
+      imageMaxSizeBytes: cfg.imageMaxSizeBytes,
+      fileMaxSizeBytes: cfg.fileMaxSizeBytes,
+      filterMode: cfg.attachmentFilterMode,
+      filterTypes: [...cfg.attachmentFilterTypes],
+    },
     author: cfg.effectiveOfficialProfile,
   };
 

@@ -49,10 +49,56 @@ export const IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE: ImSystemNotificationStyle = "
 export const IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED = true;
 export const IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT = false;
 
+export type ImAttachmentFilterMode = "blacklist" | "whitelist";
+export const IM_DEFAULT_IMAGE_MAX_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
+export const IM_MIN_IMAGE_MAX_SIZE_BYTES = 1024; // 1KB
+export const IM_MAX_IMAGE_MAX_SIZE_BYTES = 200 * 1024 * 1024; // 200MB
+export const IM_DEFAULT_FILE_MAX_SIZE_BYTES = 1024 * 1024 * 1024; // 1GB
+export const IM_MIN_FILE_MAX_SIZE_BYTES = 1024; // 1KB
+export const IM_MAX_FILE_MAX_SIZE_BYTES = 5 * 1024 * 1024 * 1024; // 5GB
+export const IM_DEFAULT_ATTACHMENT_FILTER_MODE: ImAttachmentFilterMode = "blacklist";
+export const IM_DEFAULT_ATTACHMENT_FILTER_TYPES: readonly string[] = [];
+
 export type ImRole = "user" | "author" | "guest";
 export type ImConversationType = "author" | "direct_friend" | "system" | "ai";
-export type ImMessageType = "text";
+export type ImMessageType = "text" | "image" | "file" | (string & {});
+export type ImMessageVisibility = "visible" | "hidden" | "deleted";
 export type ImSenderOrigin = "pm" | "admin";
+
+export interface ImImageMessagePayload {
+  kind: "image";
+  fileId: string;
+  url: string;
+  fileName: string;
+  ext: string;
+  mimeType: string;
+  fileSize: number;
+  width?: number;
+  height?: number;
+  isOriginal?: boolean;
+}
+
+export interface ImFileMessagePayload {
+  kind: "file";
+  fileId: string;
+  url: string;
+  fileName: string;
+  ext: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+export type ImMessagePayload =
+  | ImImageMessagePayload
+  | ImFileMessagePayload
+  | Record<string, unknown>;
+
+export interface ImAttachmentPolicyDto {
+  imageMaxSizeBytes: number;
+  fileMaxSizeBytes: number;
+  filterMode: ImAttachmentFilterMode;
+  filterTypes: string[];
+}
 
 export interface ImSettingsRecord {
   enabled: boolean;
@@ -71,6 +117,10 @@ export interface ImSettingsRecord {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  imageMaxSizeBytes: number;
+  fileMaxSizeBytes: number;
+  attachmentFilterMode: ImAttachmentFilterMode;
+  attachmentFilterTypes: string[];
   updatedBy: string;
   updatedAt: number;
 }
@@ -130,6 +180,10 @@ export interface ImMessageDto {
   clientMessageId: string;
   messageType: ImMessageType;
   content: string;
+  payload?: ImMessagePayload | null;
+  visibility?: ImMessageVisibility;
+  moderatedBy?: string | null;
+  moderatedAt?: number | null;
   senderOrigin?: ImSenderOrigin;
   adminOperatorUsername?: string | null;
   createdAt: number;

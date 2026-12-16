@@ -1,19 +1,29 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
+import { createStorageUploadsRouter } from "./storageUploads";
 import { getUserImConfig } from "../services/im/imConfigService";
+import {
+  completeImAttachmentUpload,
+  createImAttachmentUploadToken,
+} from "../services/im/imAttachmentService";
 import {
   ensureAuthorConversationForUser,
   listUserConversations,
 } from "../services/im/imConversationService";
 import {
   listConversationMessages,
+  moderateImMessage,
   sendImMessage,
 } from "../services/im/imMessageService";
 import {
   getUserUnreadSummary,
   markConversationRead,
 } from "../services/im/imUnreadService";
-import { publishImMessage, publishImRead } from "../realtime/im/imPublisher";
+import {
+  publishImMessage,
+  publishImMessageModeration,
+  publishImRead,
+} from "../realtime/im/imPublisher";
 import { ImError } from "../services/im/imTypes";
 import { fail, ok } from "../types/response";
 
@@ -61,6 +71,7 @@ export function handleImRouteError(res: Response, error: unknown, fallback: stri
 
 imRouter.use(noStore);
 imRouter.use(requireUserJwt);
+imRouter.use("/uploads", createStorageUploadsRouter((req) => `user:${getUserAuth(req as UserAuthedRequest).userId}`));
 
 imRouter.get("/config", async (req: UserAuthedRequest, res) => {
   try {
@@ -125,6 +136,50 @@ imRouter.get("/conversations/:id/messages", async (req: UserAuthedRequest, res) 
   }
 });
 
+imRouter.post("/conversations/:id/attachments/token", async (req: UserAuthedRequest, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const { userId } = getUserAuth(req);
+    const data = await createImAttachmentUploadToken({
+      owner: `user:${userId}`,
+      actorUserId: userId,
+      conversationId: String(req.params.id ?? ""),
+      kind: body.kind,
+      fileName: body.fileName,
+      fileSize: body.fileSize,
+      mimeType: body.mimeType,
+      isAdmin: false,
+    });
+    return res.json(ok(data));
+  } catch (error) {
+    handleImRouteError(res, error, "申请聊天附件上传凭证失败");
+    return undefined;
+  }
+});
+
+imRouter.post("/conversations/:id/attachments/complete", async (req: UserAuthedRequest, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const { userId } = getUserAuth(req);
+    const data = await completeImAttachmentUpload({
+      owner: `user:${userId}`,
+      actorUserId: userId,
+      conversationId: String(req.params.id ?? ""),
+      kind: body.kind,
+      sessionId: body.sessionId,
+      fileName: body.fileName,
+      width: body.width,
+      height: body.height,
+      isOriginal: body.isOriginal,
+      isAdmin: false,
+    });
+    return res.json(ok(data));
+  } catch (error) {
+    handleImRouteError(res, error, "确认聊天附件上传失败");
+    return undefined;
+  }
+});
+
 imRouter.post("/conversations/:id/messages", async (req: UserAuthedRequest, res) => {
   try {
     assertNoForgedFields(req.body);
@@ -136,6 +191,9 @@ imRouter.post("/conversations/:id/messages", async (req: UserAuthedRequest, res)
       clientMessageId: body.clientMessageId,
       content: body.content,
       messageType: body.messageType,
+      payload: body.payload,
+      fileId: body.fileId,
+      isOriginal: body.isOriginal,
       senderOrigin: "pm",
     });
     if (!result.deduplicated) {
@@ -149,6 +207,38 @@ imRouter.post("/conversations/:id/messages", async (req: UserAuthedRequest, res)
     );
   } catch (error) {
     handleImRouteError(res, error, "发送消息失败");
+    return undefined;
+  }
+});
+
+imRouter.post("/conversations/:id/messages/:messageId/moderation", async (req: UserAuthedRequest, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const { userId } = getUserAuth(req);
+    const result = await moderateImMessage({
+      conversationId: String(req.params.id ?? ""),
+      messageId: String(req.params.messageId ?? ""),
+      action: body.action,
+      actorUserId: userId,
+      isAdmin: false,
+      operatorLabel: `author:${userId}`,
+    });
+    if (result.changed) {
+      void publishImMessageModeration(result);
+    }
+    return res.json(
+      ok({
+        conversationId: result.conversationId,
+        messageId: result.messageId,
+        seq: result.seq,
+        action: result.action,
+        visibility: result.visibility,
+        lastMessage: result.authorLastMessage,
+        changed: result.changed,
+      }),
+    );
+  } catch (error) {
+    handleImRouteError(res, error, "操作消息失败");
     return undefined;
   }
 });

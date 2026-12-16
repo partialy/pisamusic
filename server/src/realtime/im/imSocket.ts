@@ -179,6 +179,9 @@ export function registerImNamespace(nsp: Namespace): void {
           clientMessageId: record.clientMessageId,
           content: record.content,
           messageType: record.messageType,
+          payload: record.payload,
+          fileId: record.fileId,
+          isOriginal: record.isOriginal,
           senderOrigin: "pm",
         });
         ackOk(ack, {

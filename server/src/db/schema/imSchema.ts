@@ -101,9 +101,21 @@ export const imSettingsV46ExtraCols: readonly SchemaColumn[] = [
   bigint("system_notification_hide_content", { default: "0" }),
 ];
 
-const imSettingsCols: readonly SchemaColumn[] = [
+export const imSettingsV47ExtraCols: readonly SchemaColumn[] = [
+  bigint("image_max_size_bytes", { default: "10485760" }),
+  bigint("file_max_size_bytes", { default: "1073741824" }),
+  varchar("attachment_filter_mode", 16, { default: "'blacklist'" }),
+  longtext("attachment_filter_types_json", { nullable: true, default: "NULL" }),
+];
+
+const imSettingsColsV46: readonly SchemaColumn[] = [
   ...imSettingsColsV45,
   ...imSettingsV46ExtraCols,
+];
+
+const imSettingsCols: readonly SchemaColumn[] = [
+  ...imSettingsColsV46,
+  ...imSettingsV47ExtraCols,
 ];
 
 export const imSettingsTableV45: SchemaTable = {
@@ -112,6 +124,14 @@ export const imSettingsTableV45: SchemaTable = {
   primaryKey: ["id"],
   foreignSql: [],
   createSql: buildMysqlCreate("im_settings", imSettingsColsV45, ["id"], []),
+};
+
+export const imSettingsTableV46: SchemaTable = {
+  name: "im_settings",
+  columns: imSettingsColsV46,
+  primaryKey: ["id"],
+  foreignSql: [],
+  createSql: buildMysqlCreate("im_settings", imSettingsColsV46, ["id"], []),
 };
 
 export const imSettingsTable: SchemaTable = {
@@ -197,8 +217,8 @@ export const imConversationMembersTable: SchemaTable = {
   ]),
 };
 
-// 5. im_messages（每会话单调 seq + client_message_id 幂等）
-const imMessagesCols: readonly SchemaColumn[] = [
+// 5. im_messages（每会话单调 seq + client_message_id 幂等 + 可扩展结构化载荷 + 隐藏/逻辑删除）
+const imMessagesColsV46: readonly SchemaColumn[] = [
   varchar("id", 64),
   varchar("conversation_id", 64),
   bigint("seq"),
@@ -212,16 +232,38 @@ const imMessagesCols: readonly SchemaColumn[] = [
   bigint("created_at"),
 ];
 
+export const imMessagesV47ExtraCols: readonly SchemaColumn[] = [
+  longtext("payload_json", { nullable: true, default: "NULL" }),
+  varchar("visibility", 16, { default: "'visible'" }),
+  varchar("moderated_by", 191, { nullable: true, default: "NULL" }),
+  bigint("moderated_at", { default: "0" }),
+];
+
+const imMessagesCols: readonly SchemaColumn[] = [
+  ...imMessagesColsV46,
+  ...imMessagesV47ExtraCols,
+];
+
+const imMessagesKeys: readonly string[] = [
+  `UNIQUE KEY ${q("ux_im_messages_conv_seq")} (${q("conversation_id")}, ${q("seq")})`,
+  `UNIQUE KEY ${q("ux_im_messages_idempotency")} (${q("conversation_id")}, ${q("sender_user_id")}, ${q("client_message_id")})`,
+  `KEY ${q("idx_im_messages_sender_created")} (${q("sender_user_id")}, ${q("created_at")})`,
+];
+
+export const imMessagesTableV46: SchemaTable = {
+  name: "im_messages",
+  columns: imMessagesColsV46,
+  primaryKey: ["id"],
+  foreignSql: [],
+  createSql: buildMysqlCreate("im_messages", imMessagesColsV46, ["id"], imMessagesKeys),
+};
+
 export const imMessagesTable: SchemaTable = {
   name: "im_messages",
   columns: imMessagesCols,
   primaryKey: ["id"],
   foreignSql: [],
-  createSql: buildMysqlCreate("im_messages", imMessagesCols, ["id"], [
-    `UNIQUE KEY ${q("ux_im_messages_conv_seq")} (${q("conversation_id")}, ${q("seq")})`,
-    `UNIQUE KEY ${q("ux_im_messages_idempotency")} (${q("conversation_id")}, ${q("sender_user_id")}, ${q("client_message_id")})`,
-    `KEY ${q("idx_im_messages_sender_created")} (${q("sender_user_id")}, ${q("created_at")})`,
-  ]),
+  createSql: buildMysqlCreate("im_messages", imMessagesCols, ["id"], imMessagesKeys),
 };
 
 // 6. im_user_mutes（用户 IM 禁言，仅限制发送，不限制接收与历史查阅）
@@ -249,7 +291,16 @@ export const imTablesV45: readonly SchemaTable[] = [
   imAuthorChannelProfilesTable,
   imConversationsTable,
   imConversationMembersTable,
-  imMessagesTable,
+  imMessagesTableV46,
+  imUserMutesTable,
+];
+
+export const imTablesV46: readonly SchemaTable[] = [
+  imSettingsTableV46,
+  imAuthorChannelProfilesTable,
+  imConversationsTable,
+  imConversationMembersTable,
+  imMessagesTableV46,
   imUserMutesTable,
 ];
 

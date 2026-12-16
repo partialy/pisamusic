@@ -2,8 +2,11 @@ import type { DbClient, DbTransaction } from "../../db/core/types";
 import { getAppDb } from "../../db/appDb";
 import { isAccountBanned } from "../userAccountPolicy";
 import {
+  IM_DEFAULT_ATTACHMENT_FILTER_MODE,
   IM_DEFAULT_AUTHOR_PERSISTENT_WS_ENABLED,
   IM_DEFAULT_AUTO_RELEASE_ENABLED,
+  IM_DEFAULT_FILE_MAX_SIZE_BYTES,
+  IM_DEFAULT_IMAGE_MAX_SIZE_BYTES,
   IM_DEFAULT_MAX_TEXT_LENGTH,
   IM_DEFAULT_RELEASE_DELAY_SECONDS,
   IM_DEFAULT_SEND_PER_MINUTE,
@@ -11,14 +14,20 @@ import {
   IM_DEFAULT_SYSTEM_NOTIFICATION_ENABLED,
   IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
   IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
+  IM_MAX_FILE_MAX_SIZE_BYTES,
+  IM_MAX_IMAGE_MAX_SIZE_BYTES,
   IM_MAX_MAX_TEXT_LENGTH,
   IM_MAX_OFFICIAL_NICKNAME_LENGTH,
   IM_MAX_RELEASE_DELAY_SECONDS,
   IM_MAX_SEND_PER_MINUTE,
+  IM_MIN_FILE_MAX_SIZE_BYTES,
+  IM_MIN_IMAGE_MAX_SIZE_BYTES,
   IM_MIN_MAX_TEXT_LENGTH,
   IM_MIN_RELEASE_DELAY_SECONDS,
   IM_MIN_SEND_PER_MINUTE,
   ImError,
+  type ImAttachmentFilterMode,
+  type ImAttachmentPolicyDto,
   type ImMuteInfo,
   type ImPeerProfile,
   type ImRole,
@@ -26,6 +35,10 @@ import {
   type ImSystemNotificationStyle,
   unicodeLength,
 } from "./imTypes";
+import {
+  normalizeAttachmentFilterTypes,
+  parseAttachmentFilterTypesJson,
+} from "./imAttachmentService";
 import {
   imManagedAvatarUrl,
   readImUserById,
@@ -54,12 +67,29 @@ type ImSettingsRow = {
   system_notification_style?: string;
   system_notification_badge_enabled?: number;
   system_notification_hide_content?: number;
+  image_max_size_bytes?: number;
+  file_max_size_bytes?: number;
+  attachment_filter_mode?: string;
+  attachment_filter_types_json?: string | null;
   updated_by: string;
   updated_at: number;
 };
 
 function normalizeNotificationStyle(raw: unknown): ImSystemNotificationStyle {
   return raw === "status_bar" ? "status_bar" : "heads_up";
+}
+
+function normalizeAttachmentFilterMode(raw: unknown): ImAttachmentFilterMode {
+  return raw === "whitelist" ? "whitelist" : "blacklist";
+}
+
+export function toAttachmentPolicyDto(settings: ImSettingsRecord): ImAttachmentPolicyDto {
+  return {
+    imageMaxSizeBytes: settings.imageMaxSizeBytes,
+    fileMaxSizeBytes: settings.fileMaxSizeBytes,
+    filterMode: settings.attachmentFilterMode,
+    filterTypes: [...settings.attachmentFilterTypes],
+  };
 }
 
 function defaultSettingsRecord(): ImSettingsRecord {
@@ -80,6 +110,10 @@ function defaultSettingsRecord(): ImSettingsRecord {
     systemNotificationStyle: IM_DEFAULT_SYSTEM_NOTIFICATION_STYLE,
     systemNotificationBadgeEnabled: IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED,
     systemNotificationHideContent: IM_DEFAULT_SYSTEM_NOTIFICATION_HIDE_CONTENT,
+    imageMaxSizeBytes: IM_DEFAULT_IMAGE_MAX_SIZE_BYTES,
+    fileMaxSizeBytes: IM_DEFAULT_FILE_MAX_SIZE_BYTES,
+    attachmentFilterMode: IM_DEFAULT_ATTACHMENT_FILTER_MODE,
+    attachmentFilterTypes: [],
     updatedBy: "",
     updatedAt: 0,
   };
@@ -117,6 +151,16 @@ function mapSettingsRow(row: ImSettingsRow | null): ImSettingsRecord {
       ? IM_DEFAULT_SYSTEM_NOTIFICATION_BADGE_ENABLED
       : Number(row.system_notification_badge_enabled) !== 0,
     systemNotificationHideContent: Number(row.system_notification_hide_content ?? 0) === 1,
+    imageMaxSizeBytes: Math.max(
+      IM_MIN_IMAGE_MAX_SIZE_BYTES,
+      Math.min(IM_MAX_IMAGE_MAX_SIZE_BYTES, Number(row.image_max_size_bytes) || IM_DEFAULT_IMAGE_MAX_SIZE_BYTES),
+    ),
+    fileMaxSizeBytes: Math.max(
+      IM_MIN_FILE_MAX_SIZE_BYTES,
+      Math.min(IM_MAX_FILE_MAX_SIZE_BYTES, Number(row.file_max_size_bytes) || IM_DEFAULT_FILE_MAX_SIZE_BYTES),
+    ),
+    attachmentFilterMode: normalizeAttachmentFilterMode(row.attachment_filter_mode),
+    attachmentFilterTypes: parseAttachmentFilterTypesJson(row.attachment_filter_types_json),
     updatedBy: String(row.updated_by ?? ""),
     updatedAt: Number(row.updated_at) || 0,
   };
@@ -229,6 +273,10 @@ export interface AdminImConfigDto {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  imageMaxSizeBytes: number;
+  fileMaxSizeBytes: number;
+  attachmentFilterMode: ImAttachmentFilterMode;
+  attachmentFilterTypes: string[];
   updatedBy: string;
   updatedAt: number;
 }
@@ -269,6 +317,10 @@ export async function getAdminImConfig(db: DbTransaction = getAppDb()): Promise<
     systemNotificationStyle: settings.systemNotificationStyle,
     systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
     systemNotificationHideContent: settings.systemNotificationHideContent,
+    imageMaxSizeBytes: settings.imageMaxSizeBytes,
+    fileMaxSizeBytes: settings.fileMaxSizeBytes,
+    attachmentFilterMode: settings.attachmentFilterMode,
+    attachmentFilterTypes: [...settings.attachmentFilterTypes],
     updatedBy: settings.updatedBy,
     updatedAt: settings.updatedAt,
   };
@@ -288,6 +340,7 @@ export interface UserImConfigDto {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  attachmentPolicy: ImAttachmentPolicyDto;
   mute: ImMuteInfo;
 }
 
@@ -315,6 +368,7 @@ export async function getUserImConfig(
     systemNotificationStyle: settings.systemNotificationStyle,
     systemNotificationBadgeEnabled: settings.systemNotificationBadgeEnabled,
     systemNotificationHideContent: settings.systemNotificationHideContent,
+    attachmentPolicy: toAttachmentPolicyDto(settings),
     mute,
   };
 }
@@ -336,6 +390,10 @@ export interface UpdateAdminImConfigInput {
   systemNotificationStyle?: unknown;
   systemNotificationBadgeEnabled?: unknown;
   systemNotificationHideContent?: unknown;
+  imageMaxSizeBytes?: unknown;
+  fileMaxSizeBytes?: unknown;
+  attachmentFilterMode?: unknown;
+  attachmentFilterTypes?: unknown;
 }
 
 export interface UpdateAdminImConfigResult {
@@ -447,6 +505,33 @@ export async function updateAdminImConfig(
       ? current.systemNotificationHideContent
       : Boolean(input.systemNotificationHideContent);
 
+    const parsedImageMaxSize = parseOptionalInt(
+      input.imageMaxSizeBytes,
+      "图片大小上限",
+      IM_MIN_IMAGE_MAX_SIZE_BYTES,
+      IM_MAX_IMAGE_MAX_SIZE_BYTES,
+    );
+    const parsedFileMaxSize = parseOptionalInt(
+      input.fileMaxSizeBytes,
+      "文件大小上限",
+      IM_MIN_FILE_MAX_SIZE_BYTES,
+      IM_MAX_FILE_MAX_SIZE_BYTES,
+    );
+    const finalImageMaxSize = parsedImageMaxSize ?? current.imageMaxSizeBytes;
+    const finalFileMaxSize = parsedFileMaxSize ?? current.fileMaxSizeBytes;
+
+    let nextFilterMode = current.attachmentFilterMode;
+    if (input.attachmentFilterMode !== undefined) {
+      if (input.attachmentFilterMode !== "blacklist" && input.attachmentFilterMode !== "whitelist") {
+        throw new ImError("IM_INVALID_PARAM", "文件类型限制模式必须为 blacklist 或 whitelist", 400);
+      }
+      nextFilterMode = input.attachmentFilterMode;
+    }
+    const nextFilterTypes = input.attachmentFilterTypes === undefined
+      ? current.attachmentFilterTypes
+      : normalizeAttachmentFilterTypes(input.attachmentFilterTypes);
+    const nextFilterTypesJson = nextFilterTypes.length ? JSON.stringify(nextFilterTypes) : null;
+
     let nextAuthorUserId = current.authorUserId;
     if (input.authorUserId !== undefined) {
       if (input.authorUserId === null || String(input.authorUserId).trim() === "") {
@@ -536,7 +621,8 @@ export async function updateAdminImConfig(
            release_delay_seconds = ?, max_text_length = ?, send_per_minute = ?,
            author_persistent_ws_enabled = ?, system_notification_enabled = ?,
            system_notification_style = ?, system_notification_badge_enabled = ?,
-           system_notification_hide_content = ?, updated_by = ?, updated_at = ?
+           system_notification_hide_content = ?, image_max_size_bytes = ?, file_max_size_bytes = ?,
+           attachment_filter_mode = ?, attachment_filter_types_json = ?, updated_by = ?, updated_at = ?
        WHERE id = 1`,
       [
         nextEnabled ? 1 : 0,
@@ -555,6 +641,10 @@ export async function updateAdminImConfig(
         nextSystemNotifyStyle,
         nextSystemNotifyBadge ? 1 : 0,
         nextSystemNotifyHideContent ? 1 : 0,
+        finalImageMaxSize,
+        finalFileMaxSize,
+        nextFilterMode,
+        nextFilterTypesJson,
         operatorUsername,
         now,
       ],
@@ -577,6 +667,10 @@ export async function updateAdminImConfig(
       systemNotificationStyle: nextSystemNotifyStyle,
       systemNotificationBadgeEnabled: nextSystemNotifyBadge,
       systemNotificationHideContent: nextSystemNotifyHideContent,
+      imageMaxSizeBytes: finalImageMaxSize,
+      fileMaxSizeBytes: finalFileMaxSize,
+      attachmentFilterMode: nextFilterMode,
+      attachmentFilterTypes: nextFilterTypes,
       updatedBy: operatorUsername,
       updatedAt: now,
     };
@@ -616,7 +710,11 @@ export async function updateAdminImConfig(
           nextSystemNotifyEnabled !== current.systemNotificationEnabled ||
           nextSystemNotifyStyle !== current.systemNotificationStyle ||
           nextSystemNotifyBadge !== current.systemNotificationBadgeEnabled ||
-          nextSystemNotifyHideContent !== current.systemNotificationHideContent,
+          nextSystemNotifyHideContent !== current.systemNotificationHideContent ||
+          finalImageMaxSize !== current.imageMaxSizeBytes ||
+          finalFileMaxSize !== current.fileMaxSizeBytes ||
+          nextFilterMode !== current.attachmentFilterMode ||
+          JSON.stringify(nextFilterTypes) !== JSON.stringify(current.attachmentFilterTypes),
       },
     };
   });

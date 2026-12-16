@@ -50,7 +50,7 @@ export type ReleaseFileInfo = {
   desktopUpdateAsset?: DesktopUpdateAssetInfo;
 };
 
-export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme";
+export type FileRecordUsageType = "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "account-avatar" | "feedback-image" | "player-theme" | "im-attachment";
 export type FileRecordStatus = ReleaseFileStatus | "pending";
 export type FileRecordOwnerType = "system" | "user";
 
@@ -270,7 +270,8 @@ export function mapFileRecord(row?: FileRecordRow | null): FileRecordInfo | null
       row.usage_type === "sidebar-menu-icon" ||
       row.usage_type === "discover-image" ||
       row.usage_type === "account-avatar" ||
-      row.usage_type === "feedback-image"
+      row.usage_type === "feedback-image" ||
+      row.usage_type === "im-attachment"
         ? row.usage_type
         : "release-package",
     ownerType: row.owner_type === "user" ? "user" : "system",

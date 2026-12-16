@@ -46,6 +46,7 @@ import { downloadSourceMatchTable } from "./downloadSourceMatchSchema";
 import { userDailyActivityTable } from "./userDailyActivitySchema";
 import { imTablesV45 } from "./imSchema";
 import { upgradeMysqlImSettingsV46 } from "./imSettingsV46Migration";
+import { upgradeMysqlImV47 } from "./imV47Migration";
 import { credentialAuthorizationTables } from "./credentialAuthorizationSchema";
 import { kgCredentialDeviceTable } from "./kgCredentialDeviceSchema";
 import { adminLoginAuditTable } from "./adminLoginAuditSchema";
@@ -61,6 +62,7 @@ import {
   schemaFingerprintV43,
   schemaFingerprintV44,
   schemaFingerprintV45,
+  schemaFingerprintV46,
   schemaFingerprintV38,
   schemaFingerprintV37,
   schemaFingerprintV36,
@@ -274,7 +276,11 @@ export function mysqlMigrationRegistry(client: DbClient, validateRecoveryTable: 
     } },
     { version: 46, up: async (row) => {
       if (Number(row.version) === 45 && row.fingerprint !== schemaFingerprintV45) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v45 Schema 指纹不匹配");
-      await upgradeMysqlImSettingsV46(client,schemaFingerprint,validateRecoveryTable);
+      await upgradeMysqlImSettingsV46(client,schemaFingerprintV46,validateRecoveryTable);
+    } },
+    { version: 47, up: async (row) => {
+      if (Number(row.version) === 46 && row.fingerprint !== schemaFingerprintV46) throw new DatabaseError("DB_SCHEMA_NOT_READY", "v46 Schema 指纹不匹配");
+      await upgradeMysqlImV47(client,schemaFingerprint,validateRecoveryTable);
     } },
   ];
 }

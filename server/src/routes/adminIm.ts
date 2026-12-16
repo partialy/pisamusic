@@ -5,11 +5,16 @@ import {
   updateAdminImConfig,
 } from "../services/im/imConfigService";
 import {
+  completeImAttachmentUpload,
+  createImAttachmentUploadToken,
+} from "../services/im/imAttachmentService";
+import {
   assertAdminConversationScope,
   listAdminConversations,
 } from "../services/im/imConversationService";
 import {
   listConversationMessages,
+  moderateImMessage,
   sendImMessage,
 } from "../services/im/imMessageService";
 import {
@@ -26,6 +31,7 @@ import { markConversationRead } from "../services/im/imUnreadService";
 import {
   publishImConfigChanged,
   publishImMessage,
+  publishImMessageModeration,
   publishImMuteUpdated,
   publishImRead,
 } from "../realtime/im/imPublisher";
@@ -83,6 +89,10 @@ adminImRouter.put("/config", async (req: AdminAuthedRequest, res) => {
         systemNotificationStyle: body.systemNotificationStyle,
         systemNotificationBadgeEnabled: body.systemNotificationBadgeEnabled,
         systemNotificationHideContent: body.systemNotificationHideContent,
+        imageMaxSizeBytes: body.imageMaxSizeBytes,
+        fileMaxSizeBytes: body.fileMaxSizeBytes,
+        attachmentFilterMode: body.attachmentFilterMode,
+        attachmentFilterTypes: body.attachmentFilterTypes,
       },
       username,
     );
@@ -149,6 +159,54 @@ adminImRouter.get("/conversations/:id/messages", async (req, res) => {
   }
 });
 
+adminImRouter.post("/conversations/:id/attachments/token", async (req: AdminAuthedRequest, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const conversationId = String(req.params.id ?? "");
+    const { username } = getAdminAuth(req);
+    const { authorUserId } = await assertAdminConversationScope(conversationId);
+    const data = await createImAttachmentUploadToken({
+      owner: `admin:${username}`,
+      actorUserId: authorUserId,
+      conversationId,
+      kind: body.kind,
+      fileName: body.fileName,
+      fileSize: body.fileSize,
+      mimeType: body.mimeType,
+      isAdmin: true,
+    });
+    return res.json(ok(data));
+  } catch (error) {
+    handleImRouteError(res, error, "申请聊天附件上传凭证失败");
+    return undefined;
+  }
+});
+
+adminImRouter.post("/conversations/:id/attachments/complete", async (req: AdminAuthedRequest, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const conversationId = String(req.params.id ?? "");
+    const { username } = getAdminAuth(req);
+    const { authorUserId } = await assertAdminConversationScope(conversationId);
+    const data = await completeImAttachmentUpload({
+      owner: `admin:${username}`,
+      actorUserId: authorUserId,
+      conversationId,
+      kind: body.kind,
+      sessionId: body.sessionId,
+      fileName: body.fileName,
+      width: body.width,
+      height: body.height,
+      isOriginal: body.isOriginal,
+      isAdmin: true,
+    });
+    return res.json(ok(data));
+  } catch (error) {
+    handleImRouteError(res, error, "确认聊天附件上传失败");
+    return undefined;
+  }
+});
+
 adminImRouter.post("/conversations/:id/messages", async (req: AdminAuthedRequest, res) => {
   try {
     assertNoForgedAdminSender(req.body);
@@ -162,6 +220,9 @@ adminImRouter.post("/conversations/:id/messages", async (req: AdminAuthedRequest
       clientMessageId: body.clientMessageId,
       content: body.content,
       messageType: body.messageType,
+      payload: body.payload,
+      fileId: body.fileId,
+      isOriginal: body.isOriginal,
       senderOrigin: "admin",
       adminOperatorId: username,
       adminOperatorUsername: username,
@@ -177,6 +238,39 @@ adminImRouter.post("/conversations/:id/messages", async (req: AdminAuthedRequest
     );
   } catch (error) {
     handleImRouteError(res, error, "发送回复失败");
+    return undefined;
+  }
+});
+
+adminImRouter.post("/conversations/:id/messages/:messageId/moderation", async (req: AdminAuthedRequest, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const conversationId = String(req.params.id ?? "");
+    const { username } = getAdminAuth(req);
+    const result = await moderateImMessage({
+      conversationId,
+      messageId: String(req.params.messageId ?? ""),
+      action: body.action,
+      actorUserId: null,
+      isAdmin: true,
+      operatorLabel: `admin:${username}`,
+    });
+    if (result.changed) {
+      void publishImMessageModeration(result);
+    }
+    return res.json(
+      ok({
+        conversationId: result.conversationId,
+        messageId: result.messageId,
+        seq: result.seq,
+        action: result.action,
+        visibility: result.visibility,
+        lastMessage: result.authorLastMessage,
+        changed: result.changed,
+      }),
+    );
+  } catch (error) {
+    handleImRouteError(res, error, "操作消息失败");
     return undefined;
   }
 });

@@ -1,12 +1,17 @@
 import type {
+  ImAttachmentPolicyDto,
   ImConversationDto,
   ImErrorCode,
+  ImLastMessageSummary,
   ImMessageDto,
+  ImMessageType,
+  ImMessageVisibility,
   ImMuteInfo,
   ImPeerProfile,
   ImSystemNotificationStyle,
   ImUnreadSummaryDto,
 } from "../../services/im/imTypes";
+import type { ImMessageModerationAction } from "../../services/im/imMessageService";
 
 export const IM_NAMESPACE = "/im";
 export const IM_ADMIN_NAMESPACE = "/im-admin";
@@ -19,6 +24,7 @@ export const imClientEvents = {
 
 export const imServerEvents = {
   message: "im:message",
+  messageUpdated: "im:message_updated",
   conversationUpdated: "im:conversation_updated",
   readUpdated: "im:read_updated",
   unreadUpdated: "im:unread_updated",
@@ -42,16 +48,30 @@ export interface ImMessageEventPayload {
   message: ImMessageDto;
 }
 
+export interface ImMessageUpdatedEventPayload {
+  conversationId: string;
+  authorEpoch: number;
+  messageId: string;
+  seq: number;
+  action: ImMessageModerationAction;
+  visibility: ImMessageVisibility;
+  /** true 时表示接收方应立即从本地时间线移除该消息（普通用户收到 hide/delete，或作者/Admin 收到 delete） */
+  removeForViewer: boolean;
+  /** 非移除场景（作者/Admin 收到 hide/unhide，或普通用户收到 unhide）附带最新消息 DTO */
+  message?: ImMessageDto | null;
+  lastMessage: ImLastMessageSummary | null;
+}
+
 export interface ImConversationUpdatedPayload {
   conversationId: string;
   authorEpoch: number;
   lastSeq: number;
   lastMessage: {
     seq: number;
-    type: "text";
+    type: ImMessageType;
     preview: string;
     createdAt: number;
-  };
+  } | null;
   updatedAt: number;
 }
 
@@ -86,6 +106,7 @@ export interface ImConfigChangedPayload {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  attachmentPolicy: ImAttachmentPolicyDto;
   author: ImPeerProfile | null;
 }
 

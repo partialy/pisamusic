@@ -210,6 +210,10 @@ test("访问策略拒绝 direct_friend 等未开放类型及作者自聊", async
     systemNotificationStyle: "heads_up" as const,
     systemNotificationBadgeEnabled: true,
     systemNotificationHideContent: false,
+    imageMaxSizeBytes: 10 * 1024 * 1024,
+    fileMaxSizeBytes: 1024 * 1024 * 1024,
+    attachmentFilterMode: "blacklist" as const,
+    attachmentFilterTypes: [] as string[],
     updatedBy: "admin",
     updatedAt: 1,
   };
