@@ -1,4 +1,5 @@
-import { computed } from "vue";
+import { computed, h } from "vue";
+import type { SelectGroupOption, SelectOption } from "naive-ui";
 import { useRuntimeConfigStore } from "@/store/runtimeConfig";
 import { ARTIST_SOURCES } from "@/types/artist";
 import {
@@ -19,6 +20,13 @@ export type SearchOriginOption = {
   value: SearchOrigin;
   color: string;
 };
+
+export function renderSearchOriginLabel(option: SelectOption | SelectGroupOption) {
+  const item = option as unknown as SearchOriginOption;
+  return h("span", {
+    style: `display: inline-block; min-width: 22px; padding: 0 4px; text-align: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 16px; color: ${item.color}; border: 1px solid ${item.color};`,
+  }, item.label);
+}
 
 export function useSearchOrigins() {
   const runtime = useRuntimeConfigStore();

@@ -367,6 +367,8 @@ const accountIpc = {
   logoutAccount: () => ipcRenderer.invoke("account:logout"),
   sendAccountEmailCode: (payload: { email: string; purpose: "register" | "login" | "reset_password" }) =>
     ipcRenderer.invoke("account:send-email-code", cloneIpcPayload(payload)),
+  sendAccountPhoneResetCode: (payload: { phone: string }) =>
+    ipcRenderer.invoke("account:send-phone-reset-code", cloneIpcPayload(payload)),
   loginAccountByPassword: (payload: { identifier: string; password: string }) =>
     ipcRenderer.invoke("account:login-password", cloneIpcPayload(payload)),
   loginAccountByCode: (payload: { email: string; code: string }) =>
@@ -375,11 +377,13 @@ const accountIpc = {
     ipcRenderer.invoke("account:register", cloneIpcPayload(payload)),
   sendProfileEmailCode: (payload: { email: string }) =>
     ipcRenderer.invoke("account:profile-email-code", cloneIpcPayload(payload)),
+  sendProfilePhoneCode: (payload: { phone: string }) =>
+    ipcRenderer.invoke("account:profile-phone-code", cloneIpcPayload(payload)),
   updateAccountProfile: (payload: import("../src/types/account").AccountProfileUpdatePayload) =>
     ipcRenderer.invoke("account:update-profile", cloneIpcPayload(payload)),
   changeAccountPassword: (payload: { currentPassword: string; newPassword: string }) =>
     ipcRenderer.invoke("account:change-password", cloneIpcPayload(payload)),
-  resetAccountPassword: (payload: { email: string; code: string; newPassword: string }) =>
+  resetAccountPassword: (payload: import("../src/types/account").AccountPasswordResetPayload) =>
     ipcRenderer.invoke("account:reset-password", cloneIpcPayload(payload)),
 };
 

@@ -1,5 +1,6 @@
 import { canMusicSource, getKuwoRouteConfig, getMusicServiceBaseUrl, type BootstrapConfigLike } from "../musicQuality/musicSourceRuntime";
 import { LOCAL_LYRIC_SOURCES, type LocalLyricPayload, type LocalLyricSource } from "../types/localLyricMatch";
+import type { Song } from "../types/song";
 import { LyricParser, type LyricLine } from "../utils/common/LyricParser";
 
 export interface LyricPreviewLine {
@@ -36,6 +37,20 @@ export function normalizeLocalPath(value: string) {
 
 export function hasDurationMismatch(local: number, remote: number) {
   return local > 0 && remote > 0 && Math.abs(local - remote) > Math.max(8000, local * 0.05);
+}
+
+export function lyricMatchSongDurationMs(
+  song: Pick<Song, "duration" | "durationMs" | "source"> | null,
+  playbackDurationMs = 0,
+): number {
+  if (!song) return 0;
+  if (Number.isFinite(playbackDurationMs) && playbackDurationMs > 0) return playbackDurationMs;
+  // 旧在线曲目可能把秒数保存成毫秒。无法可靠识别这些值时不参与比较。
+  const minimum = song.source === "local" || song.source === "cloud" ? 1 : 1000;
+  for (const value of [song.durationMs, song.duration]) {
+    if (typeof value === "number" && Number.isFinite(value) && value >= minimum) return value;
+  }
+  return 0;
 }
 
 export function formatLyricTimestamp(ms: number): string {

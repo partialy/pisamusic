@@ -853,6 +853,7 @@ import type {
   AccountUser,
   AccountAuthResult,
   AccountSession,
+  AccountPasswordResetPayload,
 } from "../../src/types/account";
 export type { AccountUser, AccountAuthResult, AccountSession };
 
@@ -952,6 +953,14 @@ export async function sendAccountEmailCode(payload: { email: string; purpose: "r
   return unwrapVerificationSend(response);
 }
 
+export async function sendAccountPhoneResetCode(phone: string) {
+  const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/phone-code", {
+    method: "POST",
+    body: { phone, purpose: "reset_password" },
+  });
+  return unwrapVerificationSend(response);
+}
+
 export async function registerAccount(payload: { email: string; username: string; password: string; code: string }) {
   const attempt = beginAuthAttempt();
   const response = await requestSystem<AccountAuthResult>("/api/auth/register", {
@@ -1040,14 +1049,16 @@ export async function refreshAccountSession(options: { forceNetwork?: boolean } 
   return task;
 }
 
-export async function sendProfileEmailCode(payload: { email: string }) {
+export async function sendProfileContactCode(channel: "email" | "phone", contact: string) {
   const session = getAccountSession();
   if (!session.loggedIn) throw new Error("请先登录账号");
-  const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>("/api/auth/profile/email-code", {
+  const attempt = currentAuthAttempt();
+  const response = await requestSystem<{ expiresAt: number; nextSendAt: number }>(`/api/auth/profile/${channel}-code`, {
     method: "POST",
     token: session.token,
-    body: payload,
+    body: { [channel]: contact },
   });
+  if (attempt !== currentAuthAttempt()) throw new Error("账号操作已过期");
   return unwrapVerificationSend(response);
 }
 
@@ -1115,7 +1126,7 @@ export async function changeAccountPassword(payload: { currentPassword: string; 
   return unwrapResponse(response);
 }
 
-export async function resetAccountPassword(payload: { email: string; code: string; newPassword: string }) {
+export async function resetAccountPassword(payload: AccountPasswordResetPayload) {
   const response = await requestSystem<{ updated: boolean }>("/api/auth/password/reset", {
     method: "POST",
     body: payload,

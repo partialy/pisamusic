@@ -7,7 +7,18 @@
       </div>
       <div class="search-type-select">
         <n-select
+          class="result-source-select"
+          aria-label="搜索音源"
+          placeholder="音源"
+          :value="searchOriginOptions.length ? origin : null"
+          :options="searchOriginOptions"
+          :disabled="!searchOriginOptions.length"
+          :fallback-option="false"
+          :render-label="renderSearchOriginLabel"
+          @update:value="handleChangeOrigin" />
+        <n-select
           style="width: 86px"
+          aria-label="搜索类别"
           :value="searchType"
           :options="searchTypeOptions"
           @update:value="handleChangeType" />
@@ -126,7 +137,7 @@ import {
   getSourceTagLabel,
   type OnlineMusicSource,
 } from "@/musicQuality/musicSourceRuntime";
-import { useSearchOrigins, type PlaylistOrigin, type SearchOrigin as SearchOriginKey, type SearchType } from "@/components/search/useSearchOrigins";
+import { renderSearchOriginLabel, useSearchOrigins, type PlaylistOrigin, type SearchOrigin as SearchOriginKey, type SearchType } from "@/components/search/useSearchOrigins";
 import type {
   WYCloudSearchListItem,
   WYCloudSearchListResponse,
@@ -152,6 +163,7 @@ const { isPlaylistOrigin, optionsFor, resolveOrigin, resolveType } = useSearchOr
 const keywords = ref("");
 const origin = ref<SearchOriginKey>("kg");
 const searchType = ref<SearchType>("song");
+const searchOriginOptions = computed(() => optionsFor(searchType.value));
 
 const supportsArtistForCurrentOrigin = computed(
   () => isArtistSource(origin.value) && runtimeConfig.can(origin.value, "search"),
@@ -202,6 +214,15 @@ const handleChangeType = (type: SearchType) => {
     query: { ...route.query, type, tab: origin.value, actionSearch: undefined },
   });
 };
+
+function handleChangeOrigin(value: string) {
+  if (!searchOriginOptions.value.some((option) => option.value === value)) return;
+  void settingStore.updateDefaultSearchOrigin(value);
+  void router.replace({
+    path: "/search",
+    query: { ...route.query, type: searchType.value, tab: value, actionSearch: undefined },
+  });
+}
 
 const getWyPlaylistResult = (response: WYCloudSearchListResponse) => {
   const result = response?.result;
@@ -459,9 +480,12 @@ const init = async () => {
   await settingStore.initBasicSetting();
   if (route.path !== "/search") return;
 
-  keywords.value = typeof route.query.key === "string" ? route.query.key : "";
+  const keyword = typeof route.query.key === "string" ? route.query.key : "";
   const type = resolveType(route.query);
   const queryOrigin = typeof route.query.tab === "string" ? route.query.tab : undefined;
+  const previousKeyword = keywords.value;
+  const previousType = searchType.value;
+  keywords.value = keyword;
   searchType.value = type;
   if (route.query.actionSearch && queryOrigin && !optionsFor(type).some((item) => item.value === queryOrigin)) {
     window.$message?.warning("当前音源不可搜索");
@@ -471,6 +495,9 @@ const init = async () => {
   const preferredOrigin = queryOrigin || settingStore.basic.defaultSearchOrigin;
   const resolved = resolveOrigin(type, preferredOrigin);
   if (!resolved) return;
+  if (previousKeyword !== keyword || previousType !== type || origin.value !== resolved) {
+    resultListRef.value?.scrollTo({ top: 0 });
+  }
   origin.value = resolved;
   if (keywords.value) searchByCurrentType();
 };
@@ -568,16 +595,26 @@ watch(
     align-items: center;
     justify-content: space-between;
 
+    .title-left {
+      min-width: 0;
+      display: flex;
+      align-items: baseline;
+    }
+
     .keywords-text {
       font-size: 2rem;
       font-weight: 700;
       padding: 0 1rem;
       color: var(--color-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .keywords-description {
       font-weight: 400;
       color: var(--text-secondary);
+      flex-shrink: 0;
     }
 
     .search-type-select {
@@ -587,6 +624,11 @@ watch(
       flex-direction: row;
       gap: 1rem;
       padding: 0 1rem;
+      flex-shrink: 0;
+
+      .result-source-select {
+        width: 88px;
+      }
     }
   }
 

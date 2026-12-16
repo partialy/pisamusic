@@ -38,20 +38,28 @@
           <strong>{{ userInfo.username }}</strong>
         </div>
         <div class="info-item">
-          <span>用户 UUID</span>
-          <strong>{{ userInfo.id }}</strong>
+          <span>用户 ID</span>
+          <div class="info-value-actions">
+            <strong>{{ userInfo.id }}</strong>
+            <n-button text size="small" aria-label="复制用户 ID" @click="copyUserId">复制</n-button>
+          </div>
         </div>
         <div class="info-item">
           <span>注册时间</span>
           <strong>{{ createdAtText }}</strong>
         </div>
         <div class="info-item">
-          <span>头像类型</span>
-          <strong>{{ avatarKindText }}</strong>
+          <span>手机号</span>
+          <div class="info-value-actions">
+            <strong>{{ phoneText }}</strong>
+            <n-button text size="small" @click="openSecurityDialog('bind-phone')">
+              {{ userInfo.phone ? "换绑" : "绑定" }}
+            </n-button>
+          </div>
         </div>
         <div class="info-item">
           <span>账号邮箱</span>
-          <strong>{{ userInfo.email }}</strong>
+          <strong>{{ userInfo.email || "未绑定" }}</strong>
         </div>
         <div class="info-item">
           <span>性别</span>
@@ -69,9 +77,9 @@
           <span>特权到期时间</span>
           <strong>{{ vipExpiresAtText }}</strong>
         </div>
-        <div v-if="userInfo.isContributor" class="info-item">
-          <span>投稿人身份</span>
-          <strong>有效（按日瓜分额外下载次数）</strong>
+        <div class="info-item">
+          <span>上次登录</span>
+          <strong>{{ lastLoginAtText }}</strong>
         </div>
       </div>
     </section>
@@ -115,7 +123,8 @@ const fireflyBadgeColor = {
 };
 const avatarSrc = computed(() => userInfo.value.avatarUrl || userInfo.value.avatar || avatarImg);
 const createdAtText = computed(() => formatTime(userInfo.value.createdAt));
-const avatarKindText = computed(() => (userInfo.value.avatarKey === "default" ? "默认头像" : "自定义头像"));
+const lastLoginAtText = computed(() => formatTime(userInfo.value.lastLoginAt));
+const phoneText = computed(() => userInfo.value.phone?.replace(/^(\d{3})\d{4}(\d{4})$/, "$1****$2") || "未绑定");
 const genderText = computed(() => accountGenderOptions.find(item => item.value === userInfo.value.gender)?.label ?? "未填写");
 const accountVipActive = computed(() => isSystemVipActive(userStore));
 const vipExpiresAtText = computed(() => formatTime(userInfo.value.vipExpiresAt ?? 0));
@@ -138,7 +147,17 @@ function openSecurityDialog(mode: SecurityMode) {
   });
 }
 
-function formatTime(value: number) {
+async function copyUserId() {
+  if (!userInfo.value.id) return;
+  try {
+    await navigator.clipboard.writeText(userInfo.value.id);
+    window.$message.success("用户 ID 已复制");
+  } catch {
+    window.$message.error("复制失败");
+  }
+}
+
+function formatTime(value?: number | null) {
   if (!value) return "-";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";
@@ -244,6 +263,17 @@ function formatTime(value: number) {
 
 .profile-bio {
   white-space: pre-wrap;
+}
+
+.info-value-actions {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+
+  .n-button {
+    flex-shrink: 0;
+  }
 }
 
 .vip-expiry-item {
