@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/expandedComposerRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_mine_refreshed_sheet_top"
+    android:orientation="vertical"
+    android:paddingTop="10dp">
+
+    <!-- 顶部拖拽柄 -->
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:background="@drawable/bg_pm_search_inline" />
+
+    <!-- 顶栏：左侧标题 + 字数统计，右侧 v 收起按钮 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="46dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingEnd="10dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:includeFontPadding="false"
+            android:text="@string/im_chat_expanded_title"
+            android:textColor="@color/im_text_primary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/expandedCharCount"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:fontFeatureSettings="tnum"
+            android:includeFontPadding="false"
+            android:textColor="@color/im_text_tertiary"
+            android:textSize="12sp"
+            tools:text="42 / 2000" />
+
+        <ImageButton
+            android:id="@+id/expandedCollapseBtn"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/im_chat_collapse_cd"
+            android:padding="8dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_expand_more_24"
+            app:tint="@color/im_text_secondary" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1px"
+        android:background="@color/im_hairline" />
+
+    <!-- 中间可压缩编辑区（由 PmImeWindowMode.SHEET_INTERNAL_COMPRESS 自动压缩高度） -->
+    <EditText
+        android:id="@+id/expandedInput"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@null"
+        android:gravity="top|start"
+        android:hint="@string/im_chat_input_hint"
+        android:importantForAutofill="no"
+        android:inputType="textMultiLine|textCapSentences"
+        android:lineSpacingExtra="4dp"
+        android:overScrollMode="ifContentScrolls"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="14dp"
+        android:scrollbars="vertical"
+        android:textColor="@color/im_text_primary"
+        android:textColorHint="@color/im_text_tertiary"
+        android:textSize="15sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1px"
+        android:background="@color/im_hairline" />
+
+    <!-- 底栏：图片 / 拍摄 / 文件 / 表情 + 发送 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="10dp">
+
+        <ImageButton
+            android:id="@+id/expandedImageBtn"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/im_chat_panel_image"
+            android:padding="9dp"
+            android:src="@drawable/ic_image_24"
+            app:tint="@color/im_text_secondary" />
+
+        <ImageButton
+            android:id="@+id/expandedCameraBtn"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/im_chat_panel_camera"
+            android:padding="9dp"
+            android:src="@drawable/ic_camera_24"
+            app:tint="@color/im_text_secondary" />
+
+        <ImageButton
+            android:id="@+id/expandedFileBtn"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/im_chat_panel_file"
+            android:padding="9dp"
+            android:src="@drawable/ic_im_file_24"
+            app:tint="@color/im_text_secondary" />
+
+        <ImageButton
+            android:id="@+id/expandedEmojiBtn"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/im_chat_emoji_cd"
+            android:padding="9dp"
+            android:src="@drawable/ic_im_emoji_24"
+            app:tint="@color/im_text_secondary" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/expandedSendBtn"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_im_send_button"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:minWidth="60dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/im_chat_send"
+            android:textColor="#FFFFFF"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+</LinearLayout>

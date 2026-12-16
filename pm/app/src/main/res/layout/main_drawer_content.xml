@@ -266,6 +266,71 @@
                         </LinearLayout>
 
                         <LinearLayout
+                            android:id="@+id/drawerContactAuthorRow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:clickable="true"
+                            android:contentDescription="@string/drawer_contact_author"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:minHeight="48dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingVertical="10dp"
+                            android:visibility="gone">
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:id="@+id/drawerContactAuthorIcon"
+                                android:layout_width="22dp"
+                                android:layout_height="22dp"
+                                android:layout_marginEnd="14dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                android:scaleType="fitCenter"
+                                app:srcCompat="@drawable/ic_sider_feedback_24"
+                                app:tint="@color/settings_home_icon_playback" />
+
+                            <TextView
+                                android:id="@+id/drawerContactAuthorTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:maxLines="1"
+                                android:text="@string/drawer_contact_author"
+                                android:textColor="@color/colorOnBgNormal"
+                                android:textSize="14sp" />
+
+                            <TextView
+                                android:id="@+id/drawerContactAuthorBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="18dp"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/bg_im_unread_bubble"
+                                android:fontFeatureSettings="tnum"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:minWidth="18dp"
+                                android:paddingHorizontal="5dp"
+                                android:textColor="#FFFFFF"
+                                android:textSize="10.5sp"
+                                android:textStyle="bold"
+                                android:visibility="gone"
+                                tools:text="3"
+                                tools:visibility="visible" />
+
+                            <androidx.appcompat.widget.AppCompatImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:layout_marginStart="6dp"
+                                android:contentDescription="@null"
+                                android:importantForAccessibility="no"
+                                app:srcCompat="@drawable/ic_chevron_right_24"
+                                app:tint="@color/text_secondary" />
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:id="@+id/drawerLinkImportRow"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

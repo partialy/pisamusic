@@ -21,6 +21,8 @@ import { listTrackStats } from "./listeningStore";
 import type { PaginatedListData } from "../types/response";
 import { buildPaginatedList, normalizePagination } from "../utils/pagination";
 import { UsernameConflictError, isAccountBanned, type AccountRestriction } from "../services/userAccountPolicy";
+import { bumpOfficialProfileRevisionIfAuthor } from "../services/im/imConfigService";
+import { publishImOfficialProfileUpdated } from "../realtime/im/imPublisher";
 
 export type AdminUserStats = {
   favoriteSongs: number;
@@ -457,6 +459,21 @@ export async function updateAdminUser(id: string, input: AdminUserUpdateInput): 
     input.vipEnabled !== undefined || input.vipExpiresAt !== undefined || input.vipLevel !== undefined;
   if (hasProfileUpdate) {
     (await updateUserProfile(id, input));
+    if (input.username !== undefined || input.nickname !== undefined || input.avatarKey !== undefined) {
+      await bumpOfficialProfileRevisionIfAuthor(id)
+        .then((res) => {
+          if (res.bumped) {
+            publishImOfficialProfileUpdated({
+              authorEpoch: res.authorEpoch,
+              profileRevision: res.profileRevision,
+              author: res.author,
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn("[im] 管理员更新作者资料刷新官方版本失败", id, err);
+        });
+    }
   }
   if (hasVipUpdate) {
     (await updateUserVip(

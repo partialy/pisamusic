@@ -1,4 +1,5 @@
 import { isProtectedDefaultAvatar } from "./defaultAccountAvatarService";
+import { isProtectedImAvatar } from "./im/imProfileService";
 import { deletePlaylistCoverFile } from "./playlistCoverCleanup";
 import { deleteFaqImageFile } from "./faqImageService";
 import { readAppShareConfig } from "../db/appShareStore";
@@ -81,6 +82,7 @@ async function batchDeleteBlocker(file: FileRecordInfo): Promise<string | null> 
       await db.queryOne("SELECT id FROM cloud_music_assets WHERE file_record_id=?", [file.id])) return "该文件关联曲目，请在网盘音乐中处理";
   if (file.usageType === "account-avatar") {
     if (isProtectedDefaultAvatar(file.id)) return "当前系统默认头像仍在使用";
+    if (await isProtectedImAvatar(file.id, db)) return "官方联系作者头像或归档快照仍在使用";
     if (await isAvatarInUse(file)) return "当前用户头像仍在使用";
   }
   if (file.usageType === "app-share-icon" && (await readAppShareConfig()).iconFileId === file.id) return "当前 App 分享图标仍在使用";
@@ -204,6 +206,9 @@ export async function deleteManagedFileRecord(id: string, options?: { batch: boo
   }
   if (file.usageType === "account-avatar" && file.ownerType === "system" && isProtectedDefaultAvatar(id)) {
     throw new Error("当前默认头像仍被引用，请先更换头像");
+  }
+  if (file.usageType === "account-avatar" && file.ownerType === "system" && await isProtectedImAvatar(id)) {
+    throw new Error("官方联系作者头像或归档快照仍被引用，不能直接删除");
   }
   if (file.usageType === "account-avatar" && await isAvatarInUse(file)) {
     throw new Error("当前账号头像仍被引用，请先更换头像");

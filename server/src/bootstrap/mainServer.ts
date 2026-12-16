@@ -19,6 +19,7 @@ import { createIpRateLimitMiddleware } from "../middleware/ipRateLimit";
 import { clientQaRouter } from "../routes/clientQa";
 import { createObviousBotBlocker } from "../middleware/obviousBotBlocker";
 import { initRealtimeServer } from "../realtime";
+import { disconnectAllImSockets } from "../realtime/im/imPublisher";
 import { adminRouter } from "../routes/admin";
 import { analyticsRouter } from "../routes/analytics";
 import { announcementsRouter } from "../routes/announcements";
@@ -41,6 +42,7 @@ import { clientLogsRouter } from "../routes/clientLogs";
 import { listenTogetherRouter } from "../routes/listenTogether";
 import { listeningRouter } from "../routes/listening";
 import { messagesRouter } from "../routes/messages";
+import { imRouter } from "../routes/im";
 import { musicCredentialsRouter } from "../routes/musicCredentials";
 import { musicLinksRouter } from "../routes/musicLinks";
 import { startMusicLinkCache, stopMusicLinkCache } from "../services/musicLinks/cache";
@@ -293,6 +295,7 @@ app.use("/api/playlist-covers", playlistCoverRouter);
 app.use("/api/listen-together", listenTogetherRouter);
 app.use("/api/listening", listeningRouter);
 app.use("/api/messages", messagesRouter);
+app.use("/api/im", imRouter);
 app.use("/api/shares", sharesRouter);
 app.use("/api/song-downloads", songDownloadsRouter);
 app.use("/api/music-credentials", musicCredentialsRouter);
@@ -460,7 +463,10 @@ async function bootstrap(): Promise<void> {
     registerResumeHook(resumeNodesAfterMaintenance);
   }
   const io = startupStep("初始化实时通信", () => initRealtimeServer(httpServer));
-  registerQuiesceHook(async () => { io.disconnectSockets(true); });
+  registerQuiesceHook(async () => {
+    disconnectAllImSockets();
+    io.disconnectSockets(true);
+  });
   await startupStep("绑定 HTTP 监听端口", async () => {
     httpServer.listen(port);
     await once(httpServer, "listening");

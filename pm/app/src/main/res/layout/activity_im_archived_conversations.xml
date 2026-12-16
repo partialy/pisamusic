@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/imArchivedRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/im_canvas_bg">
+
+    <FrameLayout
+        android:id="@+id/backdropContainer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@color/im_canvas_bg">
+
+        <cn.partialy.pm.ui.widget.PmTopAmbientBackdropView
+            android:layout_width="match_parent"
+            android:layout_height="280dp" />
+
+        <cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout
+            android:id="@+id/imArchivedSwipeRefresh"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/imArchivedRecycler"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
+
+                <FrameLayout
+                    android:id="@+id/imArchivedLoading"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone">
+
+                    <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_gravity="center" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:id="@+id/imArchivedState"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="32dp"
+                    android:visibility="gone">
+
+                    <cn.partialy.pm.ui.widget.PmStateIllustrationView
+                        android:id="@+id/imArchivedIllustration"
+                        android:layout_width="@dimen/pm_state_illustration_size"
+                        android:layout_height="@dimen/pm_state_illustration_size"
+                        app:pmStateKind="listEmpty" />
+
+                    <TextView
+                        android:id="@+id/imArchivedStateTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:gravity="center"
+                        android:text="@string/im_archived_empty_title"
+                        android:textColor="@color/im_text_primary"
+                        android:textSize="15.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/imArchivedStateDesc"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:gravity="center"
+                        android:text="@string/im_archived_empty_desc"
+                        android:textColor="@color/im_text_secondary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+            </FrameLayout>
+        </cn.partialy.pm.ui.widget.PmBrandSwipeRefreshLayout>
+    </FrameLayout>
+
+    <cn.partialy.pm.ui.widget.PmFeatheredGlassView
+        android:id="@+id/headerGlassView"
+        android:layout_width="match_parent"
+        android:layout_height="96dp" />
+
+    <LinearLayout
+        android:id="@+id/topChrome"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <View
+            android:id="@+id/statusBarSpacer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="16dp">
+
+            <ImageButton
+                android:id="@+id/backButton"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/cd_back"
+                android:src="@drawable/ic_back_24"
+                app:tint="@color/im_text_primary" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:includeFontPadding="false"
+                android:text="@string/im_archived_title"
+                android:textColor="@color/im_text_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

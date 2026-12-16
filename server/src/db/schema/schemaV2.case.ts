@@ -11,7 +11,7 @@ import { prepareSqliteStartup } from "./sqliteStartup";
 import { sqliteExpectedFingerprint, verifySqliteCatalog } from "./sqliteBaseline";
 import { mysqlExpectedFingerprint } from "./validator";
 import { readLatestLedger, VALIDATION_REVISION } from "./ledger";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44 } from "./version";
 import { mysqlMigrationRegistry, runMysqlMigrations, type MigrationRow } from "./mysqlMigrationRegistry";
 
 process.env.DB_STARTUP_VALIDATION="FAST";
@@ -37,12 +37,18 @@ test("SQLite V38 to V42 records pending versions and rejects incomplete copy",as
     await db.execute("ALTER TABLE listening_fragments DROP COLUMN cover_url");
     await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_url");
     await db.execute("ALTER TABLE user_track_stats DROP COLUMN cover_updated_at");
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
     await db.execute("DROP TABLE user_daily_activity");
     await db.execute("DROP TABLE admin_login_audit_logs");
     await db.execute("DROP TABLE download_source_match_cache");
     await db.execute("UPDATE schema_migrations SET version=38,fingerprint=?,validation_revision=NULL",[schemaFingerprintV38]);
     await boot();
-    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44]);
+    assert.deepEqual((await db.query<{version:number}>("SELECT version FROM schema_migrations ORDER BY version")).map(x=>x.version),[38,39,40,41,42,43,44,45]);
     assert.ok((await verifySqliteCatalog(db)).passed);
     await db.execute("UPDATE app_installation SET transfer_status='incomplete' WHERE id=1");
     await assert.rejects(boot(),(e:{code?:string})=>e.code==="DB_TRANSFER_INCOMPLETE");
@@ -291,11 +297,36 @@ test("SQLite V42 -> V43 adds per-credential device binding without modifying exi
 test("SQLite V43 -> V44 adds user_daily_activity table without modifying existing users",async()=>{
   const {db,boot}=await fixture();
   try{
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
     await db.execute("DROP TABLE user_daily_activity");
     await db.execute("UPDATE schema_migrations SET version=43,fingerprint=?,validation_revision=NULL",[schemaFingerprintV43]);
     await boot();
     assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
     assert.equal(Number((await db.queryOne<{total:number}>("SELECT COUNT(*) total FROM user_daily_activity"))?.total),0);
+    assert.ok((await verifySqliteCatalog(db)).passed);
+  }finally{await db.close();}
+});
+
+test("SQLite V44 -> V45 adds contact-author IM tables without modifying existing data",async()=>{
+  const {db,boot}=await fixture();
+  try{
+    await db.execute("DROP TABLE im_user_mutes");
+    await db.execute("DROP TABLE im_messages");
+    await db.execute("DROP TABLE im_conversation_members");
+    await db.execute("DROP TABLE im_conversations");
+    await db.execute("DROP TABLE im_author_channel_profiles");
+    await db.execute("DROP TABLE im_settings");
+    await db.execute("UPDATE schema_migrations SET version=44,fingerprint=?,validation_revision=NULL",[schemaFingerprintV44]);
+    await boot();
+    assert.equal((await readLatestLedger(db))?.version,SCHEMA_VERSION);
+    for (const table of ["im_settings","im_author_channel_profiles","im_conversations","im_conversation_members","im_messages","im_user_mutes"]) {
+      assert.equal(Number((await db.queryOne<{total:number}>(`SELECT COUNT(*) total FROM ${table}`))?.total),0);
+    }
     assert.ok((await verifySqliteCatalog(db)).passed);
   }finally{await db.close();}
 });

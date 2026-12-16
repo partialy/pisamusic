@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Form, Input, Modal, Switch, message } from "antd";
+import { Alert, Form, Input, Modal, Switch, message } from "antd";
 import { MenuOutlined } from "@ant-design/icons";
 import { MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
@@ -101,6 +101,14 @@ export default function BuiltinItemEditModal({ open, item, onCancel, onSubmit }:
     >
       {contextHolder}
       <Form form={form} layout="vertical" className="pt-2 max-h-[calc(85vh-120px)] overflow-y-auto pr-1">
+        {item?.key === "contact_author" && (
+          <Alert
+            showIcon
+            type="info"
+            className="mb-3"
+            message="仅对已登录用户生效：需同时在「基础配置 → 即时通讯」开启功能并绑定有效作者账号，客户端侧栏才会显示该入口。"
+          />
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Form.Item
             label="显示名称（留空则使用默认名称）"

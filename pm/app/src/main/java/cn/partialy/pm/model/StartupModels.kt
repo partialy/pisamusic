@@ -3,6 +3,7 @@ package cn.partialy.pm.model
 import cn.partialy.pm.announcement.ANNOUNCEMENT_VERSION
 import cn.partialy.pm.directmessage.DirectMessageUnreadPage
 import cn.partialy.pm.feedback.UnreadFeedbackRepliesDto
+import cn.partialy.pm.im.StartupImSummaryDto
 
 data class AndroidStartupRequest(
     val device: DeviceReportRequest,
@@ -50,4 +51,5 @@ data class AndroidStartupData(
     val unreadFeedbackReplies: UnreadFeedbackRepliesDto? = null,
     val sidebarMenu: SidebarMenuConfigDto? = null,
     val userPermissions: BootstrapUserPermissions? = null,
+    val im: StartupImSummaryDto? = null,
 )

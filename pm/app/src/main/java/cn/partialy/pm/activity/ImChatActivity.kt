@@ -1,0 +1,1047 @@
+package cn.partialy.pm.activity
+
+import android.animation.ValueAnimator
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.animation.DecelerateInterpolator
+import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.core.widget.doAfterTextChanged
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import cn.partialy.pm.R
+import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.databinding.ActivityImChatBinding
+import cn.partialy.pm.im.ImApiException
+import cn.partialy.pm.im.ImConnectionState
+import cn.partialy.pm.im.ImConversationDto
+import cn.partialy.pm.im.ImMessageDto
+import cn.partialy.pm.im.ImMessageSendStatus
+import cn.partialy.pm.im.ImMuteInfo
+import cn.partialy.pm.im.ImRealtimeUiEvent
+import cn.partialy.pm.im.ImSessionCoordinator
+import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.ui.im.ImChatTimeline
+import cn.partialy.pm.ui.im.ImExpandedComposerBottomSheet
+import cn.partialy.pm.ui.im.ImFormatters
+import cn.partialy.pm.ui.im.ImMessageAdapter
+import cn.partialy.pm.ui.im.ImMessageBannerDispatcher
+import cn.partialy.pm.ui.insets.PmImeActions
+import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
+import cn.partialy.pm.ui.insets.PmImeBindingHandle
+import cn.partialy.pm.ui.insets.PmImePaddingMode
+import cn.partialy.pm.ui.insets.PmImeState
+import cn.partialy.pm.ui.insets.PmImeTarget
+import cn.partialy.pm.ui.insets.PmImeWindowMode
+import cn.partialy.pm.ui.insets.bindImeInsets
+import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
+import cn.partialy.pm.ui.message.PmMessage
+import coil.load
+import coil.transform.CircleCropTransformation
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+import javax.inject.Inject
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/**
+ * 联系作者 / 通用 IM 聊天详情页（对齐 UI_DESIGN_SPEC.md 联系作者 IM 规范）：
+ * - 范式一（顶部淡蓝白氛围渐变 + 滚动清透磨砂与底部 16dp 羽化、无 MiniPlayer）；
+ * - 顶栏：左返回 + 38dp 圆形头像（无右下角绿点）+ 昵称/官方标 + 单向在线状态行，右侧极简不放 ⋯；
+ * - 己方消息 Telegram 四态（发送中转圈 / 灰单勾 ✓ / 品牌蓝双勾 ✓✓ / 红叉 ✕ 发送失败 + 左侧 ↻ 原 clientMessageId 幂等重发）；
+ * - 无语音键输入栏：非空文字平滑弹性挤压将 + 扩张为蓝底「发送」键；+ 旋 45° 展开 4 列左对齐等高面板；
+ *   表情按钮展开等高占位面板；键盘与面板等高无缝覆盖；5.5 行自适应封顶 + 超 2 行淡入 ^ 弹出 PmBottomSheet 长文编辑。
+ */
+@AndroidEntryPoint
+class ImChatActivity : BaseActivity() {
+
+    private enum class PanelMode {
+        NONE,
+        MORE,
+        EMOJI,
+    }
+
+    @Inject
+    lateinit var imSessionCoordinator: ImSessionCoordinator
+
+    private lateinit var binding: ActivityImChatBinding
+    private lateinit var adapter: ImMessageAdapter
+    private lateinit var layoutManager: LinearLayoutManager
+
+    private var imeHandle: PmImeBindingHandle? = null
+    private var expandedSheet: ImExpandedComposerBottomSheet? = null
+
+    private var selfUserId: String = ""
+    private var conversationId: String = ""
+    private var peerUserId: String = ""
+    private var peerName: String = ""
+    private var peerAvatar: String = ""
+    private var isOfficialPeer: Boolean = false
+    private var isArchived: Boolean = false
+    private var peerOnline: Boolean = false
+
+    private var statusBarTopPx = 0
+    private var navBottomPx = 0
+    private var lastMeasuredExtraImePx = 0
+
+    private var activePanel: PanelMode = PanelMode.NONE
+    private var pendingPanelAfterImeHide: PanelMode? = null
+    private var actionSlotSendMode: Boolean = false
+    private var actionSlotAnimator: ValueAnimator? = null
+    private var expandBtnShown: Boolean = false
+
+    private var messages: List<ImMessageDto> = emptyList()
+    private var snapshotSeq: Long? = null
+    private var peerLastReadSeq: Long = 0L
+    private var lastMarkedReadSeq: Long = 0L
+    private var hasMoreHistory: Boolean = false
+    private var historyOffset: Int = 0
+    private var loadingInitial: Boolean = true
+    private var loadingOlder: Boolean = false
+    private var incomingNewCount: Int = 0
+    private var nearBottom: Boolean = true
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val session = AccountSessionStore.read(this)
+        if (!session.loggedIn) {
+            PmMessage.warning(this, R.string.im_login_required)
+            finish()
+            return
+        }
+        selfUserId = session.user.id
+        conversationId = intent.getStringExtra(EXTRA_CONVERSATION_ID).orEmpty().trim()
+        if (conversationId.isEmpty()) {
+            PmMessage.error(this, R.string.im_open_conversation_failed)
+            finish()
+            return
+        }
+
+        peerUserId = intent.getStringExtra(EXTRA_PEER_USER_ID).orEmpty()
+        peerName = intent.getStringExtra(EXTRA_PEER_NAME).orEmpty()
+        peerAvatar = intent.getStringExtra(EXTRA_PEER_AVATAR).orEmpty()
+        isOfficialPeer = intent.getBooleanExtra(EXTRA_IS_OFFICIAL, false)
+        isArchived = intent.getBooleanExtra(EXTRA_ARCHIVED, false)
+        peerOnline = intent.getBooleanExtra(EXTRA_PEER_ONLINE, isOfficialPeer)
+
+        binding = ActivityImChatBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
+
+        binding.headerGlassView.applyAppearanceFromPrefs()
+        binding.headerGlassView.bindBackdropSource(binding.backdropContainer)
+
+        setupBackHandler()
+        setupHeader()
+        setupRecycler()
+        setupComposer()
+        setupImeAndInsets()
+        observeState()
+
+        updateInputAvailability()
+        loadInitialHistory()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        imSessionCoordinator.enterImModule()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ImMessageBannerDispatcher.setActiveChatConversation(conversationId)
+        if (::binding.isInitialized) {
+            binding.headerGlassView.applyAppearanceFromPrefs()
+            updateGlassBounds()
+            syncHeaderGlass(notifyBackdrop = true)
+            updateStatusLine()
+        }
+    }
+
+    override fun onPause() {
+        ImMessageBannerDispatcher.setActiveChatConversation(null)
+        super.onPause()
+    }
+
+    override fun onStop() {
+        imSessionCoordinator.leaveImModule()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        actionSlotAnimator?.cancel()
+        expandedSheet?.dismiss()
+        imeHandle?.dispose()
+        if (::binding.isInitialized) {
+            binding.headerGlassView.bindBackdropSource(null)
+        }
+        super.onDestroy()
+    }
+
+    private fun setupBackHandler() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (activePanel != PanelMode.NONE) {
+                    closePanel()
+                    return
+                }
+                finish()
+            }
+        })
+    }
+
+    private fun setupHeader() {
+        binding.backButton.setOnClickListener {
+            if (activePanel != PanelMode.NONE) {
+                closePanel()
+            } else {
+                finish()
+            }
+        }
+        renderPeerHeader()
+        updateStatusLine()
+    }
+
+    private fun renderPeerHeader() {
+        binding.chatPeerName.text = peerName.ifBlank {
+            if (isOfficialPeer) getString(R.string.im_official_badge) else "用户"
+        }
+        binding.chatOfficialTag.isVisible = isOfficialPeer && !isArchived
+        if (peerAvatar.isNotBlank()) {
+            binding.chatPeerAvatar.load(peerAvatar) {
+                transformations(CircleCropTransformation())
+                placeholder(R.drawable.ic_pm_icon)
+                error(R.drawable.ic_pm_icon)
+            }
+        } else {
+            binding.chatPeerAvatar.setImageResource(R.drawable.ic_pm_icon)
+        }
+        if (::adapter.isInitialized) {
+            adapter.updatePeerAvatar(peerAvatar)
+        }
+    }
+
+    /**
+     * 单向在线态展示规则：
+     * - 归档历史会话：显示「历史只读会话」；
+     * - 普通用户看官方作者：永远显示「● 在线」（连接中/重连中可提示连接状态）；
+     * - 作者端看普通用户：按真实 peerOnline 显示「● 在线」/「离线」。
+     */
+    private fun updateStatusLine() {
+        if (!::binding.isInitialized) return
+        val snap = imSessionCoordinator.unreadState.value
+        val conn = imSessionCoordinator.connectionState.value
+        when {
+            isArchived -> {
+                binding.chatStatusDot.isVisible = false
+                binding.chatStatusText.setText(R.string.im_status_archived_readonly)
+            }
+            conn == ImConnectionState.CONNECTING -> {
+                binding.chatStatusDot.isVisible = true
+                binding.chatStatusDot.backgroundTintList =
+                    ColorStateList.valueOf(ContextCompat.getColor(this, R.color.im_offline_dot))
+                binding.chatStatusText.setText(R.string.im_status_connecting)
+            }
+            conn == ImConnectionState.RECONNECTING -> {
+                binding.chatStatusDot.isVisible = true
+                binding.chatStatusDot.backgroundTintList =
+                    ColorStateList.valueOf(ContextCompat.getColor(this, R.color.im_offline_dot))
+                binding.chatStatusText.setText(R.string.im_status_reconnecting)
+            }
+            !snap.isAuthorRole -> {
+                // 普通用户端看官方作者恒为在线
+                binding.chatStatusDot.isVisible = true
+                binding.chatStatusDot.backgroundTintList =
+                    ColorStateList.valueOf(ContextCompat.getColor(this, R.color.im_online_dot))
+                binding.chatStatusText.setText(R.string.im_status_online)
+            }
+            else -> {
+                binding.chatStatusDot.isVisible = true
+                binding.chatStatusDot.backgroundTintList = ColorStateList.valueOf(
+                    ContextCompat.getColor(
+                        this,
+                        if (peerOnline) R.color.im_online_dot else R.color.im_offline_dot,
+                    ),
+                )
+                binding.chatStatusText.setText(if (peerOnline) R.string.im_status_online else R.string.im_status_offline)
+            }
+        }
+    }
+
+    private fun setupRecycler() {
+        adapter = ImMessageAdapter(
+            onRetryClick = ::retryFailedMessage,
+            onBubbleLongClick = ::copyMessageContent,
+        ).apply {
+            updatePeerAvatar(peerAvatar)
+        }
+        layoutManager = LinearLayoutManager(this).apply {
+            stackFromEnd = true
+        }
+        binding.chatRecycler.apply {
+            layoutManager = this@ImChatActivity.layoutManager
+            adapter = this@ImChatActivity.adapter
+            itemAnimator = null
+            setOnTouchListener { _, ev ->
+                if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                    if (activePanel != PanelMode.NONE) closePanel()
+                    PmImeActions.hide(binding.chatInputEdit)
+                }
+                false
+            }
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                    syncHeaderGlass(notifyBackdrop = true)
+                    nearBottom = !recyclerView.canScrollVertically(1)
+                    if (nearBottom && incomingNewCount > 0) {
+                        incomingNewCount = 0
+                        binding.chatNewMsgPill.isVisible = false
+                        maybeMarkReadLatest()
+                    }
+                    // 滚动接近顶部时加载更早历史消息
+                    if (dy < 0 && hasMoreHistory && !loadingOlder && !loadingInitial) {
+                        val firstPos = this@ImChatActivity.layoutManager.findFirstVisibleItemPosition()
+                        if (firstPos in 0..2) {
+                            loadOlderHistory()
+                        }
+                    }
+                }
+            })
+        }
+        binding.chatNewMsgPill.setOnClickListener {
+            incomingNewCount = 0
+            binding.chatNewMsgPill.isVisible = false
+            scrollToBottom(smooth = true)
+            maybeMarkReadLatest()
+        }
+    }
+
+    private fun setupComposer() {
+        // 5.5 行封顶：根据真实行高与上下内边距动态限定 maxHeight，超出内部滚动
+        binding.chatInputEdit.post {
+            val lineH = binding.chatInputEdit.lineHeight.coerceAtLeast(dp(20))
+            val verticalPad = binding.chatInputEdit.paddingTop + binding.chatInputEdit.paddingBottom
+            binding.chatInputEdit.maxHeight = ceil(lineH * 5.5f).toInt() + verticalPad
+        }
+
+        binding.chatInputEdit.doAfterTextChanged { editable ->
+            val text = editable?.toString().orEmpty()
+            val hasContent = text.trim().isNotEmpty()
+            animateActionSlot(showSend = hasContent)
+            binding.chatInputEdit.post { updateExpandButtonVisibility() }
+        }
+
+        binding.chatInputEdit.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && activePanel != PanelMode.NONE) {
+                // 面板展开态点击输入框：释放面板等待键盘等高覆盖，并把 × 旋回 +
+                binding.chatPlusBtn.animate().rotation(0f).setDuration(180L).start()
+                imeHandle?.updateTargets(emptyList())
+            }
+            false
+        }
+
+        binding.chatSendBtn.setOnClickListener {
+            val raw = binding.chatInputEdit.text?.toString().orEmpty()
+            if (raw.trim().isEmpty()) return@setOnClickListener
+            sendNewTextMessage(raw, clearInput = true)
+        }
+
+        binding.chatPlusBtn.setOnClickListener {
+            togglePanel(PanelMode.MORE)
+        }
+
+        binding.chatEmojiBtn.setOnClickListener {
+            togglePanel(PanelMode.EMOJI)
+        }
+
+        val soonAction = { PmMessage.info(this, R.string.im_feature_coming_soon) }
+        binding.panelActionImage.setOnClickListener { soonAction() }
+        binding.panelActionCamera.setOnClickListener { soonAction() }
+        binding.panelActionFile.setOnClickListener { soonAction() }
+
+        binding.chatExpandComposerBtn.setOnClickListener {
+            openExpandedComposer()
+        }
+    }
+
+    private fun setupImeAndInsets() {
+        imeHandle = binding.imChatRoot.bindImeInsets(
+            windowMode = PmImeWindowMode.ROOT_IME_PADDING,
+            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
+            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
+            paddingTarget = binding.chatMainColumn,
+            targets = listOf(PmImeTarget(binding.chatBottomHost)),
+            onSystemBarsChanged = { bars ->
+                statusBarTopPx = bars.top
+                navBottomPx = bars.bottom
+                binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
+                if (binding.chatBottomHost.paddingBottom != navBottomPx) {
+                    binding.chatBottomHost.updatePadding(bottom = navBottomPx)
+                }
+                syncRecyclerTopPadding()
+                updateGlassBounds()
+                syncHeaderGlass(notifyBackdrop = true)
+            },
+            onInsetsApplied = { _, state -> handleImeStateChanged(state) },
+            onFrameUpdate = { state -> handleImeStateChanged(state) },
+        )
+
+        binding.topChrome.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncRecyclerTopPadding()
+            updateGlassBounds()
+            syncHeaderGlass(notifyBackdrop = false)
+        }
+    }
+
+    private fun handleImeStateChanged(state: PmImeState) {
+        val extraIme = state.targetExtraImePx.takeIf { it > 0 } ?: state.currentExtraImePx
+        if (extraIme > dp(120)) {
+            lastMeasuredExtraImePx = extraIme
+        }
+
+        // 1. 面板展开期间系统键盘弹起完成：同帧隐去面板、恢复正常 targets，实现等高无跳动覆盖
+        if (state.imeVisible && !state.animating && activePanel != PanelMode.NONE) {
+            activePanel = PanelMode.NONE
+            binding.chatPanelContainer.isVisible = false
+            binding.chatMorePanel.isVisible = false
+            binding.chatEmojiPanel.isVisible = false
+            binding.chatPlusBtn.rotation = 0f
+            imeHandle?.updateTargets(listOf(PmImeTarget(binding.chatBottomHost)))
+            if (nearBottom) scrollToBottom(smooth = false)
+            return
+        }
+
+        // 2. 键盘收起完成且有待展开面板：同帧展开等高面板，避免双重高度抖动
+        if (!state.imeVisible && !state.animating && pendingPanelAfterImeHide != null) {
+            val target = pendingPanelAfterImeHide!!
+            pendingPanelAfterImeHide = null
+            showPanelImmediate(target)
+            imeHandle?.updateTargets(listOf(PmImeTarget(binding.chatBottomHost)))
+            return
+        }
+
+        if (state.imeVisible && !state.animating && nearBottom) {
+            scrollToBottom(smooth = false)
+        }
+    }
+
+    private fun togglePanel(target: PanelMode) {
+        if (activePanel == target) {
+            closePanel()
+            return
+        }
+        val imeVisible = imeHandle?.currentState?.imeVisible == true
+        if (imeVisible) {
+            pendingPanelAfterImeHide = target
+            binding.chatPlusBtn.animate()
+                .rotation(if (target == PanelMode.MORE) 45f else 0f)
+                .setDuration(180L)
+                .start()
+            imeHandle?.updateTargets(emptyList())
+            PmImeActions.hide(binding.chatInputEdit)
+        } else {
+            showPanelImmediate(target)
+        }
+    }
+
+    private fun showPanelImmediate(target: PanelMode) {
+        activePanel = target
+        val panelHeight = lastMeasuredExtraImePx.takeIf { it > dp(120) } ?: dp(280)
+        if (binding.chatPanelContainer.layoutParams.height != panelHeight) {
+            binding.chatPanelContainer.updateLayoutParams { height = panelHeight }
+        }
+        binding.chatPanelContainer.isVisible = true
+        binding.chatMorePanel.isVisible = target == PanelMode.MORE
+        binding.chatEmojiPanel.isVisible = target == PanelMode.EMOJI
+        binding.chatPlusBtn.animate()
+            .rotation(if (target == PanelMode.MORE) 45f else 0f)
+            .setDuration(200L)
+            .setInterpolator(DecelerateInterpolator())
+            .start()
+        if (nearBottom) {
+            binding.chatRecycler.post { scrollToBottom(smooth = false) }
+        }
+    }
+
+    private fun closePanel() {
+        pendingPanelAfterImeHide = null
+        activePanel = PanelMode.NONE
+        binding.chatPanelContainer.isVisible = false
+        binding.chatMorePanel.isVisible = false
+        binding.chatEmojiPanel.isVisible = false
+        binding.chatPlusBtn.animate().rotation(0f).setDuration(180L).start()
+        imeHandle?.updateTargets(listOf(PmImeTarget(binding.chatBottomHost)))
+    }
+
+    /**
+     * 平滑弹性挤压动画：输入非空文字时将右侧 `+` 扩张为蓝底「发送」按钮，
+     * 顺滑推挤表情图标与输入框向左收缩，严禁闪现跳变。
+     */
+    private fun animateActionSlot(showSend: Boolean) {
+        if (actionSlotSendMode == showSend) return
+        actionSlotSendMode = showSend
+        if (showSend && activePanel == PanelMode.MORE) {
+            closePanel()
+        }
+
+        val targetW = dp(if (showSend) 64 else 38)
+        val startW = binding.chatActionSlot.layoutParams.width.takeIf { it > 0 } ?: dp(38)
+        actionSlotAnimator?.cancel()
+
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            binding.chatActionSlot.updateLayoutParams { width = targetW }
+            binding.chatSendBtn.isVisible = showSend
+            binding.chatSendBtn.alpha = if (showSend) 1f else 0f
+            binding.chatPlusBtn.isVisible = !showSend
+            binding.chatPlusBtn.alpha = if (showSend) 0f else 1f
+            return
+        }
+
+        binding.chatSendBtn.isVisible = true
+        binding.chatPlusBtn.isVisible = true
+
+        actionSlotAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220L
+            interpolator = FastOutSlowInInterpolator()
+            addUpdateListener { anim ->
+                val t = anim.animatedValue as Float
+                val width = (startW + (targetW - startW) * t).roundToInt()
+                binding.chatActionSlot.updateLayoutParams { this.width = width }
+                if (showSend) {
+                    binding.chatSendBtn.alpha = t
+                    binding.chatSendBtn.scaleX = 0.85f + 0.15f * t
+                    binding.chatSendBtn.scaleY = 0.85f + 0.15f * t
+                    binding.chatPlusBtn.alpha = 1f - t
+                    binding.chatPlusBtn.scaleX = 1f - 0.25f * t
+                    binding.chatPlusBtn.scaleY = 1f - 0.25f * t
+                } else {
+                    binding.chatSendBtn.alpha = 1f - t
+                    binding.chatSendBtn.scaleX = 1f - 0.15f * t
+                    binding.chatSendBtn.scaleY = 1f - 0.15f * t
+                    binding.chatPlusBtn.alpha = t
+                    binding.chatPlusBtn.scaleX = 0.75f + 0.25f * t
+                    binding.chatPlusBtn.scaleY = 0.75f + 0.25f * t
+                }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    binding.chatActionSlot.updateLayoutParams { width = targetW }
+                    binding.chatSendBtn.isVisible = showSend
+                    binding.chatSendBtn.alpha = if (showSend) 1f else 0f
+                    binding.chatSendBtn.scaleX = 1f
+                    binding.chatSendBtn.scaleY = 1f
+                    binding.chatPlusBtn.isVisible = !showSend
+                    binding.chatPlusBtn.alpha = if (showSend) 0f else 1f
+                    binding.chatPlusBtn.scaleX = 1f
+                    binding.chatPlusBtn.scaleY = 1f
+                }
+            })
+            start()
+        }
+    }
+
+    private fun updateExpandButtonVisibility() {
+        if (!::binding.isInitialized) return
+        val lines = binding.chatInputEdit.lineCount
+        val shouldShow = lines > 2
+        if (expandBtnShown == shouldShow) return
+        expandBtnShown = shouldShow
+        if (shouldShow) {
+            binding.chatExpandComposerBtn.isVisible = true
+            binding.chatExpandComposerBtn.animate().alpha(1f).setDuration(160L).start()
+        } else {
+            binding.chatExpandComposerBtn.animate().alpha(0f).setDuration(140L).withEndAction {
+                if (!expandBtnShown) binding.chatExpandComposerBtn.isVisible = false
+            }.start()
+        }
+    }
+
+    private fun openExpandedComposer() {
+        closePanel()
+        val maxLen = imSessionCoordinator.unreadState.value.maxTextLength.coerceIn(1, 10_000)
+        val sheet = ImExpandedComposerBottomSheet(
+            activity = this,
+            maxTextLength = maxLen,
+            onDraftChanged = { updatedDraft ->
+                if (binding.chatInputEdit.text?.toString().orEmpty() != updatedDraft) {
+                    binding.chatInputEdit.setText(updatedDraft)
+                    binding.chatInputEdit.setSelection(updatedDraft.length)
+                }
+            },
+            onSend = { textToSend ->
+                binding.chatInputEdit.setText("")
+                sendNewTextMessage(textToSend, clearInput = false)
+            },
+        )
+        expandedSheet = sheet
+        val currentText = binding.chatInputEdit.text?.toString().orEmpty()
+        val sel = binding.chatInputEdit.selectionStart.takeIf { it >= 0 } ?: currentText.length
+        sheet.show(currentText, sel)
+    }
+
+    private fun syncRecyclerTopPadding() {
+        val topPad = binding.topChrome.height.takeIf { it > 0 } ?: (statusBarTopPx + dp(56))
+        if (binding.chatRecycler.paddingTop != topPad + dp(8)) {
+            binding.chatRecycler.updatePadding(top = topPad + dp(8), bottom = dp(10))
+            binding.chatHistoryLoading.updateLayoutParams<android.widget.FrameLayout.LayoutParams> {
+                topMargin = topPad
+            }
+        }
+    }
+
+    private fun updateGlassBounds() {
+        val solidHeight = binding.topChrome.height.takeIf { it > 0 } ?: (statusBarTopPx + dp(56))
+        val featherPx = ceil(binding.headerGlassView.effectiveFeatherHeightPx).toInt()
+        val totalHeight = solidHeight + featherPx
+        binding.headerGlassView.activeSolidHeightPx = solidHeight.toFloat()
+        if (binding.headerGlassView.layoutParams.height != totalHeight) {
+            binding.headerGlassView.updateLayoutParams { height = totalHeight }
+        }
+    }
+
+    private fun syncHeaderGlass(notifyBackdrop: Boolean) {
+        val canScrollUp = binding.chatRecycler.canScrollVertically(-1)
+        binding.headerGlassView.glassProgress = if (canScrollUp) 1f else 0f
+        if (notifyBackdrop) {
+            binding.headerGlassView.notifyBackdropChanged()
+        }
+    }
+
+    private fun observeState() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    imSessionCoordinator.connectionState.collect {
+                        updateStatusLine()
+                    }
+                }
+                launch {
+                    imSessionCoordinator.unreadState.collect { snap ->
+                        if (!snap.isAuthorRole && !isArchived && snap.author != null) {
+                            peerName = snap.author.displayName
+                            peerAvatar = snap.author.avatarUrl
+                            isOfficialPeer = snap.author.isOfficial
+                            renderPeerHeader()
+                        }
+                        updateStatusLine()
+                        updateInputAvailability()
+                    }
+                }
+                launch {
+                    imSessionCoordinator.events.collect { event ->
+                        when (event) {
+                            is ImRealtimeUiEvent.MessageReceived -> {
+                                if (event.conversationId != conversationId) return@collect
+                                val wasNearBottom = nearBottom
+                                messages = ImChatTimeline.mergeMessages(messages, listOf(event.message))
+                                renderMessages()
+                                if (event.isFromSelf || wasNearBottom) {
+                                    scrollToBottom(smooth = true)
+                                    if (!event.isFromSelf) maybeMarkReadLatest()
+                                } else {
+                                    incomingNewCount++
+                                    binding.chatNewMsgText.text = getString(R.string.im_chat_new_messages_pill, incomingNewCount)
+                                    binding.chatNewMsgPill.isVisible = true
+                                }
+                            }
+                            is ImRealtimeUiEvent.ReadUpdated -> {
+                                if (event.event.conversationId != conversationId) return@collect
+                                if (event.event.userId != selfUserId) {
+                                    peerLastReadSeq = maxOf(peerLastReadSeq, event.event.readSeq)
+                                    renderMessages()
+                                }
+                            }
+                            is ImRealtimeUiEvent.PresenceUpdated -> {
+                                if (imSessionCoordinator.unreadState.value.isAuthorRole &&
+                                    !isArchived &&
+                                    event.event.userId == peerUserId
+                                ) {
+                                    peerOnline = event.event.online
+                                    updateStatusLine()
+                                }
+                            }
+                            is ImRealtimeUiEvent.ProfileUpdated -> {
+                                if (!imSessionCoordinator.unreadState.value.isAuthorRole && !isArchived) {
+                                    event.event.author?.let { author ->
+                                        peerName = author.displayName
+                                        peerAvatar = author.avatarUrl
+                                        renderPeerHeader()
+                                    }
+                                }
+                            }
+                            is ImRealtimeUiEvent.ConfigChanged -> {
+                                if (event.epochChanged && !isArchived) {
+                                    isArchived = true
+                                    closePanel()
+                                    PmImeActions.hide(binding.chatInputEdit)
+                                }
+                                updateStatusLine()
+                                updateInputAvailability()
+                            }
+                            is ImRealtimeUiEvent.MuteUpdated -> {
+                                updateInputAvailability()
+                            }
+                            is ImRealtimeUiEvent.Synced -> {
+                                if (event.isReconnect) {
+                                    compensateAfterReconnect()
+                                }
+                            }
+                            is ImRealtimeUiEvent.ConnectionError -> {
+                                if (event.fatal) updateInputAvailability()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun updateInputAvailability() {
+        if (!::binding.isInitialized) return
+        val snap = imSessionCoordinator.unreadState.value
+        val mute: ImMuteInfo = snap.mute
+        val userMuted = !snap.isAuthorRole && mute.isEffectivelyMuted()
+
+        when {
+            isArchived -> {
+                closePanel()
+                binding.chatInputBar.isVisible = false
+                binding.chatNoticeBar.isVisible = true
+                binding.chatNoticeBar.setBackgroundColor(ContextCompat.getColor(this, R.color.im_archive_bar_bg))
+                binding.chatNoticeBar.setTextColor(ContextCompat.getColor(this, R.color.im_archive_bar_fg))
+                binding.chatNoticeBar.setText(R.string.im_chat_archived_banner)
+            }
+            snap.available && !snap.enabled -> {
+                closePanel()
+                binding.chatInputBar.isVisible = false
+                binding.chatNoticeBar.isVisible = true
+                binding.chatNoticeBar.setBackgroundColor(ContextCompat.getColor(this, R.color.im_archive_bar_bg))
+                binding.chatNoticeBar.setTextColor(ContextCompat.getColor(this, R.color.im_archive_bar_fg))
+                binding.chatNoticeBar.setText(R.string.im_chat_disabled_banner)
+            }
+            userMuted -> {
+                closePanel()
+                binding.chatInputBar.isVisible = false
+                binding.chatNoticeBar.isVisible = true
+                binding.chatNoticeBar.setBackgroundColor(ContextCompat.getColor(this, R.color.im_muted_bar_bg))
+                binding.chatNoticeBar.setTextColor(ContextCompat.getColor(this, R.color.im_muted_bar_fg))
+                val baseMsg = if (mute.forever || mute.mutedUntil == null) {
+                    getString(R.string.im_chat_muted_forever)
+                } else {
+                    val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                    getString(R.string.im_chat_muted_until, fmt.format(Date(mute.mutedUntil)))
+                }
+                binding.chatNoticeBar.text = if (mute.reason.isNotBlank()) {
+                    "$baseMsg（原因：${mute.reason}）"
+                } else {
+                    baseMsg
+                }
+            }
+            else -> {
+                binding.chatNoticeBar.isVisible = false
+                binding.chatInputBar.isVisible = true
+            }
+        }
+    }
+
+    private fun loadInitialHistory() {
+        loadingInitial = true
+        binding.chatInitialLoading.isVisible = true
+        binding.chatEmptyHint.isVisible = false
+        lifecycleScope.launch {
+            try {
+                val page = imSessionCoordinator.fetchMessagesHistory(
+                    conversationId = conversationId,
+                    offset = 0,
+                    limit = PAGE_LIMIT,
+                    snapshotSeq = null,
+                )
+                snapshotSeq = page.snapshotSeq
+                peerLastReadSeq = maxOf(peerLastReadSeq, page.peerLastReadSeq)
+                lastMarkedReadSeq = maxOf(lastMarkedReadSeq, page.selfLastReadSeq)
+                hasMoreHistory = page.hasMore
+                historyOffset = page.list.size
+                messages = ImChatTimeline.mergeMessages(messages, page.list)
+                renderMessages()
+                scrollToBottom(smooth = false)
+                maybeMarkReadLatest()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: Exception) {
+                PmMessage.error(this@ImChatActivity, ex.message ?: getString(R.string.im_load_failed))
+            } finally {
+                loadingInitial = false
+                binding.chatInitialLoading.isVisible = false
+                binding.chatEmptyHint.isVisible = messages.isEmpty()
+                syncHeaderGlass(notifyBackdrop = true)
+            }
+        }
+    }
+
+    private fun loadOlderHistory() {
+        if (loadingOlder || !hasMoreHistory) return
+        val snapSeq = snapshotSeq ?: return
+        loadingOlder = true
+        binding.chatHistoryLoading.isVisible = true
+
+        // 记录锚点位置，拉取更早消息后还原滚动位置避免跳顶
+        val firstVisiblePos = layoutManager.findFirstVisibleItemPosition()
+        val firstViewTop = layoutManager.findViewByPosition(firstVisiblePos)?.top ?: 0
+        val anchorStableId = if (firstVisiblePos in 0 until adapter.itemCount) {
+            adapter.currentList.getOrNull(firstVisiblePos)?.stableId
+        } else {
+            null
+        }
+
+        lifecycleScope.launch {
+            try {
+                val page = imSessionCoordinator.fetchMessagesHistory(
+                    conversationId = conversationId,
+                    offset = historyOffset,
+                    limit = PAGE_LIMIT,
+                    snapshotSeq = snapSeq,
+                )
+                hasMoreHistory = page.hasMore
+                historyOffset += page.list.size
+                peerLastReadSeq = maxOf(peerLastReadSeq, page.peerLastReadSeq)
+                messages = ImChatTimeline.mergeMessages(page.list, messages)
+                val rows = ImChatTimeline.buildRows(messages, selfUserId, peerLastReadSeq)
+                adapter.submitList(rows) {
+                    if (anchorStableId != null) {
+                        val newIdx = rows.indexOfFirst { it.stableId == anchorStableId }
+                        if (newIdx >= 0) {
+                            layoutManager.scrollToPositionWithOffset(newIdx, firstViewTop)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                /* ignore */
+            } finally {
+                loadingOlder = false
+                binding.chatHistoryLoading.isVisible = false
+            }
+        }
+    }
+
+    /** 断线重连后基于当前最大服务端 seq 拉取 afterSeq 增量补偿，绝不丢消息。 */
+    private fun compensateAfterReconnect() {
+        val maxServerSeq = messages.maxOfOrNull { it.seq } ?: 0L
+        lifecycleScope.launch {
+            runCatching {
+                val page = imSessionCoordinator.fetchMessagesAfterSeq(
+                    conversationId = conversationId,
+                    afterSeq = maxServerSeq,
+                    limit = 100,
+                )
+                peerLastReadSeq = maxOf(peerLastReadSeq, page.peerLastReadSeq)
+                if (page.list.isNotEmpty()) {
+                    messages = ImChatTimeline.mergeMessages(messages, page.list)
+                    renderMessages()
+                    if (nearBottom) {
+                        scrollToBottom(smooth = false)
+                        maybeMarkReadLatest()
+                    }
+                } else {
+                    renderMessages()
+                }
+            }
+        }
+    }
+
+    private fun sendNewTextMessage(rawText: String, clearInput: Boolean) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+        val maxLen = imSessionCoordinator.unreadState.value.maxTextLength.coerceIn(1, 10_000)
+        if (ImChatTimeline.unicodeLength(trimmed) > maxLen) {
+            PmMessage.warning(this, getString(R.string.im_chat_too_long, maxLen))
+            return
+        }
+        if (clearInput) {
+            binding.chatInputEdit.setText("")
+        }
+        val cid = UUID.randomUUID().toString()
+        val pending = ImMessageDto(
+            id = "",
+            conversationId = conversationId,
+            seq = 0L,
+            senderUserId = selfUserId,
+            clientMessageId = cid,
+            messageType = "text",
+            content = trimmed,
+            createdAt = System.currentTimeMillis(),
+            localStatus = ImMessageSendStatus.SENDING,
+        )
+        messages = ImChatTimeline.mergeMessages(messages, listOf(pending))
+        renderMessages()
+        scrollToBottom(smooth = true)
+        dispatchSend(pending)
+    }
+
+    /** 点击失败气泡左侧重发按钮：严格沿用原 clientMessageId 幂等重发。 */
+    private fun retryFailedMessage(failed: ImMessageDto) {
+        val cid = failed.clientMessageId.ifBlank { UUID.randomUUID().toString() }
+        val retrying = failed.copy(
+            clientMessageId = cid,
+            localStatus = ImMessageSendStatus.SENDING,
+            failureReason = null,
+        )
+        messages = ImChatTimeline.mergeMessages(messages, listOf(retrying))
+        renderMessages()
+        dispatchSend(retrying)
+    }
+
+    private fun dispatchSend(localMsg: ImMessageDto) {
+        lifecycleScope.launch {
+            try {
+                val res = imSessionCoordinator.sendTextMessage(
+                    conversationId = conversationId,
+                    content = localMsg.content,
+                    clientMessageId = localMsg.clientMessageId,
+                )
+                messages = ImChatTimeline.mergeMessages(messages, listOf(res.message))
+                lastMarkedReadSeq = maxOf(lastMarkedReadSeq, res.message.seq)
+                renderMessages()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: ImApiException) {
+                markLocalFailed(localMsg, ex.message)
+                PmMessage.error(this@ImChatActivity, ex.message)
+                if (ex.isMuted) {
+                    imSessionCoordinator.unreadStore.applyMuteUpdated(
+                        selfUserId,
+                        ImMuteInfo(
+                            muted = true,
+                            mutedUntil = ex.mutedUntil,
+                            forever = ex.muteForever,
+                            reason = ex.muteReason,
+                        ),
+                    )
+                    updateInputAvailability()
+                } else if (ex.isArchived) {
+                    isArchived = true
+                    updateStatusLine()
+                    updateInputAvailability()
+                }
+            } catch (ex: Exception) {
+                markLocalFailed(localMsg, ex.message ?: getString(R.string.im_chat_send_failed))
+            }
+        }
+    }
+
+    private fun markLocalFailed(localMsg: ImMessageDto, reason: String) {
+        val failed = localMsg.copy(
+            localStatus = ImMessageSendStatus.FAILED,
+            failureReason = reason,
+        )
+        messages = ImChatTimeline.mergeMessages(messages, listOf(failed))
+        renderMessages()
+    }
+
+    private fun maybeMarkReadLatest() {
+        val maxServerSeq = messages.maxOfOrNull { it.seq } ?: 0L
+        if (maxServerSeq <= 0L || maxServerSeq <= lastMarkedReadSeq) return
+        lastMarkedReadSeq = maxServerSeq
+        lifecycleScope.launch {
+            runCatching {
+                imSessionCoordinator.markConversationRead(conversationId, maxServerSeq)
+            }
+        }
+    }
+
+    private fun copyMessageContent(msg: ImMessageDto) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("im_message", msg.content))
+        PmMessage.info(this, R.string.im_chat_copied)
+    }
+
+    private fun renderMessages() {
+        if (!::adapter.isInitialized) return
+        val rows = ImChatTimeline.buildRows(messages, selfUserId, peerLastReadSeq)
+        binding.chatEmptyHint.isVisible = !loadingInitial && rows.isEmpty()
+        adapter.submitList(rows)
+    }
+
+    private fun scrollToBottom(smooth: Boolean) {
+        val count = adapter.itemCount
+        if (count <= 0) return
+        if (smooth) {
+            binding.chatRecycler.smoothScrollToPosition(count - 1)
+        } else {
+            layoutManager.scrollToPositionWithOffset(count - 1, 0)
+        }
+    }
+
+    companion object {
+        private const val PAGE_LIMIT = 30
+
+        const val EXTRA_CONVERSATION_ID = "extra_im_conversation_id"
+        const val EXTRA_PEER_USER_ID = "extra_im_peer_user_id"
+        const val EXTRA_PEER_NAME = "extra_im_peer_name"
+        const val EXTRA_PEER_AVATAR = "extra_im_peer_avatar"
+        const val EXTRA_IS_OFFICIAL = "extra_im_is_official"
+        const val EXTRA_ARCHIVED = "extra_im_archived"
+        const val EXTRA_PEER_ONLINE = "extra_im_peer_online"
+
+        fun start(context: Context, conv: ImConversationDto) {
+            val id = conv.id?.trim().orEmpty()
+            if (id.isEmpty()) return
+            val peer = conv.safePeerProfile
+            start(
+                context = context,
+                conversationId = id,
+                peerUserId = peer.userId,
+                peerName = peer.displayName,
+                peerAvatar = peer.avatarUrl,
+                isOfficial = peer.isOfficial,
+                archived = conv.archived,
+                peerOnline = conv.safePresence.online,
+            )
+        }
+
+        fun start(
+            context: Context,
+            conversationId: String,
+            peerUserId: String = "",
+            peerName: String = "",
+            peerAvatar: String = "",
+            isOfficial: Boolean = false,
+            archived: Boolean = false,
+            peerOnline: Boolean = false,
+        ) {
+            val intent = Intent(context, ImChatActivity::class.java).apply {
+                putExtra(EXTRA_CONVERSATION_ID, conversationId)
+                putExtra(EXTRA_PEER_USER_ID, peerUserId)
+                putExtra(EXTRA_PEER_NAME, peerName)
+                putExtra(EXTRA_PEER_AVATAR, peerAvatar)
+                putExtra(EXTRA_IS_OFFICIAL, isOfficial)
+                putExtra(EXTRA_ARCHIVED, archived)
+                putExtra(EXTRA_PEER_ONLINE, peerOnline)
+            }
+            context.startActivity(intent)
+        }
+    }
+}

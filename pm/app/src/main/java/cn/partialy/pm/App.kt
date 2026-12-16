@@ -49,6 +49,7 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var kgRepository: KgRepository
     @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
+    @Inject lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
 
     override fun onCreate() {
         super.onCreate()
@@ -59,13 +60,16 @@ class App : Application(), coil.ImageLoaderFactory {
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
         cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
+        cn.partialy.pm.ui.im.ImMessageBannerDispatcher.install(this, imSessionCoordinator)
         cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
         cn.partialy.pm.ui.dialog.GuestPlaybackQuotaDialog.install(this)
         TokenManager.init(this)
+        imSessionCoordinator.initializeForCurrentAccount()
         AccountSessionStore.onLibraryAccountChanged {
             cn.partialy.pm.playlistcover.PlaylistCoverWork.request(this, replace = true)
             val session = AccountSessionStore.read(this)
             val token = session.token.ifBlank { null }
+            imSessionCoordinator.onAccountChanged(session.user.id.takeIf { session.loggedIn })
             configManager.refreshUserPermissionsInBackground(token)
             logUploadRepository.cancelPendingForAccountSwitch()
             val policy = pmLogger.policyStore.current()

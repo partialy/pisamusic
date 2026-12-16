@@ -32,6 +32,7 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "systemBootstrap", value: "bootstrap", label: "启动与更新", sections: ["bootstrap-version", "desktop-updater"] },
     { key: "systemRequestCache", value: "requestCache", label: "\u8bf7\u6c42\u7f13\u5b58", sections: ["client_request_cache"] },
     { key: "systemSync", value: "sync", label: "数据同步", sections: ["sync"] },
+    { key: "systemIm", value: "im", label: "即时通讯", sections: ["im-config"] },
   ],
   systemLogs: [{key:"systemLogs",value:"login",label:"登录日志",sections:["login-logs"]}],
   systemGateway: [
