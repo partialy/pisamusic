@@ -248,13 +248,12 @@
                 </FrameLayout>
             </LinearLayout>
 
-            <!-- 等高底部面板区（高度动态同步实测键盘高度，兜底 280dp） -->
+            <!-- 统一底部托盘：同时承载系统键盘占位与等高面板区，高度恒为 max(nav, ime, panel) -->
             <FrameLayout
                 android:id="@+id/chatPanelContainer"
                 android:layout_width="match_parent"
-                android:layout_height="280dp"
-                android:background="@color/im_panel_bg"
-                android:visibility="gone">
+                android:layout_height="0dp"
+                android:background="@color/im_input_bar_bg">
 
                 <!-- 加号功能面板：4 列左对齐，无分页圆点，首行 图片 / 拍摄 / 文件 -->
                 <LinearLayout

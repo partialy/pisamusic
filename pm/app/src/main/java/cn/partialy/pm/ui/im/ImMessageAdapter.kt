@@ -25,11 +25,18 @@ class ImMessageAdapter(
 ) : ListAdapter<ImChatRow, RecyclerView.ViewHolder>(DIFF) {
 
     private var peerAvatarUrl: String = ""
+    private var selfAvatarUrl: String = ""
 
     fun updatePeerAvatar(url: String) {
         if (peerAvatarUrl == url) return
         peerAvatarUrl = url
-        notifyItemRangeChanged(0, itemCount, PAYLOAD_AVATAR)
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_PEER_AVATAR)
+    }
+
+    fun updateSelfAvatar(url: String) {
+        if (selfAvatarUrl == url) return
+        selfAvatarUrl = url
+        notifyItemRangeChanged(0, itemCount, PAYLOAD_SELF_AVATAR)
     }
 
     override fun getItemViewType(position: Int): Int = when (val row = getItem(position)) {
@@ -58,7 +65,7 @@ class ImMessageAdapter(
             is ImChatRow.TimeDivider -> (holder as TimeViewHolder).bind(row)
             is ImChatRow.MessageItem -> {
                 if (row.isSelf) {
-                    (holder as SelfViewHolder).bind(row)
+                    (holder as SelfViewHolder).bind(row, selfAvatarUrl)
                 } else {
                     (holder as PeerViewHolder).bind(row, peerAvatarUrl)
                 }
@@ -67,9 +74,17 @@ class ImMessageAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
-        if (payloads.contains(PAYLOAD_AVATAR) && holder is PeerViewHolder) {
-            holder.bindAvatar(peerAvatarUrl)
-            return
+        if (payloads.isNotEmpty()) {
+            var handled = false
+            if (payloads.contains(PAYLOAD_PEER_AVATAR) && holder is PeerViewHolder) {
+                holder.bindAvatar(peerAvatarUrl)
+                handled = true
+            }
+            if (payloads.contains(PAYLOAD_SELF_AVATAR) && holder is SelfViewHolder) {
+                holder.bindAvatar(selfAvatarUrl)
+                handled = true
+            }
+            if (handled) return
         }
         super.onBindViewHolder(holder, position, payloads)
     }
@@ -118,11 +133,12 @@ class ImMessageAdapter(
         private val onRetryClick: (ImMessageDto) -> Unit,
         private val onBubbleLongClick: (ImMessageDto) -> Unit,
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(row: ImChatRow.MessageItem) {
+        fun bind(row: ImChatRow.MessageItem, avatarUrl: String) {
             val ctx = binding.root.context
             val msg = row.message
             binding.selfMsgBubble.text = msg.content
             binding.selfMsgTime.text = formatHm(msg.createdAt)
+            bindAvatar(avatarUrl)
 
             when (row.resolvedStatus) {
                 ImMessageSendStatus.SENDING -> {
@@ -164,13 +180,26 @@ class ImMessageAdapter(
                 true
             }
         }
+
+        fun bindAvatar(avatarUrl: String) {
+            if (avatarUrl.isNotBlank()) {
+                binding.selfMsgAvatar.load(avatarUrl) {
+                    transformations(CircleCropTransformation())
+                    placeholder(R.drawable.ic_pm_icon)
+                    error(R.drawable.ic_pm_icon)
+                }
+            } else {
+                binding.selfMsgAvatar.setImageResource(R.drawable.ic_pm_icon)
+            }
+        }
     }
 
     private companion object {
         const val VIEW_TYPE_TIME = 1
         const val VIEW_TYPE_PEER = 2
         const val VIEW_TYPE_SELF = 3
-        const val PAYLOAD_AVATAR = "avatar"
+        const val PAYLOAD_PEER_AVATAR = "peer_avatar"
+        const val PAYLOAD_SELF_AVATAR = "self_avatar"
 
         val HM_FORMAT = SimpleDateFormat("HH:mm", Locale.getDefault())
 

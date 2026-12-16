@@ -4,8 +4,8 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:gravity="end"
-    android:orientation="vertical"
+    android:gravity="top|end"
+    android:orientation="horizontal"
     android:paddingStart="48dp"
     android:paddingTop="4dp"
     android:paddingEnd="14dp"
@@ -14,87 +14,105 @@
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:layout_marginEnd="8dp"
+        android:gravity="end"
+        android:orientation="vertical">
 
-        <!-- 发送中：气泡左侧品牌加载动画 -->
-        <cn.partialy.pm.ui.widget.PmLoadingAnimationView
-            android:id="@+id/selfMsgSendingAnim"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:layout_marginEnd="6dp"
-            android:visibility="gone"
-            tools:visibility="gone" />
-
-        <!-- 发送失败：气泡左侧圆形重发按钮（按原 clientMessageId 幂等重发） -->
-        <ImageButton
-            android:id="@+id/selfMsgRetryBtn"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/bg_im_retry_circle"
-            android:contentDescription="@string/im_chat_retry_cd"
-            android:padding="5dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_refresh_24"
-            android:visibility="gone"
-            app:tint="@color/im_status_failed"
-            tools:visibility="visible" />
-
-        <TextView
-            android:id="@+id/selfMsgBubble"
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_im_bubble_self"
-            android:lineSpacingExtra="3dp"
-            android:maxWidth="268dp"
-            android:paddingHorizontal="13dp"
-            android:paddingVertical="9dp"
-            android:textColor="@color/im_bubble_self_text"
-            android:textSize="14.5sp"
-            tools:text="你好，请问状态栏歌词怎么调整字号？" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- 发送中：气泡左侧品牌加载动画 -->
+            <cn.partialy.pm.ui.widget.PmLoadingAnimationView
+                android:id="@+id/selfMsgSendingAnim"
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:layout_marginEnd="6dp"
+                android:visibility="gone"
+                tools:visibility="gone" />
+
+            <!-- 发送失败：气泡左侧圆形重发按钮（按原 clientMessageId 幂等重发） -->
+            <ImageButton
+                android:id="@+id/selfMsgRetryBtn"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_im_retry_circle"
+                android:contentDescription="@string/im_chat_retry_cd"
+                android:padding="5dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_refresh_24"
+                android:visibility="gone"
+                app:tint="@color/im_status_failed"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/selfMsgBubble"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_im_bubble_self"
+                android:lineSpacingExtra="3dp"
+                android:maxWidth="248dp"
+                android:paddingHorizontal="13dp"
+                android:paddingVertical="9dp"
+                android:textColor="@color/im_bubble_self_text"
+                android:textSize="14.5sp"
+                tools:text="你好，请问状态栏歌词怎么调整字号？" />
+        </LinearLayout>
+
+        <!-- Telegram 风格下方右侧状态行：时间 + 发送中 / 灰单勾 ✓ / 蓝双勾 ✓✓ / 红叉 ✕ 发送失败 -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:layout_marginEnd="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/selfMsgTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="@color/im_text_tertiary"
+                android:textSize="10.5sp"
+                tools:text="14:33" />
+
+            <ImageView
+                android:id="@+id/selfMsgStatusIcon"
+                android:layout_width="15dp"
+                android:layout_height="13dp"
+                android:layout_marginStart="4dp"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_im_tick_single_14"
+                android:visibility="visible" />
+
+            <TextView
+                android:id="@+id/selfMsgStatusText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="3dp"
+                android:includeFontPadding="false"
+                android:textColor="@color/im_status_failed"
+                android:textSize="10.5sp"
+                android:visibility="gone"
+                tools:text="发送失败"
+                tools:visibility="visible" />
+        </LinearLayout>
     </LinearLayout>
 
-    <!-- Telegram 风格下方右侧状态行：时间 + 发送中 / 灰单勾 ✓ / 蓝双勾 ✓✓ / 红叉 ✕ 发送失败 -->
-    <LinearLayout
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
-        android:layout_marginEnd="2dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
-
-        <TextView
-            android:id="@+id/selfMsgTime"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false"
-            android:textColor="@color/im_text_tertiary"
-            android:textSize="10.5sp"
-            tools:text="14:33" />
-
-        <ImageView
-            android:id="@+id/selfMsgStatusIcon"
-            android:layout_width="15dp"
-            android:layout_height="13dp"
-            android:layout_marginStart="4dp"
-            android:contentDescription="@null"
-            android:importantForAccessibility="no"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_im_tick_single_14"
-            android:visibility="visible" />
-
-        <TextView
-            android:id="@+id/selfMsgStatusText"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="3dp"
-            android:includeFontPadding="false"
-            android:textColor="@color/im_status_failed"
-            android:textSize="10.5sp"
-            android:visibility="gone"
-            tools:text="发送失败"
-            tools:visibility="visible" />
-    </LinearLayout>
+    <com.google.android.material.imageview.ShapeableImageView
+        android:id="@+id/selfMsgAvatar"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginTop="2dp"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:src="@drawable/ic_pm_icon"
+        app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Full" />
 </LinearLayout>

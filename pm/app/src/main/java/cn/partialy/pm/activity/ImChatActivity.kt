@@ -1,5 +1,7 @@
 package cn.partialy.pm.activity
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -32,9 +34,13 @@ import cn.partialy.pm.im.ImMessageDto
 import cn.partialy.pm.im.ImMessageSendStatus
 import cn.partialy.pm.im.ImMuteInfo
 import cn.partialy.pm.im.ImRealtimeUiEvent
+import cn.partialy.pm.im.ImRepository
 import cn.partialy.pm.im.ImSessionCoordinator
 import cn.partialy.pm.network.auth.AccountSessionStore
+import cn.partialy.pm.ui.im.ImChatPanelMode
+import cn.partialy.pm.ui.im.ImChatPanelToggleAction
 import cn.partialy.pm.ui.im.ImChatTimeline
+import cn.partialy.pm.ui.im.ImChatTrayPolicy
 import cn.partialy.pm.ui.im.ImExpandedComposerBottomSheet
 import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.im.ImMessageAdapter
@@ -44,7 +50,6 @@ import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
 import cn.partialy.pm.ui.insets.PmImePaddingMode
 import cn.partialy.pm.ui.insets.PmImeState
-import cn.partialy.pm.ui.insets.PmImeTarget
 import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
@@ -73,18 +78,16 @@ import kotlin.math.roundToInt
 @AndroidEntryPoint
 class ImChatActivity : BaseActivity() {
 
-    private enum class PanelMode {
-        NONE,
-        MORE,
-        EMOJI,
-    }
-
     @Inject
     lateinit var imSessionCoordinator: ImSessionCoordinator
+
+    @Inject
+    lateinit var imRepository: ImRepository
 
     private lateinit var binding: ActivityImChatBinding
     private lateinit var adapter: ImMessageAdapter
     private lateinit var layoutManager: LinearLayoutManager
+    private lateinit var trayPolicy: ImChatTrayPolicy
 
     private var imeHandle: PmImeBindingHandle? = null
     private var expandedSheet: ImExpandedComposerBottomSheet? = null
@@ -100,10 +103,9 @@ class ImChatActivity : BaseActivity() {
 
     private var statusBarTopPx = 0
     private var navBottomPx = 0
-    private var lastMeasuredExtraImePx = 0
 
-    private var activePanel: PanelMode = PanelMode.NONE
-    private var pendingPanelAfterImeHide: PanelMode? = null
+    private var panelHeightAnimator: ValueAnimator? = null
+    private var plusRotatedOpen: Boolean = false
     private var actionSlotSendMode: Boolean = false
     private var actionSlotAnimator: ValueAnimator? = null
     private var expandBtnShown: Boolean = false
@@ -146,6 +148,12 @@ class ImChatActivity : BaseActivity() {
 
         binding = ActivityImChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        trayPolicy = ImChatTrayPolicy(
+            defaultPanelExtraHeightPx = dp(DEFAULT_PANEL_EXTRA_HEIGHT_DP),
+            minValidImeExtraHeightPx = dp(MIN_VALID_IME_EXTRA_HEIGHT_DP),
+            initialSavedImeHeightPx = readSavedImeHeightPx(),
+        )
 
         val dark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !dark, lightNavigationBarIcons = !dark)
@@ -191,6 +199,7 @@ class ImChatActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        panelHeightAnimator?.cancel()
         actionSlotAnimator?.cancel()
         expandedSheet?.dismiss()
         imeHandle?.dispose()
@@ -203,8 +212,8 @@ class ImChatActivity : BaseActivity() {
     private fun setupBackHandler() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (activePanel != PanelMode.NONE) {
-                    closePanel()
+                if (trayPolicy.activePanel != ImChatPanelMode.NONE) {
+                    closePanel(animate = true)
                     return
                 }
                 finish()
@@ -214,8 +223,8 @@ class ImChatActivity : BaseActivity() {
 
     private fun setupHeader() {
         binding.backButton.setOnClickListener {
-            if (activePanel != PanelMode.NONE) {
-                closePanel()
+            if (trayPolicy.activePanel != ImChatPanelMode.NONE) {
+                closePanel(animate = true)
             } else {
                 finish()
             }
@@ -290,12 +299,24 @@ class ImChatActivity : BaseActivity() {
         }
     }
 
+    private fun resolveSelfAvatarUrl(): String {
+        val snap = imSessionCoordinator.unreadState.value
+        if (snap.isAuthorRole) {
+            val officialAvatar = snap.author?.avatarUrl?.trim().orEmpty()
+            if (officialAvatar.isNotEmpty()) return imRepository.resolveAssetUrl(officialAvatar)
+        }
+        val session = AccountSessionStore.read(this)
+        val raw = session.user.avatarUrl.ifBlank { session.user.avatar }
+        return imRepository.resolveAssetUrl(raw)
+    }
+
     private fun setupRecycler() {
         adapter = ImMessageAdapter(
             onRetryClick = ::retryFailedMessage,
             onBubbleLongClick = ::copyMessageContent,
         ).apply {
             updatePeerAvatar(peerAvatar)
+            updateSelfAvatar(resolveSelfAvatarUrl())
         }
         layoutManager = LinearLayoutManager(this).apply {
             stackFromEnd = true
@@ -306,10 +327,21 @@ class ImChatActivity : BaseActivity() {
             itemAnimator = null
             setOnTouchListener { _, ev ->
                 if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
-                    if (activePanel != PanelMode.NONE) closePanel()
+                    if (trayPolicy.activePanel != ImChatPanelMode.NONE) closePanel(animate = true)
                     PmImeActions.hide(binding.chatInputEdit)
                 }
                 false
+            }
+            addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom ->
+                if (oldBottom > 0 && bottom > 0 && bottom < oldBottom) {
+                    val delta = oldBottom - bottom
+                    if (!isComputingLayout) {
+                        scrollBy(0, delta)
+                    } else {
+                        post { scrollBy(0, delta) }
+                    }
+                }
+                syncHeaderGlass(notifyBackdrop = true)
             }
             addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -354,10 +386,10 @@ class ImChatActivity : BaseActivity() {
         }
 
         binding.chatInputEdit.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_DOWN && activePanel != PanelMode.NONE) {
-                // 面板展开态点击输入框：释放面板等待键盘等高覆盖，并把 × 旋回 +
-                binding.chatPlusBtn.animate().rotation(0f).setDuration(180L).start()
-                imeHandle?.updateTargets(emptyList())
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && trayPolicy.activePanel != ImChatPanelMode.NONE) {
+                // 面板展开态点击输入框：停止任何面板动画并锁定托盘高度，由系统键盘平滑覆盖
+                panelHeightAnimator?.cancel()
+                trayPolicy.onInputTouchedWhilePanelOpen()
             }
             false
         }
@@ -369,11 +401,11 @@ class ImChatActivity : BaseActivity() {
         }
 
         binding.chatPlusBtn.setOnClickListener {
-            togglePanel(PanelMode.MORE)
+            togglePanel(ImChatPanelMode.MORE)
         }
 
         binding.chatEmojiBtn.setOnClickListener {
-            togglePanel(PanelMode.EMOJI)
+            togglePanel(ImChatPanelMode.EMOJI)
         }
 
         val soonAction = { PmMessage.info(this, R.string.im_feature_coming_soon) }
@@ -387,19 +419,22 @@ class ImChatActivity : BaseActivity() {
     }
 
     private fun setupImeAndInsets() {
+        // 由统一底部托盘 chatPanelContainer 承载 IME 与等高面板（height = max(nav, ime, panel)），
+        // 控制器仅逐帧提供实时 IME 高度，不直接改写根 padding 或施加 translationY，
+        // 彻底避免消息列表延迟跳变、收起向上闪烁以及面板+键盘双重挤压。
         imeHandle = binding.imChatRoot.bindImeInsets(
             windowMode = PmImeWindowMode.ROOT_IME_PADDING,
-            paddingMode = PmImePaddingMode.EXTRA_OVER_NAV,
-            strategy = PmImeAnimationStrategy.TRANSLATE_DEFERRED,
-            paddingTarget = binding.chatMainColumn,
-            targets = listOf(PmImeTarget(binding.chatBottomHost)),
+            paddingMode = PmImePaddingMode.NONE,
+            strategy = PmImeAnimationStrategy.ANIMATED_PADDING,
+            targets = emptyList(),
             onSystemBarsChanged = { bars ->
                 statusBarTopPx = bars.top
                 navBottomPx = bars.bottom
                 binding.statusBarSpacer.updateLayoutParams { height = statusBarTopPx }
-                if (binding.chatBottomHost.paddingBottom != navBottomPx) {
-                    binding.chatBottomHost.updatePadding(bottom = navBottomPx)
+                if (binding.chatPanelContainer.paddingBottom != navBottomPx) {
+                    binding.chatPanelContainer.updatePadding(bottom = navBottomPx)
                 }
+                applyTrayHeight(trayPolicy.onSystemBars(navBottomPx))
                 syncRecyclerTopPadding()
                 updateGlassBounds()
                 syncHeaderGlass(notifyBackdrop = true)
@@ -416,83 +451,157 @@ class ImChatActivity : BaseActivity() {
     }
 
     private fun handleImeStateChanged(state: PmImeState) {
-        val extraIme = state.targetExtraImePx.takeIf { it > 0 } ?: state.currentExtraImePx
-        if (extraIme > dp(120)) {
-            lastMeasuredExtraImePx = extraIme
+        val effect = trayPolicy.onImeState(state)
+        effect.persistedImeHeightPx?.let(::saveImeHeightPx)
+        if (effect.shouldResetPlusRotation) {
+            animatePlusRotation(rotated = false)
         }
-
-        // 1. 面板展开期间系统键盘弹起完成：同帧隐去面板、恢复正常 targets，实现等高无跳动覆盖
-        if (state.imeVisible && !state.animating && activePanel != PanelMode.NONE) {
-            activePanel = PanelMode.NONE
-            binding.chatPanelContainer.isVisible = false
-            binding.chatMorePanel.isVisible = false
-            binding.chatEmojiPanel.isVisible = false
-            binding.chatPlusBtn.rotation = 0f
-            imeHandle?.updateTargets(listOf(PmImeTarget(binding.chatBottomHost)))
-            if (nearBottom) scrollToBottom(smooth = false)
-            return
+        if (effect.shouldHidePanelVisuals) {
+            syncPanelVisuals(ImChatPanelMode.NONE)
         }
+        applyTrayHeight(effect.trayHeightPx)
+    }
 
-        // 2. 键盘收起完成且有待展开面板：同帧展开等高面板，避免双重高度抖动
-        if (!state.imeVisible && !state.animating && pendingPanelAfterImeHide != null) {
-            val target = pendingPanelAfterImeHide!!
-            pendingPanelAfterImeHide = null
-            showPanelImmediate(target)
-            imeHandle?.updateTargets(listOf(PmImeTarget(binding.chatBottomHost)))
-            return
-        }
-
-        if (state.imeVisible && !state.animating && nearBottom) {
-            scrollToBottom(smooth = false)
+    private fun togglePanel(target: ImChatPanelMode) {
+        when (trayPolicy.onTogglePanel(target)) {
+            ImChatPanelToggleAction.OPEN_ANIMATED -> {
+                panelHeightAnimator?.cancel()
+                syncPanelVisuals(target)
+                animatePlusRotation(rotated = target == ImChatPanelMode.MORE)
+                val fromHeight = binding.chatPanelContainer.layoutParams.height
+                    .takeIf { it > 0 }
+                    ?: trayPolicy.currentTrayHeightPx()
+                val toHeight = trayPolicy.resolvedPanelHeightPx()
+                animatePanelHeight(fromPx = fromHeight, toPx = toHeight, durationMs = PANEL_OPEN_DURATION_MS)
+            }
+            ImChatPanelToggleAction.OPEN_UNDER_IME_HIDE -> {
+                panelHeightAnimator?.cancel()
+                syncPanelVisuals(target)
+                animatePlusRotation(rotated = target == ImChatPanelMode.MORE)
+                applyTrayHeight(trayPolicy.currentTrayHeightPx())
+                PmImeActions.hide(binding.chatInputEdit)
+            }
+            ImChatPanelToggleAction.SWITCH_CONTENT -> {
+                panelHeightAnimator?.cancel()
+                syncPanelVisuals(target)
+                animatePlusRotation(rotated = target == ImChatPanelMode.MORE)
+                applyTrayHeight(trayPolicy.currentTrayHeightPx())
+            }
+            ImChatPanelToggleAction.CLOSE_ANIMATED -> {
+                closePanel(animate = true)
+            }
         }
     }
 
-    private fun togglePanel(target: PanelMode) {
-        if (activePanel == target) {
-            closePanel()
+    private fun closePanel(animate: Boolean) {
+        panelHeightAnimator?.cancel()
+        animatePlusRotation(rotated = false)
+        if (trayPolicy.activePanel == ImChatPanelMode.NONE && trayPolicy.animatedPanelHeightPx == 0) {
+            syncPanelVisuals(ImChatPanelMode.NONE)
+            applyTrayHeight(trayPolicy.currentTrayHeightPx())
             return
         }
-        val imeVisible = imeHandle?.currentState?.imeVisible == true
-        if (imeVisible) {
-            pendingPanelAfterImeHide = target
-            binding.chatPlusBtn.animate()
-                .rotation(if (target == PanelMode.MORE) 45f else 0f)
-                .setDuration(180L)
-                .start()
-            imeHandle?.updateTargets(emptyList())
-            PmImeActions.hide(binding.chatInputEdit)
-        } else {
-            showPanelImmediate(target)
+        if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
+            val settled = trayPolicy.onPanelClosed()
+            syncPanelVisuals(ImChatPanelMode.NONE)
+            applyTrayHeight(settled)
+            return
+        }
+        val fromHeight = binding.chatPanelContainer.layoutParams.height
+            .takeIf { it > 0 }
+            ?: trayPolicy.currentTrayHeightPx()
+        val toHeight = maxOf(trayPolicy.navBottomPx, trayPolicy.visualImePx)
+        animatePanelHeight(fromPx = fromHeight, toPx = toHeight, durationMs = PANEL_CLOSE_DURATION_MS) {
+            val settled = trayPolicy.onPanelClosed()
+            syncPanelVisuals(ImChatPanelMode.NONE)
+            applyTrayHeight(settled)
         }
     }
 
-    private fun showPanelImmediate(target: PanelMode) {
-        activePanel = target
-        val panelHeight = lastMeasuredExtraImePx.takeIf { it > dp(120) } ?: dp(280)
-        if (binding.chatPanelContainer.layoutParams.height != panelHeight) {
-            binding.chatPanelContainer.updateLayoutParams { height = panelHeight }
+    private fun animatePanelHeight(
+        fromPx: Int,
+        toPx: Int,
+        durationMs: Long,
+        onComplete: (() -> Unit)? = null,
+    ) {
+        panelHeightAnimator?.cancel()
+        if (!ValueAnimator.areAnimatorsEnabled() || fromPx == toPx) {
+            applyTrayHeight(trayPolicy.onPanelAnimationFrame(toPx))
+            onComplete?.invoke()
+            return
         }
-        binding.chatPanelContainer.isVisible = true
-        binding.chatMorePanel.isVisible = target == PanelMode.MORE
-        binding.chatEmojiPanel.isVisible = target == PanelMode.EMOJI
+        panelHeightAnimator = ValueAnimator.ofInt(fromPx, toPx).apply {
+            duration = durationMs
+            interpolator = FastOutSlowInInterpolator()
+            var cancelled = false
+            addUpdateListener { anim ->
+                val h = anim.animatedValue as Int
+                applyTrayHeight(trayPolicy.onPanelAnimationFrame(h))
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) {
+                    cancelled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (!cancelled) {
+                        applyTrayHeight(trayPolicy.onPanelAnimationFrame(toPx))
+                        onComplete?.invoke()
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    private fun applyTrayHeight(heightPx: Int) {
+        val target = heightPx.coerceAtLeast(0)
+        if (binding.chatPanelContainer.layoutParams.height != target) {
+            binding.chatPanelContainer.updateLayoutParams { height = target }
+        }
+    }
+
+    private fun syncPanelVisuals(mode: ImChatPanelMode) {
+        val visible = mode != ImChatPanelMode.NONE
+        binding.chatMorePanel.isVisible = mode == ImChatPanelMode.MORE
+        binding.chatEmojiPanel.isVisible = mode == ImChatPanelMode.EMOJI
+        binding.chatPanelContainer.setBackgroundColor(
+            ContextCompat.getColor(
+                this,
+                if (visible) R.color.im_panel_bg else R.color.im_input_bar_bg,
+            ),
+        )
+    }
+
+    private fun animatePlusRotation(rotated: Boolean) {
+        if (plusRotatedOpen == rotated) return
+        plusRotatedOpen = rotated
+        val targetDeg = if (rotated) 45f else 0f
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            binding.chatPlusBtn.rotation = targetDeg
+            return
+        }
         binding.chatPlusBtn.animate()
-            .rotation(if (target == PanelMode.MORE) 45f else 0f)
+            .rotation(targetDeg)
             .setDuration(200L)
             .setInterpolator(DecelerateInterpolator())
             .start()
-        if (nearBottom) {
-            binding.chatRecycler.post { scrollToBottom(smooth = false) }
-        }
     }
 
-    private fun closePanel() {
-        pendingPanelAfterImeHide = null
-        activePanel = PanelMode.NONE
-        binding.chatPanelContainer.isVisible = false
-        binding.chatMorePanel.isVisible = false
-        binding.chatEmojiPanel.isVisible = false
-        binding.chatPlusBtn.animate().rotation(0f).setDuration(180L).start()
-        imeHandle?.updateTargets(listOf(PmImeTarget(binding.chatBottomHost)))
+    private fun savedImePrefKey(): String = "saved_ime_height_px_${resources.configuration.orientation}"
+
+    private fun readSavedImeHeightPx(): Int {
+        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(savedImePrefKey(), 0)
+            .coerceAtLeast(0)
+    }
+
+    private fun saveImeHeightPx(heightPx: Int) {
+        if (heightPx <= 0) return
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(savedImePrefKey(), heightPx)
+            .apply()
     }
 
     /**
@@ -502,8 +611,8 @@ class ImChatActivity : BaseActivity() {
     private fun animateActionSlot(showSend: Boolean) {
         if (actionSlotSendMode == showSend) return
         actionSlotSendMode = showSend
-        if (showSend && activePanel == PanelMode.MORE) {
-            closePanel()
+        if (showSend && trayPolicy.activePanel == ImChatPanelMode.MORE) {
+            closePanel(animate = true)
         }
 
         val targetW = dp(if (showSend) 64 else 38)
@@ -579,7 +688,7 @@ class ImChatActivity : BaseActivity() {
     }
 
     private fun openExpandedComposer() {
-        closePanel()
+        closePanel(animate = false)
         val maxLen = imSessionCoordinator.unreadState.value.maxTextLength.coerceIn(1, 10_000)
         val sheet = ImExpandedComposerBottomSheet(
             activity = this,
@@ -645,6 +754,9 @@ class ImChatActivity : BaseActivity() {
                             isOfficialPeer = snap.author.isOfficial
                             renderPeerHeader()
                         }
+                        if (::adapter.isInitialized) {
+                            adapter.updateSelfAvatar(resolveSelfAvatarUrl())
+                        }
                         updateStatusLine()
                         updateInputAvailability()
                     }
@@ -689,12 +801,14 @@ class ImChatActivity : BaseActivity() {
                                         peerAvatar = author.avatarUrl
                                         renderPeerHeader()
                                     }
+                                } else if (::adapter.isInitialized) {
+                                    adapter.updateSelfAvatar(resolveSelfAvatarUrl())
                                 }
                             }
                             is ImRealtimeUiEvent.ConfigChanged -> {
                                 if (event.epochChanged && !isArchived) {
                                     isArchived = true
-                                    closePanel()
+                                    closePanel(animate = false)
                                     PmImeActions.hide(binding.chatInputEdit)
                                 }
                                 updateStatusLine()
@@ -726,7 +840,7 @@ class ImChatActivity : BaseActivity() {
 
         when {
             isArchived -> {
-                closePanel()
+                closePanel(animate = false)
                 binding.chatInputBar.isVisible = false
                 binding.chatNoticeBar.isVisible = true
                 binding.chatNoticeBar.setBackgroundColor(ContextCompat.getColor(this, R.color.im_archive_bar_bg))
@@ -734,7 +848,7 @@ class ImChatActivity : BaseActivity() {
                 binding.chatNoticeBar.setText(R.string.im_chat_archived_banner)
             }
             snap.available && !snap.enabled -> {
-                closePanel()
+                closePanel(animate = false)
                 binding.chatInputBar.isVisible = false
                 binding.chatNoticeBar.isVisible = true
                 binding.chatNoticeBar.setBackgroundColor(ContextCompat.getColor(this, R.color.im_archive_bar_bg))
@@ -742,7 +856,7 @@ class ImChatActivity : BaseActivity() {
                 binding.chatNoticeBar.setText(R.string.im_chat_disabled_banner)
             }
             userMuted -> {
-                closePanel()
+                closePanel(animate = false)
                 binding.chatInputBar.isVisible = false
                 binding.chatNoticeBar.isVisible = true
                 binding.chatNoticeBar.setBackgroundColor(ContextCompat.getColor(this, R.color.im_muted_bar_bg))
@@ -997,6 +1111,11 @@ class ImChatActivity : BaseActivity() {
 
     companion object {
         private const val PAGE_LIMIT = 30
+        private const val PREFS_NAME = "pm_im_chat_prefs"
+        private const val DEFAULT_PANEL_EXTRA_HEIGHT_DP = 300
+        private const val MIN_VALID_IME_EXTRA_HEIGHT_DP = 150
+        private const val PANEL_OPEN_DURATION_MS = 240L
+        private const val PANEL_CLOSE_DURATION_MS = 210L
 
         const val EXTRA_CONVERSATION_ID = "extra_im_conversation_id"
         const val EXTRA_PEER_USER_ID = "extra_im_peer_user_id"
