@@ -8,6 +8,7 @@ import {
   InputNumber,
   Modal,
   Radio,
+  Select,
   Space,
   Spin,
   Switch,
@@ -24,10 +25,33 @@ import { fetchAdminImConfig, saveAdminImConfig } from "../../api/im";
 import { fetchSidebarMenu } from "../../api/sidebarMenu";
 import { MODAL_WIDTH } from "../../constants/theme";
 import type { AdminUserListItem } from "../../types/config";
-import { ImApiError, type AdminImConfig, type ImSystemNotificationStyle } from "../../types/im";
+import {
+  ImApiError,
+  type AdminImConfig,
+  type ImAttachmentFilterMode,
+  type ImSystemNotificationStyle,
+} from "../../types/im";
+import { normalizeExtension } from "../../utils/imAttachment";
 import ImOfficialProfileEditor from "../../components/im/ImOfficialProfileEditor";
 import { ModalTitle } from "../../components/ui/ModalTitle";
 import AdminUserPicker from "../../components/users/AdminUserPicker";
+
+const MB = 1024 * 1024;
+const COMMON_ATTACHMENT_EXT_OPTIONS = [
+  "exe", "bat", "cmd", "sh", "msi", "apk", "dmg",
+  "zip", "rar", "7z", "tar", "gz",
+  "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "json",
+  "jpg", "png", "webp", "gif", "bmp", "svg",
+  "mp3", "flac", "wav", "mp4",
+].map((ext) => ({ label: `.${ext}`, value: ext }));
+
+function sameStringArray(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
 
 interface ConfigDraft {
   enabled: boolean;
@@ -51,6 +75,10 @@ interface ConfigDraft {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  imageMaxSizeMb: number;
+  fileMaxSizeMb: number;
+  attachmentFilterMode: ImAttachmentFilterMode;
+  attachmentFilterTypes: string[];
   confirmRebind: boolean;
   clearProfileOverridesOnRebind: boolean;
 }
@@ -72,6 +100,10 @@ function draftFromConfig(cfg: AdminImConfig): ConfigDraft {
     systemNotificationStyle: cfg.systemNotificationStyle,
     systemNotificationBadgeEnabled: cfg.systemNotificationBadgeEnabled,
     systemNotificationHideContent: cfg.systemNotificationHideContent,
+    imageMaxSizeMb: Math.max(1, Math.round((cfg.imageMaxSizeBytes || 10 * MB) / MB)),
+    fileMaxSizeMb: Math.max(1, Math.round((cfg.fileMaxSizeBytes || 1024 * MB) / MB)),
+    attachmentFilterMode: cfg.attachmentFilterMode ?? "blacklist",
+    attachmentFilterTypes: [...(cfg.attachmentFilterTypes ?? [])],
     confirmRebind: false,
     clearProfileOverridesOnRebind: true,
   };
@@ -135,7 +167,11 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
         draft.systemNotificationEnabled !== serverConfig.systemNotificationEnabled ||
         draft.systemNotificationStyle !== serverConfig.systemNotificationStyle ||
         draft.systemNotificationBadgeEnabled !== serverConfig.systemNotificationBadgeEnabled ||
-        draft.systemNotificationHideContent !== serverConfig.systemNotificationHideContent),
+        draft.systemNotificationHideContent !== serverConfig.systemNotificationHideContent ||
+        draft.imageMaxSizeMb !== Math.max(1, Math.round((serverConfig.imageMaxSizeBytes || 10 * MB) / MB)) ||
+        draft.fileMaxSizeMb !== Math.max(1, Math.round((serverConfig.fileMaxSizeBytes || 1024 * MB) / MB)) ||
+        draft.attachmentFilterMode !== serverConfig.attachmentFilterMode ||
+        !sameStringArray(draft.attachmentFilterTypes, serverConfig.attachmentFilterTypes ?? [])),
   );
 
   const handleConfirmPicker = () => {
@@ -224,6 +260,10 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
         systemNotificationStyle: draft.systemNotificationStyle,
         systemNotificationBadgeEnabled: draft.systemNotificationBadgeEnabled,
         systemNotificationHideContent: draft.systemNotificationHideContent,
+        imageMaxSizeBytes: Math.max(1, Math.round(draft.imageMaxSizeMb)) * MB,
+        fileMaxSizeBytes: Math.max(1, Math.round(draft.fileMaxSizeMb)) * MB,
+        attachmentFilterMode: draft.attachmentFilterMode,
+        attachmentFilterTypes: draft.attachmentFilterTypes,
       });
       setServerConfig(updated);
       setDraft(draftFromConfig(updated));
@@ -610,6 +650,115 @@ export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps)
                   setDraft({ ...draft, systemNotificationHideContent })
                 }
               />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 卡片 5：图片与文件传输限制（大小上限 + 黑白名单） */}
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">图片与文件传输限制</h2>
+          <Tag>
+            {draft.attachmentFilterMode === "whitelist"
+              ? `白名单（${draft.attachmentFilterTypes.length} 项）`
+              : draft.attachmentFilterTypes.length === 0
+                ? "黑名单（空 · 全允许）"
+                : `黑名单（禁止 ${draft.attachmentFilterTypes.length} 项）`}
+          </Tag>
+        </div>
+        <div className="pisa-panel-body space-y-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-1.5 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
+              <label className="text-sm font-medium pisa-text-primary">单张图片大小上限</label>
+              <InputNumber
+                className="w-full"
+                min={1}
+                max={100}
+                precision={0}
+                value={draft.imageMaxSizeMb}
+                onChange={(val) =>
+                  setDraft({ ...draft, imageMaxSizeMb: typeof val === "number" ? val : 10 })
+                }
+                addonAfter="MB"
+              />
+              <p className="text-xs pisa-text-tertiary">
+                范围 1–100 MB，默认 10 MB。客户端默认压缩为 WebP 90%（最长边 1920px），GIF 与小于 300KB 自动保持原图。
+              </p>
+            </div>
+
+            <div className="space-y-1.5 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
+              <label className="text-sm font-medium pisa-text-primary">单个文件大小上限</label>
+              <InputNumber
+                className="w-full"
+                min={1}
+                max={5120}
+                precision={0}
+                value={draft.fileMaxSizeMb}
+                onChange={(val) =>
+                  setDraft({ ...draft, fileMaxSizeMb: typeof val === "number" ? val : 1024 })
+                }
+                addonAfter="MB"
+              />
+              <p className="text-xs pisa-text-tertiary">
+                范围 1–5120 MB（5 GB），默认 1024 MB（1 GB）。大文件直传公开桶自动走 R2 分片上传。
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium pisa-text-primary">文件类型限制模式（图片与文件共用）</div>
+                <p className="mt-0.5 text-xs pisa-text-tertiary">
+                  {draft.attachmentFilterMode === "blacklist"
+                    ? "黑名单模式：名单中的扩展名禁止发送；名单为空时允许所有类型。"
+                    : "白名单模式：仅名单中的扩展名允许发送；名单为空时禁止发送任何图片与文件。"}
+                </p>
+              </div>
+              <Radio.Group
+                value={draft.attachmentFilterMode}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    attachmentFilterMode: e.target.value as ImAttachmentFilterMode,
+                  })
+                }
+                optionType="button"
+                buttonStyle="solid"
+              >
+                <Radio.Button value="blacklist">黑名单模式</Radio.Button>
+                <Radio.Button value="whitelist">白名单模式</Radio.Button>
+              </Radio.Group>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium pisa-text-secondary">
+                {draft.attachmentFilterMode === "blacklist" ? "禁止发送的扩展名列表" : "允许发送的扩展名列表"}
+              </label>
+              <Select
+                mode="tags"
+                allowClear
+                className="w-full"
+                placeholder="输入扩展名回车添加（如 exe、apk、pdf、jpg），不区分大小写与前导点号…"
+                options={COMMON_ATTACHMENT_EXT_OPTIONS}
+                value={draft.attachmentFilterTypes}
+                onChange={(values: string[]) => {
+                  const normalized: string[] = [];
+                  const seen = new Set<string>();
+                  for (const item of values) {
+                    const ext = normalizeExtension(item);
+                    if (ext && !seen.has(ext)) {
+                      seen.add(ext);
+                      normalized.push(ext);
+                    }
+                  }
+                  setDraft({ ...draft, attachmentFilterTypes: normalized });
+                }}
+              />
+              <p className="text-xs pisa-text-tertiary">
+                最多支持 200 项；自动归一化为小写无点号格式，jpg 与 jpeg 自动互认，配置保存后实时同步给客户端。
+              </p>
             </div>
           </div>
         </div>

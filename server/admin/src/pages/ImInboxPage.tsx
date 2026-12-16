@@ -402,7 +402,9 @@ export default function ImInboxPage() {
               onNearBottomChange={inbox.setNearBottom}
               onLoadOlder={inbox.loadOlderMessages}
               onSend={(text) => inbox.sendReply(text)}
+              onSendAttachment={(file, kind, original) => inbox.sendAttachment(file, kind, original)}
               onRetry={inbox.retryMessage}
+              onModerate={(messageId, action) => inbox.moderateMessage(messageId, action)}
               onOpenMute={() => {
                 if (!inbox.activeConversation) return;
                 setMuteModalTarget({

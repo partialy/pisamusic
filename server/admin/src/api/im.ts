@@ -12,7 +12,11 @@ import {
   type AdminImConversationPage,
   type AdminImMuteItem,
   type ImAdminInboxFilter,
+  type ImLastMessageSummary,
   type ImMessage,
+  type ImMessageModerationAction,
+  type ImMessageType,
+  type ImMessageVisibility,
   type ImMessagesPage,
   type ImMuteInfo,
   type ImUnreadSummary,
@@ -60,6 +64,54 @@ export async function uploadImOfficialAvatar(
   });
 }
 
+export interface UploadedImAttachment {
+  fileId: string;
+  kind: "image" | "file";
+  url: string;
+  fileName: string;
+  ext: string;
+  mimeType: string;
+  fileSize: number;
+  width?: number;
+  height?: number;
+  isOriginal?: boolean;
+}
+
+export async function uploadAdminImAttachment(
+  conversationId: string,
+  file: File,
+  options: {
+    kind: "image" | "file";
+    width?: number;
+    height?: number;
+    isOriginal?: boolean;
+    onProgress?: UploadProgressHandler;
+  },
+): Promise<UploadedImAttachment> {
+  const encodedConvId = encodeURIComponent(conversationId);
+  const token = await imRequest<UploadTokenResponse>(`/conversations/${encodedConvId}/attachments/token`, {
+    method: "POST",
+    body: JSON.stringify({
+      kind: options.kind,
+      fileName: file.name,
+      fileSize: file.size,
+      mimeType: file.type,
+    }),
+  });
+  await uploadStorageFile(file, token, options.onProgress);
+  return imRequest<UploadedImAttachment>(`/conversations/${encodedConvId}/attachments/complete`, {
+    method: "POST",
+    body: JSON.stringify({
+      kind: options.kind,
+      sessionId: token.sessionId,
+      fileName: file.name,
+      ...(options.width ? { width: options.width } : {}),
+      ...(options.height ? { height: options.height } : {}),
+      ...(options.isOriginal !== undefined ? { isOriginal: options.isOriginal } : {}),
+    }),
+  });
+}
+
 export function fetchAdminImConversations(
   params: {
     offset?: number;
@@ -102,13 +154,41 @@ export function fetchAdminImMessages(
 
 export function sendAdminImMessage(
   conversationId: string,
-  payload: { clientMessageId: string; content: string },
+  payload: {
+    clientMessageId: string;
+    messageType?: ImMessageType;
+    content?: string;
+    fileId?: string;
+    isOriginal?: boolean;
+  },
 ): Promise<{ message: ImMessage; deduplicated: boolean }> {
   return imRequest<{ message: ImMessage; deduplicated: boolean }>(
     `/conversations/${encodeURIComponent(conversationId)}/messages`,
     {
       method: "POST",
       body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function moderateAdminImMessage(
+  conversationId: string,
+  messageId: string,
+  action: ImMessageModerationAction,
+): Promise<{
+  conversationId: string;
+  messageId: string;
+  seq: number;
+  action: ImMessageModerationAction;
+  visibility: ImMessageVisibility;
+  lastMessage: ImLastMessageSummary | null;
+  changed: boolean;
+}> {
+  return imRequest(
+    `/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}/moderation`,
+    {
+      method: "POST",
+      body: JSON.stringify({ action }),
     },
   );
 }

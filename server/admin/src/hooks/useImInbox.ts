@@ -5,14 +5,25 @@ import {
   fetchAdminImConversations,
   fetchAdminImMessages,
   markAdminImConversationRead,
+  moderateAdminImMessage,
   sendAdminImMessage,
+  uploadAdminImAttachment,
 } from "../api/im";
 import type {
   AdminImConfig,
   ImAdminInboxFilter,
   ImConversation,
+  ImFileMessagePayload,
+  ImImageMessagePayload,
   ImMessage,
+  ImMessageModerationAction,
 } from "../types/im";
+import {
+  extractFileExtension,
+  isExtensionAllowed,
+  prepareImImageForUpload,
+  validateAttachmentBeforeUpload,
+} from "../utils/imAttachment";
 import { useImSocket } from "./useImSocket";
 
 const CONV_PAGE_SIZE = 20;
@@ -23,6 +34,16 @@ function generateClientMessageId(): string {
     return crypto.randomUUID();
   }
   return `adm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function buildMessagePreview(msg: ImMessage): string {
+  if (msg.messageType === "image") return "[图片]";
+  if (msg.messageType === "file") {
+    const fileName = (msg.payload as ImFileMessagePayload | undefined)?.fileName;
+    if (fileName) return `[文件] ${fileName}`.slice(0, 120);
+    return msg.content.trim().slice(0, 120) || "[文件]";
+  }
+  return msg.content.replace(/\s*\n+\s*/g, " ").trim().slice(0, 120);
 }
 
 function mergeSortedMessages(existing: ImMessage[], incoming: ImMessage[]): ImMessage[] {
@@ -301,7 +322,6 @@ export function useImInbox(active: boolean, adminUsername: string) {
       const convId = evt.conversationId;
       const incoming = evt.message;
 
-      // 若是当前打开的会话，直接增量合并或触发缺口补偿
       if (activeConvRef.current === convId) {
         const expectedNext = lastSeqRef.current + 1;
         if (lastSeqRef.current > 0 && incoming.seq > expectedNext) {
@@ -319,7 +339,6 @@ export function useImInbox(active: boolean, adminUsername: string) {
         }
       }
 
-      // 更新左侧列表摘要、未读与排序；新用户首次发来消息时刷新列表拉入新会话
       setConversations((prev) => {
         const idx = prev.findIndex((c) => c.id === convId);
         if (idx < 0) {
@@ -329,14 +348,14 @@ export function useImInbox(active: boolean, adminUsername: string) {
         const target = prev[idx];
         const isFromUser = incoming.senderUserId !== configRef.current?.authorUserId;
         const shouldBumpUnread = isFromUser && activeConvRef.current !== convId;
-        const preview = incoming.content.replace(/\s*\n+\s*/g, " ").trim().slice(0, 120);
+        const preview = buildMessagePreview(incoming);
         const updated: ImConversation = {
           ...target,
           lastSeq: Math.max(target.lastSeq, incoming.seq),
           unreadCount: shouldBumpUnread ? target.unreadCount + 1 : target.unreadCount,
           lastMessage: {
             seq: incoming.seq,
-            type: "text",
+            type: incoming.messageType,
             preview,
             createdAt: incoming.createdAt,
           },
@@ -345,6 +364,35 @@ export function useImInbox(active: boolean, adminUsername: string) {
         const rest = prev.filter((_, i) => i !== idx);
         return [updated, ...rest];
       });
+    },
+    onMessageUpdated: (evt) => {
+      const currentEpoch = configRef.current?.authorEpoch;
+      if (currentEpoch && evt.authorEpoch !== currentEpoch) return;
+
+      if (activeConvRef.current === evt.conversationId) {
+        setMessages((prev) => {
+          if (evt.removeForViewer) {
+            return prev.filter((m) => m.id !== evt.messageId && !(evt.seq > 0 && m.seq === evt.seq));
+          }
+          if (evt.message) {
+            return mergeSortedMessages(prev, [evt.message]);
+          }
+          return prev.map((m) =>
+            m.id === evt.messageId ? { ...m, visibility: evt.visibility } : m,
+          );
+        });
+      }
+
+      setConversations((prev) =>
+        prev.map((c) =>
+          c.id === evt.conversationId
+            ? {
+                ...c,
+                lastMessage: evt.lastMessage,
+              }
+            : c,
+        ),
+      );
     },
     onReadUpdated: (evt) => {
       const authorId = configRef.current?.authorUserId;
@@ -374,7 +422,6 @@ export function useImInbox(active: boolean, adminUsername: string) {
       );
     },
     onPresence: (evt) => {
-      // 单向在线态：仅更新对应普通用户的真实在线状态
       setConversations((prev) =>
         prev.map((c) =>
           c.peerProfile.userId === evt.userId
@@ -407,6 +454,26 @@ export function useImInbox(active: boolean, adminUsername: string) {
     },
   });
 
+  const bumpConversationAfterSend = useCallback((convId: string, sent: ImMessage) => {
+    setConversations((prev) => {
+      const idx = prev.findIndex((c) => c.id === convId);
+      if (idx < 0) return prev;
+      const target = prev[idx];
+      const updated: ImConversation = {
+        ...target,
+        lastSeq: Math.max(target.lastSeq, sent.seq),
+        lastMessage: {
+          seq: sent.seq,
+          type: sent.messageType,
+          preview: buildMessagePreview(sent),
+          createdAt: sent.createdAt,
+        },
+        updatedAt: sent.createdAt,
+      };
+      return [updated, ...prev.filter((_, i) => i !== idx)];
+    });
+  }, []);
+
   const sendReply = useCallback(
     async (rawText: string, retryClientMessageId?: string) => {
       const convId = activeConvRef.current;
@@ -437,29 +504,12 @@ export function useImInbox(active: boolean, adminUsername: string) {
       });
 
       try {
-        const res = await sendAdminImMessage(convId, { clientMessageId, content });
+        const res = await sendAdminImMessage(convId, { clientMessageId, messageType: "text", content });
         if (activeConvRef.current === convId) {
           setMessages((prev) => mergeSortedMessages(prev, [res.message]));
           lastSeqRef.current = Math.max(lastSeqRef.current, res.message.seq);
         }
-        setConversations((prev) => {
-          const idx = prev.findIndex((c) => c.id === convId);
-          if (idx < 0) return prev;
-          const target = prev[idx];
-          const preview = res.message.content.replace(/\s*\n+\s*/g, " ").trim().slice(0, 120);
-          const updated: ImConversation = {
-            ...target,
-            lastSeq: Math.max(target.lastSeq, res.message.seq),
-            lastMessage: {
-              seq: res.message.seq,
-              type: "text",
-              preview,
-              createdAt: res.message.createdAt,
-            },
-            updatedAt: res.message.createdAt,
-          };
-          return [updated, ...prev.filter((_, i) => i !== idx)];
-        });
+        bumpConversationAfterSend(convId, res.message);
         return true;
       } catch (err) {
         const errMsg = err instanceof Error ? err.message : "发送失败";
@@ -474,14 +524,223 @@ export function useImInbox(active: boolean, adminUsername: string) {
         return false;
       }
     },
-    [adminUsername],
+    [adminUsername, bumpConversationAfterSend],
+  );
+
+  const sendAttachment = useCallback(
+    async (file: File, kind: "image" | "file", sendOriginal = false) => {
+      const convId = activeConvRef.current;
+      const authorId = configRef.current?.authorUserId;
+      const cfg = configRef.current;
+      if (!convId || !authorId) return false;
+
+      const preErr = validateAttachmentBeforeUpload(file, kind, cfg);
+      if (preErr) {
+        antdMessage.error(preErr);
+        return false;
+      }
+
+      let uploadFile = file;
+      let width: number | undefined;
+      let height: number | undefined;
+      let isOriginal: boolean | undefined = kind === "image" ? sendOriginal : undefined;
+
+      if (kind === "image") {
+        // 若当前策略禁用了 webp，则跳过转 webp 压缩直接按原格式发送
+        const webpAllowed = isExtensionAllowed(
+          "webp",
+          cfg?.attachmentFilterMode ?? "blacklist",
+          cfg?.attachmentFilterTypes ?? [],
+        );
+        const prepared = await prepareImImageForUpload(file, sendOriginal || !webpAllowed);
+        uploadFile = prepared.file;
+        width = prepared.width;
+        height = prepared.height;
+        isOriginal = prepared.isOriginal;
+        const postErr = validateAttachmentBeforeUpload(uploadFile, "image", cfg);
+        if (postErr) {
+          antdMessage.error(postErr);
+          return false;
+        }
+      }
+
+      const clientMessageId = generateClientMessageId();
+      const previewUrl = kind === "image" ? URL.createObjectURL(uploadFile) : "";
+      const ext = extractFileExtension(uploadFile);
+      const optimisticPayload: ImImageMessagePayload | ImFileMessagePayload =
+        kind === "image"
+          ? {
+              kind: "image",
+              fileId: "",
+              url: previewUrl,
+              fileName: uploadFile.name,
+              ext,
+              mimeType: uploadFile.type || "image/webp",
+              fileSize: uploadFile.size,
+              width,
+              height,
+              isOriginal,
+            }
+          : {
+              kind: "file",
+              fileId: "",
+              url: "",
+              fileName: uploadFile.name,
+              ext,
+              mimeType: uploadFile.type || "application/octet-stream",
+              fileSize: uploadFile.size,
+            };
+
+      const optimistic: ImMessage = {
+        id: `pending-${clientMessageId}`,
+        conversationId: convId,
+        seq: 0,
+        senderUserId: authorId,
+        clientMessageId,
+        messageType: kind,
+        content: kind === "image" ? "[图片]" : `[文件] ${uploadFile.name}`,
+        payload: optimisticPayload,
+        senderOrigin: "admin",
+        adminOperatorUsername: adminUsername,
+        createdAt: Date.now(),
+        localStatus: "sending",
+        localUploadPercent: 0,
+        localIsOriginal: isOriginal,
+      };
+
+      setMessages((prev) => [...prev.filter((m) => m.clientMessageId !== clientMessageId), optimistic]);
+
+      let uploadedFileId: string | undefined;
+      try {
+        const uploaded = await uploadAdminImAttachment(convId, uploadFile, {
+          kind,
+          width,
+          height,
+          isOriginal,
+          onProgress: (percent) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.clientMessageId === clientMessageId
+                  ? { ...m, localUploadPercent: percent }
+                  : m,
+              ),
+            );
+          },
+        });
+        uploadedFileId = uploaded.fileId;
+
+        const res = await sendAdminImMessage(convId, {
+          clientMessageId,
+          messageType: kind,
+          fileId: uploaded.fileId,
+          ...(isOriginal !== undefined ? { isOriginal } : {}),
+        });
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        if (activeConvRef.current === convId) {
+          setMessages((prev) => mergeSortedMessages(prev, [res.message]));
+          lastSeqRef.current = Math.max(lastSeqRef.current, res.message.seq);
+        }
+        bumpConversationAfterSend(convId, res.message);
+        return true;
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : "附件发送失败";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === clientMessageId
+              ? {
+                  ...m,
+                  localStatus: "failed",
+                  localError: errMsg,
+                  localFileId: uploadedFileId,
+                }
+              : m,
+          ),
+        );
+        antdMessage.error(errMsg);
+        return false;
+      }
+    },
+    [adminUsername, bumpConversationAfterSend],
   );
 
   const retryMessage = useCallback(
     async (failedMsg: ImMessage) => {
-      await sendReply(failedMsg.content, failedMsg.clientMessageId);
+      if (failedMsg.messageType === "text") {
+        await sendReply(failedMsg.content, failedMsg.clientMessageId);
+        return;
+      }
+      const convId = activeConvRef.current;
+      if (!convId || !failedMsg.localFileId) {
+        antdMessage.warning("附件尚未完成上传，请重新选择文件发送");
+        return;
+      }
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.clientMessageId === failedMsg.clientMessageId
+            ? { ...m, localStatus: "sending", localError: undefined }
+            : m,
+        ),
+      );
+      try {
+        const res = await sendAdminImMessage(convId, {
+          clientMessageId: failedMsg.clientMessageId,
+          messageType: failedMsg.messageType,
+          fileId: failedMsg.localFileId,
+          ...(failedMsg.localIsOriginal !== undefined ? { isOriginal: failedMsg.localIsOriginal } : {}),
+        });
+        if (activeConvRef.current === convId) {
+          setMessages((prev) => mergeSortedMessages(prev, [res.message]));
+          lastSeqRef.current = Math.max(lastSeqRef.current, res.message.seq);
+        }
+        bumpConversationAfterSend(convId, res.message);
+      } catch (err) {
+        const errMsg = err instanceof Error ? err.message : "重发失败";
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.clientMessageId === failedMsg.clientMessageId
+              ? { ...m, localStatus: "failed", localError: errMsg }
+              : m,
+          ),
+        );
+        antdMessage.error(errMsg);
+      }
     },
-    [sendReply],
+    [bumpConversationAfterSend, sendReply],
+  );
+
+  const moderateMessage = useCallback(
+    async (messageId: string, action: ImMessageModerationAction) => {
+      const convId = activeConvRef.current;
+      if (!convId) return false;
+      try {
+        const res = await moderateAdminImMessage(convId, messageId, action);
+        if (activeConvRef.current === convId) {
+          setMessages((prev) => {
+            if (action === "delete") {
+              return prev.filter((m) => m.id !== messageId);
+            }
+            return prev.map((m) =>
+              m.id === messageId
+                ? { ...m, visibility: res.visibility }
+                : m,
+            );
+          });
+        }
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === convId ? { ...c, lastMessage: res.lastMessage } : c,
+          ),
+        );
+        if (action === "hide") antdMessage.success("已对用户隐藏该消息");
+        else if (action === "unhide") antdMessage.success("已取消隐藏，用户重新可见");
+        else antdMessage.success("已删除该消息");
+        return true;
+      } catch (err) {
+        antdMessage.error(err instanceof Error ? err.message : "操作消息失败");
+        return false;
+      }
+    },
+    [],
   );
 
   const activeConversation = useMemo(
@@ -541,7 +800,9 @@ export function useImInbox(active: boolean, adminUsername: string) {
     setNearBottom,
     loadOlderMessages,
     sendReply,
+    sendAttachment,
     retryMessage,
+    moderateMessage,
     refreshAll: async () => {
       await loadConfig();
       await loadConversations();

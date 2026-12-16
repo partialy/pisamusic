@@ -1,9 +1,35 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Avatar, Button, Empty, Input, Space, Spin, Tag, message as antdMessage } from "antd";
-import { ArrowDownOutlined, LeftOutlined, SendOutlined, StopOutlined } from "@ant-design/icons";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import {
+  Alert,
+  Avatar,
+  Button,
+  Checkbox,
+  Empty,
+  Input,
+  Space,
+  Spin,
+  Tag,
+  Tooltip,
+  message as antdMessage,
+} from "antd";
+import {
+  ArrowDownOutlined,
+  LeftOutlined,
+  PaperClipOutlined,
+  PictureOutlined,
+  SendOutlined,
+  StopOutlined,
+} from "@ant-design/icons";
 import { deleteAdminImUserMute } from "../../api/im";
-import type { AdminImConfig, ImConversation, ImMessage, ImMuteInfo } from "../../types/im";
+import type {
+  AdminImConfig,
+  ImConversation,
+  ImMessage,
+  ImMessageModerationAction,
+  ImMuteInfo,
+} from "../../types/im";
 import { formatTimestamp } from "../../utils/date";
+import { formatFileSize } from "../../utils/imAttachment";
 import ImMessageBubble from "./ImMessageBubble";
 
 interface ImChatPanelProps {
@@ -21,7 +47,9 @@ interface ImChatPanelProps {
   onNearBottomChange: (near: boolean) => void;
   onLoadOlder: () => Promise<boolean>;
   onSend: (content: string) => Promise<boolean>;
+  onSendAttachment: (file: File, kind: "image" | "file", sendOriginal?: boolean) => Promise<boolean>;
   onRetry: (msg: ImMessage) => Promise<void>;
+  onModerate: (messageId: string, action: ImMessageModerationAction) => Promise<boolean>;
   onOpenMute: () => void;
   onMuteQuickCleared: (userId: string, nextMute: ImMuteInfo | null) => void;
 }
@@ -41,15 +69,21 @@ export default function ImChatPanel({
   onNearBottomChange,
   onLoadOlder,
   onSend,
+  onSendAttachment,
   onRetry,
+  onModerate,
   onOpenMute,
   onMuteQuickCleared,
 }: ImChatPanelProps) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [unmuting, setUnmuting] = useState(false);
+  const [sendOriginal, setSendOriginal] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const prevScrollHeightRef = useRef<number | null>(null);
   const prevConvIdRef = useRef<string | null>(null);
   const prevMsgCountRef = useRef<number>(0);
@@ -122,6 +156,43 @@ export default function ImChatPanel({
     }
   };
 
+  const handleFilesSelected = async (files: FileList | File[] | null, kind: "image" | "file") => {
+    if (!files || !conversation?.id || !config?.enabled) return;
+    const list = Array.from(files);
+    for (const file of list) {
+      await onSendAttachment(file, kind, kind === "image" ? sendOriginal : false);
+    }
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!config?.enabled || !conversation?.id) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    const pastedImages: File[] = [];
+    for (const item of Array.from(items)) {
+      if (item.kind === "file" && item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) pastedImages.push(f);
+      }
+    }
+    if (pastedImages.length > 0) {
+      e.preventDefault();
+      void handleFilesSelected(pastedImages, "image");
+    }
+  };
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragOver(false);
+    if (!config?.enabled || !conversation?.id) return;
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length === 0) return;
+    for (const f of files) {
+      const kind: "image" | "file" = f.type.startsWith("image/") ? "image" : "file";
+      void onSendAttachment(f, kind, kind === "image" ? sendOriginal : false);
+    }
+  };
+
   const handleQuickUnmute = async () => {
     if (!conversation) return;
     setUnmuting(true);
@@ -153,10 +224,24 @@ export default function ImChatPanel({
   const mute = conversation.muted?.muted ? conversation.muted : null;
   const charCount = [...draft].length;
   const overLimit = charCount > maxTextLength;
+  const imageMaxLabel = formatFileSize(config?.imageMaxSizeBytes ?? 10 * 1024 * 1024);
+  const fileMaxLabel = formatFileSize(config?.fileMaxSizeBytes ?? 1024 * 1024 * 1024);
 
   return (
-    <div className="relative flex h-full min-h-0 min-w-0 flex-col bg-[var(--pisa-page-subtle)]">
-      {/* 顶栏：遵循定稿规范，38px 圆形头像不叠加右下角绿点，仅由昵称下方状态行展示真实单向在线态 */}
+    <div
+      className={`relative flex h-full min-h-0 min-w-0 flex-col bg-[var(--pisa-page-subtle)] ${
+        dragOver ? "ring-2 ring-inset ring-neutral-900 dark:ring-neutral-100" : ""
+      }`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!dragOver) setDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragOver(false);
+      }}
+      onDrop={handleDrop}
+    >
+      {/* 顶栏：38px 圆形头像不叠加右下角绿点，仅由昵称下方状态行展示真实单向在线态 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           {showMobileBack && (
@@ -262,6 +347,7 @@ export default function ImChatPanel({
               authorAvatarUrl={authorAvatarUrl}
               peerLastReadSeq={peerLastReadSeq}
               onRetry={(failed) => void onRetry(failed)}
+              onModerate={(messageId, action) => void onModerate(messageId, action)}
             />
           ))
         )}
@@ -275,38 +361,97 @@ export default function ImChatPanel({
           shape="round"
           icon={<ArrowDownOutlined />}
           onClick={scrollToBottom}
-          className="absolute bottom-36 right-5 z-10 shadow-md"
+          className="absolute bottom-40 right-5 z-10 shadow-md"
         >
           {incomingNewCount} 条新消息
         </Button>
       )}
 
-      {/* 底部纯文本回复区 */}
-      <div className="border-t border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-4 py-3">
+      {/* 隐藏文件选择器 */}
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files, "image");
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          void handleFilesSelected(e.target.files, "file");
+          e.target.value = "";
+        }}
+      />
+
+      {/* 底部回复与富媒体工具栏 */}
+      <div className="border-t border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-4 py-2.5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Tooltip title={`发送图片（上限 ${imageMaxLabel}；默认 WebP 90% 压缩，GIF / <300KB 保持原图）`}>
+              <Button
+                size="small"
+                icon={<PictureOutlined />}
+                disabled={!config?.enabled}
+                onClick={() => imageInputRef.current?.click()}
+              >
+                图片
+              </Button>
+            </Tooltip>
+            <Checkbox
+              checked={sendOriginal}
+              disabled={!config?.enabled}
+              onChange={(e) => setSendOriginal(e.target.checked)}
+              className="!text-xs pisa-text-secondary"
+            >
+              原图
+            </Checkbox>
+            <Tooltip title={`发送文件（上限 ${fileMaxLabel}；大文件自动分片直传）`}>
+              <Button
+                size="small"
+                icon={<PaperClipOutlined />}
+                disabled={!config?.enabled}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                文件
+              </Button>
+            </Tooltip>
+          </div>
+          <span className="text-[11px] pisa-text-tertiary">支持粘贴截图或拖拽图片/文件至窗口</span>
+        </div>
+
         <Input.TextArea
           rows={3}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onPaste={handlePaste}
           onKeyDown={(e) => {
             if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
               e.preventDefault();
               void handleSubmit();
             }
           }}
-          placeholder="输入纯文本回复（Ctrl + Enter 快捷发送，自动同步至用户端与作者 PM 端）…"
+          placeholder="输入回复内容（Ctrl + Enter 快捷发送，自动同步至用户端与作者 PM 端）…"
           disabled={!config?.enabled}
         />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs pisa-text-tertiary">
-            以当前作者 <b className="pisa-text-secondary">{authorDisplayName}</b> 身份发送 · 内部审计记录操作人{" "}
-            <b className="pisa-text-secondary">{adminUsername || "admin"}</b>（不向用户暴露）
+            将以 <b className="pisa-text-primary">{authorDisplayName}</b> 官方身份发出（内部审计记录：
+            {adminUsername}）
           </span>
           <Space size={10}>
-            <span className={`text-xs tabular-nums ${overLimit ? "font-semibold text-rose-500" : "pisa-text-tertiary"}`}>
+            <span className={`text-xs tabular-nums ${overLimit ? "font-medium text-rose-500" : "pisa-text-tertiary"}`}>
               {charCount} / {maxTextLength}
             </span>
             <Button
               type="primary"
+              size="small"
               icon={<SendOutlined />}
               loading={sending}
               disabled={!config?.enabled || !draft.trim() || overLimit}

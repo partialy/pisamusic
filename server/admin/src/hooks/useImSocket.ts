@@ -3,8 +3,13 @@ import { io, type Socket } from "socket.io-client";
 import { getStoredToken } from "../auth/token";
 import type {
   AdminImConfig,
+  ImAttachmentPolicy,
   ImConversation,
+  ImLastMessageSummary,
   ImMessage,
+  ImMessageModerationAction,
+  ImMessageType,
+  ImMessageVisibility,
   ImMuteInfo,
   ImPeerProfile,
   ImSocketConnectionState,
@@ -17,16 +22,28 @@ export interface ImAdminMessageEvent {
   message: ImMessage;
 }
 
+export interface ImAdminMessageUpdatedEvent {
+  conversationId: string;
+  authorEpoch: number;
+  messageId: string;
+  seq: number;
+  action: ImMessageModerationAction;
+  visibility: ImMessageVisibility;
+  removeForViewer: boolean;
+  message?: ImMessage | null;
+  lastMessage: ImLastMessageSummary | null;
+}
+
 export interface ImAdminConversationUpdatedEvent {
   conversationId: string;
   authorEpoch: number;
   lastSeq: number;
   lastMessage: {
     seq: number;
-    type: "text";
+    type: ImMessageType;
     preview: string;
     createdAt: number;
-  };
+  } | null;
   updatedAt: number;
 }
 
@@ -60,6 +77,7 @@ export interface ImAdminConfigChangedEvent {
   systemNotificationStyle?: "heads_up" | "status_bar";
   systemNotificationBadgeEnabled?: boolean;
   systemNotificationHideContent?: boolean;
+  attachmentPolicy?: ImAttachmentPolicy;
   author: ImPeerProfile | null;
 }
 
@@ -85,6 +103,7 @@ export interface ImAdminSyncAckData {
 export interface UseImSocketHandlers {
   onConnected?: (isReconnect: boolean) => void;
   onMessage?: (payload: ImAdminMessageEvent) => void;
+  onMessageUpdated?: (payload: ImAdminMessageUpdatedEvent) => void;
   onConversationUpdated?: (payload: ImAdminConversationUpdatedEvent) => void;
   onReadUpdated?: (payload: ImAdminReadUpdatedEvent) => void;
   onUnreadUpdated?: (payload: ImAdminUnreadUpdatedEvent) => void;
@@ -166,6 +185,9 @@ export function useImSocket(enabled: boolean, handlers: UseImSocketHandlers) {
 
     socket.on("im:message", (payload: ImAdminMessageEvent) => {
       handlersRef.current.onMessage?.(payload);
+    });
+    socket.on("im:message_updated", (payload: ImAdminMessageUpdatedEvent) => {
+      handlersRef.current.onMessageUpdated?.(payload);
     });
     socket.on("im:conversation_updated", (payload: ImAdminConversationUpdatedEvent) => {
       handlersRef.current.onConversationUpdated?.(payload);

@@ -44,6 +44,42 @@ export interface ImMuteInfo {
 }
 
 export type ImSystemNotificationStyle = "heads_up" | "status_bar";
+export type ImAttachmentFilterMode = "blacklist" | "whitelist";
+export type ImMessageType = "text" | "image" | "file" | (string & {});
+export type ImMessageVisibility = "visible" | "hidden" | "deleted";
+export type ImMessageModerationAction = "hide" | "unhide" | "delete";
+
+export interface ImAttachmentPolicy {
+  imageMaxSizeBytes: number;
+  fileMaxSizeBytes: number;
+  filterMode: ImAttachmentFilterMode;
+  filterTypes: string[];
+}
+
+export interface ImImageMessagePayload {
+  kind: "image";
+  fileId: string;
+  url: string;
+  fileName: string;
+  ext: string;
+  mimeType: string;
+  fileSize: number;
+  width?: number;
+  height?: number;
+  isOriginal?: boolean;
+}
+
+export interface ImFileMessagePayload {
+  kind: "file";
+  fileId: string;
+  url: string;
+  fileName: string;
+  ext: string;
+  mimeType: string;
+  fileSize: number;
+}
+
+export type ImMessagePayload = ImImageMessagePayload | ImFileMessagePayload | Record<string, unknown>;
 
 export interface AdminImConfig {
   enabled: boolean;
@@ -72,6 +108,10 @@ export interface AdminImConfig {
   systemNotificationStyle: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled: boolean;
   systemNotificationHideContent: boolean;
+  imageMaxSizeBytes: number;
+  fileMaxSizeBytes: number;
+  attachmentFilterMode: ImAttachmentFilterMode;
+  attachmentFilterTypes: string[];
   updatedBy: string;
   updatedAt: number;
 }
@@ -93,11 +133,15 @@ export interface UpdateAdminImConfigPayload {
   systemNotificationStyle?: ImSystemNotificationStyle;
   systemNotificationBadgeEnabled?: boolean;
   systemNotificationHideContent?: boolean;
+  imageMaxSizeBytes?: number;
+  fileMaxSizeBytes?: number;
+  attachmentFilterMode?: ImAttachmentFilterMode;
+  attachmentFilterTypes?: string[];
 }
 
 export interface ImLastMessageSummary {
   seq: number;
-  type: "text";
+  type: ImMessageType;
   preview: string;
   createdAt: number;
 }
@@ -135,14 +179,22 @@ export interface ImMessage {
   seq: number;
   senderUserId: string;
   clientMessageId: string;
-  messageType: "text";
+  messageType: ImMessageType;
   content: string;
+  payload?: ImMessagePayload | null;
+  visibility?: ImMessageVisibility;
+  moderatedBy?: string | null;
+  moderatedAt?: number | null;
   senderOrigin?: "pm" | "admin";
   adminOperatorUsername?: string | null;
   createdAt: number;
   /** 本地发送中 / 失败态辅助字段，仅前端展示使用 */
   localStatus?: "sending" | "failed";
   localError?: string;
+  localUploadPercent?: number;
+  /** 仅本地重发图片/文件失败时记录 fileId */
+  localFileId?: string;
+  localIsOriginal?: boolean;
 }
 
 export interface ImMessagesPage extends PaginatedListData<ImMessage> {
