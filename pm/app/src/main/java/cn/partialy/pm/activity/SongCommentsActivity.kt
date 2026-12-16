@@ -8,7 +8,6 @@ import android.content.Intent
 import android.graphics.Color
 import android.view.inputmethod.EditorInfo
 import androidx.core.widget.doAfterTextChanged
-import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.network.nativeapi.CommentWriteAction
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
 import cn.partialy.pm.ui.dialog.SettingsOption
@@ -373,8 +372,7 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun bindComposer() {
-        binding.commentComposer.isVisible = BuildConfig.DEBUG
-        if (!BuildConfig.DEBUG) return
+        binding.commentComposer.isVisible = true
         binding.commentComposer.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             updateListBottomPadding()
         }
@@ -401,7 +399,7 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun syncComposer() {
-        if (!BuildConfig.DEBUG || !::binding.isInitialized) return
+        if (!::binding.isInitialized) return
         val loggedIn = accountRevision != null
         val canType = loggedIn && !writeBusy && !writeUnknown && (canSendComment || replyTarget != null)
         binding.commentDraft.isFocusable = canType
@@ -530,7 +528,7 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun beginReply(root: SongComment, target: SongComment) {
-        if (!BuildConfig.DEBUG || writeBusy) return
+        if (writeBusy) return
         if (writeUnknown) {
             showUnlockUnknownDialog()
             return
@@ -546,7 +544,7 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun confirmDelete(root: SongComment, target: SongComment) {
-        if (!BuildConfig.DEBUG || target.ownedByMe != true || writeBusy || writeUnknown) return
+        if (target.ownedByMe != true || writeBusy || writeUnknown) return
         val expected = accountRevision ?: return
         PmMinimalDialog.show(this, title = "删除评论", message = "确定删除这条本人评论？",
             confirmText = "删除", confirmColor = ContextCompat.getColor(this, R.color.pm_dialog_danger),
@@ -554,7 +552,7 @@ class SongCommentsActivity : BaseActivity() {
     }
 
     private fun submitWrite(action: CommentWriteAction, root: SongComment?, target: SongComment?) {
-        if (!BuildConfig.DEBUG || writeBusy || writeUnknown) return
+        if (writeBusy || writeUnknown) return
         val id = songId ?: return
         val expected = accountRevision ?: return
         val posting = action == CommentWriteAction.SEND || action == CommentWriteAction.REPLY
@@ -725,7 +723,7 @@ class SongCommentsActivity : BaseActivity() {
                         repliesLoading = replyFeed?.loading == true,
                         repliesHasMore = replyFeed?.hasMore == true,
                         repliesError = replyFeed?.error?.let(::getString),
-                        interactive = BuildConfig.DEBUG && !writeBusy,
+                        interactive = !writeBusy,
                     ),
                 )
             }

@@ -1,6 +1,5 @@
 package cn.partialy.pm.network.comment
 
-import cn.partialy.pm.BuildConfig
 import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
@@ -26,7 +25,6 @@ internal class CommentWriteCoordinator @Inject constructor(
 
     suspend fun write(session: CommentAccountSession, songId: String, action: CommentWriteAction,
         rootId: String?, commentId: String?, content: String?): NativeCommentResult {
-        if (!BuildConfig.DEBUG) return NativeCommentResult("UNSUPPORTED")
         if (!isValidId(songId)) return NativeCommentResult("INVALID_TARGET")
         val source = when (session.source) {
             SongType.KG -> "kg"

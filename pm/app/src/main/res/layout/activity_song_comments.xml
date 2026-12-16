@@ -151,7 +151,7 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 底部评论输入栏（仅 Debug 构建开放写入） -->
+    <!-- 底部评论输入栏 -->
     <LinearLayout
         android:id="@+id/commentComposer"
         android:layout_width="match_parent"
