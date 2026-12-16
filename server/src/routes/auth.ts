@@ -27,6 +27,7 @@ import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middlewa
 import { sendContactCode, sendEmailCode, verifyContactCode, verifyEmailCode, type ContactChannel, type ContactCodePurpose, type EmailCodePurpose } from "../services/emailCodeService";
 import { createAccountAvatarUploadToken } from "../services/qiniuReleaseFiles";
 import { prepareAccountAvatar, removeAccountAvatar, verifyAccountAvatar } from "../services/accountAvatarStorage";
+import { bumpOfficialProfileRevisionIfAuthor } from "../services/im/imConfigService";
 import { issueUserAuthToken, type UserAuthTokenResult } from "../services/userTokenService";
 import { requireAuthDevice } from "../middleware/authDeviceIdentity";
 import { getClientIp } from "../middleware/clientIp";
@@ -512,6 +513,11 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
     if (updated.avatarKey !== current.avatarKey) {
       await removeAccountAvatar(current.id, current.avatarKey, current.avatar).catch(() => {
         console.warn("[avatar] 原头像对象待清理", current.id);
+      });
+    }
+    if (patch.nickname !== undefined || patch.username !== undefined || patch.avatarKey !== undefined) {
+      await bumpOfficialProfileRevisionIfAuthor(current.id).catch((err) => {
+        console.warn("[im] 作者账号资料变更刷新官方版本失败", current.id, err);
       });
     }
     return res.json(ok(await issueToken(updated), "资料已更新"));
