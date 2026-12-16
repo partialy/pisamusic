@@ -230,6 +230,7 @@
         <LocalLyricMatchModal
             v-model:show="showLyricMatchModal"
             :target="lyricMatchTarget"
+            :playback-duration-ms="lyricMatchPlaybackDurationMs"
             :can-restore-original="lyricStore.onlineLyricMatchSource !== null"
             @saved="reloadMatchedLyric"
         />
@@ -289,7 +290,7 @@ import { stopActiveCommentVoice } from '@/composables/useCommentVoice';
 import type { PlayerControlsVisibilityEvent } from '@/types/playerControls';
 import type { MessageHandle } from '@/utils/pure/message';
 const playerStore = useAudioStore()
-const { currentSong, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
+const { currentSong, duration, isPlaying, activeSourceSwitch } = storeToRefs(playerStore)
 const commonStore = useCommonStore()
 const lyricStore = useLyricStore()
 const themeStore = useThemeStore()
@@ -409,6 +410,12 @@ const showLyricSettingModal = ref(false);
 const showLyricParserModal = ref(false);
 const showLyricMatchModal = ref(false);
 const lyricMatchTarget = ref<Song | null>(null);
+const lyricMatchPlaybackDurationMs = computed(() => {
+    const target = lyricMatchTarget.value;
+    const song = currentSong.value;
+    if (!target || !song || target.source !== song.source || target.id !== song.id) return 0;
+    return Number.isFinite(duration.value) && duration.value > 0 ? Math.round(duration.value * 1000) : 0;
+});
 const lyricContextMenu = ref<{ x: number; y: number } | null>(null);
 const canMatchLyric = computed(() => Boolean(currentSong.value?.id && currentSong.value.playable !== false));
 const showPlaybackTuningModal=ref(false);

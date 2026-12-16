@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { hasDurationMismatch, lyricPreview, makeLimiter, normalizeLocalPath } from "./lyricMatchPolicy";
+import { hasDurationMismatch, lyricMatchSongDurationMs, lyricPreview, makeLimiter, normalizeLocalPath } from "./lyricMatchPolicy";
 
 describe("manual lyric policy", () => {
   it("validates text, secondary lyrics and duration warning", () => {
@@ -24,6 +24,17 @@ describe("manual lyric policy", () => {
     expect(hasDurationMismatch(100000, 108001)).toBe(true);
     expect(normalizeLocalPath("C:/A.mp3")).toBe("c:/a.mp3");
     expect(normalizeLocalPath("/A.mp3")).toBe("/A.mp3");
+  });
+
+  it("prefers loaded playback duration and skips song comparisons for ambiguous legacy lengths", () => {
+    const legacySong = { source: "kg", duration: 230 } as const;
+    const candidateMs = 230_000;
+    expect(lyricMatchSongDurationMs(legacySong, 231_000)).toBe(231_000);
+    expect(hasDurationMismatch(lyricMatchSongDurationMs(legacySong, 231_000), candidateMs)).toBe(false);
+    expect(lyricMatchSongDurationMs(legacySong)).toBe(0);
+    expect(hasDurationMismatch(lyricMatchSongDurationMs(legacySong), candidateMs)).toBe(false);
+    expect(lyricMatchSongDurationMs({ ...legacySong, durationMs: candidateMs })).toBe(candidateMs);
+    expect(lyricMatchSongDurationMs({ source: "local", duration: 230 })).toBe(230);
   });
 
   it("bounds concurrency", async () => {
