@@ -26,7 +26,7 @@ const configTargets = [
   { route: "websiteRateLimit", section: "web_music_rate_limit", title: "网页音乐限流", aliases: "wyyyxl 试听取链 搜索 歌词 限流" },
   { route: "websiteRateLimit", section: "bot_blocking", title: "爬虫拦截", aliases: "pclj UA User-Agent bot" },
   { route: "systemBasics", section: "sync", title: "数据同步", aliases: "sjtb 账号同步 同步日志 冲突保护" },
-  { route: "systemBasics", section: "im-config", title: "即时通讯配置", aliases: "jstx lxzz 联系作者 作者绑定 官方昵称 官方头像 连接释放 限流 im" },
+  { route: "imInbox", section: "im-config", title: "联系作者配置", aliases: "jstx lxzz 即时通讯 联系作者 作者绑定 官方昵称 官方头像 连接释放 限流 im" },
   { route: "appShareRecords", section: "app-share-config", title: "App分享", aliases: "appfx App 分享配置 二维码 分享文案 分享图标" },
   { route: "downloadQuota", section: "download-permissions", title: "下载权限", aliases: "xzqx 全局下载权限 用户下载权限 下载授权" },
   { route: "downloadQuota", section: "song-download-overview", title: "概览与排行", aliases: "gqxz 歌曲下载 下载统计 下载趋势 排行" },

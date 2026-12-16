@@ -4,7 +4,6 @@ import {
   Alert,
   Avatar,
   Button,
-  Card,
   Checkbox,
   InputNumber,
   Modal,
@@ -16,14 +15,13 @@ import {
 } from "antd";
 import {
   ExclamationCircleOutlined,
-  MessageOutlined,
   ReloadOutlined,
   SaveOutlined,
   UserSwitchOutlined,
 } from "@ant-design/icons";
 import { fetchAdminImConfig, saveAdminImConfig } from "../../api/im";
 import { fetchSidebarMenu } from "../../api/sidebarMenu";
-import { adminCardClasses, MODAL_WIDTH } from "../../constants/theme";
+import { MODAL_WIDTH } from "../../constants/theme";
 import type { AdminUserListItem } from "../../types/config";
 import { ImApiError, type AdminImConfig } from "../../types/im";
 import ImOfficialProfileEditor from "../../components/im/ImOfficialProfileEditor";
@@ -68,7 +66,11 @@ function draftFromConfig(cfg: AdminImConfig): ConfigDraft {
   };
 }
 
-export default function SystemImConfigPage() {
+interface SystemImConfigPageProps {
+  onSaved?: (config: AdminImConfig) => void;
+}
+
+export default function SystemImConfigPage({ onSaved }: SystemImConfigPageProps) {
   const navigate = useNavigate();
   const [serverConfig, setServerConfig] = useState<AdminImConfig | null>(null);
   const [draft, setDraft] = useState<ConfigDraft | null>(null);
@@ -204,6 +206,7 @@ export default function SystemImConfigPage() {
       });
       setServerConfig(updated);
       setDraft(draftFromConfig(updated));
+      onSaved?.(updated);
       if (updated.enabled && !sidebarBuiltinEnabled) {
         message.warning("IM 配置已保存；请记得前往「侧栏菜单」开启内置项「联系作者」客户端才会显示入口");
       } else {
@@ -252,19 +255,16 @@ export default function SystemImConfigPage() {
   const inheritedAvatarUrl = draft.authorDisplay?.avatarUrl || serverConfig.inheritedProfile.avatarUrl || "";
 
   return (
-    <div className="space-y-4 pb-6" data-config-section="im-config">
-      {/* 顶部版本标识与快捷入口 */}
+    <div id="admin-config-im-config" className="space-y-4 pb-6" data-config-section="im-config">
+      {/* 顶部版本标识与保存动作 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Space wrap size={6}>
-          <Tag color="blue">configRevision: {serverConfig.configRevision}</Tag>
-          <Tag color="purple">authorEpoch: {serverConfig.authorEpoch}</Tag>
+          <Tag>configRevision: {serverConfig.configRevision}</Tag>
+          <Tag>authorEpoch: {serverConfig.authorEpoch}</Tag>
           <Tag>profileRevision: {serverConfig.profileRevision}</Tag>
           {isDirty && <Tag color="orange">有未保存修改</Tag>}
         </Space>
         <Space wrap>
-          <Button icon={<MessageOutlined />} onClick={() => navigate("/im-inbox")}>
-            前往作者收件箱
-          </Button>
           <Button icon={<ReloadOutlined />} loading={loading} onClick={() => void loadAll()}>
             刷新
           </Button>
@@ -322,8 +322,11 @@ export default function SystemImConfigPage() {
       )}
 
       {/* 卡片 1：功能开关与作者系统账号 */}
-      <Card variant="borderless" className={adminCardClasses} title="功能开关与官方作者账号">
-        <div className="space-y-4">
+      <section className="pisa-panel">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">功能开关与官方作者账号</h2>
+        </div>
+        <div className="pisa-panel-body space-y-4">
           <div className="flex items-start justify-between gap-4">
             <div>
               <div className="font-medium pisa-text-primary">启用即时通讯（联系作者）</div>
@@ -339,13 +342,13 @@ export default function SystemImConfigPage() {
             />
           </div>
 
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-[#1a1d24]">
+          <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar
                   size={44}
                   src={draft.authorDisplay?.avatarUrl || undefined}
-                  className="shrink-0 bg-blue-500 font-bold"
+                  className="shrink-0 bg-neutral-900 font-bold text-white dark:bg-neutral-100 dark:text-neutral-900"
                 >
                   {(draft.authorDisplay?.nickname || "未").slice(0, 1)}
                 </Avatar>
@@ -380,7 +383,7 @@ export default function SystemImConfigPage() {
             </div>
           </div>
         </div>
-      </Card>
+      </section>
 
       {/* 卡片 2：官方资料覆盖 + 右侧 3 处实时预览 */}
       <ImOfficialProfileEditor
@@ -408,9 +411,12 @@ export default function SystemImConfigPage() {
       />
 
       {/* 卡片 3：连接释放策略与限流风控 */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card variant="borderless" className={adminCardClasses} title="PM 客户端连接释放策略">
-          <div className="space-y-4">
+      <div className="pisa-panel-grid-2">
+        <section className="pisa-panel">
+          <div className="pisa-panel-head">
+            <h2 className="pisa-panel-title">PM 客户端连接释放策略</h2>
+          </div>
+          <div className="pisa-panel-body space-y-4">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <div className="font-medium pisa-text-primary">离开消息模块后自动释放连接</div>
@@ -445,10 +451,13 @@ export default function SystemImConfigPage() {
               </p>
             </div>
           </div>
-        </Card>
+        </section>
 
-        <Card variant="borderless" className={adminCardClasses} title="消息长度、限流与在线态契约">
-          <div className="space-y-4">
+        <section className="pisa-panel">
+          <div className="pisa-panel-head">
+            <h2 className="pisa-panel-title">消息长度、限流与在线态契约</h2>
+          </div>
+          <div className="pisa-panel-body space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <label className="text-sm font-medium pisa-text-primary">单条消息最大字符数</label>
@@ -490,7 +499,7 @@ export default function SystemImConfigPage() {
               description={`仅作者端与 Admin 收件箱可见普通用户的真实在线/离线状态；普通用户查看当前官方作者恒显在线。当前实际可见态：${effectivelyVisible ? "已对登录用户可见" : "暂未对用户开放"}。`}
             />
           </div>
-        </Card>
+        </section>
       </div>
 
       {/* Modal 1：复用 AdminUserPicker 选择作者系统账号 */}
@@ -500,7 +509,7 @@ export default function SystemImConfigPage() {
         width={MODAL_WIDTH.lg}
         title={
           <ModalTitle
-            icon={<UserSwitchOutlined className="text-blue-500" />}
+            icon={<UserSwitchOutlined className="pisa-text-primary" />}
             title="选择作者系统账号"
           />
         }

@@ -26,13 +26,17 @@ export const ADMIN_PAGE_TABS: Partial<Record<AdminRouteKey, readonly InnerTab[]>
     { key: "feedback", value: "records", label: "反馈记录", sections: [] },
     { key: "systemFeedbackForm", value: "config", label: "反馈表单配置", sections: ["feedback-types", "feedback-limits"] },
   ],
+  imInbox: [
+    { key: "imInbox", value: "inbox", label: "消息会话", sections: [] },
+    { key: "imInbox", value: "mutes", label: "IM 禁言名单", sections: ["im-mutes"] },
+    { key: "systemIm", value: "config", label: "联系作者配置", sections: ["im-config"] },
+  ],
   systemBasics: [
     { key: "systemAvailability", value: "availability", label: "应用可用性", sections: ["service-status"] },
     { key: "systemEmail", value: "email", label: "邮件服务", sections: ["email-gateway", "email-providers"] },
     { key: "systemBootstrap", value: "bootstrap", label: "启动与更新", sections: ["bootstrap-version", "desktop-updater"] },
     { key: "systemRequestCache", value: "requestCache", label: "\u8bf7\u6c42\u7f13\u5b58", sections: ["client_request_cache"] },
     { key: "systemSync", value: "sync", label: "数据同步", sections: ["sync"] },
-    { key: "systemIm", value: "im", label: "即时通讯", sections: ["im-config"] },
   ],
   systemLogs: [{key:"systemLogs",value:"login",label:"登录日志",sections:["login-logs"]}],
   systemGateway: [

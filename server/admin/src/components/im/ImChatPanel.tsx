@@ -138,7 +138,7 @@ export default function ImChatPanel({
 
   if (!conversation) {
     return (
-      <div className="flex h-full items-center justify-center bg-slate-50/70 p-6 dark:bg-[#0f1116]">
+      <div className="flex h-full items-center justify-center bg-[var(--pisa-page-subtle)] p-6">
         <Empty
           image={Empty.PRESENTED_IMAGE_SIMPLE}
           description="请从左侧选择一位用户会话开始查看或回复"
@@ -155,9 +155,9 @@ export default function ImChatPanel({
   const overLimit = charCount > maxTextLength;
 
   return (
-    <div className="relative flex h-full min-h-0 min-w-0 flex-col bg-slate-50/70 dark:bg-[#0f1116]">
+    <div className="relative flex h-full min-h-0 min-w-0 flex-col bg-[var(--pisa-page-subtle)]">
       {/* 顶栏：遵循定稿规范，38px 圆形头像不叠加右下角绿点，仅由昵称下方状态行展示真实单向在线态 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white px-4 py-2.5 dark:border-slate-800 dark:bg-[#141414]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-4 py-2.5">
         <div className="flex min-w-0 items-center gap-2.5">
           {showMobileBack && (
             <Button size="small" icon={<LeftOutlined />} onClick={onMobileBack}>
@@ -167,7 +167,7 @@ export default function ImChatPanel({
           <Avatar
             size={38}
             src={conversation.peerProfile.avatarUrl || undefined}
-            className="shrink-0 bg-emerald-500 font-semibold"
+            className="shrink-0 bg-neutral-900 font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900"
           >
             {peerInitial}
           </Avatar>
@@ -188,7 +188,7 @@ export default function ImChatPanel({
             >
               <span
                 className={`inline-block h-1.5 w-1.5 rounded-full ${
-                  peerOnline ? "bg-emerald-500" : "bg-slate-400"
+                  peerOnline ? "bg-emerald-500" : "bg-neutral-400"
                 }`}
               />
               <span>{peerOnline ? "在线 · 用户已连接 /im" : "离线 · 回复将持久化保存"}</span>
@@ -282,7 +282,7 @@ export default function ImChatPanel({
       )}
 
       {/* 底部纯文本回复区 */}
-      <div className="border-t border-slate-200/80 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#141414]">
+      <div className="border-t border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-4 py-3">
         <Input.TextArea
           rows={3}
           value={draft}

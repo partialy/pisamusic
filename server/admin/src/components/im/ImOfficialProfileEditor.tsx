@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Avatar, Badge, Button, Card, Input, Space, Tag, Upload, message } from "antd";
+import { Avatar, Badge, Button, Input, Space, Tag, Upload, message } from "antd";
 import type { UploadProps } from "antd";
 import { PushpinOutlined, UndoOutlined, UploadOutlined } from "@ant-design/icons";
-import { adminCardClasses } from "../../constants/theme";
 import { uploadImOfficialAvatar } from "../../api/im";
 
 interface ImOfficialProfileEditorProps {
@@ -64,11 +63,9 @@ export default function ImOfficialProfileEditor({
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
       {/* 左侧覆盖配置 */}
-      <Card
-        variant="borderless"
-        className={`${adminCardClasses} xl:col-span-7`}
-        title="官方渠道展示资料覆盖"
-        extra={
+      <section className="pisa-panel xl:col-span-7">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">官方渠道展示资料覆盖</h2>
           <Button
             size="small"
             icon={<UndoOutlined />}
@@ -77,9 +74,8 @@ export default function ImOfficialProfileEditor({
           >
             全部恢复继承
           </Button>
-        }
-      >
-        <div className="space-y-4">
+        </div>
+        <div className="pisa-panel-body space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="im-official-nick" className="text-sm font-medium pisa-text-primary">
               官方昵称覆盖
@@ -109,7 +105,7 @@ export default function ImOfficialProfileEditor({
               <Avatar
                 size={48}
                 src={effectiveAvatarUrl || undefined}
-                className="shrink-0 bg-blue-500 text-base font-bold"
+                className="shrink-0 bg-neutral-900 text-base font-bold text-white dark:bg-neutral-100 dark:text-neutral-900"
               >
                 {fallbackChar}
               </Avatar>
@@ -137,36 +133,39 @@ export default function ImOfficialProfileEditor({
             </p>
           </div>
         </div>
-      </Card>
+      </section>
 
       {/* 右侧普通用户端 3 处实时预览 */}
-      <Card
-        variant="borderless"
-        className={`${adminCardClasses} xl:col-span-5`}
-        title="普通用户端实时预览"
-        extra={<Tag color="blue">有效资料</Tag>}
-      >
-        <div className="space-y-3">
+      <section className="pisa-panel xl:col-span-5">
+        <div className="pisa-panel-head">
+          <h2 className="pisa-panel-title">普通用户端实时预览</h2>
+          <Tag>有效资料</Tag>
+        </div>
+        <div className="pisa-panel-body space-y-3">
           {/* 1. 消息列表官方置顶行 */}
-          <div className="rounded-xl border border-slate-200/80 bg-[#fbfbfd] p-3 dark:border-slate-800 dark:bg-[#111318]">
+          <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
             <div className="mb-2 flex items-center justify-between text-[11px] pisa-text-tertiary">
-              <span>1. 消息列表 · 柔蓝浅底官方置顶</span>
+              <span>1. 消息列表 · 官方置顶行</span>
               <span>48dp 圆头像</span>
             </div>
-            <div className="flex items-center gap-3 rounded-xl border border-blue-500/15 bg-blue-50/50 px-3 py-2.5 dark:bg-sky-950/30">
+            <div className="flex items-center gap-3 rounded-lg border border-[var(--pisa-page-border-strong)] bg-[var(--pisa-page-surface)] px-3 py-2.5">
               <div className="relative shrink-0">
-                <Avatar size={44} src={effectiveAvatarUrl || undefined} className="bg-blue-500 font-bold">
+                <Avatar
+                  size={44}
+                  src={effectiveAvatarUrl || undefined}
+                  className="bg-neutral-900 font-bold text-white dark:bg-neutral-100 dark:text-neutral-900"
+                >
                   {fallbackChar}
                 </Avatar>
-                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-[#111318]" />
+                <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--pisa-page-surface)] bg-emerald-500" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-sm font-bold pisa-text-primary">{effectiveName}</span>
-                  <Tag color="blue" className="!m-0 !px-1 !text-[10px] !leading-[16px]">
+                  <Tag className="!m-0 !px-1 !text-[10px] !leading-[16px]">
                     官方
                   </Tag>
-                  <PushpinOutlined className="shrink-0 text-[11px] text-blue-500 opacity-75" />
+                  <PushpinOutlined className="shrink-0 text-[11px] pisa-text-secondary" />
                 </div>
                 <div className="mt-0.5 truncate text-xs pisa-text-secondary">
                   你好，刚才反馈的问题已经修复了。
@@ -180,19 +179,23 @@ export default function ImOfficialProfileEditor({
           </div>
 
           {/* 2. 聊天顶栏预览（无头像右下角重复绿点，恒显在线） */}
-          <div className="rounded-xl border border-slate-200/80 bg-[#fbfbfd] p-3 dark:border-slate-800 dark:bg-[#111318]">
+          <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
             <div className="mb-2 flex items-center justify-between text-[11px] pisa-text-tertiary">
               <span>2. 聊天顶栏 · 头像无重复绿点</span>
               <span>用户侧恒在线</span>
             </div>
-            <div className="flex items-center gap-2.5 rounded-xl border border-slate-200/70 bg-white px-3 py-2 dark:border-slate-800 dark:bg-[#1a1d24]">
-              <Avatar size={36} src={effectiveAvatarUrl || undefined} className="shrink-0 bg-blue-500 font-bold">
+            <div className="flex items-center gap-2.5 rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-3 py-2">
+              <Avatar
+                size={36}
+                src={effectiveAvatarUrl || undefined}
+                className="shrink-0 bg-neutral-900 font-bold text-white dark:bg-neutral-100 dark:text-neutral-900"
+              >
                 {fallbackChar}
               </Avatar>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-[13.5px] font-bold pisa-text-primary">{effectiveName}</span>
-                  <Tag color="blue" className="!m-0 !px-1 !text-[10px] !leading-[16px]">
+                  <Tag className="!m-0 !px-1 !text-[10px] !leading-[16px]">
                     官方
                   </Tag>
                 </div>
@@ -205,19 +208,23 @@ export default function ImOfficialProfileEditor({
           </div>
 
           {/* 3. 专用 IM 磨砂横幅预览 */}
-          <div className="rounded-xl border border-slate-200/80 bg-[#fbfbfd] p-3 dark:border-slate-800 dark:bg-[#111318]">
+          <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-3">
             <div className="mb-2 flex items-center justify-between text-[11px] pisa-text-tertiary">
               <span>3. 顶部专用 IM 磨砂横幅</span>
               <span>44dp 圆头像</span>
             </div>
-            <div className="flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white/90 px-3 py-2.5 shadow-sm dark:border-slate-700/80 dark:bg-[#1a1d24]/90">
-              <Avatar size={40} src={effectiveAvatarUrl || undefined} className="shrink-0 bg-blue-500 font-bold">
+            <div className="flex items-center gap-2.5 rounded-xl border border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] px-3 py-2.5 shadow-sm">
+              <Avatar
+                size={40}
+                src={effectiveAvatarUrl || undefined}
+                className="shrink-0 bg-neutral-900 font-bold text-white dark:bg-neutral-100 dark:text-neutral-900"
+              >
                 {fallbackChar}
               </Avatar>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
                   <span className="truncate text-[13px] font-bold pisa-text-primary">{effectiveName}</span>
-                  <Tag color="blue" className="!m-0 !px-1 !text-[10px] !leading-[16px]">
+                  <Tag className="!m-0 !px-1 !text-[10px] !leading-[16px]">
                     官方
                   </Tag>
                 </div>
@@ -247,7 +254,7 @@ export default function ImOfficialProfileEditor({
             </div>
           </div>
         </div>
-      </Card>
+      </section>
     </div>
   );
 }

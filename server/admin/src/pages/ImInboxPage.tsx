@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   Alert,
   Avatar,
   Badge,
   Button,
-  Card,
   Input,
   Modal,
   Popconfirm,
@@ -35,11 +34,13 @@ import ImConversationList from "../components/im/ImConversationList";
 import ImMuteModal from "../components/im/ImMuteModal";
 import { ModalTitle } from "../components/ui/ModalTitle";
 import AdminUserPicker from "../components/users/AdminUserPicker";
-import { adminCardClasses, MODAL_WIDTH } from "../constants/theme";
+import { MODAL_WIDTH } from "../constants/theme";
 import { useImInbox } from "../hooks/useImInbox";
+import { resolveAdminPageTab } from "../router/adminPageTabs";
 import type { AdminUserListItem } from "../types/config";
 import type { AdminImMuteItem, ImConversation, ImMuteInfo } from "../types/im";
 import { formatTimestamp } from "../utils/date";
+import SystemImConfigPage from "./system/SystemImConfigPage";
 
 function useIsNarrowScreen(): boolean {
   const [narrow, setNarrow] = useState(() =>
@@ -70,14 +71,30 @@ function extractAdminUsername(token: string | null): string {
   return "admin";
 }
 
+type ImPageTab = "inbox" | "mutes" | "config";
+
 export default function ImInboxPage() {
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { token } = useAuth();
   const adminUsername = extractAdminUsername(token);
   const isNarrow = useIsNarrowScreen();
 
-  const [activeTab, setActiveTab] = useState<"inbox" | "mutes">("inbox");
+  const resolvedTab = (resolveAdminPageTab("imInbox", searchParams)?.value ?? "inbox") as ImPageTab;
   const [mobileShowChat, setMobileShowChat] = useState(false);
+
+  const changeTab = useCallback(
+    (nextTab: ImPageTab) => {
+      const next = new URLSearchParams(searchParams);
+      if (nextTab === "inbox") {
+        next.delete("tab");
+      } else {
+        next.set("tab", nextTab);
+      }
+      next.delete("section");
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
 
   const inbox = useImInbox(true, adminUsername);
 
@@ -118,10 +135,10 @@ export default function ImInboxPage() {
   }, [muteKeyword, mutePage]);
 
   useEffect(() => {
-    if (activeTab === "mutes") {
+    if (resolvedTab === "mutes") {
       void loadMuteTable();
     }
-  }, [activeTab, loadMuteTable]);
+  }, [resolvedTab, loadMuteTable]);
 
   const handleSelectConversation = (conv: ImConversation) => {
     inbox.selectConversation(conv.id);
@@ -140,7 +157,7 @@ export default function ImInboxPage() {
 
   const wsBadgeMeta = {
     connected: { color: "green", text: "/im-admin 已连接" },
-    connecting: { color: "blue", text: "/im-admin 连接中…" },
+    connecting: { color: "default", text: "/im-admin 连接中…" },
     reconnecting: { color: "orange", text: "/im-admin 重连补偿中…" },
     disconnected: { color: "default", text: "/im-admin 未连接" },
   }[inbox.connectionState];
@@ -151,7 +168,11 @@ export default function ImInboxPage() {
       key: "user",
       render: (_v, item) => (
         <div className="flex items-center gap-2.5">
-          <Avatar size={32} src={item.user.avatarUrl || undefined} className="shrink-0 bg-blue-500">
+          <Avatar
+            size={32}
+            src={item.user.avatarUrl || undefined}
+            className="shrink-0 bg-neutral-900 font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900"
+          >
             {(item.user.displayName || "用").slice(0, 1)}
           </Avatar>
           <div className="min-w-0">
@@ -184,7 +205,7 @@ export default function ImInboxPage() {
       title: "操作管理员",
       dataIndex: "updatedBy",
       width: 140,
-      render: (val: string) => <Tag color="purple">{val || "—"}</Tag>,
+      render: (val: string) => <Tag>{val || "—"}</Tag>,
     },
     {
       title: "更新时间",
@@ -245,13 +266,13 @@ export default function ImInboxPage() {
     <div className="pisa-page flex h-full min-h-0 flex-col">
       <header className="pisa-page-header">
         <div>
-          <h1 className="pisa-page-title">联系作者收件箱</h1>
+          <h1 className="pisa-page-title">联系作者</h1>
           <p className="pisa-page-desc">
-            以当前绑定官方作者身份实时查看与回复用户消息，与作者 PM 端双向同步，离开本页自动断开 /im-admin 连接。
+            以当前绑定官方作者身份实时查看与回复用户消息，管理禁言名单与即时通讯配置，与作者 PM 端双向同步。
           </p>
         </div>
         <Space wrap size={8}>
-          <Tooltip title={inbox.socketError || "实时通道仅在本收件箱页保持连接"}>
+          <Tooltip title={inbox.socketError || "实时通道仅在本页面保持连接"}>
             <Tag
               color={wsBadgeMeta.color}
               icon={<WifiOutlined />}
@@ -264,43 +285,40 @@ export default function ImInboxPage() {
             </Tag>
           </Tooltip>
           {cfg?.effectiveOfficialProfile && (
-            <Tag color="blue" className="!m-0">
+            <Tag className="!m-0">
               当前作者：{cfg.effectiveOfficialProfile.displayName}（Epoch #{cfg.authorEpoch}）
             </Tag>
           )}
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => void inbox.refreshAll()}>
-            刷新
-          </Button>
-          <Button size="small" icon={<SettingOutlined />} onClick={() => navigate("/system/basic?tab=im")}>
-            IM 配置
-          </Button>
+          {resolvedTab !== "config" && (
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => void inbox.refreshAll()}>
+              刷新
+            </Button>
+          )}
         </Space>
       </header>
 
-      {cfg && !cfg.enabled && (
+      {resolvedTab !== "config" && cfg && !cfg.enabled && (
         <Alert
           showIcon
           type="warning"
-          className="mb-3"
           message="即时通讯功能当前已关闭"
           description="您仍可查阅当前作者周期的历史会话，但暂不可向用户发送新消息。"
           action={
-            <Button size="small" type="primary" onClick={() => navigate("/system/basic?tab=im")}>
+            <Button size="small" type="primary" onClick={() => changeTab("config")}>
               前往开启
             </Button>
           }
         />
       )}
 
-      {authorInvalid && (
+      {resolvedTab !== "config" && authorInvalid && (
         <Alert
           showIcon
           type="error"
-          className="mb-3"
           message="尚未绑定有效作者账号（或作者账号已被封禁）"
-          description="请先在「基础配置 → 即时通讯」选择有效且未封禁的系统账号作为作者。"
+          description="请先在「联系作者配置」中选择有效且未封禁的系统账号作为作者。"
           action={
-            <Button size="small" type="primary" onClick={() => navigate("/system/basic?tab=im")}>
+            <Button size="small" type="primary" onClick={() => changeTab("config")}>
               前往配置
             </Button>
           }
@@ -308,8 +326,8 @@ export default function ImInboxPage() {
       )}
 
       <Tabs
-        activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as "inbox" | "mutes")}
+        activeKey={resolvedTab}
+        onChange={(k) => changeTab(k as ImPageTab)}
         items={[
           {
             key: "inbox",
@@ -330,12 +348,21 @@ export default function ImInboxPage() {
               </Space>
             ),
           },
+          {
+            key: "config",
+            label: (
+              <Space size={6}>
+                <SettingOutlined />
+                <span>联系作者配置</span>
+              </Space>
+            ),
+          },
         ]}
       />
 
-      {activeTab === "inbox" ? (
+      {resolvedTab === "inbox" ? (
         <div
-          className="grid min-h-[540px] flex-1 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm dark:border-slate-800 dark:bg-[#141414]"
+          className="grid min-h-[540px] flex-1 overflow-hidden rounded-xl border border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)]"
           style={{
             gridTemplateColumns: isNarrow ? "1fr" : "336px minmax(0, 1fr)",
             height: "calc(100vh - 245px)",
@@ -390,12 +417,10 @@ export default function ImInboxPage() {
             />
           )}
         </div>
-      ) : (
-        <Card
-          variant="borderless"
-          className={adminCardClasses}
-          title="生效中的 IM 禁言名单"
-          extra={
+      ) : resolvedTab === "mutes" ? (
+        <section className="pisa-panel">
+          <div className="pisa-panel-head">
+            <h2 className="pisa-panel-title">生效中的 IM 禁言名单</h2>
             <Space wrap>
               <Input
                 allowClear
@@ -422,26 +447,29 @@ export default function ImInboxPage() {
                 新增禁言用户
               </Button>
             </Space>
-          }
-        >
-          <Table<AdminImMuteItem>
-            size="middle"
-            bordered
-            rowKey="userId"
-            loading={muteLoading}
-            columns={muteColumns}
-            dataSource={muteRows}
-            scroll={{ x: 760 }}
-            pagination={{
-              current: mutePage,
-              pageSize: 20,
-              total: muteTotal,
-              showSizeChanger: false,
-              showTotal: (t) => `共 ${t} 位受限用户`,
-              onChange: setMutePage,
-            }}
-          />
-        </Card>
+          </div>
+          <div className="pisa-panel-body">
+            <Table<AdminImMuteItem>
+              size="middle"
+              bordered
+              rowKey="userId"
+              loading={muteLoading}
+              columns={muteColumns}
+              dataSource={muteRows}
+              scroll={{ x: 760 }}
+              pagination={{
+                current: mutePage,
+                pageSize: 20,
+                total: muteTotal,
+                showSizeChanger: false,
+                showTotal: (t) => `共 ${t} 位受限用户`,
+                onChange: setMutePage,
+              }}
+            />
+          </div>
+        </section>
+      ) : (
+        <SystemImConfigPage onSaved={() => void inbox.refreshAll()} />
       )}
 
       {/* 禁言编辑/设置弹窗 */}
@@ -454,7 +482,7 @@ export default function ImInboxPage() {
         onUpdated={() => {
           setMuteModalTarget(null);
           void inbox.refreshAll();
-          if (activeTab === "mutes") void loadMuteTable();
+          if (resolvedTab === "mutes") void loadMuteTable();
         }}
       />
 

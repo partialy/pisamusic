@@ -74,7 +74,7 @@ export default function ImMessageBubble({
       <Avatar
         size={32}
         src={avatarSrc || undefined}
-        className="shrink-0 bg-blue-500 font-semibold"
+        className="shrink-0 bg-neutral-900 font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900"
       >
         {fallbackChar}
       </Avatar>
@@ -84,11 +84,11 @@ export default function ImMessageBubble({
         <div className="flex items-center gap-1.5 text-[11px] pisa-text-tertiary">
           {isOwn ? (
             message.senderOrigin === "admin" ? (
-              <Tag color="purple" className="!m-0 !px-1.5 !text-[10px] !leading-[16px]">
+              <Tag className="!m-0 !px-1.5 !text-[10px] !leading-[16px]">
                 Admin 代发 · {message.adminOperatorUsername || "管理员"}
               </Tag>
             ) : (
-              <Tag color="blue" className="!m-0 !px-1.5 !text-[10px] !leading-[16px]">
+              <Tag className="!m-0 !px-1.5 !text-[10px] !leading-[16px]">
                 作者 PM 端发送
               </Tag>
             )
@@ -98,13 +98,13 @@ export default function ImMessageBubble({
           <span className="tabular-nums">{formatMessageTime(message.createdAt)}</span>
         </div>
 
-        {/* 气泡 + 己方左侧状态（转圈 / 失败重发图标） */}
+        {/* 气泡（黑白高对比） + 己方左侧状态（转圈 / 失败重发图标） */}
         <div className={`flex items-center gap-2 ${isOwn ? "flex-row-reverse" : "flex-row"}`}>
           <div
             className={
               isOwn
-                ? "whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm border border-blue-500/20 bg-blue-50 px-3.5 py-2 text-[13.5px] leading-relaxed text-slate-900 dark:border-sky-400/30 dark:bg-sky-950/70 dark:text-sky-50"
-                : "whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm border border-slate-200/80 bg-white px-3.5 py-2 text-[13.5px] leading-relaxed text-slate-900 dark:border-slate-700/70 dark:bg-slate-800/90 dark:text-slate-100"
+                ? "whitespace-pre-wrap break-words rounded-2xl rounded-tr-sm border border-neutral-900 bg-neutral-900 px-3.5 py-2 text-[13.5px] leading-relaxed text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-950"
+                : "whitespace-pre-wrap break-words rounded-2xl rounded-tl-sm border border-[var(--pisa-page-border-strong)] bg-[var(--pisa-page-surface)] px-3.5 py-2 text-[13.5px] leading-relaxed pisa-text-primary"
             }
           >
             {message.content}
@@ -126,7 +126,7 @@ export default function ImMessageBubble({
           )}
         </div>
 
-        {/* Telegram 风格四态回执：发送中 / 灰单勾 / 蓝双勾 / 红叉发送失败 */}
+        {/* Telegram 风格四态回执：发送中 / 灰单勾 / 黑白双勾 / 红叉发送失败 */}
         {isOwn && (
           <div className="flex items-center gap-1 px-0.5 text-[11px]">
             {message.localStatus === "sending" ? (
@@ -141,7 +141,7 @@ export default function ImMessageBubble({
                 <span>发送失败</span>
               </button>
             ) : isRead ? (
-              <span className="inline-flex items-center gap-1 text-blue-500 dark:text-sky-400" title="对方已读">
+              <span className="inline-flex items-center gap-1 font-medium text-neutral-900 dark:text-neutral-100" title="对方已读">
                 <DoubleTickIcon />
                 <span>对方已读</span>
               </span>

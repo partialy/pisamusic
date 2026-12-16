@@ -54,8 +54,8 @@ export default function ImConversationList({
   onSelect,
 }: ImConversationListProps) {
   return (
-    <div className="flex h-full min-h-0 flex-col border-r border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#141414]">
-      <div className="space-y-2.5 border-b border-slate-200/80 p-3 dark:border-slate-800">
+    <div className="flex h-full min-h-0 flex-col border-r border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)]">
+      <div className="space-y-2.5 border-b border-[var(--pisa-page-line)] p-3">
         <Input
           allowClear
           prefix={<SearchOutlined className="pisa-text-tertiary" />}
@@ -104,24 +104,24 @@ export default function ImConversationList({
                 key={conv.rowKey}
                 type="button"
                 onClick={() => onSelect(conv)}
-                className={`flex w-full cursor-pointer items-center gap-3 border-0 border-b border-slate-100 px-3.5 py-3 text-left transition-colors dark:border-slate-800/80 ${
+                className={`flex w-full cursor-pointer items-center gap-3 border-0 border-b border-[var(--pisa-page-line)] px-3.5 py-3 text-left transition-colors ${
                   selected
-                    ? "bg-blue-50/90 dark:bg-sky-950/50"
-                    : "bg-transparent hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    ? "bg-neutral-100 dark:bg-neutral-800/90"
+                    : "bg-transparent hover:bg-[var(--pisa-page-hover)]"
                 }`}
               >
                 <div className="relative shrink-0">
                   <Avatar
                     size={42}
                     src={conv.peerProfile.avatarUrl || undefined}
-                    className="bg-emerald-500 font-semibold"
+                    className="bg-neutral-900 font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900"
                   >
                     {initial}
                   </Avatar>
                   {online && (
                     <span
                       title="用户当前在线"
-                      className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 dark:border-[#141414]"
+                      className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full border-2 border-[var(--pisa-page-surface)] bg-emerald-500"
                     />
                   )}
                 </div>
@@ -153,7 +153,7 @@ export default function ImConversationList({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50/70 px-3 py-2 text-xs pisa-text-secondary dark:border-slate-800 dark:bg-[#1a1a1a]">
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3 py-2 text-xs pisa-text-secondary">
         <span>Epoch #{authorEpoch} · 共 {total} 条</span>
         {total > pageSize && (
           <Pagination

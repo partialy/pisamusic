@@ -159,6 +159,7 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
   { key: "tasks", path: "/tasks", title: "任务中心", hideGlobalActions: true },
   { key: "scheduledTasks", path: "/scheduled-tasks", title: "定时任务" },
   { key: "files", path: "/files", title: "文件管理", hideGlobalActions: true },
+  { key: "imInbox", path: "/im-inbox", title: "联系作者", hideGlobalActions: true },
   { key: "qualityCatalog", path: "/quality-catalog", title: "音质目录", hideGlobalActions: true },
 
   {
@@ -175,16 +176,6 @@ export const ADMIN_ROUTES: AdminRouteItem[] = [
     key: "devices",
     path: "/devices",
     title: "设备管理",
-    groupKey: "account_group",
-    subGroupKey: "account_identity",
-    groupTitle: GROUP_TITLE_MAP.account_group,
-    subGroupTitle: SUBGROUP_TITLE_MAP.account_identity,
-    hideGlobalActions: true,
-  },
-  {
-    key: "imInbox",
-    path: "/im-inbox",
-    title: "联系作者",
     groupKey: "account_group",
     subGroupKey: "account_identity",
     groupTitle: GROUP_TITLE_MAP.account_group,
