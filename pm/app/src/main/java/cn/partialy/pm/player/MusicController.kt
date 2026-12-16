@@ -184,6 +184,9 @@ class MusicController @Inject constructor(
     internal fun updateBluetoothLyricOutput(output: cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput?): Boolean =
         engine.updateBluetoothLyricOutput(output)
 
+    internal fun restoreOriginalMediaMetadata(forceInvalidate: Boolean = true) =
+        engine.restoreOriginalMediaMetadata(forceInvalidate)
+
     // ==================== 状态（直接转发） ====================
 
     val currentSong: StateFlow<SongInfo?> get() = playlistManager.currentSong
@@ -223,9 +226,16 @@ class MusicController @Inject constructor(
 
     // ==================== 播放控制 ====================
 
-    fun ensurePlaybackService() {
+    fun ensurePlaybackService(reason: String = "app_foreground") {
         engine.restoreIfPossible()
-        serviceCoordinator.ensureStarted("app_foreground")
+        serviceCoordinator.ensureStarted(reason)
+    }
+
+    /** App 启动或回到前台时立即恢复队列、拉起媒体服务并复位暂停通知的手划抑制。 */
+    fun onAppForeground(isColdLaunch: Boolean = false) {
+        engine.restoreIfPossible()
+        serviceCoordinator.ensureStarted(if (isColdLaunch) "app_startup" else "app_foreground")
+        serviceCoordinator.notifyAppForeground()
     }
 
     fun isPlayListSource(sourceId: String): Boolean = playlistManager.sourceId == sourceId

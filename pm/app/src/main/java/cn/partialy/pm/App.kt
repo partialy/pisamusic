@@ -27,6 +27,7 @@ import org.jaudiotagger.tag.TagOptionSingleton
 import javax.inject.Inject
 
 @HiltAndroidApp
+@androidx.media3.common.util.UnstableApi
 class App : Application(), coil.ImageLoaderFactory {
 
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
@@ -50,6 +51,10 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
     @Inject lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
+    @Inject lateinit var musicController: cn.partialy.pm.player.MusicController
+
+    private var startedActivityCount = 0
+    private var appLaunchBroadcastRequested = false
 
     override fun onCreate() {
         super.onCreate()
@@ -59,6 +64,7 @@ class App : Application(), coil.ImageLoaderFactory {
         configManager.restoreCachedRuntimeIfNeeded()
         loveManager.preloadFromDiskAsync()
         PmMessage.init(this)
+        registerPlaybackForegroundLifecycle()
         cn.partialy.pm.conceptvip.ui.ConceptVipBannerDispatcher.install(this)
         cn.partialy.pm.ui.im.ImMessageBannerDispatcher.install(this, imSessionCoordinator)
         cn.partialy.pm.ui.player.theme.pkg.ThemePackageRepository.install(this)
@@ -99,6 +105,31 @@ class App : Application(), coil.ImageLoaderFactory {
                 android.util.Log.w("LocalMediaMatch", "词图任务恢复调度失败: ${it.javaClass.simpleName}")
             }
         }
+    }
+
+    @androidx.media3.common.util.UnstableApi
+    private fun registerPlaybackForegroundLifecycle() {
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityStarted(activity: android.app.Activity) {
+                val previous = startedActivityCount
+                startedActivityCount += 1
+                if (previous == 0) {
+                    val coldLaunch = !appLaunchBroadcastRequested
+                    appLaunchBroadcastRequested = true
+                    musicController.onAppForeground(isColdLaunch = coldLaunch)
+                }
+            }
+
+            override fun onActivityStopped(activity: android.app.Activity) {
+                startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
+            }
+
+            override fun onActivityCreated(activity: android.app.Activity, savedInstanceState: android.os.Bundle?) = Unit
+            override fun onActivityResumed(activity: android.app.Activity) = Unit
+            override fun onActivityPaused(activity: android.app.Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: android.app.Activity, outState: android.os.Bundle) = Unit
+            override fun onActivityDestroyed(activity: android.app.Activity) = Unit
+        })
     }
 
     private fun bindLoggingPolicyRuntime() {

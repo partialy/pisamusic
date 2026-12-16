@@ -2774,6 +2774,8 @@ class PlayerEngine(
                     pause()
                     updateProgressSnapshot(this, resetPosition = true)
                 }
+                refreshMediaButtonPreferences(force = true)
+                restoreOriginalMediaMetadata(forceInvalidate = true)
             }
         }
     }
@@ -2781,6 +2783,11 @@ class PlayerEngine(
     /** 仅向当前会话代理发送展示数据，失效媒体项由代理拒绝。 */
     internal fun updateBluetoothLyricOutput(output: cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput?): Boolean =
         (mediaSession?.player as? BluetoothLyricSessionPlayer)?.updateOutput(output) ?: (output == null)
+
+    /** 暂停保活与启动广播时强制清除歌词覆写，向系统提供歌曲原始元数据。 */
+    internal fun restoreOriginalMediaMetadata(forceInvalidate: Boolean = true) {
+        (mediaSession?.player as? BluetoothLyricSessionPlayer)?.restoreOriginalMetadata(forceInvalidate)
+    }
 
     /** 释放 ExoPlayer 和 MediaSession */
     fun release() {

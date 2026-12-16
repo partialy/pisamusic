@@ -33,6 +33,16 @@ internal class BluetoothLyricSessionPlayer(player: Player) : ForwardingSimpleBas
         return valid
     }
 
+    /** 暂停保活或启动广播时强制清除歌词覆写并刷新会话原始元数据状态。 */
+    fun restoreOriginalMetadata(forceInvalidate: Boolean = true) {
+        val hadOverride = output != null || windowUid != null
+        output = null
+        windowUid = null
+        if (hadOverride || forceInvalidate) {
+            invalidateState()
+        }
+    }
+
     override fun getState(): State {
         val state = super.getState()
         val value = output ?: return state

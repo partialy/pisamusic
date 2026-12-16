@@ -367,6 +367,7 @@ class MediaItemFactory(
             .setTitle(song.name)
             .setArtist(song.artist)
             .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+        song.album?.takeIf(String::isNotBlank)?.let(meta::setAlbumTitle)
         if (coverUri != null) meta.setArtworkUri(coverUri)
 
         val builder = MediaItem.Builder()
