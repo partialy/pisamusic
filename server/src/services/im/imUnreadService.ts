@@ -8,7 +8,15 @@ import {
 } from "../../db/imStore";
 import { AuthorConversationPolicy } from "./imAccessService";
 import { readImSettings, readValidAuthorUser } from "./imConfigService";
-import { ImError, type ImUnreadSummaryDto } from "./imTypes";
+import { resolveEffectiveOfficialProfile } from "./imProfileService";
+import {
+  IM_DEFAULT_AUTO_RELEASE_ENABLED,
+  IM_DEFAULT_MAX_TEXT_LENGTH,
+  IM_DEFAULT_RELEASE_DELAY_SECONDS,
+  ImError,
+  type ImRole,
+  type ImUnreadSummaryDto,
+} from "./imTypes";
 
 export interface MarkConversationReadResult {
   conversationId: string;
@@ -99,4 +107,127 @@ export async function getUserUnreadSummary(
     },
     db,
   );
+}
+
+export interface StartupImAuthorSummary {
+  id: string;
+  nickname: string;
+  avatar: string;
+  profileRevision: number;
+  official: true;
+}
+
+export interface StartupImSummary {
+  available: boolean;
+  enabled: boolean;
+  role: ImRole;
+  author: StartupImAuthorSummary | null;
+  authorEpoch: number;
+  configRevision: number;
+  autoReleaseEnabled: boolean;
+  releaseDelaySeconds: number;
+  maxTextLength: number;
+  unreadCount: number | null;
+  activeUnreadCount: number | null;
+  archivedUnreadCount: number | null;
+  unreadVersion: number | null;
+}
+
+export async function buildStartupImSummary(
+  userId: string | null,
+  absolutizeUrl: (url: string) => string = (u) => u,
+  db: DbTransaction = getAppDb(),
+): Promise<StartupImSummary> {
+  if (!userId) {
+    return {
+      available: true,
+      enabled: false,
+      role: "guest",
+      author: null,
+      authorEpoch: 0,
+      configRevision: 0,
+      autoReleaseEnabled: IM_DEFAULT_AUTO_RELEASE_ENABLED,
+      releaseDelaySeconds: IM_DEFAULT_RELEASE_DELAY_SECONDS,
+      maxTextLength: IM_DEFAULT_MAX_TEXT_LENGTH,
+      unreadCount: 0,
+      activeUnreadCount: 0,
+      archivedUnreadCount: 0,
+      unreadVersion: 0,
+    };
+  }
+
+  try {
+    const settings = await readImSettings(db);
+    const validAuthor = await readValidAuthorUser(settings.authorUserId, db);
+    const effectiveEnabled = settings.enabled && Boolean(validAuthor) && settings.authorEpoch > 0;
+    const role: ImRole = validAuthor && validAuthor.id === userId ? "author" : "user";
+
+    if (!effectiveEnabled || !validAuthor) {
+      return {
+        available: true,
+        enabled: false,
+        role,
+        author: null,
+        authorEpoch: settings.authorEpoch,
+        configRevision: settings.configRevision,
+        autoReleaseEnabled: settings.autoReleaseEnabled,
+        releaseDelaySeconds: settings.releaseDelaySeconds,
+        maxTextLength: settings.maxTextLength,
+        unreadCount: 0,
+        activeUnreadCount: 0,
+        archivedUnreadCount: 0,
+        unreadVersion: 0,
+      };
+    }
+
+    const effectiveProfile = resolveEffectiveOfficialProfile(settings, validAuthor);
+    const unread = await readUserUnreadTotals(
+      {
+        userId,
+        currentAuthorEpoch: settings.authorEpoch,
+        currentAuthorUserId: validAuthor.id,
+      },
+      db,
+    );
+
+    return {
+      available: true,
+      enabled: true,
+      role,
+      author: {
+        id: validAuthor.id,
+        nickname: effectiveProfile.displayName,
+        avatar: effectiveProfile.avatarUrl ? absolutizeUrl(effectiveProfile.avatarUrl) : "",
+        profileRevision: effectiveProfile.profileRevision,
+        official: true,
+      },
+      authorEpoch: settings.authorEpoch,
+      configRevision: settings.configRevision,
+      autoReleaseEnabled: settings.autoReleaseEnabled,
+      releaseDelaySeconds: settings.releaseDelaySeconds,
+      maxTextLength: settings.maxTextLength,
+      unreadCount: unread.unreadCount,
+      activeUnreadCount: unread.activeUnreadCount,
+      archivedUnreadCount: unread.archivedUnreadCount,
+      unreadVersion: unread.unreadVersion,
+    };
+  } catch (err) {
+    // 数据库异常绝不伪装成 0 条未读，明确标记 available=false 与 null 以便客户端后续补偿
+    console.warn("[im] 启动摘要读取失败，返回不可用态待后续补偿", err);
+    return {
+      available: false,
+      enabled: false,
+      role: "user",
+      author: null,
+      authorEpoch: 0,
+      configRevision: 0,
+      autoReleaseEnabled: IM_DEFAULT_AUTO_RELEASE_ENABLED,
+      releaseDelaySeconds: IM_DEFAULT_RELEASE_DELAY_SECONDS,
+      maxTextLength: IM_DEFAULT_MAX_TEXT_LENGTH,
+      unreadCount: null,
+      activeUnreadCount: null,
+      archivedUnreadCount: null,
+      unreadVersion: null,
+    };
+  }
 }

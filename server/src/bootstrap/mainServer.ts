@@ -19,6 +19,7 @@ import { createIpRateLimitMiddleware } from "../middleware/ipRateLimit";
 import { clientQaRouter } from "../routes/clientQa";
 import { createObviousBotBlocker } from "../middleware/obviousBotBlocker";
 import { initRealtimeServer } from "../realtime";
+import { disconnectAllImSockets } from "../realtime/im/imPublisher";
 import { adminRouter } from "../routes/admin";
 import { analyticsRouter } from "../routes/analytics";
 import { announcementsRouter } from "../routes/announcements";
@@ -462,7 +463,10 @@ async function bootstrap(): Promise<void> {
     registerResumeHook(resumeNodesAfterMaintenance);
   }
   const io = startupStep("初始化实时通信", () => initRealtimeServer(httpServer));
-  registerQuiesceHook(async () => { io.disconnectSockets(true); });
+  registerQuiesceHook(async () => {
+    disconnectAllImSockets();
+    io.disconnectSockets(true);
+  });
   await startupStep("绑定 HTTP 监听端口", async () => {
     httpServer.listen(port);
     await once(httpServer, "listening");

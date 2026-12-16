@@ -23,6 +23,12 @@ import {
   createImOfficialAvatarToken,
 } from "../services/im/imProfileService";
 import { markConversationRead } from "../services/im/imUnreadService";
+import {
+  publishImConfigChanged,
+  publishImMessage,
+  publishImMuteUpdated,
+  publishImRead,
+} from "../realtime/im/imPublisher";
 import { ImError } from "../services/im/imTypes";
 import { ok } from "../types/response";
 import { handleImRouteError } from "./im";
@@ -75,6 +81,7 @@ adminImRouter.put("/config", async (req: AdminAuthedRequest, res) => {
       },
       username,
     );
+    publishImConfigChanged(result);
     return res.json(ok(result.config, "即时通讯配置已保存"));
   } catch (error) {
     handleImRouteError(res, error, "保存即时通讯配置失败");
@@ -154,6 +161,9 @@ adminImRouter.post("/conversations/:id/messages", async (req: AdminAuthedRequest
       adminOperatorId: username,
       adminOperatorUsername: username,
     });
+    if (!result.deduplicated) {
+      void publishImMessage(result);
+    }
     return res.json(
       ok({
         message: result.message,
@@ -177,6 +187,9 @@ adminImRouter.post("/conversations/:id/read", async (req, res) => {
       conversationId,
       throughSeq: body.throughSeq,
     });
+    if (result.changed) {
+      void publishImRead(result);
+    }
     return res.json(
       ok({
         conversationId: result.conversationId,
@@ -225,6 +238,14 @@ adminImRouter.put("/mutes/:userId", async (req: AdminAuthedRequest, res) => {
       { mutedUntil: body.mutedUntil, reason: body.reason },
       username,
     );
+    publishImMuteUpdated(data.userId, {
+      muted: data.muted,
+      mutedUntil: data.mutedUntil,
+      forever: data.forever,
+      reason: data.reason,
+      updatedBy: data.updatedBy,
+      updatedAt: data.updatedAt,
+    });
     return res.json(ok(data, "用户 IM 禁言已更新"));
   } catch (error) {
     handleImRouteError(res, error, "更新用户禁言失败");
@@ -235,6 +256,12 @@ adminImRouter.put("/mutes/:userId", async (req: AdminAuthedRequest, res) => {
 adminImRouter.delete("/mutes/:userId", async (req, res) => {
   try {
     const data = await removeAdminUserMute(String(req.params.userId ?? ""));
+    publishImMuteUpdated(data.userId, {
+      muted: false,
+      mutedUntil: null,
+      forever: false,
+      reason: "",
+    });
     return res.json(ok(data, "已解除用户 IM 禁言"));
   } catch (error) {
     handleImRouteError(res, error, "解除用户禁言失败");

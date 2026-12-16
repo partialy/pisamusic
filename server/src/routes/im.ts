@@ -13,6 +13,7 @@ import {
   getUserUnreadSummary,
   markConversationRead,
 } from "../services/im/imUnreadService";
+import { publishImMessage, publishImRead } from "../realtime/im/imPublisher";
 import { ImError } from "../services/im/imTypes";
 import { fail, ok } from "../types/response";
 
@@ -137,6 +138,9 @@ imRouter.post("/conversations/:id/messages", async (req: UserAuthedRequest, res)
       messageType: body.messageType,
       senderOrigin: "pm",
     });
+    if (!result.deduplicated) {
+      void publishImMessage(result);
+    }
     return res.json(
       ok({
         message: result.message,
@@ -159,6 +163,9 @@ imRouter.post("/conversations/:id/read", async (req: UserAuthedRequest, res) => 
       conversationId: String(req.params.id ?? ""),
       throughSeq: body.throughSeq,
     });
+    if (result.changed) {
+      void publishImRead(result);
+    }
     return res.json(
       ok({
         conversationId: result.conversationId,

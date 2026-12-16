@@ -524,14 +524,19 @@ export async function updateAdminImConfig(
 export async function bumpOfficialProfileRevisionIfAuthor(
   userId: string,
   db: DbClient = getAppDb(),
-): Promise<{ bumped: boolean; profileRevision: number }> {
+): Promise<{
+  bumped: boolean;
+  authorEpoch: number;
+  profileRevision: number;
+  author: ImPeerProfile | null;
+}> {
   return db.transaction(async (tx) => {
     const current = await ensureImSettingsRowTx(tx);
     if (!current.authorUserId || current.authorUserId !== userId) {
-      return { bumped: false, profileRevision: current.profileRevision };
+      return { bumped: false, authorEpoch: current.authorEpoch, profileRevision: current.profileRevision, author: null };
     }
     if (current.officialNicknameOverride && current.officialAvatarFileId) {
-      return { bumped: false, profileRevision: current.profileRevision };
+      return { bumped: false, authorEpoch: current.authorEpoch, profileRevision: current.profileRevision, author: null };
     }
     const nextProfileRevision = current.profileRevision + 1;
     const now = Date.now();
@@ -539,9 +544,10 @@ export async function bumpOfficialProfileRevisionIfAuthor(
       "UPDATE im_settings SET profile_revision = ?, updated_at = ? WHERE id = 1",
       [nextProfileRevision, now],
     );
+    let effective: ImPeerProfile | null = null;
     if (current.authorEpoch > 0) {
       const authorUser = await readImUserById(userId, tx);
-      const effective = resolveEffectiveOfficialProfile(
+      effective = resolveEffectiveOfficialProfile(
         { ...current, profileRevision: nextProfileRevision },
         authorUser,
       );
@@ -559,6 +565,11 @@ export async function bumpOfficialProfileRevisionIfAuthor(
         now,
       );
     }
-    return { bumped: true, profileRevision: nextProfileRevision };
+    return {
+      bumped: true,
+      authorEpoch: current.authorEpoch,
+      profileRevision: nextProfileRevision,
+      author: effective,
+    };
   });
 }

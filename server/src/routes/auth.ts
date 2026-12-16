@@ -28,6 +28,7 @@ import { sendContactCode, sendEmailCode, verifyContactCode, verifyEmailCode, typ
 import { createAccountAvatarUploadToken } from "../services/qiniuReleaseFiles";
 import { prepareAccountAvatar, removeAccountAvatar, verifyAccountAvatar } from "../services/accountAvatarStorage";
 import { bumpOfficialProfileRevisionIfAuthor } from "../services/im/imConfigService";
+import { publishImOfficialProfileUpdated } from "../realtime/im/imPublisher";
 import { issueUserAuthToken, type UserAuthTokenResult } from "../services/userTokenService";
 import { requireAuthDevice } from "../middleware/authDeviceIdentity";
 import { getClientIp } from "../middleware/clientIp";
@@ -516,9 +517,19 @@ authRouter.patch("/profile", requireUserJwt, async (req: UserAuthedRequest, res)
       });
     }
     if (patch.nickname !== undefined || patch.username !== undefined || patch.avatarKey !== undefined) {
-      await bumpOfficialProfileRevisionIfAuthor(current.id).catch((err) => {
-        console.warn("[im] 作者账号资料变更刷新官方版本失败", current.id, err);
-      });
+      await bumpOfficialProfileRevisionIfAuthor(current.id)
+        .then((res) => {
+          if (res.bumped) {
+            publishImOfficialProfileUpdated({
+              authorEpoch: res.authorEpoch,
+              profileRevision: res.profileRevision,
+              author: res.author,
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn("[im] 作者账号资料变更刷新官方版本失败", current.id, err);
+        });
     }
     return res.json(ok(await issueToken(updated), "资料已更新"));
   } catch (error) {
