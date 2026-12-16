@@ -1,6 +1,7 @@
 import type { LibraryIdentity, UnassociatedPreview, LibraryImportResult } from "./accountLibrary";
 import type { AppShareResult } from "./appShare";
 import type {
+  AccountPasswordResetPayload,
   AccountUser,
   ContributorGrowth,
   LoginPageNotice,
@@ -456,12 +457,6 @@ type AccountProfileUpdatePayload = import("./account").AccountProfileUpdatePaylo
 
 type AccountPasswordChangePayload = {
   currentPassword: string;
-  newPassword: string;
-};
-
-type AccountPasswordResetPayload = {
-  email: string;
-  code: string;
   newPassword: string;
 };
 
@@ -924,12 +919,14 @@ type ElectronIpcApi = {
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
   logoutAccount: () => Promise<AccountSession>;
   sendAccountEmailCode: (payload: AccountEmailCodePayload) => Promise<AccountEmailCodeResult>;
+  sendAccountPhoneResetCode: (payload: { phone: string }) => Promise<AccountEmailCodeResult>;
   loginAccountByPassword: (payload: AccountPasswordLoginPayload) => Promise<AccountSession>;
   loginAccountByCode: (payload: AccountCodeLoginPayload) => Promise<AccountSession>;
   registerAccount: (payload: AccountRegisterPayload) => Promise<AccountSession>;
   listUnreadDirectMessages: () => Promise<DirectMessageUnreadPage>;
   dismissDirectMessage: (id: string) => void;
   sendProfileEmailCode: (payload: { email: string }) => Promise<AccountEmailCodeResult>;
+  sendProfilePhoneCode: (payload: { phone: string }) => Promise<AccountEmailCodeResult>;
   updateAccountProfile: (payload: AccountProfileUpdatePayload) => Promise<AccountSession>;
   changeAccountPassword: (payload: AccountPasswordChangePayload) => Promise<{ updated: boolean }>;
   resetAccountPassword: (payload: AccountPasswordResetPayload) => Promise<{ updated: boolean }>;

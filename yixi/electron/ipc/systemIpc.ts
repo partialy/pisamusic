@@ -24,7 +24,8 @@ import {
   registerAccount,
   resetAccountPassword,
   sendAccountEmailCode,
-  sendProfileEmailCode,
+  sendAccountPhoneResetCode,
+  sendProfileContactCode,
   submitFeedback,
   listMyFeedback,
   getMyFeedbackDetail,
@@ -177,6 +178,9 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   ipcMain.handle("account:send-email-code", (_event, payload: { email: string; purpose: "register" | "login" | "reset_password" }) =>
     sendAccountEmailCode(payload)
   );
+  ipcMain.handle("account:send-phone-reset-code", (_event, payload: { phone: string }) =>
+    sendAccountPhoneResetCode(payload.phone)
+  );
   ipcMain.handle("account:login-password", async (_event, payload: { identifier: string; password: string }) => {
     const session = await loginAccountByPassword(payload);
     if (session?.user?.id) {
@@ -202,7 +206,10 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
     return publicAccountSession();
   });
   ipcMain.handle("account:profile-email-code", (_event, payload: { email: string }) =>
-    sendProfileEmailCode(payload)
+    sendProfileContactCode("email", payload.email)
+  );
+  ipcMain.handle("account:profile-phone-code", (_event, payload: { phone: string }) =>
+    sendProfileContactCode("phone", payload.phone)
   );
   ipcMain.handle(
     "account:update-profile",
@@ -212,7 +219,7 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   ipcMain.handle("account:change-password", (_event, payload: { currentPassword: string; newPassword: string }) =>
     changeAccountPassword(payload)
   );
-  ipcMain.handle("account:reset-password", (_event, payload: { email: string; code: string; newPassword: string }) =>
+  ipcMain.handle("account:reset-password", (_event, payload: Parameters<typeof resetAccountPassword>[0]) =>
     resetAccountPassword(payload)
   );
 
