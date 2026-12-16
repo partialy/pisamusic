@@ -1333,16 +1333,10 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             isClickable = false
             isFocusable = false
         }
-        val hole = View(context).apply {
-            setBackgroundResource(R.drawable.bg_mini_player_vinyl_hole)
-            isClickable = false
-            isFocusable = false
-        }
         val host = FrameLayout(context).apply {
             addView(ring, LayoutParams(dp(48f), dp(48f), Gravity.CENTER))
             addView(disc, LayoutParams(dp(41f), dp(41f), Gravity.CENTER))
             addView(cover, LayoutParams(dp(35f), dp(35f), Gravity.CENTER))
-            addView(hole, LayoutParams(dp(5f), dp(5f), Gravity.CENTER))
         }
         return VinylBundle(host, ring, cover)
     }

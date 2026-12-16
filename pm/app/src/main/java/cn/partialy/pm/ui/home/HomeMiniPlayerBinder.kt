@@ -84,7 +84,7 @@ class HomeMiniPlayerBinder internal constructor(
     )
     private val defaultCardElevation = mini.miniPlayerCard.cardElevation
     private val density = activity.resources.displayMetrics.density
-    private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc, mini.miniPlayerVinylHole)
+    private val decorViews: List<View> = listOf(mini.miniPlayerVinylDisc)
 
     private val localMediaCovers = cn.partialy.pm.localmedia.LocalMediaCoverRepository.from(activity)
     private val coverMotion = MiniPlayerCoverMotion(mini.miniPlayerCover)
