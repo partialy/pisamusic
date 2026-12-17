@@ -77,9 +77,11 @@ export type FileRecordInfo = {
   deletedAt: number | null;
 };
 
+export type FileRecordUsageFilter = FileRecordUsageType | "im-image" | "im-file" | "all";
+
 export type FileRecordListQuery = {
   status?: FileRecordStatus | "all";
-  usageType?: FileRecordUsageType | "all";
+  usageType?: FileRecordUsageFilter;
   provider?: StorageProvider;
   platform?: string;
   version?: string;
@@ -520,8 +522,13 @@ export async function listFileRecords(query: FileRecordListQuery = {}): Promise<
     params.push(query.provider);
   }
   if (query.usageType && query.usageType !== "all") {
-    where.push("usage_type = ?");
-    params.push(query.usageType);
+    if (query.usageType === "im-image" || query.usageType === "im-file") {
+      where.push("usage_type = ? AND asset_type = ?");
+      params.push("im-attachment", query.usageType);
+    } else {
+      where.push("usage_type = ?");
+      params.push(query.usageType);
+    }
   }
   if (query.platform?.trim()) {
     where.push("platform LIKE ?");

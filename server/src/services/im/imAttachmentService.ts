@@ -325,13 +325,12 @@ export interface CreateImAttachmentTokenInput {
   isAdmin?: boolean;
 }
 
-export interface ImAttachmentTokenResult {
-  ticket: StorageUploadTicket;
+export type ImAttachmentTokenResult = StorageUploadTicket & {
   kind: ImAttachmentKind;
   fileName: string;
   ext: string;
   mimeType: string;
-}
+};
 
 export async function createImAttachmentUploadToken(
   input: CreateImAttachmentTokenInput,
@@ -375,7 +374,7 @@ export async function createImAttachmentUploadToken(
     multipart: true,
   });
 
-  return { ticket, kind, fileName, ext, mimeType };
+  return { ...ticket, kind, fileName, ext, mimeType };
 }
 
 export interface CompleteImAttachmentInput {

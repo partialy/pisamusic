@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { readFileRecordById } from "../../db/configStore";
-import type { FileRecordUsageType } from "../../db/files/fileRecordStore";
+import type { FileRecordUsageFilter } from "../../db/files/fileRecordStore";
 import { deleteManagedFileRecord, executeFileBatchDeletion, FileBatchInputError, listAdminFileRecords,
   previewFileBatchDeletion } from "../../services/fileManagementService";
 import { completeFileImageReplacement, FileImageCompressionError, prepareFileImageReplacement,
@@ -13,7 +13,7 @@ import { fail, ok } from "../../types/response";
 export const adminFilesRouter = Router();
 adminFilesRouter.use("/migrations", adminFileMigrationsRouter);
 
-const FILE_USAGE_TYPES: FileRecordUsageType[] = [
+const FILE_USAGE_FILTERS: FileRecordUsageFilter[] = [
   "release-package",
   "desktop-update",
   "cloud-music",
@@ -27,10 +27,13 @@ const FILE_USAGE_TYPES: FileRecordUsageType[] = [
   "account-avatar",
   "faq-image",
   "player-theme",
+  "im-attachment",
+  "im-image",
+  "im-file",
 ];
 
-function normalizeUsageType(value: string): FileRecordUsageType | "all" {
-  return FILE_USAGE_TYPES.some((type) => type === value) ? value as FileRecordUsageType : "all";
+function normalizeUsageType(value: string): FileRecordUsageFilter {
+  return FILE_USAGE_FILTERS.some((type) => type === value) ? value as FileRecordUsageFilter : "all";
 }
 
 adminFilesRouter.get("/", async (req, res) => {

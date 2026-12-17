@@ -32,13 +32,28 @@ type DeleteObject = (bucket: string, key: string) => Promise<void>;
 export async function listAdminFileRecords(query: FileRecordListQuery) {
   const result = await listFileRecords(query);
   const ids = [...new Set(result.list.flatMap(file => {
-    const id = file.usageType === "account-avatar" ? fileAvatarOwnerId(file) : undefined;
-    return id ? [id] : [];
+    if (file.usageType === "account-avatar") {
+      const id = fileAvatarOwnerId(file);
+      return id ? [id] : [];
+    }
+    if (file.usageType === "im-attachment" && file.ownerUserId) {
+      return [file.ownerUserId];
+    }
+    return [];
   }))];
   const owners = ids.length ? await getAppDb().query<{ id: string; display_name: string; username: string; avatar_key: string }>(
     `SELECT id,display_name,username,avatar_key FROM users WHERE id IN (${ids.map(() => "?").join(",")})`, ids) : [];
   const byId = new Map(owners.map(owner => [owner.id, owner]));
   return { ...result, list: result.list.map(file => {
+    if (file.usageType === "im-attachment") {
+      const owner = file.ownerUserId ? byId.get(file.ownerUserId) : undefined;
+      return {
+        ...file,
+        fileOwner: owner
+          ? { id: owner.id, name: owner.display_name || owner.username }
+          : (file.ownerUserId ? { id: file.ownerUserId, name: file.ownerUserId } : null),
+      };
+    }
     if (file.usageType !== "account-avatar") return file;
     const owner = byId.get(fileAvatarOwnerId(file) ?? "");
     if (owner && (file.ownerUserId || owner.avatar_key === file.objectKey)) return { ...file, avatarOwner: {
