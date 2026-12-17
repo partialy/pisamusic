@@ -269,16 +269,17 @@
                                     tools:text="最近喜欢 · 出现又离开 - 梁博" />
                             </LinearLayout>
 
+                            <!-- 白色三角向右补偿 1dp，使图形重心与圆底居中。 -->
                             <ImageButton
                                 android:id="@+id/favQuickPlayButton"
                                 android:layout_width="38dp"
                                 android:layout_height="38dp"
                                 android:background="@drawable/bg_mine_quick_play_rose"
                                 android:contentDescription="@string/mine_refreshed_fav_play_cd"
-                                android:paddingStart="9dp"
-                                android:paddingTop="10dp"
-                                android:paddingEnd="11dp"
-                                android:paddingBottom="10dp"
+                                android:paddingLeft="8dp"
+                                android:paddingTop="7dp"
+                                android:paddingRight="6dp"
+                                android:paddingBottom="7dp"
                                 android:scaleType="fitCenter"
                                 app:tint="@android:color/white"
                                 android:src="@drawable/ic_play_anim_24" />
