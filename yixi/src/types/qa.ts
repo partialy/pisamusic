@@ -1,32 +1,9 @@
-import type { ActionBinding } from "../action/protocol";
+import type { PmDoc } from "../shared/pmDoc/protocol";
 
 export type QaDiscoverTab = "feed" | "checkin" | "faq";
 export type QaPermission = "commentable" | "readonly";
 export type QaItemStatus = "published" | "hidden";
 export type QaMyQuestionStatus = "pending" | "replied" | "published" | "unpublished";
-
-export type QaTextBlock = {
-  sort: number;
-  type: "text";
-  content: string;
-  color?: string;
-  bold?: boolean;
-  italic?: boolean;
-  action?: ActionBinding | null;
-  unsupportedAction?: boolean;
-  end_wrap?: number;
-};
-
-export type QaImageBlock = {
-  sort: number;
-  type: "image";
-  fileId: string;
-  content: string;
-  alt?: string;
-  end_wrap?: number;
-};
-
-export type QaContentBlock = QaTextBlock | QaImageBlock;
 
 export type QaPublicListItem = {
   id: string;
@@ -47,7 +24,7 @@ export type QaDetailItem = {
   answer: string;
   isOfficial: boolean;
   askerName: string;
-  content: QaContentBlock[];
+  content: PmDoc;
   commentCount: number;
   permission: QaPermission;
   status: QaItemStatus;

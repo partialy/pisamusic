@@ -1,35 +1,15 @@
-import {
-  parseAction,
-  parseBinding,
-  selectAction,
-  type ActionBinding,
-} from "../action/protocol";
+import { parseAction, selectAction, type ActionBinding } from "../action/protocol";
 import {
   DESKTOP_OVERLAY_PAGES,
   isDesktopActionSupportedUri as isSupportedDesktopUri,
 } from "../action/desktopActionRegistry";
 import type {
   QaCommentItem,
-  QaContentBlock,
-  QaImageBlock,
   QaNormalizedPostCommentResult,
   QaReplyItem,
-  QaTextBlock,
 } from "../types/qa";
-
-const COLOR_MAP: Record<string, string> = {
-  neutral: "var(--text-secondary)",
-  muted: "var(--text-secondary)",
-  primary: "var(--color-primary)",
-  info: "#0284c7",
-  success: "#059669",
-  warning: "#d97706",
-  danger: "#e11d48",
-};
-
-const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
-const HTTPS_URL = /^https:\/\/[^\s]+$/i;
-const LINK_OPERATIONS = new Set(["open_url", "open_page", "open_setting", "open_faq", "join_room", "open_share"]);
+import type { PmDoc } from "../shared/pmDoc/protocol";
+import { normalizePmDoc } from "./pmDoc";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -44,58 +24,8 @@ function readNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(num) ? num : fallback;
 }
 
-export function clampEndWrap(value: unknown, fallback = 0): number {
-  const num = typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : fallback;
-  return Math.max(0, Math.min(3, num));
-}
-
-export function isValidQaColor(value: unknown): value is string {
-  return typeof value === "string" && (Object.prototype.hasOwnProperty.call(COLOR_MAP, value.trim().toLowerCase()) || HEX_COLOR.test(value.trim()));
-}
-
-export function resolveQaColor(color?: string | null): string | undefined {
-  if (!color) return undefined;
-  const trimmed = color.trim();
-  const key = trimmed.toLowerCase();
-  if (Object.prototype.hasOwnProperty.call(COLOR_MAP, key)) {
-    return COLOR_MAP[key];
-  }
-  return HEX_COLOR.test(trimmed) ? trimmed : undefined;
-}
-
 export function isDesktopActionSupportedUri(uri: string): boolean {
   return isSupportedDesktopUri(uri);
-}
-
-export function parseDesktopQaAction(value: unknown): ActionBinding | null {
-  if (!value) return null;
-  try {
-    const binding = parseBinding(value);
-    const uri = selectAction(binding, "desktop");
-    return isDesktopActionSupportedUri(uri) ? binding : null;
-  } catch {
-    return null;
-  }
-}
-
-export function getDesktopQaActionOperation(action?: ActionBinding | null): string | undefined {
-  if (!action) return undefined;
-  try {
-    const uri = selectAction(action, "desktop");
-    if (!isDesktopActionSupportedUri(uri)) return undefined;
-    return parseAction(uri).operation;
-  } catch {
-    return undefined;
-  }
-}
-
-export function shouldUnderlineQaAction(action?: ActionBinding | null): boolean {
-  const op = getDesktopQaActionOperation(action);
-  return Boolean(op && LINK_OPERATIONS.has(op));
-}
-
-export function isCopyQaAction(action?: ActionBinding | null): boolean {
-  return getDesktopQaActionOperation(action) === "copy_text";
 }
 
 export function isRouteLeavingDesktopAction(action?: ActionBinding | null): boolean {
@@ -109,62 +39,14 @@ export function isRouteLeavingDesktopAction(action?: ActionBinding | null): bool
       if (DESKTOP_OVERLAY_PAGES.has(page)) return false;
       return page !== "discover" && page !== "checkin" && page !== "faq";
     }
-    return (
-      parsed.operation === "search" ||
-      parsed.operation === "open_playlist"
-    );
+    return parsed.operation === "search" || parsed.operation === "open_playlist";
   } catch {
     return false;
   }
 }
 
-export function normalizeQaContentBlocks(raw: unknown, fallbackAnswer?: string | null): QaContentBlock[] {
-  const indexed: Array<{ index: number; block: QaContentBlock }> = [];
-  if (Array.isArray(raw)) {
-    raw.forEach((entry, index) => {
-      if (!isRecord(entry) || typeof entry.type !== "string") return;
-      const sort = typeof entry.sort === "number" && Number.isFinite(entry.sort) ? Math.trunc(entry.sort) : index;
-      if (entry.type === "text" && typeof entry.content === "string" && entry.content.length > 0) {
-        const hasRawAction = entry.action !== undefined && entry.action !== null;
-        const action = parseDesktopQaAction(entry.action);
-        const block: QaTextBlock = {
-          sort,
-          type: "text",
-          content: entry.content,
-          ...(isValidQaColor(entry.color) ? { color: entry.color.trim().toLowerCase() } : {}),
-          ...(entry.bold === true ? { bold: true } : {}),
-          ...(entry.italic === true ? { italic: true } : {}),
-          ...(action ? { action } : {}),
-          ...(hasRawAction && !action ? { unsupportedAction: true } : {}),
-          end_wrap: clampEndWrap(entry.end_wrap, 0),
-        };
-        indexed.push({ index, block });
-        return;
-      }
-      if (entry.type === "image") {
-        const fileId = typeof entry.fileId === "string" ? entry.fileId.trim() : "";
-        const url = typeof entry.content === "string" && HTTPS_URL.test(entry.content.trim()) ? entry.content.trim() : "";
-        if (!fileId && !url) return;
-        const block: QaImageBlock = {
-          sort,
-          type: "image",
-          fileId,
-          content: url,
-          alt: typeof entry.alt === "string" ? entry.alt.trim() : "",
-          end_wrap: clampEndWrap(entry.end_wrap, 1),
-        };
-        indexed.push({ index, block });
-      }
-    });
-  }
-  const normalized = indexed
-    .sort((a, b) => (a.block.sort !== b.block.sort ? a.block.sort - b.block.sort : a.index - b.index))
-    .map((item) => item.block);
-
-  if (normalized.length === 0 && typeof fallbackAnswer === "string" && fallbackAnswer.trim().length > 0) {
-    return [{ sort: 0, type: "text", content: fallbackAnswer.trim(), end_wrap: 0 }];
-  }
-  return normalized;
+export function normalizeQaContentDoc(raw: unknown, fallbackAnswer?: string | null): PmDoc {
+  return normalizePmDoc(raw, fallbackAnswer ?? "");
 }
 
 export function normalizeQaReply(raw: unknown): QaReplyItem {
@@ -232,9 +114,10 @@ export function isQaNotFoundError(error: unknown): boolean {
 }
 
 export function createQaRequestId(prefix = "qa"): string {
-  const random = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
-    : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const random =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 16)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
   return `${prefix}_${random}`.slice(0, 64);
 }
 
