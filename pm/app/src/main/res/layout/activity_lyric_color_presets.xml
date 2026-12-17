@@ -19,7 +19,7 @@
             style="@style/Widget.Pm.PageLeadingAction"
             android:layout_gravity="start|center_vertical"
             android:contentDescription="@string/cd_back"
-            android:src="@drawable/ic_back_24"
+            android:src="@drawable/ic_chevron_left_24"
             app:tint="@color/account_login_text_primary" />
 
         <TextView

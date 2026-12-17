@@ -128,7 +128,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         }
         val backBtn = ImageButton(context).apply {
-            setImageResource(R.drawable.ic_back_24)
+            setImageResource(R.drawable.ic_chevron_left_24)
             imageTintList = android.content.res.ColorStateList.valueOf(primaryText)
             background = null
             contentDescription = context.getString(R.string.cancel)

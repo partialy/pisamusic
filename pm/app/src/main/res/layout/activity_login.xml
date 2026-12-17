@@ -21,7 +21,7 @@
         style="@style/Widget.Pm.PageLeadingAction"
         android:layout_marginTop="4dp"
         android:contentDescription="@string/account_login_back"
-        android:src="@drawable/ic_back_24"
+        android:src="@drawable/ic_chevron_left_24"
         app:tint="@color/account_login_text_primary"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />

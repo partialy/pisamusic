@@ -34,7 +34,7 @@
                     android:contentDescription="@string/cd_back"
                     android:padding="8dp"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_back_24"
+                    android:src="@drawable/ic_chevron_left_24"
                     app:tint="#FFFFFF" />
 
                 <TextView

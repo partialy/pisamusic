@@ -16,7 +16,7 @@
             android:layout_width="match_parent"
             android:layout_height="?attr/actionBarSize"
             android:background="@color/home_header_bg"
-            app:navigationIcon="@drawable/ic_back_24"
+            app:navigationIcon="@drawable/ic_chevron_left_24"
             app:title="@string/dev_debug_title" />
     </com.google.android.material.appbar.AppBarLayout>
 

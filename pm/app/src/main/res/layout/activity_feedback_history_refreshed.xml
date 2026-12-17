@@ -33,7 +33,7 @@
                 android:id="@+id/feedbackHistoryBackButton"
                 style="@style/Widget.Pm.PageLeadingAction"
                 android:contentDescription="@string/feedback_back"
-                android:src="@drawable/ic_back_24"
+                android:src="@drawable/ic_chevron_left_24"
                 app:tint="@color/search_text_primary" />
 
             <TextView

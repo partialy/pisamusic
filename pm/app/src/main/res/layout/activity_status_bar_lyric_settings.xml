@@ -4,7 +4,7 @@
     android:background="@color/home_page_bg" android:fitsSystemWindows="false" android:orientation="vertical">
     <View android:id="@+id/statusBarSpacer" android:layout_width="match_parent" android:layout_height="0dp" android:background="@color/home_page_bg" />
     <com.google.android.material.appbar.AppBarLayout android:layout_width="match_parent" android:layout_height="wrap_content" app:elevation="0dp">
-        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" android:background="@color/home_page_bg" app:navigationIcon="@drawable/ic_back_24" app:title="@string/settings_status_bar_lyric_title" />
+        <com.google.android.material.appbar.MaterialToolbar android:id="@+id/toolbar" android:layout_width="match_parent" android:layout_height="?attr/actionBarSize" android:background="@color/home_page_bg" app:navigationIcon="@drawable/ic_chevron_left_24" app:title="@string/settings_status_bar_lyric_title" />
     </com.google.android.material.appbar.AppBarLayout>
     <androidx.core.widget.NestedScrollView android:id="@+id/statusLyricScroll" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:overScrollMode="never">
         <include layout="@layout/layout_status_bar_lyric_controls" />

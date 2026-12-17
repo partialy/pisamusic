@@ -42,7 +42,7 @@
                     android:contentDescription="@string/local_music_back"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_back_24"
+                    android:src="@drawable/ic_chevron_left_24"
                     app:tint="?attr/colorOnSurface" />
 
                 <LinearLayout
@@ -306,7 +306,7 @@
                     android:contentDescription="@string/local_music_back"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_back_24"
+                    android:src="@drawable/ic_chevron_left_24"
                     app:tint="?attr/colorOnSurface" />
 
                 <TextView

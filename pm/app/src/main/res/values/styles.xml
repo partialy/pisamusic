@@ -80,7 +80,7 @@
         <item name="boxCornerRadiusBottomEnd">@dimen/pm_text_input_corner_radius</item>
     </style>
 
-    <!-- 48dp 点击区内的 24dp 图标从页面 12dp 基线开始绘制。 -->
+    <!-- 前导按钮使用 48dp 点击区和 24dp 图标绘制区。 -->
     <style name="Widget.Pm.PageLeadingAction">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
