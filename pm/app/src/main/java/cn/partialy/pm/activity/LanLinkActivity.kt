@@ -32,7 +32,6 @@ import cn.partialy.pm.lanlink.protocol.LanLinkRole
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncConfig
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncMath
 import cn.partialy.pm.listen.ListenTogetherManager
-import cn.partialy.pm.player.MusicController
 import cn.partialy.pm.share.ShareQrBitmapFactory
 import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.PmBottomSheet
@@ -58,7 +57,6 @@ import kotlin.math.min
 @AndroidEntryPoint
 class LanLinkActivity : BaseActivity() {
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
-    @Inject lateinit var musicController: MusicController
 
     private lateinit var binding: ActivityLanLinkBinding
     private var selectedTab: String = TAB_HOST

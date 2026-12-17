@@ -322,10 +322,11 @@ class LanLinkHostService(
         val coverId = runCatching {
             URLDecoder.decode(pathOnly.removePrefix(LanLinkProtocol.COVER_PATH_PREFIX), "UTF-8")
         }.getOrNull().orEmpty()
-        if (coverId.isBlank() || coverResolver == null) {
+        val resolver = coverResolver
+        if (coverId.isBlank() || resolver == null) {
             return LanHttpResponse(404, body = "Cover Not Found".toByteArray())
         }
-        val asset = runCatching { coverResolver.invoke(coverId) }.getOrNull()
+        val asset = runCatching { resolver.invoke(coverId) }.getOrNull()
             ?: return LanHttpResponse(404, body = "Cover Not Found".toByteArray())
         return LanHttpResponse(200, asset.contentType, asset.bytes)
     }
