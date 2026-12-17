@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   Alert,
-  Avatar,
   Badge,
   Button,
   Image,
@@ -25,7 +24,6 @@ import {
   DeleteOutlined,
   EditOutlined,
   PauseCircleOutlined,
-  PictureOutlined,
   PlayCircleOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -33,6 +31,7 @@ import {
   UnorderedListOutlined,
 } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
+import { DEFAULT_MUSIC_COVER_URL } from "../../utils/songCover";
 import { ModalTitle } from "../ui/ModalTitle";
 import {
   cleanupCloudMusicTemp,
@@ -348,27 +347,16 @@ export default function CloudMusicManagementTab({ themeColor: _ }: Props) {
         const coverUrl = record.cover?.url;
         return (
           <div className="flex justify-center">
-            {coverUrl ? (
-              <Image
-                src={coverUrl}
-                width={44}
-                height={44}
-                className="rounded-md object-cover"
-                style={{ border: "1px solid var(--pisa-page-line)" }}
-                alt={record.title}
-              />
-            ) : (
-              <Avatar
-                shape="square"
-                size={44}
-                icon={<PictureOutlined />}
-                style={{
-                  background: "var(--pisa-page-subtle)",
-                  color: "var(--pisa-page-tertiary)",
-                  border: "1px solid var(--pisa-page-line)",
-                }}
-              />
-            )}
+            <Image
+              src={coverUrl || DEFAULT_MUSIC_COVER_URL}
+              fallback={DEFAULT_MUSIC_COVER_URL}
+              preview={Boolean(coverUrl)}
+              width={44}
+              height={44}
+              className="rounded-md object-cover"
+              style={{ border: "1px solid var(--pisa-page-line)" }}
+              alt={record.title}
+            />
           </div>
         );
       },

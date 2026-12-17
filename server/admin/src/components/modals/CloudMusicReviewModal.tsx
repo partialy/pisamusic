@@ -29,6 +29,7 @@ import type {
   CloudMusicReviewInput,
   CloudMusicTrack,
 } from "../../types/cloudMusic";
+import { DEFAULT_MUSIC_COVER_URL } from "../../utils/songCover";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -159,7 +160,9 @@ export default function CloudMusicReviewModal({
                 <Image
                   width={52}
                   height={52}
-                  src={track.cover?.url}
+                  src={track.cover?.url || DEFAULT_MUSIC_COVER_URL}
+                  fallback={DEFAULT_MUSIC_COVER_URL}
+                  preview={Boolean(track.cover?.url)}
                   className="rounded-md object-cover shrink-0"
                   style={{ border: "1px solid var(--pisa-page-line)" }}
                   alt={track.title}

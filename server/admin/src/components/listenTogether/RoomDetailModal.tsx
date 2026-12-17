@@ -19,10 +19,10 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import {
   CustomerServiceOutlined,
-  SoundOutlined,
   UserOutlined,
 } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
+import { DEFAULT_MUSIC_COVER_URL, resolveSongCoverUrl } from "../../utils/songCover";
 import { ModalTitle } from "../ui/ModalTitle";
 import {
   fetchAdminOnlineRoomDetail,
@@ -419,26 +419,20 @@ export default function RoomDetailModal({
                 {onlineDetail.song ? (
                   <Row align="middle" gutter={16}>
                     <Col>
-                      {onlineDetail.song.cover ? (
-                        <Image
-                          src={onlineDetail.song.cover.replace("{size}", "120")}
-                          width={52}
-                          height={52}
-                          className="rounded-md object-cover shrink-0"
-                          style={{ border: "1px solid var(--pisa-page-line)" }}
-                          fallback="/static/account-avatars/default.jpg"
-                        />
-                      ) : (
-                        <div
-                          className="w-[52px] h-[52px] rounded-md flex items-center justify-center"
-                          style={{
-                            background: "var(--pisa-page-subtle)",
-                            border: "1px solid var(--pisa-page-line)",
-                          }}
-                        >
-                          <SoundOutlined className="text-lg pisa-text-tertiary" />
-                        </div>
-                      )}
+                      {(() => {
+                        const coverSrc = resolveSongCoverUrl(onlineDetail.song.cover, 120);
+                        return (
+                          <Image
+                            src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+                            width={52}
+                            height={52}
+                            preview={Boolean(coverSrc)}
+                            className="rounded-md object-cover shrink-0"
+                            style={{ border: "1px solid var(--pisa-page-line)" }}
+                            fallback={DEFAULT_MUSIC_COVER_URL}
+                          />
+                        );
+                      })()}
                     </Col>
                     <Col flex="auto">
                       <div className="flex flex-wrap items-center gap-2">
@@ -619,29 +613,20 @@ export default function RoomDetailModal({
                 {historyDetail.lastSong ? (
                   <Row align="middle" gutter={16}>
                     <Col>
-                      {historyDetail.lastSong.cover ? (
-                        <Image
-                          src={historyDetail.lastSong.cover.replace(
-                            "{size}",
-                            "120",
-                          )}
-                          width={52}
-                          height={52}
-                          className="rounded-md object-cover shrink-0"
-                          style={{ border: "1px solid var(--pisa-page-line)" }}
-                          fallback="/static/account-avatars/default.jpg"
-                        />
-                      ) : (
-                        <div
-                          className="w-[52px] h-[52px] rounded-md flex items-center justify-center"
-                          style={{
-                            background: "var(--pisa-page-subtle)",
-                            border: "1px solid var(--pisa-page-line)",
-                          }}
-                        >
-                          <SoundOutlined className="text-lg pisa-text-tertiary" />
-                        </div>
-                      )}
+                      {(() => {
+                        const coverSrc = resolveSongCoverUrl(historyDetail.lastSong.cover, 120);
+                        return (
+                          <Image
+                            src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+                            width={52}
+                            height={52}
+                            preview={Boolean(coverSrc)}
+                            className="rounded-md object-cover shrink-0"
+                            style={{ border: "1px solid var(--pisa-page-line)" }}
+                            fallback={DEFAULT_MUSIC_COVER_URL}
+                          />
+                        );
+                      })()}
                     </Col>
                     <Col flex="auto">
                       <div className="flex flex-wrap items-center gap-2">

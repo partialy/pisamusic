@@ -5,7 +5,7 @@ import { Area, AreaChart, CartesianGrid, Tooltip as RechartsTooltip, XAxis, YAxi
 import { fetchSongDownloadOverview, fetchTopDownloadedSongs } from "../../api/songDownloads";
 import { downloadSourceOptions } from "../../types/musicSources";
 import type { SongDownloadOverviewStats, TopDownloadedSongItem } from "../../types/songDownloads";
-import { resolveSongCoverUrl } from "../../utils/songCover";
+import { DEFAULT_MUSIC_COVER_URL, handleMusicCoverError, resolveSongCoverUrl } from "../../utils/songCover";
 import DashboardMetricCard from "../dashboard/DashboardMetricCard";
 import DashboardTrendCard from "../dashboard/DashboardTrendCard";
 
@@ -97,13 +97,12 @@ export default function SongDownloadsOverviewTab({ themeColor, filters, onFilter
         const coverSrc = resolveSongCoverUrl(r.coverUrl, 240);
         return (
           <div className="flex items-center gap-3">
-            {coverSrc ? (
-              <img src={coverSrc} alt="" className="h-10 w-10 rounded-lg object-cover bg-[var(--pisa-page-subtle)]" />
-            ) : (
-              <div className="h-10 w-10 rounded-lg bg-[var(--pisa-page-subtle)] flex items-center justify-center text-xs pisa-text-tertiary">
-                无图
-              </div>
-            )}
+            <img
+              src={coverSrc || DEFAULT_MUSIC_COVER_URL}
+              alt=""
+              className="h-10 w-10 shrink-0 rounded-lg object-cover bg-[var(--pisa-page-subtle)]"
+              onError={handleMusicCoverError}
+            />
             <div className="min-w-0">
               <div className="font-medium pisa-text-primary truncate max-w-[260px]">{r.songName || "未知歌曲"}</div>
               <div className="text-xs pisa-text-secondary truncate max-w-[260px]">
