@@ -24,6 +24,12 @@ export function fileProviderName(provider: FileRecordInfo["provider"]): string {
 }
 
 export function fileUsageText(file: FileRecordInfo): string {
+  if (file.usageType === "im-attachment") {
+    const isImage = file.assetType === "im-image" || file.ownerSnapshot?.kind === "image";
+    const kindLabel = isImage ? "聊天图片" : "聊天文件";
+    const uid = String(file.ownerUserId || file.fileOwner?.id || "").trim();
+    return uid ? `${kindLabel}-${uid.slice(0, 6)}` : kindLabel;
+  }
   if (file.usageType === "account-avatar") return "用户头像";
   if (file.usageType === "feedback-image") return "用户反馈图片";
   if (file.usageType === "playlist-cover") return "歌单封面";
@@ -40,6 +46,8 @@ export function fileUsageText(file: FileRecordInfo): string {
 }
 
 export function fileAssetTypeText(file: FileRecordInfo): string {
+  if (file.assetType === "im-image") return "聊天图片";
+  if (file.assetType === "im-file") return "聊天文件";
   if (file.assetType === "theme-package") return "主题包";
   if (file.assetType === "theme-thumbnail") return "主题缩略图";
   if (file.assetType === "image") return "图片";

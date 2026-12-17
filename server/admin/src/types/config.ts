@@ -87,13 +87,32 @@ export type DesktopUpdateAssetInfo = {
   releaseFile?: ReleaseFileInfo | null;
 };
 
+export type FileRecordUsageType =
+  | "release-package"
+  | "desktop-update"
+  | "cloud-music"
+  | "announcement-image"
+  | "app-share-icon"
+  | "sidebar-menu-icon"
+  | "discover-image"
+  | "playlist-cover"
+  | "feedback-reply-image"
+  | "faq-image"
+  | "feedback-image"
+  | "account-avatar"
+  | "player-theme"
+  | "im-attachment";
+
+export type FileRecordUsageFilter = FileRecordUsageType | "im-image" | "im-file" | "all";
+
 export type FileRecordInfo = {
   id: string;
-  usageType: "release-package" | "desktop-update" | "cloud-music" | "announcement-image" | "app-share-icon" | "sidebar-menu-icon" | "discover-image" | "playlist-cover" | "feedback-reply-image" | "faq-image" | "feedback-image" | "account-avatar" | "player-theme";
+  usageType: FileRecordUsageType;
   ownerType?: "system" | "user";
   ownerUserId?: string | null;
   ownerSnapshot?: Record<string, unknown>;
   avatarOwner?: { id: string; name: string; current: boolean } | null;
+  fileOwner?: { id: string; name: string } | null;
   defaultAvatar?: boolean;
   platform: string;
   version: string;
