@@ -503,7 +503,7 @@ import {
 } from "@/utils/api/cloudSubmitAPI";
 import type { CloudMusicTrackDto } from "@/types/cloudMusic";
 import { openImageEditor } from "@/components/imageEditor/useImageEditor";
-import defaultCoverImg from "@/assets/images/default-cover.png";
+import defaultCoverImg from "@/assets/images/default-cover.webp";
 
 const route = useRoute();
 const message = useMessage();

@@ -173,7 +173,7 @@ import { KGIcon, ListUnorderedIcon, NeteaseIcon } from "@/icons";
 import { useMineLibraryStore } from "@/store";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { getSongCover } from "@/utils/common";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import type { CommonPlaylist } from "@/types/song";
 
 type SourceFilter = "all" | "kg" | "wy";

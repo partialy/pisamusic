@@ -125,7 +125,7 @@ import { listMinePlaylistSongs, listMinePlaylists } from "@/utils/api/mineLibrar
 import PlaylistEditDialog from "@/components/mine/PlaylistEditDialog.vue";
 import { usePlaylistManagement } from "@/composables/usePlaylistManagement";
 import { getPlaylistCover, playlistCoverFallback } from "@/playlist/playlistCover";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import { EllipsisVertical, FolderInput, Info, RefreshCw, Share2, SquarePen, Trash2 } from "lucide-vue-next";
 import ShareDialog from "@/components/common/ShareDialog.vue";
 import OnlinePlaylistConversionDialog from "./OnlinePlaylistConversionDialog.vue";

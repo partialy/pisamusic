@@ -123,7 +123,7 @@ import { Check, Copy, ExternalLink, ListMusic, Music, Radio, Sparkles, Share2 } 
 import type { CommonPlaylist, Song } from "@/types/song";
 import { defaultSongCover, getSongCover } from "@/utils/common";
 import { getPlaylistCover, playlistCoverFallback } from "@/playlist/playlistCover";
-import defaultPlaylistCover from "@/assets/images/default-created-playlist-cover.svg";
+import defaultPlaylistCover from "@/assets/images/default-playlist-cover.webp";
 import { createPlaylistShare, createSongShare } from "@/share/shareApi";
 import { useUserStore } from "@/store";
 import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";

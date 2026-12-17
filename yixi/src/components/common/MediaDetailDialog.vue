@@ -61,7 +61,7 @@ import { usePlaybackCommands } from '@/listenTogether/playbackCommands';
 import { useSongDownload } from '@/composables/useSongDownload';
 import { defaultSongCover, formatDuration, getSongCover } from '@/utils/common';
 import { getPlaylistCover, playlistCoverFallback } from '@/playlist/playlistCover';
-import defaultPlaylistCover from '@/assets/images/default-created-playlist-cover.svg';
+import defaultPlaylistCover from '@/assets/images/default-playlist-cover.webp';
 import { getPublicShare } from '@/share/shareApi';
 import { playlistFromSharePayload, songFromSharePayload, type PublicShareRecord } from '@/share/shareModels';
 import { mediaDetailRequest, closeMediaDetail } from '@/share/mediaDetailRoute';

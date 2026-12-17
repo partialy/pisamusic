@@ -185,7 +185,7 @@ import {
   Wrench,
   X,
 } from "lucide-vue-next";
-import defaultCover from "@/assets/images/default-cover.png";
+import defaultCover from "@/assets/images/default-cover.webp";
 import BatchSegmentedActions from "@/components/batch/BatchSegmentedActions.vue";
 import { useAudioStore } from "@/store";
 import type {
