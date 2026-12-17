@@ -388,30 +388,6 @@
                             android:layout_height="1dp"
                             android:layout_weight="1" />
                     </LinearLayout>
-
-                    <!-- 发送原图快捷勾选（默认关闭，走 WebP 90% 智能压缩） -->
-                    <LinearLayout
-                        android:id="@+id/panelOriginalRow"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
-                        android:layout_marginTop="16dp"
-                        android:clickable="true"
-                        android:focusable="true"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingVertical="4dp">
-
-                        <CheckBox
-                            android:id="@+id/panelOriginalCheck"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:minWidth="0dp"
-                            android:minHeight="0dp"
-                            android:text="@string/im_chat_send_original"
-                            android:textColor="@color/im_text_secondary"
-                            android:textSize="12.5sp" />
-                    </LinearLayout>
                 </LinearLayout>
 
                 <!-- 表情占位面板 -->

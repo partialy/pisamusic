@@ -64,6 +64,8 @@ import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.im.ImMessageActionSheet
 import cn.partialy.pm.ui.im.ImMessageAdapter
 import cn.partialy.pm.ui.im.ImMessageBannerDispatcher
+import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
+import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.PmImeAnimationStrategy
 import cn.partialy.pm.ui.insets.PmImeBindingHandle
@@ -124,11 +126,18 @@ class ImChatActivity : BaseActivity() {
     private var sendOriginalImages: Boolean = false
     private var pendingCameraUri: Uri? = null
 
+    private val imageEditorLauncher = registerForActivityResult(PmImageEditorContract()) { result ->
+        if (result == null || result.items.isEmpty()) return@registerForActivityResult
+        sendOriginalImages = result.sendOriginal
+        result.items.forEach { item ->
+            sendAttachmentFromUri(item.outputUri, ImMessageType.IMAGE, result.sendOriginal)
+        }
+    }
+
     private val pickImagesLauncher = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNullOrEmpty()) return@registerForActivityResult
         closePanel(animate = true)
-        val original = sendOriginalImages
-        uris.forEach { uri -> sendAttachmentFromUri(uri, ImMessageType.IMAGE, original) }
+        launchImageEditor(uris.take(9))
     }
 
     private val pickFileLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -142,7 +151,7 @@ class ImChatActivity : BaseActivity() {
         pendingCameraUri = null
         if (!success || uri == null) return@registerForActivityResult
         closePanel(animate = true)
-        sendAttachmentFromUri(uri, ImMessageType.IMAGE, sendOriginalImages)
+        launchImageEditor(listOf(uri))
     }
 
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -472,14 +481,6 @@ class ImChatActivity : BaseActivity() {
 
         binding.chatEmojiBtn.setOnClickListener {
             togglePanel(ImChatPanelMode.EMOJI)
-        }
-
-        binding.panelOriginalCheck.isChecked = sendOriginalImages
-        binding.panelOriginalCheck.setOnCheckedChangeListener { _, isChecked ->
-            sendOriginalImages = isChecked
-        }
-        binding.panelOriginalRow.setOnClickListener {
-            binding.panelOriginalCheck.isChecked = !binding.panelOriginalCheck.isChecked
         }
 
         binding.panelActionImage.setOnClickListener {
@@ -1163,6 +1164,22 @@ class ImChatActivity : BaseActivity() {
         } else {
             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
+    }
+
+    private fun launchImageEditor(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        imageEditorLauncher.launch(
+            PmImageEditorRequest(
+                uris = uris,
+                initialIndex = 0,
+                allowOriginalToggle = true,
+                initialSendOriginal = sendOriginalImages,
+                confirmButtonText = getString(R.string.im_chat_send),
+                enableCrop = true,
+                enableDoodle = true,
+                enableMosaic = true,
+            ),
+        )
     }
 
     private fun launchCameraCapture() {

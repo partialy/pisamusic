@@ -1937,4 +1937,22 @@
     <string name="im_chat_file_no_app">未找到可打开该文件的应用</string>
     <string name="im_chat_camera_unavailable">无法启动相机，请检查权限或重试</string>
     <string name="im_chat_retry_pick_again">附件未完成上传，请重新选择发送</string>
+
+    <!-- 通用图片预览与编辑组件 -->
+    <string name="pm_image_editor_title">编辑图片</string>
+    <string name="pm_image_editor_confirm">完成</string>
+    <string name="pm_image_editor_reset">还原</string>
+    <string name="pm_image_editor_undo">撤销</string>
+    <string name="pm_image_editor_doodle">涂鸦</string>
+    <string name="pm_image_editor_mosaic">打码</string>
+    <string name="pm_image_editor_crop">裁剪</string>
+    <string name="pm_image_editor_rotate">旋转 90°</string>
+    <string name="pm_image_editor_crop_reset">重置</string>
+    <string name="pm_image_editor_mosaic_size">马赛克粗细</string>
+    <string name="pm_image_editor_size_small">细</string>
+    <string name="pm_image_editor_size_medium">中</string>
+    <string name="pm_image_editor_size_large">粗</string>
+    <string name="pm_image_editor_original">原图</string>
+    <string name="pm_image_editor_load_failed">无法读取该图片</string>
+    <string name="pm_image_editor_export_failed">导出编辑图片失败</string>
 </resources>
