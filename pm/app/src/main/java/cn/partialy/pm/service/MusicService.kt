@@ -181,6 +181,19 @@ class MusicService : MediaLibraryService() {
             musicController.currentSong.collect { song ->
                 val songKey = song?.let { "${it.type}_${it.id}" }
                 keepAlivePolicy.onMediaItemChanged(songKey)
+                cn.partialy.pm.lanlink.LanLinkManager.notifyTrackChanged(
+                    song?.let {
+                        cn.partialy.pm.lanlink.protocol.LanLinkTrackSnapshot(
+                            trackId = "${it.type.name.lowercase()}:${it.id}",
+                            title = it.name,
+                            artist = it.artist,
+                            album = it.album.orEmpty(),
+                            durationMs = it.durationMs ?: (it.duration?.toLong()?.times(1000L) ?: 0L),
+                            sourceBadge = it.type.name,
+                            coverPath = null,
+                        )
+                    },
+                )
                 val player = musicController.exoPlayer
                 if (song != null && player != null && player.mediaItemCount > 0 && !player.playWhenReady) {
                     val trigger = if (!keepAlivePolicy.startupBroadcastDone) {
@@ -190,6 +203,17 @@ class MusicService : MediaLibraryService() {
                     }
                     evaluatePausedKeepAlive(trigger)
                 }
+            }
+        }
+        serviceScope.launch {
+            musicController.isPlaying.collect { playing ->
+                val player = musicController.exoPlayer
+                cn.partialy.pm.lanlink.LanLinkManager.notifyPlaybackState(
+                    status = if (playing) "PLAYING" else "PAUSED",
+                    positionMs = player?.currentPosition?.coerceAtLeast(0L) ?: 0L,
+                    playbackRate = player?.playbackParameters?.speed ?: 1.0f,
+                    resetReason = if (playing) "RESUME" else "PAUSE",
+                )
             }
         }
         // 活跃播放巡检继续由轻量协程驱动；暂停态保活改由 AlarmManager 独立调度避免后台被 HyperOS 挂起。

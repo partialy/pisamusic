@@ -517,6 +517,7 @@
         <activity android:name=".activity.ImConversationListActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImArchivedConversationsActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".activity.ImChatActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".activity.LanLinkActivity" android:exported="false" android:theme="@style/Theme.Pm" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.imageeditor.PmImageEditorActivity" android:exported="false" android:theme="@style/Theme.Pm" />
 
         <provider

@@ -21,9 +21,14 @@ import cn.partialy.pm.lanlink.protocol.LanLinkSyncConfig
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncState
 import cn.partialy.pm.lanlink.protocol.LanLinkTrackSnapshot
 import cn.partialy.pm.lanlink.sync.ClockFilterSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.UUID
 
 data class LanLinkUiSnapshot(
@@ -63,9 +68,12 @@ object LanLinkManager {
     @Volatile private var lastTrack: LanLinkTrackSnapshot? = null
     @Volatile private var lastPlaying: Boolean = false
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var wifiLock: WifiManager.WifiLock? = null
     private var discovery: LanDiscoveryManager? = null
+    private var discoveryCollectJob: Job? = null
     private var hostService: LanLinkHostService? = null
+    private var hostMembersCollectJob: Job? = null
     private var clientSession: LanLinkClientSession? = null
     private var clientPlayer: LanClientAudioPlayer? = null
 
@@ -317,6 +325,8 @@ object LanLinkManager {
 
     private fun stopAllInternal() {
         calibrationTone = false
+        hostMembersCollectJob?.cancel()
+        hostMembersCollectJob = null
         discovery?.stopScanning()
         hostService?.let { host ->
             discovery?.stopHostAnnounce(host.hostId)
@@ -333,7 +343,13 @@ object LanLinkManager {
 
     private fun ensureDiscovery(context: Context): LanDiscoveryManager {
         discovery?.let { return it }
-        return LanDiscoveryManager(context = context).also { discovery = it }
+        return LanDiscoveryManager(context = context).also { disc ->
+            discovery = disc
+            discoveryCollectJob?.cancel()
+            discoveryCollectJob = scope.launch {
+                disc.discoveredHosts.collect { publishSnapshot() }
+            }
+        }
     }
 
     private fun acquireWifiLock(context: Context) {

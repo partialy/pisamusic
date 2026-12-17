@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lan_link_title">局域网联动</string>
+    <string name="lan_link_back">返回</string>
+    <string name="lan_link_role_host">作为主设备</string>
+    <string name="lan_link_role_client">连接主设备</string>
+    <string name="lan_link_start_host">开启主设备广播</string>
+    <string name="lan_link_stop_host">停止主设备广播</string>
+    <string name="lan_link_sync_params">同步参数</string>
+    <string name="lan_link_calibration">节拍校准</string>
+    <string name="lan_link_calibration_on">校准音开启</string>
+    <string name="lan_link_connected_devices">已连接设备</string>
+    <string name="lan_link_nearby_hosts">附近主设备</string>
+    <string name="lan_link_qr_connect">二维码直连</string>
+    <string name="lan_link_scan_qr_connect">扫码直连主设备</string>
+    <string name="lan_link_manual_connect">手动输入 IP 直连</string>
+    <string name="lan_link_disconnect">断开局域网连接</string>
+    <string name="lan_link_rescan">刷新</string>
+    <string name="lan_link_host_idle_desc">本机统一解码并向同一局域网下的手机与电脑低延迟推送 48kHz PCM 音频流</string>
+    <string name="lan_link_scanning_title">正在扫描局域网主设备…</string>
+    <string name="lan_link_scanning_sub">UDP 41234 自动发现同一路由器下的主设备</string>
+    <string name="lan_link_empty_clients">暂无子设备连接，其他设备进入「连接主设备」即可扫描加入</string>
+    <string name="lan_link_empty_hosts">暂未发现主设备，可点击下方扫码或手动输入 IP 直连</string>
+    <string name="lan_link_listen_together_conflict">请先退出「一起听」房间，再开启局域网联动</string>
+</resources>
