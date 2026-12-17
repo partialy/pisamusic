@@ -134,31 +134,18 @@
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/accountLoginPasswordLayout"
-            style="@style/Widget.Pm.TextInput.Outlined.MaterialComponents"
+            style="@style/Widget.Pm.TextInput.Outlined.AccountPassword"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:hint="@string/account_login_password_hint"
-            android:textColorHint="@color/account_login_text_hint"
-            app:boxBackgroundColor="@color/account_login_field_bg"
-
-
-
-
-            app:boxStrokeColor="@color/account_text_input_stroke"
-            app:endIconMode="password_toggle"
-            app:endIconTint="@color/account_login_text_hint"
-            app:hintTextColor="@color/account_text_input_stroke">
+            android:hint="@string/account_login_password_hint">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/accountLoginPasswordEditText"
+                style="@style/Widget.Pm.TextInputEditText.AccountPassword"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:imeOptions="actionDone"
-                android:inputType="textPassword"
-                android:singleLine="true"
-                android:textColor="@color/account_login_text_primary"
-                android:textSize="15sp" />
+                android:imeOptions="actionDone" />
         </com.google.android.material.textfield.TextInputLayout>
 
         <LinearLayout

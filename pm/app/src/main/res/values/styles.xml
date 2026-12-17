@@ -102,6 +102,22 @@
         <item name="android:textCursorDrawable">@drawable/pm_text_input_cursor</item>
     </style>
 
+    <style name="Widget.Pm.TextInput.Outlined.AccountPassword" parent="Widget.Pm.TextInput.Outlined.MaterialComponents">
+        <item name="android:textColorHint">@color/account_login_text_hint</item>
+        <item name="boxBackgroundColor">@color/account_login_field_bg</item>
+        <item name="boxStrokeColor">@color/account_text_input_stroke</item>
+        <item name="endIconMode">password_toggle</item>
+        <item name="endIconTint">@color/account_login_text_hint</item>
+        <item name="hintTextColor">@color/account_text_input_stroke</item>
+    </style>
+
+    <style name="Widget.Pm.TextInputEditText.AccountPassword" parent="">
+        <item name="android:inputType">textPassword</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:textColor">@color/account_login_text_primary</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
     <!-- 前导按钮使用 48dp 点击区和 24dp 图标绘制区。 -->
     <style name="Widget.Pm.PageLeadingAction">
         <item name="android:layout_width">48dp</item>
