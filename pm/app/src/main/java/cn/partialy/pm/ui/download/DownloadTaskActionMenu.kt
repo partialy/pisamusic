@@ -133,7 +133,7 @@ object DownloadTaskActionMenu {
         }
         items += PmAnchoredMenuItem(
             title = context.getString(R.string.download_details_title),
-            iconRes = R.drawable.ic_info_24,
+            iconRes = R.drawable.ic_detail_24,
             onClick = onDetails,
         )
         items += PmAnchoredMenuItem(
@@ -160,11 +160,11 @@ object DownloadTaskActionMenu {
         onCancelTask: () -> Unit,
     ): BottomSheetDialog {
         val items = listOf(
-            ActionMenuItem(R.drawable.ic_refresh_24, activity.getString(R.string.download_storage_save_retry), onClick = onRetrySave),
+            ActionMenuItem(R.drawable.ic_restart_24, activity.getString(R.string.download_storage_save_retry), onClick = onRetrySave),
             ActionMenuItem(R.drawable.ic_local_music_folder, activity.getString(R.string.download_storage_use_current), onClick = onUseCurrentDir),
             ActionMenuItem(R.drawable.ic_local_music_folder, activity.getString(R.string.download_storage_use_default), onClick = onUseDefaultDir),
             ActionMenuItem(R.drawable.ic_local_music_folder, activity.getString(R.string.download_storage_choose_tree), onClick = onChooseFolder),
-            ActionMenuItem(R.drawable.ic_info_24, activity.getString(R.string.download_details_title), onClick = onDetails),
+            ActionMenuItem(R.drawable.ic_detail_24, activity.getString(R.string.download_details_title), onClick = onDetails),
             ActionMenuItem(R.drawable.ic_delete_24, activity.getString(R.string.download_queue_cancel_action), R.color.pm_dialog_danger, onClick = onCancelTask),
         )
         return ActionMenuBottomSheet.show(

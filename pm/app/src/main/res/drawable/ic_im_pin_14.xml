@@ -5,6 +5,10 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:fillColor="@color/im_pin_tint"
-        android:pathData="M16,12V4h1V2H7v2h1v8l-2,2v2h5.2v6h1.6v-6H18v-2L16,12z" />
+        android:pathData="M7,3H17M8,3V11L6.5,13.5V15H17.5V13.5L16,11V3M12,15V21"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@color/im_pin_tint"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

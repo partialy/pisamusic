@@ -30,7 +30,7 @@ internal class ThemePreviewButtonLayer(
     private val density = context.resources.displayMetrics.density
     private data class Entry(val slot: String, val group: PlayerButtonGroup, val res: Int, val x: Float)
     private val entries = listOf(
-        Entry(ThemeIds.SLOT_COLLAPSE, PlayerButtonGroup.HEADER, R.drawable.ic_arrow_down_24, .10f),
+        Entry(ThemeIds.SLOT_COLLAPSE, PlayerButtonGroup.HEADER, R.drawable.ic_chevron_down_24, .10f),
         Entry(ThemeIds.SLOT_SHARE, PlayerButtonGroup.HEADER, R.drawable.ic_share_24, .90f),
         Entry(ThemeIds.SLOT_LOVE, PlayerButtonGroup.ACTION, R.drawable.ic_love_24, .10f),
         Entry(ThemeIds.SLOT_EQ, PlayerButtonGroup.ACTION, R.drawable.ic_equalizer_24, .26f),

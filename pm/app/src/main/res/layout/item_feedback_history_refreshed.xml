@@ -35,7 +35,7 @@
                     android:layout_height="20dp"
                     android:layout_gravity="center"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_feedback_type_bug"
+                    android:src="@drawable/ic_warning_24"
                     app:tint="@color/settings_tone_sky_fg" />
             </FrameLayout>
 

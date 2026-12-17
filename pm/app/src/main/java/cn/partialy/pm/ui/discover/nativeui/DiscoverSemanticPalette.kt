@@ -114,9 +114,9 @@ internal object DiscoverSemanticPalette {
         "upload" -> R.drawable.ic_cloud_upload_24
         "chat" -> R.drawable.ic_sider_feedback_24
         "star" -> R.drawable.ic_mine_card_playlist_star_24
-        "headphones", "compass" -> R.drawable.ic_mine_card_music_24
+        "headphones", "compass" -> R.drawable.ic_music_note_24
         "ticket", "gift" -> R.drawable.ic_mine_card_playlist_star_24
-        else -> R.drawable.ic_splash_music_note
+        else -> R.drawable.ic_music_note_24
     }
 
     fun withAlpha(@ColorInt color: Int, alpha: Int): Int =

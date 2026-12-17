@@ -530,7 +530,7 @@
                         android:layout_marginStart="3dp"
                         android:contentDescription="@null"
                         android:importantForAccessibility="no"
-                        android:src="@drawable/ic_expand_more_24"
+                        android:src="@drawable/ic_chevron_down_24"
                         app:tint="@color/search_text_secondary" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>

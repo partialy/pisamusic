@@ -172,7 +172,7 @@ class LyricColorPresetsActivity : BaseActivity() {
             ) { setEditMode(true) },
             PmAnchoredMenuItem(
                 title = getString(R.string.lyric_color_manager_reset_action),
-                iconRes = R.drawable.ic_refresh_24,
+                iconRes = R.drawable.ic_restart_24,
             ) { confirmResetDefaults() },
         )
         moreMenu = PmAnchoredMenu.show(binding.colorManagerMore, items)

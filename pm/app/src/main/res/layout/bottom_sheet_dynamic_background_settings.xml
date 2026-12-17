@@ -35,7 +35,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/dynamic_background_restore"
                 android:padding="8dp"
-                android:src="@drawable/ic_refresh_24"
+                android:src="@drawable/ic_restart_24"
                 app:tint="?attr/colorOnSurfaceVariant" />
         </LinearLayout>
     </LinearLayout>

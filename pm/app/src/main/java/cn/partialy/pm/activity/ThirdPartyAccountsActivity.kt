@@ -224,7 +224,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private fun showExtraWebAccountMenu(source: WebMusicLoginSource) {
         accountMenu?.dismiss()
         accountMenu = ActionMenuBottomSheet.show(this, listOf(
-            ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.qq_web_login_again)) {
+            ActionMenuItem(R.drawable.ic_restart_24, getString(R.string.qq_web_login_again)) {
                 WyWebPlaylistLoginActivity.startWebSource(this, source)
             },
             ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) {
@@ -391,7 +391,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         val items = listOf(
             PmAnchoredMenuItem(
                 title = getString(R.string.third_party_accounts_batch_refresh),
-                iconRes = R.drawable.ic_refresh_24,
+                iconRes = R.drawable.ic_restart_24,
                 enabled = enabled,
             ) { model.refreshAll() },
             PmAnchoredMenuItem(
@@ -411,10 +411,10 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             ?: account.profile?.username?.takeIf { it.isNotBlank() }
             ?: platformName(type)
         val actions = buildList {
-            add(ActionMenuItem(R.drawable.ic_refresh_24, getString(R.string.third_party_accounts_refresh)) { model.refresh(account) })
-            add(ActionMenuItem(R.drawable.ic_refresh_24, "重新登录") { openLogin(type) })
+            add(ActionMenuItem(R.drawable.ic_restart_24, getString(R.string.third_party_accounts_refresh)) { model.refresh(account) })
+            add(ActionMenuItem(R.drawable.ic_restart_24, "重新登录") { openLogin(type) })
             if (type == SongType.KGL) {
-                add(ActionMenuItem(R.drawable.ic_refresh_24, "从 KLAUTO 导入") { showImportKlFromAutoDialog() })
+                add(ActionMenuItem(R.drawable.ic_restart_24, "从 KLAUTO 导入") { showImportKlFromAutoDialog() })
             }
             add(ActionMenuItem(R.drawable.ic_delete_24, getString(R.string.third_party_accounts_clear), R.color.pm_dialog_danger) {
                 confirmClear(account, type)

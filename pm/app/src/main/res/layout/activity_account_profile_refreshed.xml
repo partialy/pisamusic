@@ -100,7 +100,7 @@
                             style="@style/Widget.Pm.AccountProfile.StatCardIconBox"
                             android:background="@drawable/bg_account_profile_stat_icon_rose"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_mine_card_heart_24"
+                            android:src="@drawable/ic_love_fill_24"
                             app:tint="@android:color/white" />
                         <LinearLayout style="@style/Widget.Pm.AccountProfile.StatCardMeta">
                             <TextView
@@ -139,7 +139,7 @@
                             style="@style/Widget.Pm.AccountProfile.StatCardIconBox"
                             android:background="@drawable/bg_mine_icon_sky"
                             android:contentDescription="@null"
-                            android:src="@drawable/ic_mine_card_music_24"
+                            android:src="@drawable/ic_music_note_24"
                             app:tint="@android:color/white" />
                         <LinearLayout style="@style/Widget.Pm.AccountProfile.StatCardMeta">
                             <TextView

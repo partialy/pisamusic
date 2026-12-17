@@ -27,7 +27,8 @@
             android:layout_height="13dp"
             android:layout_gravity="center"
             android:contentDescription="@null"
-            android:src="@drawable/ic_batch_check_14"
+            app:tint="@android:color/white"
+            android:src="@drawable/ic_check_24"
             android:visibility="gone" />
     </FrameLayout>
 
@@ -129,7 +130,7 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/queue_drag_handle"
         android:padding="10dp"
-        android:src="@drawable/ic_queue_drag_handle_24"
+        android:src="@drawable/ic_menu_24"
         android:visibility="gone"
         app:tint="@color/search_text_secondary" />
 </LinearLayout>

@@ -309,7 +309,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_home_radar_24" />
+                                        app:tint="@android:color/white"
+                                        android:src="@drawable/ic_scan_radio_24" />
                                 </FrameLayout>
 
                                 <LinearLayout

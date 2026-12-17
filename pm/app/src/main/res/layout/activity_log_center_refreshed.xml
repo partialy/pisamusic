@@ -128,7 +128,7 @@
                         android:layout_height="14dp"
                         android:layout_marginStart="4dp"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_arrow_down_24"
+                        android:src="@drawable/ic_chevron_down_24"
                         app:tint="@color/search_text_secondary" />
                 </LinearLayout>
 

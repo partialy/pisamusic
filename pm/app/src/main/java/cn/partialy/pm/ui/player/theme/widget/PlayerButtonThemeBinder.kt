@@ -131,7 +131,7 @@ internal class PlayerButtonThemeBinder(
     }
 
     private val buttons: List<ButtonBinding> = listOf(
-        ButtonBinding(ThemeIds.SLOT_COLLAPSE, binding.collapseButton, PlayerButtonGroup.HEADER, R.drawable.ic_arrow_down_24, seed = 1),
+        ButtonBinding(ThemeIds.SLOT_COLLAPSE, binding.collapseButton, PlayerButtonGroup.HEADER, R.drawable.ic_chevron_down_24, seed = 1),
         ButtonBinding(ThemeIds.SLOT_SHARE, binding.shareButton, PlayerButtonGroup.HEADER, R.drawable.ic_share_24, seed = 2),
         ButtonBinding(ThemeIds.SLOT_LOVE, binding.loveButton, PlayerButtonGroup.ACTION, R.drawable.ic_love_24, seed = 3),
         ButtonBinding(ThemeIds.SLOT_EQ, binding.audioEffectsButton, PlayerButtonGroup.ACTION, R.drawable.ic_equalizer_24, seed = 4),

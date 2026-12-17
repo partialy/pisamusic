@@ -54,7 +54,7 @@
             android:background="@drawable/bg_listen_together_stepper_circle"
             android:contentDescription="@string/lyric_settings_decrease"
             android:padding="6dp"
-            android:src="@drawable/ic_settings_stepper_minus_round_24"
+            android:src="@drawable/ic_minus_24"
             app:tint="?attr/colorPrimary" />
 
         <EditText

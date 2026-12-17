@@ -85,9 +85,8 @@ internal class FaqQuickHolder(
             header.addView(qText)
 
             val chevron = ImageView(ctx).apply {
-                setImageResource(R.drawable.ic_chevron_right_24)
+                setImageResource(if (expanded) R.drawable.ic_chevron_down_24 else R.drawable.ic_chevron_right_24)
                 setColorFilter(accentColor)
-                rotation = if (expanded) 90f else 0f
                 layoutParams = LinearLayout.LayoutParams((16 * density).toInt(), (16 * density).toInt())
             }
             header.addView(chevron)

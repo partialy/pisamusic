@@ -135,7 +135,7 @@
                         android:layout_width="28dp"
                         android:layout_height="28dp"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_msg_warning_24"
+                        android:src="@drawable/ic_warning_24"
                         android:visibility="gone"
                         app:tint="@color/settings_tone_rose_fg" />
 

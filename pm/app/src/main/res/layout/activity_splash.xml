@@ -34,7 +34,8 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:rotation="12"
-                android:src="@drawable/ic_splash_music_note" />
+                app:tint="@android:color/white"
+                android:src="@drawable/ic_music_note_24" />
         </FrameLayout>
 
         <LinearLayout

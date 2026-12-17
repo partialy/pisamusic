@@ -389,11 +389,11 @@ class OnlinePlaylistBatchActivity : BaseDownloadActivity() {
                 actionText = getString(R.string.retry),
                 isError = true,
                 clickable = true,
-                iconRes = R.drawable.ic_refresh_24,
+                iconRes = R.drawable.ic_restart_24,
             )
             complete -> PmBatchStatusStripState(
                 text = getString(R.string.online_batch_complete, sourceSongs.size),
-                iconRes = R.drawable.ic_info_24,
+                iconRes = R.drawable.ic_detail_24,
                 clickable = false,
             )
             else -> PmBatchStatusStripState(

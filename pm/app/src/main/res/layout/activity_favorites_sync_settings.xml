@@ -457,7 +457,7 @@
                             android:background="@drawable/bg_data_icon_container"
                             android:contentDescription="@null"
                             android:padding="9dp"
-                            android:src="@drawable/ic_refresh_24"
+                            android:src="@drawable/ic_restart_24"
                             app:tint="@color/primary" />
 
                         <LinearLayout

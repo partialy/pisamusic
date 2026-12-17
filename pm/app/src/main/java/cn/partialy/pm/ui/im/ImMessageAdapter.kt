@@ -293,7 +293,8 @@ class ImMessageAdapter(
                     binding.selfMsgSendingAnim.isVisible = false
                     binding.selfMsgRetryBtn.isVisible = false
                     binding.selfMsgStatusIcon.isVisible = true
-                    binding.selfMsgStatusIcon.setImageResource(R.drawable.ic_im_tick_single_14)
+                    binding.selfMsgStatusIcon.setImageResource(R.drawable.ic_check_24)
+                    binding.selfMsgStatusIcon.imageTintList = ContextCompat.getColorStateList(ctx, R.color.im_status_sent)
                     binding.selfMsgStatusText.isVisible = false
                 }
                 ImMessageSendStatus.READ -> {
@@ -301,13 +302,15 @@ class ImMessageAdapter(
                     binding.selfMsgRetryBtn.isVisible = false
                     binding.selfMsgStatusIcon.isVisible = true
                     binding.selfMsgStatusIcon.setImageResource(R.drawable.ic_im_tick_double_14)
+                    binding.selfMsgStatusIcon.imageTintList = ContextCompat.getColorStateList(ctx, R.color.im_status_read)
                     binding.selfMsgStatusText.isVisible = false
                 }
                 ImMessageSendStatus.FAILED -> {
                     binding.selfMsgSendingAnim.isVisible = false
                     binding.selfMsgRetryBtn.isVisible = true
                     binding.selfMsgStatusIcon.isVisible = true
-                    binding.selfMsgStatusIcon.setImageResource(R.drawable.ic_im_failed_14)
+                    binding.selfMsgStatusIcon.setImageResource(R.drawable.ic_close_24dp)
+                    binding.selfMsgStatusIcon.imageTintList = ContextCompat.getColorStateList(ctx, R.color.im_status_failed)
                     binding.selfMsgStatusText.isVisible = true
                     binding.selfMsgStatusText.setText(R.string.im_chat_send_failed)
                     binding.selfMsgStatusText.setTextColor(ContextCompat.getColor(ctx, R.color.im_status_failed))

@@ -469,7 +469,7 @@ internal class PlayerControlsController(
         val playbackSettings = SettingsRegistry.playbackHome
         val lower = listOf(
             PlayerActionGrid.Item(
-                R.drawable.ic_info_24,
+                R.drawable.ic_detail_24,
                 R.string.song_more_detail,
             ) { ShareDetailActivity.startSongDetail(activity, song.toCanonicalSong()) },
             PlayerActionGrid.Item(

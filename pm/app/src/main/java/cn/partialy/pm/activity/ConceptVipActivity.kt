@@ -378,7 +378,7 @@ class ConceptVipActivity : AppCompatActivity() {
             if (!account.hasDeviceBinding) {
                 add(ActionMenuItem(R.drawable.ic_settings_24, "补绑设备") { bindDevice(account.userid) })
             }
-            add(ActionMenuItem(R.drawable.ic_refresh_24, "刷新 Token") { refreshTokenManual(account.userid) })
+            add(ActionMenuItem(R.drawable.ic_restart_24, "刷新 Token") { refreshTokenManual(account.userid) })
             if (!personal && account.hasDeviceBinding) {
                 add(ActionMenuItem(R.drawable.ic_list_check_24, "核验今日回执") { verifyReceipt(account.userid) })
             }

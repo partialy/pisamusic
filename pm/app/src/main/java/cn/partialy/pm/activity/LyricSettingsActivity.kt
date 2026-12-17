@@ -52,7 +52,7 @@ class LyricSettingsActivity : SubSettingsActivity() {
                         summary = "逐字歌词特效、副歌词翻译、字号与对齐方式",
                         value = styleLabel,
                         accentValue = true,
-                        iconRes = R.drawable.ic_settings_row_lyrics_24,
+                        iconRes = R.drawable.ic_lyric_setting,
                         iconTone = SettingsTone.VIOLET,
                     ),
                     SubSettingsItem.Navigation(

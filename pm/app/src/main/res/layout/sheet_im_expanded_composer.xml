@@ -54,7 +54,7 @@
             android:contentDescription="@string/im_chat_collapse_cd"
             android:padding="8dp"
             android:scaleType="fitCenter"
-            android:src="@drawable/ic_expand_more_24"
+            android:src="@drawable/ic_chevron_down_24"
             app:tint="@color/im_text_secondary" />
     </LinearLayout>
 

@@ -1239,7 +1239,7 @@ class PlayerEngine(
         return listOf(
             notificationButton(
                 action = ACTION_NOTIFICATION_TOGGLE_FAVORITE,
-                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_notification_love_outline_24,
+                icon = if (liked) R.drawable.ic_love_fill_24 else R.drawable.ic_love_24,
                 label = context.getString(
                     if (liked) R.string.song_more_cancel_favorite else R.string.song_more_favorite
                 ),

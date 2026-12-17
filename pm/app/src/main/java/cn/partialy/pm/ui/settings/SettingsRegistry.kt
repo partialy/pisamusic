@@ -36,7 +36,7 @@ internal object SettingsRegistry {
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
         HomeEntry(R.id.appShareEntry, R.string.app_share_title, R.drawable.settings_ic_app_share, R.drawable.ic_share_24, R.color.settings_home_icon_share, R.string.settings_group_support),
         HomeEntry(R.id.permissionEntry, R.string.permission_settings_title, R.drawable.ic_permission_24, R.drawable.ic_permission_24, R.color.settings_home_icon_playback, R.string.settings_group_support),
-        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_info_24, R.color.settings_home_icon_about, R.string.settings_group_support),
+        HomeEntry(R.id.aboutEntry, R.string.about, R.drawable.settings_ic_about, R.drawable.ic_detail_24, R.color.settings_home_icon_about, R.string.settings_group_support),
     )
     val debug = HomeEntry(R.id.devDebugEntry, R.string.settings_dev_debug_title, R.drawable.settings_ic_developer,
         R.drawable.ic_equalizer_24, R.color.settings_home_icon_debug, R.string.settings_dev_debug_title)

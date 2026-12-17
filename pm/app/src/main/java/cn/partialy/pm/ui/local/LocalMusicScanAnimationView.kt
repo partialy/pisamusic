@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.util.Log
 import android.view.ViewTreeObserver
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
 import com.airbnb.lottie.LottieAnimationView
 
@@ -36,7 +37,12 @@ class LocalMusicScanAnimationView @JvmOverloads constructor(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         scaleType = ImageView.ScaleType.FIT_CENTER
         repeatCount = ValueAnimator.INFINITE
-        setFailureListener { Log.w("LocalMusicScanAnim", "扫描动效资源加载失败", it) }
+        setFailureListener {
+            Log.w("LocalMusicScanAnim", "扫描动效资源加载失败", it)
+            val fallback = ContextCompat.getDrawable(context, R.drawable.ic_music_note_24)?.mutate()
+            fallback?.setTint(ContextCompat.getColor(context, R.color.local_scan_fallback_icon))
+            if (fallback != null) setImageDrawable(fallback)
+        }
         addLottieOnCompositionLoadedListener { updatePlayback() }
     }
 
@@ -76,7 +82,6 @@ class LocalMusicScanAnimationView @JvmOverloads constructor(
             loaded = true
             staticFrameShown = false
             speed = if (scanning) SCANNING_SPEED else IDLE_SPEED
-            setFallbackResource(R.drawable.ic_music_purple_24)
             setAnimation(R.raw.pm_scan_music)
             return
         }

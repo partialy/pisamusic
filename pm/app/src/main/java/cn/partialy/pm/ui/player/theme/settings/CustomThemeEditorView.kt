@@ -646,7 +646,9 @@ class CustomThemeEditorView @JvmOverloads constructor(
                 } else if (opt.icon != 0) {
                     addView(ImageView(context).apply {
                         setImageResource(opt.icon)
-                        imageTintList = android.content.res.ColorStateList.valueOf(ink)
+                        if (opt.icon != R.drawable.ic_pm_icon) {
+                            imageTintList = android.content.res.ColorStateList.valueOf(ink)
+                        }
                         scaleType = ImageView.ScaleType.FIT_CENTER
                     }, FrameLayout.LayoutParams((26f * density).roundToInt(), (26f * density).roundToInt(), Gravity.CENTER))
                 }
@@ -728,7 +730,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
             shellTile(ButtonShellStyle.FROZEN, "冰冻结霜", R.drawable.ic_lighting_24, badge = "积雪"),
             shellTile(ButtonShellStyle.LIQUID, "液态玻璃", R.drawable.ic_scan_radio_24),
             shellTile(ButtonShellStyle.FROSTED, "磨砂玻璃", R.drawable.ic_sider_theme_auto_24),
-            shellTile(ButtonShellStyle.NONE, "经典无底", R.drawable.ic_pisa_round_24),
+            shellTile(ButtonShellStyle.NONE, "经典无底", R.drawable.ic_pm_icon),
         )
 
         EditorCategory.ICONS -> listOf(
@@ -740,7 +742,7 @@ class CustomThemeEditorView @JvmOverloads constructor(
         EditorCategory.PROGRESS -> listOf(
             progressTile(ThemeIds.PROGRESS_WINTER, "冬日结冰", R.drawable.ic_lighting_24),
             progressTile(ThemeIds.PROGRESS_WATER, "气泡水轨", R.drawable.ic_scan_radio_24),
-            progressTile(ThemeIds.PROGRESS_PLANET, "星球星轨", R.drawable.ic_home_radar_24),
+            progressTile(ThemeIds.PROGRESS_PLANET, "星球星轨", R.drawable.ic_scan_radio_24),
             progressTile(ThemeIds.PROGRESS_CLASSIC, "经典原生", R.drawable.ic_equalizer_24),
         )
 

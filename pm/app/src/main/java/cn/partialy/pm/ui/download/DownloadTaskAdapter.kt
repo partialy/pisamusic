@@ -179,7 +179,7 @@ class DownloadTaskAdapter(
                     btnMore.alpha = 1f
                 }
                 value.status == DownloadTaskStatus.SAVE_FAILED -> {
-                    btnMore.setImageResource(R.drawable.ic_msg_warning_24)
+                    btnMore.setImageResource(R.drawable.ic_warning_24)
                     btnMore.contentDescription = ctx.getString(R.string.download_ui_save_failed_action_cd)
                     btnMore.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.download_status_error))
                     btnMore.isEnabled = true

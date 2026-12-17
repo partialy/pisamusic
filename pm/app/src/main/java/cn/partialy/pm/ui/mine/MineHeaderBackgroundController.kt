@@ -97,7 +97,7 @@ internal class MineHeaderBackgroundController(
                 if (!closed) pickImage()
             })
             if (allowAmbientDefault && hasPhotoBackground) {
-                add(ActionMenuItem(R.drawable.ic_refresh_24, activity.getText(R.string.mine_background_reset_ambient)) {
+                add(ActionMenuItem(R.drawable.ic_restart_24, activity.getText(R.string.mine_background_reset_ambient)) {
                     useAmbientDefault()
                 })
             }

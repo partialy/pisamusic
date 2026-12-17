@@ -43,7 +43,7 @@
                 android:contentDescription="@string/im_chat_retry_cd"
                 android:padding="5dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_refresh_24"
+                android:src="@drawable/ic_restart_24"
                 android:visibility="gone"
                 app:tint="@color/im_status_failed"
                 tools:visibility="visible" />
@@ -235,7 +235,8 @@
                 android:contentDescription="@null"
                 android:importantForAccessibility="no"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_im_tick_single_14"
+                app:tint="@color/im_status_sent"
+                android:src="@drawable/ic_check_24"
                 android:visibility="visible" />
 
             <TextView

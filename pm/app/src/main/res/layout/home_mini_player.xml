@@ -172,7 +172,7 @@
                     android:layout_height="15dp"
                     android:layout_gravity="center"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_arrow_down_24"
+                    android:src="@drawable/ic_chevron_down_24"
                     app:tint="@color/floating_nav_collapse_icon" />
             </FrameLayout>
         </FrameLayout>

@@ -67,7 +67,7 @@
                     android:layout_height="15dp"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_refresh_24"
+                    android:src="@drawable/ic_restart_24"
                     app:tint="@color/search_brand" />
 
                 <TextView

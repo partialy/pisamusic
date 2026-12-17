@@ -66,7 +66,7 @@
                                 android:background="@drawable/bg_account_profile_stat_icon_rose"
                                 android:contentDescription="@null"
                                 android:padding="4.5dp"
-                                android:src="@drawable/ic_mine_card_heart_24"
+                                android:src="@drawable/ic_love_fill_24"
                                 app:tint="@android:color/white" />
 
                             <TextView

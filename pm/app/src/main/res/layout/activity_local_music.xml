@@ -65,7 +65,7 @@
                         android:contentDescription="@string/personal_cloud_upload_queue_title"
                         android:padding="11dp"
                         android:scaleType="centerInside"
-                        android:src="@drawable/ic_cloud_upload_queue_24"
+                        android:src="@drawable/ic_cloud_upload_24"
                         app:tint="?attr/colorOnSurface" />
 
                     <TextView
@@ -383,7 +383,7 @@
                     android:contentDescription="@string/local_music_folder_refresh"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_refresh_24"
+                    android:src="@drawable/ic_restart_24"
                     app:tint="?attr/colorOnSurface" />
             </LinearLayout>
 

@@ -126,7 +126,7 @@ internal class PlayerQueueAdapter(
             ),
         )
         val remove = holder.binding.btnMore
-        remove.setImageResource(if (sorting) R.drawable.ic_queue_drag_handle_24 else R.drawable.ic_close_24dp)
+        remove.setImageResource(if (sorting) R.drawable.ic_menu_24 else R.drawable.ic_close_24dp)
         remove.contentDescription = holder.itemView.context.getString(
             if (sorting) R.string.queue_drag_handle else R.string.removeSongFromList,
         )

@@ -158,7 +158,7 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                         title = getString(R.string.settings_download_lyrics),
                         value = downloadLyricModeSummary(SettingsPrefs.getDownloadLyricMode(this)),
                         summary = getString(R.string.settings_download_lyrics_summary),
-                        iconRes = R.drawable.ic_settings_row_lyrics_24,
+                        iconRes = R.drawable.ic_lyric_setting,
                         iconTone = SettingsTone.SKY,
                     ),
                     SubSettingsItem.Switch(
@@ -180,7 +180,7 @@ class DownloadSettingsActivity : SubSettingsActivity() {
                         id = ITEM_WRITE_LYRICS,
                         title = getString(R.string.settings_write_lyric),
                         checked = SettingsPrefs.isWriteLyricsEnabled(this),
-                        iconRes = R.drawable.ic_lyric_eabled_24,
+                        iconRes = R.drawable.ic_notification_lyric_enabled_24,
                         iconTone = SettingsTone.EMERALD,
                     ),
                 ).filter { item ->

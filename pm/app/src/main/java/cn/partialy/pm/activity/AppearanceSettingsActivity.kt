@@ -40,7 +40,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     id = ITEM_LAYOUT_MODE,
                     title = getString(R.string.settings_appearance_layout_mode_title),
                     value = layoutModeLabel(layoutMode),
-                    iconRes = R.drawable.ic_home_24,
+                    iconRes = R.drawable.ic_nav_home_24,
                     iconTone = SettingsTone.SKY,
                     accentValue = true,
                 ),
@@ -90,7 +90,7 @@ class AppearanceSettingsActivity : SubSettingsActivity() {
                     id = ITEM_EDGE_FEATHER,
                     title = getString(R.string.settings_appearance_edge_feather_title),
                     checked = edgeFeatherEnabled,
-                    iconRes = R.drawable.ic_expand_more_24,
+                    iconRes = R.drawable.ic_chevron_down_24,
                     iconTone = SettingsTone.VIOLET,
                 ),
             )

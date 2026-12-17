@@ -94,7 +94,7 @@
                     android:layout_height="14dp"
                     android:contentDescription="@null"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_arrow_down_24"
+                    android:src="@drawable/ic_chevron_down_24"
                     app:tint="@color/im_status_read" />
 
                 <TextView
@@ -191,7 +191,7 @@
                         android:contentDescription="@string/im_chat_expand_cd"
                         android:padding="4dp"
                         android:scaleType="fitCenter"
-                        android:src="@drawable/ic_im_expand_up_18"
+                        android:src="@drawable/ic_chevron_up_24"
                         android:visibility="gone"
                         app:tint="@color/im_text_secondary" />
                 </FrameLayout>

@@ -201,7 +201,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
         }
 
         val singleHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val singleSearch = createTabItem(Tab.SEARCH, R.drawable.ic_nav_search_24, R.string.search)
+        val singleSearch = createTabItem(Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
         val singleDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val singleMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         singleTabViews = linkedMapOf(
@@ -271,7 +271,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             clipToPadding = false
         }
         val dualHome = createTabItem(Tab.HOME, R.drawable.ic_nav_home_24, R.string.title_home)
-        val dualSearch = createTabItem(Tab.SEARCH, R.drawable.ic_nav_search_24, R.string.search)
+        val dualSearch = createTabItem(Tab.SEARCH, R.drawable.ic_search_24, R.string.search)
         val dualDiscover = createTabItem(Tab.DISCOVER, R.drawable.ic_nav_discover_24, R.string.home_note)
         val dualMine = createTabItem(Tab.MINE, R.drawable.ic_nav_mine_24, R.string.mine)
         dualTabViews = linkedMapOf(
@@ -323,7 +323,7 @@ class PmFloatingBottomNavView @JvmOverloads constructor(
             setBackgroundResource(R.drawable.bg_floating_nav_collapse_circle)
         }
         val collapseIcon = ImageView(context).apply {
-            setImageResource(R.drawable.ic_arrow_down_24)
+            setImageResource(R.drawable.ic_chevron_down_24)
             imageTintList = ColorStateList.valueOf(activeColor)
             scaleType = ImageView.ScaleType.FIT_CENTER
         }
