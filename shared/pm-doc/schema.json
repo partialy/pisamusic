@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "tones": {
+    "brand": { "label": "品牌蓝" },
+    "emerald": { "label": "翡翠绿" },
+    "amber": { "label": "琥珀橙" },
+    "violet": { "label": "丁香紫" },
+    "rose": { "label": "珊瑚红" },
+    "muted": { "label": "次要灰" }
+  },
+  "cardTones": ["brand", "emerald", "amber", "violet", "rose"],
+  "blocks": {
+    "paragraph": { "label": "正文段落", "core": true },
+    "image": { "label": "图片", "core": true },
+    "heading": { "label": "小标题", "core": false },
+    "list": { "label": "要点列表", "core": false },
+    "callout": { "label": "提示卡片", "core": false },
+    "kv_card": { "label": "摘要信息卡", "core": false },
+    "action_bar": { "label": "跳转按钮", "core": false },
+    "divider": { "label": "分割线", "core": false }
+  },
+  "presets": {
+    "announcement": {
+      "label": "系统公告",
+      "blocks": ["paragraph", "image", "heading", "list", "callout", "action_bar", "divider"],
+      "maxBlocks": 100,
+      "maxBytes": 262144,
+      "maxTextLength": 50000,
+      "maxBlockTextLength": 10000
+    },
+    "contact": {
+      "label": "联系我们",
+      "blocks": ["paragraph", "image", "heading", "list", "callout", "action_bar", "divider"],
+      "maxBlocks": 60,
+      "maxBytes": 131072,
+      "maxTextLength": 20000,
+      "maxBlockTextLength": 5000
+    },
+    "faq": {
+      "label": "常见问题",
+      "blocks": ["paragraph", "image", "heading", "list", "callout", "divider"],
+      "maxBlocks": 80,
+      "maxBytes": 262144,
+      "maxTextLength": 50000,
+      "maxBlockTextLength": 10000
+    },
+    "notification": {
+      "label": "站内通知",
+      "blocks": ["paragraph", "image", "heading", "list", "callout", "kv_card", "action_bar", "divider"],
+      "maxBlocks": 50,
+      "maxBytes": 65536,
+      "maxTextLength": 10000,
+      "maxBlockTextLength": 4000
+    }
+  },
+  "limits": {
+    "maxInlinesPerParagraph": 200,
+    "maxListItems": 50,
+    "maxKvItems": 20,
+    "maxActionsPerBar": 4,
+    "maxLabelLength": 100,
+    "maxAltLength": 200,
+    "maxFileIdLength": 120,
+    "maxHeadingLength": 200,
+    "maxUrlLength": 2048
+  },
+  "errors": [
+    "INVALID_DOCUMENT",
+    "UNSUPPORTED_VERSION",
+    "UNSUPPORTED_BLOCK",
+    "INVALID_BLOCK",
+    "INVALID_INLINE",
+    "INVALID_TONE",
+    "INVALID_LINK",
+    "INVALID_ACTION",
+    "PAYLOAD_TOO_LARGE",
+    "EMPTY_DOCUMENT"
+  ]
+}
