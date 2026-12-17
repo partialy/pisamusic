@@ -6,56 +6,61 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/bg_mine_refreshed_sheet_top"
-    android:orientation="vertical"
-    android:paddingTop="10dp">
+    android:orientation="vertical">
 
-    <!-- 顶部拖拽柄 -->
-    <View
-        android:layout_width="36dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:background="@drawable/bg_pm_search_inline" />
-
-    <!-- 顶栏：左侧标题 + 字数统计，右侧 v 收起按钮 -->
     <LinearLayout
+        android:id="@+id/expandedHeader"
         android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="18dp"
-        android:paddingEnd="10dp">
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="10dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:includeFontPadding="false"
-            android:text="@string/im_chat_expanded_title"
-            android:textColor="@color/im_text_primary"
-            android:textSize="16sp"
-            android:textStyle="bold" />
+        <View
+            android:layout_width="36dp"
+            android:layout_height="4dp"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/bg_pm_search_inline" />
 
-        <TextView
-            android:id="@+id/expandedCharCount"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:fontFeatureSettings="tnum"
-            android:includeFontPadding="false"
-            android:textColor="@color/im_text_tertiary"
-            android:textSize="12sp"
-            tools:text="42 / 2000" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="18dp"
+            android:paddingEnd="10dp">
 
-        <ImageButton
-            android:id="@+id/expandedCollapseBtn"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/im_chat_collapse_cd"
-            android:padding="8dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_chevron_down_24"
-            app:tint="@color/im_text_secondary" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/im_chat_expanded_title"
+                android:textColor="@color/im_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/expandedCharCount"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textColor="@color/im_text_tertiary"
+                android:textSize="12sp"
+                tools:text="42 / 2000" />
+
+            <ImageButton
+                android:id="@+id/expandedCollapseBtn"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/im_chat_collapse_cd"
+                android:padding="8dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_chevron_down_24"
+                app:tint="@color/im_text_secondary" />
+        </LinearLayout>
     </LinearLayout>
 
     <View

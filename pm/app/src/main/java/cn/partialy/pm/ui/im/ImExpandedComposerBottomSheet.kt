@@ -32,17 +32,16 @@ class ImExpandedComposerBottomSheet(
 
     fun show(initialText: String, selectionStart: Int = initialText.length) {
         dismiss()
+        val b = SheetImExpandedComposerBinding.inflate(LayoutInflater.from(activity))
         val sheet = PmBottomSheet.createDialog(
             context = activity,
-            cancelable = true,
-            draggable = true,
             imeConfig = PmSheetImeConfig(
                 mode = PmImeWindowMode.SHEET_INTERNAL_COMPRESS,
                 fixedHeightFraction = 0.88f,
                 alwaysHiddenOnShow = false,
             ),
-        )
-        val b = SheetImExpandedComposerBinding.inflate(LayoutInflater.from(activity))
+            dragHandle = b.expandedHeader,
+        ).apply { setCanceledOnTouchOutside(false) }
         binding = b
         dialog = sheet
 
