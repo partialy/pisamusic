@@ -87,7 +87,7 @@ class DrawerDynamicMenusController(
             titleView = binding.drawerImportPlaylistsTitle,
             item = state.findBuiltin(SidebarBuiltinKeys.IMPORT_PLAYLISTS),
             defaultTitleResId = R.string.drawer_import_playlists,
-            defaultIconResId = R.drawable.ic_login_24,
+            defaultIconResId = R.drawable.ic_import_playlist_24,
         )
         applyBuiltinRow(
             rowView = binding.drawerContributionRow,

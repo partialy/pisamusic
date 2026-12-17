@@ -83,7 +83,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
                 showHeaderRefresh = true,
                 showSourceFilter = true,
                 thirdActionMode = PmBatchThirdActionMode.DirectAction(
-                    iconRes = R.drawable.ic_download_24,
+                    iconRes = R.drawable.ic_import_playlist_24,
                     baseLabel = getString(R.string.pm_batch_action_import),
                     countLabelFormatRes = R.string.pm_batch_action_import_count,
                     style = PmBatchDirectActionStyle.PRIMARY,

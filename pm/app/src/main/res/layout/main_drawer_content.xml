@@ -160,7 +160,7 @@
                                 android:contentDescription="@null"
                                 android:importantForAccessibility="no"
                                 android:scaleType="fitCenter"
-                                app:srcCompat="@drawable/ic_login_24"
+                                app:srcCompat="@drawable/ic_import_playlist_24"
                                 app:tint="@color/settings_home_icon_download" />
 
                             <TextView
