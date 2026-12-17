@@ -334,4 +334,13 @@ export function publishImMuteUpdated(userId: string, mute: ImMuteInfo): void {
   const payload: ImMuteUpdatedPayload = { userId, mute };
   imNsp?.to(imUserRoom(userId)).emit(imServerEvents.muteUpdated, payload);
   imAdminNsp?.to(IM_ADMIN_INBOX_ROOM).emit(imServerEvents.muteUpdated, payload);
+  if (imNsp) {
+    void readImSettings()
+      .then((settings) => {
+        if (settings.authorUserId && settings.authorUserId !== userId) {
+          imNsp?.to(imUserRoom(settings.authorUserId)).emit(imServerEvents.muteUpdated, payload);
+        }
+      })
+      .catch(() => {});
+  }
 }

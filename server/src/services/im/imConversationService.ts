@@ -353,6 +353,7 @@ export async function listUserConversations(
     const membersMap = await readMembersByConversationIds(page.rows.map((r) => r.id), db);
     const ownerIds = page.rows.map((r) => r.owner_user_id).filter((x): x is string => Boolean(x));
     const usersMap = await readImUsersByIds(ownerIds, db);
+    const mutesMap = await readActiveMutesByUserIds(ownerIds, Date.now(), db);
     const latestMap = await readLatestVisibleMessageByConversationIds(page.rows.map((r) => r.id), true, db);
     const list = page.rows.map((conv) =>
       buildConversationDto({
@@ -363,6 +364,8 @@ export async function listUserConversations(
         effectiveOfficialProfile: officialProfile,
         usersMap,
         snapshotsMap: new Map(),
+        mutesMap,
+        includeMute: true,
         hasLastMessageOverride: true,
         lastMessageOverride: latestMap.get(conv.id) ?? null,
       }),

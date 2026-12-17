@@ -1,7 +1,8 @@
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { getUserAuth, requireUserJwt, type UserAuthedRequest } from "../middleware/requireUserJwt";
 import { createStorageUploadsRouter } from "./storageUploads";
-import { getUserImConfig } from "../services/im/imConfigService";
+import { getUserImConfig, readImSettings } from "../services/im/imConfigService";
+import { resolveImRole } from "../services/im/imAccessService";
 import {
   completeImAttachmentUpload,
   createImAttachmentUploadToken,
@@ -16,12 +17,18 @@ import {
   sendImMessage,
 } from "../services/im/imMessageService";
 import {
+  getAdminUserMute,
+  removeAdminUserMute,
+  setAdminUserMute,
+} from "../services/im/imMuteService";
+import {
   getUserUnreadSummary,
   markConversationRead,
 } from "../services/im/imUnreadService";
 import {
   publishImMessage,
   publishImMessageModeration,
+  publishImMuteUpdated,
   publishImRead,
 } from "../realtime/im/imPublisher";
 import { ImError } from "../services/im/imTypes";
@@ -277,6 +284,77 @@ imRouter.get("/unread", async (req: UserAuthedRequest, res) => {
     return res.json(ok(await getUserUnreadSummary(userId)));
   } catch (error) {
     handleImRouteError(res, error, "读取未读数失败");
+    return undefined;
+  }
+});
+
+async function assertAuthorRoleForMute(actorUserId: string, targetUserId: string): Promise<void> {
+  const settings = await readImSettings();
+  if (resolveImRole(actorUserId, settings) !== "author") {
+    throw new ImError("IM_FORBIDDEN", "仅作者可执行禁言操作", 403);
+  }
+  const target = targetUserId.trim();
+  if (!target) {
+    throw new ImError("IM_INVALID_PARAM", "缺少目标用户 ID", 400);
+  }
+  if (target === actorUserId) {
+    throw new ImError("IM_FORBIDDEN", "不能禁言自己", 403);
+  }
+}
+
+imRouter.get("/mutes/:userId", async (req: UserAuthedRequest, res) => {
+  try {
+    const { userId } = getUserAuth(req);
+    const targetUserId = String(req.params.userId ?? "");
+    await assertAuthorRoleForMute(userId, targetUserId);
+    return res.json(ok(await getAdminUserMute(targetUserId)));
+  } catch (error) {
+    handleImRouteError(res, error, "读取用户禁言状态失败");
+    return undefined;
+  }
+});
+
+imRouter.put("/mutes/:userId", async (req: UserAuthedRequest, res) => {
+  try {
+    const { userId } = getUserAuth(req);
+    const targetUserId = String(req.params.userId ?? "");
+    await assertAuthorRoleForMute(userId, targetUserId);
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    const data = await setAdminUserMute(
+      targetUserId,
+      { mutedUntil: body.mutedUntil, reason: body.reason },
+      `author:${userId}`,
+    );
+    publishImMuteUpdated(data.userId, {
+      muted: data.muted,
+      mutedUntil: data.mutedUntil,
+      forever: data.forever,
+      reason: data.reason,
+      updatedBy: data.updatedBy,
+      updatedAt: data.updatedAt,
+    });
+    return res.json(ok(data, "用户禁言已更新"));
+  } catch (error) {
+    handleImRouteError(res, error, "禁言用户失败");
+    return undefined;
+  }
+});
+
+imRouter.delete("/mutes/:userId", async (req: UserAuthedRequest, res) => {
+  try {
+    const { userId } = getUserAuth(req);
+    const targetUserId = String(req.params.userId ?? "");
+    await assertAuthorRoleForMute(userId, targetUserId);
+    const data = await removeAdminUserMute(targetUserId);
+    publishImMuteUpdated(data.userId, {
+      muted: false,
+      mutedUntil: null,
+      forever: false,
+      reason: "",
+    });
+    return res.json(ok(data, "已解除用户禁言"));
+  } catch (error) {
+    handleImRouteError(res, error, "解除禁言失败");
     return undefined;
   }
 });
