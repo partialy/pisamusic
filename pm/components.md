@@ -264,7 +264,7 @@
 
 ## 歌单收藏三点菜单（2026-11-24）
 
-- `FavoritePlaylistsActivity` 只在本页将共享顶栏搜索按钮替换成 `ic_more_vert_24`（48dp 热区、12dp 内边距）；`FavoritePlaylistMenu` 复用下载管理的 `layout_search_source_dropdown` 与 `item_compact_action_menu_row`。
+- `FavoritePlaylistsActivity` 只在本页将共享顶栏搜索按钮替换成 `ic_more_24`（48dp 热区、12dp 内边距）；`FavoritePlaylistMenu` 复用下载管理的 `layout_search_source_dropdown` 与 `item_compact_action_menu_row`。
 - 依次为搜索（搜索图标）、多选（列表勾选图标）、导入（加号）；分别打开原搜索页、歌单管理页、三方导入页。先关闭菜单再跳转，销毁页面时释放菜单。
 
 ## 三方账号管理（2026-11-24）

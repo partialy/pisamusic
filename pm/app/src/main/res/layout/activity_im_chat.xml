@@ -533,7 +533,7 @@
                 android:id="@+id/chatMoreBtn"
                 style="@style/Widget.Pm.PageLeadingAction"
                 android:contentDescription="@string/im_chat_header_more_cd"
-                android:src="@drawable/ic_more_vert_24"
+                android:src="@drawable/ic_more_24"
                 android:visibility="gone"
                 app:tint="@color/im_text_primary"
                 tools:visibility="visible" />

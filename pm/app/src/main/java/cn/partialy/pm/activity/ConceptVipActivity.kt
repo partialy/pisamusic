@@ -751,7 +751,7 @@ class ConceptVipActivity : AppCompatActivity() {
         )
         val moreBtn = ImageButton(this).apply {
             contentDescription = "更多操作"
-            setImageResource(R.drawable.ic_more_vert_24)
+            setImageResource(R.drawable.ic_more_24)
             ImageViewCompat.setImageTintList(
                 this,
                 ContextCompat.getColorStateList(this@ConceptVipActivity, R.color.pm_sheet_secondary_button_text),

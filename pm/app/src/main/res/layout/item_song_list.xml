@@ -129,7 +129,7 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="@string/more"
         android:padding="6dp"
-        android:src="@drawable/ic_more_vert_24"
+        android:src="@drawable/ic_more_24"
         app:tint="@color/home_tab_unselected" />
 
 </LinearLayout>

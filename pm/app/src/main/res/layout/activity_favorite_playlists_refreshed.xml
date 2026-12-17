@@ -77,7 +77,7 @@
                 android:contentDescription="@string/more"
                 android:padding="9dp"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_more_vert_24"
+                android:src="@drawable/ic_more_24"
                 app:tint="@color/search_text_primary" />
         </LinearLayout>
 

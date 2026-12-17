@@ -77,7 +77,7 @@
         android:background="@android:color/transparent"
         android:contentDescription="@string/more"
         android:padding="8dp"
-        android:src="@drawable/ic_more_vert_24"
+        android:src="@drawable/ic_more_24"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"

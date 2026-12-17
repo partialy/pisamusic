@@ -172,7 +172,7 @@ class DownloadTaskAdapter(
             btnMore.isVisible = !editing
             when {
                 value.status.isTerminal -> {
-                    btnMore.setImageResource(R.drawable.ic_more_vert_24)
+                    btnMore.setImageResource(R.drawable.ic_more_24)
                     btnMore.contentDescription = ctx.getString(R.string.more)
                     btnMore.imageTintList = ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.search_text_tertiary))
                     btnMore.isEnabled = true

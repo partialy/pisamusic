@@ -42,7 +42,7 @@ object FeedbackFormatters {
         "bug" -> R.drawable.ic_warning_24
         "suggestion" -> R.drawable.ic_feedback_type_suggestion
         "account" -> R.drawable.ic_nav_mine_24
-        else -> R.drawable.ic_more_vert_24
+        else -> R.drawable.ic_more_24
     }
 
     fun isProcessed(status: String?): Boolean = status == STATUS_PROCESSED

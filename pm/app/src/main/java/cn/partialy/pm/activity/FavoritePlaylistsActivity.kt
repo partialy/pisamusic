@@ -127,7 +127,7 @@ class FavoritePlaylistsActivity : BaseActivity() {
         )
         binding.searchButton.apply {
             isVisible = true
-            setImageResource(R.drawable.ic_more_vert_24)
+            setImageResource(R.drawable.ic_more_24)
             contentDescription = getString(R.string.more)
             updateLayoutParams { width = dp(48); height = dp(48) }
             setPadding(dp(12), dp(12), dp(12), dp(12))

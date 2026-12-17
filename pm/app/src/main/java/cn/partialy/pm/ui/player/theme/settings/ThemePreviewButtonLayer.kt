@@ -37,7 +37,7 @@ internal class ThemePreviewButtonLayer(
         Entry(ThemeIds.SLOT_QUALITY, PlayerButtonGroup.ACTION, R.drawable.ic_audio_quality_24, .42f),
         Entry(ThemeIds.SLOT_COMMENT, PlayerButtonGroup.ACTION, R.drawable.ic_sider_feedback_24, .58f),
         Entry(ThemeIds.SLOT_LISTEN_TOGETHER, PlayerButtonGroup.ACTION, R.drawable.ic_listen_together_24, .74f),
-        Entry(ThemeIds.SLOT_MORE, PlayerButtonGroup.ACTION, R.drawable.ic_more_vert_24, .90f),
+        Entry(ThemeIds.SLOT_MORE, PlayerButtonGroup.ACTION, R.drawable.ic_more_24, .90f),
         Entry(ThemeIds.SLOT_REPEAT, PlayerButtonGroup.CONTROL, R.drawable.ic_repeat_24, .14f),
         Entry(ThemeIds.SLOT_PREV, PlayerButtonGroup.CONTROL, R.drawable.ic_prev_new_24, .32f),
         Entry(ThemeIds.SLOT_PLAY, PlayerButtonGroup.CONTROL, R.drawable.ic_play_24, .50f),

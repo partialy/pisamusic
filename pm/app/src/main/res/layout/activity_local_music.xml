@@ -94,7 +94,7 @@
                     android:contentDescription="@string/more"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_more_vert_24"
+                    android:src="@drawable/ic_more_24"
                     app:tint="?attr/colorOnSurface" />
             </LinearLayout>
 
@@ -328,7 +328,7 @@
                     android:contentDescription="@string/more"
                     android:padding="10dp"
                     android:scaleType="centerInside"
-                    android:src="@drawable/ic_more_vert_24"
+                    android:src="@drawable/ic_more_24"
                     app:tint="?attr/colorOnSurface" />
             </LinearLayout>
 
