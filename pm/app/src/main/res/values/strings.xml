@@ -12,7 +12,7 @@
     <string name="feedback_type_other">其他问题</string>
     <string name="feedback_section_desc">问题描述</string>
     <string name="feedback_desc_hint">详细问题描述</string>
-    <string name="feedback_section_images">添加图片</string>
+    <string name="feedback_section_images">图片</string>
     <string name="feedback_images_hint">(选填，最多 3 张)</string>
     <string name="feedback_section_contact">联系方式</string>
     <string name="feedback_contact_optional_hint">(选填)</string>
@@ -22,7 +22,7 @@
     <string name="feedback_counter_format">%1$d / 500</string>
     <string name="feedback_desc_required">请填写问题描述</string>
     <string name="feedback_network_error">网络错误</string>
-    <string name="feedback_thanks_hint">感谢您的反馈，我们将认真评估每一条建议。</string>
+    <string name="feedback_reply_notification_hint">反馈被回复后，您将收到通知</string>
     <string name="feedback_image_delete">删除图片</string>
     <string name="feedback_edit_image">编辑第 %1$d 张图片</string>
     <string name="feedback_back">返回</string>
@@ -52,7 +52,6 @@
     <string name="feedback_remark_optional_hint">(选填)</string>
     <string name="feedback_remark_hint">可选备注其他信息</string>
     <string name="feedback_type_placeholder">请选择反馈类型</string>
-    <string name="feedback_type_selector_title">反馈类型</string>
     <string name="feedback_type_required">请选择反馈类型</string>
     <string name="feedback_images_hint_format">（选填，最多 %1$d 张，点图编辑）</string>
     <string name="feedback_image_too_large">单张图片不能超过 %1$s</string>
@@ -1251,7 +1250,6 @@
     <string name="audio_effect_preset_manual">手动调节</string>
     <string name="notification_channel_named_description">%1$s播放通知</string>
     <string name="clipboard_user_id_label">Pisa Music 用户 ID</string>
-    <string name="feedback_image_upload">添加图片</string>
     <string name="share_favorited">已收藏</string>
     <string name="share_unfavorited">已取消收藏</string>
     <string name="source_local_music">本地音乐</string>

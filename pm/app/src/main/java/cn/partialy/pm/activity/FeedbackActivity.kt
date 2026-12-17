@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputFilter
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -28,18 +29,20 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityFeedbackBinding
 import cn.partialy.pm.databinding.ActivityFeedbackRefreshedBinding
+import cn.partialy.pm.databinding.IncludeFeedbackTypePickerBinding
 import cn.partialy.pm.feedback.FeedbackFormRepository
 import cn.partialy.pm.logging.network.diagnostic
 import cn.partialy.pm.logging.upload.LogUploadRepository
 import cn.partialy.pm.model.FeedbackFormConfigDto
-import cn.partialy.pm.ui.dialog.SettingsOption
-import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
 import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
 import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.settings.SettingsHeaderController
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import cn.partialy.pm.utils.ServerDevicePrefs
 import cn.partialy.pm.utils.SettingsPrefs
 import cn.partialy.pm.network.auth.AccountSessionStore
@@ -67,12 +70,11 @@ class FeedbackActivity : BaseActivity() {
 
     private lateinit var layoutMode: SettingsPrefs.LayoutMode
     private var header: SettingsHeaderController? = null
+    private var typePopup: PmAnchoredPopupHandle? = null
     private lateinit var views: FeedbackViews
 
     private class FeedbackViews(
-        val typeSelector: View,
-        val typeValueText: android.widget.TextView,
-        val typeHintText: android.widget.TextView,
+        val typePicker: IncludeFeedbackTypePickerBinding,
         val descInputLayout: com.google.android.material.textfield.TextInputLayout,
         val descInput: com.google.android.material.textfield.TextInputEditText,
         val imagesHintText: android.widget.TextView,
@@ -174,9 +176,7 @@ class FeedbackActivity : BaseActivity() {
             rb.toolbar.setNavigationOnClickListener { finish() }
             rb.feedbackHistoryButton.setOnClickListener { openHistory() }
             views = FeedbackViews(
-                typeSelector = rb.feedbackTypeSelector,
-                typeValueText = rb.feedbackTypeValueText,
-                typeHintText = rb.feedbackTypeHintText,
+                typePicker = rb.feedbackTypePicker,
                 descInputLayout = rb.feedbackDescInputLayout,
                 descInput = rb.feedbackDescInput,
                 imagesHintText = rb.feedbackImagesHintText,
@@ -207,9 +207,7 @@ class FeedbackActivity : BaseActivity() {
             cb.feedbackBackButton.setOnClickListener { finish() }
             cb.feedbackHistoryButton.setOnClickListener { openHistory() }
             views = FeedbackViews(
-                typeSelector = cb.feedbackTypeSelector,
-                typeValueText = cb.feedbackTypeValueText,
-                typeHintText = cb.feedbackTypeHintText,
+                typePicker = cb.feedbackTypePicker,
                 descInputLayout = cb.feedbackDescInputLayout,
                 descInput = cb.feedbackDescInput,
                 imagesHintText = cb.feedbackImagesHintText,
@@ -228,7 +226,15 @@ class FeedbackActivity : BaseActivity() {
             },
         )
 
-        views.typeSelector.setOnClickListener { openTypePicker() }
+        views.typePicker.feedbackTypeSelector.setOnClickListener { openTypePicker() }
+        views.remarkInput.setOnTouchListener { input, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+                (input.canScrollVertically(-1) || input.canScrollVertically(1))
+            ) {
+                input.parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            false
+        }
 
         config = formRepository.current()
         selectedType = savedInstanceState?.getString(STATE_FEEDBACK_TYPE)
@@ -272,6 +278,7 @@ class FeedbackActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        typePopup?.dismissImmediate()
         header?.release()
         super.onDestroy()
     }
@@ -298,7 +305,6 @@ class FeedbackActivity : BaseActivity() {
         lifecycleScope.launch {
             val latest = withContext(Dispatchers.IO) { runCatching { formRepository.refresh() }.getOrNull() }
             if (latest != null && !isFinishing && !isDestroyed) {
-                config = latest
                 applyConfig(latest)
                 renderImagePreviews()
             }
@@ -306,6 +312,7 @@ class FeedbackActivity : BaseActivity() {
     }
 
     private fun applyConfig(value: FeedbackFormConfigDto) {
+        if (config.types != value.types) typePopup?.dismissImmediate()
         config = value
         val typeOptions = value.types.orEmpty()
         if (typeOptions.none { it.value == selectedType }) {
@@ -326,32 +333,28 @@ class FeedbackActivity : BaseActivity() {
 
     private fun renderTypeSelector() {
         val option = config.types.orEmpty().firstOrNull { it.value == selectedType }
-        views.typeValueText.text = option?.label?.takeIf { it.isNotBlank() }
+        val picker = views.typePicker
+        picker.feedbackTypeValueText.text = option?.label?.takeIf { it.isNotBlank() }
             ?: getString(R.string.feedback_type_placeholder)
         val hint = option?.hint?.trim().orEmpty()
-        views.typeHintText.isVisible = hint.isNotEmpty()
-        views.typeHintText.text = hint
+        picker.feedbackTypeHintText.text = hint
+        picker.feedbackTypeHintText.isVisible = hint.isNotEmpty()
     }
 
     private fun openTypePicker() {
         val options = config.types.orEmpty()
         if (options.isEmpty()) return
-        val selectedIndex = options.indexOfFirst { it.value == selectedType }.coerceAtLeast(0)
-        lifecycleScope.launch {
-            val picked = showSettingsOptionPicker(
-                context = this@FeedbackActivity,
-                title = getString(R.string.feedback_type_selector_title),
-                options = options.map { option ->
-                    SettingsOption(
-                        id = option.value,
-                        label = option.label,
-                        summary = option.hint.takeIf { it.isNotBlank() },
-                    )
-                },
-                selectedIndex = selectedIndex,
-            ) ?: return@launch
-            if (picked.id == selectedType) return@launch
-            selectedType = picked.id
+        val picker = views.typePicker
+        val anchor = picker.feedbackTypeSelector
+        typePopup = PmAnchoredSelect.show(
+            anchor = anchor,
+            options = options.map { PmAnchoredSelectOption(it.value, it.label) },
+            selectedValue = selectedType,
+            arrowView = picker.feedbackTypeArrow,
+            minWidthDp = 120,
+            topOffsetDp = (anchor.height / resources.displayMetrics.density).toInt() + 4,
+        ) { picked ->
+            selectedType = picked
             renderTypeSelector()
         }
     }
@@ -458,6 +461,7 @@ class FeedbackActivity : BaseActivity() {
                 gravity = android.view.Gravity.CENTER
                 isClickable = true
                 isFocusable = true
+                contentDescription = getString(R.string.feedback_pick_image)
                 setOnClickListener {
                     if (submitting || discardStaleImages()) return@setOnClickListener
                     val session = AccountSessionStore.read(this@FeedbackActivity)
@@ -487,7 +491,7 @@ class FeedbackActivity : BaseActivity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 ).apply { topMargin = (4 * density + 0.5f).toInt() }
-                text = getString(R.string.feedback_image_upload)
+                text = getString(R.string.feedback_section_images)
                 textSize = 10f
                 setTextColor(
                     ContextCompat.getColor(this@FeedbackActivity, R.color.feedback_pick_button_icon),
