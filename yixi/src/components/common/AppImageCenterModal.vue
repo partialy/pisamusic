@@ -153,6 +153,7 @@ import { computed, ref, watch } from "vue";
 import { NButton, NCard, NEmpty, NIcon, NModal } from "naive-ui";
 import { Check, Plus, Trash2, X } from "lucide-vue-next";
 import { useImageManager, type ImageItem } from "@/composables/useImageManager";
+import { openImageEditor, pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import electronAPI from "@/utils/electron";
 import AppConfirmDialog from "./AppConfirmDialog.vue";
 
@@ -232,9 +233,50 @@ function handleDoubleClick(item: ImageItem) {
   handleConfirm();
 }
 
+const MAX_IMAGE_SIZE_BYTES = 32 * 1024 * 1024;
+
+async function importEditedFiles(files: File[]): Promise<number> {
+  if (!electronAPI.importBackgroundImage) {
+    throw new Error("当前环境不支持导入图片");
+  }
+  const imported: Array<{ url: string; name?: string }> = [];
+  for (const file of files) {
+    if (!file.size || file.size > MAX_IMAGE_SIZE_BYTES) {
+      throw new Error("图片无效或超过 32 MiB 上限");
+    }
+    const url = await electronAPI.importBackgroundImage(await file.arrayBuffer());
+    imported.push({ url, name: file.name });
+  }
+  if (!imported.length) return 0;
+  const addedList = await imageManager.addImages(imported);
+  if (addedList.length > 0) {
+    selectedUrl.value = addedList[0].url;
+    window.$message?.success(
+      addedList.length > 1
+        ? `已添加 ${addedList.length} 张图片到图片库`
+        : "图片已加入图片库"
+    );
+  }
+  return addedList.length;
+}
+
 async function handlePickAndAdd() {
   adding.value = true;
   try {
+    if (typeof electronAPI.importBackgroundImage === "function") {
+      const edited = await pickAndEditImages({
+        maxCount: 9,
+        multiple: true,
+        allowAdd: true,
+        allowOriginalToggle: false,
+        confirmText: "加入图片库",
+        accept: "image/*",
+      });
+      if (edited?.items.length) {
+        await importEditedFiles(edited.items.map((item) => item.file));
+      }
+      return;
+    }
     if (electronAPI.selectBackgroundImages) {
       const filePaths = await electronAPI.selectBackgroundImages();
       if (filePaths && filePaths.length > 0) {
@@ -269,7 +311,9 @@ async function handlePickAndAdd() {
     }
   } catch (error) {
     console.error("添加图片失败:", error);
-    window.$message?.error("图片处理失败，请选择其他图片");
+    window.$message?.error(
+      error instanceof Error && error.message ? error.message : "图片处理失败，请选择其他图片"
+    );
   } finally {
     adding.value = false;
   }
@@ -281,20 +325,21 @@ async function handleFileInputChange(event: Event) {
   target.value = "";
   if (!files.length) return;
   adding.value = true;
-  let count = 0;
   try {
-    for (const file of files) {
-      if (!electronAPI.importBackgroundImage || !file.size || file.size > 32 * 1024 * 1024) throw new Error("图片无效或超过安全上限");
-      const url = await electronAPI.importBackgroundImage(await file.arrayBuffer());
-      const added = await imageManager.addImage(url, file.name);
-      if (added) {
-        if (count === 0) selectedUrl.value = added.url;
-        count++;
-      }
-    }
-    if (count) window.$message?.success("图片已加入图片库");
-  } catch {
-    window.$message?.error("部分图片处理失败，请选择其他图片");
+    const edited = await openImageEditor({
+      files,
+      maxCount: 9,
+      allowAdd: true,
+      allowOriginalToggle: false,
+      confirmText: "加入图片库",
+      accept: "image/*",
+    });
+    if (!edited?.items.length) return;
+    await importEditedFiles(edited.items.map((item) => item.file));
+  } catch (error) {
+    window.$message?.error(
+      error instanceof Error && error.message ? error.message : "部分图片处理失败，请选择其他图片"
+    );
   } finally {
     adding.value = false;
   }

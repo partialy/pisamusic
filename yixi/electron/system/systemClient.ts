@@ -1076,25 +1076,30 @@ export async function updateAccountProfile(payload: import("../../src/types/acco
   return saveAccountSession(unwrapResponse(response));
 }
 
-export async function uploadAccountAvatar(): Promise<AccountAvatarUploadResult> {
+export async function uploadAccountAvatar(rawData?: ArrayBuffer): Promise<AccountAvatarUploadResult> {
   const session = getAccountSession();
   if (!session.loggedIn) throw new Error("请先登录账号");
-  const selected = await dialog.showOpenDialog({
-    title: "选择账号头像",
-    properties: ["openFile"],
-    filters: [
-      {
-        name: "Images",
-        extensions: ["jpg", "jpeg", "png", "webp"],
-      },
-    ],
-  });
-  if (selected.canceled || !selected.filePaths.length) {
-    return { canceled: true, session };
+  let sourceBuffer: Buffer;
+  if (rawData instanceof ArrayBuffer && rawData.byteLength > 0) {
+    sourceBuffer = Buffer.from(rawData);
+  } else {
+    const selected = await dialog.showOpenDialog({
+      title: "选择账号头像",
+      properties: ["openFile"],
+      filters: [
+        {
+          name: "Images",
+          extensions: ["jpg", "jpeg", "png", "webp"],
+        },
+      ],
+    });
+    if (selected.canceled || !selected.filePaths.length) {
+      return { canceled: true, session };
+    }
+    sourceBuffer = await readImageSource(selected.filePaths[0]);
   }
 
-  const filePath = selected.filePaths[0];
-  const buffer = await compressImage(await readImageSource(filePath), imagePolicies.avatar);
+  const buffer = await compressImage(sourceBuffer, imagePolicies.avatar);
   const fileName = "avatar.webp";
   const mimeType = "image/webp";
   if (session.token !== getAccountSession().token) throw new Error("账号操作已过期");

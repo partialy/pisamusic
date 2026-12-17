@@ -915,7 +915,7 @@ type ElectronIpcApi = {
   markFeedbackRepliesRead: (payload: { ids: string[] }) => Promise<number>;
   takeUnreadFeedbackReplies: (consume?: boolean, fresh?: boolean) => Promise<UnreadFeedbackReplies | null>;
   getAccountSession: () => Promise<AccountSession>;
-  uploadAccountAvatar: () => Promise<AccountAvatarUploadResult>;
+  uploadAccountAvatar: (data?: ArrayBuffer) => Promise<AccountAvatarUploadResult>;
   refreshAccountSession: (options?: { forceNetwork?: boolean }) => Promise<AccountSession>;
   logoutAccount: () => Promise<AccountSession>;
   sendAccountEmailCode: (payload: AccountEmailCodePayload) => Promise<AccountEmailCodeResult>;
@@ -925,6 +925,74 @@ type ElectronIpcApi = {
   registerAccount: (payload: AccountRegisterPayload) => Promise<AccountSession>;
   listUnreadDirectMessages: () => Promise<DirectMessageUnreadPage>;
   dismissDirectMessage: (id: string) => void;
+
+  // 联系作者 IM
+  getImConfig: () => Promise<import("./im").ImUserConfigDto>;
+  ensureImAuthorConversation: () => Promise<import("./im").ImEnsureAuthorConversationResult>;
+  listImConversations: (params?: {
+    offset?: number;
+    limit?: number;
+    archived?: boolean;
+    keyword?: string;
+  }) => Promise<import("./im").ImPaginatedConversations>;
+  listImMessages: (params: {
+    conversationId: string;
+    offset?: number;
+    limit?: number;
+    snapshotSeq?: number;
+    afterSeq?: number;
+  }) => Promise<import("./im").ImMessagesPageDto>;
+  sendImMessage: (params: {
+    conversationId: string;
+    clientMessageId: string;
+    content?: string;
+    messageType?: import("./im").ImMessageType;
+    fileId?: string;
+    isOriginal?: boolean;
+  }) => Promise<import("./im").ImSendMessageResultDto>;
+  moderateImMessage: (params: {
+    conversationId: string;
+    messageId: string;
+    action: import("./im").ImMessageModerationAction;
+  }) => Promise<import("./im").ImModerateMessageResultDto>;
+  markImConversationRead: (params: {
+    conversationId: string;
+    throughSeq: number;
+  }) => Promise<import("./im").ImMarkReadResultDto>;
+  getImUnreadSummary: () => Promise<import("./im").ImUnreadSummaryDto>;
+  muteImUser: (params: {
+    userId: string;
+    mutedUntil?: number | null;
+    reason?: string;
+  }) => Promise<import("./im").ImMuteInfo & { userId: string }>;
+  unmuteImUser: (userId: string) => Promise<{ userId: string; removed: boolean }>;
+  connectImSocket: () => Promise<{ ok: boolean; msg?: string }>;
+  disconnectImSocket: () => Promise<boolean>;
+  syncImSocket: (params?: { offset?: number; limit?: number }) => Promise<import("./im").ImSocketAck<import("./im").ImSyncAckData>>;
+  setImViewState: (payload: { modalOpen?: boolean; activeConversationId?: string }) => void;
+  pickImLocalFile: () => Promise<{ filePath: string; fileName: string; fileSize: number; mimeType: string } | null>;
+  uploadImAttachment: (input: {
+    uploadId: string;
+    conversationId: string;
+    kind: "image" | "file";
+    fileName: string;
+    mimeType: string;
+    data?: ArrayBuffer;
+    filePath?: string;
+    sendOriginal?: boolean;
+    policy?: Partial<import("./im").ImAttachmentPolicyDto> | null;
+  }) => Promise<import("./im").ImAttachmentUploadResult>;
+  handleImAttachmentFileAction: (params: {
+    url: string;
+    fileName: string;
+    fileId?: string;
+    action: "open" | "reveal" | "save-as";
+  }) => Promise<{ ok: boolean; path?: string; canceled?: boolean }>;
+  onImConnection: (callback: (event: import("./im").ImConnectionEvent) => void) => () => void;
+  onImEvent: (callback: (payload: import("./im").ImServerPushEvent) => void) => () => void;
+  onImUploadProgress: (callback: (payload: import("./im").ImUploadProgressEvent) => void) => () => void;
+  onImOpenConversation: (callback: (payload: { conversationId: string }) => void) => () => void;
+  onImInAppNotify: (callback: (payload: import("./im").ImInAppNotifyPayload) => void) => () => void;
   sendProfileEmailCode: (payload: { email: string }) => Promise<AccountEmailCodeResult>;
   sendProfilePhoneCode: (payload: { phone: string }) => Promise<AccountEmailCodeResult>;
   updateAccountProfile: (payload: AccountProfileUpdatePayload) => Promise<AccountSession>;
@@ -1144,6 +1212,7 @@ type ElectronIpcApi = {
   selectPlaylistCover: () => Promise<import("./playlistCover").PlaylistCoverSelection | null>;
   // 本机封面管理（独立于下载 IPC）
   selectManagedPlaylistCover: () => Promise<import("./playlistCover").PlaylistCoverSelection | null>;
+  importManagedPlaylistCover: (data: ArrayBuffer) => Promise<import("./playlistCover").PlaylistCoverSelection>;
   savePlaylistEdit: (input: import("./playlistCover").PlaylistEditInput) => Promise<UserPlaylistItem>;
   retryPlaylistCover: (input: { playlistId: string; identityRevision: number }) => Promise<void>;
   compressCoverImage: (data: ArrayBuffer) => Promise<ArrayBuffer>;

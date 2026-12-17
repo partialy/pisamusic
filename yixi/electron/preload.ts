@@ -155,6 +155,7 @@ const desktopLyricIpc = {
 // 本机歌单封面：只传受管资源 ID 和公开表单，不传磁盘路径或凭据。
 const playlistCoverIpc = {
   selectManagedPlaylistCover: () => ipcRenderer.invoke("playlist-cover:select"),
+  importManagedPlaylistCover: (data: ArrayBuffer) => ipcRenderer.invoke("playlist-cover:import", data),
   savePlaylistEdit: (input: import("../src/types/playlistCover").PlaylistEditInput) => ipcRenderer.invoke("playlist-cover:save-edit", cloneIpcPayload(input)),
   retryPlaylistCover: (input: { playlistId: string; identityRevision: number }) => ipcRenderer.invoke("playlist-cover:retry", cloneIpcPayload(input)),
 };
@@ -361,7 +362,7 @@ const systemIpc = {
 
 const accountIpc = {
   getAccountSession: () => ipcRenderer.invoke("account:session"),
-  uploadAccountAvatar: () => ipcRenderer.invoke("account:upload-avatar"),
+  uploadAccountAvatar: (data?: ArrayBuffer) => ipcRenderer.invoke("account:upload-avatar", data),
   refreshAccountSession: (options?: { forceNetwork?: boolean }) =>
     ipcRenderer.invoke("account:refresh", options),
   logoutAccount: () => ipcRenderer.invoke("account:logout"),
@@ -846,6 +847,73 @@ const qaIpc = {
     ipcRenderer.invoke("qa:post-comment", cloneIpcPayload({ id, input })),
 };
 
+const imIpc = {
+  getImConfig: () => ipcRenderer.invoke("im:get-config"),
+  ensureImAuthorConversation: () => ipcRenderer.invoke("im:ensure-author-conversation"),
+  listImConversations: (params?: { offset?: number; limit?: number; archived?: boolean; keyword?: string }) =>
+    ipcRenderer.invoke("im:list-conversations", cloneIpcPayload(params ?? {})),
+  listImMessages: (params: {
+    conversationId: string;
+    offset?: number;
+    limit?: number;
+    snapshotSeq?: number;
+    afterSeq?: number;
+  }) => ipcRenderer.invoke("im:list-messages", cloneIpcPayload(params)),
+  sendImMessage: (params: {
+    conversationId: string;
+    clientMessageId: string;
+    content?: string;
+    messageType?: import("../src/types/im").ImMessageType;
+    fileId?: string;
+    isOriginal?: boolean;
+  }) => ipcRenderer.invoke("im:send-message", cloneIpcPayload(params)),
+  moderateImMessage: (params: {
+    conversationId: string;
+    messageId: string;
+    action: import("../src/types/im").ImMessageModerationAction;
+  }) => ipcRenderer.invoke("im:moderate-message", cloneIpcPayload(params)),
+  markImConversationRead: (params: { conversationId: string; throughSeq: number }) =>
+    ipcRenderer.invoke("im:mark-read", cloneIpcPayload(params)),
+  getImUnreadSummary: () => ipcRenderer.invoke("im:get-unread"),
+  muteImUser: (params: { userId: string; mutedUntil?: number | null; reason?: string }) =>
+    ipcRenderer.invoke("im:mute-user", cloneIpcPayload(params)),
+  unmuteImUser: (userId: string) => ipcRenderer.invoke("im:unmute-user", userId),
+  connectImSocket: () => ipcRenderer.invoke("im:connect-socket"),
+  disconnectImSocket: () => ipcRenderer.invoke("im:disconnect-socket"),
+  syncImSocket: (params?: { offset?: number; limit?: number }) =>
+    ipcRenderer.invoke("im:sync-socket", cloneIpcPayload(params ?? {})),
+  setImViewState: (payload: { modalOpen?: boolean; activeConversationId?: string }) =>
+    ipcRenderer.send("im:set-view-state", cloneIpcPayload(payload)),
+  pickImLocalFile: () => ipcRenderer.invoke("im:pick-file"),
+  uploadImAttachment: (input: {
+    uploadId: string;
+    conversationId: string;
+    kind: "image" | "file";
+    fileName: string;
+    mimeType: string;
+    data?: ArrayBuffer;
+    filePath?: string;
+    sendOriginal?: boolean;
+    policy?: Partial<import("../src/types/im").ImAttachmentPolicyDto> | null;
+  }) => ipcRenderer.invoke("im:upload-attachment", input),
+  handleImAttachmentFileAction: (params: {
+    url: string;
+    fileName: string;
+    fileId?: string;
+    action: "open" | "reveal" | "save-as";
+  }) => ipcRenderer.invoke("im:attachment-file-action", cloneIpcPayload(params)),
+  onImConnection: (callback: (event: import("../src/types/im").ImConnectionEvent) => void) =>
+    on("im:connection", callback),
+  onImEvent: (callback: (payload: import("../src/types/im").ImServerPushEvent) => void) =>
+    on("im:event", callback),
+  onImUploadProgress: (callback: (payload: import("../src/types/im").ImUploadProgressEvent) => void) =>
+    on("im:upload-progress", callback),
+  onImOpenConversation: (callback: (payload: { conversationId: string }) => void) =>
+    on("im:open-conversation", callback),
+  onImInAppNotify: (callback: (payload: import("../src/types/im").ImInAppNotifyPayload) => void) =>
+    on("im:in-app-notify", callback),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
   ...windowIpc,
   ...startupIpc,
@@ -856,6 +924,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...qaIpc,
   ...accountIpc,
   ...directMessageIpc,
+  ...imIpc,
   ...syncIpc,
   ...shareIpc,
   ...musicApiIpc,

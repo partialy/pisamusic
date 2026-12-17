@@ -26,6 +26,7 @@
     "test:discover": "vitest run --config vitest.discover.config.ts",
     "test:player-controls": "vitest run --config vitest.player-controls.config.ts",
     "test:direct-message": "vitest run --config vitest.direct-message.config.ts",
+    "test:im": "vitest run --config vitest.im.config.ts",
     "test:playlist-tracks": "vitest run --config vitest.playlist-tracks.config.ts",
     "test:theme": "vitest run --config vitest.theme.config.ts",
     "test:redemption": "vitest run --config vitest.redemption.config.ts",

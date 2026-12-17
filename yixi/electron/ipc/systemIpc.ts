@@ -36,6 +36,7 @@ import {
   updateAccountProfile,
 } from "../system/systemClient";
 import { closeListenTogetherSocket } from "../listenTogether/listenTogetherService";
+import { closeImSocket } from "../im/imSocketManager";
 import { onAccountLogout } from "../sync/syncService";
 import { getListeningManager } from "../listening";
 import { getDirectMessageManager } from "../directMessage/directMessageService";
@@ -144,8 +145,8 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   );
 
   ipcMain.handle("account:session", () => publicAccountSession());
-  ipcMain.handle("account:upload-avatar", async () => {
-    const result = await uploadAccountAvatar();
+  ipcMain.handle("account:upload-avatar", async (_event, data?: ArrayBuffer) => {
+    const result = await uploadAccountAvatar(data);
     return { canceled: result.canceled, session: publicAccountSession() };
   });
   ipcMain.handle("account:refresh", async (_event, options?: { forceNetwork?: boolean }) => {
@@ -168,8 +169,9 @@ export function setupSystemIpc(onReconnected: () => void = () => {}) {
   });
   ipcMain.handle("account:logout", async () => {
     getListeningManager().onAccountLogout();
-    // 退出账号前先断开一起听 socket，避免旧账号连接残留
+    // 退出账号前先断开一起听与 IM socket，避免旧账号连接残留
     closeListenTogetherSocket();
+    closeImSocket();
     clearAccountSession();
     getDirectMessageManager().onAccountSessionChanged();
     onAccountLogout();
