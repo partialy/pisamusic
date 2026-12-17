@@ -3,6 +3,7 @@ import { DatabaseError } from "../core/types";
 import { IM_SQL } from "./imSchema";
 import { upgradeSqliteImSettingsV46 } from "./imSettingsV46Migration";
 import { upgradeSqliteImV47 } from "./imV47Migration";
+import { upgradeSqlitePmDocV48 } from "./pmDocV48Migration";
 import { USER_DAILY_ACTIVITY_SQL } from "./userDailyActivitySchema";
 import { CREDENTIAL_AUTHORIZATION_SQL } from "./credentialAuthorizationSchema";
 import { KG_CREDENTIAL_DEVICE_SQL } from "./kgCredentialDeviceSchema";
@@ -10,7 +11,7 @@ import { ADMIN_LOGIN_AUDIT_SQL } from "./adminLoginAuditSchema";
 import { DOWNLOAD_SOURCE_MATCH_SQL } from "./downloadSourceMatchSchema";
 import { upgradeSqliteFaqV2 } from './faqV2Migration';
 import { upgradeSqliteListeningCovers } from "./listeningCoverMigration";
-import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39, schemaFingerprintV40, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46 } from "./version";
+import { SCHEMA_VERSION, schemaFingerprint, schemaFingerprintV38, schemaFingerprintV39, schemaFingerprintV40, schemaFingerprintV41, schemaFingerprintV42, schemaFingerprintV43, schemaFingerprintV44, schemaFingerprintV45, schemaFingerprintV46, schemaFingerprintV47 } from "./version";
 import { assertAppliedCurrent, assertNoUnresolvedMigrations, assertReadyMarker, assertVersionBounds, hasTrustedBaseline, readLatestLedger, recordVerifiedBaseline, startupValidationMode } from "./ledger";
 import { verifySqliteCatalog } from "./sqliteBaseline";
 import { assertReportPassed } from "./validator";
@@ -35,7 +36,8 @@ const incremental = [
     for (const sql of IM_SQL.split(";")) if (sql.trim()) await db.execute(sql);
   } },
   { version: 46, previousFingerprint: schemaFingerprintV45, fingerprint: schemaFingerprintV46, up: upgradeSqliteImSettingsV46 },
-  { version: 47, previousFingerprint: schemaFingerprintV46, fingerprint: schemaFingerprint, up: upgradeSqliteImV47 },
+  { version: 47, previousFingerprint: schemaFingerprintV46, fingerprint: schemaFingerprintV47, up: upgradeSqliteImV47 },
+  { version: 48, previousFingerprint: schemaFingerprintV47, fingerprint: schemaFingerprint, up: upgradeSqlitePmDocV48 },
 ];
 
 /** 所有动作均由调用方持有 SQLite 跨进程写锁，失败整体回滚。 */

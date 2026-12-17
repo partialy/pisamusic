@@ -1,7 +1,7 @@
 
 import { DatabaseError, type DbClient, type DbTransaction } from "../core/types";
-import type { FaqContent } from "../../services/faqContent";
-import { convertLegacyFaq, faqV2Text, summaryOf } from "../../services/faqV2Content";
+import { extractPmDocPlainText, extractPmDocSummary, serializeStoredPmDoc } from "../../services/pmDocService";
+import { legacyFaqToPmDoc } from "./pmDocV48Migration";
 import { faqTables } from "./mysql/faqItems";
 import { faqPublicIndex, faqV2Columns, mysqlColumn, mysqlIndex, qaSqliteStatements, qaTables, sqliteColumn, sqliteIndex, withFaqV2Columns } from "./mysql/faqV2";
 
@@ -14,11 +14,10 @@ async function backfillFaqV2(db: DbTransaction, predicate: string) {
       "SELECT id,type,answer_html,blocks_json FROM faq_items WHERE " + predicate + " AND id>? ORDER BY id LIMIT 25", [after]);
     if (!rows.length) return;
     for (const row of rows) {
-      const article = row.type === "article" ? JSON.parse(row.blocks_json) as FaqContent : null;
-      const content = convertLegacyFaq(row.answer_html, article);
+      const doc = legacyFaqToPmDoc("", row.type === "article" ? row.blocks_json : "", row.answer_html);
       await db.execute(
-        "UPDATE faq_items SET answer_summary=?,content_json=?,answered_at=updated_at,status=CASE WHEN visible=1 THEN 'published' ELSE 'hidden' END WHERE id=?",
-        [summaryOf(faqV2Text(content)), JSON.stringify(content), row.id]);
+        "UPDATE faq_items SET answer_summary=?,plain_text=?,content_json=?,answered_at=updated_at,status=CASE WHEN visible=1 THEN 'published' ELSE 'hidden' END WHERE id=?",
+        [extractPmDocSummary(doc, 200), extractPmDocPlainText(doc), serializeStoredPmDoc(doc), row.id]);
       after = row.id;
     }
   }

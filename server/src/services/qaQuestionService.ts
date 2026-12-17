@@ -4,9 +4,8 @@ import { getAppDb } from "../db/appDb";
 import type { DbClient, DbTransaction } from "../db/core/types";
 import { changeFaqStatus, nextVersion, readFaq } from "../db/faqStore";
 import { findQuestionRequest, insertQuestion, listQuestions, myQuestion, readQuestion, type QuestionRow, type QuestionStatus } from "../db/qaStore";
-import { expectedVersion, FaqError, faqId, faqObject } from "./faqContent";
+import { expectedVersion, FaqError, faqId, faqObject, qaText } from "./faqCommon";
 import { adminFaqV2Detail, persistFaqV2, qaQuery } from "./qaContentService";
-import { qaText } from "./faqV2Content";
 
 function toMyQuestion(row: QuestionRow) {
   return {

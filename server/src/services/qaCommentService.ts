@@ -7,9 +7,8 @@ import {
   commentPreviews, findCommentRequest, insertComment, listComments, readComment, type CommentRow, type PageQuery,
 } from "../db/qaStore";
 import { buildPaginatedList } from "../utils/pagination";
-import { FaqError, faqId, faqObject } from "./faqContent";
+import { FaqError, faqId, faqObject, qaText } from "./faqCommon";
 import { qaQuery, requirePublicFaq } from "./qaContentService";
-import { qaText } from "./faqV2Content";
 
 function commentView(row: CommentRow, admin = false) {
   const hidden = row.status === "hidden";

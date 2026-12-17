@@ -22,9 +22,9 @@ import {
 } from "../../db/configStore";
 import { normalizePlainTextContent } from "../../db/plainTextContent";
 import {
-  AnnouncementContentValidationError,
-  parseAnnouncementContent,
-} from "../../services/announcementContent";
+  PmDocValidationError,
+  validatePmDocForPreset,
+} from "../../services/pmDocService";
 import { ProtocolError } from "../../shared/pmAction/protocol";
 import {
   cleanupUnreferencedAnnouncementImages,
@@ -378,12 +378,12 @@ function normalizeAppConfigSections(
   }
   if ("contact" in input) {
     try {
-      sections.contact = parseAnnouncementContent(input.contact);
+      sections.contact = validatePmDocForPreset(input.contact, "contact");
     } catch (error) {
       return {
         ok: false,
         msg:
-          error instanceof AnnouncementContentValidationError || error instanceof ProtocolError
+          error instanceof PmDocValidationError || error instanceof ProtocolError
             ? error.message
             : "联系我们内容格式无效",
       };
