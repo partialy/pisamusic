@@ -20,7 +20,7 @@
         android:scaleType="centerCrop"
         android:src="@drawable/mine_entry_app_settings"
         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small"
-        tools:src="@drawable/icon_notification" />
+        tools:src="@drawable/ic_notifications_24" />
 
     <TextView
         android:id="@+id/titleTextView"
