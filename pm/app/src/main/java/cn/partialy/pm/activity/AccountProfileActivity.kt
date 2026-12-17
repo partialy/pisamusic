@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.ImageDecoder
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +45,8 @@ import cn.partialy.pm.ui.dialog.OptionPickerRows
 import cn.partialy.pm.ui.dialog.SettingsOption
 import cn.partialy.pm.ui.dialog.showAccountPasswordDialog
 import cn.partialy.pm.ui.dialog.showSettingsOptionPicker
+import cn.partialy.pm.ui.imageeditor.PmImageEditorContract
+import cn.partialy.pm.ui.imageeditor.PmImageEditorRequest
 import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.PmImeActions
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
@@ -91,6 +92,7 @@ class AccountProfileActivity : BaseActivity() {
     private var refreshedView: RefreshedAccountProfileView? = null
     private val avatarHttpClient = OkHttpClient.Builder().diagnostic("avatar_storage").build()
     private var avatarUpdateJob: Job? = null
+    private var pendingAvatarSelection: AvatarSelection? = null
     private var profileUpdateInProgress = false
     private var draftOwnerId: String? = null
     private var savedProfile = AccountProfileDraft()
@@ -104,9 +106,36 @@ class AccountProfileActivity : BaseActivity() {
         "prefer_not_to_say" to R.string.account_profile_gender_private,
     )
 
+    private data class AvatarSelection(val accountId: String, val generation: Long)
+
+    private val avatarEditorLauncher = registerForActivityResult(PmImageEditorContract()) { result ->
+        val selection = pendingAvatarSelection
+        pendingAvatarSelection = null
+        val uri = result?.items?.firstOrNull()?.outputUri ?: return@registerForActivityResult
+        if (selection == null) return@registerForActivityResult
+        uploadAvatar(R.string.account_profile_avatar_upload_failed, selection) {
+            ImageUploadController.sourceFromUri(this@AccountProfileActivity, uri)
+        }
+    }
+
     private val pickAvatarLauncher =
         registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) uploadSelectedAvatar(uri)
+            val selection = pendingAvatarSelection ?: return@registerForActivityResult
+            if (uri == null) {
+                pendingAvatarSelection = null
+                return@registerForActivityResult
+            }
+            val session = AccountSessionStore.read(this)
+            if (!session.loggedIn || session.user.id != selection.accountId ||
+                AccountSessionStore.libraryGeneration != selection.generation
+            ) {
+                pendingAvatarSelection = null
+                PmMessage.warning(this, R.string.account_profile_session_changed)
+                return@registerForActivityResult
+            }
+            avatarEditorLauncher.launch(
+                PmImageEditorRequest(uris = listOf(uri), initialIndex = 0, validateUploadSources = true),
+            )
         }
 
     @Inject lateinit var configManager: ConfigManager
@@ -116,6 +145,11 @@ class AccountProfileActivity : BaseActivity() {
     @Inject lateinit var wyCookieRepository: WyCookieRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        pendingAvatarSelection = savedInstanceState?.let { state ->
+            state.getString(STATE_AVATAR_OWNER)?.let { accountId ->
+                AvatarSelection(accountId, state.getLong(STATE_AVATAR_GENERATION))
+            }
+        }
         layoutMode = SettingsPrefs.getLayoutMode(this)
         refreshedView = if (layoutMode == SettingsPrefs.LayoutMode.Refreshed) {
             RefreshedAccountProfileView(ActivityAccountProfileRefreshedBinding.inflate(layoutInflater))
@@ -198,6 +232,10 @@ class AccountProfileActivity : BaseActivity() {
         outState.putString(STATE_DRAFT_OWNER, draftOwnerId)
         outState.putBundle(STATE_SAVED_PROFILE, savedProfile.toBundle())
         outState.putBundle(STATE_DRAFT, draft.toBundle())
+        pendingAvatarSelection?.let { selection ->
+            outState.putString(STATE_AVATAR_OWNER, selection.accountId)
+            outState.putLong(STATE_AVATAR_GENERATION, selection.generation)
+        }
     }
 
     private fun currentSessionOrFinish(): AccountSessionStore.Session? {
@@ -322,7 +360,7 @@ class AccountProfileActivity : BaseActivity() {
     private fun buildAvatarOptions(): List<AvatarOption> = buildList {
         add(
             AvatarOption(getString(R.string.account_profile_avatar_pick)) {
-                pickAvatarLauncher.launch("image/*")
+                pickAvatar()
             },
         )
         add(
@@ -719,10 +757,11 @@ class AccountProfileActivity : BaseActivity() {
             .show()
     }
 
-    private fun uploadSelectedAvatar(uri: Uri) {
-        uploadAvatar(R.string.account_profile_avatar_upload_failed) {
-            ImageUploadController.sourceFromUri(this@AccountProfileActivity, uri)
-        }
+    private fun pickAvatar() {
+        val generation = AccountSessionStore.libraryGeneration
+        val session = currentSessionOrFinish() ?: return
+        pendingAvatarSelection = AvatarSelection(session.user.id, generation)
+        pickAvatarLauncher.launch("image/*")
     }
 
     private fun useExternalAvatar(sourceUrl: String) {
@@ -736,10 +775,20 @@ class AccountProfileActivity : BaseActivity() {
         }
     }
 
-    private fun uploadAvatar(@StringRes failureMessage: Int, avatarSource: suspend () -> ImageDecoder.Source) {
+    private fun uploadAvatar(
+        @StringRes failureMessage: Int,
+        selection: AvatarSelection? = null,
+        avatarSource: suspend () -> ImageDecoder.Source,
+    ) {
         if (isFinishing || isDestroyed || avatarUpdateJob?.isActive == true || profileUpdateInProgress) return
-        val accountGeneration = AccountSessionStore.libraryGeneration
+        val accountGeneration = selection?.generation ?: AccountSessionStore.libraryGeneration
         val session = currentSessionOrFinish() ?: return
+        if (AccountSessionStore.libraryGeneration != accountGeneration ||
+            (selection != null && session.user.id != selection.accountId)
+        ) {
+            PmMessage.warning(this, R.string.account_profile_session_changed)
+            return
+        }
         launchAvatarUpdate {
             val failure = try {
                 val result = withTimeoutOrNull(AVATAR_UPLOAD_TIMEOUT_MS) {
@@ -753,7 +802,7 @@ class AccountProfileActivity : BaseActivity() {
                                 source = avatarSource,
                             )
                         },
-                    ) { image -> uploadAvatarBytes(session.token, image) }
+                    ) { image -> uploadAvatarBytes(session.token, accountGeneration, image) }
                 }
                 if (result == null) {
                     getString(R.string.account_profile_avatar_upload_timeout)
@@ -826,13 +875,24 @@ class AccountProfileActivity : BaseActivity() {
         renderDraft()
     }
 
-    private suspend fun uploadAvatarBytes(token: String, image: ImageUploadController.PreparedImage): AccountAuthResult {
+    private suspend fun uploadAvatarBytes(
+        token: String,
+        accountGeneration: Long,
+        image: ImageUploadController.PreparedImage,
+    ): AccountAuthResult {
+        fun checkAccount() {
+            check(AccountSessionStore.libraryGeneration == accountGeneration) {
+                getString(R.string.account_profile_session_changed)
+            }
+        }
+        checkAccount()
         val uploadToken = configManager.requestAccountAvatarUploadToken(
             token = token,
             fileName = image.fileName,
             fileSize = image.bytes.size.toLong(),
             mimeType = image.mimeType,
         )
+        checkAccount()
         val request = storageUploadRequest(
             uploadToken.uploadUrl, uploadToken.method, uploadToken.headers, uploadToken.uploadToken,
             uploadToken.key, image.fileName, image.bytes.toRequestBody(image.mimeType.toMediaTypeOrNull()),
@@ -842,6 +902,7 @@ class AccountProfileActivity : BaseActivity() {
                 throw IllegalStateException("头像上传失败：HTTP ${response.code}")
             }
         }
+        checkAccount()
         return configManager.updateAccountProfile(
             token = token,
             username = null,
@@ -891,6 +952,8 @@ class AccountProfileActivity : BaseActivity() {
         private const val STATE_DRAFT_OWNER = "accountProfile.owner"
         private const val STATE_SAVED_PROFILE = "accountProfile.saved"
         private const val STATE_DRAFT = "accountProfile.draft"
+        private const val STATE_AVATAR_OWNER = "accountProfile.avatarOwner"
+        private const val STATE_AVATAR_GENERATION = "accountProfile.avatarGeneration"
         private const val MAX_EXTERNAL_AVATAR_BYTES = 5L * 1024 * 1024
         private const val AVATAR_UPLOAD_TIMEOUT_MS = 90_000L
 

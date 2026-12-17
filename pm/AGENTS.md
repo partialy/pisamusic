@@ -346,7 +346,7 @@
 - `LoginActivity`、`AccountAssistActivity` 和 `AccountProfileActivity` 使用原生 XML + ViewBinding 的 edge-to-edge 界面，账号登录、注册、找回密码输入框统一使用 Material `TextInputLayout`。资料修改使用 `/api/auth/profile/email-code`、`/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile`。
 - **强制图片上传规则**：遵守根规范「客户端用户图片上传」，所有用户图片上传及新增入口复用 `ui/imageupload/ImageUploadController` 的 `Policy`、`prepare`、`sourceFromUri` 或 `encode`，不得原图直传。按 90/82/74/65/55 质量阶梯及 0.75 尺寸阶梯压缩到目标，反馈再受下发上限约束；头像、反馈、投稿和背景为 WebP，歌单为 JPEG。`sourceFromUri` 有界读取，`ImageDecoder` 解码前校验像素、修正方向并转换 sRGB；本地导入在 IO 线程调用 `encode`。共用品牌加载层从「正在处理图片」切换为「正在上传」，失败抛出 `ProcessingException` 或明确错误，不申请凭证。
 - `FeedbackActivity` 的经典和焕新版共用 `PmImageEditorContract`。相册选完后编辑本批，表单缩略图从对应位置打开当前整组，完成后按顺序使用返回的 `outputUri`。取消保留原附件，数量以服务端配置为准。原图开关关闭，编辑前按统一上传限制校验源图，提交前整批走 `Policy.FEEDBACK`。验收覆盖单图、多图切换和打码、继续编辑、取消、删图、上限变化及账号切换。
-- `AccountProfileActivity` 的相册、酷狗和网易云头像共用图片上传控制器，最长边限制为 1024 像素、目标 300KiB。转换后按 WebP 的文件名、MIME 和实际大小获取上传凭证，随后对象存储直传并保存资料。任务防重复触发，更新最长等待 90 秒，确认当前账号会话后保存返回结果。恢复默认头像沿用立即保存与结果提示。
+- `AccountProfileActivity` 的相册入口单选，`PmImageEditorContract` 只接收第 1 张并从该图打开。完成后仅上传第 1 个编辑结果，取消保留当前头像，账号变化时拒绝旧结果。相册、酷狗和网易云头像共用 `Policy.AVATAR`，最长边限制为 1024 像素、目标 300KiB，按压缩后的 WebP 文件名、MIME 和实际大小获取凭证后直传并保存资料。任务防重复触发，最长等待 90 秒。验收覆盖单选、编辑完成、取消编辑和切换账号；恢复默认头像沿用立即保存。
 
 ## 启动本地模式补充
 
