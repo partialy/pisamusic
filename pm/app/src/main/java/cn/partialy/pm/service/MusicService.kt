@@ -613,6 +613,7 @@ class MusicService : MediaLibraryService() {
         observedPlayer?.removeListener(playerListener)
         observedPlayer = null
         serviceCoordinator.onServiceDestroyed(this)
+        cn.partialy.pm.lanlink.LanLinkManager.stopAll()
         bluetoothLyricController.stop()
         statusBarLyricOverlayController.stop()
         attachedSession?.let { session -> runCatching { removeSession(session) } }

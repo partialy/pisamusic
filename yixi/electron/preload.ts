@@ -914,6 +914,37 @@ const imIpc = {
     on("im:in-app-notify", callback),
 };
 
+const lanLinkIpc = {
+  lanLinkGetState: () => ipcRenderer.invoke("lan-link:get-state"),
+  lanLinkStartHost: (pinRequired?: boolean) => ipcRenderer.invoke("lan-link:start-host", pinRequired),
+  lanLinkStop: () => ipcRenderer.invoke("lan-link:stop"),
+  lanLinkStartScan: () => ipcRenderer.invoke("lan-link:start-scan"),
+  lanLinkStopScan: () => ipcRenderer.invoke("lan-link:stop-scan"),
+  lanLinkConnect: (params: { hostIp: string; wsPort: number; pin?: string | null; deviceOffsetMs?: number }) =>
+    ipcRenderer.invoke("lan-link:connect", params),
+  lanLinkDisconnect: () => ipcRenderer.invoke("lan-link:disconnect"),
+  lanLinkSetPinPolicy: (payload: { pinRequired: boolean; pinCode?: string }) =>
+    ipcRenderer.invoke("lan-link:set-pin-policy", payload),
+  lanLinkRegenPin: () => ipcRenderer.invoke("lan-link:regen-pin"),
+  lanLinkUpdateSyncConfig: (partial: { driftToleranceMs?: number; syncBufferMs?: number }) =>
+    ipcRenderer.invoke("lan-link:update-sync-config", partial),
+  lanLinkSetCalibrationTone: (enabled: boolean) => ipcRenderer.invoke("lan-link:set-calibration-tone", enabled),
+  lanLinkControlClient: (payload: { clientId: string; muted?: boolean; volume?: number; deviceOffsetMs?: number }) =>
+    ipcRenderer.invoke("lan-link:control-client", payload),
+  lanLinkKickClient: (clientId: string) => ipcRenderer.invoke("lan-link:kick-client", clientId),
+  lanLinkSetClientOffset: (offsetMs: number) => ipcRenderer.invoke("lan-link:set-client-offset", offsetMs),
+  lanLinkSetClientMuted: (muted: boolean) => ipcRenderer.invoke("lan-link:set-client-muted", muted),
+  lanLinkUpdateTrack: (payload: { track: any; resetStream?: boolean }) =>
+    ipcRenderer.invoke("lan-link:update-track", payload),
+  lanLinkUpdatePlayback: (payload: { status: string; positionMs: number; playbackRate?: number; resetReason?: string }) =>
+    ipcRenderer.invoke("lan-link:update-playback", payload),
+  lanLinkSendHostPcm: (pcm: Uint8Array, sampleCount?: number) => ipcRenderer.send("lan-link:host-pcm", pcm, sampleCount),
+  lanLinkSendClientMetrics: (telemetry: any) => ipcRenderer.send("lan-link:client-metrics", telemetry),
+  onLanLinkStateChanged: (callback: (snapshot: any) => void) => on("lan-link:state-changed", callback),
+  onLanLinkClientStreamReset: (callback: (payload: any) => void) => on("lan-link:client-stream-reset", callback),
+  onLanLinkClientAudioFrame: (callback: (frame: any) => void) => on("lan-link:client-audio-frame", callback),
+};
+
 contextBridge.exposeInMainWorld("electronAPI", {
   ...windowIpc,
   ...startupIpc,
@@ -938,6 +969,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...libraryIpc,
   ...utilsIpc,
   ...listenTogetherIpc,
+  ...lanLinkIpc,
   ...debugIpc,
   ...faultReportIpc,
   ...cloudMusicIpc,

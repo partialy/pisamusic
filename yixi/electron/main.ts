@@ -13,6 +13,7 @@ setupEnvironmentUserDataPaths();
 import { closeAppDatabase } from "./database";
 import { DesktopLyricManager } from "./desktopLyric/desktopLyricManager";
 import { setupListenTogetherIpc } from "./ipc/listenTogetherIpc";
+import { setupLanLinkIpc, disposeLanLink } from "./ipc/lanLinkIpc";
 import { setupImIpc } from "./im/imIpc";
 import { closeImSocket } from "./im/imSocketManager";
 import { setupLogIpc } from "./ipc/logIpc";
@@ -276,6 +277,7 @@ function setupAppIpc() {
   setupShareIpc();
   setupSyncIpc();
   setupListenTogetherIpc(() => mainWindow);
+  setupLanLinkIpc(() => mainWindow);
   setupImIpc(() => mainWindow);
   setupUpdaterIpc(() => mainWindow);
   setupMediaCacheIpc();
@@ -657,6 +659,7 @@ if (!hasSingleInstanceLock) {
     disposePlayerControlsIpc();
     getListeningManager().shutdown();
     closeListenTogetherSocket();
+    void disposeLanLink();
     closeImSocket();
     closeMediaCache();
     startupWindow?.destroy();

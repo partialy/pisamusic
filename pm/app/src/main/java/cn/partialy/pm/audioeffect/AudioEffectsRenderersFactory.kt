@@ -8,6 +8,8 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import cn.partialy.pm.audioeffect.dsp.PisaDspAudioProcessor
 import cn.partialy.pm.audioanalysis.AudioAnalysisManager
+import cn.partialy.pm.lanlink.LanLinkManager
+import cn.partialy.pm.lanlink.audio.LanHostTapAudioProcessor
 
 @UnstableApi
 class AudioEffectsRenderersFactory(context: Context, private val manager: AudioEffectsManager,
@@ -16,8 +18,12 @@ class AudioEffectsRenderersFactory(context: Context, private val manager: AudioE
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean): AudioSink {
         val processor = PisaDspAudioProcessor(manager.configSource,manager.beginSink(),manager::report)
+        val lanTap = LanHostTapAudioProcessor(
+            hostStateProvider = LanLinkManager::hostTapConfig,
+            onEncodedFrame = LanLinkManager::onHostEncodedFrame,
+        )
         return DspAudioSink(DefaultAudioSink.Builder(context)
-            .setAudioProcessors(arrayOf<AudioProcessor>(processor))
+            .setAudioProcessors(arrayOf<AudioProcessor>(processor, lanTap))
             .setEnableFloatOutput(false)
             .setEnableAudioOutputPlaybackParameters(false)
             .build(), analysis)
