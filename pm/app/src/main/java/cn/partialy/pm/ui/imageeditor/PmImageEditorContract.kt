@@ -20,6 +20,7 @@ data class PmImageEditorRequest(
     val enableCrop: Boolean = true,
     val enableDoodle: Boolean = true,
     val enableMosaic: Boolean = true,
+    val validateUploadSources: Boolean = false,
 )
 
 data class PmEditedImageItem(
@@ -46,6 +47,7 @@ class PmImageEditorContract : ActivityResultContract<PmImageEditorRequest, PmIma
             putExtra(EXTRA_ENABLE_CROP, input.enableCrop)
             putExtra(EXTRA_ENABLE_DOODLE, input.enableDoodle)
             putExtra(EXTRA_ENABLE_MOSAIC, input.enableMosaic)
+            putExtra(EXTRA_VALIDATE_UPLOAD_SOURCES, input.validateUploadSources)
             if (input.uris.isNotEmpty()) {
                 val clip = ClipData.newRawUri("pm_editor_uris", input.uris.first())
                 for (i in 1 until input.uris.size) {
@@ -89,6 +91,7 @@ class PmImageEditorContract : ActivityResultContract<PmImageEditorRequest, PmIma
         const val EXTRA_ENABLE_CROP = "pm_editor_enable_crop"
         const val EXTRA_ENABLE_DOODLE = "pm_editor_enable_doodle"
         const val EXTRA_ENABLE_MOSAIC = "pm_editor_enable_mosaic"
+        const val EXTRA_VALIDATE_UPLOAD_SOURCES = "pm_editor_validate_upload_sources"
 
         const val RESULT_SOURCE_URIS = "pm_editor_result_source_uris"
         const val RESULT_OUTPUT_URIS = "pm_editor_result_output_uris"

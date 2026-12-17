@@ -23,6 +23,7 @@ import androidx.lifecycle.lifecycleScope
 import cn.partialy.pm.R
 import cn.partialy.pm.activity.base.BaseActivity
 import cn.partialy.pm.databinding.ActivityPmImageEditorBinding
+import cn.partialy.pm.ui.imageupload.ImageUploadController
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
 import coil.load
@@ -46,12 +47,14 @@ class PmImageEditorActivity : BaseActivity() {
     private val sourceUris = mutableListOf<Uri>()
     private val snapshots = mutableMapOf<Int, PmImageEditorView.EditSnapshot>()
     private var currentIndex: Int = 0
+    private var boundIndex: Int? = null
     private var allowOriginalToggle: Boolean = false
     private var sendOriginal: Boolean = false
     private var confirmBaseText: String = ""
     private var enableCrop: Boolean = true
     private var enableDoodle: Boolean = true
     private var enableMosaic: Boolean = true
+    private var validateUploadSources: Boolean = false
     private var exporting: Boolean = false
 
     private val paletteColors = listOf(
@@ -87,6 +90,7 @@ class PmImageEditorActivity : BaseActivity() {
         enableCrop = intent.getBooleanExtra(PmImageEditorContract.EXTRA_ENABLE_CROP, true)
         enableDoodle = intent.getBooleanExtra(PmImageEditorContract.EXTRA_ENABLE_DOODLE, true)
         enableMosaic = intent.getBooleanExtra(PmImageEditorContract.EXTRA_ENABLE_MOSAIC, true)
+        validateUploadSources = intent.getBooleanExtra(PmImageEditorContract.EXTRA_VALIDATE_UPLOAD_SOURCES, false)
 
         binding = ActivityPmImageEditorBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -102,7 +106,7 @@ class PmImageEditorActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
-        binding.editorCanvasView.releaseOwnedResources()
+        if (::binding.isInitialized) binding.editorCanvasView.releaseOwnedResources()
         val recycled = HashSet<Bitmap>()
         snapshots.values.forEach { snap ->
             if (recycled.add(snap.initialBitmap) && !snap.initialBitmap.isRecycled) snap.initialBitmap.recycle()
@@ -242,7 +246,7 @@ class PmImageEditorActivity : BaseActivity() {
 
         // 完成/发送
         binding.editorConfirmBtn.setOnClickListener {
-            if (exporting) return@setOnClickListener
+            if (exporting || boundIndex != currentIndex) return@setOnClickListener
             if (binding.editorCanvasView.toolMode == PmEditorToolMode.CROP) {
                 binding.editorCanvasView.applyCurrentCrop()
                 setToolMode(PmEditorToolMode.NONE)
@@ -359,7 +363,13 @@ class PmImageEditorActivity : BaseActivity() {
             getString(R.string.pm_image_editor_title)
         }
         binding.editorTitleText.text = title
-        binding.editorResetBtn.isVisible = binding.editorCanvasView.isEdited
+        val canvasReady = boundIndex == currentIndex
+        binding.editorCanvasView.isVisible = canvasReady
+        binding.editorResetBtn.isVisible = canvasReady && binding.editorCanvasView.isEdited
+        binding.editorToolCropBtn.isEnabled = canvasReady
+        binding.editorToolDoodleBtn.isEnabled = canvasReady
+        binding.editorToolMosaicBtn.isEnabled = canvasReady
+        binding.editorConfirmBtn.isEnabled = canvasReady && !exporting
         val canUndo = binding.editorCanvasView.canUndo
         binding.editorDoodleUndoBtn.alpha = if (canUndo) 1f else 0.35f
         binding.editorDoodleUndoBtn.isEnabled = canUndo
@@ -382,7 +392,7 @@ class PmImageEditorActivity : BaseActivity() {
                     marginEnd = dp(8)
                 }
                 setOnClickListener {
-                    if (idx == currentIndex || exporting) return@setOnClickListener
+                    if (idx == boundIndex || binding.editorLoadingOverlay.isVisible || exporting) return@setOnClickListener
                     if (binding.editorCanvasView.toolMode == PmEditorToolMode.CROP) {
                         setToolMode(PmEditorToolMode.NONE)
                     }
@@ -437,15 +447,18 @@ class PmImageEditorActivity : BaseActivity() {
     }
 
     private fun saveCurrentCanvasSnapshot() {
+        val index = boundIndex ?: return
         val snap = binding.editorCanvasView.exportSnapshot() ?: return
-        snapshots[currentIndex] = snap
+        snapshots[index] = snap
     }
 
     private fun loadImageAt(index: Int) {
+        boundIndex = null
+        updateActionStates()
         val cached = snapshots[index]
         if (cached != null && !cached.workingBitmap.isRecycled) {
+            boundIndex = index
             binding.editorCanvasView.bindSnapshot(cached)
-            updateActionStates()
             return
         }
 
@@ -472,17 +485,23 @@ class PmImageEditorActivity : BaseActivity() {
                 hasBaseChanges = false,
             )
             snapshots[index] = initialSnap
+            boundIndex = index
             binding.editorCanvasView.bindSnapshot(initialSnap)
-            renderThumbnails()
-            updateActionStates()
         }
     }
 
     private fun decodeWorkingBitmap(uri: Uri): Bitmap? {
         return runCatching {
-            val source = ImageDecoder.createSource(contentResolver, uri)
+            val source = if (validateUploadSources) {
+                ImageUploadController.sourceFromUri(this, uri)
+            } else {
+                ImageDecoder.createSource(contentResolver, uri)
+            }
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                if (validateUploadSources) {
+                    ImageUploadController.validateSourceDimensions(info.size.width, info.size.height)
+                }
                 val origW = info.size.width.coerceAtLeast(1)
                 val origH = info.size.height.coerceAtLeast(1)
                 val longEdge = max(origW, origH)
@@ -528,10 +547,10 @@ class PmImageEditorActivity : BaseActivity() {
                                 val ext = if (hasAlpha) "png" else "jpg"
                                 val outFile = File(outDir, "edited_${UUID.randomUUID().toString().replace("-", "").take(12)}.$ext")
                                 outFile.outputStream().use { stream ->
-                                    if (hasAlpha) {
-                                        rendered.compress(Bitmap.CompressFormat.PNG, 100, stream)
-                                    } else {
-                                        rendered.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+                                    val format = if (hasAlpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                                    val quality = if (hasAlpha) 100 else 92
+                                    check(rendered.compress(format, quality, stream)) {
+                                        getString(R.string.pm_image_editor_export_failed)
                                     }
                                 }
                                 val providerUri = FileProvider.getUriForFile(
