@@ -376,7 +376,7 @@ class ImChatActivity : BaseActivity() {
                 ),
                 PmAnchoredMenuItem(
                     title = getString(R.string.im_chat_action_unmute_user),
-                    iconRes = R.drawable.ic_im_unmute_24,
+                    iconRes = R.drawable.ic_msg_success_24,
                     onClick = { performUnmutePeer() },
                 ),
             )
