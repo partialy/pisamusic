@@ -3,7 +3,6 @@ package cn.partialy.pm.activity
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
-import android.graphics.drawable.InsetDrawable
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +30,7 @@ import cn.partialy.pm.network.cookie.ThirdPartyRefreshState
 import cn.partialy.pm.network.cookie.WebMusicLoginSource
 import cn.partialy.pm.network.cookie.WebMusicSessionStore
 import cn.partialy.pm.network.login.UnifiedLoginEngine
+import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.ActionMenuBottomSheet
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
@@ -202,7 +202,8 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         divider.isVisible = true
         row.nameTextView.setText(source.platformNameRes)
         row.vipTag.isVisible = false
-        row.avatarView.setImageResource(R.drawable.ic_pm_icon)
+        bindPlatformTag(row, songType, loggedIn = has)
+        if (has) row.avatarView.setImageResource(R.drawable.ic_pm_icon)
         row.statusTextView.isVisible = has
         row.statusTextView.setText(R.string.qq_web_login_saved_status)
         row.notLoggedInTextView.isVisible = !has
@@ -256,7 +257,6 @@ class ThirdPartyAccountsActivity : BaseActivity() {
     private fun bindAccount(row: ItemThirdPartyAccountBinding, account: ThirdPartyAccountState?, type: SongType, clearing: Boolean) {
         val loggedIn = account?.loggedIn == true
         val platform = platformName(type)
-        val brand = brandIcon(type)
         val profile = account?.profile
         row.nameTextView.text = if (loggedIn) {
             profile?.nickname?.takeIf { it.isNotBlank() } ?: profile?.username?.takeIf { it.isNotBlank() } ?: platform
@@ -279,13 +279,24 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         row.moreButton.isVisible = loggedIn
         row.root.isEnabled = !clearing
         row.moreButton.isEnabled = !clearing
-        loadAvatar(row.avatarView, if (loggedIn) profile?.avatarUrl else null, brand)
+        bindPlatformTag(row, type, loggedIn)
+        if (loggedIn) loadAvatar(row.avatarView, profile?.avatarUrl)
         row.root.setOnClickListener {
             if (clearing) return@setOnClickListener
             if (account?.loggedIn != true || expired) openLogin(type)
             else showAccountMenu(account, type)
         }
         row.moreButton.setOnClickListener { if (!clearing) account?.let { showAccountMenu(it, type) } }
+    }
+
+    private fun bindPlatformTag(row: ItemThirdPartyAccountBinding, type: SongType, loggedIn: Boolean) {
+        row.avatarView.isVisible = loggedIn
+        row.platformTag.isVisible = !loggedIn
+        if (loggedIn) return
+
+        avatarRequests.remove(row.avatarView)?.dispose()
+        row.avatarView.setImageDrawable(null)
+        FireflySourceSegments.bindTag(row.platformTag, type)
     }
 
     private fun openLogin(type: SongType) {
@@ -380,12 +391,6 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         else -> getString(R.string.third_party_accounts_qq)
     }
 
-    private fun brandIcon(type: SongType): Int = when (type) {
-        SongType.KG, SongType.KGL -> R.drawable.third_party_kg
-        SongType.WY -> R.drawable.third_party_wy
-        else -> R.drawable.ic_qq_24
-    }
-
     private fun showMenu() {
         val enabled = model.states.value.any { it.loggedIn }
         val items = listOf(
@@ -426,7 +431,7 @@ class ThirdPartyAccountsActivity : BaseActivity() {
             val avatar = root.findViewById<ShapeableImageView>(R.id.songInfoCoverView)
             headerAvatar = avatar
             avatar.shapeAppearanceModel = avatar.shapeAppearanceModel.toBuilder().setAllCornerSizes(dp(28).toFloat()).build()
-            loadAvatar(avatar, account.profile?.avatarUrl, brandIcon(type))
+            loadAvatar(avatar, account.profile?.avatarUrl)
         }, onDismiss = {
             headerAvatar?.let { avatarRequests.remove(it)?.dispose() }
             accountMenu = null
@@ -458,15 +463,12 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         )
     }
 
-    private fun loadAvatar(view: ImageView, url: String?, brand: Int) {
+    private fun loadAvatar(view: ImageView, url: String?) {
         avatarRequests.remove(view)?.dispose()
-        // 两张 nodpi 品牌 PNG 均有 6px 透明边，先移出显示边界再由头像控件裁成圆形。
-        val icon = requireNotNull(ContextCompat.getDrawable(this, brand))
-        val brandAvatar = if (brand == R.drawable.ic_qq_24) icon else InsetDrawable(icon, -6)
-        avatarRequests[view] = view.load(url?.takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: brandAvatar) {
-            placeholder(brandAvatar)
-            error(brandAvatar)
-            fallback(brandAvatar)
+        avatarRequests[view] = view.load(url?.takeIf { it.startsWith("https://") || it.startsWith("http://") }) {
+            placeholder(R.drawable.ic_pm_icon)
+            error(R.drawable.ic_pm_icon)
+            fallback(R.drawable.ic_pm_icon)
         }
     }
 
