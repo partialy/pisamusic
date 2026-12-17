@@ -24,6 +24,7 @@
     <string name="feedback_network_error">网络错误</string>
     <string name="feedback_thanks_hint">感谢您的反馈，我们将认真评估每一条建议。</string>
     <string name="feedback_image_delete">删除图片</string>
+    <string name="feedback_edit_image">编辑第 %1$d 张图片</string>
     <string name="feedback_back">返回</string>
     <string name="feedback_history_entry">反馈记录</string>
     <string name="feedback_history_title">反馈记录</string>
@@ -53,9 +54,10 @@
     <string name="feedback_type_placeholder">请选择反馈类型</string>
     <string name="feedback_type_selector_title">反馈类型</string>
     <string name="feedback_type_required">请选择反馈类型</string>
-    <string name="feedback_images_hint_format">(选填，最多 %1$d 张)</string>
+    <string name="feedback_images_hint_format">（选填，最多 %1$d 张，点图编辑）</string>
     <string name="feedback_image_too_large">单张图片不能超过 %1$s</string>
     <string name="feedback_image_count_exceeded">最多上传 %1$d 张图片</string>
+    <string name="feedback_images_account_changed">账号已切换，请重新选择反馈图片</string>
     <string name="feedback_remark_too_long">备注不能超过 %1$d 字</string>
     <string name="feedback_desc_too_long">问题描述不能超过 %1$d 字</string>
     <string name="feedback_login_required_submit">请先登录后再提交反馈</string>
@@ -1254,7 +1256,7 @@
     <string name="audio_effect_preset_manual">手动调节</string>
     <string name="notification_channel_named_description">%1$s播放通知</string>
     <string name="clipboard_user_id_label">Pisa Music 用户 ID</string>
-    <string name="feedback_image_upload">上传</string>
+    <string name="feedback_image_upload">添加图片</string>
     <string name="share_favorited">已收藏</string>
     <string name="share_unfavorited">已取消收藏</string>
     <string name="source_local_music">本地音乐</string>
