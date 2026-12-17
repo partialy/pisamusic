@@ -35,18 +35,19 @@ export function computeDriftControlLocal(
  * 轻量流式立体声线性重采样器（纯 TS，可直接在 Vitest 中验证）。
  */
 export class LanPcmResampler {
+  public readonly inputRate: number;
+  public readonly outputRate: number;
   private hasPrev = false;
   private prevL = 0;
   private prevR = 0;
   private phase = 0;
 
-  constructor(
-    public readonly inputRate: number,
-    public readonly outputRate: number,
-  ) {
+  constructor(inputRate: number, outputRate: number) {
     if (inputRate <= 0 || outputRate <= 0) {
       throw new Error("Sample rates must be positive");
     }
+    this.inputRate = inputRate;
+    this.outputRate = outputRate;
   }
 
   reset(): void {
@@ -97,17 +98,23 @@ export class LanPcmResampler {
  * 1Hz / 1kHz / 15ms 节拍校准脉冲发生器，辅助用户听觉对齐多端设备偏移。
  */
 export class LanCalibrationPulseGenerator {
+  private readonly sampleRate: number;
+  private readonly frequencyHz: number;
+  private readonly amplitude: number;
   private readonly intervalSamples: number;
   private readonly pulseSamples: number;
   private cursor = 0;
 
   constructor(
-    private readonly sampleRate = LAN_LINK_AUDIO.sampleRate,
+    sampleRate = LAN_LINK_AUDIO.sampleRate,
     intervalMs = 1000,
     pulseDurationMs = 15,
-    private readonly frequencyHz = 1000,
-    private readonly amplitude = 0.28,
+    frequencyHz = 1000,
+    amplitude = 0.28,
   ) {
+    this.sampleRate = sampleRate;
+    this.frequencyHz = frequencyHz;
+    this.amplitude = amplitude;
     this.intervalSamples = Math.floor((sampleRate * intervalMs) / 1000);
     this.pulseSamples = Math.floor((sampleRate * pulseDurationMs) / 1000);
   }
@@ -134,6 +141,7 @@ export class LanCalibrationPulseGenerator {
  * 桌面端 PCM 抖动缓冲 + 三段式闭环纠偏器（与 Android LanJitterBuffer 对称）。
  */
 export class LanJitterBuffer {
+  private readonly sampleRate: number;
   private readonly usPerSample: number;
   private readonly cap: number;
   private readonly crossfadeSamples: number;
@@ -160,10 +168,8 @@ export class LanJitterBuffer {
   private lastPlaybackRate = 1;
   private syncState: LanLinkSyncState = "BUFFERING";
 
-  constructor(
-    private readonly sampleRate = LAN_LINK_AUDIO.sampleRate,
-    maxBufferMs = 1200,
-  ) {
+  constructor(sampleRate = LAN_LINK_AUDIO.sampleRate, maxBufferMs = 1200) {
+    this.sampleRate = sampleRate;
     this.usPerSample = 1_000_000 / sampleRate;
     this.cap = Math.floor((sampleRate * maxBufferMs) / 1000);
     this.crossfadeSamples = Math.floor((sampleRate * 5) / 1000);

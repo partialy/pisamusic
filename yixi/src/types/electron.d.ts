@@ -1534,6 +1534,68 @@ type ElectronIpcApi = {
     id: string,
     input: import("./qa").QaPostCommentInput,
   ) => Promise<import("./qa").QaPostCommentResult>;
+  lanLinkGetState: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStartHost: (pinRequired?: boolean) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStop: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStartScan: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkStopScan: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkConnect: (params: {
+    hostIp: string;
+    wsPort: number;
+    pin?: string | null;
+    deviceOffsetMs?: number;
+  }) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkDisconnect: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetPinPolicy: (payload: {
+    pinRequired: boolean;
+    pinCode?: string;
+  }) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkRegenPin: () => Promise<string | null>;
+  lanLinkUpdateSyncConfig: (
+    partial: Partial<import("./lanLink").LanLinkSyncConfig>,
+  ) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetCalibrationTone: (
+    enabled: boolean,
+  ) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkControlClient: (payload: {
+    clientId: string;
+    muted?: boolean;
+    volume?: number;
+    deviceOffsetMs?: number;
+  }) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkKickClient: (clientId: string) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetClientOffset: (
+    offsetMs: number,
+  ) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkSetClientMuted: (muted: boolean) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
+  lanLinkUpdateTrack: (payload: {
+    track: import("./lanLink").LanLinkTrackSnapshot | null;
+    resetStream?: boolean;
+  }) => Promise<void>;
+  lanLinkUpdatePlayback: (payload: {
+    status: import("./lanLink").LanLinkPlaybackSnapshot["status"];
+    positionMs: number;
+    playbackRate?: number;
+    resetReason?: string;
+  }) => Promise<void>;
+  lanLinkSendHostPcm: (pcm: Uint8Array, sampleCount?: number) => void;
+  lanLinkSendClientMetrics: (telemetry: {
+    syncState?: import("./lanLink").LanLinkSyncState;
+    driftMs?: number;
+    bufferFillMs?: number;
+    droppedFrames?: number;
+    underruns?: number;
+    hardResyncCount?: number;
+  }) => void;
+  onLanLinkStateChanged: (
+    callback: (snapshot: import("./lanLink").LanLinkManagerSnapshot) => void,
+  ) => () => void;
+  onLanLinkClientStreamReset: (
+    callback: (payload: { epoch: number; reason: string; clearBuffer: boolean }) => void,
+  ) => () => void;
+  onLanLinkClientAudioFrame: (
+    callback: (frame: import("../utils/lanLink/lanClientAudio").LanClientAudioFrameEvent) => void,
+  ) => () => void;
 };
 
 declare global {

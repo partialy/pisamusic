@@ -11,6 +11,7 @@ import { useMineLibraryStore } from "./mineLibrary";
 import { useUserStore } from "./user";
 import { useShortcutStore } from "./shortcut";
 import { useListenTogetherStore } from "./listenTogether";
+import { useLanLinkStore } from "./lanLink";
 import { useSleepTimerStore } from "./sleepTimer";
 import { useEqualizerStore } from "./equalizerStore";
 import { useDesktopLyricStore } from "./desktopLyric";
@@ -37,6 +38,7 @@ export {
   useUserStore,
   useShortcutStore,
   useListenTogetherStore,
+  useLanLinkStore,
   useSleepTimerStore,
   useEqualizerStore,
   useSidebarMenuStore,

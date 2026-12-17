@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import os from "node:os";
 import { EventEmitter } from "node:events";
+import { nowMonotonicUs } from "./clockSync";
 import { LanLinkClientSession, type LanLinkClientSnapshot } from "./clientSession";
 import { LanDiscoveryService, type DiscoveredLanHost } from "./discoveryService";
 import { LanLinkHostService } from "./hostService";
@@ -194,12 +195,14 @@ export class LanLinkManager extends EventEmitter {
     session.on("stateChanged", () => this.emitState());
     session.on("streamReset", (payload) => this.emit("clientStreamReset", payload));
     session.on("audioFrame", (frame, playAtClientUs) => {
+      const leadUs = playAtClientUs - nowMonotonicUs();
       this.emit("clientAudioFrame", {
         epoch: frame.header.epoch,
         seq: frame.header.seq,
         flags: frame.header.flags,
         sampleCount: frame.header.sampleCount,
         playAtClientUs,
+        leadUs,
         payload: frame.payload,
       });
     });
