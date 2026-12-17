@@ -30,7 +30,7 @@ internal object SettingsRegistry {
         HomeEntry(R.id.dataManagement, R.string.settings_data_management, R.drawable.settings_ic_data, R.drawable.ic_library_24, R.color.settings_home_icon_data, R.string.settings_group_data_v2),
         HomeEntry(R.id.storageSettings, R.string.settings_storage_title, R.drawable.settings_ic_cache, R.drawable.ic_settings_storage_v2, R.color.settings_home_icon_storage, R.string.settings_group_data_v2),
         HomeEntry(R.id.diagnosticsSettings, R.string.settings_diagnostics_title, R.drawable.settings_ic_fault_report, R.drawable.ic_settings_diagnostics_v2, R.color.settings_home_icon_diagnostics, R.string.settings_group_data_v2),
-        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.settings_ic_more_settings, R.drawable.ic_nfc_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
+        HomeEntry(R.id.moreSettings, R.string.settings_labs_title, R.drawable.ic_wrench_24, R.drawable.ic_wrench_24, R.color.settings_home_icon_more, R.string.settings_group_data_v2),
         HomeEntry(R.id.feedbackEntry, R.string.feedback_title, R.drawable.settings_ic_feedback, R.drawable.ic_sider_feedback_24, R.color.settings_home_icon_feedback, R.string.settings_group_support),
         HomeEntry(R.id.announcementEntry, R.string.settings_announcements, R.drawable.settings_ic_announcement, R.drawable.ic_sider_announcement_24, R.color.settings_home_icon_announcement, R.string.settings_group_support),
         HomeEntry(R.id.checkUpdateEntry, R.string.check_update, R.drawable.settings_ic_update, R.drawable.ic_sider_update_24, R.color.settings_home_icon_update, R.string.settings_group_support),
