@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ImportOutlined, SearchOutlined } from "@ant-design/icons";
 import { Alert, Button, Input, Modal, Table, Tag } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { getFaq, listFaqs } from "../../api/faqs";
+import { getFaqV2, listFaqs } from "../../api/faqs";
+import { extractPmDocPlainText } from "../../shared/pmDoc/protocol";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { createDiscoverItemId, type DiscoverFaqItem } from "../../types/discoverNative";
 import type { FaqSummary } from "../../types/faq";
@@ -38,7 +39,6 @@ export default function FaqImportModal({ open, onCancel, onImport }: Props) {
         keyword: nextKeyword.trim(),
         type: "all",
         visible: "all",
-        format: "legacy",
       });
       setRows(page.list);
       setTotal(page.total);
@@ -60,8 +60,9 @@ export default function FaqImportModal({ open, onCancel, onImport }: Props) {
     if (importingId) return;
     setImportingId(item.id);
     try {
-      const detail = await getFaq(item.id);
-      const answer = sanitizeFaqPlainText(detail.plainText || item.summary || "请查看常见问题详情");
+      const detail = await getFaqV2(item.id);
+      const plain = detail.content ? extractPmDocPlainText(detail.content) : "";
+      const answer = sanitizeFaqPlainText(plain || detail.answer || item.summary || "请查看常见问题详情");
       onImport({
         id: createDiscoverItemId("faq"),
         sourceFaqId: item.id,

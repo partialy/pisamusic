@@ -40,7 +40,7 @@ function newAnnouncement(): Announcement {
   const sequence = Math.floor(Math.random() * 1000).toString().padStart(3, "0");
   return {
     id: `notice_${time.slice(0, 10).replace(/-/g, "")}_${sequence}`,
-    content: { schemaVersion: 2, blocks: [{ type: "text", text: "新公告内容..." }] },
+    content: { schemaVersion: 1, blocks: [{ type: "paragraph", inlines: [{ type: "text", text: "新公告内容..." }] }] },
     time,
     publisher: "PisaMusic Team",
     confirmText: "我知道了",

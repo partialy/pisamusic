@@ -1,16 +1,13 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Alert, Button, Input, InputNumber, Modal, Select, Tabs } from "antd";
 import { EditOutlined } from "@ant-design/icons";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
-import type { QaBlock, QaFaqDraft } from "../../types/faq";
+import type { QaFaqDraft } from "../../types/faq";
+import type { PmDoc } from "../../shared/pmDoc/protocol";
 import { canSaveQaFaq, qaPermissions } from "../../utils/faqV2";
-import { ContentBlocksWorkspace } from "../contentBlocks/ContentBlocksWorkspace";
-import { fromQaBlocks, toQaBlocks } from "../contentBlocks/adapters";
-import { capabilitiesForMode, type UnifiedBlock } from "../contentBlocks/types";
-import { FaqV2Preview } from "./FaqV2Preview";
-
-const FAQ_CAPS = capabilitiesForMode("faq");
+import { PmDocEditor } from "../pmDoc/PmDocEditor";
+import { PmDocPreview } from "../pmDoc/PmDocPreview";
 
 type Props = {
   draft: QaFaqDraft;
@@ -20,7 +17,7 @@ type Props = {
   uploadProgress: number;
   error?: string;
   onChange: (next: QaFaqDraft) => void;
-  onBlocksChange: (next: QaBlock[]) => void;
+  onContentChange: (next: PmDoc) => void;
   onUploadImage: (file: File, onProgress?: (percent: number) => void) => Promise<{ fileId: string; url: string }>;
   onClose: () => void;
   onSave: () => void;
@@ -36,44 +33,90 @@ type FieldsProps = {
 export function FaqDraftFields({ draft, disabled, showStatus, onChange }: FieldsProps) {
   return (
     <div className="space-y-3">
-      <label className="block text-xs">问题标题
-        <Input disabled={disabled} value={draft.title} maxLength={200} onChange={event => onChange({ ...draft, title: event.target.value })} />
+      <label className="block text-xs">
+        问题标题
+        <Input
+          disabled={disabled}
+          value={draft.title}
+          maxLength={200}
+          onChange={(event) => onChange({ ...draft, title: event.target.value })}
+        />
       </label>
       <div className="grid grid-cols-2 gap-3">
-        <label className="block text-xs">提问人展示名称
-          <Input disabled={disabled} value={draft.askerName} maxLength={100}
-            onChange={event => onChange({ ...draft, askerName: event.target.value })} />
+        <label className="block text-xs">
+          提问人展示名称
+          <Input
+            disabled={disabled}
+            value={draft.askerName}
+            maxLength={100}
+            onChange={(event) => onChange({ ...draft, askerName: event.target.value })}
+          />
         </label>
-        <label className="block text-xs">评论权限
-          <Select className="w-full" disabled={disabled} value={draft.permission} options={[...qaPermissions]}
-            onChange={permission => onChange({ ...draft, permission })} />
+        <label className="block text-xs">
+          评论权限
+          <Select
+            className="w-full"
+            disabled={disabled}
+            value={draft.permission}
+            options={[...qaPermissions]}
+            onChange={(permission) => onChange({ ...draft, permission })}
+          />
         </label>
-        <label className="block text-xs">排序
-          <InputNumber className="w-full" precision={0} disabled={disabled} value={draft.sortOrder}
-            onChange={sortOrder => onChange({ ...draft, sortOrder: sortOrder ?? 0 })} />
+        <label className="block text-xs">
+          排序
+          <InputNumber
+            className="w-full"
+            precision={0}
+            disabled={disabled}
+            value={draft.sortOrder}
+            onChange={(sortOrder) => onChange({ ...draft, sortOrder: sortOrder ?? 0 })}
+          />
         </label>
-        {showStatus && <label className="block text-xs">公开状态
-          <Select className="w-full" disabled={disabled} value={draft.status}
-            options={[{ label: "已公开", value: "published" }, { label: "已隐藏", value: "hidden" }]}
-            onChange={status => onChange({ ...draft, status })} />
-        </label>}
+        {showStatus && (
+          <label className="block text-xs">
+            公开状态
+            <Select
+              className="w-full"
+              disabled={disabled}
+              value={draft.status}
+              options={[
+                { label: "已公开", value: "published" },
+                { label: "已隐藏", value: "hidden" },
+              ]}
+              onChange={(status) => onChange({ ...draft, status })}
+            />
+          </label>
+        )}
       </div>
-      <label className="block text-xs">答案摘要
-        <Input disabled={disabled} value={draft.answerSummary} maxLength={200} placeholder="留空则根据答案生成"
-          onChange={event => onChange({ ...draft, answerSummary: event.target.value })} />
+      <label className="block text-xs">
+        答案摘要
+        <Input
+          disabled={disabled}
+          value={draft.answerSummary}
+          maxLength={200}
+          placeholder="留空则根据答案自动生成"
+          onChange={(event) => onChange({ ...draft, answerSummary: event.target.value })}
+        />
       </label>
     </div>
   );
 }
 
 export function FaqEditModal({
-  draft, isNew, saving, uploading, uploadProgress, error, onChange, onBlocksChange, onUploadImage, onClose, onSave,
+  draft,
+  isNew,
+  saving,
+  uploading,
+  uploadProgress,
+  error,
+  onChange,
+  onContentChange,
+  onUploadImage,
+  onClose,
+  onSave,
 }: Props) {
   const [activeTab, setActiveTab] = useState<"blocks" | "meta">("blocks");
-  const runtimeBlocksRef = useRef<UnifiedBlock[] | undefined>(undefined);
   const busy = saving || uploading;
-  const unifiedBlocks = fromQaBlocks(draft.content, runtimeBlocksRef.current);
-  runtimeBlocksRef.current = unifiedBlocks;
 
   return (
     <Modal
@@ -86,8 +129,12 @@ export function FaqEditModal({
       maskClosable={false}
       keyboard={!busy}
       footer={[
-        <Button key="cancel" onClick={onClose} disabled={busy}>取消</Button>,
-        <Button key="save" type="primary" loading={saving} disabled={uploading || !canSaveQaFaq(draft)} onClick={onSave}>保存</Button>,
+        <Button key="cancel" onClick={onClose} disabled={busy}>
+          取消
+        </Button>,
+        <Button key="save" type="primary" loading={saving} disabled={uploading || !canSaveQaFaq(draft)} onClick={onSave}>
+          保存
+        </Button>,
       ]}
     >
       {error && <Alert className="mb-3" type="error" showIcon message={error} />}
@@ -98,7 +145,7 @@ export function FaqEditModal({
         items={[
           {
             key: "blocks",
-            label: `答案编排 (${draft.content.length})`,
+            label: `答案编排 (${draft.content.blocks.length})`,
             children: (
               <div className="space-y-3">
                 <Input
@@ -109,22 +156,17 @@ export function FaqEditModal({
                   placeholder="请输入常见问题标题"
                   onChange={(event) => onChange({ ...draft, title: event.target.value })}
                 />
-                <ContentBlocksWorkspace
-                  blocks={unifiedBlocks}
-                  capabilities={FAQ_CAPS}
+                <PmDocEditor
+                  value={draft.content}
+                  preset="faq"
                   disabled={saving}
                   imageUploader={{
                     uploading,
                     uploadProgress,
                     upload: onUploadImage,
                   }}
-                  onChange={(next) => {
-                    runtimeBlocksRef.current = next;
-                    onBlocksChange(toQaBlocks(next));
-                  }}
-                  renderPreview={({ platform }) => (
-                    <FaqV2Preview title={draft.title} blocks={draft.content} platform={platform} />
-                  )}
+                  onChange={onContentChange}
+                  previewTitle={draft.title || "未填写标题"}
                 />
               </div>
             ),
@@ -137,7 +179,7 @@ export function FaqEditModal({
                 <div className="min-w-0">
                   <FaqDraftFields draft={draft} disabled={busy} showStatus onChange={onChange} />
                 </div>
-                <FaqV2Preview title={draft.title} blocks={draft.content} />
+                <PmDocPreview doc={draft.content} title={draft.title || "未填写标题"} />
               </div>
             ),
           },

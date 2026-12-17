@@ -1,0 +1,124 @@
+/* PMDoc v1 Tiptap 编辑器与预览样式（适配 Admin 浅/深双主题） */
+.pmdoc-editor-surface {
+  --pmd-brand: #0077ff;
+  --pmd-emerald: #047857;
+  --pmd-amber: #b45309;
+  --pmd-violet: #6d28d9;
+  --pmd-rose: #e11d48;
+  --pmd-muted: #646c7a;
+
+  --pmd-card-brand-bg: linear-gradient(135deg, #f2f9ff 0%, #e1f1ff 100%);
+  --pmd-card-brand-bd: rgba(2, 132, 199, 0.2);
+  --pmd-card-emerald-bg: linear-gradient(135deg, #f0fdf7 0%, #dcfce9 100%);
+  --pmd-card-emerald-bd: rgba(5, 150, 105, 0.2);
+  --pmd-card-amber-bg: linear-gradient(135deg, #fffbf0 0%, #fff2d6 100%);
+  --pmd-card-amber-bd: rgba(217, 119, 6, 0.2);
+  --pmd-card-violet-bg: linear-gradient(135deg, #f7f4ff 0%, #ede6ff 100%);
+  --pmd-card-violet-bd: rgba(124, 58, 237, 0.2);
+  --pmd-card-rose-bg: linear-gradient(135deg, #fff5f7 0%, #ffe8ee 100%);
+  --pmd-card-rose-bd: rgba(225, 29, 72, 0.2);
+}
+
+html.dark .pmdoc-editor-surface {
+  --pmd-brand: #38bdf8;
+  --pmd-emerald: #6ee7b7;
+  --pmd-amber: #fde68a;
+  --pmd-violet: #c4b5fd;
+  --pmd-rose: #fda4af;
+  --pmd-muted: #9aa3b2;
+
+  --pmd-card-brand-bg: linear-gradient(135deg, rgba(14, 165, 233, 0.2) 0%, rgba(2, 132, 199, 0.08) 100%);
+  --pmd-card-brand-bd: rgba(125, 211, 252, 0.26);
+  --pmd-card-emerald-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.2) 0%, rgba(5, 150, 105, 0.08) 100%);
+  --pmd-card-emerald-bd: rgba(110, 231, 183, 0.26);
+  --pmd-card-amber-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(217, 119, 6, 0.08) 100%);
+  --pmd-card-amber-bd: rgba(253, 230, 138, 0.26);
+  --pmd-card-violet-bg: linear-gradient(135deg, rgba(139, 92, 246, 0.2) 0%, rgba(109, 40, 217, 0.08) 100%);
+  --pmd-card-violet-bd: rgba(196, 181, 253, 0.26);
+  --pmd-card-rose-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.2) 0%, rgba(225, 29, 72, 0.08) 100%);
+  --pmd-card-rose-bd: rgba(253, 164, 175, 0.26);
+}
+
+.pmdoc-prosemirror {
+  min-height: 220px;
+  outline: none;
+  font-size: 14px;
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.pmdoc-prosemirror p {
+  margin: 0 0 8px;
+}
+
+.pmdoc-prosemirror p:last-child {
+  margin-bottom: 0;
+}
+
+.pmdoc-prosemirror h2 {
+  font-size: 17px;
+  font-weight: 800;
+  margin: 12px 0 6px;
+  line-height: 1.4;
+}
+
+.pmdoc-prosemirror h3 {
+  font-size: 15.5px;
+  font-weight: 700;
+  margin: 10px 0 6px;
+  line-height: 1.4;
+}
+
+.pmdoc-prosemirror ul {
+  list-style-type: disc;
+  padding-left: 20px;
+  margin: 6px 0 10px;
+}
+
+.pmdoc-prosemirror ol {
+  list-style-type: decimal;
+  padding-left: 20px;
+  margin: 6px 0 10px;
+}
+
+.pmdoc-prosemirror li {
+  margin: 3px 0;
+}
+
+.pmdoc-prosemirror hr {
+  border: none;
+  border-top: 1px solid var(--pisa-page-line, rgba(15, 23, 42, 0.1));
+  margin: 12px 0;
+}
+
+.pmdoc-prosemirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: rgba(100, 116, 139, 0.65);
+  pointer-events: none;
+  height: 0;
+}
+
+.pmdoc-tone-brand { color: var(--pmd-brand); }
+.pmdoc-tone-emerald { color: var(--pmd-emerald); }
+.pmdoc-tone-amber { color: var(--pmd-amber); }
+.pmdoc-tone-violet { color: var(--pmd-violet); }
+.pmdoc-tone-rose { color: var(--pmd-rose); }
+.pmdoc-tone-muted { color: var(--pmd-muted); }
+
+.pmdoc-inline-link {
+  color: var(--pmd-brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: rgba(0, 119, 255, 0.08);
+  padding: 0 3px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pmdoc-card[data-tone="brand"] { background: var(--pmd-card-brand-bg); border: 1px solid var(--pmd-card-brand-bd); }
+.pmdoc-card[data-tone="emerald"] { background: var(--pmd-card-emerald-bg); border: 1px solid var(--pmd-card-emerald-bd); }
+.pmdoc-card[data-tone="amber"] { background: var(--pmd-card-amber-bg); border: 1px solid var(--pmd-card-amber-bd); }
+.pmdoc-card[data-tone="violet"] { background: var(--pmd-card-violet-bg); border: 1px solid var(--pmd-card-violet-bd); }
+.pmdoc-card[data-tone="rose"] { background: var(--pmd-card-rose-bg); border: 1px solid var(--pmd-card-rose-bd); }

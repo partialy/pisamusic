@@ -12,6 +12,11 @@
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
+    "@tiptap/core": "^3.35.2",
+    "@tiptap/extension-placeholder": "^3.35.2",
+    "@tiptap/pm": "^3.35.2",
+    "@tiptap/react": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.2",
     "antd": "^5.29.3",
     "dayjs": "^1.11.23",
     "fflate": "^0.8.4",

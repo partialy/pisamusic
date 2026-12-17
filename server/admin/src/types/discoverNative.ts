@@ -1,4 +1,5 @@
 import type { ActionBinding } from "../shared/pmAction/protocol";
+import { extractPmDocPlainText } from "../shared/pmDoc/protocol";
 import type { Announcement } from "./config";
 import type { SidebarBadgeRule } from "./sidebarMenu";
 
@@ -243,13 +244,6 @@ export function createDiscoverItemId(prefix: string): string {
 }
 
 export function extractAnnouncementPlainSummary(ann: Announcement, maxLen = 120): string {
-  const parts: string[] = [];
-  for (const block of ann.content?.blocks ?? []) {
-    if (block.type === "text" || block.type === "highlight") {
-      const cleaned = block.text.replace(/\s+/g, " ").trim();
-      if (cleaned) parts.push(cleaned);
-    }
-  }
-  const joined = parts.join(" ").trim() || ann.publisher || "系统公告";
+  const joined = (ann.content ? extractPmDocPlainText(ann.content) : "") || ann.publisher || "系统公告";
   return joined.length <= maxLen ? joined : `${joined.slice(0, maxLen - 1)}…`;
 }
