@@ -163,7 +163,7 @@
                 app:boxStrokeColor="@color/feedback_input_box_stroke"
                 app:counterEnabled="true"
                 app:counterMaxLength="500"
-                app:hintTextColor="@color/feedback_chip_selected_text">
+                app:hintTextColor="@color/pm_text_input_highlight">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/feedbackDescInput"
@@ -252,7 +252,7 @@
                 app:boxStrokeColor="@color/feedback_input_box_stroke"
                 app:counterEnabled="true"
                 app:counterMaxLength="500"
-                app:hintTextColor="@color/feedback_chip_selected_text">
+                app:hintTextColor="@color/pm_text_input_highlight">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/feedbackRemarkInput"

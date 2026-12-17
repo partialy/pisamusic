@@ -66,18 +66,40 @@
     <style name="Widget.Pm" parent="" />
 
 
-    <!-- 保留 M3 / MaterialComponents 各自语义和颜色，统一轮廓圆角 -->
-    <style name="Widget.Pm.TextInput.Outlined.Material3" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+    <style name="ThemeOverlay.Pm.TextInput.Material3" parent="ThemeOverlay.Material3.TextInputEditText.OutlinedBox">
+        <item name="colorPrimary">@color/pm_text_input_highlight</item>
+        <item name="colorControlActivated">@color/pm_text_input_highlight</item>
+    </style>
+
+    <style name="ThemeOverlay.Pm.TextInput.MaterialComponents" parent="ThemeOverlay.MaterialComponents.TextInputEditText.OutlinedBox">
+        <item name="colorPrimary">@color/pm_text_input_highlight</item>
+        <item name="colorControlActivated">@color/pm_text_input_highlight</item>
+    </style>
+
+    <style name="Widget.Pm.TextInput.Outlined" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Pm.TextInput.Material3</item>
+    </style>
+
+    <style name="Widget.Pm.TextInput.Outlined.Material3" parent="Widget.Pm.TextInput.Outlined">
         <item name="boxCornerRadiusTopStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusTopEnd">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomEnd">@dimen/pm_text_input_corner_radius</item>
     </style>
     <style name="Widget.Pm.TextInput.Outlined.MaterialComponents" parent="Widget.MaterialComponents.TextInputLayout.OutlinedBox">
+        <item name="materialThemeOverlay">@style/ThemeOverlay.Pm.TextInput.MaterialComponents</item>
         <item name="boxCornerRadiusTopStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusTopEnd">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomStart">@dimen/pm_text_input_corner_radius</item>
         <item name="boxCornerRadiusBottomEnd">@dimen/pm_text_input_corner_radius</item>
+    </style>
+
+    <style name="Widget.Pm.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:textCursorDrawable">@drawable/pm_text_input_cursor</item>
+    </style>
+
+    <style name="Widget.Pm.EditText.Platform" parent="@android:style/Widget.Material.EditText">
+        <item name="android:textCursorDrawable">@drawable/pm_text_input_cursor</item>
     </style>
 
     <!-- 前导按钮使用 48dp 点击区和 24dp 图标绘制区。 -->
