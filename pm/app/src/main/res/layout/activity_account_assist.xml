@@ -222,18 +222,13 @@
 
                     <FrameLayout
                         android:layout_width="96dp"
-                        android:layout_height="56dp"
-                        android:layout_marginStart="10dp"
-                        android:background="@drawable/bg_account_assist_ghost_button">
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp">
                         <TextView
                             android:id="@+id/accountAssistSendCodeButton"
+                            style="@style/Widget.Pm.VerificationCodeAction"
                             android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center"
-                            android:text="@string/account_assist_send_code"
-                            android:textColor="@color/account_login_text_primary"
-                            android:textSize="14sp"
-                            android:textStyle="bold" />
+                            android:layout_height="wrap_content" />
                         <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                             android:id="@+id/accountAssistSendCodeLoading"
                             android:layout_width="22dp"

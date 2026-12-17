@@ -156,7 +156,7 @@ class PlaylistImportActivity : BaseActivity() {
         b.kgQrSuccessReturnBtn.setOnClickListener { finish() }
     }
 
-    /** 发送验证码成功后进入 60 秒倒计时。 */
+    /** 验证码请求成功后进入 60 秒倒计时。 */
     private fun requestKugouCaptcha() {
         val fields = binding.kgLogin.smsFields
         val phone = fields.phoneInput.text?.toString()?.trim().orEmpty()
@@ -171,7 +171,7 @@ class PlaylistImportActivity : BaseActivity() {
                 }
                 val env = resp.body()
                 if (env?.status != 1) {
-                    val msg = env?.msg ?: env?.message ?: getString(R.string.playlist_import_kg_captcha_fail)
+                    val msg = env?.msg ?: env?.message ?: getString(R.string.get_verification_code_failed)
                     PmMessage.error(this@PlaylistImportActivity, msg)
                     return@requestPlaylistImportCaptcha false
                 }

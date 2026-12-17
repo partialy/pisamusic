@@ -118,6 +118,21 @@
         <item name="android:textSize">15sp</item>
     </style>
 
+    <style name="Widget.Pm.VerificationCodeAction" parent="">
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:minWidth">80dp</item>
+        <item name="android:paddingHorizontal">10dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:text">@string/get_verification_code</item>
+        <item name="android:textColor">@color/feedback_chip_selected_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
     <!-- 前导按钮使用 48dp 点击区和 24dp 图标绘制区。 -->
     <style name="Widget.Pm.PageLeadingAction">
         <item name="android:layout_width">48dp</item>

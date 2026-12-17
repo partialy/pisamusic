@@ -46,12 +46,14 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="18dp"
             android:hint="@string/account_login_notice_label"
-            android:textColorHint="@color/account_login_text_hint"
+            android:textColorHint="@color/pm_text_input_highlight"
             android:visibility="gone"
             app:boxBackgroundColor="@color/account_login_field_bg"
-            app:boxStrokeColor="@color/account_text_input_stroke"
+            app:boxStrokeColor="@color/account_login_notice_stroke"
+            app:boxStrokeWidth="2dp"
+            app:boxStrokeWidthFocused="2dp"
             app:expandedHintEnabled="false"
-            app:hintTextColor="@color/account_text_input_stroke">
+            app:hintTextColor="@color/pm_text_input_highlight">
 
             <com.google.android.material.textfield.TextInputEditText
                 android:id="@+id/accountLoginNoticeText"
@@ -189,20 +191,15 @@
             </com.google.android.material.textfield.TextInputLayout>
 
             <FrameLayout
-                android:layout_width="104dp"
-                android:layout_height="56dp"
-                android:layout_marginStart="10dp"
-                android:background="@drawable/bg_account_assist_ghost_button">
+                android:layout_width="96dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp">
 
                 <TextView
                     android:id="@+id/accountLoginSendCodeButton"
+                    style="@style/Widget.Pm.VerificationCodeAction"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:text="@string/account_login_send_code"
-                    android:textColor="@color/account_login_brand"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:layout_height="wrap_content" />
 
                 <cn.partialy.pm.ui.widget.PmLoadingAnimationView
                     android:id="@+id/accountLoginSendCodeLoading"

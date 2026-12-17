@@ -14,6 +14,7 @@
 
 - 轮廓 `TextInputLayout` 复用 `Widget.Pm.TextInput.Outlined.Material3` 或 `.MaterialComponents`，圆角为 12dp。自定义输入框的聚焦描边、浮动标签和光标直接引用 `@color/pm_text_input_highlight`。
 - 登录和资料页改密弹窗共用 `Widget.Pm.TextInput.Outlined.AccountPassword` 与 `Widget.Pm.TextInputEditText.AccountPassword`，显隐按钮沿用 Material 的密码切换动画。
+- 登录、注册、找回密码和资料页绑定邮箱或手机号共用 `Widget.Pm.VerificationCodeAction` 文字按钮样式，按钮文案统一引用 `get_verification_code`。
 
 | UI 类型 | 用途 | 优先参考位置 | 相关封装 / 样式 | 备注 |
 | --- | --- | --- | --- | --- |

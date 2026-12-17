@@ -401,7 +401,7 @@ object ProxySourceLoginProtocol {
             session.reason = "当前手机号需要官方额外滑块验证，请改用 QQ 扫码或网页登录"
         } else {
             session.state = if (event == 2) ProxyLoginState.ACTION_REQUIRED else ProxyLoginState.FAILED
-            session.reason = if (event == 2) "验证码发送过于频繁，请稍后重试或改用扫码" else "发送验证码失败，请重试"
+            session.reason = if (event == 2) "验证码发送过于频繁，请稍后重试或改用扫码" else "获取验证码失败，请重试"
         }
     }
 

@@ -287,7 +287,7 @@
 - 歌曲收藏沿用 SQLite 与账号同步。咪咕的稳定取链字段随收藏快照和下载任务保存，任务库 v4 增量补列；地址在实际播放或下载时重新获取。试运行音源的歌词、添加到歌单、分享、一起听及听歌上报仍待接入。
 - 修改 endpoint 字段时，检查 Android `SystemData.kt` / `ConfigManager.kt`，以及 `../server/` 中的配置存储、类型和管理后台表单。
 - 修改发现页字段时，检查 Android `DiscoverInfo` / `DiscoverFragment`，以及 `../server/` 的 discover 配置和管理后台系统页。
-- 系统账号 `LoginActivity` 复用动态配置接口，在登录标题上方展示 `login_page_notice`。第一条有效 `title="1"` 文案用于输入框浮动标签，默认「登录通知」。正文只读、最多三行可视，超出时滚动。登录与注册/找回密码页的返回按钮按实际状态栏安全区和标准顶栏位置对齐。
+- 系统账号 `LoginActivity` 复用动态配置接口，在登录标题上方展示 `login_page_notice`。第一条有效 `title="1"` 文案用于输入框浮动标签，默认「登录通知」。浮动标签和描边常驻蓝色高亮，正文只读、最多三行可视，超出时滚动。登录与注册/找回密码页的返回按钮按实际状态栏安全区和标准顶栏位置对齐。
 - 发现页收到 businessH5=true 时，DiscoverH5Bridge 复用 WebHostDataBridge 的 PisaDiscoverHost 安全消息通道；按当前 HTTPS 主框架、Origin、页面生命周期和账号上下文校验。原生登录、脱敏资料与动态 API 权限独立；正式包不支持 WebMessage 时走发现页错误处理。
 
 安全与加密：
@@ -422,8 +422,8 @@
 - 资料页的个性签名沿用原保存入口，留空保存即清除。「修改密码」复用 `PmSlotDialog` 与现有账号改密接口，校验旧密码和两遍新密码，成功后清除本机登录态并返回。
 - 「我的资料」按外观设置分流。经典模式使用 `activity_account_profile.xml` 与底部保存，焕新模式使用 `activity_account_profile_refreshed.xml` 的平铺布局、滚动磨砂顶栏和右上角保存。头像下方显示昵称及编辑入口，用户 ID 在「账号信息」中复制。性别选择复用 `showSettingsOptionPicker`，焕新签名使用页内 M3 输入框。昵称、性别、生日与签名按草稿统一保存，头像和邮箱、手机换绑独立生效，离开焕新页面前确认是否放弃未保存的草稿。上次登录时间从账号会话读取。
 
-- 账号认证同时支持邮箱和 11 位大陆手机号：`/api/auth/email-code` 与 `/api/auth/phone-code` 分别发送验证码，`/api/auth/login/code`、`/api/auth/register`、`/api/auth/password/reset` 的邮箱/手机号字段二选一；验证码登录对未注册联系人执行自动注册。
-- 注册、找回密码页面使用底部邮箱/手机号切换；登录页面保留密码、邮箱验证码、手机号验证码三种模式。发送验证码和提交操作在网络等待期间必须显示并旋转现有 `ic_loading_loop_24`，结束后恢复按钮文本/倒计时。
+- 账号认证同时支持邮箱和 11 位大陆手机号：`/api/auth/email-code` 与 `/api/auth/phone-code` 用于获取验证码，`/api/auth/login/code`、`/api/auth/register`、`/api/auth/password/reset` 的邮箱/手机号字段二选一；验证码登录对未注册联系人执行自动注册。
+- 注册、找回密码页面使用底部邮箱/手机号切换；登录页面保留密码、邮箱验证码、手机号验证码三种模式。登录、注册和找回密码共用资料页绑定手机号的「获取验证码」文字按钮样式。获取验证码和提交操作在等待期间显示品牌加载动画，结束后恢复按钮文案或显示倒计时。
 - 本地账号 session 保存 `phone`；个人资料页邮箱和手机号均按前三位 + 六个星号 + 后两位展示，点击对应行进入换绑流程，手机号通过 `/api/auth/profile/phone-code` 与 `PATCH /api/auth/profile` 完成。
 
 - 本地歌曲列表不再直接把 MediaStore 查询结果作为运行时唯一来源；`pm_local_music.db` 的 `local_songs` 表是本地歌曲索引，`origin=media_store` 表示系统媒体库扫描项，`origin=imported_uri` 表示用户通过文件选择器导入的外部文档引用。

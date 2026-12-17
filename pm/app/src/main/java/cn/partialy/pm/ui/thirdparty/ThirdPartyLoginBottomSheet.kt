@@ -252,7 +252,7 @@ internal class ThirdPartyLoginBottomSheet(
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
-                errorText = e.message ?: "发送验证码失败"
+                errorText = e.message ?: activity.getString(R.string.get_verification_code_failed)
             } finally {
                 busy = false
                 render()
@@ -318,7 +318,7 @@ internal class ThirdPartyLoginBottomSheet(
                 smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, leftSec)
             } else {
                 smsFields.sendSms.isEnabled = !busy
-                smsFields.sendSms.setText(R.string.account_profile_send_code)
+                smsFields.sendSms.setText(R.string.get_verification_code)
             }
             return
         }

@@ -73,7 +73,7 @@
             android:minHeight="48dp"
             android:minWidth="80dp"
             android:paddingHorizontal="10dp"
-            android:text="@string/account_profile_send_code"
+            android:text="@string/get_verification_code"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>

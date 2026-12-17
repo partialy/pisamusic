@@ -301,7 +301,7 @@ class LoginActivity : BaseActivity() {
             }.onFailure { error ->
                 sendCodeLoading.setLoading(false)
                 (error as? ConfigManager.ApiException)?.retryAfterSeconds?.takeIf { it > 0 }?.let { startCodeCountDown(System.currentTimeMillis() + it * 1000L) }
-                PmMessage.error(this@LoginActivity, error.message ?: getString(R.string.account_login_failed))
+                PmMessage.error(this@LoginActivity, error.message ?: getString(R.string.get_verification_code_failed))
             }
         }
     }
@@ -323,7 +323,7 @@ class LoginActivity : BaseActivity() {
             }.onFailure { error ->
                 sendCodeLoading.setLoading(false)
                 (error as? ConfigManager.ApiException)?.retryAfterSeconds?.takeIf { it > 0 }?.let { startCodeCountDown(System.currentTimeMillis() + it * 1000L) }
-                PmMessage.error(this@LoginActivity, error.message ?: getString(R.string.account_login_failed))
+                PmMessage.error(this@LoginActivity, error.message ?: getString(R.string.get_verification_code_failed))
             }
         }
     }
@@ -342,7 +342,7 @@ class LoginActivity : BaseActivity() {
             override fun onFinish() {
                 codeCountingDown = false
                 binding.accountLoginSendCodeButton.isEnabled = true
-                binding.accountLoginSendCodeButton.setText(R.string.account_login_send_code)
+                binding.accountLoginSendCodeButton.setText(R.string.get_verification_code)
             }
         }.also { it.start() }
     }

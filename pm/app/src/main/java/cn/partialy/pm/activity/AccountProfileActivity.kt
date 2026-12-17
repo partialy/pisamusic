@@ -513,7 +513,7 @@ class AccountProfileActivity : BaseActivity() {
                                 cooldownJob?.cancel()
                                 cooldownJob = startCooldown(sendCodeButton, System.currentTimeMillis() + retry * 1000L)
                             } else sendCodeButton.isEnabled = true
-                            PmMessage.error(this@AccountProfileActivity, it.message ?: getString(R.string.account_profile_email_code_failed))
+                            PmMessage.error(this@AccountProfileActivity, it.message ?: getString(R.string.get_verification_code_failed))
                         }
                     }
                 }
@@ -557,7 +557,7 @@ class AccountProfileActivity : BaseActivity() {
                 delay(1000)
                 remaining--
             }
-            button.text = getString(R.string.account_profile_resend_code)
+            button.setText(R.string.get_verification_code)
             button.isEnabled = true
         }
     }

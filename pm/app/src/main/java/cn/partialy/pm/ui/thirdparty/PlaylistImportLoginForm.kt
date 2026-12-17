@@ -70,7 +70,7 @@ internal fun IncludePmSmsLoginFieldsBinding.requestPlaylistImportCaptcha(
                 delay(1_000)
             }
         } finally {
-            sendSms.setText(R.string.account_profile_send_code)
+            sendSms.setText(R.string.get_verification_code)
             sendSms.isEnabled = true
         }
     }

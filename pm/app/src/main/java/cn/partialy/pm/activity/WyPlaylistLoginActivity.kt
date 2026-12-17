@@ -146,7 +146,7 @@ class WyPlaylistLoginActivity : BaseActivity() {
                 val root = resp.body() ?: JsonObject()
                 val code = root.get("code")?.asInt ?: -1
                 if (code != 200) {
-                    val msg = jsonMessage(root) ?: getString(R.string.playlist_import_kg_captcha_fail)
+                    val msg = jsonMessage(root) ?: getString(R.string.get_verification_code_failed)
                     PmMessage.error(this@WyPlaylistLoginActivity, msg)
                     return@requestPlaylistImportCaptcha false
                 }

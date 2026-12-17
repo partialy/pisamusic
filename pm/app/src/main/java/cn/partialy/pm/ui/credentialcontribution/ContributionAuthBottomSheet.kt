@@ -428,7 +428,7 @@ internal class ContributionAuthBottomSheet(
                 smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, leftSec)
             } else {
                 smsFields.sendSms.isEnabled = !busy
-                smsFields.sendSms.setText(R.string.account_profile_send_code)
+                smsFields.sendSms.setText(R.string.get_verification_code)
             }
             return
         }

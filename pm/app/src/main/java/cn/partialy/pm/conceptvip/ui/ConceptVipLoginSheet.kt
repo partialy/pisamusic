@@ -129,7 +129,7 @@ internal object ConceptVipLoginSheet {
                 smsFields.sendSms.text = activity.getString(R.string.pm_sms_send_countdown, left)
             } else {
                 smsFields.sendSms.isEnabled = !smsBusy
-                smsFields.sendSms.setText(R.string.account_profile_send_code)
+                smsFields.sendSms.setText(R.string.get_verification_code)
             }
         }
 
@@ -332,7 +332,7 @@ internal object ConceptVipLoginSheet {
             smsFields.sendSms.isEnabled = false
             setVerifySmsEnabled(false)
             binding.switchQrButton.isVisible = false
-            setStatus("正在发送验证码")
+            setStatus(activity.getString(R.string.getting_verification_code))
             setHint("")
             activity.lifecycleScope.launch {
                 try {
@@ -354,7 +354,7 @@ internal object ConceptVipLoginSheet {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Exception) {
-                    setStatus("验证码发送失败")
+                    setStatus(activity.getString(R.string.get_verification_code_failed))
                     setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false

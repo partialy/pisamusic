@@ -773,7 +773,6 @@
     <string name="playlist_import_kg_need_login_first">请先在上方完成酷狗登录</string>
     <string name="playlist_import_kg_phone_invalid">请输入 11 位手机号</string>
     <string name="playlist_import_kg_code_empty">请输入验证码</string>
-    <string name="playlist_import_kg_captcha_fail">验证码发送失败</string>
     <string name="playlist_import_kg_network_error">网络异常，请稍后重试</string>
     <string name="playlist_import_kg_qr_fetch_fail">获取二维码失败</string>
     <string name="playlist_import_kg_login_missing_token">登录响应缺少 token 或 userid</string>
@@ -784,7 +783,6 @@
     <string name="playlist_import_kg_phone_prefix">+86</string>
     <string name="playlist_import_kg_phone_hint">请输入手机号</string>
     <string name="playlist_import_kg_code_hint">请输入验证码</string>
-    <string name="playlist_import_kg_send_code">获取验证码</string>
     <string name="playlist_import_kg_send_code_cd">%1$ds后重发</string>
     <string name="playlist_import_kg_login_now">立即登录</string>
     <string name="playlist_import_kg_qr_cd">登录二维码</string>
@@ -907,8 +905,9 @@
     <string name="pm_sms_code_required">请输入短信验证码</string>
     <string name="pm_sms_send_countdown">%1$d 秒后重发</string>
     <string name="pm_sms_confirm_login">确认登录</string>
-    <string name="account_profile_send_code">发送验证码</string>
-    <string name="account_profile_resend_code">重新发送</string>
+    <string name="get_verification_code">获取验证码</string>
+    <string name="getting_verification_code">正在获取验证码</string>
+    <string name="get_verification_code_failed">获取验证码失败</string>
     <string name="account_profile_send_code_countdown">%1$ds</string>
     <string name="account_profile_avatar_picker_title">更换头像</string>
     <string name="account_profile_avatar_pick">上传文件</string>
@@ -921,7 +920,6 @@
     <string name="account_profile_edit_cancel">取消</string>
     <string name="account_profile_logout_confirm">确定退出</string>
     <string name="account_profile_save_failed">资料保存失败</string>
-    <string name="account_profile_email_code_failed">验证码发送失败</string>
     <string name="account_profile_avatar_upload_failed">头像上传失败</string>
     <string name="account_profile_external_avatar_too_large">头像文件不能超过 5MB</string>
     <string name="account_profile_avatar_upload_timeout">头像更新超时，请稍后重试</string>
@@ -955,7 +953,6 @@
     <string name="account_login_phone_hint">手机号</string>
     <string name="account_login_password_hint">密码</string>
     <string name="account_login_code_hint">验证码</string>
-    <string name="account_login_send_code">发送验证码</string>
     <string name="account_login_send_code_countdown">%1$ds</string>
     <string name="account_login_submit">登录</string>
     <string name="account_login_register">注册账号</string>
@@ -982,14 +979,12 @@
     <string name="account_assist_username_hint">用户名</string>
     <string name="account_assist_new_password_hint">新密码</string>
     <string name="account_assist_email_code_hint">邮箱验证码</string>
-    <string name="account_assist_send_code">发送</string>
     <string name="account_assist_register_submit">注册并登录</string>
     <string name="account_assist_reset_submit">重置密码</string>
     <string name="account_assist_username_required">请输入用户名</string>
     <string name="account_assist_reset_success">密码已重置，请使用新密码登录</string>
     <string name="account_assist_register_failed">注册失败</string>
     <string name="account_assist_reset_failed">密码重置失败</string>
-    <string name="account_assist_code_send_failed">验证码发送失败</string>
     <string name="fault_report_title">故障上报</string>
     <string name="fault_report_total_label">故障总数</string>
     <string name="fault_report_recent_label">最近 7 天</string>
