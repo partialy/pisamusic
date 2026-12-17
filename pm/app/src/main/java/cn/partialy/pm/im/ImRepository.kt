@@ -221,6 +221,28 @@ class ImRepository @Inject constructor(
         return unwrap(apiService.getUnread(), "读取未读数失败")
     }
 
+    suspend fun getUserMute(userId: String): ImMuteUserResultDto {
+        return unwrap(apiService.getUserMute(userId), "读取用户禁言状态失败")
+    }
+
+    suspend fun muteUser(
+        userId: String,
+        mutedUntil: Long? = null,
+        reason: String = "",
+    ): ImMuteUserResultDto {
+        return unwrap(
+            apiService.muteUser(
+                userId = userId,
+                body = ImMuteUserRequest(mutedUntil = mutedUntil, reason = reason),
+            ),
+            "禁言用户失败",
+        )
+    }
+
+    suspend fun unmuteUser(userId: String): ImUnmuteUserResultDto {
+        return unwrap(apiService.unmuteUser(userId), "解除禁言失败")
+    }
+
     private fun <T> unwrap(response: Response<ImApiResponse<T>>, fallbackMessage: String): T {
         if (response.isSuccessful) {
             val body = response.body()

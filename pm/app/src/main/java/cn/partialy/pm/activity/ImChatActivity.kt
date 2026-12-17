@@ -13,12 +13,15 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.MotionEvent
 import android.view.animation.DecelerateInterpolator
+import android.widget.EditText
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -54,7 +57,10 @@ import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.ui.dialog.ActionMenuItem
 import cn.partialy.pm.ui.dialog.ImagePreviewDialog
 import cn.partialy.pm.ui.dialog.PmMinimalDialog
+import cn.partialy.pm.ui.dialog.PmSlotDialog
 import cn.partialy.pm.ui.dialog.PreviewImageItem
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.im.ImChatPanelMode
 import cn.partialy.pm.ui.im.ImChatPanelToggleAction
 import cn.partialy.pm.ui.im.ImChatTimeline
@@ -173,6 +179,9 @@ class ImChatActivity : BaseActivity() {
     private var isOfficialPeer: Boolean = false
     private var isArchived: Boolean = false
     private var peerOnline: Boolean = false
+    private var peerMuteInfo: ImMuteInfo? = null
+    private var peerMuteFetched: Boolean = false
+    private var muteActionLoading: Boolean = false
 
     private var statusBarTopPx = 0
     private var navBottomPx = 0
@@ -218,6 +227,7 @@ class ImChatActivity : BaseActivity() {
         isOfficialPeer = intent.getBooleanExtra(EXTRA_IS_OFFICIAL, false)
         isArchived = intent.getBooleanExtra(EXTRA_ARCHIVED, false)
         peerOnline = intent.getBooleanExtra(EXTRA_PEER_ONLINE, isOfficialPeer)
+        syncPeerFromCoordinatorCache()
 
         binding = ActivityImChatBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -243,6 +253,7 @@ class ImChatActivity : BaseActivity() {
 
         updateInputAvailability()
         loadInitialHistory()
+        refreshPeerMuteStateIfNeeded()
     }
 
     override fun onStart() {
@@ -302,8 +313,224 @@ class ImChatActivity : BaseActivity() {
                 finish()
             }
         }
+        binding.chatMoreBtn.setOnClickListener {
+            showPeerMoreMenu()
+        }
         renderPeerHeader()
+        updateHeaderMoreVisibility()
         updateStatusLine()
+    }
+
+    private fun syncPeerFromCoordinatorCache() {
+        val conv = imSessionCoordinator.conversations.value.firstOrNull { it.id == conversationId } ?: return
+        val peer = conv.safePeerProfile
+        if (peerUserId.isBlank() && peer.userId.isNotBlank()) peerUserId = peer.userId
+        if (peerName.isBlank() && peer.displayName.isNotBlank()) peerName = peer.displayName
+        if (peerAvatar.isBlank() && peer.avatarUrl.isNotBlank()) peerAvatar = peer.avatarUrl
+        if (!isOfficialPeer && peer.isOfficial) isOfficialPeer = true
+        if (conv.muted != null) peerMuteInfo = conv.muted
+    }
+
+    private fun canAuthorMutePeer(): Boolean {
+        val snap = imSessionCoordinator.unreadState.value
+        return snap.isAuthorRole &&
+            !isArchived &&
+            peerUserId.isNotBlank() &&
+            peerUserId != selfUserId
+    }
+
+    private fun updateHeaderMoreVisibility() {
+        if (!::binding.isInitialized) return
+        binding.chatMoreBtn.isVisible = canAuthorMutePeer()
+    }
+
+    private fun refreshPeerMuteStateIfNeeded(force: Boolean = false) {
+        if (!canAuthorMutePeer()) return
+        if (peerMuteFetched && !force) return
+        peerMuteFetched = true
+        val targetUid = peerUserId
+        lifecycleScope.launch {
+            runCatching { imSessionCoordinator.getUserMute(targetUid) }
+                .onSuccess { info ->
+                    if (peerUserId == targetUid) {
+                        peerMuteInfo = info
+                        updateStatusLine()
+                    }
+                }
+        }
+    }
+
+    private fun showPeerMoreMenu() {
+        if (!canAuthorMutePeer() || muteActionLoading) return
+        if (trayPolicy.activePanel != ImChatPanelMode.NONE) {
+            closePanel(animate = false)
+        }
+        PmImeActions.hide(binding.chatInputEdit)
+        val muted = peerMuteInfo?.isEffectivelyMuted() == true
+        val items = if (muted) {
+            listOf(
+                PmAnchoredMenuItem(
+                    title = getString(R.string.im_chat_action_edit_mute),
+                    iconRes = R.drawable.ic_im_mute_24,
+                    onClick = { showMuteUserDialog() },
+                ),
+                PmAnchoredMenuItem(
+                    title = getString(R.string.im_chat_action_unmute_user),
+                    iconRes = R.drawable.ic_im_unmute_24,
+                    onClick = { performUnmutePeer() },
+                ),
+            )
+        } else {
+            listOf(
+                PmAnchoredMenuItem(
+                    title = getString(R.string.im_chat_action_mute_user),
+                    iconRes = R.drawable.ic_im_mute_24,
+                    danger = true,
+                    onClick = { showMuteUserDialog() },
+                ),
+            )
+        }
+        PmAnchoredMenu.show(
+            anchor = binding.chatMoreBtn,
+            items = items,
+        )
+    }
+
+    private fun showMuteUserDialog() {
+        if (!canAuthorMutePeer()) return
+        val durationOptions = listOf(
+            60L * 60L * 1000L,
+            24L * 60L * 60L * 1000L,
+            7L * 24L * 60L * 60L * 1000L,
+            null,
+        )
+        var selectedIndex = if (peerMuteInfo?.isEffectivelyMuted() == true && peerMuteInfo?.forever == true) 3 else 1
+        var reasonInputRef: EditText? = null
+
+        PmSlotDialog.Builder(this)
+            .setContentLayout(R.layout.dialog_im_mute_user) { view, _ ->
+                val titleView = view.findViewById<TextView>(R.id.muteDialogTitle)
+                val statusView = view.findViewById<TextView>(R.id.muteDialogStatus)
+                val reasonInput = view.findViewById<EditText>(R.id.muteReasonInput)
+                reasonInputRef = reasonInput
+
+                val displayName = peerName.trim()
+                titleView.text = if (displayName.isNotEmpty()) {
+                    getString(R.string.im_chat_mute_title_with_name, displayName)
+                } else {
+                    getString(R.string.im_chat_mute_title)
+                }
+
+                val currentMute = peerMuteInfo
+                if (currentMute != null && currentMute.isEffectivelyMuted()) {
+                    statusView.isVisible = true
+                    statusView.text = if (currentMute.forever || currentMute.mutedUntil == null) {
+                        getString(R.string.im_chat_peer_muted_forever_hint)
+                    } else {
+                        val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                        getString(R.string.im_chat_peer_muted_until_hint, fmt.format(Date(currentMute.mutedUntil)))
+                    }
+                    if (currentMute.reason.isNotBlank()) {
+                        reasonInput.setText(currentMute.reason)
+                        reasonInput.setSelection(currentMute.reason.length)
+                    }
+                } else {
+                    statusView.isVisible = false
+                }
+
+                val pills = listOf(
+                    view.findViewById<TextView>(R.id.muteOption1h),
+                    view.findViewById<TextView>(R.id.muteOption24h),
+                    view.findViewById<TextView>(R.id.muteOption7d),
+                    view.findViewById<TextView>(R.id.muteOptionForever),
+                )
+                val activeBg = ContextCompat.getColor(this, R.color.im_retry_bg)
+                val activeStroke = ContextCompat.getColor(this, R.color.im_status_failed)
+                val inactiveBg = ContextCompat.getColor(this, R.color.im_input_field_bg)
+                val inactiveText = ContextCompat.getColor(this, R.color.im_text_secondary)
+                val cornerPx = dp(10).toFloat()
+                val strokePx = dp(1)
+
+                fun refreshPills() {
+                    pills.forEachIndexed { idx, pill ->
+                        val active = idx == selectedIndex
+                        pill.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = cornerPx
+                            setColor(if (active) activeBg else inactiveBg)
+                            if (active) setStroke(strokePx, activeStroke)
+                        }
+                        pill.setTextColor(if (active) activeStroke else inactiveText)
+                    }
+                }
+
+                pills.forEachIndexed { idx, pill ->
+                    pill.setOnClickListener {
+                        selectedIndex = idx
+                        refreshPills()
+                    }
+                }
+                refreshPills()
+            }
+            .setCancelButton(getString(R.string.cancel))
+            .setConfirmButton(
+                text = getString(R.string.im_chat_mute_confirm_btn),
+                textColor = ContextCompat.getColor(this, R.color.im_status_failed),
+                dismissOnConfirm = false,
+            ) { dialog ->
+                if (muteActionLoading) return@setConfirmButton
+                val targetUid = peerUserId
+                if (targetUid.isBlank()) {
+                    dialog.dismiss()
+                    return@setConfirmButton
+                }
+                val durationMs = durationOptions.getOrNull(selectedIndex)
+                val mutedUntil = durationMs?.let { System.currentTimeMillis() + it }
+                val reason = reasonInputRef?.text?.toString()?.trim().orEmpty()
+                muteActionLoading = true
+                lifecycleScope.launch {
+                    try {
+                        val updated = imSessionCoordinator.muteUser(
+                            userId = targetUid,
+                            mutedUntil = mutedUntil,
+                            reason = reason,
+                        )
+                        peerMuteInfo = updated
+                        updateStatusLine()
+                        dialog.dismiss()
+                        PmMessage.success(
+                            this@ImChatActivity,
+                            if (updated.forever) R.string.im_chat_mute_forever_success else R.string.im_chat_mute_success,
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (ex: Exception) {
+                        PmMessage.error(this@ImChatActivity, ex.message ?: getString(R.string.im_load_failed))
+                    } finally {
+                        muteActionLoading = false
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun performUnmutePeer() {
+        if (!canAuthorMutePeer() || muteActionLoading) return
+        val targetUid = peerUserId
+        muteActionLoading = true
+        lifecycleScope.launch {
+            try {
+                peerMuteInfo = imSessionCoordinator.unmuteUser(targetUid)
+                updateStatusLine()
+                PmMessage.success(this@ImChatActivity, R.string.im_chat_unmute_success)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (ex: Exception) {
+                PmMessage.error(this@ImChatActivity, ex.message ?: getString(R.string.im_load_failed))
+            } finally {
+                muteActionLoading = false
+            }
+        }
     }
 
     private fun renderPeerHeader() {
@@ -367,7 +594,12 @@ class ImChatActivity : BaseActivity() {
                         if (peerOnline) R.color.im_online_dot else R.color.im_offline_dot,
                     ),
                 )
-                binding.chatStatusText.setText(if (peerOnline) R.string.im_status_online else R.string.im_status_offline)
+                val baseStatus = getString(if (peerOnline) R.string.im_status_online else R.string.im_status_offline)
+                binding.chatStatusText.text = if (peerMuteInfo?.isEffectivelyMuted() == true) {
+                    "$baseStatus · ${getString(R.string.im_chat_peer_muted_tag)}"
+                } else {
+                    baseStatus
+                }
             }
         }
     }
@@ -840,8 +1072,38 @@ class ImChatActivity : BaseActivity() {
                         if (::adapter.isInitialized) {
                             adapter.updateSelfAvatar(resolveSelfAvatarUrl())
                         }
+                        updateHeaderMoreVisibility()
+                        refreshPeerMuteStateIfNeeded()
                         updateStatusLine()
                         updateInputAvailability()
+                    }
+                }
+                launch {
+                    imSessionCoordinator.conversations.collect { list ->
+                        val conv = list.firstOrNull { it.id == conversationId } ?: return@collect
+                        val peer = conv.safePeerProfile
+                        var headerChanged = false
+                        if (peerUserId.isBlank() && peer.userId.isNotBlank()) {
+                            peerUserId = peer.userId
+                            headerChanged = true
+                        }
+                        if (peerName.isBlank() && peer.displayName.isNotBlank()) {
+                            peerName = peer.displayName
+                            headerChanged = true
+                        }
+                        if (peerAvatar.isBlank() && peer.avatarUrl.isNotBlank()) {
+                            peerAvatar = peer.avatarUrl
+                            headerChanged = true
+                        }
+                        if (conv.muted != null && conv.muted != peerMuteInfo) {
+                            peerMuteInfo = conv.muted
+                            updateStatusLine()
+                        }
+                        if (headerChanged) {
+                            renderPeerHeader()
+                            updateHeaderMoreVisibility()
+                            refreshPeerMuteStateIfNeeded()
+                        }
                     }
                 }
                 launch {
@@ -899,10 +1161,15 @@ class ImChatActivity : BaseActivity() {
                                     closePanel(animate = false)
                                     PmImeActions.hide(binding.chatInputEdit)
                                 }
+                                updateHeaderMoreVisibility()
                                 updateStatusLine()
                                 updateInputAvailability()
                             }
                             is ImRealtimeUiEvent.MuteUpdated -> {
+                                if (event.event.userId == peerUserId && event.event.mute != null) {
+                                    peerMuteInfo = event.event.mute
+                                    updateStatusLine()
+                                }
                                 updateInputAvailability()
                             }
                             is ImRealtimeUiEvent.Synced -> {

@@ -1939,6 +1939,25 @@
     <string name="im_chat_file_no_app">未找到可打开该文件的应用</string>
     <string name="im_chat_camera_unavailable">无法启动相机，请检查权限或重试</string>
     <string name="im_chat_retry_pick_again">附件未完成上传，请重新选择发送</string>
+    <string name="im_chat_header_more_cd">更多操作</string>
+    <string name="im_chat_action_mute_user">禁言用户</string>
+    <string name="im_chat_action_edit_mute">调整禁言</string>
+    <string name="im_chat_action_unmute_user">解除禁言</string>
+    <string name="im_chat_mute_title">禁言用户</string>
+    <string name="im_chat_mute_title_with_name">禁言 · %1$s</string>
+    <string name="im_chat_mute_duration_label">禁言时长</string>
+    <string name="im_chat_mute_1h">1 小时</string>
+    <string name="im_chat_mute_24h">24 小时</string>
+    <string name="im_chat_mute_7d">7 天</string>
+    <string name="im_chat_mute_forever">永久</string>
+    <string name="im_chat_mute_reason_hint">原因（选填）</string>
+    <string name="im_chat_mute_confirm_btn">确认禁言</string>
+    <string name="im_chat_mute_success">已禁言该用户</string>
+    <string name="im_chat_mute_forever_success">已永久禁言该用户</string>
+    <string name="im_chat_unmute_success">已解除禁言</string>
+    <string name="im_chat_peer_muted_tag">已禁言</string>
+    <string name="im_chat_peer_muted_until_hint">当前禁言至 %1$s</string>
+    <string name="im_chat_peer_muted_forever_hint">当前处于永久禁言状态</string>
 
     <!-- 通用图片预览与编辑组件 -->
     <string name="pm_image_editor_title">编辑图片</string>

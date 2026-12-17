@@ -4,8 +4,10 @@ import cn.partialy.pm.network.storage.StorageUploadPart
 import cn.partialy.pm.network.storage.StorageUploadPartRequest
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -87,4 +89,20 @@ interface ImApiService {
 
     @GET("api/im/unread")
     suspend fun getUnread(): Response<ImApiResponse<ImUnreadSummaryDto>>
+
+    @GET("api/im/mutes/{userId}")
+    suspend fun getUserMute(
+        @Path("userId") userId: String,
+    ): Response<ImApiResponse<ImMuteUserResultDto>>
+
+    @PUT("api/im/mutes/{userId}")
+    suspend fun muteUser(
+        @Path("userId") userId: String,
+        @Body body: ImMuteUserRequest,
+    ): Response<ImApiResponse<ImMuteUserResultDto>>
+
+    @DELETE("api/im/mutes/{userId}")
+    suspend fun unmuteUser(
+        @Path("userId") userId: String,
+    ): Response<ImApiResponse<ImUnmuteUserResultDto>>
 }

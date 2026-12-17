@@ -441,6 +441,35 @@ data class ImMarkReadResultDto(
     val totalUnread: ImUnreadSummaryDto? = null,
 )
 
+data class ImMuteUserRequest(
+    val mutedUntil: Long? = null,
+    val reason: String = "",
+)
+
+data class ImMuteUserResultDto(
+    val userId: String = "",
+    val muted: Boolean = false,
+    val mutedUntil: Long? = null,
+    val forever: Boolean = false,
+    val reason: String = "",
+    val updatedBy: String? = null,
+    val updatedAt: Long? = null,
+) {
+    fun toMuteInfo(): ImMuteInfo = ImMuteInfo(
+        muted = muted,
+        mutedUntil = mutedUntil,
+        forever = forever,
+        reason = reason,
+        updatedBy = updatedBy,
+        updatedAt = updatedAt,
+    )
+}
+
+data class ImUnmuteUserResultDto(
+    val userId: String = "",
+    val removed: Boolean = false,
+)
+
 // ==================== Socket.IO /im 事件模型 ====================
 
 data class ImSyncAckData(

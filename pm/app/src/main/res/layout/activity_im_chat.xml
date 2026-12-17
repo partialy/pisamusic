@@ -432,7 +432,7 @@
             android:layout_height="56dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingEnd="16dp">
+            android:paddingEnd="8dp">
 
             <ImageButton
                 android:id="@+id/backButton"
@@ -455,6 +455,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
+                android:layout_marginEnd="6dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -527,6 +528,15 @@
                         tools:text="在线" />
                 </LinearLayout>
             </LinearLayout>
+
+            <ImageButton
+                android:id="@+id/chatMoreBtn"
+                style="@style/Widget.Pm.PageLeadingAction"
+                android:contentDescription="@string/im_chat_header_more_cd"
+                android:src="@drawable/ic_more_vert_24"
+                android:visibility="gone"
+                app:tint="@color/im_text_primary"
+                tools:visibility="visible" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

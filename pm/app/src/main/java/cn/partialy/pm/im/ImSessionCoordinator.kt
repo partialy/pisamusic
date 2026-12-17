@@ -172,6 +172,9 @@ class ImSessionCoordinator(
                     if (uid.isNotBlank() && event.userId == uid) {
                         unreadStore.applyMuteUpdated(uid, mute)
                     }
+                    if (event.userId.isNotBlank()) {
+                        updateConversationMuteLocally(event.userId, mute)
+                    }
                     _events.tryEmit(ImRealtimeUiEvent.MuteUpdated(event))
                 }
             },
@@ -399,6 +402,51 @@ class ImSessionCoordinator(
         )
         updateConversationLastMessageLocally(conversationId, result.lastMessage)
         return result
+    }
+
+    suspend fun getUserMute(userId: String): ImMuteInfo {
+        val info = repository.getUserMute(userId).toMuteInfo()
+        updateConversationMuteLocally(userId, info)
+        return info
+    }
+
+    suspend fun muteUser(
+        userId: String,
+        mutedUntil: Long? = null,
+        reason: String = "",
+    ): ImMuteInfo {
+        val info = repository.muteUser(
+            userId = userId,
+            mutedUntil = mutedUntil,
+            reason = reason,
+        ).toMuteInfo()
+        updateConversationMuteLocally(userId, info)
+        return info
+    }
+
+    suspend fun unmuteUser(userId: String): ImMuteInfo {
+        repository.unmuteUser(userId)
+        val cleared = ImMuteInfo(muted = false, mutedUntil = null, forever = false, reason = "")
+        updateConversationMuteLocally(userId, cleared)
+        return cleared
+    }
+
+    private fun updateConversationMuteLocally(userId: String, mute: ImMuteInfo) {
+        synchronized(convLock) {
+            val current = _conversations.value
+            var changed = false
+            val updated = current.map { conv ->
+                if (conv.safePeerProfile.userId == userId) {
+                    changed = true
+                    conv.copy(muted = mute)
+                } else {
+                    conv
+                }
+            }
+            if (changed) {
+                _conversations.value = updated
+            }
+        }
     }
 
     /**
