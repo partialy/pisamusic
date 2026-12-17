@@ -98,12 +98,12 @@ class HomeRecommendPlaylistAdapter(
                 binding.coverImageView.load(
                     SongCoverUrl.getRemoteCover(source, item.coverUrl, SongCoverUrl.SIZE_MEDIUM),
                 ) {
-                    placeholder(cn.partialy.pm.R.drawable.default_music_cover)
-                    error(cn.partialy.pm.R.drawable.default_music_cover)
-                    fallback(cn.partialy.pm.R.drawable.default_music_cover)
+                    placeholder(cn.partialy.pm.R.drawable.default_playlist_cover)
+                    error(cn.partialy.pm.R.drawable.default_playlist_cover)
+                    fallback(cn.partialy.pm.R.drawable.default_playlist_cover)
                 }
             } else {
-                binding.coverImageView.setImageResource(cn.partialy.pm.R.drawable.default_music_cover)
+                binding.coverImageView.setImageResource(cn.partialy.pm.R.drawable.default_playlist_cover)
             }
             binding.root.isClickable = true
             binding.root.setOnClickListener { onItemClick(item) }
@@ -111,7 +111,7 @@ class HomeRecommendPlaylistAdapter(
 
         fun bindSkeleton() {
             startSkeletonAnim()
-            binding.coverImageView.setImageResource(cn.partialy.pm.R.drawable.default_music_cover)
+            binding.coverImageView.setImageResource(cn.partialy.pm.R.drawable.default_playlist_cover)
             binding.coverImageView.alpha = 0.25f
             binding.playCountTextView.text = ""
             binding.playCountTextView.background = null

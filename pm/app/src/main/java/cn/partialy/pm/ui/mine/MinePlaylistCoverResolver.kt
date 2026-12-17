@@ -30,7 +30,7 @@ object MinePlaylistCoverResolver {
         return File(dir, playlistId)
     }
 
-    val fallbackCoverRes: Int = R.drawable.default_music_cover
+    val fallbackCoverRes: Int = R.drawable.default_playlist_cover
 
     /** 历史内置封面标识仅保留读取兼容，统一显示默认封面。 */
     fun localTemplateRes(cover: String): Int? {
@@ -63,5 +63,5 @@ object MinePlaylistCoverResolver {
     }
 
     /** 无有效封面时按当前深浅色主题显示默认音乐封面。 */
-    fun defaultLocalCoverRes(): Int = R.drawable.default_music_cover
+    fun defaultLocalCoverRes(): Int = R.drawable.default_playlist_cover
 }

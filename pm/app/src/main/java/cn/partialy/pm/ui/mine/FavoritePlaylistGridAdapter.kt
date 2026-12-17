@@ -71,13 +71,13 @@ internal class FavoritePlaylistGridAdapter(
                 binding.coverImageView.load(
                     SongCoverUrl.getRemoteCover(source, item.coverUrl, SongCoverUrl.SIZE_MEDIUM),
                 ) {
-                    placeholder(R.drawable.default_music_cover)
-                    error(R.drawable.default_music_cover)
-                    fallback(R.drawable.default_music_cover)
+                    placeholder(R.drawable.default_playlist_cover)
+                    error(R.drawable.default_playlist_cover)
+                    fallback(R.drawable.default_playlist_cover)
                 }
             } else {
                 binding.coverImageView.dispose()
-                binding.coverImageView.setImageResource(R.drawable.default_music_cover)
+                binding.coverImageView.setImageResource(R.drawable.default_playlist_cover)
             }
 
             binding.root.setOnClickListener { onItemClick(item) }

@@ -174,7 +174,7 @@ class ShareDetailActivity : BaseActivity() {
         val fallbackRes = when {
             playlist.source == "local" && playlist.id == "favorite_songs" -> R.drawable.my_favorites_cover_peach
             playlist.source == "local" -> MinePlaylistCoverResolver.defaultLocalCoverRes()
-            else -> R.drawable.default_music_cover
+            else -> R.drawable.default_playlist_cover
         }
         bindPlaylistCover(playlist.source, playlist.cover, fallbackRes)
         renderPlaylistDetail(
@@ -378,7 +378,7 @@ class ShareDetailActivity : BaseActivity() {
         bindPlaylistCover(source, coverUrl)
     }
 
-    private fun bindPlaylistCover(source: String, cover: String, fallbackRes: Int = R.drawable.default_music_cover) {
+    private fun bindPlaylistCover(source: String, cover: String, fallbackRes: Int = R.drawable.default_playlist_cover) {
         playlistCoverBinder?.dispose()
         playlistCoverBinder = PlaylistCoverRequestBinder(binding.shareDetailCover, fallbackRes).also {
             it.bind(

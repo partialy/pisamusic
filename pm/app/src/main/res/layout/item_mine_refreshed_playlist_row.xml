@@ -26,7 +26,7 @@
             android:contentDescription="@null"
             android:scaleType="centerCrop"
             app:shapeAppearanceOverlay="@style/ShapeAppearance.Pm.Corner14"
-            tools:src="@drawable/default_music_cover" />
+            tools:src="@drawable/default_playlist_cover" />
 
         <TextView
             android:id="@+id/sourceBadgeTextView"

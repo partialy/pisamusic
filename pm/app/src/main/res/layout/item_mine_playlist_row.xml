@@ -20,7 +20,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
         app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small"
-        tools:src="@drawable/default_music_cover" />
+        tools:src="@drawable/default_playlist_cover" />
 
     <LinearLayout
         android:id="@+id/textColumn"
