@@ -1,0 +1,167 @@
+package cn.partialy.pm.lanlink.client
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTimestamp
+import android.media.AudioTrack
+import android.os.Process
+import android.os.SystemClock
+import cn.partialy.pm.lanlink.audio.LanJitterBuffer
+import cn.partialy.pm.lanlink.protocol.LanLinkBinaryFrame
+import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * 子设备低延迟 AudioTrack 播放器：
+ * - 运行在独立 URGENT_AUDIO 渲染线程；
+ * - 使用 AudioTrack.getTimestamp() 估算当前将要写入硬件的样本实际从扬声器出声的单调时钟位置；
+ * - 驱动 LanJitterBuffer 完成预缓冲静音等待、三段式微调重采样纠偏与 5ms 硬纠偏交叉淡变。
+ */
+class LanClientAudioPlayer(
+    private val sampleRate: Int = LanLinkProtocol.AUDIO_SAMPLE_RATE,
+    private val chunkSamples: Int = 480, // 10ms 渲染粒度 @ 48kHz
+    private val driftToleranceProvider: () -> Int = { LanLinkProtocol.DRIFT_TOLERANCE_DEFAULT_MS },
+    private val mutedProvider: () -> Boolean = { false },
+    private val volumeProvider: () -> Float = { 1.0f },
+    private val onMetrics: (
+        syncState: cn.partialy.pm.lanlink.protocol.LanLinkSyncState,
+        driftMs: Double,
+        bufferFillMs: Int,
+        droppedFrames: Int,
+        underruns: Int,
+        hardResyncCount: Int,
+    ) -> Unit = { _, _, _, _, _, _ -> },
+) {
+    private val jitterBuffer = LanJitterBuffer(sampleRate = sampleRate)
+    private val running = AtomicBoolean(false)
+    private val threadRef = AtomicReference<Thread?>(null)
+    private val estimatedLatencyMs = AtomicInteger(40)
+
+    fun start() {
+        if (!running.compareAndSet(false, true)) return
+        val thread = Thread({ renderLoop() }, "LanClientAudioTrack").apply {
+            isDaemon = true
+            start()
+        }
+        threadRef.set(thread)
+    }
+
+    fun stop() {
+        if (!running.compareAndSet(true, false)) return
+        threadRef.getAndSet(null)?.let { t ->
+            t.interrupt()
+            runCatching { t.join(500L) }
+        }
+        jitterBuffer.clear()
+    }
+
+    fun resetBuffer() {
+        jitterBuffer.clear()
+    }
+
+    fun pushFrame(frame: LanLinkBinaryFrame, playAtClientUs: Long) {
+        jitterBuffer.pushFrame(frame, playAtClientUs)
+    }
+
+    private fun renderLoop() {
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+
+        val minBufBytes = AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_STEREO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(chunkSamples * 4 * 4)
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .build(),
+            )
+            .setBufferSizeInBytes(minBufBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .build()
+
+        val pcmChunk = ShortArray(chunkSamples * 2)
+        val audioTimestamp = AudioTimestamp()
+        var writtenFrames = 0L
+        var lastMetricsReportMs = 0L
+
+        try {
+            track.play()
+            while (running.get()) {
+                val nowUs = SystemClock.elapsedRealtimeNanos() / 1000L
+                val latencyUs = estimateOutputLatencyUs(track, audioTimestamp, writtenFrames, nowUs)
+                estimatedLatencyMs.set((latencyUs / 1000L).toInt())
+
+                val metrics = jitterBuffer.render(
+                    outInterleaved = pcmChunk,
+                    outSampleCount = chunkSamples,
+                    clockNowUs = nowUs,
+                    hardwareOutputLatencyUs = latencyUs,
+                    driftToleranceMs = driftToleranceProvider(),
+                    muted = mutedProvider(),
+                    volume = volumeProvider(),
+                )
+
+                val written = track.write(pcmChunk, 0, pcmChunk.size, AudioTrack.WRITE_BLOCKING)
+                if (written > 0) {
+                    writtenFrames += (written / 2).toLong()
+                } else if (written < 0) {
+                    break
+                }
+
+                val nowMs = SystemClock.elapsedRealtime()
+                if (nowMs - lastMetricsReportMs >= 250L) {
+                    lastMetricsReportMs = nowMs
+                    onMetrics(
+                        metrics.syncState,
+                        metrics.driftMs,
+                        metrics.bufferFillMs,
+                        metrics.droppedFrames,
+                        metrics.underruns,
+                        metrics.hardResyncCount,
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+            // AudioTrack stop / release 退出循环
+        } finally {
+            runCatching { track.stop() }
+            runCatching { track.release() }
+        }
+    }
+
+    /**
+     * 通过 AudioTrack.getTimestamp() 推算下一次 write 的第 0 帧实际出声时刻距今还有多少微秒。
+     * 若硬件暂不支持时间戳，回退到已写帧数与播放头位置差估算。
+     */
+    private fun estimateOutputLatencyUs(
+        track: AudioTrack,
+        ts: AudioTimestamp,
+        writtenFrames: Long,
+        nowUs: Long,
+    ): Long {
+        if (track.getTimestamp(ts)) {
+            val playedFrames = ts.framePosition
+            val queuedFrames = (writtenFrames - playedFrames).coerceAtLeast(0L)
+            val tsAgeUs = (nowUs - ts.nanoTime / 1000L).coerceAtLeast(0L)
+            val estimatedUs = (queuedFrames * 1_000_000L / sampleRate) - tsAgeUs
+            if (estimatedUs in 0L..500_000L) return estimatedUs
+        }
+        val playbackHead = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+        val queuedFrames = (writtenFrames - playbackHead).coerceAtLeast(0L)
+        return (queuedFrames * 1_000_000L / sampleRate).coerceIn(0L, 400_000L)
+    }
+}
