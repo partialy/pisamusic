@@ -95,6 +95,16 @@ internal object ConceptVipLoginSheet {
             binding.statusText.isVisible = text.isNotBlank()
         }
 
+        fun setPrimaryButtonEnabled(enabled: Boolean) {
+            binding.primaryButton.isEnabled = enabled
+            binding.primaryButton.alpha = if (enabled) 1f else 0.5f
+        }
+
+        fun setVerifySmsEnabled(enabled: Boolean) {
+            verifySms.isEnabled = enabled
+            verifySms.alpha = if (enabled) 1f else 0.5f
+        }
+
         fun finishSuccess(hasDeviceBinding: Boolean) {
             smsFields.phoneInput.text?.clear()
             smsFields.codeInput.text?.clear()
@@ -144,7 +154,7 @@ internal object ConceptVipLoginSheet {
             binding.qrFrame.isVisible = false
             binding.refreshButton.isVisible = false
             binding.primaryButton.isVisible = true
-            binding.primaryButton.isEnabled = true
+            setPrimaryButtonEnabled(true)
             binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
             setStatus(activity.getString(R.string.contribution_get_qr))
             setHint("点击下方按钮获取酷狗概念版登录二维码")
@@ -158,7 +168,7 @@ internal object ConceptVipLoginSheet {
             binding.loadingView.isVisible = true
             binding.refreshButton.isVisible = false
             binding.primaryButton.isVisible = true
-            binding.primaryButton.isEnabled = false
+            setPrimaryButtonEnabled(false)
             binding.primaryButton.text = activity.getString(R.string.contribution_get_qr)
             setStatus("正在获取二维码")
             setHint("")
@@ -181,7 +191,7 @@ internal object ConceptVipLoginSheet {
                                 setStatus("二维码已过期")
                                 setHint("")
                                 binding.primaryButton.text = "重新获取二维码"
-                                binding.primaryButton.isEnabled = true
+                                setPrimaryButtonEnabled(true)
                                 binding.refreshButton.isVisible = false
                                 return@launch
                             }
@@ -201,7 +211,7 @@ internal object ConceptVipLoginSheet {
                             binding.qrFrame.isVisible = true
                             setHint(activity.getString(R.string.contribution_scan_hint))
                             binding.primaryButton.text = activity.getString(R.string.contribution_save_qr)
-                            binding.primaryButton.isEnabled = !savingQr
+                            setPrimaryButtonEnabled(!savingQr)
                             binding.refreshButton.isVisible = true
                         }
                         delay(maxOf(500L, state.nextPollAt - System.currentTimeMillis()))
@@ -217,7 +227,7 @@ internal object ConceptVipLoginSheet {
                     setStatus("获取二维码失败")
                     setHint(e.message ?: "请检查网络后重试")
                     binding.primaryButton.text = "重新获取二维码"
-                    binding.primaryButton.isEnabled = true
+                    setPrimaryButtonEnabled(true)
                     binding.refreshButton.isVisible = false
                 }
             }
@@ -227,7 +237,7 @@ internal object ConceptVipLoginSheet {
             val url = qrUrlData ?: return
             if (savingQr || qrBitmap == null) return
             savingQr = true
-            binding.primaryButton.isEnabled = false
+            setPrimaryButtonEnabled(false)
             binding.refreshButton.isEnabled = false
             activity.lifecycleScope.launch {
                 try {
@@ -240,7 +250,7 @@ internal object ConceptVipLoginSheet {
                 } finally {
                     savingQr = false
                     if (dialog.isShowing && currentMode == "qr" && qrBitmap != null) {
-                        binding.primaryButton.isEnabled = true
+                        setPrimaryButtonEnabled(true)
                         binding.refreshButton.isEnabled = true
                     }
                 }
@@ -265,7 +275,7 @@ internal object ConceptVipLoginSheet {
             }
             smsBusy = true
             smsFields.hideKeyboard()
-            verifySms.isEnabled = false
+            setVerifySmsEnabled(false)
             smsFields.sendSms.isEnabled = false
             binding.switchQrButton.isVisible = false
             setStatus("正在登录")
@@ -305,7 +315,7 @@ internal object ConceptVipLoginSheet {
                     setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false
-                    verifySms.isEnabled = true
+                    setVerifySmsEnabled(true)
                     updateSendBtnState()
                 }
             }
@@ -320,7 +330,7 @@ internal object ConceptVipLoginSheet {
             }
             smsBusy = true
             smsFields.sendSms.isEnabled = false
-            verifySms.isEnabled = false
+            setVerifySmsEnabled(false)
             binding.switchQrButton.isVisible = false
             setStatus("正在发送验证码")
             setHint("")
@@ -348,7 +358,7 @@ internal object ConceptVipLoginSheet {
                     setHint(e.message ?: "请稍后重试")
                 } finally {
                     smsBusy = false
-                    verifySms.isEnabled = true
+                    setVerifySmsEnabled(true)
                     updateSendBtnState()
                 }
             }

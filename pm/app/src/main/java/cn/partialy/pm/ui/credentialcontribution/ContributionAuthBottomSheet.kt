@@ -302,6 +302,7 @@ internal class ContributionAuthBottomSheet(
         smsFields.codeInput.isEnabled = showSms && !s.busy
         verifySms.isVisible = showSms
         verifySms.isEnabled = state in setOf("SMS_SENT", "SELECT_ACCOUNT") && !s.busy
+        verifySms.alpha = if (verifySms.isEnabled) 1f else 0.5f
         if (showSms && !s.busy && state == "SMS_SENT" && session.cooldownUntil != lastSmsCooldownUntil) {
             lastSmsCooldownUntil = session.cooldownUntil
             if (smsFields.phoneInput.hasFocus()) smsFields.codeInput.requestFocus()
@@ -375,6 +376,7 @@ internal class ContributionAuthBottomSheet(
         binding.primaryButton.isEnabled = !s.busy && !saving &&
             (s.loginRequired || s.capabilities == null || methodAvailable || canRetry) &&
             state !in setOf("CREATING_QR", "VALIDATING", "AUTHORIZED", "REGISTERING_DEVICE", "SUBMITTING")
+        binding.primaryButton.alpha = if (binding.primaryButton.isEnabled) 1f else 0.5f
         binding.refreshButton.isVisible = hasActiveQr()
         binding.refreshButton.isEnabled = !s.busy && !saving
         renderTimer()
