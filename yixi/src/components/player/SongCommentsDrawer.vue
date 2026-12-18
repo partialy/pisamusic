@@ -64,6 +64,7 @@
                 :key="reply.id"
                 :comment="reply"
                 :parent-comment="comment"
+                :reply-to-name="replyDisplayByThread.get(comment.id)?.names.get(reply.id)"
                 :is-reply="true"
                 :interactive="canInteract"
 
@@ -143,7 +144,7 @@ import type { Song } from "@/types/song";
 import { isSongCommentSource, type CommentSort, type CommentSource, type SongComment, type CommentAccountChoice, type CommentWriteRequest } from "@/types/songComments";
 import SongCommentItem from "./SongCommentItem.vue";
 import { useCommentVoice } from "@/composables/useCommentVoice";
-import { formatCommentLikes } from "@/utils/commentFormatter";
+import { formatCommentLikes, resolveReplyNames } from "@/utils/commentFormatter";
 
 interface Feed {
   items: SongComment[];
@@ -172,6 +173,11 @@ const scrolled = ref(false);
 const sort = ref<CommentSort>(source === "qq" ? "hot" : "recommend");
 const main = ref<Feed>(createFeed());
 const replyFeeds = reactive(new Map<string, Feed>());
+const replyDisplayByThread = computed(() => new Map(
+  [...replyFeeds].map(([threadId, feed]) => [threadId, {
+    names: resolveReplyNames(feed.items),
+  }] as const),
+));
 const expanded = reactive(new Set<string>());
 const total = ref<number | null>(null);
 const unavailable = ref(false);

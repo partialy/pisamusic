@@ -10,7 +10,7 @@ export interface CommentTextSegment {
   value: string;
 }
 
-const REPLY_CHAIN_REGEX = /^([\s\S]*?)\s*\/\/@([^:：\r\n]+)[:：][\s\S]*$/;
+const REPLY_CHAIN_REGEX = /^([\s\S]*?)\s*\/\/@[^:：\r\n]+[:：][\s\S]*$/;
 const BRACKET_TOKEN_REGEX = /\[([^\[\]\r\n]{1,12})\]/g;
 
 const EMOJI_MAP: Record<string, string> = {
@@ -63,25 +63,37 @@ export function isReplyToThreadOwner(reply: SongComment, parent?: ThreadOwner): 
     (reply.replyToAuthorId && reply.replyToAuthorId === parent.authorId));
 }
 
+export function resolveReplyNames(replies: readonly SongComment[]): Map<string, string> {
+  const byCommentId = new Map(replies.map((reply) => [reply.id, reply] as const));
+  const byAuthorId = new Map<string, string>();
+  for (const reply of replies) {
+    const name = reply.author.trim();
+    if (reply.authorId && name) byAuthorId.set(reply.authorId, name);
+  }
+
+  const names = new Map<string, string>();
+  for (const reply of replies) {
+    const authorId = reply.replyToAuthorId;
+    const target = reply.replyToCommentId ? byCommentId.get(reply.replyToCommentId) : undefined;
+    const matchedTarget = !authorId || !target?.authorId || target.authorId === authorId ? target : undefined;
+    const lookupId = authorId ?? matchedTarget?.authorId;
+    const name = (lookupId && byAuthorId.get(lookupId)) || matchedTarget?.author.trim() || reply.replyTo?.trim();
+    if (name) names.set(reply.id, name);
+  }
+  return names;
+}
+
 export function parseReplyContent(
   rawContent: string,
   repliesToOwner: boolean,
-  explicitReplyTo?: string | null,
+  replyToName?: string | null,
+  hasReplyTarget = false,
 ): ParsedReplyContent {
   const raw = (rawContent || "").trim();
-  const match = raw.match(REPLY_CHAIN_REGEX);
-  if (match) {
-    const body = match[1].trim();
-    const target = match[2].trim();
-    if (body.length > 0) {
-      return { replyTo: repliesToOwner ? null : target, body };
-    }
-  }
-  const fallback = (explicitReplyTo || "").trim();
-  if (fallback && !repliesToOwner) {
-    return { replyTo: fallback, body: raw };
-  }
-  return { replyTo: null, body: raw };
+  const body = raw.match(REPLY_CHAIN_REGEX)?.[1].trim();
+  if (repliesToOwner) return { replyTo: null, body: body || raw };
+  const target = replyToName?.trim() || (hasReplyTarget || body ? "该用户" : null);
+  return { replyTo: target, body: body || raw };
 }
 
 export function formatCommentTime(rawTime: string, now: Date = new Date()): string {

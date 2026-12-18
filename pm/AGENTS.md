@@ -835,6 +835,7 @@
 ## 原生歌曲评论交互 V1
 
 - 四源评论读取、楼中楼及歌曲 ID 解析固定官方原生直连，KL 匿名读取复用 KG、认证读取使用独立个人概念账号。认证请求跳过公共缓存和普通 HTTP 诊断；拒绝账号世代变化及资源失效前的迟到响应。
+- `CommentTextFormatter` 用同一楼层已加载的作者资料按用户 ID 或评论 ID 解析回帖称呼，追加分页时重新解析。楼主判断继续沿用 ID，正文引用中的旧昵称不参与称呼渲染。缺少作者资料时使用结构化目标昵称或「该用户」。
 - `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
 - `SongCommentsActivity` 在 Debug 和 Release 均显示底部输入栏，登录个人账号后支持发表评论、回复及删除本人评论。写入协调层校验账号世代和目标证据，提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论登录复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，点击评论输入栏或回复入口会引导进入三方账号页。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。

@@ -365,6 +365,7 @@ class SongCommentAdapter(
             binding.repliesBox.isVisible = true
 
             val replies = row.replies
+            val replyNames = CommentTextFormatter.resolveReplyNames(row.replies)
             val container = binding.repliesListContainer
             while (container.childCount > replies.size) {
                 val lastIdx = container.childCount - 1
@@ -383,7 +384,7 @@ class SongCommentAdapter(
                     container.addView(itemBinding.root)
                     newHolder
                 }
-                holder.bind(reply = reply, parent = parent, isFirst = index == 0)
+                holder.bind(reply = reply, parent = parent, replyToName = replyNames[reply.id], isFirst = index == 0)
                 holder.bindActions(row.interactive,reply,parent,onReply,onDelete)
             }
 
@@ -472,11 +473,12 @@ class SongCommentAdapter(
         private var boundKey: String? = null
         private var boundAvatarUrl: String? = null
 
-        fun bind(reply: SongComment, parent: SongComment, isFirst: Boolean) {
+        fun bind(reply: SongComment, parent: SongComment, replyToName: String?, isFirst: Boolean) {
             binding.replyTopDivider.isVisible = !isFirst
             val isOp = reply.isByThreadOwner(parent)
             val repliesToOwner = reply.isReplyToThreadOwner(parent)
-            val snapshotKey = "${reply.id}|${reply.author}|${reply.content}|${reply.time}|${reply.likes}|${reply.replyTo.orEmpty()}|$isOp|$repliesToOwner"
+            val hasReplyTarget = reply.replyToAuthorId != null || reply.replyToCommentId != null
+            val snapshotKey = "${reply.id}|${reply.author}|${reply.content}|${reply.time}|${reply.likes}|${replyToName.orEmpty()}|$isOp|$repliesToOwner|$hasReplyTarget"
             if (snapshotKey != boundKey) {
                 boundKey = snapshotKey
                 val author = reply.author.ifBlank { context.getString(R.string.song_comment_anonymous) }
@@ -489,7 +491,8 @@ class SongCommentAdapter(
                     context = context,
                     rawContent = reply.content,
                     repliesToOwner = repliesToOwner,
-                    explicitReplyTo = reply.replyTo,
+                    replyToName = replyToName,
+                    hasReplyTarget = hasReplyTarget,
                     isReply = true,
                 )
             }
