@@ -113,7 +113,7 @@ import { KGIcon, NeteaseIcon } from "@/icons";
 import { MUSIC_SOURCE_TAG_META } from "@/musicQuality/musicSourceRuntime";
 import electronAPI from "@/utils/electron";
 import { renderIcon } from "@/utils/common";
-import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
 import { useCookieAccountStatus } from "@/composables/useCookieAccountStatus";
 import { useCookieContribution } from "@/composables/useCookieContribution";
 import { useMineLibraryStore } from "@/store";

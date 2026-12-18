@@ -103,7 +103,7 @@ import AccountSecurityDialog from "@/components/user/AccountSecurityDialog.vue";
 import ContributorGrowthSummary from "@/components/user/ContributorGrowthSummary.vue";
 import { useUserStore } from "@/store";
 import { accountGenderOptions, formatFireflyBadgeLabel, getAccountDisplayName, isSystemVipActive } from "@/types/account";
-import avatarImg from "@/assets/defaultAdminAvatar.jpg";
+import avatarImg from "@/assets/pisamusic_icon_1024.png";
 
 defineOptions({ name: "UserProfileView" });
 

@@ -425,7 +425,7 @@ import { useImStore, useUserStore } from "@/store";
 import type { ImConversationDto, ImMessageDto, ImMessageModerationAction } from "@/types/im";
 import { renderIcon } from "@/utils/common";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import defaultAvatarImg from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
 
 defineOptions({ name: "ImChatModal" });
 

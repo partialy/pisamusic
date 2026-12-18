@@ -81,7 +81,7 @@ import { useAccountLoginDialog } from "@/composables/useAccountLoginDialog";
 import { pickAndEditImages } from "@/components/imageEditor/useImageEditor";
 import { useUserStore } from "@/store";
 import { accountGenderOptions, getAccountDisplayName, validateLoginUsername, type AccountGender } from "@/types/account";
-import avatarImg from "@/assets/defaultAdminAvatar.jpg";
+import avatarImg from "@/assets/pisamusic_icon_1024.png";
 
 defineOptions({ name: "EditUserProfileView" });
 

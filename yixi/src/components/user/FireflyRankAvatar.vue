@@ -11,7 +11,7 @@
 
 <script setup lang="ts">
 import { NAvatar } from "naive-ui";
-import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
 
 defineProps<{ src?: string | null }>();
 </script>

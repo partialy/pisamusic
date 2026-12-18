@@ -47,7 +47,7 @@ import {
   decideListenTogetherInvite,
   type ListenTogetherInvite,
 } from "@/listenTogether/listenTogetherShareLink";
-import defaultAvatar from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatar from "@/assets/pisamusic_icon_1024.png";
 import ListenTogetherLobbyPanel from "./ListenTogetherLobbyPanel.vue";
 import ListenTogetherRoomPanel from "./ListenTogetherRoomPanel.vue";
 import { useActionDialogs } from "@/action/actionDialogs";

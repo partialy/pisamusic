@@ -213,7 +213,7 @@ import {
   type ImMessageModerationAction,
 } from "@/types/im";
 import { renderIcon } from "@/utils/common";
-import defaultAvatarImg from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
 
 defineOptions({ name: "ImMessageBubble" });
 

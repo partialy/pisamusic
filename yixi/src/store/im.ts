@@ -17,7 +17,7 @@ import {
   type ImUserConfigDto,
 } from "@/types/im";
 import { getUserErrorMessage } from "@/utils/userErrorMessage";
-import defaultAvatarImg from "@/assets/defaultAdminAvatar.jpg";
+import defaultAvatarImg from "@/assets/pisamusic_icon_1024.png";
 import { useUserStore } from "./user";
 
 interface ConvMessagesMeta {

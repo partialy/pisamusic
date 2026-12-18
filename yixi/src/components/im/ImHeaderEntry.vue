@@ -41,7 +41,7 @@ const visible = computed(() => userStore.isLogin && imStore.isEnabled);
 const unreadCount = computed(() => imStore.totalUnreadCount);
 const unreadLabel = computed(() => (unreadCount.value > 99 ? "99+" : String(unreadCount.value)));
 const tooltipText = computed(() => {
-  const base = imStore.isAuthor ? "作者消息" : "联系作者";
+  const base = "联系作者";
   return unreadCount.value > 0 ? `${base}（${unreadLabel.value} 条未读）` : base;
 });
 
