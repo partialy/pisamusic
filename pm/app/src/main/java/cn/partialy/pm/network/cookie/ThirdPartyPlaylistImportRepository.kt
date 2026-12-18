@@ -1,5 +1,6 @@
 package cn.partialy.pm.network.cookie
 
+import cn.partialy.pm.network.auth.AccountSessionStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -35,27 +36,43 @@ sealed class ThirdPartyPullOutcome {
 }
 
 /**
- * 三方平台（KG/WY）歌单候选拉取与缓存协调器。
+ * 三方平台歌单候选拉取与缓存协调器。
  */
 @Singleton
 class ThirdPartyPlaylistImportRepository @Inject constructor(
     private val musicCookieManager: MusicCookieManager,
     private val kugouCookieRepository: KugouCookieRepository,
     private val wyCookieRepository: WyCookieRepository,
+    private val qqAccountRepository: QqAccountRepository,
+    private val qqStore: QqMusicSessionStore,
     private val candidateStore: ThirdPartyPlaylistCandidateStore,
 ) {
+    internal val qqSessionChanges = qqStore.changes
+
     fun loggedInSources(): List<String> =
-        listOf(MusicCookieManager.SOURCE_KG, MusicCookieManager.SOURCE_WY)
+        MusicCookieManager.sources
             .filter { source ->
                 val state = musicCookieManager.getCookie(source)
                 state.exist && ThirdPartyCookiePolicy.hasValidSessionCredentials(source, state.cookie)
-            }
+            } + listOfNotNull("qq".takeIf { qqStore.hasSession() })
 
     fun hasAnyThirdPartyLogin(): Boolean = loggedInSources().isNotEmpty()
 
     suspend fun readSnapshot(): ThirdPartyCandidateSnapshot = withContext(Dispatchers.IO) {
-        candidateStore.getAll()
+        readCurrentSnapshot()
     }
+
+    private fun readCurrentSnapshot(): ThirdPartyCandidateSnapshot =
+        synchronized(AccountSessionStore.libraryBoundary) {
+            val (attempt, session) = qqStore.snapshot()
+            candidateStore.getAll(session?.let(qqStore::playlistCacheSource), session?.let { attempt.sessionKey })
+        }
+
+    internal fun <T> withCurrentQqCandidates(sessionKey: String?, action: () -> T): T =
+        synchronized(AccountSessionStore.libraryBoundary) {
+            check(sessionKey == qqStore.sessionKey()) { "QQ 账号已变化，请重新拉取歌单" }
+            action()
+        }
 
     suspend fun pullCandidates(
         targetSources: List<String> = loggedInSources(),
@@ -67,9 +84,11 @@ class ThirdPartyPlaylistImportRepository @Inject constructor(
                 it.cookie.isNotBlank() &&
                     ThirdPartyCookiePolicy.hasValidSessionCredentials(it.source, it.cookie)
             }
-        val sources = sessions.keys.toList()
+        val (qqAttempt, qqSession) = qqStore.snapshot()
+        val qq = qqSession?.takeIf { "qq" in targetSources }
+        val sources = sessions.keys.toList() + listOfNotNull("qq".takeIf { qq != null })
         if (sources.isEmpty()) {
-            return@withContext ThirdPartyPullOutcome.NoLogin(candidateStore.getAll())
+            return@withContext ThirdPartyPullOutcome.NoLogin(readCurrentSnapshot())
         }
 
         val results = coroutineScope {
@@ -79,6 +98,9 @@ class ThirdPartyPlaylistImportRepository @Inject constructor(
                         when (source) {
                             MusicCookieManager.SOURCE_KG -> fetchKgCandidates(sessions.getValue(source))
                             MusicCookieManager.SOURCE_WY -> fetchWyCandidates(sessions.getValue(source))
+                            "qq" -> qqAccountRepository.fetchPlaylistCandidates(checkNotNull(qq)) {
+                                check(qqStore.isCurrent(qqAttempt)) { "QQ 账号已变化，请重新拉取歌单" }
+                            }
                             else -> emptyList()
                         }
                     }.onFailure { if (it is CancellationException) throw it }
@@ -93,11 +115,18 @@ class ThirdPartyPlaylistImportRepository @Inject constructor(
         for ((source, result) in results) {
             result.fold(
                 onSuccess = { items ->
-                    val saved = musicCookieManager.withCurrentSession(sessions.getValue(source)) {
-                        candidateStore.replaceSource(source, items, now)
-                        true
-                    } == true
-                    if (saved) succeeded.add(source)
+                    val saved = if (source == "qq") {
+                        qqStore.withCurrent(qqAttempt) {
+                            candidateStore.replaceSource(qqStore.playlistCacheSource(checkNotNull(qq)), items, now)
+                            true
+                        }
+                    } else {
+                        musicCookieManager.withCurrentSession(sessions.getValue(source)) {
+                            candidateStore.replaceSource(source, items, now)
+                            true
+                        }
+                    }
+                    if (saved == true) succeeded.add(source) else failed.add(source)
                 },
                 onFailure = { err ->
                     failed.add(source)
@@ -108,7 +137,7 @@ class ThirdPartyPlaylistImportRepository @Inject constructor(
             )
         }
 
-        val snapshot = candidateStore.getAll()
+        val snapshot = readCurrentSnapshot()
         when {
             failed.isEmpty() -> ThirdPartyPullOutcome.Success(snapshot, succeeded)
             succeeded.isNotEmpty() -> ThirdPartyPullOutcome.PartialFailure(snapshot, succeeded, failed)

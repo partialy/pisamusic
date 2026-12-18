@@ -9,6 +9,7 @@ enum class ThirdPartySourceFilter(val sourceKey: String?) {
     ALL(null),
     KG(MusicCookieManager.SOURCE_KG),
     WY(MusicCookieManager.SOURCE_WY),
+    QQ("qq"),
 }
 
 data class ThirdPartyPlaylistCandidateRow(
@@ -29,6 +30,7 @@ object ThirdPartyPlaylistImportRules {
             val source = when (playlist.type) {
                 CollectedPlaylistType.KG, CollectedPlaylistType.IMPORT_KG -> MusicCookieManager.SOURCE_KG
                 CollectedPlaylistType.WY, CollectedPlaylistType.IMPORT_WY -> MusicCookieManager.SOURCE_WY
+                CollectedPlaylistType.QQ -> "qq"
                 else -> null
             } ?: continue
             keys.add("$source:${playlist.id}")

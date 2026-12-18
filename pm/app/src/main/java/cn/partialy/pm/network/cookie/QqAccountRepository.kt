@@ -1,7 +1,9 @@
 package cn.partialy.pm.network.cookie
 
 import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.network.config.MusicCapability
 import cn.partialy.pm.network.config.MusicSourceRuntime
+import cn.partialy.pm.model.SongType
 import cn.partialy.pm.network.musicservice.MusicServiceApi
 import com.google.gson.JsonObject
 import kotlinx.coroutines.CancellationException
@@ -102,6 +104,57 @@ class QqAccountRepository @Inject constructor(
             if (name.isNotBlank() && avatar.isNotBlank()) break
         }
         return name to avatar
+    }
+
+    internal suspend fun fetchPlaylistCandidates(
+        session: QqMusicSession,
+        checkSession: () -> Unit,
+    ): List<ThirdPartyPlaylistCandidate> {
+        val euin = session.encryptedUserId ?: error("QQ 登录缺少账号标识，请重新登录")
+        val runtime = runtime()
+        check(MusicSourceRuntime.can(SongType.QQ, MusicCapability.PLAYLIST_TRACKS) && !config.isLocalMode()) {
+            "QQ 歌单服务未启用"
+        }
+        val candidates = LinkedHashMap<String, ThirdPartyPlaylistCandidate>()
+        val now = System.currentTimeMillis()
+        fun addPlaylists(data: JsonObject): List<String> {
+            val rows = data.get("playlists")?.takeIf { it.isJsonArray }?.asJsonArray
+                ?: error("QQ 歌单列表响应无效")
+            return rows.mapNotNull { value ->
+                val row = value.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val id = row.scalar("id").takeIf { it.toLongOrNull()?.let { id -> id > 0 } == true }
+                    ?: return@mapNotNull null
+                val title = row.scalar("title")
+                if (title.isNotBlank() && row.scalar("invalid") !in setOf("true", "1")) {
+                    candidates.putIfAbsent(id, ThirdPartyPlaylistCandidate(
+                        source = "qq", id = id, name = title, intro = row.scalar("desc"),
+                        cover = avatarUrl(row.scalar("picurl")),
+                        songCount = row.scalar("songnum").toIntOrNull()?.coerceAtLeast(0) ?: 0,
+                        updatedAt = now,
+                    ))
+                }
+                id
+            }
+        }
+        checkSession()
+        val created = api.getQqCreatedSonglists(runtime, session.cookie, session.userId).data()
+        check(created.scalar("finished") in setOf("true", "1")) { "QQ 自建歌单列表未完整返回" }
+        addPlaylists(created)
+        val pages = HashSet<List<String>>()
+        for (page in 1..500) {
+            checkSession()
+            val favorites = api.getQqFavoriteSonglists(runtime, session.cookie, euin, page, 30).data()
+            val ids = addPlaylists(favorites)
+            when (favorites.scalar("hasmore")) {
+                "false", "0" -> {
+                    checkSession()
+                    return candidates.values.toList()
+                }
+                "true", "1" -> check(ids.isNotEmpty() && pages.add(ids)) { "QQ 收藏歌单分页未完整返回" }
+                else -> error("QQ 收藏歌单分页响应无效")
+            }
+        }
+        error("QQ 收藏歌单超过分页上限")
     }
 
     private suspend fun runtime(): ConfigManager.RuntimeBootstrapState {

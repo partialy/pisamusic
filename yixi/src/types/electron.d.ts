@@ -1096,6 +1096,7 @@ type ElectronIpcApi = {
   qqWebLoginStatus: () => Promise<import("./webMusicAccount").QqWebStatus>;
   qqRefreshWebLogin: () => Promise<import("./webMusicAccount").QqRefreshResult>;
   qqClearWebLogin: () => Promise<import("./webMusicAccount").QqWebStatus>;
+  getQqPlaylistCandidates: (refresh?: boolean) => Promise<{ sessionKey: string | null; items: import("./song").CommonPlaylist[] | null }>;
   getUserCookie: (source: CookieSource) => Promise<string>;
   clearUserCookie: (source: CookieSource) => Promise<boolean>;
   kgSendCaptcha: <T = any>(payload: { mobile: string }) => Promise<T>;
@@ -1298,6 +1299,7 @@ type ElectronIpcApi = {
     identityRevision?: number;
   }) => Promise<UserPlaylistItem[]>;
   importUserPlaylists: (payload: {
+    qqSessionKey?: string;
     playlists: PlaylistSnapshot[];
     identityRevision?: number;
   }) => Promise<{ added: number; skipped: number }>;

@@ -385,7 +385,9 @@ class MusicServiceRepository @Inject constructor(
             val runtime = playlistRuntime(source, MusicCapability.PLAYLIST_PARSE)
             val firstPage = qqApi.getPlaylistDetail(runtime, playlistId, page = 1, num = QQ_PLAYLIST_BATCH_SIZE)
                 .checkedData("QQ 歌单详情响应无效")
-            val playlist = firstPage.info?.let { QqTrackMapper.toMusicServicePlaylist(it, playlistId) }
+            val returnedId = firstPage.info?.let { it.id ?: it.dissid }
+            check(returnedId?.toString() == playlistId) { "QQ 歌单详情标识不匹配" }
+            val playlist = QqTrackMapper.toMusicServicePlaylist(firstPage.info, playlistId)
                 ?: MusicServicePlaylist(
                     id = playlistId,
                     source = MusicServiceSource.QQ.wireSource,
@@ -526,39 +528,37 @@ class MusicServiceRepository @Inject constructor(
         val collected = ArrayList<SearchTrackRow>()
         var page = 1
         var current = initialPage
-        var totalBound: Int? = null
-        var previousSignatures: Set<String> = emptySet()
+        var expectedTotal: Int? = null
+        val signatures = HashSet<List<String>>()
 
         while (page <= MUSIC_SERVICE_MAX_SEARCH_PAGE) {
             coroutineContext.ensureActive()
             val detail = current ?: qqApi.getPlaylistDetail(runtime, playlistId, page = page, num = QQ_PLAYLIST_BATCH_SIZE)
                 .checkedData("QQ 歌单曲目分页响应无效")
             current = null
-            if (detail.total != null && detail.total > 0) {
-                totalBound = maxOf(totalBound ?: 0, detail.total)
+            val total = detail.total ?: detail.info?.songnum?.takeIf { it in 0..Int.MAX_VALUE.toLong() }?.toInt()
+            if (total != null) {
+                check(total >= 0 && (expectedTotal == null || expectedTotal == total)) { "QQ 歌单曲目数量变化" }
+                expectedTotal = total
             }
-            val rawSongs = detail.songs.orEmpty()
-            val mapped = rawSongs.mapNotNull(QqTrackMapper::toSearchTrackRow)
-            if (rawSongs.isNotEmpty() && mapped.isEmpty()) {
-                throw MusicServiceException("QQ 歌单曲目格式无效")
+            val returnedId = detail.info?.let { it.id ?: it.dissid }
+            check(returnedId == null || returnedId.toString() == playlistId) { "QQ 歌单详情标识不匹配" }
+            val rawSongs = detail.songs ?: error("QQ 歌单曲目响应无效")
+            val mapped = rawSongs.map { song ->
+                QqTrackMapper.toSearchTrackRow(song) ?: error("QQ 歌单曲目格式无效")
             }
-            val signature = mapped.mapIndexed { idx, row -> "$idx:${row.stableId}" }.toSet()
-            if (mapped.isNotEmpty() && signature == previousSignatures) {
-                break
-            }
-            previousSignatures = signature
-            val remaining = totalBound?.let { (it - collected.size).coerceAtLeast(0) }
-            val accepted = if (remaining != null && remaining < mapped.size) mapped.take(remaining) else mapped
-            collected.addAll(accepted)
-
-            val reachedTotal = totalBound != null && collected.size >= totalBound
-            val explicitNoMore = detail.hasmore != null && detail.hasmore == 0
-            if (mapped.isEmpty() || reachedTotal || explicitNoMore) {
-                break
+            check(mapped.isEmpty() || signatures.add(mapped.map { it.stableId })) { "QQ 歌单分页重复" }
+            collected.addAll(mapped)
+            check(expectedTotal == null || collected.size <= expectedTotal) { "QQ 歌单曲目数量异常" }
+            val shortLastPage = expectedTotal == null && detail.hasmore == null && mapped.size < QQ_PLAYLIST_BATCH_SIZE
+            if (mapped.isEmpty() || detail.hasmore == 0 || collected.size == expectedTotal || shortLastPage) {
+                check(expectedTotal == null || collected.size == expectedTotal) { "QQ 歌单未完整加载" }
+                check(mapped.isNotEmpty() || detail.hasmore != 1) { "QQ 歌单未完整加载" }
+                return collected
             }
             page++
         }
-        return collected
+        error("QQ 歌单超过分页上限")
     }
 
     suspend fun listQualities(source: MusicServiceSource): List<MusicServiceQuality> {

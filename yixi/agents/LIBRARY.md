@@ -9,7 +9,7 @@
 - 推广缓存仅 main 内存、按长期设备 ID + 账号 ID/guest 隔离，不存任何凭据；响应须校验设备和账号 revision，同键迟到请求不能覆盖更新缓存。每次打开/重新获取都联网校验；失败仅可展示当前同身份缓存并明确未校验，禁止复制且不展示可扫描二维码。未启用 tracking（含旧 Server）明确提示，不能当作 guest 授权或专属分享成功。
 - 弹窗关闭、销毁、身份变化都会递增 renderer 请求代次并清空旧内容；身份变化后需重新获取，复制前再查 main 权威 revision。离线缓存随进程退出释放；本功能未新增持久化表或通用设置键。
 
-- Header 设置菜单的“链接导入歌单”复用 `playList/PlaylistLinkImportDialog.vue`；`utils/playlistShareLinkParser.ts` 只解析 KG/WY 公开白名单 URL，不解析短链、不请求网页、不以酷狗 `src_cid` 替代分享副本。导入只打开在线详情，不自动创建自建歌单。
+- Header 设置菜单的“链接导入歌单”复用 `playList/PlaylistLinkImportDialog.vue`。`utils/playlistShareLinkParser.ts` 解析 KG/WY 公开歌单。`playlist/musicServicePlaylistLink.ts` 支持 QQ 的 `y.qq.com/n/ryqq/playlist/{id}` 和 `y.qq.com/n3/other/pages/details/playlist.html?id={id}`，只保留唯一正整数 ID，经 main 固定分页获取曲目并打开在线详情。入口支持匿名访问，短链接暂不支持。
 - 在线详情的“转为本地歌单”使用 `playlist/onlinePlaylistBatchLoader.ts` 固定页大小读取全集，核对身份、原始数量、首尾版本与可用曲目 ID，再调用 `onlinePlaylistConversion.ts` 单次组合事务。加载可取消、保存不可中断；每次转换产生新 UUID，携带加载开始的账号世代，禁止晚响应保存到新账号。歌曲去重，明确空歌单可保存，部分加载不能转存；转换只保存曲目信息。
 
 - 桌面端歌曲/歌单详情统一使用 `common/MediaDetailDialog.vue` / `AppModal`，由 `MainLayout` 常驻挂载；`share/mediaDetailRoute.ts` 在 renderer 内存传递详情对象，不把本地路径与大对象写进路由。分享邀请只传 UUID，再由 main 读取公开分享接口。旧 `/media/detail` 仅消费历史 query 后回到来源页或首页，不再提供独立详情页面。
@@ -74,7 +74,7 @@
 - `我的` 页顶层入口顺序为 `本地歌曲`（默认）、`歌单`、`下载`、`云盘`（仅 WY 已登录时显示）、`账号`：账号卡片保留，各子模块分别拆到 `src/components/mine/MineLocalSongsPanel.vue`、`MinePlaylistPanel.vue`、`MineDownloadPanel.vue`、`MineCloudPanel.vue`、`MineAccountCards.vue` 内，不要再把大量业务逻辑堆回 `src/views/mine/index.vue`。
 - 歌单右侧下拉过滤包含 `全部 / 自建 / KG / WY`，左侧为 `添加 / 导入歌单 / 多选` 胶囊组；云盘页已收敛为 WY 单源。
 - 自建歌单使用 `source: "local"`，与已导入的 KG/WY 歌单统一写入 SQLite `user_playlists`（其中仅 `local` 歌单写入 `sync_outbox` 参与跨端同步）；自建歌单歌曲写入 `user_playlist_tracks`，云盘歌曲缓存写入 `user_cloud_songs`。
-- `useMineLibraryStore` 负责我的页歌单、三方候选歌单缓存与云盘缓存：启动时优先读取 SQLite（不自动覆盖拉取三方歌单）。点击「导入歌单」时先检查 SQLite settings `mine-third-party-playlist-candidates` 候选缓存，有缓存直接打开 `ThirdPartyPlaylistImportModal.vue`，无缓存则按 KG（`page=1..500, pageSize=30` + `data.list_count`）/ WY（`offset, limit=30` + `more`）分页拉取已登录三方账号歌单并持久化缓存后弹出；弹窗支持搜索、分音源过滤（`全部 / KG / WY`）、刷新数据、多选导入与全部导入（经 `library:playlists:import` 增量写入并跳过已存在项），主列表支持右键及多选移除已导入的 KG/WY 歌单。
+- 「三方账号 → 导入歌单」和「我的 → 歌单 → 导入歌单」打开同一 `ThirdPartyPlaylistImportModal.vue`，支持全部/KG/WY/QQ 筛选、搜索、刷新和多选。KG/WY 沿用 `useMineLibraryStore` 的分页与 SQLite 候选缓存；QQ 由 main 使用当前个人凭据拉取自建（uin）及收藏（euin），合并后使用按 Pisa 和 QQ 账号隔离的 main 私有缓存。更换 QQ 账号或注销会清理原候选。导入经 `library:playlists:import` 按来源及 ID 增量写入，QQ 写入前校验会话。
 - 自建歌单标签存入 `payload_json.tags`，最多 3 个，保存前需要过滤空标签并去重。
 - 歌曲右键 `添加到歌单` 只允许添加到自建歌单；无自建歌单时从弹窗内引导新建，创建完成后继续执行添加。
 - 自建歌单封面通过 `dialog:select-playlist-cover` 选择并缓存到 `app.getPath("userData")/data/covers/playlists`；renderer 不直接读写文件系统。

@@ -2,6 +2,15 @@
   <SettingSection title="三方账号" :description="lastRefreshSummary">
     <template #actions>
       <div class="refresh-controls">
+        <n-button
+          secondary
+          round
+          size="small"
+          :disabled="refreshState.refreshing || !accounts.some(item => item.source !== 'kg-lite' && item.hasCookie)"
+          @click="openPlaylistImport"
+        >
+          导入歌单
+        </n-button>
         <label
           class="auto-refresh-toggle"
           title="按各平台周期自动续期：KG 20~25 天、WY 30~170 天、QQ 48~68 小时；KL 请从 KLAUTO 导入"
@@ -155,6 +164,11 @@ type AccountCard = {
 const router = useRouter();
 const sidebarMenuStore = useSidebarMenuStore();
 const { closeSettingsDialog } = useSettingsDialog();
+
+function openPlaylistImport() {
+  closeSettingsDialog();
+  void router.push({ path: "/mine", query: { tab: "playlist", action: "import" } });
+}
 const showFireflyEntry = computed(() => sidebarMenuStore.showFireflyEntry);
 const showExtraSources = ref(false);
 const extraSourceCount = ref(0);

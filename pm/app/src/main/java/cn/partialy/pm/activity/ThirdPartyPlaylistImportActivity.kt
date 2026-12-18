@@ -37,12 +37,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
- * 三方账号（KG/WY）歌单候选缓存浏览、筛选、反选与增量导入页。
+ * 三方账号歌单候选缓存浏览、筛选、反选与增量导入页。
  */
 @AndroidEntryPoint
 class ThirdPartyPlaylistImportActivity : BaseActivity() {
@@ -66,6 +67,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     private var pulling = false
     private var importing = false
     private var initialLoaded = false
+    private var qqSessionKey: String? = null
     private var filterJob: Job? = null
     private var pullJob: Job? = null
     private var sourcePopup: PmAnchoredPopupHandle? = null
@@ -112,6 +114,11 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
 
         observeCollectedPlaylists()
         loadInitialSnapshot()
+        lifecycleScope.launch {
+            importRepository.qqSessionChanges.drop(1).collect {
+                applySnapshot(importRepository.readSnapshot())
+            }
+        }
     }
 
     override fun onResume() {
@@ -238,6 +245,11 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
     }
 
     private fun applySnapshot(snapshot: ThirdPartyCandidateSnapshot) {
+        filterJob?.cancel()
+        if (qqSessionKey != snapshot.qqSessionKey && qqSessionKey != null) {
+            selectedKeys.removeAll { it.startsWith("qq:") }
+        }
+        qqSessionKey = snapshot.qqSessionKey
         candidateItems = snapshot.items
         val retained = ThirdPartyPlaylistImportRules.retainValidSelection(
             allCandidates = candidateItems,
@@ -321,12 +333,20 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
             selectedKeys = selectedKeys,
         )
         if (targets.isEmpty()) return
+        val expectedQqSession = qqSessionKey
         importing = true
         render()
         lifecycleScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    playlistCollectionManager.addNetworkPlaylists(targets.map { it.toCollectedPlaylist() })
+                    val playlists = targets.map { it.toCollectedPlaylist() }
+                    if (targets.any { it.source == "qq" }) {
+                        importRepository.withCurrentQqCandidates(expectedQqSession) {
+                            playlistCollectionManager.addNetworkPlaylists(playlists)
+                        }
+                    } else {
+                        playlistCollectionManager.addNetworkPlaylists(playlists)
+                    }
                 }
                 targets.forEach { selectedKeys.remove(it.key()) }
                 PmMessage.success(
@@ -393,6 +413,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
             val songType = when (candidate.source.lowercase()) {
                 MusicCookieManager.SOURCE_KG -> SongType.KG
                 MusicCookieManager.SOURCE_WY -> SongType.WY
+                "qq" -> SongType.QQ
                 else -> null
             }
             val countText = getString(R.string.mine_playlist_track_count, candidate.songCount.coerceAtLeast(0))
@@ -450,7 +471,7 @@ class ThirdPartyPlaylistImportActivity : BaseActivity() {
         batchController.renderStatusStrip(statusStripState)
 
         val hasRows = items.isNotEmpty()
-        val needsLogin = !importRepository.hasAnyThirdPartyLogin() && candidateItems.isEmpty()
+        val needsLogin = candidateItems.isEmpty() && !importRepository.hasAnyThirdPartyLogin()
         val filtering = batchController.currentQuery().isNotBlank() || activeSourceFilter != ThirdPartySourceFilter.ALL
         val emptyMessage = when {
             pulling -> getString(R.string.third_party_import_status_pulling)

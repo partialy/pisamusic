@@ -273,7 +273,7 @@ const libraryIpc = {
     invokeLibrary("library:playlists:upsert", cloneIpcPayload(playlist)),
   replaceUserPlaylists: (payload: { source: "kg" | "wy" | "kw" | "qq"; playlists: any[]; identityRevision?: number }) =>
     invokeLibrary("library:playlists:replace-source", cloneIpcPayload(payload)),
-  importUserPlaylists: (payload: { playlists: any[]; identityRevision?: number }) =>
+  importUserPlaylists: (payload: { playlists: any[]; identityRevision?: number; qqSessionKey?: string }) =>
     invokeLibrary("library:playlists:import", cloneIpcPayload(payload)),
   listUserPlaylistTracks: (payload: { playlistId: string }) =>
     invokeLibrary("library:playlists:tracks:list", cloneIpcPayload(payload)),
@@ -577,6 +577,7 @@ const cookieApiIpc = {
   qqWebLoginStatus: () => ipcRenderer.invoke("cookie:qq-web-status"),
   qqRefreshWebLogin: () => ipcRenderer.invoke("cookie:qq-web-refresh"),
   qqClearWebLogin: () => ipcRenderer.invoke("cookie:qq-web-clear"),
+  getQqPlaylistCandidates: (refresh = false) => ipcRenderer.invoke("cookie:qq-playlist-candidates", refresh),
   conceptVipList: (scope?: "auto"|"personal") => ipcRenderer.invoke("concept-vip:list",scope),
   klImportChoices: (scope:"auto"|"personal") => ipcRenderer.invoke("concept-vip:import-choices",scope),
   klImportAccount: (scope:"auto"|"personal",uid:string,from:string,to:string|null) => ipcRenderer.invoke("concept-vip:import-account",scope,uid,from,to),

@@ -19,7 +19,7 @@
 ## 按任务阅读
 
 - [界面、导航与权限](agents/UI.md)
-- [曲库、下载与同步](agents/LIBRARY.md)
+- [曲库、下载与同步](agents/LIBRARY.md)，含三方账号歌单导入
 - [播放、歌词与音频](agents/PLAYBACK.md)
 - [账号、网络与诊断](agents/SERVICES.md)
 - [工程结构与构建说明](agents/ENGINEERING.md)

@@ -161,7 +161,9 @@ class ThirdPartyAccountsActivity : BaseActivity() {
         bindAccount(binding.klAccount, accounts.firstOrNull { it.source == KlPersonalAccountRepository.SOURCE_KL }, SongType.KGL, busy)
         bindAccount(binding.qqAccount, accounts.firstOrNull { it.source == WebMusicLoginSource.QQ.sourceKey }, SongType.QQ, busy)
         renderWebAccounts(busy)
-        binding.importButton.isEnabled = accounts.any { it.loggedIn && it.source in MusicCookieManager.sources } && !busy
+        binding.importButton.isEnabled = accounts.any {
+            it.loggedIn && (it.source in MusicCookieManager.sources || it.source == WebMusicLoginSource.QQ.sourceKey)
+        } && !busy
         binding.moreButton.isEnabled = !busy
         renderingRefreshSettings = true
         binding.autoRefreshSwitch.isChecked = refresh.autoRefresh

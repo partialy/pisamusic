@@ -89,8 +89,11 @@ export async function loadQqPlaylistPages(id: string, fetchPage: (page: number, 
   for (let page = 1; page <= maxPages; page++) {
     const data = await fetchPage(page, size);
     if (!Array.isArray(data.songs)) throw new Error("QQ 歌单曲目响应无效");
-    if (page === 1) playlist = mapQqSearchPlaylist({ ...record(data.info), id }) ?? { id, source: "qq", name: id };
-    const reported = count(data.total) ?? count(record(data.info).songnum);
+    const info = record(data.info);
+    const returnedId = info.id ?? info.dissid;
+    if (returnedId != null && String(returnedId) !== id) throw new Error("QQ 歌单详情标识不匹配");
+    if (page === 1) playlist = mapQqSearchPlaylist({ ...info, id }) ?? { id, source: "qq", name: id };
+    const reported = count(data.total) ?? count(info.songnum);
     if (reported !== undefined) {
       if (total !== undefined && total !== reported) throw new Error("QQ 歌单曲目数量已变化，请刷新");
       total = reported;
