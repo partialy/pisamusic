@@ -60,7 +60,7 @@
             </button>
             <template v-else>
               <SongCommentItem
-                v-for="reply in replyFeeds.get(comment.id)?.items"
+                v-for="reply in replyDisplayByThread.get(comment.id)?.items"
                 :key="reply.id"
                 :comment="reply"
                 :parent-comment="comment"
@@ -144,7 +144,7 @@ import type { Song } from "@/types/song";
 import { isSongCommentSource, type CommentSort, type CommentSource, type SongComment, type CommentAccountChoice, type CommentWriteRequest } from "@/types/songComments";
 import SongCommentItem from "./SongCommentItem.vue";
 import { useCommentVoice } from "@/composables/useCommentVoice";
-import { formatCommentLikes, resolveReplyNames } from "@/utils/commentFormatter";
+import { formatCommentLikes, resolveReplyNames, sortRepliesByLikes } from "@/utils/commentFormatter";
 
 interface Feed {
   items: SongComment[];
@@ -175,6 +175,7 @@ const main = ref<Feed>(createFeed());
 const replyFeeds = reactive(new Map<string, Feed>());
 const replyDisplayByThread = computed(() => new Map(
   [...replyFeeds].map(([threadId, feed]) => [threadId, {
+    items: sortRepliesByLikes(feed.items),
     names: resolveReplyNames(feed.items),
   }] as const),
 ));

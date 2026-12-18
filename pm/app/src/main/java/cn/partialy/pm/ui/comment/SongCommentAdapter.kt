@@ -364,7 +364,7 @@ class SongCommentAdapter(
             binding.expandTrigger.isVisible = false
             binding.repliesBox.isVisible = true
 
-            val replies = row.replies
+            val replies = CommentTextFormatter.sortRepliesByLikes(row.replies)
             val replyNames = CommentTextFormatter.resolveReplyNames(row.replies)
             val container = binding.repliesListContainer
             while (container.childCount > replies.size) {

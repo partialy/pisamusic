@@ -5,10 +5,19 @@ import { parseQQStructured } from "../../src/utils/common/QQLyricParser";
 import { parsePlaybackWordLyrics, type PlaybackLyricParser } from "../../src/utils/common/playbackLyricParser";
 import { getAllowedPlaybackOptions, getVisibleQualityOptions } from "../../src/musicQuality/musicQualityPolicy";
 import { mapComments, mapQqCommentPage, mapQqNativeCommentPage } from "./songCommentMappers";
-import { isByThreadOwner, isReplyToThreadOwner, parseReplyContent, resolveReplyNames } from "../../src/utils/commentFormatter";
+import { isByThreadOwner, isReplyToThreadOwner, parseReplyContent, resolveReplyNames, sortRepliesByLikes } from "../../src/utils/commentFormatter";
 const song = (mid: string) => ({ mid, name: mid, id: 12, type: 0, file: { media_mid: "MEDIA123" }, album: { mid: "ALBUM123" }, interval: 2 });
 
 describe("song comments", () => {
+  it("ranks replies across pages by likes and keeps loading order for ties", () => {
+    const loaded = mapComments([
+      { commentId: 100, likedCount: 8 }, { commentId: 101, likedCount: 2 },
+      { commentId: 102, likedCount: 8 }, { commentId: 103, likedCount: 15 },
+    ], false, false);
+    expect(sortRepliesByLikes(loaded).map(({ id }) => id)).toEqual(["103", "100", "102", "101"]);
+    expect(loaded.map(({ id }) => id)).toEqual(["100", "101", "102", "103"]);
+  });
+
   it("matches a WY thread owner by IDs when names change or collide", () => {
     const [parent] = mapComments([{ commentId: 100, user: { userId: 101, nickname: "新昵称" } }], false, true);
     const [reply] = mapComments([{ commentId: 102, user: { userId: 103, nickname: "新昵称" }, content: "同意",

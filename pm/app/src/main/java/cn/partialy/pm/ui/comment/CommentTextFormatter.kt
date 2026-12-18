@@ -79,6 +79,9 @@ object CommentTextFormatter {
         "爱了", "绝了", "心动", "治愈", "催泪", "破防", "宝藏", "满分", "封神",
     )
 
+    internal fun sortRepliesByLikes(replies: List<SongComment>): List<SongComment> =
+        replies.sortedByDescending(SongComment::likes)
+
     internal fun resolveReplyNames(replies: List<SongComment>): Map<String, String> {
         val byCommentId = replies.associateBy { it.id }
         val byAuthorId = buildMap {

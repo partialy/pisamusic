@@ -63,6 +63,10 @@ export function isReplyToThreadOwner(reply: SongComment, parent?: ThreadOwner): 
     (reply.replyToAuthorId && reply.replyToAuthorId === parent.authorId));
 }
 
+export function sortRepliesByLikes(replies: readonly SongComment[]): SongComment[] {
+  return [...replies].sort((a, b) => b.likes - a.likes);
+}
+
 export function resolveReplyNames(replies: readonly SongComment[]): Map<string, string> {
   const byCommentId = new Map(replies.map((reply) => [reply.id, reply] as const));
   const byAuthorId = new Map<string, string>();

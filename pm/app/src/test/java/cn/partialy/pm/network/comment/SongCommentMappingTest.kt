@@ -9,6 +9,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SongCommentMappingTest {
+    @Test fun replyRankingIncludesLaterPagesAndKeepsTiesInLoadingOrder() {
+        val first = comment("""{"commentId":100,"likedCount":8}""", kg = false)
+        val second = comment("""{"commentId":101,"likedCount":2}""", kg = false)
+        val tied = comment("""{"commentId":102,"likedCount":8}""", kg = false)
+        val highest = comment("""{"commentId":103,"likedCount":15}""", kg = false)
+
+        val sorted = CommentTextFormatter.sortRepliesByLikes(listOf(first, second, tied, highest))
+        assertEquals(listOf("103", "100", "102", "101"), sorted.map { it.id })
+    }
+
     @Test fun wyUsesIdsForRepliesAndOwnerBadgeAfterRename() {
         val parent = comment("""{"commentId":100,"user":{"userId":101,"nickname":"新昵称"}}""", kg = false, main = true)
         val reply = comment("""{"commentId":102,"user":{"userId":103,"nickname":"新昵称"},"content":"同意",
