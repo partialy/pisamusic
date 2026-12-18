@@ -1,5 +1,7 @@
 import { ipcMain, type BrowserWindow } from "electron";
 import { lanLinkManager } from "../lanLink/lanLinkManager";
+import { nowMonotonicUs } from "../lanLink/clockSync";
+import { getAppDatabase } from "../database";
 import type {
   LanLinkPlaybackSnapshot,
   LanLinkResetReason,
@@ -13,6 +15,7 @@ let registered = false;
 export function setupLanLinkIpc(getMainWindow: () => BrowserWindow | null): void {
   if (registered) return;
   registered = true;
+  lanLinkManager.initPreferences(getAppDatabase());
 
   lanLinkManager.on("stateChanged", (snapshot) => {
     const win = getMainWindow();
@@ -35,6 +38,7 @@ export function setupLanLinkIpc(getMainWindow: () => BrowserWindow | null): void
     }
   });
 
+  ipcMain.handle("lan-link:clock-us", () => nowMonotonicUs());
   ipcMain.handle("lan-link:get-state", () => lanLinkManager.snapshot);
   ipcMain.handle("lan-link:start-host", (_e, pinRequired?: boolean) =>
     lanLinkManager.startHost(pinRequired ?? true),
@@ -46,7 +50,7 @@ export function setupLanLinkIpc(getMainWindow: () => BrowserWindow | null): void
     "lan-link:connect",
     (
       _e,
-      params: { hostIp: string; wsPort: number; pin?: string | null; deviceOffsetMs?: number },
+      params: { hostIp: string; wsPort: number; pin?: string | null; deviceOffsetMs?: number; hostIdHint?: string },
     ) => lanLinkManager.connectToHost(params),
   );
   ipcMain.handle("lan-link:disconnect", () => lanLinkManager.stopAll());
@@ -123,12 +127,14 @@ export function setupLanLinkIpc(getMainWindow: () => BrowserWindow | null): void
     },
   );
 
-  // 高频 50fps PCM 二进制帧与遥测走单向 send，零 invoke Promise 开销
-  ipcMain.on("lan-link:host-pcm", (_e, payload: Uint8Array, sampleCount?: number) => {
-    if (payload && payload.byteLength > 0) {
+  // 高频 200fps PCM 二进制帧与遥测走单向 send，零 invoke Promise 开销
+  ipcMain.on("lan-link:host-pcm", (event, payload: Uint8Array, sampleCount?: number, playAtHostUs?: number, epoch?: number) => {
+    if (event.sender === getMainWindow()?.webContents &&
+        typeof sampleCount === "number" && sampleCount >= 1 && sampleCount <= 960 &&
+        payload?.byteLength === sampleCount * 4) {
       lanLinkManager.pushHostPcmFrame(
         payload instanceof Uint8Array ? payload : new Uint8Array(payload),
-        sampleCount,
+        sampleCount, playAtHostUs, epoch,
       );
     }
   });

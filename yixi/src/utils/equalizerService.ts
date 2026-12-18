@@ -6,6 +6,16 @@ import { DEFAULT_DSP_CONFIG, type DspSnapshot } from "./dspConfig";
 import { DspGraphController, type DspRuntimeStatus } from "./dspGraph";
 export { EQUALIZER_FREQUENCIES, BAND_COUNT } from "./dspConfig";
 
+type LanHostAudioConfig = {
+  active: true;
+  epoch: number;
+  playing: boolean;
+  syncBufferMs: number;
+  calibrationTone: boolean;
+  onBoundary: (reason: "SEEK" | "FORMAT_CHANGED") => void;
+  onPcmFrame: (pcm: Uint8Array, context: AudioContext, firstOutputSec: number, epoch: number) => void;
+};
+
 class EqualizerService {
   private audioContext:AudioContext|null=null;
   private inputNode:GainNode|null=null;
@@ -20,17 +30,21 @@ class EqualizerService {
   private frequencyBuffer:Uint8Array<ArrayBuffer>|null=null;
   private graph:DspGraphController|null=null;
   private lanCaptureNode:AudioWorkletNode|null=null;
-  private lanDelayNode:DelayNode|null=null;
   private lanCaptureInit:Promise<AudioWorkletNode|null>|null=null;
   private lanCaptureConnected=false;
-  private lanFrameCallback:((pcm:Uint8Array)=>void)|null=null;
+  private lanRevision=0;
+  private lanConfig:LanHostAudioConfig|null=null;
   private sources=new WeakMap<HTMLMediaElement,MediaElementAudioSourceNode>();
   private activeMedia:HTMLMediaElement|null=null;
   private activeSource:MediaElementAudioSourceNode|null=null;
   private snapshot:DspSnapshot={revision:0,config:DEFAULT_DSP_CONFIG,abBypass:false};
   private runtime:DspRuntimeStatus="not-attached";
   private listeners=new Set<(status:DspRuntimeStatus)=>void>();
-  private readonly onSeeking=()=>this.resetBoundary();
+  private readonly onSeeking=()=>{
+    this.resetBoundary();
+    if (this.lanConfig && !this.lanConfig.calibrationTone) this.lanConfig.onBoundary("SEEK");
+  };
+  private readonly onSinkChange=()=>this.lanConfig?.onBoundary("FORMAT_CHANGED");
 
   private setRuntime(status:DspRuntimeStatus){
     if(this.runtime===status)return;
@@ -104,7 +118,7 @@ class EqualizerService {
   /** 切歌/销毁只释放旧输入与湿历史，保留 AudioContext 和可复用 source。 */
   public releaseMedia(){
     audioAnalysisService.unbind();
-    this.lanCaptureNode?.port.postMessage({ type: "reset" });
+    if(this.activeMedia && this.lanConfig && !this.lanConfig.calibrationTone) this.resetLanCapture();
     if(this.activeMedia){
       this.activeMedia.removeEventListener("seeking",this.onSeeking);
       (this.activeMedia as any).__pisa_equalizer_connected=false;
@@ -198,8 +212,8 @@ class EqualizerService {
       });
       node.port.onmessage=(event)=>{
         const msg=event.data;
-        if(msg?.type==="pcm"&&msg.buffer&&this.lanFrameCallback){
-          this.lanFrameCallback(new Uint8Array(msg.buffer));
+        if(msg?.type==="pcm" && msg.buffer && msg.revision===this.lanRevision && msg.epoch===this.lanConfig?.epoch){
+          this.lanConfig?.onPcmFrame(new Uint8Array(msg.buffer), context, msg.startSec, msg.epoch);
         }
       };
       this.lanCaptureNode=node;
@@ -211,51 +225,49 @@ class EqualizerService {
     return this.lanCaptureInit;
   }
 
-  /**
-   * 开启/关闭主设备局域网音频采集与本地等长对齐延迟（DelayNode）。
-   * 仅在 HOST 激活时插入 Analyser -> LanCaptureWorklet -> DelayNode(syncBufferMs) -> Destination；
-   * 关闭时恢复 Analyser -> Destination 直通，零额外延迟。
-   */
-  public async setLanHostCapture(options:{
-    active:boolean;
-    syncBufferMs?:number;
-    calibrationTone?:boolean;
-    onPcmFrame?:((pcm:Uint8Array)=>void)|null;
-  }):Promise<boolean>{
+  get lanHostActive():boolean { return this.lanConfig !== null; }
+
+  private resetLanCapture() {
+    const config = this.lanConfig;
+    this.lanCaptureNode?.port.postMessage({
+      type: "config",
+      revision: ++this.lanRevision,
+      active: Boolean(config),
+      playing: config?.playing,
+      epoch: config?.epoch,
+      syncBufferMs: config?.syncBufferMs,
+      calibrationTone: config?.calibrationTone,
+    });
+  }
+
+  /** HOST 采集处理器内置本机采样延迟。异步加载完成时只允许最近一次配置挂接音频图。 */
+  public async setLanHostCapture(options: LanHostAudioConfig | { active: false }):Promise<boolean>{
+    this.lanRevision++;
     if(!options.active){
-      this.lanFrameCallback=null;
-      this.lanCaptureNode?.port.postMessage({type:"config",active:false,calibrationTone:false});
+      this.lanConfig=null;
+      this.resetLanCapture();
       if(this.lanCaptureConnected&&this.analyserNode&&this.audioContext){
+        this.audioContext.removeEventListener("sinkchange", this.onSinkChange);
         try{this.analyserNode.disconnect();}catch{}
         try{this.lanCaptureNode?.disconnect();}catch{}
-        try{this.lanDelayNode?.disconnect();}catch{}
         this.analyserNode.connect(this.audioContext.destination);
         this.lanCaptureConnected=false;
       }
       return true;
     }
 
+    this.lanConfig=options;
     if(!this.initContext()||!this.audioContext||!this.analyserNode)return false;
+    if(this.audioContext.state==="suspended") await this.resume();
     const node=await this.ensureLanCaptureNode();
+    if(this.lanConfig!==options)return true;
     if(!node||!this.audioContext||!this.analyserNode)return false;
-
-    this.lanFrameCallback=options.onPcmFrame??null;
-    const delaySec=Math.max(0.05,Math.min(1.0,(options.syncBufferMs??250)/1000));
-    if(!this.lanDelayNode){
-      this.lanDelayNode=this.audioContext.createDelay(1.2);
-    }
-    this.lanDelayNode.delayTime.setTargetAtTime(delaySec,this.audioContext.currentTime,0.015);
-    node.port.postMessage({
-      type:"config",
-      active:true,
-      calibrationTone:Boolean(options.calibrationTone),
-    });
-
+    this.resetLanCapture();
     if(!this.lanCaptureConnected){
+      this.audioContext.addEventListener("sinkchange", this.onSinkChange);
       try{this.analyserNode.disconnect();}catch{}
       this.analyserNode.connect(node);
-      node.connect(this.lanDelayNode);
-      this.lanDelayNode.connect(this.audioContext.destination);
+      node.connect(this.audioContext.destination);
       this.lanCaptureConnected=true;
     }
     return true;

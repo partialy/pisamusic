@@ -1,3 +1,4 @@
+import { UdpAudioReceiver } from "./udpTransport";
 import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import { MonotonicClockFilter, nowMonotonicUs, type ClockFilterSnapshot } from "./clockSync";
@@ -24,6 +25,8 @@ import {
 
 export interface LanLinkConnectParams {
   hostIp: string;
+  hostIdHint?: string;
+  hasSavedOffset?: boolean;
   wsPort: number;
   pin?: string | null;
   deviceOffsetMs?: number;
@@ -36,6 +39,7 @@ export interface LanLinkClientOptions {
   appVersion?: string;
   outputLatencyHintMs?: number;
   autoReconnect?: boolean;
+  udpEnabled?: boolean;
   calibrationIntervalMs?: number;
   steadyClockIntervalMs?: number;
   metricsIntervalMs?: number;
@@ -43,6 +47,7 @@ export interface LanLinkClientOptions {
 
 export interface LanLinkClientSnapshot {
   connected: boolean;
+  transport: "WS" | "UDP";
   reconnecting: boolean;
   hostId: string | null;
   hostName: string | null;
@@ -81,6 +86,13 @@ export class LanLinkClientSession extends EventEmitter {
   private readonly metricsIntervalMs: number;
 
   private ws: WebSocket | null = null;
+  private readonly udpEnabled: boolean;
+  private udp: UdpAudioReceiver | null = null;
+  private transport: "WS" | "UDP" = "WS";
+  private lastAudioSeq = -1;
+  private lostFrames = 0;
+  private lastPongUs = 0;
+  private connectTimeout: ReturnType<typeof setTimeout> | null = null;
   private connectParams: LanLinkConnectParams | null = null;
   private resumeToken: string | null = null;
   private intentionalClose = false;
@@ -125,14 +137,18 @@ export class LanLinkClientSession extends EventEmitter {
     this.appVersion = options.appVersion ?? "3.4.0";
     this.outputLatencyHintMs = options.outputLatencyHintMs ?? 25;
     this.autoReconnect = options.autoReconnect ?? true;
-    this.calibrationIntervalMs = options.calibrationIntervalMs ?? 120;
-    this.steadyClockIntervalMs = options.steadyClockIntervalMs ?? 2000;
+    this.udpEnabled = options.udpEnabled !== false;
+    this.calibrationIntervalMs = options.calibrationIntervalMs ?? 50;
+    this.steadyClockIntervalMs = options.steadyClockIntervalMs ?? 1000;
     this.metricsIntervalMs = options.metricsIntervalMs ?? 1000;
   }
+
+  get activeSessionId(): string | null { return this.sessionId; }
 
   get snapshot(): LanLinkClientSnapshot {
     return {
       connected: this.connected,
+      transport: this.transport,
       reconnecting: this.reconnecting,
       hostId: this.hostId,
       hostName: this.hostName,
@@ -154,6 +170,7 @@ export class LanLinkClientSession extends EventEmitter {
   connect(params: LanLinkConnectParams): void {
     this.disconnectInternal(false);
     this.intentionalClose = false;
+    this.resumeToken = null;
     this.connectParams = { ...params };
     this.deviceOffsetMs = clampDeviceOffsetMs(params.deviceOffsetMs ?? this.deviceOffsetMs);
     this.lastReject = null;
@@ -172,6 +189,7 @@ export class LanLinkClientSession extends EventEmitter {
 
   setLocalDeviceOffset(offsetMs: number): void {
     this.deviceOffsetMs = clampDeviceOffsetMs(offsetMs);
+    this.emit("offsetChanged", this.hostId, this.deviceOffsetMs);
     if (this.connected) {
       this.sendEnvelope("sync.client_offset", { deviceOffsetMs: this.deviceOffsetMs });
     }
@@ -202,7 +220,7 @@ export class LanLinkClientSession extends EventEmitter {
 
   /** 将帧头 playAtHostUs 换算为本机单调时钟微秒 */
   resolvePlayAtClientUs(playAtHostUs: bigint): number {
-    return this.clockFilter.hostToClientUs(playAtHostUs, this.deviceOffsetMs);
+    return this.clockFilter.hostToClientUs(playAtHostUs, this.deviceOffsetMs, nowMonotonicUs());
   }
 
   private openSocket(): void {
@@ -213,6 +231,9 @@ export class LanLinkClientSession extends EventEmitter {
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
+    this.connectTimeout = setTimeout(() => {
+      if (this.ws === ws && !this.connected) ws.close();
+    }, 6000);
 
     ws.addEventListener("open", () => {
       if (this.ws !== ws) return;
@@ -225,7 +246,9 @@ export class LanLinkClientSession extends EventEmitter {
         pin: this.resumeToken ? null : (params.pin ?? null),
         resumeToken: this.resumeToken,
         deviceOffsetMs: this.deviceOffsetMs,
+        hasSavedOffset: params.hasSavedOffset ?? params.deviceOffsetMs !== undefined,
         capabilities: {
+          udpAudioV1: this.udpEnabled,
           codecs: [LAN_LINK_AUDIO.codec],
           sampleRates: [LAN_LINK_AUDIO.sampleRate],
           outputLatencyHintMs: this.outputLatencyHintMs,
@@ -235,10 +258,14 @@ export class LanLinkClientSession extends EventEmitter {
 
     ws.addEventListener("message", (ev) => {
       if (this.ws !== ws) return;
-      if (typeof ev.data === "string") {
-        this.handleTextMessage(ev.data);
-      } else if (ev.data instanceof ArrayBuffer) {
-        this.handleBinaryFrame(new Uint8Array(ev.data));
+      try {
+        if (typeof ev.data === "string") {
+          this.handleTextMessage(ev.data);
+        } else if (ev.data instanceof ArrayBuffer) {
+          this.handleBinaryFrame(new Uint8Array(ev.data));
+        }
+      } catch {
+        ws.close();
       }
     });
 
@@ -248,7 +275,6 @@ export class LanLinkClientSession extends EventEmitter {
       const wasConnected = this.connected;
       this.connected = false;
       this.stopTimers();
-      this.emitState();
 
       if (!this.intentionalClose && this.autoReconnect && this.connectParams && !this.lastReject) {
         if (this.reconnectAttempt < RECONNECT_BACKOFF_MS.length) {
@@ -262,6 +288,7 @@ export class LanLinkClientSession extends EventEmitter {
       this.reconnecting = false;
       if (wasConnected) this.emit("disconnected");
       this.emitState();
+      this.emit("terminated", { type: "connection.lost", message: this.lastReject?.message ?? "连接中断，请重新连接主设备" });
     });
 
     ws.addEventListener("error", () => {
@@ -277,9 +304,14 @@ export class LanLinkClientSession extends EventEmitter {
       return;
     }
 
+    if (msg?.v !== LAN_LINK_PROTOCOL_VERSION || (!msg.payload && msg.type !== "playback.track")) return;
+    if (!this.connected && msg.type !== "auth.welcome" && msg.type !== "auth.reject") return;
     switch (msg.type) {
       case "auth.welcome": {
         const p = msg.payload as LanLinkWsPayloadMap["auth.welcome"];
+        if (this.connected || !p.hostId || !p.sessionId || !p.syncConfig) return;
+        if (this.connectTimeout) clearTimeout(this.connectTimeout);
+        this.connectTimeout = null;
         this.connected = true;
         this.reconnecting = false;
         this.reconnectAttempt = 0;
@@ -289,6 +321,27 @@ export class LanLinkClientSession extends EventEmitter {
         this.resumeToken = p.sessionToken;
         this.syncConfig = clampSyncConfig(p.syncConfig);
         this.currentEpoch = p.epoch;
+        this.lastAudioSeq = -1;
+        this.lostFrames = 0;
+        this.lastPongUs = nowMonotonicUs();
+        this.lastDriftMs = this.droppedFrames = this.underruns = this.hardResyncCount = this.lastBufferFillMs = 0;
+        if (this.udpEnabled && p.udpAudio && this.connectParams) {
+          const receiver = new UdpAudioReceiver(
+            (bytes) => { if (this.udp === receiver) this.handleBinaryFrame(bytes); },
+            () => {
+              if (this.udp === receiver && this.transport !== "UDP") {
+                this.transport = "UDP";
+                this.emitState();
+              }
+            },
+            (pong, cRecvUs) => {
+              if (this.udp === receiver) this.handleClockPong(pong.cSendUs, pong.hRecvUs, pong.hSendUs, cRecvUs);
+            },
+            () => { if (this.udp === receiver) this.useWebSocket(true); },
+          );
+          this.udp = receiver;
+          receiver.start(this.connectParams.hostIp, p.udpAudio);
+        }
         this.playback = p.playback;
         this.track = p.track;
         this.syncState = "CALIBRATING";
@@ -304,23 +357,26 @@ export class LanLinkClientSession extends EventEmitter {
         this.lastReject = { code: p.code, message: p.message };
         this.intentionalClose = true;
         this.emit("rejected", p);
-        this.emitState();
+        this.disconnectInternal(true);
+        this.emit("terminated", { type: "auth.reject", message: p.message });
+        break;
+      }
+      case "audio.transport": {
+        const p = msg.payload as LanLinkWsPayloadMap["audio.transport"];
+        if (p.mode === "WS") this.useWebSocket(false);
+        else if (p.mode === "UDP" && this.udp) {
+          this.udp.heartbeat(p.seq !== undefined);
+          if (this.udp && this.transport !== "UDP") {
+            this.transport = "UDP";
+            this.emitState();
+          }
+        }
         break;
       }
       case "clock.pong": {
         const cRecvUs = nowMonotonicUs();
         const p = msg.payload as LanLinkWsPayloadMap["clock.pong"];
-        const snap = this.clockFilter.addTimestampExchange(
-          p.cSendUs,
-          p.hRecvUs,
-          p.hSendUs,
-          cRecvUs,
-        );
-        if (snap.calibrated && this.syncState === "CALIBRATING") {
-          this.syncState = "BUFFERING";
-        }
-        this.emit("clockUpdated", snap);
-        this.emitState();
+        this.handleClockPong(p.cSendUs, p.hRecvUs, p.hSendUs, cRecvUs);
         break;
       }
       case "sync.config_update": {
@@ -335,6 +391,7 @@ export class LanLinkClientSession extends EventEmitter {
         if (typeof p.volume === "number") this.volume = Math.max(0, Math.min(1, p.volume));
         if (typeof p.deviceOffsetMs === "number") {
           this.deviceOffsetMs = clampDeviceOffsetMs(p.deviceOffsetMs);
+          this.emit("offsetChanged", this.hostId, this.deviceOffsetMs);
         }
         this.emit("clientControl", p);
         this.emitState();
@@ -346,8 +403,10 @@ export class LanLinkClientSession extends EventEmitter {
       }
       case "stream.reset": {
         const p = msg.payload as LanLinkWsPayloadMap["stream.reset"];
-        if (p.epoch >= this.currentEpoch) {
+        if (p.epoch > this.currentEpoch) {
           this.currentEpoch = p.epoch;
+          this.lastAudioSeq = -1;
+          this.udp?.reset(p.epoch);
           this.emit("streamReset", p);
           this.emitState();
         }
@@ -367,7 +426,7 @@ export class LanLinkClientSession extends EventEmitter {
       }
       case "session.members": {
         const p = msg.payload as LanLinkWsPayloadMap["session.members"];
-        this.members = p.members ?? [];
+        this.members = Array.isArray(p.members) ? p.members.map((m) => ({ ...m, transport: m.transport ?? "WS" })) : [];
         this.emit("membersChanged", this.members);
         this.emitState();
         break;
@@ -385,7 +444,16 @@ export class LanLinkClientSession extends EventEmitter {
     }
   }
 
+  private useWebSocket(notifyHost: boolean): void {
+    this.udp?.close();
+    this.udp = null;
+    this.transport = "WS";
+    if (notifyHost) this.sendEnvelope("audio.fallback", {});
+    this.emitState();
+  }
+
   private handleBinaryFrame(bytes: Uint8Array): void {
+    if (!this.connected) return;
     const frame: LanLinkBinaryFrame | null = decodeAudioFrame(bytes);
     if (!frame) return;
 
@@ -398,6 +466,7 @@ export class LanLinkClientSession extends EventEmitter {
       const isStart = (frame.header.flags & LAN_LINK_BINARY.flag.EPOCH_START) !== 0;
       if (!isStart) return;
       this.currentEpoch = frame.header.epoch;
+      this.lastAudioSeq = -1;
       this.emit("streamReset", {
         epoch: frame.header.epoch,
         reason: "TRACK_CHANGE",
@@ -405,7 +474,14 @@ export class LanLinkClientSession extends EventEmitter {
       });
     }
 
-    if (frame.header.frameType === LAN_LINK_BINARY.frameType.SILENCE_KEEPALIVE) {
+    const seq = frame.header.seq;
+    if (seq <= this.lastAudioSeq) return;
+    if (this.lastAudioSeq >= 0 && seq !== this.lastAudioSeq + 1) {
+      frame.header.flags |= LAN_LINK_BINARY.flag.DISCONTINUITY;
+      this.lostFrames += seq - this.lastAudioSeq - 1;
+    }
+    this.lastAudioSeq = seq;
+    if (frame.header.frameType === LAN_LINK_BINARY.frameType.SILENCE_KEEPALIVE || !frame.header.sampleCount) {
       return;
     }
 
@@ -418,15 +494,28 @@ export class LanLinkClientSession extends EventEmitter {
     this.emit("audioFrame", frame, playAtClientUs);
   }
 
+  private handleClockPong(cSendUs: number, hRecvUs: number, hSendUs: number, cRecvUs: number): void {
+    if (![cSendUs, hRecvUs, hSendUs].every(Number.isSafeInteger) ||
+        cRecvUs < cSendUs || cRecvUs - cSendUs > 2_000_000) return;
+    this.lastPongUs = cRecvUs;
+    const snap = this.clockFilter.addTimestampExchange(cSendUs, hRecvUs, hSendUs, cRecvUs);
+    if (snap.calibrated && this.syncState === "CALIBRATING") {
+      this.syncState = "BUFFERING";
+    }
+    this.emit("clockUpdated", snap);
+    this.emitState();
+  }
+
   private startClockLoop(): void {
     if (this.clockTimer) clearTimeout(this.clockTimer);
     this.calibrationBurstLeft = 8;
     const sendNext = () => {
       if (!this.connected) return;
-      this.sendEnvelope("clock.ping", {
-        pingId: ++this.pingSeq,
-        cSendUs: nowMonotonicUs(),
-      });
+      const pingId = ++this.pingSeq;
+      const cSendUs = nowMonotonicUs();
+      if (!(this.transport === "UDP" && this.udp?.sendClockPing(pingId, cSendUs))) {
+        this.sendEnvelope("clock.ping", { pingId, cSendUs });
+      }
       const interval =
         this.calibrationBurstLeft > 0
           ? this.calibrationIntervalMs
@@ -441,6 +530,10 @@ export class LanLinkClientSession extends EventEmitter {
     if (this.metricsTimer) clearInterval(this.metricsTimer);
     this.metricsTimer = setInterval(() => {
       if (!this.connected) return;
+      if (nowMonotonicUs() - this.lastPongUs > 10_000_000) {
+        this.ws?.close();
+        return;
+      }
       const clockSnap = this.clockFilter.snapshot();
       this.sendEnvelope("sync.metrics_report", {
         state: this.syncState,
@@ -449,6 +542,7 @@ export class LanLinkClientSession extends EventEmitter {
         bufferFillMs: Math.round(this.lastBufferFillMs),
         deviceOffsetMs: this.deviceOffsetMs,
         muted: this.muted,
+        lostFrames: this.lostFrames,
         droppedFrames: this.droppedFrames,
         underruns: this.underruns,
         hardResyncCount: this.hardResyncCount,
@@ -471,6 +565,11 @@ export class LanLinkClientSession extends EventEmitter {
   }
 
   private stopTimers(): void {
+    this.udp?.close();
+    this.udp = null;
+    this.transport = "WS";
+    if (this.connectTimeout) clearTimeout(this.connectTimeout);
+    this.connectTimeout = null;
     if (this.clockTimer) {
       clearTimeout(this.clockTimer);
       this.clockTimer = null;

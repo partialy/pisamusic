@@ -1,12 +1,13 @@
-import crypto from "node:crypto";
+import { LanLinkPreferences, type PreferenceStorage } from "./preferences";
 import os from "node:os";
 import { EventEmitter } from "node:events";
 import { nowMonotonicUs } from "./clockSync";
 import { LanLinkClientSession, type LanLinkClientSnapshot } from "./clientSession";
 import { LanDiscoveryService, type DiscoveredLanHost } from "./discoveryService";
 import { LanLinkHostService } from "./hostService";
-import { pickPrimaryLanInterface } from "./networkInterface";
+import { ipv4ToInt, pickPrimaryLanInterface } from "./networkInterface";
 import {
+  LAN_LINK_AUDIO,
   LAN_LINK_PROTOCOL_VERSION,
   type LanLinkMemberSummary,
   type LanLinkPlaybackSnapshot,
@@ -19,6 +20,9 @@ import {
 
 export interface LanLinkManagerSnapshot {
   role: LanLinkRole;
+  phase: "IDLE" | "SCANNING" | "STARTING" | "HOST" | "CONNECTING" | "CALIBRATING" | "PLAYING" | "RECONNECTING" | "STOPPING";
+  epoch: number;
+  errorMessage: string | null;
   localIp: string | null;
   hostId: string;
   deviceName: string;
@@ -41,7 +45,18 @@ export interface LanLinkManagerSnapshot {
  * - 将子设备收到的音频帧与校准/状态变更事件回推渲染进程。
  */
 export class LanLinkManager extends EventEmitter {
-  readonly hostId: string;
+  private readonly preferences = new LanLinkPreferences();
+  private transitions: Promise<unknown> = Promise.resolve();
+  private transition: "STARTING" | "STOPPING" | null = null;
+  private errorMessage: string | null = null;
+  private lastIpCheck = -Infinity;
+  private localIp: string | null = null;
+
+  get hostId(): string { return this.preferences.deviceId; }
+
+  initPreferences(storage: PreferenceStorage): void {
+    this.preferences.load(storage);
+  }
   readonly deviceName: string;
   readonly appVersion: string;
 
@@ -58,16 +73,20 @@ export class LanLinkManager extends EventEmitter {
 
   constructor(options?: { deviceName?: string; appVersion?: string }) {
     super();
-    this.hostId = crypto.randomUUID();
     this.deviceName = options?.deviceName || os.hostname() || "Pisa Music PC";
     this.appVersion = options?.appVersion || "3.4.0";
   }
 
   get snapshot(): LanLinkManagerSnapshot {
-    const primary = pickPrimaryLanInterface();
-    const localIp = primary?.address ?? null;
+    const now = nowMonotonicUs();
+    if (now - this.lastIpCheck > 2_000_000) {
+      this.localIp = pickPrimaryLanInterface()?.address ?? null;
+      this.lastIpCheck = now;
+    }
+    const localIp = this.localIp;
+    const clientState = this.clientSession?.snapshot ?? null;
     const port = this.hostService?.port ?? 0;
-    const pinRequired = this.hostService?.currentPinRequired ?? true;
+    const pinRequired = this.hostService?.currentPinRequired ?? this.preferences.pinRequired;
     const pinCode = this.hostService?.currentPinCode ?? "";
 
     let qrUri: string | null = null;
@@ -84,23 +103,23 @@ export class LanLinkManager extends EventEmitter {
 
     return {
       role: this.role,
+      phase: this.transition ?? (this.role === "HOST" ? "HOST" : clientState?.reconnecting ? "RECONNECTING" :
+        clientState?.connected ? (clientState.clock.calibrated ? "PLAYING" : "CALIBRATING") :
+        clientState ? "CONNECTING" : this.scanning ? "SCANNING" : "IDLE"),
+      epoch: this.hostService?.currentEpoch ?? clientState?.epoch ?? 0,
+      errorMessage: this.errorMessage,
       localIp,
       hostId: this.hostId,
       deviceName: this.deviceName,
       wsPort: port,
       pinRequired,
       pinCode,
-      syncConfig:
-        this.hostService?.currentSyncConfig ??
-        this.clientSession?.snapshot.syncConfig ?? {
-          driftToleranceMs: 20,
-          syncBufferMs: 250,
-        },
+      syncConfig: this.hostService?.currentSyncConfig ?? clientState?.syncConfig ?? this.preferences.config,
       calibrationTone: this.calibrationTone,
       scanning: this.scanning,
       discoveredHosts: [...this.discoveredHosts],
       members: this.hostService?.members ?? [],
-      clientState: this.clientSession?.snapshot ?? null,
+      clientState,
       qrUri,
     };
   }
@@ -108,7 +127,13 @@ export class LanLinkManager extends EventEmitter {
   private ensureDiscovery(): LanDiscoveryService {
     if (this.discovery) return this.discovery;
     const disc = new LanDiscoveryService();
+    disc.on("error", () => {
+      if (this.discovery !== disc) return;
+      this.errorMessage = "局域网发现暂不可用，可使用二维码或 IP 直连";
+      this.emitState();
+    });
     disc.on("hostsChanged", (list: DiscoveredLanHost[]) => {
+      if (!this.scanning || this.discovery !== disc) return;
       this.discoveredHosts = list;
       this.emitState();
     });
@@ -116,21 +141,53 @@ export class LanLinkManager extends EventEmitter {
     return disc;
   }
 
-  async startHost(pinRequired = true): Promise<LanLinkManagerSnapshot> {
-    await this.stopAll();
+  /** 生命周期命令串行，旧会话事件另用实例身份过滤，避免快速启停泄漏端口。 */
+  private serialize(action: () => Promise<void>): Promise<LanLinkManagerSnapshot> {
+    const next = this.transitions.then(async () => {
+      this.errorMessage = null;
+      try {
+        await action();
+      } catch (error) {
+        console.warn("局域网联动操作失败", error);
+        await this.shutdown();
+        this.errorMessage = "局域网联动启动失败，请检查网络和端口占用";
+      } finally {
+        this.transition = null;
+        this.emitState();
+      }
+      return this.snapshot;
+    });
+    this.transitions = next.catch(() => {});
+    return next;
+  }
+
+  startHost(pinRequired = this.preferences.pinRequired): Promise<LanLinkManagerSnapshot> {
+    return this.serialize(() => this.openHost(pinRequired));
+  }
+
+  private async openHost(pinRequired: boolean): Promise<void> {
+    if (this.role === "HOST") return;
+    await this.shutdown();
+    this.transition = "STARTING";
+    this.emitState();
     const host = new LanLinkHostService({
       hostId: this.hostId,
       deviceName: this.deviceName,
       platform: this.detectPlatform(),
       appVersion: this.appVersion,
       pinRequired,
+      initialSyncConfig: this.preferences.config,
+      savedOffset: (id) => this.preferences.offset("host", id),
+      onOffset: (id, offset) => this.preferences.remember("host", id, offset),
     });
-    host.on("membersChanged", () => this.emitState());
-    host.on("metricsUpdated", () => this.emitState());
+    this.hostService = host;
+    const publish = () => { if (this.hostService === host) this.emitState(); };
+    host.on("membersChanged", publish);
+    host.on("metricsUpdated", publish);
+    host.on("configChanged", publish);
 
     const boundPort = await host.start();
-    this.hostService = host;
-    this.role = "HOST";
+    this.lastIpCheck = -Infinity;
 
     const disc = this.ensureDiscovery();
     await disc.startHostAnnounce(() => ({
@@ -154,36 +211,41 @@ export class LanLinkManager extends EventEmitter {
     if (this.lastTrack) {
       host.updateTrack(this.lastTrack, false);
     }
-    this.emitState();
-    return this.snapshot;
+    this.role = "HOST";
+    this.preferences.saveHost(pinRequired, host.currentSyncConfig);
   }
 
-  async startScanning(): Promise<LanLinkManagerSnapshot> {
-    if (this.role === "HOST") {
-      await this.stopAll();
-    }
-    const disc = this.ensureDiscovery();
-    this.scanning = true;
-    await disc.startScanning(this.hostId, this.detectPlatform());
-    this.emitState();
-    return this.snapshot;
+  startScanning(): Promise<LanLinkManagerSnapshot> {
+    return this.serialize(async () => {
+      if (this.role !== "IDLE") return;
+      const disc = this.ensureDiscovery();
+      this.discoveredHosts = [];
+      this.scanning = true;
+      await disc.startScanning(this.hostId, this.detectPlatform());
+    });
   }
 
-  async stopScanning(): Promise<LanLinkManagerSnapshot> {
-    this.scanning = false;
-    await this.discovery?.stopScanning();
-    this.discoveredHosts = [];
-    this.emitState();
-    return this.snapshot;
+  stopScanning(): Promise<LanLinkManagerSnapshot> {
+    return this.serialize(async () => {
+      this.scanning = false;
+      await this.discovery?.stopScanning();
+      this.discoveredHosts = [];
+    });
   }
 
-  async connectToHost(params: {
-    hostIp: string;
-    wsPort: number;
-    pin?: string | null;
-    deviceOffsetMs?: number;
-  }): Promise<LanLinkManagerSnapshot> {
-    await this.stopAll();
+  connectToHost(params: import("./clientSession").LanLinkConnectParams): Promise<LanLinkManagerSnapshot> {
+    return this.serialize(async () => {
+      if (ipv4ToInt(params.hostIp) === null || !Number.isInteger(params.wsPort) || params.wsPort < 1 || params.wsPort > 65535) {
+        this.errorMessage = "请输入正确的主设备 IP 和端口";
+        return;
+      }
+      await this.shutdown();
+      this.transition = null;
+      this.openClient(params);
+    });
+  }
+
+  private openClient(params: import("./clientSession").LanLinkConnectParams): void {
     this.role = "CLIENT";
 
     const session = new LanLinkClientSession({
@@ -192,11 +254,27 @@ export class LanLinkManager extends EventEmitter {
       platform: this.detectPlatform(),
       appVersion: this.appVersion,
     });
-    session.on("stateChanged", () => this.emitState());
-    session.on("streamReset", (payload) => this.emit("clientStreamReset", payload));
+    const saved = params.deviceOffsetMs ?? this.preferences.offset("client", params.hostIdHint);
+    session.on("welcome", ({ hostId }: { hostId: string }) => {
+      if (this.clientSession !== session) return;
+      this.calibrationTone = false;
+      if (saved === undefined) {
+        const exact = this.preferences.offset("client", hostId);
+        if (exact !== undefined) session.setLocalDeviceOffset(exact);
+      }
+    });
+    session.on("offsetChanged", (id: string | null, ms: number) => {
+      if (this.clientSession === session && id) this.preferences.remember("client", id, ms);
+    });
+    session.on("stateChanged", () => { if (this.clientSession === session) this.emitState(); });
+    session.on("streamReset", (payload) => {
+      if (this.clientSession === session) this.emit("clientStreamReset", payload);
+    });
     session.on("audioFrame", (frame, playAtClientUs) => {
+      if (this.clientSession !== session) return;
       const leadUs = playAtClientUs - nowMonotonicUs();
       this.emit("clientAudioFrame", {
+        sessionId: session.activeSessionId,
         epoch: frame.header.epoch,
         seq: frame.header.seq,
         flags: frame.header.flags,
@@ -207,30 +285,36 @@ export class LanLinkManager extends EventEmitter {
       });
     });
     session.on("calibrationTone", (payload) => {
+      if (this.clientSession !== session) return;
       this.calibrationTone = Boolean(payload?.enabled);
       this.emitState();
     });
-    session.on("terminated", () => {
+    session.on("terminated", (result) => {
+      if (this.clientSession !== session) return;
+      this.calibrationTone = false;
+      this.errorMessage = result.message ?? (result.type === "session.kick" ? "已被主设备移出" : "主设备已停止联动");
       this.role = "IDLE";
       this.clientSession = null;
       this.emitState();
     });
 
     this.clientSession = session;
-    session.connect(params);
-    this.emitState();
-    return this.snapshot;
+    session.connect({ ...params, deviceOffsetMs: saved, hasSavedOffset: saved !== undefined });
   }
 
-  pushHostPcmFrame(pcmPayload: Uint8Array, sampleCount?: number): void {
+  pushHostPcmFrame(pcmPayload: Uint8Array, sampleCount: number = LAN_LINK_AUDIO.samplesPerChannelPerFrame, playAtHostUs?: number, epoch?: number): void {
     if (this.role !== "HOST" || !this.hostService?.isRunning) return;
-    this.hostService.broadcastPcmFrame(pcmPayload, { sampleCount });
+    if (epoch !== this.hostService.currentEpoch || playAtHostUs === undefined || !Number.isSafeInteger(playAtHostUs)) return;
+    const lead = playAtHostUs - nowMonotonicUs();
+    if (lead < -50_000 || lead > 2_000_000) return;
+    this.hostService.broadcastPcmFrame(pcmPayload, { sampleCount, playAtHostUs: BigInt(playAtHostUs) });
   }
 
   updateTrack(track: LanLinkTrackSnapshot | null, resetStream = true): void {
     this.lastTrack = track;
     if (this.role === "HOST") {
-      this.hostService?.updateTrack(track, resetStream);
+      this.hostService?.updateTrack(track, resetStream && !this.calibrationTone);
+      this.emitState();
     }
   }
 
@@ -242,12 +326,18 @@ export class LanLinkManager extends EventEmitter {
   ): void {
     this.lastPlaying = status === "PLAYING";
     if (this.role === "HOST") {
-      this.hostService?.updatePlaybackState(status, positionMs, playbackRate, resetReason);
+      if (this.calibrationTone && status === "PLAYING") {
+        this.setCalibrationTone(false);
+        resetReason = undefined;
+      }
+      this.hostService?.updatePlaybackState(status, positionMs, playbackRate, this.calibrationTone ? undefined : resetReason);
+      this.emitState();
     }
   }
 
   setPinPolicy(pinRequired: boolean, pinCode?: string): void {
     this.hostService?.setPinPolicy(pinRequired, pinCode);
+    if (this.hostService) this.preferences.saveHost(pinRequired, this.hostService.currentSyncConfig);
     this.emitState();
   }
 
@@ -258,11 +348,12 @@ export class LanLinkManager extends EventEmitter {
   }
 
   updateSyncConfig(partial: Partial<LanLinkSyncConfig>): void {
-    this.hostService?.updateSyncConfig(partial);
-    this.emitState();
+    const host = this.hostService;
+    if (host) this.preferences.saveHost(host.currentPinRequired, host.updateSyncConfig(partial));
   }
 
   setCalibrationTone(enabled: boolean): void {
+    if (this.role !== "HOST") return;
     this.calibrationTone = enabled;
     this.hostService?.setCalibrationTone(enabled);
     this.emitState();
@@ -302,30 +393,29 @@ export class LanLinkManager extends EventEmitter {
     this.clientSession?.updatePlaybackTelemetry(telemetry);
   }
 
-  async stopAll(): Promise<LanLinkManagerSnapshot> {
-    this.calibrationTone = false;
-    this.scanning = false;
+  stopAll(): Promise<LanLinkManagerSnapshot> {
+    return this.serialize(() => this.shutdown());
+  }
+
+  private async shutdown(): Promise<void> {
+    this.transition = "STOPPING";
+    const host = this.hostService;
+    const session = this.clientSession;
+    const discovery = this.discovery;
+    this.hostService = this.clientSession = this.discovery = null;
+    this.calibrationTone = this.scanning = false;
     this.discoveredHosts = [];
-    await this.discovery?.stopScanning();
-    if (this.hostService) {
-      const id = this.hostService.hostId;
-      await this.discovery?.stopHostAnnounce(id);
-      await this.hostService.stop("HOST_STOPPED");
-      this.hostService = null;
-    }
-    if (this.clientSession) {
-      this.clientSession.disconnect("USER_LEFT");
-      this.clientSession = null;
-    }
     this.role = "IDLE";
-    this.emitState();
-    return this.snapshot;
+    host?.removeAllListeners();
+    session?.removeAllListeners();
+    session?.disconnect();
+    if (host || session || discovery) this.emitState();
+    await Promise.allSettled([host?.stop("HOST_STOPPED"), discovery?.dispose()]);
   }
 
   async dispose(): Promise<void> {
+    this.preferences.flush();
     await this.stopAll();
-    await this.discovery?.dispose();
-    this.discovery = null;
   }
 
   private detectPlatform(): "windows" | "macos" | "linux" {

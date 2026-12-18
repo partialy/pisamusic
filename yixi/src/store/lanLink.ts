@@ -5,10 +5,11 @@ import type {
   LanLinkSyncConfig,
   LanLinkTrackSnapshot,
 } from "@/types/lanLink";
+import { LanAudioTimeline } from "@/utils/lanLink/lanAudioTimeline";
+import { reportError } from "@/utils/errorReporter";
 import { equalizerService } from "@/utils/equalizerService";
 import {
   LanClientAudioPlayer,
-  type LanClientAudioFrameEvent,
   type LanClientAudioMetrics,
 } from "@/utils/lanLink/lanClientAudio";
 import { useAudioStore } from "./audio";
@@ -16,13 +17,16 @@ import { useListenTogetherStore } from "./listenTogether";
 
 const DEFAULT_SNAPSHOT: LanLinkManagerSnapshot = {
   role: "IDLE",
+  phase: "IDLE",
+  epoch: 0,
+  errorMessage: null,
   localIp: null,
   hostId: "",
-  deviceName: "Pisa Music PC",
+  deviceName: "Pisa Music桌面端",
   wsPort: 0,
   pinRequired: true,
   pinCode: "",
-  syncConfig: { driftToleranceMs: 20, syncBufferMs: 250 },
+  syncConfig: { driftToleranceMs: 15, syncBufferMs: 80 },
   calibrationTone: false,
   scanning: false,
   discoveredHosts: [],
@@ -54,7 +58,10 @@ export const useLanLinkStore = defineStore("lanLink", () => {
   const busy = ref(false);
 
   const clientAudioPlayer = new LanClientAudioPlayer();
-  let initialized = false;
+  const timeline = new LanAudioTimeline();
+  let initialization: Promise<void> | null = null;
+  let stateVersion = 0;
+  let hostRevision = 0;
   let unsubscribers: Array<() => void> = [];
 
   const isHost = computed(() => snapshot.value.role === "HOST");
@@ -82,153 +89,183 @@ export const useLanLinkStore = defineStore("lanLink", () => {
     };
   }
 
+  function reportFailure(error: unknown, text = "局域网操作失败，请重试"): void {
+    window.$message?.error?.(text);
+    void reportError(error, { scope: "lanLink" });
+  }
+
+  function notifyPlayback(resetReason?: "PAUSE" | "RESUME" | "SEEK" | "FORMAT_CHANGED") {
+    const audio = useAudioStore();
+    return window.electronAPI.lanLinkUpdatePlayback({
+      status: audio.isPlaying ? "PLAYING" : "PAUSED",
+      positionMs: Math.round((audio.currentTime || 0) * 1000),
+      playbackRate: audio.effectivePlaybackRate || 1,
+      resetReason,
+    });
+  }
+
   async function syncHostAudioGraph(): Promise<void> {
-    if (snapshot.value.role !== "HOST") {
+    const revision = ++hostRevision;
+    if (!isHost.value) {
       await equalizerService.setLanHostCapture({ active: false });
       return;
     }
-    await equalizerService.setLanHostCapture({
-      active: true,
-      syncBufferMs: snapshot.value.syncConfig.syncBufferMs,
-      calibrationTone: snapshot.value.calibrationTone,
-      onPcmFrame: (pcm) => {
-        window.electronAPI?.lanLinkSendHostPcm(pcm, 960);
-      },
-    });
-  }
-
-  async function syncClientAudioPlayer(): Promise<void> {
-    const cs = snapshot.value.clientState;
-    if (snapshot.value.role !== "CLIENT" || !cs?.connected) {
-      clientAudioPlayer.stop();
-      return;
+    const audio = useAudioStore();
+    try {
+      const ready = await equalizerService.setLanHostCapture({
+        active: true,
+        epoch: snapshot.value.epoch,
+        playing: audio.isPlaying,
+        syncBufferMs: snapshot.value.syncConfig.syncBufferMs,
+        calibrationTone: snapshot.value.calibrationTone,
+        onBoundary: (reason) => {
+          if (isHost.value) void notifyPlayback(reason).catch((err) => reportFailure(err));
+        },
+        onPcmFrame: (pcm, context, firstOutputSec, epoch) => {
+          if (!isHost.value || snapshot.value.epoch !== epoch) return;
+          const playAtHostUs = timeline.toMainUs(context, firstOutputSec);
+          if (playAtHostUs !== null) window.electronAPI.lanLinkSendHostPcm(pcm, pcm.byteLength >> 2, playAtHostUs, epoch);
+        },
+      });
+      if (revision !== hostRevision) return;
+      if (!ready) throw new Error("局域网音频采集不可用");
+      if (audio.isPlaying) audio.attachAudioAnalyserIfNeeded();
+    } catch (error) {
+      if (revision !== hostRevision) return;
+      reportFailure(error, "局域网音频采集失败，已停止广播");
+      await stopAll();
     }
-    await clientAudioPlayer.start({
-      driftToleranceMs: cs.syncConfig.driftToleranceMs,
-      muted: cs.muted,
-      volume: cs.volume,
-      onMetrics: (m) => {
-        localMetrics.value = m;
-        window.electronAPI?.lanLinkSendClientMetrics(m);
-      },
-    });
-    clientAudioPlayer.updateConfig({
-      driftToleranceMs: cs.syncConfig.driftToleranceMs,
-      muted: cs.muted,
-      volume: cs.volume,
-    });
   }
 
   function applySnapshot(next: LanLinkManagerSnapshot): void {
-    const prevRole = snapshot.value.role;
-    const prevBuf = snapshot.value.syncConfig.syncBufferMs;
-    const prevCal = snapshot.value.calibrationTone;
-    const prevClientConnected = snapshot.value.clientState?.connected ?? false;
-
+    const prev = snapshot.value;
+    stateVersion++;
     snapshot.value = next;
 
-    if (
-      next.role !== prevRole ||
-      next.syncConfig.syncBufferMs !== prevBuf ||
-      next.calibrationTone !== prevCal
-    ) {
+    if (isActive.value) {
+      timeline.start(() => window.electronAPI.lanLinkClockUs(), (err) => {
+        reportFailure(err, "音频校时失败，正在重试");
+      });
+    } else {
+      timeline.stop();
+    }
+    if (next.role !== prev.role || (next.role === "HOST" &&
+        (next.epoch !== prev.epoch || next.syncConfig.syncBufferMs !== prev.syncConfig.syncBufferMs ||
+         next.calibrationTone !== prev.calibrationTone))) {
       void syncHostAudioGraph();
     }
 
-    const nowConnected = next.clientState?.connected ?? false;
-    if (next.role === "CLIENT") {
-      if (nowConnected && !prevClientConnected) {
-        const audio = useAudioStore();
-        if (audio.isPlaying) audio.pause();
-      }
-      void syncClientAudioPlayer();
-    } else if (prevRole === "CLIENT") {
-      clientAudioPlayer.stop();
+    const client = next.clientState;
+    if (next.role !== "CLIENT" || !client?.connected) {
+      if (prev.clientState?.connected) clientAudioPlayer.stop();
+      return;
     }
+    const config = {
+      driftToleranceMs: client.syncConfig.driftToleranceMs,
+      muted: client.muted,
+      volume: client.volume,
+    };
+    if (prev.clientState?.connected && prev.clientState.sessionId === client.sessionId) {
+      clientAudioPlayer.updateConfig(config);
+      return;
+    }
+    // 在鉴权成功后再暂停，避免错误配对码或连接失败打断本机音乐。
+    const audio = useAudioStore();
+    if (audio.isPlaying) audio.pause();
+    localMetrics.value = {
+      syncState: "CALIBRATING", driftMs: 0, bufferFillMs: 0,
+      droppedFrames: 0, underruns: 0, hardResyncCount: 0,
+    };
+    void clientAudioPlayer.start(config, (metrics) => {
+      localMetrics.value = metrics;
+      window.electronAPI.lanLinkSendClientMetrics(metrics);
+    }).catch((error) => {
+      if (snapshot.value.clientState?.sessionId === client.sessionId) {
+        reportFailure(error, "音频播放初始化失败，已断开连接");
+        void disconnect();
+      }
+    });
   }
 
   function ensureMutualExclusion(): boolean {
-    const listenTogether = useListenTogetherStore();
-    if (listenTogether.enabled) {
+    if (useListenTogetherStore().enabled) {
       window.$message?.warning?.("请先退出「一起听」房间，再开启局域网联动");
       return false;
     }
     return true;
   }
 
-  async function init(): Promise<void> {
-    if (initialized || !window.electronAPI?.lanLinkGetState) return;
-    initialized = true;
-
-    unsubscribers.push(
-      window.electronAPI.onLanLinkStateChanged((next) => {
-        applySnapshot(next);
-      }),
-    );
-    unsubscribers.push(
-      window.electronAPI.onLanLinkClientStreamReset((payload) => {
-        if (payload?.clearBuffer) clientAudioPlayer.resetBuffer();
-      }),
-    );
-    unsubscribers.push(
-      window.electronAPI.onLanLinkClientAudioFrame((frame: LanClientAudioFrameEvent) => {
-        clientAudioPlayer.pushFrame(frame);
-      }),
-    );
-
-    const audio = useAudioStore();
-    const stopTrackWatch = watch(
-      () => audio.currentSong,
-      () => {
-        if (snapshot.value.role === "HOST") {
-          void window.electronAPI?.lanLinkUpdateTrack({
-            track: buildTrackSnapshot(),
-            resetStream: true,
-          });
-        }
-      },
-    );
-    const stopPlayWatch = watch(
-      () => audio.isPlaying,
-      (playing) => {
-        if (snapshot.value.role === "HOST") {
-          void window.electronAPI?.lanLinkUpdatePlayback({
-            status: playing ? "PLAYING" : "PAUSED",
-            positionMs: Math.round((audio.currentTime || 0) * 1000),
-            playbackRate: audio.effectivePlaybackRate || 1,
-            resetReason: playing ? "RESUME" : "PAUSE",
-          });
-        }
-      },
-    );
-    unsubscribers.push(stopTrackWatch, stopPlayWatch);
-
+  /** 推送是主数据源，忽略晚于新版状态抵达的 invoke 返回值。 */
+  async function invoke(action: () => Promise<LanLinkManagerSnapshot>): Promise<boolean> {
+    const version = stateVersion;
     try {
-      const current = await window.electronAPI.lanLinkGetState();
-      applySnapshot(current);
-    } catch (err) {
-      console.warn("[LanLinkStore] 初始化读取状态失败:", err);
+      const next = await action();
+      if (version === stateVersion) applySnapshot(next);
+      return !next.errorMessage;
+    } catch (error) {
+      reportFailure(error);
+      return false;
     }
   }
 
+  const audio = useAudioStore();
+  // 在 Pinia 作用域内监听，最小化及弹窗卸载不会停止推流状态通知。
+  watch(() => audio.currentSong, () => {
+    if (isHost.value) {
+      void window.electronAPI.lanLinkUpdateTrack({
+        track: buildTrackSnapshot(), resetStream: !snapshot.value.calibrationTone,
+      }).catch((err) => reportFailure(err));
+    }
+  });
+  watch(() => audio.isPlaying, (playing) => {
+    if (isHost.value) {
+      void notifyPlayback(playing ? "RESUME" : "PAUSE").catch((err) => reportFailure(err));
+    } else if (playing && snapshot.value.clientState?.connected) {
+      audio.pause();
+      window.$message?.info?.("请先断开局域网连接，再播放本机音乐");
+    }
+  }, { flush: "sync" });
+  watch(() => audio.effectivePlaybackRate, () => {
+    if (isHost.value && audio.isPlaying) {
+      void notifyPlayback("FORMAT_CHANGED").catch((err) => reportFailure(err));
+    }
+  });
+
+  async function init(): Promise<void> {
+    if (initialization) return initialization;
+    const api = window.electronAPI;
+    if (!api?.lanLinkGetState) return;
+    unsubscribers.push(
+      api.onLanLinkStateChanged(applySnapshot),
+      api.onLanLinkClientStreamReset((payload) => {
+        if (payload?.clearBuffer && payload.epoch >= (snapshot.value.clientState?.epoch ?? 0)) {
+          clientAudioPlayer.resetBuffer();
+        }
+      }),
+      api.onLanLinkClientAudioFrame((frame) => {
+        const client = snapshot.value.clientState;
+        if (!client?.connected || frame.sessionId !== client.sessionId || frame.epoch < client.epoch) return;
+        clientAudioPlayer.pushFrame(frame, timeline);
+      }),
+    );
+    initialization = invoke(() => api.lanLinkGetState()).then(() => {});
+    return initialization;
+  }
+
   async function startHost(pinRequired = true): Promise<boolean> {
-    if (!ensureMutualExclusion()) return false;
-    await init();
+    if (busy.value || !ensureMutualExclusion()) return false;
     busy.value = true;
     try {
-      const next = await window.electronAPI.lanLinkStartHost(pinRequired);
-      applySnapshot(next);
-      const audio = useAudioStore();
-      await window.electronAPI.lanLinkUpdateTrack({
-        track: buildTrackSnapshot(),
-        resetStream: false,
-      });
-      await window.electronAPI.lanLinkUpdatePlayback({
-        status: audio.isPlaying ? "PLAYING" : "PAUSED",
-        positionMs: Math.round((audio.currentTime || 0) * 1000),
-        playbackRate: audio.effectivePlaybackRate || 1,
-      });
-      return true;
+      await init();
+      if (isActive.value || !await invoke(() => window.electronAPI.lanLinkStartHost(pinRequired))) return false;
+      if (!isHost.value) return false;
+      await window.electronAPI.lanLinkUpdateTrack({ track: buildTrackSnapshot(), resetStream: false });
+      await notifyPlayback();
+      return isHost.value;
+    } catch (error) {
+      reportFailure(error);
+      await stopAll();
+      return false;
     } finally {
       busy.value = false;
     }
@@ -237,8 +274,7 @@ export const useLanLinkStore = defineStore("lanLink", () => {
   async function stopAll(): Promise<void> {
     busy.value = true;
     try {
-      const next = await window.electronAPI.lanLinkStop();
-      applySnapshot(next);
+      await invoke(() => window.electronAPI.lanLinkStop());
     } finally {
       busy.value = false;
     }
@@ -246,13 +282,11 @@ export const useLanLinkStore = defineStore("lanLink", () => {
 
   async function startScan(): Promise<void> {
     await init();
-    const next = await window.electronAPI.lanLinkStartScan();
-    applySnapshot(next);
+    if (!isActive.value) await invoke(() => window.electronAPI.lanLinkStartScan());
   }
 
   async function stopScan(): Promise<void> {
-    const next = await window.electronAPI.lanLinkStopScan();
-    applySnapshot(next);
+    await invoke(() => window.electronAPI.lanLinkStopScan());
   }
 
   async function connectToHost(params: {
@@ -260,77 +294,71 @@ export const useLanLinkStore = defineStore("lanLink", () => {
     wsPort: number;
     pin?: string | null;
     deviceOffsetMs?: number;
+    hostIdHint?: string;
   }): Promise<boolean> {
-    if (!ensureMutualExclusion()) return false;
-    await init();
+    if (busy.value || !ensureMutualExclusion()) return false;
     busy.value = true;
     try {
-      const audio = useAudioStore();
-      if (audio.isPlaying) audio.pause();
-      const next = await window.electronAPI.lanLinkConnect(params);
-      applySnapshot(next);
-      return true;
+      await init();
+      return !isActive.value && await invoke(() => window.electronAPI.lanLinkConnect(params));
     } finally {
       busy.value = false;
     }
   }
 
-  async function disconnect(): Promise<void> {
-    const next = await window.electronAPI.lanLinkDisconnect();
-    applySnapshot(next);
+  async function disconnect() {
+    await invoke(() => window.electronAPI.lanLinkDisconnect());
   }
 
-  async function setPinPolicy(pinRequired: boolean, pinCode?: string): Promise<void> {
-    const next = await window.electronAPI.lanLinkSetPinPolicy({ pinRequired, pinCode });
-    applySnapshot(next);
+  async function setPinPolicy(pinRequired: boolean, pinCode?: string) {
+    await invoke(() => window.electronAPI.lanLinkSetPinPolicy({ pinRequired, pinCode }));
   }
 
-  async function regeneratePin(): Promise<string | null> {
-    const code = await window.electronAPI.lanLinkRegenPin();
-    const next = await window.electronAPI.lanLinkGetState();
-    applySnapshot(next);
-    return code;
+  async function regeneratePin() {
+    try {
+      return await window.electronAPI.lanLinkRegenPin();
+    } catch (error) {
+      reportFailure(error);
+      return null;
+    }
   }
 
-  async function updateSyncConfig(partial: Partial<LanLinkSyncConfig>): Promise<void> {
-    const next = await window.electronAPI.lanLinkUpdateSyncConfig(partial);
-    applySnapshot(next);
+  async function updateSyncConfig(partial: Partial<LanLinkSyncConfig>) {
+    if (isHost.value) await invoke(() => window.electronAPI.lanLinkUpdateSyncConfig(partial));
   }
 
-  async function setCalibrationTone(enabled: boolean): Promise<void> {
-    const next = await window.electronAPI.lanLinkSetCalibrationTone(enabled);
-    applySnapshot(next);
+  async function setCalibrationTone(enabled: boolean) {
+    if (!isHost.value) return;
+    if (enabled && audio.isPlaying) audio.pause();
+    await invoke(() => window.electronAPI.lanLinkSetCalibrationTone(enabled));
   }
 
   async function controlClient(payload: {
-    clientId: string;
-    muted?: boolean;
-    volume?: number;
-    deviceOffsetMs?: number;
-  }): Promise<void> {
-    const next = await window.electronAPI.lanLinkControlClient(payload);
-    applySnapshot(next);
+    clientId: string; muted?: boolean; volume?: number; deviceOffsetMs?: number;
+  }) {
+    await invoke(() => window.electronAPI.lanLinkControlClient(payload));
   }
 
-  async function kickClient(clientId: string): Promise<void> {
-    const next = await window.electronAPI.lanLinkKickClient(clientId);
-    applySnapshot(next);
+  async function kickClient(clientId: string) {
+    await invoke(() => window.electronAPI.lanLinkKickClient(clientId));
   }
 
-  async function setLocalClientOffset(offsetMs: number): Promise<void> {
-    const next = await window.electronAPI.lanLinkSetClientOffset(offsetMs);
-    applySnapshot(next);
+  async function setLocalClientOffset(offsetMs: number) {
+    await invoke(() => window.electronAPI.lanLinkSetClientOffset(offsetMs));
   }
 
-  async function setLocalClientMuted(muted: boolean): Promise<void> {
-    const next = await window.electronAPI.lanLinkSetClientMuted(muted);
-    applySnapshot(next);
+  async function setLocalClientMuted(muted: boolean) {
+    await invoke(() => window.electronAPI.lanLinkSetClientMuted(muted));
   }
 
   function dispose(): void {
     unsubscribers.forEach((fn) => fn());
     unsubscribers = [];
-    initialized = false;
+    initialization = null;
+    stateVersion++;
+    hostRevision++;
+    snapshot.value = { ...DEFAULT_SNAPSHOT };
+    timeline.stop();
     clientAudioPlayer.stop();
     void equalizerService.setLanHostCapture({ active: false });
   }

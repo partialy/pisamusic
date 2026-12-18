@@ -235,7 +235,7 @@ export const useAudioStore = defineStore("audio", () => {
 
   const shouldAttachAudioAnalyser = (): boolean => {
     const media = (player.value as any)?._sounds?.[0]?._node as HTMLAudioElement | undefined;
-    return equalizerService.hasMediaSource(media) || !lowPowerStore.active || (equalizerStore.enabled && !equalizerStore.abBypass) || tuningTarget.value.pitchSemitones !== 0;
+    return equalizerService.lanHostActive || equalizerService.hasMediaSource(media) || !lowPowerStore.active || (equalizerStore.enabled && !equalizerStore.abBypass) || tuningTarget.value.pitchSemitones !== 0;
   };
 
   const attachAudioAnalyserIfNeeded = (): void => {
@@ -1604,6 +1604,7 @@ export const useAudioStore = defineStore("audio", () => {
     formattedTime,
 
     // Actions
+    attachAudioAnalyserIfNeeded,
     initPlayer,
     play,
     pause,

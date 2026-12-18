@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import http from "node:http";
 import type net from "node:net";
+import { nowMonotonicUs } from "./clockSync";
+import { LAN_LINK_BINARY } from "./protocol";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -20,8 +22,8 @@ export interface MinimalWsConnection {
   sendText(text: string): boolean;
   sendBinary(data: Uint8Array): boolean;
   /** 带背压上限的音频帧入队：超过 maxQueueFrames 时丢弃最旧帧并标记 discontinuity */
-  enqueueAudioFrame(frame: Uint8Array, maxQueueFrames: number): { dropped: number; accepted: boolean };
-  consumeDiscontinuityFlag(): boolean;
+  enqueueAudioFrame(frame: Uint8Array, maxQueueFrames: number, deadlineUs: number): number;
+  clearAudioQueue(): void;
   close(code?: number, reason?: string): void;
   onText(handler: (text: string) => void): void;
   onBinary(handler: (data: Uint8Array) => void): void;
@@ -56,6 +58,42 @@ export function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
   return out;
 }
 
+export class WsAudioQueue {
+  private queue: { frame: Uint8Array; deadlineUs: number }[] = [];
+  private skipped = false;
+
+  clear(): void {
+    this.queue.length = 0;
+    this.skipped = false;
+  }
+
+  push(frame: Uint8Array, limit: number, deadlineUs: number, nowUs: number): number {
+    const dropped = this.prune(nowUs, Math.max(1, limit) - 1);
+    this.queue.push({ frame, deadlineUs });
+    return dropped;
+  }
+
+  take(nowUs: number): Uint8Array | undefined {
+    this.prune(nowUs, Infinity);
+    const entry = this.queue.shift();
+    if (!entry || !this.skipped) return entry?.frame;
+    // 仅修改本连接丢帧之后首个实际发出的帧，原帧与其他设备共享。
+    this.skipped = false;
+    const copy = new Uint8Array(entry.frame);
+    copy[5] |= LAN_LINK_BINARY.flag.DISCONTINUITY;
+    return copy;
+  }
+
+  private prune(nowUs: number, limit: number): number {
+    const initial = this.queue.length;
+    while (this.queue.length && (this.queue.length > limit || this.queue[0].deadlineUs <= nowUs)) {
+      this.queue.shift();
+      this.skipped = true;
+    }
+    return initial - this.queue.length;
+  }
+}
+
 class SocketWsConnection implements MinimalWsConnection {
   readonly id: string;
   readonly remoteAddress: string;
@@ -69,9 +107,8 @@ class SocketWsConnection implements MinimalWsConnection {
   private closeHandlers: Array<() => void> = [];
 
   // 单连接有界音频发送队列（隔离弱网背压，绝不阻塞主设备采集线程）
-  private audioQueue: Uint8Array[] = [];
+  private audioQueue = new WsAudioQueue();
   private draining = false;
-  private discontinuityPending = false;
 
   constructor(socket: net.Socket) {
     this.id = crypto.randomUUID();
@@ -108,7 +145,12 @@ class SocketWsConnection implements MinimalWsConnection {
   sendText(text: string): boolean {
     if (this._closed || this.socket.destroyed) return false;
     try {
-      this.socket.write(encodeWsFrame(WS_OPCODE.TEXT, Buffer.from(text, "utf8")));
+      if (this.socket.writableLength > 512 * 1024) {
+        this.socket.destroy();
+        this.markClosed();
+        return false;
+      }
+      if (!this.socket.write(encodeWsFrame(WS_OPCODE.TEXT, Buffer.from(text, "utf8")))) this.draining = true;
       return true;
     } catch {
       this.markClosed();
@@ -130,31 +172,23 @@ class SocketWsConnection implements MinimalWsConnection {
   enqueueAudioFrame(
     frame: Uint8Array,
     maxQueueFrames: number,
-  ): { dropped: number; accepted: boolean } {
-    if (this._closed || this.socket.destroyed) {
-      return { dropped: 0, accepted: false };
-    }
-    let dropped = 0;
-    while (this.audioQueue.length >= maxQueueFrames) {
-      this.audioQueue.shift();
-      dropped++;
-      this.discontinuityPending = true;
-    }
-    this.audioQueue.push(frame);
+    deadlineUs: number,
+  ): number {
+    if (this._closed || this.socket.destroyed) return 0;
+    const dropped = this.audioQueue.push(frame, maxQueueFrames, deadlineUs, nowMonotonicUs());
     this.flushAudioQueue();
-    return { dropped, accepted: true };
+    return dropped;
   }
 
-  consumeDiscontinuityFlag(): boolean {
-    const flag = this.discontinuityPending;
-    this.discontinuityPending = false;
-    return flag;
+  clearAudioQueue(): void {
+    this.audioQueue.clear();
   }
 
   private flushAudioQueue(): void {
     if (this._closed || this.draining || this.socket.destroyed) return;
-    while (this.audioQueue.length > 0) {
-      const next = this.audioQueue.shift()!;
+    while (!this._closed) {
+      const next = this.audioQueue.take(nowMonotonicUs());
+      if (!next) break;
       const ok = this.sendBinary(next);
       if (!ok) {
         this.draining = true;
@@ -181,7 +215,7 @@ class SocketWsConnection implements MinimalWsConnection {
   private markClosed(): void {
     if (this._closed) return;
     this._closed = true;
-    this.audioQueue.length = 0;
+    this.audioQueue.clear();
     for (const h of this.closeHandlers) {
       try {
         h();
@@ -276,7 +310,11 @@ class SocketWsConnection implements MinimalWsConnection {
   private emitMessage(opcode: number, payload: Buffer): void {
     if (opcode === WS_OPCODE.TEXT) {
       const text = payload.toString("utf8");
-      for (const h of this.textHandlers) h(text);
+      try {
+        for (const h of this.textHandlers) h(text);
+      } catch {
+        this.close(1007, "Invalid message");
+      }
     } else if (opcode === WS_OPCODE.BINARY) {
       const u8 = new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength);
       for (const h of this.binaryHandlers) h(u8);

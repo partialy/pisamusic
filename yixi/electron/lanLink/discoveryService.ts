@@ -130,7 +130,9 @@ export class LanDiscoveryService extends EventEmitter {
     }
 
     sock.on("message", (msg, rinfo) => this.handleMessage(msg, rinfo));
-    sock.on("error", (err) => this.emit("error", err));
+    sock.on("error", (err) => {
+      if (this.socket === sock && this.listenerCount("error")) this.emit("error", err);
+    });
     this.socket = sock;
     return sock;
   }
@@ -148,7 +150,10 @@ export class LanDiscoveryService extends EventEmitter {
 
   private sendPacket(packet: object, targetIp?: string, targetPort?: number): void {
     if (!this.socket) return;
-    const buf = Buffer.from(JSON.stringify(packet), "utf8");
+    let buf = Buffer.from(JSON.stringify(packet), "utf8");
+    if (buf.byteLength > 1024 && "nowPlaying" in packet) {
+      buf = Buffer.from(JSON.stringify({ ...packet, nowPlaying: null }), "utf8");
+    }
     if (buf.byteLength > 1024) return;
     const port = targetPort ?? this.udpPort;
     if (targetIp) {
@@ -308,9 +313,10 @@ export class LanDiscoveryService extends EventEmitter {
     } catch {
       return;
     }
-    if (data.magic !== LAN_LINK_UDP_MAGIC || data.v !== LAN_LINK_PROTOCOL_VERSION) return;
+    if (!data || data.magic !== LAN_LINK_UDP_MAGIC || data.v !== LAN_LINK_PROTOCOL_VERSION) return;
 
     if (data.type === "client_probe" && this.hostProvider) {
+      if (this.recentProbers.size >= 128) this.recentProbers.delete(this.recentProbers.keys().next().value!);
       this.recentProbers.set(`${rinfo.address}:${rinfo.port}`, {
         address: rinfo.address,
         port: rinfo.port,
@@ -330,6 +336,7 @@ export class LanDiscoveryService extends EventEmitter {
     }
 
     if (data.type === "host_announce" && typeof data.hostId === "string") {
+      if (typeof data.wsPort !== "number" || !Number.isInteger(data.wsPort) || data.wsPort <= 0 || data.wsPort > 65535) return;
       const selfHostId = this.hostProvider?.()?.hostId;
       if (selfHostId && data.hostId === selfHostId) return;
       const entry: DiscoveredLanHost = {

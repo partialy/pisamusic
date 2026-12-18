@@ -1,12 +1,13 @@
-import lanPlaybackWorkletUrl from "@/utils/lanLink/lanPlaybackWorklet.js?url&no-inline";
+import lanPlaybackWorkletUrl from "./lanPlaybackWorklet.js?url&no-inline";
+import type { LanAudioTimeline } from "./lanAudioTimeline";
 
 export interface LanClientAudioFrameEvent {
+  sessionId: string | null;
   epoch: number;
   seq: number;
   flags: number;
   sampleCount: number;
   playAtClientUs: number;
-  leadUs: number;
   payload: Uint8Array;
 }
 
@@ -19,129 +20,112 @@ export interface LanClientAudioMetrics {
   hardResyncCount: number;
 }
 
-/**
- * 桌面端（yixi）子设备低延迟 AudioWorklet 播放器。
- * 通过主进程计算好的 leadUs（目标出声时刻距当前的微秒差），避开跨进程单调时钟原点差异。
- */
+interface PlaybackConfig {
+  driftToleranceMs: number;
+  muted: boolean;
+  volume: number;
+}
+
 export class LanClientAudioPlayer {
   private context: AudioContext | null = null;
-  private workletNode: AudioWorkletNode | null = null;
-  private initPromise: Promise<boolean> | null = null;
-  private onMetrics: ((m: LanClientAudioMetrics) => void) | null = null;
-  private driftToleranceMs = 20;
-  private muted = false;
-  private volume = 1;
+  private node: AudioWorkletNode | null = null;
+  private config: PlaybackConfig = { driftToleranceMs: 15, muted: false, volume: 1 };
+  private pending: LanClientAudioFrameEvent[] = [];
 
-  async start(options?: {
-    driftToleranceMs?: number;
-    muted?: boolean;
-    volume?: number;
-    onMetrics?: (m: LanClientAudioMetrics) => void;
-  }): Promise<boolean> {
-    if (options?.driftToleranceMs !== undefined) this.driftToleranceMs = options.driftToleranceMs;
-    if (options?.muted !== undefined) this.muted = options.muted;
-    if (options?.volume !== undefined) this.volume = options.volume;
-    if (options?.onMetrics) this.onMetrics = options.onMetrics;
-
-    if (this.workletNode && this.context) {
-      if (this.context.state === "suspended") await this.context.resume().catch(() => {});
-      this.pushConfig();
-      return true;
-    }
-    if (this.initPromise) return this.initPromise;
-
-    this.initPromise = (async () => {
-      try {
-        const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-        const ctx: AudioContext = new AudioCtx({ sampleRate: 48000, latencyHint: "interactive" });
-        await ctx.audioWorklet.addModule(lanPlaybackWorkletUrl);
-        const node = new AudioWorkletNode(ctx, "lan-playback-processor", {
-          numberOfInputs: 0,
-          numberOfOutputs: 1,
-          outputChannelCount: [2],
+  /** 每次握手独占音频上下文，旧加载任务在重新连接后不能接管新节点。 */
+  async start(
+    config: PlaybackConfig,
+    onMetrics: (metrics: LanClientAudioMetrics) => void,
+  ): Promise<void> {
+    this.stop();
+    this.config = config;
+    const context = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+    this.context = context;
+    try {
+      if (context.state === "suspended") await context.resume();
+      if (context !== this.context) return;
+      await context.audioWorklet.addModule(lanPlaybackWorkletUrl);
+      if (context !== this.context) return;
+      const node = new AudioWorkletNode(context, "lan-playback-processor", {
+        numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+      });
+      node.port.onmessage = ({ data }) => {
+        if (this.node !== node || data?.type !== "metrics") return;
+        onMetrics({
+          syncState: data.syncState,
+          driftMs: data.driftMs,
+          bufferFillMs: data.bufferFillMs,
+          droppedFrames: data.droppedFrames,
+          underruns: data.underruns,
+          hardResyncCount: data.hardResyncCount,
         });
-        node.port.onmessage = (e) => {
-          const msg = e.data;
-          if (msg?.type === "metrics" && this.onMetrics) {
-            this.onMetrics({
-              syncState: msg.syncState,
-              driftMs: msg.driftMs,
-              bufferFillMs: msg.bufferFillMs,
-              droppedFrames: msg.droppedFrames,
-              underruns: msg.underruns,
-              hardResyncCount: msg.hardResyncCount,
-            });
-          }
-        };
-        node.connect(ctx.destination);
-        this.context = ctx;
-        this.workletNode = node;
-        if (ctx.state === "suspended") await ctx.resume().catch(() => {});
-        this.pushConfig();
-        return true;
-      } catch (err) {
-        console.warn("[LanClientAudioPlayer] 初始化失败:", err);
-        this.stop();
-        return false;
-      } finally {
-        this.initPromise = null;
-      }
-    })();
-
-    return this.initPromise;
+      };
+      this.node = node;
+      this.postConfig();
+      context.addEventListener("sinkchange", this.resetBuffer);
+      node.connect(context.destination);
+    } catch (error) {
+      if (this.context !== context) return;
+      this.stop();
+      throw error;
+    }
   }
 
-  updateConfig(cfg: { driftToleranceMs?: number; muted?: boolean; volume?: number }): void {
-    if (cfg.driftToleranceMs !== undefined) this.driftToleranceMs = cfg.driftToleranceMs;
-    if (cfg.muted !== undefined) this.muted = cfg.muted;
-    if (cfg.volume !== undefined) this.volume = cfg.volume;
-    this.pushConfig();
+  updateConfig(config: PlaybackConfig): void {
+    if (this.config.muted === config.muted && this.config.volume === config.volume &&
+        this.config.driftToleranceMs === config.driftToleranceMs) return;
+    this.config = config;
+    this.postConfig();
   }
 
-  resetBuffer(): void {
-    this.workletNode?.port.postMessage({ type: "clear" });
+  private postConfig(): void {
+    this.node?.port.postMessage({ type: "config", ...this.config });
   }
 
-  pushFrame(frame: LanClientAudioFrameEvent): void {
+  readonly resetBuffer = () => {
+    this.pending.length = 0;
+    this.node?.port.postMessage({ type: "clear" });
+  };
+
+  pushFrame(frame: LanClientAudioFrameEvent, timeline: LanAudioTimeline): void {
+    if (!this.context || frame.sampleCount <= 0 || frame.sampleCount > 960 ||
+        frame.payload?.byteLength !== frame.sampleCount * 4) return;
+    if (!this.node) {
+      if (this.pending.length >= 10) this.pending.shift();
+      this.pending.push(frame);
+      return;
+    }
+    if (this.pending.length > 0) {
+      for (const previous of this.pending) this.schedule(previous, timeline);
+      this.pending.length = 0;
+    }
+    this.schedule(frame, timeline);
+  }
+
+  private schedule(frame: LanClientAudioFrameEvent, timeline: LanAudioTimeline): void {
     const ctx = this.context;
-    const node = this.workletNode;
-    if (!ctx || !node || !frame.payload) return;
-
-    const raw = frame.payload instanceof Uint8Array ? frame.payload : new Uint8Array(frame.payload);
-    const copy = raw.slice();
-    const outLatencySec = (ctx.outputLatency || ctx.baseLatency || 0.02);
-    const targetAudioTimeSec = ctx.currentTime + outLatencySec + frame.leadUs / 1_000_000;
-    const discontinuous = (frame.flags & 0x02) !== 0;
-
-    node.port.postMessage(
-      {
-        type: "frame",
-        buffer: copy.buffer,
-        targetAudioTimeSec,
-        discontinuous,
-      },
-      [copy.buffer],
-    );
+    if (!ctx || !this.node) return;
+    const targetAudioTimeSec = timeline.toAudioSec(ctx, frame.playAtClientUs);
+    if (targetAudioTimeSec === null || !Number.isFinite(targetAudioTimeSec)) return;
+    const raw = frame.payload;
+    const buffer = raw.buffer instanceof ArrayBuffer && raw.byteLength === raw.buffer.byteLength
+      ? raw.buffer : new Uint8Array(raw).buffer;
+    this.node.port.postMessage({
+      type: "frame", buffer, targetAudioTimeSec, epoch: frame.epoch, seq: frame.seq,
+      discontinuous: (frame.flags & 0x02) !== 0,
+    }, [buffer]);
   }
 
   stop(): void {
-    try {
-      this.workletNode?.disconnect();
-    } catch {}
-    this.workletNode = null;
+    this.pending.length = 0;
     const ctx = this.context;
     this.context = null;
+    this.node?.disconnect();
+    this.node?.port.close();
+    this.node = null;
     if (ctx) {
+      ctx.removeEventListener("sinkchange", this.resetBuffer);
       void ctx.close().catch(() => {});
     }
-  }
-
-  private pushConfig(): void {
-    this.workletNode?.port.postMessage({
-      type: "config",
-      driftToleranceMs: this.driftToleranceMs,
-      muted: this.muted,
-      volume: this.volume,
-    });
   }
 }

@@ -1,111 +1,172 @@
-/**
- * 主设备侧 AudioWorklet 采集处理器：
- * 挂载在 DspGraphController 输出节点旁路，将音频统一转换为 48kHz / 2ch / S16LE，
- * 按 20ms (960 samples/ch = 3840 bytes) 切帧并通过 transferable ArrayBuffer 抛给主线程。
- */
+// 作为独立模块由 audioWorklet.addModule 加载。采集和本机输出共用首采样时间线。
 const TARGET_RATE = 48000;
-const FRAME_SAMPLES = 960;
+const FRAME_SAMPLES = 240; // 5ms @ 48kHz
+
+function clickWave(rate, accent) {
+  const wave = new Float32Array(Math.floor(rate * 0.022));
+  const freq = accent ? 1480 : 1000;
+  const amp = accent ? 0.68 : 0.52;
+  for (let i = 0; i < wave.length; i++) {
+    const t = i / rate;
+    const phase = 2 * Math.PI * freq * t;
+    const tone = Math.sin(phase) * 0.78 + Math.sin(2 * phase) * 0.22;
+    wave[i] = tone * amp * Math.min(1, t / 0.001) * Math.exp(-t / 0.0055);
+  }
+  return wave;
+}
+
+function hermite(y0, y1, y2, y3, t) {
+  const c0 = y1;
+  const c1 = 0.5 * (y2 - y0);
+  const c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3;
+  const c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+  return ((c3 * t + c2) * t + c1) * t + c0;
+}
 
 class LanCaptureProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.active = false;
-    this.calibrationTone = false;
-    this.hasPrev = false;
-    this.prevL = 0;
-    this.prevR = 0;
-    this.phase = 0;
-    this.calCursor = 0;
-    this.localCalCursor = 0;
+    this.calibration = false;
+    this.playing = false;
+    this.epoch = 0;
+    this.revision = 0;
     this.outBuf = new Int16Array(FRAME_SAMPLES * 2);
-    this.outCursor = 0;
-
-    this.port.onmessage = (e) => {
-      const msg = e.data;
-      if (!msg) return;
-      if (msg.type === "config") {
-        this.active = Boolean(msg.active);
-        this.calibrationTone = Boolean(msg.calibrationTone);
-        if (!this.active) {
-          this.outCursor = 0;
-          this.hasPrev = false;
-          this.phase = 0;
-          this.calCursor = 0;
-          this.localCalCursor = 0;
+    this.click = clickWave(sampleRate, false);
+    this.accent = clickWave(sampleRate, true);
+    this.cap = Math.ceil(sampleRate * 0.45);
+    this.crossfade = Math.round(sampleRate * 0.005);
+    this.localL = new Float32Array(this.cap);
+    this.localR = new Float32Array(this.cap);
+    this.delaySamples = Math.round(sampleRate * 80 / 1000);
+    this.step = sampleRate / TARGET_RATE;
+    this.reset();
+    this.port.onmessage = ({ data }) => {
+      if (data?.type !== "config") return;
+      const nextActive = Boolean(data.active);
+      const nextEpoch = data.epoch ?? 0;
+      const nextCal = Boolean(data.calibrationTone);
+      const nextDelay = Math.round(sampleRate * Math.max(40, Math.min(400, data.syncBufferMs ?? 80)) / 1000);
+      const sameStream = this.active && nextActive && this.epoch === nextEpoch && this.calibration === nextCal;
+      this.active = nextActive;
+      this.epoch = nextEpoch;
+      this.revision = data.revision ?? 0;
+      this.playing = Boolean(data.playing);
+      this.calibration = nextCal;
+      if (sameStream) {
+        if (nextDelay !== this.delaySamples) {
+          if (this.filled >= this.delaySamples) this.fadeLeft = this.crossfade;
+          this.delaySamples = nextDelay;
         }
-      } else if (msg.type === "reset") {
-        this.outCursor = 0;
-        this.hasPrev = false;
-        this.phase = 0;
+      } else {
+        this.delaySamples = nextDelay;
+        this.reset();
       }
     };
   }
 
-  nextCalSample(cursorKey, sr) {
-    const interval = sr;
-    const pulse = Math.floor(sr * 0.015);
-    const pos = this[cursorKey];
-    this[cursorKey] = pos + 1 >= interval ? 0 : pos + 1;
-    if (pos >= pulse) return 0;
-    const env = pos < 64 ? pos / 64 : pos > pulse - 128 ? Math.max(0, pulse - pos) / 128 : 1;
-    return Math.sin((2 * Math.PI * 1000 * pos) / sr) * 0.28 * env;
+  reset() {
+    this.writeCursor = 0;
+    this.filled = 0;
+    this.fadeLeft = 0;
+    this.prevOutL = 0;
+    this.prevOutR = 0;
+    this.hasPrev = false;
+    this.h0L = this.h1L = this.h2L = this.h3L = 0;
+    this.h0R = this.h1R = this.h2R = this.h3R = 0;
+    this.phase = 0;
+    this.tick = 0;
+    this.outCursor = 0;
   }
 
-  emitSample(l, r) {
-    const pulse = this.calibrationTone ? this.nextCalSample("calCursor", TARGET_RATE) : 0;
-    const ml = Math.max(-1, Math.min(1, l + pulse));
-    const mr = Math.max(-1, Math.min(1, r + pulse));
+  emitSample(l, r, sampleTime) {
+    if (this.outCursor === 0) {
+      this.startSec = sampleTime + this.delaySamples / sampleRate;
+    }
     const i = this.outCursor * 2;
-    this.outBuf[i] = Math.round(ml * 32767);
-    this.outBuf[i + 1] = Math.round(mr * 32767);
-    this.outCursor++;
-    if (this.outCursor === FRAME_SAMPLES) {
-      const copy = new Uint8Array(this.outBuf.buffer.slice(0));
-      this.port.postMessage({ type: "pcm", buffer: copy.buffer }, [copy.buffer]);
+    this.outBuf[i] = Math.max(-32768, Math.min(32767, Math.round(l * 32768)));
+    this.outBuf[i + 1] = Math.max(-32768, Math.min(32767, Math.round(r * 32768)));
+    if (++this.outCursor === FRAME_SAMPLES) {
+      const buffer = this.outBuf.buffer;
+      this.port.postMessage({
+        type: "pcm", buffer, epoch: this.epoch, revision: this.revision, startSec: this.startSec,
+      }, [buffer]);
+      this.outBuf = new Int16Array(FRAME_SAMPLES * 2);
       this.outCursor = 0;
     }
   }
 
   process(inputs, outputs) {
-    const input = inputs[0];
-    const output = outputs[0];
-    if (!input || input.length === 0) return true;
-    const inL = input[0];
-    const inR = input[1] || inL;
-    const outL = output && output[0];
-    const outR = output && output[1];
-    const step = sampleRate / TARGET_RATE;
+    const [outL, outR] = outputs[0];
+    if (!outL || !outR) return true;
+    const inL = inputs[0]?.[0];
+    const inR = inputs[0]?.[1] || inL;
+    if (!this.active) {
+      if (inL) {
+        outL.set(inL);
+        outR.set(inR);
+      }
+      return true;
+    }
+    if (!this.playing && !this.calibration) return true;
 
-    for (let i = 0; i < inL.length; i++) {
-      const l = inL[i];
-      const r = inR[i];
-      const localPulse =
-        this.active && this.calibrationTone ? this.nextCalSample("localCalCursor", sampleRate) : 0;
-      if (outL) outL[i] = Math.max(-1, Math.min(1, l + localPulse));
-      if (outR) outR[i] = Math.max(-1, Math.min(1, r + localPulse));
+    for (let i = 0; i < outL.length; i++) {
+      let l, r;
+      if (this.calibration) {
+        const wave = this.tick < sampleRate ? this.accent : this.click;
+        l = r = wave[this.tick % sampleRate] || 0;
+        if (++this.tick === sampleRate * 4) this.tick = 0;
+      } else {
+        l = inL?.[i] ?? 0;
+        r = inR?.[i] ?? 0;
+      }
 
-      if (!this.active) continue;
-      if (sampleRate === TARGET_RATE && !this.hasPrev && this.phase === 0) {
-        this.emitSample(l, r);
-        continue;
+      this.localL[this.writeCursor] = l;
+      this.localR[this.writeCursor] = r;
+      if (this.filled < this.cap) this.filled++;
+
+      let delayedL = 0;
+      let delayedR = 0;
+      if (this.filled > this.delaySamples) {
+        let readIdx = this.writeCursor - this.delaySamples;
+        if (readIdx < 0) readIdx += this.cap;
+        delayedL = this.localL[readIdx];
+        delayedR = this.localR[readIdx];
       }
-      if (!this.hasPrev) {
-        this.prevL = l;
-        this.prevR = r;
-        this.hasPrev = true;
-        this.phase = 0;
-        this.emitSample(l, r);
-        this.phase += step;
-        continue;
+      if (this.fadeLeft > 0) {
+        const a = 1 - this.fadeLeft-- / this.crossfade;
+        delayedL = this.prevOutL + (delayedL - this.prevOutL) * a;
+        delayedR = this.prevOutR + (delayedR - this.prevOutR) * a;
       }
-      while (this.phase <= 1) {
-        const t = Math.max(0, Math.min(1, this.phase));
-        this.emitSample(this.prevL + (l - this.prevL) * t, this.prevR + (r - this.prevR) * t);
-        this.phase += step;
+      outL[i] = this.prevOutL = delayedL;
+      outR[i] = this.prevOutR = delayedR;
+
+      if (++this.writeCursor >= this.cap) this.writeCursor = 0;
+
+      if (sampleRate === TARGET_RATE) {
+        this.emitSample(l, r, currentTime + i / sampleRate);
+      } else {
+        if (!this.hasPrev) {
+          this.hasPrev = true;
+          this.h0L = this.h1L = this.h2L = this.h3L = l;
+          this.h0R = this.h1R = this.h2R = this.h3R = r;
+          this.emitSample(l, r, currentTime + i / sampleRate);
+          this.phase = this.step;
+        } else {
+          this.h0L = this.h1L; this.h1L = this.h2L; this.h2L = this.h3L; this.h3L = l;
+          this.h0R = this.h1R; this.h1R = this.h2R; this.h2R = this.h3R; this.h3R = r;
+          while (this.phase <= 1) {
+            const t = this.phase;
+            this.emitSample(
+              Math.max(-1, Math.min(1, hermite(this.h0L, this.h1L, this.h2L, this.h3L, t))),
+              Math.max(-1, Math.min(1, hermite(this.h0R, this.h1R, this.h2R, this.h3R, t))),
+              currentTime + (i - 1 + t) / sampleRate,
+            );
+            this.phase += this.step;
+          }
+          this.phase -= 1;
+        }
       }
-      this.phase -= 1;
-      this.prevL = l;
-      this.prevR = r;
     }
     return true;
   }

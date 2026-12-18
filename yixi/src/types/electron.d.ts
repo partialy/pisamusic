@@ -1534,6 +1534,7 @@ type ElectronIpcApi = {
     id: string,
     input: import("./qa").QaPostCommentInput,
   ) => Promise<import("./qa").QaPostCommentResult>;
+  lanLinkClockUs: () => Promise<number>;
   lanLinkGetState: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
   lanLinkStartHost: (pinRequired?: boolean) => Promise<import("./lanLink").LanLinkManagerSnapshot>;
   lanLinkStop: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
@@ -1541,6 +1542,7 @@ type ElectronIpcApi = {
   lanLinkStopScan: () => Promise<import("./lanLink").LanLinkManagerSnapshot>;
   lanLinkConnect: (params: {
     hostIp: string;
+    hostIdHint?: string;
     wsPort: number;
     pin?: string | null;
     deviceOffsetMs?: number;
@@ -1578,7 +1580,7 @@ type ElectronIpcApi = {
     playbackRate?: number;
     resetReason?: string;
   }) => Promise<void>;
-  lanLinkSendHostPcm: (pcm: Uint8Array, sampleCount?: number) => void;
+  lanLinkSendHostPcm: (pcm: Uint8Array, sampleCount?: number, playAtHostUs?: number, epoch?: number) => void;
   lanLinkSendClientMetrics: (telemetry: {
     syncState?: import("./lanLink").LanLinkSyncState;
     driftMs?: number;

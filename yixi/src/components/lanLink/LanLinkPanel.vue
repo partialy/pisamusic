@@ -86,9 +86,9 @@
               </div>
             </div>
             <div class="hero-track">
-              <div class="track-badge">{{ currentSongTitle }}</div>
+              <div class="track-badge">{{ snap.calibrationTone ? "独立节拍校准模式" : currentSongTitle }}</div>
               <span class="track-sub">
-                {{ currentSongArtist }} · DelayNode {{ snap.syncConfig.syncBufferMs }}ms 本地对齐
+                {{ snap.calibrationTone ? "4/4 拍 1Hz 校准音 · 免播歌对齐中" : `${currentSongArtist} · 本机采样对齐 ${snap.syncConfig.syncBufferMs}ms` }}
               </span>
             </div>
           </div>
@@ -106,11 +106,11 @@
               </div>
               <n-slider
                 v-model:value="driftToleranceModel"
-                :min="10"
-                :max="100"
+                :min="5"
+                :max="50"
                 :step="5"
                 @update:value="commitSyncConfig" />
-              <div class="slider-hints"><span>10ms 同屋无回声</span><span>默认 20ms</span><span>100ms 跨房</span></div>
+              <div class="slider-hints"><span>5ms 同屋精准</span><span>默认 15ms</span><span>50ms 宽松</span></div>
             </div>
 
             <div class="slider-item">
@@ -120,17 +120,17 @@
               </div>
               <n-slider
                 v-model:value="syncBufferModel"
-                :min="150"
-                :max="600"
-                :step="25"
+                :min="40"
+                :max="400"
+                :step="10"
                 @update:value="commitSyncConfig" />
-              <div class="slider-hints"><span>150ms 低延迟</span><span>默认 250ms</span><span>600ms 抗抖动</span></div>
+              <div class="slider-hints"><span>40ms 极速</span><span>默认 80ms</span><span>400ms 缓冲</span></div>
             </div>
 
             <div class="cal-row">
               <div>
-                <div class="cal-title">1Hz 节拍校准音</div>
-                <div class="cal-sub">每秒播放 1 次短促 1kHz 脉冲，辅助对齐各设备硬件延迟</div>
+                <div class="cal-title">独立节拍校准</div>
+                <div class="cal-sub">暂停音乐，每秒 1 拍（4/4 拍重音），免播歌辅助对齐各设备延迟</div>
               </div>
               <n-switch
                 :value="snap.calibrationTone"
@@ -173,7 +173,7 @@
                         </n-tag>
                       </div>
                       <span class="member-sub">
-                        {{ m.ip }} · RTT {{ m.rttMs.toFixed(1) }}ms · 误差 {{ formatSigned(m.driftMs) }}ms
+                        {{ m.ip }} · {{ m.transport }} · RTT {{ m.rttMs.toFixed(1) }}ms · 误差 {{ formatSigned(m.driftMs) }}ms
                       </span>
                     </div>
                   </div>
@@ -228,14 +228,14 @@
         <div class="hero-card">
           <div class="hero-row">
             <span class="live-status"><i class="live-dot"></i>已连接 · {{ snap.clientState.hostName }}</span>
-            <n-tag size="small" round :type="driftTagType(lanLink.localMetrics.driftMs)">
-              {{ driftLabel(lanLink.localMetrics.driftMs) }}
+            <n-tag size="small" round :type="clientBadgeType">
+              {{ clientBadgeLabel }}
             </n-tag>
           </div>
           <div class="hero-track">
-            <div class="track-badge">{{ snap.clientState.track?.title || "等待主设备播放" }}</div>
+            <div class="track-badge">{{ snap.calibrationTone ? "独立节拍校准模式" : (snap.clientState.track?.title || "等待主设备播放") }}</div>
             <span class="track-sub">
-              {{ snap.clientState.track?.artist || "连接已建立" }} · AudioWorklet 低延迟同步
+              {{ snap.calibrationTone ? "4/4 拍 1Hz 校准音 · 微调下方滑块对齐（自动记忆）" : `${snap.clientState.track?.artist || "连接已建立"} · ${snap.clientState.transport} 低延迟同步` }}
             </span>
           </div>
         </div>
@@ -243,11 +243,11 @@
         <div class="stats-3">
           <div class="stat-tile">
             <span>局域网 RTT</span>
-            <strong>{{ (snap.clientState.clock.bestRttUs / 1000).toFixed(1) }} ms</strong>
+            <strong>{{ snap.clientState.clock.sampleCount > 0 ? `${(snap.clientState.clock.bestRttUs / 1000).toFixed(1)} ms` : "-- ms" }}</strong>
           </div>
           <div class="stat-tile">
             <span>实时误差</span>
-            <strong>{{ formatSigned(lanLink.localMetrics.driftMs) }} ms</strong>
+            <strong>{{ clientIsSteady ? `${formatSigned(lanLink.localMetrics.driftMs)} ms` : "-- ms" }}</strong>
           </div>
           <div class="stat-tile">
             <span>缓冲 / 容差</span>
@@ -334,7 +334,7 @@
                 type="primary"
                 round
                 class="brand-grad-btn"
-                @click="connectDiscovered(h.ip, h.wsPort, h.pinRequired)">
+                @click="connectDiscovered(h.ip, h.wsPort, h.pinRequired, h.hostId)">
                 连接
               </n-button>
             </div>
@@ -383,11 +383,30 @@ const audioStore = useAudioStore();
 const snap = computed(() => lanLink.snapshot);
 const activeTab = ref<"host" | "client">(lanLink.isClient ? "client" : "host");
 const hostPinRequired = ref(true);
-const driftToleranceModel = ref(20);
-const syncBufferModel = ref(250);
+const driftToleranceModel = ref(15);
+const syncBufferModel = ref(80);
 const manualIp = ref("");
 const manualPort = ref("41235");
+const manualHostId = ref<string | undefined>(undefined);
 const pinInput = ref("");
+
+const clientIsSteady = computed(() => {
+  const s = lanLink.localMetrics.syncState;
+  return (s === "SYNCED" || s === "RESYNCING") && Math.abs(lanLink.localMetrics.driftMs) < 10_000;
+});
+
+const clientBadgeLabel = computed(() => {
+  const s = lanLink.localMetrics.syncState;
+  if (s === "CALIBRATING") return "校时中";
+  if (s === "BUFFERING") return "缓冲中";
+  return driftLabel(lanLink.localMetrics.driftMs);
+});
+
+const clientBadgeType = computed<"default" | "success" | "info" | "error">(() => {
+  const s = lanLink.localMetrics.syncState;
+  if (s === "CALIBRATING" || s === "BUFFERING") return "default";
+  return driftTagType(lanLink.localMetrics.driftMs);
+});
 
 const currentSongTitle = computed(() => (audioStore.currentSong as any)?.name || "当前暂无播放曲目");
 const currentSongArtist = computed(() => {
@@ -399,8 +418,8 @@ const currentSongArtist = computed(() => {
 });
 
 const deadbandText = computed(() => {
-  const d = Math.min(5, driftToleranceModel.value * 0.25);
-  return Number.isInteger(d) ? String(d) : d.toFixed(1);
+  const d = Math.min(0.5, driftToleranceModel.value * 0.05);
+  return d.toFixed(2);
 });
 
 watch(
@@ -421,6 +440,14 @@ watch(
 );
 
 function switchTab(tab: "host" | "client"): void {
+  if (tab === "client" && lanLink.isHost) {
+    window.$message?.warning?.("请先停止主设备广播，再连接其他主设备");
+    return;
+  }
+  if (tab === "host" && lanLink.isClient) {
+    window.$message?.warning?.("请先断开当前连接，再切换为主设备");
+    return;
+  }
   activeTab.value = tab;
   if (tab === "client" && !lanLink.isClient) {
     void lanLink.startScan();
@@ -450,10 +477,11 @@ function nudgeMember(clientId: string, nextOffset: number): void {
   void lanLink.controlClient({ clientId, deviceOffsetMs: clamped });
 }
 
-function connectDiscovered(ip: string, wsPort: number, pinRequired: boolean): void {
+function connectDiscovered(ip: string, wsPort: number, pinRequired: boolean, hostId: string): void {
   if (pinRequired && !/^\d{4}$/.test(pinInput.value.trim())) {
     manualIp.value = ip;
     manualPort.value = String(wsPort);
+    manualHostId.value = hostId;
     window.$message?.info?.("该主设备开启了配对码，请在下方输入 4 位 PIN 后点击直连");
     return;
   }
@@ -461,6 +489,7 @@ function connectDiscovered(ip: string, wsPort: number, pinRequired: boolean): vo
     hostIp: ip,
     wsPort,
     pin: pinRequired ? pinInput.value.trim() : null,
+    hostIdHint: hostId,
   });
 }
 
@@ -472,13 +501,14 @@ function handleManualConnect(): void {
     hostIp: ip,
     wsPort: port,
     pin: pinInput.value.trim() || null,
+    hostIdHint: manualHostId.value,
   });
 }
 
 function driftTagType(driftMs: number): "success" | "info" | "error" {
   const tol = snap.value.syncConfig.driftToleranceMs;
   const abs = Math.abs(driftMs);
-  if (abs <= Math.min(5, tol * 0.25)) return "success";
+  if (abs <= Math.min(0.5, tol * 0.05)) return "success";
   if (abs <= tol) return "info";
   return "error";
 }
@@ -486,7 +516,7 @@ function driftTagType(driftMs: number): "success" | "info" | "error" {
 function driftLabel(driftMs: number): string {
   const tol = snap.value.syncConfig.driftToleranceMs;
   const abs = Math.abs(driftMs);
-  if (abs <= Math.min(5, tol * 0.25)) return "死区直通";
+  if (abs <= Math.min(0.5, tol * 0.05)) return "死区直通";
   if (abs <= tol) return "微调追赶";
   return "超差硬纠";
 }

@@ -16,9 +16,10 @@ export const LAN_LINK_AUDIO = {
   sampleRate: 48_000,
   channels: 2,
   bitsPerSample: 16,
-  frameDurationMs: 20,
-  samplesPerChannelPerFrame: 960,
-  pcmBytesPerFrame: 3840,
+  frameDurationMs: 5,
+  samplesPerChannelPerFrame: 240,
+  pcmBytesPerFrame: 960,
+  maxSamplesPerChannelPerFrame: 960,
 } as const;
 
 export const LAN_LINK_BINARY = {
@@ -41,17 +42,18 @@ export const LAN_LINK_BINARY = {
 } as const;
 
 export const LAN_LINK_SYNC_BOUNDS = {
-  driftToleranceMs: { min: 10, max: 100, default: 20, step: 5 },
-  syncBufferMs: { min: 150, max: 600, default: 250, step: 25 },
+  driftToleranceMs: { min: 5, max: 50, default: 15, step: 5 },
+  syncBufferMs: { min: 40, max: 400, default: 80, step: 10 },
   deviceOffsetMs: { min: -300, max: 300, default: 0, step: 5 },
-  deadbandMaxMs: 5,
-  deadbandToleranceRatio: 0.25,
-  softResampleMaxDeltaRatio: 0.008,
+  deadbandMaxMs: 0.5,
+  deadbandToleranceRatio: 0.05,
+  softResampleMaxDeltaRatio: 0.001,
   hardResyncCrossfadeMs: 5,
-  hostClientSendQueueMaxFrames: 15,
+  hostClientSendQueueMaxFrames: 64,
 } as const;
 
 export type LanLinkRole = "IDLE" | "HOST" | "CLIENT";
+export type AudioTransport = "UDP" | "WS";
 export type LanLinkPlatform = "android" | "windows" | "macos" | "linux";
 export type LanLinkSyncState = "CALIBRATING" | "BUFFERING" | "SYNCED" | "RESYNCING";
 export type LanLinkPlaybackStatus = "PLAYING" | "PAUSED" | "BUFFERING" | "STOPPED";
@@ -61,7 +63,9 @@ export type LanLinkResetReason =
   | "PAUSE"
   | "RESUME"
   | "BUFFER_CHANGED"
-  | "FORMAT_CHANGED";
+  | "FORMAT_CHANGED"
+  | "CALIBRATION_START"
+  | "CALIBRATION_STOP";
 export type LanLinkRejectCode =
   | "INVALID_PIN"
   | "ROOM_FULL"
@@ -118,7 +122,7 @@ export interface LanLinkAudioFormat {
   sampleRate: 48000;
   channels: 2;
   bitsPerSample: 16;
-  frameDurationMs: 20;
+  frameDurationMs: 5;
 }
 
 export interface LanLinkSyncConfig {
@@ -144,6 +148,7 @@ export interface LanLinkTrackSnapshot {
 }
 
 export interface LanLinkMemberSummary {
+  transport: AudioTransport;
   clientId: string;
   deviceName: string;
   platform: LanLinkPlatform;
@@ -164,13 +169,16 @@ export interface LanLinkWsPayloadMap {
     pin: string | null;
     resumeToken: string | null;
     deviceOffsetMs: number;
+    hasSavedOffset?: boolean;
     capabilities: {
+      udpAudioV1?: boolean;
       codecs: string[];
       sampleRates: number[];
       outputLatencyHintMs: number;
     };
   };
   "auth.welcome": {
+    udpAudio?: { port: number; key: string };
     sessionId: string;
     sessionToken: string;
     hostId: string;
@@ -196,6 +204,8 @@ export interface LanLinkWsPayloadMap {
     hSendUs: number;
   };
   "sync.config_update": LanLinkSyncConfig;
+  "audio.transport": { mode: AudioTransport; epoch?: number; seq?: number };
+  "audio.fallback": Record<string, never>;
   "sync.client_control": {
     muted?: boolean;
     volume?: number;
@@ -209,6 +219,7 @@ export interface LanLinkWsPayloadMap {
     intervalMs: number;
   };
   "sync.metrics_report": {
+    lostFrames?: number;
     state: LanLinkSyncState;
     rttMs: number;
     driftMs: number;
@@ -260,7 +271,8 @@ export interface LanLinkBinaryFrame {
 }
 
 export function clampSyncConfig(config: Partial<LanLinkSyncConfig>): LanLinkSyncConfig {
-  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(value)));
+  const clamp = (value: number, min: number, max: number) =>
+    Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : min;
   const tol = LAN_LINK_SYNC_BOUNDS.driftToleranceMs;
   const buf = LAN_LINK_SYNC_BOUNDS.syncBufferMs;
   return {
@@ -270,6 +282,7 @@ export function clampSyncConfig(config: Partial<LanLinkSyncConfig>): LanLinkSync
 }
 
 export function clampDeviceOffsetMs(offsetMs: number): number {
+  if (!Number.isFinite(offsetMs)) return 0;
   const bounds = LAN_LINK_SYNC_BOUNDS.deviceOffsetMs;
   return Math.min(bounds.max, Math.max(bounds.min, Math.round(offsetMs)));
 }
@@ -334,8 +347,9 @@ export function decodeAudioFrame(buffer: Uint8Array): LanLinkBinaryFrame | null 
   const payload = buffer.subarray(LAN_LINK_BINARY.headerBytes);
 
   if (
-    frameType === LAN_LINK_BINARY.frameType.AUDIO &&
-    codec === LAN_LINK_BINARY.codec.PCM_S16LE_48K_2CH &&
+    codec !== LAN_LINK_BINARY.codec.PCM_S16LE_48K_2CH ||
+    frameType < LAN_LINK_BINARY.frameType.AUDIO || frameType > LAN_LINK_BINARY.frameType.END_OF_STREAM ||
+    sampleCount > LAN_LINK_AUDIO.maxSamplesPerChannelPerFrame ||
     payload.byteLength !== sampleCount * LAN_LINK_AUDIO.channels * 2
   ) {
     return null;

@@ -1,4 +1,7 @@
 export type LanLinkRole = "IDLE" | "HOST" | "CLIENT";
+export type LanLinkPhase = "IDLE" | "SCANNING" | "STARTING" | "HOST" | "CONNECTING"
+  | "CALIBRATING" | "PLAYING" | "RECONNECTING" | "STOPPING";
+export type LanLinkTransport = "WS" | "UDP";
 export type LanLinkPlatform = "android" | "windows" | "macos" | "linux";
 export type LanLinkSyncState = "CALIBRATING" | "BUFFERING" | "SYNCED" | "RESYNCING";
 
@@ -28,6 +31,7 @@ export interface DiscoveredLanHost {
 }
 
 export interface LanLinkMemberSummary {
+  transport: LanLinkTransport;
   clientId: string;
   deviceName: string;
   platform: LanLinkPlatform;
@@ -60,11 +64,13 @@ export interface LanLinkClockSnapshot {
   calibrated: boolean;
   sampleCount: number;
   offsetUs: number;
+  skewPpm?: number;
   bestRttUs: number;
   lastRttUs: number;
 }
 
 export interface LanLinkClientSnapshot {
+  transport: LanLinkTransport;
   connected: boolean;
   reconnecting: boolean;
   hostId: string | null;
@@ -85,6 +91,9 @@ export interface LanLinkClientSnapshot {
 
 export interface LanLinkManagerSnapshot {
   role: LanLinkRole;
+  phase: LanLinkPhase;
+  epoch: number;
+  errorMessage: string | null;
   localIp: string | null;
   hostId: string;
   deviceName: string;
