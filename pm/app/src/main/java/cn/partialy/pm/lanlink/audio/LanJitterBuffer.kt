@@ -97,8 +97,14 @@ class LanJitterBuffer(
             // 若发生 DISCONTINUITY 或空缓冲重启，用新帧时间戳重锚队头
             val isDiscontinuous = (frame.header.flags and LanLinkProtocol.FLAG_DISCONTINUITY) != 0
             if (available == 0 || isDiscontinuous) {
-                if (isDiscontinuous && available > 0) {
-                    clearLocked()
+                if (isDiscontinuous) {
+                    if (available > 0) {
+                        clearLocked()
+                    }
+                    startedPlayback = false
+                } else if (startedPlayback && hasHeadTime && abs(playAtClientUs.toDouble() - headPlayAtClientUs) > 100_000.0) {
+                    // 空缓冲重连/恢复流时出现 >100ms 时间断层，重新进入静音对齐等待开声点
+                    startedPlayback = false
                 }
                 hasHeadTime = true
                 headPlayAtClientUs = playAtClientUs.toDouble()
@@ -161,7 +167,10 @@ class LanJitterBuffer(
             val gain = if (muted) 0f else volume.coerceIn(0f, 1f)
 
             if (available == 0 || !hasHeadTime) {
-                if (startedPlayback) underruns++
+                if (startedPlayback) {
+                    underruns++
+                    resetPlaybackOnUnderrunLocked()
+                }
                 fillSilence(outInterleaved, outSampleCount)
                 syncState = LanLinkSyncState.BUFFERING
                 return metricsLocked()
@@ -250,16 +259,20 @@ class LanJitterBuffer(
         gain: Float,
     ) {
         if (count <= 0) return
+        var hitUnderrun = false
         if (rate == 1.0 && resamplerPhase == 0.0) {
             for (i in 0 until count) {
                 val outPos = (startSample + i) * 2
                 if (available == 0) {
-                    underruns++
-                    out[outPos] = 0
-                    out[outPos + 1] = 0
+                    hitUnderrun = true
+                    for (j in i until count) {
+                        val pos = (startSample + j) * 2
+                        out[pos] = 0
+                        out[pos + 1] = 0
+                    }
                     lastOutL = 0f
                     lastOutR = 0f
-                    continue
+                    break
                 }
                 val rawL = leftRing[readIdx].toFloat()
                 val rawR = rightRing[readIdx].toFloat()
@@ -268,6 +281,11 @@ class LanJitterBuffer(
                 available--
                 headPlayAtClientUs += usPerSample
                 writeWithFade(out, outPos, rawL * gain, rawR * gain)
+            }
+            if (hitUnderrun) {
+                underruns++
+                resetPlaybackOnUnderrunLocked()
+                syncState = LanLinkSyncState.BUFFERING
             }
             return
         }
@@ -285,11 +303,15 @@ class LanJitterBuffer(
                     resamplerPhase = 0.0
                     writeWithFade(out, outPos, rawL * gain, rawR * gain)
                 } else {
-                    underruns++
-                    out[outPos] = 0
-                    out[outPos + 1] = 0
+                    hitUnderrun = true
+                    for (j in i until count) {
+                        val pos = (startSample + j) * 2
+                        out[pos] = 0
+                        out[pos + 1] = 0
+                    }
                     lastOutL = 0f
                     lastOutR = 0f
+                    break
                 }
                 continue
             }
@@ -310,6 +332,21 @@ class LanJitterBuffer(
                 resamplerPhase -= advance
             }
         }
+        if (hitUnderrun) {
+            underruns++
+            resetPlaybackOnUnderrunLocked()
+            syncState = LanLinkSyncState.BUFFERING
+        }
+    }
+
+    private fun resetPlaybackOnUnderrunLocked() {
+        startedPlayback = false
+        hasHeadTime = false
+        headPlayAtClientUs = 0.0
+        resamplerPhase = 0.0
+        fadeRemaining = 0
+        lastDriftMs = 0.0
+        lastPlaybackRate = 1.0
     }
 
     private fun writeWithFade(out: ShortArray, outPos: Int, targetL: Float, targetR: Float) {

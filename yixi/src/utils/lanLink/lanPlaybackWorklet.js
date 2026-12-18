@@ -71,7 +71,15 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
     const count = Math.floor(int16.length / 2);
     if (count <= 0) return;
     if (this.available === 0 || discontinuous) {
-      if (discontinuous && this.available > 0) this.clearAll();
+      if (discontinuous) {
+        this.clearAll();
+      } else if (
+        this.started &&
+        this.headTargetSec !== null &&
+        Math.abs(targetAudioTimeSec - this.headTargetSec) > 0.1
+      ) {
+        this.started = false;
+      }
       this.headTargetSec = targetAudioTimeSec;
       this.phase = 0;
     } else if (this.headTargetSec !== null) {
@@ -122,7 +130,10 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
     const gain = this.muted ? 0 : this.volume;
 
     if (this.available === 0 || this.headTargetSec === null) {
-      if (this.started) this.underruns++;
+      if (this.started) {
+        this.underruns++;
+        this.resetOnUnderrun();
+      }
       outL.fill(0);
       outR.fill(0);
       this.lastL = 0;
@@ -189,6 +200,7 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
       this.syncState = "SYNCED";
     }
 
+    let hitUnderrun = false;
     for (let i = 0; i < count; i++) {
       if (this.available < 2) {
         if (this.available === 1) {
@@ -198,9 +210,12 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
           this.headTargetSec += 1 / sampleRate;
           this.phase = 0;
         } else {
-          this.underruns++;
-          outL[i] = 0;
-          outR[i] = 0;
+          hitUnderrun = true;
+          outL.fill(0, i);
+          outR.fill(0, i);
+          this.lastL = 0;
+          this.lastR = 0;
+          break;
         }
         continue;
       }
@@ -216,9 +231,22 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
         this.phase -= adv;
       }
     }
+    if (hitUnderrun) {
+      this.underruns++;
+      this.resetOnUnderrun();
+      this.syncState = "BUFFERING";
+    }
 
     this.maybeReport();
     return true;
+  }
+
+  resetOnUnderrun() {
+    this.started = false;
+    this.headTargetSec = null;
+    this.phase = 0;
+    this.fadeLeft = 0;
+    this.lastDriftMs = 0;
   }
 
   maybeReport() {

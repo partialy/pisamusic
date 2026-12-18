@@ -202,8 +202,17 @@ export class LanJitterBuffer {
 
     const isDiscontinuous = (frame.header.flags & LAN_LINK_BINARY.flag.DISCONTINUITY) !== 0;
     if (this.available === 0 || isDiscontinuous) {
-      if (isDiscontinuous && this.available > 0) {
-        this.clearSamplesOnly();
+      if (isDiscontinuous) {
+        if (this.available > 0) {
+          this.clearSamplesOnly();
+        }
+        this.startedPlayback = false;
+      } else if (
+        this.startedPlayback &&
+        this.hasHeadTime &&
+        Math.abs(playAtClientUs - this.headPlayAtClientUs) > 100_000
+      ) {
+        this.startedPlayback = false;
       }
       this.hasHeadTime = true;
       this.headPlayAtClientUs = playAtClientUs;
@@ -253,7 +262,10 @@ export class LanJitterBuffer {
     const gain = muted ? 0 : Math.max(0, Math.min(1, volume));
 
     if (this.available === 0 || !this.hasHeadTime) {
-      if (this.startedPlayback) this.underruns++;
+      if (this.startedPlayback) {
+        this.underruns++;
+        this.resetPlaybackOnUnderrun();
+      }
       outL.fill(0, 0, count);
       outR.fill(0, 0, count);
       this.lastOutL = 0;
@@ -342,15 +354,16 @@ export class LanJitterBuffer {
     rate: number,
     gain: number,
   ): void {
+    let hitUnderrun = false;
     for (let i = 0; i < count; i++) {
       const idx = start + i;
       if (this.available === 0) {
-        this.underruns++;
-        outL[idx] = 0;
-        outR[idx] = 0;
+        hitUnderrun = true;
+        outL.fill(0, idx, start + count);
+        outR.fill(0, idx, start + count);
         this.lastOutL = 0;
         this.lastOutR = 0;
-        continue;
+        break;
       }
       if (rate === 1 && this.resamplerPhase === 0) {
         const l = this.leftRing[this.readIdx] * gain;
@@ -391,6 +404,21 @@ export class LanJitterBuffer {
         this.resamplerPhase -= adv;
       }
     }
+    if (hitUnderrun) {
+      this.underruns++;
+      this.resetPlaybackOnUnderrun();
+      this.syncState = "BUFFERING";
+    }
+  }
+
+  private resetPlaybackOnUnderrun(): void {
+    this.startedPlayback = false;
+    this.hasHeadTime = false;
+    this.headPlayAtClientUs = 0;
+    this.resamplerPhase = 0;
+    this.fadeRemaining = 0;
+    this.lastDriftMs = 0;
+    this.lastPlaybackRate = 1;
   }
 
   private writeWithFade(outL: Float32Array, outR: Float32Array, idx: number, targetL: number, targetR: number): void {
