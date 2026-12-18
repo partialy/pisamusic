@@ -21,7 +21,10 @@ import {
   saveAdminNotificationTemplate,
   sendAdminNotificationCampaign,
   sendTemplatedNotification,
+  setAdminNotificationTemplateEnabled,
 } from "./notificationService";
+import { BUILTIN_NOTIFICATION_TEMPLATES } from "./notificationTemplates";
+import { setAdminUserMute, removeAdminUserMute } from "./im/imMuteService";
 
 async function createFixture() {
   const raw = new DatabaseSync(":memory:");
@@ -201,6 +204,43 @@ test("管理员群发（VIP / 全部）与客户端收件箱阅读、一键已�
     await deleteClientNotification("u1", u1List.list[0]!.id, db);
     const afterDel = await listClientNotifications("u1", { offset: "0", limit: "10" }, db);
     assert.equal(afterDel.total, 1);
+  } finally {
+    await db.close();
+  }
+});
+
+test("15 套内置事件模板均可安全插值发送，且事件开关可一键启停业务钩子", async () => {
+  const db = await createFixture();
+  try {
+    assert.equal(BUILTIN_NOTIFICATION_TEMPLATES.length, 15);
+    for (const tpl of BUILTIN_NOTIFICATION_TEMPLATES) {
+      const vars: Record<string, string> = {};
+      for (const v of tpl.variables) vars[v.key] = v.example;
+      const res = await sendTemplatedNotification({
+        userId: "u1",
+        templateCode: tpl.code,
+        dedupeKey: `all-tpl:${tpl.code}`,
+        variables: vars,
+        db,
+      });
+      assert.equal(res.sent, true, `模板 ${tpl.code} 应能正常发送`);
+    }
+    assert.equal((await getClientNotificationSummary("u1", db)).unreadCount, 15);
+
+    // 通过快速开关关闭 im_muted，禁言操作不再产生新通知
+    const disabled = await setAdminNotificationTemplateEnabled("im_muted", false, "admin", db);
+    assert.equal(disabled.enabled, false);
+    await setAdminUserMute("u2", { reason: "测试静默禁言" }, "admin", db);
+    assert.equal((await getClientNotificationSummary("u2", db)).unreadCount, 0);
+
+    // 重新开启 im_muted 并解除禁言（im_unmuted 默认开启）
+    await setAdminNotificationTemplateEnabled("im_muted", true, "admin", db);
+    await setAdminUserMute("u2", { reason: "测试恢复通知禁言" }, "admin", db);
+    await removeAdminUserMute("u2", db);
+    const u2List = await listClientNotifications("u2", { offset: "0", limit: "10" }, db);
+    assert.equal(u2List.total, 2);
+    assert.ok(u2List.list.some((n) => n.title.includes("发言已被限制")));
+    assert.ok(u2List.list.some((n) => n.title.includes("发言限制已解除")));
   } finally {
     await db.close();
   }

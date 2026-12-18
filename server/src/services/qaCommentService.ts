@@ -9,6 +9,7 @@ import {
 import { buildPaginatedList } from "../utils/pagination";
 import { FaqError, faqId, faqObject, qaText } from "./faqCommon";
 import { qaQuery, requirePublicFaq } from "./qaContentService";
+import { sendTemplatedNotification } from "./notificationService";
 
 function commentView(row: CommentRow, admin = false) {
   const hidden = row.status === "hidden";
@@ -108,6 +109,19 @@ export async function submitComment(rawId: unknown, raw: unknown, author: { id: 
       };
       attempted = true;
       await insertComment(tx, row);
+      if (target && target.user_id && target.user_id !== author.id) {
+        await sendTemplatedNotification({
+          userId: target.user_id,
+          templateCode: "qa_comment_replied",
+          dedupeKey: `qa-comment-reply:${row.id}`,
+          variables: {
+            replierName: author.nickname || "用户",
+            faqTitle: faq.title || "常见问题",
+            replyExcerpt: content.slice(0, 120),
+          },
+          db: tx,
+        }).catch(() => undefined);
+      }
       return commentView(row);
     });
   } catch (error) {

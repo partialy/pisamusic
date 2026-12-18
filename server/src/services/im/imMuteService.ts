@@ -14,6 +14,11 @@ import {
   resolveNormalUserPeerProfile,
 } from "./imProfileService";
 import { ImError, type ImMuteInfo, type ImPeerProfile } from "./imTypes";
+import { sendTemplatedNotification } from "../notificationService";
+
+function formatUtc8(ts: number): string {
+  return new Date(ts + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
+}
 
 export interface AdminImMuteListItem {
   userId: string;
@@ -76,6 +81,17 @@ export async function setAdminUserMute(
     db,
   );
 
+  await sendTemplatedNotification({
+    userId: uid,
+    templateCode: "im_muted",
+    dedupeKey: `im-mute:${uid}:${now}`,
+    variables: {
+      durationLabel: mutedUntil === null ? "永久限制" : `限制至 ${formatUtc8(mutedUntil)}`,
+      reason: reason || "违反会话使用规范",
+    },
+    db,
+  }).catch(() => undefined);
+
   return {
     userId: saved.user_id,
     muted: true,
@@ -94,6 +110,18 @@ export async function removeAdminUserMute(
   const uid = userId.trim();
   if (!uid) throw new ImError("IM_INVALID_PARAM", "缺少用户 ID", 400);
   const removed = await deleteUserMuteRow(uid, db);
+  if (removed) {
+    const now = Date.now();
+    await sendTemplatedNotification({
+      userId: uid,
+      templateCode: "im_unmuted",
+      dedupeKey: `im-unmute:${uid}:${now}`,
+      variables: {
+        operatedAt: formatUtc8(now),
+      },
+      db,
+    }).catch(() => undefined);
+  }
   return { userId: uid, removed };
 }
 

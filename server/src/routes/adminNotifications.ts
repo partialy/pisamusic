@@ -7,6 +7,7 @@ import {
   resetAdminNotificationTemplate,
   saveAdminNotificationTemplate,
   sendAdminNotificationCampaign,
+  setAdminNotificationTemplateEnabled,
 } from "../services/notificationService";
 import { fail, ok } from "../types/response";
 
@@ -39,6 +40,23 @@ adminNotificationsRouter.put("/templates/:code", async (req, res) => {
     return res.json(ok(saved, "通知模板已保存"));
   } catch (error) {
     return handleError(res, error, "保存通知模板失败");
+  }
+});
+
+adminNotificationsRouter.patch("/templates/:code/enabled", async (req, res) => {
+  try {
+    const body = (req.body && typeof req.body === "object" ? req.body : {}) as Record<string, unknown>;
+    if (typeof body.enabled !== "boolean") {
+      return res.status(400).json(fail("enabled 必须为布尔值", 400));
+    }
+    const updated = await setAdminNotificationTemplateEnabled(
+      String(req.params.code ?? ""),
+      body.enabled,
+      getAdminAuth(req).username,
+    );
+    return res.json(ok(updated, body.enabled ? "已开启该事件通知" : "已关闭该事件通知"));
+  } catch (error) {
+    return handleError(res, error, "切换通知开关失败");
   }
 });
 

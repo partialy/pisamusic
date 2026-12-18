@@ -77,6 +77,16 @@ export function saveNotificationTemplate(
   });
 }
 
+export function setNotificationTemplateEnabled(
+  code: string,
+  enabled: boolean,
+): Promise<AdminNotificationTemplate> {
+  return request<AdminNotificationTemplate>(`/templates/${encodeURIComponent(code)}/enabled`, {
+    method: "PATCH",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 export function resetNotificationTemplate(code: string): Promise<AdminNotificationTemplate> {
   return request<AdminNotificationTemplate>(`/templates/${encodeURIComponent(code)}/reset`, {
     method: "POST",

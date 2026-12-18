@@ -319,6 +319,36 @@ export async function saveAdminNotificationTemplate(
   return list.find((t) => t.code === builtin.code)!;
 }
 
+export async function setAdminNotificationTemplateEnabled(
+  code: string,
+  enabled: boolean,
+  operator: string,
+  db: DbClient = getAppDb(),
+): Promise<AdminNotificationTemplateView> {
+  const builtin = BUILTIN_TEMPLATE_MAP.get(code);
+  if (!builtin) throw new NotificationError("通知模板不存在", 404, "TEMPLATE_NOT_FOUND");
+  const stored = await readStoredNotificationTemplate(code, db);
+  const now = Date.now();
+  await upsertNotificationTemplate(
+    {
+      code: builtin.code,
+      category: stored?.category ?? builtin.category,
+      name: stored?.name || builtin.name,
+      description: stored?.description || builtin.description,
+      title_template: stored?.title_template ?? builtin.titleTemplate,
+      body_doc_json: stored?.body_doc_json ?? serializeStoredPmDoc(builtin.bodyDoc),
+      tone: stored?.tone ?? builtin.tone,
+      variables_json: JSON.stringify(builtin.variables),
+      enabled: enabled ? 1 : 0,
+      updated_by: operator,
+      updated_at: now,
+    },
+    db,
+  );
+  const list = await listAdminNotificationTemplates(db);
+  return list.find((t) => t.code === builtin.code)!;
+}
+
 export async function resetAdminNotificationTemplate(
   code: string,
   db: DbClient = getAppDb(),

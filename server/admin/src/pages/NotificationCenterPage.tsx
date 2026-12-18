@@ -25,6 +25,7 @@ import {
   EyeOutlined,
   ReloadOutlined,
   RollbackOutlined,
+  SearchOutlined,
   SendOutlined,
 } from "@ant-design/icons";
 import {
@@ -33,6 +34,7 @@ import {
   resetNotificationTemplate,
   saveNotificationTemplate,
   sendNotificationCampaign,
+  setNotificationTemplateEnabled,
   type AdminNotificationCampaign,
   type AdminNotificationTemplate,
   type NotificationCategory,
@@ -88,6 +90,9 @@ export default function NotificationCenterPage() {
   const [templates, setTemplates] = useState<AdminNotificationTemplate[]>([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [templatesError, setTemplatesError] = useState("");
+  const [tplCategoryFilter, setTplCategoryFilter] = useState<NotificationCategory | "all">("all");
+  const [tplKeyword, setTplKeyword] = useState("");
+  const [togglingCode, setTogglingCode] = useState<string | null>(null);
   const [editingTpl, setEditingTpl] = useState<AdminNotificationTemplate | null>(null);
   const [tplSaving, setTplSaving] = useState(false);
 
@@ -190,6 +195,34 @@ export default function NotificationCenterPage() {
     }
   }
 
+  const filteredTemplates = useMemo(() => {
+    const kw = tplKeyword.trim().toLowerCase();
+    return templates.filter((item) => {
+      if (tplCategoryFilter !== "all" && item.category !== tplCategoryFilter) return false;
+      if (!kw) return true;
+      return (
+        item.name.toLowerCase().includes(kw) ||
+        item.code.toLowerCase().includes(kw) ||
+        item.description.toLowerCase().includes(kw) ||
+        item.titleTemplate.toLowerCase().includes(kw)
+      );
+    });
+  }, [templates, tplCategoryFilter, tplKeyword]);
+
+  async function handleToggleTemplateEnabled(row: AdminNotificationTemplate, nextEnabled: boolean) {
+    setTogglingCode(row.code);
+    try {
+      const updated = await setNotificationTemplateEnabled(row.code, nextEnabled);
+      setTemplates((prev) => prev.map((t) => (t.code === updated.code ? updated : t)));
+      if (editingTpl?.code === updated.code) setEditingTpl(updated);
+      void message.success(nextEnabled ? `已开启「${row.name}」自动通知` : `已关闭「${row.name}」自动通知`);
+    } catch (err) {
+      void message.error(err instanceof Error ? err.message : "切换事件开关失败");
+    } finally {
+      setTogglingCode(null);
+    }
+  }
+
   async function handleResetTemplate(code: string) {
     try {
       const reset = await resetNotificationTemplate(code);
@@ -283,13 +316,19 @@ export default function NotificationCenterPage() {
       ellipsis: true,
     },
     {
-      title: "状态",
+      title: "自动发送",
       key: "enabled",
-      width: 90,
+      width: 96,
+      align: "center",
       render: (_, row) => (
-        <Tag color={row.enabled ? "green" : "default"} style={{ marginInlineEnd: 0 }}>
-          {row.enabled ? "启用" : "停用"}
-        </Tag>
+        <Tooltip title={row.enabled ? "触发该事件时自动发送通知" : "已关闭：触发该事件时静默不发通知"}>
+          <Switch
+            size="small"
+            checked={row.enabled}
+            loading={togglingCode === row.code}
+            onChange={(checked) => void handleToggleTemplateEnabled(row, checked)}
+          />
+        </Tooltip>
       ),
     },
     {
@@ -402,13 +441,34 @@ export default function NotificationCenterPage() {
           items={[
             {
               key: "templates",
-              label: "事件模板",
+              label: "事件模板与开关",
               children: (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Typography.Text type="secondary" className="text-xs">
-                      业务事件（权益发放、反馈回复、问答答复、投稿审核等）自动按模板生成 PMDoc v1 站内通知。
-                    </Typography.Text>
+                    <Space wrap size={8}>
+                      <Select
+                        style={{ width: 140 }}
+                        value={tplCategoryFilter}
+                        options={[
+                          { value: "all", label: "全部分类" },
+                          { value: "benefit", label: "权益与活动" },
+                          { value: "interaction", label: "互动与审核" },
+                          { value: "system", label: "系统与安全" },
+                        ]}
+                        onChange={(val) => setTplCategoryFilter(val)}
+                      />
+                      <Input
+                        allowClear
+                        style={{ width: 240 }}
+                        prefix={<SearchOutlined className="pisa-text-tertiary" />}
+                        placeholder="搜索事件名称、代码或标题"
+                        value={tplKeyword}
+                        onChange={(e) => setTplKeyword(e.target.value)}
+                      />
+                      <Typography.Text type="secondary" className="text-xs">
+                        已启用 {templates.filter((t) => t.enabled).length} / {templates.length} 项事件触发通知
+                      </Typography.Text>
+                    </Space>
                     <Button icon={<ReloadOutlined />} loading={templatesLoading} onClick={() => void loadTemplates()}>
                       刷新
                     </Button>
@@ -419,7 +479,7 @@ export default function NotificationCenterPage() {
                     size="middle"
                     bordered
                     loading={templatesLoading}
-                    dataSource={templates}
+                    dataSource={filteredTemplates}
                     columns={templateColumns}
                     pagination={false}
                   />
