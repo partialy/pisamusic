@@ -6,6 +6,7 @@ import { changeFaqStatus, nextVersion, readFaq } from "../db/faqStore";
 import { findQuestionRequest, insertQuestion, listQuestions, myQuestion, readQuestion, type QuestionRow, type QuestionStatus } from "../db/qaStore";
 import { expectedVersion, FaqError, faqId, faqObject, qaText } from "./faqCommon";
 import { adminFaqV2Detail, persistFaqV2, qaQuery } from "./qaContentService";
+import { sendTemplatedNotification } from "./notificationService";
 
 function toMyQuestion(row: QuestionRow) {
   return {
@@ -103,6 +104,16 @@ export function replyToQuestion(rawId: unknown, raw: unknown, admin: string, db:
     const updatedAt = nextVersion(row.updated_at);
     await tx.execute("UPDATE qa_user_questions SET status='replied',private_reply=?,replied_by=?,answered_at=?,updated_at=? WHERE id=?",
       [privateReply, admin, updatedAt, updatedAt, id]);
+    await sendTemplatedNotification({
+      userId: row.user_id,
+      templateCode: "qa_replied",
+      dedupeKey: `qa-reply:${id}:${updatedAt}`,
+      variables: {
+        questionTitle: row.title,
+        replyExcerpt: privateReply.slice(0, 120),
+      },
+      db: tx,
+    }).catch(() => undefined);
     return questionDetail(tx, { ...row, status: "replied", private_reply: privateReply, replied_by: admin, answered_at: updatedAt, updated_at: updatedAt });
   });
 }
@@ -138,6 +149,18 @@ export function publishQuestion(rawId: unknown, raw: unknown, admin: string, db:
     const repliedBy = answeredAt === updatedAt ? admin : row.replied_by;
     await tx.execute("UPDATE qa_user_questions SET status='published',private_reply=?,replied_by=?,public_faq_id=?,answered_at=?,updated_at=? WHERE id=?",
       [privateReply, repliedBy, faqId, answeredAt, updatedAt, id]);
+    if (!editingPublic) {
+      await sendTemplatedNotification({
+        userId: row.user_id,
+        templateCode: "qa_replied",
+        dedupeKey: `qa-publish:${id}`,
+        variables: {
+          questionTitle: row.title,
+          replyExcerpt: privateReply.slice(0, 120),
+        },
+        db: tx,
+      }).catch(() => undefined);
+    }
     return {
       ...adminQuestion({ ...row, status: "published", private_reply: privateReply, replied_by: repliedBy, public_faq_id: faqId,
         public_status: "published", answered_at: answeredAt, updated_at: updatedAt }),
