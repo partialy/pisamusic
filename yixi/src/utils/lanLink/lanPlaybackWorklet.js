@@ -74,6 +74,15 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
       if (discontinuous && this.available > 0) this.clearAll();
       this.headTargetSec = targetAudioTimeSec;
       this.phase = 0;
+    } else if (this.headTargetSec !== null) {
+      const expectedTailSec = this.headTargetSec + this.available / sampleRate;
+      const tailDeltaSec = targetAudioTimeSec - expectedTailSec;
+      if (Math.abs(tailDeltaSec) > 0.5) {
+        this.clearAll();
+        this.headTargetSec = targetAudioTimeSec;
+      } else if (Math.abs(tailDeltaSec) > 0.0005) {
+        this.headTargetSec += tailDeltaSec * 0.3;
+      }
     }
     const overflow = this.available + count - this.cap;
     if (overflow > 0) {
@@ -124,10 +133,19 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
     }
 
     const driftMs = (currentTime - this.headTargetSec) * 1000;
-    this.lastDriftMs = driftMs;
 
     if (!this.started) {
+      if (this.headTargetSec - currentTime > 2.0) {
+        this.clearAll();
+        this.lastDriftMs = 0;
+        outL.fill(0);
+        outR.fill(0);
+        this.syncState = "BUFFERING";
+        this.maybeReport();
+        return true;
+      }
       if (currentTime + count / sampleRate < this.headTargetSec) {
+        this.lastDriftMs = 0;
         outL.fill(0);
         outR.fill(0);
         this.syncState = "BUFFERING";
@@ -135,8 +153,11 @@ class LanPlaybackProcessor extends AudioWorkletProcessor {
         return true;
       }
       this.started = true;
+      this.lastDriftMs = 0;
       this.syncState = "SYNCED";
     }
+
+    this.lastDriftMs = driftMs;
 
     const absDrift = Math.abs(driftMs);
     const deadband = Math.min(5, this.driftToleranceMs * 0.25);

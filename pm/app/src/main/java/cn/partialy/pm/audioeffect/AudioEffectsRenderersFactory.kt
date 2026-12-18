@@ -26,6 +26,6 @@ class AudioEffectsRenderersFactory(context: Context, private val manager: AudioE
             .setAudioProcessors(arrayOf<AudioProcessor>(processor, lanTap))
             .setEnableFloatOutput(false)
             .setEnableAudioOutputPlaybackParameters(false)
-            .build(), analysis)
+            .build(), analysis, lanTap)
     }
 }

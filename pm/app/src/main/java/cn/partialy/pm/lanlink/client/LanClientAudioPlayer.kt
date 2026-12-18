@@ -156,7 +156,8 @@ class LanClientAudioPlayer(
         if (track.getTimestamp(ts)) {
             val playedFrames = ts.framePosition
             val queuedFrames = (writtenFrames - playedFrames).coerceAtLeast(0L)
-            val tsAgeUs = (nowUs - ts.nanoTime / 1000L).coerceAtLeast(0L)
+            // AudioTimestamp.nanoTime 使用 CLOCK_MONOTONIC (System.nanoTime)，不可与 elapsedRealtimeNanos 相减
+            val tsAgeUs = ((System.nanoTime() - ts.nanoTime) / 1000L).coerceIn(0L, 500_000L)
             val estimatedUs = (queuedFrames * 1_000_000L / sampleRate) - tsAgeUs
             if (estimatedUs in 0L..500_000L) return estimatedUs
         }

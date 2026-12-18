@@ -306,13 +306,27 @@ class LanLinkActivity : BaseActivity() {
         if (isClientConnected) {
             val cs = snap.clientState
             val tol = cs.syncConfig.driftToleranceMs
-            val buf = cs.syncConfig.syncBufferMs
+            val syncState = cs.syncState
+            val isSteady = syncState == cn.partialy.pm.lanlink.protocol.LanLinkSyncState.SYNCED ||
+                syncState == cn.partialy.pm.lanlink.protocol.LanLinkSyncState.RESYNCING
             binding.clientHostTitle.text = "● 已连接 · ${cs.hostName ?: "主设备"}"
-            binding.clientSyncBadge.text = driftLabel(snap.clientDriftMs, tol)
+            binding.clientSyncBadge.text = when (syncState) {
+                cn.partialy.pm.lanlink.protocol.LanLinkSyncState.CALIBRATING -> "校时中"
+                cn.partialy.pm.lanlink.protocol.LanLinkSyncState.BUFFERING -> "缓冲中"
+                else -> driftLabel(snap.clientDriftMs, tol)
+            }
             binding.clientTrackTitle.text = cs.track?.title?.ifBlank { "等待主设备播放" } ?: "等待主设备播放"
             binding.clientTrackSub.text = cs.track?.artist?.ifBlank { "单调时钟已锁定" } ?: "主设备统一解码推送中"
-            binding.clientRttVal.text = String.format(Locale.ROOT, "%.1f ms", cs.clock.bestRttUs / 1000.0)
-            binding.clientDriftVal.text = String.format(Locale.ROOT, "%+.1f ms", snap.clientDriftMs)
+            binding.clientRttVal.text = if (cs.clock.sampleCount > 0) {
+                String.format(Locale.ROOT, "%.1f ms", cs.clock.bestRttUs / 1000.0)
+            } else {
+                "-- ms"
+            }
+            binding.clientDriftVal.text = if (isSteady && kotlin.math.abs(snap.clientDriftMs) < 10_000.0) {
+                String.format(Locale.ROOT, "%+.1f ms", snap.clientDriftMs)
+            } else {
+                "-- ms"
+            }
             binding.clientBufferVal.text = "${snap.clientBufferFillMs} / $tol"
             if (!draggingClientOffset) {
                 binding.clientOffsetVal.text = formatOffset(cs.deviceOffsetMs)

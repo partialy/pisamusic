@@ -208,6 +208,17 @@ export class LanJitterBuffer {
       this.hasHeadTime = true;
       this.headPlayAtClientUs = playAtClientUs;
       this.resamplerPhase = 0;
+    } else if (this.hasHeadTime) {
+      const expectedTailUs = this.headPlayAtClientUs + this.available * this.usPerSample;
+      const tailDeltaUs = playAtClientUs - expectedTailUs;
+      if (Math.abs(tailDeltaUs) > 500_000) {
+        this.clearSamplesOnly();
+        this.startedPlayback = false;
+        this.hasHeadTime = true;
+        this.headPlayAtClientUs = playAtClientUs;
+      } else if (Math.abs(tailDeltaUs) > 500) {
+        this.headPlayAtClientUs += tailDeltaUs * 0.3;
+      }
     }
 
     const overflow = this.available + sampleCount - this.cap;
@@ -253,10 +264,18 @@ export class LanJitterBuffer {
 
     const driftUs = actualOutAtUs - this.headPlayAtClientUs;
     const driftMs = driftUs / 1000;
-    this.lastDriftMs = driftMs;
 
     if (!this.startedPlayback) {
+      if (this.headPlayAtClientUs - actualOutAtUs > 2_000_000) {
+        this.clearSamplesOnly();
+        this.lastDriftMs = 0;
+        outL.fill(0, 0, count);
+        outR.fill(0, 0, count);
+        this.syncState = "BUFFERING";
+        return this.metrics();
+      }
       if (actualOutAtUs + count * this.usPerSample < this.headPlayAtClientUs) {
+        this.lastDriftMs = 0;
         outL.fill(0, 0, count);
         outR.fill(0, 0, count);
         this.syncState = "BUFFERING";
@@ -271,11 +290,14 @@ export class LanJitterBuffer {
         outR[i] = 0;
       }
       this.startedPlayback = true;
+      this.lastDriftMs = 0;
       this.syncState = "SYNCED";
       this.lastPlaybackRate = 1;
       this.renderFromRing(outL, outR, waitSamples, count - waitSamples, 1, gain);
       return this.metrics();
     }
+
+    this.lastDriftMs = driftMs;
 
     const action = computeDriftControlLocal(driftMs, driftToleranceMs);
     this.lastPlaybackRate = action.playbackRate;

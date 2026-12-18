@@ -79,50 +79,69 @@
                 android:id="@+id/nudgeMinus10"
                 style="@style/Widget.Pm.SheetButton.Secondary"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
                 android:text="-10ms"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/nudgeMinus5"
                 style="@style/Widget.Pm.SheetButton.Secondary"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
                 android:text="-5ms"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/nudgeZero"
                 style="@style/Widget.Pm.SheetButton.Secondary"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
                 android:text="归零"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/nudgePlus5"
                 style="@style/Widget.Pm.SheetButton.Secondary"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="5dp"
                 android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
                 android:text="+5ms"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <androidx.appcompat.widget.AppCompatTextView
                 android:id="@+id/nudgePlus10"
                 style="@style/Widget.Pm.SheetButton.Secondary"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="34dp"
                 android:layout_weight="1"
+                android:fontFeatureSettings="tnum"
+                android:maxLines="1"
+                android:paddingHorizontal="0dp"
+                android:singleLine="true"
                 android:text="+10ms"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <LinearLayout

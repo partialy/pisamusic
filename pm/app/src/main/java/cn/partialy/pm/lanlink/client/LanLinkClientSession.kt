@@ -424,6 +424,8 @@ class LanLinkClientSession(
             listener?.onStreamReset(epoch, "TRACK_CHANGE", true)
         }
         if (frame.header.frameType == LanLinkProtocol.FRAME_TYPE_SILENCE_KEEPALIVE) return
+        // 首次 clock.pong 尚未返回时，两台设备的单调时钟原点差尚未抵消，严禁把未校时帧压入抖动缓冲
+        if (clockFilter.snapshot().sampleCount <= 0) return
         val playAtClientUs = resolvePlayAtClientUs(frame.header.playAtHostUs)
         listener?.onAudioFrame(frame, playAtClientUs)
     }

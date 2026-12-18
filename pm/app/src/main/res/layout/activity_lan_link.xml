@@ -690,15 +690,21 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="10.5sp" />
 
-                        <TextView
+                        <androidx.appcompat.widget.AppCompatTextView
                             android:id="@+id/clientRttVal"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
                             android:text="-- ms"
                             android:textColor="?attr/colorOnSurface"
                             android:textSize="15sp"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            app:autoSizeMaxTextSize="15sp"
+                            app:autoSizeMinTextSize="11sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -718,15 +724,21 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="10.5sp" />
 
-                        <TextView
+                        <androidx.appcompat.widget.AppCompatTextView
                             android:id="@+id/clientDriftVal"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
-                            android:text="0.0 ms"
+                            android:ellipsize="end"
+                            android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
+                            android:text="-- ms"
                             android:textColor="?attr/colorOnSurface"
                             android:textSize="15sp"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            app:autoSizeMaxTextSize="15sp"
+                            app:autoSizeMinTextSize="11sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -746,15 +758,21 @@
                             android:textColor="@color/text_secondary"
                             android:textSize="10.5sp" />
 
-                        <TextView
+                        <androidx.appcompat.widget.AppCompatTextView
                             android:id="@+id/clientBufferVal"
-                            android:layout_width="wrap_content"
+                            android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
+                            android:ellipsize="end"
+                            android:fontFeatureSettings="tnum"
+                            android:maxLines="1"
                             android:text="250 / 20"
                             android:textColor="?attr/colorOnSurface"
                             android:textSize="14.5sp"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            app:autoSizeMaxTextSize="14.5sp"
+                            app:autoSizeMinTextSize="11sp"
+                            app:autoSizeTextType="uniform" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -812,50 +830,69 @@
                         android:id="@+id/clientNudgeMinus10"
                         style="@style/Widget.Pm.SheetButton.Secondary"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="5dp"
                         android:layout_weight="1"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
+                        android:paddingHorizontal="0dp"
+                        android:singleLine="true"
                         android:text="-10ms"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <androidx.appcompat.widget.AppCompatTextView
                         android:id="@+id/clientNudgeMinus5"
                         style="@style/Widget.Pm.SheetButton.Secondary"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="5dp"
                         android:layout_weight="1"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
+                        android:paddingHorizontal="0dp"
+                        android:singleLine="true"
                         android:text="-5ms"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <androidx.appcompat.widget.AppCompatTextView
                         android:id="@+id/clientNudgeZero"
                         style="@style/Widget.Pm.SheetButton.Secondary"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="5dp"
                         android:layout_weight="1"
+                        android:maxLines="1"
+                        android:paddingHorizontal="0dp"
+                        android:singleLine="true"
                         android:text="归零"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <androidx.appcompat.widget.AppCompatTextView
                         android:id="@+id/clientNudgePlus5"
                         style="@style/Widget.Pm.SheetButton.Secondary"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="34dp"
+                        android:layout_marginEnd="5dp"
                         android:layout_weight="1"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
+                        android:paddingHorizontal="0dp"
+                        android:singleLine="true"
                         android:text="+5ms"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <androidx.appcompat.widget.AppCompatTextView
                         android:id="@+id/clientNudgePlus10"
                         style="@style/Widget.Pm.SheetButton.Secondary"
                         android:layout_width="0dp"
-                        android:layout_height="32dp"
+                        android:layout_height="34dp"
                         android:layout_weight="1"
+                        android:fontFeatureSettings="tnum"
+                        android:maxLines="1"
+                        android:paddingHorizontal="0dp"
+                        android:singleLine="true"
                         android:text="+10ms"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
                 </LinearLayout>
 
                 <LinearLayout

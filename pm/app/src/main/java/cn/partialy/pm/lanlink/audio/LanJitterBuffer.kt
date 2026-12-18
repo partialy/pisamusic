@@ -103,6 +103,23 @@ class LanJitterBuffer(
                 hasHeadTime = true
                 headPlayAtClientUs = playAtClientUs.toDouble()
                 resamplerPhase = 0.0
+            } else if (hasHeadTime) {
+                // 实时追踪时钟滤波收敛、用户拖动硬件延迟补偿滑块以及主端时间线微调
+                val expectedTailUs = headPlayAtClientUs + available * usPerSample
+                val tailDeltaUs = playAtClientUs.toDouble() - expectedTailUs
+                when {
+                    abs(tailDeltaUs) > 500_000.0 -> {
+                        // 超过 500ms 的大跳变（如未校时残留、暂停恢复或断流重连）：直接清旧重锚防死锁
+                        clearLocked()
+                        startedPlayback = false
+                        hasHeadTime = true
+                        headPlayAtClientUs = playAtClientUs.toDouble()
+                    }
+                    abs(tailDeltaUs) > 500.0 -> {
+                        // 小幅平滑跟进（4 帧 ~80ms 内收敛到新偏移/新时钟，滑块拖动即时可感且无爆音）
+                        headPlayAtClientUs += tailDeltaUs * 0.30
+                    }
+                }
             }
 
             // 缓冲溢出保护：丢弃最旧样本并推进队头时间戳
@@ -152,11 +169,19 @@ class LanJitterBuffer(
 
             val driftUs = actualOutAtUs - headPlayAtClientUs
             val driftMs = driftUs / 1000.0
-            lastDriftMs = driftMs
 
             // 尚未到首帧目标播放时刻：精准补静音等待开声点
             if (!startedPlayback) {
+                // 异常未来时间护栏（>2s 必然为时钟跳变残留），立即自愈清空防止缓冲拉满死锁
+                if (headPlayAtClientUs - actualOutAtUs > 2_000_000.0) {
+                    clearLocked()
+                    lastDriftMs = 0.0
+                    fillSilence(outInterleaved, outSampleCount)
+                    syncState = LanLinkSyncState.BUFFERING
+                    return metricsLocked()
+                }
                 if (actualOutAtUs + (outSampleCount * usPerSample) < headPlayAtClientUs) {
+                    lastDriftMs = 0.0
                     fillSilence(outInterleaved, outSampleCount)
                     syncState = LanLinkSyncState.BUFFERING
                     return metricsLocked()
@@ -169,11 +194,14 @@ class LanJitterBuffer(
                     outInterleaved[i * 2 + 1] = 0
                 }
                 startedPlayback = true
+                lastDriftMs = 0.0
                 syncState = LanLinkSyncState.SYNCED
                 lastPlaybackRate = 1.0
                 renderFromRingLocked(outInterleaved, waitSamples, outSampleCount - waitSamples, 1.0, gain)
                 return metricsLocked()
             }
+
+            lastDriftMs = driftMs
 
             // 三段式闭环纠偏
             val action = MonotonicClockFilter.computeDriftControl(driftMs, driftToleranceMs)

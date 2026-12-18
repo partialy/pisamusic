@@ -409,6 +409,11 @@ export class LanLinkClientSession extends EventEmitter {
       return;
     }
 
+    // 首次 clock.pong 尚未返回时，两台设备的单调时钟原点差尚未抵消，丢弃未校时音频帧
+    if (this.clockFilter.snapshot().sampleCount <= 0) {
+      return;
+    }
+
     const playAtClientUs = this.resolvePlayAtClientUs(frame.header.playAtHostUs);
     this.emit("audioFrame", frame, playAtClientUs);
   }
