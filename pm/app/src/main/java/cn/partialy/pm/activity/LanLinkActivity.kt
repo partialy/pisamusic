@@ -32,7 +32,10 @@ import cn.partialy.pm.lanlink.protocol.LanLinkRole
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncConfig
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncMath
 import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.localmedia.LocalMediaCoverRepository
 import cn.partialy.pm.model.SongInfo
+import cn.partialy.pm.model.SongType
+import cn.partialy.pm.player.songIdentityKey
 import cn.partialy.pm.share.ShareQrBitmapFactory
 import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.PmBottomSheet
@@ -42,16 +45,18 @@ import cn.partialy.pm.ui.insets.PmImeWindowMode
 import cn.partialy.pm.ui.insets.bindImeInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.player.SongCoverRequestBinder
 import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
-import cn.partialy.pm.utils.SongCoverUrl
-import coil.load
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import java.util.Locale
 import javax.inject.Inject
@@ -60,14 +65,17 @@ import kotlin.math.min
 @AndroidEntryPoint
 class LanLinkActivity : BaseActivity() {
     @Inject lateinit var listenTogetherManager: ListenTogetherManager
+    @Inject lateinit var localMediaCovers: LocalMediaCoverRepository
 
     private lateinit var binding: ActivityLanLinkBinding
+    private lateinit var hostCoverRequest: SongCoverRequestBinder
     private var selectedTab: String = TAB_HOST
     private var anchoredMenu: PmAnchoredPopupHandle? = null
     private var activeSheet: BottomSheetDialog? = null
     private var draggingClientOffset = false
     private var lastRejectToastKey: String? = null
     private var lastLoadedHostCoverKey: String? = null
+    private var resolvedHostSong: SongInfo? = null
     private var beforeEnterGuard: (() -> Boolean)? = null
     private var pauseFallbackRef: (() -> Unit)? = null
 
@@ -86,6 +94,7 @@ class LanLinkActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityLanLinkBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        hostCoverRequest = SongCoverRequestBinder(binding.hostTrackCover) {}
 
         LanLinkManager.init(this)
         val guard: () -> Boolean = {
@@ -138,11 +147,26 @@ class LanLinkActivity : BaseActivity() {
                     }
                 }
                 launch {
-                    musicController.currentSong.collect { song ->
-                        val snap = LanLinkManager.stateFlow.value
-                        if (snap.calibrationTone) return@collect
-                        bindHostTrackHeader(song, snap.members.size, calibration = false)
-                    }
+                    combine(musicController.currentSong, localMediaCovers.versions) { song, versions ->
+                        song to (song?.takeIf { it.type == SongType.LOCAL }?.let { versions[it.id] } ?: 0L)
+                    }.distinctUntilChanged()
+                        .collectLatest { (song, coverVersion) ->
+                            val displaySong = if (song != null && song.type == SongType.LOCAL) {
+                                val songKey = songIdentityKey(song)
+                                val coverBytes = localMediaCovers.read(song)
+                                if (musicController.currentSong.value?.let(::songIdentityKey) != songKey ||
+                                    localMediaCovers.version(song.id) != coverVersion
+                                ) return@collectLatest
+                                song.copy(embeddedCoverArt = coverBytes)
+                            } else {
+                                song
+                            }
+                            resolvedHostSong = displaySong
+                            val snap = LanLinkManager.stateFlow.value
+                            if (!snap.calibrationTone) {
+                                bindHostTrackHeader(displaySong, snap.members.size, calibration = false, coverVersion = coverVersion)
+                            }
+                        }
                 }
             }
         }
@@ -171,6 +195,9 @@ class LanLinkActivity : BaseActivity() {
         }
         beforeEnterGuard = null
         pauseFallbackRef = null
+        if (::hostCoverRequest.isInitialized) {
+            hostCoverRequest.dispose()
+        }
         anchoredMenu?.dismissImmediate()
         activeSheet?.dismiss()
         super.onDestroy()
@@ -315,7 +342,17 @@ class LanLinkActivity : BaseActivity() {
                 binding.hostCalibrationIconBox.setBackgroundResource(R.drawable.bg_mine_icon_amber)
                 binding.hostCalibrationTitle.setText(R.string.lan_link_calibration)
                 binding.hostCalibrationSub.text = "免播歌 4/4 节拍对齐"
-                bindHostTrackHeader(musicController.currentSong.value, snap.members.size, calibration = false)
+                val rawSong = musicController.currentSong.value
+                val displaySong = if (rawSong != null &&
+                    resolvedHostSong?.let(::songIdentityKey) == songIdentityKey(rawSong)
+                ) {
+                    resolvedHostSong
+                } else {
+                    rawSong
+                }
+                val coverVersion = displaySong?.takeIf { it.type == SongType.LOCAL }
+                    ?.let { localMediaCovers.version(it.id) } ?: 0L
+                bindHostTrackHeader(displaySong, snap.members.size, calibration = false, coverVersion = coverVersion)
             }
             binding.hostMembersHeading.text = "已连接设备（${snap.members.size}/8）"
             renderConnectedMembers(snap.members, snap.syncConfig.driftToleranceMs)
@@ -695,7 +732,12 @@ class LanLinkActivity : BaseActivity() {
         qrScannerLauncher.launch(options)
     }
 
-    private fun bindHostTrackHeader(song: SongInfo?, memberCount: Int, calibration: Boolean) {
+    private fun bindHostTrackHeader(
+        song: SongInfo?,
+        memberCount: Int,
+        calibration: Boolean,
+        coverVersion: Long = 0L,
+    ) {
         if (calibration) {
             binding.hostTrackCover.isVisible = false
             binding.hostCalibrationCoverBadge.isVisible = true
@@ -713,20 +755,15 @@ class LanLinkActivity : BaseActivity() {
             "播放任意歌曲即可同步推流（已连 $memberCount 台）"
         }
 
-        val coverData = song?.let { SongCoverUrl.getSongCoverData(it, SongCoverUrl.SIZE_SMALL) }
-        val coverKey = if (song == null) "__none__" else "${song.type.name}:${song.id}:${coverData ?: ""}"
+        val coverKey = when {
+            song == null -> "__none__"
+            song.type == SongType.LOCAL ->
+                "${songIdentityKey(song)}:v$coverVersion:art=${song.embeddedCoverArt != null}"
+            else -> "${songIdentityKey(song)}:${song.coverUrl}"
+        }
         if (coverKey == lastLoadedHostCoverKey) return
         lastLoadedHostCoverKey = coverKey
-
-        if (coverData == null) {
-            binding.hostTrackCover.setImageResource(R.drawable.default_music_cover)
-        } else {
-            binding.hostTrackCover.load(coverData) {
-                placeholder(R.drawable.default_music_cover)
-                error(R.drawable.default_music_cover)
-                fallback(R.drawable.default_music_cover)
-            }
-        }
+        hostCoverRequest.bind(song, crossfade = false)
     }
 
     private fun handleQrIntentIfPresent(intent: Intent?) {
