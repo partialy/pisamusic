@@ -61,6 +61,13 @@ internal object PmPageActionRouter {
         "search" to { ctx, _ -> SearchActivity.start(ctx.activity) },
         "player" to { ctx, _ -> PlayerActivity.start(ctx.activity) },
         "announcements" to { ctx, _ -> launch(ctx.activity, SettingAnnouncementsActivity::class.java) },
+        "notifications" to { ctx, _ ->
+            if (AccountSessionStore.read(ctx.activity).loggedIn) {
+                cn.partialy.pm.notification.NotificationCenterActivity.start(ctx.activity)
+            } else {
+                LoginActivity.start(ctx.activity)
+            }
+        },
         "profile" to { ctx, _ ->
             if (AccountSessionStore.read(ctx.activity).loggedIn) {
                 AccountProfileActivity.start(ctx.activity)
