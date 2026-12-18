@@ -98,6 +98,7 @@ function parseCall(method, rawPath, location) {
   const query = {};
   for (const [key, value] of new URLSearchParams(rawQuery)) {
     // 业务数据和分页值不属于后台授权声明。
+    if (["offset", "limit"].includes(key)) continue;
     if (!key.includes(dynamic) && !value.includes(dynamic)) (query[key] ??= []).push(value);
   }
   return { method, path: pathname, query };
