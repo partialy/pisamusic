@@ -12,6 +12,10 @@
     "qrScheme": "pisamusic://lan-link",
     "udpMagic": "PMLK",
     "udpMaxPacketBytes": 1024,
+    "udpAudioV1": {
+      "probePrefix": "PMLU1:", "probeAck": "PMLU1:OK", "clockMagicHex": "0x5043",
+      "clockPingBytes": 20, "clockPongBytes": 36, "audioPacketBytes": 984, "version": 1
+    },
     "hostAnnounceIntervalMs": 1500,
     "hostAnnounceJitterMs": 150,
     "hostOfflineTtlMs": 5000,
@@ -19,25 +23,25 @@
     "probeSteadyIntervalMs": 3000,
     "authTimeoutMs": 3000,
     "clockCalibrationBurstCount": 8,
-    "clockCalibrationIntervalMs": 120,
+    "clockCalibrationIntervalMs": 50,
     "clockCalibrationMinSamples": 3,
-    "clockSteadyIntervalMs": 2000,
-    "clockWindowSize": 10,
-    "clockBestSampleCount": 3,
+    "clockSteadyIntervalMs": 1000,
+    "clockWindowSize": 20,
+    "clockBestSampleCount": 6,
     "metricsReportIntervalMs": 1000,
     "membersBroadcastIntervalMs": 2000,
     "maxClientsDefault": 8,
     "maxClientsHardLimit": 12,
-    "hostClientSendQueueMaxFrames": 15,
+    "hostClientSendQueueMaxFrames": 64,
     "reconnectBackoffMs": [500, 1000, 2000, 2000, 2000],
     "audio": {
       "codec": "pcm_s16le",
       "sampleRate": 48000,
       "channels": 2,
       "bitsPerSample": 16,
-      "frameDurationMs": 20,
-      "samplesPerChannelPerFrame": 960,
-      "pcmBytesPerFrame": 3840
+      "frameDurationMs": 5,
+      "samplesPerChannelPerFrame": 240,
+      "pcmBytesPerFrame": 960
     },
     "binaryFrame": {
       "magicHex": "0x504D",
@@ -62,16 +66,16 @@
     },
     "syncBounds": {
       "driftToleranceMs": {
-        "min": 10,
-        "max": 100,
-        "default": 20,
+        "min": 5,
+        "max": 50,
+        "default": 15,
         "step": 5
       },
       "syncBufferMs": {
-        "min": 150,
-        "max": 600,
-        "default": 250,
-        "step": 25
+        "min": 40,
+        "max": 400,
+        "default": 80,
+        "step": 10
       },
       "deviceOffsetMs": {
         "min": -300,
@@ -79,9 +83,9 @@
         "default": 0,
         "step": 5
       },
-      "deadbandMaxMs": 5,
-      "deadbandToleranceRatio": 0.25,
-      "softResampleMaxDeltaRatio": 0.008,
+      "deadbandMaxMs": 0.5,
+      "deadbandToleranceRatio": 0.05,
+      "softResampleMaxDeltaRatio": 0.001,
       "hardResyncCrossfadeMs": 5
     }
   },
@@ -96,7 +100,9 @@
       "PAUSE",
       "RESUME",
       "BUFFER_CHANGED",
-      "FORMAT_CHANGED"
+      "FORMAT_CHANGED",
+      "CALIBRATION_START",
+      "CALIBRATION_STOP"
     ],
     "RejectCode": [
       "INVALID_PIN",
@@ -113,6 +119,8 @@
       "auth.reject",
       "clock.ping",
       "clock.pong",
+      "audio.transport",
+      "audio.fallback",
       "sync.config_update",
       "sync.client_control",
       "sync.client_offset",
@@ -132,8 +140,8 @@
       "type": "object",
       "required": ["driftToleranceMs", "syncBufferMs"],
       "properties": {
-        "driftToleranceMs": { "type": "integer", "minimum": 10, "maximum": 100 },
-        "syncBufferMs": { "type": "integer", "minimum": 150, "maximum": 600 }
+        "driftToleranceMs": { "type": "integer", "minimum": 5, "maximum": 50 },
+        "syncBufferMs": { "type": "integer", "minimum": 40, "maximum": 400 }
       },
       "additionalProperties": false
     },
@@ -145,7 +153,7 @@
         "sampleRate": { "const": 48000 },
         "channels": { "const": 2 },
         "bitsPerSample": { "const": 16 },
-        "frameDurationMs": { "const": 20 }
+        "frameDurationMs": { "const": 5 }
       },
       "additionalProperties": false
     },
@@ -196,7 +204,8 @@
         "rttMs": { "type": "number", "minimum": 0 },
         "driftMs": { "type": "number" },
         "deviceOffsetMs": { "type": "integer", "minimum": -300, "maximum": 300 },
-        "muted": { "type": "boolean" }
+        "muted": { "type": "boolean" },
+        "transport": { "enum": ["WS", "UDP"] }
       },
       "additionalProperties": false
     },

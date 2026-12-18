@@ -1,6 +1,20 @@
 {
   "protocol": "pm-lan-link/1",
-  "description": "跨端一致性格言测试向量（供 pm Kotlin 单测与 yixi Vitest 单测共同校验）",
+  "description": "跨端一致性测试向量（供 Kotlin 单测与 Vitest 共同校验）",
+  "udpClockV1": {
+    "ping": {
+      "pingId": 101,
+      "cSendUs": 92014512000,
+      "expectedHex": "504301010000000000000065000000156c7e0780"
+    },
+    "pong": {
+      "pingId": 101,
+      "cSendUs": 92014512000,
+      "hRecvUs": 184921120310,
+      "hSendUs": 184921120490,
+      "expectedHex": "504301020000000000000065000000156c7e07800000002b0e285e360000002b0e285eea"
+    }
+  },
   "udpPackets": [
     {
       "name": "host_announce_desktop",
@@ -150,21 +164,21 @@
   ],
   "driftDecisionCases": [
     {
-      "name": "within_deadband_20ms_tol",
-      "driftMs": 3.5,
-      "driftToleranceMs": 20,
+      "name": "within_deadband_15ms_tol",
+      "driftMs": 0.3,
+      "driftToleranceMs": 15,
       "expectedZone": "DEADBAND"
     },
     {
-      "name": "soft_resample_20ms_tol",
-      "driftMs": 12,
-      "driftToleranceMs": 20,
+      "name": "soft_resample_15ms_tol",
+      "driftMs": 4.0,
+      "driftToleranceMs": 15,
       "expectedZone": "SOFT_RESAMPLE"
     },
     {
       "name": "hard_resync_over_tol",
-      "driftMs": -25,
-      "driftToleranceMs": 20,
+      "driftMs": -20.0,
+      "driftToleranceMs": 15,
       "expectedZone": "HARD_RESYNC"
     }
   ]
