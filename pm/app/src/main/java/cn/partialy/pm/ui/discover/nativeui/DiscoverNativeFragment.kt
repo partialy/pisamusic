@@ -281,7 +281,11 @@ class DiscoverNativeFragment : Fragment(), DiscoverTabHost {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 sidebarMenuRepository.state.collectLatest { state ->
-                    _binding?.menuRedDot?.isVisible = state.hasUnreadOnceRedDot
+                    cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder.bind(
+                        state = state,
+                        redDot = _binding?.menuRedDot,
+                        badgeView = _binding?.menuUnreadBadge,
+                    )
                 }
             }
         }

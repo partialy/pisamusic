@@ -854,8 +854,11 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         drawerQuickActions?.refresh()
         bindDrawerThirdPartyUi()
         updateDrawerReconnectButton()
-        // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）
+        // 回前台立即按当前时间重算侧栏红点规则（跨小时/天/周/月边界）并同步未读数字角标
         sidebarMenuRepository.recomputeForNow()
+        syncImSidebarRedDot(sidebarMenuRepository.state.value, imSessionCoordinator.unreadState.value)
+        syncNotificationSidebarUnread()
+        renderNotificationsEntry()
         syncHomeLayoutModeIfNeeded()
         syncMineFragmentLayoutModeIfMounted()
         (supportFragmentManager.findFragmentById(R.id.discoverContainer) as? DiscoverNativeFragment)
@@ -1034,11 +1037,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
         val loggedIn = AccountSessionStore.read(this).loggedIn
         val showRow = loggedIn && !isLocalMode()
         b.drawerNotificationsRow.isVisible = showRow
-        val count = cn.partialy.pm.notification.NotificationUnreadStore.count
-        b.drawerNotificationsBadge.isVisible = showRow && count > 0
-        if (count > 0) {
-            b.drawerNotificationsBadge.text = if (count > 99) "99+" else count.toString()
+        val badgeText = if (showRow) {
+            cn.partialy.pm.ui.im.ImFormatters.formatBadgeCount(
+                cn.partialy.pm.notification.NotificationUnreadStore.count,
+            )
+        } else {
+            ""
         }
+        b.drawerNotificationsBadge.isVisible = badgeText.isNotEmpty()
+        b.drawerNotificationsBadge.text = badgeText
     }
 
     internal fun startDrawerQrScan() {
@@ -1146,9 +1153,15 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
                     sidebarMenuRepository.state.collect { state ->
-                        binding.menuRedDot.visibility = if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
+                        cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder.bind(
+                            state = state,
+                            redDot = binding.menuRedDot,
+                            badgeView = binding.menuUnreadBadge,
+                        )
+                        renderBottomNavMineBadge(state.messageBadgeCount)
                         drawerDynamicMenusController?.render(state)
                         syncImSidebarRedDot(state, imSessionCoordinator.unreadState.value)
+                        syncNotificationSidebarUnread()
                         updateDrawerReconnectButton()
                     }
                 }
@@ -1157,6 +1170,12 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
                         val loggedIn = AccountSessionStore.read(this@MainActivity).loggedIn
                         drawerDynamicMenusController?.renderImEntry(imState, loggedIn)
                         syncImSidebarRedDot(sidebarMenuRepository.state.value, imState)
+                    }
+                }
+                launch {
+                    cn.partialy.pm.notification.NotificationUnreadStore.unreadCount.collect {
+                        syncNotificationSidebarUnread()
+                        renderNotificationsEntry()
                     }
                 }
             }
@@ -1173,7 +1192,28 @@ class MainActivity : BaseDownloadActivity(), MainBottomChromeHost {
             ?: cn.partialy.pm.ui.drawer.SidebarBuiltinKeys.defaultEnabled(builtin.key)
         val entryVisible = !menuState.isLocalMode &&
             imState.isEffectiveEntryVisible(loggedIn = loggedIn, sidebarBuiltinEnabled = builtinEnabled)
-        sidebarMenuRepository.setImShowEntryBubble(entryVisible && imState.showEntryBubble)
+        val showBubble = entryVisible && imState.showEntryBubble
+        sidebarMenuRepository.setImEntryUnread(
+            showBubble = showBubble,
+            unreadCount = if (showBubble) imState.unreadCount else 0,
+        )
+    }
+
+    private fun syncNotificationSidebarUnread() {
+        val loggedIn = AccountSessionStore.read(this).loggedIn
+        val effectiveCount = if (loggedIn && !isLocalMode()) {
+            cn.partialy.pm.notification.NotificationUnreadStore.count
+        } else {
+            0
+        }
+        sidebarMenuRepository.setNotificationUnreadCount(effectiveCount)
+    }
+
+    private fun renderBottomNavMineBadge(count: Int) {
+        val badgeText = cn.partialy.pm.ui.im.ImFormatters.formatBadgeCount(count)
+        binding.navMineBadge.text = badgeText
+        binding.navMineBadge.isVisible = badgeText.isNotEmpty()
+        binding.floatingNavView.setMineBadgeCount(count)
     }
 
     private fun bindDrawerSleepTimer(state: SleepTimerState) {

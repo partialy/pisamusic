@@ -109,7 +109,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="18dp"
                 android:layout_marginStart="8dp"
-                android:background="@drawable/bg_im_unread_pill"
+                android:background="@drawable/bg_im_unread_bubble"
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
                 android:includeFontPadding="false"

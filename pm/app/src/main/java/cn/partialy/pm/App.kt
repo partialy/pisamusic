@@ -51,6 +51,7 @@ class App : Application(), coil.ImageLoaderFactory {
     @Inject lateinit var localMediaMatchScheduler: cn.partialy.pm.localmedia.LocalMediaMatchScheduler
     @Inject lateinit var localMediaMaintenance: cn.partialy.pm.localmedia.LocalMediaMaintenance
     @Inject lateinit var imSessionCoordinator: cn.partialy.pm.im.ImSessionCoordinator
+    @Inject lateinit var notificationRepository: cn.partialy.pm.notification.NotificationRepository
     @Inject lateinit var musicController: cn.partialy.pm.player.MusicController
 
     private var startedActivityCount = 0
@@ -80,6 +81,11 @@ class App : Application(), coil.ImageLoaderFactory {
             val token = session.token.ifBlank { null }
             imSessionCoordinator.onAccountChanged(session.user.id.takeIf { session.loggedIn })
             configManager.refreshUserPermissionsInBackground(token)
+            if (session.loggedIn && !configManager.isLocalMode()) {
+                appScope.launch {
+                    runCatching { notificationRepository.refreshSummary() }
+                }
+            }
             logUploadRepository.cancelPendingForAccountSwitch()
             val policy = pmLogger.policyStore.current()
             logUploadRepository.syncAutoUploadWindow(session.loggedIn && policy.isAutoUploadEffective())

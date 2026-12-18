@@ -24,18 +24,21 @@ import cn.partialy.pm.R
 import cn.partialy.pm.activity.AccountProfileActivity
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.MainActivity
-import cn.partialy.pm.activity.SearchActivity
 import cn.partialy.pm.databinding.FragmentMineBinding
 import cn.partialy.pm.model.AccountUser
 import cn.partialy.pm.network.auth.AccountSessionStore
 import cn.partialy.pm.network.config.ConfigManager
 import cn.partialy.pm.network.cookie.ThirdPartyAccountsRepository
 import cn.partialy.pm.network.cookie.WyCookieRepository
+import cn.partialy.pm.notification.NotificationCenterActivity
+import cn.partialy.pm.notification.NotificationUnreadStore
 import cn.partialy.pm.listening.ListeningManager
 import cn.partialy.pm.listening.orEmpty
 import cn.partialy.pm.listening.formatListeningDuration
 import cn.partialy.pm.ui.collapsing.CollapsingHeaderPolicy
+import cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder
 import cn.partialy.pm.ui.drawer.SidebarMenuRepository
+import cn.partialy.pm.ui.im.ImFormatters
 import coil.load
 import coil.transform.CircleCropTransformation
 import com.google.android.material.appbar.AppBarLayout
@@ -128,8 +131,8 @@ class MineFragment : Fragment(), MinePageHost {
         binding.mineMenuButton.setOnClickListener {
             (activity as? MainActivity)?.openMainDrawer()
         }
-        binding.mineSearchButton.setOnClickListener {
-            SearchActivity.start(requireActivity())
+        binding.mineNotificationButton.setOnClickListener {
+            openNotificationEntry()
         }
 
         binding.avatarImageView.setOnClickListener { openAccountEntry() }
@@ -150,14 +153,23 @@ class MineFragment : Fragment(), MinePageHost {
         refreshAccountHeader()
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                listeningManager.summary.collect { applyListeningSummary() }
-            }
-        }
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                sidebarMenuRepository.state.collect { state ->
-                    _binding?.mineMenuRedDot?.visibility =
-                        if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
+                launch {
+                    listeningManager.summary.collect { applyListeningSummary() }
+                }
+                launch {
+                    sidebarMenuRepository.state.collect { state ->
+                        SidebarMenuBadgeBinder.bind(
+                            state = state,
+                            redDot = _binding?.mineMenuRedDot,
+                            badgeView = _binding?.mineMenuUnreadBadge,
+                        )
+                        renderNotificationEntry()
+                    }
+                }
+                launch {
+                    NotificationUnreadStore.unreadCount.collect {
+                        renderNotificationEntry()
+                    }
                 }
             }
         }
@@ -180,7 +192,7 @@ class MineFragment : Fragment(), MinePageHost {
             binding.mineHeaderAccountEntry.isVisible = chrome.showTitle
             val color = requireContext().getColor(iconTint)
             binding.mineMenuButton.setColorFilter(color)
-            binding.mineSearchButton.setColorFilter(color)
+            binding.mineNotificationButton.setColorFilter(color)
         }
         appBarOffsetListener?.let(binding.mineAppBar::addOnOffsetChangedListener)
 
@@ -189,7 +201,7 @@ class MineFragment : Fragment(), MinePageHost {
         run {
             val color = requireContext().getColor(android.R.color.white)
             binding.mineMenuButton.setColorFilter(color)
-            binding.mineSearchButton.setColorFilter(color)
+            binding.mineNotificationButton.setColorFilter(color)
         }
 
         binding.mineTabViewPager.adapter = MineTabPagerAdapter(this)
@@ -260,6 +272,34 @@ class MineFragment : Fragment(), MinePageHost {
         }
     }
 
+    private fun openNotificationEntry() {
+        val hostActivity = requireActivity()
+        if (configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode) return
+        if (AccountSessionStore.read(hostActivity).loggedIn) {
+            NotificationCenterActivity.start(hostActivity)
+        } else {
+            LoginActivity.start(hostActivity)
+        }
+    }
+
+    private fun renderNotificationEntry() {
+        val b = _binding ?: return
+        val localMode = configManager.isLocalMode() || sidebarMenuRepository.state.value.isLocalMode
+        b.mineNotificationContainer.isVisible = !localMode
+        if (localMode) {
+            b.mineNotificationBadge.isVisible = false
+            return
+        }
+        val loggedIn = AccountSessionStore.read(requireContext()).loggedIn
+        val badgeText = if (loggedIn) {
+            ImFormatters.formatBadgeCount(NotificationUnreadStore.count)
+        } else {
+            ""
+        }
+        b.mineNotificationBadge.text = badgeText
+        b.mineNotificationBadge.isVisible = badgeText.isNotEmpty()
+    }
+
     /** 两处账号入口共用同一份系统账号快照。 */
     override fun refreshAccountHeader() {
         val b = _binding ?: return
@@ -304,6 +344,7 @@ class MineFragment : Fragment(), MinePageHost {
         }
         cn.partialy.pm.ui.credentialcontribution.bindContributorBadge(b.contributorBadge, session.user, session.loggedIn, onPhoto = true)
         applyListeningSummary()
+        renderNotificationEntry()
     }
 
     private fun applyListeningSummary() {

@@ -83,16 +83,6 @@ class NotificationRepository @Inject constructor(
         data
     }
 
-    suspend fun deleteNotification(id: String): NotificationMarkReadResultDto = withContext(Dispatchers.IO) {
-        val (auth, generation) = requireAuthScope()
-        val cleanId = id.trim()
-        if (cleanId.isEmpty()) throw NotificationApiException(400, "通知编号不能为空")
-        val data = unwrap(api.deleteNotification(auth, cleanId), "删除通知失败")
-        ensureGenerationUnchanged(generation)
-        NotificationUnreadStore.update(data.unreadCount, data.latestAt)
-        data
-    }
-
     private fun requireAuthScope(): Pair<String, Long> {
         val generation = AccountSessionStore.libraryGeneration
         val session = AccountSessionStore.read(context)

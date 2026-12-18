@@ -691,12 +691,6 @@ interface SystemApiService {
         @Header("Authorization") authorization: String,
         @Body body: cn.partialy.pm.notification.NotificationMarkAllReadRequest,
     ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationMarkReadResultDto>>
-
-    @DELETE("api/notifications/{id}")
-    suspend fun deleteNotification(
-        @Header("Authorization") authorization: String,
-        @Path("id") id: String,
-    ): Response<cn.partialy.pm.notification.NotificationApiResponse<cn.partialy.pm.notification.NotificationMarkReadResultDto>>
 }
 
 data class MusicCredentialContributeResponse(

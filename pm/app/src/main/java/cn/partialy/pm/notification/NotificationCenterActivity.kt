@@ -1,44 +1,63 @@
 package cn.partialy.pm.notification
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.text.TextUtils
-import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import androidx.activity.OnBackPressedCallback
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
+import androidx.core.widget.ImageViewCompat
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import cn.partialy.pm.R
+import cn.partialy.pm.action.PmActionDispatcher
 import cn.partialy.pm.activity.AppActivityTransitions
 import cn.partialy.pm.activity.LoginActivity
 import cn.partialy.pm.activity.base.BaseActivity
+import cn.partialy.pm.databinding.ActivityNotificationCenterBinding
+import cn.partialy.pm.databinding.ItemNotificationFlatRowBinding
+import cn.partialy.pm.databinding.ItemNotificationFooterBinding
+import cn.partialy.pm.databinding.ItemNotificationGroupHeaderBinding
 import cn.partialy.pm.network.auth.AccountSessionStore
-import cn.partialy.pm.network.qa.QaTimeFormatter
+import cn.partialy.pm.network.config.ConfigManager
+import cn.partialy.pm.pmdoc.PmDocParser
+import cn.partialy.pm.pmdoc.PmDocRenderer
+import cn.partialy.pm.ui.dialog.PmBottomSheet
+import cn.partialy.pm.ui.im.ImFormatters
 import cn.partialy.pm.ui.insets.applySystemBarsInsets
 import cn.partialy.pm.ui.insets.enableEdgeToEdgeSystemBars
 import cn.partialy.pm.ui.message.PmMessage
+import cn.partialy.pm.ui.mine.MineRefreshedChromePolicy
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredHorizontalAlign
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelect
+import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredSelectOption
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * 原生站内通知中心页：
- * - 单层圆角卡片列表、胶囊分类筛选（全部 / 系统 / 权益 / 互动）、仅看未读切换、一键全部已读；
- * - 点击通知调用详情接口自动标记已读，并弹出 [NotificationDetailBottomSheet]（复用 PmDocRenderer）。
+ * 原生站内通知中心（严格对齐 `pm/design-html/通知中心/notification-center.html`）：
+ * - 列表页（范式二）：顶部 288dp 淡蓝白氛围底 + 固定透明顶栏（全部已读确认弹层）+ 单行左右工具条（左全部/未读胶囊、右刷新+类型下拉）+ 无框直铺时间分组列表 + 顶部羽化滚动；
+ * - 详情页（范式一）：全页滑入、单行清透磨砂顶栏（滚过 62dp 渐显标题）、类型语义色胶囊 + 完整时间 + 20sp 标题 + [PmDocRenderer] 原生正文渲染与直达动作。
  */
 @AndroidEntryPoint
 class NotificationCenterActivity : BaseActivity() {
@@ -46,256 +65,343 @@ class NotificationCenterActivity : BaseActivity() {
     @Inject
     lateinit var notificationRepository: NotificationRepository
 
-    private var selectedCategory: String = "all"
+    @Inject
+    lateinit var configManager: ConfigManager
+
+    private lateinit var binding: ActivityNotificationCenterBinding
+    private lateinit var adapter: NotificationAdapter
+
+    private var selectedCategory: String = CATEGORY_ALL
     private var unreadOnly: Boolean = false
     private val items = mutableListOf<NotificationListItemDto>()
+    private val observedCategories = linkedSetOf<String>()
     private var hasMore = false
     private var loading = false
     private var loadingMore = false
 
-    private lateinit var recyclerView: RecyclerView
-    private lateinit var stateText: TextView
-    private lateinit var retryBtn: TextView
-    private lateinit var stateContainer: LinearLayout
-    private lateinit var markAllBtn: TextView
-    private lateinit var unreadToggleBtn: TextView
-    private val categoryButtons = linkedMapOf<String, TextView>()
-    private lateinit var adapter: NotificationAdapter
+    private var detailOpen = false
+    private var activeDetailId: String? = null
+    private var detailTopTitleShown = false
+    private var statusBarTopPx = 0
+    private var navBarBottomPx = 0
+    private var refreshSpinAnim: ObjectAnimator? = null
 
+    private val easeOut = PathInterpolator(0.22f, 1f, 0.36f, 1f)
+
+    private val backCallback = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (detailOpen) {
+                closeDetailView()
+            }
+        }
+    }
+
+    private fun isNightMode(): Boolean =
+        (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    private fun dp(v: Float): Int = (v * resources.displayMetrics.density).roundToInt()
     private fun dp(v: Int): Int = (v * resources.displayMetrics.density).roundToInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (configManager.isLocalMode()) {
+            PmMessage.warning(this, R.string.main_local_mode_entered)
+            finish()
+            return
+        }
         if (!AccountSessionStore.read(this).loggedIn) {
             LoginActivity.start(this)
             finish()
             return
         }
 
-        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val isDark = isNightMode()
         enableEdgeToEdgeSystemBars(lightStatusBarIcons = !isDark, lightNavigationBarIcons = !isDark)
 
-        val bgColor = ContextCompat.getColor(this, R.color.pm_sheet_surface)
-        val primaryText = ContextCompat.getColor(this, R.color.mine_refreshed_text_primary)
-        val secondaryText = ContextCompat.getColor(this, R.color.mine_refreshed_text_secondary)
-        val hairline = ContextCompat.getColor(this, R.color.mine_refreshed_hairline)
-        val brandColor = ContextCompat.getColor(this, R.color.mine_refreshed_brand)
-        val mutedSurface = ContextCompat.getColor(this, R.color.mine_refreshed_surface_muted)
+        binding = ActivityNotificationCenterBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bgColor)
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            )
-        }
-        root.applySystemBarsInsets { insets ->
-            root.setPadding(insets.left, insets.top, insets.right, insets.bottom)
-        }
-
-        // 顶栏
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(16), dp(8))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(52),
-            )
-        }
-        val backBtn = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_chevron_left_24)
-            setColorFilter(primaryText)
-            background = null
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            setOnClickListener { finish() }
-        }
-        val titleTv = TextView(this).apply {
-            text = "站内通知"
-            textSize = 17.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(primaryText)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(4)
-            }
-        }
-        markAllBtn = TextView(this).apply {
-            text = "全部已读"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(brandColor)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            isVisible = false
-            setOnClickListener { handleMarkAllRead() }
-        }
-        topBar.addView(backBtn)
-        topBar.addView(titleTv)
-        topBar.addView(markAllBtn)
-
-        // 筛选行（胶囊分类 + 仅看未读）
-        val filterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), dp(4), dp(16), dp(10))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        val pillGroup = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(999).toFloat()
-                setColor(mutedSurface)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
-        }
-        val categories = listOf("all" to "全部", "system" to "系统", "benefit" to "权益", "interaction" to "互动")
-        categories.forEach { (key, label) ->
-            val btn = TextView(this).apply {
-                text = label
-                textSize = 12.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(12), dp(5), dp(12), dp(5))
-                setOnClickListener {
-                    if (selectedCategory != key) {
-                        selectedCategory = key
-                        updateFilterStyles()
-                        loadNotifications(reset = true)
-                    }
-                }
-            }
-            categoryButtons[key] = btn
-            pillGroup.addView(btn)
-        }
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-        }
-        unreadToggleBtn = TextView(this).apply {
-            text = "仅看未读"
-            textSize = 12f
-            setTypeface(typeface, Typeface.BOLD)
-            setPadding(dp(11), dp(5), dp(11), dp(5))
-            setOnClickListener {
-                unreadOnly = !unreadOnly
-                updateFilterStyles()
-                loadNotifications(reset = true)
-            }
-        }
-        filterRow.addView(pillGroup)
-        filterRow.addView(spacer)
-        filterRow.addView(unreadToggleBtn)
-
-        val divider = View(this).apply {
-            setBackgroundColor(hairline)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1))
-        }
-
-        // 内容区域
-        val contentHost = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-        }
-        adapter = NotificationAdapter(
-            onItemClick = { item -> openNotificationDetail(item) },
-            onLoadMore = { loadNotifications(reset = false) },
-        )
-        recyclerView = RecyclerView(this).apply {
-            layoutManager = LinearLayoutManager(this@NotificationCenterActivity)
-            this.adapter = this@NotificationCenterActivity.adapter
-            itemAnimator = null
-            clipToPadding = false
-            setPadding(dp(16), dp(12), dp(16), dp(24))
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-        }
-        stateContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(24), dp(48), dp(24), dp(48))
-            isVisible = false
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-        }
-        stateText = TextView(this).apply {
-            textSize = 13.5f
-            setTextColor(secondaryText)
-            gravity = Gravity.CENTER
-        }
-        retryBtn = TextView(this).apply {
-            text = "重试"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(brandColor)
-            setPadding(dp(18), dp(8), dp(18), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(999).toFloat()
-                setColor(ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_brand_soft))
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(12) }
-            isVisible = false
-            setOnClickListener { loadNotifications(reset = true) }
-        }
-        stateContainer.addView(stateText)
-        stateContainer.addView(retryBtn)
-
-        contentHost.addView(recyclerView)
-        contentHost.addView(stateContainer)
-
-        root.addView(topBar)
-        root.addView(filterRow)
-        root.addView(divider)
-        root.addView(contentHost)
-        setContentView(root)
-
-        updateFilterStyles()
+        setupInsets()
+        setupListChrome()
+        setupDetailChrome()
+        applyEmptyIconStyle()
+        updateToolbarStyles()
         loadNotifications(reset = true)
     }
 
-    private fun updateFilterStyles() {
+    override fun onResume() {
+        super.onResume()
+        binding.notificationRecyclerView.applyAppearanceFromPrefs()
+        binding.detailGlassView.applyAppearanceFromPrefs()
+        updateDetailGlassGeometry()
+    }
+
+    override fun onDestroy() {
+        refreshSpinAnim?.cancel()
+        refreshSpinAnim = null
+        binding.detailGlassView.bindBackdropSource(null)
+        super.onDestroy()
+    }
+
+    private fun setupInsets() {
+        binding.notificationRoot.applySystemBarsInsets { insets ->
+            statusBarTopPx = insets.top
+            navBarBottomPx = insets.bottom
+
+            binding.listStatusBarSpacer.updateLayoutParams<ViewGroup.LayoutParams> {
+                height = statusBarTopPx
+            }
+            binding.detailStatusBarSpacer.updateLayoutParams<ViewGroup.LayoutParams> {
+                height = statusBarTopPx
+            }
+            binding.notificationRecyclerView.updatePadding(
+                bottom = dp(28) + navBarBottomPx,
+            )
+            val detailTopPadding = statusBarTopPx + dp(48) + dp(8)
+            binding.detailScrollView.updatePadding(
+                top = detailTopPadding,
+                bottom = navBarBottomPx,
+            )
+            updateDetailGlassGeometry()
+        }
+    }
+
+    private fun setupListChrome() {
+        binding.listBackBtn.setOnClickListener { finish() }
+        binding.readAllBtn.setOnClickListener { confirmMarkAllRead() }
+
+        binding.segAllBtn.setOnClickListener {
+            if (unreadOnly) {
+                unreadOnly = false
+                updateToolbarStyles()
+                loadNotifications(reset = true)
+            }
+        }
+        binding.segUnreadBtn.setOnClickListener {
+            if (!unreadOnly) {
+                unreadOnly = true
+                updateToolbarStyles()
+                loadNotifications(reset = true)
+            }
+        }
+
+        binding.listRefreshBtn.setOnClickListener {
+            startRefreshSpin()
+            loadNotifications(reset = true, fromManualRefresh = true)
+        }
+
+        binding.typeSelectTrigger.setOnClickListener { showCategoryDropdown() }
+
+        adapter = NotificationAdapter(
+            onItemClick = ::openNotificationDetail,
+            onLoadMore = { loadNotifications(reset = false) },
+        )
+        binding.notificationRecyclerView.apply {
+            layoutManager = LinearLayoutManager(this@NotificationCenterActivity)
+            this.adapter = this@NotificationCenterActivity.adapter
+            itemAnimator = null
+        }
+    }
+
+    private fun setupDetailChrome() {
+        binding.detailBackBtn.setOnClickListener { closeDetailView() }
+        binding.detailInvalidBackBtn.setOnClickListener {
+            closeDetailView()
+            loadNotifications(reset = true)
+        }
+        binding.detailGlassView.applyAppearanceFromPrefs()
+        binding.detailGlassView.bindBackdropSource(binding.detailBackdrop)
+        binding.detailGlassView.glassProgress = 0f
+
+        binding.detailScrollView.setOnScrollChangeListener(
+            NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, _ ->
+                syncDetailScrollChrome(scrollY)
+            },
+        )
+    }
+
+    private fun updateDetailGlassGeometry() {
+        val solidHeight = statusBarTopPx + dp(48)
+        if (solidHeight <= 0) return
+        binding.detailGlassView.activeSolidHeightPx = solidHeight.toFloat()
+        val totalHeight = solidHeight + ceil(binding.detailGlassView.effectiveFeatherHeightPx).toInt()
+        if (binding.detailGlassView.layoutParams.height != totalHeight) {
+            binding.detailGlassView.updateLayoutParams<ViewGroup.LayoutParams> {
+                height = totalHeight
+            }
+        }
+    }
+
+    private fun syncDetailScrollChrome(scrollY: Int) {
+        val density = resources.displayMetrics.density
+        val progress = MineRefreshedChromePolicy.ambientGlassProgress(scrollY.toFloat(), density)
+        binding.detailGlassView.glassProgress = progress
+        if (progress > 0.001f) {
+            binding.detailGlassView.notifyBackdropChanged()
+        }
+        val shouldShowTitle = scrollY > dp(62)
+        if (shouldShowTitle != detailTopTitleShown) {
+            detailTopTitleShown = shouldShowTitle
+            binding.detailTopbarTitle.animate().cancel()
+            binding.detailTopbarTitle.animate()
+                .alpha(if (shouldShowTitle) 1f else 0f)
+                .translationY(if (shouldShowTitle) 0f else dp(4).toFloat())
+                .setDuration(180L)
+                .start()
+        }
+    }
+
+    private fun applyEmptyIconStyle() {
+        val isDark = isNightMode()
+        val skyPalette = NotificationVisualSpec.palette(NotificationVisualSpec.Tone.SKY, isDark)
+        val iconBg = NotificationVisualSpec.createSoftIconBackground(
+            tone = NotificationVisualSpec.Tone.SKY,
+            isDark = isDark,
+            cornerRadiusPx = dp(18).toFloat(),
+            strokeWidthPx = dp(1).coerceAtLeast(1),
+        )
+        binding.listStateIconBox.background = iconBg
+        ImageViewCompat.setImageTintList(binding.listStateIcon, ColorStateList.valueOf(skyPalette.fg))
+
+        binding.detailInvalidIconBox.background = NotificationVisualSpec.createSoftIconBackground(
+            tone = NotificationVisualSpec.Tone.SKY,
+            isDark = isDark,
+            cornerRadiusPx = dp(18).toFloat(),
+            strokeWidthPx = dp(1).coerceAtLeast(1),
+        )
+        ImageViewCompat.setImageTintList(binding.detailInvalidIcon, ColorStateList.valueOf(skyPalette.fg))
+    }
+
+    private fun updateToolbarStyles() {
+        val isDark = isNightMode()
         val primaryText = ContextCompat.getColor(this, R.color.mine_refreshed_text_primary)
         val secondaryText = ContextCompat.getColor(this, R.color.mine_refreshed_text_secondary)
         val brandColor = ContextCompat.getColor(this, R.color.mine_refreshed_brand)
         val brandSoft = ContextCompat.getColor(this, R.color.mine_refreshed_brand_soft)
         val hairline = ContextCompat.getColor(this, R.color.mine_refreshed_hairline)
-        val surface = ContextCompat.getColor(this, R.color.pm_sheet_surface)
+        val mutedSurface = ContextCompat.getColor(this, R.color.mine_refreshed_surface_muted)
+        val activeSegFill = if (isDark) Color.parseColor("#252A36") else Color.WHITE
+        val pillBg = if (isDark) Color.argb(15, 255, 255, 255) else Color.argb(184, 255, 255, 255)
+        val brandStroke = if (isDark) Color.argb(71, 56, 189, 248) else Color.argb(56, 0, 119, 255)
 
-        categoryButtons.forEach { (key, btn) ->
-            val active = key == selectedCategory
-            btn.setTextColor(if (active) primaryText else secondaryText)
-            btn.background = if (active) {
-                GradientDrawable().apply {
-                    cornerRadius = dp(999).toFloat()
-                    setColor(surface)
-                }
-            } else {
-                null
+        // 分段轨道
+        binding.readFilterTrack.background = GradientDrawable().apply {
+            cornerRadius = dp(999).toFloat()
+            setColor(mutedSurface)
+            setStroke(dp(1).coerceAtLeast(1), hairline)
+        }
+
+        // 「全部」段
+        binding.segAllBtn.setTextColor(if (!unreadOnly) primaryText else secondaryText)
+        binding.segAllBtn.setTypeface(null, if (!unreadOnly) Typeface.BOLD else Typeface.NORMAL)
+        binding.segAllBtn.background = if (!unreadOnly) {
+            GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(activeSegFill)
+            }
+        } else {
+            null
+        }
+
+        // 「未读」段
+        binding.segUnreadLabel.setTextColor(if (unreadOnly) primaryText else secondaryText)
+        binding.segUnreadLabel.setTypeface(null, if (unreadOnly) Typeface.BOLD else Typeface.NORMAL)
+        binding.segUnreadBtn.background = if (unreadOnly) {
+            GradientDrawable().apply {
+                cornerRadius = dp(999).toFloat()
+                setColor(activeSegFill)
+            }
+        } else {
+            null
+        }
+
+        // 圆形刷新按钮
+        binding.listRefreshBtn.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(pillBg)
+            setStroke(dp(1).coerceAtLeast(1), hairline)
+        }
+
+        // 类型下拉触发器
+        val hasCategoryFilter = selectedCategory != CATEGORY_ALL
+        val activeMeta = if (hasCategoryFilter) NotificationVisualSpec.resolveCategory(selectedCategory) else null
+        binding.typeSelectLabel.text = activeMeta?.label ?: "全部类型"
+        binding.typeSelectLabel.setTextColor(if (hasCategoryFilter) brandColor else primaryText)
+        ImageViewCompat.setImageTintList(
+            binding.typeSelectChevron,
+            ColorStateList.valueOf(if (hasCategoryFilter) brandColor else primaryText),
+        )
+        binding.typeSelectDot.isVisible = activeMeta != null
+        if (activeMeta != null) {
+            binding.typeSelectDot.background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(activeMeta.tone.dotColor)
             }
         }
-        unreadToggleBtn.setTextColor(if (unreadOnly) brandColor else secondaryText)
-        unreadToggleBtn.background = GradientDrawable().apply {
+        binding.typeSelectTrigger.background = GradientDrawable().apply {
             cornerRadius = dp(999).toFloat()
-            setColor(if (unreadOnly) brandSoft else Color.TRANSPARENT)
-            setStroke(dp(1).coerceAtLeast(1), if (unreadOnly) brandColor else hairline)
+            setColor(if (hasCategoryFilter) brandSoft else pillBg)
+            setStroke(dp(1).coerceAtLeast(1), if (hasCategoryFilter) brandStroke else hairline)
         }
     }
 
-    private fun loadNotifications(reset: Boolean) {
+    private fun showCategoryDropdown() {
+        val allMetas = buildList {
+            addAll(NotificationVisualSpec.defaultCategories)
+            val known = map { it.key }.toSet()
+            observedCategories.forEach { cat ->
+                if (cat !in known && cat != CATEGORY_ALL) {
+                    add(NotificationVisualSpec.resolveCategory(cat))
+                }
+            }
+        }
+        val options = buildList {
+            add(PmAnchoredSelectOption(value = CATEGORY_ALL, label = "全部类型"))
+            allMetas.forEach { meta ->
+                add(PmAnchoredSelectOption(value = meta.key, label = meta.label))
+            }
+        }
+        PmAnchoredSelect.show(
+            anchor = binding.typeSelectTrigger,
+            options = options,
+            selectedValue = selectedCategory,
+            arrowView = binding.typeSelectChevron,
+            minWidthDp = 136,
+            maxWidthDp = 184,
+            horizontalAlign = PmAnchoredHorizontalAlign.END,
+            topOffsetDp = 40,
+            onSelected = { next ->
+                if (selectedCategory != next) {
+                    selectedCategory = next
+                    updateToolbarStyles()
+                    loadNotifications(reset = true)
+                }
+            },
+        )
+    }
+
+    private fun startRefreshSpin() {
+        refreshSpinAnim?.cancel()
+        refreshSpinAnim = ObjectAnimator.ofFloat(binding.listRefreshIcon, View.ROTATION, 0f, 360f).apply {
+            duration = 650L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            start()
+        }
+    }
+
+    private fun stopRefreshSpin() {
+        refreshSpinAnim?.cancel()
+        refreshSpinAnim = null
+        binding.listRefreshIcon.rotation = 0f
+    }
+
+    private fun loadNotifications(reset: Boolean, fromManualRefresh: Boolean = false) {
         if (reset) {
             if (loading) return
             loading = true
-            if (items.isEmpty()) showState("正在加载站内通知…", showRetry = false)
+            if (items.isEmpty()) showListLoading()
         } else {
             if (loadingMore || !hasMore) return
             loadingMore = true
@@ -307,96 +413,134 @@ class NotificationCenterActivity : BaseActivity() {
             try {
                 val page = notificationRepository.listNotifications(
                     offset = offset,
-                    limit = 20,
+                    limit = PAGE_LIMIT,
                     category = selectedCategory,
                     unreadOnly = unreadOnly,
                 )
                 if (reset) items.clear()
                 items.addAll(page.list)
+                page.list.forEach { item ->
+                    if (item.category.isNotBlank()) observedCategories += item.category
+                }
                 hasMore = page.hasMore
-                syncUiState()
+                syncListUi()
+                if (fromManualRefresh) {
+                    PmMessage.info(this@NotificationCenterActivity, "已刷新")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (items.isEmpty()) {
-                    showState(e.message ?: "加载站内通知失败", showRetry = true)
+                    showListState(
+                        title = e.message ?: "加载通知失败",
+                        subtitle = "请检查网络连接后重试",
+                        actionText = "重新加载",
+                        onAction = { loadNotifications(reset = true) },
+                    )
                 } else {
                     PmMessage.error(this@NotificationCenterActivity, e.message ?: "加载失败")
                 }
             } finally {
                 loading = false
                 loadingMore = false
+                stopRefreshSpin()
                 adapter.setLoadingMore(false)
             }
         }
     }
 
-    private fun syncUiState() {
-        markAllBtn.isVisible = NotificationUnreadStore.count > 0
+    private fun syncListUi() {
+        val unreadCount = NotificationUnreadStore.count
+        val badgeText = ImFormatters.formatBadgeCount(unreadCount)
+        binding.listUnreadBadge.text = badgeText
+        binding.listUnreadBadge.isVisible = badgeText.isNotEmpty()
+
+        val canReadAll = unreadCount > 0
+        binding.readAllBtn.isEnabled = canReadAll
+        binding.readAllBtn.alpha = if (canReadAll) 1f else 0.36f
+
         if (items.isEmpty()) {
-            showState(if (unreadOnly) "暂无未读通知" else "暂无站内通知", showRetry = false)
-            adapter.submit(emptyList(), false)
+            val hasFilter = unreadOnly || selectedCategory != CATEGORY_ALL
+            showListState(
+                title = if (unreadOnly) "暂无未读通知" else "暂无通知",
+                subtitle = if (hasFilter) "可以切换筛选条件查看全部历史通知" else null,
+                actionText = if (hasFilter) "查看全部" else null,
+                onAction = if (hasFilter) {
+                    {
+                        unreadOnly = false
+                        selectedCategory = CATEGORY_ALL
+                        updateToolbarStyles()
+                        loadNotifications(reset = true)
+                    }
+                } else {
+                    null
+                },
+            )
+            adapter.submit(emptyList())
         } else {
-            stateContainer.isVisible = false
-            recyclerView.isVisible = true
-            adapter.submit(items.toList(), hasMore)
+            binding.listLoadingContainer.isVisible = false
+            binding.listStateContainer.isVisible = false
+            binding.notificationRecyclerView.isVisible = true
+            adapter.submit(NotificationVisualSpec.buildGroupedRows(items, hasMore))
         }
     }
 
-    private fun showState(text: String, showRetry: Boolean) {
-        recyclerView.isVisible = false
-        stateContainer.isVisible = true
-        stateText.text = text
-        retryBtn.isVisible = showRetry
+    private fun showListLoading() {
+        binding.listLoadingContainer.isVisible = true
+        binding.listLoadingView.start()
+        binding.notificationRecyclerView.isVisible = false
+        binding.listStateContainer.isVisible = false
     }
 
-    private fun openNotificationDetail(item: NotificationListItemDto) {
-        val wasUnread = !item.read
-        lifecycleScope.launch {
-            try {
-                val detail = notificationRepository.getDetail(item.id, markRead = true)
-                if (wasUnread) {
-                    val idx = items.indexOfFirst { it.id == item.id }
-                    if (idx >= 0) {
-                        items[idx] = items[idx].copy(read = true, readAt = detail.readAt ?: System.currentTimeMillis())
-                    }
-                    NotificationUnreadStore.decrement()
-                    if (unreadOnly) {
-                        items.removeAll { it.id == item.id }
-                    }
-                    syncUiState()
-                }
-                if (!isFinishing && !isDestroyed) {
-                    NotificationDetailBottomSheet.show(
-                        activity = this@NotificationCenterActivity,
-                        detail = detail,
-                        onDelete = { deleteItem(detail.id) },
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                PmMessage.error(this@NotificationCenterActivity, e.message ?: "读取通知详情失败")
-            }
+    private fun showListState(
+        title: String,
+        subtitle: String? = null,
+        actionText: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        binding.listLoadingContainer.isVisible = false
+        binding.notificationRecyclerView.isVisible = false
+        binding.listStateContainer.isVisible = true
+        binding.listStateTitle.text = title
+        binding.listStateSub.isVisible = !subtitle.isNullOrBlank()
+        binding.listStateSub.text = subtitle.orEmpty()
+        binding.listStateActionBtn.isVisible = !actionText.isNullOrBlank() && onAction != null
+        binding.listStateActionBtn.text = actionText.orEmpty()
+        binding.listStateActionBtn.setOnClickListener { onAction?.invoke() }
+    }
+
+    private fun confirmMarkAllRead() {
+        if (NotificationUnreadStore.count <= 0) return
+        val scopeLabel = if (selectedCategory == CATEGORY_ALL) {
+            "全部未读通知"
+        } else {
+            "「${NotificationVisualSpec.resolveCategory(selectedCategory).label}」下的全部未读通知"
         }
+        PmBottomSheet.showConfirmSheet(
+            activity = this,
+            title = "确认全部标为已读？",
+            message = "当前列表中的${scopeLabel}将被标记为已读。",
+            confirmText = "全部已读",
+            onConfirm = { performMarkAllRead() },
+        )
     }
 
-    private fun handleMarkAllRead() {
+    private fun performMarkAllRead() {
         lifecycleScope.launch {
             try {
                 val res = notificationRepository.markAllRead(selectedCategory)
                 val now = System.currentTimeMillis()
                 for (i in items.indices) {
                     val cur = items[i]
-                    if (!cur.read && (selectedCategory == "all" || cur.category == selectedCategory)) {
+                    if (!cur.read && (selectedCategory == CATEGORY_ALL || cur.category == selectedCategory)) {
                         items[i] = cur.copy(read = true, readAt = now)
                     }
                 }
                 if (unreadOnly) items.clear()
-                syncUiState()
+                syncListUi()
                 PmMessage.success(
                     this@NotificationCenterActivity,
-                    if (res.markedCount > 0) "已将 ${res.markedCount} 条通知标记为已读" else "当前暂无未读通知",
+                    if (res.markedCount > 0) "已标为已读 (${res.markedCount})" else "暂无未读通知",
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -406,19 +550,154 @@ class NotificationCenterActivity : BaseActivity() {
         }
     }
 
-    private fun deleteItem(id: String) {
+    private fun openNotificationDetail(item: NotificationListItemDto) {
+        val wasUnread = !item.read
+        activeDetailId = item.id
+        showDetailView()
+        showDetailLoading()
+
         lifecycleScope.launch {
             try {
-                notificationRepository.deleteNotification(id)
-                items.removeAll { it.id == id }
-                syncUiState()
-                PmMessage.success(this@NotificationCenterActivity, "已删除通知")
+                val detail = notificationRepository.getDetail(item.id, markRead = true)
+                if (activeDetailId != item.id) return@launch
+                if (wasUnread) {
+                    val idx = items.indexOfFirst { it.id == item.id }
+                    if (idx >= 0) {
+                        items[idx] = items[idx].copy(
+                            read = true,
+                            readAt = detail.readAt ?: System.currentTimeMillis(),
+                        )
+                    }
+                    NotificationUnreadStore.decrement()
+                    if (unreadOnly) {
+                        items.removeAll { it.id == item.id }
+                    }
+                    syncListUi()
+                }
+                if (!isFinishing && !isDestroyed && detailOpen && activeDetailId == item.id) {
+                    renderDetailContent(detail)
+                }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NotificationApiException) {
+                if (activeDetailId != item.id) return@launch
+                if (e.isNotFound) {
+                    showDetailInvalid()
+                } else {
+                    PmMessage.error(this@NotificationCenterActivity, e.message)
+                    closeDetailView()
+                }
             } catch (e: Exception) {
-                PmMessage.error(this@NotificationCenterActivity, e.message ?: "删除通知失败")
+                if (activeDetailId != item.id) return@launch
+                PmMessage.error(this@NotificationCenterActivity, e.message ?: "读取通知详情失败")
+                closeDetailView()
             }
         }
+    }
+
+    private fun showDetailView() {
+        detailOpen = true
+        backCallback.isEnabled = true
+        detailTopTitleShown = false
+
+        binding.detailScrollView.scrollTo(0, 0)
+        binding.detailGlassView.glassProgress = 0f
+        binding.detailTopbarTitle.alpha = 0f
+        binding.detailTopbarTitle.translationY = dp(4).toFloat()
+
+        binding.viewDetail.animate().cancel()
+        binding.viewDetail.isVisible = true
+        binding.viewDetail.alpha = 0f
+        binding.viewDetail.translationX = dp(24).toFloat()
+        binding.viewDetail.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(220L)
+            .setInterpolator(easeOut)
+            .start()
+    }
+
+    private fun closeDetailView() {
+        if (!detailOpen) return
+        detailOpen = false
+        activeDetailId = null
+        backCallback.isEnabled = false
+        binding.viewDetail.animate().cancel()
+        binding.viewDetail.animate()
+            .alpha(0f)
+            .translationX(dp(20).toFloat())
+            .setDuration(180L)
+            .withEndAction {
+                if (!detailOpen) {
+                    binding.viewDetail.isVisible = false
+                    binding.viewDetail.translationX = 0f
+                }
+            }
+            .start()
+    }
+
+    private fun showDetailLoading() {
+        binding.detailLoadingContainer.isVisible = true
+        binding.detailLoadingView.start()
+        binding.detailScrollView.isVisible = false
+        binding.detailInvalidContainer.isVisible = false
+    }
+
+    private fun showDetailInvalid() {
+        binding.detailLoadingContainer.isVisible = false
+        binding.detailScrollView.isVisible = false
+        binding.detailInvalidContainer.isVisible = true
+        binding.detailTopbarTitle.text = "通知已失效"
+        binding.detailTopbarTitle.alpha = 1f
+        binding.detailTopbarTitle.translationY = 0f
+    }
+
+    private fun renderDetailContent(detail: NotificationDetailDto) {
+        binding.detailLoadingContainer.isVisible = false
+        binding.detailInvalidContainer.isVisible = false
+        binding.detailScrollView.isVisible = true
+
+        val isDark = isNightMode()
+        val meta = NotificationVisualSpec.resolveCategory(detail.category)
+        val tone = NotificationVisualSpec.resolveItemTone(detail.category, detail.tone)
+        val palette = NotificationVisualSpec.palette(tone, isDark)
+        val iconRes = NotificationVisualSpec.resolveItemIcon(detail.category, detail.tone)
+
+        val title = detail.title.ifBlank { "站内通知" }
+        binding.detailTopbarTitle.text = title
+        binding.detailTitle.text = title
+        binding.detailMetaTime.text = NotificationVisualSpec.formatFullTime(detail.createdAt)
+
+        binding.detailTypePill.background = GradientDrawable().apply {
+            cornerRadius = dp(999).toFloat()
+            setColor(palette.chipBg)
+        }
+        binding.detailTypeIcon.setImageResource(iconRes)
+        ImageViewCompat.setImageTintList(binding.detailTypeIcon, ColorStateList.valueOf(palette.fg))
+        binding.detailTypeLabel.text = meta.label
+        binding.detailTypeLabel.setTextColor(palette.fg)
+
+        val doc = detail.body?.takeIf { it.blocks.isNotEmpty() }
+            ?: PmDocParser.plainTextDoc(detail.summary.ifBlank { title })
+
+        PmDocRenderer.render(
+            container = binding.detailBodyContainer,
+            doc = doc,
+            onAction = { actionBinding ->
+                val uri = actionBinding.select("android")
+                if (uri.isNullOrBlank()) {
+                    PmMessage.error(this, R.string.common_operation_failed)
+                    return@render
+                }
+                val result = PmActionDispatcher.execute(
+                    uri,
+                    PmActionDispatcher.Context(activity = this),
+                )
+                if (!result.success && result.code != "BUSY" && result.code != "LOGIN_REQUIRED") {
+                    PmMessage.error(this, result.message ?: getString(R.string.common_operation_failed))
+                }
+            },
+        )
     }
 
     private inner class NotificationAdapter(
@@ -426,156 +705,124 @@ class NotificationCenterActivity : BaseActivity() {
         private val onLoadMore: () -> Unit,
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-        private var data: List<NotificationListItemDto> = emptyList()
-        private var showFooter = false
+        private var rows: List<NotificationVisualSpec.ListRow> = emptyList()
         private var isLoadingMore = false
 
-        fun submit(next: List<NotificationListItemDto>, hasMore: Boolean) {
-            data = next
-            showFooter = hasMore
+        fun submit(next: List<NotificationVisualSpec.ListRow>) {
+            rows = next
             notifyDataSetChanged()
         }
 
         fun setLoadingMore(loading: Boolean) {
             isLoadingMore = loading
-            if (showFooter) notifyItemChanged(data.size)
+            val footerIdx = rows.indexOfLast { it is NotificationVisualSpec.ListRow.Footer }
+            if (footerIdx >= 0) notifyItemChanged(footerIdx)
         }
 
-        override fun getItemCount(): Int = data.size + if (showFooter) 1 else 0
+        override fun getItemCount(): Int = rows.size
 
-        override fun getItemViewType(position: Int): Int = if (position < data.size) 0 else 1
+        override fun getItemViewType(position: Int): Int = when (rows[position]) {
+            is NotificationVisualSpec.ListRow.GroupHeader -> VIEW_TYPE_HEADER
+            is NotificationVisualSpec.ListRow.NotificationItem -> VIEW_TYPE_ITEM
+            is NotificationVisualSpec.ListRow.Footer -> VIEW_TYPE_FOOTER
+        }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val ctx = parent.context
-            if (viewType == 1) {
-                val tv = TextView(ctx).apply {
-                    textSize = 13f
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary))
-                    gravity = Gravity.CENTER
-                    setPadding(0, dp(12), 0, dp(12))
-                    layoutParams = RecyclerView.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    )
-                }
-                return object : RecyclerView.ViewHolder(tv) {}
+            val inflater = LayoutInflater.from(parent.context)
+            return when (viewType) {
+                VIEW_TYPE_HEADER -> GroupHeaderHolder(
+                    ItemNotificationGroupHeaderBinding.inflate(inflater, parent, false),
+                )
+                VIEW_TYPE_FOOTER -> FooterHolder(
+                    ItemNotificationFooterBinding.inflate(inflater, parent, false),
+                )
+                else -> RowHolder(
+                    ItemNotificationFlatRowBinding.inflate(inflater, parent, false),
+                )
             }
-
-            val card = LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(15), dp(13), dp(15), dp(13))
-                layoutParams = RecyclerView.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { bottomMargin = dp(10) }
-            }
-            val topRow = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val dot = View(ctx).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#EF4444"))
-                }
-                layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) }
-            }
-            val catTag = TextView(ctx).apply {
-                textSize = 11f
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(7), dp(1), dp(7), dp(1))
-            }
-            val space = View(ctx).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
-            val timeTv = TextView(ctx).apply {
-                textSize = 11.5f
-                setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_tertiary))
-            }
-            topRow.addView(dot)
-            topRow.addView(catTag)
-            topRow.addView(space)
-            topRow.addView(timeTv)
-
-            val titleTv = TextView(ctx).apply {
-                textSize = 14.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_primary))
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(7) }
-            }
-            val summaryTv = TextView(ctx).apply {
-                textSize = 12.5f
-                setTextColor(ContextCompat.getColor(ctx, R.color.mine_refreshed_text_secondary))
-                maxLines = 2
-                ellipsize = TextUtils.TruncateAt.END
-                setLineSpacing(dp(2).toFloat(), 1f)
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(4) }
-            }
-            card.addView(topRow)
-            card.addView(titleTv)
-            card.addView(summaryTv)
-            return CardHolder(card, dot, catTag, timeTv, titleTv, summaryTv)
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            if (holder !is CardHolder) {
-                val tv = holder.itemView as TextView
-                tv.text = if (isLoadingMore) "正在加载更多…" else "点击加载更多"
-                tv.setOnClickListener { if (!isLoadingMore) onLoadMore() }
-                return
+            when (val row = rows[position]) {
+                is NotificationVisualSpec.ListRow.GroupHeader ->
+                    (holder as GroupHeaderHolder).bind(row.label)
+                is NotificationVisualSpec.ListRow.NotificationItem ->
+                    (holder as RowHolder).bind(row)
+                is NotificationVisualSpec.ListRow.Footer ->
+                    (holder as FooterHolder).bind(row.hasMore, isLoadingMore)
             }
-            val item = data[position]
-            val accent = NotificationDetailBottomSheet.categoryAccentColor(item.category)
-            val hairline = ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_hairline)
-            val mutedSurface = ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_surface_muted)
-            val brandColor = ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_brand)
+        }
 
-            holder.card.background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(
-                    if (!item.read) {
-                        Color.argb(14, Color.red(brandColor), Color.green(brandColor), Color.blue(brandColor))
-                    } else {
-                        mutedSurface
-                    },
-                )
-                setStroke(
-                    dp(1).coerceAtLeast(1),
-                    if (!item.read) Color.argb(56, Color.red(brandColor), Color.green(brandColor), Color.blue(brandColor)) else hairline,
-                )
+        private inner class GroupHeaderHolder(
+            private val hb: ItemNotificationGroupHeaderBinding,
+        ) : RecyclerView.ViewHolder(hb.root) {
+            fun bind(label: String) {
+                hb.groupLabel.text = label
             }
-            holder.dot.isVisible = !item.read
-            holder.catTag.text = NotificationDetailBottomSheet.categoryLabel(item.category)
-            holder.catTag.setTextColor(accent)
-            holder.catTag.background = GradientDrawable().apply {
-                cornerRadius = dp(6).toFloat()
-                setColor(Color.argb(28, Color.red(accent), Color.green(accent), Color.blue(accent)))
+        }
+
+        private inner class RowHolder(
+            private val rb: ItemNotificationFlatRowBinding,
+        ) : RecyclerView.ViewHolder(rb.root) {
+            fun bind(row: NotificationVisualSpec.ListRow.NotificationItem) {
+                val item = row.item
+                val isDark = isNightMode()
+                val tone = NotificationVisualSpec.resolveItemTone(item.category, item.tone)
+                val palette = NotificationVisualSpec.palette(tone, isDark)
+                val iconRes = NotificationVisualSpec.resolveItemIcon(item.category, item.tone)
+
+                val primaryText = ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_text_primary)
+                val secondaryText = ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_text_secondary)
+                val tertiaryText = ContextCompat.getColor(this@NotificationCenterActivity, R.color.mine_refreshed_text_tertiary)
+
+                rb.rowIconContainer.background = NotificationVisualSpec.createSoftIconBackground(
+                    tone = tone,
+                    isDark = isDark,
+                    cornerRadiusPx = dp(12).toFloat(),
+                    strokeWidthPx = dp(1).coerceAtLeast(1),
+                )
+                rb.rowIconContainer.alpha = if (item.read) 0.68f else 1f
+                rb.rowIconView.setImageResource(iconRes)
+                ImageViewCompat.setImageTintList(rb.rowIconView, ColorStateList.valueOf(palette.fg))
+
+                rb.rowTitle.text = item.title
+                rb.rowTitle.setTextColor(if (item.read) secondaryText else primaryText)
+                rb.rowTitle.setTypeface(null, if (item.read) Typeface.NORMAL else Typeface.BOLD)
+
+                rb.rowTime.text = NotificationVisualSpec.formatRelativeTime(item.createdAt)
+                rb.rowUnreadDot.isVisible = !item.read
+
+                rb.rowSummary.isVisible = item.summary.isNotBlank()
+                rb.rowSummary.text = item.summary
+                rb.rowSummary.setTextColor(if (item.read) tertiaryText else secondaryText)
+
+                rb.rowDivider.isVisible = row.showBottomDivider
+                rb.rowRoot.setOnClickListener { onItemClick(item) }
             }
-            holder.timeTv.text = QaTimeFormatter.formatRelative(item.createdAt)
-            holder.titleTv.text = item.title
-            holder.summaryTv.isVisible = item.summary.isNotBlank()
-            holder.summaryTv.text = item.summary
-            holder.card.setOnClickListener { onItemClick(item) }
+        }
+
+        private inner class FooterHolder(
+            private val fb: ItemNotificationFooterBinding,
+        ) : RecyclerView.ViewHolder(fb.root) {
+            fun bind(hasMore: Boolean, loadingMore: Boolean) {
+                fb.footerLoadMoreBtn.isVisible = hasMore
+                fb.footerNoMoreText.isVisible = !hasMore
+                fb.footerLoadMoreBtn.text = if (loadingMore) "正在加载…" else "加载更多"
+                fb.footerLoadMoreBtn.isEnabled = !loadingMore
+                fb.footerLoadMoreBtn.setOnClickListener {
+                    if (!loadingMore) onLoadMore()
+                }
+            }
         }
     }
 
-    private class CardHolder(
-        val card: LinearLayout,
-        val dot: View,
-        val catTag: TextView,
-        val timeTv: TextView,
-        val titleTv: TextView,
-        val summaryTv: TextView,
-    ) : RecyclerView.ViewHolder(card)
-
     companion object {
+        private const val CATEGORY_ALL = "all"
+        private const val PAGE_LIMIT = 20
+        private const val VIEW_TYPE_HEADER = 0
+        private const val VIEW_TYPE_ITEM = 1
+        private const val VIEW_TYPE_FOOTER = 2
+
         fun start(activity: Activity) {
             activity.startActivity(Intent(activity, NotificationCenterActivity::class.java))
             AppActivityTransitions.applyForward(activity)

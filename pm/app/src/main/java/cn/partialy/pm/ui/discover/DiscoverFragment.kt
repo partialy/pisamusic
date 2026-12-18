@@ -97,8 +97,11 @@ class DiscoverFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 sidebarMenuRepository.state.collect { state ->
-                    _binding?.discoverMenuRedDot?.visibility =
-                        if (state.hasUnreadOnceRedDot) View.VISIBLE else View.GONE
+                    cn.partialy.pm.ui.drawer.SidebarMenuBadgeBinder.bind(
+                        state = state,
+                        redDot = _binding?.discoverMenuRedDot,
+                        badgeView = _binding?.discoverMenuUnreadBadge,
+                    )
                 }
             }
         }

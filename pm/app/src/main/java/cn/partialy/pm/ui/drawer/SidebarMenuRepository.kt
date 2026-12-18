@@ -117,6 +117,8 @@ data class SidebarMenuUiState(
     val gridSection: SidebarGridSectionDto = SidebarGridSectionDto(),
     val dismissedBadgeKeys: Set<String> = emptySet(),
     val imShowEntryBubble: Boolean = false,
+    val imUnreadCount: Int = 0,
+    val notificationUnreadCount: Int = 0,
     val nowMillis: Long = System.currentTimeMillis(),
     val updatedAt: Long = 0L,
 ) {
@@ -126,11 +128,10 @@ data class SidebarMenuUiState(
     val hasGridItems: Boolean
         get() = !isLocalMode && gridSection.enabled && gridSection.items.isNotEmpty()
 
-    /** 三条杠汇总红点：横栏与宫格按规则可见红点 + 联系作者 IM 入口未读气泡（不影响意见反馈独立红点）。 */
-    val hasUnreadOnceRedDot: Boolean
+    /** 侧栏横栏与宫格按规则计算的可见红点（不含 IM 与站内通知未读数字）。 */
+    val hasRuleRedDot: Boolean
         get() {
             if (isLocalMode) return false
-            if (imShowEntryBubble) return true
             val visibleItems = buildList {
                 if (hasListSections) {
                     listSections.forEach { sec ->
@@ -141,6 +142,18 @@ data class SidebarMenuUiState(
             }
             return visibleItems.any { item -> shouldShowRedDot(item) }
         }
+
+    /** 站内通知 + 联系作者（入口气泡有效时）合并未读消息数，驱动三条杠与底部导航栏数字角标。 */
+    val messageBadgeCount: Int
+        get() {
+            if (isLocalMode) return 0
+            val imCount = if (imShowEntryBubble) imUnreadCount.coerceAtLeast(0) else 0
+            return imCount + notificationUnreadCount.coerceAtLeast(0)
+        }
+
+    /** 三条杠汇总提示（保留兼容）：存在未读数字消息或规则红点时为 true。 */
+    val hasUnreadOnceRedDot: Boolean
+        get() = !isLocalMode && (messageBadgeCount > 0 || imShowEntryBubble || hasRuleRedDot)
 
     fun findBuiltin(key: String): SidebarBuiltinItemDto {
         return builtinItems.firstOrNull { it.key == key }
@@ -186,6 +199,8 @@ class SidebarMenuRepository(
     private var dismissedKeys: Set<String> = cache.readDismissedBadgeKeys()
     private var localMode: Boolean = false
     private var imShowEntryBubble: Boolean = false
+    private var imUnreadCount: Int = 0
+    private var notificationUnreadCount: Int = 0
 
     private val _state = MutableStateFlow(buildUiState())
     val state: StateFlow<SidebarMenuUiState> = _state.asStateFlow()
@@ -218,9 +233,24 @@ class SidebarMenuRepository(
     }
 
     fun setImShowEntryBubble(visible: Boolean) {
+        setImEntryUnread(visible, if (visible) imUnreadCount else 0)
+    }
+
+    fun setImEntryUnread(showBubble: Boolean, unreadCount: Int) {
+        val safeCount = if (showBubble) unreadCount.coerceAtLeast(0) else 0
         synchronized(lock) {
-            if (imShowEntryBubble == visible) return
-            imShowEntryBubble = visible
+            if (imShowEntryBubble == showBubble && imUnreadCount == safeCount) return
+            imShowEntryBubble = showBubble
+            imUnreadCount = safeCount
+            _state.value = buildUiState()
+        }
+    }
+
+    fun setNotificationUnreadCount(count: Int) {
+        val safeCount = count.coerceAtLeast(0)
+        synchronized(lock) {
+            if (notificationUnreadCount == safeCount) return
+            notificationUnreadCount = safeCount
             _state.value = buildUiState()
         }
     }
@@ -361,6 +391,8 @@ class SidebarMenuRepository(
             gridSection = effectiveGrid,
             dismissedBadgeKeys = dismissedKeys,
             imShowEntryBubble = imShowEntryBubble,
+            imUnreadCount = imUnreadCount,
+            notificationUnreadCount = notificationUnreadCount,
             nowMillis = System.currentTimeMillis(),
             updatedAt = cachedConfig.updatedAt,
         )
