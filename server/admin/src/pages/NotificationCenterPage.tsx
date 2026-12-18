@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Button,
-  Card,
   Input,
   Modal,
   Popconfirm,
@@ -40,7 +39,7 @@ import {
   type NotificationCategory,
   type NotificationTargetType,
 } from "../api/notifications";
-import { adminCardClasses, MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../constants/theme";
+import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../constants/theme";
 import { ModalTitle } from "../components/ui/ModalTitle";
 import { PmDocEditor } from "../components/pmDoc/PmDocEditor";
 import { PmDocPreview } from "../components/pmDoc/PmDocPreview";
@@ -432,9 +431,10 @@ export default function NotificationCenterPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="pisa-page">
       {modalHolder}
-      <Card variant="borderless" className={adminCardClasses}>
+      <section className="pisa-panel">
+        <div className="pisa-panel-body">
         <Tabs
           activeKey={activeTab}
           onChange={(key) => setActiveTab(key as typeof activeTab)}
@@ -638,7 +638,8 @@ export default function NotificationCenterPage() {
             },
           ]}
         />
-      </Card>
+        </div>
+      </section>
 
       {/* 模板编辑弹窗 */}
       <Modal
@@ -699,7 +700,7 @@ export default function NotificationCenterPage() {
             </div>
 
             {editingTpl.variables.length > 0 && (
-              <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-surface-subtle)] p-2.5 space-y-1.5">
+              <div className="rounded-lg border border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] p-2.5 space-y-1.5">
                 <div className="text-xs font-medium">可用变量（点击复制占位符粘贴至标题或正文）</div>
                 <Space wrap size={6}>
                   {editingTpl.variables.map((v) => (

@@ -224,7 +224,7 @@ export function PmDocPreview({
   };
 
   return (
-    <div className="pmdoc-editor-surface rounded-xl border border-[var(--pisa-page-line)] bg-[var(--pisa-surface-card)] overflow-hidden">
+    <div className="pmdoc-editor-surface rounded-xl border border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] px-3.5 py-2">
         <Typography.Text strong className="text-xs">
           客户端预览（{platform === "android" ? "Pisa Music手机端" : "Pisa Music桌面端"}）

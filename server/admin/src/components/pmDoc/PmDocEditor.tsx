@@ -328,9 +328,9 @@ export function PmDocEditor({
   );
 
   const editorBox = (
-    <div className="pmdoc-editor-surface rounded-xl border border-[var(--pisa-page-line)] bg-[var(--pisa-surface-card)] overflow-hidden">
+    <div className="pmdoc-editor-surface rounded-xl border border-[var(--pisa-page-line)] bg-[var(--pisa-page-surface)] overflow-hidden">
       {/* 极简工具栏：加粗 / 语义色 / 动作链接 / 图片 + 可拓展插入块 + 撤销重做 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] bg-[var(--pisa-surface-subtle)] px-2.5 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-2.5 py-2">
         <Space size={4} wrap>
           <Tooltip title="加粗">
             <Button
@@ -430,7 +430,7 @@ export function PmDocEditor({
         <EditorContent editor={editor} />
       </div>
 
-      <div className="flex items-center justify-between border-t border-[var(--pisa-page-line)] bg-[var(--pisa-surface-subtle)] px-3 py-1.5 text-[11px] pisa-text-secondary">
+      <div className="flex items-center justify-between border-t border-[var(--pisa-page-line)] bg-[var(--pisa-page-subtle)] px-3 py-1.5 text-[11px] pisa-text-secondary">
         <span>回车分段 · Shift+Enter 换行 · 选中文字可加粗、改色或绑定站内动作</span>
         <span>
           {value.blocks.length} / {pmDocSchema.presets[preset].maxBlocks} 块
