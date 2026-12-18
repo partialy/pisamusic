@@ -249,7 +249,6 @@ const userStore = useUserStore();
 const themeStore = useThemeStore();
 const equalizerStore = useEqualizerStore();
 const lanLinkStore = useLanLinkStore();
-const lanLinkVisible = ref(false);
 const sidebarMenuStore = useSidebarMenuStore();
 const sleepTimerStore = useSleepTimerStore();
 const { openSettingsDialog } = useSettingsDialog();
@@ -307,6 +306,7 @@ const {
   sleepTimerVisible,
   linkImportVisible: playlistImportVisible,
   themeVisible,
+  lanLinkVisible,
 } = useActionDialogs();
 function handleActionTheme(value: ThemeMode) {
   void themeStore.setMode(value);
