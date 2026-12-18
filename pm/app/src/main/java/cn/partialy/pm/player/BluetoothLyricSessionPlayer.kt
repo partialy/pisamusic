@@ -6,7 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import cn.partialy.pm.bluetoothlyric.BluetoothLyricMetadataMapper
 import cn.partialy.pm.bluetoothlyric.BluetoothLyricOutput
 
-/** 只改变 Session 的当前元数据，保留真实 Timeline 与所有播放控制。 */
+/** 保留真实 Timeline，为 Session 提供蓝牙歌词元数据和应用的手动切歌能力。 */
 @UnstableApi
 internal class BluetoothLyricSessionPlayer(player: Player) : ForwardingSimpleBasePlayer(player) {
     private var output: BluetoothLyricOutput? = null
@@ -44,7 +44,20 @@ internal class BluetoothLyricSessionPlayer(player: Player) : ForwardingSimpleBas
     }
 
     override fun getState(): State {
-        val state = super.getState()
+        var state = super.getState()
+        val commands = state.availableCommands
+        // MediaSession 的两种下一曲命令都由 PlayerEngine 处理，队尾可以手动回到队首。
+        if (!state.timeline.isEmpty && !getPlayer().isPlayingAd &&
+            (!commands.contains(Player.COMMAND_SEEK_TO_NEXT) ||
+                !commands.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
+        ) {
+            state = state.buildUpon().setAvailableCommands(
+                commands.buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT)
+                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .build()
+            ).build()
+        }
         val value = output ?: return state
         if (getPlayer().currentMediaItem?.mediaId != value.mediaId || windowUid != currentUid()) {
             // 真实媒体项已切换，不允许旧输出在切回原曲时复活。
