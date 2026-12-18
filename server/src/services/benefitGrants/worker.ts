@@ -4,6 +4,19 @@ import {claimGrantBatch,ownedBatch,nextRecord,updateProgress,renewGrantBatch,rel
 import {BenefitError,type BatchRow,type RecordRow,type Benefit,type UserSnapshot} from "./types";
 import {validateTiers} from "./validation";
 import {executeBenefit} from "./registry";
+import {sendTemplatedNotification} from "../notificationService";
+
+function formatBenefitSummary(benefits: Benefit[]): string {
+ const parts: string[] = [];
+ for (const b of benefits) {
+  if (b.type === "vip") {
+   parts.push(b.mode === "duration_days" ? `VIP ${b.durationDays} 天` : "VIP 权益");
+  } else if (b.type === "extra_downloads") {
+   parts.push(`${b.amount} 次永久下载`);
+  }
+ }
+ return parts.join(" + ") || "账号权益";
+}
 const transient=(e:unknown)=>["ER_LOCK_DEADLOCK","ER_LOCK_WAIT_TIMEOUT","SQLITE_BUSY","SQLITE_LOCKED"].includes(String((e as {code?:string})?.code));
 async function snapshot(tx:DbTransaction,userId:string){
  const user=await tx.queryOne<UserSnapshot>("SELECT id,username,display_name,vip_enabled,vip_level,vip_expires_at FROM users WHERE id=?"+lock(tx),[userId]);
@@ -26,7 +39,19 @@ export async function processGrantUser(db:DbClient,claim:BatchRow):Promise<boole
   const after=await snapshot(tx,current.user_id);
   if(Number(batch.lease_until)<=Date.now())throw new BenefitError("任务租约已失效",409,"LEASE_LOST");
   await tx.execute("UPDATE user_benefit_grant_records SET status='succeeded',before_json=?,after_json=?,result_json=?,attempt_count=attempt_count+?,attempt_history_json=?,completed_at=?,updated_at=? WHERE id=? AND status='pending'",[JSON.stringify(before),JSON.stringify(after),JSON.stringify(result),attempt+1,history(current,{at:now,status:"succeeded",attempts:attempt+1}),now,now,current.id]);
-  return !await updateProgress(tx,batch.id,now);
+  const hasMore = !await updateProgress(tx,batch.id,now);
+  await sendTemplatedNotification({
+   userId: current.user_id,
+   templateCode: "benefit_granted",
+   dedupeKey: `benefit:${current.id}`,
+   variables: {
+    benefitSummary: formatBenefitSummary(benefits),
+    remark: batch.remark || "管理员发放",
+    grantedAt: new Date(now + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " "),
+   },
+   db: tx,
+  }).catch(() => undefined);
+  return hasMore;
  });}catch(e){
   if(e instanceof BenefitError&&e.code==="LEASE_LOST")return false;
   if(transient(e)&&attempt<2){await new Promise(r=>setTimeout(r,50*(attempt+1)));continue;}

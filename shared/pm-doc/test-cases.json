@@ -1,0 +1,156 @@
+[
+  {
+    "name": "valid notification doc with inline action, kv_card and action_bar",
+    "preset": "notification",
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "inlines": [
+            { "type": "text", "text": "您参与 " },
+            { "type": "text", "text": "萤火计划", "bold": true, "tone": "amber" },
+            { "type": "text", "text": " 的凭证即将到期，点击" },
+            {
+              "type": "link",
+              "text": "立即续期",
+              "target": {
+                "kind": "action",
+                "binding": { "default": "pm://action/open_page?page=credential_contribution" }
+              }
+            }
+          ]
+        },
+        {
+          "type": "kv_card",
+          "tone": "amber",
+          "items": [
+            { "label": "到期时间", "value": "2026-12-20 00:00", "accent": true },
+            { "label": "当前等级", "value": "萤火 Lv.4" }
+          ]
+        },
+        {
+          "type": "action_bar",
+          "actions": [
+            {
+              "label": "前往萤火计划",
+              "binding": { "default": "pm://action/open_page?page=credential_contribution" }
+            }
+          ]
+        }
+      ]
+    },
+    "expectedPlainText": "您参与 萤火计划 的凭证即将到期，点击立即续期 到期时间 2026-12-20 00:00 · 当前等级 萤火 Lv.4"
+  },
+  {
+    "name": "valid announcement doc with image, heading, list, callout and external https link",
+    "preset": "announcement",
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        { "type": "image", "fileId": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d", "alt": "封面图" },
+        { "type": "heading", "level": 3, "text": "主要更新" },
+        {
+          "type": "list",
+          "items": [
+            [{ "type": "text", "text": "统一内容协议上线" }],
+            [
+              { "type": "text", "text": "详情访问 " },
+              { "type": "link", "text": "官网", "target": { "kind": "external", "url": "https://pisamusic.partialy.cn/" } }
+            ]
+          ]
+        },
+        {
+          "type": "callout",
+          "tone": "brand",
+          "text": "欢迎反馈使用体验",
+          "action": {
+            "label": "查看反馈",
+            "binding": { "default": "pm://action/open_page?page=feedback_history" }
+          }
+        },
+        { "type": "divider" }
+      ]
+    },
+    "expectedFileIds": ["9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"]
+  },
+  {
+    "name": "reject unsupported schemaVersion",
+    "preset": "announcement",
+    "input": { "schemaVersion": 2, "blocks": [{ "type": "paragraph", "inlines": [{ "type": "text", "text": "hi" }] }] },
+    "error": "UNSUPPORTED_VERSION"
+  },
+  {
+    "name": "reject kv_card in faq preset",
+    "preset": "faq",
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        { "type": "kv_card", "tone": "emerald", "items": [{ "label": "k", "value": "v" }] }
+      ]
+    },
+    "error": "UNSUPPORTED_BLOCK"
+  },
+  {
+    "name": "reject http external link",
+    "preset": "announcement",
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "inlines": [
+            { "type": "link", "text": "不安全链接", "target": { "kind": "external", "url": "http://example.com" } }
+          ]
+        }
+      ]
+    },
+    "error": "INVALID_LINK"
+  },
+  {
+    "name": "reject raw hex tone",
+    "preset": "announcement",
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        { "type": "paragraph", "inlines": [{ "type": "text", "text": "红字", "tone": "#ff0000" }] }
+      ]
+    },
+    "error": "INVALID_TONE"
+  },
+  {
+    "name": "reject invalid action binding",
+    "preset": "notification",
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        {
+          "type": "action_bar",
+          "actions": [
+            { "label": "坏动作", "binding": { "default": "pm://action/unknown_op" } }
+          ]
+        }
+      ]
+    },
+    "error": "INVALID_ACTION"
+  },
+  {
+    "name": "reject empty document",
+    "preset": "faq",
+    "input": { "schemaVersion": 1, "blocks": [] },
+    "error": "EMPTY_DOCUMENT"
+  },
+  {
+    "name": "allow unknown block silently when allowUnknownBlocks is true",
+    "allowUnknownBlocks": true,
+    "input": {
+      "schemaVersion": 1,
+      "blocks": [
+        { "type": "paragraph", "inlines": [{ "type": "text", "text": "正文正常展示" }] },
+        { "type": "future_song_card", "songId": "wy-123" }
+      ]
+    },
+    "expectedBlockCount": 1,
+    "expectedPlainText": "正文正常展示"
+  }
+]

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Button,
@@ -18,15 +18,13 @@ import dayjs from "dayjs";
 import { uploadAnnouncementImage } from "../../api/client";
 import { MODAL_BODY_SCROLL_CLASS, MODAL_WIDTH } from "../../constants/theme";
 import { ModalTitle } from "../ui/ModalTitle";
-import type { Announcement, AnnouncementContent, ReleaseConfig } from "../../types/config";
+import type { Announcement, ReleaseConfig } from "../../types/config";
+import type { PmDoc } from "../../shared/pmDoc/protocol";
 import { AnnouncementDeliveryFields, AnnouncementGotoFields } from "../announcements/AnnouncementDeliveryFields";
-import AnnouncementPreview from "../announcements/AnnouncementPreview";
-import { ContentBlocksWorkspace } from "../contentBlocks/ContentBlocksWorkspace";
-import { fromAnnouncementContent, toAnnouncementContent } from "../contentBlocks/adapters";
-import { capabilitiesForMode, type UnifiedBlock } from "../contentBlocks/types";
+import { PmDocEditor } from "../pmDoc/PmDocEditor";
+import { PmDocPreview } from "../pmDoc/PmDocPreview";
 
 const { Text } = Typography;
-const ANNOUNCEMENT_CAPS = capabilitiesForMode("announcement");
 
 type Props = {
   editing: Announcement;
@@ -38,7 +36,7 @@ type Props = {
   error?: string;
   onClose: () => void;
   onChange: (next: Announcement) => void;
-  onContentChange: (update: (content: AnnouncementContent) => AnnouncementContent) => void;
+  onContentChange: (update: (content: PmDoc) => PmDoc) => void;
   onSave: () => void;
 };
 
@@ -57,14 +55,19 @@ export default function NoticeModal({
 }: Props) {
   const [activeTab, setActiveTab] = useState<"blocks" | "meta">("blocks");
   const [uploadProgress, setUploadProgress] = useState(0);
-  const runtimeBlocksRef = useRef<UnifiedBlock[] | undefined>(undefined);
   const uploading = uploadingBlock !== undefined;
   const busy = saving || uploading;
   const parsedTime = editing.time ? dayjs(editing.time) : null;
   const datePickerValue = parsedTime && parsedTime.isValid() ? parsedTime : null;
 
-  const unifiedBlocks = fromAnnouncementContent(editing.content, runtimeBlocksRef.current);
-  runtimeBlocksRef.current = unifiedBlocks;
+  const previewFooter = (
+    <>
+      {editing.showGotoButton && editing.gotoAction && <Button size="small">前往</Button>}
+      <Button size="small" type="primary">
+        {editing.confirmText || "我知道了"}
+      </Button>
+    </>
+  );
 
   return (
     <Modal
@@ -74,7 +77,7 @@ export default function NoticeModal({
         <ModalTitle
           icon={<NotificationOutlined className="text-indigo-500" />}
           title={isNew ? "发布新公告" : "编辑公告"}
-          extra={<Tag className="!mr-0">V{editing.announcementVersion ?? 1}</Tag>}
+          extra={<Tag className="!mr-0">PMDoc v1</Tag>}
           idText={!isNew ? editing.id : undefined}
         />
       }
@@ -103,9 +106,9 @@ export default function NoticeModal({
             key: "blocks",
             label: `内容编排 (${editing.content.blocks.length})`,
             children: (
-              <ContentBlocksWorkspace
-                blocks={unifiedBlocks}
-                capabilities={ANNOUNCEMENT_CAPS}
+              <PmDocEditor
+                value={editing.content}
+                preset="announcement"
                 disabled={saving}
                 imageUploader={{
                   uploading,
@@ -124,12 +127,15 @@ export default function NoticeModal({
                     }
                   },
                 }}
-                onChange={(next) => {
-                  runtimeBlocksRef.current = next;
-                  onContentChange(() => toAnnouncementContent(next));
-                }}
-                renderPreview={({ platform }) => (
-                  <AnnouncementPreview announcement={editing} platform={platform} />
+                onChange={(next) => onContentChange(() => next)}
+                renderPreview={({ platform, doc }) => (
+                  <PmDocPreview
+                    doc={doc}
+                    title="系统公告"
+                    subtitle={`${editing.publisher || "PisaMusic Team"} · ${editing.time || "刚刚"}`}
+                    platform={platform}
+                    footer={previewFooter}
+                  />
                 )}
               />
             ),
@@ -225,7 +231,12 @@ export default function NoticeModal({
                   aria-label="公告草稿预览"
                   className={`min-w-0 ${MODAL_BODY_SCROLL_CLASS}`}
                 >
-                  <AnnouncementPreview announcement={editing} />
+                  <PmDocPreview
+                    doc={editing.content}
+                    title="系统公告"
+                    subtitle={`${editing.publisher || "PisaMusic Team"} · ${editing.time || "刚刚"}`}
+                    footer={previewFooter}
+                  />
                 </aside>
               </div>
             ),

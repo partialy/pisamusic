@@ -16,34 +16,10 @@
       </div>
 
       <div class="announcement-detail-content">
-        <template v-for="(block, index) in content.blocks" :key="`${block.type}-${index}`">
-          <span
-            v-if="block.type === 'text'"
-            class="announcement-text"
-            :class="{ bold: block.bold, italic: block.italic }"
-            :style="block.color ? { color: resolveAnnouncementColor(block.color) } : undefined">{{ block.text }}</span>
-
-          <span v-else-if="block.type === 'image'" class="announcement-image-line">
-            <img v-if="block.url" :src="block.url" :alt="block.alt || '公告图片'" class="announcement-image" />
-            <span v-else class="announcement-image-placeholder">图片暂不可用（{{ block.alt || block.fileId }}）</span>
-          </span>
-
-          <component
-            :is="!block.action ? 'span' : 'button'"
-            v-else
-            :type="Boolean(block.action) ? 'button' : undefined"
-            :disabled="Boolean(block.action) && (executingAction || confirming)"
-            class="announcement-highlight"
-            :class="{
-              actionable: Boolean(block.action),
-              'link-action': ['open_url', 'open_page', 'open_setting', 'open_faq', 'join_room', 'open_share'].includes(announcementOperation(block.action) || ''),
-            }"
-            :style="{ color: resolveAnnouncementColor(block.color) }"
-            :title="block.actionLabel"
-            @click="handleHighlightAction(block)">
-            {{ block.text }}<span v-if="announcementOperation(block.action) === 'copy_text'" class="announcement-action-mark">⧉</span>
-          </component>
-        </template>
+        <PmDocViewer
+          :doc="content"
+          :disabled="executingAction || confirming"
+          @action="handleDocAction" />
       </div>
     </div>
 
@@ -71,8 +47,9 @@ import { useRouter } from "vue-router";
 import { NButton } from "naive-ui";
 import { Megaphone } from "lucide-vue-next";
 import AppModal from "@/components/common/AppModal.vue";
+import PmDocViewer from "@/components/pmDoc/PmDocViewer.vue";
 import type { AnnouncementAction } from "@/types/announcement";
-import { selectAction } from "@/action/protocol";
+import { selectAction, type ActionBinding } from "@/action/protocol";
 import { executeDesktopAction } from "@/action/desktopDispatcher";
 import { useActionDialogs } from "@/action/actionDialogs";
 import {
@@ -82,12 +59,9 @@ import {
 import { useFeedbackHistoryDialog } from "@/composables/useFeedbackHistoryDialog";
 import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import {
-  resolveAnnouncementColor,
   normalizeAnnouncementContent,
   parseAnnouncementAction,
-  announcementOperation,
   type Announcement,
-  type AnnouncementBlock,
 } from "./homeAnnouncement";
 
 defineOptions({ name: "HomeAnnouncementDetailModal" });
@@ -233,9 +207,8 @@ function handleGoto() {
   if (action) void runAction(action, true);
 }
 
-function handleHighlightAction(block: AnnouncementBlock) {
-  if (block.type !== "highlight" || !block.action) return;
-  void runAction(block.action, false);
+function handleDocAction(binding: ActionBinding) {
+  void runAction(binding, false);
 }
 </script>
 

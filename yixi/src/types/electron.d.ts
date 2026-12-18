@@ -1598,6 +1598,25 @@ type ElectronIpcApi = {
   onLanLinkClientAudioFrame: (
     callback: (frame: import("../utils/lanLink/lanClientAudio").LanClientAudioFrameEvent) => void,
   ) => () => void;
+  getNotificationSummary: (
+    fresh?: boolean,
+  ) => Promise<import("./notification").NotificationSummary>;
+  listNotifications: (
+    query?: import("./notification").NotificationListQuery,
+  ) => Promise<import("./notification").NotificationListResult>;
+  getNotificationDetail: (
+    id: string,
+    markRead?: boolean,
+  ) => Promise<import("./notification").NotificationDetail>;
+  markNotificationRead: (
+    id: string,
+  ) => Promise<{ id: string } & import("./notification").NotificationSummary>;
+  markAllNotificationsRead: (
+    category?: import("./notification").NotificationCategory | "all",
+  ) => Promise<{ markedCount: number } & import("./notification").NotificationSummary>;
+  deleteNotification: (
+    id: string,
+  ) => Promise<{ id: string } & import("./notification").NotificationSummary>;
 };
 
 declare global {

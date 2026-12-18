@@ -200,9 +200,45 @@ export async function runBusinessDomainReplace(
         return parseBinding({default:replace(binding.default,"default"),overrides:Object.fromEntries(Object.entries(binding.overrides??{}).map(([platform,uri])=>[platform,replace(uri,platform)]))});
       };
       const nextGotoAction = replaceBindingUrls(ann.gotoAction,"公告前往动作",annTitle);
-      const nextBlocks = ann.content.blocks.map((block, idx) => block.type === "highlight"
-        ? {...block,action:replaceBindingUrls(block.action,"公告正文第 "+(idx+1)+" 块",annTitle)}
-        : block);
+      const replaceExternalUrl = (url: string, location: string): string => {
+        const res = replaceUrlOrigin(url, oldOrigin, newOrigin, h5PathOnly);
+        if (!res.changed) return url;
+        annChanged = true;
+        items.push({ module: "announcements", location, itemId: ann.id, title: annTitle, beforeUrl: url, afterUrl: res.nextUrl });
+        return res.nextUrl;
+      };
+      const mapInlines = (inlines: import("./pmDocService").PmDocInline[], location: string) =>
+        inlines.map((inline) => {
+          if (inline.type !== "link") return inline;
+          if (inline.target.kind === "action") {
+            const nextBinding = replaceBindingUrls(inline.target.binding, location, annTitle) ?? inline.target.binding;
+            return { ...inline, target: { kind: "action" as const, binding: nextBinding } };
+          }
+          return { ...inline, target: { kind: "external" as const, url: replaceExternalUrl(inline.target.url, location) } };
+        });
+      const nextBlocks = ann.content.blocks.map((block, idx) => {
+        const loc = `公告正文第 ${idx + 1} 块`;
+        if (block.type === "paragraph") {
+          return { ...block, inlines: mapInlines(block.inlines, loc) };
+        }
+        if (block.type === "list") {
+          return { ...block, items: block.items.map((item) => mapInlines(item, loc)) };
+        }
+        if (block.type === "callout" && block.action) {
+          const nextBinding = replaceBindingUrls(block.action.binding, loc, annTitle) ?? block.action.binding;
+          return { ...block, action: { ...block.action, binding: nextBinding } };
+        }
+        if (block.type === "action_bar") {
+          return {
+            ...block,
+            actions: block.actions.map((a) => ({
+              ...a,
+              binding: replaceBindingUrls(a.binding, loc, annTitle) ?? a.binding,
+            })),
+          };
+        }
+        return block;
+      });
 
       if (!annChanged) continue;
       updatedCounts.announcements += 1;

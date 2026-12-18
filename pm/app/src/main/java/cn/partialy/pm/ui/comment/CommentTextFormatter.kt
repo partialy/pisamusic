@@ -12,6 +12,7 @@ import android.text.style.ReplacementSpan
 import android.text.style.StyleSpan
 import androidx.core.content.ContextCompat
 import cn.partialy.pm.R
+import cn.partialy.pm.network.comment.SongComment
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -30,7 +31,7 @@ data class ParsedReplyContent(
  */
 object CommentTextFormatter {
 
-    private val REPLY_CHAIN_REGEX = Regex("""^([\s\S]*?)\s*//@([^:：\r\n]+)[:：][\s\S]*$""")
+    private val REPLY_CHAIN_REGEX = Regex("""^([\s\S]*?)\s*//@[^:：\r\n]+[:：][\s\S]*$""")
     private val DIGITS_10_13_REGEX = Regex("""^\d{10,13}$""")
     private val DATE_TIME_REGEX = Regex("""^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$""")
     private val FALLBACK_SECONDS_REGEX = Regex("""(\d{1,2}:\d{2}):\d{2}\b""")
@@ -78,25 +79,47 @@ object CommentTextFormatter {
         "爱了", "绝了", "心动", "治愈", "催泪", "破防", "宝藏", "满分", "封神",
     )
 
+    internal fun sortRepliesByLikes(replies: List<SongComment>): List<SongComment> =
+        replies.sortedByDescending(SongComment::likes)
+
+    internal fun resolveReplyNames(replies: List<SongComment>): Map<String, String> {
+        val byCommentId = replies.associateBy { it.id }
+        val byAuthorId = buildMap {
+            for (reply in replies) {
+                val authorId = reply.authorId ?: continue
+                val name = reply.author.trim()
+                if (name.isNotEmpty()) put(authorId, name)
+            }
+        }
+        return buildMap {
+            for (reply in replies) {
+                val targetAuthorId = reply.replyToAuthorId
+                val target = reply.replyToCommentId?.let(byCommentId::get)?.takeIf {
+                    targetAuthorId == null || it.authorId == null || it.authorId == targetAuthorId
+                }
+                val name = (targetAuthorId ?: target?.authorId)?.let(byAuthorId::get)
+                    ?: target?.author?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: reply.replyTo?.trim()?.takeIf { it.isNotEmpty() }
+                if (name != null) put(reply.id, name)
+            }
+        }
+    }
+
     fun parseReplyContent(
         rawContent: String,
         repliesToOwner: Boolean,
-        explicitReplyTo: String?,
+        replyToName: String?,
+        hasReplyTarget: Boolean = false,
     ): ParsedReplyContent {
         val raw = rawContent.trim()
-        val match = REPLY_CHAIN_REGEX.matchEntire(raw)
-        if (match != null) {
-            val body = match.groupValues[1].trim()
-            val target = match.groupValues[2].trim()
-            if (body.isNotEmpty()) {
-                return ParsedReplyContent(replyTo = target.takeUnless { repliesToOwner }, body = body)
-            }
+        val body = REPLY_CHAIN_REGEX.matchEntire(raw)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
+        val target = when {
+            repliesToOwner -> null
+            !replyToName.isNullOrBlank() -> replyToName.trim()
+            hasReplyTarget || body != null -> "该用户"
+            else -> null
         }
-        val fallback = explicitReplyTo?.trim().orEmpty()
-        if (fallback.isNotEmpty() && !repliesToOwner) {
-            return ParsedReplyContent(replyTo = fallback, body = raw)
-        }
-        return ParsedReplyContent(replyTo = null, body = raw)
+        return ParsedReplyContent(replyTo = target, body = body ?: raw)
     }
 
     fun formatCommentTime(rawTime: String?, nowMillis: Long = System.currentTimeMillis()): String {
@@ -167,13 +190,14 @@ object CommentTextFormatter {
         context: Context,
         rawContent: String,
         repliesToOwner: Boolean = false,
-        explicitReplyTo: String? = null,
+        replyToName: String? = null,
+        hasReplyTarget: Boolean = false,
         isReply: Boolean = false,
     ): CharSequence {
         val builder = SpannableStringBuilder()
         val bodyText: String
         if (isReply) {
-            val parsed = parseReplyContent(rawContent, repliesToOwner, explicitReplyTo)
+            val parsed = parseReplyContent(rawContent, repliesToOwner, replyToName, hasReplyTarget)
             if (!parsed.replyTo.isNullOrEmpty()) {
                 val secColor = ContextCompat.getColor(context, R.color.comment_text_secondary)
                 val priColor = ContextCompat.getColor(context, R.color.comment_text_primary)

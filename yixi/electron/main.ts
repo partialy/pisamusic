@@ -33,6 +33,7 @@ import {
   tryHandleDiscoverDidAttach,
 } from "./ipc/discoverIpc";
 import { setupQaIpc } from "./ipc/qaIpc";
+import { setupNotificationIpc } from "./ipc/notificationIpc";
 import { setupWebHostIpc } from "./ipc/webHostIpc";
 import {
   initWebHostGuestSession,
@@ -256,6 +257,7 @@ function setupAppIpc() {
   setupWindowIpc(() => mainWindow);
   setupDiscoverIpc(() => mainWindow);
   setupQaIpc(() => mainWindow);
+  setupNotificationIpc(() => mainWindow);
   setupWebHostIpc(() => mainWindow);
   setupLogIpc();
   startClientLogs();

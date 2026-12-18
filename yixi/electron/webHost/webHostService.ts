@@ -157,7 +157,23 @@ export function registerTrustedH5OriginsFromAnnouncements(list?: Announcement[] 
   for(const notice of list){
     if(!notice)continue;
     visit(notice.gotoAction);
-    for(const block of notice.content?.blocks??[])if(block.type==="highlight")visit(block.action);
+    for(const block of notice.content?.blocks??[]){
+      if(block.type==="paragraph"){
+        for(const inline of block.inlines){
+          if(inline.type==="link"&&inline.target.kind==="action")visit(inline.target.binding);
+        }
+      }else if(block.type==="list"){
+        for(const item of block.items){
+          for(const inline of item){
+            if(inline.type==="link"&&inline.target.kind==="action")visit(inline.target.binding);
+          }
+        }
+      }else if(block.type==="callout"&&block.action){
+        visit(block.action.binding);
+      }else if(block.type==="action_bar"){
+        for(const act of block.actions)visit(act.binding);
+      }
+    }
   }
 }
 

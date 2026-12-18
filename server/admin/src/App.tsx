@@ -47,6 +47,7 @@ const MusicCacheManagementPage = lazy(() => import("./pages/MusicCacheManagement
 const UserManagementPage = lazy(() => import("./pages/UserManagementPage"));
 const ContentManagementPage = lazy(() => import("./pages/ContentManagementPage"));
 const AnnouncementsManagementPage = lazy(() => import("./pages/AnnouncementsManagementPage"));
+const NotificationCenterPage = lazy(() => import("./pages/NotificationCenterPage"));
 const FaqManagementPage = lazy(() => import("./pages/FaqManagementPage"));
 const SidebarMenuManagementPage = lazy(() => import("./pages/SidebarMenuManagementPage"));
 const PlayerThemesPage = lazy(() => import("./pages/PlayerThemesPage"));
@@ -166,6 +167,7 @@ export default function App() {
 
               <Route path="/updates" element={<UpdateManagementPage />} />
               <Route path="/announcements" element={<AnnouncementsManagementPage />} />
+              <Route path="/notifications" element={<NotificationCenterPage />} />
               <Route path="/faqs" element={<FaqManagementPage />} />
               <Route path="/content" element={<ContentManagementPage />} />
               <Route path="/sidebar-menus" element={<SidebarMenuManagementPage />} />

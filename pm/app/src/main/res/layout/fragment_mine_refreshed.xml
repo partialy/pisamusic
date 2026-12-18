@@ -323,7 +323,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_mine_card_playlist_star_24" />
+                                        android:src="@drawable/ic_mine_card_playlist_star_24"
+                                        app:tint="@android:color/white" />
                                 </FrameLayout>
 
                                 <LinearLayout

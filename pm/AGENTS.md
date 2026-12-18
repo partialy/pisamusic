@@ -22,6 +22,7 @@
 ## 规范导航与 UI 复用
 
 - 通用线框图标使用 24dp / 24×24 视口，描边端点与连接处使用 round。向下折箭、云上传、加号、减号、圆圈警告、搜索分别复用 `ic_chevron_down_24`、`ic_cloud_upload_24`、`ic_add_24`、`ic_minus_24`、`ic_warning_24`、`ic_search_24`。按场景在控件上设置着色，搜索图标也用于焕新底栏。
+- **图标响应式着色与 `tint` 规范（强制）**：通用单色矢量图标（`res/drawable/ic_*.xml`）统一使用响应式颜色 `@color/colorOnSurface`，禁止在图标 XML 中写死纯白（`#FFF` / `@android:color/white`）、纯黑或局部业务色。仅两类特例允许保留自有颜色：① 固有语义彩标/特殊状态色（如一起听绿色信号柱 `ic_listen_together_equalizer`、实心红心 `ic_love_fill_24`）；② 直接传给系统媒体通知 `CommandButton` 的图标（`ic_love_24`、`ic_notification_lyric_*`），因 `@color/colorOnSurface` 指向 `?attr/colorOnSurface` 无法脱离 App 主题被 SystemUI 解析，保留独立可加载的 `#FF000000`。所有需要特定颜色（如深色底纯白、品牌高亮、状态色）的引用处，**必须**在控件侧显式通过 `app:tint` / `imageTintList` / `setColorFilter` 着色，禁止依赖图标自带颜色省略 `tint`。
 - 收藏空心与实心分别用 `ic_love_24` 和 `ic_love_fill_24`，媒体通知使用可独立加载的黑色空心图标。歌词开关统一复用两枚 `ic_notification_lyric_*`。通用音符统一用 `ic_music_note_24`，详情气泡使用 `ic_detail_24`，提示继续使用各状态图标。勾选和圆头叉号共用 `ic_check_24`、`ic_close_24dp`，聊天按发送、已读与失败状态着色。上下左右折箭分别使用对应方向的资源，锚点弹层直接切换开关状态的方向，房子轮廓和门复用 `ic_nav_home_24`。播放器主题「经典无底」使用现有 `ic_pm_icon`。
 
 - 本文件只维护手机端实现规则；PC、Admin、Server 规范见[根模块索引](../AGENTS.md)。
@@ -184,6 +185,7 @@
 - `PlaybackServiceCoordinator` 在界面进入、真实播放请求与实际播放状态变化时协调 `MusicService` 启动，服务实例令牌防止旧实例销毁覆盖新实例，启动失败记录诊断且限频；进程级播放期间每 30 秒检查服务实例令牌，正常不重复启动；不强行绕过系统后台启动限制。`MusicService` 使用 Media3 默认前台超时；Media3 1.11+ 通过 `onConnectAsync` 明确授予可信控制器/本进程读取时间线、当前媒体项、元数据及播放操作权限，连接时提供收藏和状态栏歌词两项 `SessionCommand` 与按钮布局，播放器重建及状态变化同步布局，仍禁止外部插入/替换任意业务队列。`MediaSessionWatchdog` 每 30 秒检查未受抑制的真实播放/缓冲状态，通知首次未发布或发布后丢失均以 30/60/120 秒退避重试，通知控制器断开时限频重建服务绑定；暂停、音频焦点抑制及通知渠道明确禁用时不强制重发，不绕过系统前台服务限制。健康日志记录控制器连接/断开、通知权限/渠道、前台服务状态和启动拒绝。正常检查不联网、不抢音频焦点。`PlayerEngine` 使用 `WAKE_MODE_LOCAL` 与 `WAKE_LOCK`；`MediaButtonReceiver` 和 `onPlaybackResumption` 复用已有冷启动队列恢复任务，不自动恢复普通冷启动播放；使用 `MediaLibraryService` / `MediaLibrarySession` 和平台 MediaBrowser 双入口；会话仍由 PlayerEngine 持有。普通媒体库仅空根，系统最近播放树交由 Media3；仅可信控制器或本进程接入，拒绝外部任意 URI、队列插入及替换。`isForPlayback=false` 只读取当前歌曲或本地持久化快照的标题与歌手，不触发恢复或取链；真实续播恢复队列并刷新当前媒体项（包括云盘临时地址），使用请求代次、暂停代次、播放器及队列身份防止迟到结果。普通主界面/播放页仍恢复队列但不自动播放。
 - `PlaylistManager` 管理播放列表、当前下标、下一首队列和 `StateFlow`；主列表与“下一首播放”队列都按 `SongType + songId` 识别歌曲，同一音源同一歌曲不得重复入队，已有占位歌曲执行插播时应移动到目标位置而不是复制。
 - `PlayerEngine` 管理 ExoPlayer、MediaSession、播放事件、进度、播放模式和状态持久化。媒体通知使用 Media3 1.11.1 的 `MediaSession.setMediaButtonPreferences` 只下发收藏切换和状态栏歌词开关两个 `SessionCommand` 按钮（自定义图标走 `setCustomIconResId`），上一曲/播放暂停/下一曲由 Media3 按 playerCommands 默认生成并进入紧凑视图，不再自行实现三大按钮，否则 action 超过系统显示上限会截断末尾按钮；收藏态由 `MusicController` 注入的 `LoveManager` 回调提供，歌词开关直接读写 `StatusBarLyricPrefs`（`StatusBarLyricOverlayController` 监听 prefs 自动生效），会话重建及后连接控制器都要重新下发按钮。
+- 播放队列非空时，MediaSession 在队尾也发布 `COMMAND_SEEK_TO_NEXT` 和 `COMMAND_SEEK_TO_NEXT_MEDIA_ITEM`。两种命令都走 `PlayerEngine.next(manual = true)`，优先消费插播队列，单曲循环下手动下一曲可从队尾回到队首。系统保留下一曲的位置，收藏保持第一个自定义动作。
 - `SongType.CLOUD` 使用稳定的 `source + uuid` 进入普通歌曲队列和播放状态；队列及持久化只保存稳定歌曲信息，实际播放、自动/手动切歌和恢复当前歌曲前由 `PlayerEngine` 重新请求临时播放地址并原子替换对应 MediaItem。Cloud 播放地址不得提前为整批队列签发，也不得写入收藏、歌单、分享或播放状态。
 - 主播放页使用 `PlaybackButtonStateRenderer` 默认 `ROTATING_ICON` 模式（`STATE_BUFFERING` 显示 `ic_loading_loop_24` 并以 1.5 秒周期旋转）；全站 52dp 悬浮迷你播放器（`HomeMiniPlayerBinder`）使用 `EXTERNAL_RING` 模式，内部复用原生 500ms AVD 播放/暂停形变（缓冲期跟随 `playWhenReadyFlow`），外圈 42dp `MiniPlayerProgressRingView` 负责显示真实播放进度与 160ms 防抖的 195° 彗星缓冲流光。迷你播放器黑胶旋转（`MiniPlayerCoverMotion`）、进度环与气泡水底盘（`MiniPlayerSparklingWaterView`）受 `RESUMED` + `onVisibilityAggregated` 双门控，防止透明主题 `PlayerActivity` 打开时宿主页后台刷帧。
 - 主播放页播放键使用 `bg_play_pause_circle.xml` 的半透明径向渐变、细边与圆形按压波纹，配白色图标。径向渐变在缓冲按钮旋转时保持圆底观感稳定。
@@ -833,6 +835,8 @@
 ## 原生歌曲评论交互 V1
 
 - 四源评论读取、楼中楼及歌曲 ID 解析固定官方原生直连，KL 匿名读取复用 KG、认证读取使用独立个人概念账号。认证请求跳过公共缓存和普通 HTTP 诊断；拒绝账号世代变化及资源失效前的迟到响应。
+- `CommentTextFormatter` 用同一楼层已加载的作者资料按用户 ID 或评论 ID 解析回帖称呼，追加分页时重新解析。楼主判断继续沿用 ID，正文引用中的旧昵称不参与称呼渲染。缺少作者资料时使用结构化目标昵称或「该用户」。
+- 楼中楼已加载的回复按点赞数降序展示，同赞保留加载顺序，分页按源端游标继续获取。
 - `network/comment/CommentEvidence.kt` 记录同账号、歌曲、根 ID、评论 ID 的直接读取证据，有界且十分钟过期；`CommentWriteCoordinator.kt` 从证据重建写入目标，拒绝 UI 自报归属。发送、回复、删除走 `network/nativeapi/NativeCommentWriteClient.kt`，禁止代理、换源及自动重发；成功或结果未知按歌曲更新持久化缓存世代，KG/KL 共享公开池。
 - `SongCommentsActivity` 在 Debug 和 Release 均显示底部输入栏，登录个人账号后支持发表评论、回复及删除本人评论。写入协调层校验账号世代和目标证据，提交中互斥，结果未知要求用户核对后解锁；不因刷新失败重复发送。点赞数仅展示。KG 设备字段兼容 mid/KUGOU_API_MID/kg_mid 与 dfid/kg_dfid，字段冲突时拒绝写入。
 - 评论登录复用侧栏「导入歌单」进入的个人三方账号：KG/WY 使用 MusicCookieManager，QQ 使用 QqMusicSessionStore，KL 使用本机 ConceptVipAccountStore；禁止公共凭据。未登录允许匿名阅读，点击评论输入栏或回复入口会引导进入三方账号页。返回后重新加载评论；已知过期的同世代会话不可用于评论写入。

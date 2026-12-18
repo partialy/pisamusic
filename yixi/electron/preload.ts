@@ -847,6 +847,21 @@ const qaIpc = {
     ipcRenderer.invoke("qa:post-comment", cloneIpcPayload({ id, input })),
 };
 
+const notificationIpc = {
+  getNotificationSummary: (fresh = false) =>
+    ipcRenderer.invoke("notifications:summary", Boolean(fresh)),
+  listNotifications: (query?: import("../src/types/notification").NotificationListQuery) =>
+    ipcRenderer.invoke("notifications:list", cloneIpcPayload(query ?? {})),
+  getNotificationDetail: (id: string, markRead = true) =>
+    ipcRenderer.invoke("notifications:detail", cloneIpcPayload({ id, markRead })),
+  markNotificationRead: (id: string) =>
+    ipcRenderer.invoke("notifications:mark-read", id),
+  markAllNotificationsRead: (category?: import("../src/types/notification").NotificationCategory | "all") =>
+    ipcRenderer.invoke("notifications:mark-all-read", category),
+  deleteNotification: (id: string) =>
+    ipcRenderer.invoke("notifications:delete", id),
+};
+
 const imIpc = {
   getImConfig: () => ipcRenderer.invoke("im:get-config"),
   ensureImAuthorConversation: () => ipcRenderer.invoke("im:ensure-author-conversation"),
@@ -955,6 +970,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   ...desktopLyricIpc,
   ...systemIpc,
   ...qaIpc,
+  ...notificationIpc,
   ...accountIpc,
   ...directMessageIpc,
   ...imIpc,

@@ -44,6 +44,7 @@ import { migrateContributorGrowth } from './contributorGrowthMigration';
 import { userDeviceAuditTables } from "./userDeviceAuditSchema";
 import { downloadSourceMatchTable } from "./downloadSourceMatchSchema";
 import { imTableNames } from "./imSchema";
+import { notificationTables } from "./notificationSchema";
 import { upgradeSqliteFaqV2 } from './faqV2Migration';
 import { listeningCoverTables, upgradeSqliteListeningCovers } from './listeningCoverMigration';
 import { SCHEMA_VERSION, schemaFingerprint, tablesV17 } from "./version";
@@ -71,7 +72,7 @@ const mysqlExactColumnTables = new Set([
   ...[...contributionTables, ...contributorGrowthTables, ...userDeviceAuditTables,
     ...userBenefitGrantTables, ...playerThemeTables, ...clientLogTables,
     playbackSourceTracesTable, downloadSourceMatchTable, extraQuotaLedgerMetaTable].map(table => table.name),
-  STORAGE_UPLOAD_TABLE, CLOUD_DELETION_TABLE, "music_link_logs", "admin_login_audit_logs", "user_daily_activity", ...imTableNames,
+  STORAGE_UPLOAD_TABLE, CLOUD_DELETION_TABLE, "music_link_logs", "admin_login_audit_logs", "user_daily_activity", ...imTableNames, ...notificationTables.map(table => table.name),
   "users", "feedback", "announcements", "site_visit_records", "download_records", "site_page_view_records",
   "playlist_cover_resources", "playlist_cover_refs", "song_download_quota_states", "song_download_batches",
   "song_download_records", "song_download_vip_tiers", "song_download_extra_logs", "redemption_codes", "redemption_logs",

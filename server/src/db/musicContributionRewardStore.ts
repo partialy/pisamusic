@@ -5,6 +5,7 @@ import { forUpdate } from "./musicContributionStore";
 import { ACTIVE_CONTRIBUTION, lockContributionUser } from "./musicContributorStore";
 import { adjustExtraQuotaInTx } from "./songDownloadStore";
 import { beijingDay, contributionDefaults, contributionPatrolAt, DAY_MS, dayAt, readContributionPolicy, yesterdayBeijingDay, type ContributionPolicy } from "./system/credentialContributionPolicyStore";
+import { sendTemplatedNotification } from "../services/notificationService";
 
 export type ContributionUsage = { credentialId: string; revision: number; occurredAt: number };
 export type DailyContribution = { credential_id: string; day_key: string; user_id: string; source: string; rewardable_count: number };
@@ -149,6 +150,19 @@ export async function settleContributionInTx(
   } else {
     await tx.execute("INSERT INTO music_credential_reward_logs (credential_id,day_key,user_id,source,eligible_count,ratio_bps,amount,status,error_code,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
       [key.credential_id, key.day_key, key.user_id, source, count, ratioBps, amount, status, error, now, now]);
+  }
+  if (status === "granted" && amount > 0 && !options?.previewToday) {
+    await sendTemplatedNotification({
+      userId: key.user_id,
+      templateCode: "firefly_reward_settled",
+      dedupeKey: `firefly-reward:${key.credential_id}:${key.day_key}`,
+      variables: {
+        rewardText: `+${amount} 次永久下载`,
+        periodLabel: key.day_key,
+        source: source.toUpperCase(),
+      },
+      db: tx,
+    }).catch(() => undefined);
   }
   return { status, amount };
 }

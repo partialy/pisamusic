@@ -6,28 +6,28 @@
     <path
         android:pathData="M9.5 4.25 A3.5 3.5 0 1 0 9.5 11.25 A3.5 3.5 0 1 0 9.5 4.25 Z"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M3.5 19.75 V18.25 A4.25 4.25 0 0 1 7.75 14 H11.25 A4.25 4.25 0 0 1 15.5 18.25 V19.75"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M18 8.75 V13.75"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M15.5 11.25 H20.5"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />

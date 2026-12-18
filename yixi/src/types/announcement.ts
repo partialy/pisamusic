@@ -1,20 +1,12 @@
 import type { ActionBinding } from "@/action/protocol";
+import type { PmDoc } from "@/shared/pmDoc/protocol";
 
 export type AnnouncementAction = ActionBinding | null;
-
-export type AnnouncementBlock =
-  | { type: "text"; text: string; bold?: boolean; color?: string; italic?: boolean }
-  | { type: "image"; fileId: string; alt: string; url?: string }
-  | { type: "highlight"; color: string; text: string; action: AnnouncementAction; actionLabel?: string };
-
-export type AnnouncementContent = {
-  schemaVersion: 2;
-  blocks: AnnouncementBlock[];
-};
+export type AnnouncementContent = PmDoc;
 
 export type Announcement = {
   id: string;
-  content: AnnouncementContent;
+  content: PmDoc;
   time: string;
   publisher: string;
   confirmText: string;

@@ -1,115 +1,77 @@
 import { describe, expect, it } from "vitest";
 import {
-  clampEndWrap,
-  isCopyQaAction,
   isQaNotFoundError,
   isRouteLeavingDesktopAction,
   normalizeQaComment,
-  normalizeQaContentBlocks,
+  normalizeQaContentDoc,
   normalizeQaPostCommentResult,
-  resolveQaColor,
-  shouldUnderlineQaAction,
 } from "./qaContent";
+import { resolveDesktopPmDocAction, resolvePmDocToneColor } from "./pmDoc";
 
-describe("qaContent V2 blocks & normalization", () => {
-  it("sorts content blocks by sort ascending, clamps end_wrap to 0..3, and preserves inline seamless flow", () => {
+describe("qaContent PMDoc v1 & comment normalization", () => {
+  it("normalizes PMDoc v1 content and resolves desktop actions cleanly", () => {
     const sampleImgUrl = ["https:", "", "img.local", "redeem.png"].join("/");
-    const blocks = normalizeQaContentBlocks([
-      { sort: 3, type: "text", content: " 结束。", end_wrap: 99 },
-      {
-        sort: 2,
-        type: "text",
-        content: "兑换码中心",
-        color: "primary",
-        bold: true,
-        action: { default: "pm://action/open_page?page=redemption" },
-        end_wrap: 0,
-      },
-      { sort: 1, type: "text", content: "点击前往 ", end_wrap: -2 },
-      {
-        sort: 4,
-        type: "image",
-        fileId: "img-1",
-        content: sampleImgUrl,
-        alt: "兑换流程",
-      },
-    ]);
-
-    expect(blocks).toHaveLength(4);
-    expect(blocks.map((b) => b.sort)).toEqual([1, 2, 3, 4]);
-    expect(blocks[0].end_wrap).toBe(0);
-    expect(blocks[1].type).toBe("text");
-    if (blocks[1].type === "text") {
-      expect(blocks[1].action?.default).toBe("pm://action/open_page?page=redemption");
-      expect(shouldUnderlineQaAction(blocks[1].action)).toBe(true);
-      expect(isRouteLeavingDesktopAction(blocks[1].action)).toBe(false);
-    }
-    expect(blocks[2].end_wrap).toBe(3);
-    expect(blocks[3].type).toBe("image");
-    expect(blocks[3].end_wrap).toBe(1);
-    expect(blocks[3].content).toBe(sampleImgUrl);
-  });
-
-  it("degrades unsupported desktop actions to plain highlighted text without throwing", () => {
-    const blocks = normalizeQaContentBlocks([
-      {
-        sort: 1,
-        type: "text",
-        content: "安卓 NFC 贴纸",
-        color: "warning",
-        action: { default: "pm://action/open_page?page=nfc_center" },
-        end_wrap: 0,
-      },
-      {
-        sort: 2,
-        type: "text",
-        content: "桌面覆盖设置",
-        color: "primary",
-        action: {
-          default: "pm://action/open_page?page=nfc_center",
-          overrides: { desktop: "pm://action/open_page?page=settings" },
+    const doc = normalizeQaContentDoc({
+      schemaVersion: 1,
+      blocks: [
+        {
+          type: "paragraph",
+          inlines: [
+            { type: "text", text: "点击前往 " },
+            {
+              type: "link",
+              text: "兑换码中心",
+              tone: "brand",
+              bold: true,
+              target: { kind: "action", binding: { default: "pm://action/open_page?page=redemption" } },
+            },
+          ],
         },
-        end_wrap: 0,
-      },
-      {
-        sort: 3,
-        type: "text",
-        content: "PM-HELP-2026",
-        color: "warning",
-        action: { default: "pm://action/copy_text?text=PM-HELP-2026" },
-        end_wrap: 0,
-      },
-    ]);
+        {
+          type: "image",
+          fileId: "img-1",
+          url: sampleImgUrl,
+          alt: "兑换流程",
+        },
+      ],
+    });
 
-    expect(blocks).toHaveLength(3);
-    const [androidOnly, overridden, copyBlock] = blocks;
-    if (androidOnly.type === "text") {
-      expect(androidOnly.action).toBeUndefined();
-      expect(androidOnly.unsupportedAction).toBe(true);
-    }
-    if (overridden.type === "text") {
-      expect(overridden.action).toBeTruthy();
-      expect(overridden.unsupportedAction).toBeUndefined();
-      expect(shouldUnderlineQaAction(overridden.action)).toBe(true);
-      expect(isRouteLeavingDesktopAction(overridden.action)).toBe(false);
-    }
-    if (copyBlock.type === "text") {
-      expect(isCopyQaAction(copyBlock.action)).toBe(true);
-      expect(shouldUnderlineQaAction(copyBlock.action)).toBe(false);
-      expect(isRouteLeavingDesktopAction(copyBlock.action)).toBe(false);
+    expect(doc.schemaVersion).toBe(1);
+    expect(doc.blocks).toHaveLength(2);
+    const para = doc.blocks[0];
+    expect(para?.type).toBe("paragraph");
+    if (para?.type === "paragraph") {
+      const link = para.inlines[1];
+      expect(link?.type).toBe("link");
+      if (link?.type === "link" && link.target.kind === "action") {
+        const resolved = resolveDesktopPmDocAction(link.target.binding);
+        expect(resolved?.underline).toBe(true);
+        expect(isRouteLeavingDesktopAction(link.target.binding)).toBe(false);
+      }
     }
   });
 
-  it("falls back to answer plain text when content array is empty and supports muted/neutral/hex colors", () => {
-    const fallback = normalizeQaContentBlocks([], "  纯文本兜底内容  ");
-    expect(fallback).toEqual([{ sort: 0, type: "text", content: "纯文本兜底内容", end_wrap: 0 }]);
+  it("degrades unsupported desktop actions to null without throwing", () => {
+    expect(resolveDesktopPmDocAction({ default: "pm://action/open_page?page=nfc_center" })).toBeNull();
+    const overridden = resolveDesktopPmDocAction({
+      default: "pm://action/open_page?page=nfc_center",
+      overrides: { desktop: "pm://action/open_page?page=settings" },
+    });
+    expect(overridden?.underline).toBe(true);
 
-    expect(resolveQaColor("muted")).toBe("var(--text-secondary)");
-    expect(resolveQaColor("neutral")).toBe("var(--text-secondary)");
-    expect(resolveQaColor("primary")).toBe("var(--color-primary)");
-    expect(resolveQaColor("#2897ff")).toBe("#2897ff");
-    expect(resolveQaColor("invalid-color")).toBeUndefined();
-    expect(clampEndWrap(undefined, 1)).toBe(1);
+    const copy = resolveDesktopPmDocAction({ default: "pm://action/copy_text?text=PM-HELP-2026" });
+    expect(copy?.isCopy).toBe(true);
+    expect(copy?.underline).toBe(false);
+  });
+
+  it("falls back to answer plain text when doc is missing and maps semantic tones", () => {
+    const fallback = normalizeQaContentDoc(null, "  纯文本兜底内容  ");
+    expect(fallback).toEqual({
+      schemaVersion: 1,
+      blocks: [{ type: "paragraph", inlines: [{ type: "text", text: "纯文本兜底内容" }] }],
+    });
+    expect(resolvePmDocToneColor("muted")).toBe("var(--text-secondary)");
+    expect(resolvePmDocToneColor("brand")).toBe("var(--color-primary, #1677ff)");
   });
 
   it("normalizes comment nicknames and distinguishes top-level comments vs replies", () => {
@@ -136,8 +98,8 @@ describe("qaContent V2 blocks & normalization", () => {
       ],
     });
     expect(cmt.authorName).toBe("用户A");
-    expect(cmt.replies[0].authorName).toBe("官方");
-    expect(cmt.replies[0].replyToName).toBe("用户A");
+    expect(cmt.replies[0]?.authorName).toBe("官方");
+    expect(cmt.replies[0]?.replyToName).toBe("用户A");
 
     const topResult = normalizeQaPostCommentResult({
       id: "c2",

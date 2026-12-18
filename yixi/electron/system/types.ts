@@ -301,5 +301,6 @@ export type DesktopStartupResult = {
   };
   unreadMessages: DirectMessageUnreadPage;
   unreadFeedbackReplies?: UnreadFeedbackReplies;
+  notifications?: { unreadCount: number; latestAt: number | null };
   sidebarMenu?: PublicSidebarMenuConfig;
 };

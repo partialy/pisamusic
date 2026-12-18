@@ -1095,7 +1095,7 @@ class PlayerEngine(
                     Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_STOP)) cancelCommentVoice()
             return when (playerCommand) {
                 Player.COMMAND_SET_SPEED_AND_PITCH -> SessionResult.RESULT_ERROR_PERMISSION_DENIED
-                Player.COMMAND_SEEK_TO_NEXT -> {
+                Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
                     next(manual = true)
                     recordDiagnostic(
                         eventType = PlaybackDiagnosticEventType.MEDIA_SESSION_COMMAND,
