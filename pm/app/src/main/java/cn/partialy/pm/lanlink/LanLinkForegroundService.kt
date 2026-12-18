@@ -134,26 +134,27 @@ class LanLinkForegroundService : Service() {
 
         val (title, text, actionLabel) = when (snap.role) {
             LanLinkRole.HOST -> {
-                val t = if (snap.calibrationTone) "局域网节拍校准中" else "局域网主设备广播中"
+                val t = if (snap.calibrationTone) "内网组播节拍校准中" else "内网组播主设备广播中"
                 val sub = "已连接 ${snap.members.size} 台子设备 · 息屏保活运行中"
                 Triple(t, sub, "停止广播")
             }
             LanLinkRole.CLIENT -> {
                 val cs = snap.clientState
                 val hostLabel = cs.hostName?.ifBlank { "主设备" } ?: "主设备"
+                val trackTitle = cs.track?.title
                 val t = when {
                     snap.calibrationTone -> "独立节拍校准模式"
-                    !cs.track?.title.isNullOrBlank() -> cs.track?.title.orEmpty()
-                    else -> "局域网同步播放中"
+                    !trackTitle.isNullOrBlank() -> trackTitle
+                    else -> "内网组播同步播放中"
                 }
                 val sub = when {
                     cs.reconnecting -> "正在重连 $hostLabel…"
                     cs.connected -> "已连接 $hostLabel · 息屏保活运行中"
-                    else -> "正在连接局域网主设备…"
+                    else -> "正在连接内网组播主设备…"
                 }
                 Triple(t, sub, "断开连接")
             }
-            LanLinkRole.IDLE -> Triple("局域网联动", "准备就绪", "关闭")
+            LanLinkRole.IDLE -> Triple("内网组播", "准备就绪", "关闭")
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -177,10 +178,10 @@ class LanLinkForegroundService : Service() {
         if (existing != null) return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "局域网联动",
+            "内网组播",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "保持局域网多设备音频同步在后台与息屏时不断连"
+            description = "保持内网组播多设备音频同步在后台与息屏时不断连"
             setShowBadge(false)
         }
         nm.createNotificationChannel(channel)

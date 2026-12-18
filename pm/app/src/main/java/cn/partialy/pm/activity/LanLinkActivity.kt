@@ -32,6 +32,7 @@ import cn.partialy.pm.lanlink.protocol.LanLinkRole
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncConfig
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncMath
 import cn.partialy.pm.listen.ListenTogetherManager
+import cn.partialy.pm.model.SongInfo
 import cn.partialy.pm.share.ShareQrBitmapFactory
 import cn.partialy.pm.ui.credentialcontribution.FireflySourceSegments
 import cn.partialy.pm.ui.dialog.PmBottomSheet
@@ -45,6 +46,8 @@ import cn.partialy.pm.ui.widget.PmSegmentItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenu
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredMenuItem
 import cn.partialy.pm.ui.widget.anchoredmenu.PmAnchoredPopupHandle
+import cn.partialy.pm.utils.SongCoverUrl
+import coil.load
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -64,6 +67,7 @@ class LanLinkActivity : BaseActivity() {
     private var activeSheet: BottomSheetDialog? = null
     private var draggingClientOffset = false
     private var lastRejectToastKey: String? = null
+    private var lastLoadedHostCoverKey: String? = null
     private var beforeEnterGuard: (() -> Boolean)? = null
     private var pauseFallbackRef: (() -> Unit)? = null
 
@@ -72,16 +76,16 @@ class LanLinkActivity : BaseActivity() {
         if (raw.isEmpty()) return@registerForActivityResult
         val parsed = LanLinkScanLink.parse(raw)
         if (parsed == null) {
-            PmMessage.warning(this, "未识别到有效的局域网联动二维码")
+            PmMessage.warning(this, "未识别到有效的内网组播二维码")
             return@registerForActivityResult
         }
         connectByQrTarget(parsed)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         binding = ActivityLanLinkBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        super.onCreate(savedInstanceState)
 
         LanLinkManager.init(this)
         val guard: () -> Boolean = {
@@ -137,14 +141,7 @@ class LanLinkActivity : BaseActivity() {
                     musicController.currentSong.collect { song ->
                         val snap = LanLinkManager.stateFlow.value
                         if (snap.calibrationTone) return@collect
-                        binding.hostTrackTitle.text = song?.name?.ifBlank { "等待播放曲目" } ?: "等待播放曲目"
-                        val artist = song?.artist.orEmpty()
-                        val count = snap.members.size
-                        binding.hostTrackSub.text = if (artist.isNotBlank()) {
-                            "$artist · 正在向 $count 台设备推流"
-                        } else {
-                            "播放任意歌曲即可同步推流（已连 $count 台）"
-                        }
+                        bindHostTrackHeader(song, snap.members.size, calibration = false)
                     }
                 }
             }
@@ -220,7 +217,7 @@ class LanLinkActivity : BaseActivity() {
         binding.idlePinSwitch.isChecked = LanLinkManager.savedHostPinRequired()
         binding.startHostButton.setOnClickListener {
             val ok = LanLinkManager.startHost(pinRequired = binding.idlePinSwitch.isChecked)
-            if (ok) PmMessage.success(this, "局域网主设备已启动")
+            if (ok) PmMessage.success(this, "内网组播主设备已启动")
         }
 
         binding.hostPinChip.setOnClickListener {
@@ -312,21 +309,13 @@ class LanLinkActivity : BaseActivity() {
                 binding.hostCalibrationIconBox.setBackgroundResource(R.drawable.bg_mine_icon_emerald)
                 binding.hostCalibrationTitle.setText(R.string.lan_link_calibration_on)
                 binding.hostCalibrationSub.text = "4/4 拍独立校准中 · 点此关闭"
-                binding.hostTrackTitle.text = "独立节拍校准模式"
-                binding.hostTrackSub.text = "4/4 拍 1Hz 校准音 · 正在向 ${snap.members.size} 台设备推流"
+                bindHostTrackHeader(null, snap.members.size, calibration = true)
             } else {
                 binding.hostCalibrationCard.setBackgroundResource(R.drawable.bg_mine_card_amber)
                 binding.hostCalibrationIconBox.setBackgroundResource(R.drawable.bg_mine_icon_amber)
                 binding.hostCalibrationTitle.setText(R.string.lan_link_calibration)
                 binding.hostCalibrationSub.text = "免播歌 4/4 节拍对齐"
-                val song = musicController.currentSong.value
-                binding.hostTrackTitle.text = song?.name?.ifBlank { "等待播放曲目" } ?: "等待播放曲目"
-                val artist = song?.artist.orEmpty()
-                binding.hostTrackSub.text = if (artist.isNotBlank()) {
-                    "$artist · 正在向 ${snap.members.size} 台设备推流"
-                } else {
-                    "播放任意歌曲即可同步推流（已连 ${snap.members.size} 台）"
-                }
+                bindHostTrackHeader(musicController.currentSong.value, snap.members.size, calibration = false)
             }
             binding.hostMembersHeading.text = "已连接设备（${snap.members.size}/8）"
             renderConnectedMembers(snap.members, snap.syncConfig.driftToleranceMs)
@@ -409,7 +398,7 @@ class LanLinkActivity : BaseActivity() {
                 binding.bottomSecondaryButton.setTextColor(ContextCompat.getColor(this, R.color.pm_dialog_danger))
                 binding.bottomSecondaryButton.setOnClickListener {
                     LanLinkManager.stopAll()
-                    PmMessage.info(this, "已断开局域网连接")
+                    PmMessage.info(this, "已断开内网组播")
                 }
             }
             else -> binding.bottomDock.isVisible = false
@@ -698,12 +687,46 @@ class LanLinkActivity : BaseActivity() {
     private fun launchQrScanner() {
         val options = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("扫描局域网主设备上的联动二维码")
+            setPrompt("扫描内网组播主设备上的二维码")
             setBeepEnabled(false)
             setOrientationLocked(true)
             setCaptureActivity(PortraitCaptureActivity::class.java)
         }
         qrScannerLauncher.launch(options)
+    }
+
+    private fun bindHostTrackHeader(song: SongInfo?, memberCount: Int, calibration: Boolean) {
+        if (calibration) {
+            binding.hostTrackCover.isVisible = false
+            binding.hostCalibrationCoverBadge.isVisible = true
+            binding.hostTrackTitle.text = "独立节拍校准模式"
+            binding.hostTrackSub.text = "4/4 拍 1Hz 校准音 · 正在向 $memberCount 台设备推流"
+            return
+        }
+        binding.hostTrackCover.isVisible = true
+        binding.hostCalibrationCoverBadge.isVisible = false
+        binding.hostTrackTitle.text = song?.name?.ifBlank { "等待播放曲目" } ?: "等待播放曲目"
+        val artist = song?.artist.orEmpty()
+        binding.hostTrackSub.text = if (artist.isNotBlank()) {
+            "$artist · 正在向 $memberCount 台设备推流"
+        } else {
+            "播放任意歌曲即可同步推流（已连 $memberCount 台）"
+        }
+
+        val coverData = song?.let { SongCoverUrl.getSongCoverData(it, SongCoverUrl.SIZE_SMALL) }
+        val coverKey = if (song == null) "__none__" else "${song.type.name}:${song.id}:${coverData ?: ""}"
+        if (coverKey == lastLoadedHostCoverKey) return
+        lastLoadedHostCoverKey = coverKey
+
+        if (coverData == null) {
+            binding.hostTrackCover.setImageResource(R.drawable.default_music_cover)
+        } else {
+            binding.hostTrackCover.load(coverData) {
+                placeholder(R.drawable.default_music_cover)
+                error(R.drawable.default_music_cover)
+                fallback(R.drawable.default_music_cover)
+            }
+        }
     }
 
     private fun handleQrIntentIfPresent(intent: Intent?) {

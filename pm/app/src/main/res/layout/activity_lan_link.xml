@@ -136,7 +136,8 @@
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_scan_radio_24"
-                            app:tint="@android:color/white" />
+                            android:tint="#FFFFFF"
+                            app:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <TextView
@@ -272,16 +273,33 @@
 
                         <FrameLayout
                             android:layout_width="46dp"
-                            android:layout_height="46dp"
-                            android:background="@drawable/bg_mine_icon_sky">
+                            android:layout_height="46dp">
 
-                            <ImageView
-                                android:layout_width="22dp"
-                                android:layout_height="22dp"
-                                android:layout_gravity="center"
+                            <com.google.android.material.imageview.ShapeableImageView
+                                android:id="@+id/hostTrackCover"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
                                 android:contentDescription="@null"
-                                android:src="@drawable/ic_music_note_24"
-                                app:tint="@android:color/white" />
+                                android:scaleType="centerCrop"
+                                android:src="@drawable/default_music_cover"
+                                app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Small" />
+
+                            <FrameLayout
+                                android:id="@+id/hostCalibrationCoverBadge"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:background="@drawable/bg_mine_icon_emerald"
+                                android:visibility="gone">
+
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_gravity="center"
+                                    android:contentDescription="@null"
+                                    android:src="@drawable/ic_scan_radio_24"
+                                    android:tint="#FFFFFF"
+                                    app:tint="#FFFFFF" />
+                            </FrameLayout>
                         </FrameLayout>
 
                         <LinearLayout
@@ -346,7 +364,8 @@
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_play_speed_24"
-                                app:tint="@android:color/white" />
+                                android:tint="#FFFFFF"
+                                app:tint="#FFFFFF" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -403,7 +422,8 @@
                                 android:layout_gravity="center"
                                 android:contentDescription="@null"
                                 android:src="@drawable/ic_scan_radio_24"
-                                app:tint="@android:color/white" />
+                                android:tint="#FFFFFF"
+                                app:tint="#FFFFFF" />
                         </FrameLayout>
 
                         <LinearLayout
@@ -431,7 +451,7 @@
                                 android:layout_marginTop="1dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
-                                android:text="1Hz 滴答辅助对齐"
+                                android:text="免播歌 4/4 节拍对齐"
                                 android:textColor="@color/text_secondary"
                                 android:textSize="11sp" />
                         </LinearLayout>
@@ -520,7 +540,8 @@
                             android:layout_gravity="center"
                             android:contentDescription="@null"
                             android:src="@drawable/ic_scan_radio_24"
-                            app:tint="@android:color/white" />
+                            android:tint="#FFFFFF"
+                            app:tint="#FFFFFF" />
                     </FrameLayout>
 
                     <LinearLayout
