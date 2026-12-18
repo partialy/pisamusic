@@ -7,6 +7,7 @@ import { useRedemptionDialog } from "@/composables/useRedemptionDialog";
 import { useSettingsDialog } from "@/composables/useSettingsDialog";
 import { useCommonStore } from "@/store/commonStore";
 import { useEqualizerStore } from "@/store/equalizerStore";
+import { useNotificationStore } from "@/store/notifications";
 import { useUserStore } from "@/store/user";
 import { useActionDialogs } from "./actionDialogs";
 import { ProtocolError } from "./protocol";
@@ -194,6 +195,13 @@ export async function executePageAction(
       return;
     case "announcements":
       useSettingsDialog().openSettingsDialog({ group: "about", anchor: "announcements" });
+      return;
+    case "notifications":
+      if (useUserStore().isLogin) {
+        void useNotificationStore().openDrawer();
+      } else {
+        login();
+      }
       return;
     case "about":
       useSettingsDialog().openSettingsDialog({ group: "about" });

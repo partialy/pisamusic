@@ -65,6 +65,7 @@
             <PmImageEditorModal />
             <ImChatModal />
             <ImImageViewerModal />
+            <NotificationCenterDrawer />
           </n-modal-provider>
         </n-message-provider>
       </n-notification-provider>
@@ -121,6 +122,9 @@ const ImChatModal = defineAsyncComponent(
 const ImImageViewerModal = defineAsyncComponent(
   () => import("./components/im/ImImageViewerModal.vue")
 );
+const NotificationCenterDrawer = defineAsyncComponent(
+  () => import("./components/notifications/NotificationCenterDrawer.vue")
+);
 
 import {
   useCommonStore,
@@ -129,6 +133,7 @@ import {
   useAudioStore,
   useEqualizerStore,
   useImStore,
+  useNotificationStore,
   useLowPowerStore,
   useLyricStore,
   useMineLibraryStore,
@@ -195,6 +200,7 @@ const settingStore = useSettingStore();
 const sidebarMenuStore = useSidebarMenuStore();
 const userStore = useUserStore();
 const imStore = useImStore();
+const notificationStore = useNotificationStore();
 const router = useRouter();
 const directMessageReady = ref(false);
 const { historyVisible: feedbackHistoryVisible } = useFeedbackHistoryDialog();
@@ -205,6 +211,7 @@ watch(
   ([ready, loggedIn, userId, online]) => {
     if (!ready) return;
     void imStore.initForUser(loggedIn, userId, online);
+    void notificationStore.initForUser(loggedIn, userId, online);
   },
 );
 // 初始化

@@ -87,6 +87,8 @@ type DesktopStartupSnapshot = {
   unreadConsumed: boolean;
   unreadFeedbackReplies: UnreadFeedbackReplies | null;
   unreadFeedbackRepliesConsumed: boolean;
+  notifications: { unreadCount: number; latestAt: number | null } | null;
+  notificationsConsumed: boolean;
   sidebarMenu: PublicSidebarMenuConfig | null;
 };
 
@@ -382,6 +384,10 @@ export async function executeDesktopStartup(options: { signal?: AbortSignal; req
       session.user.id === getAccountSession().user.id &&
       feedbackRevision === feedbackReadRevision ? result.unreadFeedbackReplies ?? null : null,
     unreadFeedbackRepliesConsumed: false,
+    notifications: attempt === currentAuthAttempt() &&
+      session.user.id === getAccountSession().user.id
+      ? result.notifications ?? null : null,
+    notificationsConsumed: false,
     sidebarMenu: result.sidebarMenu ?? null,
   };
     registerTrustedH5OriginsFromAnnouncements(startupSnapshot.announcements);
@@ -706,6 +712,22 @@ export async function takeStartupUnreadFeedbackReplies(consume = false, fresh = 
   return { total: items.length, limit: items.length, items };
 }
 
+export function takeStartupNotificationSummary(): { unreadCount: number; latestAt: number | null } | null {
+  if (!getAccountSession().loggedIn || startupServiceState.localMode) return null;
+  if (
+    startupSnapshot?.notifications &&
+    !startupSnapshot.notificationsConsumed &&
+    Date.now() - startupSnapshot.receivedAt <= STARTUP_SNAPSHOT_TTL_MS
+  ) {
+    startupSnapshot.notificationsConsumed = true;
+    return {
+      unreadCount: Number(startupSnapshot.notifications.unreadCount) || 0,
+      latestAt: startupSnapshot.notifications.latestAt ?? null,
+    };
+  }
+  return null;
+}
+
 export async function submitFeedback(payload: FeedbackPayload) {
   const revision = identityRevision();
   requireFeedbackToken();
@@ -908,6 +930,8 @@ function invalidateStartupSnapshotSessionCaches() {
   startupSnapshot.unreadConsumed = true;
   startupSnapshot.unreadFeedbackRepliesConsumed = true;
   startupSnapshot.unreadFeedbackReplies = null;
+  startupSnapshot.notificationsConsumed = true;
+  startupSnapshot.notifications = null;
 }
 
 export function saveAccountSession(
