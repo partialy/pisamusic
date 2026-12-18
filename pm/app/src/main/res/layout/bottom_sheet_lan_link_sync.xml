@@ -50,7 +50,7 @@
                     android:id="@+id/toleranceValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="20ms"
+                    android:text="15ms"
                     android:textColor="@color/search_brand"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
@@ -61,7 +61,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="36dp"
                 android:layout_marginTop="4dp"
-                android:max="18"
+                android:max="9"
                 android:progress="2"
                 android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
                 android:splitTrack="false"
@@ -70,7 +70,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="10ms 同屋无回声 · 默认 20ms · 100ms 跨房宽松"
+                android:text="5ms 同屋精准 · 默认 15ms · 50ms 宽松"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 
@@ -93,7 +93,7 @@
                     android:id="@+id/bufferValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="250ms"
+                    android:text="80ms"
                     android:textColor="@color/search_brand"
                     android:textSize="13.5sp"
                     android:textStyle="bold" />
@@ -104,7 +104,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="36dp"
                 android:layout_marginTop="4dp"
-                android:max="18"
+                android:max="36"
                 android:progress="4"
                 android:progressDrawable="@drawable/bg_lyric_settings_seekbar_progress"
                 android:splitTrack="false"
@@ -113,7 +113,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="150ms 极低延迟 · 默认 250ms · 600ms 强抗抖动"
+                android:text="40ms 极速 · 默认 80ms · 400ms 缓冲"
                 android:textColor="@color/text_secondary"
                 android:textSize="11sp" />
 

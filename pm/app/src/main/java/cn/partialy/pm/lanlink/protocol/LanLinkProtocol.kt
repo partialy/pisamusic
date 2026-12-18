@@ -24,9 +24,10 @@ object LanLinkProtocol {
     const val AUDIO_SAMPLE_RATE: Int = 48_000
     const val AUDIO_CHANNELS: Int = 2
     const val AUDIO_BITS_PER_SAMPLE: Int = 16
-    const val AUDIO_FRAME_DURATION_MS: Int = 20
-    const val AUDIO_SAMPLES_PER_CH_PER_FRAME: Int = 960
-    const val AUDIO_PCM_BYTES_PER_FRAME: Int = 3_840
+    const val AUDIO_FRAME_DURATION_MS: Int = 5
+    const val AUDIO_SAMPLES_PER_CH_PER_FRAME: Int = 240
+    const val AUDIO_PCM_BYTES_PER_FRAME: Int = 960
+    const val AUDIO_MAX_SAMPLES_PER_CH_PER_FRAME: Int = 960
 
     const val BINARY_MAGIC: Int = 0x504D
     const val BINARY_HEADER_BYTES: Int = 24
@@ -42,21 +43,21 @@ object LanLinkProtocol {
     const val FLAG_EPOCH_START: Int = 0x01
     const val FLAG_DISCONTINUITY: Int = 0x02
 
-    const val DRIFT_TOLERANCE_MIN_MS: Int = 10
-    const val DRIFT_TOLERANCE_MAX_MS: Int = 100
-    const val DRIFT_TOLERANCE_DEFAULT_MS: Int = 20
+    const val DRIFT_TOLERANCE_MIN_MS: Int = 5
+    const val DRIFT_TOLERANCE_MAX_MS: Int = 50
+    const val DRIFT_TOLERANCE_DEFAULT_MS: Int = 15
 
-    const val SYNC_BUFFER_MIN_MS: Int = 150
-    const val SYNC_BUFFER_MAX_MS: Int = 600
-    const val SYNC_BUFFER_DEFAULT_MS: Int = 250
+    const val SYNC_BUFFER_MIN_MS: Int = 40
+    const val SYNC_BUFFER_MAX_MS: Int = 400
+    const val SYNC_BUFFER_DEFAULT_MS: Int = 80
 
     const val DEVICE_OFFSET_MIN_MS: Int = -300
     const val DEVICE_OFFSET_MAX_MS: Int = 300
 
-    const val DEADBAND_MAX_MS: Double = 5.0
-    const val DEADBAND_TOLERANCE_RATIO: Double = 0.25
-    const val SOFT_RESAMPLE_MAX_DELTA_RATIO: Double = 0.008
-    const val HOST_CLIENT_SEND_QUEUE_MAX_FRAMES: Int = 15
+    const val DEADBAND_MAX_MS: Double = 0.5
+    const val DEADBAND_TOLERANCE_RATIO: Double = 0.05
+    const val SOFT_RESAMPLE_MAX_DELTA_RATIO: Double = 0.001
+    const val HOST_CLIENT_SEND_QUEUE_MAX_FRAMES: Int = 64
 }
 
 enum class LanLinkRole { IDLE, HOST, CLIENT }
@@ -108,7 +109,7 @@ data class LanLinkSyncConfig(
     val driftToleranceMs: Int = LanLinkProtocol.DRIFT_TOLERANCE_DEFAULT_MS,
     val syncBufferMs: Int = LanLinkProtocol.SYNC_BUFFER_DEFAULT_MS,
 ) {
-    fun clamped(): LanLinkSyncConfig = LanLinkSyncConfig(
+    fun clamped(): LanLinkSyncConfig = copy(
         driftToleranceMs = driftToleranceMs.coerceIn(
             LanLinkProtocol.DRIFT_TOLERANCE_MIN_MS,
             LanLinkProtocol.DRIFT_TOLERANCE_MAX_MS,
@@ -155,6 +156,7 @@ data class LanLinkMemberSummary(
     val driftMs: Double = 0.0,
     val deviceOffsetMs: Int = 0,
     val muted: Boolean = false,
+    val transport: String = "WS",
 )
 
 data class LanLinkClockSample(
@@ -239,12 +241,17 @@ object LanLinkBinaryCodec {
         val playAtHostUs = buf.long
 
         val payloadSize = bytes.size - LanLinkProtocol.BINARY_HEADER_BYTES
-        if (
-            frameType == LanLinkProtocol.FRAME_TYPE_AUDIO &&
-            codec == LanLinkProtocol.CODEC_PCM_S16LE_48K_2CH &&
-            payloadSize != sampleCount * LanLinkProtocol.AUDIO_CHANNELS * 2
-        ) {
-            return null
+        if (codec != LanLinkProtocol.CODEC_PCM_S16LE_48K_2CH || epoch < 0 || seq < 0 || playAtHostUs < 0) return null
+        when (frameType) {
+            LanLinkProtocol.FRAME_TYPE_AUDIO, LanLinkProtocol.FRAME_TYPE_CALIBRATION_PULSE -> {
+                if (sampleCount !in 1..LanLinkProtocol.AUDIO_MAX_SAMPLES_PER_CH_PER_FRAME ||
+                    payloadSize != sampleCount * LanLinkProtocol.AUDIO_CHANNELS * 2
+                ) return null
+            }
+            LanLinkProtocol.FRAME_TYPE_SILENCE_KEEPALIVE, LanLinkProtocol.FRAME_TYPE_END_OF_STREAM -> {
+                if (payloadSize != 0 || sampleCount != 0) return null
+            }
+            else -> return null
         }
         val payload = bytes.copyOfRange(LanLinkProtocol.BINARY_HEADER_BYTES, bytes.size)
         return LanLinkBinaryFrame(

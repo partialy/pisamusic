@@ -10,12 +10,14 @@ import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncConfig
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncState
 import cn.partialy.pm.lanlink.protocol.LanLinkTrackSnapshot
+import cn.partialy.pm.lanlink.protocol.LanUdpAudio
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.security.SecureRandom
 import java.util.UUID
@@ -43,7 +45,7 @@ data class LanBroadcastResult(
  * 局域网联动主设备服务端（HOST）：
  * - 复用 LanLinkWsServer 在单端口提供 `/lan-link/v1` WebSocket 与封面代理；
  * - 管理 PIN / resumeToken 免密重连、I/O 线程直回 clock.pong、容差配置、单设备静音/偏移/踢出；
- * - 广播 24B 头部二进制 PCM 帧，按子设备独立维护 15 帧背压发送队列。
+ * - 按成员探测 UDP + FEC 能力，旧设备和受限网络继续走 WS。
  */
 class LanLinkHostService(
     val hostId: String = UUID.randomUUID().toString(),
@@ -63,6 +65,7 @@ class LanLinkHostService(
     private val coverResolver: ((coverId: String) -> LanCoverAsset?)? = null,
     private val savedClientOffsetProvider: ((clientId: String) -> Int?)? = null,
     private val onClientOffsetChanged: ((clientId: String, offsetMs: Int) -> Unit)? = null,
+    private val onSyncConfigChanged: ((LanLinkSyncConfig) -> Unit)? = null,
 ) {
     private val gson = Gson()
     private val random = SecureRandom()
@@ -88,7 +91,8 @@ class LanLinkHostService(
 
     private val epoch = AtomicInteger(1)
     private val frameSeq = AtomicInteger(0)
-    private val epochStartPending = AtomicBoolean(true)
+    private val streamLock = Any()
+    @Volatile private var udp: LanUdpHost? = null
     private val running = AtomicBoolean(false)
 
     private var server: LanLinkWsServer? = null
@@ -112,19 +116,37 @@ class LanLinkHostService(
     @Synchronized
     fun start(): Int {
         if (running.get() && server != null) return port
+        val exec = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "LanLinkHostScheduler").apply { isDaemon = true }
+        }
+        scheduler = exec
         val wsServer = LanLinkWsServer(
             wsPath = LanLinkProtocol.WS_PATH,
             httpHandler = ::handleHttpRequest,
+            clockUs = clockUsProvider,
             onConnection = ::handleIncomingConnection,
         )
-        val boundPort = wsServer.start(preferredPort, bindHost)
+        val boundPort = try {
+            wsServer.start(preferredPort, bindHost)
+        } catch (e: Exception) {
+            exec.shutdownNow()
+            scheduler = null
+            throw e
+        }
         server = wsServer
         running.set(true)
-        scheduler = Executors.newSingleThreadScheduledExecutor { r ->
-            Thread(r, "LanLinkHostScheduler").apply { isDaemon = true }
-        }.also { exec ->
-            exec.scheduleAtFixedRate({ broadcastMembers() }, 2L, 2L, TimeUnit.SECONDS)
-        }
+        udp = runCatching {
+            LanUdpHost(
+                bindHost = bindHost,
+                clockUs = clockUsProvider,
+                onProbe = ::acceptProbe,
+                isAllowedClockPeer = { ip -> clients.values.any { it.ip == ip && !it.conn.isClosed } },
+                onFailure = ::fallbackUdp,
+            )
+        }.getOrNull()
+        udp?.start()
+        exec.scheduleAtFixedRate({ broadcastMembers() }, 2L, 2L, TimeUnit.SECONDS)
+        exec.scheduleAtFixedRate({ maintainClients() }, 1L, 1L, TimeUnit.SECONDS)
         return boundPort
     }
 
@@ -135,8 +157,11 @@ class LanLinkHostService(
         scheduler = null
         val snapshotClients = clients.values.toList()
         clients.clear()
+        udp?.close()
+        udp = null
         resumeTokens.clear()
         snapshotClients.forEach { c ->
+            c.udpTarget?.active = false
             sendEnvelope(c, "session.close", mapOf("reason" to reason))
             c.conn.close(1000, reason)
         }
@@ -160,15 +185,19 @@ class LanLinkHostService(
         return pinCode
     }
 
+    @Synchronized
     fun updateSyncConfig(newConfig: LanLinkSyncConfig): LanLinkSyncConfig {
+        val config = newConfig.clamped()
+        if (config == syncConfig) return config
+        applySyncConfig(config)
+        return config
+    }
+
+    private fun applySyncConfig(config: LanLinkSyncConfig) {
         val prevBuffer = syncConfig.syncBufferMs
-        val clamped = newConfig.clamped()
-        syncConfig = clamped
-        broadcastEnvelope("sync.config_update", clamped)
-        if (clamped.syncBufferMs != prevBuffer) {
-            advanceEpoch("BUFFER_CHANGED", clearBuffer = true)
-        }
-        return clamped
+        syncConfig = config
+        broadcastEnvelope("sync.config_update", config)
+        if (config.syncBufferMs != prevBuffer) advanceEpoch("BUFFER_CHANGED", clearBuffer = true)
     }
 
     fun setCalibrationTone(enabled: Boolean, intervalMs: Int = 1000) {
@@ -206,15 +235,19 @@ class LanLinkHostService(
         }
     }
 
-    fun advanceEpoch(reason: String, clearBuffer: Boolean = true): Int {
+    fun advanceEpoch(reason: String, clearBuffer: Boolean = true): Int = synchronized(streamLock) {
         val next = epoch.incrementAndGet()
         frameSeq.set(0)
-        epochStartPending.set(true)
+        udp?.reset(next)
+        for (c in clients.values) {
+            c.conn.clearAudio()
+            c.udpTarget?.apply { lastSeq = -1; heartbeatSeq = -1 }
+        }
         broadcastEnvelope(
             "stream.reset",
             mapOf("epoch" to next, "reason" to reason, "clearBuffer" to clearBuffer),
         )
-        return next
+        next
     }
 
     fun controlClient(
@@ -245,7 +278,7 @@ class LanLinkHostService(
 
     fun kickClient(clientId: String, reason: String = "REMOVED_BY_HOST"): Boolean {
         val client = clients.remove(clientId) ?: return false
-        resumeTokens.remove(client.sessionToken)
+        forgetClient(client)
         sendEnvelope(client, "session.kick", mapOf("reason" to reason))
         client.conn.close(1000, reason)
         broadcastMembers()
@@ -261,55 +294,99 @@ class LanLinkHostService(
             LanLinkProtocol.FRAME_TYPE_AUDIO
         },
         playAtHostUs: Long = clockUsProvider() + syncConfig.syncBufferMs * 1000L,
-    ): LanBroadcastResult {
-        val baseFlags = if (epochStartPending.compareAndSet(true, false)) {
-            LanLinkProtocol.FLAG_EPOCH_START
-        } else {
-            0
-        }
+        expectedEpoch: Int? = null,
+    ): LanBroadcastResult = synchronized(streamLock) {
         val currentEpoch = epoch.get()
+        if (!running.get() || (expectedEpoch != null && currentEpoch != expectedEpoch)) {
+            return LanBroadcastResult(currentEpoch, -1, playAtHostUs, 0)
+        }
         val seq = frameSeq.getAndIncrement()
-
-        var defaultEncoded: ByteArray? = null
+        if (clients.isEmpty()) return LanBroadcastResult(currentEpoch, seq, playAtHostUs, 0)
+        // 此处同步复制 PCM，采集层可在本次返回后立即复用原数组。
+        val bytes = LanLinkBinaryCodec.encode(
+            LanLinkBinaryHeader(
+                frameType = frameType,
+                flags = if (seq == 0) LanLinkProtocol.FLAG_EPOCH_START else 0,
+                sampleCount = sampleCount,
+                epoch = currentEpoch,
+                seq = seq,
+                playAtHostUs = playAtHostUs,
+            ),
+            pcmPayload,
+        )
+        val sender = udp?.takeIf { bytes.size <= LanUdpAudio.MAX_AUDIO_PACKET_BYTES }
+        var targets: MutableList<LanUdpHost.Target>? = null
         var totalDropped = 0
-
+        val maxFrames = LanLinkProtocol.HOST_CLIENT_SEND_QUEUE_MAX_FRAMES
         for (client in clients.values) {
-            val disc = client.conn.consumeDiscontinuityFlag()
-            val flags = if (disc) baseFlags or LanLinkProtocol.FLAG_DISCONTINUITY else baseFlags
-            val bytes = if (flags == baseFlags) {
-                defaultEncoded ?: LanLinkBinaryCodec.encode(
-                    LanLinkBinaryHeader(
-                        frameType = frameType,
-                        codec = LanLinkProtocol.CODEC_PCM_S16LE_48K_2CH,
-                        flags = flags,
-                        sampleCount = sampleCount,
-                        epoch = currentEpoch,
-                        seq = seq,
-                        playAtHostUs = playAtHostUs,
-                    ),
-                    pcmPayload,
-                ).also { defaultEncoded = it }
+            val target = client.udpTarget
+            if (sender != null && target != null && target.active) {
+                if (targets == null) targets = ArrayList()
+                targets.add(target)
             } else {
-                LanLinkBinaryCodec.encode(
-                    LanLinkBinaryHeader(
-                        frameType = frameType,
-                        codec = LanLinkProtocol.CODEC_PCM_S16LE_48K_2CH,
-                        flags = flags,
-                        sampleCount = sampleCount,
-                        epoch = currentEpoch,
-                        seq = seq,
-                        playAtHostUs = playAtHostUs,
-                    ),
-                    pcmPayload,
+                totalDropped += client.conn.enqueueAudioFrame(
+                    bytes,
+                    maxFrames,
+                    playAtHostUs + client.deviceOffsetMs * 1000L,
                 )
             }
-            val dropped = client.conn.enqueueAudioFrame(bytes, LanLinkProtocol.HOST_CLIENT_SEND_QUEUE_MAX_FRAMES)
-            if (dropped > 0) {
-                client.droppedFrames += dropped
-                totalDropped += dropped
-            }
         }
-        return LanBroadcastResult(currentEpoch, seq, playAtHostUs, totalDropped)
+        if (sender != null && targets != null) {
+            totalDropped += sender.enqueue(bytes, currentEpoch, seq, playAtHostUs, targets)
+        }
+        LanBroadcastResult(currentEpoch, seq, playAtHostUs, totalDropped)
+    }
+
+    @Synchronized
+    private fun acceptProbe(key: String, address: InetSocketAddress): Boolean {
+        if (!running.get() || udp == null) return false
+        val client = clients.values.firstOrNull {
+            it.udpKey == key && it.ip == address.address.hostAddress && !it.conn.isClosed
+        } ?: return false
+        client.udpKey = null
+        client.udpTarget = LanUdpHost.Target(address)
+        sendEnvelope(client, "audio.transport", mapOf("mode" to "UDP"))
+        broadcastMembers()
+        return true
+    }
+
+    @Synchronized
+    private fun fallbackUdp(target: LanUdpHost.Target?) {
+        if (target == null) {
+            udp?.close()
+            udp = null
+        }
+        for (client in clients.values) {
+            if (target == null || client.udpTarget === target) disableUdp(client)
+        }
+    }
+
+    @Synchronized
+    private fun disableUdp(client: AuthenticatedClient) {
+        if (client.udpTarget == null && client.udpKey == null) return
+        client.udpKey = null
+        client.udpTarget?.active = false
+        client.udpTarget = null
+        sendEnvelope(client, "audio.transport", mapOf("mode" to "WS"))
+        broadcastMembers()
+    }
+
+    private fun maintainClients() {
+        val now = clockUsProvider() / 1000
+        resumeTokens.entries.removeIf { it.value.expiresAtMs <= now }
+        for (client in clients.values) {
+            val target = client.udpTarget ?: continue
+            val seq = target.lastSeq
+            if (seq < 0 || target.heartbeatSeq == seq) continue
+            target.heartbeatSeq = seq
+            sendEnvelope(client, "audio.transport", mapOf("mode" to "UDP", "epoch" to currentEpoch, "seq" to seq))
+        }
+    }
+
+    private fun forgetClient(client: AuthenticatedClient) {
+        client.udpTarget?.active = false
+        client.udpKey = null
+        resumeTokens.entries.removeIf { it.value.clientId == client.clientId }
     }
 
     private fun handleHttpRequest(method: String, rawTarget: String): LanHttpResponse {
@@ -320,7 +397,8 @@ class LanLinkHostService(
         val query = rawTarget.substringAfter('?', "")
         val token = parseQueryParam(query, "token")
         val validToken = !token.isNullOrBlank() && (
-            clients.values.any { it.sessionToken == token } || resumeTokens.containsKey(token)
+            clients.values.any { it.sessionToken == token } ||
+                (resumeTokens[token]?.expiresAtMs ?: 0L) > clockUsProvider() / 1000
         )
         if (!validToken) {
             return LanHttpResponse(401, body = "Unauthorized".toByteArray())
@@ -359,21 +437,27 @@ class LanLinkHostService(
                         return
                     }
                     timeoutFuture?.cancel(false)
-                    authedRef.set(handleAuthHello(conn, obj, payload))
+                    synchronized(this@LanLinkHostService) {
+                        if (running.get() && !conn.isClosed) authedRef.set(handleAuthHello(conn, obj, payload))
+                    }
                 } else {
+                    if (clients[current.clientId] !== current) return
                     handleClientMessage(current, type, payload, recvUs)
                 }
             }
 
             override fun onClose(conn: LanWsConnection) {
                 timeoutFuture?.cancel(false)
-                val current = authedRef.get() ?: return
-                if (clients.remove(current.clientId, current)) {
+                synchronized(this@LanLinkHostService) {
+                    val current = authedRef.get() ?: return
+                    if (!clients.remove(current.clientId, current)) return
+                    forgetClient(current)
+                    if (!running.get()) return
                     resumeTokens[current.sessionToken] = SavedResumeState(
                         clientId = current.clientId,
                         deviceOffsetMs = current.deviceOffsetMs,
                         muted = current.muted,
-                        expiresAtMs = System.currentTimeMillis() + 60_000L,
+                        expiresAtMs = clockUsProvider() / 1000 + 60_000L,
                     )
                     broadcastMembers()
                 }
@@ -415,7 +499,7 @@ class LanLinkHostService(
         var resumed: SavedResumeState? = null
         if (!resumeToken.isNullOrBlank()) {
             val saved = resumeTokens[resumeToken]
-            if (saved != null && saved.clientId == clientId && saved.expiresAtMs > System.currentTimeMillis()) {
+            if (saved != null && saved.clientId == clientId && saved.expiresAtMs > clockUsProvider() / 1000) {
                 resumed = saved
                 resumeTokens.remove(resumeToken)
             }
@@ -428,9 +512,11 @@ class LanLinkHostService(
         }
 
         existing?.let {
-            it.conn.close(1000, "REPLACED")
             clients.remove(clientId, it)
+            forgetClient(it)
+            it.conn.close(1000, "REPLACED")
         }
+        resumeTokens.entries.removeIf { it.value.clientId == clientId }
 
         val clientHasSavedOffset = payload.get("hasSavedOffset")?.takeIf { !it.isJsonNull }?.asBoolean == true
         val incomingOffset = payload.get("deviceOffsetMs")?.takeIf { !it.isJsonNull }?.asInt
@@ -459,8 +545,6 @@ class LanLinkHostService(
             deviceOffsetMs = offsetInit,
             muted = resumed?.muted ?: false,
         )
-        clients[clientId] = client
-
         val welcome = linkedMapOf<String, Any?>(
             "sessionId" to client.sessionId,
             "sessionToken" to client.sessionToken,
@@ -472,7 +556,17 @@ class LanLinkHostService(
             "playback" to playback,
             "track" to track,
         )
-        sendEnvelope(client, "auth.welcome", welcome)
+        val sender = udp
+        if (sender != null && payload.getAsJsonObject("capabilities")?.get("udpAudioV1")?.asBoolean == true) {
+            val key = UUID.randomUUID().toString().replace("-", "")
+            client.udpKey = key
+            welcome["udpAudio"] = mapOf("port" to sender.port, "key" to key)
+        }
+        synchronized(streamLock) {
+            welcome["epoch"] = currentEpoch
+            sendEnvelope(client, "auth.welcome", welcome)
+            clients[clientId] = client
+        }
         if (shouldPushHostOffset) {
             sendEnvelope(client, "sync.client_control", mapOf("deviceOffsetMs" to client.deviceOffsetMs))
         }
@@ -490,6 +584,7 @@ class LanLinkHostService(
         recvUs: Long,
     ) {
         when (type) {
+            "audio.fallback" -> disableUdp(client)
             "clock.ping" -> {
                 val pingId = payload.get("pingId")?.asLong ?: 0L
                 val cSendUs = payload.get("cSendUs")?.asLong ?: 0L
@@ -529,8 +624,8 @@ class LanLinkHostService(
                 broadcastMembers()
             }
             "session.leave" -> {
-                resumeTokens.remove(client.sessionToken)
-                clients.remove(client.clientId, client)
+                if (!clients.remove(client.clientId, client)) return
+                forgetClient(client)
                 client.conn.close(1000, "USER_LEFT")
                 broadcastMembers()
             }
@@ -604,7 +699,8 @@ class LanLinkHostService(
         @Volatile var driftMs: Double = 0.0,
         @Volatile var deviceOffsetMs: Int = 0,
         @Volatile var muted: Boolean = false,
-        @Volatile var droppedFrames: Int = 0,
+        @Volatile var udpKey: String? = null,
+        @Volatile var udpTarget: LanUdpHost.Target? = null,
         @Volatile var hardResyncCount: Int = 0,
         val outSeq: AtomicInteger = AtomicInteger(0),
     ) {
@@ -618,6 +714,7 @@ class LanLinkHostService(
             driftMs = driftMs,
             deviceOffsetMs = deviceOffsetMs,
             muted = muted,
+            transport = if (udpTarget != null) "UDP" else "WS",
         )
     }
 

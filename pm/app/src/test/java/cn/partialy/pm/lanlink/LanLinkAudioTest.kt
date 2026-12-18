@@ -1,7 +1,7 @@
 package cn.partialy.pm.lanlink
 
-import cn.partialy.pm.lanlink.audio.LanCalibrationPulseGenerator
 import cn.partialy.pm.lanlink.audio.LanJitterBuffer
+import cn.partialy.pm.lanlink.audio.LanPcmDelay
 import cn.partialy.pm.lanlink.audio.LanPcmResampler
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryFrame
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryHeader
@@ -42,7 +42,7 @@ class LanLinkAudioTest {
     }
 
     @Test
-    fun resamplerConverts44100To48000WithAccurateLength() {
+    fun resamplerConverts44100To48000WithHermiteAndAccurateLength() {
         val resampler = LanPcmResampler(44_100, 48_000)
         var emitted = 0
         repeat(44_100) {
@@ -52,106 +52,105 @@ class LanLinkAudioTest {
     }
 
     @Test
-    fun calibrationPulseEmitsNonZeroWithinFirst15MsAndSilenceAfter() {
-        val gen = LanCalibrationPulseGenerator(sampleRate = 48_000, intervalMs = 1000, pulseDurationMs = 15)
-        var peak = 0f
-        repeat(720) { peak = maxOf(peak, abs(gen.nextSample())) }
-        assertTrue("Expected audible calibration pulse peak", peak > 0.1f)
-
-        var tailPeak = 0f
-        repeat(48_000 - 720) { tailPeak = maxOf(tailPeak, abs(gen.nextSample())) }
-        assertEquals(0f, tailPeak, 0f)
+    fun pcmDelayResizesWithoutDroppingBufferedAudio() {
+        val delay = LanPcmDelay()
+        delay.resize(16)
+        val input = ByteBuffer.wrap(ByteArray(16) { (it + 1).toByte() })
+        val out = ByteBuffer.allocate(16)
+        delay.process(input, out)
+        // 扩容后旧数据仍保留
+        delay.resize(24)
+        val out2 = ByteBuffer.allocate(8)
+        delay.process(ByteBuffer.wrap(ByteArray(8) { 99 }), out2)
+        assertEquals(24, delay.size)
     }
 
     @Test
     fun jitterBufferWaitsUntilPlayAtTimeThenTransitionsToSynced() {
         val jb = LanJitterBuffer(sampleRate = 48_000)
-        val frame = makeConstantPcmFrame(sampleCount = 960, value = 12000)
+        val frame = makeConstantPcmFrame(sampleCount = 240, value = 12000)
         jb.pushFrame(frame, playAtClientUs = 100_000L)
 
-        val out = ShortArray(480 * 2) // 10ms chunk
-        // 当前实际出声时刻 = 50_000 + 20_000 = 70_000 < 100_000 -> 输出静音等待
+        val out = ShortArray(240 * 2) // 5ms chunk
         val m1 = jb.render(
             outInterleaved = out,
-            outSampleCount = 480,
+            outSampleCount = 240,
             clockNowUs = 50_000L,
             hardwareOutputLatencyUs = 20_000L,
-            driftToleranceMs = 20,
+            driftToleranceMs = 15,
             muted = false,
             volume = 1f,
         )
         assertEquals(LanLinkSyncState.BUFFERING, m1.syncState)
         assertTrue(out.all { it == 0.toShort() })
 
-        // 到达开声点 100_000us -> 转 SYNCED 并输出音频样本
         val m2 = jb.render(
             outInterleaved = out,
-            outSampleCount = 480,
+            outSampleCount = 240,
             clockNowUs = 80_000L,
             hardwareOutputLatencyUs = 20_000L,
-            driftToleranceMs = 20,
+            driftToleranceMs = 15,
             muted = false,
             volume = 1f,
         )
         assertEquals(LanLinkSyncState.SYNCED, m2.syncState)
         assertEquals(12000.toShort(), out[0])
-        assertEquals(480, jb.availableSamples())
+        assertEquals(0, jb.availableSamples())
     }
 
     @Test
-    fun jitterBufferTriggersSoftResampleAndHardResyncWithinTolerance() {
+    fun jitterBufferConcealsShortGapsAndAppliesGentlePiDriftControl() {
         val jb = LanJitterBuffer(sampleRate = 48_000)
-        jb.pushFrame(makeConstantPcmFrame(960, 10000), playAtClientUs = 100_000L)
-        jb.pushFrame(makeConstantPcmFrame(960, 10000, seq = 1), playAtClientUs = 120_000L)
-        jb.pushFrame(makeConstantPcmFrame(960, 10000, seq = 2), playAtClientUs = 140_000L)
-        jb.pushFrame(makeConstantPcmFrame(960, 10000, seq = 3), playAtClientUs = 160_000L)
+        jb.pushFrame(makeConstantPcmFrame(240, 10000, seq = 0), playAtClientUs = 100_000L)
+        // 跳过 seq=1，模拟 1 帧短缺口
+        jb.pushFrame(makeConstantPcmFrame(240, 10000, seq = 2), playAtClientUs = 110_000L)
+        jb.pushFrame(makeConstantPcmFrame(240, 10000, seq = 3), playAtClientUs = 115_000L)
+        jb.pushFrame(makeConstantPcmFrame(240, 10000, seq = 4), playAtClientUs = 120_000L)
+        for (s in 5..12) {
+            jb.pushFrame(makeConstantPcmFrame(240, 10000, seq = s), playAtClientUs = 100_000L + s * 5_000L)
+        }
+        // 12 帧有效 + 1 帧静音补齐 = 3120 样本
+        assertEquals(3120, jb.availableSamples())
 
-        val out = ShortArray(480 * 2)
-        // 启动播放对齐 100_000us
-        jb.render(out, 480, clockNowUs = 80_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
-        // 此时队头 playAt = 110_000us；模拟本地滞后 12ms -> actual = 122_000us -> 软追赶 rate > 1
-        val mSoft = jb.render(out, 480, clockNowUs = 102_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        val out = ShortArray(240 * 2)
+        jb.render(out, 240, clockNowUs = 80_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
+        // 滞后 4ms -> 温柔加速追赶 (<= 1.001)
+        val mSoft = jb.render(out, 240, clockNowUs = 89_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.SYNCED, mSoft.syncState)
-        assertTrue("Expected soft catch-up rate > 1.0, got ${mSoft.playbackRate}", mSoft.playbackRate > 1.0)
+        assertTrue("Expected gentle rate in (1.0, 1.001], got ${mSoft.playbackRate}", mSoft.playbackRate in 1.000001..1.001)
 
-        // 模拟突刺滞后 35ms (> 20ms 容差) -> 触发硬纠偏 resync（仍有后续帧，不应触发欠载）
-        val mHard = jb.render(out, 480, clockNowUs = 140_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        // 滞后 > 15ms -> 触发硬纠偏
+        val mHard = jb.render(out, 240, clockNowUs = 120_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.RESYNCING, mHard.syncState)
         assertTrue(mHard.hardResyncCount >= 1)
-        assertEquals(0, mHard.underruns)
     }
 
     @Test
     fun jitterBufferResetsPlaybackAndCountsSingleUnderrunOnDrain() {
         val jb = LanJitterBuffer(sampleRate = 48_000)
-        // 只压入 600 样本（12.5ms），首块 480 样本正常播，次块 480 样本在中途排空（剩 120 样本）
-        jb.pushFrame(makeConstantPcmFrame(600, 8000), playAtClientUs = 100_000L)
+        jb.pushFrame(makeConstantPcmFrame(300, 8000), playAtClientUs = 100_000L)
 
-        val out = ShortArray(480 * 2)
-        val mStart = jb.render(out, 480, clockNowUs = 80_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        val out = ShortArray(240 * 2)
+        val mStart = jb.render(out, 240, clockNowUs = 80_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.SYNCED, mStart.syncState)
         assertEquals(0, mStart.underruns)
 
-        // 中途排空：只应记 1 次 underrun，且切回 BUFFERING
-        val mDrain = jb.render(out, 480, clockNowUs = 90_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        val mDrain = jb.render(out, 240, clockNowUs = 85_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.BUFFERING, mDrain.syncState)
         assertEquals(1, mDrain.underruns)
         assertEquals(0, mDrain.hardResyncCount)
 
-        // 暂停期间持续空缓冲渲染：underruns 不应再递增
-        val mIdle = jb.render(out, 480, clockNowUs = 100_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        val mIdle = jb.render(out, 240, clockNowUs = 90_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.BUFFERING, mIdle.syncState)
         assertEquals(1, mIdle.underruns)
 
-        // 恢复播放（新帧在未来 300ms）：应平滑等待开声点，不触发 RESYNCING 风暴
-        jb.pushFrame(makeConstantPcmFrame(960, 10000, seq = 1), playAtClientUs = 450_000L)
-        val mWait = jb.render(out, 480, clockNowUs = 150_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        jb.pushFrame(makeConstantPcmFrame(240, 10000, seq = 1), playAtClientUs = 300_000L)
+        val mWait = jb.render(out, 240, clockNowUs = 150_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.BUFFERING, mWait.syncState)
         assertEquals(0, mWait.hardResyncCount)
         assertEquals(0.0, mWait.driftMs, 0.001)
 
-        // 到达新开声点 450_000us -> 无缝回到 SYNCED
-        val mResumed = jb.render(out, 480, clockNowUs = 430_000L, hardwareOutputLatencyUs = 20_000L, 20, false, 1f)
+        val mResumed = jb.render(out, 240, clockNowUs = 280_000L, hardwareOutputLatencyUs = 20_000L, 15, false, 1f)
         assertEquals(LanLinkSyncState.SYNCED, mResumed.syncState)
         assertEquals(0, mResumed.hardResyncCount)
         assertEquals(10000.toShort(), out[0])

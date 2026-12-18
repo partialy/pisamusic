@@ -49,18 +49,23 @@ class LanJitterBuffer(
     private var headPlayAtClientUs = 0.0
     private var resamplerPhase = 0.0 // 小数采样推进游标 [0, 1)
 
-    // 5ms 硬纠偏交叉淡变状态
+    // 5ms 硬纠偏交叉淡变状态 & 4 点 Hermite 历史采样
     private var fadeRemaining = 0
     private var lastOutL = 0f
     private var lastOutR = 0f
+    private var histL = 0f
+    private var histR = 0f
 
     // 统计与状态
+    private var lastEpoch: Int? = null
+    private var lastSeq: Int? = null
     private var startedPlayback = false
     private var droppedFrames = 0
     private var underruns = 0
     private var hardResyncCount = 0
     private var lastDriftMs = 0.0
     private var lastPlaybackRate = 1.0
+    private var smoothedRate = 1.0
     private var syncState = LanLinkSyncState.BUFFERING
 
     fun clear() {
@@ -72,9 +77,14 @@ class LanJitterBuffer(
             headPlayAtClientUs = 0.0
             resamplerPhase = 0.0
             fadeRemaining = 0
+            histL = 0f
+            histR = 0f
+            lastEpoch = null
+            lastSeq = null
             startedPlayback = false
             lastDriftMs = 0.0
             lastPlaybackRate = 1.0
+            smoothedRate = 1.0
             syncState = LanLinkSyncState.BUFFERING
         }
     }
@@ -94,47 +104,73 @@ class LanJitterBuffer(
         if (sampleCount <= 0 || payload.size < sampleCount * 4) return
 
         synchronized(lock) {
-            // 若发生 DISCONTINUITY 或空缓冲重启，用新帧时间戳重锚队头
+            val epoch = frame.header.epoch
+            val seq = frame.header.seq
+            if (lastEpoch != null && epoch < lastEpoch!!) return
+            if (lastEpoch != null && epoch != lastEpoch!!) {
+                clearLocked()
+                startedPlayback = false
+                lastSeq = null
+            }
+            val step = if (lastEpoch == epoch && lastSeq != null) seq - lastSeq!! else 1
+            if (step <= 0) return
+
             val isDiscontinuous = (frame.header.flags and LanLinkProtocol.FLAG_DISCONTINUITY) != 0
-            if (available == 0 || isDiscontinuous) {
-                if (isDiscontinuous) {
-                    if (available > 0) {
-                        clearLocked()
-                    }
+            var gapSamples = 0
+            if (step > 1) {
+                droppedFrames += step - 1
+                // 同代次短缺口（<= 8 帧 / 40ms）保留已排队有效音频，在缺口处补静音；长中断才清队重锚。
+                if (step <= 8 && available > 0) {
+                    gapSamples = (step - 1) * sampleCount
+                } else {
+                    clearLocked()
                     startedPlayback = false
-                } else if (startedPlayback && hasHeadTime && abs(playAtClientUs.toDouble() - headPlayAtClientUs) > 100_000.0) {
-                    // 空缓冲重连/恢复流时出现 >100ms 时间断层，重新进入静音对齐等待开声点
+                }
+            } else if (isDiscontinuous && available > 0 && lastEpoch != epoch) {
+                clearLocked()
+                startedPlayback = false
+            }
+            lastEpoch = epoch
+            lastSeq = seq
+
+            if (available == 0) {
+                if (startedPlayback && hasHeadTime && abs(playAtClientUs.toDouble() - headPlayAtClientUs) > 100_000.0) {
                     startedPlayback = false
                 }
                 hasHeadTime = true
                 headPlayAtClientUs = playAtClientUs.toDouble()
                 resamplerPhase = 0.0
             } else if (hasHeadTime) {
-                // 实时追踪时钟滤波收敛、用户拖动硬件延迟补偿滑块以及主端时间线微调
-                val expectedTailUs = headPlayAtClientUs + available * usPerSample
+                val expectedTailUs = headPlayAtClientUs + (available + gapSamples) * usPerSample
                 val tailDeltaUs = playAtClientUs.toDouble() - expectedTailUs
                 when {
                     abs(tailDeltaUs) > 500_000.0 -> {
-                        // 超过 500ms 的大跳变（如未校时残留、暂停恢复或断流重连）：直接清旧重锚防死锁
                         clearLocked()
+                        gapSamples = 0
                         startedPlayback = false
                         hasHeadTime = true
                         headPlayAtClientUs = playAtClientUs.toDouble()
                     }
                     abs(tailDeltaUs) > 500.0 -> {
-                        // 小幅平滑跟进（4 帧 ~80ms 内收敛到新偏移/新时钟，滑块拖动即时可感且无爆音）
                         headPlayAtClientUs += tailDeltaUs * 0.30
                     }
                 }
             }
 
             // 缓冲溢出保护：丢弃最旧样本并推进队头时间戳
-            val overflow = (available + sampleCount) - cap
+            val overflow = (available + gapSamples + sampleCount) - cap
             if (overflow > 0) {
                 discardSamplesLocked(overflow)
-                droppedFrames++
+                droppedFrames += ((overflow + LanLinkProtocol.AUDIO_SAMPLES_PER_CH_PER_FRAME - 1) /
+                    LanLinkProtocol.AUDIO_SAMPLES_PER_CH_PER_FRAME)
             }
 
+            for (i in 0 until gapSamples) {
+                leftRing[writeIdx] = 0
+                rightRing[writeIdx] = 0
+                writeIdx++
+                if (writeIdx == cap) writeIdx = 0
+            }
             var byteIdx = 0
             for (i in 0 until sampleCount) {
                 val l = ((payload[byteIdx].toInt() and 0xFF) or (payload[byteIdx + 1].toInt() shl 8)).toShort()
@@ -145,7 +181,7 @@ class LanJitterBuffer(
                 writeIdx++
                 if (writeIdx == cap) writeIdx = 0
             }
-            available += sampleCount
+            available += sampleCount + gapSamples
         }
     }
 
@@ -212,14 +248,15 @@ class LanJitterBuffer(
 
             lastDriftMs = driftMs
 
-            // 三段式闭环纠偏
+            // 连续微调闭环纠偏
             val action = MonotonicClockFilter.computeDriftControl(driftMs, driftToleranceMs)
-            lastPlaybackRate = action.playbackRate
 
             if (action.hardResync) {
                 hardResyncCount++
                 syncState = LanLinkSyncState.RESYNCING
                 fadeRemaining = crossfadeSamples
+                smoothedRate = 1.0
+                lastPlaybackRate = 1.0
                 val sampleError = (driftUs / usPerSample).roundToInt()
                 if (sampleError > 0) {
                     // 本地播晚了（滞后）：跳过过期样本追回 0ms
@@ -245,8 +282,10 @@ class LanJitterBuffer(
                 return metricsLocked()
             }
 
+            smoothedRate += (action.playbackRate - smoothedRate) * 0.2
+            lastPlaybackRate = smoothedRate
             syncState = LanLinkSyncState.SYNCED
-            renderFromRingLocked(outInterleaved, 0, outSampleCount, action.playbackRate, gain)
+            renderFromRingLocked(outInterleaved, 0, outSampleCount, smoothedRate, gain)
             return metricsLocked()
         }
     }
@@ -276,6 +315,8 @@ class LanJitterBuffer(
                 }
                 val rawL = leftRing[readIdx].toFloat()
                 val rawR = rightRing[readIdx].toFloat()
+                histL = rawL
+                histR = rawR
                 readIdx++
                 if (readIdx == cap) readIdx = 0
                 available--
@@ -296,6 +337,8 @@ class LanJitterBuffer(
                 if (available == 1) {
                     val rawL = leftRing[readIdx].toFloat()
                     val rawR = rightRing[readIdx].toFloat()
+                    histL = rawL
+                    histR = rawR
                     readIdx++
                     if (readIdx == cap) readIdx = 0
                     available = 0
@@ -318,14 +361,29 @@ class LanJitterBuffer(
 
             val nextIdx = if (readIdx + 1 == cap) 0 else readIdx + 1
             val t = resamplerPhase.toFloat()
-            val sL = leftRing[readIdx] + (leftRing[nextIdx] - leftRing[readIdx]) * t
-            val sR = rightRing[readIdx] + (rightRing[nextIdx] - rightRing[readIdx]) * t
+            val sL: Float
+            val sR: Float
+            if (available >= 3 && t != 0f) {
+                val idx3 = if (nextIdx + 1 == cap) 0 else nextIdx + 1
+                sL = LanPcmResampler.hermite(
+                    histL, leftRing[readIdx].toFloat(), leftRing[nextIdx].toFloat(), leftRing[idx3].toFloat(), t,
+                ).coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat())
+                sR = LanPcmResampler.hermite(
+                    histR, rightRing[readIdx].toFloat(), rightRing[nextIdx].toFloat(), rightRing[idx3].toFloat(), t,
+                ).coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat())
+            } else {
+                sL = leftRing[readIdx] + (leftRing[nextIdx] - leftRing[readIdx]) * t
+                sR = rightRing[readIdx] + (rightRing[nextIdx] - rightRing[readIdx]) * t
+            }
             writeWithFade(out, outPos, sL * gain, sR * gain)
 
             resamplerPhase += rate
             val advance = resamplerPhase.toInt()
             if (advance > 0) {
                 val actualAdv = advance.coerceAtMost(available)
+                val lastConsumed = (readIdx + actualAdv - 1) % cap
+                histL = leftRing[lastConsumed].toFloat()
+                histR = rightRing[lastConsumed].toFloat()
                 readIdx = (readIdx + actualAdv) % cap
                 available -= actualAdv
                 headPlayAtClientUs += actualAdv * usPerSample
@@ -347,6 +405,9 @@ class LanJitterBuffer(
         fadeRemaining = 0
         lastDriftMs = 0.0
         lastPlaybackRate = 1.0
+        smoothedRate = 1.0
+        histL = 0f
+        histR = 0f
     }
 
     private fun writeWithFade(out: ShortArray, outPos: Int, targetL: Float, targetR: Float) {
@@ -370,6 +431,9 @@ class LanJitterBuffer(
     private fun discardSamplesLocked(count: Int) {
         val actual = count.coerceAtMost(available)
         if (actual <= 0) return
+        val lastConsumed = (readIdx + actual - 1) % cap
+        histL = leftRing[lastConsumed].toFloat()
+        histR = rightRing[lastConsumed].toFloat()
         readIdx = (readIdx + actual) % cap
         available -= actual
         headPlayAtClientUs += actual * usPerSample

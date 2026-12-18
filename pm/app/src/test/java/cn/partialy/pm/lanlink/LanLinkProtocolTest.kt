@@ -6,6 +6,7 @@ import cn.partialy.pm.lanlink.protocol.LanLinkDriftZone
 import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncConfig
 import cn.partialy.pm.lanlink.protocol.LanLinkSyncMath
+import cn.partialy.pm.lanlink.protocol.LanUdpAudio
 import com.google.gson.JsonParser
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -27,6 +28,33 @@ class LanLinkProtocolTest {
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+    @Test
+    fun udpClockPacketsMatchSharedContract() {
+        val vector = JsonParser.parseString(loadTestVectorsFile().readText()).asJsonObject.getAsJsonObject("udpClockV1")
+        val pingObj = vector.getAsJsonObject("ping")
+        val pingBytes = LanUdpAudio.encodeClockPing(pingObj.get("pingId").asLong, pingObj.get("cSendUs").asLong)
+        assertEquals(LanUdpAudio.CLOCK_PING_BYTES, pingBytes.size)
+        assertEquals(pingObj.get("expectedHex").asString, pingBytes.toHex())
+        val decodedPing = LanUdpAudio.decodeClockPing(pingBytes)
+        assertNotNull(decodedPing)
+        assertEquals(pingObj.get("pingId").asLong, decodedPing!!.pingId)
+        assertEquals(pingObj.get("cSendUs").asLong, decodedPing.cSendUs)
+
+        val pongObj = vector.getAsJsonObject("pong")
+        val pongBytes = LanUdpAudio.encodeClockPong(
+            pongObj.get("pingId").asLong,
+            pongObj.get("cSendUs").asLong,
+            pongObj.get("hRecvUs").asLong,
+            pongObj.get("hSendUs").asLong,
+        )
+        assertEquals(LanUdpAudio.CLOCK_PONG_BYTES, pongBytes.size)
+        assertEquals(pongObj.get("expectedHex").asString, pongBytes.toHex())
+        val decodedPong = LanUdpAudio.decodeClockPong(pongBytes)
+        assertNotNull(decodedPong)
+        assertEquals(pongObj.get("hRecvUs").asLong, decodedPong!!.hRecvUs)
+        assertEquals(pongObj.get("hSendUs").asLong, decodedPong.hSendUs)
+    }
 
     @Test
     fun binaryFrameVectorsMatchSharedContract() {

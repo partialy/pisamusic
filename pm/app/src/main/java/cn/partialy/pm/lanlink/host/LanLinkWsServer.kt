@@ -1,5 +1,6 @@
 package cn.partialy.pm.lanlink.host
 
+import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -14,7 +15,8 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
-import java.util.concurrent.LinkedBlockingDeque
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -24,8 +26,8 @@ interface LanWsConnection {
     val remoteAddress: String
     val isClosed: Boolean
     fun sendText(text: String): Boolean
-    fun enqueueAudioFrame(frame: ByteArray, maxQueueFrames: Int): Int
-    fun consumeDiscontinuityFlag(): Boolean
+    fun enqueueAudioFrame(frame: ByteArray, maxQueueFrames: Int, deadlineUs: Long): Int
+    fun clearAudio()
     fun close(code: Int = 1000, reason: String = "")
     fun setListener(listener: Listener)
 
@@ -45,17 +47,20 @@ data class LanHttpResponse(
 /**
  * 零外部依赖的纯 Kotlin HTTP + RFC 6455 WebSocket 单端口复用服务器。
  * - 支持 `/lan-link/v1` WebSocket 文本/二进制双向帧；
- * - 为每个子设备连接维护独立发送线程与有界 15 帧音频队列，彻底隔离弱网背压；
+ * - 每台设备一个串行写线程，控制消息优先，队列过载时丢弃过期音频；
  * - 支持 `/lan-link/v1/cover/{id}` 本地封面代理 HTTP GET。
  */
 class LanLinkWsServer(
     private val wsPath: String,
     private val httpHandler: ((method: String, rawTarget: String) -> LanHttpResponse)? = null,
+    private val clockUs: () -> Long = { System.nanoTime() / 1000L },
     private val onConnection: (LanWsConnection) -> Unit,
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptExecutor: ExecutorService? = null
     private var clientExecutor: ExecutorService? = null
+    private var closeExecutor: ScheduledExecutorService? = null
+    private val handshakes = CopyOnWriteArraySet<Socket>()
     private val connections = CopyOnWriteArraySet<SocketLanWsConnection>()
     private val running = AtomicBoolean(false)
 
@@ -84,6 +89,7 @@ class LanLinkWsServer(
         running.set(true)
         acceptExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "LanLinkWsAccept").apply { isDaemon = true } }
         clientExecutor = Executors.newCachedThreadPool { r -> Thread(r, "LanLinkWsClient").apply { isDaemon = true } }
+        closeExecutor = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "LanLinkWsClose").apply { isDaemon = true } }
         acceptExecutor?.execute { acceptLoop(ss) }
         return ss.localPort
     }
@@ -91,14 +97,18 @@ class LanLinkWsServer(
     @Synchronized
     fun stop() {
         if (!running.getAndSet(false)) return
+        handshakes.forEach { runCatching { it.close() } }
+        handshakes.clear()
         connections.forEach { it.close(1001, "Server closing") }
         connections.clear()
         runCatching { serverSocket?.close() }
         serverSocket = null
         acceptExecutor?.shutdownNow()
         acceptExecutor = null
-        clientExecutor?.shutdownNow()
+        clientExecutor?.shutdown()
         clientExecutor = null
+        closeExecutor?.shutdown()
+        closeExecutor = null
     }
 
     private fun acceptLoop(ss: ServerSocket) {
@@ -108,7 +118,14 @@ class LanLinkWsServer(
             } catch (_: Exception) {
                 break
             }
-            clientExecutor?.execute { handleSocket(socket) }
+            synchronized(this) {
+                if (!running.get() || ss !== serverSocket || handshakes.size + connections.size >= 32) {
+                    socket.close()
+                } else {
+                    handshakes.add(socket)
+                    clientExecutor?.execute { handleSocket(socket) }
+                }
+            }
         }
     }
 
@@ -157,14 +174,22 @@ class LanLinkWsServer(
                 }
                 output.write(handshake.toByteArray(Charsets.US_ASCII))
                 output.flush()
-                socket.soTimeout = 0
-
-                val conn = SocketLanWsConnection(socket, input, output) { closedConn ->
-                    connections.remove(closedConn)
+                // 即使没有音乐，子设备也会周期性上报时钟与指标；留 30s 容忍息屏切换 Wi-Fi 省电毛刺。
+                socket.soTimeout = 30_000
+                val conn = synchronized(this) {
+                    if (!running.get() || !handshakes.remove(socket)) {
+                        socket.close()
+                        return
+                    }
+                    SocketLanWsConnection(socket, input, output, clockUs, checkNotNull(closeExecutor)) {
+                        connections.remove(it)
+                    }.also {
+                        connections.add(it)
+                        it.startWriter(checkNotNull(clientExecutor))
+                    }
                 }
-                connections.add(conn)
                 onConnection(conn)
-                conn.startLoops(clientExecutor)
+                conn.readLoop()
             } else {
                 val resp = httpHandler?.invoke(method, rawTarget)
                     ?: LanHttpResponse(404, body = "Not Found".toByteArray())
@@ -173,6 +198,8 @@ class LanLinkWsServer(
             }
         } catch (_: Exception) {
             runCatching { socket.close() }
+        } finally {
+            handshakes.remove(socket)
         }
     }
 
@@ -251,16 +278,20 @@ private class SocketLanWsConnection(
     private val socket: Socket,
     private val input: BufferedInputStream,
     private val output: BufferedOutputStream,
+    private val clockUs: () -> Long,
+    private val closeExecutor: ScheduledExecutorService,
     private val onClosedInternal: (SocketLanWsConnection) -> Unit,
 ) : LanWsConnection {
     override val id: String = UUID.randomUUID().toString()
     override val remoteAddress: String = socket.inetAddress?.hostAddress.orEmpty()
 
     private val closedFlag = AtomicBoolean(false)
-    private val writeLock = Any()
-    private val audioQueue = LinkedBlockingDeque<ByteArray>()
-    private val discontinuityFlag = AtomicBoolean(false)
-    @Volatile private var writerThread: Thread? = null
+    private val finished = AtomicBoolean(false)
+    private val queueLock = Object()
+    private data class Outbound(val opcode: Int, val bytes: ByteArray, val deadlineUs: Long = Long.MAX_VALUE)
+    private val controls = ArrayDeque<Outbound>()
+    private val audio = ArrayDeque<Outbound>()
+    private var gap = false
     @Volatile private var listener: LanWsConnection.Listener? = null
 
     override val isClosed: Boolean
@@ -270,82 +301,107 @@ private class SocketLanWsConnection(
         this.listener = listener
     }
 
-    fun startLoops(executor: ExecutorService?) {
-        executor?.execute {
-            writerThread = Thread.currentThread()
+    fun startWriter(executor: ExecutorService) {
+        executor.execute {
             try {
-                audioWriterLoop()
+                while (!finished.get()) {
+                    val item = nextOutbound() ?: break
+                    output.write(LanLinkWsServer.encodeServerFrame(item.opcode, item.bytes))
+                    output.flush()
+                    if (item.opcode == 0x8) break
+                }
+            } catch (_: Exception) {
+                // 对端断开或写超时，由 finally 收口。
             } finally {
-                writerThread = null
+                finish()
             }
         }
-        readLoop()
     }
 
-    override fun sendText(text: String): Boolean {
+    override fun sendText(text: String) = sendControl(0x1, text.toByteArray(Charsets.UTF_8))
+
+    private fun sendControl(opcode: Int, payload: ByteArray): Boolean = synchronized(queueLock) {
         if (closedFlag.get()) return false
-        return writeFrame(0x1, text.toByteArray(Charsets.UTF_8))
+        if (controls.size >= 64) {
+            close(1013, "Queue overflow")
+            return false
+        }
+        controls.addLast(Outbound(opcode, payload))
+        queueLock.notify()
+        true
     }
 
-    override fun enqueueAudioFrame(frame: ByteArray, maxQueueFrames: Int): Int {
-        if (closedFlag.get()) return 0
-        var dropped = 0
-        while (audioQueue.size >= maxQueueFrames) {
-            if (audioQueue.pollFirst() != null) {
+    override fun enqueueAudioFrame(frame: ByteArray, maxQueueFrames: Int, deadlineUs: Long): Int =
+        synchronized(queueLock) {
+            if (closedFlag.get()) return 0
+            var dropped = 0
+            while (audio.size >= maxQueueFrames) {
+                audio.removeFirst()
                 dropped++
-                discontinuityFlag.set(true)
-            } else {
-                break
+                gap = true
+            }
+            audio.addLast(Outbound(0x2, frame, deadlineUs))
+            queueLock.notify()
+            dropped
+        }
+
+    override fun clearAudio() {
+        synchronized(queueLock) {
+            audio.clear()
+            gap = false
+        }
+    }
+
+    private fun nextOutbound(): Outbound? {
+        synchronized(queueLock) {
+            while (!finished.get()) {
+                if (controls.isNotEmpty()) return controls.removeFirst()
+                if (audio.isEmpty()) {
+                    queueLock.wait()
+                    continue
+                }
+                val item = audio.removeFirst()
+                if (item.deadlineUs <= clockUs()) {
+                    gap = true
+                    continue
+                }
+                if (!gap) return item
+                // 同一底层帧会被多台设备共用。只在本连接实际送出缺口后的第一帧时克隆并置位。
+                gap = false
+                val bytes = item.bytes.copyOf()
+                bytes[5] = (bytes[5].toInt() or LanLinkProtocol.FLAG_DISCONTINUITY).toByte()
+                return item.copy(bytes = bytes)
             }
         }
-        audioQueue.offerLast(frame)
-        return dropped
+        return null
     }
-
-    override fun consumeDiscontinuityFlag(): Boolean = discontinuityFlag.getAndSet(false)
 
     override fun close(code: Int, reason: String) {
         if (!closedFlag.compareAndSet(false, true)) return
         val reasonBytes = reason.toByteArray(Charsets.UTF_8)
         val payload = ByteArray(2 + reasonBytes.size)
-        payload[0] = ((code ushr 8) and 0xFF).toByte()
-        payload[1] = (code and 0xFF).toByte()
-        if (reasonBytes.isNotEmpty()) System.arraycopy(reasonBytes, 0, payload, 2, reasonBytes.size)
-        runCatching { writeFrame(0x8, payload) }
-        audioQueue.clear()
-        writerThread?.interrupt()
+        payload[0] = (code ushr 8).toByte()
+        payload[1] = code.toByte()
+        reasonBytes.copyInto(payload, 2)
+        synchronized(queueLock) {
+            audio.clear()
+            controls.addLast(Outbound(0x8, payload))
+            queueLock.notify()
+        }
+        // 给已排队的拒绝、踢出、关闭消息一次送达机会，慢连接最多保留 300ms。
+        runCatching { closeExecutor.schedule({ finish() }, 300L, TimeUnit.MILLISECONDS) }.onFailure { finish() }
+    }
+
+    private fun finish() {
+        if (!finished.compareAndSet(false, true)) return
+        closedFlag.set(true)
         runCatching { socket.close() }
+        synchronized(queueLock) { queueLock.notifyAll() }
         onClosedInternal(this)
         runCatching { listener?.onClose(this) }
     }
 
-    private fun writeFrame(opcode: Int, payload: ByteArray): Boolean {
-        val frame = LanLinkWsServer.encodeServerFrame(opcode, payload)
-        return try {
-            synchronized(writeLock) {
-                output.write(frame)
-                output.flush()
-            }
-            true
-        } catch (_: Exception) {
-            close(1006, "Write failed")
-            false
-        }
-    }
-
-    private fun audioWriterLoop() {
-        while (!closedFlag.get()) {
-            val frame = try {
-                audioQueue.takeFirst()
-            } catch (_: InterruptedException) {
-                break
-            }
-            if (closedFlag.get()) break
-            if (!writeFrame(0x2, frame)) break
-        }
-    }
-
-    private fun readLoop() {
+    fun readLoop() {
         try {
             var fragOpcode = -1
             val fragStream = ByteArrayOutputStream()
@@ -366,7 +422,7 @@ private class SocketLanWsConnection(
                     len = 0L
                     repeat(8) { len = (len shl 8) or readByteOrEof().toLong() }
                 }
-                if (len > 4L * 1024L * 1024L) {
+                if (!masked || len !in 0L..65_536L || fragStream.size() + len > 65_536L) {
                     close(1009, "Message too big")
                     break
                 }
@@ -384,7 +440,7 @@ private class SocketLanWsConnection(
                         close(1000)
                         break
                     }
-                    0x9 -> writeFrame(0xA, payload)
+                    0x9 -> sendControl(0xA, payload)
                     0xA -> Unit
                     0x0 -> {
                         if (fragOpcode != -1) {

@@ -38,7 +38,10 @@ class LanLinkPrefsStore(context: Context) {
     fun loadHostSyncConfig(): LanLinkSyncConfig {
         val tol = prefs.getInt(KEY_HOST_DRIFT_TOLERANCE_MS, LanLinkProtocol.DRIFT_TOLERANCE_DEFAULT_MS)
         val buf = prefs.getInt(KEY_HOST_SYNC_BUFFER_MS, LanLinkProtocol.SYNC_BUFFER_DEFAULT_MS)
-        return LanLinkSyncConfig(driftToleranceMs = tol, syncBufferMs = buf).clamped()
+        return LanLinkSyncConfig(
+            driftToleranceMs = tol,
+            syncBufferMs = buf,
+        ).clamped()
     }
 
     fun saveHostSyncConfig(config: LanLinkSyncConfig) {
@@ -57,27 +60,18 @@ class LanLinkPrefsStore(context: Context) {
         )
     }
 
-    fun getLastClientOffset(): Int? = synchronized(lock) {
-        if (!prefs.contains(KEY_LAST_CLIENT_OFFSET_MS)) return null
-        prefs.getInt(KEY_LAST_CLIENT_OFFSET_MS, 0).coerceIn(
-            LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
-            LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
-        )
-    }
-
-    fun saveClientOffset(hostId: String?, offsetMs: Int) = synchronized(lock) {
-        val clamped = offsetMs.coerceIn(
-            LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
-            LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
-        )
-        val editor = prefs.edit().putInt(KEY_LAST_CLIENT_OFFSET_MS, clamped)
-        if (!hostId.isNullOrBlank()) {
+    fun saveClientOffset(hostId: String?, offsetMs: Int) {
+        synchronized(lock) {
+            if (hostId.isNullOrBlank()) return
+            val clamped = offsetMs.coerceIn(
+                LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
+                LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
+            )
             val map = loadMapLocked(KEY_CLIENT_OFFSETS_BY_HOST)
             map[hostId] = clamped
             trimMap(map)
-            editor.putString(KEY_CLIENT_OFFSETS_BY_HOST, gson.toJson(map))
+            prefs.edit().putString(KEY_CLIENT_OFFSETS_BY_HOST, gson.toJson(map)).apply()
         }
-        editor.apply()
     }
 
     fun getHostOffsetForClient(clientId: String?): Int? = synchronized(lock) {
@@ -88,16 +82,18 @@ class LanLinkPrefsStore(context: Context) {
         )
     }
 
-    fun saveHostOffsetForClient(clientId: String?, offsetMs: Int) = synchronized(lock) {
-        if (clientId.isNullOrBlank()) return
-        val clamped = offsetMs.coerceIn(
-            LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
-            LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
-        )
-        val map = loadMapLocked(KEY_HOST_OFFSETS_BY_CLIENT)
-        map[clientId] = clamped
-        trimMap(map)
-        prefs.edit().putString(KEY_HOST_OFFSETS_BY_CLIENT, gson.toJson(map)).apply()
+    fun saveHostOffsetForClient(clientId: String?, offsetMs: Int) {
+        synchronized(lock) {
+            if (clientId.isNullOrBlank()) return
+            val clamped = offsetMs.coerceIn(
+                LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
+                LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
+            )
+            val map = loadMapLocked(KEY_HOST_OFFSETS_BY_CLIENT)
+            map[clientId] = clamped
+            trimMap(map)
+            prefs.edit().putString(KEY_HOST_OFFSETS_BY_CLIENT, gson.toJson(map)).apply()
+        }
     }
 
     private fun loadMapLocked(key: String): LinkedHashMap<String, Int> {
@@ -122,7 +118,6 @@ class LanLinkPrefsStore(context: Context) {
         private const val KEY_HOST_PIN_REQUIRED = "host_pin_required"
         private const val KEY_HOST_DRIFT_TOLERANCE_MS = "host_drift_tolerance_ms"
         private const val KEY_HOST_SYNC_BUFFER_MS = "host_sync_buffer_ms"
-        private const val KEY_LAST_CLIENT_OFFSET_MS = "last_client_offset_ms"
         private const val KEY_CLIENT_OFFSETS_BY_HOST = "client_offsets_by_host_json"
         private const val KEY_HOST_OFFSETS_BY_CLIENT = "host_offsets_by_client_json"
         private const val MAX_SAVED_PEERS = 64

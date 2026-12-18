@@ -6,7 +6,9 @@ import cn.partialy.pm.lanlink.client.LanLinkConnectParams
 import cn.partialy.pm.lanlink.discovery.HostAnnounceInfo
 import cn.partialy.pm.lanlink.discovery.LanDiscoveryManager
 import cn.partialy.pm.lanlink.host.LanLinkHostService
+import cn.partialy.pm.lanlink.protocol.LanFrameOrder
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryFrame
+import cn.partialy.pm.lanlink.protocol.LanLinkBinaryHeader
 import cn.partialy.pm.lanlink.protocol.LanLinkDriftZone
 import cn.partialy.pm.lanlink.protocol.LanLinkNowPlayingBrief
 import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
@@ -39,22 +41,35 @@ class LanLinkCoreTest {
         assertTrue(snap.calibrated)
         assertTrue(abs(snap.offsetUs - 5_000_000L) < 500L)
 
-        val deadband = MonotonicClockFilter.computeDriftControl(3.0, 20)
+        val deadband = MonotonicClockFilter.computeDriftControl(0.3, 15)
         assertEquals(LanLinkDriftZone.DEADBAND, deadband.zone)
         assertEquals(1.0, deadband.playbackRate, 0.0)
         assertFalse(deadband.hardResync)
 
-        val lag = MonotonicClockFilter.computeDriftControl(12.0, 20)
+        val lag = MonotonicClockFilter.computeDriftControl(4.0, 15)
         assertEquals(LanLinkDriftZone.SOFT_RESAMPLE, lag.zone)
-        assertTrue(lag.playbackRate in 1.001..1.008)
+        assertTrue(lag.playbackRate in 1.00001..1.001)
 
-        val lead = MonotonicClockFilter.computeDriftControl(-12.0, 20)
+        val lead = MonotonicClockFilter.computeDriftControl(-4.0, 15)
         assertEquals(LanLinkDriftZone.SOFT_RESAMPLE, lead.zone)
-        assertTrue(lead.playbackRate in 0.992..0.999)
+        assertTrue(lead.playbackRate in 0.999..0.99999)
 
-        val over = MonotonicClockFilter.computeDriftControl(25.0, 20)
+        val over = MonotonicClockFilter.computeDriftControl(20.0, 15)
         assertEquals(LanLinkDriftZone.HARD_RESYNC, over.zone)
         assertTrue(over.hardResync)
+    }
+
+    @Test
+    fun clockFilterEstimatesCrystalSkewInPpm() {
+        val filter = MonotonicClockFilter(windowSize = 20, bestCount = 6, minCalibratedSamples = 3)
+        for (sec in 0..6) {
+            val cSend = 1_000_000L + sec * 1_000_000L
+            val trueOffset = 5_000_000L + sec * 50L
+            filter.addTimestampExchange(cSend, cSend + trueOffset + 500L, cSend + trueOffset + 600L, cSend + 1_100L)
+        }
+        val snap = filter.snapshot()
+        assertTrue(snap.calibrated)
+        assertTrue("Expected positive skewPpm, got ${snap.skewPpm}", snap.skewPpm in 5.0..60.0)
     }
 
     @Test
@@ -103,7 +118,12 @@ class LanLinkCoreTest {
     }
 
     @Test
-    fun hostAndClientEndToEndAuthClockAudioAndKick() {
+    fun udpHostAndClientEndToEndAuthClockAudioAndKick() = verifySession(udp = true)
+
+    @Test
+    fun wsHostAndClientEndToEndAuthClockAudioAndKick() = verifySession(udp = false)
+
+    private fun verifySession(udp: Boolean) {
         val host = LanLinkHostService(
             hostId = "pm-e2e-host",
             deviceName = "Phone Host",
@@ -141,6 +161,7 @@ class LanLinkCoreTest {
         val goodClient = LanLinkClientSession(
             clientId = "good-pm",
             deviceName = "Xiaomi 15",
+            allowUdpAudio = udp,
             autoReconnect = false,
             calibrationIntervalMs = 30L,
             metricsIntervalMs = 200L,
@@ -181,17 +202,22 @@ class LanLinkCoreTest {
             assertTrue(calibratedLatch.await(3, TimeUnit.SECONDS))
             assertEquals(1, host.members.size)
             assertEquals(-15, host.members.first().deviceOffsetMs)
+            val transport = if (udp) "UDP" else "WS"
+            assertTrue(waitUntil(1_500L) {
+                host.members.singleOrNull()?.transport == transport && goodClient.stateFlow.value.transport == transport
+            })
 
             val prevEpoch = host.currentEpoch
-            host.updateSyncConfig(LanLinkSyncConfig(driftToleranceMs = 25, syncBufferMs = 300))
+            host.updateSyncConfig(LanLinkSyncConfig(driftToleranceMs = 25, syncBufferMs = 120))
             assertTrue(configLatch.await(3, TimeUnit.SECONDS))
-            assertEquals(LanLinkSyncConfig(25, 300), configRef.get())
+            assertEquals(LanLinkSyncConfig(25, 120), configRef.get())
             assertEquals(prevEpoch + 1, host.currentEpoch)
 
             val pcm = ByteArray(LanLinkProtocol.AUDIO_PCM_BYTES_PER_FRAME).also {
                 it[0] = 0x12
                 it[1] = 0x34
             }
+            assertEquals(-1, host.broadcastPcmFrame(pcm, expectedEpoch = prevEpoch).seq)
             host.broadcastPcmFrame(pcm)
             host.broadcastPcmFrame(pcm)
             assertTrue(framesLatch.await(3, TimeUnit.SECONDS))
@@ -211,6 +237,21 @@ class LanLinkCoreTest {
             goodClient.dispose()
             host.stop()
         }
+    }
+
+    @Test
+    fun missingSeqMarksFirstDeliveredFrameAndReorderingPreventsFalseGaps() {
+        val order = LanFrameOrder()
+        val result = mutableListOf<LanLinkBinaryFrame>()
+        fun push(seq: Int, udp: Boolean = true) {
+            val header = LanLinkBinaryHeader(frameType = 1, sampleCount = 240, epoch = 1, seq = seq, playAtHostUs = 0)
+            order.accept(LanLinkBinaryFrame(header, ByteArray(960)), udp) { result.add(it) }
+        }
+        for (seq in listOf(0, 2, 1, 2, 4, 5, 6)) push(seq)
+        push(8, udp = false)
+        assertEquals(listOf(0, 1, 2, 4, 5, 6, 8), result.map { it.header.seq })
+        assertEquals(listOf(4, 8), result.filter { it.header.flags == LanLinkProtocol.FLAG_DISCONTINUITY }.map { it.header.seq })
+        assertEquals(2, order.lostFrames)
     }
 
     private fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {

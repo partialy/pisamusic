@@ -1,9 +1,13 @@
 package cn.partialy.pm.lanlink.client
 
+import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTimestamp
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -22,8 +26,9 @@ import java.util.concurrent.atomic.AtomicReference
  * - 驱动 LanJitterBuffer 完成预缓冲静音等待、三段式微调重采样纠偏与 5ms 硬纠偏交叉淡变。
  */
 class LanClientAudioPlayer(
+    private val context: Context? = null,
     private val sampleRate: Int = LanLinkProtocol.AUDIO_SAMPLE_RATE,
-    private val chunkSamples: Int = 480, // 10ms 渲染粒度 @ 48kHz
+    private val chunkSamples: Int = LanLinkProtocol.AUDIO_SAMPLES_PER_CH_PER_FRAME, // 5ms 渲染粒度 @ 48kHz
     private val driftToleranceProvider: () -> Int = { LanLinkProtocol.DRIFT_TOLERANCE_DEFAULT_MS },
     private val mutedProvider: () -> Boolean = { false },
     private val volumeProvider: () -> Float = { 1.0f },
@@ -40,9 +45,11 @@ class LanClientAudioPlayer(
     private val running = AtomicBoolean(false)
     private val threadRef = AtomicReference<Thread?>(null)
     private val estimatedLatencyMs = AtomicInteger(40)
+    @Volatile private var audioFocusRequest: AudioFocusRequest? = null
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
+        requestMediaAudioFocus()
         val thread = Thread({ renderLoop() }, "LanClientAudioTrack").apply {
             isDaemon = true
             start()
@@ -56,7 +63,38 @@ class LanClientAudioPlayer(
             t.interrupt()
             runCatching { t.join(500L) }
         }
+        abandonMediaAudioFocus()
         jitterBuffer.clear()
+    }
+
+    private fun requestMediaAudioFocus() {
+        val am = context?.applicationContext?.getSystemService(AudioManager::class.java) ?: return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build(),
+                    )
+                    .setOnAudioFocusChangeListener { /* 保持局域网联动同步播放，不因瞬时提示音中断 */ }
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            }
+        }
+    }
+
+    private fun abandonMediaAudioFocus() {
+        val am = context?.applicationContext?.getSystemService(AudioManager::class.java) ?: return
+        val req = audioFocusRequest ?: return
+        audioFocusRequest = null
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                am.abandonAudioFocusRequest(req)
+            }
+        }
     }
 
     fun resetBuffer() {
@@ -98,6 +136,7 @@ class LanClientAudioPlayer(
         val pcmChunk = ShortArray(chunkSamples * 2)
         val audioTimestamp = AudioTimestamp()
         var writtenFrames = 0L
+        var smoothedLatencyUs = -1L
         var lastMetricsReportMs = 0L
         var lastLogMs = 0L
 
@@ -105,7 +144,13 @@ class LanClientAudioPlayer(
             track.play()
             while (running.get()) {
                 val nowUs = SystemClock.elapsedRealtimeNanos() / 1000L
-                val (latencyUs, tsOk) = estimateOutputLatencyUs(track, audioTimestamp, writtenFrames)
+                val (rawLatencyUs, tsOk) = estimateOutputLatencyUs(track, audioTimestamp, writtenFrames)
+                smoothedLatencyUs = if (smoothedLatencyUs < 0L || kotlin.math.abs(rawLatencyUs - smoothedLatencyUs) > 30_000L) {
+                    rawLatencyUs
+                } else {
+                    smoothedLatencyUs + ((rawLatencyUs - smoothedLatencyUs) * 0.15).toLong()
+                }
+                val latencyUs = smoothedLatencyUs
                 estimatedLatencyMs.set((latencyUs / 1000L).toInt())
 
                 val metrics = jitterBuffer.render(

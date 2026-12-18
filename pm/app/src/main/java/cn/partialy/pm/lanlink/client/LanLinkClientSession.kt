@@ -3,6 +3,7 @@ package cn.partialy.pm.lanlink.client
 import android.os.SystemClock
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryCodec
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryFrame
+import cn.partialy.pm.lanlink.protocol.LanFrameOrder
 import cn.partialy.pm.lanlink.protocol.LanLinkMemberSummary
 import cn.partialy.pm.lanlink.protocol.LanLinkPlaybackSnapshot
 import cn.partialy.pm.lanlink.protocol.LanLinkProtocol
@@ -59,6 +60,7 @@ data class LanLinkClientSnapshot(
     val members: List<LanLinkMemberSummary> = emptyList(),
     val lastRejectCode: String? = null,
     val lastRejectMessage: String? = null,
+    val transport: String = "WS",
 )
 
 /**
@@ -74,17 +76,20 @@ class LanLinkClientSession(
     val appVersion: String = "3.4.0",
     val outputLatencyHintMs: Int = 42,
     private val autoReconnect: Boolean = true,
-    private val calibrationIntervalMs: Long = 120L,
-    private val steadyClockIntervalMs: Long = 2_000L,
+    private val calibrationIntervalMs: Long = 50L,
+    private val steadyClockIntervalMs: Long = 1_000L,
     private val metricsIntervalMs: Long = 1_000L,
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
+        .pingInterval(10, TimeUnit.SECONDS)
         .build(),
     private val clockUsProvider: () -> Long = {
         runCatching { SystemClock.elapsedRealtimeNanos() / 1000L }.getOrElse { System.nanoTime() / 1000L }
     },
+    private val allowUdpAudio: Boolean = true,
 ) {
     interface Listener {
+        fun onStateChanged(snapshot: LanLinkClientSnapshot) {}
         fun onWelcome(snapshot: LanLinkClientSnapshot) {}
         fun onRejected(code: String, message: String) {}
         fun onClockUpdated(clock: ClockFilterSnapshot) {}
@@ -108,6 +113,12 @@ class LanLinkClientSession(
     private var clockFuture: ScheduledFuture<*>? = null
     private var metricsFuture: ScheduledFuture<*>? = null
     private var reconnectFuture: ScheduledFuture<*>? = null
+    private var welcomeFuture: ScheduledFuture<*>? = null
+    private val frameOrder = LanFrameOrder()
+    @Volatile private var receiver: LanUdpReceiver? = null
+    @Volatile private var transport = "WS"
+    @Volatile private var lostFrames = 0
+    private val generation = AtomicLong()
 
     @Volatile private var ws: WebSocket? = null
     @Volatile private var connectParams: LanLinkConnectParams? = null
@@ -145,6 +156,7 @@ class LanLinkClientSession(
     fun connect(params: LanLinkConnectParams) {
         disconnectInternal(emitReset = false)
         ensureScheduler()
+        resumeToken = null
         intentionalClose.set(false)
         connectParams = params
         if (params.deviceOffsetMs != null) {
@@ -156,12 +168,13 @@ class LanLinkClientSession(
         lastRejectCode = null
         lastRejectMessage = null
         reconnectAttempt.set(0)
-        openSocket()
+        openSocket(generation.get())
     }
 
     fun disconnect(reason: String = "USER_LEFT") {
         intentionalClose.set(true)
         resumeToken = null
+        connectParams = null
         ws?.let { socket ->
             sendEnvelope(socket, "session.leave", mapOf("reason" to reason))
         }
@@ -211,7 +224,7 @@ class LanLinkClientSession(
     }
 
     fun resolvePlayAtClientUs(playAtHostUs: Long): Long =
-        clockFilter.hostToClientUs(playAtHostUs, deviceOffsetMs)
+        clockFilter.hostToClientUs(playAtHostUs, deviceOffsetMs, clockUsProvider())
 
     @Synchronized
     private fun ensureScheduler() {
@@ -222,7 +235,9 @@ class LanLinkClientSession(
         }
     }
 
-    private fun openSocket() {
+    @Synchronized
+    private fun openSocket(expectedGeneration: Long) {
+        if (generation.get() != expectedGeneration || intentionalClose.get()) return
         val params = connectParams ?: return
         val url = "ws://${params.hostIp}:${params.wsPort}${LanLinkProtocol.WS_PATH}"
         val request = Request.Builder().url(url).build()
@@ -246,6 +261,7 @@ class LanLinkClientSession(
                             "codecs" to listOf(LanLinkProtocol.AUDIO_CODEC_NAME),
                             "sampleRates" to listOf(LanLinkProtocol.AUDIO_SAMPLE_RATE),
                             "outputLatencyHintMs" to outputLatencyHintMs,
+                            "udpAudioV1" to allowUdpAudio,
                         ),
                     )
                     sendEnvelope(webSocket, "auth.hello", hello)
@@ -253,12 +269,18 @@ class LanLinkClientSession(
 
                 override fun onMessage(webSocket: WebSocket, text: String) {
                     if (ws !== webSocket) return
-                    handleTextMessage(text)
+                    runCatching { handleTextMessage(text) }.onFailure { webSocket.cancel() }
                 }
 
                 override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
                     if (ws !== webSocket) return
-                    handleBinaryFrame(bytes.toByteArray())
+                    val frame = LanLinkBinaryCodec.decode(bytes.toByteArray()) ?: return
+                    handleAudioFrame(webSocket, null, frame)
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, "Closing")
+                    handleSocketLost(webSocket)
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -271,27 +293,39 @@ class LanLinkClientSession(
             },
         )
         ws = created
+        welcomeFuture = scheduler?.schedule({
+            if (ws === created && !connectedFlag.get()) created.cancel()
+        }, 8L, TimeUnit.SECONDS)
     }
 
     private fun handleSocketLost(webSocket: WebSocket) {
-        if (ws !== webSocket) return
-        ws = null
-        val wasConnected = connectedFlag.getAndSet(false)
-        stopPeriodicTasks()
+        val expectedGeneration = generation.get()
+        val wasConnected = synchronized(this) {
+            if (ws !== webSocket) return
+            ws = null
+            stopPeriodicTasks()
+            connectedFlag.getAndSet(false)
+        }
+        stopAudioTransport()
+        if (wasConnected) listener?.onDisconnected()
+        if (expectedGeneration != generation.get()) return
         if (!intentionalClose.get() && autoReconnect && connectParams != null && lastRejectCode == null) {
             val attempt = reconnectAttempt.getAndIncrement()
             if (attempt < RECONNECT_BACKOFF_MS.size) {
                 val delayMs = RECONNECT_BACKOFF_MS[attempt]
                 reconnectingFlag.set(true)
                 publishSnapshot()
-                reconnectFuture = scheduler?.schedule({ openSocket() }, delayMs, TimeUnit.MILLISECONDS)
+                reconnectFuture = scheduler?.schedule({ openSocket(expectedGeneration) }, delayMs, TimeUnit.MILLISECONDS)
                 return
             }
         }
         reconnectingFlag.set(false)
         publishSnapshot()
-        if (wasConnected) {
-            listener?.onDisconnected()
+        if (!intentionalClose.get() && generation.get() == expectedGeneration) {
+            intentionalClose.set(true)
+            resumeToken = null
+            connectParams = null
+            listener?.onTerminated("session.lost", "连接中断，请重新连接")
         }
     }
 
@@ -302,6 +336,9 @@ class LanLinkClientSession(
 
         when (type) {
             "auth.welcome" -> {
+                val activeWs = ws ?: return
+                if (connectedFlag.get() || intentionalClose.get()) return
+                welcomeFuture?.cancel(false)
                 val p = payloadEl?.asJsonObject ?: return
                 connectedFlag.set(true)
                 reconnectingFlag.set(false)
@@ -311,7 +348,7 @@ class LanLinkClientSession(
                 sessionId = p.get("sessionId")?.asString
                 resumeToken = p.get("sessionToken")?.asString
                 p.getAsJsonObject("syncConfig")?.let {
-                    syncConfig = gson.fromJson(it, LanLinkSyncConfig::class.java).clamped()
+                    syncConfig = readSyncConfig(it)
                 }
                 currentEpoch = p.get("epoch")?.asInt ?: 0
                 playback = p.get("playback")?.takeIf { !it.isJsonNull }?.let {
@@ -326,6 +363,9 @@ class LanLinkClientSession(
                 startMetricsLoop()
                 val snap = publishSnapshot()
                 listener?.onWelcome(snap)
+                if (allowUdpAudio && ws === activeWs && p.get("udpAudio")?.isJsonObject == true) {
+                    startUdp(activeWs, p.getAsJsonObject("udpAudio"))
+                }
             }
             "auth.reject" -> {
                 val p = payloadEl?.asJsonObject ?: return
@@ -334,26 +374,23 @@ class LanLinkClientSession(
                 lastRejectCode = code
                 lastRejectMessage = message
                 intentionalClose.set(true)
-                publishSnapshot()
+                resumeToken = null
+                connectParams = null
+                disconnectInternal(emitReset = true)
                 listener?.onRejected(code, message)
             }
             "clock.pong" -> {
                 val cRecvUs = clockUsProvider()
                 val p = payloadEl?.asJsonObject ?: return
-                val snap = clockFilter.addTimestampExchange(
+                handleClockPong(
                     cSendUs = p.get("cSendUs")?.asLong ?: 0L,
                     hRecvUs = p.get("hRecvUs")?.asLong ?: 0L,
                     hSendUs = p.get("hSendUs")?.asLong ?: 0L,
                     cRecvUs = cRecvUs,
                 )
-                if (snap.calibrated && syncState == LanLinkSyncState.CALIBRATING) {
-                    syncState = LanLinkSyncState.BUFFERING
-                }
-                publishSnapshot()
-                listener?.onClockUpdated(snap)
             }
             "sync.config_update" -> {
-                val cfg = payloadEl?.let { gson.fromJson(it, LanLinkSyncConfig::class.java) }?.clamped() ?: return
+                val cfg = readSyncConfig(payloadEl?.asJsonObject ?: return)
                 syncConfig = cfg
                 publishSnapshot()
                 listener?.onSyncConfigChanged(cfg)
@@ -378,16 +415,21 @@ class LanLinkClientSession(
                 val intervalMs = p.get("intervalMs")?.asInt ?: 1000
                 listener?.onCalibrationTone(enabled, intervalMs)
             }
+            "audio.transport" -> {
+                val payload = payloadEl?.asJsonObject ?: return
+                val current = receiver ?: return
+                if (payload.get("mode")?.asString == "UDP") {
+                    transport = "UDP"
+                    current.heartbeat(payload.has("seq"))
+                } else {
+                    switchToWs(current, notify = false)
+                }
+                publishSnapshot()
+            }
             "stream.reset" -> {
                 val p = payloadEl?.asJsonObject ?: return
                 val nextEpoch = p.get("epoch")?.asInt ?: return
-                if (nextEpoch >= currentEpoch) {
-                    currentEpoch = nextEpoch
-                    val reason = p.get("reason")?.asString.orEmpty()
-                    val clearBuffer = p.get("clearBuffer")?.asBoolean ?: true
-                    publishSnapshot()
-                    listener?.onStreamReset(nextEpoch, reason, clearBuffer)
-                }
+                resetEpoch(nextEpoch, p.get("reason")?.asString.orEmpty(), p.get("clearBuffer")?.asBoolean ?: true)
             }
             "playback.track" -> {
                 track = payloadEl?.takeIf { !it.isJsonNull }?.let {
@@ -414,28 +456,129 @@ class LanLinkClientSession(
                 val reason = payloadEl?.asJsonObject?.get("reason")?.asString.orEmpty()
                 intentionalClose.set(true)
                 resumeToken = null
-                listener?.onTerminated(type, reason)
+                connectParams = null
                 disconnectInternal(emitReset = true)
+                listener?.onTerminated(type, reason)
             }
         }
     }
 
-    private fun handleBinaryFrame(bytes: ByteArray) {
-        val frame = LanLinkBinaryCodec.decode(bytes) ?: return
-        val epoch = frame.header.epoch
-        if (epoch < currentEpoch) return
-        if (epoch > currentEpoch) {
-            val isStart = (frame.header.flags and LanLinkProtocol.FLAG_EPOCH_START) != 0
-            if (!isStart) return
-            currentEpoch = epoch
-            publishSnapshot()
-            listener?.onStreamReset(epoch, "TRACK_CHANGE", true)
+    private fun handleClockPong(cSendUs: Long, hRecvUs: Long, hSendUs: Long, cRecvUs: Long) {
+        if (cRecvUs < cSendUs || cRecvUs - cSendUs > 2_000_000L) return
+        val snap = clockFilter.addTimestampExchange(
+            cSendUs = cSendUs,
+            hRecvUs = hRecvUs,
+            hSendUs = hSendUs,
+            cRecvUs = cRecvUs,
+        )
+        if (snap.calibrated && syncState == LanLinkSyncState.CALIBRATING) {
+            syncState = LanLinkSyncState.BUFFERING
         }
-        if (frame.header.frameType == LanLinkProtocol.FRAME_TYPE_SILENCE_KEEPALIVE) return
-        // 首次 clock.pong 尚未返回时，两台设备的单调时钟原点差尚未抵消，严禁把未校时帧压入抖动缓冲
-        if (clockFilter.snapshot().sampleCount <= 0) return
-        val playAtClientUs = resolvePlayAtClientUs(frame.header.playAtHostUs)
-        listener?.onAudioFrame(frame, playAtClientUs)
+        publishSnapshot()
+        listener?.onClockUpdated(snap)
+    }
+
+    private fun readSyncConfig(obj: JsonObject): LanLinkSyncConfig =
+        gson.fromJson(obj, LanLinkSyncConfig::class.java).clamped()
+
+    private fun startUdp(activeWs: WebSocket, offer: JsonObject) {
+        val host = connectParams?.hostIp ?: return
+        val port = offer.get("port")?.asInt ?: return
+        val key = offer.get("key")?.asString ?: return
+        val next = LanUdpReceiver(
+            clockUsProvider,
+            onConfirmed = { source ->
+                if (source === receiver && ws === activeWs && transport != "UDP") {
+                    transport = "UDP"
+                    publishSnapshot()
+                }
+            },
+            onClockPong = { source, pong, cRecvUs ->
+                if (source === receiver && ws === activeWs) {
+                    handleClockPong(pong.cSendUs, pong.hRecvUs, pong.hSendUs, cRecvUs)
+                }
+            },
+            onFrame = { source, frame -> handleAudioFrame(activeWs, source, frame) },
+            onIdle = { source ->
+                synchronized(frameOrder) {
+                    if (source === receiver && ws === activeWs) {
+                        frameOrder.flush(::deliverAudio)
+                        updateLoss(source)
+                    }
+                }
+            },
+            onFallback = { source -> switchToWs(source, notify = true) },
+        )
+        synchronized(frameOrder) {
+            if (ws !== activeWs || !connectedFlag.get()) return
+            receiver = next
+            next.reset(currentEpoch)
+        }
+        next.start(host, port, key)
+    }
+
+    private fun switchToWs(source: LanUdpReceiver, notify: Boolean) {
+        synchronized(frameOrder) {
+            if (receiver !== source) return
+            source.close()
+            receiver = null
+            transport = "WS"
+            frameOrder.flush(::deliverAudio)
+            if (notify) ws?.let { sendEnvelope(it, "audio.fallback", emptyMap<String, String>()) }
+        }
+        publishSnapshot()
+    }
+
+    private fun stopAudioTransport() {
+        synchronized(frameOrder) {
+            receiver?.close()
+            receiver = null
+            transport = "WS"
+            lostFrames = 0
+            frameOrder.reset()
+        }
+    }
+
+    private fun resetEpoch(epoch: Int, reason: String, clearBuffer: Boolean) {
+        synchronized(frameOrder) {
+            // UDP 首帧可能抢先于 WS reset。相同代次不要再次清掉刚交付的新音频。
+            if (epoch <= currentEpoch) return
+            currentEpoch = epoch
+            receiver?.reset(epoch)
+            frameOrder.reset()
+            lostFrames = 0
+            listener?.onStreamReset(epoch, reason, clearBuffer)
+        }
+        publishSnapshot()
+    }
+
+    private fun handleAudioFrame(socket: WebSocket, source: LanUdpReceiver?, frame: LanLinkBinaryFrame) {
+        synchronized(frameOrder) {
+            if (!connectedFlag.get() || socket !== ws || (source != null && source !== receiver)) return
+            val header = frame.header
+            if (header.epoch < currentEpoch) return
+            if (header.epoch > currentEpoch) {
+                if (header.flags and LanLinkProtocol.FLAG_EPOCH_START == 0) return
+                resetEpoch(header.epoch, "TRACK_CHANGE", true)
+            }
+            if (header.frameType != LanLinkProtocol.FRAME_TYPE_AUDIO &&
+                header.frameType != LanLinkProtocol.FRAME_TYPE_CALIBRATION_PULSE
+            ) return
+            // 首个时钟样本返回前，两台设备的单调时钟原点不可比较。
+            if (clockFilter.snapshot().sampleCount == 0) return
+            frameOrder.accept(frame, source != null, ::deliverAudio)
+            updateLoss(source)
+        }
+    }
+
+    private fun deliverAudio(frame: LanLinkBinaryFrame) {
+        listener?.onAudioFrame(frame, resolvePlayAtClientUs(frame.header.playAtHostUs))
+    }
+
+    private fun updateLoss(source: LanUdpReceiver?) {
+        val previous = lostFrames
+        lostFrames = frameOrder.lostFrames
+        source?.lost(lostFrames - previous)
     }
 
     private fun startClockLoop() {
@@ -448,11 +591,16 @@ class LanLinkClientSession(
         clockFuture = scheduler?.schedule({
             val socket = ws
             if (!connectedFlag.get() || socket == null) return@schedule
-            sendEnvelope(
-                socket,
-                "clock.ping",
-                mapOf("pingId" to pingSeq.incrementAndGet(), "cSendUs" to clockUsProvider()),
-            )
+            val pingId = pingSeq.incrementAndGet()
+            val cSendUs = clockUsProvider()
+            val sentUdp = transport == "UDP" && receiver?.sendClockPing(pingId, cSendUs) == true
+            if (!sentUdp) {
+                sendEnvelope(
+                    socket,
+                    "clock.ping",
+                    mapOf("pingId" to pingId, "cSendUs" to cSendUs),
+                )
+            }
             val left = calibrationBurstLeft.getAndDecrement()
             val nextDelay = if (left > 0) calibrationIntervalMs else steadyClockIntervalMs
             scheduleNextClockPing(nextDelay)
@@ -476,6 +624,7 @@ class LanLinkClientSession(
                     "deviceOffsetMs" to deviceOffsetMs,
                     "muted" to muted,
                     "droppedFrames" to droppedFrames,
+                    "lostFrames" to lostFrames,
                     "underruns" to underruns,
                     "hardResyncCount" to hardResyncCount,
                 ),
@@ -494,6 +643,8 @@ class LanLinkClientSession(
     }
 
     private fun stopPeriodicTasks() {
+        welcomeFuture?.cancel(false)
+        welcomeFuture = null
         clockFuture?.cancel(false)
         clockFuture = null
         metricsFuture?.cancel(false)
@@ -503,9 +654,12 @@ class LanLinkClientSession(
     }
 
     private fun disconnectInternal(emitReset: Boolean) {
-        stopPeriodicTasks()
-        val old = ws
-        ws = null
+        val old = synchronized(this) {
+            generation.incrementAndGet()
+            stopPeriodicTasks()
+            ws.also { ws = null }
+        }
+        stopAudioTransport()
         old?.close(1000, "Client closing")
         connectedFlag.set(false)
         reconnectingFlag.set(false)
@@ -537,13 +691,15 @@ class LanLinkClientSession(
             members = members,
             lastRejectCode = lastRejectCode,
             lastRejectMessage = lastRejectMessage,
+            transport = transport,
         )
         _state.value = snap
+        listener?.onStateChanged(snap)
         return snap
     }
 
     companion object {
-        private val RECONNECT_BACKOFF_MS = longArrayOf(500L, 1000L, 2000L, 2000L, 2000L)
+        private val RECONNECT_BACKOFF_MS = longArrayOf(500L, 1000L, 1500L, 2000L, 3000L, 4000L, 5000L)
         private val MEMBER_LIST_TYPE = object : TypeToken<List<LanLinkMemberSummary>>() {}.type
     }
 }

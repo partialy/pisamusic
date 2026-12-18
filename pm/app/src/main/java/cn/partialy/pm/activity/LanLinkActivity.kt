@@ -64,6 +64,8 @@ class LanLinkActivity : BaseActivity() {
     private var activeSheet: BottomSheetDialog? = null
     private var draggingClientOffset = false
     private var lastRejectToastKey: String? = null
+    private var beforeEnterGuard: (() -> Boolean)? = null
+    private var pauseFallbackRef: (() -> Unit)? = null
 
     private val qrScannerLauncher = registerForActivityResult(ScanContract()) { result ->
         val raw = result.contents?.trim().orEmpty()
@@ -82,7 +84,7 @@ class LanLinkActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
 
         LanLinkManager.init(this)
-        LanLinkManager.onBeforeEnterLanLink = {
+        val guard: () -> Boolean = {
             if (listenTogetherManager.state.value.enabled) {
                 PmMessage.warning(this, R.string.lan_link_listen_together_conflict)
                 false
@@ -90,12 +92,18 @@ class LanLinkActivity : BaseActivity() {
                 true
             }
         }
-        LanLinkManager.onPauseLocalPlayback = {
-            runOnUiThread {
-                if (musicController.isPlaying.value) {
-                    musicController.pauseCurrent()
+        beforeEnterGuard = guard
+        LanLinkManager.onBeforeEnterLanLink = guard
+        if (LanLinkManager.onPauseLocalPlayback == null) {
+            val pauseFallback: () -> Unit = {
+                runOnUiThread {
+                    if (musicController.isPlaying.value) {
+                        musicController.pauseCurrent()
+                    }
                 }
             }
+            pauseFallbackRef = pauseFallback
+            LanLinkManager.onPauseLocalPlayback = pauseFallback
         }
 
         val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
@@ -158,6 +166,14 @@ class LanLinkActivity : BaseActivity() {
         if (LanLinkManager.stateFlow.value.scanning) {
             LanLinkManager.stopScanning()
         }
+        if (LanLinkManager.onBeforeEnterLanLink === beforeEnterGuard) {
+            LanLinkManager.onBeforeEnterLanLink = null
+        }
+        if (LanLinkManager.onPauseLocalPlayback === pauseFallbackRef) {
+            LanLinkManager.onPauseLocalPlayback = null
+        }
+        beforeEnterGuard = null
+        pauseFallbackRef = null
         anchoredMenu?.dismissImmediate()
         activeSheet?.dismiss()
         super.onDestroy()
@@ -178,13 +194,26 @@ class LanLinkActivity : BaseActivity() {
         binding.roleSegment.setStyle(FireflySourceSegments.sheetStyle)
         binding.roleSegment.onItemSelected = { item ->
             if (item.id != selectedTab) {
-                selectedTab = item.id
-                if (selectedTab == TAB_CLIENT && LanLinkManager.stateFlow.value.role != LanLinkRole.CLIENT) {
-                    LanLinkManager.startScanning()
-                } else if (selectedTab == TAB_HOST && LanLinkManager.stateFlow.value.scanning) {
-                    LanLinkManager.stopScanning()
+                val currentSnap = LanLinkManager.stateFlow.value
+                when {
+                    item.id == TAB_CLIENT && currentSnap.role == LanLinkRole.HOST -> {
+                        PmMessage.warning(this, "请先停止主设备广播，再连接其他主设备")
+                        renderSegment()
+                    }
+                    item.id == TAB_HOST && currentSnap.role == LanLinkRole.CLIENT -> {
+                        PmMessage.warning(this, "请先断开当前连接，再切换为主设备")
+                        renderSegment()
+                    }
+                    else -> {
+                        selectedTab = item.id
+                        if (selectedTab == TAB_CLIENT) {
+                            LanLinkManager.startScanning()
+                        } else if (currentSnap.scanning) {
+                            LanLinkManager.stopScanning()
+                        }
+                        renderSnapshot(LanLinkManager.stateFlow.value)
+                    }
                 }
-                renderSnapshot(LanLinkManager.stateFlow.value)
             }
         }
 
@@ -490,8 +519,8 @@ class LanLinkActivity : BaseActivity() {
         var buf = current.syncConfig.syncBufferMs
 
         fun updateLabels() {
-            val deadband = min(5.0, tol * 0.25)
-            sheet.toleranceLabel.text = String.format(Locale.ROOT, "同步误差容差（死区 ≤ %.1fms）", deadband)
+            val deadband = min(LanLinkProtocol.DEADBAND_MAX_MS, tol * LanLinkProtocol.DEADBAND_TOLERANCE_RATIO)
+            sheet.toleranceLabel.text = String.format(Locale.ROOT, "同步误差容差（死区 ≤ %.2fms）", deadband)
             sheet.toleranceValue.text = "${tol}ms"
             sheet.bufferValue.text = "${buf}ms"
             val snap = LanLinkManager.stateFlow.value
@@ -499,13 +528,13 @@ class LanLinkActivity : BaseActivity() {
             sheet.sheetPinSummary.text = if (snap.pinRequired) "当前配对码：${snap.pinCode}" else "同一局域网设备可直接加入"
         }
 
-        sheet.toleranceSeekBar.progress = ((tol - 10) / 5).coerceIn(0, 18)
-        sheet.bufferSeekBar.progress = ((buf - 150) / 25).coerceIn(0, 18)
+        sheet.toleranceSeekBar.progress = ((tol - 5) / 5).coerceIn(0, 9)
+        sheet.bufferSeekBar.progress = ((buf - 40) / 10).coerceIn(0, 36)
         updateLabels()
 
         sheet.toleranceSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                tol = 10 + progress * 5
+                tol = 5 + progress * 5
                 updateLabels()
                 if (fromUser) LanLinkManager.updateSyncConfig(LanLinkSyncConfig(tol, buf))
             }
@@ -514,7 +543,7 @@ class LanLinkActivity : BaseActivity() {
         })
         sheet.bufferSeekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                buf = 150 + progress * 25
+                buf = 40 + progress * 10
                 updateLabels()
                 if (fromUser) LanLinkManager.updateSyncConfig(LanLinkSyncConfig(tol, buf))
             }
@@ -530,8 +559,8 @@ class LanLinkActivity : BaseActivity() {
         sheet.resetButton.setOnClickListener {
             tol = LanLinkProtocol.DRIFT_TOLERANCE_DEFAULT_MS
             buf = LanLinkProtocol.SYNC_BUFFER_DEFAULT_MS
-            sheet.toleranceSeekBar.progress = ((tol - 10) / 5).coerceIn(0, 18)
-            sheet.bufferSeekBar.progress = ((buf - 150) / 25).coerceIn(0, 18)
+            sheet.toleranceSeekBar.progress = ((tol - 5) / 5).coerceIn(0, 9)
+            sheet.bufferSeekBar.progress = ((buf - 40) / 10).coerceIn(0, 36)
             LanLinkManager.updateSyncConfig(LanLinkSyncConfig(tol, buf))
             updateLabels()
             PmMessage.info(this, "已恢复推荐同步参数")

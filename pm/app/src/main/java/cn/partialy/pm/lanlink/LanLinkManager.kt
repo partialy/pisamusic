@@ -3,6 +3,7 @@ package cn.partialy.pm.lanlink
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import cn.partialy.pm.lanlink.audio.LanHostTapAudioProcessor
 import cn.partialy.pm.lanlink.client.LanClientAudioPlayer
@@ -72,7 +73,10 @@ object LanLinkManager {
     @Volatile private var lastPlaying: Boolean = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val hostGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     private var wifiLock: WifiManager.WifiLock? = null
+    private var cpuWakeLock: PowerManager.WakeLock? = null
+    @Volatile private var lastRejectSnapshot: LanLinkClientSnapshot? = null
     private var discovery: LanDiscoveryManager? = null
     private var discoveryCollectJob: Job? = null
     private var hostService: LanLinkHostService? = null
@@ -111,23 +115,25 @@ object LanLinkManager {
 
     fun hostTapConfig(): LanHostTapAudioProcessor.HostTapConfig {
         val host = hostService
-        if (currentRole != LanLinkRole.HOST || host == null || !host.isRunning) {
+        if (currentRole != LanLinkRole.HOST || host == null || !host.isRunning || calibrationTone) {
             return LanHostTapAudioProcessor.HostTapConfig(active = false)
         }
         return LanHostTapAudioProcessor.HostTapConfig(
             active = true,
             syncBufferMs = host.currentSyncConfig.syncBufferMs,
-            calibrationTone = calibrationTone,
+            generation = hostGeneration.get(),
+            epoch = host.currentEpoch,
         )
     }
 
-    fun onHostEncodedFrame(pcmFrame: ByteArray, sampleCount: Int, playAtHostUs: Long) {
+    fun onHostEncodedFrame(config: LanHostTapAudioProcessor.HostTapConfig, pcmFrame: ByteArray, playAtHostUs: Long) {
         val host = hostService ?: return
         if (currentRole != LanLinkRole.HOST || !host.isRunning || calibrationTone) return
         host.broadcastPcmFrame(
             pcmPayload = pcmFrame,
-            sampleCount = sampleCount,
+            sampleCount = LanLinkProtocol.AUDIO_SAMPLES_PER_CH_PER_FRAME,
             playAtHostUs = playAtHostUs,
+            expectedEpoch = config.epoch,
         )
     }
 
@@ -150,6 +156,13 @@ object LanLinkManager {
             }
             val effectiveReset = if (calibrationTone && status != "PLAYING") null else resetReason
             hostService?.updatePlaybackState(status, positionMs, playbackRate, effectiveReset)
+        }
+    }
+
+    fun notifyStreamReset(reason: String) {
+        if (currentRole == LanLinkRole.HOST && !calibrationTone) {
+            hostService?.advanceEpoch(reason, clearBuffer = true)
+            publishSnapshot()
         }
     }
 
@@ -176,10 +189,19 @@ object LanLinkManager {
                 Log.i("LanLink", "HOST persisted offset=${offsetMs}ms for client=$clientId")
             },
         )
-        val boundPort = host.start()
+        val boundPort = try {
+            host.start()
+        } catch (err: Throwable) {
+            Log.e("LanLink", "HOST failed to start WS server", err)
+            stopAllInternal()
+            publishSnapshot()
+            return false
+        }
+        hostGeneration.incrementAndGet()
         hostService = host
         currentRole = LanLinkRole.HOST
-        acquireWifiLock(ctx)
+        lastRejectSnapshot = null
+        acquireKeepAliveLocks(ctx)
         hostMembersCollectJob?.cancel()
         hostMembersCollectJob = scope.launch {
             host.membersFlow.collect { members ->
@@ -190,33 +212,38 @@ object LanLinkManager {
         Log.i("LanLink", "HOST started on port=$boundPort pinRequired=$pinRequired")
 
         val disc = ensureDiscovery(ctx)
-        disc.startHostAnnounce {
-            val brief = lastTrack?.let {
-                LanLinkNowPlayingBrief(it.title, it.artist, lastPlaying)
+        runCatching {
+            disc.startHostAnnounce {
+                val brief = lastTrack?.let {
+                    LanLinkNowPlayingBrief(it.title, it.artist, lastPlaying)
+                }
+                HostAnnounceInfo(
+                    hostId = host.hostId,
+                    deviceName = host.deviceName,
+                    platform = "android",
+                    appVersion = appVersion,
+                    wsPort = boundPort,
+                    pinRequired = host.pinRequired,
+                    clientCount = host.members.size,
+                    maxClients = host.maxClients,
+                    nowPlaying = brief,
+                )
             }
-            HostAnnounceInfo(
-                hostId = host.hostId,
-                deviceName = host.deviceName,
-                platform = "android",
-                appVersion = appVersion,
-                wsPort = boundPort,
-                pinRequired = host.pinRequired,
-                clientCount = host.members.size,
-                maxClients = host.maxClients,
-                nowPlaying = brief,
-            )
+        }.onFailure { err ->
+            Log.w("LanLink", "HOST discovery announce failed (QR/IP direct still available)", err)
         }
 
         lastTrack?.let { host.updateTrack(it, resetStream = false) }
         publishSnapshot()
+        LanLinkForegroundService.start(ctx)
         return true
     }
 
     @Synchronized
     fun startScanning(): Boolean {
         val ctx = appContext ?: return false
-        if (currentRole == LanLinkRole.HOST) {
-            stopAllInternal()
+        if (currentRole != LanLinkRole.IDLE) {
+            return false
         }
         val disc = ensureDiscovery(ctx)
         disc.startScanning(deviceId)
@@ -245,7 +272,7 @@ object LanLinkManager {
 
         val store = prefsStore
         val savedForHost = store?.getClientOffsetForHost(hostIdHint)
-        val initialOffset = deviceOffsetMs ?: savedForHost ?: store?.getLastClientOffset()
+        val initialOffset = deviceOffsetMs ?: savedForHost
         val hasSavedOffset = deviceOffsetMs != null || savedForHost != null
         Log.i(
             "LanLink",
@@ -253,15 +280,18 @@ object LanLinkManager {
         )
 
         currentRole = LanLinkRole.CLIENT
-        acquireWifiLock(ctx)
-        onPauseLocalPlayback?.invoke()
+        lastRejectSnapshot = null
+        acquireKeepAliveLocks(ctx)
+        LanLinkForegroundService.start(ctx)
 
         lateinit var session: LanLinkClientSession
         val player = LanClientAudioPlayer(
+            context = ctx,
             driftToleranceProvider = { session.stateFlow.value.syncConfig.driftToleranceMs },
             mutedProvider = { session.stateFlow.value.muted },
             volumeProvider = { session.stateFlow.value.volume },
             onMetrics = { syncState, driftMs, bufferFillMs, droppedFrames, underruns, hardResyncCount ->
+                if (clientSession !== session) return@LanClientAudioPlayer
                 session.updatePlaybackTelemetry(
                     syncState = syncState,
                     driftMs = driftMs,
@@ -285,6 +315,8 @@ object LanLinkManager {
         )
         session.listener = object : LanLinkClientSession.Listener {
             override fun onWelcome(snapshot: LanLinkClientSnapshot) {
+                if (clientSession !== session) return
+                onPauseLocalPlayback?.invoke()
                 // 手动输入 IP 直连时握手前不知道 hostId；收到 welcome 后若本机曾保存过该主设备的校准值则立即恢复
                 val exactSaved = if (!hasSavedOffset) store?.getClientOffsetForHost(snapshot.hostId) else null
                 if (exactSaved != null && exactSaved != snapshot.deviceOffsetMs) {
@@ -296,45 +328,69 @@ object LanLinkManager {
             }
 
             override fun onRejected(code: String, message: String) {
-                player.stop()
+                synchronized(this@LanLinkManager) {
+                    if (clientSession !== session) return
+                    lastRejectSnapshot = session.stateFlow.value
+                    player.stop()
+                    clientPlayer = null
+                    clientSession = null
+                    currentRole = LanLinkRole.IDLE
+                    calibrationTone = false
+                    releaseKeepAliveLocks()
+                    appContext?.let { LanLinkForegroundService.stop(it) }
+                }
                 publishSnapshot()
             }
 
             override fun onClockUpdated(clock: ClockFilterSnapshot) {
+                if (clientSession !== session) return
                 publishSnapshot()
             }
 
             override fun onSyncConfigChanged(config: LanLinkSyncConfig) {
+                if (clientSession !== session) return
                 publishSnapshot()
             }
 
             override fun onCalibrationTone(enabled: Boolean, intervalMs: Int) {
+                if (clientSession !== session) return
                 calibrationTone = enabled
                 publishSnapshot()
             }
 
             override fun onDeviceOffsetChanged(hostId: String?, offsetMs: Int) {
+                if (clientSession !== session) return
                 store?.saveClientOffset(hostId, offsetMs)
                 Log.i("LanLink", "CLIENT persisted offset=${offsetMs}ms for host=${hostId ?: "last"}")
                 publishSnapshot()
             }
 
             override fun onStreamReset(epoch: Int, reason: String, clearBuffer: Boolean) {
+                if (clientSession !== session) return
                 if (clearBuffer) player.resetBuffer()
             }
 
             override fun onAudioFrame(frame: LanLinkBinaryFrame, playAtClientUs: Long) {
+                if (clientSession !== session) return
                 player.pushFrame(frame, playAtClientUs)
             }
 
             override fun onTerminated(type: String, reason: String) {
-                player.stop()
-                currentRole = LanLinkRole.IDLE
-                releaseWifiLock()
+                synchronized(this@LanLinkManager) {
+                    if (clientSession !== session) return
+                    player.stop()
+                    clientPlayer = null
+                    clientSession = null
+                    currentRole = LanLinkRole.IDLE
+                    calibrationTone = false
+                    releaseKeepAliveLocks()
+                    appContext?.let { LanLinkForegroundService.stop(it) }
+                }
                 publishSnapshot()
             }
 
             override fun onDisconnected() {
+                if (clientSession !== session) return
                 player.stop()
                 publishSnapshot()
             }
@@ -453,6 +509,7 @@ object LanLinkManager {
 
     private fun stopAllInternal() {
         stopHostCalibrationInternal(emitReset = false)
+        lastRejectSnapshot = null
         hostMembersCollectJob?.cancel()
         hostMembersCollectJob = null
         discovery?.stopScanning()
@@ -466,7 +523,8 @@ object LanLinkManager {
         clientSession?.dispose()
         clientSession = null
         currentRole = LanLinkRole.IDLE
-        releaseWifiLock()
+        releaseKeepAliveLocks()
+        appContext?.let { LanLinkForegroundService.stop(it) }
     }
 
     private fun ensureDiscovery(context: Context): LanDiscoveryManager {
@@ -480,21 +538,37 @@ object LanLinkManager {
         }
     }
 
-    private fun acquireWifiLock(context: Context) {
-        if (wifiLock?.isHeld == true) return
-        val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
-        val mode = WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-        wifiLock = wm.createWifiLock(mode, "pm_lan_link_low_latency").apply {
-            setReferenceCounted(false)
-            runCatching { acquire() }
+    private fun acquireKeepAliveLocks(context: Context) {
+        val appCtx = context.applicationContext
+        if (wifiLock?.isHeld != true) {
+            val wm = appCtx.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            if (wm != null) {
+                wifiLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "pm_lan_link_low_latency").apply {
+                    setReferenceCounted(false)
+                    runCatching { acquire() }
+                }
+            }
+        }
+        if (cpuWakeLock?.isHeld != true) {
+            val pm = appCtx.getSystemService(PowerManager::class.java)
+            if (pm != null) {
+                cpuWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pm:lan_link_mgr_wake").apply {
+                    setReferenceCounted(false)
+                    runCatching { acquire() }
+                }
+            }
         }
     }
 
-    private fun releaseWifiLock() {
+    private fun releaseKeepAliveLocks() {
         runCatching {
             if (wifiLock?.isHeld == true) wifiLock?.release()
         }
         wifiLock = null
+        runCatching {
+            if (cpuWakeLock?.isHeld == true) cpuWakeLock?.release()
+        }
+        cpuWakeLock = null
     }
 
     fun refreshSnapshot() {
@@ -529,9 +603,9 @@ object LanLinkManager {
             scanning = _state.value.scanning,
             discoveredHosts = discovery?.discoveredHosts?.value.orEmpty(),
             members = host?.members.orEmpty(),
-            clientState = client?.stateFlow?.value ?: LanLinkClientSnapshot(),
-            clientDriftMs = _state.value.clientDriftMs,
-            clientBufferFillMs = _state.value.clientBufferFillMs,
+            clientState = client?.stateFlow?.value ?: lastRejectSnapshot ?: LanLinkClientSnapshot(),
+            clientDriftMs = if (currentRole == LanLinkRole.CLIENT) _state.value.clientDriftMs else 0.0,
+            clientBufferFillMs = if (currentRole == LanLinkRole.CLIENT) _state.value.clientBufferFillMs else 0,
             qrUri = qr,
         )
     }
