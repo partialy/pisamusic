@@ -245,7 +245,8 @@
                                         android:layout_height="18dp"
                                         android:layout_gravity="center"
                                         android:contentDescription="@null"
-                                        android:src="@drawable/ic_home_cloud_space_24" />
+                                        android:src="@drawable/ic_home_cloud_space_24"
+                                        app:tint="@android:color/white" />
                                 </FrameLayout>
 
                                 <LinearLayout

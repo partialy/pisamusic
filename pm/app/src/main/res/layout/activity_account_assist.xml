@@ -63,7 +63,8 @@
                         android:layout_height="36dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_account_assist_register_24" />
+                        android:src="@drawable/ic_account_assist_register_24"
+                        app:tint="@android:color/white" />
                 </FrameLayout>
 
                 <LinearLayout

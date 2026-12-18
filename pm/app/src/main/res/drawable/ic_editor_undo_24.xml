@@ -6,14 +6,14 @@
     <path
         android:pathData="M8.75 5.25 L4.25 9.75 L8.75 14.25"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:pathData="M4.5 9.75 H14.75 A4.5 4.5 0 0 1 14.75 18.75 H10.5"
         android:fillColor="@android:color/transparent"
-        android:strokeColor="#FFF"
+        android:strokeColor="@color/colorOnSurface"
         android:strokeWidth="1.8"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
