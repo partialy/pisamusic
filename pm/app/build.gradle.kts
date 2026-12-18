@@ -96,11 +96,11 @@ hilt {
 }
 
 dependencies {
-    implementation("io.github.dokar3:quickjs-kt:1.1.3")
+    implementation(libs.quickjs.kt)
     // AndroidX 核心库
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.webkit)
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.lifecycle.livedata.ktx)

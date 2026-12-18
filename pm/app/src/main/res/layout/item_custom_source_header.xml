@@ -208,7 +208,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="本地自定义取链免计次，仅 Server 代理成功计次。"
+                        android:text="服务宕机时依旧可播放，仅 Server 代理成功计次。"
                         android:textColor="@color/search_text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
