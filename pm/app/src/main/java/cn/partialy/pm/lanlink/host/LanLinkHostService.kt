@@ -54,12 +54,15 @@ class LanLinkHostService(
     private val bindHost: String = "0.0.0.0",
     pinRequired: Boolean = true,
     pinCode: String? = null,
+    initialSyncConfig: LanLinkSyncConfig = LanLinkSyncConfig(),
     val maxClients: Int = 8,
     private val authTimeoutMs: Long = 3_000L,
     private val clockUsProvider: () -> Long = {
         runCatching { SystemClock.elapsedRealtimeNanos() / 1000L }.getOrElse { System.nanoTime() / 1000L }
     },
     private val coverResolver: ((coverId: String) -> LanCoverAsset?)? = null,
+    private val savedClientOffsetProvider: ((clientId: String) -> Int?)? = null,
+    private val onClientOffsetChanged: ((clientId: String, offsetMs: Int) -> Unit)? = null,
 ) {
     private val gson = Gson()
     private val random = SecureRandom()
@@ -73,7 +76,7 @@ class LanLinkHostService(
         private set
     @Volatile var pinCode: String = pinCode?.takeIf { PIN_REGEX.matches(it) } ?: generatePin()
         private set
-    @Volatile private var syncConfig: LanLinkSyncConfig = LanLinkSyncConfig().clamped()
+    @Volatile private var syncConfig: LanLinkSyncConfig = initialSyncConfig.clamped()
     @Volatile private var playback: LanLinkPlaybackSnapshot = LanLinkPlaybackSnapshot(
         status = "STOPPED",
         positionMs = 0L,
@@ -226,7 +229,10 @@ class LanLinkHostService(
             LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
         )
         if (muted != null) client.muted = muted
-        if (clampedOffset != null) client.deviceOffsetMs = clampedOffset
+        if (clampedOffset != null) {
+            client.deviceOffsetMs = clampedOffset
+            onClientOffsetChanged?.invoke(clientId, clampedOffset)
+        }
 
         val payload = linkedMapOf<String, Any>()
         if (muted != null) payload["muted"] = muted
@@ -426,8 +432,22 @@ class LanLinkHostService(
             clients.remove(clientId, it)
         }
 
-        val offsetInit = resumed?.deviceOffsetMs
-            ?: (payload.get("deviceOffsetMs")?.asInt ?: 0)
+        val clientHasSavedOffset = payload.get("hasSavedOffset")?.takeIf { !it.isJsonNull }?.asBoolean == true
+        val incomingOffset = payload.get("deviceOffsetMs")?.takeIf { !it.isJsonNull }?.asInt
+        val hostSavedOffset = savedClientOffsetProvider?.invoke(clientId)
+        val shouldPushHostOffset = resumed == null && !clientHasSavedOffset && hostSavedOffset != null
+        val offsetInit = when {
+            resumed != null -> resumed.deviceOffsetMs
+            clientHasSavedOffset && incomingOffset != null -> incomingOffset
+            hostSavedOffset != null -> hostSavedOffset
+            else -> incomingOffset ?: 0
+        }.coerceIn(
+            LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
+            LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
+        )
+        if (clientHasSavedOffset && incomingOffset != null) {
+            onClientOffsetChanged?.invoke(clientId, offsetInit)
+        }
         val client = AuthenticatedClient(
             conn = conn,
             clientId = clientId,
@@ -436,10 +456,7 @@ class LanLinkHostService(
             deviceName = payload.get("deviceName")?.asString?.ifBlank { "Pisa Music 设备" } ?: "Pisa Music 设备",
             platform = payload.get("platform")?.asString?.ifBlank { "android" } ?: "android",
             ip = conn.remoteAddress,
-            deviceOffsetMs = offsetInit.coerceIn(
-                LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
-                LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
-            ),
+            deviceOffsetMs = offsetInit,
             muted = resumed?.muted ?: false,
         )
         clients[clientId] = client
@@ -456,6 +473,12 @@ class LanLinkHostService(
             "track" to track,
         )
         sendEnvelope(client, "auth.welcome", welcome)
+        if (shouldPushHostOffset) {
+            sendEnvelope(client, "sync.client_control", mapOf("deviceOffsetMs" to client.deviceOffsetMs))
+        }
+        if (calibrationToneEnabled) {
+            sendEnvelope(client, "sync.calibration_tone", mapOf("enabled" to true, "intervalMs" to 1000))
+        }
         broadcastMembers()
         return client
     }
@@ -497,10 +520,12 @@ class LanLinkHostService(
             }
             "sync.client_offset" -> {
                 val offset = payload.get("deviceOffsetMs")?.asInt ?: return
-                client.deviceOffsetMs = offset.coerceIn(
+                val clamped = offset.coerceIn(
                     LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
                     LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
                 )
+                client.deviceOffsetMs = clamped
+                onClientOffsetChanged?.invoke(client.clientId, clamped)
                 broadcastMembers()
             }
             "session.leave" -> {

@@ -145,7 +145,7 @@ class LanHostTapAudioProcessor(
         val frameSizeBytes = channels * 2
         val byteCount = inputBuffer.remaining()
 
-        if (!cfg.active || fmt.sampleRate <= 0 || byteCount % frameSizeBytes != 0) {
+        if (!cfg.active || cfg.calibrationTone || fmt.sampleRate <= 0 || byteCount % frameSizeBytes != 0) {
             if (lastActive) {
                 lastActive = false
                 frameSampleCursor = 0

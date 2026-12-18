@@ -12,6 +12,7 @@ import cn.partialy.pm.lanlink.client.LanLinkConnectParams
 import cn.partialy.pm.lanlink.discovery.DiscoveredLanHost
 import cn.partialy.pm.lanlink.discovery.HostAnnounceInfo
 import cn.partialy.pm.lanlink.discovery.LanDiscoveryManager
+import cn.partialy.pm.lanlink.host.LanHostCalibrationPlayer
 import cn.partialy.pm.lanlink.host.LanLinkHostService
 import cn.partialy.pm.lanlink.protocol.LanLinkBinaryFrame
 import cn.partialy.pm.lanlink.protocol.LanLinkMemberSummary
@@ -57,11 +58,12 @@ data class LanLinkUiSnapshot(
  * - 向 AudioEffectsRenderersFactory 暴露 LanHostTapAudioProcessor 所需的零开销配置与回调。
  */
 object LanLinkManager {
-    private val deviceId: String = UUID.randomUUID().toString()
+    @Volatile private var deviceId: String = UUID.randomUUID().toString()
     private val _state = MutableStateFlow(LanLinkUiSnapshot(hostId = deviceId))
     val stateFlow: StateFlow<LanLinkUiSnapshot> = _state.asStateFlow()
 
     @Volatile private var appContext: Context? = null
+    @Volatile private var prefsStore: LanLinkPrefsStore? = null
     @Volatile private var deviceName: String = Build.MODEL.ifBlank { "Android 手机" }
     @Volatile private var appVersion: String = "3.4.0"
     @Volatile private var currentRole: LanLinkRole = LanLinkRole.IDLE
@@ -74,24 +76,38 @@ object LanLinkManager {
     private var discovery: LanDiscoveryManager? = null
     private var discoveryCollectJob: Job? = null
     private var hostService: LanLinkHostService? = null
+    private var hostCalibrationPlayer: LanHostCalibrationPlayer? = null
     private var hostMembersCollectJob: Job? = null
     private var clientSession: LanLinkClientSession? = null
     private var clientPlayer: LanClientAudioPlayer? = null
 
-    /** 当需要暂停本地 ExoPlayer（如子设备成功连接主设备）时由 MusicService/PlayerEngine 注册 */
+    /** 当需要暂停本地 ExoPlayer（如子设备成功连接主设备或主设备进入独立节拍校准）时由 MusicService/LanLinkActivity 注册 */
     @Volatile var onPauseLocalPlayback: (() -> Unit)? = null
     /** 当进入局域网联动前，检查或退出「一起听」 */
     @Volatile var onBeforeEnterLanLink: (() -> Boolean)? = null
 
+    @Synchronized
     fun init(context: Context, versionName: String = "3.4.0", customDeviceName: String? = null) {
         if (appContext == null) {
-            appContext = context.applicationContext
+            val appCtx = context.applicationContext
+            appContext = appCtx
             appVersion = versionName
             if (!customDeviceName.isNullOrBlank()) {
                 deviceName = customDeviceName
             }
+            val store = LanLinkPrefsStore(appCtx)
+            prefsStore = store
+            deviceId = store.getOrCreateDeviceId()
+            _state.value = _state.value.copy(
+                hostId = deviceId,
+                pinRequired = store.loadHostPinRequired(),
+                syncConfig = store.loadHostSyncConfig(),
+            )
         }
     }
+
+    fun savedHostPinRequired(): Boolean =
+        prefsStore?.loadHostPinRequired() ?: _state.value.pinRequired
 
     fun hostTapConfig(): LanHostTapAudioProcessor.HostTapConfig {
         val host = hostService
@@ -107,7 +123,7 @@ object LanLinkManager {
 
     fun onHostEncodedFrame(pcmFrame: ByteArray, sampleCount: Int, playAtHostUs: Long) {
         val host = hostService ?: return
-        if (currentRole != LanLinkRole.HOST || !host.isRunning) return
+        if (currentRole != LanLinkRole.HOST || !host.isRunning || calibrationTone) return
         host.broadcastPcmFrame(
             pcmPayload = pcmFrame,
             sampleCount = sampleCount,
@@ -118,14 +134,22 @@ object LanLinkManager {
     fun notifyTrackChanged(track: LanLinkTrackSnapshot?) {
         lastTrack = track
         if (currentRole == LanLinkRole.HOST) {
-            hostService?.updateTrack(track, resetStream = true)
+            hostService?.updateTrack(track, resetStream = !calibrationTone)
         }
     }
 
     fun notifyPlaybackState(status: String, positionMs: Long, playbackRate: Float = 1f, resetReason: String? = null) {
         lastPlaying = status == "PLAYING"
         if (currentRole == LanLinkRole.HOST) {
-            hostService?.updatePlaybackState(status, positionMs, playbackRate, resetReason)
+            // 独立节拍校准期间若用户主动恢复播歌，自动退出校准模式并无缝切回歌曲推流
+            if (status == "PLAYING" && calibrationTone) {
+                Log.i("LanLink", "HOST playback resumed, auto-stopping calibration metronome")
+                stopHostCalibrationInternal(emitReset = false)
+                hostService?.setCalibrationTone(false)
+                publishSnapshot()
+            }
+            val effectiveReset = if (calibrationTone && status != "PLAYING") null else resetReason
+            hostService?.updatePlaybackState(status, positionMs, playbackRate, effectiveReset)
         }
     }
 
@@ -135,12 +159,22 @@ object LanLinkManager {
         if (onBeforeEnterLanLink?.invoke() == false) return false
         stopAllInternal()
 
+        val store = prefsStore
+        store?.saveHostPinRequired(pinRequired)
+        val initialSyncConfig = store?.loadHostSyncConfig() ?: LanLinkSyncConfig()
+
         val host = LanLinkHostService(
             hostId = deviceId,
             deviceName = deviceName,
             platform = "android",
             appVersion = appVersion,
             pinRequired = pinRequired,
+            initialSyncConfig = initialSyncConfig,
+            savedClientOffsetProvider = { clientId -> store?.getHostOffsetForClient(clientId) },
+            onClientOffsetChanged = { clientId, offsetMs ->
+                store?.saveHostOffsetForClient(clientId, offsetMs)
+                Log.i("LanLink", "HOST persisted offset=${offsetMs}ms for client=$clientId")
+            },
         )
         val boundPort = host.start()
         hostService = host
@@ -198,10 +232,25 @@ object LanLinkManager {
     }
 
     @Synchronized
-    fun connectToHost(hostIp: String, wsPort: Int, pin: String? = null, deviceOffsetMs: Int? = null): Boolean {
+    fun connectToHost(
+        hostIp: String,
+        wsPort: Int,
+        pin: String? = null,
+        deviceOffsetMs: Int? = null,
+        hostIdHint: String? = null,
+    ): Boolean {
         val ctx = appContext ?: return false
         if (onBeforeEnterLanLink?.invoke() == false) return false
         stopAllInternal()
+
+        val store = prefsStore
+        val savedForHost = store?.getClientOffsetForHost(hostIdHint)
+        val initialOffset = deviceOffsetMs ?: savedForHost ?: store?.getLastClientOffset()
+        val hasSavedOffset = deviceOffsetMs != null || savedForHost != null
+        Log.i(
+            "LanLink",
+            "CLIENT connecting ip=$hostIp:$wsPort hostHint=${hostIdHint ?: "-"} initOffset=${initialOffset ?: 0}ms hasSaved=$hasSavedOffset",
+        )
 
         currentRole = LanLinkRole.CLIENT
         acquireWifiLock(ctx)
@@ -236,6 +285,12 @@ object LanLinkManager {
         )
         session.listener = object : LanLinkClientSession.Listener {
             override fun onWelcome(snapshot: LanLinkClientSnapshot) {
+                // 手动输入 IP 直连时握手前不知道 hostId；收到 welcome 后若本机曾保存过该主设备的校准值则立即恢复
+                val exactSaved = if (!hasSavedOffset) store?.getClientOffsetForHost(snapshot.hostId) else null
+                if (exactSaved != null && exactSaved != snapshot.deviceOffsetMs) {
+                    Log.i("LanLink", "CLIENT restored saved offset=${exactSaved}ms for host=${snapshot.hostId}")
+                    session.setLocalDeviceOffset(exactSaved)
+                }
                 player.start()
                 publishSnapshot()
             }
@@ -255,6 +310,12 @@ object LanLinkManager {
 
             override fun onCalibrationTone(enabled: Boolean, intervalMs: Int) {
                 calibrationTone = enabled
+                publishSnapshot()
+            }
+
+            override fun onDeviceOffsetChanged(hostId: String?, offsetMs: Int) {
+                store?.saveClientOffset(hostId, offsetMs)
+                Log.i("LanLink", "CLIENT persisted offset=${offsetMs}ms for host=${hostId ?: "last"}")
                 publishSnapshot()
             }
 
@@ -280,12 +341,21 @@ object LanLinkManager {
         }
         clientPlayer = player
         clientSession = session
-        session.connect(LanLinkConnectParams(hostIp, wsPort, pin, deviceOffsetMs))
+        session.connect(
+            LanLinkConnectParams(
+                hostIp = hostIp,
+                wsPort = wsPort,
+                pin = pin,
+                deviceOffsetMs = initialOffset,
+                hasSavedOffset = hasSavedOffset,
+            ),
+        )
         publishSnapshot()
         return true
     }
 
     fun setPinPolicy(required: Boolean, code: String? = null) {
+        prefsStore?.saveHostPinRequired(required)
         hostService?.setPinPolicy(required, code)
         publishSnapshot()
     }
@@ -297,14 +367,62 @@ object LanLinkManager {
     }
 
     fun updateSyncConfig(config: LanLinkSyncConfig) {
+        prefsStore?.saveHostSyncConfig(config)
         hostService?.updateSyncConfig(config)
         publishSnapshot()
     }
 
+    @Synchronized
     fun setCalibrationTone(enabled: Boolean) {
-        calibrationTone = enabled
-        hostService?.setCalibrationTone(enabled)
+        val host = hostService
+        if (currentRole != LanLinkRole.HOST || host == null || !host.isRunning) {
+            calibrationTone = false
+            stopHostCalibrationInternal(emitReset = false)
+            publishSnapshot()
+            return
+        }
+        if (enabled == calibrationTone) return
+
+        if (enabled) {
+            // 先暂停本地音乐，避免与独立节拍校准器重叠或触发播放态回流误关校准
+            onPauseLocalPlayback?.invoke()
+            calibrationTone = true
+            host.setCalibrationTone(true)
+            host.advanceEpoch("CALIBRATION_START", clearBuffer = true)
+            val calPlayer = LanHostCalibrationPlayer(
+                syncBufferMsProvider = {
+                    hostService?.currentSyncConfig?.syncBufferMs ?: LanLinkProtocol.SYNC_BUFFER_DEFAULT_MS
+                },
+                onEncodedFrame = { pcmFrame, sampleCount, playAtHostUs ->
+                    val activeHost = hostService
+                    if (currentRole == LanLinkRole.HOST && activeHost != null && activeHost.isRunning && calibrationTone) {
+                        activeHost.broadcastPcmFrame(
+                            pcmPayload = pcmFrame,
+                            sampleCount = sampleCount,
+                            frameType = LanLinkProtocol.FRAME_TYPE_CALIBRATION_PULSE,
+                            playAtHostUs = playAtHostUs,
+                        )
+                    }
+                },
+            )
+            hostCalibrationPlayer = calPlayer
+            calPlayer.start()
+            Log.i("LanLink", "HOST standalone calibration metronome started")
+        } else {
+            stopHostCalibrationInternal(emitReset = true)
+            host.setCalibrationTone(false)
+            Log.i("LanLink", "HOST standalone calibration metronome stopped")
+        }
         publishSnapshot()
+    }
+
+    private fun stopHostCalibrationInternal(emitReset: Boolean) {
+        calibrationTone = false
+        hostCalibrationPlayer?.stop()
+        hostCalibrationPlayer = null
+        if (emitReset && currentRole == LanLinkRole.HOST) {
+            hostService?.advanceEpoch("CALIBRATION_STOP", clearBuffer = true)
+        }
     }
 
     fun controlClient(clientId: String, muted: Boolean? = null, volume: Float? = null, deviceOffsetMs: Int? = null) {
@@ -334,7 +452,7 @@ object LanLinkManager {
     }
 
     private fun stopAllInternal() {
-        calibrationTone = false
+        stopHostCalibrationInternal(emitReset = false)
         hostMembersCollectJob?.cancel()
         hostMembersCollectJob = null
         discovery?.stopScanning()

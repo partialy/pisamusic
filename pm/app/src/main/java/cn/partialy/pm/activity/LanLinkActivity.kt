@@ -91,8 +91,10 @@ class LanLinkActivity : BaseActivity() {
             }
         }
         LanLinkManager.onPauseLocalPlayback = {
-            if (musicController.isPlaying.value) {
-                musicController.pauseCurrent()
+            runOnUiThread {
+                if (musicController.isPlaying.value) {
+                    musicController.pauseCurrent()
+                }
             }
         }
 
@@ -125,9 +127,11 @@ class LanLinkActivity : BaseActivity() {
                 }
                 launch {
                     musicController.currentSong.collect { song ->
+                        val snap = LanLinkManager.stateFlow.value
+                        if (snap.calibrationTone) return@collect
                         binding.hostTrackTitle.text = song?.name?.ifBlank { "等待播放曲目" } ?: "等待播放曲目"
                         val artist = song?.artist.orEmpty()
-                        val count = LanLinkManager.stateFlow.value.members.size
+                        val count = snap.members.size
                         binding.hostTrackSub.text = if (artist.isNotBlank()) {
                             "$artist · 正在向 $count 台设备推流"
                         } else {
@@ -184,6 +188,7 @@ class LanLinkActivity : BaseActivity() {
             }
         }
 
+        binding.idlePinSwitch.isChecked = LanLinkManager.savedHostPinRequired()
         binding.startHostButton.setOnClickListener {
             val ok = LanLinkManager.startHost(pinRequired = binding.idlePinSwitch.isChecked)
             if (ok) PmMessage.success(this, "局域网主设备已启动")
@@ -204,7 +209,7 @@ class LanLinkActivity : BaseActivity() {
         binding.hostCalibrationCard.setOnClickListener {
             val next = !LanLinkManager.stateFlow.value.calibrationTone
             LanLinkManager.setCalibrationTone(next)
-            PmMessage.info(this, if (next) "已开启 1Hz 节拍校准音" else "已关闭节拍校准音")
+            PmMessage.info(this, if (next) "已开启独立 4/4 节拍校准音" else "已关闭节拍校准音")
         }
         binding.hostShowQrLink.setOnClickListener { showQrSheet(LanLinkManager.stateFlow.value) }
         binding.rescanButton.setOnClickListener {
@@ -277,21 +282,24 @@ class LanLinkActivity : BaseActivity() {
                 binding.hostCalibrationCard.setBackgroundResource(R.drawable.bg_mine_card_emerald)
                 binding.hostCalibrationIconBox.setBackgroundResource(R.drawable.bg_mine_icon_emerald)
                 binding.hostCalibrationTitle.setText(R.string.lan_link_calibration_on)
-                binding.hostCalibrationSub.text = "1Hz 脉冲中 · 点此关闭"
+                binding.hostCalibrationSub.text = "4/4 拍独立校准中 · 点此关闭"
+                binding.hostTrackTitle.text = "独立节拍校准模式"
+                binding.hostTrackSub.text = "4/4 拍 1Hz 校准音 · 正在向 ${snap.members.size} 台设备推流"
             } else {
                 binding.hostCalibrationCard.setBackgroundResource(R.drawable.bg_mine_card_amber)
                 binding.hostCalibrationIconBox.setBackgroundResource(R.drawable.bg_mine_icon_amber)
                 binding.hostCalibrationTitle.setText(R.string.lan_link_calibration)
-                binding.hostCalibrationSub.text = "1Hz 滴答辅助对齐"
+                binding.hostCalibrationSub.text = "免播歌 4/4 节拍对齐"
+                val song = musicController.currentSong.value
+                binding.hostTrackTitle.text = song?.name?.ifBlank { "等待播放曲目" } ?: "等待播放曲目"
+                val artist = song?.artist.orEmpty()
+                binding.hostTrackSub.text = if (artist.isNotBlank()) {
+                    "$artist · 正在向 ${snap.members.size} 台设备推流"
+                } else {
+                    "播放任意歌曲即可同步推流（已连 ${snap.members.size} 台）"
+                }
             }
             binding.hostMembersHeading.text = "已连接设备（${snap.members.size}/8）"
-            val song = musicController.currentSong.value
-            val artist = song?.artist.orEmpty()
-            binding.hostTrackSub.text = if (artist.isNotBlank()) {
-                "$artist · 正在向 ${snap.members.size} 台设备推流"
-            } else {
-                "播放任意歌曲即可同步推流（已连 ${snap.members.size} 台）"
-            }
             renderConnectedMembers(snap.members, snap.syncConfig.driftToleranceMs)
         }
 
@@ -322,8 +330,13 @@ class LanLinkActivity : BaseActivity() {
                 cn.partialy.pm.lanlink.protocol.LanLinkSyncState.BUFFERING -> "缓冲中"
                 else -> driftLabel(snap.clientDriftMs, tol)
             }
-            binding.clientTrackTitle.text = cs.track?.title?.ifBlank { "等待主设备播放" } ?: "等待主设备播放"
-            binding.clientTrackSub.text = cs.track?.artist?.ifBlank { "单调时钟已锁定" } ?: "主设备统一解码推送中"
+            if (snap.calibrationTone) {
+                binding.clientTrackTitle.text = "独立节拍校准模式"
+                binding.clientTrackSub.text = "4/4 拍 1Hz 校准音 · 微调下方滑块对齐（自动记忆）"
+            } else {
+                binding.clientTrackTitle.text = cs.track?.title?.ifBlank { "等待主设备播放" } ?: "等待主设备播放"
+                binding.clientTrackSub.text = cs.track?.artist?.ifBlank { "单调时钟已锁定" } ?: "主设备统一解码推送中"
+            }
             binding.clientRttVal.text = if (cs.clock.sampleCount > 0) {
                 String.format(Locale.ROOT, "%.1f ms", cs.clock.bestRttUs / 1000.0)
             } else {
@@ -428,9 +441,10 @@ class LanLinkActivity : BaseActivity() {
                         presetIp = host.ip,
                         presetPort = host.wsPort,
                         hideEndpoint = true,
+                        presetHostId = host.hostId,
                     )
                 } else {
-                    LanLinkManager.connectToHost(host.ip, host.wsPort, pin = null)
+                    LanLinkManager.connectToHost(host.ip, host.wsPort, pin = null, hostIdHint = host.hostId)
                 }
             }
             row.devicePrimaryAction.setOnClickListener { connectAction() }
@@ -594,6 +608,7 @@ class LanLinkActivity : BaseActivity() {
         presetIp: String,
         presetPort: Int,
         hideEndpoint: Boolean,
+        presetHostId: String? = null,
     ) {
         activeSheet?.dismiss()
         val dialog = PmBottomSheet.createDialog(this)
@@ -619,7 +634,7 @@ class LanLinkActivity : BaseActivity() {
                 return@setOnClickListener
             }
             dialog.dismiss()
-            LanLinkManager.connectToHost(ip, port, pin = pin)
+            LanLinkManager.connectToHost(ip, port, pin = pin, hostIdHint = presetHostId)
         }
 
         activeSheet = dialog
@@ -671,7 +686,7 @@ class LanLinkActivity : BaseActivity() {
 
     private fun connectByQrTarget(target: LanLinkQrTarget) {
         selectedTab = TAB_CLIENT
-        LanLinkManager.connectToHost(target.hostIp, target.wsPort, pin = target.pin)
+        LanLinkManager.connectToHost(target.hostIp, target.wsPort, pin = target.pin, hostIdHint = target.hostId)
         PmMessage.info(this, "正在直连 ${target.hostIp}:${target.wsPort}")
     }
 

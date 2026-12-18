@@ -38,6 +38,7 @@ data class LanLinkConnectParams(
     val wsPort: Int,
     val pin: String? = null,
     val deviceOffsetMs: Int? = null,
+    val hasSavedOffset: Boolean = false,
 )
 
 data class LanLinkClientSnapshot(
@@ -89,6 +90,7 @@ class LanLinkClientSession(
         fun onClockUpdated(clock: ClockFilterSnapshot) {}
         fun onSyncConfigChanged(config: LanLinkSyncConfig) {}
         fun onCalibrationTone(enabled: Boolean, intervalMs: Int) {}
+        fun onDeviceOffsetChanged(hostId: String?, offsetMs: Int) {}
         fun onStreamReset(epoch: Int, reason: String, clearBuffer: Boolean) {}
         fun onAudioFrame(frame: LanLinkBinaryFrame, playAtClientUs: Long) {}
         fun onTerminated(type: String, reason: String) {}
@@ -181,6 +183,7 @@ class LanLinkClientSession(
         ws?.takeIf { connectedFlag.get() }?.let {
             sendEnvelope(it, "sync.client_offset", mapOf("deviceOffsetMs" to clamped))
         }
+        listener?.onDeviceOffsetChanged(hostId, clamped)
         publishSnapshot()
     }
 
@@ -238,6 +241,7 @@ class LanLinkClientSession(
                         "pin" to if (resumeToken != null) null else params.pin,
                         "resumeToken" to resumeToken,
                         "deviceOffsetMs" to deviceOffsetMs,
+                        "hasSavedOffset" to params.hasSavedOffset,
                         "capabilities" to mapOf(
                             "codecs" to listOf(LanLinkProtocol.AUDIO_CODEC_NAME),
                             "sampleRates" to listOf(LanLinkProtocol.AUDIO_SAMPLE_RATE),
@@ -359,10 +363,12 @@ class LanLinkClientSession(
                 p.get("muted")?.asBoolean?.let { muted = it }
                 p.get("volume")?.asFloat?.let { volume = it.coerceIn(0f, 1f) }
                 p.get("deviceOffsetMs")?.asInt?.let {
-                    deviceOffsetMs = it.coerceIn(
+                    val clamped = it.coerceIn(
                         LanLinkProtocol.DEVICE_OFFSET_MIN_MS,
                         LanLinkProtocol.DEVICE_OFFSET_MAX_MS,
                     )
+                    deviceOffsetMs = clamped
+                    listener?.onDeviceOffsetChanged(hostId, clamped)
                 }
                 publishSnapshot()
             }
